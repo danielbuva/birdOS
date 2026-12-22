@@ -247,6 +247,7 @@ if [ "$arm" = bird ]; then
     wireplumber -p bluetooth 2>/run/bluetooth.log & bt=$!
     sleep 4
     ok "WirePlumber's Bluetooth instance stays up" kill -0 $bt
+    ok "and gets its settings" eval 'pw-metadata -n sm-settings | grep -q "metadata [0-9]"'
     ok "it leaves the output alone" sink_is "$codec"
     ok "it leaves the volume alone" equal "$(volume)" 70%
     kill $bt; wait $bt 2>/dev/null

@@ -38,6 +38,8 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
     # only the Bluetooth instance, and nothing is left for a main instance.
     grep -Fxq '  bluetooth = {' "$root/conf/90-bird.conf"
     grep -Fxq '    hardware.bluetooth = required' "$root/conf/90-bird.conf"
+    # support.settings waits for ever unless something publishes them.
+    grep -Fxq '    metadata.sm-settings = required' "$root/conf/90-bird.conf"
     if grep -Eq 'main = |monitor\.alsa' "$root/conf/90-bird.conf"; then exit 1; fi
     grep -Fxq 'paths-output = bird-speaker bird-headphones' "$root/mixer/profile-sets/bird-codec.conf"
     for route in speaker headphones; do
@@ -703,7 +705,7 @@ cc -std=gnu11 -O2 -Wall -Werror -Ilauncher -I"$BIRD_SOURCE_DIR" "$dir/check-game
 grep -Fq 'input_ff_create_memless(input, NULL, play_effect)' "$dir/h700-gamepad.c"
 grep -Fq 'input_set_poll_interval(pad->input, 3);' "$dir/h700-gamepad.c"
 grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
-grep -Fq 'cp /recipe/h700-gamepad.c "$driver"' "$dir/kernel.sh"
+grep -Fq 'cp "$recipe/h700-gamepad.c" "$driver"' "$dir/kernel.sh"
 # console.sh rechecks the final DTB that kernel.sh pins. A stale copy stops
 # every SYSTEM build.
 dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")

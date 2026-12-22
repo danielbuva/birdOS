@@ -18,7 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 patch = (ROOT/"tools/system/h700-retime.patch").read_text()
 kernel = (ROOT/"tools/system/kernel.sh").read_text()
-assert "patch -p1 --fuzz=0 </recipe/h700-retime.patch" in kernel
+assert 'recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0' in kernel
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {
     "+++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c", "+++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c",
     "+++ b/drivers/gpu/drm/sun4i/sun4i_tcon.h"}

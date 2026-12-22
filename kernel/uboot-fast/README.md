@@ -20,14 +20,21 @@ U-Boot v2026.01 for the H700, BL31 from TF-A, no serial output.
 | Boot timestamps | [0002](patches/0002-bird-direct-booti-and-boot-ticks.patch), [0106](optional/0106-inline-detail.patch) and [0107](optional/0107-init-detail.patch), read by `bird-bench.py boot` |
 | Everything else | [jump/patches](jump/README.md#patches): early caches, overlapped reads and decode, CPU clock, [safe mode](jump/README.md#safe-mode) |
 
-BL31 and the reference first stage come out of an earlier loader image,
-`e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7`. It is a
-build input only and is never written to a card. Keep it as
-`kernel/work/loader/control.bin`.
+BL31 and the reference first stage are ROCKNIX 20260701's own. The build makes
+both from the pinned archives and stops unless they match that release byte
+for byte (`43100931…`, 41,065 bytes, and `0bef5378…`, 40,960 bytes).
 
 ## Build
 
-On the Mac, with Docker, the pinned ROCKNIX source and the toolchain volume:
+On the Mac, with Docker. The inputs, each checked by digest or name:
+
+| Input | Where it comes from |
+| --- | --- |
+| U-Boot and TF-A archives | `composition/boot`, downloaded by `tools/system/build.sh fetch-boot` |
+| ROCKNIX's patch archive | `composition/patches.tgz` |
+| Container | `ghcr.io/rocknix/rocknix-build`, pinned by digest in the script |
+| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on dani's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
+
 
 ```sh
 OUT=$PWD/kernel/work/loader/build sh kernel/uboot-fast/jump/build.sh \
@@ -35,10 +42,10 @@ OUT=$PWD/kernel/work/loader/build sh kernel/uboot-fast/jump/build.sh \
 shasum -a 256 kernel/work/loader/build/loader/loader.bin
 ```
 
-The build first reproduces the reference first stage byte for byte, then
-adds 0110 and 0103. A changed digest is a new loader, and that is dani's
+The build adds 0110 and 0103 to the reference first stage. A changed digest is a new loader, and that is dani's
 decision. Keep the current file at `kernel/work/loader/loader.bin`, where the
-image builder and the tests look for it.
+image builder and the tests look for it. It is not in Git, because this build
+gives the same file again (checked 2026-12-22).
 
 Checks without a device:
 

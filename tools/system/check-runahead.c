@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 enum { VIDEO, AUDIO, BATTERY, RAM, STATE, KINDS };
@@ -39,6 +40,14 @@ static __typeof__(&retro_unserialize) core_load;
 static __typeof__(&retro_get_memory_data) memory;
 static __typeof__(&retro_get_memory_size) memory_size;
 
+// Gambatte puts the hour of loading in its state. The two sides load at slightly
+// different moments, so give both the same one. Needs -rdynamic.
+time_t time(time_t *t)
+{
+    if (t) *t = 1000000000;
+    return 1000000000;
+}
+
 static bool setup(unsigned command, void *data)
 {
     switch (command) {
@@ -66,7 +75,8 @@ static int16_t read_pad(unsigned port, unsigned device, unsigned index, unsigned
     return id < 16 ? held >> id & 1 : 0;
 }
 
-// A repeated picture (no data) leaves the last one on the screen.
+// A repeated picture (no data) leaves the last one on the screen. That one may
+// belong to buttons since taken back, so it counts as no picture on both sides.
 static void show(const void *data, unsigned width, unsigned height, size_t pitch)
 {
     if (!data || discard) return;
@@ -100,6 +110,7 @@ static void go(unsigned t, bool visible)
 {
     held = pad[t];
     discard = !visible;
+    if (visible) self->now->size[VIDEO] = 0;
     av = visible ? RETRO_AV_ENABLE_AUDIO | RETRO_AV_ENABLE_VIDEO : 0;
     run_frame(core_run);
     av = RETRO_AV_ENABLE_AUDIO | RETRO_AV_ENABLE_VIDEO;

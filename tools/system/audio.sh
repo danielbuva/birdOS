@@ -13,10 +13,12 @@ units=$1 conf=$2 sets=$3
 # of its memory, so it runs in its own instance for as long as bluetoothd
 # runs. The audio session still owns routing, volume and every default.
 # That instance needs Bluetooth and nothing else: no cameras, portals,
-# snap, sequencer bridge or device reservation.
+# snap, sequencer bridge or device reservation. It also has to publish its
+# own settings: it waits for them for ever, and no other instance runs.
 cat >"$conf/90-bird.conf" <<'EOF'
 wireplumber.profiles = {
   bluetooth = {
+    metadata.sm-settings = required
     support.settings = required
     support.log-settings = required
     hardware.bluetooth = required

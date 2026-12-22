@@ -67,3 +67,25 @@ routing and headset volume, while excluding unrelated portal,
 camera and reserve services. Candidate retirement only after
 owner tests show no fallback or accessibility/peripheral consumer.
 No patch or config removal, resolved-target size or runtime result.
+
+## ROCKNIX incremental review (task 74)
+
+**Analysis**, birdOS `8dc13a7`, latest observed upstream endpoint
+[751cd67e](https://github.com/ROCKNIX/distribution/commit/751cd67e2cdee0979e3e1153ab513c8cd6115990),
+2026-12-22 12:12 UTC. The
+[delta from prior reviewed b6415cc4](https://github.com/ROCKNIX/distribution/compare/b6415cc4e154c04edb6b72f16dafe8576adc4730...751cd67e2cdee0979e3e1153ab513c8cd6115990)
+reports nine commits ahead and 136 changed paths. No H700 kernel,
+display, power, USB or firmware paths changed in this delta. Azahar
+(131 paths), EmulationStation config and an RK3566 RG DS sensor
+mapping are not our selected device/routes.
+
+The shared optional compatibility overlap is Box64/Box86/Wine:
+upstream Box64 e9f186d7, Box86 bb716a2a and Wine 12.0-rc2,
+with added Box64 tuning for other SoCs. Our independent pinned
+Box64 7eeb5016 and Box86 0579f8b9 use explicit Cortex-A53 flags;
+Wine is not selected. **Retain** until matched optional port
+correctness, startup, size, source and license review identifies a
+benefit. Do not transfer non-H700 hardware tuning. This is the
+bounded new delta only, not exhaustive review of the thousands of
+commits since the pinned ancestor or proof of current branch HEAD.
+No source downloads, builds or defaults changed.

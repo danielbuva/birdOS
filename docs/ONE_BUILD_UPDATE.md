@@ -322,6 +322,17 @@ and selections, low space and ambiguous names.
 AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
 buttons, and power cuts inside each write and after each point of no return.
 The kernel there is Ubuntu 6.8, not ours, and USB export is not emulated.
+
+**Rare standstills in these guests came from the emulator, not from birdOS.**
+About one run in fifty stopped for good, always at another point. One was caught
+on 2026-12-22 in a power cut repair. The guest slept until its next timer. QEMU
+8.2.2 held that timer in its list, minutes overdue, with a finished card
+transfer waiting, while its main loop slept without a limit. When a debugger
+touched it, the same run went on and passed. A handheld has no such loop, and
+neither tool waits without a limit for anything but a card write. Our guests now
+[touch QEMU every 5 seconds](../tools/cloud/guest_diagnostics.py), so a missed
+wakeup costs seconds. Another wait was the test's own: its power-cut watcher
+looped on a finished tool. It is fixed too.
 Host tests cover the pinning on its own. A complete release built with
 `rescue_key` needs the Mac's SYSTEM build and has not been made.
 

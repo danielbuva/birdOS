@@ -66,13 +66,16 @@ if step apps; then both apps-armhf apps; run clients; run saves; fi
 if step providers; then run providers; run port-libs; run reader; fi
 if step system; then
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
-    rm -rf "${out:?}/guest"
+    rm -rf "${out:?}/guest" "$out/checked"
     run system-multilib
     run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
     wait "$checks"
+    echo "$commit" >"$out/checked"
 fi
 if step sign; then
+    # Only what the system step built and checked from this commit.
+    [[ -f $out/checked && $(cat "$out/checked") = "$commit" ]] || { echo 'the system step has not passed'; exit 1; }
     rm -rf "${out:?}/scratch" "$out/b$number"
     mkdir "$out/b$number"
     release=$(python3 -B "$here/version.py")

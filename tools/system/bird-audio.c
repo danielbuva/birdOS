@@ -69,7 +69,7 @@ struct impl {
     struct spa_hook monitor_listener;
     struct spa_source *codec;       /* the job that powers the codec up */
     pid_t codec_job;
-    struct spa_list cards, nodes;
+    struct spa_list cards, headsets, nodes;
 
     char wanted[2][256];            /* default.configured.audio.{sink,source} */
     char chosen[2][256];            /* default.audio.{sink,source} */
@@ -97,6 +97,16 @@ struct card {
     int32_t profile;                    /* the last one chosen here */
     int32_t route[BIRD_MAX_DEVICES];    /* active port of each ACP device */
     bool changed;
+};
+
+/* A Bluetooth device, in WirePlumber's process. Its answers arrive later. */
+struct headset {
+    struct spa_list link;
+    struct spa_device *remote;
+    struct spa_hook remote_listener, device_listener;
+    struct best_profile { int32_t index, priority; bool yes; } best;
+    int32_t profile, route;             /* the last ones chosen and levelled here */
+    int asked, end, routes;             /* our questions' numbers */
 };
 
 struct node {
@@ -187,24 +197,25 @@ struct routes {
     struct { int32_t index, device; uint32_t channels; } item[BIRD_MAX_DEVICES];
 };
 
-static void collect_route(struct card *card, const struct route *r, void *data)
+static bool add_route(struct routes *list, const struct route *r)
 {
-    struct routes *list = data;
     float volumes[SPA_AUDIO_MAX_CHANNELS];
     const struct spa_pod_prop *p;
-    if (list->n == BIRD_MAX_DEVICES || card->route[r->device] == r->index || !r->props ||
+    if (list->n == BIRD_MAX_DEVICES || !r->props ||
         !(p = spa_pod_find_prop(r->props, NULL, SPA_PROP_channelVolumes)))
-        return;
+        return false;
     list->item[list->n].index = r->index;
     list->item[list->n].device = r->device;
     list->item[list->n++].channels =
         spa_pod_copy_array(&p->value, SPA_TYPE_Float, volumes, SPA_AUDIO_MAX_CHANNELS);
+    return true;
 }
 
-struct best_profile {
-    int32_t index, priority;
-    bool yes;
-};
+static void collect_route(struct card *card, const struct route *r, void *data)
+{
+    if (card->route[r->device] != r->index)
+        add_route(data, r);
+}
 
 static void profile_result(void *data, int seq, int res, uint32_t type, const void *result)
 {
@@ -228,6 +239,15 @@ static void profile_result(void *data, int seq, int res, uint32_t type, const vo
     *best = (struct best_profile) { index, off ? -1 : priority, yes && !off };
 }
 
+static void set_profile(struct spa_device *device, int32_t index)
+{
+    uint8_t buffer[128];
+    struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+    spa_device_set_param(device, SPA_PARAM_Profile, 0,
+        spa_pod_builder_add_object(&b, SPA_TYPE_OBJECT_ParamProfile, SPA_PARAM_Profile,
+                                   SPA_PARAM_PROFILE_index, SPA_POD_Int(index)));
+}
+
 /* ACP would open a headset whose jack it cannot sense as raw channels.
  * Take the best ordinary profile. A choice made by hand stays until the
  * card itself changes. */
@@ -238,17 +258,35 @@ static void choose_profile(struct card *card)
     };
     struct best_profile best = { .index = -1 };
     struct spa_hook listener = { 0 };
-    uint8_t buffer[128];
-    struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
     spa_device_add_listener(card->acp, &listener, &events, &best);
     spa_device_enum_params(card->acp, 0, SPA_PARAM_EnumProfile, 0, UINT32_MAX, NULL);
     spa_hook_remove(&listener);
     if (best.index < 0 || best.index == card->profile)
         return;
     card->profile = best.index;
-    spa_device_set_param(card->acp, SPA_PARAM_Profile, 0,
-        spa_pod_builder_add_object(&b, SPA_TYPE_OBJECT_ParamProfile, SPA_PARAM_Profile,
-                                   SPA_PARAM_PROFILE_index, SPA_POD_Int(best.index)));
+    set_profile(card->acp, best.index);
+}
+
+static void set_route_level(struct spa_device *device, int32_t index, int32_t port, uint32_t channels, float level)
+{
+    uint8_t buffer[1024];
+    float volumes[SPA_AUDIO_MAX_CHANNELS];
+    struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+    struct spa_pod_frame f[2];
+    for (uint32_t c = 0; c < channels; c++)
+        volumes[c] = level;
+    spa_pod_builder_push_object(&b, &f[0], SPA_TYPE_OBJECT_ParamRoute, SPA_PARAM_Route);
+    spa_pod_builder_add(&b, SPA_PARAM_ROUTE_index, SPA_POD_Int(index),
+                        SPA_PARAM_ROUTE_device, SPA_POD_Int(port), 0);
+    spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_props, 0);
+    spa_pod_builder_push_object(&b, &f[1], SPA_TYPE_OBJECT_Props, SPA_PARAM_Route);
+    spa_pod_builder_add(&b, SPA_PROP_mute, SPA_POD_Bool(false),
+                        SPA_PROP_channelVolumes,
+                        SPA_POD_Array(sizeof(float), SPA_TYPE_Float, channels, volumes), 0);
+    spa_pod_builder_pop(&b, &f[1]);
+    struct spa_pod *param = spa_pod_builder_pop(&b, &f[0]);
+    if (param)
+        spa_device_set_param(device, SPA_PARAM_Route, 0, param);
 }
 
 /* Every new route starts audible at the current volume, so the jack
@@ -258,25 +296,9 @@ static void level_routes(struct card *card)
     struct routes list = { 0 };
     for_each_route(card, collect_route, &list);
     for (unsigned i = 0; i < list.n; i++) {
-        uint8_t buffer[1024];
-        float volumes[SPA_AUDIO_MAX_CHANNELS];
-        struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-        struct spa_pod_frame f[2];
         card->route[list.item[i].device] = list.item[i].index;
-        for (uint32_t c = 0; c < list.item[i].channels; c++)
-            volumes[c] = card->impl->level;
-        spa_pod_builder_push_object(&b, &f[0], SPA_TYPE_OBJECT_ParamRoute, SPA_PARAM_Route);
-        spa_pod_builder_add(&b, SPA_PARAM_ROUTE_index, SPA_POD_Int(list.item[i].index),
-                            SPA_PARAM_ROUTE_device, SPA_POD_Int(list.item[i].device), 0);
-        spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_props, 0);
-        spa_pod_builder_push_object(&b, &f[1], SPA_TYPE_OBJECT_Props, SPA_PARAM_Route);
-        spa_pod_builder_add(&b, SPA_PROP_mute, SPA_POD_Bool(false),
-                            SPA_PROP_channelVolumes,
-                            SPA_POD_Array(sizeof(float), SPA_TYPE_Float, list.item[i].channels, volumes), 0);
-        spa_pod_builder_pop(&b, &f[1]);
-        struct spa_pod *param = spa_pod_builder_pop(&b, &f[0]);
-        if (param)
-            spa_device_set_param(card->acp, SPA_PARAM_Route, 0, param);
+        set_route_level(card->acp, list.item[i].index, list.item[i].device, list.item[i].channels,
+                        card->impl->level);
     }
 }
 
@@ -640,6 +662,81 @@ static void wait_for_codec(struct impl *impl)
         close(fd);
     }
     find_cards(impl);
+}
+
+/* ---- Bluetooth ---- */
+
+/* A headset connects with its profile off, then plays at full volume.
+ * WirePlumber's instance only announces it, so both are set here, by the rules
+ * for cards. Answers to
+ * other clients' questions pass here too; the numbers tell ours apart. */
+static void headset_ask(struct headset *h)
+{
+    h->best = (struct best_profile) { .index = -1 };
+    h->asked = spa_device_enum_params(h->remote, 0, SPA_PARAM_EnumProfile, 0, UINT32_MAX, NULL);
+    h->end = spa_device_sync(h->remote, 0);
+    h->routes = spa_device_enum_params(h->remote, 0, SPA_PARAM_Route, 0, UINT32_MAX, NULL);
+}
+
+static void headset_route(struct card *card, const struct route *r, void *data)
+{
+    struct headset *h = data;
+    struct routes list = { 0 };
+    if (r->index == h->route || !add_route(&list, r))
+        return;
+    h->route = r->index;
+    set_route_level(h->remote, r->index, r->device, list.item[0].channels,
+                    bird_level(bird_saved_volume(BIRD_SETTINGS)));
+}
+
+static void headset_result(void *data, int seq, int res, uint32_t type, const void *result)
+{
+    struct headset *h = data;
+    struct route_visit v = { headset_route, NULL, h };
+    if (seq == h->routes)
+        route_result(&v, seq, res, type, result);
+    else if (seq == h->asked)
+        profile_result(&h->best, seq, res, type, result);
+    else if (seq == h->end && h->best.index >= 0 && h->best.index != h->profile) {
+        h->profile = h->best.index;
+        set_profile(h->remote, h->profile);
+    }
+}
+
+static void headset_info(void *data, const struct pw_device_info *info)
+{
+    if (info->change_mask & PW_DEVICE_CHANGE_MASK_PARAMS)
+        headset_ask(data);
+}
+
+static void headset_gone(void *data)
+{
+    struct headset *h = data;
+    spa_hook_remove(&h->remote_listener);
+    spa_hook_remove(&h->device_listener);
+    spa_list_remove(&h->link);
+    free(h);
+}
+
+static void headset_add(struct impl *impl, struct pw_impl_device *device)
+{
+    static const struct pw_impl_device_events events = {
+        PW_VERSION_IMPL_DEVICE_EVENTS, .destroy = headset_gone, .info_changed = headset_info,
+    };
+    static const struct spa_device_events results = {
+        SPA_VERSION_DEVICE_EVENTS, .result = headset_result,
+    };
+    const char *api = pw_properties_get(pw_impl_device_get_properties(device), PW_KEY_DEVICE_API);
+    struct spa_device *remote = pw_impl_device_get_implementation(device);
+    struct headset *h = api && spa_streq(api, "bluez5") && remote ? calloc(1, sizeof(*h)) : NULL;
+    if (!h)
+        return;
+    h->remote = remote;
+    h->profile = h->route = -1;
+    spa_list_append(&impl->headsets, &h->link);
+    spa_device_add_listener(remote, &h->remote_listener, &results, h);
+    pw_impl_device_add_listener(device, &h->device_listener, &events, h);
+    headset_ask(h);
 }
 
 /* ---- HDMI ---- */
@@ -1154,6 +1251,8 @@ static const struct pw_impl_node_events node_events = {
 static void global_added(void *data, struct pw_global *global)
 {
     struct impl *impl = data;
+    if (pw_global_is_type(global, PW_TYPE_INTERFACE_Device))
+        headset_add(impl, pw_global_get_object(global));
     if (!pw_global_is_type(global, PW_TYPE_INTERFACE_Node))
         return;
     struct pw_impl_node *object = pw_global_get_object(global);
@@ -1204,6 +1303,9 @@ static void module_destroy(void *data)
     }
     spa_list_consume(card, &impl->cards, link)
         card_destroy(card);
+    struct headset *h;
+    spa_list_consume(h, &impl->headsets, link)
+        headset_gone(h);
     spa_list_consume(n, &impl->nodes, link) {
         drop_links(n);
         node_destroy(n);
@@ -1239,6 +1341,7 @@ int pipewire__module_init(struct pw_impl_module *module, const char *args)
     impl->context = pw_impl_module_get_context(module);
     impl->loop = pw_context_get_main_loop(impl->context);
     spa_list_init(&impl->cards);
+    spa_list_init(&impl->headsets);
     spa_list_init(&impl->nodes);
     /* The audio guest points this at a file it writes. */
     struct pw_properties *options = args ? pw_properties_new_string(args) : NULL;
