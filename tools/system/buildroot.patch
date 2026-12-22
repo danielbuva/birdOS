@@ -45,6 +45,11 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 +
 +SDL2_DEPENDENCIES += pulseaudio wayland host-wayland libxkbcommon libusb
 +SDL2_MAKE_OPTS += WAYLAND_SCANNER=$(HOST_DIR)/bin/wayland-scanner
+--- a/package/coreutils/coreutils.mk
++++ b/package/coreutils/coreutils.mk
+@@ -91 +91 @@
+-COREUTILS_CONF_OPTS += --with-openssl=yes
++COREUTILS_CONF_OPTS += --without-openssl --with-linux-crypto --without-libgmp --disable-libcap
 --- a/package/ffmpeg/ffmpeg.mk
 +++ b/package/ffmpeg/ffmpeg.mk
 @@ -233 +233 @@
