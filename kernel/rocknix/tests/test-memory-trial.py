@@ -43,6 +43,41 @@ for bad in ("press:x", "jump", "state:1"):
         continue
     raise AssertionError(bad)
 
+def child_observation_available():
+    """Probe /proc's children list with a known, independent parent and child."""
+    command = (
+        "import subprocess, sys\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        "try:\n"
+        "    print(child.pid, flush=True)\n"
+        "    sys.stdin.read()\n"
+        "finally:\n"
+        "    child.terminate()\n"
+        "    child.wait()\n"
+    )
+    with subprocess.Popen([sys.executable, "-c", command], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True) as probe:
+        try:
+            known = int(probe.stdout.readline())
+            children = Path(f"/proc/{probe.pid}/task/{probe.pid}/children")
+            try:
+                observed = children.read_text().split()
+            except (FileNotFoundError, PermissionError):
+                # Only this independent facility may be absent: both processes
+                # are still alive and visible while the parent waits for EOF.
+                assert probe.poll() is None
+                for pid in (probe.pid, known):
+                    assert Path(f"/proc/{pid}/status").read_text().startswith("Name:")
+                return False
+            assert str(known) in observed, observed
+            return True
+        finally:
+            probe.stdin.close()
+            assert probe.wait(5) == 0
+
+
+observe_guard = child_observation_available()
+
 # The guard frees the reservation and puts the settings and the menu back when
 # its owner ends it, when the owner is killed outright, and when its time limit
 # passes. With the privilege to lock memory the reservation is the real 1 GB
@@ -96,17 +131,26 @@ with tempfile.TemporaryDirectory() as tmp:
 
     child = start(30, 30)
     assert not restored()
-    guard = int(Path(f"/proc/{child.pid}/task/{child.pid}/children").read_text().split()[0])
-    if os.geteuid() == 0:
-        locked = trial["table"](Path(f"/proc/{guard}/status").read_text())["VmLck"]
-        assert not locked or locked >= size, locked  # 0: no privilege to lock
+    if observe_guard:
+        guard = int(Path(f"/proc/{child.pid}/task/{child.pid}/children").read_text().split()[0])
+        if os.geteuid() == 0:
+            locked = trial["table"](Path(f"/proc/{guard}/status").read_text())["VmLck"]
+            assert not locked or locked >= size, locked  # 0: no privilege to lock
     child.send_signal(signal.SIGKILL)
     child.wait(5)
-    until(lambda: gone(guard))
-    assert restored()
+    if observe_guard:
+        until(lambda: gone(guard))
+        assert restored()
+    else:
+        # Even without the PID, settings and menu restoration must still happen.
+        until(restored)
 
     child = start(.2, 3)
     until(restored)  # the limit, with the owner still running
     assert child.poll() is None
     child.wait(10)
+if not observe_guard:
+    print("PASS memory trial: graceful, SIGKILL and time-limit restoration")
+    print("SKIP: /proc task children list unavailable on this host (guard PID, VmLck and exit observation)")
+    raise SystemExit(77)
 print(f"PASS memory trial, {size} KiB reservation freed after SIGKILL")
