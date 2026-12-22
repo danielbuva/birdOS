@@ -132,15 +132,17 @@ another host, such as Cloudflare R2.
 
 ### Updates and the signature (approved)
 
-Checked against the code by the update thread on 2026-12-22. Nothing is built.
+Checked against the code by the update thread on 2026-12-22. The updater and
+rescue tool do this now, host tested only. The launch routes are step 3.
 
 - One signed description per build lists the base files and **every** pack with its
   hash, size and what it needs.
 - The card's choice is a small unsigned file. It can only leave out or add packs that
   are signed anyway, so the worst it can do is hide a feature.
-- The rescue tool and the updater accept a build when the base is right, every pack
-  present matches the list and the chosen packs with everything they need are there.
-  Today both want one exact set of options and files, so both must change.
+- The rescue tool and the updater accept a build when the base is right and every
+  pack present matches the list. The updater writes the chosen packs with what they
+  need, and a repair restores those and the ones already there. A newly chosen pack
+  that is missing does not stop an update or going back.
 - The launch routes (`run-content.sh`, `core-routes.tsv`) are the same for every
   choice and look for the pack when a game starts. Today they are generated from the
   choice and belong to the signed boot files, so each choice would change the base.
@@ -177,7 +179,7 @@ a part that can be left out becomes a choice.
 | Step | What | Who | Needs |
 | --- | --- | --- | --- |
 | 1 | Cut and join the image | Alpha thread | Done on a host |
-| 2 | Change the updater and rescue tool to accept any signed set | Update thread | The alpha updater |
+| 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done on a host, not on a unit |
 | 3 | Build SYSTEM without the six packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |

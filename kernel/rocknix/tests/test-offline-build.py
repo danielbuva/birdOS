@@ -102,6 +102,138 @@ class BuildFixture(unittest.TestCase):
         return u.installed_build(self.flash, self.data, self.pub)["release"]
 
 
+NEEDS = {"books": [], "compat32": ["ports"], "ports": []}
+
+
+class Packs(BuildFixture):
+    """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
+    def packed(self, release, number, follows):
+        path = self.root/f"bundle-{release}"
+        fixture(path/"boot", path/"runtime", release, ["music"])
+        shutil.rmtree(path/"runtime/packs")
+        (path/"runtime/components.json").unlink()
+        for name in NEEDS:
+            put(path/"runtime", u.pack_file(name), (name+release).encode())
+        u.sign_build(path, self.key, number, follows, NEEDS)
+        return path
+
+    def choose(self, text):
+        put(self.data, u.CHOICES, text.encode())
+
+    def held(self, release):
+        runtime = u.paths(self.flash, self.data, release)[1]
+        return sorted(p.stem for p in (runtime/"packs").glob("*.birdpack"))
+
+    def install(self, bundle):
+        return u.install_build(self.flash, self.data, bundle, self.pub)
+
+    def test_only_the_chosen_parts_and_what_they_need(self):
+        self.choose("bird-choices 1\ncompat32\ngone-since\n" + " "*200 + "\n")
+        v2 = self.packed("v2", 2, 1)
+        self.install(v2)
+        self.assertEqual(self.held("v2"), ["compat32", "ports"])
+        self.assertEqual(self.active(), "v2")
+        self.assertEqual(self.install(v2)["action"], "already-active")
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        # A bundle holding only some parts is the same signed build.
+        for name in ("books",):
+            (v2/"runtime"/u.pack_file(name)).unlink()
+        u.verify_build(v2, self.pub)
+
+    def test_choosing_nothing_and_choosing_nothing_readable(self):
+        self.choose("bird-choices 1\n")
+        self.install(self.packed("v2", 2, 1))
+        self.assertEqual(self.held("v2"), [])
+        u.accept_build(self.flash, self.data, self.pub)
+        for number, damaged in ((3, "bird-choices 1\nbooks"), (4, "junk\n"), (5, "bird-choices 1\n../x\n")):
+            self.choose(damaged)
+            put(u.paths(self.flash, self.data, f"v{number-1}")[1], u.pack_file("books"),
+                f"booksv{number-1}".encode())
+            with self.subTest(damaged=damaged):
+                # The running build's folder stands in for the file.
+                if number == 3:
+                    self.install(self.packed("v3", 3, 2))
+                else:
+                    self.install(self.packed(f"v{number}", number, number-1))
+                self.assertEqual(self.held(f"v{number}"), ["books"])
+                u.accept_build(self.flash, self.data, self.pub)
+
+    def test_a_card_that_had_everything_keeps_everything(self):
+        self.install(self.packed("v2", 2, 1))
+        self.assertEqual(self.held("v2"), sorted(NEEDS))
+
+    def test_parts_added_later(self):
+        self.choose("bird-choices 1\nbooks\n")
+        v2 = self.packed("v2", 2, 1)
+        self.install(v2)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.choose("bird-choices 1\nbooks\nports\n")
+        self.assertEqual(self.install(v2)["action"], "already-active")
+        self.assertEqual(self.held("v2"), ["books", "ports"])
+        self.assertEqual(self.active(), "v2")
+
+    def test_a_new_choice_after_going_back(self):
+        self.choose("bird-choices 1\nbooks\n")
+        v2 = self.packed("v2", 2, 1)
+        self.install(v2)
+        u.revert_build(self.flash, self.data, self.pub)
+        self.choose("bird-choices 1\nports\n")
+        self.install(v2)
+        self.assertEqual(self.held("v2"), ["books", "ports"])
+        self.assertEqual(self.active(), "v2")
+
+    def test_a_part_staged_before_a_cut_and_no_longer_chosen(self):
+        self.choose("bird-choices 1\nbooks\n")
+        v2 = self.packed("v2", 2, 1)
+
+        def cut(step):
+            if step == "runtime":
+                raise RuntimeError
+        runtime = u.paths(self.flash, self.data, "v2")[1]
+        put(u.staging(runtime), u.pack_file("ports"), b"portsv2")
+        self.install(v2)
+        self.assertEqual(self.held("v2"), ["books"])
+
+    def test_missing_extra_and_altered_parts(self):
+        self.choose("bird-choices 1\nbooks\n")
+        v2 = self.packed("v2", 2, 1)
+        book = v2/"runtime"/u.pack_file("books")
+        original = book.read_bytes()
+        book.unlink()
+        self.assertRaisesRegex(ValueError, "lacks a chosen part", self.install, v2)
+        book.write_bytes(b"other bytes")
+        self.assertRaisesRegex(ValueError, "altered bundle", self.install, v2)
+        book.write_bytes(original)
+        put(v2/"runtime", u.pack_file("extra"), b"not listed")
+        self.assertRaisesRegex(ValueError, "altered bundle", self.install, v2)
+        (v2/"runtime"/u.pack_file("extra")).unlink()
+        self.install(v2)
+        runtime = u.paths(self.flash, self.data, "v2")[1]
+        put(runtime, u.pack_file("extra"), b"not listed")
+        self.assertRaisesRegex(ValueError, "differ from their signed", u.accept_build,
+                               self.flash, self.data, self.pub)
+
+    def test_repair_restores_the_chosen_parts(self):
+        self.choose("bird-choices 1\nbooks\n")
+        v2 = self.packed("v2", 2, 1)
+        self.install(v2)
+        u.accept_build(self.flash, self.data, self.pub)
+        runtime = u.paths(self.flash, self.data, "v2")[1]
+        (runtime/u.pack_file("books")).write_bytes(b"rot")
+        self.choose("bird-choices 1\nbooks\ncompat32\n")
+        u.repair_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.held("v2"), ["books", "compat32", "ports"])
+        self.assertEqual((runtime/u.pack_file("books")).read_bytes(), b"booksv2")
+
+    def test_signing_needs_every_part(self):
+        v2 = self.packed("v2", 2, 1)
+        for name in u.BUILD_MEMBERS:
+            (v2/name).unlink()
+        (v2/"runtime"/u.pack_file("books")).unlink()
+        self.assertRaisesRegex(ValueError, "every pack", u.sign_build, v2, self.key, 2, 1, NEEDS)
+
+
 class OneBuild(BuildFixture):
     def test_install_accept(self):
         v2 = self.bundle("v2", 2, 1, options=("portmaster", "sys-gb"))

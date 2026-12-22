@@ -278,6 +278,26 @@ def settle(card):
     return 0
 
 
+def installed(card):
+    return json.loads(u.described(card.data, card.running)[0].read_bytes())
+
+
+def to_copy(card, desc):
+    """The runtime files this card takes: everything, less the packs it did
+    not choose (docs/CHOICES.md)."""
+    if "packs" not in desc:
+        return desc["runtime"]
+    u.check_needs(desc["packs"])
+    return u.with_packs(desc, u.wanted_packs(card.data, desc, installed(card),
+                                             card.data/"Bird/runtime"/card.running))
+
+
+def missing_parts(card, desc):
+    """Packs chosen since the running build was installed."""
+    runtime = card.data/"Bird/runtime"/card.running
+    return desc["release"] == card.running and any(not (runtime/name).is_file() for name in to_copy(card, desc))
+
+
 def offer(card):
     """The installed half: signature, then the update's own installer."""
     u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
@@ -291,7 +311,7 @@ def offer(card):
                             ["NO UPDATE FILE FOUND", "COPY IT TO THE CARD FIRST"]))
         return 0
     build, path, desc = found
-    if build <= card.number(card.running):
+    if build <= card.number(card.running) and not missing_parts(card, desc):
         card.console.tell("THIS CARD IS UP TO DATE", *label(card.running))
         return 0
     into = card.work/"installer"
@@ -322,13 +342,17 @@ def apply(card, path, trust):
     """The new build's half. Its offline.py checks and installs everything."""
     console = card.console
     desc, archive = read_update(path, trust)
-    u.require(desc["build"] > card.number(card.running), "not a newer version")
-    if not console.ask("INSTALL THIS UPDATE?", *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
+    adding = missing_parts(card, desc)
+    u.require(adding or desc["build"] > card.number(card.running), "not a newer version")
+    question = "ADD THE CHOSEN PARTS?" if adding else "INSTALL THIS UPDATE?"
+    if not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
                        "A  INSTALL", "B  CANCEL"):
         return 0
     u.require(card.charged(), "charge the battery first")
     console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
-    files = {f"{tree}/{name}": record for tree in ("boot", "runtime") for name, record in desc[tree].items()}
+    files = {f"{tree}/{name}": record
+             for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc)))
+             for name, record in listed.items()}
     total = sum(size for size, _ in files.values())
     shutil.rmtree(card.incoming, ignore_errors=True)
     # One copy unpacked and one installed, beside the file itself.
@@ -347,6 +371,9 @@ def apply(card, path, trust):
     shutil.rmtree(card.incoming)
     path.unlink()
     os.sync()
+    if adding:
+        console.tell("THE PARTS ARE ADDED")
+        return 0
     console.show("RESTARTING")
     return RESTART
 

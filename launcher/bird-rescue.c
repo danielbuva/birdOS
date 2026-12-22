@@ -367,6 +367,9 @@ static int signature_ok(const u8 *digest, const u8 *signature, u64 size) {
 
 /* ---- the signed description, in offline.py's canonical JSON ---- */
 struct file { const char *name; u64 size; u8 digest[32]; u8 boot, write; };
+/* An optional part of a build (docs/CHOICES.md) and the parts it needs. */
+#define MAX_PACKS 32
+struct pack { const char *name; u32 wants; };
 struct build {
     char body[BODY_BYTES + 1];
     u8 sig[SIG_BYTES];
@@ -375,6 +378,8 @@ struct build {
     u64 options_bytes;
     struct file files[MAX_FILES];
     int count;
+    struct pack packs[MAX_PACKS];
+    int pack_count;
 };
 static struct build target, stored;
 static char *cursor;
@@ -446,14 +451,56 @@ static int take_strings(void) {
     while (*cursor && *cursor != ']') cursor++;
     return take("]");
 }
+static int pack_index(const struct build *b, const char *name, u64 n) {
+    for (int i = 0; i < b->pack_count; i++)
+        if (length(b->packs[i].name) == n && same_bytes(b->packs[i].name, name, n)) return i;
+    return -1;
+}
+/* {"name":["needed",...],...}. Names first, so a list may name a later one. */
+static int take_packs(struct build *b) {
+    char *lists[MAX_PACKS], *end;
+    if (!take("{")) return 0;
+    if (take("}")) return 1;
+    do {
+        struct pack *p = &b->packs[b->pack_count];
+        if (b->pack_count == MAX_PACKS || !(p->name = take_string()) || !take(":[")) return 0;
+        p->wants = 0;
+        lists[b->pack_count++] = cursor;
+        while (*cursor && *cursor != ']') cursor++;
+        if (!take("]")) return 0;
+    } while (take(","));
+    if (!take("}")) return 0;
+    end = cursor;
+    for (int i = 0; i < b->pack_count; i++) {
+        cursor = lists[i];
+        if (*cursor == ']') continue;
+        do {
+            const char *name = take_string();
+            int j = name ? pack_index(b, name, length(name)) : -1;
+            if (j < 0) return 0;
+            b->packs[i].wants |= 1U << j;
+        } while (take(","));
+        if (!take("]")) return 0;
+    }
+    cursor = end;
+    return 1;
+}
+/* The pack a file is, or -1 for a file every card holds. */
+static int pack_of(const struct build *b, const struct file *f) {
+    u64 n = length(f->name);
+    if (f->boot || n < 15 || !starts(f->name, "packs/") || !same(f->name + n - 9, ".birdpack")) return -1;
+    return pack_index(b, f->name + 6, n - 15);
+}
 static int parse(struct build *b) {
     u64 follows;
     cursor = b->body;
     b->count = 0;
+    b->pack_count = 0;
     return take("{\"boot\":") && take_files(b, 1) && take(",\"build\":") && take_number(&b->number) &&
         take(",\"contract\":" BIRD_RESCUE_CONTRACT ",\"follows\":") && take_number(&follows) &&
         follows <= b->number && take(",\"loaders\":") && take_strings() && take(",\"options\":") &&
         (b->options = cursor, take_strings()) && (b->options_bytes = (u64)(cursor - b->options), 1) &&
+        (!take(",\"packs\":") || take_packs(b)) &&
         take(",\"release\":") && (b->release = take_string()) && release_ok(b->release) &&
         take(",\"runtime\":") && take_files(b, 0) && take(",\"schema\":\"bird-build-v1\"}") &&
         cursor == b->body + b->body_bytes;
@@ -691,11 +738,62 @@ static const char *other_variant(const struct build *b, const char *stored_base,
     return same_bytes(text + 11, b->options, b->options_bytes) ? 0 : "the installed build has other options";
 }
 
+/* The card's unsigned choice: "bird-choices 1", then one pack name a line, with
+ * trailing space ignored. Returns 0 when it is missing or damaged. Names this
+ * build does not have are ignored. */
+static int chosen_packs(const struct build *b, u32 *chosen) {
+    static char text[4098];
+    char path[PATH_BYTES];
+    long n;
+    join(path, data, "/Bird/choices.txt", 0, 0);
+    n = kind(path, 0) == ENTRY_FILE ? read_file(path, text, sizeof(text) - 1) : -1;
+    if (n <= 0 || n > 4096 || text[n-1] != '\n') return 0;
+    *chosen = 0;
+    for (long start = 0, i = 0; i < n; i++) {
+        if (text[i] != '\n') continue;
+        long end = i;
+        while (end > start && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r')) end--;
+        if (!start) {
+            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return 0;
+        } else if (end > start) {
+            if (end - start > 40) return 0;
+            for (long k = start; k < end; k++) {
+                char c = text[k];
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return 0;
+            }
+            int j = pack_index(b, text + start, (u64)(end - start));
+            if (j >= 0) *chosen |= 1U << j;
+        }
+        start = i + 1;
+    }
+    return 1;
+}
+/* What a repair restores, as offline.repair_build: the packs the card holds,
+ * and the chosen ones (else the held ones) with everything they need. */
+static u32 packs_to_keep(const struct build *b) {
+    char root[PATH_BYTES];
+    u32 held = 0, wanted, before;
+    join(root, data, "/Bird/runtime/", b->release, 0);
+    for (int i = 0; i < b->count; i++) {
+        int p = pack_of(b, &b->files[i]);
+        if (p < 0) continue;
+        if (tree_entry(root, b->files[i].name)) held |= 1U << p;
+    }
+    if (!chosen_packs(b, &wanted)) wanted = held;
+    do {
+        before = wanted;
+        for (int i = 0; i < b->pack_count; i++)
+            if (wanted >> i & 1) wanted |= b->packs[i].wants;
+    } while (wanted != before);
+    return held | wanted;
+}
+
 static int repair(const char *release) {
     char bundle[PATH_BYTES], base[PATH_BYTES], root[PATH_BYTES], path[PATH_BYTES], from[PATH_BYTES], scratch[PATH_BYTES];
     const char *why, *active;
     u64 need[2] = { 0, 0 };
     int changes = 0, known = 0, status;
+    u32 keep;
 
     if (!release_ok(release)) return refuse("unknown running build", 0);
     join(bundle, data, "/Bird/incoming/", release, "/");
@@ -711,9 +809,12 @@ static int repair(const char *release) {
     join(path, data, "/Bird/runtime", 0, 0);
     if (entry(root, release) != 1 || entry(path, release) < 0) return refuse("missing or ambiguous build folder", 0);
     join(base, data, "/Bird/runtime/", release, ".");
+    keep = packs_to_keep(&target);
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
-        int found;
+        int found, pack = pack_of(&target, f);
+        f->write = 0;
+        if (pack >= 0 && !(keep >> pack & 1)) continue;
         file_root(root, &target, f);
         if ((found = tree_entry(root, f->name)) < 0) return refuse("ambiguous file name: ", f->name);
         join(path, root, "/", f->name, 0);
@@ -835,6 +936,7 @@ static int check_previous(void) {
         struct file *f = &target.files[i];
         file_root(root, &target, f);
         join(path, root, "/", f->name, 0);
+        if (pack_of(&target, f) >= 0 && !tree_entry(root, f->name)) continue;  /* not chosen */
         if (tree_entry(root, f->name) != 1 || !matches(path, f->size, f->digest))
             return refuse("previous build is damaged: ", f->name);
     }

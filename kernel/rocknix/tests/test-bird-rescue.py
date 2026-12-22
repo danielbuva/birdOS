@@ -280,6 +280,61 @@ class Rescue(fixtures.BuildFixture):
     def active_after_cut(self):
         return u.selected(self.flash/u.SELECTOR)
 
+    def packed_card(self):
+        """An accepted build whose card left some optional parts out."""
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\ngone-since\n")
+        v2 = fixtures.Packs.packed(self, "v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.incoming = self.data/"Bird/incoming/v2"
+        return v2, u.paths(self.flash, self.data, "v2")[1]/"packs"
+
+    def test_repairs_the_parts_the_updater_would(self):
+        v2, packs = self.packed_card()
+        intact = self.card()
+        self.offer_bundle(v2)
+        self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+        self.assertIn("nothing was damaged", self.log)
+        self.assertEqual(self.card(), intact)
+        # A held part is repaired even when no longer chosen. A chosen one that
+        # is missing comes with what it needs. An unreadable choice adds nothing.
+        for choice, held in ((b"bird-choices 1\ncompat32\n", ["books", "compat32", "ports"]),
+                             (b"bird-choices 1\nports\n", ["books", "ports"]), (b"bird-choices 1\n", ["books"]),
+                             (b"bird-choices 1\nports", ["books"]), (b"other\nports\n", ["books"]),
+                             (b"bird-choices 1\n../x\n", ["books"]), (None, ["books"])):
+            for extra in packs.iterdir():
+                if extra.name != "books.birdpack":
+                    extra.unlink()
+            (packs/"books.birdpack").write_bytes(b"rot")
+            if choice is None:
+                (self.data/u.CHOICES).unlink()
+            else:
+                put(self.data, u.CHOICES, choice)
+            with self.subTest(choice=choice):
+                self.offer_bundle(v2)
+                self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+                self.assertEqual(sorted(p.stem for p in packs.iterdir()), held)
+                ours = self.card()
+                for extra in packs.iterdir():
+                    if extra.name != "books.birdpack":
+                        extra.unlink()
+                (packs/"books.birdpack").write_bytes(b"rot")
+                u.repair_build(self.flash, self.data, v2, self.pub)
+                self.assertEqual(self.card(), ours)
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n")
+        (packs/"books.birdpack").unlink()
+        self.offer_bundle(v2)
+        (self.incoming/"runtime"/u.pack_file("books")).unlink()
+        self.refused("missing or damaged in the bundle", "repair", "v2")
+
+    def test_goes_back_from_a_build_with_parts(self):
+        v2, _ = self.packed_card()
+        v3 = fixtures.Packs.packed(self, "v3", 3, 2)
+        u.install_build(self.flash, self.data, v3, self.pub)
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v2"))
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual(self.active(), "v2")
+
     def test_buttons(self):
         event = lambda kind, code, value: struct.pack("<qqHHi", 0, 0, kind, code, value)
         for events, answer in ((event(1, 305, 1), "A"), (event(1, 304, 1), "B"),

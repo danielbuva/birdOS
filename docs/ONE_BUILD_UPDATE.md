@@ -178,6 +178,14 @@ shared: on FAT, a cut just after a rename can leave the new name empty, and
 every later attempt then stopped on an "unexpected partial file". An empty
 file in a half-written build is now written again.
 
+**Optional parts** ([choices](CHOICES.md#updates-and-the-signature-dani)). A
+build signed with `--packs alpha-layout.json` lists every pack and what each
+needs. A card takes the packs named in `Bird/choices.txt`, or, when that file
+is missing or damaged, the ones it already has. A card coming from a build
+without packs takes all of them. After choosing more, copy the same update
+file again and **Tools > Update** adds them. Builds without packs work as
+before.
+
 To publish, sign the bundle as before and pack it:
 
 ```sh
