@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run Tools > Update (provision/handheld.py) on a FAT32 + exFAT card in QEMU.
 
-usage: check-update-guest.py [--chain] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
-       check-update-guest.py --chain-plan [--chain-step NAME]
-       check-update-guest.py --chain --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+usage: check-update-guest.py [--chain [--chain-parts]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+       check-update-guest.py --chain-plan [--chain-parts] [--chain-step NAME]
+       check-update-guest.py --chain [--chain-parts] --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
 
 KERNEL, BUSYBOX and the modules are as for check-rescue-guest.py. PYTHON_ROOT
 is a directory holding an AArch64 python3 with its libraries, for example the
@@ -12,8 +12,9 @@ dependencies unpacked with dpkg-deb to a merged /usr tree. --chain-plan checks o
 fixture and expected inventories, without launching a guest. Also needs what check-rescue-guest.py needs. The guest checks what a
 host test can't: the writable window on BIRD, FAT and exFAT writes, buttons,
 and real power cuts. --chain adds ordinary update/switch-back/accept and
-sequence-refusal journeys on one disposable card; the chain's host oracle
-does not establish the guest results. The existing cut matrix covers one
+sequence-refusal journeys on one disposable card; an opt-in --chain-parts
+uses signed optional-part inventories and card choices. The chain's host
+oracle does not establish the guest results. The existing cut matrix covers one
 transition; cuts on the remaining chain edges and full/fragmented volumes
 still need separate guest evidence. Optional QEMU_GUEST_LOG_DIR and
 QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
@@ -223,7 +224,23 @@ def expected(tree):
     return rescue_guest.expected(tree)
 
 
-def prepare(work, count=2):
+# Distinct signed part sets: a removed choice returns, retained parts change
+# bytes, an existing feature becomes split, and a genuinely new extra waits.
+CHAIN_PARTS = {
+    "v1": {"books": [], "compat32": ["ports"], "ports": []},
+    "v2": {"bluetooth": [], "compat32": ["ports"], "ports": [], "wifi": []},
+    "v3": {"bluetooth": [], "books": [], "compat32": ["ports"], "ports": []},
+}
+CHAIN_EXTRAS = {"v1": (), "v2": ("bluetooth",), "v3": ("bluetooth",)}
+INITIAL_CHOICES = b"bird-choices 1\nbooks\n-compat32\nports\n"
+LATER_CHOICES = b"bird-choices 1\n-bluetooth\nbooks\n-compat32\nports\nwifi\n"
+
+
+def part_payload(release, name):
+    return f"test fixture {name} {release}\n".encode()
+
+
+def prepare(work, count=2, *, parts=False):
     u.LOADER, u.LOADER_BYTES = hashlib.sha256(LOADER).hexdigest(), len(LOADER)
     key = work/"release"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
@@ -260,7 +277,16 @@ def prepare(work, count=2):
         assert listed.count(old) == 1
         rows.write_text(listed.replace(old, "\t".join(map(str, u.record(source)))))
         (work/name/"boot/.complete").write_text(u.record(rows)[1]+"\n")
-        u.sign_build(work/name, key, number, number-1)
+        if parts:
+            runtime = work/name/"runtime"
+            shutil.rmtree(runtime/"packs")
+            (runtime/"components.json").unlink()
+            for part in CHAIN_PARTS[name]:
+                put(runtime, u.pack_file(part), part_payload(name, part))
+            u.sign_build(work/name, key, number, number-1,
+                         CHAIN_PARTS[name], CHAIN_EXTRAS[name])
+        else:
+            u.sign_build(work/name, key, number, number-1)
     put(data, "Bird/layout", b"bird-layout-v1-A\n")
     put(data, "ROMS/GB/Test.sav", b"saved")
     if count > 2:
@@ -277,6 +303,11 @@ def prepare(work, count=2):
     boot, runtime = u.paths(flash, data, "v1")
     shutil.copytree(work/"v1/boot", boot)
     shutil.copytree(work/"v1/runtime", runtime)
+    if parts:
+        (runtime/u.pack_file("compat32")).unlink()
+        put(data, u.CHOICES, INITIAL_CHOICES)
+        put(data, "Bird/state/recent.txt", b"GB/Test.gb\n")
+        put(data, "Bird/state/recent-games", b"18\n")
     for name in u.BUILD_MEMBERS:
         shutil.copyfile(work/"v1"/name, data/"Bird/runtime"/f"v1.{name}")
     put(flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
@@ -429,7 +460,7 @@ def snapshot_chain(state, destination, public, running, storage):
     os.truncate(replica, len(STORAGE_SEED))
 
 
-def chain_plan(work, tree, public, *, snapshot_before=None):
+def chain_plan(work, tree, public, *, snapshot_before=None, parts=False):
     """Host oracle, using the production signed-build operations on fixtures.
 
     The guest must independently produce the same file inventories. The
@@ -449,12 +480,44 @@ def chain_plan(work, tree, public, *, snapshot_before=None):
     assert len({d["runtime"][u.SYSTEM][1] for d in descriptions.values()}) == 3
     assert "bird/chain-2.txt" in descriptions["v2"]["boot"]
     assert "bird/chain-2.txt" not in descriptions["v3"]["boot"]
-    assert len({tuple(d["options"]) for d in descriptions.values()}) == 3
+    if parts:
+        assert all(desc["packs"] == CHAIN_PARTS[name]
+                   and tuple(desc.get("extras", ())) == CHAIN_EXTRAS[name]
+                   for name, desc in descriptions.items())
+    else:
+        assert len({tuple(d["options"]) for d in descriptions.values()}) == 3
     user_paths = ("ROMS/GB/Test.sav", "Bird/state/favorites.txt",
                   "States/GB/Test.state", "ROMS/GB/Test.gb")
+    if parts:
+        user_paths += ("Bird/state/recent.txt", "Bird/state/recent-games")
     user = {name: u.record(data/name) for name in user_paths}
     config = u.record(flash/"bird-config.json")
     cases = []
+
+    # Independent expectations, not derived from wanted_packs(). Include
+    # retained rollback trees, not merely the selected release. The choice
+    # record stays user-owned across switching/retirement, including names no
+    # longer in the current description.
+    part_sets = {"v1": {"books", "ports"}, "v2": {"ports", "wifi"},
+                 "v3": {"books", "ports"}}
+    retained_parts = {
+        "skip-v2": ("v1",), "install-v2": ("v1", "v2"),
+        "switch-back-v1": ("v1", "v2"), "reinstall-v2": ("v1", "v2"),
+        "keep-v2": ("v2",), "refuse-old-v1": ("v2",),
+        "install-v3": ("v2", "v3"), "keep-v3": ("v3",),
+    }
+
+    def check_parts(name):
+        retained = retained_parts[name]
+        assert u.stored_builds(data) == list(retained), name
+        for release in retained:
+            runtime = u.paths(flash, data, release)[1]
+            found = {p.stem: p.read_bytes() for p in (runtime/"packs").glob("*.birdpack")}
+            assert found == {part: part_payload(release, part)
+                             for part in part_sets[release]}, (name, release, found)
+            assert u.installed_build(flash, data, public, release) == descriptions[release]
+        assert (data/u.CHOICES).read_bytes() == (
+            INITIAL_CHOICES if name == "skip-v2" else LATER_CHOICES), name
 
     def step(name, keys, status, active, *, offer=None, operation=None, refusal=None):
         running = u.installed_build(flash, data, public)["release"]
@@ -486,6 +549,8 @@ def chain_plan(work, tree, public, *, snapshot_before=None):
         assert {n: u.record(data/n) for n in user_paths} == user, name
         assert u.record(flash/"bird-config.json") == config, name
         assert u.record(data/u.STORAGE) == [STORAGE_SIZE, storage], name
+        if parts:
+            check_parts(name)
         cases.append((name, offer, keys, status, running, expected(state)))
 
     step("skip-v2", "A", 1, "v1", offer="v3", refusal="build skipped")
@@ -503,11 +568,11 @@ def chain_plan(work, tree, public, *, snapshot_before=None):
     return cases, storage
 
 
-def chain(kernel=None, python=None, busybox=None, *modules, selected=None):
+def chain(kernel=None, python=None, busybox=None, *modules, selected=None, parts=False):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        tree, public = prepare(work, count=3)
-        cases, storage = chain_plan(work, tree, public, snapshot_before=selected)
+        tree, public = prepare(work, count=3, parts=parts)
+        cases, storage = chain_plan(work, tree, public, snapshot_before=selected, parts=parts)
         if selected:
             tree = work/"chain-selected"
             cases = [case for case in cases if case[0] == selected]
@@ -535,14 +600,15 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--chain", action="store_true", help="run the three-build guest chain")
     cli.add_argument("--chain-plan", action="store_true", help="host oracle only; no guest")
+    cli.add_argument("--chain-parts", action="store_true", help="use signed optional parts in chain mode")
     cli.add_argument("--chain-step", choices=CHAIN_STEPS, help="separate oracle-prepared selected step")
     cli.add_argument("paths", type=Path, nargs="*")
     args = cli.parse_args()
     if args.chain_plan and not args.chain and not args.paths:
-        chain(selected=args.chain_step)
-    elif len(args.paths) < 3 or args.chain_plan or (args.chain_step and not args.chain):
-        cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step requires chain mode")
+        chain(selected=args.chain_step, parts=args.chain_parts)
+    elif len(args.paths) < 3 or args.chain_plan or ((args.chain_step or args.chain_parts) and not args.chain):
+        cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step and --chain-parts require chain mode")
     elif args.chain:
-        chain(*args.paths, selected=args.chain_step)
+        chain(*args.paths, selected=args.chain_step, parts=args.chain_parts)
     else:
         main(*args.paths)

@@ -20,6 +20,11 @@ class GuestProbe:
     def card(self, name, tree):
         assert name == "oracle-keep-v3" and tree.name == "chain-selected"
         self.before = g.expected(tree)
+        self.parts = (tree/"data"/g.u.CHOICES).exists()
+        if self.parts:
+            assert (tree/"data"/g.u.CHOICES).read_bytes() == g.LATER_CHOICES
+            assert (tree/"data/Bird/runtime/v2/packs/wifi.birdpack").read_bytes() == g.part_payload("v2", "wifi")
+            assert (tree/"data/Bird/runtime/v3/packs/books.birdpack").read_bytes() == g.part_payload("v3", "books")
         self.config = (tree/"boot/bird-config.json").read_bytes()
         plan = json.loads(self.config)
         assert plan["options"] == ["music"] and plan["release"] == "v1"
@@ -51,6 +56,11 @@ def check(guest, card, text, result, running, want, storage):
     assert result == 0 and running == "v3" and storage == g.storage_hash()
     config = "f/bird-config.json"
     assert want[config] == guest.before[config]
+    if guest.parts:
+        choices = "d/" + g.u.CHOICES
+        assert want[choices] == guest.before[choices]
+        assert set(name for name in want if name.startswith("d/Bird/runtime/v3/packs/")) == {
+            "d/Bird/runtime/v3/packs/books.birdpack", "d/Bird/runtime/v3/packs/ports.birdpack"}
     assert len(want) < len(guest.before)
     assert not any(name.startswith(("f/bird-releases/v2/", "d/Bird/runtime/v2")) for name in want)
     assert want == g.expected(guest.work/"chain-oracle")
@@ -58,6 +68,9 @@ def check(guest, card, text, result, running, want, storage):
 
 
 with patch.object(g, "Guest", GuestProbe), patch.object(g, "check", check):
-    g.chain(Path("mock-kernel"), Path("mock-python"), Path("mock-busybox"), selected="keep-v3")
-assert seen == ["prepare", "keep-v3", "check"], seen
-print("Host oracle pre-Keep-v3 + mocked guest selection: one step, exact old/new inventories; no QEMU")
+    for parts in (False, True):
+        seen.clear()
+        g.chain(Path("mock-kernel"), Path("mock-python"), Path("mock-busybox"), selected="keep-v3", parts=parts)
+        assert seen == ["prepare", "keep-v3", "check"], seen
+        print(f"Host oracle pre-Keep-v3 (signed parts={parts}) + mocked guest selection: "
+              "one step, exact old/new inventories; no QEMU")

@@ -288,3 +288,30 @@ that.
 
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
+
+### Launch integrity boundary (task 44, analysis / needs owner review)
+
+The optional-part signed description now supplies the authorized size,
+digest and dependency set. The existing signed-install/repair path
+checks those identities, and the older selected-core mount path
+checks the archive before first use and reuses the verified mount.
+The unsigned choice file selects a subset; it is not an executable
+authority in its own right.
+
+A signed size or a previous installation check is not an independent
+verification of the mutable bytes presented at a later launch. Keep
+existing integrity verification until the launch owner can use
+an authenticated backing object whose identity remains valid for
+execution. A candidate for avoiding a whole-archive first-use read
+is lazy block authentication with an owner-approved signed integrity
+root, rather than treating size as authentication. This needs an
+explicit storage/trust and kernel compatibility decision: the
+rootless default kernel config at `e10b1b5` does not enable filesystem
+verity. No boot parser, trust model, partition, launcher or
+verification change follows from this proposal.
+
+Measure matched first-use/reuse latency and memory, no new boot/menu
+work, ordinary selected and omitted-part behavior, shared dependencies,
+failure/repair and offline recovery. Preserve verified provider identity,
+metadata and save ownership. A legitimate signed host fixture is a
+composition/verification check, not proof of an authenticated mount.

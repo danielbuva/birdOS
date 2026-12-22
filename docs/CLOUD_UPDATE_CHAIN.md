@@ -240,3 +240,31 @@ run fails; it does not establish the reason for the earlier timeout
 or retroactively complete the same-card chain. Further same-card
 continuation with live diagnostics and full/fragmented/interruption
 matrix are outstanding. Nothing was installed.
+
+## Signed optional-part chain (task 35, host)
+
+**Verified host oracle**, source base `777aea9` plus the opt-in
+chain fixture. The same eight normal transitions now have a
+separate `--chain-parts` mode using disposable test keys, signed
+optional parts and ordinary choices instead of the earlier
+selected-core component list. The default legacy mode is unchanged.
+
+```sh
+python3 -B tools/cloud/check-update-guest.py --chain-plan --chain-parts
+```
+
+All eight host oracle steps passed, including a retiring part,
+a new default part, omitted extra, changed shared provider bytes,
+restored older choice and retained signed build inventories.
+Complete 256 MiB STORAGE digest, imported config, favorites, user
+save/state/history and unrelated profile bytes were verified for
+each step. This is host evidence, not a mounted guest or card.
+
+A normal same-card guest attempt using the previously verified
+patched Linux 7.0.11 Image and actual matching guest Python/BusyBox
+inputs stopped before preparation: the new QEMU Unix monitor could
+not be created (environment EPERM). Earlier guest input preflight
+errors are separate; no transition accepted. Keep the owner
+heartbeat and verification unchanged; an unrestricted approved
+guest environment is needed. Do not silently disable that facility
+or claim the older legacy chain as evidence for optional parts.
