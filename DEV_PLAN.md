@@ -314,6 +314,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
 | `flycast-range.patch`, `flycast-wait.patch` | [Soulcalibur](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) shows more pictures | Measurements on B, a picture comparison and a second game |
 | `mupen-blit.patch`, `mesa-readpixels.patch` | [F-Zero X](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) copies on the GPU; small or no gain so far | A profile of the copy back to memory |
+| `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested | A full build and a check on C |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no
 O3 launcher, no OpenSSL digest in the service path, no global early-ready
