@@ -385,3 +385,25 @@ picture on this authored workload. It does not establish exact
 serialized VM resume, durable power-loss safety, direction-control
 coverage or player-facing device performance; no state format or
 allowlist changed.
+
+### Task 92: proposed libretro-only cheat-database work elimination
+
+The **unselected** [experimental patch](../tools/system/snes9x-cheat-db-experimental.patch)
+was dry-run checked against the exact prepared pinned Snes9x source.
+`libretro/Makefile` supplies `__LIBRETRO__`; the ROM SHA value's only
+reader is the standalone cheat database importer. Its GTK/Qt/Win32
+callers are outside that selected frontend; ordinary libretro cheat
+APIs and file loading are separate. The proposal guards both digest
+calls and the standalone-only importer with that build distinction,
+so a future accidental libretro caller fails to build rather than
+quietly using an uncomputed digest. Non-libretro import, CRC/checksum,
+content checks, and all signed distribution verification remain intact.
+There is no change to the selected recipe or installed system.
+
+Needs owner/Mac: compare exact baseline and candidate using the same
+SDK, normal authored workloads (including different ordinary ROM sizes),
+metadata/CRC, picture, sound, input, save/reload and ordinary cheats;
+also check standalone cheat database import. Collect matched instruction
+counts and guest memory, not hardware latency estimates. No validation
+beyond exact-source patch application is claimed. The buffer ownership
+and initialization proposal remains separate.
