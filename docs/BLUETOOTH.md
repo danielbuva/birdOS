@@ -4,8 +4,10 @@ BlueZ keeps the radio, bonds and reconnection. [bird-bluetooth](../tools/system/
 replaces ROCKNIX's shell command and its permanent Python pairing agent. It
 runs for one command and exits, so no birdOS process stays resident.
 
-State: installed on A as v6.23-ic1f945a, where the radio works (below). The
-change that unloads the driver on `off` is newer and has not run on a handheld.
+State: installed on A, B and C as v6.23-i3fca818. On A, after a start with
+Bluetooth off, three rounds of `on`, a scan and `off` (n=3): `hci0` came in 0.7
+to 0.9 s and the scan heard 9 or 10 devices. After every `off` there was no
+adapter, `hci_uart` was unloaded and PG19 was low. B passed one round.
 The timing table under Results is from an emulated guest.
 
 ## Commands
@@ -119,13 +121,6 @@ time or real latency.
 
 ## Needs C
 
-- `off` on a build with the unload: `/sys/class/bluetooth` is empty,
-  `hci_uart` is not in `/proc/modules`, and
-  `check-bt-radio.py`'s register `0x0300b0e8` has bit 19 clear. Then `on` brings
-  `hci0` back, three times over.
-- After a boot with Bluetooth off: `hci_uart` is not loaded, register
-  `0x0300b0e0` shows PG19 as an output (`0x1` in bits 12-15) and `0x0300b0e8`
-  has bit 19 clear. Then `on` brings `hci0`.
 - Joining a network with PG19 low. Wi-Fi was checked on A (v6.23-ic1f945a,
   fresh boot, Bluetooth off, the pin driven low by hand and read back before and
   after): `wlan0` came up and a scan found 76 networks, and after reloading

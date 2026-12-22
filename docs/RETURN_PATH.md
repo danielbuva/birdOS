@@ -205,8 +205,8 @@ v6.23-ic1f945a: slot loads left it on Dreamcast, N64 and PlayStation (1 of 1
 each) and a Dreamcast resume in 4 of 4 with only the state out of the cache.
 With the [fix](../tools/system/bird-load-box.patch) it was gone in every one of
 these cases (resumes 3 of 3). A resume no longer draws progress. It still
-reports success or failure. `check-load.py` fails without the fix. Not
-installed yet.
+reports success or failure. `check-load.py` fails without the fix.
+Installed on A, B and C as v6.23-i3fca818.
 
 **Checked so far**, on the host: order, one retry, failure, a second waiter,
 and both shutdown requests with a finished and a failed save. In a real

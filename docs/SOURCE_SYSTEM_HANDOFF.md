@@ -1,7 +1,7 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A, B and C all run [v6.23-ic1f945a](#installed-build-v623-ic1f945a). The
+A, B and C all run [v6.23-i3fca818](#installed-build-v623-i3fca818). The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -9,45 +9,51 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v6.23-ic1f945a
+## Installed build v6.23-i3fca818
 
 On A, B and C since 21 December 2026, identical bytes on all three. Source is
-`c1f945a`. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
-(`Bird/dev/usb-slot`), so no unit needs its own build. It is build 2 of the
+`3fca818`. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
+(`Bird/dev/usb-slot`), so no unit needs its own build. It is build 3 of the
 [one-build updates](ONE_BUILD_UPDATE.md), signed with the development key and
 carrying the rescue tool.
 
 | Component | SHA-256 |
 | --- | --- |
-| SYSTEM, 302,563,328 bytes | `e7fccacec5d9a15f537d55f6917fb5c5c8679a438494cfe0a74ab60b3da8f560` |
+| SYSTEM, 302,563,328 bytes | `0e7a30dae87e17d426b90ef694487e6089de720c560ee059a2e942d748a65c86` |
 | Linux 7.0.11 LZ4, 8,091,093 bytes | `3f69740ba31b4b6266e9ac84eedddc3dce7669f76cda5e8f95fe2cfa9f13a6af` |
 | Panel DTB | `19b4392fdbce15593df232a2ea6b7978402ab81466d00dcb14f2883a2fbc15b5` |
-| Combined early archive | `db2612ae8ce2f726ab1b03c8713f4462bed12ae32f08c7a49c64a62361910357` |
-| Deploy manifest | `5e1791b116f317cd8b09e290b464417e1f28985f822a1951243f283db4b01de5` |
+| Combined early archive | `908c205a618462b8869178028c09ffc90142b53a2c184baa78b9ac127eef7971` |
+| Deploy manifest | `c7b0399cc64d007596ad585e946ed28247c8ccb10cde910bfa04624c624aa956` |
 
-Installed over USB by [the updater](ONE_BUILD_UPDATE.md) on all three: 101 s
-on A the first time, 77 to 82 s after that. A also went back to
-v6.23-i19f7bd7 and forward again. All three then accepted it, which removed
-v6.23-i19f7bd7. Loaders differ and were not part of the update: A has
+New since build 2, v6.23-ic1f945a: the [loading box fix](RETURN_PATH.md) and
+Bluetooth's driver and pin released on `off`. Both frontends were rebuilt; the
+kernel, early files and providers are build 2's.
+
+Installed over USB by [the updater](ONE_BUILD_UPDATE.md) on all three and
+accepted, which removed build 2. Build 2 took 77 to 101 s to install, and A
+also went back from it and forward again. Loaders differ and were not part of the update: A has
 `dd89f16c`, C `7b370b2a`, B the [dual-RAM loader](LPDDR3.md) `fe50103b`.
 
 Guest checks passed: SYSTEM with defaults, overrides and fresh storage, boot
 at 512, 1024 and 2048 MiB, the FAT handoff to services, and the save checks on
 both ABIs. On the devices:
 
-* **Start-up on C**, restarts on USB power, n=5, median [min–max] ms of kernel
-  time: usable menu 141 [138–144], storage ready 530 [526–533], application
-  contract 1530 [1530–1540]. v6.23-i08fe2b7 with bird-init gave 197, 613 and
+* **Start-up on C**, restarts on USB power, n=8, median [min–max] ms of kernel
+  time: usable menu 140 [138–142], storage ready 532 [529–538], application
+  contract 1550 [1540–1560]. Three of five starts soon after the install had
+  storage ready at 921 to 932, waiting on card writes while the settings image
+  mounted. It passed by itself; the cause is not proven. Build 2 gave 141, 530
+  and 1530, v6.23-i08fe2b7 with bird-init gave 197, 613 and
   1750, v6.23-i19f7bd7 140, 524 and 1540.
-* **First Game Boy launch on C** 9 s after a restart: 1.02 s [1.01–1.05], n=5,
+* **First Game Boy launch on C** (build 2) 9 s after a restart: 1.02 s [1.01–1.05], n=5,
   against 1.28 before the [read-ahead](SD_CARD.md).
-* **Exits on C**, exit signal over USB after 6 s of play, n=8 each. Crazy Taxi
+* **Exits on C** (build 2), exit signal over USB after 6 s of play, n=8 each. Crazy Taxi
   (Dreamcast): menu back in 0.34 to 0.37 s, save complete in 1.80 to 1.86 s.
   Blast Corps (N64): 0.50 to 0.88 s and 1.10 to 1.53 s. Every state file was
   replaced, nothing was left behind, and a menu restart right after an exit
-  worked. The saves were not resumed.
-* **[Bluetooth](BLUETOOTH.md) on A**: the adapter appears, scans and returns
-  after a restart.
+  worked. Build 3, Crazy Taxi, n=8: menu 0.32 to 0.41 s, save 1.80 to 3.61 s,
+  slowest right after the install; the log of the last launch shows its resume.
+* **[Bluetooth](BLUETOOTH.md) on A**: three rounds of on, scan and off.
 
 Not checked yet: a menu shutdown, the rescue tool, a cold start, exits with
 the real buttons, a USB pad or sound device, a paired controller.
