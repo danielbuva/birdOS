@@ -87,6 +87,28 @@ freestanding or musl AArch64 program may differ. No timing result: the fixture
 waits on synthetic readiness, not a game or panel. Do not equate a smaller
 parent RSS with lower startup latency or total system PSS.
 
+## Host-only compiler checks (task 51, partial)
+
+Use the very same fixture cases, not new workloads, with the host undefined
+behavior sanitizer. Instrument both the prototype and its fixture child; no
+size or memory comparison is meaningful with instrumentation. Ordinary
+production code and device services are not part of this check.
+
+```sh
+gcc -std=gnu11 -Wall -Wextra -Wformat=2 -fanalyzer -c tools/cloud/menu-supervisor-prototype.c -o /tmp/menu-fixture.o
+clang --analyze -std=gnu11 -Wall -Wextra -Wformat=2 tools/cloud/menu-supervisor-prototype.c -o /tmp/menu-fixture.plist
+python3 -B tools/cloud/check-menu-supervisor-prototype.py --cc gcc --ubsan
+rm -f /tmp/menu-fixture.o /tmp/menu-fixture.plist
+```
+
+**Verified HOST on c4e8d7e**, GCC 14.2.0 and Clang 19.1.7, x86-64
+Linux: both compiler analysis commands completed with no diagnostics.
+UBSan replayed the same 256 exit codes, 21 one-shot actions (including
+rechecks), five ready-child cases and one early exit per arm with no
+reports. The ordinary uninstrumented suite also passed. This is a checked
+execution of a disposable fixture, not evidence about the broader launcher
+or system runtime and not closure of task 51.
+
 ## Remaining qualifications (not met)
 
 1. Reuse/adapt the existing S assertions so that every proposed native or

@@ -217,6 +217,8 @@ def run_wait(command, child, folder, mode, status):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", default=os.environ.get("CC", "cc"))
+    parser.add_argument("--ubsan", action="store_true",
+                        help="repeat the existing fixtures with undefined-behavior checks, not memory measurements")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bird-menu-prototype-") as temp:
         work = Path(temp)
@@ -224,17 +226,30 @@ def main():
         child = work / "fixture"
         shell = work / "fixture-shell.sh"
         shell.write_text(extract_shell())
-        compiler = [args.cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Os", "-static", "-s"]
+        compiler = [args.cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Os"]
+        if args.ubsan:
+            compiler += ["-g", "-fsanitize=undefined", "-fno-sanitize-recover=all"]
+            # A sanitizer report is itself a failure, even if its exit status
+            # happens to match an expected fixture failure.
+            os.environ["UBSAN_OPTIONS"] = f"halt_on_error=1:log_path={work / 'ubsan'}"
+        else:
+            compiler += ["-static", "-s"]
         sp.run([*compiler, PROTOTYPE, "-o", c], check=True)
         sp.run([*compiler, "-x", "c", "-", "-o", child], input=FIXTURE, text=True, check=True)
         bash = [shutil.which("bash"), str(shell)]
         compiled = [str(c)]
         compare_short(bash, compiled, work)
-        print(f"host stripped static prototype: {c.stat().st_size} bytes")
+        if not args.ubsan:
+            print(f"host stripped static prototype: {c.stat().st_size} bytes")
         for label, command in (("shell", bash), ("static-host", compiled)):
             run_wait(command, child, work, "early", 10)
             samples = [run_wait(command, child, work, "ready", n) for n in (10, 13, 0, 21, 137)]
-            print(f"{label} parent blocked fixture snapshots: {samples}")
+            if not args.ubsan:
+                print(f"{label} parent blocked fixture snapshots: {samples}")
+        if args.ubsan:
+            reports = list(work.glob("ubsan.*"))
+            assert not reports, "\n".join(p.read_text() for p in reports)
+            print("host UBSan: no reports for this fixture execution")
         print("host matched wait/ready/early-death/dispatch (5 ready + 1 early case per arm); no hardware results")
 
 
