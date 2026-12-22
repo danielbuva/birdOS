@@ -437,6 +437,32 @@ reservation and a low mapping in two x86-64 programs, bird-init as PID 1
 collector, G1 and ZGC, and PipeWire. Same results on both. PPSSPP, Flycast, N64,
 Saturn, DraStic and Mesa have not run on 39 bits here.
 
+
+**Task 87, cloud artifact reconciliation (analysis at `706ae059`).**
+The earlier guest results used Ubuntu RetroArch/cores; current rootless
+birdOS recipe builds of Gambatte, Gearsystem, PCE Fast, Snes9x,
+ProSystem, Fake-08 and TIC-80 exist, distinct from a canonical SDK build.
+The saved full-default VA48 Image lacks PL011; the available generic
+guest Image has VA52. No matched VA48/VA39 pair was retained here. Build
+a disposable pair from one source/config with PL011 in both and exactly
+the five expected VA39 symbol changes. The built Yabasanshiro core
+has only loader/metadata evidence; its GLES dependency needs a real
+rendering context, not the available GLVND forwarding library. The
+full independent SDK/frontend and GPU-dependent runtime remain
+unqualified.
+
+Smallest new normal core comparison: the rootless ProSystem core
+(239,328 bytes, SHA-256 prefix `2eeedc398335`), the existing original
+`Test.scan.bin` from [replay-fixtures.py](../tools/a53/replay-fixtures.py),
+and [core-observe](../tools/a53/core-observe.c). With the same matched
+loader/libc in both disposable guests, put those three files in the
+runner's extra directory and observe 120 warm and 240 measured calls
+with the same pulsed input. Require successful load/close, genuinely
+changing pictures and matching callback counts/signatures in the saved
+guest logs; the runner's synthetic checks alone do not compare them.
+This is a software-core compatibility check, not JIT, audible audio,
+physical timing or a decision to adopt VA39. No new guest has run.
+
 **Decision.** Worth having if B shows no loss, for the memory and the faster fork.
 Not a speed-up to expect in games.
 [Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
