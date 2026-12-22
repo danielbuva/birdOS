@@ -232,6 +232,97 @@ class IndexerTests(unittest.TestCase):
         report = (self.card / "Bird/library/report.txt").read_text()
         self.assertIn("target exists", report)
 
+    def test_tester_card_metadata_and_unplaced_files(self) -> None:
+        long_name = "A" * 240 + ".gba"
+        visible = (
+            "ROMS/GBA/Pokémon.gba", "ROMS/GBA/日本語.gba",
+            f"ROMS/GBA/{long_name}", "ROMS/GBA/Archive.zip",
+            "ROMS/PS/Collection/Disc 1.chd", "ROMS/PS/Collection/Disc 2.chd",
+            "ROMS/PS/Collection/Play.m3u",
+        )
+        excluded = (
+            "ROMS/GBA/._Pokémon.gba", "ROMS/GBA/.DS_Store",
+            "ROMS/GBA/.Spotlight-V100/fake.gba",
+            "ROMS/GBA/System Volume Information/Fake.gba",
+            "ROMS/GBA/$RECYCLE.BIN/Fake.gba",
+            "ROMS/Arcade/Unplaced.zip", "ROMS/loose.zip",
+        )
+        for name in visible + excluded:
+            touch(self.card / name)
+        (self.card / "ROMS/SNES").mkdir()
+        (self.card / "ROMS/PS/Collection/Play.m3u").write_text("Disc 1.chd\nDisc 2.chd\n")
+        result = self.summary(run_index(str(self.card)))
+        self.assertEqual(result["games"], str(len(visible)))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for name in visible:
+            self.assertIn(name, inventory)
+        for name in excluded:
+            self.assertNotIn(name, inventory)
+            self.assertTrue((self.card / name).exists())
+        data = self.catalog.read_bytes()
+        self.assertIn("日本語.gba".encode(), data)
+        self.assertNotIn(b"Fake.gba", data)
+        report = self.card / "Bird/library/report.txt"
+        self.assertIn("ROMS/Arcade/", report.read_text())
+        self.assertIn("ROMS/loose.zip", report.read_text())
+        # Unplaced content can change while the catalogue identity stays put.
+        touch(self.card / "ROMS/Unknown/Another.zip")
+        result = self.summary(run_index(str(self.card)))
+        self.assertEqual(result["catalog"], "unchanged")
+        self.assertIn("ROMS/Unknown/", report.read_text())
+        self.assertEqual(self.catalog.read_bytes(), data)
+        before = report.stat().st_mtime_ns
+        run_index(str(self.card))
+        self.assertEqual(report.stat().st_mtime_ns, before)
+
+    def test_case_distinct_provider_paths_are_not_silently_discarded(self) -> None:
+        upper = self.card / "ROMS/GBA/Case.gba"
+        lower = self.card / "ROMS/GBA/case.gba"
+        touch(upper)
+        if lower.exists():
+            self.skipTest("case-insensitive filesystem cannot create distinct names")
+        touch(lower)
+        touch(self.card / "ROMS/gba/Unplaced.gba")
+        result = self.summary(run_index(str(self.card)))
+        self.assertEqual(result["games"], "2")
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        self.assertIn("ROMS/GBA/Case.gba", inventory)
+        self.assertIn("ROMS/GBA/case.gba", inventory)
+        self.assertTrue((self.card / "ROMS/gba/Unplaced.gba").exists())
+        self.assertIn("ROMS/gba -> ROMS/GBA (target exists)",
+                      (self.card / "Bird/library/report.txt").read_text())
+
+    def test_case_normalization_then_alias_uses_current_destination(self) -> None:
+        touch(self.card / "ROMS/gba/B.gba")
+        touch(self.card / "ROMS/gameboy advance/C.gba")
+        touch(self.card / "ROMS/A.gba")
+        original = INDEX.list_dir
+        def ordered(path):
+            entries = original(path)
+            return sorted(entries, key=lambda entry: {"gba": 0, "gameboy advance": 1}.get(entry.name, 2))
+        with patch.object(INDEX, "list_dir", side_effect=ordered):
+            result = self.summary(run_index(str(self.card)))
+        self.assertEqual(result["games"], "3")
+        for name in ("A.gba", "B.gba", "C.gba"):
+            self.assertTrue((self.card / "ROMS/GBA" / name).exists())
+
+    def test_ten_thousand_games_and_unchanged_reuse(self) -> None:
+        for i in range(10000):
+            touch(self.card / f"ROMS/GBA/{i // 1000}/Title {i:05}.gba")
+        age_tree(self.card)
+        result = self.summary(run_index(str(self.card)))
+        self.assertEqual(result["games"], "10000")
+        data = self.catalog.read_bytes()
+        self.assertEqual(struct.unpack_from("<I", data, 24)[0], 10000)
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        self.assertEqual({row.split("\t")[3] for row in inventory.splitlines()[1:]},
+                         {f"ROMS/GBA/{i // 1000}/Title {i:05}.gba" for i in range(10000)})
+        second = self.summary(run_index(str(self.card)))
+        self.assertEqual(second["catalog"], "unchanged")
+        self.assertEqual(second["folders_listed"], "0")
+        self.assertEqual(second["games"], "10000")
+        self.assertEqual(self.catalog.read_bytes(), data)
+
     def test_keep_layout_and_dry_run_move_nothing(self) -> None:
         touch(self.card / "ROMS/megadrive/Sonic.md")
         run_index("--dry-run", str(self.card))

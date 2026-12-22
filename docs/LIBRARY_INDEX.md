@@ -129,3 +129,40 @@ title off and on preserved the absent path. Restoring the second title
 and reloading let us clear its star with one press. After removing the
 temporary copy and reloading, the catalog had one game again. Favorites
 and recent files matched their initial SHA-256 digests.
+
+## Tester-card regression (host, board task 46)
+
+The indexer ignores Windows `System Volume Information` and `$RECYCLE.BIN`
+throughout the scan, as well as dot-prefixed macOS metadata and artwork. It
+leaves unknown system folders and ambiguous loose archives untouched and reports
+both, even when the rest of the catalogue is unchanged. If case-distinct system
+folders coexist on a case-sensitive source, the noncanonical folder is reported
+rather than silently dropped or merged. Same-folder distinct filenames remain
+separate entries. Disc images and their playlist remain separate selectable
+paths; no content is removed or automatically regrouped. The cache schema is
+bumped so existing cards cannot reuse old metadata-folder entries.
+
+**Host verified**, Linux x86-64, Python 3.12.16, based on `ec612a1`: three
+fresh index runs with 10,000 empty GBA files in ten directories took
+429–483 ms (23,576–23,624 KiB peak process RSS); three unchanged runs took
+3–5 ms (15,696–15,704 KiB), listed zero folders and reused eleven. The
+590,182-byte catalogue was identical on every run. This is a synthetic Linux
+filesystem tree with warm OS caches, not FAT/exFAT or handheld timing.
+The regression also covers non-ASCII/long names, ZIPs, multi-disc entries,
+empty folders, layout conversion order and preserving unplaced files.
+**Needs Mac/guest:** actual FAT/exFAT mount semantics, menu display/navigation
+with the resulting catalogue, device memory and scan measurements.
+
+**Host C reader replay, Clang 19.1.7:** a disposable wrapper around the
+existing `launcher-runtime-host.c` reader adopted a 590,522-byte catalogue
+with 10,006 entries (the 10,000-file set plus the six Unicode, ZIP and
+multi-disc paths). All 10,006 path-to-index lookups matched; the excluded
+metadata and unplaced archive were absent. No launcher source changed.
+
+**Host filesystem image readback:** mtools 4.0.48 on a disposable FAT32 image
+preserved every fixture filename and byte, `fsck.fat -n` passed, and the extracted
+host tree indexed seven games. On exFAT a 128 MiB FATtools image passed
+`fsck.exfat -n`; it listed the long, Unicode and metadata names, but FATtools
+1.1.23 could not open the 244-character filename it listed. Short Unicode
+names opened correctly. This is a FATtools readback problem, not a measured
+Linux exFAT mount/indexer result. Both images were disposable.
