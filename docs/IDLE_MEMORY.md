@@ -198,31 +198,57 @@ priority can save unsaved play. Only headroom can.
 ### The trial
 
 [memory-trial.py](../tools/system/memory-trial.py) runs on the handheld and
-records one game session: peak memory, major page faults, swap traffic, memory
-kills, pictures a second and late pictures (over 25 ms, polled from the display
-planes every 4 ms) for the first 20 s and after. `--1gb` locks a 2 GB
-handheld down to a 1 GB one's memory. A guard process frees it and restores
-every setting when the script ends, is killed or passes its time limit.
+records one game session: peak and lowest free memory, major page faults, swap
+traffic, memory kills, pictures a second and late pictures (over 25 ms, polled
+from the display planes every 4 ms) for the first 20 s and after. `--1gb` locks
+a 2 GB handheld down to a 1 GB one's memory.
 
-Use B, after the gaming work that holds it. At the menu, on external power:
+With `--game` nobody is needed: it stops the menu, starts the game as the menu
+would, plays `--do` (waits, button taps written to the gamepad's event node,
+RetroArch's load-state command), leaves as the exit chord does and starts the
+menu again.
 
-1. Copy it over: `bird-usb.sh ssh 'cat >/tmp/memory-trial.py' <tools/system/memory-trial.py`.
-2. For each of PSP, Dreamcast, N64, DS and one large port, the same saved
-   scene each time, run these four in this order, then repeat in reverse:
-   `bird-usb.sh ssh 'python3 -B /tmp/memory-trial.py run ARM'` with ARM
-   `none`, `zram`, `none --1gb`, `zram --1gb`.
-3. When it prints `ready`, start the game, load the scene, play 3 minutes and
-   leave by the exit chord. A launch that dies counts; note it.
+**If the script dies.** A guard process holds the reservation. It frees it,
+ends the game, restores the settings and restarts the menu when the script is
+gone, even by SIGKILL, or at its time limit. A host run locked the full 1 GB
+and saw it freed after SIGKILL; that has not run on a handheld. The
+reservation is idle memory and uses no CPU once filled. So that a thrashing
+game cannot stall SSH and the USB link, the guard is locked in RAM and ends the
+game when under 30 MB stays free for 10 s (counted as a kill). Start it
+detached, so a dropped link does not end the run.
+
+Use B, on external power, at the menu. About 20 minutes, unattended.
+
+1. `bird-usb.sh ssh 'cat >/tmp/memory-trial.py' <tools/system/memory-trial.py`
+2. Start with the two heaviest games, Dreamcast and PSP
+   ([baselines](GAMING_STACK.md#first-baselines-on-b): 187 MB each; N64 is
+   189 MB, and no large port was on the card). For each game, `none` then
+   `none --1gb`:
+   `bird-usb.sh ssh 'setsid nohup python3 -B /tmp/memory-trial.py run none --1gb --game /storage/roms/FOLDER/GAME --do wait:30,state >/tmp/memory-trial.log 2>&1 &'`
+3. Each run takes about 4 minutes. Its result is the last line of
+   `/tmp/memory-trial.log`.
 4. `bird-usb.sh ssh 'python3 -B /tmp/memory-trial.py report'`, and keep
    `/storage/memory-trial.jsonl`.
 
-Reading it: a first picture or late pictures worse with zram means it costs
-latency. On 1 GB, kills or long gaps without zram that zram removes are the
-case for it. `zram_ms` is what setup would cost at boot, or after the menu if
-done in the background. The first picture may be the compositor's, not the
-game's, and the 1 GB arm still has 2 GB of RAM bandwidth and a 2 GB kernel's
-reserves, so confirm a close result on a real 1 GB handheld. A 1 GB-only zram
-would read MemTotal at boot; nobody is asked.
+`state` loads the game's current RetroArch save state, so save one in a heavy
+scene first. PSP has no such command: use `press:` taps to reach a race. Without
+either, the run measures the intro, which is not enough to clear 1 GB. The
+menu stays up if a game does not start; `/tmp/memory-trial-game.log` says why.
+A test unit only: leaving may write the game's automatic state.
+
+**Deciding.** If both games at 1 GB have no kill, never come near the floor
+(lowest free above about 150 MB), and show no more major faults or late
+pictures than at 2 GB, 1 GB does not run short: no swap, and the trial is over.
+Otherwise run `zram` and `zram --1gb` for every game that did, plus N64 and DS,
+twice each in opposite order. Then a first picture or late pictures worse with
+zram means it costs latency, and kills that zram removes are the case for it.
+`zram_ms` is what setup would cost at boot, or after the menu if done in the
+background.
+
+The first picture may be the compositor's, not the game's, and the 1 GB arm
+still has 2 GB of RAM bandwidth and a 2 GB kernel's reserves, so confirm a
+close result on a real 1 GB handheld. A 1 GB-only zram would read MemTotal at
+boot; nobody is asked.
 
 ## Tried and left out
 
