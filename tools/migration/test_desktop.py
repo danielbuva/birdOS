@@ -206,10 +206,10 @@ class DesktopWorkflowTest(unittest.TestCase):
             self.assertEqual(w.arguments("inspect-image"), ["inspect-image", str(image.resolve())])
             report = {"firmware": "unknown", "status": "partitioned", "partition_table": "mbr", "sector_size_bytes": 512, "size_bytes": 4096,
                       "whole_image": {"status": "unrecognized"},
-                      "partitions": [{"index": 1, "start_sector": 1, "sectors": 4, "size_bytes": 2048, "partition_type": "c", "partition_name": "fixture", "filesystem": {"status": "identified", "type": "vfat", "label": "TEST"}}],
+                      "partitions": [{"index": 1, "partition_number": 3, "start_sector": 1, "sectors": 4, "size_bytes": 2048, "partition_type": "c", "partition_name": "fixture", "filesystem": {"status": "identified", "type": "vfat", "label": "TEST", "uuid": "ABCD-1234"}}],
                       "notes": ["fixture-only note"]}
             text = "\n".join(report_lines("inspect-image", report))
-            for phrase in ("read-only", "Firmware: unknown", "Partition table: mbr", "Sector size: 512 bytes", "start sector 1", "4 sectors", "Partition type: c", "type: vfat", "label: TEST", "fixture-only note"):
+            for phrase in ("read-only", "Firmware: unknown", "Partition table: mbr", "Sector size: 512 bytes", "start sector 1", "4 sectors", "Partition type: c", "type: vfat", "label: TEST", "filesystem UUID: ABCD-1234", "Partition 3 (record 1)", "fixture-only note"):
                 self.assertIn(phrase, text)
             w.completed("inspect-image", report)
             self.assertEqual((w.source, w.backup, w.target), ("/tmp/source", "/tmp/backup", "/tmp/target"))

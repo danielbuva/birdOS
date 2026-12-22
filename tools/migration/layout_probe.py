@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -49,11 +50,12 @@ def _fs_probe(program, path, fd, offset, size):
     fields = {}
     for line in result.stdout.splitlines():
         name, sep, value = line.partition("=")
-        if sep and name in {"TYPE", "LABEL", "USAGE", "VERSION", "PTTYPE"}:
+        if sep and name in {"TYPE", "LABEL", "USAGE", "VERSION", "PTTYPE", "UUID"}:
             fields[name] = value
     return {"status": "identified" if fields.get("TYPE") else "unrecognized",
             "type": fields.get("TYPE"), "label": fields.get("LABEL"),
             "usage": fields.get("USAGE"), "version": fields.get("VERSION"),
+            "uuid": fields.get("UUID"),
             "partition_table_hint": fields.get("PTTYPE")}
 
 
@@ -125,7 +127,12 @@ def _layout_for_fd(fd, size, sfdisk, blkid):
     for index, part in enumerate(parts, 1):
         start, count = part.get("start"), part.get("size")
         ptype = part.get("type")
-        row = {"index": index, "start_sector": start, "sectors": count,
+        # sfdisk can omit unused MBR entries. Preserve the actual number
+        # from its inherited-descriptor node name, not our record index.
+        node = part.get("node")
+        match = re.fullmatch(re.escape(path) + r"p([1-9][0-9]*)", node or "")
+        number = int(match.group(1)) if match else None
+        row = {"index": index, "partition_number": number, "start_sector": start, "sectors": count,
                "partition_type": ptype, "partition_name": part.get("name"),
                "offset_bytes": None, "size_bytes": None, "filesystem": None}
         report["partitions"].append(row)

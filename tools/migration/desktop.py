@@ -298,7 +298,8 @@ def layout_report(report):
     def filesystem(row):
         data = row or {}
         return (f"{data.get('status') or 'not probed'}; type: {data.get('type') or 'unknown'}; "
-                f"label: {data.get('label') or '(none reported)'}")
+                f"label: {data.get('label') or '(none reported)'}; "
+                f"filesystem UUID: {data.get('uuid') or '(none reported)'}")
     lines = ["Simulated image inspection (read-only; no source or target selected)",
              f"Firmware: {report.get('firmware') or 'unknown'} — layout alone does not establish firmware identity",
              f"Layout status: {report.get('status') or 'unknown'}",
@@ -307,7 +308,7 @@ def layout_report(report):
              ("Sector size: " + (f"{report['sector_size_bytes']} bytes" if report.get("sector_size_bytes") else "not reported")),
              f"Whole-image filesystem: {filesystem(report.get('whole_image'))}"]
     for row in report.get("partitions", []):
-        lines.append(f"• Partition {row.get('index')}: start sector {row.get('start_sector')}; {row.get('sectors')} sectors; {row.get('size_bytes')} bytes")
+        lines.append(f"• Partition {row.get('partition_number') or 'unknown'} (record {row.get('index')}): start sector {row.get('start_sector')}; {row.get('sectors')} sectors; {row.get('size_bytes')} bytes")
         lines.append(f"  Partition type: {row.get('partition_type') or 'unknown'}; name: {row.get('partition_name') or '(none reported)'}")
         lines.append(f"  Filesystem: {filesystem(row.get('filesystem'))}")
     lines.extend(f"Note: {note}" for note in report.get("notes", []))

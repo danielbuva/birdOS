@@ -63,9 +63,29 @@ installer, release, real-card or handheld validation is claimed.
 Different firmware revisions and dual-card setups are not interchangeable.
 Do not infer firmware from a generic `roms` folder. Ambiguous markers stop
 explicit override until the intended volume is isolated. A single projected
-data volume is the current input; physical partition discovery and
-cross-volume pairing are not implemented. Read-only marker detection is not
-a claim of hardware/filesystem layout validation.
+data volume is the current restore input; physical partition discovery and
+automatic cross-volume restoration are not implemented. Read-only marker
+detection is not proof of the last mounted volume.
+
+For KNULLI, the read-only dual-card evidence probe uses the exact boot
+contract at [57afa662's RG34XX-SP boot config](https://github.com/knulli-cfw/knulli-linux/blob/57afa662009641d181f57241bcc480119b131530/board/allwinner/h700/rg34xx-sp/knulli-boot.conf#L1-L17),
+[sharedevice parser and branches](https://github.com/knulli-cfw/knulli-linux/blob/57afa662009641d181f57241bcc480119b131530/board/fsoverlay/etc/init.d/S11share#L20-L35)
+and [same-disk internal next partition](https://github.com/knulli-cfw/knulli-linux/blob/57afa662009641d181f57241bcc480119b131530/package/system/knulli-scripts/scripts/knulli-part#L17-L32):
+```sh
+python3 tools/migration/knulli_share.py scratch/sd1.img scratch/sd2.img --workdir scratch/private
+```
+Explicit `INTERNAL` selects the verified partition immediately after
+the actual SD1 boot partition, not the first SHARE label. `DEV <FSUUID>`
+requires an exact unique filesystem UUID on the presented SD2. Both
+must have the exact KNULLI data marker. Missing, conflicting or duplicate
+evidence, `ANYEXTERNAL`, unsupported layouts and device/network/RAM
+modes stop rather than falling back to stale internal progress. This
+probes configured intent, not proof of the last successful runtime mount.
+Two normal fixture cards hold same-named saves with different bytes; only
+the selected extent is identified, neither is rewritten, and no restore
+or cross-card merge happens. Back up both source cards before any
+eventual destructive operation; selected-files migration and whole-source
+backup are separate guarantees.
 
 ## Run on a simulated card
 

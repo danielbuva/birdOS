@@ -59,6 +59,7 @@ class ProbeTests(unittest.TestCase):
         self.assertIsNone(result["partition_table"])
         self.assertEqual(result["whole_image"]["type"], "vfat")
         self.assertEqual(result["whole_image"]["label"], "BIRD-DATA")
+        self.assertTrue(result["whole_image"]["uuid"])
 
     @unittest.skipUnless(shutil.which("mkfs.fat") and shutil.which("mkfs.ext4"),
                          "mkfs.fat and mkfs.ext4 required")
@@ -77,6 +78,8 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(result["status"], "partitioned")
         self.assertEqual(result["partition_table"], "mbr")
         self.assertEqual(result["sector_size_bytes"], 512)
+        self.assertEqual([p["partition_number"] for p in result["partitions"]], [1, 2])
+        self.assertTrue(all(p["filesystem"]["uuid"] for p in result["partitions"]))
         self.assertEqual([(p["start_sector"], p["sectors"],
                            p["filesystem"]["type"], p["filesystem"]["label"])
                           for p in result["partitions"]],
