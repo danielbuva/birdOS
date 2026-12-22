@@ -305,16 +305,15 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
 | Low Energy pads can pair late or not at all | 8BitDo Ultimate 2 | [Open](docs/BLUETOOTH_LE_PAIRING.md) |
 
-### Unfinished work kept on branches
+### Unfinished fixes kept as files
 
-Not on `main` and not in any build. Keep these branches until the work is
-merged or dani drops it. Merge the current `main` into one before testing it.
+No build uses these. Keep each file until its fix lands or dani drops it.
 
-| Branch | Holds | Waits on |
+| Files in `tools/system/` | Fix | Waits on |
 | --- | --- | --- |
-| `claude/project-thread-517b2a` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
-| `claude/project-thread-9o5xok` | [A card may hold any of a build's signed parts](docs/CHOICES.md) (`--packs`) | Its last guest runs |
-| `dani/project-thread-sp3we6` | PipeWire 1.6.12 and WirePlumber 0.5.14 with two security patches, guest-tested; steps in its `docs/PIPEWIRE_UPDATE.md` | Archive locks, a full build and a check on C |
+| `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
+| `flycast-range.patch`, `flycast-wait.patch` | [Soulcalibur](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) shows more pictures | Measurements on B, a picture comparison and a second game |
+| `mupen-blit.patch`, `mesa-readpixels.patch` | [F-Zero X](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) copies on the GPU; small or no gain so far | A profile of the copy back to memory |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no
 O3 launcher, no OpenSSL digest in the service path, no global early-ready
