@@ -130,7 +130,10 @@ waited for the daemon. Now only the probe waits:
    through a pidfd and probes the card when it ends, whether it worked or not.
    Without the variable it probes at once.
 3. A client that comes first plays on the Pulse server's dummy output, so it
-   never blocks. It moves to the speaker when the card appears.
+   never blocks. It moves to the speaker when the card appears. The saved
+   volume is read at that moment and set on the codec before any stream is
+   connected to it, so nothing the dummy output or a key did meanwhile can make
+   the first sample louder.
 4. `application-contract-ready` no longer waits for sound at all. A launch
    starts and waits for `pipewire` itself (`bird-run.h`), and the boot volume
    worker waits for the server and then the speaker.
