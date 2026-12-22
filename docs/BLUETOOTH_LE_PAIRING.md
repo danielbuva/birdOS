@@ -71,3 +71,80 @@ completion and the first disconnect command/reason relative to it. Include
 whether the peer repeats advertising and whether the address resolves to
 the saved identity. This separates radio/firmware silence, BlueZ's ATT
 timer, security setup and a user-space disconnect without a policy change.
+
+## What the current pairing result means
+
+**Analysis, main c1aa4ab (no new guest run).** The API being exercised is
+legitimate pairing through BlueZ, followed by ordinary controller use.
+The current `bird-bluetooth` is not the owner of HID registration.
+
+- [The command](../tools/system/bird-bluetooth.c#L434-L480) requests
+  Pair, trust and Connect. Connect success (or AlreadyConnected) is
+  enough for its success return. It does not wait for an input node.
+  [The object reader](../tools/system/bird-bluetooth.c#L133-L185)
+  records Paired, Trusted and Connected, but not ServicesResolved or
+  input readiness. The screen uses the same command path: its
+  "PAIRED. IT RECONNECTS BY ITSELF" means a successful BlueZ operation,
+  not a demonstrated game button event.
+- The existing [controller
+  test](../tools/system/check-bluetooth.sh#L43-L110) records a
+  Paired property and a separate named event node; the default LE
+  case tests actual button events if that node appears. However, the
+  Pair exit code is reported rather than asserted, and the persistent
+  bond section is informational. Two prior runs in which the normal
+  case did not reach the event node already demonstrate the distinction
+  between a successful command and usable HID in the **emulated**
+  environment. The root filesystem and bond store are disposable and
+  the LE arm does not test a clean daemon restart and normal bonded
+  reconnect. The classic HID result is not evidence for LE.
+- The guest's virtual adapter and distribution kernel are limitations,
+  not a measurement of handheld UART/radio/firmware or the installed
+  kernel. The production input event can also appear before application
+  discovery is ready, particularly after the idle udevd stop; the
+  launcher and real game input path are a distinct check.
+
+### Minimal next observation (needs owner review)
+
+For a legitimate owner-initiated pairing, compare two normal trials
+on the same assigned build: a fresh pair that exhibits the delay and
+a normal bonded reconnect. Before the attempt record the exact kernel,
+BlueZ build, controller firmware and mode, and whether the kernel
+input device machinery is already available. Keep the pairing agent
+and Bluetooth configuration unchanged. Use one temporary observation
+session, not a resident helper or a boot-time poll.
+
+Record relative monotonic timestamps for these ordinary lifecycle
+events when available:
+
+| Milestone | Evidence |
+| --- | --- |
+| User picks Pair / returns | Command or screen return and result |
+| Known controller identity | Same owner-labelled peer, not its real address |
+| Paired, Trusted, Connected | BlueZ property changes for that exact peer |
+| Services resolved | BlueZ ServicesResolved property, recorded separately |
+| Kernel controller ready | Matching input-add event and joystick properties |
+| Input functional | A normal button press read by the input consumer |
+| Leaves / returns | Normal peer power cycle, input removal/add, and next button |
+| Bond survives restart | Key-section **presence only**, same peer reconnects without pairing |
+
+If the input node exists but the game does not respond, hand the last
+two milestones to the input/application owner, not the pairing
+owner. If pairing/connection succeeds but services or the input node
+never appear, the existing hypothesis table above still identifies
+the missing evidence; do not infer the cause from a successful UI
+state. If failure is observed before connection is established, label
+it separately. Record the actual observation window and the first
+completed stage before it ends; a timeout is not a measured input
+latency.
+
+Do not publish raw device addresses, pairing keys, device names,
+packet captures or debug dumps. A private owner-local capture may
+assist the already documented diagnosis; the repo needs only the
+sanitized stage timeline and high-level result. No change to
+authorization, trust policy, security mode, default scan timing or
+reconnect timing follows from this observation.
+
+**Disposition:** prior QEMU runs demonstrate a guest missing gamepad
+and the limitations of their control, but not the cause of the
+physical controller delay. No Bluetooth patch is proposed on that
+basis, and no new guest or device result is claimed here.
