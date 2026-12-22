@@ -75,6 +75,72 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## ARM64 growable-card guest
+
+`check-grow-guest.py` runs the layout-A growable image assembler, the
+production AArch64 `bird-grow` and the existing early card-mode grow
+entrypoint, with a disposable SD card in QEMU. The image contains fixture
+data and a placeholder prefix, not a bootable hardware release. Use the
+pinned Linux version and a guest-only config (no production kernel change).
+For an isolated filesystem/kernel experiment, verify the Linux archive
+against `tools/system/boot.sources`, unpack it, apply
+`kernel/rocknix/trim/exfat-dir-plug.patch`, then in the kernel source tree:
+
+```sh
+make ARCH=arm64 LLVM=1 KCONFIG_ALLCONFIG=/absolute/birdOS/tools/cloud/grow-guest.config allnoconfig
+make -j6 ARCH=arm64 LLVM=1 Image
+```
+
+With an AArch64 static BusyBox and the host tools listed above, run from
+birdOS (the kernel and BusyBox paths are inputs, not production artifacts):
+
+```sh
+python3 tools/cloud/check-grow-guest.py /path/to/Image /path/to/busybox
+```
+
+For a bounded partial replay use `--sizes 8 256 --max-cuts 2`. The
+full default uses six card sizes (8 through 256 GiB) and every before/after
+`pwrite` boundary. A scratch-only traced binary stops at the selected
+boundary; QEMU is killed on the serial marker and the next guest runs the
+unmodified card-mode grow helper. The runner checks the resized partition,
+all staged file digests and an independent `fsck.exfat -n`.
+Card and check images are sparse regular files, always deleted by the
+temporary-directory owner. Choose `--work-parent` on a local sparse
+filesystem; use `QEMU_DATA` for an unpacked distro QEMU resource directory.
+
+These are process/kernel write-boundary cuts, not an SD controller cache
+model, physical torn-sector test, complete production kernel boot or
+measurement of handheld latency. The direct kernel boot does not execute
+a loader or change any real card.
+
+**Verified guest, 2026-12-22:** locked Linux 7.0.11 archive SHA-256
+`e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304`,
+with the birdOS exFAT directory plug patch and this guest-only config.
+Clang 19.1.7, QEMU 10.0.13 TCG, AArch64 Debian BusyBox 1.37.0,
+exfatprogs 1.2.9. Resolved config SHA-256
+`9aef02cb881cf8b6feb131bd44903d953ce0f6120e5cc0b9fbd4285f5e293b08`;
+6,344,712-byte Image SHA-256
+`c6794469e85958ec2e3b2984ee5da4598aa3efbed1ab1f45e3b354892ec0add4`.
+The same layout-A fixture had seven files and 66 directories.
+
+| Virtual card (GiB) | Successful before/after write cuts |
+| --- | ---: |
+| 8 | 10/10 |
+| 16 | 10/10 |
+| 32 | 10/10 |
+| 64 | 10/10 |
+| 128 | 10/10 |
+| 256 | 12/12 |
+
+All 62 interrupted first starts recovered on the next guest boot; all
+136 guest starts (normal, traced and cut/recovery) used the actual SD
+block device; each complete recovery had the resized partition, the
+seven matching file digests and clean exFAT. The production card-mode
+entrypoint removed the one-shot tool after successful recovery. This
+checks kernel-managed partition resizing and real filesystem reads,
+separately from host torn-write simulation. Full production kernel and
+physical-card power loss remain outside this evidence.
+
 ## Pinned test inputs
 
 Some host tests read two trees that used to exist only on the Mac:
