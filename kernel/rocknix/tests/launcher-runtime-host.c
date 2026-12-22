@@ -4244,6 +4244,37 @@ static int run_tool_setting_tests(void) {
     ok &= check(captured("performance"),
                 "An unknown power mode was not read as balanced");
 
+    /* The new value shows before the card is written, and a write that
+     * fails puts the saved value back. */
+    view = VIEW_TOOLS;
+    selection = TOOL_MENU_DIM;
+    reset_fake_file(FAKE_FD, "D11", 0);
+    fake_rename_result = -5;
+    tools_item[TOOL_MENU_DIM] = "MENU DIMMING: ON";
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer,
+           sizeof(fake_framebuffer_reference));
+    watch_favorite_create = 1;
+    change_tool_setting(TOOL_MENU_DIM);
+    watch_favorite_create = 0;
+    ok &= check(favorite_visible_at_create,
+                "A setting was written before it was drawn");
+    ok &= check(strcmp(selected_status, "SETTING NOT SAVED") == 0,
+                "A failed setting write was not noticed");
+    reset_fake_file(FAKE_FD, "D11", 0);
+    refresh_tool_settings();
+    ok &= check(strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING: ON") == 0,
+                "Reading the settings did not restore the saved label");
+
+    /* Back from a tool, Tools opens before the card is read. */
+    tools_item[TOOL_MENU_DIM] = "MENU DIMMING";
+    favorites_loaded = 0;
+    reset_fake_file(FAKE_FD, 0, -ENOENT);
+    load_favorites_and_update_view();
+    ok &= check(strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING") != 0,
+                "Returning to Tools left the settings without a value");
+
     /* A setting never queues behind a pending launch or replaces one. */
     view = VIEW_TOOLS;
     selection = TOOL_POWER_MODE;
