@@ -1,0 +1,83 @@
+{
+  "controllers.tgz": {
+    "evidence": [
+      "tools/system/console.sh: prepend ROCKNIX mappings",
+      "controllers.tgz:LICENSE, sha256:97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127",
+      "controllers.tgz:README.md, sha256:dfe703ba60c74f5fbfe6bbd75d01a79f0988a1c01c94494feadda579ccedc945"
+    ],
+    "license": "Zlib for upstream database; separately staged ROCKNIX mappings are not covered",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "fba3fda66684730683fce4b84c76793b8fe4ddd193d9df947fe447d36b1dceb2"
+  },
+  "info.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: select/reset core metadata",
+      "info.tgz:COPYING, sha256:13d593901fad682d6e5b4e7f487e865098f6019aa94f8e22c0d8ec80bcdd0dad"
+    ],
+    "license": "MIT for libretro .info database; not the listed cores",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "9dad11db9f9e15ed8739a53c5490d091f015960fd5745d0d904d9aceacb80d47"
+  },
+  "joypads.tgz": {
+    "evidence": [
+      "tools/system/assets.sh: flatten profiles; overlay ROCKNIX profiles",
+      "joypads.tgz:COPYING, sha256:13d593901fad682d6e5b4e7f487e865098f6019aa94f8e22c0d8ec80bcdd0dad"
+    ],
+    "license": "MIT for upstream autoconfig; separate ROCKNIX profiles are not covered",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "5288b1526325b7dcfa0aba9b52d8e0f3a0b36dec08137513fee3d3927e317020"
+  },
+  "overlays.tgz": {
+    "evidence": [
+      "tools/system/assets.sh: stage borders and effects, excluding ctr",
+      "overlays.tgz:COPYING, sha256:e439379c13ec41a45266fffbe5232861b38becbd1d53fa9c8b8c4f7985e950fa",
+      "overlays.tgz:effects/scanlines/nesguy_scanlines/README, sha256:49edf689a34cb3ca4e02684fb11ca7fda695ccd81153efe35a0afb0dc1ff0a8e"
+    ],
+    "license": "CC-BY-4.0 top-level; verify selected author and asset attribution",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "4025f26129d3278aa650acffab6a7823c79299d0de0dd9e2599440fb47e649dd"
+  },
+  "source.tgz": {
+    "evidence": [
+      "tools/system/apps.sh: frontend",
+      "source.tgz:COPYING, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "source.tgz:retroarch.c, sha256:b202c1a1d33b4a808fd90448d33923f78c495a5eeace7ba6626c0001d4539350",
+      "patches.tgz sha256:2f91938caf7e431e0668d7d6f27d5a883e6cd42cb74cb9335cd09786014ca5e8 (RetroArch patch subset only)"
+    ],
+    "license": "GPL-3.0-or-later frontend; bundled file notices remain applicable",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0001-Increase-glui-size.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0001-Increase-ozone-size.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0001-Increase-ozone-widget_size.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0002-quit-not-restart.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0003-fix-oga-no-preferred.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0004-drm-resolution.patch (DRM substitution in apps.sh before apply)",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0006-no-screen-brightness.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0008-disable_search.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0009-hide-wayland-checkerboard.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0010-paths.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0011-cheevos-sounds.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/0012-cheevos-cmd.patch",
+      "tools/system/h700-pad.patch",
+      "tools/system/bird-session.patch",
+      "tools/system/bird-resume.patch",
+      "tools/system/bird-publish.patch",
+      "tools/system/bird-exit.patch",
+      "tools/system/rewind.patch",
+      "tools/system/bird-media.patch",
+      "tools/system/bird-pair.patch",
+      "tools/system/bird-start.patch",
+      "tools/system/bird-handover.patch",
+      "tools/system/bird-compress.patch",
+      "tools/system/bird-load-box.patch",
+      "tools/system/apps.sh: add bird-session/resume/save/close/pair/handover headers",
+      "tools/system/apps.sh: generate tasks/bird_h700.h with h700-pad.py"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "ba14ddf6fd6712185334cce15d1fa7d36f3419195a34ae6fd6f1ade42095e94f"
+  }
+}

@@ -105,3 +105,22 @@ The recipe copies notices to the builder's `licenses/` directory. Verify the
 download's accompanying notice materials and the actual candidate outputs
 before counting those files as distributed. No binary build, installation,
 or permission determination was part of this review.
+
+## Verified host: RetroArch frontend and selected asset inputs
+
+Add `--review tools/system/frontend-source-review.json`. The five archive
+digests match the lock. The pinned RetroArch source accepted the exact
+12 ROCKNIX patches (with the recipe's DRM substitution) and 12 birdOS
+patches in order in a disposable source tree. Include the added and generated
+headers and the recipe when offering corresponding source for the frontend,
+media adapter and filters. This does not review all of the multi-purpose
+ROCKNIX archive or the separately built cores. The MIT `.info` database's
+license is not a license for the core binaries it describes.
+
+Keep the SDL mapping Zlib notice and upstream joypad MIT notice in the
+release materials; the merged ROCKNIX mappings need separate provenance.
+The selected overlay files come from a CC-BY-4.0 archive, but the staging
+rule copies only `borders/` and `effects/`, not the top-level `COPYING`.
+Capture the selected works' author credits and license in accompanying
+materials, and keep the separate font/icon/sound assets open until identified.
+Source and patch application passed; no target binary or candidate bundle was built.
