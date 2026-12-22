@@ -1,0 +1,92 @@
+# Gaming trial on a unit
+
+Lab only: nothing here goes into SYSTEM. These programs repeat the gaming
+measurements of December 2026: game speed, how long each picture stays, press to
+picture, exact pictures, saves and sound, for one set of cores, driver and
+RetroArch against another, without installing anything. What they found is in
+[GAMING_STACK](../../../docs/GAMING_STACK.md).
+
+They run on the unit as root, at the menu, from `/run/bird-lab` (memory, about
+150 MB with every trial build). Each program checks battery, health, cable and
+temperature first (20%, 85 °C) and drives the game through the pad's own event
+node and RetroArch's command port. Game names and paths are in the table at the
+top of `pace2.py`: use your own files under those names.
+
+## Setting up and taking back
+
+1. Build the preload helpers with the SDK of the installed build, on the Mac:
+   `CC -O2 -shared -fPIC -o NAME.so NAME.c -ldl` for `probe2`, `run`, `proof`, `glwait` and
+   `glprof`. `dry-sound` is `../press-sound.c` with `dry-sound.patch`, built like
+   `press-sound` in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
+   `play-trace` and `kiosk-latency` are in the folder above.
+2. Copy this folder, the helpers and the trial builds (`fix/`, below) to `/run/bird-lab`.
+3. `bash lab.sh on`. It puts `wrap` over `/usr/bin/retroarch` with a bind mount.
+   `wrap` preloads the helper named in `mode` and reads `env`, where a script can set
+   `BIN` (another RetroArch, named `retroarch`) and `LIBGL_DRIVERS_PATH` (a folder with a driver).
+4. Trial cores are bind-mounted over `/usr/lib/libretro/NAME.so` by the scripts for one launch at a time.
+5. Run scripts detached, `(setsid bash X >/dev/null 2>&1 &)`, so they finish without the
+   link. `touch /run/bird-lab/stop` ends most of them after the current launch.
+   Never kill RetroArch: it is saving.
+6. Copy the results off, then `bash lab.sh off`. It unmounts everything, puts the
+   Dreamcast memory cards back and prints the clocks.
+   A restart undoes the mounts too, but not the cards.
+
+| In `fix/` | What it is |
+| --- | --- |
+| `flycast2021_libretro.so`, `wait/` | Flycast with only `flycast-range.patch`, and with `flycast-wait.patch` too |
+| `mupen64plus_next_libretro.so` | The N64 core with only `mupen-blit.patch` |
+| `repeat/` | The core with `mupen-repeat.patch` too, and `mupen-proof.so` |
+| `drv3/` | Mesa's `panfrost_dri.so` and `sun4i-drm_dri.so` with `mesa-readpixels.patch` |
+| `ra/`, `ra0/` | RetroArch with and without `bird-repeat.patch`, each named `retroarch` |
+| `kiosk/bird-kiosk` | The kiosk under test |
+
+`build.sh` makes the N64 core, the proof core and both RetroArchs.
+
+## Loading a heavy scene and proving it loaded
+
+Play to the scene once and leave: RetroArch saves the position by itself. The first
+run keeps that file as `fixture-SYSTEMGAME` and every later run starts from
+the same bytes. A run is refused unless RetroArch logged `Resume applied`
+(`"resumed": true`); a run without it is worthless.
+
+**Dreamcast needs one more step.** A position names the memory cards it belongs to and is
+refused when they changed, which every launch does. Move the original positions to `orig/`,
+keep one set of cards in `vmu0/`, then run `pairdc.py`: it writes that set into the
+positions. `pace2.py` puts the cards back before every start. `lab.sh on` takes the unit's own
+cards as `vmu0/`; keep a copy on the host.
+
+## What each one does
+
+| Program | Measures |
+| --- | --- |
+| `speed.py GAME LABEL` with `run.so` | **Game speed**: sound samples made per second against the core's rate. Also new pictures and repeats a second, and how many refreshes each picture stayed. `CFGADD` adds RetroArch lines |
+| `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
+| `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture by checksum of the panel's buffer |
+| `scene2.py`, `gsum.py` on the host | One matched scene at several CPU speeds: pictures, late ones, CPU time a picture, memory, sound. `clocks.sh` runs all games |
+| `proof.py GAME LABEL` with `proof.so` | Compares every picture the core calls a repeat with the one before, over a minute of play |
+| `check.py GAME LABEL SECONDS` with `glwait.so` | Byte check of pictures read back on the GPU against the CPU path |
+| `glwait.c`, `glprof.c`, `glsum.py` | Tracers: which GL call waits for the GPU, and time by call. They cost time, so never quote their speed |
+| `pix.py` | The same position stepped picture by picture, for comparing two builds |
+| `act.py GAME LABEL` | Volume message, menu, pause, fast forward, save and load a state, a screen after each |
+| `save4.py GAME LABEL save\|load` | Leaves as the menu does, starts again from that state |
+| `clk.py` | The game's own clock, a second way to get speed |
+| `kiosk2.py`, `kiosksum.py`, `kgame.py`, `kgsum.py` | The kiosk with a test program, and DS or PSP through it |
+| `heat2.py GAME SECONDS` | Clock, heat and pictures over 30 minutes |
+| `press-sound.py LATENCY` | Press to speaker, RetroArch and SDL |
+| `unplugged.py` | Battery comparison without the cable. Needs a person to pull it |
+| `ds-run.sh GAME...` | DSperate against DraStic with [ds-bench.sh](../../dsperate/ds-bench.sh), log synced to the card for each line |
+| `grab.py OUT` | The panel's current buffer |
+
+| Script | Runs |
+| --- | --- |
+| `dreamcast.sh` | Soulcalibur and Crazy Taxi: shipped, range, wait, both. Then sound, pictures, saves |
+| `n64-proof.sh`, `n64-speed.sh`, `n64.sh` | The N64 fix: the premise, speed, then behaviour, press to picture and saves |
+| `kiosk.sh` | The adaptive kiosk. `GAMES=1` adds the two games |
+
+## Traps
+
+- Pictures a second is not game speed. Super Mario 64 showed 30 at half speed.
+- `ThreadedRenderer` is on, so the N64 emulator runs ahead of the GL thread. A mark must
+  travel in the command queue, or it belongs to the wrong picture.
+- A trial RetroArch really ran only if its hash is in `loaded`. An old `wrap` ignored `BIN`.
+- The unit's clock starts in 1970. BusyBox `tar` has no `-z` and `chrt` has no `-R`.

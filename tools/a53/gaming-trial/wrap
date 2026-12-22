@@ -1,0 +1,4 @@
+#!/bin/sh
+m=$(cat /run/bird-lab/mode); [ -z "$m" ] || export LD_PRELOAD=/run/bird-lab/$m
+[ ! -s /run/bird-lab/env ] || . /run/bird-lab/env
+exec "${BIN:-/run/bird-lab/retroarch}" "$@"
