@@ -379,3 +379,30 @@ derived game wrappers and test media (source-offer scope open).
 Retain the exact linked/staged inventory and the source/asset notices
 when reviewing the corresponding package. Six records now raise
 coverage to 134/171; no permission or release decision follows.
+
+
+## Verified host: nine further reader dependencies
+
+Add `--review tools/system/reader-system-source-review.json`. Nine exact
+locked archives and KOReader base archive matched their SHA-256 identities.
+Reader-source rehearsal copied three build overlays, replayed eight Linux
+patches using the upstream normal patch mode, and replicated the selected
+recipe's source-file actions (CZMQ platform header removal; Turbo CA data
+removal and stripping its three Lua scripts' executable bits). LibreSSL
+had a patch offset; GLib's first patch required fuzz 2 and fuzz 1 on two
+hunks, with line offsets. Do not silently claim zero-fuzz reproduction.
+Android/legacy-only changes were recorded, not applied. No target build
+or installed candidate was exercised.
+
+The LibreSSL notice includes original OpenSSL/SSLeay terms, including
+acknowledgement/advertising and naming conditions; verify their exact
+linked combination with the reader. KOReader's GLib recipe explicitly
+builds a static library used by sdcv, requiring a candidate-specific
+source/relink review. SQLite's exact amalgamation includes a copyright
+disclaimer, not a use restriction. Libarchive summarizes several
+per-file terms and a BLAKE2 license choice; keep the applicable notices.
+Turbo includes MIT-licensed components under its Apache-2.0 root
+notice. These are the locked sources, not verified shipped bytes.
+
+Combined evidence covers 143 of 171 locked inputs as of this review.
+This does not establish release readiness or permission for publication.

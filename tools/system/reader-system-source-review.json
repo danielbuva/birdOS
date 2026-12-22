@@ -1,0 +1,175 @@
+{
+  "providers/reader-czmq.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/czmq/CMakeLists.txt, sha256:d6e43f8c89c34de0b325d131766b13eb60d53224f1e12458920c09de92fac856",
+      "providers/reader-czmq.tar:LICENSE, sha256:1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+      "providers/reader-czmq.tar:README.md, sha256:5f8da190914be11e84e4cb9669def5a5f04ba270d758a1f0a797158e48c27490",
+      "providers/koreader-base.tgz:thirdparty/czmq/cmake_tweaks.patch, sha256:7b8fd3fc7cef62255d13f1074851b27bd8285fec0fb1dcbe9bffc3d0b0bd7384",
+      "providers/reader-czmq.tar:src/platform.h, sha256:80bb69d1c905b5cac6f855dfb5c7208837a847a0108f13c7f5e1b585d008be14 (before recipe file action)",
+      "providers/koreader-base.tgz:thirdparty/czmq/android.patch, sha256:1020228d0cf59dcd5385777cbb4d271670ca648785f00519bc4700a16bde9364"
+    ],
+    "license": "MPL-2.0",
+    "patches": [
+      "koreader-base.tgz:thirdparty/czmq/cmake_tweaks.patch",
+      "koreader-base.tgz:thirdparty/czmq/CMakeLists.txt (recipe remove src/platform.h)",
+      "koreader-base.tgz:thirdparty/czmq/android.patch (Android only; not applied)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "5d720a204c2a58645d6f7643af15d563a712dad98c9d32c1ed913377daa6ac39"
+  },
+  "providers/reader-giflib.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/giflib/CMakeLists.txt, sha256:3139475c3101c46a106d4f9c992228cdce5dac2b58b0f8c87e7200c6415d0b72",
+      "providers/reader-giflib.tar:COPYING, sha256:0c9b7990ecdca88b676db232c226548ac408b279f550d424d996f0d83591dd8e",
+      "providers/reader-giflib.tar:openbsd-reallocarray.c, sha256:d3b7f4fc3d9ae4e207829d6148443879829988bef2a63843fc60b6ad83d4f01e",
+      "providers/koreader-base.tgz:thirdparty/giflib/overlay/CMakeLists.txt, sha256:7380e1368dcd80865bce139d4d0b9c5c282af00b46e9bc7c17de2fd3694b003c",
+      "Android-only source include substitution from recipe not selected for Linux"
+    ],
+    "license": "MIT; separate OpenBSD-derived MIT notice",
+    "patches": [
+      "koreader-base.tgz:thirdparty/giflib/overlay/CMakeLists.txt (build overlay)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb"
+  },
+  "providers/reader-glib.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/glib/CMakeLists.txt, sha256:cac6c9eea5e05e94dc3839fa5f80d869d4019d2e9d4971c27c9e2d3e462143f3",
+      "providers/reader-glib.tar:LICENSES/LGPL-2.1-or-later.txt, sha256:fa6f36630bb1e0c571d34b2bbdf188d08495c9dbf58f28cac112f303fc1f58fb",
+      "providers/reader-glib.tar:LICENSES/LGPL-2.1-only.txt, sha256:fa6f36630bb1e0c571d34b2bbdf188d08495c9dbf58f28cac112f303fc1f58fb",
+      "providers/reader-glib.tar:glib/garray.c, sha256:5fb82235f3ad273fd29ca62e4af60ae1fbf0c5e7a61b81dedcead03b416c75a6",
+      "providers/reader-glib.tar:LICENSES/MIT.txt, sha256:b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
+      "providers/reader-glib.tar:LICENSES/MPL-1.1.txt, sha256:6214f8b1300bb9f37b16ebc146f8f61af0187e0025042ff95c8b3030744a8795",
+      "providers/koreader-base.tgz:thirdparty/glib/libglib-only.patch, sha256:359c65095d225eba97464986f6aba91947232c7c7cf7be979de11f0c96489cb1",
+      "providers/koreader-base.tgz:thirdparty/glib/no_regex_support.patch, sha256:c31629878d8433b7b9f88c15b697a3ad85e93c471d04369295494d62091948de",
+      "providers/koreader-base.tgz:thirdparty/glib/no_glibc_2.6_or_above_symbols.patch, sha256:b401e60f3c987737c97434d13b12d5aa29e7f88469a33609e7ba9f1cb3af8ee8",
+      "KOReader base recipe builds static glib/libglib-2.0.a only; sdcv links it statically, so match relinking/source obligations and candidate configuration"
+    ],
+    "license": "LGPL-2.1-or-later core; per-file variants and separate bundled notices",
+    "patches": [
+      "koreader-base.tgz:thirdparty/glib/libglib-only.patch (normal patch replay with fuzz)",
+      "koreader-base.tgz:thirdparty/glib/no_regex_support.patch",
+      "koreader-base.tgz:thirdparty/glib/no_glibc_2.6_or_above_symbols.patch (LEGACY or POCKETBOOK only; not applied)"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "478634440bf52ee4ec4428d558787398c0be6b043c521beb308334b3db4489a6"
+  },
+  "providers/reader-libarchive.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/libarchive/CMakeLists.txt, sha256:4a5f65d7927c3a1516a21e50196dc0f378675fe87df3c74ec0e10064a18dd88f",
+      "providers/reader-libarchive.tar:COPYING, sha256:b2cdf763345de2de34cebf54394df3c61a105c3b71288603c251f2fa638200ba",
+      "providers/reader-libarchive.tar:libarchive/archive_blake2.h, sha256:23f9d734a79558f0bd8bba5d0b742e65865b6deb003be39cea8ba8806de321bb",
+      "providers/reader-libarchive.tar:libarchive/archive_read_support_filter_compress.c, sha256:c7fb5bd1d8a597fef6c78bf0429f96ffd1baae5ff5d2057ab5c3dcea5dfaae16",
+      "providers/koreader-base.tgz:thirdparty/libarchive/android.patch, sha256:667b3532c8c5f6003697a9922f517a0c6c187b438f0f29bd8394337d1a2233ab",
+      "Android-only header move also not selected for Linux; actual BLAKE2 choice and per-file notices need exact candidate match"
+    ],
+    "license": "BSD-2-Clause base notice; BSD-3-Clause Regents, public-domain and Blake2 CC0-1.0/OpenSSL/Apache-2.0 choices; build-script notices vary",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libarchive/android.patch (Android only; not applied)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "ed8b5732e4cd6e30fae909fb945cad8ff9cb7be5c6cdaa3944ec96e4a200c04c"
+  },
+  "providers/reader-libressl.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/libressl/CMakeLists.txt, sha256:b65fafa430c7e18229f42a7e8873f1762f95608741cd3c5597dbf91914289746",
+      "providers/reader-libressl.tar:COPYING, sha256:5c63613f008f16a9c0025c096bbd736cecf720494d121b5c5203e0ec6e5955b1",
+      "providers/koreader-base.tgz:thirdparty/libressl/cmake_tweaks.patch, sha256:b98b27089729aa9264992bbfcc36a002967e19869440a1b5cc195611007964c6",
+      "providers/koreader-base.tgz:thirdparty/libressl/android.patch, sha256:9e095e8e3a86c9de510d6f37ee6e5dd17c342440ef411224a60f1bc2ab778b3e",
+      "COPYING includes legacy OpenSSL acknowledgement, advertising and naming conditions; confirm exact source and linked combination with reader before distribution"
+    ],
+    "license": "ISC and public-domain additions; legacy OpenSSL and original SSLeay terms both apply to imported code per COPYING",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libressl/cmake_tweaks.patch",
+      "koreader-base.tgz:thirdparty/libressl/android.patch (Android only; not applied)"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "0f71c16bd34bdaaccdcb96a5d94a4921bfb612ec6e0eba7a80d8854eefd8bb61"
+  },
+  "providers/reader-libzmq.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/libzmq/CMakeLists.txt, sha256:27d8326d25a708ed75f70d0f7c7887a31c32143f751abb1a961a169938faa786",
+      "providers/reader-libzmq.tar:LICENSE, sha256:1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+      "providers/reader-libzmq.tar:README.md, sha256:83bc9eef76bbdac701cf7360dbf61067c5d84dc1bff4d21718892c38becce404",
+      "providers/koreader-base.tgz:thirdparty/libzmq/cmake_tweaks.patch, sha256:66c46d062a1687c95bb26c15cc7828fc25a18e13c58356f78b5bc593ac71f2f6",
+      "providers/koreader-base.tgz:thirdparty/libzmq/disable_eventfd.patch, sha256:54c6b71bf2c264228095b6d9173f2f4e7e1b84fea9e8b5e28157090212e14040"
+    ],
+    "license": "MPL-2.0; exact separately bundled code notices require candidate matching",
+    "patches": [
+      "koreader-base.tgz:thirdparty/libzmq/cmake_tweaks.patch",
+      "koreader-base.tgz:thirdparty/libzmq/disable_eventfd.patch (LEGACY or POCKETBOOK only; not applied)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "6653ef5910f17954861fe72332e68b03ca6e4d9c7160eb3a8de5a5a913bfab43"
+  },
+  "providers/reader-sqlite.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/sqlite/CMakeLists.txt, sha256:d05cc4ef846d7af8978996d3e50945544865cf92e15102a1d9e72a6bb33e8517",
+      "providers/reader-sqlite.tar:sqlite3.c, sha256:a891421dc9eb944bfa696458fa55e2676d6187378632563126b0d98c34c7ad07",
+      "providers/reader-sqlite.tar:sqlite3.h, sha256:2198c66d4c59ae86421590c27fd53309ec14a595ae31c0c7143247444018a0bd",
+      "providers/koreader-base.tgz:thirdparty/sqlite/overlay/CMakeLists.txt, sha256:85e5291da787cb4e6000a1ec044130741ac9a495a5383c896e4348e35bd5b990",
+      "Original amalgamation version 3.49.2, keep exact source and overlay matching selected SQLite target"
+    ],
+    "license": "Public domain per explicit copyright disclaimer in amalgamated source; SQLite blessing not a use restriction",
+    "patches": [
+      "koreader-base.tgz:thirdparty/sqlite/overlay/CMakeLists.txt (build overlay)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "921fc725517a694df7df38a2a3dfede6684024b5788d9de464187c612afb5918"
+  },
+  "providers/reader-tar.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/tar/CMakeLists.txt, sha256:ba3626ac61836f21f8b5db2abd9f8e561f72cd5d50d2ab329797e84982825754",
+      "providers/reader-tar.tar:COPYING, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "providers/reader-tar.tar:src/tar.c, sha256:a2eb1feffa8a78de6582cfff7bb93949a952b23f385136bdb3d397a8e8c3e892",
+      "providers/koreader-base.tgz:thirdparty/tar/tar-1.33-remove-o_path-usage.patch, sha256:5c2d154948c782b8888cde45f218b0c5cc458ad10ad190620802dd9d23289d81",
+      "providers/koreader-base.tgz:thirdparty/tar/tar-1.31-revert-wordsplit-for-android-glob.patch, sha256:77aed98e9c928ec71550b62b9b9705b35b4afc50c2a08de7629fc91a4d39c56d",
+      "First patch selected for NOT EMULATE_READER branch (device recipe), replayed; compiled candidate remains unverified"
+    ],
+    "license": "GPL-3.0-or-later source header; per-file bundled gnulib notices may vary",
+    "patches": [
+      "koreader-base.tgz:thirdparty/tar/tar-1.33-remove-o_path-usage.patch",
+      "koreader-base.tgz:thirdparty/tar/tar-1.31-revert-wordsplit-for-android-glob.patch (Android only; not applied)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "03d908cf5768cfe6b7ad588c921c6ed21acabfb2b79b788d1330453507647aed"
+  },
+  "providers/reader-turbo.tar": {
+    "evidence": [
+      "tools/system/reader.sh: pinned archive recipe",
+      "providers/koreader-base.tgz:thirdparty/turbo/CMakeLists.txt, sha256:21d1020787b5c5ddfdf537daa9cd39685654a0bc5d475592465c45354d6ed0f7",
+      "providers/reader-turbo.tar:LICENSE, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "providers/reader-turbo.tar:turbo/util.lua, sha256:a70fe0cbf8852649192baf516b9c408a8cbd2edc1dbc43ef3801b5b5bf3a8f35",
+      "providers/reader-turbo.tar:deps/http-parser/LICENSE-MIT, sha256:79e6ba8b687cb54786207342b9b6fcee0ac10218453ed9009b84d949b2233cc0",
+      "providers/reader-turbo.tar:turbo/3rdparty/middleclass/MIT-LICENSE.txt, sha256:78e3e82c7437456fb0dbddcfa0111b9d6cc372df3d752b45d6491e062865e5f6",
+      "providers/koreader-base.tgz:thirdparty/turbo/overlay/CMakeLists.txt, sha256:7a7501eaace0ee47fc904b5197722ce8e2c91ab54db0779dd001fd7cd3896012",
+      "providers/koreader-base.tgz:thirdparty/turbo/turbo.patch, sha256:27c3f9252fe40751919dd96620f4fa395accc45dbc31a68b326311fbe51fbbad",
+      "providers/koreader-base.tgz:thirdparty/turbo/d7a8a247a4a2689b0f207162eb804141c87c4899.patch, sha256:1d732b750160ed960926eb751188d1ee034574f3313dadd9b4a3711c52e8895f",
+      "providers/reader-turbo.tar:turbo/ca-certificates.crt, sha256:24c6405af0fcfe5d9ca3d323cde7f757f6e806388326d7ea8855475ae4b0e25f (before recipe file action)",
+      "providers/reader-turbo.tar:turbo/platform.lua, sha256:f618a420f75e4540812e9292211b3046a8fde793c16970af7b7fc38e845270b4 (before recipe file action)",
+      "providers/reader-turbo.tar:turbo/socket_ffi.lua, sha256:c808f25cfc8a3875eca6cf5fae7f1bd75d6b1639f8386965b7ce111c76952012 (before recipe file action)",
+      "providers/reader-turbo.tar:turbo/syscall.lua, sha256:569ed4432ee7728db493a9c4e34686642b0b125f68a6ced1182a724dcfa1f1cc (before recipe file action)",
+      "Recipe removes bundled CA data; candidate must match removal and separate source/notice correspondence, not infer unrelated root-store coverage"
+    ],
+    "license": "Apache-2.0; bundled HTTP parser and middleclass MIT notices",
+    "patches": [
+      "koreader-base.tgz:thirdparty/turbo/overlay/CMakeLists.txt (build overlay)",
+      "koreader-base.tgz:thirdparty/turbo/turbo.patch",
+      "koreader-base.tgz:thirdparty/turbo/d7a8a247a4a2689b0f207162eb804141c87c4899.patch",
+      "koreader-base.tgz:thirdparty/turbo/CMakeLists.txt (recipe remove turbo/ca-certificates.crt)",
+      "koreader-base.tgz:thirdparty/turbo/CMakeLists.txt (recipe chmod-a-x turbo/platform.lua)",
+      "koreader-base.tgz:thirdparty/turbo/CMakeLists.txt (recipe chmod-a-x turbo/socket_ffi.lua)",
+      "koreader-base.tgz:thirdparty/turbo/CMakeLists.txt (recipe chmod-a-x turbo/syscall.lua)"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "4dbfbe4919118977c2ca40a4da81054ffe407d09f38bf5420eec5ae1449299d3"
+  }
+}
