@@ -475,14 +475,29 @@ cloud kernel config (host, `e10b1b5`) uses 4 KiB base pages, anonymous THP with
 `HUGETLBFS` is off. The current bird-init /dev/shm mount has no huge-page
 override. This describes construction, not live policy or realized pages.
 
-**Analysis / pinned source (task 88).** Review of two native emulator providers
-from the SHA-256-verified `tools/system/cores.lock` inputs:
+**Analysis / pinned source (task 88).** Review of native emulator providers
+from `tools/system/cores.lock` pins (archive-verified inputs for the first
+two rows; exact pinned public source files for additional rows):
 
 | Provider | Ordinary emulated memory and current advice |
 | --- | --- |
 | PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
 | Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
 | PPSSPP (`afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
+| Mupen64Plus-Next (`7c7f1106`) | `mupen64plus-core/src/device/memory/memory.c:221–310` first attempts a 512 MiB POSIX backing arena (allocation/virtual capacity, not RSS) aligned to 64 KiB for RDRAM host-pointer import, then falls back to compressed ordinary allocation. `main/main.c:1421–1437,1682–1692` selects 4/8 MiB of active RDRAM depending on title/expansion setting; `device/rdram/rdram.c:126–141` zeros exactly that capacity at power-on. No large-page advice in reviewed data allocation path. |
+
+**Additional Mupen data-only analysis, `9729e94`:** the selected H700
+AArch64/GLES3 build uses the pinned allocator, not another SoC's
+mapping. With 2 MiB-aligned base, 4/8 MiB contains 2/4 full regions;
+otherwise 1/3 wholly interior 2 MiB regions and two edge fragments
+(total 2 MiB). Advising only wholly interior active, fully initialized
+RDRAM could avoid rounding extra neighboring data; neither actual
+alignment/fallback nor promotion has been measured. Do not advise the
+entire sparse 512 MiB capacity. Retain host-pointer import, expansion
+memory choice and kernel policy. Measure actual AnonHugePages, PSS/RSS,
+allocation fallback and paired ordinary gameplay latency/saves on native
+SYSTEM before any provider-only proposal. Source-only at exact pin;
+no code-memory or protection changes, guest run, or defaults.
 
 **Additional PPSSPP analysis, `5618f80`:** exact pin in `providers.sources`,
 selected PPSSPPSDL build (`providers.sh:77–99`). The initial scratch
