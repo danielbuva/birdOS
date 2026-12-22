@@ -60,6 +60,58 @@ audio underruns, save/restore replay and play-time power. Reject lost
 correctness, boot/return regressions, or an improvement limited to the
 training scene. Cloud ELF layout cannot establish hardware latency.
 
+### Genesis Plus GX PGO rehearsal (host build / QEMU-user, task 41)
+
+A disposable rehearsal using locked `e48a3717`, the current source-prep
+recipe, Debian AArch64 GCC 14.2 (not the birdOS SDK), and existing original
+frame/continuity diagnostics passed. Unstripped baseline: 6,755,648 B;
+instrumented: 10,909,696 B; profile-use: 6,499,576 B. Two sequential training
+processes wrote 111 profile files with cumulative run counts 1 then 2; the
+profile-use build rejected missing/mismatched profile warnings. Ten matched
+ordinary callback pairs (including independent fresh state reads on the
+held-out diagnostics) agreed, and libretro exports and dynamic dependencies
+matched. Whole lab duration 131.9 s is not a speed measurement. No separate
+held-out Mega Drive scene, hardware frame timing, instruction count, power
+or production build was established.
+
+The portable [single-command rehearsal](../tools/a53/check-genesis-pgo.py)
+retains these controls in scratch, without selecting PGO in `cores.sh`. Supply
+a clean, trusted Genesis source prepared with `check-recipe.py`'s locked
+`stage_core` operations (including generated core-options and state patch),
+not a compiled tree. The expected source manifest digest defaults to the
+reviewed `be06709c…`; if sources change, repeat the independent source
+review rather than silently substitute a different tree. Use an AArch64
+`core-observe.c` built with the same target headers, GCC 14.2-compatible
+profile tools and an explicit QEMU-user sysroot/library path. Set any
+host cross-compiler loader paths before invoking. The work directory must
+not exist; all artifacts and logs remain there.
+
+```sh
+python3 -B tools/a53/check-genesis-pgo.py \
+  --prepared "$prepared" --work "$work" \
+  --cc "$cc" --cxx "$cxx" --ar "$ar" --ranlib "$ranlib" \
+  --gcov-dump "$gcov_dump" --readelf "$readelf" --nm "$nm" \
+  --observer "$observe" --qemu "$qemu" --sysroot "$sysroot" \
+  --library-path "$target_libraries"
+```
+
+The audited scratch run used exactly two 120+600-frame training journeys
+(Mega Drive and SMS), with the independent SMS and Game Gear diagnostics
+only in ordinary 120+240-frame validation. Baseline and profile-use each
+run ten journeys; strict profile counts and fresh-state checks fail closed.
+No timing claim follows from the size reduction. A full fresh replay of
+the portable command in an independently extracted source tree passed
+(126.1 s total lab time), with 111 profiles and the same ten exact normal
+callback pairs. Direct `cmp` matched both uninstrumented baseline and
+profile-use ELF bytes across the two roots, respectively SHA-256
+`a687aba1f22e60830b951a4a2146bcf26e187fc888f0ccd71ed3702130d2126c` and
+`271e3351899615fb7cba329e0b5c8cf93502b4caaaf54d9d2fe6708ef069c34a`.
+The instrumented training ELF digests differed across roots; those
+auxiliary binaries were not retained for a first-byte comparison. The
+profile-use ELF is 256,072 bytes (3.79%) smaller, not evidence of lower
+latency. The pinned SDK, additional independent scenes and exact
+executed-instruction measurements remain open; no flags selected.
+
 ## Gambatte AArch64 ELF pair (verified host)
 
 One provider measured; this is not the Buildroot SDK output or a gameplay
