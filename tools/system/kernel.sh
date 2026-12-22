@@ -92,6 +92,18 @@ cp /contract/bird-device-contract.h "$joy"
 echo 'obj-y += rocknix-singleadc-joypad.o' >>"$joy/Makefile"
 mkdir external-firmware
 cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels external-firmware/
+# GB, GBC and GBA run at 59.7275 Hz. Give each panel description that record
+# after its own, never preferred, so the menu, the kiosk and fbdev stay at
+# 60 Hz and only RetroArch takes it for those games (bird-refresh.patch,
+# docs/DISPLAY_REFRESH_PROPOSAL.md).
+for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
+    python3 -B /recipe/panel-timing.py trial "$panel" 16777216/280896 "$panel.new"
+    mv "$panel.new" "$panel"
+done
+sha256sum -c - <<'EOF'
+9fe0463db325c25bc78fb92a3fe6948bda78cc3b47f864805996f7e4efad630d  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+8220da7311c53dfbca0bba3dcfb923285eb2fafe08fa20e115b69c1649405552  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
+EOF
 # Layout trial: all early userspace goes into the external archive.
 cp /integration/trim/expected/tier1-none.config .config
 scripts/config --set-str INITRAMFS_SOURCE "" --disable KEYBOARD_ADC --undefine INPUT_POLLDEV

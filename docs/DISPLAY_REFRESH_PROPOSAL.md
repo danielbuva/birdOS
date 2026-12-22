@@ -75,9 +75,12 @@ panel timing limits and a physical cadence check. Do not infer more
 modes from the fact that the DRM mode list accepted the two currently
 described modelines.
 
-## 59.7275 Hz for GBA (proposal, host only)
+## 59.7275 Hz for GB, GBC and GBA (integrated development build, host only)
 
-**Analysis and host test; nothing in the build changed.** dani, 2026-12-22:
+**Integrated development build since 2026-12-22, host-tested only; no unit has
+shown it.** The record below is in both built panel descriptions and RetroArch
+takes it for games that run at 59.7275 Hz (see *How birdOS switches*).
+dani, 2026-12-22:
 the panel is a nominal 60 Hz panel; the question is whether it can run at
 the GBA's 59.7275 Hz (16,777,216 / 280,896) for even frame pacing.
 [panel-timing.py](../tools/system/panel-timing.py) decodes the panel records,
@@ -109,17 +112,39 @@ fallback keeps it at 528 MHz if that misbehaves, or if G5 shows the faster
 PLL costs battery (unmeasured). HDMI shares pll-video0, so
 the TV tree (board task 45) must not use this mode while HDMI is on.
 
-**How birdOS would switch.** `panel-timing.py trial PANEL 16777216/280896 OUT`
-writes a copy of a panel description with this record added after the
-others, never preferred, so mode 0 and bird-kiosk stay at 60 Hz. RetroArch
-can pick it only in its explicit branch: it compares
-`clock / (htotal × vtotal)` as a float with `video_refresh_rate`, so it can
-tell 59.7275 from 60.0006, but birdOS's config pins
-`video_fullscreen_x/y = 0` ([bird-run.h][ra-config]) and that falls back to
-mode 0. A GBA launch would need 720 × 480 and `video_refresh_rate =
-59.727500` for that launch only, which is the gaming thread's and launch
-owner's call. Each switch is a full modeset (relock, panel disable and
-enable), on entering and on leaving the game.
+**How birdOS switches.** [kernel.sh](../tools/system/kernel.sh) runs
+`panel-timing.py trial` on both pinned panel descriptions and pins the result:
+the 26.2 MHz record goes after the others, never preferred, so mode 0 stays
+60.0006 Hz for the launcher (fbdev), bird-kiosk and every other game.
+[bird-refresh.patch](../tools/system/bird-refresh.patch) changes one branch of
+RetroArch's KMS context: with birdOS's automatic size (`video_fullscreen_x/y = 0`,
+which [bird-run.h][ra-config] requires) it used to take mode 0. Now it takes a
+copy of mode 0 (same size and flags, refresh within 1%) when that copy is within
+500 ppm of the core's own frame rate and nearer than mode 0. No launch file,
+route, setting or per-core file changes, and nothing runs for other games
+beyond a loop over two or three modes.
+
+- **Which games:** mGBA (GBA, 16,777,216 / 280,896) and Gambatte (GB and GBC,
+  4,194,304 / 70,224) both report exactly 59.7275 Hz, so all three systems
+  get it. NES, Mega Drive, PC Engine (1,647 ppm away), 50 Hz and anything
+  at 120 Hz keep mode 0. [test-bird-refresh.py](../kernel/rocknix/tests/test-bird-refresh.py)
+  builds the patched function and checks these cases.
+- **What it changes:** RetroArch already syncs these games to the panel by
+  speeding them up to 60.0006 Hz and stretching sound to match
+  (`audio_max_timing_skew` 0.05 in the seed, `retroarch.c:1365–1395`), so today
+  they run and sound 0.46% fast rather than dropping frames. At 59.727488 Hz they run at their
+  own speed and pitch, with 0.2 ppm left for sound rate control. The patch sets
+  `video_refresh_rate` to the lit mode so sound sync follows it, quietly (no
+  on-screen notice; `config_save_on_exit` stays off).
+- **Back to 60 Hz:** on exit RetroArch puts back the CRTC it found
+  (`drm_restore_crtc`, the launcher's page at mode 0). If RetroArch dies without
+  that, the kernel's fbdev client restores its own mode when the last DRM master
+  closes. Both switches are full modesets (relock, panel off and on).
+- **Guards:** black frame insertion, an explicit size or custom timing, a panel
+  without the record and a second connector that isn't reported disconnected
+  (the HDMI tree with a TV, which can share pll-video0) all keep mode 0.
+- **Undo:** remove the loop and hash check from kernel.sh. The patch alone is
+  inert without the record.
 
 **What a person must check, per panel version** (both descriptions carry the
 same 26 MHz record; v2 is a different controller and must be tried on its
