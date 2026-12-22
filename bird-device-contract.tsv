@@ -46,7 +46,7 @@ backlight.wake_strike_percent	u32	10
 backlight.wake_strike_ms	u32	50
 suspend.retained_cpu	u32	0
 suspend.parked_cpu_mask	u32	14
-suspend.core_parking_required	u32	1
+suspend.core_parking_required	u32	0
 suspend.provider_mode	string	off
 suspend.fake_enabled	u32	1
 suspend.timed_shutdown_enabled	u32	1

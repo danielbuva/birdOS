@@ -309,7 +309,7 @@ grep -Fxq 'fd3-preserved' "$FD3_SENTINEL"
 grep -Fxq 'system.suspendmode=off' "$TEST_SUSPEND_CONFIG"
 grep -Fxq 'system.suspend.enable=1' "$TEST_SUSPEND_CONFIG"
 grep -Fxq 'system.suspend.enable_timed_shutdown=1' "$TEST_SUSPEND_CONFIG"
-grep -Fxq 'system.suspend.park_cores=1' "$TEST_SUSPEND_CONFIG"
+grep -Fxq 'system.suspend.park_cores=0' "$TEST_SUSPEND_CONFIG"
 [ "$(grep -c '^system\.suspendmode=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 [ "$(grep -c '^system\.suspend\.enable=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 [ "$(grep -c '^system\.suspend\.enable_timed_shutdown=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
@@ -363,7 +363,7 @@ for SETTING in \
 	'system.suspendmode=off' \
 	'system.suspend.enable=1' \
 	'system.suspend.enable_timed_shutdown=1' \
-	'system.suspend.park_cores=1'; do
+	'system.suspend.park_cores=0'; do
 	grep -Fxq "$SETTING" "$TEST_SUSPEND_CONFIG"
 	[ "$(grep -Fxc "$SETTING" "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 done

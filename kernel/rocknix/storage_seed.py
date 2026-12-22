@@ -46,7 +46,7 @@ def defaults(tree):
                 settings[key] = value
     settings.update({"system.suspendmode": "off", "system.suspend.enable": "1",
                      "system.suspend.enable_timed_shutdown": "1",
-                     "system.suspend.park_cores": "1", "system.timezone": "UTC",
+                     "system.suspend.park_cores": "0", "system.timezone": "UTC",
                      "clouddrive.mounted": "0", "ssh.enabled": "0", "wifi.enabled": "0"})
     if not settings.get("system.hostname"):
         raise ValueError("missing hostname would trigger full stock recovery")

@@ -130,10 +130,12 @@ On C (read only, no hotplug or sleep):
    off causes set REG 21H, which settles how much the zeros mean.
 3. Check the watchdog: `cat /sys/class/watchdog/watchdog0/{timeout,state}`
    and which process holds `/dev/watchdog`, if any.
-4. Check C's saved settings: the seed defaults `system.suspend.park_cores=1`
-   ([storage_seed.py](../kernel/rocknix/storage_seed.py)), so closing C's lid
-   in standby would hotplug its cores against the CLAUDE.md rule. Turn it off
-   on C if it is on.
+4. Check C's saved settings. Up to `cb1bbcd` the device contract made every
+   boot write `system.suspend.park_cores=1`, so closing C's lid in standby
+   hotplugged its cores against the CLAUDE.md rule. The contract now says 0
+   ([standby core parking](IDLE_POWER.md#standby-core-parking)), and the next
+   boot of a build after it rewrites the setting on every card, C included.
+   Confirm it reads 0 after that boot.
 5. After any future restart, read `Bird/log/last-restart.txt` and
    `Bird/log/crash/` first. On C the card note tells a crash from a clean
    restart even though RAM is lost.
