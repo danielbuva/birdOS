@@ -142,3 +142,41 @@ and test initramfs archived (2,757,632 bytes); both new 64 MiB volumes passed
 host read-only fsck (exfatprogs 1.2.9 and e2fsck 1.47.2). No whole-QEMU cut or
 physical-device result is asserted here. The real RZIP/exit/low-memory
 replay above remains a separate integration requirement.
+
+## Verified guest result: preserve the durability gate (2026-12-22)
+
+Pinned Linux 7.0.11 plus the birdOS exFAT directory plug patch, Clang
+19.1.7, QEMU 10.0.13 TCG and a guest-only ext4/exFAT/SDHCI configuration
+(Image SHA-256 `bc1a215850e2bc3d915592fa1215bd7214df81ff819fdc4bc31ebee3c7d15c4b`).
+The initial ext4 uncut control was invalid at epoch-zero guest time;
+setting a valid fixture timestamp before the first mount made the
+normal control and bounded smoke pass without changing the production
+publisher or repairing an image.
+
+The full whole-guest RAW fixture subsequently exercised 32 write
+boundaries per filesystem:
+
+| Filesystem | Exact pair/readback + completed retry | Clean on normal recovery and after retry |
+| --- | ---: | ---: |
+| ext4 | 32/32 | 32/32 |
+| exFAT | 32/32 | 13/32 |
+
+The nineteen exFAT cases failed the independent filesystem-health
+requirement after normal reboot and unmount, even though the exact
+expected pair remained readable and the eventual retry reached a
+clean final check. The full test therefore returned failure. No
+assertion was waived and the original trial was not repaired.
+This is a disposable guest fixture, not evidence that a specific
+physical handheld card is damaged or that actual core state writers
+have all been validated.
+
+**Needs owner review:** preserve the last verified generation and
+distinguish visible or uncertain publication from durable completion.
+Evaluate the existing file/directory durability contract and a
+possible volume-level barrier or other owner-approved recovery policy
+against real paired writers and matched latency measurements. A
+successful later save is not an acceptable substitute for clean
+recovery of the preceding committed generation. Investigate
+accessibility, storage compatibility and user recovery before any
+layout/migration/default change. No production change follows from
+this result, and task 39 remains open.
