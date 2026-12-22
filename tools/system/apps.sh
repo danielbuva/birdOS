@@ -120,12 +120,12 @@ frontend() (
     ../check-rewind
     grep -q '"/var/run/drmMode"' gfx/common/drm_common.c
     ./configure --prefix=/usr --host="${prefix%-}" --disable-qt --disable-x11 \
-        --enable-alsa --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --enable-sdl2 \
+        --disable-alsa --disable-tinyalsa --disable-oss --disable-pulse --enable-udev --enable-zlib --disable-builtinzlib --enable-freetype --disable-sdl2 \
         --enable-kms --enable-ffmpeg --enable-wayland --disable-discord --disable-vg \
         --disable-sdl --disable-neon --enable-opengles --enable-opengles3 --enable-opengles3_1 \
         --disable-opengl --disable-opengl1 --disable-vulkan
     grep -qx "HAVE_BUILTINZLIB = 0" config.mk
-    for flag in KMS UDEV ALSA PULSE PIPEWIRE SDL2 DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
+    for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
     make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
@@ -150,7 +150,7 @@ check_frontend() (
     cd "$work/media-check"
     run() { HOME=$PWD timeout 60 "$loader" --library-path "$path" "$dest/usr/bin/$name" "$@"; }
     "$loader" --library-path "$path" --list "$dest/usr/bin/$name" >libraries
-    ! grep -E 'not found|lib(av|sw)[a-z]+\.so|libgnutls|libxml2|libass' libraries || exit 1
+    ! grep -E 'not found|lib(av|sw)[a-z]+\.so|libgnutls|libxml2|libass|libSDL|libpulse|libasound' libraries || exit 1
     "${prefix}readelf" -dW "$dest/usr/bin/$name" "$dest/usr/lib/libretroarch-media.so" >dynamic
     [[ $(grep -c 'FLAGS_1.*NOW' dynamic) = 2 ]]
     LD_DEBUG=statistics run --version >statistics 2>&1
