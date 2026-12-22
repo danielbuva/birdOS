@@ -70,9 +70,15 @@ def fetch():
     for d in ("state/lists/partial", "cache/archives/partial", "etc/apt.conf.d", "etc/preferences.d"):
         (apt / d).mkdir(parents=True)
     (apt / "status").touch()
+    keyring = Path(os.environ.get("BIRD_GUEST_UBUNTU_KEYRING",
+                                  "/usr/share/keyrings/ubuntu-archive-keyring.gpg")).resolve()
+    if not keyring.is_file():
+        raise SystemExit("Ubuntu archive keyring missing; set BIRD_GUEST_UBUNTU_KEYRING "
+                         "to a trusted local keyring (see tools/cloud/README.md)")
+    if any(c.isspace() or c in "[]#" for c in str(keyring)):
+        raise SystemExit("Ubuntu archive keyring path cannot contain whitespace, [, ], or #")
     (apt / "etc/sources.list").write_text(
-        "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] "
-        "http://ports.ubuntu.com plucky main universe\n")
+        f"deb [signed-by={keyring}] https://ports.ubuntu.com/ubuntu-ports plucky main universe\n")
     (apt / "apt.conf").write_text(
         f'APT::Architecture "arm64"; APT::Architectures {{ "arm64"; }};\n'
         f'Dir::State "{apt}/state"; Dir::State::status "{apt}/status"; Dir::Cache "{apt}/cache";\n'
@@ -171,7 +177,7 @@ def boot(image, check, *arguments):
         # virtio-mmio numbers its disks backwards: the check is vda.
         result = subprocess.run(
             ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024",
-             "-nographic", "-no-reboot", "-kernel", str(WORK / "Image"),
+             "-nographic", "-no-reboot", "-nic", "none", "-kernel", str(WORK / "Image"),
              "-append", "console=ttyAMA0 quiet loglevel=3 panic=-1 root=/dev/vdb rw init=/init",
              "-drive", f"file={image},if=none,id=a,format=raw,snapshot=on",
              "-device", "virtio-blk-device,drive=a",

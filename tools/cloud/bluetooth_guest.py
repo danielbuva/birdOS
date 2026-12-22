@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pair a gamepad with birdOS's Bluetooth in an AArch64 guest, without root.
 
-  bluetooth_guest.py check   exercise bird-bluetooth (tools/system/check-bluetooth.sh)
+  bluetooth_guest.py check   exercise a classic HID controller
+  bluetooth_guest.py le [0|4000|silent]  run all or one HID report map case
 
 The guest is Ubuntu 25.04 with BlueZ 5.79, the version SYSTEM builds, and the
 adapter and pad come from BlueZ's own emulator (check-bluetooth-pad.c). It says
@@ -25,7 +26,7 @@ guest.PACKAGES = """bash coreutils grep sed gawk busybox-static udev util-linux 
     libdbus-1-dev""".split()
 guest.MODULES = "af_alg algif_hash algif_skcipher ecb cmac bluetooth hci_vhci hid hid-generic hidp uhid".split()
 guest.INIT = guest.INIT.replace("check-audio.sh", "check-bluetooth.sh").replace("audio.log", "bluetoothd.log")
-SOURCE = ("http://archive.ubuntu.com/ubuntu/pool/main/b/bluez/bluez_5.79.orig.tar.gz",
+SOURCE = ("https://archive.ubuntu.com/ubuntu/pool/main/b/bluez/bluez_5.79.orig.tar.gz",
           "e03e7bf3df2da7b0ba8d164051d34395bcd9b1e119f72e9b51a0deed77fd05ff")
 
 
@@ -97,11 +98,25 @@ def compose(root):
 
 
 def main():
-    if sys.argv[1:] != ["check"]:
+    argv = sys.argv[1:]
+    responses = ("0", "4000", "silent")
+    if argv not in (["check"], ["le"], *(["le", r] for r in responses)):
         raise SystemExit(__doc__)
-    out = guest.boot(*compose(guest.fetch()), "check")
-    print(out)
-    raise SystemExit("PASS bluetooth" not in out)
+    image, check = compose(guest.fetch())
+    if argv[0] == "check":
+        out = guest.boot(image, check, "check")
+        print(out)
+        raise SystemExit("PASS bluetooth" not in out)
+    results = []
+    for response in argv[1:] or responses:
+        print(f"--- LE report map response: {response} ---", flush=True)
+        out = guest.boot(image, check, "le", response)
+        print(out, flush=True)
+        results.append("PASS bluetooth LE" in out)
+        # A failed control makes the fault cases uninterpretable.
+        if response == "0" and not results[-1]:
+            break
+    raise SystemExit(not all(results))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@
 #include "emulator/btdev.h"
 #include "emulator/vhci.h"
 #include "src/shared/mainloop.h"
+#include "src/shared/timeout.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -54,6 +55,121 @@ static const uint8_t descriptor[] = {
     0x75, 0x08, 0x95, 0x02, 0x81, 0x02, 0xc0,
 };
 
+/* Minimal HOGP test fixture, not a model of a particular radio or pad.
+ * The report map is the sole fault point: service discovery and bonding
+ * are allowed to finish independently of the test. */
+enum { ATT_CID = 4, MAP = 3, REPORT = 5, CCC = 6, REF = 7 };
+static bool le, subscribed, silent;
+static unsigned map_delay, pending;
+
+static void le_send(const void *data, unsigned len)
+{
+    bthost_send_cid(host, handle, ATT_CID, data, len);
+}
+
+static bool le_map_reply(void *data)
+{
+    uint8_t p[1 + sizeof(descriptor)] = { 0x0b };
+    pending = 0;
+    if (!bthost_find_conn(host, handle))
+        return false;
+    memcpy(p + 1, descriptor, sizeof(descriptor));
+    le_send(p, sizeof(p));
+    printf("LE report map sent\n");
+    return false;
+}
+
+static void le_att(const void *data, uint16_t len, void *user)
+{
+    static const uint8_t type[] = { 0, 0, 3, 0x4b, 3, 0x4d, 2, 8 };
+    const uint8_t *q = data;
+    uint8_t p[64];
+    unsigned h = len >= 3 ? get_le16(q + 1) : 0;
+    unsigned end = len >= 5 ? get_le16(q + 3) : 0;
+    unsigned uuid = len == 7 ? get_le16(q + 5) : 0, n = 0;
+    uint8_t error = 0x0a;  /* No more matching attributes. */
+    if (!len)
+        return;
+    switch (q[0]) {
+    case 0x02: /* Exchange MTU. */
+        if (len != 3)
+            break;
+        le_send((uint8_t[]){ 0x03, 64, 0 }, 3);
+        return;
+    case 0x10: /* Read primary service group. */
+        if (h == 1 && uuid == 0x2800) {
+            le_send((uint8_t[]){ 0x11, 6, 1, 0, REF, 0, 0x12, 0x18 }, 8);
+            return;
+        }
+        break;
+    case 0x08: /* Discover the two HID characteristics. */
+        if (uuid != 0x2803)
+            break;
+        p[0] = 0x09; p[1] = 7; n = 2;
+        for (unsigned i = 2; i <= 4; i += 2)
+            if (i >= h && i <= end) {
+                const uint8_t attrs[] = { i, 0, i == 2 ? 2 : 0x12, i + 1, 0, type[i + 1], 0x2a };
+                memcpy(p + n, attrs, sizeof(attrs)); n += sizeof(attrs);
+            }
+        if (n > 2) {
+            le_send(p, n);
+            return;
+        }
+        break;
+    case 0x04: /* Find report descriptors. */
+        p[0] = 0x05; p[1] = 1; n = 2;
+        for (unsigned i = CCC; i <= REF; i++)
+            if (i >= h && i <= end) {
+                const uint8_t attr[] = { i, 0, type[i], 0x29 };
+                memcpy(p + n, attr, sizeof(attr)); n += sizeof(attr);
+            }
+        if (n > 2) {
+            le_send(p, n);
+            return;
+        }
+        break;
+    case 0x0a:
+        if (h == REF) {
+            le_send((uint8_t[]){ 0x0b, 0, 1 }, 3); /* No report ID, input. */
+            return;
+        }
+        if (h == CCC) {
+            le_send((uint8_t[]){ 0x0b, subscribed, 0 }, 3);
+            return;
+        }
+        if (h == REPORT) {
+            le_send((uint8_t[]){ 0x0b, button, 0, 0 }, 4);
+            return;
+        }
+        if (h == MAP) {
+            printf("LE report map requested (%s, %u ms)\n",
+                   silent ? "silent" : "reply", map_delay);
+            if (!silent) {
+                if (map_delay)
+                    pending = timeout_add(map_delay, le_map_reply, NULL, NULL);
+                else
+                    le_map_reply(NULL);
+            }
+            return;
+        }
+        break;
+    case 0x12:
+        if (h == CCC && len == 5) {
+            subscribed = get_le16(q + 3) == 1;
+            le_send((uint8_t[]){ 0x13 }, 1);
+            return;
+        }
+        error = 0x03;
+        break;
+    case 0x52: /* Write command has no response. */
+        return;
+    default:
+        error = 0x06;
+        break;
+    }
+    le_send((uint8_t[]){ 0x01, q[0], h, h >> 8, error }, 5);
+}
+
 /* ---- The service record ---- */
 
 static uint8_t record[512];
@@ -74,6 +190,21 @@ static void close_seq(size_t start) { record[start - 1] = used - start; }
 
 static void make_record(void)
 {
+    static const uint8_t le_adv[] = {
+        2, 0x01, 0x06, 3, 0x03, 0x12, 0x18, 3, 0x19, 0xc4, 0x03,
+        12, 0x09, 'B', 'i', 'r', 'd', ' ', 'L', 'E', ' ', 'p', 'a', 'd',
+    };
+    if (le) {
+        /* The emulator's legacy distributed-key path is incomplete.
+         * Exercise normal secure-connections bonding instead. */
+        bthost_set_io_capability(host, 0x03); /* no input, no output */
+        bthost_set_auth_req(host, 0x01); /* bonding */
+        bthost_set_sc_support(host, true);
+        bthost_set_adv_data(host, le_adv, sizeof(le_adv));
+        bthost_set_adv_enable(host, 1);
+        printf("LE advertising\n");
+        return;
+    }
     static const char name[] = "Bird test pad";
     /* Attribute lists, then this one record's attributes. */
     bytes((uint8_t[]){ 0x36, 0, 0, 0x36, 0, 0 }, 6);
@@ -173,6 +304,15 @@ static void answered(void)
 static void on_link(uint16_t h, void *user)
 {
     handle = h;
+    if (le) {
+        subscribed = false;
+        if (pending)
+            timeout_remove(pending);
+        pending = 0;
+        bthost_add_cid_hook(host, h, ATT_CID, le_att, NULL);
+        printf("LE link\n");
+        return;
+    }
     printf("PAD link\n");
     /* It proves who it is and encrypts first, or the host refuses. */
     if (calling)
@@ -186,6 +326,13 @@ static void on_timer(int fd, uint32_t events, void *user)
     struct btdev *adapter = vhci_get_btdev(vhci);
     if (read(fd, &n, sizeof(n)) != sizeof(n))
         return;
+    if (le) {
+        if (subscribed && bthost_find_conn(host, handle)) {
+            uint8_t notification[] = { 0x1b, REPORT, 0, button ^= 1, 0, 0 };
+            le_send(notification, sizeof(notification));
+        }
+        return;
+    }
     /* A real pad pages for seconds. The emulator only looks once, so call
      * when the adapter listens. */
     if (paging && btdev_get_scan_enable(adapter) & 2) {
@@ -268,6 +415,21 @@ static void to_host(int fd, uint32_t events, void *user)
 
 static void ready(void)
 {
+    static const uint8_t le_adv[] = {
+        2, 0x01, 0x06, 3, 0x03, 0x12, 0x18, 3, 0x19, 0xc4, 0x03,
+        12, 0x09, 'B', 'i', 'r', 'd', ' ', 'L', 'E', ' ', 'p', 'a', 'd',
+    };
+    if (le) {
+        /* The emulator's legacy distributed-key path is incomplete.
+         * Exercise normal secure-connections bonding instead. */
+        bthost_set_io_capability(host, 0x03); /* no input, no output */
+        bthost_set_auth_req(host, 0x01); /* bonding */
+        bthost_set_sc_support(host, true);
+        bthost_set_adv_data(host, le_adv, sizeof(le_adv));
+        bthost_set_adv_enable(host, 1);
+        printf("LE advertising\n");
+        return;
+    }
     static const char name[] = "Bird test pad\t\x1b[31m";
     struct bt_hci_cmd_write_class_of_dev class = { .dev_class = { 0x08, 0x25, 0x00 } };
     struct bt_hci_cmd_write_ext_inquiry_response eir = { 0 };
@@ -297,7 +459,8 @@ static int watch(const char *path, int count)
             printf("GOT %lld %d\n", e.input_event_sec * 1000000LL + e.input_event_usec, e.value);
             count--;
         }
-    return 0;
+    close(fd);
+    return count != 0;
 }
 
 int main(int argc, char **argv)
@@ -308,9 +471,21 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc == 4 && !strcmp(argv[1], "watch"))
         return watch(argv[2], atoi(argv[3]));
-    make_record();
+    if (argc == 3 && !strcmp(argv[1], "le")) {
+        char *end;
+        le = true;
+        silent = !strcmp(argv[2], "silent");
+        unsigned long delay = silent ? 0 : strtoul(argv[2], &end, 10);
+        if (!silent && (!*argv[2] || *end || delay > 29000))
+            return 2;
+        map_delay = delay;
+    } else if (argc != 1)
+        return 2;
+    if (!le)
+        make_record();
     mainloop_init();
-    if (!(vhci = vhci_open(BTDEV_TYPE_BREDR)) || !(pad = btdev_create(BTDEV_TYPE_BREDR, 7)) ||
+    enum btdev_type type = le ? BTDEV_TYPE_LE : BTDEV_TYPE_BREDR;
+    if (!(vhci = vhci_open(type)) || !(pad = btdev_create(type, 7)) ||
         !(host = bthost_create()) || socketpair(AF_UNIX, SOCK_SEQPACKET, 0, wire))
         return perror("emulator"), 1;
     btdev_set_send_handler(pad, from_controller, NULL);

@@ -14,8 +14,8 @@ ms() { local t=${EPOCHREALTIME/./}; echo $((t / 1000)); }
 mkdir -p /run/bin /run/dbus /run/udev/data "$bonds" "${settings%/*}" /var/lib/bluetooth
 cp "$here/bird-bluetooth" /run/bin/
 printf 'audio.volume=70\n' >"$settings"
-mount --bind "$bonds" /var/lib/bluetooth
-for m in af_alg algif_hash algif_skcipher ecb cmac bluetooth hid hid-generic hidp hci_vhci; do
+/usr/bin/busybox mount -o bind "$bonds" /var/lib/bluetooth || exit 1
+for m in af_alg algif_hash algif_skcipher ecb cmac bluetooth hid hid-generic hidp uhid hci_vhci; do
     [ ! -e "/usr/lib/modules/$m.ko" ] || insmod "/usr/lib/modules/$m.ko"
 done
 # Stands in for bird-init's table and its systemctl.
@@ -25,7 +25,7 @@ echo "$1 $2" >>/run/units
 [ "$2" = bluetooth ] || exit 0
 if [ "$1" = start ]; then
     pidof bluetoothd >/dev/null && exit 0
-    setsid /usr/libexec/bluetooth/bluetoothd -n >>/run/bluetoothd.log 2>&1 &
+    setsid /usr/libexec/bluetooth/bluetoothd -n ${BIRD_BT_DEBUG:-} >>/run/bluetoothd.log 2>&1 &
     for ((i = 0; i < 400; i++)); do
         dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner \
             string:org.bluez 2>/dev/null | grep -q true && exit 0
@@ -40,6 +40,71 @@ printf '#!/usr/bin/bash\necho "load $*" >>/run/units\n' >/run/bin/modprobe
 chmod +x /run/bin/modprobe
 
 dbus-daemon --config-file=/etc/dbus-check.conf --fork --nopidfile
+if [ "${1:-}" = le ]; then
+    [ "$#" = 2 ] || exit 2
+    export BIRD_BT_DEBUG=-d
+    btmon -w /run/le.btsnoop >/run/btmon-start.log 2>&1 & monitor=$!
+    sleep .2
+    kill -0 "$monitor" || { cat /run/btmon-start.log; exit 1; }
+    "$here/check-bluetooth-pad" le "$2" >/run/pad.log 2>&1 & pad=$!
+    le_joystick() { grep -qs 'Bird LE pad' /sys/class/input/event*/device/name; }
+    le_paired() {
+        path=$(dbus-send --system --print-reply --dest=org.bluez / \
+            org.freedesktop.DBus.ObjectManager.GetManagedObjects |
+            sed -n 's/.*object path "\(\/org\/bluez\/hci[0-9]*\/dev_[^"]*\)".*/\1/p' | head -1)
+        [ -n "$path" ] &&
+            dbus-send --system --print-reply --dest=org.bluez "$path" \
+                org.freedesktop.DBus.Properties.Get string:org.bluez.Device1 string:Paired |
+            grep -q 'boolean true'
+    }
+    le_map() { grep -q 'LE report map requested' /run/pad.log; }
+    ok "LE controller started advertising" until_ok 100 grep -q "LE advertising" /run/pad.log
+    ok "LE daemon starts" bird-bluetooth on
+    # BlueZ btdev reports on scan transitions rather than on a real radio's
+    # continuous advertising interval. Prime discovery, then test Pair.
+    timeout 15 bird-bluetooth scan 6 >/run/scan 2>&1
+    t=$(ms)
+    timeout 50 bird-bluetooth pair >/run/pair.log 2>&1 & pairing=$!
+    ok "LE report map requested" until_ok 300 le_map
+    if [ "$2" = 4000 ] || [ "$2" = silent ]; then
+        ok "LE gamepad not registered at stalled read" no le_joystick
+    fi
+    ok "LE Paired property" until_ok 80 le_paired
+    if [ "$2" = silent ]; then
+        # Userspace ATT times out after 30 s. Do not manufacture a
+        # controller disconnect to get a successful test.
+        sleep 31
+        ok "LE gamepad still absent after timeout" no le_joystick
+        ok "LE ATT timeout observed" grep -q 'Operation timed out' /run/bluetoothd.log
+    else
+        ok "LE gamepad registered" until_ok 260 le_joystick
+        node=$(grep -ls 'Bird LE pad' /sys/class/input/event*/device/name | head -1)
+        if [ -n "$node" ]; then
+            node=${node#*/input/}
+            ok "LE button events" timeout 5 "$here/check-bluetooth-pad" watch "/dev/input/${node%%/*}" 4
+        fi
+    fi
+    if wait "$pairing"; then rc=0; else rc=$?; fi
+    echo "LE pair exit=$rc after $(($(ms) - t)) ms including observation"
+    cat /run/pair.log /run/pad.log
+    if grep -qsE '^\[(Peripheral|Slave)?LongTermKey\]$' "$bonds"/*/*/info; then
+        echo "LE persistent bond section present"
+    else
+        echo "LE persistent bond not observed"
+    fi
+    kill "$monitor" "$pad" 2>/dev/null
+    wait "$monitor" 2>/dev/null
+    ok "LE HCI trace captured" test -s /run/le.btsnoop
+    # Keep the decoded milestones, not packet payloads or pairing keys.
+    btmon -t -r /run/le.btsnoop | awk '
+        /^[<>@]/ { detail = /HCI.*(Disconnect|Encryption Change)/; if (detail) print; next }
+        /ATT: .* (Request|Response)/ { detail = 1; print; next }
+        detail && /^[[:space:]]+(Reason:|Status:|Handle:|Handle range:|Error:)/ { print }
+    ' | tail -120
+    grep -iE 'hog|report_map|timed out|disconnect|auto.connect' /run/bluetoothd.log | tail -80
+    [ "$failed" = 0 ] && echo 'PASS bluetooth LE'
+    exit "$failed"
+fi
 "$here/check-bluetooth-pad" >/run/pad.log 2>&1 & pad=$!
 
 joystick() { grep -qs 'Bird test pad' /sys/class/input/*/device/name; }

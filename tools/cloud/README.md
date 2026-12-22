@@ -147,8 +147,12 @@ a dummy sound card, without root or Docker. It compares the
 
 [bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
 [bird-bluetooth](../../docs/BLUETOOTH.md) and BlueZ in the same kind of guest.
-It takes one to three minutes and writes to `kernel/work/bluetooth-guest`.
-Remove that directory afterwards.
+Allow a few minutes per guest boot. It writes to `kernel/work/bluetooth-guest`.
+Remove that directory afterwards. Run `python3 -B tools/cloud/bluetooth_guest.py le`
+for the HID-over-GATT report-map cases. Both guest scripts use the Ubuntu
+archive keyring; on a rootless host set `BIRD_GUEST_UBUNTU_KEYRING` to a
+trusted, readable copy if it is not installed in `/usr/share/keyrings`.
+APT signature verification remains enabled. No guest network device is needed.
 
 ## Storage
 
