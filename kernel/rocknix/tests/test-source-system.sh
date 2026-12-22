@@ -38,6 +38,8 @@ trap 'rm -rf "$BIRD_SOURCE_DIR"' EXIT
     # only the Bluetooth instance, and nothing is left for a main instance.
     grep -Fxq '  bluetooth = {' "$root/conf/90-bird.conf"
     grep -Fxq '    hardware.bluetooth = required' "$root/conf/90-bird.conf"
+    # support.settings waits for ever unless something publishes them.
+    grep -Fxq '    metadata.sm-settings = required' "$root/conf/90-bird.conf"
     if grep -Eq 'main = |monitor\.alsa' "$root/conf/90-bird.conf"; then exit 1; fi
     grep -Fxq 'paths-output = bird-speaker bird-headphones' "$root/mixer/profile-sets/bird-codec.conf"
     for route in speaker headphones; do

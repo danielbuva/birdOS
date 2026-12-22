@@ -88,6 +88,25 @@ python3 tools/cloud/audio_guest.py check bird   # behaviour
 python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
 ```
 
+## Bluetooth headsets
+
+**Builds 11 to 13 have no Bluetooth sound** (from the source and the guest; no headset was
+tried on a unit). Removing WirePlumber's main instance took three things with it, fixed on
+main on 22 December 2026 and in no build yet:
+
+- Its Bluetooth instance waited for ever for the settings the main one published, so BlueZ
+  was never offered an audio profile. It now publishes its own (`audio.sh`).
+- A headset connects with its profile off and nothing switched it on. `bird-audio.c` now
+  picks the best profile, by its rule for cards, when the headset's process announces one.
+- It would then have played at full volume. It now starts at the saved one.
+
+`python3 tools/cloud/headset_guest.py` pairs two emulated adapters and plays a tone from one
+to the other through both SBC ends ([check-headset.sh](../tools/system/check-headset.sh)). It
+arrives whole and at the saved volume, the speaker takes over when the headset leaves, and a
+reconnect brings it back. Same result on PipeWire 1.2.7 and 1.6.12 (n=1 each).
+Nothing here covers the radio, delay, AAC, aptX, LDAC, a headset's own volume or
+its buttons.
+
 ## The switch in bird-init
 
 1. `pipewire` runs
@@ -97,9 +116,8 @@ python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
    "/var/run/0-runtime-dir/pulse/native"`.
 2. `wireplumber`, `pipewire-pulse` and `bird-codec` are gone. `bird-check`
    waits for `pipewire`. `rocknix-autostart` does not.
-3. `wireplumber-bluetooth` follows `bluetooth pipewire`. Bluetooth cards keep
-   the profile their device picks; the module picks profiles only for ALSA
-   cards, so a headset's profile is a [C check](#needs-c).
+3. `wireplumber-bluetooth` follows `bluetooth pipewire`. It holds
+   nothing of WirePlumber's policy, see [Bluetooth headsets](#bluetooth-headsets).
 
 Everything that named the old services changed in the same commit:
 `bird-run.h` waits for `pipewire` alone, `run-content.sh` and
