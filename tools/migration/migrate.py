@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Desktop migration engine for disposable card-directory projections.
+
+No physical disk access or privileged commands. Backups and verified restores
+are deliberately separate steps; target must be a prepared birdOS data tree.
+"""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+from adapters import FIRMWARES, classifier, detect
+from core import MigrationError, backup, inventory, restore, verify_backup
+
+
+def result(value):
+    print(json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True))
+
+
+def source_kind(path, explicit):
+    if not path.is_dir() or path.is_symlink():
+        raise MigrationError("source must be an existing projected card directory")
+    evidence = detect(path)
+    if explicit and evidence["firmware"] not in ("unknown", explicit):
+        raise MigrationError("explicit firmware conflicts with a recognized source marker")
+    if explicit and len(evidence["candidates"]) > 1:
+        raise MigrationError("conflicting firmware markers; isolate the intended data volume")
+    return explicit or evidence["firmware"], evidence
+
+
+def summarize(manifest):
+    counts = Counter(row["category"] for row in manifest["files"])
+    return {"firmware": manifest["firmware"], "target_firmware": manifest["target_firmware"],
+            "files": len(manifest["files"]), "bytes": sum(row["size"] for row in manifest["files"]),
+            "categories": dict(counts),
+            "unique_bytes": sum({row["sha256"]: row["size"] for row in manifest["files"]}.values()),
+            "unsupported": len(manifest["unsupported"]),
+            "directories": len(manifest["directories"]),
+            "automatic": sum(row["destination"] is not None for row in manifest["files"]),
+            "backup_only": sum(row["destination"] is None for row in manifest["files"])}
+
+
+def plan(source, explicit=None):
+    kind, evidence = source_kind(source, explicit)
+    manifest = inventory(source, classifier(kind), firmware=kind, target_firmware="birdos")
+    return manifest, evidence
+
+
+def prepare_parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for name in ("detect", "plan", "backup"):
+        sub = subparsers.add_parser(name)
+        sub.add_argument("source", type=Path)
+        if name != "detect":
+            sub.add_argument("--from", dest="firmware", choices=FIRMWARES,
+                             help="explicit identification when a generic layout is ambiguous")
+        if name == "backup":
+            sub.add_argument("backup", type=Path, help="new backup directory outside source")
+    subparsers.add_parser("verify").add_argument("backup", type=Path)
+    sub = subparsers.add_parser("restore")
+    sub.add_argument("backup", type=Path)
+    sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
+    return parser
+
+
+def main(argv=None):
+    parser = prepare_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "detect":
+            _, evidence = source_kind(args.source, None)
+            result(evidence)
+        elif args.command == "plan":
+            manifest, evidence = plan(args.source, args.firmware)
+            result({"detection": evidence, "summary": summarize(manifest), "manifest": manifest})
+        elif args.command == "backup":
+            manifest, evidence = plan(args.source, args.firmware)
+            backup(args.source, args.backup, manifest)
+            checked = verify_backup(args.backup)
+            result({"detection": evidence, "summary": summarize(checked), "verified": True})
+        elif args.command == "verify":
+            result({"summary": summarize(verify_backup(args.backup)), "verified": True})
+        elif args.command == "restore":
+            if detect(args.target)["firmware"] != "birdos":
+                raise MigrationError("target needs a recognized birdOS data layout marker")
+            verified = verify_backup(args.backup)
+            if verified["target_firmware"] != "birdos":
+                raise MigrationError("backup was not planned for this destination adapter")
+            # The manifest is an inventory, not authority to select arbitrary
+            # target paths. Reapply the reviewed source and target adapters.
+            approved = classifier(verified["firmware"], verified["target_firmware"])
+            for row in verified["files"]:
+                mapped = approved(row["path"])
+                if (row["category"] != mapped.category or
+                        row["logical_path"] != mapped.logical_path or
+                        row["destination"] is not None and row["destination"] != mapped.destination):
+                    raise MigrationError("backup mapping differs from current reviewed adapter")
+            result(restore(args.backup, args.target))
+    except (MigrationError, OSError, ValueError) as exc:
+        parser.exit(1, f"migration: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
