@@ -144,3 +144,40 @@ Measure paired boot/input/frame/audio latency and 90-second same-condition
 idle slab/PSS on C; reject any user-visible latency, safety or recovery
 regression, even for smaller Image. Nothing on this page closes task 53
 until those build/guest data and owner hardware gates are recorded.
+
+### Task 53: isolated legacy hardware PWM candidate (verified rootless host)
+
+Replayed the exact `e10b1b5` Linux 7.0.11 H700 default source recipe in
+another private root, Debian AArch64 GCC 14.2/binutils 2.44. The 23
+vendor-patch manifest and the original resolved config matched before
+changing only `CONFIG_PWM_SUN4I=y` to unset. `olddefconfig` then had
+exactly this one change. The first run stopped during assembler lookup;
+the normal retained cross-binutils host library path was restored and
+verified before one clean retry. The retry built Image, both DTBs and
+all modules in 774 s (earlier control 810 s; not a matched build-time
+performance study).
+
+| Output | Default | Isolated candidate | Delta |
+| --- | ---: | ---: | ---: |
+| `Image` bytes | 15302664 | 15302664 | 0 |
+| `Image.lz4` bytes | 8104463 | 8102226 | -2237 |
+| Both DTBs bytes | 49456 / 49444 | 49456 / 49444 | both exact |
+| Stripped modules | 95 / 7686784 B | 95 / 7686784 B | all hashes exact |
+| Built-in entries | 375 | 374 | only legacy `pwm-sun4i` omitted |
+
+Candidate Image SHA-256
+`dbee98374147d2c8b86a22337ac2f76d7e31555ff1990a062fbe0ec8c3d77523`,
+compressed SHA-256
+`386bd91e4bb9b6c18aa96101e1b855a5052d2bc9243119d2b541663ce5d8d074`.
+Both DTB digests and `Module.symvers` were identical; linked H616 notifier
+order and existing native input/backlight checks passed. The live H616
+PWM, generic GPIO PWM, backlight, rumble/status and accessory support
+remain selected. No early archive rebuild, matched guest console/kernel
+pair, actual slab/memory/latency or handheld trial was run.
+
+**Needs owner review; keep the default.** The small compressed-size
+benefit alone does not decide latency or justify risking platform or
+accessory support. A separate matched PL011 guest pair would test early
+userspace, not actual hardware binding. First check B/C brightness,
+status LEDs, recovery indications, rumble and supported accessories
+against the current integrated kernel before considering a recipe edit.
