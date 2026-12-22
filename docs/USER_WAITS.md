@@ -139,3 +139,22 @@ Host check: Clang 19.1.7 built the freestanding static AArch64 test fixture
 generator produced a 282-byte two-row catalogue and a 13,234-byte 256-row
 catalogue. The latter expected 257 favorite lines (7,707 bytes), including
 one retained unresolved path. These are fixture checks, not guest timings.
+
+### Verified guest smoke (2026-12-22; task 37)
+
+At `ab8c129`, using the existing pinned Linux 7.0.11 AArch64
+guest-only configuration, Clang 19.1.7 and QEMU 10.0.13 TCG,
+the two-entry VFAT control and 20 write-IOPS sample each passed
+the normal save/readback and filesystem checks. The next synthetic
+input was observed queued during file sync in both samples.
+
+| Guest IOPS setting | First feedback before create (ms) | File sync (ms) | Directory sync (ms) | Next input send-to-read (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Unthrottled | 0.762 | 5.930 | 1.435 | 10.884 |
+| 20 | 1.063 | 63.316 | 194.764 | 263.089 |
+
+One sample per condition, two entries, memory-framebuffer probe.
+This demonstrates the queue mechanism under controlled guest delay,
+not a physical screen or handheld timing. The matched VFAT/exFAT
+256-entry, unresolved-path and 5-IOPS cases remain pending.
+No change to the launcher or durability ordering.
