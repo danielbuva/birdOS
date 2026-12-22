@@ -471,3 +471,24 @@ the actual H700 build; both paths are disabled by default. DeSmuME's
 archive includes Windows UnRAR restrictions without evidence they are
 in the selected Linux build. Coverage now 161/171, not release
 permission or a compiled-asset inventory.
+
+## Verified host: three remaining reader source notices and DraStic
+
+Add `--review tools/system/reader-final-source-review.json`: pinned
+Leptonica, Tesseract, DjVuLibre and the DraStic binary archive matched
+their exact locks. The reader source rows record exact selected and
+conditional patch/recipe/notice hashes; no patch replay or build was
+performed in this batch. Leptonica BSD-style and Tesseract Apache-2.0
+notices are recorded; DjVuLibre's scoped patent grant and static
+combination still need candidate-specific assessment.
+
+DraStic's archived permission conversation was in the context of an
+earlier Raspberry Pi/RetroPie distribution, not a verified grant for
+birdOS or this exact AArch64 binary. Retain Exophase credit and
+**redistribution-unconfirmed / needs-owner-review**. A separate
+BSD-style BIOS replacement notice doesn't establish source
+correspondence or rights for the emulator or database. MuPDF source
+and KOReader's prebuilt archive exceeded this batch's initial 35 MB
+cap; their evidence remains open. Coverage is now 165/171 exact lock
+evidence records (including this explicitly unconfirmed binary).
+No release authorization follows.
