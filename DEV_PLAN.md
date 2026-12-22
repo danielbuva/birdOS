@@ -215,6 +215,8 @@ issue holds the current split, so check it before starting anything.
   115 ms sooner.
 - **Games without the GPU.** The display engine scales planes itself, so a
   software core's picture may not need a texture, a draw and a GPU wakeup.
+  [A kernel patch and a RetroArch driver](docs/PLANE_DISPLAY.md) pass host tests.
+  Not in the build, waits for a trial on B.
 
 ## Active work
 

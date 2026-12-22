@@ -39,6 +39,7 @@ only what the task needs:
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
+| Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |

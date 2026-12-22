@@ -1,0 +1,443 @@
+diff --git a/drivers/gpu/drm/sun4i/sun50i_planes.c b/drivers/gpu/drm/sun4i/sun50i_planes.c
+index a99c011..b02a5c2 100644
+--- a/drivers/gpu/drm/sun4i/sun50i_planes.c
++++ b/drivers/gpu/drm/sun4i/sun50i_planes.c
+@@ -172,10 +172,12 @@ static const struct sun50i_planes_quirks sun50i_h616_planes_quirks = {
+ 	.cfg = {
+ 		.de_type	= SUN8I_MIXER_DE33,
+ 		/*
+-		 * TODO: All planes support scaling, but driver needs
+-		 * improvements to properly support it.
++		 * birdOS: channel 0 has the 8 by 4 tap scaler whose registers
++		 * sun8i_vi_scaler.c writes. Every other channel has the small
++		 * 4 by 2 tap one with another coefficient layout, so those
++		 * planes keep refusing to scale.
+ 		 */
+-		.scaler_mask    = 0,
++		.scaler_mask    = BIT(0),
+ 		.scanline_yuv	= 4096,
+ 	},
+ };
+diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+index 7abc88c..1c5285d 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+@@ -231,6 +231,9 @@ struct sun8i_layer {
+ 	int				overlay;
+ 	struct regmap			*regs;
+ 	const struct sun8i_layer_cfg	*cfg;
++	/* birdOS: what the DE33 scaler holds, see sun8i_vi_scaler_holds() */
++	u32				scaler_key[8];
++	bool				scaler_held;
+ };
+ 
+ static inline struct sun8i_layer *
+diff --git a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+index f08f6da..0d9e4c1 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+@@ -20,6 +20,7 @@
+ #include <drm/drm_gem_dma_helper.h>
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
++#include <drm/drm_vblank.h>
+ 
+ #include "sun8i_mixer.h"
+ #include "sun8i_ui_layer.h"
+@@ -46,9 +47,13 @@ static void sun8i_ui_layer_update_attributes(struct sun8i_layer *layer,
+ 	sun8i_mixer_drm_format_to_hw(fmt->format, &hw_fmt);
+ 
+ 	val = SUN8I_MIXER_CHAN_UI_LAYER_ATTR_ALPHA(state->alpha >> 8);
+-	val |= (state->alpha == DRM_BLEND_ALPHA_OPAQUE) ?
+-		SUN8I_MIXER_CHAN_UI_LAYER_ATTR_ALPHA_MODE_PIXEL :
+-		SUN8I_MIXER_CHAN_UI_LAYER_ATTR_ALPHA_MODE_COMBINED;
++	/* An unused X byte is not pixel alpha (LibreELEC, Jernej Skrabec). */
++	if (!fmt->has_alpha)
++		val |= SUN8I_MIXER_CHAN_UI_LAYER_ATTR_ALPHA_MODE_LAYER;
++	else if (state->alpha == DRM_BLEND_ALPHA_OPAQUE)
++		val |= SUN8I_MIXER_CHAN_UI_LAYER_ATTR_ALPHA_MODE_PIXEL;
++	else
++		val |= SUN8I_MIXER_CHAN_UI_LAYER_ATTR_ALPHA_MODE_COMBINED;
+ 	val |= hw_fmt << SUN8I_MIXER_CHAN_UI_LAYER_ATTR_FBFMT_OFFSET;
+ 	val |= SUN8I_MIXER_CHAN_UI_LAYER_ATTR_EN;
+ 
+@@ -103,7 +108,8 @@ static void sun8i_ui_layer_update_coord(struct sun8i_layer *layer,
+ 		if (layer->cfg->de_type == SUN8I_MIXER_DE33) {
+ 			sun8i_vi_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
+ 					      hscale, vscale, hphase, vphase,
+-					      state->fb->format);
++					      state->fb->format,
++					      DRM_SCALING_FILTER_DEFAULT);
+ 			sun8i_vi_scaler_enable(layer, true);
+ 		} else {
+ 			sun8i_ui_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
+@@ -198,6 +204,27 @@ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
+ }
+ 
+ 
++/*
++ * birdOS: a plane that appears on a running DE33 screen gets its address a
++ * refresh early, see sun8i_vi_layer_address_first(). A visible one is never
++ * delayed: the menu, the kiosk and games on the GPU only change address.
++ */
++static void sun8i_ui_layer_address_first(struct sun8i_layer *layer,
++					 struct drm_plane *plane,
++					 struct drm_atomic_state *state)
++{
++	struct drm_plane_state *old = drm_atomic_get_old_plane_state(state, plane);
++	struct drm_plane_state *new = drm_atomic_get_new_plane_state(state, plane);
++	struct drm_crtc_state *crtc = drm_atomic_get_new_crtc_state(state, new->crtc);
++
++	if (layer->cfg->de_type != SUN8I_MIXER_DE33 || old->visible || !crtc ||
++	    !crtc->active || drm_atomic_crtc_needs_modeset(crtc))
++		return;
++
++	sun8i_ui_layer_update_buffer(layer, plane);
++	drm_crtc_wait_one_vblank(new->crtc);
++}
++
+ static void sun8i_ui_layer_atomic_update(struct drm_plane *plane,
+ 					 struct drm_atomic_state *state)
+ {
+@@ -210,6 +237,7 @@ static void sun8i_ui_layer_atomic_update(struct drm_plane *plane,
+ 		return;
+ 	}
+ 
++	sun8i_ui_layer_address_first(layer, plane, state);
+ 	sun8i_ui_layer_update_attributes(layer, plane);
+ 	sun8i_ui_layer_update_coord(layer, plane);
+ 	sun8i_ui_layer_update_buffer(layer, plane);
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+index 231f8a4..079a7ed 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+@@ -13,6 +13,7 @@
+ #include <drm/drm_gem_dma_helper.h>
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
++#include <drm/drm_vblank.h>
+ 
+ #include "sun4i_crtc.h"
+ #include "sun8i_csc.h"
+@@ -45,9 +46,16 @@ static void sun8i_vi_layer_update_attributes(struct sun8i_layer *layer,
+ 	val |= SUN8I_MIXER_CHAN_VI_LAYER_ATTR_EN;
+ 	if (layer->cfg->de_type >= SUN8I_MIXER_DE3) {
+ 		val |= SUN50I_MIXER_CHAN_VI_LAYER_ATTR_ALPHA(state->alpha >> 8);
+-		val |= (state->alpha == DRM_BLEND_ALPHA_OPAQUE) ?
+-			SUN50I_MIXER_CHAN_VI_LAYER_ATTR_ALPHA_MODE_PIXEL :
+-			SUN50I_MIXER_CHAN_VI_LAYER_ATTR_ALPHA_MODE_COMBINED;
++		/*
++		 * Without this an unused X byte counts as pixel alpha, and
++		 * most emulators leave it 0 (LibreELEC, Jernej Skrabec).
++		 */
++		if (!fmt->has_alpha)
++			val |= SUN50I_MIXER_CHAN_VI_LAYER_ATTR_ALPHA_MODE_LAYER;
++		else if (state->alpha == DRM_BLEND_ALPHA_OPAQUE)
++			val |= SUN50I_MIXER_CHAN_VI_LAYER_ATTR_ALPHA_MODE_PIXEL;
++		else
++			val |= SUN50I_MIXER_CHAN_VI_LAYER_ATTR_ALPHA_MODE_COMBINED;
+ 	}
+ 
+ 	regmap_write(layer->regs,
+@@ -166,7 +174,8 @@ static void sun8i_vi_layer_update_coord(struct sun8i_layer *layer,
+ 		vscale = (src_h << 16) / dst_h;
+ 
+ 		sun8i_vi_scaler_setup(layer, src_w, src_h, dst_w, dst_h,
+-				      hscale, vscale, hphase, vphase, format);
++				      hscale, vscale, hphase, vphase, format,
++				      state->scaling_filter);
+ 		sun8i_vi_scaler_enable(layer, true);
+ 	} else {
+ 		DRM_DEBUG_DRIVER("HW scaling is not needed\n");
+@@ -192,7 +201,7 @@ static void sun8i_vi_layer_update_coord(struct sun8i_layer *layer,
+ }
+ 
+ static void sun8i_vi_layer_update_buffer(struct sun8i_layer *layer,
+-					 struct drm_plane *plane)
++					 struct drm_plane *plane, bool pitch)
+ {
+ 	struct drm_plane_state *state = plane->state;
+ 	struct drm_framebuffer *fb = state->fb;
+@@ -233,10 +242,11 @@ static void sun8i_vi_layer_update_buffer(struct sun8i_layer *layer,
+ 		/* Set the line width */
+ 		DRM_DEBUG_DRIVER("Layer %d. line width: %d bytes\n",
+ 				 i + 1, fb->pitches[i]);
+-		regmap_write(layer->regs,
+-			     SUN8I_MIXER_CHAN_VI_LAYER_PITCH(ch_base,
+-							     layer->overlay, i),
+-			     fb->pitches[i]);
++		if (pitch)
++			regmap_write(layer->regs,
++				     SUN8I_MIXER_CHAN_VI_LAYER_PITCH(ch_base,
++								     layer->overlay, i),
++				     fb->pitches[i]);
+ 
+ 		DRM_DEBUG_DRIVER("Setting %d. buffer address to %pad\n",
+ 				 i + 1, &dma_addr);
+@@ -288,6 +298,38 @@ static int sun8i_vi_layer_atomic_check(struct drm_plane *plane,
+ 						   true, true);
+ }
+ 
++/*
++ * birdOS: DE33 takes a buffer address at the start of a picture and every
++ * other layer register as it is written. A plane that appears or changes shape
++ * would show the old address with the new shape until the picture ends, past
++ * the end of a smaller buffer. Give it the address first and write the rest in
++ * the blank before the picture that uses it. This costs a refresh, only on a
++ * change of shape (after nuubOS, which saw the flash on an H700 console).
++ */
++static void sun8i_vi_layer_address_first(struct sun8i_layer *layer,
++					 struct drm_plane *plane,
++					 struct drm_atomic_state *state)
++{
++	struct drm_plane_state *old = drm_atomic_get_old_plane_state(state, plane);
++	struct drm_plane_state *new = drm_atomic_get_new_plane_state(state, plane);
++	struct drm_crtc_state *crtc = drm_atomic_get_new_crtc_state(state, new->crtc);
++
++	if (layer->cfg->de_type != SUN8I_MIXER_DE33 || !crtc || !crtc->active ||
++	    drm_atomic_crtc_needs_modeset(crtc))
++		return;
++	if (old->visible && old->crtc == new->crtc &&
++	    drm_rect_width(&old->src) == drm_rect_width(&new->src) &&
++	    drm_rect_height(&old->src) == drm_rect_height(&new->src) &&
++	    drm_rect_equals(&old->dst, &new->dst) &&
++	    old->fb->format == new->fb->format &&
++	    old->fb->pitches[0] == new->fb->pitches[0] &&
++	    old->scaling_filter == new->scaling_filter)
++		return;
++
++	sun8i_vi_layer_update_buffer(layer, plane, false);
++	drm_crtc_wait_one_vblank(new->crtc);
++}
++
+ static void sun8i_vi_layer_atomic_update(struct drm_plane *plane,
+ 					 struct drm_atomic_state *state)
+ {
+@@ -300,10 +342,11 @@ static void sun8i_vi_layer_atomic_update(struct drm_plane *plane,
+ 		return;
+ 	}
+ 
++	sun8i_vi_layer_address_first(layer, plane, state);
+ 	sun8i_vi_layer_update_attributes(layer, plane);
+ 	sun8i_vi_layer_update_coord(layer, plane);
+ 	sun8i_csc_config(layer, new_state);
+-	sun8i_vi_layer_update_buffer(layer, plane);
++	sun8i_vi_layer_update_buffer(layer, plane, true);
+ }
+ 
+ static const struct drm_plane_helper_funcs sun8i_vi_layer_helper_funcs = {
+@@ -500,6 +543,18 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
+ 		return ERR_PTR(ret);
+ 	}
+ 
++	/* birdOS: whole pixels, or whole pixels blended only where they meet. */
++	if (layer->cfg->de_type == SUN8I_MIXER_DE33 &&
++	    layer->cfg->scaler_mask & BIT(phy_index)) {
++		ret = drm_plane_create_scaling_filter_property(&layer->plane,
++				BIT(DRM_SCALING_FILTER_DEFAULT) |
++				BIT(DRM_SCALING_FILTER_NEAREST_NEIGHBOR));
++		if (ret) {
++			dev_err(drm->dev, "Couldn't add scaling filter property\n");
++			return ERR_PTR(ret);
++		}
++	}
++
+ 	supported_encodings = BIT(DRM_COLOR_YCBCR_BT601) |
+ 			      BIT(DRM_COLOR_YCBCR_BT709);
+ 	if (layer->cfg->de_type >= SUN8I_MIXER_DE3)
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
+index 3dec4ee..0b5870f 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
+@@ -9,6 +9,9 @@
+  * warranty of any kind, whether express or implied.
+  */
+ 
++#include <linux/math64.h>
++#include <linux/string.h>
++
+ #include "sun8i_vi_scaler.h"
+ 
+ static const u32 lan3coefftab32_left[480] = {
+@@ -910,12 +913,105 @@ static void sun8i_vi_scaler_set_coeff(struct regmap *map, u32 base,
+ 	}
+ }
+ 
++/* birdOS: filters for pixel art, instead of Lanczos, which rings at edges. */
++struct sun8i_pixel_axis {
++	u32 step;	/* source pixels per screen pixel, 20 fraction bits */
++	u32 phase;	/* added to the position of the first screen pixel */
++	bool point;	/* one source pixel for each screen pixel */
++};
++
++/*
++ * With @point, a screen pixel shows the source pixel under its centre, as
++ * GL_NEAREST does. Without, it shows the average of what it covers, so every
++ * source pixel looks equally wide at any scale. A whole-number scale has
++ * nothing to average and always takes the point filter.
++ */
++static void sun8i_pixel_axis_init(struct sun8i_pixel_axis *axis,
++				  u32 src, u32 dst, bool point)
++{
++	/* The scaler ignores the lowest bit, so round to an even step. */
++	axis->step = div_u64(((u64)src << (SUN8I_VI_SCALER_SCALE_FRAC - 1)) +
++			     dst / 2, dst) << 1;
++	axis->point = point || dst % src == 0;
++	/* Half a screen pixel, or half of one of the 32 filter positions. */
++	axis->phase = axis->point ? axis->step / 2 :
++		      1 << (SUN8I_VI_SCALER_PHASE_FRAC - 6);
++}
++
++/*
++ * How much of a screen pixel, in 64ths, falls on the source pixel it starts
++ * in when it starts @pos 32nds into it. The rest falls on the next one, which
++ * is enough because this filter never shrinks a picture.
++ */
++static u32 sun8i_pixel_weight(const struct sun8i_pixel_axis *axis,
++			      unsigned int pos)
++{
++	u32 left = (SUN8I_VI_SCALER_COEFF_COUNT - pos) <<
++		   (SUN8I_VI_SCALER_SCALE_FRAC - 5);
++
++	if (axis->point || left >= axis->step)
++		return 64;
++
++	return (left * 64 + axis->step / 2) / axis->step;
++}
++
++/* Taps 3 and 4 of 8 across and 1 and 2 of 4 down hold the two pixels. */
++static void sun8i_vi_scaler_set_pixel_coeff(struct regmap *map, u32 base,
++					    const struct sun8i_pixel_axis *h,
++					    const struct sun8i_pixel_axis *v)
++{
++	unsigned int i;
++
++	for (i = 0; i < SUN8I_VI_SCALER_COEFF_COUNT; i++) {
++		u32 across = sun8i_pixel_weight(h, i);
++		u32 down = sun8i_pixel_weight(v, i);
++
++		regmap_write(map, SUN8I_SCALER_VSU_YHCOEFF0(base, i),
++			     across << 24);
++		regmap_write(map, SUN8I_SCALER_VSU_YHCOEFF1(base, i),
++			     64 - across);
++		regmap_write(map, SUN8I_SCALER_VSU_CHCOEFF0(base, i),
++			     across << 24);
++		regmap_write(map, SUN8I_SCALER_VSU_CHCOEFF1(base, i),
++			     64 - across);
++		down = down << 8 | (64 - down) << 16;
++		regmap_write(map, SUN8I_SCALER_VSU_YVCOEFF(base, i), down);
++		regmap_write(map, SUN8I_SCALER_VSU_CVCOEFF(base, i), down);
++	}
++}
++
++/*
++ * DE33 takes scaler registers as they are written, in the middle of a picture
++ * too. Writing the same values and coefficients on every page flip showed as a
++ * tear on another H700 console (nuubOS), and it is about 210 writes. The
++ * registers are read back because deep sleep may clear them.
++ */
++static bool sun8i_vi_scaler_holds(struct sun8i_layer *layer, u32 base,
++				  const u32 key[8])
++{
++	u32 ctrl = 0, outsize = 0;
++
++	if (memcmp(key, layer->scaler_key, sizeof(layer->scaler_key))) {
++		memcpy(layer->scaler_key, key, sizeof(layer->scaler_key));
++		return false;
++	}
++
++	regmap_read(layer->regs, SUN8I_SCALER_VSU_CTRL(base), &ctrl);
++	regmap_read(layer->regs, SUN8I_SCALER_VSU_OUTSIZE(base), &outsize);
++
++	return (ctrl & SUN8I_SCALER_VSU_CTRL_EN) && outsize == key[1];
++}
++
+ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable)
+ {
+ 	u32 val, base;
+ 
+ 	base = sun8i_vi_scaler_base(layer);
+ 
++	/* Running with these values already: don't reload the coefficients. */
++	if (enable && layer->scaler_held)
++		return;
++
+ 	if (enable)
+ 		val = SUN8I_SCALER_VSU_CTRL_EN |
+ 		      SUN8I_SCALER_VSU_CTRL_COEFF_RDY;
+@@ -929,10 +1025,14 @@ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable)
+ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 			   u32 src_w, u32 src_h, u32 dst_w, u32 dst_h,
+ 			   u32 hscale, u32 vscale, u32 hphase, u32 vphase,
+-			   const struct drm_format_info *format)
++			   const struct drm_format_info *format,
++			   enum drm_scaling_filter filter)
+ {
++	bool point = filter == DRM_SCALING_FILTER_NEAREST_NEIGHBOR;
++	struct sun8i_pixel_axis h, v;
+ 	u32 chphase, cvphase;
+ 	u32 insize, outsize;
++	bool pixel = false;
+ 	u32 base;
+ 
+ 	base = sun8i_vi_scaler_base(layer);
+@@ -945,6 +1045,26 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 	insize = SUN8I_VI_SCALER_SIZE(src_w, src_h);
+ 	outsize = SUN8I_VI_SCALER_SIZE(dst_w, dst_h);
+ 
++	if (layer->cfg->de_type == SUN8I_MIXER_DE33) {
++		if (!format->is_yuv &&
++		    (point || (dst_w >= src_w && dst_h >= src_h))) {
++			pixel = true;
++			sun8i_pixel_axis_init(&h, src_w, dst_w, point);
++			sun8i_pixel_axis_init(&v, src_h, dst_h, point);
++			hscale = h.step;
++			vscale = v.step;
++			hphase += h.phase;
++			vphase += v.phase;
++		}
++
++		layer->scaler_held = sun8i_vi_scaler_holds(layer, base,
++				(const u32[8]) { insize, outsize, hscale, vscale,
++						 hphase, vphase, format->format,
++						 filter });
++		if (layer->scaler_held)
++			return;
++	}
++
+ 	/*
+ 	 * This is chroma V/H phase calculation as it appears in
+ 	 * BSP driver. There is no detailed explanation. YUV 420
+@@ -997,6 +1117,9 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 		     SUN8I_SCALER_VSU_CHPHASE(base), chphase);
+ 	regmap_write(layer->regs,
+ 		     SUN8I_SCALER_VSU_CVPHASE(base), cvphase);
+-	sun8i_vi_scaler_set_coeff(layer->regs, base,
+-				  hscale, vscale, format);
++	if (pixel)
++		sun8i_vi_scaler_set_pixel_coeff(layer->regs, base, &h, &v);
++	else
++		sun8i_vi_scaler_set_coeff(layer->regs, base,
++					  hscale, vscale, format);
+ }
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h
+index 245fe2f..83a0af9 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h
+@@ -10,6 +10,7 @@
+ #define _SUN8I_VI_SCALER_H_
+ 
+ #include <drm/drm_fourcc.h>
++#include <drm/drm_plane.h>
+ #include "sun8i_mixer.h"
+ 
+ #define DE2_VI_SCALER_UNIT_BASE 0x20000
+@@ -75,6 +76,7 @@ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable);
+ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 			   u32 src_w, u32 src_h, u32 dst_w, u32 dst_h,
+ 			   u32 hscale, u32 vscale, u32 hphase, u32 vphase,
+-			   const struct drm_format_info *format);
++			   const struct drm_format_info *format,
++			   enum drm_scaling_filter filter);
+ 
+ #endif

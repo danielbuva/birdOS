@@ -170,7 +170,9 @@ button, as the RetroArch trials injected it.
 
 1. Install this kiosk and run the checks above.
 2. RetroArch: the [frame delay trial](#proposed-trial-a-real-frame-delay-on-light-cores),
-   then the same queue test for the cores not yet measured.
+   then the same queue test for the cores not yet measured. The
+   [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
+   leaves room for a longer delay. It is an experiment that waits for B.
 3. Kiosk priority, if step 3 above shows late commits.
 4. SDL under the kiosk: re-measure the [double-buffer trial](KIOSK_SDL.md)
    against the new kiosk. SDL's default order (wait for frame-done, then hand
