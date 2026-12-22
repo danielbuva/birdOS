@@ -58,6 +58,9 @@ Times are guesses.
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.
 6. Restart from off with the power key five times, for the cold start time.
+   6b. Film one of them with a phone at 240 frames a second, from the key press
+   to the first lit menu. It gives the time before the counter starts and the
+   time of the first light, which no log has ([boot stages](BOOT_STAGES.md#what-should-be-measured-before-building-anything)).
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
