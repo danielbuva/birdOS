@@ -194,20 +194,15 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 
 ## Decisions for dani
 
-1. **Loader and BIRD size.** B and C have the private safe-mode loader.
-   Deferred by dani on 2026-12-20: choose the loader and BIRD size for the
-   first image only after the [pre-release architecture pass](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred),
-   which itself needs a deeper understanding of the whole system.
-   [Options and their effect on recovery and boot](docs/ONE_BUILD_UPDATE.md#decisions-for-dani). Alpha and
+1. **BIRD size for the public release.** The [alpha](docs/ALPHA.md) uses one
+   loader, `fe50103b`, on every unit and 128 MiB (dani, 2026-12-22). Alpha and
    beta images may require a reflash later; the never-reflash rule applies
-   from the full public release onward.
-2. **RAM training.** Only read calibration trains today. Full training needs
-   a new SPL and checks on every unit.
-   LPDDR3 units ship (512 MB confirmed, the 1 GB revision almost
-   certainly). [One loader for both types](docs/LPDDR3.md) passed its trial on
-   B, an LPDDR4 unit: 60 restarts and 5 power-ons, no slower. No LPDDR3 unit
-   has run it. Decide whether A and C get it too, and whether to get an LPDDR3
-   unit, which is the only real proof.
+   from the full public release onward, so choose the final size after the
+   [pre-release architecture pass](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+   [Options](docs/ONE_BUILD_UPDATE.md#decisions-for-dani).
+2. **An LPDDR3 unit.** The loader for [both memory types](docs/LPDDR3.md)
+   passed 60 restarts and 5 power-ons on B, an LPDDR4 unit. No LPDDR3 unit has
+   run it. Getting one is the only real proof before the public release.
 3. **Save recovery wording.** The newer in-game save wins and the resume point
    moves to a numbered slot, as dani asked on 2026-12-15. Settled on 2026-12-18:
    the two on-screen messages are for development. Before a public release,
@@ -221,12 +216,11 @@ measurements are in the linked evidence. Reopen one only with a new reason.
    press on a device settles it. Favorites stay on Y.
 6. **Boot files and records.** Contiguous boot files, a versioned boot record
    and SPL-to-Linux boot are [proposals](docs/BOOT_CONTRACT.md#open-decisions).
-7. **Going public.** Trust root and rotation remain open. Settled by dani on
-   2026-12-20: birdOS is always free and public, so PortMaster (MIT GUI,
-   user-downloaded ports), linux-firmware Realtek files and non-commercial
-   cores are not blockers; never sell birdOS or preinstalled cards. DraStic is
-   closed and unlicensed: dani will request written permission. Kernel room
-   follows decision 1.
+7. **Going public.** The current goal is a small [alpha](docs/ALPHA.md), which
+   holds its decisions, its checklist and who does what. Settled: birdOS is
+   always free and public; never sell birdOS or preinstalled cards. DraStic is
+   in the alpha without permission yet and comes out if its author objects.
+   Still dani's: create the release keys, and say when to publish.
 
 ## Needs a person at the device
 

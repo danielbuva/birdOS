@@ -27,6 +27,20 @@ body:
     attributes:
       label: birdOS release
       description: Shown on the birdOS page, or in bird-config.json on your card.
+  - type: dropdown
+    id: memory
+    attributes:
+      label: How much memory does your console have?
+      options:
+        - 2 GB
+        - 1 GB
+        - 512 MB
+        - Not sure
+  - type: input
+    id: card
+    attributes:
+      label: Memory card
+      description: Brand and size, for example SanDisk 128 GB.
   - type: input
     id: config
     attributes:
@@ -35,4 +49,8 @@ body:
     id: extra
     attributes:
       label: Anything else
-      description: Photos of the screen, the game and system, how often it happens.
+      description: >-
+        Photos of the screen, the game and system, how often it happens. After a
+        restart or freeze, paste Bird/log/last-restart.txt from the BIRD-DATA
+        drive. Do not post the whole log folder. It can name your games and
+        nearby Wi-Fi networks.

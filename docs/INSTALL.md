@@ -49,7 +49,7 @@ birdOS does not come with any games.
 
    You will also see a drive called **BIRD**. Leave it alone. If your computer
    asks to format or repair anything, say **no**.
-3. Open **ROMS**. Make a folder for each console and copy your games into it:
+3. Open **ROMS**. Every console has a folder. Copy your games into the right one:
 
    | Console | Folder name |
    | --- | --- |
@@ -95,5 +95,5 @@ That is all.
 ## Something wrong?
 
 - **Black screen:** check the card is in slot TF1. If it is, install again.
-- **Anything else:** tell us in the Discord. Say what you did, what you saw and
-  how much memory your console has.
+- **Anything else:** look at the [known problems](ALPHA.md#known-problems), then
+  [tell us](ALPHA.md#report-a-problem).

@@ -21,13 +21,12 @@ this handoff adds Linux host evidence only.
 - birdOS is always free and public. PortMaster, linux-firmware Realtek
   files and non-commercial libretro cores are not distribution blockers.
   Ship their license notices and never sell birdOS or preinstalled cards.
-- DraStic stays a named exception until its author grants written
-  permission. dani sends the request. Without it, offer DraStic as a
-  separate download rather than in the base image.
+- DraStic has no permission yet. On 2026-12-22 dani chose to include it in the
+  [alpha](ALPHA.md) anyway and withdraw the image if its author objects.
 - The never-reflash rule starts at the full public release. Alpha and beta
   images may require a reflash.
-- Loader and BIRD size stay deferred until the pre-release architecture
-  pass. Do not pick a first-image loader or partition size before then.
+- BIRD size for the public release stays deferred until the pre-release
+  architecture pass. The alpha uses loader `fe50103b` and 128 MiB.
 
 ## Verified — current component and selection evidence
 
