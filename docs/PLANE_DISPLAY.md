@@ -42,7 +42,7 @@ for Game Boy, GBA and SNES, and zero when the core draws in place.
 
 **Latency.** The plane does not save a refresh by itself: both paths flip at the
 next one. It takes the GPU's draw out of the time between reading the pad and
-that refresh, so the [frame delay](FRAME_LATENCY.md#proposed-trial-a-real-frame-delay-on-light-cores)
+that refresh, so the [frame delay](FRAME_LATENCY.md#late-reading)
 can be longer by that much. How much is unknown. A start also skips opening
 EGL, starting Mesa's driver and compiling shaders, unknown too.
 

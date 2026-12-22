@@ -195,6 +195,9 @@ int main(int argc, char **argv)
    config_set_string(&cfg, "video_smooth", "old");
    config_set_string(&cfg, "user_override", "keep");
    config_set_string(&cfg, "video_threaded", "true");
+   config_set_string(&cfg, "video_frame_delay_auto", "true");
+   config_set_string(&cfg, "video_frame_delay", "12");
+   config_set_string(&cfg, "video_swap_interval", "0");
    cfg.flags = 0;
    assert(accepted("system.autohotkeys=1\nglobal.analogue=1\ngb.integerscale=0\ngb.integerscale=1\n"
       "global.autosave=1\ngb.ratio=core\nglobal.smooth=0\nsystem.smooth=1\ngb.smooth=\ngb.smooth=0\n"
@@ -206,6 +209,10 @@ int main(int argc, char **argv)
    EXPECT("user_override", "keep");
    EXPECT("video_threaded", "false");
    EXPECT("video_max_swapchain_images", "2");
+   /* Another core's saved late reading does not follow into this one. */
+   EXPECT("video_frame_delay_auto", "false");
+   EXPECT("video_frame_delay", "0");
+   EXPECT("video_swap_interval", "1");
    EXPECT("audio_latency", "80");
    EXPECT("audio_driver", "pipewire");
    EXPECT("audio_device", "");
@@ -245,6 +252,9 @@ int main(int argc, char **argv)
    assert(bird_session_apply(&cfg));
    EXPECT("video_threaded", "true");
    EXPECT("video_max_swapchain_images", "3");
+   EXPECT("video_frame_delay_auto", "false");
+   EXPECT("video_frame_delay", "0");
+   EXPECT("video_swap_interval", "1");
    EXPECT("run_ahead_frames", "0");
    EXPECT("rewind_enable", "false");
    EXPECT("input_player1_analog_dpad_mode", "0");

@@ -86,7 +86,7 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | --- | --- | --- | --- |
 | RetroArch `video_threaded` | true | Extra copy and worker; can drop frames. Not used by hardware-rendered cores | false |
 | `video_max_swapchain_images` | 3 | May return before the just-queued KMS flip finishes | 2 where the core meets its deadline |
-| `video_frame_delay` | 0, auto off | No added wait before the next frame | auto with a small nonzero cap |
+| `video_frame_delay` | 0, auto off | No added wait before the next frame | [Late reading](FRAME_LATENCY.md#late-reading) per core after check B6 |
 | `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
 | `audio_out_rate` | 44100 on B; managed sessions write 48000 in the development build | Requested backend/resampler output rate | Confirm the stream and sink negotiate 48 kHz on C |
 | `audio_latency` | 64 ms default | Requested latency; a core can raise it | Smallest stable measured buffer |

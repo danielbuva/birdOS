@@ -19,7 +19,7 @@ shortens it.
 | Contact to interrupt | 0.03 to 0.06 ms (estimate) | Keep, it rejects noise |
 | Pad driver, press | 0.30 ms guest median, was 7.88 | Installed since 2026-12-21 ([input latency](INPUT_LATENCY.md)) |
 | Sticks | 4.93 ms guest median, was 8.53 | Installed |
-| Reader wakes | One wakeup; a game that reads once a frame waits 0 to 16.7 ms for its next read | Frame delay is the lever, see below |
+| Reader wakes | One wakeup; a game that reads once a frame waits 0 to 16.7 ms for its next read | [Late reading](#late-reading) is the lever |
 
 ## Menu: launcher straight to the framebuffer
 
@@ -34,7 +34,8 @@ worth trimming before the game paths.
 | Inherited: video thread, three images | 39 to 41 ms (measured on B) | Most cores |
 | Unthreaded only | 41.6 to 43.3 ms on GB and SNES (measured on B) | No gain, as [the source audit](RETROARCH_LATENCY.md) expected |
 | Unthreaded, two images | 24 to 26 ms (measured on B) | In source for Gambatte, Snes9x, Genesis Plus GX, Nestopia, Beetle PCE Fast, Gearsystem ([decision](GAMING_STACK.md#retroarch-frame-queue-on-b)) |
-| And automatic frame delay, capped at 1 ms | 1 to 2 ms more, inside the spread | Off |
+| And RetroArch's automatic frame delay, capped at 1 ms | 1 to 2 ms more, inside the spread (measured on B) | Replaced by late reading |
+| And [late reading](#late-reading) | About 10 ms less on a light core (model) | In source, off until check B6 |
 
 The two-image saving came from the image count, not from dropping the thread:
 unthreaded with three images was no faster.
@@ -53,31 +54,136 @@ ms, median 26.5, on GB. A Game Boy frame costs about 2.5 ms even at 480 MHz,
 so about 13 ms of that refresh is idle time between reading the pad and the
 flip.
 
-Frame delay moves the read into that idle time. The B trial set
-`video_frame_delay = "1"`, and below 20 the value is milliseconds, also as the
-cap of automatic mode ([source](RETROARCH_LATENCY.md)). It moved the read by at
-most 1 ms, which is the 1 to 2 ms seen. A delay of D ms should take D ms off
-every press, as long as the core still finishes before the refresh.
+### Late reading
 
-### Proposed trial: a real frame delay on light cores
+**State: in source, off, host and guest only.** After a flip the loop now
+sleeps first and reads the pad when the slowest recent frame would still be
+ready for the next flip.
+[bird-pace.h](../tools/system/bird-pace.h) decides when,
+[bird-pace.patch](../tools/system/bird-pace.patch) connects it to RetroArch.
 
-Not in source: no device number backs it yet. On B, as the earlier queue test,
-with the CPU at the lowest clock any mode uses for these cores:
+**Why not RetroArch's own automatic delay** (source, `gfx/video_driver.c`). It
+estimates where ours can know:
 
-1. Gambatte, Nestopia and Gearsystem on two images, three settings:
-   delay 0, `video_frame_delay = "10"` with `video_frame_delay_auto = "true"`
-   (automatic, capped at 10 ms), and the same with a cap of 12. Two launches
-   and 40 injected presses each.
-2. Expect the median to fall by close to the cap, about 26 to 16 ms at 10.
-3. Reject a cap if p99 frame time passes 16.7 ms, a flip is missed in normal
-   play, the 0.7 s busy burst leaves a late flip that delay 0 does not, or
-   sound underruns. Check that automatic mode settles at the cap in normal
-   play and backs off under the burst.
-4. If it passes, the managed session sets it for those three cores the way it
-   sets the queue: `bird-session.h` writes both keys for every core, the cap
-   for the listed ones and 0 and off for the rest, and `check-session.c` checks
-   both. Then Snes9x, Genesis Plus GX and Beetle PCE Fast with their heavy
-   scenes, whose frame cost is not measured.
+- It measures the core only, from `retro_run` to the video callback. Texture
+  upload, drawing, the GPU and the kernel's commit are covered by a fixed
+  reserve: 6 ms at a cap of 10, 4 ms at 12.
+- It looks at the last frame, not the slowest recent one, so a game with a slow
+  frame every few seconds misses every one of them.
+- It sleeps whole milliseconds from whenever the loop got there, not to a time.
+- A miss is noticed from the length of a loop. Two misses within a second add
+  1 ms of reserve, which it never gives back.
+- With each picture shown twice it plans for the game's rate, but the KMS
+  context ignored the swap interval and flipped at every refresh.
+
+Its functions on our model at a cap of 10 took 8 ms off a light core and lost
+120 flips in ten minutes with one 10 ms frame every 5 s. Without a cap it lost
+flips in every trace but the overloaded ones, 10 of them on the steady light
+core.
+
+**What ours does.**
+
+- **Knows the finish.** The time a picture was ready is the later of the
+  hand-over and the GPU's own finish time, which the kernel gives for the
+  buffer (a sync file of its fence). Where the kernel gives none, it never
+  delays.
+- **Aims at the flip.** The next flip is the last flip event plus one refresh of
+  the lit mode. The read is that, less the slowest frame of the last 17 s (1024
+  frames), less a 1.5 ms lead for the kernel's commit. No delay in the first
+  120 frames.
+- **Moves gently.** Later by at most 0.08 ms a frame, which sound's rate
+  control can follow, earlier at once.
+- **Backs off.** After a flip missed because of the delay it reads at once for a
+  second and remembers that frame for 32 s, twice as long each time, up to 34
+  minutes. A miss although the frame was on time raises the lead by 0.5 ms
+  instead, to 4 ms at most.
+- **Stays out of** menus, pause, fast and slow motion, rewind, the video thread
+  and three images.
+
+The model replays ten minutes for each row with the same frame costs, timer
+delays and commit times for both
+([check-frame-pace.c](../kernel/rocknix/tests/check-frame-pace.c), `table`
+prints all fifteen). Press to flip, median and p99 in ms, then late flips:
+
+| Ten minutes of | Today | Late reading |
+| --- | --- | --- |
+| Light core, 4 to 5 ms a frame | 24.9, 33.1, 0 | 15.0, 23.2, 0 |
+| Middling core, 8 to 11 ms | 24.9, 33.1, 0 | 20.7, 28.9, 0 |
+| Heavy core, 12.5 to 15 ms | 24.9, 33.1, 0 | 24.9, 33.1, 0 |
+| Fills the frame | 26.0, 48.9, 2141 | 26.0, 48.9, 2141 |
+| A 10 ms frame every 5 s | 24.9, 33.1, 0 | 21.6, 29.7, 0 |
+| A 5 to 13 ms frame about once a minute | 24.9, 33.1, 0 | 18.3, 29.3, 6 |
+| An 11 ms frame every 25 s | 24.9, 33.1, 0 | 22.2, 30.8, 5 |
+| 20 s light, 20 s heavy, in turn | 24.9, 33.1, 0 | 21.8, 30.2, 5 |
+| 1% of kernel flips take 2.5 ms | 24.9, 33.1, 0 | 16.1, 24.2, 3 |
+| A 0.7 s busy burst every 30 s | 24.9, 33.1, 11 | 23.9, 33.1, 16 |
+
+The median and p99 are never worse. **Late flips are not always equal:** a
+frame slower than anything in memory, yet short enough to have made it without
+the delay, shows one refresh late. At most 6 in ten minutes here. No late
+read can avoid that, only make it rare.
+
+In a guest (QEMU, instruction-counted clock, kernel 6.8 with vkms and an added
+1.5 ms GPU fence) the patched RetroArch ran real page flips with a 3 ms core:
+read to flip went from 16.6 to 7.5 ms and every flip was on time. That proves
+the wiring, not the latency.
+
+**Settings.** `video_frame_delay_auto = "true"` turns it on and
+`video_frame_delay` caps it (milliseconds under 20, a percentage of the frame
+from 20, 0 for no cap). It needs `video_threaded = "false"` and
+`video_max_swapchain_images = "2"`, which the six short-queue cores have.
+Managed sessions write it off for every core, and a core's override file, read
+later, turns it on for that core alone. No rebuild. It is not a configurator
+option: nobody loses anything by it, so it becomes the default for each core
+that passes and is removed if none does.
+
+### Trial on B (check B6)
+
+As the earlier [queue test](GAMING_STACK.md#retroarch-frame-queue-on-b), with
+the CPU at the lowest clock any mode uses for the core.
+
+1. Keep a copy of `/storage/.config/retroarch/config/Gambatte/Gambatte.cfg` if
+   there is one, and write these lines to it:
+
+   ```
+   video_frame_delay_auto = "true"
+   video_frame_delay = "0"
+   ```
+
+   Off is the same launch without the file. Same for Nestopia and Gearsystem,
+   by their folder names.
+2. Two launches and 40 injected presses each, off and on, ABBA. Start pressing
+   20 s in, since the delay needs 2 s of warmup and then climbs for a few more.
+   Expect about 26 to 16 ms at the median.
+3. On exit `/var/log/exec.log` has one line, `Bird late reading: delay ... us,
+   slowest frame ... us, lead ... us, late flips N`. "no GPU time" means Panfrost
+   gave no fence and the delay stayed off: report that, it is a bug.
+4. Reject for a core if p99 between flips passes 16.7 ms in normal play, late
+   flips exceed off by more than a handful in ten minutes, or sound underruns.
+   A lead that ends at 4000 us says the commit is slower than assumed.
+5. The 0.7 s burst of eight busy processes: at most one extra late flip each.
+6. Then Snes9x, Genesis Plus GX and Beetle PCE Fast with their heavy scenes. A
+   game with no room shows a delay near 0 and must play as before.
+7. Put the old override back. Cores that pass go into `bird-session.h` beside
+   the short queue.
+
+### Twice the rate: each picture shown for two refreshes
+
+At 120 Hz a 60 fps game shows every picture twice, with no black frames. The
+press-to-flip time stays what it is at 60 Hz, with or without late reading
+(model). What it gains is scanout: 8.3 ms instead of 16.7, so the middle of the
+screen lights 4 ms sooner and the last line 8 ms, and a picture that is late is
+late by 8.3 ms.
+
+`video_swap_interval = "0"` in the same override file asks for it, off by
+default. [bird-refresh.patch](../tools/system/bird-refresh.patch) then takes a
+mode at twice the game's rate if the panel lists one
+([how it chooses](DISPLAY_REFRESH_PROPOSAL.md#twice-the-rate-120-hz-panel-only)),
+and the KMS context, which used to ignore the swap interval, holds each flip
+back until its refresh. Without such a mode the game runs at 60 Hz as always. In
+the guest every flip came exactly two refreshes after the last. If B shows that
+it costs battery it becomes a configurator option, since that is a trade an
+owner should choose.
 
 ## Kiosk: games under bird-kiosk
 
@@ -169,7 +275,7 @@ button, as the RetroArch trials injected it.
 ## What is left, in order
 
 1. Install this kiosk and run the checks above.
-2. RetroArch: the [frame delay trial](#proposed-trial-a-real-frame-delay-on-light-cores),
+2. RetroArch: the [late reading trial](#trial-on-b-check-b6),
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
    leaves room for a longer delay. It is an experiment that waits for B.
