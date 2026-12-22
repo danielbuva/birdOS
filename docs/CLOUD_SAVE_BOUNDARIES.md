@@ -218,3 +218,27 @@ checksum, as torvalds/linux does now. [check-exfat-rename.sh](../tools/cloud/che
 publishes a file on the pinned source with the kernel stopped right after the directory
 sync: 4 of 8 cases damaged before, 0 of 8 after. Still to do: the 32 cuts above on a
 patched kernel, which should then all pass. Until then task 39 stays open.
+
+### Verified patched-kernel regression (guest, 2026-12-22)
+
+Using main `ab8c129` with the reviewed exFAT correction `d727405`,
+the same Linux 7.0.11 AArch64 guest-only config
+(SHA-256 `ca6c96e885bad34affd5f403b40f8d0247d17926756503fb9cc52fa3191a027d`)
+built successfully with Clang 19.1.7. Patched Image SHA-256:
+`afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`.
+QEMU 10.0.13 TCG, cross GCC 14.2.0 and exfatprogs 1.2.9.
+
+| Covered scope | Strict recovery success |
+| --- | ---: |
+| exFAT before owner correction | 13/32 |
+| exFAT with owner correction | **32/32** |
+| ext4 earlier matched fixture | 32/32 |
+
+All 32 selected exFAT cases recovered the expected whole pair and
+unrelated profile bytes, completed their normal retry, and passed
+every read-only filesystem-health check. Exit status zero; no failures.
+The unfiltered two-filesystem invocation was not repeated; the
+exFAT-only regression intentionally reports partial matrix scope.
+This closes the requested guest regression, not validation of the
+full H700 kernel, physical-media power loss or actual core-owned
+RZIP/state writers. No production changes or relaxed checks in this run.
