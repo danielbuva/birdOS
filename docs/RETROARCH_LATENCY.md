@@ -359,6 +359,52 @@ No allowlist or state-format change, no general core compatibility
 claim. Add original active-input, non-silent progress coverage before
 a fuller continuity decision.
 
+### Original active TIC-80 control (task 69, QEMU-user)
+
+**Verified**, 2026-12-22, source at `71205b1` with test-only fixture
+addition. All 14 exact pinned root and submodule archives plus vendor
+archive verified; current CMake recipe selections, rootless Debian
+CMake 3.31.6 / AArch64 GCC 14.2 / binutils 2.44. Built libretro ELF
+1,907,112 bytes, SHA-256
+`cef845d0264b8d77be13f27832dcbf1dcd81336e5a35a9acc0ecd3a6763dc04f`.
+QEMU-user 10.0.13 and exact pinned frontend header. No canonical
+SDK, release or physical claim.
+
+The opt-in `replay-fixtures.py --active-tic80` adds an original volatile
+Lua motion/input/sound cart, leaving the default eight files and
+optional active Fake-08 unchanged. It includes an authored palette,
+triangle waveform and sound-effects bank. SHA-256 of `Test.active.tic`
+is `257854c0b25eab83416cb65b9b1fbec36f3c894bba3bc694ae168ba118441525`.
+No third-party program or persistent-memory (`pmem`) use. Separate
+fresh processes and data folders, 120 warm calls, 600 observed calls:
+
+| Control | Distinct video digests | Sound-active observations | Pressed replies | Stereo frames / nonzero pairs |
+| --- | ---: | ---: | ---: | --- |
+| A pulse (TIC B) | 600 | 600 | 80 | 441000 / 440938 |
+| Idle | 232 | 600 | 0 | 441000 / 440945 |
+
+Every picture and audio row differed between idle and pulse: real
+moving picture, input-dependent progress and nonzero sound, not the
+earlier silent counter. Ordinary 240-call play/write/fresh-read/reset
+all closed normally with the genuine 1,024-byte state file unchanged
+after the read. Write matched play 240/240 in picture, audio and all
+rows. Fresh read matched 0/240 in all three, as did reset; fresh read
+matched 230/240 full rows against reset. The writer and uninterrupted
+play each observed 176,400 stereo frames, 176,376 nonzero pairs, 32
+pressed replies and 240 distinct pictures. The fresh read produced
+176,400 frames, 174,899 nonzero pairs and 238 sound-active observations.
+
+This gap has a source explanation, distinct from a transport or
+durability failure: pinned `src/system/libretro/tic80_libretro.c`
+implements the regular libretro state callbacks as copying only the
+1 KiB cartridge persistent-memory array; volatile Lua counters, the
+rest of volatile machine state and sound continuation are not included.
+`src/tic.h` defines that array's size. A successful state file and
+fresh import therefore do not establish full VM resume. Preserve
+ordinary cartridge persistence, do not advertise exact volatile resume
+on this evidence, and hand any change in VM-state ownership to the
+core/frontend owner. No shipped behavior or allowlist changed.
+
 ### Original active Fake-08 control (task 69, QEMU-user)
 
 The opt-in `replay-fixtures.py --active-fantasy` fixture preserves the

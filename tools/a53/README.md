@@ -605,6 +605,19 @@ persistent counters. The first should fail the reset distinction on
 the pinned TIC-80. The second tests only persistent memory. Matching
 hashes there cannot establish that an entire VM was restored.
 
+Add `--active-tic80` to generate `Test.active.tic` without changing
+these eight files or the optional active Fake-08 cartridge. This
+original volatile Lua fixture has an explicit palette, triangle
+waveform and SFX bank, a moving bar, a second bar growing with button
+input, and a periodic tone whose pitch depends on the volatile
+progress counter. Use `BIRD_CORE_PAD=1` and the observer's ordinary
+`pulse` (Retro A maps to TIC B, `btn(5)`) versus mask `0` in fresh
+folders and verify real picture/input/nonzero audio before testing
+ordinary play/write/read/reset. It does not use `pmem`; a write's
+acceptance or the unchanged input snapshot alone cannot establish
+exact continuation. Generation and format checks alone do not
+establish emulator behavior.
+
 Use BIRD_CORE_DEFAULTS=1 to answer v0 option queries with the first
 value registered by the core. Keep copies because registration data
 can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
