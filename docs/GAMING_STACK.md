@@ -217,9 +217,9 @@ if the owner dies.
 **Stick polling.** Not part of the manager. The menu ignores the sticks, so a
 kernel change that pauses them while no open reader wants them is preferred
 over a launch-time setting: a game gets them back by opening the pad, and a
-crash leaves nothing to restore. It is guest-tested on a branch and merges if
-the [battery run](IDLE_POWER.md#needs-c) shows a saving beyond its noise and
-the checks listed there pass.
+crash leaves nothing to restore. It is
+[guest-tested and not merged](IDLE_POWER.md#sticks-rest-without-a-reader-not-merged):
+the unplugged run on B showed no saving.
 
 **Limits.** No CPU hotplug: the existing `threads` setting takes cores offline,
 and placement does the same job safely. No voltage, DRAM or overclock changes.

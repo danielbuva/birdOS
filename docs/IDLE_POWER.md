@@ -7,14 +7,15 @@ nothing here may cost latency or memory. Play-time policy belongs to the
 [power owners](../tools/system/README.md#power-owners).
 
 Labels: **source** was read in our tree or Linux 7.0.11, **guest** ran in an
-emulated AArch64 kernel, **device** was measured. **No saving on this page has
-been measured on a battery.** Wakeups are counts, not energy.
+emulated AArch64 kernel, **device** was measured. **Nothing on this page is known
+in milliwatts**, and the only battery figures are voltage differences from the
+[first unplugged run on B](#first-unplugged-run-on-b). Wakeups are counts, not energy.
 
 ## What still runs at the menu
 
 | Source | Rate | Verdict |
 | --- | --- | --- |
-| Stick polling | About 290 ADC interrupts/s installed (device, B). About 600 with the [new driver](INPUT_LATENCY.md#sticks) (guest), plus as many short sleeps | Largest by far. The menu ignores sticks. [Change ready](#sticks-rest-without-a-reader) |
+| Stick polling | About 290 ADC interrupts/s installed (device, B). About 600 with the [new driver](INPUT_LATENCY.md#sticks) (guest), plus as many short sleeps | Largest by count. The menu ignores sticks. [Pausing it showed no saving](#sticks-rest-without-a-reader-not-merged) |
 | Long title scrolling | 6.7 small redraws/s while a long name is selected (source) | Rests while the menu is [dimmed](#menu-dimming) |
 | Temperature sensor | 4 interrupts/s, plus one zone poll a second (source) | Keep. The [cooling work](GAMING_THERMAL_PROPOSAL.md) needs it |
 | Charge policy | Every 10 s on a cable, every 40 s on battery (source) | Keep. Too rare to matter |
@@ -256,19 +257,28 @@ reader at 1008 MHz ([modes](GAMING_STACK.md#modes-in-the-launch-owner)).
 Putting the reader on ondemand by default waits on B: page turn time at both,
 then ten minutes unplugged on one page.
 
-## Sticks rest without a reader
+## Sticks rest without a reader (not merged)
 
-Ready on branch `claude/project-thread-517b2a`, not on `main`. The gaming
-thread [accepts it](GAMING_STACK.md#workload-aware-optimization-manager) once a
-device shows that menu polling costs measurable power.
+**Not in any build.** It was written and guest-tested on 2026-12-21. It was not
+merged because the [unplugged run on B](#first-unplugged-run-on-b) found no
+difference between polling the sticks and not reading them.
 
-evdev readers can already say which event types they want. The controls daemon
-does. The branch lets the launcher do the same and lets the kernel pause the
-pad's poll while every open reader ignores the sticks.
+**How it works.** evdev readers can already name the event types they want
+(`EVIOCSMASK`), and the controls daemon does. The change has three parts:
+
+- A patch to the pinned Linux 7.0.11. evdev counts whether any open reader of a
+  pad still wants `EV_ABS`. The input core parks the poller of a device marked
+  "poll reads only axes" while every handle ignores them. Passive observers
+  do not count.
+- `h700-gamepad.c` marks the pad so (`input_set_poll_axes_only`).
+- Both launchers mask their pad reader to `EV_SYN` and `EV_KEY`. A kernel that
+  refuses the mask behaves as before.
+
+Properties that a new version should keep:
 
 - Nothing has to be restored. A game, SDL, RetroArch, joydev or the input
-  tester opens the pad without such a mask, and polling resumes. If the
-  launcher or a game crashes, the kernel closes its reader and counts again.
+  tester opens the pad without a mask, and polling resumes. If the launcher or
+  a game crashes, the kernel closes its reader and counts again.
 - The first interested reader gets a fresh sample before its open returns, so
   no game sees an old position. That open takes one scan longer, four
   conversions. Games keep the full scan rate.
@@ -276,9 +286,21 @@ pad's poll while every open reader ignores the sticks.
 - A write to the sysfs `poll` file still sets the interval but cannot start
   polling nobody asked for.
 
-The [gamepad guest](INPUT_LATENCY.md#tests) runs the real driver through menu,
-game, joydev, killed readers, sysfs writes, inhibit and 240 racing opens with
-lock checking on: scans stop at zero without a reader and resume with one.
+**Guest results.** The [gamepad guest](INPUT_LATENCY.md#tests) ran the real
+driver with lock checking on through menu, game, joydev, killed readers, sysfs
+writes, inhibit and 240 racing opens. Conversions stopped with no stick reader
+and resumed with one. The launcher host tests passed with the mask. It never ran
+on a device and was not built with the canonical kernel recipe.
+
+**What would reopen it.** Evidence that menu stick polling costs something: a
+battery difference beyond the noise, from a better instrument or a longer run on
+the current 3 ms driver, which B's run did not have; or
+[core power-off](#idle-cores-that-power-down) showing that these wakeups keep
+cores from staying down. Then write it again against the current tree, run the
+guest cases above, and on a unit check sticks in a game, the input tester, a
+Bluetooth pad and standby and wake. A lighter option without a kernel patch is
+to write `0` to the pad's sysfs `poll` in the menu
+([input latency](INPUT_LATENCY.md#sticks)), but something must then restore it.
 
 ## Measuring it
 
@@ -312,7 +334,8 @@ draw reads lower. Going from the menu to a game lowered it about 10 mV.
 
 The voltage falls as the battery drains, so ranges are wide and about 1 mV
 stays uncertain. Not reading the sticks cut context switches from about 2800
-to 50 a second with no visible saving, so the branch below stays unmerged. The
+to 50 a second with no visible saving, so [pausing them](#sticks-rest-without-a-reader-not-merged)
+was not merged. The
 new driver itself was not in this kernel. This says nothing in milliwatts or
 hours.
 
@@ -328,10 +351,10 @@ systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py \
     /storage/bird-data/Bird/log/idle-power.json base poll=3 poll=10 poll=0
 ```
 
-1. **Sticks: 3, 10 and 0 ms.** Needs the kernel with the new input driver
-   (`7f175f2`). There `base` equals `poll=3`, and their difference is the
-   noise. If 0 beats 3 by more than that, merge the branch, then check
-   sticks in a game, the input tester, a Bluetooth pad and standby and wake.
+1. **Sticks: 3, 10 and 0 ms.** B's run found no difference, on a kernel without
+   the new input driver (`7f175f2`). Repeat only as a reason to
+   [reopen the pause](#sticks-rest-without-a-reader-not-merged); with that driver
+   `base` equals `poll=3`, and their difference is the noise.
 2. **CPU floor.** Same command with `base floor=936000`. Read
    `scaling_available_frequencies` first and use the unit's own step. Then
    compare `bird-nav-latency.py` at both floors. Adopt it if navigation is
