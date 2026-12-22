@@ -50,6 +50,28 @@ for sectors in (8*1024*MIB, 121561088, 1000144896, 2**32-1):
     assert list(decode(dict(tables(trial)))) == [
         (128, 12, 32768, 393216), (0, 7, 425984, sectors-425984)]
     assert trial["DATA"].length == geometry("A", sectors)["DATA"].length - 64*MIB
+# Alpha layout A takes the actual sector count, not the label on the card.
+# Card A and B are the counts recorded in OFFLINE_UPDATE. For other sizes
+# use deliberately uneven synthetic probes, not claimed vendor measurements.
+capacity_probes = {gb: (gb * 10**9 // 512 - 2049, gb * 10**9 // 512 - 1)
+                   for gb in (8, 16, 32, 128, 256)}
+capacity_probes[64] = (121561088, 123473920)
+for gb, (smaller, larger) in sorted(capacity_probes.items()):
+    assert 0 < smaller < larger
+    for boot_mib in (128, 192):
+        end_of_bird = (16 + boot_mib) * MIB
+        rows = []
+        for sectors in (smaller, larger):
+            parts = geometry("A", sectors, boot_mib=boot_mib)
+            records = dict(tables(parts))
+            assert set(records) == {0}
+            entries = list(decode(records))
+            assert entries == [(128, 12, 16 * MIB, boot_mib * MIB),
+                               (0, 7, end_of_bird, sectors - end_of_bird)], (gb, sectors)
+            assert entries[-1][2] + entries[-1][3] == sectors, (gb, sectors)
+            rows.append(entries[-1])
+        assert rows[1][3] - rows[0][3] == larger - smaller, gb
+
 for layout, size in [("A", 0), ("A", 191), ("A", 192.0), ("B", 192), ("C", 192), ("control", 192)]:
     try:
         geometry(layout, 121561088, boot_mib=size)
