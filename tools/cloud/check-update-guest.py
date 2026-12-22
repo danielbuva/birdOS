@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).parent), str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
 import handheld
 import offline as u
+from fat_cut_check import check_cut as check_disposable_cut
 
 rescue_guest = importlib.import_module("check-rescue-guest")
 put, fixture = rescue_guest.put, rescue_guest.fixture
@@ -194,17 +195,16 @@ class Guest(rescue_guest.Guest):
                 initrd.unlink()
 
     def check_after_cut(self, card):
-        """A cut may leave FAT's dirty flag, which lasts until a host clears it.
-        Nothing else may be wrong, on either volume."""
-        for tool, at, size in (("fsck.vfat", rescue_guest.FAT_AT, rescue_guest.FAT_SIZE),
-                               ("fsck.exfat", rescue_guest.FAT_AT+rescue_guest.FAT_SIZE, rescue_guest.DATA_SIZE)):
-            part = card.with_suffix(".part")
-            run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={at//MIB}", f"count={size//MIB}",
-                "conv=sparse", "status=none")
-            if tool == "fsck.vfat":
-                subprocess.run([tool, "-a", part], capture_output=True)  # clears the flag only
-            run(tool, "-n", part, stdout=subprocess.DEVNULL)
-            part.unlink()
+        """Observe extracted disposable volume copies; never repair the SD image."""
+        with tempfile.TemporaryDirectory(prefix="update-cut-check-", dir=card.parent) as d:
+            disks = []
+            for name, at, size in (("boot", rescue_guest.FAT_AT, rescue_guest.FAT_SIZE),
+                                   ("data", rescue_guest.FAT_AT+rescue_guest.FAT_SIZE, rescue_guest.DATA_SIZE)):
+                part = Path(d)/name
+                run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={at//MIB}", f"count={size//MIB}",
+                    "conv=sparse", "status=none")
+                disks.append(part)
+            print(f"{card.name}: {check_disposable_cut(disks)}", flush=True)
 
     def card(self, name, tree):
         path = super().card(name, tree)

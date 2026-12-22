@@ -155,14 +155,18 @@ unit before offer, after offer, before stage and after cleanup. Test cases:
 
 ### Strict filesystem observations
 
-Use the existing `offline-vm.py::check_cut` narrow disposable FAT dirty-bit
-procedure as the reference, not a blanket automatic repair. The current
-ARM64 `Guest.check_after_cut` runs `fsck.vfat -a` on an extracted disposable
-copy and then checks that copy; this alone does not prove that every repair
-was only the dirty bit. Before making a stronger claim, preserve the raw
-read-only fsck output, verify FAT short-name uniqueness, and prove any
-allowed one-byte-only normalization on a second copy before rerunning the
-guest. If the observed metadata change differs, report it and stop that
-case for owner review. Check both volumes read-only after ordinary retry
-and keep. Never run these checks against an attached device or infer real
-SD power-loss, flash cache durability or RG34XX-SP boot correctness.
+**Host/verified:** both offline and ARM64 updater cut observers now share
+`kernel/rocknix/tests/fat_cut_check.py`, extracting the narrow original
+FAT dirty-only procedure rather than accepting blanket automatic repair.
+Both check FAT short-name uniqueness and exFAT read-only. On a non-clean
+FAT result the observer records the exact read-only diagnostic, requires
+the known dirty flag, and proves that fsck on a second throwaway copy
+changed exactly that byte (whole normalized SHA-256). Any other change
+fails. The offline lab opt-in normalizes only its disposable per-trial FAT
+image; the ARM64 runner uses extracted volume copies and never modifies
+its SD image while checking. `./run-host-tests.sh fat-cut-check` passed
+using two freshly formatted 64 MiB files: clean, dirty-only, rejection of
+an injected extra scratch-copy change, original SHA preservation, and
+refusal of a non-regular input. This is host observer coverage, not an
+additional guest cut. Check both volumes read-only after retry and keep.
+Never use this on owner media or infer SD controller durability.
