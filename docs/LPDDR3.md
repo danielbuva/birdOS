@@ -35,7 +35,7 @@ A's gain is large because it still had a much older loader. RAM size and
 1100000 uV are unchanged. One read-timing lane varies by one step between
 starts, with the old loader on C too (5 of 16), because it is calibrated live.
 A memory copy check found no wrong word in 672 GiB on A or 680 GiB on C.
-Neither unit has had a cold start with it yet.
+A has since started from off to the menu with it at least twice. C has not had a cold start with it yet.
 
 Why: [RG34XX-SP units with LPDDR3 ship](BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources)
 and every earlier birdOS loader set up LPDDR4 only, so they stayed dark.

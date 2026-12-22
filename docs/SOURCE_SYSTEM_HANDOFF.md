@@ -1,8 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A and C run [v6.23-iabd7fa4](#installed-build-v623-iabd7fa4). B still runs
-build 3, v6.23-i3fca818, while its battery is measured, and gets build 4 next. The
+A and C run [v0.1.0-alpha.1-i4e5879b](#installed-build-v010-alpha1-i4e5879b). B still runs
+build 3, v6.23-i3fca818, while its battery is measured, and gets build 8 next. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -10,9 +10,44 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v6.23-iabd7fa4
+## Installed build v0.1.0-alpha.1-i4e5879b
 
-On A and C since 21 December 2026, identical bytes on both. Source is
+On A and C since 22 December 2026, identical bytes, source `4e5879b`, build 8
+of the [one-build updates](ONE_BUILD_UPDATE.md), development key. The first
+with an [alpha version](ALPHA.md). Build 7, v0.1.0-alpha.1-i5f30d59, is the
+previous build on both cards.
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 302,567,424 bytes | `bee9a15244f16110c7bf40b982a2d9fab6b4a5c509f5ea6c0ace4e9248971b06` |
+| Linux 7.0.11 LZ4, as in build 4 | `3bee82900302296d21720d7205e9eeb0cf7c35bbe8c0afa80ecd438791f97a84` |
+| Panel DTB | `19b4392fdbce15593df232a2ea6b7978402ab81466d00dcb14f2883a2fbc15b5` |
+| Combined early archive | `60e18afdeaae8b4a99acd071ca0a1967d85fa2fc9e5103881f6b2a1e685fbc9a` |
+| Deploy manifest | `a54b6ed67d188fd531454c324000aff9dd62069063b379ec1c93f69b52221bdd` |
+
+New since build 4: the version, the [crash note](CRASH_LOG.md#the-note-on-the-card)
+(build 8), and the fix for card mode's tools (build 7). The early BusyBox has
+no `chmod`, so in earlier builds the card never filled and the rescue tool
+could not load. `check-boot.py` now rejects an early script that uses a missing command.
+
+Guest checks passed as for build 4. On the devices, restarts on USB power,
+median [min-max]:
+
+| | Menu, ms of kernel time | Storage ready, ms | Restart command to next kernel start, s |
+| --- | --- | --- | --- |
+| C, build 7, n=16 in two runs | 140 and 140.5 [138-145] | 551 and 552.5 [550-562] | 2.31 and 2.30 [2.21-2.34] |
+| C, build 8, n=8 | 141 [139-145] | 547 [545-551] | 2.33 [2.29-2.36] |
+| A, build 7, n=5 | 141 [139-141] | 553 [550-556] | 1.77 [1.74-1.78] |
+
+The last column is timed from the Mac over USB. With build 7 C reached a
+usable menu 1059.8 ms [1039.4-1072.8] after counter start, n=6. On C, build 7
+launched a Game Boy game through the menu's request files, went back to
+v6.23-iabd7fa4 and forward again. Not checked: the rescue question on a real
+screen, and build 8 with a game.
+
+## Build 4, v6.23-iabd7fa4
+
+On A and C on 21 December 2026. Source is
 `abd7fa4`. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
 (`Bird/dev/usb-slot`), so no unit needs its own build. It is build 4 of the
 [one-build updates](ONE_BUILD_UPDATE.md), signed with the development key and
@@ -395,9 +430,9 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 | Unit | Installed | Notes |
 | --- | --- | --- |
-| A with card A | v6.23-iabd7fa4 (build 4), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card. Takes the first [alpha image](ALPHA.md) next |
+| A with card A | v0.1.0-alpha.1-i4e5879b (build 8), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
 | B with card B | v6.23-i3fca818 (build 3), slot 2 | 2048 MiB, layout A, DATA p2 |
-| C with card C | v6.23-iabd7fa4 (build 4), slot 0 | 2048 MiB, layout A, DATA p2 |
+| C with card C | v0.1.0-alpha.1-i4e5879b (build 8), slot 0 | 2048 MiB, layout A, DATA p2 |
 
 All have loader `fe50103b` and are ours for development. dani needs no backup
 or recovery copy of A or B.
