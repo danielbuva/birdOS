@@ -244,7 +244,9 @@ in the sections linked.
 **On C, build 11 (-i7b90e03), 2026-12-22:** balanced writes nothing, and
 every mode is restored after an exit, a forced stop and a killed owner. Saver
 never capped (its table did not match our kernel) and performance held the GPU
-before the launch. Both are fixed in source, not yet built. The CPU cooling device is bound to both
+before the launch. **Build 12 on C fixes both:** 5 s into a game saver holds 1008 MHz and
+performance holds the GPU, neither yet at 1 s, a launch is as fast as in
+balanced (n=8 each), and all three ways out restore the defaults. The CPU cooling device is bound to both
 trips on C, not yet seen working in heat. [bird-perf.h](../tools/system/bird-perf.h)
 is compiled into `bird-scope run` and applies a mode to every launch that
 owner takes (RetroArch direct, PSP, DS, ports, the player and the reader).

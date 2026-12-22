@@ -1,7 +1,7 @@
 # One audio process
 
 State: **installed on C** in build 11, where it replaced WirePlumber and
-pipewire-pulse ([results](#on-c)). The [start-up](#start-up) change since then
+pipewire-pulse ([results](#on-c)). The [start-up](#start-up) change in build 12
 is in the integrated development build, tested on the host and in an emulated
 guest only.
 
@@ -196,7 +196,9 @@ monitor, not by ear.
 - **A game can start about 0.19 s later after power-on.** The daemon
   waited for the codec job (0.27 s) and the contract for its socket
   (0.64 s). Before, PipeWire started at 0.06 s beside the codec job. Changed
-  in source since ([start-up](#start-up)), not yet measured on C.
+  in [build 12](#start-up): about 1564 ms, n=6, and the saved volume is set at 1540 ms.
+  A game launched 1.6 s after kernel start had the codec at the saved level before
+  its first sample in 3 of 3 restarts, read from the mixer, not recorded.
 - Clean recordings: Crazy Taxi (40 s, three times), a 32-bit Pulse client,
   ALSA, MPV, `paplay`, the player app and a port under the kiosk. PPSSPP opened
   its stream on a dummy file, without real game sound.

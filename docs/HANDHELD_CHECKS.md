@@ -13,7 +13,7 @@ kept out. The HDMI display tree stays a separate choice.
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
 
-1. **Baseline build** of `main` on A, B and C through Tools > Update. Then the checks
+1. **Baseline build**: done, [build 12](BASELINE.md) is on A, B and C. Now the checks
    that need no hands, B1 (kiosk timing) and B6 (frame delay) first.
 2. **G1 to G7 on that build**, before anything else changes. The
    [table in GAMING_STACK](GAMING_STACK.md#benchmarks) has the methods:
@@ -31,8 +31,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    One fixed scene per class (GB, GBA, SNES, MD, PS1, N64, Dreamcast, PSP, DS, a
    GameMaker port, one other engine), at least ten presses each, median and range. Record
    them in GAMING_STACK. Phases 2 to 4 are judged against these numbers.
-3. **Which panel B has.** A and C report 305201, the original. Read B's ID from its start
-   log ("MIPI Display ID") and leave pin PE6 alone.
+3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
 4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
 5. **P1**, the next kernel build after the baseline.
 
@@ -55,21 +54,15 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
 7. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
-8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)), first on C, then B and A:
-9. Build 12: applications ready against 1750 ms on build 11 (1560 on build 10), and a game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)).
-   1. On the old build, save inside a GBA and a GB game and note the place. Leave an Atari 2600 and a Spectrum game half-way. List `Saves`, `States` and their hashes over SSH.
-   2. Install the new build. As soon as the menu shows, start the GBA game: the in-game save is there. `Bird/log` says "Bird save brought over".
-   3. Back at the menu, wait until `Bird/state/saves-p2` appears. `Bird/log/save-adoption.log` has no "could not". The GB save is there, and the 2600 and Spectrum games resume. Every file in a `_p1_` folder has its old hash.
-   4. Restart. `bird-bench.py boot`, launch and return times match the build before (the check adds one name lookup per launch).
-   5. Save again in the GBA game, install the next build and look once more. Then switch back to the first build that has this change: the newest save is there in both.
-   6. Once on B, cut the power within 10 seconds of the first menu after an install. After the next start every save is there.
+8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)). Build 12 on C and B, 2026-12-22: made-up GBA and GB battery files and half-way GBA, GB, 2600 and Spectrum games came over, opened and resumed, with every old file unchanged. B's 79 new files came with no "could not". Still owed: a real in-game save, the next build and back again, and, with a person, a power cut on B within 10 seconds of the first menu after an install.
+9. A game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)). Needs a person: USB is up too late to queue one. The rest of build 12's start-up is [measured](BASELINE.md).
 10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.
 - **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth. `bird-nav-latency.py` and boot unchanged.
 - **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool. With a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, it and PORTMASTER are gone, no gap is left, and the rows are still right on the first frame after a game. Opening Tools and moving in it cost the same as before.
-- **B3 Power modes:** on C, build 11 restored every mode but saver never capped and performance cost 72 ms at launch. Both are fixed in a7b7b2d, so check on C too, after the next build: the cap reads 1008000, the GPU hold comes 3 s into the game, launch time equals balanced, and no kernel warning. Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
+- **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** the CPU cooling device is bound to both trips. Under load the clock drops one step at 60 C and as far as needed at 70 C, and comes back. Then control against CPU-only cooling (GAMING_THERMAL_PROPOSAL.md).
 - **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
   1. Boot with `drm.debug=0x02` (these are driver messages; 0x04 hides them). Start and leave a GBA game. The kernel log says "Retiming to 826 x 527 totals", then "813 x 533" on the way out, with no "Disabling the CRTC" in between.
