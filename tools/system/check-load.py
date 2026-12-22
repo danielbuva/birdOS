@@ -105,6 +105,35 @@ def rotation(game, old):
     print("PASS limited slots, failures, long names, neighbouring games and full recovery range", flush=True)
 
 
+def boxes(game):
+    """A box on screen must hear that its task finished. Without that it stays
+    until the game is closed."""
+    def run(commands="", auto=False):
+        log = game.run(commands=commands, frames=60, auto=auto, threaded=False)
+        last = {}
+        for task, finished, text in re.findall(r"^box (\d+) (\d) (.*)$", log, re.M):
+            last[task] = finished, text
+        stuck = [text for finished, text in last.values() if finished == "0"]
+        assert not stuck, f"left on screen: {stuck}"
+        return [text for _, text in last.values()], log
+
+    game.rom = game.folder / "Pair.tst"
+    game.rom.write_bytes(bytes([1, 0, 0, 0, 16]))
+    game.put({"Pair.srm": struct.pack("<I", 101)})
+    run(auto=True)
+    # A resume reports itself once it is applied. It needs no progress.
+    shown, log = run(auto=True)
+    assert "Resume applied" in log and not shown, (shown, log[-1800:])
+    shown, _ = run("12 SAVE_STATE_SLOT 1;36 LOAD_STATE_SLOT 1")
+    assert any("Loading" in text for text in shown), shown
+    # A resume that cannot be read still says so.
+    if game.zipped:
+        game.auto.write_bytes(game.auto.read_bytes()[:-64])
+        shown, _ = run(auto=True)
+        assert any("failed" in text for text in shown), shown
+    print("PASS no load leaves its box on screen", flush=True)
+
+
 def check(game):
     game.rom = game.folder / "Pair.tst"
     game.rom.write_bytes(bytes([1, 0, 0, 0, 0]))
@@ -188,6 +217,7 @@ def check(game):
     assert (game.save / "Pair.state1").read_bytes() == old
     print("PASS manual loads, refused captures, rollback, Undo and RAM saves",
           "RZIP" if game.zipped else "raw", flush=True)
+    boxes(game)
     rotation(game, old)
     rewind(game, old)
 

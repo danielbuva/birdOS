@@ -1,7 +1,9 @@
 #ifdef CHECK_COMMANDS
 /* Reuse existing hotkeys in a test-only link. These options ordinarily
  * require menu navigation, which the null video driver cannot do. */
+#include <stdio.h>
 #include "command.h"
+#include "runloop.h"
 extern bool __real_command_event(enum event_command cmd, void *data);
 
 bool __wrap_command_event(enum event_command cmd, void *data)
@@ -15,6 +17,18 @@ bool __wrap_command_event(enum event_command cmd, void *data)
       default: break;
    }
    return __real_command_event(cmd, data);
+}
+
+/* What the box on screen is told. The null video driver draws none. */
+extern void __real_runloop_task_msg_queue_push(retro_task_t *task, const char *msg,
+      unsigned prio, unsigned duration, bool flush);
+
+void __wrap_runloop_task_msg_queue_push(retro_task_t *task, const char *msg,
+      unsigned prio, unsigned duration, bool flush)
+{
+   fprintf(stderr, "box %u %d %s\n", (unsigned)task->ident,
+         !!(task->flags & RETRO_TASK_FLG_FINISHED), msg);
+   __real_runloop_task_msg_queue_push(task, msg, prio, duration, flush);
 }
 #else
 /* A cartridge that deliberately leaves its battery out of snapshots.
@@ -30,7 +44,7 @@ bool __wrap_command_event(enum event_command cmd, void *data)
 struct machine { uint32_t game, frame; };
 static struct machine now;
 static uint32_t battery;
-static bool replaces_battery, rewind_battery, grow;
+static bool replaces_battery, rewind_battery, grow, large;
 static unsigned capture, restore, fail_capture, fail_restore, writes;
 static retro_environment_t env;
 static retro_video_refresh_t video;
@@ -71,7 +85,9 @@ void retro_run(void)
       battery++;
    video(pixels, 160, 144, 320);
 }
-size_t retro_serialize_size(void) { return sizeof(now) + (grow && restore ? 4096 : 0); }
+/* A large state takes several steps to read, as on Dreamcast and N64. */
+static size_t machine_size(void) { return sizeof(now) + (large ? 1 << 20 : 0); }
+size_t retro_serialize_size(void) { return machine_size() + (grow && restore ? 4096 : 0); }
 bool retro_serialize(void *p, size_t n)
 {
    if (n != retro_serialize_size() || (++capture <= 32 && (fail_capture & (1u << (capture - 1)))))
@@ -82,9 +98,9 @@ bool retro_serialize(void *p, size_t n)
 }
 bool retro_unserialize(const void *p, size_t n)
 {
-   if (n != sizeof(now))
+   if (n != machine_size())
       return false;
-   memcpy(&now, p, n);
+   memcpy(&now, p, sizeof(now));
    fprintf(stderr, "restore %u %u %u\n", now.game, now.frame, battery);
    if (++restore <= 32 && (fail_restore & (1u << (restore - 1))))
    {
@@ -107,6 +123,7 @@ bool retro_load_game(const struct retro_game_info *g)
    replaces_battery = b[4] & 2;
    rewind_battery = b[4] & 4;
    grow = b[4] & 8;
+   large = b[4] & 16;
    env(RETRO_ENVIRONMENT_SET_SAVE_STATE_DISABLE_UNDO, &no_undo);
    now.game = b[0];
    fail_capture = b[1];

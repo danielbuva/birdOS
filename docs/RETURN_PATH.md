@@ -197,6 +197,17 @@ and Dreamcast. States cross-load between levels 1, 3 and 6. Level 3 was no
 faster than level 1 on the build host and at most 3% smaller, so it was not
 timed on B.
 
+**The box that stayed.** A load finished without its title, so the "Loading
+state" box never heard of it. It stayed until the game closed and held one of
+four message places. It never expired, so it never touched the freed task.
+Resumes had this since f0cc321, slot loads since 9ffb230. On B, 2026-12-21,
+v6.23-ic1f945a: slot loads left it on Dreamcast, N64 and PlayStation (1 of 1
+each) and a Dreamcast resume in 4 of 4 with only the state out of the cache.
+With the [fix](../tools/system/bird-load-box.patch) it was gone in every one of
+these cases (resumes 3 of 3). A resume no longer draws progress. It still
+reports success or failure. `check-load.py` fails without the fix. Not
+installed yet.
+
 **Checked so far**, on the host: order, one retry, failure, a second waiter,
 and both shutdown requests with a finished and a failed save. In a real
 cgroup2 tree starting the writer took 2 ms, and it finished after the menu's
