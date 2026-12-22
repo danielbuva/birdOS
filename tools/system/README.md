@@ -903,7 +903,9 @@ In isolated runs on B, 12 of 12 exits (six Dreamcast, six N64) saved without
 a kill. The Dreamcast exits took 4.24 to 4.41 seconds, past the old limit.
 Six kills sent by the test in the middle of a save each left a complete state
 that loaded. They also left unfinished `.bird-save-*` files of up to 9 MB,
-which nothing removes yet. The emergency chord keeps its own shorter limit.
+which nothing removes yet. The fix is installed as part of v6.23-ic1f945a, with
+[saving behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu).
+The emergency chord keeps its own shorter limit.
 
 A claim with a `job` file belongs to the [background
 writer](../../docs/RETURN_PATH.md#saving-behind-the-menu). The timer and menu

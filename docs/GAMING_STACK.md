@@ -268,7 +268,7 @@ Scenes are not matched for load, so do not rank systems from this table.
   is too short to show settled heat.
 - All device interrupts run on CPU 0. The pad's ADC fires about 290 times a
   second. Sound runs at realtime priority 83 and 88, game threads at normal.
-- **PSP hang, fixed in source, not installed.** Wipeout Pure and Burnout
+- **PSP hang, fixed and installed (v6.23-ic1f945a).** Wipeout Pure and Burnout
   Legends stuck in their opening movie in 6 of 7 launches of the installed
   build, with one thread near 100%, an idle GPU and a stop that needed a kill
   after 4.1 s. The movie reader returned 0 when its queue ran dry, and FFmpeg
@@ -312,8 +312,8 @@ be seen. Light from the screen was not measured.
 
 ## Order of work
 
-1. Baselines on B: [first pass done](#first-baselines-on-b). Install the PSP
-   movie fix, then add ports and heavier scenes.
+1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and
+   heavier scenes.
 2. Thermal limit in the device tree.
 3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
    other cores next. The widest reach for the least code.

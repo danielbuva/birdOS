@@ -111,7 +111,10 @@ No cut may end the process before its saves are safe or handed over.
 
 ## Saving behind the menu
 
-**Both halves integrated and timed in isolation on B, not installed.** dani, 2026-12-21: a person never waits for work that
+**Installed on A, B and C as v6.23-ic1f945a.** On B, installed, two exits each of
+Crazy Taxi, Mario 64 and Vagrant Story resumed at the same spot, three from the
+card and three from the copy still in RAM. The states read back from the card
+matched byte for byte. The timings below were taken in isolation. dani, 2026-12-21: a person never waits for work that
 can run in the background. Leaving a game should need only what the next
 screen needs: a copy of the state, and the display.
 
