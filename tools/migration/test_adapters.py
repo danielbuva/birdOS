@@ -156,7 +156,7 @@ class Adapters(unittest.TestCase):
         self.assertIsNone(records["Roms/GB/.media/Game.png"]["destination"])
 
     def test_full_cli_compatible_battery_and_favorites(self):
-        paths = {"system/knulli.conf": b"gb.core=gambatte\n",
+        paths = {"system/knulli.conf": b"gb.core=gambatte\naudio.volume=45\n",
                  "roms/gb/Test.gb": b"fixture game",
                  "roms/gb/gamelist.xml": b"<gameList><game><path>./Test.gb</path><favorite>true</favorite></game></gameList>",
                  "saves/gb/Test.srm": b"verified progress",
@@ -188,6 +188,28 @@ class Adapters(unittest.TestCase):
         self.assertEqual(self.run_cli("favorites", self.backup, self.target, "--apply")["status"],
                          "unchanged")
         self.assertTrue(self.run_cli("verify", self.backup)["verified"])
+        recommendation = self.run_cli("recommend", self.backup)
+        catalog = CLI.parents[2] / "site/catalog.json"
+        self.assertEqual(recommendation["catalog_sha256"], hashlib.sha256(catalog.read_bytes()).hexdigest())
+        self.assertEqual(recommendation["download_available"],
+                         json.loads(catalog.read_text())["offer"]["download"] is not None)
+        storage = self.root / "storage"
+        self.write(storage, ".bird-storage", b"bird-storage-v1\n")
+        self.assertEqual(self.run_cli("settings-volume", self.backup, storage)["status"], "planned")
+        self.assertEqual(self.run_cli("settings-volume", self.backup, storage, "--apply")["status"],
+                         "restored")
+        self.assertEqual((storage / ".config/system/configs/system.cfg").read_text(), "audio.volume=45\n")
+        reverse = self.root / "reverse"
+        self.write(reverse, "system/knulli.conf", b"prepared target")
+        (reverse / "roms/gb").mkdir(parents=True)
+        roundtrip = self.root / "roundtrip-backup"
+        self.run_cli("backup", self.target, roundtrip)
+        preview = self.run_cli("retarget-knulli", roundtrip, reverse)
+        self.assertTrue(any(r["status"] == "planned" for r in preview["files"]))
+        self.run_cli("retarget-knulli", roundtrip, reverse, "--apply")
+        self.assertEqual((reverse / "roms/gb/Test.gb").read_bytes(), b"fixture game")
+        self.assertFalse((reverse / "saves").exists())
+        self.assertTrue(self.run_cli("verify", roundtrip)["verified"])
         for name, data in paths.items():
             self.assertEqual((self.root / "unavailable-source" / name).read_bytes(), data)
 

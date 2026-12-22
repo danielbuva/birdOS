@@ -44,12 +44,19 @@ def _hold(path, reason, reference=None):
 
 
 def _source_game(system, reference):
-    # EmulationStation defines this path relative to that system's ROM root.
-    # Do not interpret absolute paths, aliases, or paths outside the root.
-    if not isinstance(reference, str) or not reference.startswith("./"):
+    # EmulationStation can store paths relative to the system ROM root
+    # or absolute under KNULLI's /userdata. Interpret the documented card
+    # namespace only as a manifest key: never open an absolute host path.
+    if not isinstance(reference, str):
+        return None
+    prefix = f"/userdata/roms/{system}/"
+    if reference.startswith("./"):
+        rel = reference[2:]
+    elif reference.startswith(prefix):
+        rel = reference[len(prefix):]
+    else:
         return None
     try:
-        rel = reference[2:]
         if not _portable(rel):
             return None
         parts = _relative(rel)
@@ -93,7 +100,7 @@ def _read_list(backup, row, system, retained):
                 negative.add(source_game)
             continue
         if source_game is None:
-            retained.append(_hold(path, "favorite path is outside the reviewed system-relative format", ref))
+            retained.append(_hold(path, "favorite path is outside the reviewed source card path format", ref))
             continue
         positive.add(source_game)
     for game in sorted(positive & negative):

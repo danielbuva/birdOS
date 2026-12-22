@@ -107,7 +107,7 @@ class FavoriteMigration(unittest.TestCase):
         result = import_favorites(self.archive, self.target, apply=True)
         self.assertEqual(result["status"], "nothing-to-import")
         self.assertEqual(result["proposed_entries"], [])
-        self.assertEqual(len(result["retained"]), 4)
+        self.assertEqual(len(result["retained"]), 3)
         self.assertFalse((self.target/"Bird/state/favorites.txt").exists())
 
     def test_multiple_gamelists_disagreement_held(self):
@@ -121,6 +121,14 @@ class FavoriteMigration(unittest.TestCase):
         result = import_favorites(self.archive, self.target, apply=True)
         self.assertEqual(result["proposed_entries"], ["/storage/roms/GB/Agree.gb"])
         self.assertIn("roms/gb/Disagree.gb", {row["path"] for row in result["retained"]})
+
+    def test_documented_card_absolute_favorite_path(self):
+        self.put(self.source, "roms/gb/Test.gb", b"ordinary game")
+        self.put(self.source, "roms/gb/gamelist.xml",
+                 xml(("/userdata/roms/gb/Test.gb", "true")))
+        self.prepare()
+        result = import_favorites(self.archive, self.target)
+        self.assertEqual(result["proposed_entries"], ["/storage/roms/GB/Test.gb"])
 
     def test_exact_source_name_no_stem_guess(self):
         self.put(self.source, "roms/gb/One/Test.gb", b"one")
