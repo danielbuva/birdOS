@@ -428,7 +428,8 @@ no registered idle driver, a 16 s sunxi watchdog and panic=5. Neither
 the current log nor an empty pstore distinguishes a reset, a panic or
 a supply event. The installed systems have no RAM or block pstore
 backend. The integrated source build adds a [crash log](CRASH_LOG.md)
-(ramoops plus the PMIC power-off cause), not yet installed. Preserve the
+(a note on the card plus the PMIC power-off cause; RAM does not survive a
+restart on C), not yet installed. Preserve the
 existing recovery media. Keep C's CPU mask fixed. No hotplug or
 system sleep cycles on that unit.
 
