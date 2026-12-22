@@ -96,8 +96,8 @@ features hide one frame of a game's own delay by saving the machine, running and
 restoring it. Run-ahead does that on every frame and doubles the core's work.
 Preemptive frames save on every frame but run again only when a button changes, so
 they are the ones to try. They work only if a core plays on from a restored state as
-if nothing had happened. The core info files don't settle that: RetroArch would
-allow it on all seven cores below.
+if nothing had happened. The core info files don't settle that: unpatched, RetroArch
+allows it on all seven cores below.
 
 [check-runahead.py](../tools/system/check-runahead.py) plays each pinned core twice,
 plainly and with states, with the same changing buttons, and compares every byte.
@@ -170,10 +170,14 @@ exactly when somebody presses.
    state, as the Stella and Fuse patches do, and run this check in
    [cores.sh](../tools/system/cores.sh) for every core that uses the feature.
 3. Done: Gearsystem's state.
-4. Never offer either feature on Genesis Plus GX or mGBA as pinned. The managed
-   `runahead` setting still lets a user switch it on there, where it can write a
-   wrong save. The exclusion list in h700-pad.py and bird-session.h should name every
-   core that isn't exact.
+4. Done: no core that isn't exact accepts either feature.
+   [bird-exact.patch](../tools/system/bird-exact.patch) lists the exact ones by name
+   inside RetroArch's own test for run-ahead support, so the `runahead` setting, the
+   script launch, a config or override saved by hand and the menu all meet it. A core
+   that isn't listed plays normally, its menu entries are hidden and the log says why.
+   A new core is refused until check-runahead.py has passed it, and
+   `test-exact-cores.py` keeps the two lists equal. The platform list that the session
+   takes from the port's script still applies on top.
 
 Also found: the pinned Snes9x crashes while loading a file it takes for an
 interleaved dump ("ROM image is in interleaved format - converting"), here a
