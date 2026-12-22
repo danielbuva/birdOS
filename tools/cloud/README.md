@@ -226,7 +226,8 @@ No core loses power there, so it says nothing about energy or time.
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
 has the registers the kernel touches before `/init`, a power chip on a bus
 that takes as long as its clock says, and a TF1 card. The unchanged kernel
-logs the same probe sequence there as [C does](../../kernel/boot-logs/dmesg-C.txt).
+logs the same probe sequence there as C did before the change
+(`kernel/boot-logs/dmesg-C.txt` at 6526175).
 Build that QEMU, then compare a kernel with its replacement:
 
 ```sh
