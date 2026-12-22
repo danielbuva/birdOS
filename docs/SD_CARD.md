@@ -89,19 +89,24 @@ left is reading fewer bytes, in longer runs, while something else happens.
    before a large game.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
-4. **Write-back limit: adopted, for the next build.** bird-init sets
-   `vm.dirty_background_bytes=16777216` and `vm.dirty_bytes=67108864`. The
-   kernel default let 180 to 280 MB wait. C, Game Boy launched right after
-   400 MB was written to the card with `dd`, n=3 each, alternated:
+4. **Write-back limit: rejected, keep the kernel's defaults.** A copy over USB
+   leaves up to 185 MB waiting, and a `sync` after it takes 10.8 s. Starting the
+   write-out at 16 MB, with or without a 64 MB maximum, did not help play. C,
+   during a continuous USB copy, n=3 each, seconds from the request to sound
+   and from the exit signal to the menu and to the finished save:
 
-   | | No copy | Default | Limit |
+   | | Defaults | Early write-out | With a maximum |
    | --- | ---: | ---: | ---: |
-   | Request to sound, s | 1.31, 1.35, 1.38 | 1.36, 1.86, 8.10 | 1.31, 1.32, 1.36 |
-   | `sync` after the game, s | 0.1 | 10.4, 11.0, 17.0 | 0.5, 0.7, 1.3 |
-   | The write itself, s | | 4.7, 6.2, 15.7 | 21.3, 21.7, 24.4 |
+   | Dreamcast launch | 0.67–0.75 | 0.67–0.94 | 0.67–1.48 |
+   | Dreamcast menu | 0.39–0.43 | 0.40–0.45 | 0.39–0.77 |
+   | Dreamcast saved | 2.23–3.35 | 2.38–4.02 | 2.97–4.85 |
+   | N64 launch | 0.72–0.99 | 0.68–0.93 | 0.74–1.06 |
+   | N64 menu | 0.73–0.94 | 0.63–1.08 | 0.62–0.81 |
+   | N64 saved | 1.54–1.92 | 1.71–2.69 | 1.98–2.44 |
 
-   The copy waits for the card instead of finishing early, and a shutdown no
-   longer waits behind it. Not measured with a copy over USB. Saves use
-   `fsync` and do not depend on this.
+   A 400 MB burst made on the device, with all caches dropped, is the one case
+   where the maximum won: a launch took 1.36, 1.86 and 8.10 s without it and
+   1.31 to 1.36 s with it. An exit during such a burst saved in 19 s with it
+   against 12 s.
 5. **Host sleep: keep 50.** A 4 KiB read after a 250 ms pause takes 1.083 ms
    with `power/autosuspend_delay_ms` at 50 and 1.037 at -1 (n=40, alternated).

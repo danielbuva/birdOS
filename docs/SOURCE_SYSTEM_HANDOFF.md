@@ -41,10 +41,11 @@ both ABIs. On the devices:
   1750, v6.23-i19f7bd7 140, 524 and 1540.
 * **First Game Boy launch on C** 9 s after a restart: 1.02 s [1.01–1.05], n=5,
   against 1.28 before the [read-ahead](SD_CARD.md).
-* **Dreamcast exit on C**, Crazy Taxi, exit signal over USB after 5 to 12 s of
-  play: 7 of 7 saved, menu back in 0.35 to 0.43 s, save complete in 0.37 to
-  0.45 s, nothing left behind, and a menu restart right after worked. The save
-  was not resumed.
+* **Exits on C**, exit signal over USB after 6 s of play, n=8 each. Crazy Taxi
+  (Dreamcast): menu back in 0.34 to 0.37 s, save complete in 1.80 to 1.86 s.
+  Blast Corps (N64): 0.50 to 0.88 s and 1.10 to 1.53 s. Every state file was
+  replaced, nothing was left behind, and a menu restart right after an exit
+  worked. The saves were not resumed.
 * **[Bluetooth](BLUETOOTH.md) on A**: the adapter appears, scans and returns
   after a restart.
 
