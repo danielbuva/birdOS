@@ -960,3 +960,37 @@ Equal serialized bytes are not proof that output is exact. Preserve
 current state policy and existing allowlist; no default or production
 change. Needs Mac: native SYSTEM matched gameplay, sound, ordinary
 state replay and actual provider-owned persistence on the handheld.
+
+### Ordinary PokeMini gameplay (task 69, partial)
+
+**Experimental, host build and ARM64 QEMU-user, not device timing.**
+Selected PokeMini `19095803f1434eb980db6e4004187a4b786e20b6`, exact
+locked source SHA `ddc19868e876ed4f6edff5e9f5b3801c0d77cf53885f404bdf250c2173ee8126`
+with the selected battery patch, AArch64 GCC/G++ 14.2, frontend header
+SHA `d45613a8…`; stripped core 339,808 B, SHA
+`3e19bd38a382eca50ea0a7e545faf4f41a2798e7d29bf67dd7ab1a5a03526b73`.
+QEMU-user 10.0.13, built-in FreeBIOS, no outside firmware.
+
+Creator's [Pokémon Mini Ambulation](https://github.com/InkboxSoftware/pokemonMiniAmbulation/tree/7dbd476e04126b004ae78eaab61af1600a3b3876)
+MIT repository contains the S1C88 assembly, tile data/converter and
+credits jvsTSX for the vector header. Creator-committed 61,512 B game
+matched Git blob `7b746560913fa57a574b81af2aca4478035b432f` and SHA
+`ea85ed891c27a9b07a130ff36162451be4bd8f95885b424a8d1836a12e19ad8b`.
+The creator's Windows build uses `cc88` and `srec_cat`; the ROM was
+not independently rebuilt. No ROM, assets or binary committed.
+
+720 ordinary input callbacks: idle four distinct pictures, Right
+pulses 51 distinct pictures and 96 pressed calls; 662/720 pictures
+change versus idle. All sample rows are silent in both arms; this is
+not a music-continuity workload. Separate glibc allocator observer
+matches all active rows. Ordinary fresh state write/read succeeds
+(state 44,014 B, SHA
+`2a633c635a02d3a73a0b0b0db4f90b25c042dbb94ae12af28bd8f96e1e738b26`);
+238/240 subsequent picture/full rows match, first two pictures differ,
+240/240 silent audio rows match. State serializes the LCD digital and
+analog picture arrays, but not the history used by LCD decay; frontend
+60 Hz phase and audio staging are also outside the serialized machine
+state. These are candidate explanations, not isolated causal changes.
+Real sound activity is required before claiming complete replay or
+running the existing active-audio acceptance gate. No fixed SAVE_RAM
+or provider-owned save persistence result. Retain default and policy.

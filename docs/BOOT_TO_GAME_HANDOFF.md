@@ -2537,3 +2537,11 @@ and first picture/600 calls 1,170,944 B. From load, allocator mmap
 266,240 B (one mapping) and arena capacity 2,097,152 B.
 Not PSS/RSS, cold-card reads or device timing; no demonstrated removable
 allocation. Needs Mac: matched resident memory on native SYSTEM.
+
+#### PokeMini allocator baseline (task 78, ARM64 QEMU-user)
+
+Actual selected PokeMini with [creator's active graphics workload](RETROARCH_LATENCY.md#ordinary-pokemini-gameplay-task-69-partial).
+Separate allocator observer matches 720 ordinary active rows. Metadata
+live 8,928 B, initialized 11,520 B, loaded/first software picture/600
+calls all 799,632 B, arena 1,048,576 B, zero allocator mmap bytes.
+Not PSS/RSS or hardware timing. Active sound still needs measurement.
