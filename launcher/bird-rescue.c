@@ -380,6 +380,8 @@ struct build {
     int count;
     struct pack packs[MAX_PACKS];
     int pack_count;
+    u32 extras; /* parts no older build had: only a card that chose one gets it */
+    char *extra_names;
 };
 static struct build target, stored;
 static char *cursor;
@@ -485,6 +487,24 @@ static int take_packs(struct build *b) {
     cursor = end;
     return 1;
 }
+/* ["name",...], read once the packs are known: the list comes before them. */
+static int take_extras(struct build *b) {
+    char *end = cursor;
+    if (!b->extra_names) return 1;
+    cursor = b->extra_names;
+    if (!take("[")) return 0;
+    if (!take("]")) {
+        do {
+            const char *name = take_string();
+            int j = name ? pack_index(b, name, length(name)) : -1;
+            if (j < 0) return 0;
+            b->extras |= 1U << j;
+        } while (take(","));
+        if (!take("]")) return 0;
+    }
+    cursor = end;
+    return 1;
+}
 /* The pack a file is, or -1 for a file every card holds. */
 static int pack_of(const struct build *b, const struct file *f) {
     u64 n = length(f->name);
@@ -496,11 +516,15 @@ static int parse(struct build *b) {
     cursor = b->body;
     b->count = 0;
     b->pack_count = 0;
+    b->extra_names = 0;
+    b->extras = 0;
     return take("{\"boot\":") && take_files(b, 1) && take(",\"build\":") && take_number(&b->number) &&
-        take(",\"contract\":" BIRD_RESCUE_CONTRACT ",\"follows\":") && take_number(&follows) &&
+        take(",\"contract\":" BIRD_RESCUE_CONTRACT) &&
+        (!take(",\"extras\":") || (b->extra_names = cursor, take_strings())) &&
+        take(",\"follows\":") && take_number(&follows) &&
         follows <= b->number && take(",\"loaders\":") && take_strings() && take(",\"options\":") &&
         (b->options = cursor, take_strings()) && (b->options_bytes = (u64)(cursor - b->options), 1) &&
-        (!take(",\"packs\":") || take_packs(b)) &&
+        (!take(",\"packs\":") || take_packs(b)) && take_extras(b) &&
         take(",\"release\":") && (b->release = take_string()) && release_ok(b->release) &&
         take(",\"runtime\":") && take_files(b, 0) && take(",\"schema\":\"bird-build-v1\"}") &&
         cursor == b->body + b->body_bytes;
@@ -738,48 +762,54 @@ static const char *other_variant(const struct build *b, const char *stored_base,
     return same_bytes(text + 11, b->options, b->options_bytes) ? 0 : "the installed build has other options";
 }
 
-/* The card's unsigned choice: "bird-choices 1", then one pack name a line, with
- * trailing space ignored. Returns 0 when it is missing or damaged. Names this
- * build does not have are ignored. */
-static int chosen_packs(const struct build *b, u32 *chosen) {
+/* The card's unsigned choice: "bird-choices 1", then one line a part, its name
+ * or -name when left out, with trailing space ignored. A missing or damaged file
+ * leaves both masks empty. Names this build does not have are ignored. */
+static void chosen_packs(const struct build *b, u32 *chosen, u32 *left) {
     static char text[4098];
     char path[PATH_BYTES];
+    u32 yes = 0, no = 0;
     long n;
+    *chosen = *left = 0;
     join(path, data, "/Bird/choices.txt", 0, 0);
     n = kind(path, 0) == ENTRY_FILE ? read_file(path, text, sizeof(text) - 1) : -1;
-    if (n <= 0 || n > 4096 || text[n-1] != '\n') return 0;
-    *chosen = 0;
+    if (n <= 0 || n > 4096 || text[n-1] != '\n') return;
     for (long start = 0, i = 0; i < n; i++) {
         if (text[i] != '\n') continue;
         long end = i;
         while (end > start && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r')) end--;
         if (!start) {
-            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return 0;
+            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return;
         } else if (end > start) {
-            if (end - start > 40) return 0;
-            for (long k = start; k < end; k++) {
+            int out = text[start] == '-';
+            long from = start + out;
+            if (end == from || end - from > 40) return;
+            for (long k = from; k < end; k++) {
                 char c = text[k];
-                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return 0;
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return;
             }
-            int j = pack_index(b, text + start, (u64)(end - start));
-            if (j >= 0) *chosen |= 1U << j;
+            int j = pack_index(b, text + from, (u64)(end - from));
+            if (j >= 0) *(out ? &no : &yes) |= 1U << j;
         }
         start = i + 1;
     }
-    return 1;
+    *chosen = yes & ~no;
+    *left = no;
 }
 /* What a repair restores, as offline.repair_build: the packs the card holds,
- * and the chosen ones (else the held ones) with everything they need. */
+ * and every other it has not left out, with what they need. */
 static u32 packs_to_keep(const struct build *b) {
     char root[PATH_BYTES];
-    u32 held = 0, wanted, before;
+    u32 held = 0, wanted, left, all = 0, before;
     join(root, data, "/Bird/runtime/", b->release, 0);
     for (int i = 0; i < b->count; i++) {
         int p = pack_of(b, &b->files[i]);
         if (p < 0) continue;
         if (tree_entry(root, b->files[i].name)) held |= 1U << p;
     }
-    if (!chosen_packs(b, &wanted)) wanted = held;
+    for (int i = 0; i < b->pack_count; i++) all |= 1U << i;
+    chosen_packs(b, &wanted, &left);
+    wanted |= ((all & ~b->extras) | held) & ~left;
     do {
         before = wanted;
         for (int i = 0; i < b->pack_count; i++)

@@ -280,10 +280,10 @@ class Rescue(fixtures.BuildFixture):
     def active_after_cut(self):
         return u.selected(self.flash/u.SELECTOR)
 
-    def packed_card(self):
+    def packed_card(self, extras=()):
         """An accepted build whose card left some optional parts out."""
-        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\ngone-since\n")
-        v2 = fixtures.Packs.packed(self, "v2", 2, 1)
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n-compat32\ngone-since\n-ports\n")
+        v2 = fixtures.Packs.packed(self, "v2", 2, 1, extras)
         u.install_build(self.flash, self.data, v2, self.pub)
         u.accept_build(self.flash, self.data, self.pub)
         self.incoming = self.data/"Bird/incoming/v2"
@@ -298,10 +298,13 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(self.card(), intact)
         # A held part is repaired even when no longer chosen. A chosen one that
         # is missing comes with what it needs. An unreadable choice adds nothing.
-        for choice, held in ((b"bird-choices 1\ncompat32\n", ["books", "compat32", "ports"]),
-                             (b"bird-choices 1\nports\n", ["books", "ports"]), (b"bird-choices 1\n", ["books"]),
-                             (b"bird-choices 1\nports", ["books"]), (b"other\nports\n", ["books"]),
-                             (b"bird-choices 1\n../x\n", ["books"]), (None, ["books"])):
+        every = ["books", "compat32", "ports"]
+        head = b"bird-choices 1\n"
+        for choice, held in ((head+b"-books\ncompat32\n-ports\n", every),
+                             (head+b"-compat32\nports\n", ["books", "ports"]),
+                             (head+b"-compat32\n-ports\n", ["books"]), (head, every),
+                             (head+b"-compat32\n-ports", every), (b"other\n-ports\n", every),
+                             (head+b"-compat32\n-../x\n", every), (None, every)):
             for extra in packs.iterdir():
                 if extra.name != "books.birdpack":
                     extra.unlink()
@@ -326,6 +329,21 @@ class Rescue(fixtures.BuildFixture):
         self.offer_bundle(v2)
         (self.incoming/"runtime"/u.pack_file("books")).unlink()
         self.refused("missing or damaged in the bundle", "repair", "v2")
+
+    def test_a_brand_new_part_is_repaired_only_when_chosen_or_held(self):
+        v2, packs = self.packed_card(["ports"])
+        (self.data/u.CHOICES).unlink()
+        (packs/"books.birdpack").write_bytes(b"rot")
+        self.offer_bundle(v2)
+        self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+        self.assertEqual(sorted(p.stem for p in packs.iterdir()), ["books", "compat32", "ports"])
+        for name in ("compat32", "ports"):
+            (packs/f"{name}.birdpack").unlink()
+        put(self.data, u.CHOICES, b"bird-choices 1\n-compat32\n")
+        (packs/"books.birdpack").write_bytes(b"rot")
+        self.offer_bundle(v2)
+        self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+        self.assertEqual(sorted(p.stem for p in packs.iterdir()), ["books"])
 
     def test_goes_back_from_a_build_with_parts(self):
         v2, _ = self.packed_card()

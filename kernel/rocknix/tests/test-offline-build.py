@@ -105,20 +105,36 @@ class BuildFixture(unittest.TestCase):
 NEEDS = {"books": [], "compat32": ["ports"], "ports": []}
 
 
+class Retiring(BuildFixture):
+    def test_a_damaged_old_build_is_still_deleted_but_not_a_changed_length(self):
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        system = u.paths(self.flash, self.data, "v1")[1]/u.SYSTEM
+        body = system.read_bytes()
+        system.write_bytes(body + b"x")
+        with self.assertRaisesRegex(ValueError, "changed retirement candidate"):
+            u.accept_build(self.flash, self.data, self.pub)
+        system.write_bytes(bytes(len(body)))
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+
+
 class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
-    def packed(self, release, number, follows):
+    def packed(self, release, number, follows, extras=()):
         path = self.root/f"bundle-{release}"
         fixture(path/"boot", path/"runtime", release, ["music"])
         shutil.rmtree(path/"runtime/packs")
         (path/"runtime/components.json").unlink()
         for name in NEEDS:
             put(path/"runtime", u.pack_file(name), (name+release).encode())
-        u.sign_build(path, self.key, number, follows, NEEDS)
+        u.sign_build(path, self.key, number, follows, NEEDS, extras)
         return path
 
     def choose(self, text):
         put(self.data, u.CHOICES, text.encode())
+
+    def choice(self):
+        return (self.data/u.CHOICES).read_text().split("\n")[1:-1]
 
     def held(self, release):
         runtime = u.paths(self.flash, self.data, release)[1]
@@ -128,10 +144,12 @@ class Packs(BuildFixture):
         return u.install_build(self.flash, self.data, bundle, self.pub)
 
     def test_only_the_chosen_parts_and_what_they_need(self):
-        self.choose("bird-choices 1\ncompat32\ngone-since\n" + " "*200 + "\n")
+        self.choose("bird-choices 1\n-books\ncompat32\ngone-since\n-newer\n" + " "*200 + "\n")
         v2 = self.packed("v2", 2, 1)
         self.install(v2)
         self.assertEqual(self.held("v2"), ["compat32", "ports"])
+        # Every part is written down, what a part needs included.
+        self.assertEqual(self.choice(), ["-books", "compat32", "gone-since", "-newer", "ports"])
         self.assertEqual(self.active(), "v2")
         self.assertEqual(self.install(v2)["action"], "already-active")
         u.accept_build(self.flash, self.data, self.pub)
@@ -141,50 +159,69 @@ class Packs(BuildFixture):
             (v2/"runtime"/u.pack_file(name)).unlink()
         u.verify_build(v2, self.pub)
 
-    def test_choosing_nothing_and_choosing_nothing_readable(self):
-        self.choose("bird-choices 1\n")
+    def test_left_out_parts_stay_out_until_the_file_is_lost(self):
+        self.choose("bird-choices 1\n-books\n-compat32\n-ports\n")
         self.install(self.packed("v2", 2, 1))
         self.assertEqual(self.held("v2"), [])
         u.accept_build(self.flash, self.data, self.pub)
-        for number, damaged in ((3, "bird-choices 1\nbooks"), (4, "junk\n"), (5, "bird-choices 1\n../x\n")):
-            self.choose(damaged)
-            put(u.paths(self.flash, self.data, f"v{number-1}")[1], u.pack_file("books"),
-                f"booksv{number-1}".encode())
+        self.install(self.packed("v3", 3, 2))
+        self.assertEqual(self.held("v3"), [])
+        u.accept_build(self.flash, self.data, self.pub)
+        for number, damaged in enumerate(("bird-choices 1\n-books", "junk\n", "bird-choices 1\n-../x\n", None), 4):
+            if damaged is None:
+                (self.data/u.CHOICES).unlink()
+            else:
+                self.choose(damaged)
             with self.subTest(damaged=damaged):
-                # The running build's folder stands in for the file.
-                if number == 3:
-                    self.install(self.packed("v3", 3, 2))
-                else:
-                    self.install(self.packed(f"v{number}", number, number-1))
-                self.assertEqual(self.held(f"v{number}"), ["books"])
+                self.install(self.packed(f"v{number}", number, number-1))
+                self.assertEqual(self.held(f"v{number}"), sorted(NEEDS))
+                self.assertEqual(self.choice(), sorted(NEEDS))
                 u.accept_build(self.flash, self.data, self.pub)
 
     def test_a_card_that_had_everything_keeps_everything(self):
         self.install(self.packed("v2", 2, 1))
         self.assertEqual(self.held("v2"), sorted(NEEDS))
 
+    def test_a_part_the_card_never_heard_of_was_in_its_build(self):
+        # books became a part after this card was made.
+        self.choose("bird-choices 1\n-compat32\n-ports\n")
+        self.install(self.packed("v2", 2, 1))
+        self.assertEqual(self.held("v2"), ["books"])
+        self.assertEqual(self.choice(), ["books", "-compat32", "-ports"])
+
+    def test_a_brand_new_part_waits_to_be_chosen(self):
+        self.choose("bird-choices 1\n-ports\n")
+        self.install(self.packed("v2", 2, 1, extras=["books"]))
+        self.assertEqual(self.held("v2"), ["compat32", "ports"])  # ports: compat32 needs it
+        self.assertEqual(self.choice(), ["-books", "compat32", "ports"])
+        u.accept_build(self.flash, self.data, self.pub)
+        self.choose("bird-choices 1\nbooks\ncompat32\nports\n")
+        v2 = self.packed("v3", 3, 2, extras=["books"])
+        self.install(v2)
+        self.assertEqual(self.held("v3"), sorted(NEEDS))
+
     def test_parts_added_later(self):
-        self.choose("bird-choices 1\nbooks\n")
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
         v2 = self.packed("v2", 2, 1)
         self.install(v2)
         u.accept_build(self.flash, self.data, self.pub)
-        self.choose("bird-choices 1\nbooks\nports\n")
+        self.choose("bird-choices 1\nbooks\nports\n-compat32\n")
         self.assertEqual(self.install(v2)["action"], "already-active")
         self.assertEqual(self.held("v2"), ["books", "ports"])
         self.assertEqual(self.active(), "v2")
 
     def test_a_new_choice_after_going_back(self):
-        self.choose("bird-choices 1\nbooks\n")
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
         v2 = self.packed("v2", 2, 1)
         self.install(v2)
         u.revert_build(self.flash, self.data, self.pub)
-        self.choose("bird-choices 1\nports\n")
+        self.choose("bird-choices 1\n-books\n-compat32\nports\n")
         self.install(v2)
         self.assertEqual(self.held("v2"), ["books", "ports"])
         self.assertEqual(self.active(), "v2")
 
     def test_a_part_staged_before_a_cut_and_no_longer_chosen(self):
-        self.choose("bird-choices 1\nbooks\n")
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
         v2 = self.packed("v2", 2, 1)
 
         def cut(step):
@@ -196,7 +233,7 @@ class Packs(BuildFixture):
         self.assertEqual(self.held("v2"), ["books"])
 
     def test_missing_extra_and_altered_parts(self):
-        self.choose("bird-choices 1\nbooks\n")
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
         v2 = self.packed("v2", 2, 1)
         book = v2/"runtime"/u.pack_file("books")
         original = book.read_bytes()
@@ -215,13 +252,13 @@ class Packs(BuildFixture):
                                self.flash, self.data, self.pub)
 
     def test_repair_restores_the_chosen_parts(self):
-        self.choose("bird-choices 1\nbooks\n")
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
         v2 = self.packed("v2", 2, 1)
         self.install(v2)
         u.accept_build(self.flash, self.data, self.pub)
         runtime = u.paths(self.flash, self.data, "v2")[1]
         (runtime/u.pack_file("books")).write_bytes(b"rot")
-        self.choose("bird-choices 1\nbooks\ncompat32\n")
+        self.choose("bird-choices 1\nbooks\ncompat32\n-ports\n")
         u.repair_build(self.flash, self.data, v2, self.pub)
         self.assertEqual(self.held("v2"), ["books", "compat32", "ports"])
         self.assertEqual((runtime/u.pack_file("books")).read_bytes(), b"booksv2")

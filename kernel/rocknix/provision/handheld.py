@@ -94,6 +94,7 @@ FONT = bytes.fromhex(
     "0807615149454300000000000000000000000000000000000000004040404040")
 WIDTH, HEIGHT, SCALE = 720, 480, 3
 BACKGROUND, TEXT = struct.pack("<I", 0x102040), struct.pack("<I", 0xffffff)
+STEP = 8 << 20  # bytes between screen updates during long work
 BTN_B, BTN_A = 304, 305  # by the printed legends on this handheld
 
 
@@ -118,14 +119,26 @@ class Console:
     def __init__(self, fb="/dev/fb0", inputs=Path("/sys/class/input")):
         self.fb = fb
         self.pad = None
+        self.lines, self.seen = (), 0
         for name in sorted(inputs.glob("event*/device/name")):
             if name.read_text().strip() == "H700 Gamepad":
                 self.pad = os.open("/dev/input/"+name.parts[-3], os.O_RDONLY | os.O_NONBLOCK)
                 break
 
     def show(self, *lines):
+        self.lines, self.seen = lines, 0
+        self.draw(lines)
+
+    def draw(self, lines):
         with open(self.fb, "r+b", buffering=0) as out:
             out.write(frame(lines))
+
+    def working(self, count):
+        """Long checks read hundreds of MB. Show the amount rising."""
+        before = self.seen
+        self.seen += count
+        if before // STEP != self.seen // STEP:
+            self.draw((*self.lines, "", f"{self.seen >> 20} MB SO FAR"))
 
     def drain(self):
         try:
@@ -229,6 +242,8 @@ def extract(archive, member, target, size, sha):
             u.require(done <= size, "damaged update file")
             seen.update(chunk)
             out.write(chunk)
+            if u.READ:
+                u.READ(len(chunk))
     u.require(done == size and seen.hexdigest() == sha, "damaged update file")
 
 
@@ -278,18 +293,13 @@ def settle(card):
     return 0
 
 
-def installed(card):
-    return json.loads(u.described(card.data, card.running)[0].read_bytes())
-
-
 def to_copy(card, desc):
     """The runtime files this card takes: everything, less the packs it did
     not choose (docs/CHOICES.md)."""
     if "packs" not in desc:
         return desc["runtime"]
     u.check_needs(desc["packs"])
-    return u.with_packs(desc, u.wanted_packs(card.data, desc, installed(card),
-                                             card.data/"Bird/runtime"/card.running))
+    return u.with_packs(desc, u.wanted_packs(card.data, desc, card.data/"Bird/runtime"/card.running))
 
 
 def missing_parts(card, desc):
@@ -396,6 +406,7 @@ def pack(bundle, out):
 def run(card, argv):
     try:
         check_loader(card.disk, u.LOADER_BYTES, u.LOADER)
+        u.READ = card.console.working
         if not argv:
             return offer(card)
         return apply(card, Path(argv[1]), Path(argv[2]))
