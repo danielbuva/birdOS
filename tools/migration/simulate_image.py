@@ -101,7 +101,7 @@ def _clean(image):
 
 def _project(image, tree):
     tree.mkdir()
-    _run("mcopy", "-s", "-i", image, "::*", tree)
+    _run("mcopy", "-s", "-m", "-i", image, "::/", tree)
 
 
 def _tree(root):
@@ -131,7 +131,7 @@ def _add_projection(staged, root, old, new):
     for directory in sorted(dirs - old_dirs, key=lambda p: (p.count("/"), p)):
         _run("mmd", "-i", staged, "::/" + directory)
     for relative in sorted(set(files) - set(old_files)):
-        _run("mcopy", "-i", staged, root / relative, "::/" + relative)
+        _run("mcopy", "-m", "-i", staged, root / relative, "::/" + relative)
 
 
 def _new_path(path):

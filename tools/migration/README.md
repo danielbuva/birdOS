@@ -2,7 +2,8 @@
 
 The goal is a reversible, mostly automatic migration between H700 firmware
 families, eventually including installation. This initial desktop prototype
-works on **disposable card-directory projections**, not physical disks.
+works on **disposable card-directory projections and simulated regular-file
+images**, not physical disks.
 It does not require administrator privileges, a network or a running
 handheld. It never flashes, formats, repartitions, removes data, overwrites
 different files, or uses the existing update trust path. No deployed
@@ -16,7 +17,9 @@ installer, release, real-card or handheld validation is claimed.
   original file paths, categories, logical paths when known, planned
   destinations, byte counts, modification timestamps and SHA-256 hashes.
   This separation supports additional source/target pairs without changing
-  backup mechanics. Only birdOS destination policy is implemented now.
+  backup mechanics. birdOS is the default destination; a conservative
+  KNULLI reverse-content adapter is available as a separate preview/apply
+  command without rewriting the backup manifest or objects.
 - The core snapshots the input, makes a content-addressed copy outside it,
   checks each copy, rescans the source and publishes the manifest last.
   A backup with no complete verified manifest is never restorable.
@@ -79,7 +82,18 @@ python3 tools/migration/desktop.py
 ```
 
 The desktop wizard is local: inspect source, specify a new backup, verify,
-then restore to a separate prepared target. It gates restore on the exact
+then restore to a separate prepared target.
+It can also preview positive installation choices from the verified backup:
+```sh
+python3 tools/migration/migrate.py recommend scratch/verified-backup
+```
+The result reads the same current `site/catalog.json` as the configurator,
+reports its SHA-256, observed system/media options, deduplicated shared
+card parts and dependencies, required BIOS file names found or missing,
+and hidden/untested or unsupported choices. Download availability is
+only what the catalog declares, not authorization or authentication.
+It makes no negative selections and never deselects an unobserved
+capability or changes the user's config. It gates restore on the exact
 verified backup and reports retained data and conflicts. The desktop UI
 needs Tk and a graphical display; the cloud verification is headless.
 
@@ -100,7 +114,8 @@ python3 tools/migration/migrate.py favorites scratch/verified-backup scratch/pre
 KNULLI favorite syntax is source-verified against its
 [pinned EmulationStation](https://github.com/knulli-cfw/batocera-emulationstation/tree/10834d004ec3de0808703b46220b6a8574d53218):
 `roms/<system>/gamelist.xml` or the per-system configured gamelist,
-`./relative-rom.ext` against that system root, and exact
+`./relative-rom.ext` against that system root (or exact
+`/userdata/roms/<system>/...` card namespace), and exact
 `<favorite>true</favorite>`. Existing differing favorites are a report,
 not an implicit merge. No source route authentication is supplied by
 the desktop adapter; the eventual release integration must verify the
@@ -127,6 +142,55 @@ Caller-supplied seed hash checks bytes only, not release authenticity.
 This is **not** a production flasher or partitioned birdOS image handler.
 Conflicts or failed restore prevent output publication, with verified
 backup kept for retry.
+
+The regular-file **partitioned** simulation also supports small normal
+MBR/GPT fixtures with a uniquely recognized FAT32 source data partition
+and a uniquely marked birdOS FAT32 target data partition:
+```sh
+python3 tools/migration/simulate_card.py scratch/source-card.img scratch/seed-card.img     EXPECTED_SEED_SHA256 scratch/backup scratch/new-card.img
+```
+This uses the same verified-backup and FAT migration engine on private
+data extents, stages only a new regular-file seed copy, and verifies
+that every byte outside the target data extent (including its boot
+partition, raw prefix and partition table) remains unchanged. It does
+**not** back up other source partitions, replace a loader, or authenticate
+a production image. Ambiguous/no markers, conflicts and unsupported
+geometry stop output publication. Keep the original whole source card.
+FAT modification times are preserved at filesystem precision where
+mtools supports it; byte readback is the integrity contract.
+
+A first reverse-content adapter can reuse the same verified backup
+without changing its stored mapping. It matches canonical game systems
+to a unique existing KNULLI system directory and maps portable games,
+BIOS bytes and captures only; saves, settings, applications and other
+unsupported content remain held.
+```sh
+python3 tools/migration/migrate.py retarget-knulli scratch/verified-backup scratch/prepared-knulli
+python3 tools/migration/migrate.py retarget-knulli scratch/verified-backup scratch/prepared-knulli --apply
+```
+No implicit creation of missing platform folders, overwrite or migration
+of progress into a different provider. Tests re-inventory the resulting
+KNULLI projection and round-trip the exact portable files back into a
+separate birdOS projection.
+
+For settings, the first narrowly reviewed value is KNULLI's global
+`audio.volume` saved in its current config, a 0–100 PulseAudio percentage
+([KNULLI implementation](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-core/src/VolumeControl.cpp#L123-L136)).
+The target [birdOS volume reader](../../kernel/rocknix/stock-root/bird-volume.sh)
+uses corresponding percent semantics; this does not imply equal
+acoustic loudness. Preview or explicitly apply only to a separate,
+offline prepared birdOS STORAGE projection with marker `.bird-storage`:
+```sh
+python3 tools/migration/migrate.py settings-volume scratch/verified-backup scratch/prepared-storage
+python3 tools/migration/migrate.py settings-volume scratch/verified-backup scratch/prepared-storage --apply
+```
+Only a wholly absent target configuration may be created; an existing
+matching setting is unchanged, and a differing or otherwise existing
+config is left untouched. High percentages receive a review cue. The
+full source config remains verified in backup. Other firmware mixer
+levels, brightness curves, device calibration and language preferences
+are not assumed equivalent; settings on another volume are not covered
+by a single data-volume backup.
 
 Specify `--from rocknix` on plan/backup only when independently confirmed.
 A backup must be a new directory, outside the source and target. Keep it
@@ -162,6 +226,5 @@ save and favorites adapters, scraped metadata and collections conversion,
 partitioned image staging using verified release artifacts, then platform-specific direct FAT/exFAT/actual
 disk writing only after owner review and physical validation. Save states,
 app settings, network credentials, themes and executable applications
-remain backup-only until compatibility and privacy are proven. Both
-directions need reviewed target schemas and independently tested round
-trips; no generic same-name merge.
+remain backup-only until compatibility and privacy are proven. Each additional destination needs reviewed target schemas and independently
+tested round trips; no generic same-name merge.
