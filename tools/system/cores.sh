@@ -147,9 +147,13 @@ one() (
         # A game file may be refused, but never end the frontend.
         snes9x) patch -p1 --fuzz=0 </recipe/snes9x-load.patch ;;
         # Load a state right after saving one, as undo does.
-        # Tell the driver each draw's vertex range.
+        # Tell the driver each draw's vertex range. Wait for a picture
+        # instead of dropping it, under a new name so old saved settings
+        # don't turn that off.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch
-            patch -p1 --fuzz=0 </recipe/flycast-range.patch ;;
+            patch -p1 --fuzz=0 </recipe/flycast-range.patch
+            sed -i 's/"_synchronous_rendering"/"_wait_for_render"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
+            patch -p1 --fuzz=0 </recipe/flycast-wait.patch ;;
         # Copy pictures on the GPU.
         mupen64plus_next) patch -p1 --fuzz=0 </recipe/mupen-blit.patch ;;
         # Carry the sound still on its way to the speaker in states, and

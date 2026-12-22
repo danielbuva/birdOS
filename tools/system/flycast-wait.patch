@@ -1,10 +1,20 @@
-Wait for the GPU instead of dropping a finished picture.
+Wait for the GPU by default instead of dropping a finished picture.
 
-Not validated and not used by cores.sh yet. The shipped options file sets
-this under the old name flycast_synchronous_rendering, which this core never
-reads. A card that has played a Dreamcast game already saved "disabled" in
-Flycast.opt and needs a one-time change as well.
+cores.sh first renames the option to flycast2021_wait_for_render. A card that
+saved the old option as "disabled" so gets this default without a change to
+its files, and a later choice is kept.
 
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -971,7 +971,7 @@
+ 		   settings.pvr.SynchronousRendering = 0;
+    }
+    else
+-	   settings.pvr.SynchronousRendering = 0;
++	   settings.pvr.SynchronousRendering = 1;
+ 
+    var.key = CORE_OPTION_NAME "_delay_frame_swapping";
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
 --- a/core/libretro/libretro_core_options.h
 +++ b/core/libretro/libretro_core_options.h
 @@ -615,7 +615,7 @@
