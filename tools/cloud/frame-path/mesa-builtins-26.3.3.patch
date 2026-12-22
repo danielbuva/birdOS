@@ -1,0 +1,51 @@
+mesa-builtins.patch for Mesa 26.3.3. Not in the build: see docs/MESA.md.
+
+diff --git a/src/compiler/glsl/glsl_parser_extras.cpp b/src/compiler/glsl/glsl_parser_extras.cpp
+index 0cc7e2f..9e1b155 100644
+--- a/src/compiler/glsl/glsl_parser_extras.cpp
++++ b/src/compiler/glsl/glsl_parser_extras.cpp
+@@ -2438,6 +2438,14 @@ _mesa_glsl_compile_shader(struct gl_context *ctx, struct gl_shader *shader,
+       return;
+    }
+ 
++   /* Building every built-in function takes milliseconds on a Cortex-A53. Only
++    * a shader that is really compiled needs them.
++    */
++   if (!ctx->shader_builtin_ref) {
++      _mesa_glsl_builtin_functions_init_or_ref();
++      ctx->shader_builtin_ref = true;
++   }
++
+     struct _mesa_glsl_parse_state *state =
+       new(shader) _mesa_glsl_parse_state(ctx, shader->Stage, shader);
+ 
+diff --git a/src/mesa/main/shaderapi.c b/src/mesa/main/shaderapi.c
+index 06b6a70..a02467c 100644
+--- a/src/mesa/main/shaderapi.c
++++ b/src/mesa/main/shaderapi.c
+@@ -1265,8 +1265,6 @@ _mesa_compile_shader(struct gl_context *ctx, struct gl_shader *sh)
+ 
+       MESA_TRACE_FUNC();
+ 
+-      ensure_builtin_types(ctx);
+-
+       /* this call will set the shader->CompileStatus field to indicate if
+        * compilation was successful.
+        */
+@@ -1406,7 +1404,15 @@ link_program(struct gl_context *ctx, struct gl_shader_program *shProg,
+          }
+       }
+ 
+-   ensure_builtin_types(ctx);
++   /* A program whose shaders all came from the disk cache needs no built-in
++    * functions. If its own entry is missing, recompiling creates them.
++    */
++   for (unsigned i = 0; i < shProg->NumShaders; i++) {
++      if (shProg->Shaders[i]->CompileStatus != COMPILE_SKIPPED) {
++         ensure_builtin_types(ctx);
++         break;
++      }
++   }
+ 
+    FLUSH_VERTICES(ctx, 0, 0);
+    st_link_shader(ctx, shProg);

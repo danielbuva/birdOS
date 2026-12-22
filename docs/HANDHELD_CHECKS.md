@@ -128,6 +128,15 @@ Times are guesses.
   3. Launch time with the BIOS folder as shipped and with 50 files in it.
   4. A resume point and a memory card save made on the pinned core open in the newer one, and the other way round. No `pcsx-card2.mcd` appears.
   5. If all hold, PCSX with two images and no video thread, as in the short queue test. Adopt it only at a steady 60 fps.
+- **B14 The program's own picture on the panel (trial kiosk, no other change):** build bird-kiosk with [kiosk-scanout.patch](../tools/cloud/frame-path/kiosk-scanout.patch) and put it beside the installed one ([why](FRAME_PATH.md#the-kiosk-change)). `BIRD_KIOSK_TEST_SCANOUT=0` is the control.
+  1. First the installed kiosk with `BIRD_KIOSK_DEBUG=1` and a PPSSPP game: its log says "cannot be scanned out" for each picture. If it doesn't, stop and report the log.
+  2. The trial kiosk says "Direct scan-out enabled" within the first second and doesn't go back, in PPSSPP, DraStic, OpenBOR, a film, an X11 port, a 32-bit port and a Box86 port. Colors, edges and size look the same as before.
+  3. Volume and brightness bar up and away twenty times: no flash, and the log returns to "enabled". Lid closed and opened. Leave the game: the menu comes back, twenty times.
+  4. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `14`, trial against control in ABBA order: `refreshes_without_new_frame` and `discarded` do not rise.
+  5. The heaviest PSP game that misses frames, ten minutes each, ABBA with `play-trace`: late frames, GPU busy share, battery. Reject if the game itself draws fewer pictures.
+  6. `CmaFree` in `/proc/meminfo` during the game and after it: at least 8 MB stay free, and it all comes back.
+- **B15 Lighter film scaling (after B14):** a 720p and a 480p film with `--profile=fast` against without. dani compares sharpness and moving edges on the panel. Dropped pictures (`vo-drop-frame-count`), GPU busy share and battery over ten minutes. If nobody sees a difference it becomes the default.
+- **B16 Newer Mesa (only if someone wants to reopen it):** the trial image and the bar to pass are in [MESA](MESA.md#if-it-is-tried-later).
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later

@@ -143,7 +143,7 @@ development build now binds the CPU to both trips
 | Slow the CPU at a hot trip | Shared | Boot (device tree) | Safety | Trips during normal play |
 | Unthreaded video, two images, automatic frame delay | Libretro | Build default | Latency | Missed frames in heavy cores |
 | One sound rate and a smaller buffer | Shared | Build default | Latency, CPU | Underruns, Bluetooth |
-| Kiosk direct scanout and latest-moment commit ([in source](FRAME_LATENCY.md#kiosk-games-under-bird-kiosk), latest-moment commit only) | Kiosk games | Build | Latency | Missed frames, popups over the game |
+| Kiosk direct scanout and latest-moment commit ([commit in source](FRAME_LATENCY.md#kiosk-games-under-bird-kiosk), [scanout proposed](FRAME_PATH.md)) | Kiosk games | Build | Latency | Missed frames, popups over the game |
 | 120 Hz or content-matched refresh | Shared, panel dependent | Launch | Latency, smoothness | Flicker, blank on switch, HDMI |
 | Hold the GPU at 600 MHz | GPU workloads | Launch | Latency | Energy per minute |
 | CPU ceiling by profile | Workload | Launch | Battery | Any added latency in balanced mode |
