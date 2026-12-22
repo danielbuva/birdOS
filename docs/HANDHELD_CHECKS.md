@@ -194,7 +194,7 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
   3. With late reading on as well. Reject the pair if presses now miss their flip.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Never on Genesis Plus GX, mGBA, Gearsystem, Gambatte or Beetle PCE Fast as pinned.
-- **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `-D__ARM_NEON__` added to CFLAGS in apps.sh and `--disable-neon` left in place. On the Mac, the same input gives the same samples to within one step. On B: no crackle, no more underruns than before, and battery over ten minutes, ABBA. Expect about 19,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
+- **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `vector_sound=1` in [apps.sh](../tools/system/apps.sh). The samples are compared already, to 0.012 of a 16-bit step, except for mGBA's slightly longer filter ([numbers](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)). On B: no crackle, one GBA game sounds as before, no more underruns, and battery over ten minutes, ABBA. Expect 19,000 to 23,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
 - **B21 Recent games (default build):** [what to expect](RECENT_GAMES.md).
   1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home.
   2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.

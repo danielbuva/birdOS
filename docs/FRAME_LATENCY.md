@@ -244,13 +244,20 @@ What became of the five largest costs:
    from the core: Gambatte and Beetle PCE Fast already resample once inside, and
    could give 48 kHz directly. Dropping the filter (`nearest`) would save 42,000 on
    Snes9x and shows the ceiling. It sounds worse and is not proposed.
-3. **Sound that isn't vectorized, 21,000.** Turning samples into floats, volume and
-   clipping have NEON versions behind `__ARM_NEON__`, a name only 32-bit compilers
-   define, and the recipe passes `--disable-neon`. With `-D__ARM_NEON__` Snes9x's
-   sound fell from 73,100 to 54,200 and Gambatte's from 73,800 to 54,700. Proposal:
-   that one define in [apps.sh](../tools/system/apps.sh). `--enable-neon` is wrong
-   here, because it adds 32-bit compiler flags. The samples can differ in the last
-   bit, so compare them, then [check B20](HANDHELD_CHECKS.md).
+3. **Sound that isn't vectorized: built with `vector_sound=1` in
+   [apps.sh](../tools/system/apps.sh), off by default. 19,000 to 23,000 less.**
+   Turning samples into floats, volume and clipping have NEON versions behind
+   `__ARM_NEON__`, a name only 32-bit compilers define. The switch adds that one
+   define and keeps `--disable-neon`, because `--enable-neon` adds 32-bit compiler
+   flags. Nothing else in RetroArch changes with it (source). Sound falls to 54,700,
+   63,100, 54,200, 61,000, 60,800, 61,000 and 83,100, in the order of the table.
+   [check-vector-sound.py](../tools/system/check-vector-sound.py) plays the same input
+   through both at 32,040, 32,768, 44,100 and 48,000 Hz, 4.8 million samples each: they
+   differ by at most 0.012 of a 16-bit step, and clip in the same places (**guest**).
+   mGBA's 65,536 Hz is different. The plain code filters with 12 taps there and the
+   vector code rounds up to 16, so the sound isn't the same but as good or better:
+   the noise of a tone up to 10 kHz is about 70 dB down instead of 62, and 20 kHz loses
+   0.8 dB instead of 1.5. Then [check B20](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
 4. **Copying the picture, 48 to 230 KB.** The core draws into its own memory and the
    driver copies that into a texture. The copy itself is 6,000 to 30,000
    instructions, and also pushes the core's data out of the 32 KB cache, which this

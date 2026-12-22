@@ -80,6 +80,13 @@ frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
     export CC=$cc CXX=$cxx CFLAGS="--sysroot=$sdk -mcpu=cortex-a53 -O2 -DUDEV_TOUCH_SUPPORT" LDFLAGS="--sysroot=$sdk"
+    # Trial: RetroArch's vector sound code, 19,000 to 23,000 fewer instructions a
+    # frame (docs/FRAME_LATENCY.md). The define alone picks it for 64-bit.
+    # --enable-neon would add 32-bit compiler flags. Off until B20 has run on B.
+    vector_sound=0
+    if [ "$vector_sound" = 1 ]; then
+        CFLAGS+=" -D__ARM_NEON__"
+    fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
     unpack source retroarch
