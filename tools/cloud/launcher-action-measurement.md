@@ -63,3 +63,17 @@ does not wrap; every trace record represents one attempted guest instruction
 under the required QEMU one-insn-per-TB setting. Recheck the trace format when
 changing emulator versions. No physical timing, cache bus, MMIO, kernel,
 input interrupt, or scanout result follows from these synthetic measurements.
+
+### Verified AArch64 fixture, bounded trace limitation
+
+On QEMU user 10.0.13 and a static AArch64 Clang 19.1.7/Linux glibc
+cross-sysroot build, the ordinary actions all ran and each framebuffer
+SHA-256 matched the corresponding native host fixture exactly. The
+one-instruction-per-TB exec-log experiment reached the 128 MiB output
+ceiling on the first move (SIGXFSZ); the temporary incomplete log and
+frames were removed. No instruction count is accepted from the
+truncated run, and the trace ceiling was not raised. A bounded counter
+inside the QEMU instrumentation interface, if supported by this
+user-mode build, could count the marked interval without persisting
+every instruction. Normal AArch64 output and native byte counts are
+verified; measured dynamic instruction counts remain open.
