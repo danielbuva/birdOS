@@ -335,3 +335,26 @@ render-device, physical or per-frame runahead validation. Fake-08
 volatile state continuity remains unproven; no behavior/state-format
 change, no added allowlist member. Use an original active-input,
 non-silent progression fixture before any fuller claim.
+
+### Ordinary TIC-80 additional controls (task 69)
+
+Pinned TIC-80 root/submodule sources prepared with the exact lock,
+rootless Debian CMake 3.31.6 and AArch64 GCC/G++14.2 private
+cross toolchain with the existing selected build switches.
+The built libretro ELF was 1,907,112 bytes. QEMU-user 10.0.13,
+original ordinary Lua counter and persistent-counter cartridges,
+same observer and fresh-process four arms as above. No canonical
+SDK or device claim.
+
+| Authored fixture | Play vs write | Write vs fresh read | Fresh read vs reset |
+| --- | ---: | ---: | ---: |
+| Volatile counter | 240/240 | 0/240 | 0/240 |
+| Persistent counter | 240/240 | 240/240 | 240/240 |
+
+All eight ordinary runs completed, each with 220 distinct video
+observations and 176,400 audio samples, no nonzero audio. The
+persistent counter matching reset does **not** establish independent
+full VM resume; the volatile counter fresh-read mismatch remains.
+No allowlist or state-format change, no general core compatibility
+claim. Add original active-input, non-silent progress coverage before
+a fuller continuity decision.
