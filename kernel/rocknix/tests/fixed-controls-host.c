@@ -11,6 +11,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* The program below brings Linux flag values. This is the host's own. */
+enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND };
+
 #define timespec bird_timespec
 #define pollfd bird_pollfd
 #define BIRD_HOST_TEST 1
@@ -164,14 +167,14 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 206) {
         /* One line per datagram, also from a detached process. */
         static const unsigned char udp[16] = {2, 0, 55355 >> 8, 55355 & 255, 127, 0, 0, 1};
-        static const char name[17] = "\1\0\0bird-kiosk-osd";
+        static const char name[] = "\1\0\0bird-kiosk-osd";
         char path[128], line[64];
         int length, fd;
         int known = fake_family == 2 ? a5 == 16 && !memcmp((void *)a4, udp, 16)
                                      : a5 == 17 && !memcmp((void *)a4, name, 17);
         if (!known || a3 != MSG_DONTWAIT) return -EBADF_LINUX;
         length = snprintf(line, sizeof(line), "%d<%.*s>", fake_family, (int)a2, (char *)a1);
-        fd = open(panel_path("/sent", path, sizeof(path)), O_WRONLY | O_CREAT | O_APPEND, 0600);
+        fd = open(panel_path("/sent", path, sizeof(path)), HOST_APPEND, 0600);
         if (fd < 0 || write(fd, line, (size_t)length) != length || close(fd)) abort();
         return a2;
     }

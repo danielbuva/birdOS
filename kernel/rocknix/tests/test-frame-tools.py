@@ -266,6 +266,8 @@ syscall 2 29 4
                        if (Path(p) / "qemu-plugin.h").exists()), None)
         if not header or not flags or flags.returncode:
             self.skipTest("needs qemu-plugin.h and glib")
+        if not Path("/usr/include/elf.h").exists():
+            self.skipTest("needs Linux headers")
         subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", header,
                         *flags.stdout.split(), ROOT / "tools/a53/frame-cost.c"], check=True)
 

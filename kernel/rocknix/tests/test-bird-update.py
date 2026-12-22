@@ -4,6 +4,7 @@
 The handheld runs from BIRD while the update writes it, so this mounts the
 volume read-only with the running release's binds on top, as birdOS does.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -62,7 +63,7 @@ def inside():
     # Random bytes stand in for the installed loader.
     disk, loader = work/"disk", os.urandom(474_169)
     disk.write_bytes(bytes(8192)+loader)
-    digest = tool.hashlib.sha256(loader).hexdigest()
+    digest = hashlib.sha256(loader).hexdigest()
     u.LOADER = digest
     for number, name in enumerate(("v1", "v2"), 1):
         fixtures.fixture(work/name/"boot", work/name/"runtime", name, ["music"], kernel=os.urandom(3 << 20))

@@ -3,6 +3,7 @@
 // every frame the way the frontend does. The parent compares their bytes in
 // lockstep. States are read in a throwaway fork, so reading one changes nothing.
 #define _GNU_SOURCE
+#define _DARWIN_C_SOURCE
 #define BIRD_CORE_CALLBACKS
 #include "core-probe.c"
 #include <errno.h>
