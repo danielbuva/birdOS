@@ -97,3 +97,18 @@ ordinary full SYSTEM from the same revision into separate scratch paths.
 Compare logical files, links and modes, split/whole compressed sizes, and
 check for consumers of any remaining 32-bit library that could be
 port-only. No flash, key or publication required for this check.
+
+For the readback comparison, extract the ordinary full image as `full-tree`,
+the experimental SYSTEM as `base-tree`, and each birdpack as
+`parts/<filename-without-.birdpack>`. Then run:
+
+```sh
+python3 -B tools/system/alpha-parts.py full-tree --verify base-tree parts
+```
+
+This refuses missing/extra files, changed content or modes, and an incorrect
+mount link, without mounting anything. It compares the ownership as extracted;
+use numeric SquashFS listings too if the extraction host could not preserve
+ownership. Report each output image's byte count separately. The fixture
+checks a hard link, but this comparison does not prove every inode identity
+in a large build or validate ELF/dlopen consumers.

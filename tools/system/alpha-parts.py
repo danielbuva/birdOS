@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plan the six alpha parts from an intact, independently built SYSTEM tree."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -142,10 +143,73 @@ def split(root, destination, release, build_pack, *, parts=PARTS):
     return layout
 
 
+def verify(full, base, unpacked, parts=PARTS):
+    """Compare a full tree with extracted base and extracted named packs."""
+    full, base, unpacked = map(Path, (full, base, unpacked))
+    layout = plan(full, parts)["parts"]
+    if any(path.is_symlink() or not path.is_dir() for path in (base, unpacked)):
+        raise ValueError("expected real base and pack directories")
+
+    def inventory(tree):
+        return {path.relative_to(tree).as_posix(): path for path in _tree(tree) if path != tree}
+
+    def contents(path):
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").digest()
+
+    def same(left, right, name):
+        a, b = left.lstat(), right.lstat()
+        if (a.st_mode, a.st_uid, a.st_gid, a.st_rdev) != (b.st_mode, b.st_uid, b.st_gid, b.st_rdev):
+            raise ValueError(f"changed file metadata: {name}")
+        if left.is_symlink():
+            if os.readlink(left) != os.readlink(right):
+                raise ValueError(f"changed existing link: {name}")
+        elif stat.S_ISREG(a.st_mode) and (a.st_size != b.st_size or contents(left) != contents(right)):
+            raise ValueError(f"changed file bytes: {name}")
+
+    original, kept = inventory(full), inventory(base)
+    required_packs = {name for name, row in layout.items() if row["packed"]}
+    if {node.name for node in unpacked.iterdir()} != required_packs:
+        raise ValueError("missing or unexpected extracted part")
+    moved = {}
+    links = {}
+    for name in sorted(required_packs):
+        row = layout[name]
+        tree = unpacked/name
+        if not tree.is_dir() or tree.is_symlink():
+            raise ValueError(f"not an extracted part directory: {name}")
+        actual = inventory(tree)
+        header = actual.pop("pack.tsv", None)
+        if header is None or header.is_symlink() or not header.is_file():
+            raise ValueError(f"missing pack header: {name}")
+        ancestors = {parent.as_posix() for root in row["roots"] for parent in Path(root).parents
+                     if parent != Path(".")}
+        for ancestor in ancestors:
+            candidate = actual.pop(ancestor, None)
+            if candidate is None or candidate.is_symlink() or not candidate.is_dir():
+                raise ValueError(f"missing pack ancestor: {name}: {ancestor}")
+        if set(row["entries"]) != set(actual):
+            raise ValueError(f"pack file inventory differs: {name}")
+        moved.update(actual)
+        links.update(row["links"])
+    if set(kept) != (set(original) - moved.keys()) | links.keys():
+        raise ValueError("base file inventory differs")
+    for name, left in original.items():
+        if name in links:
+            if not kept[name].is_symlink() or os.readlink(kept[name]) != links[name]:
+                raise ValueError(f"wrong canonical mount link: {name}")
+        right = moved[name] if name in moved else kept[name]
+        same(left, right, name)
+    return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("system", type=Path, help="full source-built SYSTEM, unpacked")
-    parser.add_argument("--split-to", type=Path, help="mutate a disposable SYSTEM tree and emit packs here")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--split-to", type=Path, help="mutate a disposable SYSTEM tree and emit packs here")
+    action.add_argument("--verify", nargs=2, metavar=("BASE", "UNPACKED_PARTS"),
+                        help="compare the extracted base and named unpacked packs to SYSTEM")
     parser.add_argument("--release", help="build label (required with --split-to)")
     parser.add_argument("--writer", type=Path, default=Path(__file__).resolve().parent.parent.parent/"configurator/build-packs.py")
     args = parser.parse_args()
@@ -155,6 +219,8 @@ def main():
         writer = runpy.run_path(str(args.writer))["build_pack"]
         result = split(args.system, args.split_to, args.release, writer)
         print(f"Composed {len(result['archives'])} unsigned private alpha parts")
+    elif args.verify:
+        print(json.dumps(verify(args.system, *args.verify), sort_keys=True))
     else:
         print(json.dumps(plan(args.system), sort_keys=True, indent=2))
 

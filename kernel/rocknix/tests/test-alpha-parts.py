@@ -122,6 +122,23 @@ with tempfile.TemporaryDirectory() as d:
                 assert (tree/path).readlink().as_posix() == link
         books = tmp/"readback/koreader/usr/lib/koreader"
         assert (books/"payload").samefile(books/"hardlink")
+        verify = lambda: tool["verify"](full, tree, tmp/"readback")
+        assert verify()["packs"] == 6
+        extra = put(books, "extra")
+        fail(verify, "pack file inventory differs")
+        extra.unlink()
+        old_data = (books/"payload").read_bytes()
+        (books/"payload").write_bytes(b"0" * len(old_data))
+        fail(verify, "changed file bytes")
+        (books/"payload").write_bytes(old_data)
+        removed = tree/"usr/lib32/libc.so.6"
+        removed.rename(tmp/"saved-base")
+        fail(verify, "base file inventory differs")
+        (tmp/"saved-base").rename(removed)
+        link = tree/"usr/lib/koreader"
+        link.unlink()
+        link.symlink_to(tmp)
+        fail(verify, "wrong canonical mount link")
         print("PASS six SquashFS pack readbacks; empty directory and hardlink preserved")
     else:
         print("skip - real pack readback needs mksquashfs and unsquashfs")
