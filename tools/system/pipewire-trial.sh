@@ -66,6 +66,8 @@ compile() {     # inside the builder: /work SDK, /recipe, /source; the files go 
     cp -L "$lib/libwireplumber-0.5.so.0" new/usr/bin/wireplumber new/usr/share/wireplumber/wireplumber.conf out/
     cp -L "$lib/libpipewire-0.3.so.0" new/usr/bin/pipewire new/usr/share/pipewire/client.conf \
         new/usr/share/pipewire/bird.conf "$lib"/alsa-lib/libasound_module_*_pipewire.so out/
+    "$cc" --sysroot="$PWD/sdk" -mcpu=cortex-a53 -O2 -std=gnu11 -o out/check-tone /recipe/check-tone.c \
+        "-Wl,-rpath-link,sdk/usr/$libdir/pulseaudio" -lpulse-simple -lpulse
     tar cf - -C out . >&3
 }
 
@@ -82,6 +84,7 @@ pairs() {       # each file or folder of the trial, and what it covers
     echo "libwireplumber-0.5.so.0 $(readlink -f "$lib/libwireplumber-0.5.so.0")"
     echo "wireplumber /usr/bin/wireplumber"
     echo "wireplumber.conf /usr/share/wireplumber/wireplumber.conf"
+    echo "90-bird.conf /usr/share/wireplumber/wireplumber.conf.d/90-bird.conf"
     echo "scripts /usr/share/wireplumber/scripts"
     echo "client.conf /usr/share/pipewire/client.conf"
     echo "bird.conf /usr/share/pipewire/bird.conf"
@@ -110,10 +113,13 @@ build)
     docker run --rm --platform linux/arm64 --network none --pull never --init -v "$2:/work:ro" \
         -v "$here:/recipe:ro" -v "$out/source:/source:ro" bird-source:2025.02.20 \
         bash -eo pipefail -c "$(declare -f compile); exec 3>&1 >&2; compile" | tar xf - -C "$out"
-    cp "$here/pipewire-trial.sh" "$out/"
+    cp "$here/pipewire-trial.sh" "$here/headset-trial.sh" "$out/"
     ;;
 on)
     [ ! -e "$mark" ] || { echo "already on" >&2; exit 1; }
+    # Builds 11 to 13 lack this line, and with it all Bluetooth sound.
+    sed '/metadata.sm-settings/d; s/^    support.settings = required$/    metadata.sm-settings = required\n&/' \
+        /usr/share/wireplumber/wireplumber.conf.d/90-bird.conf >"$here/90-bird.conf"
     pairs >"$mark.pairs"
     while read -r new old; do
         [ -e "$here/$new" ] && [ -e "$old" ] || { echo "missing: $new or $old" >&2; rm "$mark.pairs"; exit 1; }

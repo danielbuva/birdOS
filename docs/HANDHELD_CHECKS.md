@@ -62,11 +62,13 @@ Times are guesses.
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
    loudness. The same for each headset.
+   Bluetooth needs a build with the [headset fixes](AUDIO_SESSION.md#bluetooth-headsets):
+   builds 11 to 13 are silent. It starts at the saved volume, on AAC and on SBC.
    After the speaker has passed at 48 ms (section 2, item 3): a heavy game on the
    headphones at 64 and 48 ms, listening for crackles.
 
 **With the 8BitDo pad, about 5 minutes**
-8. Needs a build with the [headset fixes](AUDIO_SESSION.md#bluetooth-headsets); builds 11 to 13 are silent. Pair it from Tools > Bluetooth, switch it off and on, forget it (section 2, item 4).
+8. Pair it from Tools > Bluetooth, switch it off and on, forget it (section 2, item 4).
 
 **With a Wi-Fi password, about 5 minutes**
 9. Tools > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
