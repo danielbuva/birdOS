@@ -4,15 +4,15 @@ BlueZ keeps the radio, bonds and reconnection. [bird-bluetooth](../tools/system/
 replaces ROCKNIX's shell command and its permanent Python pairing agent. It
 runs for one command and exits, so no birdOS process stays resident.
 
-State: in the integrated build recipe, not installed. All results below are
-from an emulated guest or the build host. Nothing has run on a handheld, and
-the SYSTEM build with the pinned SDK has not run with this change.
+State: installed on A as v6.23-ic1f945a, where the radio works (below). The
+change that unloads the driver on `off` is newer and has not run on a handheld.
+The timing table under Results is from an emulated guest.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `bird-bluetooth on`, `off` | Starts or stops the daemon and saves `controllers.bluetooth.enabled` |
+| `bird-bluetooth on`, `off` | Loads the radio's driver and starts the daemon, or stops both, and saves `controllers.bluetooth.enabled` |
 | `start` | Starts the daemon if it was left on. For boot |
 | `pair` | Pairs the first controller or keyboard in pairing mode. `pair ADDRESS` and `pair audio` choose another |
 | `scan [SECONDS]` | Prints devices as they are found |
@@ -49,13 +49,17 @@ Bluetooth screen yet; these lines are meant for one.
 - Off costs nothing: no daemon, no agent, no D-Bus and, on a fresh boot, no
   radio driver. SYSTEM blacklists `hci_uart`, and `on` and `start` load it.
   Before, it loaded at boot, and with a silent chip it woke the machine ten
-  times a second for as long as it was on (power not measured). Once loaded it
-  stays until restart, because unloading it can crash (below).
+  times a second for as long as it was on (power not measured).
+- `off` also unloads `hci_uart`. Stopping `bluetoothd` leaves `hci0` listed and
+  the chip enabled; unloading removes the adapter, and the driver's close takes
+  the enable (PG19) low, which disables the chip's Bluetooth half. Wi-Fi has its
+  own reset and is not touched. It is skipped when there is no adapter, where
+  unloading can crash (below). The power saved is not measured.
 - A paired device is marked trusted. It then reconnects by itself, without an
   agent, because the adapter keeps listening for devices it knows.
 - `wireplumber-bluetooth` starts only for headphones: when they pair or
   connect, or with the daemon when a saved bond offers an audio sink.
-  Controllers do not need it.
+  Controllers do not need it, so it stays inactive with none paired.
 - A device that lost its half of the bond is paired afresh when `pair` hears
   it, after one try with the old bond.
 - `remove` succeeds once BlueZ says the device is gone. BlueZ can answer while
@@ -112,51 +116,47 @@ time or real latency.
 
 ## Needs C
 
-- The SYSTEM build and its two guests with the pinned SDK (needs Docker).
-- The adapter, first. Nothing else matters until `/sys/class/bluetooth/hci0`
-  exists. See [No adapter](#no-adapter).
-- After a boot with Bluetooth off, `hci_uart` is not loaded.
+- `off` on a build with the unload: `/sys/class/bluetooth` is empty,
+  `hci_uart` is not in `/proc/modules`, and
+  `check-bt-radio.py`'s register `0x0300b0e8` has bit 19 clear. Then `on` brings
+  `hci0` back, three times over.
+- After a boot with Bluetooth off, `hci_uart` is not loaded. What level PG19
+  takes then is not known: read the same register. Nothing drives it, so the
+  chip may be enabled.
+- A full power-off with Bluetooth left on.
 - Pair a real controller, play, switch it off and on again, close and open the
-  lid, and restart with Bluetooth left on (after hook 2).
+  lid.
 - The pad gets its input properties and mapping when it connects after the
   idle `udevd` stop.
 - Headphones: sound, volume, and back to the speaker when they leave.
-- `off`: no `bluetoothd`, no `wireplumber-bluetooth`, memory back to before.
-- Game launch time with Bluetooth on and off.
+- Memory and power, off against on. Game launch time with Bluetooth on and off.
 
 ## No adapter
 
-A, B and C had no `hci0` on every release before the fix below. **Cause, measured
-on A:** the port stayed at the 9600 baud it opens with (9517 measured), so the
-chip never understood the driver. `h5_btrtl_open()` asks for 115200; this
-DesignWare UART ignores a divisor write while busy, and the kernel kept the old
-rate without a word. Why it is busy at that moment is **not shown**. The likely
-reason is our RX floating, since the disabled chip lets go of its TX and birdOS
-set no pull-up there. Anbernic's firmware does.
+No unit had `hci0` before v6.23-ic1f945a. **Cause:** the driver's port stayed at
+the 9600 baud it opens with (9517 measured on A), so the chip never understood
+it. `h5_btrtl_open()` asks for 115200; this DesignWare UART ignores a divisor
+write while busy, and the kernel kept the old rate without a word. Why it was
+busy is not shown. The likely reason is our RX floating, since the disabled chip
+lets go of its TX and birdOS set no pull-up there, unlike Anbernic's firmware.
 
-The fix, in the build recipe and **not yet installed or run on a device**:
+The fix:
 
 - [uart1-pull.dtso](../tools/system/uart1-pull.dtso): pull-ups on PG6-PG9.
 - [h700-uart.patch](../tools/system/h700-uart.patch): `8250_dw` reads the divisor
   back, retries, and logs `busy, 115200 baud not set` if it never takes.
 
-After installing, on one unit:
+On A with both: the pull-ups read set (`0x0300b0f4 = 0x00055555`), `on` gives
+`hci0` with `RTL: fw version 0x75b8f098` and no `baud not set`, a scan finds
+nearby devices, and after a restart with it left on `hci0` returns by itself
+(firmware loaded 3.9 s after kernel start). One unit, not yet after a full
+power-off, and no controller paired.
 
-1. `ssh UNIT python3 - <tools/system/check-bt-radio.py` before switching
-   Bluetooth on: the `PG6-9 have pull-ups` row is `ok`.
-2. `bird-bluetooth on`, then `ls /sys/class/bluetooth` shows `hci0` and
-   `dmesg | grep -iE 'hci0|baud not set'` shows `RTL: fw version` and no
-   `baud not set`.
-3. The same after a full power-off, and pairing a controller.
-
-If `hci0` is missing, run the check again with the driver loaded and send all of
-it: its `line:` row is the real baud rate.
-
-What was ruled out on the way, so it is not tried again: enable order and pulse
-length, the wake line, powering Wi-Fi first, receive DMA, pins, supplies and the
-32 kHz source. The chip answered
-[check-bt-uart.py](../tools/system/check-bt-uart.py), which drives the port
-without the kernel.
+If `hci0` goes missing again, run
+[check-bt-radio.py](../tools/system/check-bt-radio.py) with the driver loaded:
+its `line:` row is the real baud rate. Ruled out while looking: enable order and
+pulse length, the wake line, powering Wi-Fi first, receive DMA, pins, supplies
+and the 32 kHz source.
 
 Seen by [ReduxOS](https://github.com/wilcox101-maker/ReduxOS-Allwinner-H700/blob/6bd8b7e/docs/hardware/rtl8821cs.md)
 on this model and not checked here: with Wi-Fi up, a connected Bluetooth device

@@ -24,6 +24,8 @@
 #define DEVICE "org.bluez.Device1"
 #define AGENT "org.bluez.Agent1"
 #define AGENT_PATH "/bird/agent"
+/* Exists while the built-in radio has an adapter. */
+#define UART_ADAPTER "/sys/bus/serial/devices/serial0-0/bluetooth"
 #define OBJECTS "org.freedesktop.DBus.ObjectManager"
 #define PROPERTIES "org.freedesktop.DBus.Properties"
 #ifndef BIRD_BONDS
@@ -523,6 +525,19 @@ static int start(void)
     return 0;
 }
 
+static int off(void)
+{
+    int failed = setting("0");
+    unit("stop", "wireplumber-bluetooth");
+    failed |= unit("stop", "bluetooth") != 0;
+    /* Unloading the driver takes the chip's enable low; stopping the daemon
+     * leaves the radio powered. Only with an adapter: without one, unloading
+     * frees memory the kernel still uses. */
+    if (!access(UART_ADAPTER, F_OK))
+        failed |= run((const char *const[]){ "modprobe", "-r", "hci_uart", NULL }) != 0;
+    return failed;
+}
+
 static int usage(void)
 {
     fputs("Usage: bird-bluetooth COMMAND\n"
@@ -547,11 +562,8 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, NULL);
     if (!strcmp(command, "on") && !arg)
         return setting("1") || start();
-    if (!strcmp(command, "off") && !arg) {
-        int failed = setting("0");
-        unit("stop", "wireplumber-bluetooth");
-        return unit("stop", "bluetooth") || failed;
-    }
+    if (!strcmp(command, "off") && !arg)
+        return off();
     if (!strcmp(command, "start") && !arg)
         return bird_enabled(BIRD_SETTINGS) ? start() : 0;
 

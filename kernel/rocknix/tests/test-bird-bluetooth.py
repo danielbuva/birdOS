@@ -34,6 +34,9 @@ for name in ("console.sh", "wrapper.py", "check-system.py", "sources"):
     text = (SYSTEM / name).read_text()
     assert not re.search(r"rocknix-bluetooth|bluetooth-agent|dbussy", text), name
 # The audio service it starts is the one bird-init knows.
+# Off takes the radio down, and never unloads a driver that has no adapter.
+assert re.search(r'if \(!access\(UART_ADAPTER, F_OK\)\)\s*failed \|= run\([^;]*"modprobe", "-r", "hci_uart"',
+                 (SYSTEM / "bird-bluetooth.c").read_text())
 service = re.search(r'unit\("start", "(wireplumber[^"]*)"', (SYSTEM / "bird-bluetooth.c").read_text())[1]
 assert f'.name = "{service}"' in (SYSTEM / "bird-init.h").read_text()
 print("PASS bird-bluetooth")
