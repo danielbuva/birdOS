@@ -357,6 +357,28 @@ What the work decided:
     mode; `tools/system/check-system.py:238-254` checks host/connect/no-mode
     argument handling and settings preservation (not live multiplayer).
     An offline default is not evidence that multiplayer is dispensable.
+  At birdOS `53ef8d3`, from the pinned frontend `bdba046fa676…` and the
+  actual resolved default rootless Linux 7.0.11 control:
+  - `--disable-parport`: **proposed, needs-owner-review**. The frontend
+    `qb/config.params.sh:154` defaults PARPORT to auto; `qb/config.libs.sh:691–692`
+    checks UAPI headers, not the runtime kernel. `Makefile.common:1463–1465`
+    includes the parallel joypad object; `input/drivers_joypad/parport_joypad.c`
+    opens `/dev/parportN` and needs PPDEV operations. The resolved kernel has
+    `PARPORT=n`; `drivers/char/Kconfig` makes PPDEV depend on PARPORT,
+    and `drivers/usb/misc/Kconfig` does the same for the USS720 USB adapter.
+    This backend cannot operate with the current kernel, unlike separate
+    udev/evdev, ordinary USB HID and Bluetooth inputs. First check that
+    current `config.mk` actually contains `HAVE_PARPORT = 1`; if already off,
+    stop. Otherwise compare one scratch flag change with identical SDK,
+    objects, ELF/relocations, input preferences and ordinary gameplay with
+    built-in, USB, Bluetooth and accessible controllers. No runtime benefit
+    is established; keep the shipped settings unchanged.
+  - **Do not** remove Zstd or achievements to cut unused RVZ support. The
+    advertised `HAVE_CHEEVOS_RVZ` switch (`qb/config.params.sh:161`) does not
+    govern the selected RVZ/WIA hash object in `Makefile.common:2474–2478`;
+    its guard is `HAVE_ZSTD` inside the achievements block. Zstd also serves
+    archive and CHD content (`Makefile.common:2024–2025,2204–2206`). A distinct
+    upstream guard decision would be needed, not global feature removal.
   Source evidence only; no resolved target SDK, build, binary comparison,
   measured savings or device result.
 - **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
