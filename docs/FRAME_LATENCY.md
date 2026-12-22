@@ -252,6 +252,52 @@ a later Gambatte state-continuity patch (`ae751bc`) that was not part
 of these rows. These are translated guest instruction counts, not
 physical timing. No new run in this analysis.
 
+**Verified core-only matched slice, task 91 (2026-12-22).** This
+does not reproduce the older full-front-end rows above. Exact locked
+current Gambatte and Genesis Plus GX source preparations at `d42ef12`;
+independent pre-continuity roots differed from them only in the
+25 and 13 respective continuity patch files. The earlier Gambatte
+refused-state handling and generated options stayed identical.
+Debian AArch64 GCC14.2, same rootless flags/headers, dynamic source-built
+QEMU-user10.0.13 and [single-frame ordinary dispatch observer](CORE_COMPILER_FLAGS.md#matched-normal-core-dispatch-not-full-frontend-timing-task-41).
+Current ELF digests match the baseline outputs in that PGO section;
+old Gambatte SHA-256 `0e831eec8e8f6f876a3507d760c4dd710b6fea618e1f3f8b1256e95e1b3c7757`,
+old Genesis `02d50a70f1bd5c6e1e12fb521f4c826b13c0751276d89d2296cfa253c5588bce`.
+
+Each arm ran the same original held-out program normally for 120 warm
+and 240 observed calls, identical pulse schedule, no save/read in the
+ordinary comparison. Only count the single calls at indices 120/135
+where the complete ordinary reference matched. The Color program did
+**not** match: picture 240/240, audio and all rows 190/240, so no matched
+dispatch comparison is accepted for that scene. The other three
+ordinary rows match in every picture, sound and observed callback field
+for all 240 calls. The actual marked counts include core and callback
+digest work, not a frontend or hardware instruction retirement count.
+
+| Core diagnostic / frame index | Pre-continuity | Current | Delta |
+| --- | ---: | ---: | ---: |
+| Gambatte Pair 120 | 1,582,337 | 1,582,333 | -4 |
+| Gambatte Pair 135 | 1,581,936 | 1,581,932 | -4 |
+| Genesis SMS 120 | 2,809,918 | 2,809,918 | 0 |
+| Genesis SMS 135 | 2,811,157 | 2,811,157 | 0 |
+| Genesis GG 120 | 1,439,403 | 1,439,403 | 0 |
+| Genesis GG 135 | 1,439,958 | 1,439,958 | 0 |
+
+Source attribution: the Gambatte continuity patch does change some
+ordinary work, including `libretro.cpp`'s frame-balance arithmetic,
+the 15-bit noise LFSR catch-up correction in `channel4.cpp` and
+preserving the pending LYC interrupt when rebasing the cycle counter
+in `video.cpp`. Other changes record/restore state and initialization.
+Those correctness changes can change audio even without saving; the
+Color mismatch is not an efficiency comparison or a reason to revert
+them. Genesis's normal core-frame body is unchanged: its patch changes
+state/audio-buffer bookkeeping and layout/init/shutdown; ordinary
+matched counts do not show a per-frame cost in these two diagnostics.
+This does not attribute effects in other games, nor explain the prior
+1.555M→2.049M unmatched full-frontend numbers. Keep all correctness
+changes. Matched full frontend, remaining cores and broader ordinary
+scenes still open; no production or hardware change.
+
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
