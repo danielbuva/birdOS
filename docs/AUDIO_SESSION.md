@@ -287,8 +287,8 @@ noted. The table above predates that fix.
   total. SDL runs the callback at nice -20. No real Box86 or 32-bit game was tried.
 - Not tried: real save states, SD card stalls, DraStic, USB, Bluetooth and HDMI.
 
-The code waits on branch `dani/project-thread-sp3we6`, as its own commit "Sound: 48 ms in
-RetroArch, 1024 frames in SDL". [bird-ready](../tools/system/bird-ready.c)
+The code waits in [sound-48ms.patch](../tools/system/sound-48ms.patch), which no build
+reads: `git apply tools/system/sound-48ms.patch` once it has passed on a unit. [bird-ready](../tools/system/bird-ready.c)
 needs no change: it compares files on the card, and the SDL value is in SYSTEM's own profile.
 
 **Proposed, not shipped:**
