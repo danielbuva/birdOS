@@ -49,3 +49,31 @@ not just a status other than 75. Repeat warm, compare the owner to the
 same embedded pair, and check missing/corrupt packs and same-name
 overrides. Compare cold verify/mount and warm lookup separately from
 app start; no pack discovery or mounting at boot.
+
+## Alpha choices: build-time ownership, not the old verifier
+
+**Experimental / host:** `tools/system/alpha-parts.py FULL_TREE` checks six
+named parts on an intact source-built multilib SYSTEM tree. It groups each
+directory as a unit, preserving relative links within the same mount and
+refusing undeclared cross-pack links. It reports the existing canonical
+paths and the links the recipe will install. The host fixture replays all
+files, modes and existing links and toggles each part back into the base
+with one flag. This does not change the older per-core lab packs, signature
+contract, active image recipe, boot, or launcher.
+
+The draft plan deliberately leaves Python, arcade `.info` files, entry
+scripts, the 32-bit loader and `usr/lib32` in the base. RetroArch32 and its
+three cores still need the ARM hard-float runtime. The initial compatibility
+part claims the Box86/Box64 port-specific payload, not the entire 32-bit
+library tree. Before moving more, measure the canonical full SYSTEM and
+account for dynamic loading as well as ELF linkage. For PPSSPP, move the
+config and its hard-linked default tree together; a per-file symlink tree
+can change first-use copying. PortMaster's native code, Wi-Fi and Python
+still use the established interfaces; 32-bit port support declares
+PortMaster as a prerequisite.
+
+Needs Mac: extract the exact independent `console-multilib/SYSTEM` with
+`unsquashfs -d FULL_TREE SYSTEM`, run
+`python3 -B tools/system/alpha-parts.py FULL_TREE >alpha-part-layout.json`,
+and report any missing roots or undeclared links plus the materialized byte
+sizes. Use an unmounted scratch directory; do not install this draft.
