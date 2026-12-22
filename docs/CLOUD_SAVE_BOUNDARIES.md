@@ -95,3 +95,50 @@ Game helpers, keep the user's old committed state or the whole newer one,
 and do not claim an uncommitted RAM claim can survive total VM power loss.
 Report every missing boundary, filesystem error and guest-only vs
 hardware-only limitation. No production implementation or defaults changed.
+
+## Whole-VM RAW fixture runner
+
+**Host/experimental:** `tools/cloud/check-save-guest.py` now implements the
+above guest plan on independently formatted 64 MiB regular-file-backed
+virtual SD surfaces (raw filesystem, **not** a production partition layout).
+It shares the `check-grow-guest.py` serial cut/boot and sparse copy helpers
+and `check-rescue-guest.py` initramfs archive helper. It builds only the
+static test fixture, never an OS build or release. It does not run a guest
+unless explicitly invoked.
+
+```sh
+# Start with the same known guest kernel/BusyBox as task 47/35.
+# Resolved guest config must also have CONFIG_EXT4_FS=y and CONFIG_EXFAT_FS=y.
+# Use the rootless tool PATH, LD_LIBRARY_PATH, PYTHONPATH and QEMU_DATA,
+# where those tools were installed privately in the cloud workspace.
+python3 tools/cloud/check-save-guest.py /path/to/uncompressed/Image /path/to/busybox
+# A smoke only (not a matrix pass): --filesystems ext4 --max-cuts 1
+```
+
+The guest sets a known save/state and two unrelated profile files, captures
+both committed digests after a normal run, then cuts QEMU at each observed
+boundary on fresh copies. For each cut it records precisely which successful
+publication markers preceded that boundary; the same native checker reads
+whole expected old/new bytes after reboot. It checks matching SHA-256
+inventories (including the unchanged profile and fixture marker), permits
+only named publisher staging files after interruption and reports their
+digests separately. A normal retry must produce the complete new pair,
+leave all unrelated bytes unchanged and not introduce new stale staging
+files. A fresh reboot confirms the retry. Direct read-only `fsck` is recorded
+before normal mount/journal replay, after readback/unmount and after retry.
+An interrupted mount may be dirty before replay; success requires the
+post-recovery and final checks to be clean. Missing cut markers, broken
+mounts, unexpected state, data loss, and failed final checks are failures,
+not skipped coverage. No automatic repair. This models loss of the guest,
+not the QEMU host's page cache, SD controller cache, or physical torn writes.
+
+**Host evidence only:** `./run-host-tests.sh save-guest-contract` (1 pass)
+compiles the RAW fixture and verifies 32 probe boundaries, four selected
+publisher-process kills, exact committed digest constraints, and rejection
+of incomplete/duplicate markers, bad commit order, missing or changed
+files, conflicting generations, and staging outside the known directory.
+The ARM64 static helper built (779,440 bytes; glibc/GCC 14.2 cross toolchain)
+and test initramfs archived (2,757,632 bytes); both new 64 MiB volumes passed
+host read-only fsck (exfatprogs 1.2.9 and e2fsck 1.47.2). No whole-QEMU cut or
+physical-device result is asserted here. The real RZIP/exit/low-memory
+replay above remains a separate integration requirement.
