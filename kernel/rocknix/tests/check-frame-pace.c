@@ -99,6 +99,63 @@ static struct result play(int64_t period, unsigned refreshes, bool paced, int64_
 	return r;
 }
 
+/* A core that draws every `each` runs and sends no picture for the others,
+ * with three images, so that the loop goes on after queueing. Sound holds the
+ * loop at most three runs ahead of what has played, if there is sound. Counts
+ * how many refreshes each picture stays, 1 to 7, and says how many runs fit
+ * into a refresh on average. */
+static double repeats(unsigned refreshes, unsigned each, double cpu, double gpu, double jitter,
+		bool sound, int count[8]) {
+	int64_t period = refreshes > 1 ? HZ120 : HZ60, run = refreshes * period;
+	int64_t now = period, shown = period, free = 0, begin = 0;
+	struct bird_pace pace;
+	bool waiting = false;
+	enum { RUNS = 20000, SETTLE = 400 };
+
+	seed = 88172645463325252ULL;
+	memset(count, 0, 8 * sizeof(*count));
+	bird_pace_start(&pace, period, refreshes);
+	bird_pace_flip(&pace, shown);
+	for (int i = 0; i < RUNS; i++) {
+		if (i == SETTLE)
+			begin = now;
+		now += (int64_t)((cpu + jitter * rnd()) * MS);
+		if (sound && now < period + (i - 3) * run)
+			now = period + (i - 3) * run + (int64_t)(jitter * rnd() * MS);
+		if (i % each) {
+			if (waiting && now >= shown + WAKE) {
+				bird_pace_flip(&pace, shown);
+				waiting = false;
+			}
+			int64_t until = bird_pace_repeat(&pace);
+			if (until > now)
+				now = until + 60 * US;
+			continue;
+		}
+		int64_t ready = (free > now ? free : now) + (int64_t)(gpu * MS);
+		free = ready;
+		if (waiting) {
+			if (now < shown + WAKE)
+				now = shown + WAKE;
+			bird_pace_flip(&pace, shown);
+		}
+		int64_t gate = bird_pace_gate(&pace);
+		if (now < gate)
+			now = gate + 60 * US;
+		bird_pace_new(&pace);
+		int64_t next = shown + period;
+		while ((ready > now ? ready : now) + COMMIT > next)
+			next += period;
+		if (i >= SETTLE) {
+			int64_t stay = (next - shown) / period;
+			count[stay < 7 ? stay : 7]++;
+		}
+		shown = next;
+		waiting = true;
+	}
+	return (double)(RUNS - SETTLE) * period / (now - begin);
+}
+
 /* The traces. Costs are at the lowest clock a mode uses, so generous. */
 static void calm(double cpu, double gpu, double spread) {
 	seed = 88172645463325252ULL;
@@ -254,10 +311,59 @@ static void arithmetic(void) {
 	CHECK(bird_pace_gate(&p) == 0 && bird_pace_read(&p, t + WAKE, 0) == 0);
 }
 
+static void repeated(void) {
+	static const struct { unsigned refreshes, each; double cpu, gpu, jitter; bool sound; } cases[] = {
+		{ 1, 2, 5, 28, 0.5, true },	/* Super Mario 64: 30 pictures a second */
+		{ 1, 2, 5, 5, 0.5, true },
+		{ 1, 2, 3, 28, 6, true },	/* sound wakes the loop unevenly */
+		{ 1, 2, 3, 5, 6, true },
+		{ 1, 2, 5, 28, 0.5, false },	/* and with nothing but the flips */
+		{ 1, 2, 2, 5, 0.5, false },
+		{ 1, 3, 5, 28, 0.5, true },
+		{ 1, 6, 5, 5, 0.5, true },	/* long runs of repeats */
+		{ 1, 6, 2, 5, 0.5, false },
+		{ 2, 2, 5, 28, 0.5, true },	/* the panel at 120 Hz */
+		{ 2, 2, 5, 5, 6, false },
+	};
+	for (unsigned c = 0; c < sizeof(cases) / sizeof(*cases); c++) {
+		int count[8];
+		unsigned stay = cases[c].refreshes * cases[c].each;
+		double speed = repeats(cases[c].refreshes, cases[c].each, cases[c].cpu, cases[c].gpu,
+				cases[c].jitter, cases[c].sound, count);
+		int all = 0;
+		for (int i = 0; i < 8; i++)
+			all += count[i];
+		if (count[stay < 7 ? stay : 7] != all || speed < 0.999 / cases[c].refreshes ||
+				speed > 1.001 / cases[c].refreshes)
+			fprintf(stderr, "repeats case %u: %.3f runs a refresh, stays 1:%d 2:%d 3:%d 4:%d 5:%d 6:%d more:%d\n",
+				c, speed, count[1], count[2], count[3], count[4], count[5], count[6], count[7]);
+		CHECK(count[stay < 7 ? stay : 7] == all);
+		CHECK(speed > 0.999 / cases[c].refreshes && speed < 1.001 / cases[c].refreshes);
+	}
+	/* A core that never draws again still runs at its speed, sound or not. */
+	struct bird_pace p;
+	int64_t t = 1000 * MS, now = t;
+	bird_pace_start(&p, HZ60, 1);
+	CHECK(bird_pace_repeat(&p) == 0);	/* no flip yet */
+	bird_pace_new(&p);
+	bird_pace_flip(&p, t);
+	CHECK(bird_pace_gate(&p) == 0);	/* nothing changes without repeats */
+	for (int i = 1; i <= 600; i++) {
+		int64_t until = bird_pace_repeat(&p);
+		if (until > now)
+			now = until;
+		CHECK(bird_pace_gate(&p) == t + i * HZ60 + BIRD_PACE_GUARD);
+	}
+	CHECK(now == t + 598 * HZ60);
+	bird_pace_new(&p);
+	CHECK(bird_pace_gate(&p) == 0);
+}
+
 int main(int argc, char **argv) {
 	bool table = argc > 1 && !strcmp(argv[1], "table");
 
 	arithmetic();
+	repeated();
 	if (table)
 		printf("| Ten minutes of | 60 Hz: median, p99, late flips | Late reading | 120 Hz, each picture twice | Late reading |\n| --- | --- | --- | --- | --- |\n");
 	for (unsigned t = 0; t < sizeof(traces) / sizeof(*traces); t++) {
