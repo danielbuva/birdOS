@@ -76,18 +76,17 @@ left is reading fewer bytes, in longer runs, while something else happens.
    priority after `bird-coldplug`. Only page cache, dropped when memory is short. C, Game Boy,
    request to sound in seconds, alternated after real restarts:
 
-   | | Without | With |
-   | --- | ---: | ---: |
-   | Launch 9 s after start, n=5 | 1.29 [1.28–1.31] | 1.05 [1.01–1.05] |
-   | Launch as the read starts, n=3 | 1.16 [1.15–1.16] | 1.11 [1.11–1.13] |
-   | All caches dropped first, n=4 and 3 | 1.34 [1.33–1.35] | 0.99 [0.97–0.99] |
+   | | Without | Idle priority | Normal priority |
+   | --- | ---: | ---: | ---: |
+   | Launch 9 s after start, n=3, n=5 for normal | 1.28 | 1.00 [0.99–1.01] | 1.05 [1.01–1.05] |
+   | Launch as the read starts, n=5 | 1.16 [1.13–1.17] | 1.17 [1.13–1.19] | 1.13 [1.10–1.14] |
+   | All caches dropped first, n=4, n=3 for normal | 1.34 [1.33–1.35] | | 0.99 [0.97–0.99] |
 
-   Those launches ran it at normal card priority. Idle priority matters: 4 KiB
-   random reads made while it runs take 0.59 ms median, p95 0.83, against 0.58
-   and 0.84 alone, and 11.8 and 23.0 at normal priority (C, n=360 each).
-
-   The read takes 0.39 s after a restart and 0.9 s from an empty cache. Not
-   measured in the boot itself, or before a large game.
+   Idle priority matters to everything else: 4 KiB random reads made while it
+   runs take 0.59 ms median, p95 0.83, against 0.58 and 0.84 alone, and 11.8
+   and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
+   restart, 0.39 s at normal priority. Not measured in the boot itself, or
+   before a large game.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
 4. **Write-back limit.** The kernel default lets about 20% of available
