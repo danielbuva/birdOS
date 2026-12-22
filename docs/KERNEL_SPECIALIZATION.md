@@ -539,7 +539,20 @@ lz4 -9 -T1. The raw Image is alignment-sensitive; raw equality does
 not imply identical text or compressed bytes. No config, pin or DTS
 change enters main.
 
-**Verified host control:** raw Image 15,302,664 B (SHA-256 starts
-57ff85fb28bd), LZ4 8,102,874 B (acdbafd5b74a), linked text 11,365,433 B
-and notifier order pll → mux → pll → mux. The 1000 Hz and compile-out
-measurements are separate follow-ups; no device latency is claimed.
+**Verified host sizes, not a hardware timing:** Debian AArch64 GCC
+14.2/binutils 2.44, same pinned 02c34ee kernel inputs and KBUILD identity.
+The control config SHA-256 was rechecked as 3a901c34faeb. The 1000 Hz
+lane changed only HZ and its two choice symbols; both DTB hash gates
+and linked PLL notifier order pass. Raw Image equality hides +8,166 B
+of linked text and +1,971 B of LZ4 bytes.
+
+| Lane | Raw Image (B) | LZ4 (B) | Linked text (B) | SHA-256 prefixes (Image / LZ4) |
+| --- | ---: | ---: | ---: | --- |
+| HZ=300 control | 15,302,664 | 8,102,874 | 11,365,433 | 57ff85fb28bd / acdbafd5b74a |
+| HZ=1000 | 15,302,664 | 8,104,845 | 11,373,599 | bc741b0f36ce / 18c4beead82a |
+
+The current main kernel has since gained an unrelated UART patch and
+overlay; the comparison deliberately uses the earlier matched recipe.
+The additional autogroup split remains a separate host follow-up.
+No change to kernel.sh, support policy or installed state is proposed
+from bytes alone.
