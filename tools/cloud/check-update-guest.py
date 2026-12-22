@@ -366,7 +366,7 @@ def main(kernel, python, busybox, *modules):
             "cut-unpacked-gone": "-"+incoming+"build.json"}.items()]
         jobs.append(("cut-keep", "-data/Bird/runtime/v1/"+u.SYSTEM, "A", copy("unkept", fresh)))
         check(guest, jobs[-1][3], guest.press(jobs[-1][3], "A"), 10, "v1", installed, storage)
-        with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2)-1))) as pool:
+        with ThreadPoolExecutor(rescue_guest.guest_jobs()) as pool:
             for line in pool.map(cut, jobs):
                 print(line, flush=True)
 

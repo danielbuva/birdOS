@@ -8,6 +8,16 @@ import tempfile
 import time
 
 
+def guest_jobs():
+    """Keep the default, with a bounded explicit limit for shared cloud VMs."""
+    value = os.environ.get("QEMU_GUEST_JOBS")
+    if value is None:
+        return max(1, min(6, (os.cpu_count() or 2)-1))
+    if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 6:
+        raise ValueError("QEMU_GUEST_JOBS must be 1 through 6")
+    return int(value)
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 

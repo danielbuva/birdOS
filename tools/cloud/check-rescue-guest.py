@@ -24,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 
-from guest_diagnostics import capture
+from guest_diagnostics import capture, guest_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
@@ -342,7 +342,7 @@ def main(kernel, busybox, *modules):
                 "selector-writing": "+bird/extlinux/.bird-write", "cleanup": f"-data/Bird/incoming/v1/runtime/{u.SYSTEM}",
                 "bundle-gone": "-data/Bird/incoming/v1/build.json"}
         jobs += [("cut-"+name, broken, "repair", repaired, intact, at) for name, at in cuts.items()]
-        with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2)-1))) as pool:
+        with ThreadPoolExecutor(guest_jobs()) as pool:
             for line in pool.map(lambda job: finish(*job), jobs):
                 print(line, flush=True)
 
