@@ -1,9 +1,9 @@
 # One audio process
 
 State: **installed on C** in build 11, where it replaced WirePlumber and
-pipewire-pulse ([results](#on-c)). The [start-up](#start-up) change in build 12
-is in the integrated development build, tested on the host and in an emulated
-guest only.
+pipewire-pulse ([results](#on-c)), and on A and B since build 12, which also has
+the [start-up](#start-up) change. Build 13 adds RetroArch's
+[reconnect](#if-the-sound-process-dies-in-a-game), not yet tried on a unit.
 
 birdOS keeps PipeWire's daemon, mixer and Pulse protocol. It replaces the
 two processes around them. [bird-audio.c](../tools/system/bird-audio.c) is a
@@ -205,7 +205,10 @@ At 48 kHz, from the pinned sources (PipeWire 1.2.8, RetroArch bdba046, SDL
 - **The smallest request wins.** The graph takes the smallest `node.latency` of
   the playing streams, rounded down to a power of two.
 - **Priorities.** The graph and the part of a stream that feeds it run at
-  real-time 88 and 83. RetroArch's loop and an SDL game's callback do not, so
+  real-time 88 and 83. Builds 11 and 12 miss that for RetroArch: PipeWire 1.2's
+  plain `client.conf` leaves its thread at normal priority, and the graph waits
+  for it. The driver patch now asks for `client-rt.conf`, as the ALSA plugin and
+  MPV do (guest, in source, not installed). RetroArch's loop and an SDL game's callback do not, so
   the buffers in the second column are what protects them from a late picture.
 
 ### RetroArch below 64 ms
@@ -256,6 +259,37 @@ to 16.7 ms. Medians move 5 to 8 ms between launches, 17 for SDL's default.
 "Left" is the least time the card still had to play when a cycle finished. "Dry"
 is how long the card had nothing to play. After the sound process was killed and
 restarted in play, 48 and 64 ms came back at the same size without gaps.
+
+### Review of the smaller buffers
+
+2026-12-22, same guest, after the priority fix above. PipeWire 1.2.7, two runs each unless
+noted. The table above predates that fix.
+
+| | 64 ms | 48 ms |
+| --- | ---: | ---: |
+| Press to sound, ms | 49.1, 49.4 | 39.2, 39.6 |
+| Least left at the card with one busy core, ms | 9.1, 9.0 | 3.7, 3.5 (2.7 before the fix, one run) |
+| Lost sound with one refresh missed every two seconds, ms in 18 s | 87, 88 | 87, 88 |
+| The same with two refreshes missed | 235, 238 | 236, 238 |
+| Lost sound over six missed refreshes every five seconds, as a save state may take | 256, 258 | 259, 259 |
+
+- **48 loses no more than 64.** Both ride out one late refresh. Repeated every two
+  seconds neither recovers in between, because rate control wins back half a percent.
+- **An SDL game that names its own size keeps it.** 512 and 2048 gave the same sizes with and
+  without `SDL_AUDIO_SAMPLES=1024`.
+- **Low sample rates get worse.** The value counts frames, so an 11025 Hz game that names no
+  size goes from 512 to 1024 frames and from about 80 to 150 ms. 22050 Hz does not change,
+  44.1 kHz goes from 82 to 44. A better home is SDL's own default: 21 instead of 46 in
+  `GetDefaultSamplesFromFreq` gives 256, 512, 1024 and 1024 frames at 11025, 22050, 44100 and
+  48000 Hz. It needs the base rebuilt, and misses games that bring their own SDL.
+- **Slow callbacks, as in Box86 games.** A callback that takes 40% of a busy core loses
+  nothing at 1024 frames. At 70% both the default and 1024 break up, for about as long in
+  total. SDL runs the callback at nice -20. No real Box86 or 32-bit game was tried.
+- Not tried: real save states, SD card stalls, DraStic, USB, Bluetooth and HDMI.
+
+The code waits on branch `dani/project-thread-sp3we6`, as its own commit "Sound: 48 ms in
+RetroArch, 1024 frames in SDL". [bird-ready](../tools/system/bird-ready.c)
+needs no change: it compares files on the card, and the SDL value is in SYSTEM's own profile.
 
 **Proposed, not shipped:**
 
@@ -345,10 +379,6 @@ monitor, not by ear.
 
 ## Needs C
 
-- After the [start-up](#start-up) change, n=6 boots against build 11: kernel
-  time of the application contract (1750 ms, 1560 before it), the Pulse socket,
-  the `boot volume applied` line and the usable menu. One `pipewire` process,
-  no leftover `aplay`, no `boot-volume` failure in the boot log.
 - First game sound with a game queued before boot.
 - Kill `pipewire` during a RetroArch game, playing and in its menu: sound returns
   in about three seconds, no hitch in the picture, the game still quits normally.

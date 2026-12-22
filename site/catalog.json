@@ -110,6 +110,7 @@
    "bluetooth",
    "hdmi",
    "homebrew",
+   "idle-cores",
    "koreader-preinstalled",
    "port-compat",
    "portmaster",
@@ -905,6 +906,16 @@
     "usb-host"
    ],
    "status": "untested",
+   "requires": [],
+   "bios": []
+  },
+  {
+   "id": "idle-cores",
+   "group": "hardware",
+   "name": "Power down idle cores",
+   "desc": "Three of the four CPU cores lose power while the menu, a book, a film or music leaves them idle. Never during a game. Off unless you pick it.",
+   "packs": [],
+   "status": "planned",
    "requires": [],
    "bios": []
   },

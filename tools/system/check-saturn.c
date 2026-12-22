@@ -2,7 +2,11 @@
  * check-saturn.py and prints checksums of what was heard and of what the sound
  * chip and the SH-2s hold after every frame.
  *
- *   check ROM step|follow|batch|batch-step FRAMES [save FRAME FILE | load FILE]
+ *   check ROM step|follow|batch|batch-step FRAMES [save FRAME FILE | load FILE |
+ *         back FRAME FILE | marks FILE | marked FILE]
+ *
+ * load opens a state in a new session, back in the middle of a running one. marks
+ * saves a machine whose rarely used parts hold known values, marked prints them.
  *
  * follow is today's thread, batch the one from saturn-sound.patch. step holds the
  * SH-2s until the chip has caught up, at every step: the one order today's thread
@@ -21,6 +25,7 @@
 #include <dirent.h>
 #include "cdbase.h"
 #include "cs0.h"
+#include "cs2.h"
 #include "m68kcore.h"
 #include "memory.h"
 #include "osdcore.h"
@@ -48,7 +53,7 @@ static u32 crc32(u32 sum, const void *data, size_t size)
    return ~sum;
 }
 
-static int step, batch, slow;
+static int step, batch, slow, clocked;
 static u32 sound, sounds;
 static _Atomic u64 reached;
 extern YabEventQueue *q_scsp_finish;
@@ -61,7 +66,7 @@ void __wrap_setM68kCounter(u64 n)
 {
    atomic_store(&reached, ~0ull);
    __real_setM68kCounter(n);
-   while (step && !batch && started && n >> SCSP_FRACTIONAL_BITS &&
+   while (step && !batch && started && clocked && n >> SCSP_FRACTIONAL_BITS &&
           atomic_load(&reached) != n >> SCSP_FRACTIONAL_BITS && !YaGetQueueSize(q_scsp_finish)) {}
 }
 void __real_ScspClock(u64);
@@ -74,7 +79,9 @@ void __wrap_ScspClock(u64 n)
       do clock_gettime(CLOCK_MONOTONIC, &b);
       while ((b.tv_sec - a.tv_sec) * 1000000000l + b.tv_nsec - a.tv_nsec < slow);
    }
+   clocked = 1;
    __real_ScspClock(n);
+   clocked = 0;
    if (step && batch) ScspLockThread();
 }
 int __real_YabThreadStart(unsigned, void *(*), void *);
@@ -162,6 +169,60 @@ static u32 chip(void)
    return crc32(crc32(crc32(0, data, 17), &regs, sizeof regs), data + 17 + cpu, size - 17 - cpu);
 }
 
+/* What the SH-2s hold and know, and the clocks a state could lose. */
+static u32 work(void)
+{
+   sh2regs_struct regs[2];
+   u32 sum;
+   memset(regs, 0, sizeof regs);
+   SH2GetRegisters(MSH2, &regs[0]);
+   SH2GetRegisters(SSH2, &regs[1]);
+   sum = crc32(crc32(0, HighWram, 0x100000), regs, sizeof regs);
+   sum = crc32(crc32(sum, &yabsys.SH2CycleFrac, 4), &yabsys.UsecFrac, 4);
+   sum = crc32(crc32(sum, &Cs2Area->_statuscycles, 4), &Cs2Area->_periodiccycles, 4);
+   return crc32(crc32(sum, &Cs2Area->reg, sizeof Cs2Area->reg), &Cs2Area->FAD, 4);
+}
+
+/* Parts of a state that the ROMs don't reach: a disc transfer, the watchdog timers
+ * and interrupts that wait. */
+static void marks(void)
+{
+   Cs2Area->datatranspartitionnum = 5;
+   Cs2Area->datatranspartition = Cs2Area->partition + 5;
+   Cs2Area->outconcddev = NULL;
+   Cs2Area->outconhost = Cs2Area->filter + 7;
+   Cs2Area->outconhostnum = 7;
+   for (size_t i = 0; i < sizeof Cs2Area->workblock; i++) ((u8 *)&Cs2Area->workblock)[i] = i * 7;
+   Cs2Area->curdirsize = 11; Cs2Area->curdirfidoffset = 12; Cs2Area->numfiles = 13;
+   Cs2Area->_delay_irq = 14; Cs2Area->_periodictiming = 15001;
+   for (int i = 0; i < 2; i++)
+   {
+      SH2_struct *cpu = i ? SSH2 : MSH2;
+      cpu->wdt.isenable = 32; cpu->wdt.isinterval = 64; cpu->wdt.leftover = 3 + i; cpu->wdt.shift = 6;
+      SH2SetRegisters(cpu, &(sh2regs_struct){.SR.all = 0xF0, .PC = 0x06000000});
+      SH2SendInterrupt(cpu, 0x41, 14); SH2SendInterrupt(cpu, 0x45, 10 + i);
+   }
+}
+
+static void marked(void)
+{
+   printf("disc %d %d %d %08x %u %u %u %d %u\n",
+          Cs2Area->datatranspartition ? (int)(Cs2Area->datatranspartition - Cs2Area->partition) : -1,
+          Cs2Area->outconcddev ? (int)(Cs2Area->outconcddev - Cs2Area->filter) : -1,
+          Cs2Area->outconhost ? (int)(Cs2Area->outconhost - Cs2Area->filter) : -1,
+          crc32(0, &Cs2Area->workblock, sizeof Cs2Area->workblock), Cs2Area->curdirsize,
+          Cs2Area->curdirfidoffset, Cs2Area->numfiles, Cs2Area->_delay_irq, Cs2Area->_periodictiming);
+   for (int i = 0; i < 2; i++)
+   {
+      SH2_struct *cpu = i ? SSH2 : MSH2;
+      interrupt_struct list[MAX_INTERRUPTS];
+      cpu->NumberOfInterrupts = SH2Core->GetInterrupts(cpu, list);
+      printf("sh2 %d %d %u %u,", cpu->wdt.isenable, cpu->wdt.isinterval, cpu->wdt.leftover, cpu->wdt.shift);
+      for (u32 n = 0; n < cpu->NumberOfInterrupts; n++) printf(" %02x:%d", list[n].vector, list[n].level);
+      printf("\n");
+   }
+}
+
 static void cost(int frames)
 {
    DIR *dir = opendir("/proc/self/task");
@@ -212,15 +273,24 @@ int main(int argc, char **argv)
    if (YabauseInit(&init)) return 1;
    OSDChangeCore(OSDCORE_DUMMY);
    if (argc > 5 && !strcmp(argv[4], "load") && YabLoadState(argv[5])) return 2;
+   if (argc > 5 && !strncmp(argv[4], "mark", 4))
+   {
+      if (strcmp(argv[4], "marks")) { if (YabLoadState(argv[5])) return 2; }
+      else { marks(); if (YabSaveState(argv[5])) return 3; }
+      marked();
+      return 0;
+   }
    struct timespec from, to;
    for (int i = 0; i < frames; i++)
    {
       if (i && i == reset) YabauseReset();
+      if (argc > 6 && !strcmp(argv[4], "back") && i == atoi(argv[5]) && YabLoadState(argv[6])) return 2;
       YabauseExec();
       if (!i) clock_gettime(CLOCK_MONOTONIC, &from);
       if (quiet) continue;
       if (batch) ScspLockThread();
-      printf("%d sound %08x chip %08x work %08x\n", i, sound, chip(), (u32)crc32(0, HighWram, 0x20000));
+      printf("sound %08x chip %08x work %08x\n", sound, chip(), work());
+      sound = 0;
       if (batch) ScspUnLockThread();
       if (argc > 6 && !strcmp(argv[4], "save") && i == atoi(argv[5]) && YabSaveState(argv[6])) return 3;
    }

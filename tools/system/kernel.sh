@@ -85,6 +85,8 @@ rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"
 done
+# A rename to a shorter name left a wrong checksum on the card.
+patch -p1 --fuzz=0 </recipe/exfat-rename.patch
 python3 /integration/transform-sunxi-mmc-deferred-wifi.py drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 /integration/transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
 python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/8250_dw.c
@@ -182,7 +184,18 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# Three-level page tables, one step less on a deep TLB miss and two pages less
+# for each process. Off until B has played on it
+# (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
+va39=0
 make olddefconfig
+if [ "$va39" = 1 ]; then
+    cp .config .config.va48
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-va39.config
+    make olddefconfig
+    scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
+        diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
+fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config

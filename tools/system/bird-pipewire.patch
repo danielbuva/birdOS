@@ -1,5 +1,5 @@
 diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
-index e6f5060..1083ca6 100644
+index e6f5060..9af1f48 100644
 --- a/audio/common/pipewire.c
 +++ b/audio/common/pipewire.c
 @@ -30,7 +30,9 @@ static void core_error_cb(void *data, uint32_t id, int seq, int res, const char
@@ -33,6 +33,20 @@ index e6f5060..1083ca6 100644
     pw_thread_loop_unlock(loop);
  
     st = pw_stream_get_state(stream, &error);
+@@ -103,7 +107,12 @@ bool pipewire_core_init(pipewire_core_t **pw, const char *loop_name, const struc
+    if (!(*pw)->thread_loop)
+       return false;
+ 
+-   (*pw)->ctx = pw_context_new(pw_thread_loop_get_loop((*pw)->thread_loop), NULL, 0);
++   /* birdOS: the plain client.conf of PipeWire 1.2 leaves the thread that hands
++    * over the sound at normal priority, and the whole graph waits for it. This
++    * one asks for real time, as PipeWire's ALSA plugin does. In 1.6 it is
++    * another name for client.conf. */
++   (*pw)->ctx = pw_context_new(pw_thread_loop_get_loop((*pw)->thread_loop),
++         pw_properties_new(PW_KEY_CONFIG_NAME, "client-rt.conf", NULL), 0);
+    if (!(*pw)->ctx)
+       return false;
+ 
 diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
 index 46f9bff..e80b7b0 100644
 --- a/audio/drivers/pipewire.c

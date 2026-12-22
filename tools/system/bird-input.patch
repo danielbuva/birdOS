@@ -1,0 +1,251 @@
+Ask only about the pads, keys and mice that are there, and about hotkeys only
+while their modifier is down. docs/FRAME_LATENCY.md, "What RetroArch itself
+costs per frame". check-input.py proves that nothing reads differently.
+
+--- a/input/drivers/udev_input.c
++++ b/input/drivers/udev_input.c
+@@ -76,6 +76,7 @@
+ #include "../../configuration.h"
+ #include "../../retroarch.h"
+ #include "../../verbosity.h"
++#include "../../bird-input.h"
+ 
+ #if defined(HAVE_XKBCOMMON) && defined(HAVE_KMS)
+ #define UDEV_XKB_HANDLING
+@@ -619,6 +620,7 @@ static void udev_handle_keyboard(void *data,
+             BIT_SET(udev->state, keysym);
+          else
+             BIT_CLEAR(udev->state, keysym);
++         bird_inputs.keys = bird_any_set(udev->state, sizeof(udev->state));
+ 
+          /* TODO/FIXME: The udev driver is incomplete.
+           * When calling input_keyboard_event() the
+@@ -3420,6 +3422,7 @@ static void udev_input_handle_hotplug(udev_input_t *udev)
+          keyboard++;
+       }
+    }
++   bird_inputs.pointers = mouse > 0;
+ 
+ end:
+    udev_device_unref(dev);
+@@ -3740,7 +3743,15 @@ static int16_t udev_input_state(
+ {
+    udev_input_t *udev               = (udev_input_t*)data;
+ #ifdef UDEV_TOUCH_SUPPORT
+-   udev_input_device_t *pointer_dev = udev_get_pointer_port_dev(udev, port);
++   udev_input_device_t *pointer_dev;
++#endif
++
++   /* birdOS: nothing here can be pressed. A light gun also asks the pad. */
++   if (bird_pads_only() && device != RETRO_DEVICE_LIGHTGUN)
++      return 0;
++
++#ifdef UDEV_TOUCH_SUPPORT
++   pointer_dev = udev_get_pointer_port_dev(udev, port);
+ #endif
+ 
+    switch (device)
+@@ -3959,6 +3970,7 @@ static void udev_input_free(void *data)
+       udev_unref(udev->udev);
+ 
+    udev_input_kb_free(udev);
++   bird_inputs.keys = bird_inputs.pointers = true;
+ 
+    linux_close_illuminance_sensor(udev->illuminance_sensor);
+ 
+@@ -4199,6 +4211,8 @@ static void *udev_input_init(const char *joypad_driver)
+           keyboard++;
+        }
+    }
++   bird_inputs.pointers = mouse > 0;
++   bird_inputs.keys     = false;
+ 
+    return udev;
+ 
+--- a/input/drivers_joypad/udev_joypad.c
++++ b/input/drivers_joypad/udev_joypad.c
+@@ -42,6 +42,8 @@
+ 
+ #include "../../verbosity.h"
+ 
++#include "../../bird-input.h"
++
+ /* Udev/evdev Linux joypad driver.
+  * More complex and extremely low level,
+  * but only Linux driver which can support joypad rumble.
+@@ -541,6 +543,7 @@ static int udev_add_pad(struct udev_device *dev, unsigned p, int fd, const char
+ 
+    pad->device = st.st_rdev;
+    pad->fd     = fd;
++   bird_inputs.pads |= UINT32_C(1) << p;
+    pad->path   = strdup(path);
+ 
+    /* Look for a sibling sensor (IMU) evdev node under the same HID parent */
+@@ -640,6 +643,7 @@ static void udev_free_pad(unsigned pad)
+ 
+    udev_pads[pad].fd        = -1;
+    udev_pads[pad].sensor_fd = -1;
++   bird_inputs.pads        &= ~(UINT32_C(1) << pad);
+ }
+ 
+ static void udev_joypad_remove_device(const char *path)
+@@ -744,6 +748,7 @@ static void udev_joypad_destroy(void)
+ 
+    udev_joypad_mon = NULL;
+    udev_joypad_fd  = NULL;
++   bird_inputs.pads = UINT32_MAX;
+ }
+ 
+ static bool udev_set_rumble(unsigned i,
+@@ -1016,6 +1021,7 @@ static void *udev_joypad_init(void *data)
+       udev_pads[i].fd        = -1;
+       udev_pads[i].sensor_fd = -1;
+    }
++   bird_inputs.pads = 0;
+ 
+    if (!(udev_joypad_fd = udev_new()))
+       return NULL;
+--- a/input/input_driver.c
++++ b/input/input_driver.c
+@@ -71,6 +71,7 @@
+ #include "../retroarch.h"
+ #include "../tasks/tasks_internal.h"
+ #include "../verbosity.h"
++#include "../bird-input.h"
+ 
+ #ifdef ANDROID
+ #include "../frontend/drivers/platform_unix.h"
+@@ -163,6 +164,15 @@ const unsigned input_config_bind_order[24] = {
+ retro_keybind_set input_config_binds[MAX_USERS];
+ retro_keybind_set input_autoconf_binds[MAX_USERS];
+ uint64_t lifecycle_state                                        = 0;
++struct bird_inputs bird_inputs                                  = BIRD_INPUTS_ALL;
++
++/* Players who need looking at in this frame, as the last poll counted them. */
++static unsigned bird_active_users(const input_driver_state_t *input_st,
++      const settings_t *settings)
++{
++   return input_st->bird_active ? input_st->bird_active
++         : settings->uints.input_max_users;
++}
+ 
+ static void *input_null_init(const char *joypad_driver) { return (void*)-1; }
+ static void input_null_poll(void *data) { }
+@@ -2268,7 +2278,7 @@ static int16_t input_state_internal(
+    float input_analog_deadzone             = settings->floats.input_analog_deadzone;
+    float input_analog_sensitivity          = settings->floats.input_analog_sensitivity;
+    unsigned *input_remap_port_map          = settings->uints.input_remap_port_map[port];
+-   uint8_t max_users                       = settings->uints.input_max_users;
++   uint8_t max_users                       = bird_active_users(input_st, settings);
+    const input_device_driver_t *joypad     = input_st->primary_joypad;
+ #ifdef HAVE_MFI
+    const input_device_driver_t *sec_joypad = input_st->secondary_joypad;
+@@ -6538,6 +6548,51 @@ static bool input_keys_pressed_other_sources(
+    } \
+ 
+ 
++/* birdOS: true when no hotkey can fire, so that nobody has to be asked about
++ * each of them. The modifier decides that: it is on a pad button, and the
++ * caller has just read it as up. Everything that could still act without it
++ * sends the frame through the full search below. */
++static bool bird_hotkeys_idle(const input_driver_state_t *input_st, bool is_menu,
++      const struct retro_keybind *binds, const struct retro_keybind *binds_auto)
++{
++   size_t i;
++   const struct retro_keybind *modifier = binds      + RARCH_ENABLE_HOTKEY;
++   const struct retro_keybind *paired   = binds_auto + RARCH_ENABLE_HOTKEY;
++   const struct retro_keybind *menu     = binds      + RARCH_MENU_TOGGLE;
++   const struct retro_keybind *focus    = binds      + RARCH_GAME_FOCUS_TOGGLE;
++   const struct retro_keybind *focus_on = binds_auto + RARCH_GAME_FOCUS_TOGGLE;
++
++   if (     is_menu
++         || !bird_pads_only()
++         || (input_st->flags & (INP_FLAG_KB_MAPPING_BLOCKED
++               | INP_FLAG_WAIT_INPUT_RELEASE | INP_FLAG_MENU_PRESS_PENDING))
++         || !(modifier->valid || paired->valid)
++         || (modifier->joykey == NO_BTN && paired->joykey == NO_BTN)
++         /* A menu button that works without the modifier. */
++         || (menu->joykey != NO_BTN
++               && (paired->joykey == menu->joykey || paired->joykey == NO_BTN))
++         /* Game Focus is never blocked. */
++         || focus->joykey    != NO_BTN    || focus->joyaxis    != AXIS_NONE
++         || focus_on->joykey != NO_BTN    || focus_on->joyaxis != AXIS_NONE
++         || lifecycle_state)
++      return false;
++#ifdef HAVE_OVERLAY
++   if (input_st->overlay_ptr)
++      return false;
++#endif
++#ifdef HAVE_NETWORKGAMEPAD
++   if (input_st->remote)
++      return false;
++#endif
++#ifdef HAVE_COMMAND
++   for (i = 0; i < ARRAY_SIZE(input_st->command); i++)
++      if (     input_st->command[i]
++            && bird_any_set(input_st->command[i]->state, sizeof(input_st->command[i]->state)))
++         return false;
++#endif
++   return true;
++}
++
+ /**
+  * input_keys_pressed:
+  *
+@@ -6631,6 +6686,15 @@ static void input_keys_pressed(
+             port, RETRO_DEVICE_JOYPAD, 0,
+             RETRO_DEVICE_ID_JOYPAD_MASK);
+ 
++   if (     port == hotkey_port
++         && !enable_hotkey_pressed
++         && bird_hotkeys_idle(input_st, is_menu, binds[port], input_autoconf_binds[joy_idx]))
++   {
++      p_new_state->data[0]                |= (uint16_t)ret;
++      input_st->input_hotkey_block_counter = 0;
++      return;
++   }
++
+    for (i = 0; i < RARCH_FIRST_CUSTOM_BIND; i++)
+    {
+       if (     (ret & (UINT64_C(1) << i))
+@@ -6970,6 +7034,20 @@ void input_driver_poll(void)
+    if (input && input->poll)
+       input->poll(input_st->current_data);
+ 
++   /* birdOS: players without a pad cost nothing. One who has just left gets
++    * one more turn, which clears what they pressed. Buttons that the hold or
++    * turbo button locked stay down without a pad. */
++   {
++      unsigned players = input_st->remote ? max_users
++            : bird_players(settings->uints.input_joypad_index, max_users);
++      for (i = players; i < max_users; i++)
++         if (input_st->hold_btns.enable[i] || input_st->turbo_btns.enable[i])
++            players    = i + 1;
++      max_users        = MAX(players, MIN(input_st->bird_players, max_users));
++      input_st->bird_players = players;
++      input_st->bird_active  = max_users;
++   }
++
+    /* Invalidate joypad state bitmask cache for the new frame */
+    memset(input_st->joypad_state_cache_valid, 0,
+          sizeof(input_st->joypad_state_cache_valid));
+@@ -7847,7 +7925,7 @@ void input_driver_collect_system_input(input_driver_state_t *input_st,
+       *sec_joypad                      = NULL;
+ #endif
+    unsigned block_delay                = settings->uints.input_hotkey_block_delay;
+-   uint8_t max_users                   = settings->uints.input_max_users;
++   uint8_t max_users                   = bird_active_users(input_st, settings);
+    uint8_t port                        = 0;
+    uint8_t hotkey_port                 = 0;
+ #ifdef HAVE_MENU
+--- a/input/input_driver.h
++++ b/input/input_driver.h
+@@ -653,6 +653,8 @@ typedef struct
+     * Invalidated at the start of each input_driver_poll(). */
+    int32_t joypad_state_cache[MAX_USERS];
+    bool    joypad_state_cache_valid[MAX_USERS];
++   uint8_t bird_players; /* who has a pad, counted by the last poll */
++   uint8_t bird_active;  /* and who had one in the poll before it */
+ 
+    retro_bits_512_t keyboard_mapping_bits;    /* bool alignment */
+    input_game_focus_state_t game_focus_state; /* bool alignment */

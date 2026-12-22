@@ -56,6 +56,8 @@ total() {
     local p
     for p in "${pids[@]}"; do cat "/proc/$p/$1"; done | awk "$2"
 }
+# Nanoseconds every thread has run, where ticks are too coarse.
+ran() { local p; for p in "${pids[@]}"; do cat /proc/"$p"/task/*/schedstat; done | awk '{n+=$1} END{printf "%.0f\n", n}'; }
 switches() { local p; for p in "${pids[@]}"; do cat /proc/"$p"/task/*/status; done | awk '/ctxt_switches/{n+=$2} END{print n}'; }
 
 if [ "$mode" = time ]; then
@@ -67,7 +69,7 @@ if [ "$mode" = time ]; then
     until [ -S "$XDG_RUNTIME_DIR/pulse/native" ]; do sleep .005; done; pulse=$(ms)
     until sink_is "$codec"; do sleep .005; done; ready=$(ms)
     sleep 2
-    ticks=$(total stat '{n+=$14+$15} END{print n*10}')
+    ticks=$(total stat '{n+=$14+$15} END{print n*10}') start_us=$(($(ran) / 1000))
     pss=$(total smaps_rollup '/^Pss:/{n+=$2} END{print n}')
     uss=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
     a=$(switches); sleep 5; b=$(switches)
@@ -82,7 +84,25 @@ if [ "$mode" = time ]; then
             until grep -q closed /proc/asound/card0/pcm0p/sub0/status; do sleep .1; done
         done
     done
-    echo "RESULT $arm pulse=$((pulse - t0)) ready=$((ready - t0)) cpu=$ticks pss=$pss uss=$uss idle_switches=$((b - a)) processes=${#pids[@]}"
+    # The server's share of steady play, at the codec's rate and resampled,
+    # in microseconds of CPU per second of sound. Then a client that
+    # asks for the least delay.
+    head -c 9600000 /dev/zero >/tmp/long
+    for rate in 48000 44100; do
+        paplay --raw --rate=$rate --channels=2 --format=s16le /tmp/long & c=$!
+        until advancing; do sleep .01; done; sleep 1
+        a2=$(ran); sleep 5; eval "play$rate=$((($(ran) - a2) / 5000))"
+        kill $c; wait $c 2>/dev/null
+    done
+    pacat --raw --rate=48000 --channels=2 --format=s16le --latency-msec=1 /tmp/long & c=$!
+    until advancing; do sleep .01; done; sleep 1
+    # Frames waiting at the codec, on average. The steps between samples vary,
+    # because a fixed one falls into step with the blocks and misleads.
+    block=$(for ((n = 0; n < 250; n++)); do
+        awk '/^delay/{print $3}' /proc/asound/card0/pcm0p/sub0/status; sleep ".00$((RANDOM % 9 + 1))"
+    done | awk '{s += $1} END{printf "%d", s / NR}')
+    kill $c; wait $c 2>/dev/null
+    echo "RESULT $arm start_us=$start_us play48000=$play48000 play44100=$play44100 queue=$block pulse=$((pulse - t0)) ready=$((ready - t0)) cpu=$ticks pss=$pss uss=$uss idle_switches=$((b - a)) processes=${#pids[@]}"
     exit 0
 fi
 

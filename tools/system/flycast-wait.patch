@@ -1,0 +1,18 @@
+Wait for the GPU instead of dropping a finished picture.
+
+Not validated and not used by cores.sh yet. The shipped options file sets
+this under the old name flycast_synchronous_rendering, which this core never
+reads. A card that has played a Dreamcast game already saved "disabled" in
+Flycast.opt and needs a one-time change as well.
+
+--- a/core/libretro/libretro_core_options.h
++++ b/core/libretro/libretro_core_options.h
+@@ -615,7 +615,7 @@
+          { "enabled",  NULL },
+          { NULL, NULL },
+       },
+-      "disabled",
++      "enabled",
+    },
+    {
+       CORE_OPTION_NAME "_delay_frame_swapping",

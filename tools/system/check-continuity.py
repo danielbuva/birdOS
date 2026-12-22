@@ -1,11 +1,11 @@
 """A resumed game continues with the same pictures and samples. Inputs are all authored.
 
-check-continuity.py stella|fuse CORE OBSERVE...
+check-continuity.py stella|fuse|gearsystem|genesis_plus_gx CORE OBSERVE...
 
-The pinned Stella and Fuse saved the machine but not the sound still on its
-way to the speaker, so a resumed game played different samples from the one
-that saved. The recipe appends that sound as a tagged block. Older states
-have no tag and load as before.
+The pinned cores saved the machine but not the sound still on its way to the
+speaker, and Gearsystem not even the sound chip, so a resumed game played
+different samples from the one that saved. The recipe appends what is missing
+as a tagged block. Older states have no tag and load as before.
 """
 import os
 from pathlib import Path
@@ -13,6 +13,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+# The lab's games sit beside this recipe in the repository and in /tools in the container.
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "a53"), "/tools/a53"]
+import frame_roms
 
 TAGS = {"stella": b"birdTIA1", "fuse": b"birdZXS1"}
 
@@ -72,10 +76,101 @@ def spectrum128():
     return bytes(header) + struct.pack("<H", len(extra)) + bytes(extra) + blocks
 
 
+def sega(game_gear):
+    # Z80 reset, IM 1, SP, then the video chip's registers. Held notes on all
+    # four PSG channels, and on two of the Master System's FM unit. Each frame
+    # changes the background. Every 64 frames one note moves, so the music is
+    # wrong for a long time if a state forgets the chip.
+    def out(port, *values):
+        return b"".join(bytes([0x3e, v, 0xd3, port]) for v in values)
+
+    code = bytearray.fromhex("f3 ed 56 31 f0 df 1e 01")
+    for reg, value in enumerate((0x06, 0xe0, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0xff)):
+        code += out(0xbf, value, 0x80 | reg)
+    code += out(0x7f, 0x8e, 0x0f, 0x92, 0xab, 0x15, 0xb4, 0xc5, 0x20, 0xd3, 0xe7, 0xf5)
+    if game_gear:
+        code += out(0x06, 0x9d)
+    else:
+        code += out(0xf2, 3)                # both chips, on a Japanese console too
+        for reg, value in ((0x30, 0x33), (0x10, 0x80), (0x20, 0x15), (0x31, 0x52), (0x11, 0xc0), (0x21, 0x17)):
+            code += out(0xf0, reg) + out(0xf1, value)
+    loop = len(code)
+    code += bytes.fromhex("db bf 07 30 fb 1c") + out(0xbf, 0, 0xc0)     # IN A / RLCA / JR NC / INC E
+    code += bytes.fromhex("7b d3 be") + (bytes.fromhex("1f d3 be") if game_gear else b"")
+    code += bytes.fromhex("7b e6 3f c2") + struct.pack("<H", loop)      # every 64 frames
+    code += bytes.fromhex("7b 07 07 e6 0f f6 80 d3 7f c3") + struct.pack("<H", loop)
+    return bytes(code).ljust(32768, b"\0")
+
+
+# Cores whose block sits where the pinned build never looks, so both builds read
+# both states: tag, bytes after it, whether an older state is as long, whether the
+# picture survives one, and the games.
+BLOCKS = {
+    "gearsystem": (b"birdSMS1", 8, False, True, lambda: (
+        ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
+    # Its states have one size and end in unused space.
+    "genesis_plus_gx": (b"birdGEN1", 0, True, False, lambda: (
+        ("Check.md", frame_roms.rom("md")), ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
+}
+
+
+def blocks(kind, folder, core, command):
+    tag, tail, same_size, same_picture, games = BLOCKS[kind]
+    for name, data in games():
+        rom = folder / name
+        rom.write_bytes(data)
+        for warm in (120, 121):
+            path = folder / f"{name}.{warm}.state"
+            original = observe(command, core, rom, folder, "write", warm, path)
+            assert observe(command, core, rom, folder, "read", warm, path) == original
+            assert len({r[4] for r in original}) >= 8, "the picture should move"
+            assert len({r[7] for r in original}) > 30 and all(int(r[6]) for r in original), "sound should play"
+            assert original == observe(command, core, rom, folder, "play", warm)
+
+            state = path.read_bytes()
+            end = len(state) - tail
+            assert state[end - 8:end] == tag, "no continuity tag"
+            length, = struct.unpack_from("<I", state, end - 12)
+            start = end - 12 - length
+            older = state[:start] + (bytes(end - start) if same_size else b"") + state[end:]
+            path.write_bytes(older)
+            old = observe(command, core, rom, folder, "read", warm, path)
+            assert picture(old) == picture(original) or not same_picture
+            assert old != original, "the block should be what carries the sound"
+
+            for broken in (
+                state[:-1], state[1:], older[:-1], older[1:], state[-1000:], state[-8:], state + b"\0",
+                state[:end - 12] + struct.pack("<I", 3) + state[end - 8:],
+                state[:start] + b"\xff" * length + state[start + length:],
+            ):
+                path.write_bytes(broken)
+                observe(command, core, rom, folder, "read", warm, path, refused=True)
+
+
 def split(state, tag):
     assert state[-8:] == tag, "no continuity footer"
     length, = struct.unpack_from("<I", state, len(state) - 12)
     return len(state) - 12 - length, length
+
+
+def picture(rows):
+    return [r[:5] for r in rows]
+
+
+def observe(command, core, rom, folder, mode, warm, state=None, refused=False):
+    args = [*command, core, rom, mode, str(warm), "240", "0"]
+    if state:
+        args.append(state)
+    env = {k: v for k, v in os.environ.items() if k not in ("BIRD_CORE_RAM", "BIRD_CORE_SAVE")}
+    p = subprocess.run(args, cwd=folder, capture_output=True, timeout=60,
+                       env=dict(env, BIRD_CORE_PRIME="0"))
+    if refused:
+        assert p.returncode == 1 and b"unserialize(state, n)" in p.stderr, p
+        return None
+    assert p.returncode == 0 and b"bird-closed" in p.stdout, (p.returncode, p.stderr[-500:])
+    rows = [line.split()[1:] for line in p.stdout.splitlines() if line.startswith(b"bird-frame ")]
+    assert len(rows) == 240 and all(len(row) == 13 for row in rows)
+    return rows
 
 
 def check(kind, folder, core, command):
@@ -85,22 +180,7 @@ def check(kind, folder, core, command):
     pad = b"\x00" if kind == "stella" else b"\xff"
 
     def run(mode, warm, state=None, refused=False):
-        args = [*command, core, rom, mode, str(warm), "240", "0"]
-        if state:
-            args.append(state)
-        env = {k: v for k, v in os.environ.items() if k not in ("BIRD_CORE_RAM", "BIRD_CORE_SAVE")}
-        p = subprocess.run(args, cwd=folder, capture_output=True, timeout=60,
-                           env=dict(env, BIRD_CORE_PRIME="0"))
-        if refused:
-            assert p.returncode == 1 and b"unserialize(state, n)" in p.stderr, p
-            return None
-        assert p.returncode == 0 and b"bird-closed" in p.stdout, (p.returncode, p.stderr[-500:])
-        rows = [line.split()[1:] for line in p.stdout.splitlines() if line.startswith(b"bird-frame ")]
-        assert len(rows) == 240 and all(len(row) == 13 for row in rows)
-        return rows
-
-    def picture(rows):
-        return [r[:5] for r in rows]
+        return observe(command, core, rom, folder, mode, warm, state, refused)
 
     for warm in (120, 121, 122):
         path = folder / f"{warm}.state"
@@ -133,13 +213,12 @@ def check(kind, folder, core, command):
         ):
             path.write_bytes(broken)
             run("read", warm, path, refused=True)
-    print(f"PASS {kind} resumes with the same pictures and samples; older states load, damaged ones are refused")
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
     kind = sys.argv[1]
-    assert kind in TAGS
     with tempfile.TemporaryDirectory(prefix=f"bird-{kind}.") as tmp:
-        check(kind, Path(tmp), Path(sys.argv[2]).resolve(), sys.argv[3:])
+        (check if kind in TAGS else blocks)(kind, Path(tmp), Path(sys.argv[2]).resolve(), sys.argv[3:])
+    print(f"PASS {kind} resumes with the same pictures and samples; older states load, damaged ones are refused")

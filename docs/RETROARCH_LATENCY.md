@@ -96,8 +96,8 @@ features hide one frame of a game's own delay by saving the machine, running and
 restoring it. Run-ahead does that on every frame and doubles the core's work.
 Preemptive frames save on every frame but run again only when a button changes, so
 they are the ones to try. They work only if a core plays on from a restored state as
-if nothing had happened. The core info files don't settle that: RetroArch would
-allow it on all seven cores below.
+if nothing had happened. The core info files don't settle that: unpatched, RetroArch
+allows it on all seven cores below.
 
 [check-runahead.py](../tools/system/check-runahead.py) plays each pinned core twice,
 plainly and with states, with the same changing buttons, and compares every byte.
@@ -108,11 +108,11 @@ ways, with 432 to 449 button changes:
 | --- | --- | --- | --- | --- | --- | --- |
 | **Nestopia** | exact | exact | exact | exact | exact | none |
 | **Snes9x** | exact | exact | exact | exact | exact | none |
+| **Gearsystem**, [patched](#what-our-patches-add-to-the-state) | exact | exact | exact | exact | exact | none |
+| Genesis Plus GX, patched | exact | exact | differs | exact | exact | Battery, frame 3 to 53, byte 1, by design |
 | Beetle PCE Fast | exact | differs | exact | exact | exact | Sound, frame 1, byte 0 |
 | Gambatte | exact here | differs | exact | exact here | differs | Sound, frame 1, byte 0. State byte 250 |
-| Gearsystem | exact | differs | exact | exact | differs | Sound, frame 1, byte 0. State byte 65588 |
 | mGBA | exact | differs | run-ahead only | exact | differs | Sound, frame 1, byte 0. State byte 306 |
-| Genesis Plus GX | exact here | differs | differs | differs | differs | RAM, frame 1, byte 18. Battery byte 1 |
 
 "First" is the frame after the first restore. Then homebrew cartridges, 600 frames each,
 with run-ahead and preemptive frames. The files stay out of the repository.
@@ -122,21 +122,21 @@ with run-ahead and preemptive frames. The files stay out of the repository.
   differs in 11 of them, at 2729. It is a flag that makes the renderer
   work out its clip windows again, and nothing that is played depends on it.
 - Gambatte: picture and RAM go wrong in 6 of 9 games.
-- Genesis Plus GX: RAM goes wrong in all 10, the picture in 7.
-- Gearsystem: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
+- Genesis Plus GX before its patch: RAM goes wrong in all 10, the picture in 7. Not repeated since.
+- Gearsystem before its patch: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
 - mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
   its own state ("CPU cycles are negative") on 7 of 900 frames of run-ahead. It
   never did in 15,561 states taken in plain play over 39 games.
 
-What the states leave out (source, confirmed by adding it back in scratch copies
+What the pinned states leave out (source, confirmed by adding it back in scratch copies
 where marked):
 
 | Core | Missing from the state |
 | --- | --- |
 | Beetle PCE Fast | The sound buffer and each channel's last output level. With both back, every byte is exact (**confirmed**) |
 | Gambatte | The same two, and the counters that decide when a picture is skipped. With them back, the two homebrew games tried with preemptive frames are exact (**confirmed**). The authored game still has a small sound difference on one frame in five. Saving also nudges the sound unit |
-| Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **This affects resume points today** |
-| Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing |
+| Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **Fixed**, see below |
+| Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing. All but the battery is **fixed**, see below |
 | mGBA | Part of the sound unit. The battery copy can keep a write from a frame that was taken back, until the game's next write |
 
 Turbo buttons count frames outside the state in several cores, so the check leaves
@@ -169,15 +169,18 @@ exactly when somebody presses.
 2. If that holds, patch Beetle PCE Fast and Gambatte to append what is missing to the
    state, as the Stella and Fuse patches do, and run this check in
    [cores.sh](../tools/system/cores.sh) for every core that uses the feature.
-3. Fix Gearsystem's state for resume points in any case.
-4. Never offer either feature on Genesis Plus GX or mGBA as pinned. The managed
-   `runahead` setting still lets a user switch it on there, where it can write a
-   wrong save. The exclusion list in h700-pad.py and bird-session.h should name every
-   core that isn't exact.
+3. Done: Gearsystem's state.
+4. Done: no core that isn't exact accepts either feature.
+   [bird-exact.patch](../tools/system/bird-exact.patch) lists the exact ones by name
+   inside RetroArch's own test for run-ahead support, so the `runahead` setting, the
+   script launch, a config or override saved by hand and the menu all meet it. A core
+   that isn't listed plays normally, its menu entries are hidden and the log says why.
+   A new core is refused until check-runahead.py has passed it, and
+   `test-exact-cores.py` keeps the two lists equal. The platform list that the session
+   takes from the port's script still applies on top.
 
-Also found: the pinned Snes9x crashes while loading a file it takes for an
-interleaved dump ("ROM image is in interleaved format - converting"), here a
-homebrew game of 393,728 bytes. RetroArch ends with it.
+Also found: the pinned Snes9x crashed on one homebrew game.
+[Fixed](#a-snes-file-may-not-end-the-program).
 
 To run the check, build the probe for AArch64 with the frontend's
 `libretro-common/include` on the include path. It exits 1 on any difference that the
@@ -191,3 +194,100 @@ python3 -B tools/system/check-runahead.py --frames 3000 "$cores"/nestopia_libret
 
 `--rom FILE` plays another game on one core. These cores were built with Ubuntu's GCC
 14.2 and the recipe's flags, so repeat it on the canonical ones.
+
+### What our patches add to the state
+
+A game must go on from a state exactly as it was, whether a resume point, a slot or
+a preemptive frame loads it. The fix is in each core, so it holds for whatever
+frontend runs it. The rule for all of them: the new part is a tagged block that a
+pinned core never looks at, a state without it loads as before, and a cut or
+damaged state, or one of the wrong length, is refused before the running game changes.
+
+| Core | Added | An older state | A new state in the pinned core |
+| --- | --- | --- | --- |
+| Gearsystem ([patch](../tools/system/gearsystem-state.patch)) | The sound chip's registers and running counters, the tail of its samples and the filter: 368 bytes before the header. The volume that goes with the FM unit is set again too | Loads. As before, the sound chip is silent until the game writes to it. The FM unit was always complete | Loads as an older one |
+| Genesis Plus GX ([patch](../tools/system/genesis-state.patch)) | FM busy time and last output, the 68000's bus refresh and prefetch, waiting volume changes, the tail of the samples, the pads' line and 6-button counters, the interlace field: 872 bytes in the unused end of its fixed-size state | Loads, and plays on better than before (next paragraph) | Loads as an older one |
+
+**Loading any state froze the Mega Drive's HV counter** until the game set the video mode
+again: the reset inside the load latches it, and restoring the registers skips the step
+that frees it. Games read that counter for timing and for chance. And with a Japanese
+Master System in this core, a load muted the tone chip while FM was on. Both are fixed
+for older states too.
+
+**The battery save stays out of Genesis Plus GX's state.** By the
+[resume design](DATA_V1.md#managed-core-ownership) the battery file decides which
+progress is newest, so a state must never bring an older one back. The core is
+therefore not exact and stays refused for run-ahead. If one preemptive frame proves
+worth it on B (check B19), the battery can go into just the states that RetroArch asks for as
+run-ahead (`RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE`): they never reach the
+card. Serial EEPROM chips and the Mega CD would need the same first.
+
+[check-continuity.py](../tools/system/check-continuity.py) runs in the core recipe: an
+authored game saves, another process loads the state, and all 240 following frames
+must match in picture and sound. For Gearsystem that is a Master System game with
+notes held on the sound chip and the FM unit, and a Game Gear game in stereo. Genesis
+Plus GX plays those two and the lab's Mega Drive game.
+(**Guest**, 2026-12-22.)
+
+## A SNES file may not end the program
+
+**Host and guest, 2026-12-22. In source, not in a build or on a unit.** The pinned Snes9x
+ended RetroArch while loading a homebrew game of 393,728 bytes. The file is an ordinary
+384 KB LoROM game behind a 512-byte copier header, and it was **wrongly** taken for an
+interleaved dump. Its title is one letter too long. The last letter, a "5", lands
+on the byte that says how the cartridge is wired, where it means a game above 4 MB in two
+swapped parts. The core then moved blocks from 3.6 MB before the game's memory.
+
+[snes9x-load.patch](../tools/system/snes9x-load.patch) fixes that and what the sweep and a
+reading of the loader found:
+
+| Fault in the pinned core | Now |
+| --- | --- |
+| Map byte 5 in an image of 4 MB or less writes before the game's memory | The image is used as it is, and the homebrew game plays exactly as with a right title |
+| An interleaved image above 8 MB overruns a table on the stack | The table covers 12 MB, the largest image |
+| The Satellaview test reads past the end of files under 64 KB, so of every 32 KB game | It looks only at bytes the file has |
+| A Satellaview file above 11 MB is copied past the buffer when `BS-X.bin` is installed | Refused |
+| A save size above 512 KB in the header lets the game write past the save memory | Limited to the 512 KB there are. Sizes that worked are unchanged |
+
+**Sweep, AddressSanitizer on the host.** Every size from 32 KB to 8 MB in 32 KB steps, with and
+without a header, eight contents each (random, zeros, ones, five near-valid headers): 4,096 files. Each
+was loaded, reset, saved, restored and run for two pictures. The pinned core failed on 36 of them while loading, the patched one on none. Also clean: 2,464 more up to 12 MB,
+6,144 from 0 to 66 KB, 4,096 at 384 KB with every value of the map byte, and 630 with made-up BIOS files.
+Not swept: two-cartridge loading, which birdOS doesn't start, and longer play of random code. The sweep
+program wasn't kept. The check below holds a file for each fault that shows without a sanitizer or a BIOS file.
+
+**Nothing else changed.** Real interleaved images (HiROM at 384 KB and 4 MB, ExHiROM at 6 and
+8 MB, made from the authored game) are put in order as before and give the same pictures and sound. 13 other homebrew
+games match the pinned core over 600 pictures in log, picture, sound and state (one has a clock chip, so with the time held still). States open both ways.
+`check-runahead.py` still finds Snes9x exact (1,000 frames). [check-snes9x.py](../tools/system/check-snes9x.py)
+runs in the core recipe and fails on the pinned core.
+
+### Proposal: learn a game's layout once
+
+Not built. Every start works out again whether the file came from a 1990s copier, though
+the file never changes. The library could learn it when the game is added.
+
+- **What is kept:** 16 bytes a game in the [index](LIBRARY_INDEX.md): file size, time of last change, header length, mapping,
+  dump order and save size. The index already reads the folder. It would read the header areas of each new SNES file, at most 1 KB.
+- **At the start:** the launch passes the record with the file. The core uses it and guesses nothing. It
+  still checks every bound above, because a record can be wrong too.
+- **When the file changes:** the start compares size and time on the file it has just opened. If they differ, or there
+  is no record, it guesses as today and the index learns it again. A replaced file therefore plays on its first start.
+  The index alone isn't enough: replacing a file in place needn't change its folder's time.
+- **A person can correct it.** A wrong guess today has no cure. A record can be changed once and stays.
+
+**What it saves (host, callgrind, x86 instructions).** The guess itself is under 2,000 instructions, so remembering it
+saves no time anybody could notice. The load has a larger cost that isn't needed at all:
+
+| Loading | 512 KB game | 4 MB game |
+| --- | ---: | ---: |
+| All of it | 59 million | 366 million |
+| SHA-256 of the whole game | 39 | 311 |
+
+Only a cheat database lookup reads that hash, and the libretro core never calls it. Leaving it out would take away 85% of
+the work of loading a 4 MB game, in the order of 0.1 to 0.2 s on an A53 (**estimate** at one instruction a cycle, no
+unit measured). The core also clears a 12.6 MB buffer whatever the game's size. With size and layout known before
+the start it could take what the game needs, about 12 MB less for a 512 KB game (**source**).
+
+So do the hash first, as a small patch of its own that needs no index. Then the buffer. The record is
+worth building for correct answers and for [birdOS's own way to play games](PLAYING_GAMES.md), not for speed.

@@ -198,6 +198,9 @@ with tempfile.TemporaryDirectory() as tmp:
         "static int64_t bird_pace_finished(int fence)",
         "static bool bird_pace_frame(video_driver_state_t *video_st, settings_t *settings)"))
     (tmp/"glue.c").write_text(HARNESS.replace("FUNCTIONS", functions))
+    if not sys.platform.startswith("linux"):
+        print("skip - the glue needs clock_nanosleep")
+        raise SystemExit(0)
     subprocess.run(flags + ["-I", SYSTEM, "-o", tmp/"glue", tmp/"glue.c"], check=True)
     run = subprocess.run([tmp/"glue"], capture_output=True, text=True)
     assert run.returncode == 0 and run.stdout == "ok\n", run.stdout + run.stderr

@@ -7,14 +7,15 @@ nothing here may cost latency or memory. Play-time policy belongs to the
 [power owners](../tools/system/README.md#power-owners).
 
 Labels: **source** was read in our tree or Linux 7.0.11, **guest** ran in an
-emulated AArch64 kernel, **device** was measured. **No saving on this page has
-been measured on a battery.** Wakeups are counts, not energy.
+emulated AArch64 kernel, **device** was measured. **Nothing on this page is known
+in milliwatts**, and the only battery figures are voltage differences from the
+[first unplugged run on B](#first-unplugged-run-on-b). Wakeups are counts, not energy.
 
 ## What still runs at the menu
 
 | Source | Rate | Verdict |
 | --- | --- | --- |
-| Stick polling | About 290 ADC interrupts/s installed (device, B). About 600 with the [new driver](INPUT_LATENCY.md#sticks) (guest), plus as many short sleeps | Largest by far. The menu ignores sticks. [Change ready](#sticks-rest-without-a-reader) |
+| Stick polling | About 290 ADC interrupts/s installed (device, B). About 600 with the [new driver](INPUT_LATENCY.md#sticks) (guest), plus as many short sleeps | Largest by count. The menu ignores sticks. [Pausing it showed no saving](#sticks-rest-without-a-reader-not-merged) |
 | Long title scrolling | 6.7 small redraws/s while a long name is selected (source) | Rests while the menu is [dimmed](#menu-dimming) |
 | Temperature sensor | 4 interrupts/s, plus one zone poll a second (source) | Keep. The [cooling work](GAMING_THERMAL_PROPOSAL.md) needs it |
 | Charge policy | Every 10 s on a cable, every 40 s on battery (source) | Keep. Too rare to matter |
@@ -27,9 +28,9 @@ been measured on a battery.** Wakeups are counts, not energy.
 - **Backlight.** Probably the largest load at the menu (estimate). The menu
   now [dims it](#menu-dimming).
 - **CPU.** Linux has no CPU idle driver here, so an idle core only stops its
-  clock and never loses power. Deeper states stay off the table until the
-  [reset](SOURCE_SYSTEM_HANDOFF.md#reset-evidence) is explained. The tick does
-  stop when a core is idle.
+  clock and never loses power. A state that takes its power is
+  [written, not in a build](#idle-cores-that-power-down). The tick does stop when a
+  core is idle.
 - **GPU.** The menu draws without it. Panfrost suspends it 50 ms after the
   last job (source). Check that it really is suspended.
 - **Wi-Fi and Bluetooth.** Both drivers load about a second after the menu is
@@ -41,6 +42,124 @@ been measured on a battery.** Wakeups are counts, not energy.
 - **USB.** The cable detector uses interrupts on this chip, no polling
   (source). The host controllers load at boot for accessories. Check whether
   they suspend with nothing attached.
+
+## Idle cores that power down
+
+**Host and guest only, 2026-12-22. Not in any build, never run on a unit.** Today
+an idle core stops its clock and keeps leaking. The chip can also take the power
+off one core at a time. [nuubOS](https://github.com/nuubcore/nuubOS) does that on
+an RG CubeXX, the same chip: at an idle menu its cores were without power 74 to
+78% of the time, 92% with the screen off (its figures, `7be237d`). It measured
+time, not battery, and so far nobody has measured battery.
+
+| Who | Pays | Gets |
+| --- | --- | --- |
+| A game | Nothing worth a decision: about 100 more instructions on a wake from a timer, about 0.1 µs (estimate), and fewer instructions per sleep than today (guest). No core loses power | Nothing |
+| Menu, reader, films, music | The first work on a sleeping core starts later. Declared at up to 0.5 ms, probably far less (estimate), unmeasured | Cores 1 to 3 without power while idle. What that saves is unknown |
+| A press at the menu | Nothing, if the launcher runs on core 0 | - |
+| Standby from the menu | Nothing | The same, for longer |
+| Standby in a game | Nothing | Nothing. The frozen game still holds the cores |
+| A card without the option | The same 0.1 µs. The state stays off in the kernel | Nothing |
+
+### How it is kept away from games
+
+1. **Core 0 never uses it.** Every interrupt from the pad, the screen, sound and
+   the card goes there.
+2. **The kernel starts with it off** on every core, unlike Linux and nuubOS, which
+   use it from the middle of the start on
+   ([h700-cpu-idle.patch](../tools/system/h700-cpu-idle.patch)). Only a card with
+   the option turns it on, for cores 1 to 3, after the menu is usable.
+3. **A game holds a zero latency request.** While `/dev/cpu_dma_latency` is open
+   with 0 written to it, Linux keeps every core on the clock stop. The write
+   also wakes the cores that are down. The kernel ends the request with the
+   process that holds it, so a crash can't leave it behind.
+4. **The launch owner holds it**, not the game, from before the frontend starts
+   until it has ended: `bird-run.h`, and `run-content.sh` for its fallback.
+   RetroArch, PSP, DS and ports are games. MPV and the reader are not and don't
+   get it. A frontend that forgets, or a port we don't build, is covered too.
+5. **The launcher runs on core 0** on a card with the option. It is a real-time
+   thread, and Linux leaves those on the core they last ran on, which could be one
+   without power. That needs one call when it first goes idle, not at the start.
+
+Points 3 to 5 are not written. `bird-run.h` opens the file close-on-exec, writes a
+32-bit 0 and closes it once the game's scope has ended. The script does the same
+with `exec 9>/dev/cpu_dma_latency; echo 0 >&9`. These two files wait for the birdOS project,
+which owns them; the third only makes sense once B shows a gain.
+
+### What we did not take over from nuubOS and Linux
+
+- **One set of firmware code for both sleeps.** nuubOS has no deep sleep. Ours
+  comes on top of [birdOS's](DEEP_SLEEP.md), so there is one loader to approve.
+- **A loader without it must change nothing.** Linux would register the state on
+  today's loader and then have every idle core ask in vain, without ever
+  sleeping. The patch makes the driver step back instead.
+- **Its own wake-up timer.** A core without power loses its timer, and Linux then
+  borrows another core's, which so has to stay up. Mainline's `timer0` node
+  frees it. [cpu-idle.dtso](../tools/system/cpu-idle.dtso) has it, nuubOS doesn't.
+- **The times are a guess.** 100 µs in, 500 µs out and 5 ms to be worth it are
+  nuubOS's declared values. [core-wake](../tools/a53/README.md#core-wake-isolated-lab-only)
+  measures the real one on B, and then the overlay gets it.
+- **Still nuubOS's:** the firmware sets up the core's interrupt controller part
+  again on each wake. It may be possible to leave out. Not without a unit.
+
+### The firmware
+
+[idle/build.sh](../kernel/uboot-fast/idle/build.sh) takes the output of
+[sleep/build.sh](../kernel/uboot-fast/sleep/build.sh) and adds
+[tfa-cpu-idle.patch](../kernel/uboot-fast/idle/tfa-cpu-idle.patch).
+
+| BL31 | Bytes | Ends at |
+| --- | ---: | --- |
+| Without either | 45,161 | |
+| Deep sleep | 65,641 | |
+| Idle cores | 45,161 | `0x40012000` |
+| **Both, for the loader** | **65,641** | `0x40017000`, limit `0x40040000` (256 KiB) |
+
+Host, Ubuntu's GCC 13.3, built twice alike. The sizes don't grow because each
+part is padded to whole pages. With the flag off, both earlier files come out
+byte for byte. The Mac's compiler gives other bytes and another digest.
+
+The chip exists with two versions of the block that powers cores. The firmware
+reads which one it is and handles both.
+[cpu-idle.py](../kernel/uboot-fast/check/cpu-idle.py) runs the real BL31 in an
+emulator and plays that block: both versions, core 0 to 3, with and without deep
+sleep. Going down is about 3,390 instructions, coming back 826, of which 235
+run without the data cache. The time the power itself needs is not in that.
+
+**For the birdOS project:** build the deep sleep loader with
+`SLEEP_BL31=OUT/bl31-both.bin` instead of `bl31.bin`, so dani approves one digest
+for both. Nothing uses the new part until a kernel asks. If the deep sleep trial
+fails, `bl31-idle.bin` stands alone.
+
+### In a kernel
+
+[check-cpu-idle-guest.sh](../tools/cloud/check-cpu-idle-guest.sh) runs the default
+kernel with the patch on four emulated cores. Without the state nothing
+registers. With it, no core uses it during the start, core 0 never does, cores 1
+to 3 do once asked, none does while a game's request is held, and it comes back
+when the holder ends.
+
+| Instructions | Today | State off | State on | Held for a game |
+| --- | ---: | ---: | ---: | ---: |
+| One sleep and wake, all of the core's work | 31,800 | 25,900 | 14,400 | 26,900 |
+| From the core's own timer to the thread | 5,700 | 5,800 | 6,600 | 5,800 |
+
+Today's kernel lets one more tick run before it stops it, which is where the
+larger first number comes from (source). QEMU never takes the power away, so "state on"
+leaves out saving and restoring the core.
+
+### The restarts on C
+
+It neither explains them nor is cleared by them:
+[what this says about C](C_RESTART.md#what-powering-down-idle-cores-says-about-it).
+The state cycles a core's power many times a second, so it stays off C whatever
+B shows, until dani decides otherwise.
+
+### Before it can be an option
+
+It is in the configurator as `idle-cores`, hidden. The steps on B are
+[B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power). Drop all of it if ten minutes at
+the menu show no difference in battery voltage: then it is only risk.
 
 ## Standby core parking
 
@@ -103,11 +222,11 @@ row shows the value read when Tools opens, so a change over SSH shows too.
 Before the card is ready the press only says so. The slot launcher does not
 dim yet.
 
-**For the supervisor, before installing:** `bird-dev watch` starts udevd for a
-`change` event on any device with a udev record. If the backlight has one,
-every dim and wake would run udevd for 30 seconds, as brightness keys may
-already do. Skip `backlight` next to `power_supply` in `watch()`; nothing here
-listens for it. `trial.py` saves and restores raw brightness, so run
+**Verified source, not device (task 76):** `bird-dev watch` now ignores
+`change` events for `backlight` and `power_supply`, avoiding a udevd start
+or timer reset from those events. The netlink reception itself still
+wakes the reader. Confirm actual dim/wake behavior and power on a matched
+hardware trial. `trial.py` saves and restores raw brightness, so run
 `bird-dim off` before a trial.
 
 ## The lowest clock probably helps nobody
@@ -138,19 +257,29 @@ reader at 1008 MHz ([modes](GAMING_STACK.md#modes-in-the-launch-owner)).
 Putting the reader on ondemand by default waits on B: page turn time at both,
 then ten minutes unplugged on one page.
 
-## Sticks rest without a reader
+## Sticks rest without a reader (not merged)
 
-Ready on branch `claude/project-thread-517b2a`, not on `main`. The gaming
-thread [accepts it](GAMING_STACK.md#workload-aware-optimization-manager) once a
-device shows that menu polling costs measurable power.
+**Not in any build.** It was written and guest-tested on 2026-12-21. The code is
+kept, unmerged, on the branch `claude/project-thread-517b2a` (4c033022). It was
+not merged because the [unplugged run on B](#first-unplugged-run-on-b) found no
+difference between polling the sticks and not reading them.
 
-evdev readers can already say which event types they want. The controls daemon
-does. The branch lets the launcher do the same and lets the kernel pause the
-pad's poll while every open reader ignores the sticks.
+**How it works.** evdev readers can already name the event types they want
+(`EVIOCSMASK`), and the controls daemon does. The change has three parts:
+
+- A patch to the pinned Linux 7.0.11. evdev counts whether any open reader of a
+  pad still wants `EV_ABS`. The input core parks the poller of a device marked
+  "poll reads only axes" while every handle ignores them. Passive observers
+  do not count.
+- `h700-gamepad.c` marks the pad so (`input_set_poll_axes_only`).
+- Both launchers mask their pad reader to `EV_SYN` and `EV_KEY`. A kernel that
+  refuses the mask behaves as before.
+
+Properties that a new version should keep:
 
 - Nothing has to be restored. A game, SDL, RetroArch, joydev or the input
-  tester opens the pad without such a mask, and polling resumes. If the
-  launcher or a game crashes, the kernel closes its reader and counts again.
+  tester opens the pad without a mask, and polling resumes. If the launcher or
+  a game crashes, the kernel closes its reader and counts again.
 - The first interested reader gets a fresh sample before its open returns, so
   no game sees an old position. That open takes one scan longer, four
   conversions. Games keep the full scan rate.
@@ -158,9 +287,21 @@ pad's poll while every open reader ignores the sticks.
 - A write to the sysfs `poll` file still sets the interval but cannot start
   polling nobody asked for.
 
-The [gamepad guest](INPUT_LATENCY.md#tests) runs the real driver through menu,
-game, joydev, killed readers, sysfs writes, inhibit and 240 racing opens with
-lock checking on: scans stop at zero without a reader and resume with one.
+**Guest results.** The [gamepad guest](INPUT_LATENCY.md#tests) ran the real
+driver with lock checking on through menu, game, joydev, killed readers, sysfs
+writes, inhibit and 240 racing opens. Conversions stopped with no stick reader
+and resumed with one. The launcher host tests passed with the mask. It never ran
+on a device and was not built with the canonical kernel recipe.
+
+**What would reopen it.** Evidence that menu stick polling costs something: a
+battery difference beyond the noise, from a better instrument or a longer run on
+the current 3 ms driver, which B's run did not have; or
+[core power-off](#idle-cores-that-power-down) showing that these wakeups keep
+cores from staying down. Then bring that branch up to the current tree, run the
+guest cases above, and on a unit check sticks in a game, the input tester, a
+Bluetooth pad and standby and wake. A lighter option without a kernel patch is
+to write `0` to the pad's sysfs `poll` in the menu
+([input latency](INPUT_LATENCY.md#sticks)), but something must then restore it.
 
 ## Measuring it
 
@@ -194,7 +335,8 @@ draw reads lower. Going from the menu to a game lowered it about 10 mV.
 
 The voltage falls as the battery drains, so ranges are wide and about 1 mV
 stays uncertain. Not reading the sticks cut context switches from about 2800
-to 50 a second with no visible saving, so the branch below stays unmerged. The
+to 50 a second with no visible saving, so [pausing them](#sticks-rest-without-a-reader-not-merged)
+was not merged. The
 new driver itself was not in this kernel. This says nothing in milliwatts or
 hours.
 
@@ -210,10 +352,10 @@ systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py \
     /storage/bird-data/Bird/log/idle-power.json base poll=3 poll=10 poll=0
 ```
 
-1. **Sticks: 3, 10 and 0 ms.** Needs the kernel with the new input driver
-   (`7f175f2`). There `base` equals `poll=3`, and their difference is the
-   noise. If 0 beats 3 by more than that, merge the branch, then check
-   sticks in a game, the input tester, a Bluetooth pad and standby and wake.
+1. **Sticks: 3, 10 and 0 ms.** B's run found no difference, on a kernel without
+   the new input driver (`7f175f2`). Repeat only as a reason to
+   [reopen the pause](#sticks-rest-without-a-reader-not-merged); with that driver
+   `base` equals `poll=3`, and their difference is the noise.
 2. **CPU floor.** Same command with `base floor=936000`. Read
    `scaling_available_frequencies` first and use the unit's own step. Then
    compare `bird-nav-latency.py` at both floors. Adopt it if navigation is

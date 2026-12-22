@@ -139,3 +139,48 @@ Host check: Clang 19.1.7 built the freestanding static AArch64 test fixture
 generator produced a 282-byte two-row catalogue and a 13,234-byte 256-row
 catalogue. The latter expected 257 favorite lines (7,707 bytes), including
 one retained unresolved path. These are fixture checks, not guest timings.
+
+### Verified guest smoke (2026-12-22; task 37)
+
+At `ab8c129`, using the existing pinned Linux 7.0.11 AArch64
+guest-only configuration, Clang 19.1.7 and QEMU 10.0.13 TCG,
+the two-entry VFAT control and 20 write-IOPS sample each passed
+the normal save/readback and filesystem checks. The next synthetic
+input was observed queued during file sync in both samples.
+
+| Guest IOPS setting | First feedback before create (ms) | File sync (ms) | Directory sync (ms) | Next input send-to-read (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Unthrottled | 0.762 | 5.930 | 1.435 | 10.884 |
+| 20 | 1.063 | 63.316 | 194.764 | 263.089 |
+
+One sample per condition, two entries, memory-framebuffer probe.
+This demonstrates the queue mechanism under controlled guest delay,
+not a physical screen or handheld timing. The matched VFAT/exFAT
+256-entry, unresolved-path and 5-IOPS cases remain pending.
+No change to the launcher or durability ordering.
+
+### Verified guest matched matrix (2026-12-22)
+
+At `d28b81d` with the same guest config and the reviewed exFAT
+correction, the 256-entry fixture retained its unresolved path,
+completed every save/readback and passed both volume checks. All
+18 samples passed (three per row); next synthetic input was queued
+before handler return in all 18, while 16 overlapped file sync.
+
+| Filesystem | Guest write IOPS | First feedback (ms) | File sync (ms) | Directory sync (ms) | Next send-to-read median [range] (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| VFAT | 0 | 0.937 | 10.721 | 1.618 | 15.911 [14.134, 17.197] |
+| VFAT | 20 | 0.774 | 804.850 | 193.592 | 1004.963 [1004.576, 1006.298] |
+| VFAT | 5 | 1.102 | 3644.354 | 800.029 | 4450.374 [4433.765, 4470.868] |
+| exFAT | 0 | 0.908 | 8.817 | 1.626 | 15.713 [14.484, 15.933] |
+| exFAT | 20 | 1.133 | 794.690 | 143.582 | 944.382 [943.310, 945.343] |
+| exFAT | 5 | 0.768 | 3496.148 | 594.646 | 4096.869 [4096.145, 4097.196] |
+
+Unthrottled is QEMU's unlimited setting, not infinite device speed.
+This confirms the persistence wait dominates the next-input queue gap
+under deliberately delayed virtual media while initial in-memory feedback
+remains early. It does not measure controller, panel, actual SD latency,
+or user-perceived motion. Evaluate the previously described coalescing
+publisher only with the launcher/save owner, preserving ordered durable
+writes, error visibility, retained paths and handoff flush. Network gate
+work is separate and parked by the board.

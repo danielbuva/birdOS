@@ -20,8 +20,9 @@ an SD controller's cache, a torn sector, or the RG34XX-SP timing.
 
 Settings ownership is still changing. Do not edit launcher, standby,
 audio, supervisor, signing or updater production code for this
-qualification. If task 50 also means `recent.txt` (currently temp/rename
-without explicit fsync), menu return checkpoint, report files or
+qualification. If task 50 also means `recent.txt` (since the
+[recent games list](RECENT_GAMES.md#the-log) one unsynced append at a launch,
+and temp/fsync/rename when tidied), menu return checkpoint, report files or
 `Bird/choices.txt`, add them explicitly with the same owner/recovery
 contract rather than treating the list above as the whole filesystem.
 
@@ -215,3 +216,30 @@ before/after byte checks. Neither result is a power-cut pass.
 Do not report a kernel taint flag as a kernel oops, a guest reset
 as proof against physical torn sectors, or host atomicity as
 durability on the handheld. No experiment changes save policy.
+
+## Verified patched guest results (2026-12-22)
+
+At `9158815`, the pinned AArch64 Linux 7.0.11 guest kernel includes
+the owner-reviewed exFAT correction `d727405` (Image SHA-256
+`afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`).
+Clang 19.1.7, GCC 14.2 and QEMU 10.0.13 TCG. The full seeded
+nonempty exFAT matrix passed all strict old-or-new, retry,
+profile-preservation and read-only filesystem checks:
+
+| Writer | exFAT strict recovery |
+| --- | ---: |
+| Favorites | 22/22 |
+| Menu dim | 14/14 |
+| Power mode | 14/14 |
+| Total | **50/50** |
+
+The VFAT smoke did not pass. The now-retained read-only checker
+diagnostics identify a dirty/unmounted-state flag; no volume repair
+was attempted and the nonzero strict result was retained. A
+dirty-state report alone is not proof of clean metadata or permission
+to relax the gate. Needs owner review: whether to use the existing
+disposable-copy dirty-only proof already used by the update guest,
+without mutating the original fixture or accepting any other
+filesystem diagnostics. VFAT matrix, absent/empty cases and the
+remaining independent user-state writers still require validation.
+No real card or H700 hardware result.

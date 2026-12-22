@@ -115,6 +115,31 @@ oops or panic, then a 5 s reboot with no record.
 - **The stick poll pause:** zero is upstream's stop value for the input
   poller, and resuming only queues the work again.
 
+## What powering down idle cores says about it
+
+[Idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down) use the
+same power switch as cause 2, so its source was read against this restart
+(2026-12-22, source only).
+
+- **C may never have cut a core's power.** The chip has two versions of the block
+  that does it. Today's BL31 uses the register of the first one on every chip.
+  If C has the second, CPU_OFF probably left the core powered and
+  waiting (inferred from nuubOS's reading of the vendor firmware). Cause 2 would
+  then be weaker: a hang in the call is still possible, a fault from cutting power
+  is not. `cat /sys/devices/soc0/revision` tells, read only: low three bits 0 is
+  the first version. Read it on A, B and C.
+- **The idle state separates causes 1 and 2 better than check 7.** With the clock
+  held, ten minutes at the menu take cores 1 to 3 down and up many thousands of
+  times and never change a clock. A restart there points at core power. None there,
+  and one with `ondemand`, points at the clock, or at both together.
+- **It proves nothing about C** when B passes. B has never restarted this way.
+- **nuubOS is no evidence either way.** It noted one unexplained reboot in a PSP
+  game on the day it added the state, and a freeze before it had the state. The
+  RAM voltage on that unit was later found too low.
+
+A kernel with this state must have `h700-pll.patch`: a core that comes back during
+a clock change on the old order would meet cause 1.
+
 ## Checks that would confirm it
 
 On C (read only, no hotplug or sleep):

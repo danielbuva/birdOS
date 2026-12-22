@@ -75,6 +75,14 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## Page-table guest
+
+`check-va39-guest.sh IMAGE48 IMAGE39` boots two kernels that differ only in
+[bird-va39.config](../../kernel/rocknix/trim/bird-va39.config), both with the PL011
+console. It maps memory the way each emulator does, compares page-table memory and
+times fork, exec and page faults, in under a minute. A third argument adds a folder
+of programs. [Results](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
+
 ## ARM64 growable-card guest
 
 `check-grow-guest.py` runs the layout-A growable image assembler, the
@@ -199,6 +207,20 @@ bash tools/cloud/check-play-trace-guest.sh IMAGE
 
 QEMU counts cycles while a core sleeps, so its counters and costs mean nothing.
 
+## Idle cores guest
+
+[check-cpu-idle-guest.sh](check-cpu-idle-guest.sh) checks who uses the
+[idle power-down state](../../docs/IDLE_POWER.md#idle-cores-that-power-down) and
+counts what a sleep and a wake cost. It needs the default kernel with
+[h700-cpu-idle.patch](../system/h700-cpu-idle.patch) and
+`SERIAL_AMBA_PL011_CONSOLE`, `dtc` and `fdtoverlay`, and takes a few seconds:
+
+```sh
+bash tools/cloud/check-cpu-idle-guest.sh IMAGE
+```
+
+No core loses power there, so it says nothing about energy or time.
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
@@ -223,6 +245,8 @@ a dummy sound card, without root or Docker. It compares the
 [birdOS audio session](../../docs/AUDIO_SESSION.md) with WirePlumber. It needs
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
 `kernel/work/audio-guest`. Remove that directory afterwards.
+[pipewire_build.sh](pipewire_build.sh) builds a PipeWire version from source for
+its `compare` mode and for `BIRD_PIPEWIRE=TREE audio_guest.py check`.
 
 ## Press to sound guest
 
@@ -281,3 +305,10 @@ The pretend GPU's times mean nothing. Only the path and the counts do.
 Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
+
+## exFAT rename check
+
+`check-exfat-rename.sh LINUX` publishes files on a scratch exFAT image under a
+User-mode Linux built from the kernel source under test, kills it after the directory
+sync and runs `fsck.exfat -n`. It takes seconds and no QEMU. See
+[the cause](../../docs/CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22).

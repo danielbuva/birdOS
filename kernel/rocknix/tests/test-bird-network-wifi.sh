@@ -2,6 +2,7 @@
 # Tools > Wi-Fi in bird-network.sh: list nearby networks, then join one and
 # keep its profile for PortMaster (docs/WIFI.md). Host fixtures only.
 set -eu
+[ "${BASH_VERSINFO[0]}" -ge 4 ] || { echo "SKIP: needs bash 4 or newer"; exit 77; }
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 SCRIPT=$ROOT/kernel/rocknix/stock-root/bird-network.sh

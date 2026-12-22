@@ -34,7 +34,7 @@ class Graph(unittest.TestCase):
         public = json.loads((ROOT/"site/catalog.json").read_bytes())
         eligible = public["source"]["options"]
         self.assertEqual(len(eligible), 25)
-        self.assertEqual(len(public["options"]), 64)
+        self.assertEqual(len(public["options"]), 65)
         catalog_paths = {row["id"]:(row["folder"]+":"+row["core"], row["packs"][0])
                          for row in public["options"] if row["id"] in eligible and row.get("core")}
         catalog_paths.update(music=("LISTEN:mpv","mpv"), movies=("WATCH:mpv","mpv"))

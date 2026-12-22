@@ -9,6 +9,10 @@ replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
 
+We are building one system, not improving a set of parts: read
+[the vision](DEV_PLAN.md#the-vision) first. Any part may be completely reimagined, because
+we control the whole stack.
+
 Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read
 only what the task needs:
 
@@ -36,8 +40,10 @@ only what the task needs:
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
+| Recent games on the Menu button, and their setting | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Tools > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
+| How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |

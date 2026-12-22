@@ -14,7 +14,9 @@ value back. Menu dimming is off meanwhile. A cable, low battery, closed lid, gam
     systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py OUT.json ARM...
 
 An ARM is `base` or NAME=VALUE. poll is the stick interval in ms, floor the
-lowest CPU clock in kHz. Only ordinary runtime settings, nothing electrical.
+lowest CPU clock in kHz. rest=1 lets idle cores 1 to 3 lose power, with the
+menu kept on core 0 so that a press never waits for one (IDLE_POWER.md). It needs
+the trial loader and kernel, never on unit C. Only ordinary runtime settings.
 """
 import argparse
 import json
@@ -45,6 +47,9 @@ class Console:
         self.knobs = {"poll": pads[0] / "poll",
                       "floor": self.root / CPU / "scaling_min_freq"}
         self.original = {k: p.read_text().strip() for k, p in self.knobs.items()}
+        self.states = [self.root / f"sys/devices/system/cpu/cpu{n}/cpuidle/state1" for n in (1, 2, 3)]
+        self.disabled = [(p / "disable").read_text().strip() for p in self.states if p.exists()]
+        self.menu = {}
         self.dims = False
         self.screen = self.light()
 
@@ -72,7 +77,9 @@ class Console:
         if text == "base":
             return {}
         name, _, value = text.partition("=")
-        allowed = {"poll": {"0", "3", "5", "10"},
+        if name == "rest" and len(self.disabled) < 3:
+            raise SystemExit("rest needs the trial loader and kernel")
+        allowed = {"poll": {"0", "3", "5", "10"}, "rest": {"0", "1"},
                    "floor": set(self.read(CPU + "scaling_available_frequencies").split())}
         if name not in allowed or value not in allowed[name]:
             raise SystemExit(f"unknown arm {text}")
@@ -85,8 +92,42 @@ class Console:
                 path.write_text(value + "\n")
             if path.read_text().strip() != value:
                 raise Stop(f"{name} did not take {value}")
+        if self.disabled:
+            self.rest(arm.get("rest") == "1")
+
+    def rest(self, on):
+        """Menu first onto core 0, then the cores. Back in the other order."""
+        if on:
+            self.keep_menu_on_core_0()
+        for state in self.states:
+            (state / "disable").write_text("0\n" if on else "1\n")
+        if not on:
+            self.free_menu()
+
+    def keep_menu_on_core_0(self):
+        for name in self.root.glob("proc/[0-9]*/comm"):
+            pid = int(name.parent.name)
+            try:
+                if name.read_text().strip() == "bird-launcher" and pid not in self.menu:
+                    self.menu[pid] = os.sched_getaffinity(pid)
+                    os.sched_setaffinity(pid, {0})
+            except OSError:
+                pass  # it ended meanwhile
+        if not self.menu:
+            raise Stop("no menu to keep on core 0")
+
+    def free_menu(self):
+        for pid, cores in self.menu.items():
+            try:
+                os.sched_setaffinity(pid, cores)
+            except OSError:
+                pass
+        self.menu = {}
 
     def restore(self):
+        for state, value in zip(self.states, self.disabled):
+            (state / "disable").write_text(value + "\n")
+        self.free_menu()
         for name, path in self.knobs.items():
             path.write_text(self.original[name] + "\n")
         if self.dims:
@@ -120,6 +161,10 @@ class Console:
                 found["context switches"] = int(line.split()[1])
         return found
 
+    def without_power(self):
+        """Microseconds each of cores 1 to 3 has spent without power."""
+        return [int((state / "time").read_text()) for state in self.states] if self.disabled else []
+
     def sample(self):
         """Battery voltage in millivolts."""
         return int(self.read(BATTERY + "voltage_now")) / 1000
@@ -129,16 +174,17 @@ def window(console, arm, settle, seconds, step, sleep, clock):
     console.apply(arm)
     sleep(settle)
     console.check()
-    before, start, volts = console.counters(), clock(), []
+    before, down, start, volts = console.counters(), console.without_power(), clock(), []
     while clock() - start < seconds:
         sleep(step)
         console.check()
         volts.append(console.sample())
     elapsed = clock() - start
-    after = console.counters()
+    after, up = console.counters(), console.without_power()
     rates = {k: round((v - before.get(k, 0)) / elapsed, 2) for k, v in after.items()}
     return {"mean_mv": round(statistics.fmean(volts), 2), "samples": len(volts),
             "min_mv": min(volts), "max_mv": max(volts),
+            "without_power_pct": [round((b - a) / elapsed / 1e4, 1) for a, b in zip(down, up)],
             "temperature_mc": int(console.read("sys/class/thermal/thermal_zone0/temp")),
             "per_second": {k: v for k, v in sorted(rates.items(), key=lambda x: -x[1]) if v >= .1}}
 

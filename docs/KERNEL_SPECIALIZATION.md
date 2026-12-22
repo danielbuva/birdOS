@@ -356,6 +356,99 @@ has another controller and keeps both waits until one has been tried. Starting
 the panel in the loader, before Linux, could hide the rest, and belongs to the
 [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
 
+## Three-level page tables
+
+2026-12-22. **A trial, off by default. No unit has run it.** An address in our
+kernel has 48 bits and four levels of page table. With 39 bits it has three:
+512 GiB for each process and as much for the kernel, on a handheld with 2 GB.
+Android has long shipped arm64 this way and nuubOS runs an H700 on it, so the
+emulators here have met it before.
+
+`va39=1` in [kernel.sh](../tools/system/kernel.sh) merges
+[bird-va39.config](../kernel/rocknix/trim/bird-va39.config) and stops the build if
+anything but [five symbols](../kernel/rocknix/trim/expected/va39.tsv) changes.
+It is not a configurator option: no player needs the wider space, so one of the two
+stays and the other goes.
+
+**What it gives (host and guest).** Both kernels are the full 7.0.11 recipe with
+Ubuntu GCC 13.3, not the pinned SDK. The guest runs them with a serial console
+added. Its times count instructions at 2 ns each, median of nine rounds, two runs
+within 1%. [check-va39-guest.sh](../tools/cloud/check-va39-guest.sh) repeats it.
+
+| | 48 bits | 39 bits |
+| --- | ---: | ---: |
+| Image, bytes | 15,171,592 | 15,171,592 |
+| Image.lz4, bytes | 8,070,120 | 8,067,333 |
+| MemTotal, KiB | 2,045,696 | 2,045,768 |
+| Page tables of 40 small programs, KiB, n=2 | 1648, 1676 | 1372, 1372 |
+| Page tables of a process laid out like a PSP game, KiB, n=2 | 352, 356 | 344, 348 |
+| Page tables of RetroArch with Gambatte (Ubuntu's build), KiB | 380 | 372 |
+| Page tables of PipeWire (Ubuntu's build), KiB | 72 | 64 |
+| Fork and exit, µs | 346 to 349 | 336 to 339 |
+| Start a program and exit, µs | 775 | 765 |
+| Page fault, ns | 6770 | 6755 |
+
+So each process saves two 4 KiB pages, whatever its size: one for the low half of
+the address space, where the program is, and one for the high half with its
+libraries and stack. At the menu that is about 0.1 MB in all.
+
+**What a TLB miss saves: little.** The A53 looks an address up in a small first
+TLB, then in a [512-entry one](https://documentation-service.arm.com/static/5e9075f9c8052b1608761519),
+and then walks the tables. A [64-entry walk cache](https://chipsandcheese.com/p/arms-cortex-a53-tiny-but-important)
+keeps the pointers to last-level tables, each of which covers 2 MB.
+
+| Walk | Table reads, 48 bits | 39 bits |
+| --- | ---: | ---: |
+| 4 KiB page, walk cache hit | 1 | 1 |
+| 4 KiB page, walk cache miss | 4 | 3 |
+| 2 MB block, so the kernel's [RAM map](IDLE_MEMORY.md#large-pages-for-the-ram-map) | 3 | 2 |
+
+The walk cache reaches 128 MB, and our heaviest games hold under 190 MB in all, so
+most walks already need one read. The read that goes is the top one, which nearly
+always sits in a cache: a few cycles, not a trip to RAM. This is analysis. The A53
+cannot count walks, so only frame times on B can settle it.
+
+**Programs (source, at our pins).** Over 60 source trees and DraStic's binary, read for
+fixed addresses, high hints, address tags and large reservations.
+
+| Program | What it asks for | Verdict |
+| --- | --- | --- |
+| PPSSPP | 8 GiB to find an aligned 4 GiB, then fixed maps inside it. Fallback address 0x2300000000 | Fits |
+| Flycast | 4 GiB and its context, fixed maps inside | Fits |
+| mupen64plus-next | A 32 MB code area in the core. paraLLEl's RSP reserves 1 GiB | Fits |
+| Yabasanshiro, PCSX-ReARMed, PicoDrive, puae, DOSBox Pure | Code anywhere or near the core, RAM at hints under 4 GiB | Same as today |
+| Other cores, RetroArch, OpenBOR, SDL, MPV, PipeWire, Mesa 24.0.9, glibc 2.41 | Nothing fixed | Same as today |
+| LuaJIT (MPV, KOReader) | Any address under 47 bits | Fits better: today the kernel's first offer lies above that, so it asks again at random addresses |
+| DraStic | Shared memory at address 0, then maps over its own | Same as today |
+| DSperate (planned) | 4 GiB for each view | Fits |
+| Box64 | Looks at its own map and picks a 39-bit layout. Only the Wine path wants addresses above 0x700000000000, and we ship no Wine | Works, see below |
+| Box86 and 32-bit ports | 4 GiB of 32-bit space | Unchanged |
+| Mono, Java, Python (inside ports, not pinned by us) | Java's heap goes low. ZGC adapts | Work, see below |
+
+Nothing breaks in source. An x86-64 program that insists on an address above 512 GiB
+would fail under Box64. None is known.
+
+**Ran in the guest on both kernels:** the mapping pattern of each JIT above, a
+32-bit program, our LuaJIT with its compiler on, our Box64 with threads, a 4 GiB
+reservation and a low mapping in two x86-64 programs, bird-init as PID 1
+([check](../tools/cloud/check-bird-init-guest.sh), 39 bits only), and from Ubuntu
+24.04 RetroArch with Gambatte and mGBA, Mono's compiler, Java 21 with its default
+collector, G1 and ZGC, and PipeWire. Same results on both. PPSSPP, Flycast, N64,
+Saturn, DraStic and Mesa have not run on 39 bits here.
+
+**Decision.** Worth having if B shows no loss, for the memory and the faster fork.
+Not a speed-up to expect in games.
+[Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
+the fragment go and the recipe sets 39 bits itself.
+
+**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MB. That is a
+PlayStation's RAM and a sixteenth of a PSP's. Our kernel hands out 2 MB pages only to
+a program that asks (`TRANSPARENT_HUGEPAGE_MADVISE`), and only PCSX-ReARMed, Box64
+and Box86 do. Shared memory, where PPSSPP, Flycast and DraStic keep the
+console's RAM, never gets them. That is an inherited default. Proposed next: large
+pages for emulated RAM and JIT code, judged with `play-trace --tlb`. It costs memory
+only where a program leaves part of a 2 MB page unused.
+
 ## Maintained kernel branch screening (task 22)
 
 **Proposed / host, 2026-12-21.** [kernel.org](https://www.kernel.org/)
@@ -382,6 +475,7 @@ refreshed stack.
 | H700 0009, 0040, 0124, 0144, 0155, 0200, 0901 | Applied in the partial tree, with zero fuzz. |
 | System axp717, h700-power, h700-usb, h700-pll, h700-codec, axp717-reason | Applied in the partial tree, with zero fuzz; this does not supersede recipe driver hash checks. |
 | Trim exfat-dir-plug, sun4i-panel-orientation, omit-slab-sysfs | Applied in the partial tree, with zero fuzz. |
+| System exfat-rename | Not replayed: added later. Drop it when the new tree's `exfat_init_ext_entry` sets `es->num_entries` itself, as torvalds/linux does. |
 
 **Host check:** 16 applied, 16 blocked. `olddefconfig` on the partial
 tree (Debian AArch64 GCC 14.2.0-19 / binutils 2.44, with the current recipe

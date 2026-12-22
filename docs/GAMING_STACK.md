@@ -69,6 +69,29 @@ Consequences:
 - Closed code (DraStic, many ports) only responds to shared changes and to
   scheduling. A plan that depends on editing each game cannot cover it.
 
+## RetroArch: upstream now, and later
+
+**Direction (dani, 2026-12-22).** RetroArch stays easy to pull in, and so do future
+ROCKNIX patches, "that we can judge as beneficial or not". dani also expects the end
+product to be "very different than our current product". So being close to upstream
+is a way to take good work, not the goal.
+
+How we apply that to a change today (our reading):
+
+- [apps.sh](../tools/system/apps.sh) builds a pinned upstream commit. Our changes are
+  separate patches on top, one subject each, and larger new code goes in files of its own
+  with a small hook, so a new pin moves with little rework.
+- A new RetroArch pin or ROCKNIX patch gets a verdict: what a person gains here, what it
+  costs, and take or leave. Being upstream is no reason to take it, and an inherited
+  patch needs a reason to stay.
+- What is fixed on this handheld belongs in the C code or the build, not in a script
+  that checks it at each launch.
+
+**A player of our own is [planned](PLAYING_GAMES.md)** (dani asked for the plan on 2026-12-22,
+building it is not decided). It is not a smaller RetroArch: it "can be completely reimagined to fit our
+goals and priorities" ([the vision](../DEV_PLAN.md#the-vision)). RetroArch stays as the
+control for speed and correct behavior, and saves, states and settings must keep working.
+
 ## Inherited settings
 
 The RetroArch values below are from the pinned H700 seed. Managed sessions
@@ -128,13 +151,13 @@ scanout takes half as long. We also own the panel description, so a refresh
 that matches 59.73 Hz or 50 Hz systems is possible. New timings need care and
 a person watching the screen.
 
-**Heat.** The tree has CPU trip points at 60 and 70 °C. On the installed
-build nothing is attached to them: B has CPU and GPU cooling devices, but none
-is bound to a zone, so the first action is the critical shutdown at 110 °C
-(read on B) and a long game at a fixed 1416 MHz has no soft limit. The
-development build now binds the CPU to both trips
+**Heat.** The tree has CPU trip points at 60 and 70 °C. Up to build 8
+nothing was attached to them: B had CPU and GPU cooling devices, but none
+was bound to a zone, so the first action was the critical shutdown at 110 °C
+(read on B) and a long game at a fixed 1416 MHz had no soft limit. Since
+build 12 the device tree binds the CPU to both trips
 ([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
-60 °C, as far as needed at 70 °C. Not yet installed or checked on B.
+60 °C, as far as needed at 70 °C. Not yet checked under load.
 
 ## Where each optimization belongs
 
@@ -194,9 +217,9 @@ if the owner dies.
 **Stick polling.** Not part of the manager. The menu ignores the sticks, so a
 kernel change that pauses them while no open reader wants them is preferred
 over a launch-time setting: a game gets them back by opening the pad, and a
-crash leaves nothing to restore. It is guest-tested on a branch and merges if
-the [battery run](IDLE_POWER.md#needs-c) shows a saving beyond its noise and
-the checks listed there pass.
+crash leaves nothing to restore. It is
+[guest-tested and not merged](IDLE_POWER.md#sticks-rest-without-a-reader-not-merged):
+the unplugged run on B showed no saving.
 
 **Limits.** No CPU hotplug: the existing `threads` setting takes cores offline,
 and placement does the same job safely. No voltage, DRAM or overclock changes.
@@ -442,8 +465,8 @@ spread and so is not ruled out. No ceiling changes.
 
 **Open for frame latency work.** At 1416 MHz Soulcalibur showed 37 pictures a
 second and F-Zero X 19 while the processor was 58% and 79% idle and sound kept
-its rhythm. Total CPU is not what limits them. **The gaming thread has this**
-(since 2026-12-22), so please don't start it elsewhere.
+its rhythm. Total CPU is not what limits them. The causes are below; no fix
+has passed yet.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 
@@ -477,9 +500,47 @@ also needs a one-time change that keeps the user's own choices. N64 names are
 all valid. PlayStation, MAME 2003-Plus and Amiga carry some dead names, which
 turn nothing off that was found to matter. Not checked: 32-bit PCSX.
 
-**To test, one at a time:** an asynchronous GPU copy for F-Zero X (the game
-still gets its copy, a picture later), and for Soulcalibur passing the vertex
-range to Mesa, then the waiting setting after measuring its button delay.
+**Where the four candidate fixes stand (2026-12-22, wind-down).** None is in
+a build. The code is in `tools/system/`, used by no recipe:
+`flycast-range.patch` (2), `mupen-blit.patch` (3), `mesa-readpixels.patch`
+(4), and `flycast-wait.patch`, which makes the wait of (1) the core's default
+(checked only that it applies). To try 2 or 3, apply it with `patch -p1` in
+that core's case in `cores.sh`. Numbers are B on v0.1.0-alpha.1-i4e5879b, 1416 MHz, balanced; build
+12 ships the same two cores byte for byte. To rerun one, build the change,
+check which core file is actually loaded, then measure pictures a second,
+press to picture, a screenshot comparison and a second game.
+
+1. **Soulcalibur, setting only:** `flycast2021_synchronous_rendering =
+   "enabled"`. 46.9 and 45.7 pictures a second against 38.5 to 42.5; press to
+   picture 56.8 and 54.3 ms against 59 to 65. Game speed about 60 either way.
+   The best candidate. Left: more launches, Crazy Taxi, picture comparison,
+   and the one-time change for cards that already played a Dreamcast game.
+2. **Soulcalibur, code, never measured** (metallic77/flycast 603814c9,
+   `core/rend/gles/gldraw.cpp`, `DrawList`, `SortTriangles`, `DrawSorted`).
+   Without a range Panfrost scans each draw's indices through uncached
+   memory. Replace the three `glDrawElements` calls with a helper that, on
+   GLES 3, takes the lowest and highest index in `[first, first + count)` and
+   calls `glDrawRangeElements` (declare it by hand: the file uses GLES 2
+   headers). Make `vidx_sort` a file static so `DrawSorted` can read it. It
+   builds; the source-system and licence host tests passed.
+3. **F-Zero X, code** (mupen64plus-libretro-nx 7c7f1106,
+   `libretro-common/glsm/glsm.c`): drop the version test and set
+   `copy_image_support = 0`, so copies blit on the GPU where
+   `glCopyImageSubData` runs on the CPU. 20.0 and 20.1 against 18.3 to 19.1;
+   press to picture 118 and 121 ms against 136 to 144. Too small to call
+   fixed. Super Mario 64 and a full picture comparison not done.
+4. **F-Zero X, Mesa 24.0.9 experiment**
+   (`st_cb_readpixels.c`, `st_ReadPixels`): take the shader download path
+   for pixel buffers even without `prefer_blit_based_texture_transfer`
+   (skip the first fallback when `st->pbo.download_enabled &&
+   pack->BufferObj`, then fall back right after the pixel-buffer attempt).
+   With 3 it gave 20.05, one launch: **no gain, drop it** unless a profile
+   shows the path is taken.
+
+**For dani to choose.** What really limits F-Zero X is the copy back to N64 memory
+(`EnableCopyColorToRDRAM`, shipped Async): off gave 34 pictures a second with
+the GPU 99% busy, but games that read the picture back can break, so that is
+an accuracy choice. Next: profile what the asynchronous copy still waits for.
 
 ## mGBA version
 
@@ -686,7 +747,7 @@ timers and interrupts were compared after every frame.
 | 50 Hz, and a reset in mid-game | 500 | 0 |
 | The AArch64 core in qemu-user, a shorter run of the same | all | 0 |
 | `follow` against the unpatched core | 180 | 0 |
-| Save states | Byte for byte the same, and each path continues the other's | 0 |
+| Save states | Byte for byte the same on both paths, and each continues the other's | 0 |
 
 The thread sanitizer reports no race in batches and 87 in five frames of today's thread.
 
@@ -706,12 +767,43 @@ and a save state is about 35 ms shorter, because fixed sleeps are gone.
 (21 s). The recipe runs the same check on the objects it just built, so on the Mac's
 AArch64 builder it also covers that processor's memory order, which qemu doesn't.
 
-**Not ours, found on the way.** Yabasanshiro's save states leave out the 68000's
-registers (`M68KMusashiSaveState` writes nothing). A state opened in a fresh session
-therefore doesn't continue the same music or sounds, on either path. That concerns
-Saturn resume points and needs a new state number to fix.
+Its save states used to differ from the game that made them. That is fixed in the
+[next section](#saturn-save-states).
 
 **Needs a unit.** B18 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+
+## Saturn save states
+
+2026-12-22. **Fixed in the core, on for everyone.** [saturn-state.patch](../tools/system/saturn-state.patch).
+A resume point on the unpatched core opened, but in a new session the game never went
+on as it had been: every frame after it differed. The state left out:
+
+- all registers of the 68000 that plays the music, and how far into the frame the
+  sound chip was;
+- the CD music already read, up to two seconds;
+- the disc drive's timing, its half-read sector and its link to a transfer under way.
+  A game saved during a transfer would follow an empty pointer in a new session
+  (from the source, not seen in a game);
+- interrupts waiting for the SH-2s. The recompiler counted them as zero;
+- the SH-2s' watchdog timers and leftover cycles, the interlace field, and smaller
+  clocks.
+
+They go in one new chunk at the end. **Older states still load**, and go on as they
+did before: what they never held can't come back. The unpatched core loads new states
+too, so the state number stays 1. A state grows from 4.85 to 5.22 MB before packing,
+nearly all of it the CD music. Music already played is written as zeros.
+
+The recompiler also charged a game for reading ahead when it compiled a block. After a
+load every block is compiled anew, so the game lost cycles. Compiling is now free.
+
+**Host.** Eight generated programs, each saved and opened in a new session and in the
+middle of a running one: 0 of 480 frames differ in sound, sound chip, memory, registers
+and clocks. The AArch64 core with its recompiler gives the same in qemu-user. Also equal:
+50 Hz, and states crossing between `follow` and `batch`. The check runs after every
+build of the core.
+
+**Not covered.** What the GPU has drawn, so the first picture after a resume can be off
+as before. The check doesn't draw. No unit and no commercial game has run it: B18.
 
 ## Order of work
 

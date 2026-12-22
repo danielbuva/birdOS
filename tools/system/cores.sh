@@ -140,14 +140,22 @@ one() (
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp
             patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
+        # FM busy time, bus refresh, pads and the sound still on its way.
+        genesis_plus_gx)
+            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
+            patch -p1 --fuzz=0 </recipe/genesis-state.patch ;;
+        # A game file may be refused, but never end the frontend.
+        snes9x) patch -p1 --fuzz=0 </recipe/snes9x-load.patch ;;
         # Load a state right after saving one, as undo does.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
-        # Carry the sound still on its way to the speaker in states.
-        stella|fuse) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
+        # Carry the sound still on its way to the speaker in states, and
+        # Gearsystem's sound chip.
+        stella|fuse|gearsystem) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
         # A sound thread that can sleep, off by default.
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c
-            patch -p1 --fuzz=0 </recipe/saturn-sound.patch ;;
+            patch -p1 --fuzz=0 </recipe/saturn-sound.patch
+            patch -p1 --fuzz=0 </recipe/saturn-state.patch ;;
     esac
     output=${core}_libretro
     metadata=$output
@@ -255,11 +263,11 @@ one() (
         grep -q " retro_$symbol$" "$work/exports"
     done
     check_load "$dest/${core}_libretro.so"
-    if [[ $core = nestopia || $core = fmsx ]]; then
+    if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    if [[ $core = stella || $core = fuse ]]; then
+    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi

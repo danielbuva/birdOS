@@ -1,0 +1,77 @@
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index d381c61..d3e9edb 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1205,7 +1205,8 @@ bool retro_load_game(const struct retro_game_info *game)
+         }
+ 
+         else
+-        if ((is_bsx((uint8 *) game->data + 0x7fc0)==1) | (is_bsx((uint8 *) game->data + 0xffc0)==1)) {
++        if ((game->size >= 0x7fe0 && is_bsx((uint8 *) game->data + 0x7fc0)==1) ||
++            (game->size >= 0xffe0 && is_bsx((uint8 *) game->data + 0xffc0)==1)) {
+             if ((rom_loaded = LoadBIOS(biosrom,"BS-X.bin",0x100000)))
+             rom_loaded = Memory.LoadMultiCartMem(biosrom, 0x100000, (const uint8_t*)game->data, game->size, 0, 0);
+         }
+diff --git a/memmap.cpp b/memmap.cpp
+index 6aae7bd..50fc965 100644
+--- a/memmap.cpp
++++ b/memmap.cpp
+@@ -794,7 +794,8 @@ static void S9xDeinterleaveType1 (int size, uint8 *base)
+ 	Settings.DisplayColor = BUILD_PIXEL(0, 31, 0);
+ 	SET_UI_COLOR(0, 255, 0);
+ 
+-	uint8	blocks[256];
++	// 32 KB blocks, up to the largest image
++	uint16	blocks[CMemory::MAX_ROM_SIZE >> 15];
+ 	int		nblocks = size >> 16;
+ 
+ 	for (int i = 0; i < nblocks; i++)
+@@ -815,7 +816,7 @@ static void S9xDeinterleaveType1 (int size, uint8 *base)
+ 					memmove(tmp, &base[blocks[j] * 0x8000], 0x8000);
+ 					memmove(&base[blocks[j] * 0x8000], &base[blocks[i] * 0x8000], 0x8000);
+ 					memmove(&base[blocks[i] * 0x8000], tmp, 0x8000);
+-					uint8	b = blocks[j];
++					uint16	b = blocks[j];
+ 					blocks[j] = blocks[i];
+ 					blocks[i] = b;
+ 					break;
+@@ -1448,8 +1449,13 @@ bool8 CMemory::LoadROMInt (int32 ROMfillSize)
+ 					break;
+ 
+ 				case 5:
+-					interleaved = TRUE;
+-					tales = TRUE;
++					// ExHiROM starts above 4 MB. In a smaller image this byte is
++					// wrong, for example the end of a title that is too long.
++					if (CalculatedSize > 0x400000)
++					{
++						interleaved = TRUE;
++						tales = TRUE;
++					}
+ 					break;
+ 			}
+ 		}
+@@ -1568,6 +1574,11 @@ bool8 CMemory::LoadMultiCartMem (const uint8 *sourceA, uint32 sourceASize,
+                                  const uint8 *bios, uint32 biosSize)
+ {
+     uint32 offset = 0;
++
++    if ((bios ? (uint64) biosSize : 0) + (sourceA ? (uint64) sourceASize : 0) +
++        (sourceB ? (uint64) sourceBSize : 0) > MAX_ROM_SIZE)
++        return FALSE;
++
+     memset(ROM, 0, MAX_ROM_SIZE);
+ 	memset(&Multi, 0, sizeof(Multi));
+ 
+@@ -2376,7 +2387,10 @@ void CMemory::InitROM (void)
+ 	}
+ 
+ 	// SRAM size
+-	SRAMMask = SRAMSize ? ((1 << (SRAMSize + 3)) * 128) - 1 : 0;
++	SRAMMask = SRAMSize ? ((1u << ((SRAMSize + 3) & 31)) * 128) - 1 : 0;
++	// the header may ask for more than there is
++	if (SRAMMask >= SRAM_SIZE)
++		SRAMMask = SRAM_SIZE - 1;
+ 
+ 	// checksum
+ 	if (!isChecksumOK || ((uint32) CalculatedSize > (uint32) (((1 << (ROMSize - 7)) * 128) * 1024)))

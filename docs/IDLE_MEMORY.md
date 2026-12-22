@@ -4,8 +4,10 @@ What the one main build holds at the menu, what was cut and what comes next.
 Metric M1 in [DEV_PLAN](../DEV_PLAN.md#metrics). Latency comes first: a change
 here must not cost any.
 
-States: the audio and kernel changes below are **source, checked in QEMU
-guests**. Nothing on this page is installed. No device numbers yet.
+States: the changes under [Changed in source](#changed-in-source) are **installed
+since build 12**. The numbers here are from QEMU guests. On C all processes at
+the menu hold 33.2 MB instead of 40.0 ([baseline](BASELINE.md), n=1 each). The
+table below is from before the cuts.
 
 ## Where it goes
 
@@ -153,6 +155,9 @@ uses 2 MB blocks, as if booted with `rodata=noalias`:
 - Cost: a kernel bug that already allows writing to any address could also
   change read-only kernel data and module code. The first map stays protected.
   Games and applications here already run as root.
+
+[Three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables), a trial,
+would save 8 KiB more for each process.
 
 `rodata=on` on the kernel command line restores the 4 KiB map for a test.
 Play time was not measured with it.

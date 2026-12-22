@@ -28,6 +28,10 @@ tools/system/build.sh fetch-seed  # online: curl, shasum; three locked sources
 tools/system/build.sh check-seed  # offline: Python 3, mke2fs, debugfs, e2fsck
 ```
 
+Where codeload.github.com is refused, as in some cloud sandboxes,
+[storage-seed.sh](../tools/cloud/storage-seed.sh) fetches the same bytes with Git
+and prints both digests of a checkout, which is what a new pin needs.
+
 The check reads only the required files from the ROCKNIX board and hotkey
 archives plus MAME high-score metadata. It verifies all 13 input defaults,
 builds two temporary images with and without a parent build epoch, checks

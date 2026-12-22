@@ -4,9 +4,17 @@
   audio_guest.py check               exercise bird-audio (tools/system/check-audio.sh)
   audio_guest.py check wireplumber   the same checks on WirePlumber, for reference
   audio_guest.py time [N]            alternate both, N boots each (default 3)
+  audio_guest.py compare OLD NEW [N] the birdOS session on two PipeWire builds
+                                     from pipewire_build.sh, N boots each
+
+BIRD_PIPEWIRE=TREE runs "check" on such a build instead of Ubuntu's.
+"compare" counts instructions instead of host time: every emulated
+instruction advances the guest's clock by 2 ns, so a busy host changes
+nothing and repeated boots differ little.
 
 The guest is Ubuntu 25.04's kernel, PipeWire 1.2.7 and WirePlumber 0.5.8 with
-birdOS's codec profile and WirePlumber settings; SYSTEM has 1.2.8 and 0.5.5.
+birdOS's codec profile and WirePlumber settings; SYSTEM has 1.2.8
+and 0.5.5. pipewire_build.sh builds those and the waiting 1.6.12.
 snd-dummy stands in for the codec. Emulated times compare the two arms with
 each other and nothing else.
 
@@ -119,11 +127,33 @@ def fetch():
     return root
 
 
-def compose(root):
+def replace_pipewire(tree, build):
+    """Put a source-built PipeWire (and WirePlumber) in place of Ubuntu's."""
+    build = Path(build).resolve(strict=True)
+    parts = [f"{LIB}/pipewire-0.3", f"{LIB}/spa-0.2", "usr/share/pipewire", "usr/include/pipewire-0.3",
+             "usr/include/spa-0.2", "usr/share/alsa-card-profile"]
+    if any((build / LIB).glob("libwireplumber-*")):
+        parts += [f"{LIB}/wireplumber-0.5", "usr/share/wireplumber"]
+        for old in (tree / LIB).glob("libwireplumber-*"):
+            old.unlink()
+    for part in parts:
+        shutil.rmtree(tree / part, ignore_errors=True)
+    for old in [*(tree / LIB).glob("libpipewire-0.3.so*"), *(tree / LIB).glob("alsa-lib/libasound_module_*_pipewire.so")]:
+        old.unlink()
+    run("cp", "-a", "--remove-destination", f"{build}/usr", f"{tree}/")
+    # Stripped, as SYSTEM ships it. Page cache and PSS depend on it.
+    for path in [*(tree / LIB).glob("libpipewire-0.3.so.0.*"), *(tree / LIB).glob("libwireplumber-0.5.so.0.*"),
+                 *(tree / LIB / "pipewire-0.3").glob("*.so"), *(tree / LIB / "spa-0.2").rglob("*.so")]:
+        run("aarch64-linux-gnu-strip", "--strip-unneeded", path)
+
+
+def compose(root, build=None, name="root"):
     """Add birdOS's own files and make the image."""
-    image, tree = WORK / "root.img", WORK / "tree"
+    image, tree = WORK / f"{name}.img", WORK / "tree"
     shutil.rmtree(tree, ignore_errors=True)
     run("cp", "-a", root, tree)
+    if build:
+        replace_pipewire(tree, build)
     for d in ("dev", "proc", "sys", "run", "tmp", "storage"):
         (tree / d).mkdir(exist_ok=True)
     # Unpacking may refuse absolute links. These two carry the ALSA plugin.
@@ -175,7 +205,7 @@ def compose(root):
     return image, check
 
 
-def boot(image, check, *arguments):
+def boot(image, check, *arguments, counted=False):
     (check / "arguments").write_text(" ".join(arguments))
     with tempfile.NamedTemporaryFile(dir=WORK, suffix=".tar") as disk:
         run("tar", "cf", disk.name, "--owner=0", "--group=0", "--mtime=@0", "-C", check, ".")
@@ -184,6 +214,7 @@ def boot(image, check, *arguments):
         result = subprocess.run(
             ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1024",
              "-nographic", "-no-reboot", "-nic", "none", "-kernel", str(WORK / "Image"),
+             *(("-icount", "shift=1,sleep=off") if counted else ()),
              "-append", "console=ttyAMA0 quiet loglevel=3 panic=-1 root=/dev/vdb rw init=/init",
              "-drive", f"file={image},if=none,id=a,format=raw,snapshot=on",
              "-device", "virtio-blk-device,drive=a",
@@ -193,11 +224,44 @@ def boot(image, check, *arguments):
     return result.stdout.decode(errors="replace").replace("\r", "")
 
 
+def collect(row, out, arm):
+    result = re.search(r"^RESULT \w+ (.*)$", out, re.M)
+    if not result:
+        raise SystemExit(out)
+    for key, value in re.findall(r"(\w+)=(\d+)", result[1]):
+        row.setdefault(key, []).append(int(value))
+    for client, value in re.findall(r"^start (\w+) (\d+)$", out, re.M):
+        row.setdefault("first sound, " + client, []).append(int(value))
+
+
+def report(rows):
+    arms = list(rows)
+    print(f"{'':24}" + "".join(f"{a:>28}" for a in arms))
+    for key in rows[arms[-1]]:
+        cells = (f"{statistics.median(v):g} [{min(v)}-{max(v)}]" for v in (rows[a][key] for a in arms))
+        print(f"{key:24}" + "".join(f"{c:>28}" for c in cells))
+
+
+def compare(old, new, count):
+    root, rows = fetch(), {}
+    builds = {name: compose(root, tree, name) for name, tree in (("old", old), ("new", new))}
+    # Both arms share the check directory's name, not its bird-audio build:
+    # that module is inside each image.
+    for _ in range(count):
+        for name, (image, check) in builds.items():
+            collect(rows.setdefault(name, {}), boot(image, check, "time", "bird", counted=True), name)
+    report(rows)
+
+
 def main():
     argv = sys.argv[1:]
-    if not argv or argv[0] not in ("check", "time"):
+    if not argv or argv[0] not in ("check", "time", "compare"):
         raise SystemExit(__doc__)
-    image, check = compose(fetch())
+    if argv[0] == "compare":
+        if len(argv) not in (3, 4):
+            raise SystemExit(__doc__)
+        return compare(argv[1], argv[2], int(argv[3]) if len(argv) > 3 else 3)
+    image, check = compose(fetch(), os.environ.get("BIRD_PIPEWIRE"))
     if argv[0] == "check":
         arm = argv[1] if len(argv) > 1 else "bird"
         out = boot(image, check, "check", arm)
@@ -206,19 +270,8 @@ def main():
     rows = {}
     for _ in range(int(argv[1]) if len(argv) > 1 else 3):
         for arm in ("wireplumber", "bird"):
-            out = boot(image, check, "time", arm)
-            result = re.search(r"^RESULT \w+ (.*)$", out, re.M)
-            if not result:
-                raise SystemExit(out)
-            row = rows.setdefault(arm, {})
-            for key, value in re.findall(r"(\w+)=(\d+)", result[1]):
-                row.setdefault(key, []).append(int(value))
-            for client, value in re.findall(r"^start (\w+) (\d+)$", out, re.M):
-                row.setdefault("first sound, " + client, []).append(int(value))
-    print(f"{'':24}{'wireplumber':>24}{'bird':>24}")
-    for key in rows["bird"]:
-        cells = (f"{statistics.median(v):g} [{min(v)}-{max(v)}]" for v in (rows["wireplumber"][key], rows["bird"][key]))
-        print(f"{key:24}" + "".join(f"{c:>24}" for c in cells))
+            collect(rows.setdefault(arm, {}), boot(image, check, "time", arm), arm)
+    report(rows)
 
 
 if __name__ == "__main__":

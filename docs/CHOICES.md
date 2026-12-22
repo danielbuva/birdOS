@@ -258,6 +258,7 @@ every point is done. Being in the build or passing a guest test is not enough.
 | PortMaster, 32-bit ports | Wi-Fi first. Then install and play one port, with the pack chosen and with it left out |
 | TV output | A picture and sound on a real TV, plugging in and out, and the panel still starts as fast with no TV. Both display trees belong to the same signed build |
 | Bluetooth | Pair, reconnect and forget a controller without a command, and off costs nothing |
+| Power down idle cores | The loader for it is approved and on the card, [B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power) shows less draw at the menu, and games and the menu answer as fast as without it. Never on C |
 
 If it is part of the base, everyone has it and it is listed under "On every card". Only
 a part that can be left out becomes a choice.

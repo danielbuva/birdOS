@@ -54,6 +54,8 @@ the plain decoder from source for the [guest check](test-direct.sh).
 [sleep/build.sh](sleep/build.sh) builds a BL31 that offers
 [deep sleep](../../docs/DEEP_SLEEP.md). The item `sleep` of `jump/build.sh`
 puts it into a loader. That is a proposal: the build above does not use it.
+[idle/build.sh](idle/build.sh) adds [idle cores that power down](../../docs/IDLE_POWER.md#the-firmware)
+to that BL31, at the same size, also as a proposal.
 
 The item `fit-direct` is a second proposal, independent of it: the first stage
 reads BL31 and U-Boot proper straight to their address instead of copying them

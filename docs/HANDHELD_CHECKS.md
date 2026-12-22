@@ -3,18 +3,20 @@
 Checks still owed for changes already on `main`. Remove a line once its result is
 recorded in the document that owns it.
 
-Reviewed up to main adc6640 (2026-12-22). Keep the 20% battery minimum, 70% cap and C's CPU mask.
+This is the only list of physical checks. Pages that own a subject hold the steps,
+and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
+minimum, 70% cap and C's CPU mask.
 
-## Ready for the next build
-An ordinary build from main at the commit that added this line, or later. The
-screen-rate records are off by default since f43e7b2, so de046a5 no longer has to be
-kept out. The HDMI display tree stays a separate choice.
+Reviewed 2026-12-22 against `main` at e6a8e6fe. A and C ran build 13 (e59d38d) and B
+build 12. Everything that landed after e59d38d is **source only**: see
+[what the next build brings](SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). Trials
+are off by default and stay out of an ordinary build.
 
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
 
-1. **Baseline build**: done, [build 12](BASELINE.md) is on A, B and C. Now the checks
-   that need no hands, B1 (kiosk timing) and B6 (frame delay) first.
+1. **Baseline build**: done, [build 12](BASELINE.md) was measured. Build 13 matches it.
+   Now the checks that need no hands, B1 (kiosk timing) and B6 (late reading) first.
 2. **G1 to G7 on that build**, before anything else changes. The
    [table in GAMING_STACK](GAMING_STACK.md#benchmarks) has the methods:
 
@@ -33,8 +35,8 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    them in GAMING_STACK. Phases 2 to 4 are judged against these numbers.
 3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
 4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
-5. **The next ordinary build:** P1, P3, B6, B6c, and `bird-ready`'s real
-   gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 12:
+5. **The next ordinary build:** P1, P3, P4, B6, B6c, and `bird-ready`'s real
+   gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 13:
    the same modules in `lsmod`, the same records for block, net, rfkill and usb, Tools >
    Wi-Fi and Bluetooth open, a pad plugged in before power-on works, `/sys/fs/pstore` is filled. It needs no trial build, only override files.
 6. **Trial files beside that build,** each swapped alone, on B: the Saturn core (B18),
@@ -83,10 +85,25 @@ load a save made on the other setting and hear whether the sound comes back.
 12. Approve or refuse a [loader](LOADER_START.md) by its exact digest, and later the [deep sleep](DEEP_SLEEP.md) one. A bad one leaves B dark until the card is rewritten in the reader.
 13. The [USB rescue checks](FEL.md#device-checks-for-dani). `sunxi-fel` is built on the Mac in `kernel/work/fel/`.
 
+**Everyday use, any handheld, about 20 minutes**
+
+14. Select+Start leaves a game, also within a second of starting it and pressed twice.
+    The menu comes back once, on the same row.
+15. Lid closed and opened quickly in a game, sleep, wake, and Quit > Shutdown. The save
+    is there each time.
+16. One game of every kind (RetroArch, PSP, DS, OpenBOR, a port), a film, music and a
+    book: picture, sound, brightness and volume keys, and a controller pulled out.
+17. Charging stops at the limit and starts again below it.
+
+**Only with a spare card and a way to rewrite it**
+
+18. A power cut during an update, a build that doesn't start, and repair with L2 + R2.
+
 ## 1. Build (Mac)
-- `tools/system/build.sh fetch-cores stella fuse mgba && tools/system/build.sh cores stella fuse mgba`. mGBA now builds with CMake and both its save checks must run.
-- Both RetroArch ABIs after 14e7d64, the kiosk, both launchers, then `tools/system/build.sh console-multilib` and check-system.py.
-- `bird-pipewire.patch` has only been checked with `git apply` against the pinned file: watch that it applies in the full series.
+The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding), so every stage runs again. Watch for these:
+
+- `bird-pipewire.patch`, `bird-pace.patch` and `exfat-rename.patch` were only checked with `git apply` or outside the pinned SDK. They must apply without fuzz.
+- Cores with new patches: Gearsystem and Yabasanshiro. Their state checks run in the `cores` stage and must pass on AArch64.
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
 - With the PipeWire 1.6 update: also build it without GSettings, by adding to `buildroot.patch` the change of `-Dgsettings=enabled` to `-Dgsettings=disabled` in `package/pipewire/pipewire.mk` (line 181 in 2025.02.20). Its Pulse module then no longer opens GLib in the sound process. Check with `load-map.py --system` that the module needs no libgio.
@@ -95,26 +112,24 @@ load a save made on the other setting and hear whether the sound comes back.
 - After the next `console-multilib` build: `python3 tools/system/load-map.py --system SYSTEM > /tmp/load-map.json`, with SYSTEM the image (needs unsquashfs) or its folder. If it stops on an unclaimed file, add its path to a row of `load-map.tsv` and run it again. Commit the table and `load-map-sizes.tsv`, which then hold real sizes. In the JSON, read `missing` (a library nobody ships) and `blocked` (what still links to a library marked remove) before acting on the [first cuts](COMPONENTS.md#first-cuts).
 - `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
-- After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
-- Unused 32-bit emulators removed (the build after 12): `tools/system/build.sh fetch-armhf && tools/system/build.sh armhf && tools/system/build.sh apps-armhf`, `apps`, the cores, `saves`, `system-multilib` and `system-multilib-test` pass. There is no `saves-armhf`. `apps-armhf` still needs an `-armhf` volume without `box86` and `compat`. Old `apps` and `cores` folders there are no longer used: delete them once. The SYSTEM has no `usr/bin/retroarch32` and no gpsp, desmume or pcsx_rearmed32 core, has `usr/bin/box86`, and is about 7 MB smaller than build 12.
 - Run [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) once on the canonical Nestopia, Snes9x, Gambatte, Beetle PCE Fast, Gearsystem, mGBA and Genesis Plus GX: it exits 0.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
 2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
-3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`.
+3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`. First check that the patch took: in a RetroArch game `chrt -p` or `/proc/PID/task/*/sched` shows its `data-loop.0` at real-time 83 (normal on build 12). The defaults change only after this passes; the code is on branch `dani/project-thread-sp3we6` ([what to watch](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
 5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
 7. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
-8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)). Build 12 on C and B, 2026-12-22: made-up GBA and GB battery files and half-way GBA, GB, 2600 and Spectrum games came over, opened and resumed, with every old file unchanged. B's 79 new files came with no "could not". Still owed: a real in-game save, the next build and back again, and, with a person, a power cut on B within 10 seconds of the first menu after an install.
+8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)). Build 12 on C and B, 2026-12-22: made-up GBA and GB battery files and half-way GBA, GB, 2600 and Spectrum games came over, opened and resumed, with every old file unchanged. B's 79 new files came with no "could not". Build 13 on C, back to 12 and forward again: every file unchanged. Still owed: a real in-game save, and, with a person, a power cut on B within 10 seconds of the first menu after an install.
 9. A game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)). Needs a person: USB is up too late to queue one. The rest of build 12's start-up is [measured](BASELINE.md).
-10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes.
+10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes. On build 13 on C the GBA games opened with their saves and Box86 starts. C has no PlayStation or DS game and no port, so the rest needs B.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.
-- **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth, and IMPORT SAVES, the tenth row, is on a page of its own inside the panel (build 12 on C failed both: the values were gone after Problem report and the row was drawn below the panel; fixed in source, host-tested). `bird-nav-latency.py` and boot unchanged.
-- **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool. With a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, it and PORTMASTER are gone, no gap is left, and the rows are still right on the first frame after a game. Opening Tools and moving in it cost the same as before.
+- **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth, and RECENT GAMES and IMPORT SAVES, the last two rows, are on a second page inside the panel (build 12 on C failed both: the values were gone after Problem report and the row was drawn below the panel; fixed in build 13: seen on C, the values after a tool still to do). `bird-nav-latency.py` and boot unchanged.
+- **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool (passed on build 13 on C). With a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, it and PORTMASTER are gone, no gap is left, and the rows are still right on the first frame after a game. Opening Tools and moving in it cost the same as before.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** the CPU cooling device is bound to both trips. Under load the clock drops one step at 60 C and as far as needed at 70 C, and comes back. Then control against CPU-only cooling (GAMING_THERMAL_PROPOSAL.md).
 - **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
@@ -130,6 +145,7 @@ load a save made on the other setting and hear whether the sound comes back.
 - **B5c 60 to 120 Hz with the screen on (same trial build):** the mode list has twelve extra 720 x 480 modes on the original panel, six of them at 52 MHz. `refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3` switches 20 times. `switch_ms` stays near one refresh instead of about 250. The log says "Retiming to" and never "Disabling the CRTC". dani looks for a flash, a roll or a dark moment. Any of these: 120 Hz goes back to the full switch.
 - **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **P3 Built-in inputs without checks (default build):** the menu takes buttons at the first picture and its log says `input /dev/input/event4`. The same after leaving a game, and with a USB pad plugged in from the start. Lid closed and opened, volume and power keys in a game, buttons in a film, L2 and R2 at power-on. With the HDMI tree: a TV keeps standby away, and without one the lid still works. Every new kernel first passes `tools/cloud/check-boot-order.py`, because the numbers now stand alone.
+- **P4 Saves right after a rename (exfat-rename.patch, default kernel):** the patch applies with no fuzz and the canonical build ends. On B, save a state in a game whose state name is shorter than its temporary name by a [15-character step](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22), hold power until off within 5 seconds, put the card in the Mac and run `diskutil unmount` and `fsck_exfat -n` on BIRD-DATA: no file is reported. Do the same once on build 12 to see it fail. Until this kernel is on a unit, answer no when a repair tool offers to delete a file on its card: birdOS can still read it, and a clean shutdown puts it right.
 - **P2 First light (separate trial build, `panel_light=1`, dani watching):** film ten cold starts of the baseline and ten of the trial in slow motion with the power light in view. Compare the first readable menu, and look for a white flash, lines or a fade. Then `refresh-look --swaps 5 --seconds 5` on both builds: `switch_ms` should drop by about 115. Lid closed and opened ten times. Any flash that the baseline doesn't have: the trial is rejected ([why](KERNEL_SPECIALIZATION.md#first-light)).
 - **Every trial above and below:** record it with `play-trace --label GAME --arm NAME`, the control without `--arm`, in ABBA order, and keep the `compare` output. [Which reader covers what](../tools/a53/README.md#which-reader-covers-what).
 - **B6 RetroArch late reading:** off against on for Gambatte, Nestopia and Gearsystem, two launches and 40 presses each, then Snes9x, Genesis Plus GX and Beetle PCE Fast. An override file switches it, no rebuild ([steps](FRAME_LATENCY.md#trial-on-b-check-b6)). Needs the first build with bird-pace.patch.
@@ -165,12 +181,13 @@ load a save made on the other setting and hear whether the sound comes back.
   6. **Memory while playing:** `CmaFree` and MPV's own memory for 720p, 1080p H.264, 1080p HEVC 10 bit and 1080p VP9. A 4K film falls back to the CPU at the start and says so. Fill memory with a game's leftovers first and start a film: the pool still empties in time.
   7. **Trouble.** Lid closed and opened in the middle of a film, 20 seeks in a row, a truncated file, leaving during the first second, 20 films one after the other. After each the next film plays. If the log says the decoder timed out, note the film and whether it needs a restart.
   8. HDMI tree with a TV: the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
-- **B18 Saturn's sound chip in batches (one core, never on C):** `tools/system/build.sh fetch-cores yabasanshiro`, then `tools/system/build.sh cores yabasanshiro`. The build runs [check-saturn.py](../tools/system/check-saturn.py) itself: every line must say 0 frames differ. That is the first run on a real AArch64 processor, so stop and report if it doesn't. Put the core on B ([why](GAMING_STACK.md#saturns-sound-chip-in-batches)).
+- **B18 Saturn's sound chip in batches, and save states (one core, never on C):** `tools/system/build.sh fetch-cores yabasanshiro`, then `tools/system/build.sh cores yabasanshiro`. The build runs [check-saturn.py](../tools/system/check-saturn.py) itself: every line must say 0 frames differ and 0 after a resume. That is the first run on a real AArch64 processor, so stop and report if it doesn't. Put the core on B ([why](GAMING_STACK.md#saturns-sound-chip-in-batches)).
   1. The option goes in `/storage/.config/retroarch/config/YabaSanshiro/YabaSanshiro.opt` (folder name from the source, check it): `yabasanshiro_sound_thread = "batch"`. It counts from the next start of a game. Remove the line for the control. RetroArch rewrites the file, so change it with no game running.
   2. Two games, one in 3D, same scene, ABBA, 60 s each: `play-trace --label GAME --arm batch` against no arm, balanced mode, on battery. Expect the sound thread to fall well below the main thread. If it still "never sleeps", the game keeps the chip's interrupt on: note the game and try another.
   3. dani listens for ten minutes to each game on `batch`: no crackle, missing or late effects, music at the right speed, film sound in step.
-  4. Save on one path, quit, load on the other, both ways. Sound comes back as well as it does without the change.
-  5. Reject if either game shows more late pictures, the main thread uses more CPU, or anything sounds different. If both pass, `batch` becomes the default in saturn-sound.patch.
+  4. **Save states, whichever path wins** ([why](GAMING_STACK.md#saturn-save-states)). Before the new core goes in, keep one resume point made by the old one. With the new core, in both games and one with CD music: play until music and effects run, quit, resume, and listen for a minute. The same tune goes on and effects still sound. Do it ten times, a few of them while the game loads from disc: no hang. Save on `batch` and load on `follow`, and the other way round.
+  5. The old resume point still opens and the game plays. Its music may be wrong until the game starts a new tune, as before.
+  6. Reject `batch` if either game shows more late pictures, the main thread uses more CPU, or anything sounds different. If both pass, it becomes the default in saturn-sound.patch. Steps 4 and 5 are judged apart: a hang or an old state that no longer opens rejects saturn-state.patch.
 - **B19 One preemptive frame (no rebuild, after B6):** Nestopia, then Snes9x, the two cores that [play exactly from a restored state](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames). A disposable run with `run_ahead_enabled = "false"`, `preemptive_frames_enable = "true"` and `run_ahead_frames = "1"` applied after the managed settings, which otherwise write zero. Confirm the values in the log.
   1. ABBA with `play-trace --arm preempt`, 40 presses and 10 minutes each: press to flip should fall by about one refresh in a game that reacts a frame late.
   2. Late flips, above all on the frames with a press, which run the core twice. Longest frame, sound underruns, battery voltage.
@@ -178,9 +195,53 @@ load a save made on the other setting and hear whether the sound comes back.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Never on Genesis Plus GX, mGBA, Gearsystem, Gambatte or Beetle PCE Fast as pinned.
 - **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `-D__ARM_NEON__` added to CFLAGS in apps.sh and `--disable-neon` left in place. On the Mac, the same input gives the same samples to within one step. On B: no crackle, no more underruns than before, and battery over ten minutes, ABBA. Expect about 19,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
+- **B21 Recent games (default build):** [what to expect](RECENT_GAMES.md).
+  1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home.
+  2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.
+  3. Tools > RECENT GAMES through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
+  4. Start a game and hold power until it is off within two seconds. The earlier games are all listed.
+  5. `bird-nav-latency.py -n 40 --button menu` against the D-pad on the same build. Then `bird-bench.py` for boot, launch and return against build 12, with the list shown and hidden: no change expected, launch perhaps a little shorter.
+- **B22 Idle cores that power down (trial loader and kernel, B only, never C):** [why and how](IDLE_POWER.md#idle-cores-that-power-down). After the loader trials of `direct` and deep sleep. The loader needs dani's yes by its digest.
+  1. Before anything is built: `cat /sys/devices/soc0/revision` on A, B and C, read only. Note the low three bits in [C_RESTART](C_RESTART.md#what-powering-down-idle-cores-says-about-it).
+  2. Build with the canonical compiler: `sleep/build.sh`, `idle/build.sh`, then the loader with `SLEEP_BL31=OUT/bl31-both.bin`. `SLEEP_INPUTS=DIR python3 kernel/rocknix/tests/test-uboot-cpu-idle.py` passes. The kernel gets h700-cpu-idle.patch and both display trees cpu-idle.dtso. Start it from USB first, like deep sleep.
+  3. The new kernel on **today's** loader: `/sys/devices/system/cpu/cpuidle/current_driver` says `none`, and boot, menu and a game are as before.
+  4. On the trial loader the driver is `psci_idle`, `cpu1/cpuidle/state1/default_status` is `disabled`, and `usage` stays 0 on all four cores through boot and a game. Deep sleep still passes its own trial.
+  5. `core-wake` on cores 1, 2 and 3, first at a fixed clock, then on `ondemand`. `timer_us` and `wake_us` in `rest` against `off` is the real cost of a wake: put it into cpu-idle.dtso in place of 500. `held` equals `off`, or games can't have it.
+  6. `idle_power.py OUT.json base rest=1`, unplugged, menu, default rounds. The cores are without power most of the time, and the voltage is higher than `base` by more than the arms' own spread. If not, drop the whole thing.
+  7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
+  8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
+- **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
+  1. `play-trace` says `address_bits` 39. The menu comes up, `bird-bench.py boot` and `mem` are no worse than the baseline, and `PageTables` in `/proc/meminfo` at the menu is lower.
+  2. Everything that maps memory its own way starts and plays ten minutes: PPSSPP, Crazy Taxi, Mario 64, a Saturn game, a DS game, a PlayStation game, GBA, a film, KOReader, OpenBOR, a 64-bit port, a 32-bit port, a Box86 and a Box64 port, one Mono port. Load a save state and leave each one normally. Any crash or refused start ends the trial: keep the log.
+  3. PSP, Dreamcast, N64 and DS, same scene, two starts of each build in ABBA order, 60 s each: `play-trace --label GAME --arm va39`, then the same with `--tlb`. Reject if late pictures or CPU time rise. `TLB misses` should not change. Lower CPU time at the same misses is the gain.
+  4. Game start and return to the menu, five each, against the baseline.
+  5. Lid closed and opened in a game and at the menu, Bluetooth and Wi-Fi switched on, sound through the speaker.
+- **B24 Snes9x that no file can end (core build, then default build):** `tools/system/build.sh fetch-cores snes9x`, then `tools/system/build.sh cores snes9x`. The build runs [check-snes9x.py](../tools/system/check-snes9x.py) itself. On B: one SNES game starts, plays, and resumes from a point the old core made ([why](RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
+- **B25 Only the pads that exist (default build):** [what changed](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame). The frontend builds with the canonical toolchain first. Its table is a computer's, so what counts here is that nothing is missing.
+  1. In a SNES game with the built-in buttons: every button, and every hotkey with Menu held, also Menu held first and Menu pressed last. The volume and brightness keys as before.
+  2. Start a two-player game, then connect a Bluetooth or USB pad while it runs: it plays as player two, and its own hotkeys work. Pull it out with a direction held: player two stops moving and player one plays on. Connect it again.
+  3. The same with the pad connected before the start. With a third pad if one is at hand.
+  4. `play-trace` in one Game Boy game against the build before, ABBA, ten minutes each: `retroarch` uses no more CPU time. Expect a few tenths of a percent of a core less.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
-## 4. Later
+## 4. Checks kept with their subject
+Not repeated above. Each page holds the steps and what would reject the change.
+
+| Subject | Steps | State |
+| --- | --- | --- |
+| Buttons and sticks | [INPUT_LATENCY](INPUT_LATENCY.md#needs-c) | Installed |
+| Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
+| SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
+| Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
+| Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#needs-c) | Installed |
+| Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
+| Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
+| Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Left: holding the power key |
+| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair |
+| Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
+| Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
+
+## 5. Later
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.

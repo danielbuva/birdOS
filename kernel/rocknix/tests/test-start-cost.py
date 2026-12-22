@@ -14,6 +14,26 @@ if sys.platform != "linux" or not cc:
     print("SKIP: needs Linux and a C compiler")
     sys.exit(77)
 api = runpy.run_path(str(TOOLS / "start_cost.py"))
+CONTROL = """#include <sys/ptrace.h>
+#include <sys/wait.h>
+#include <unistd.h>
+int main(void) {
+    int status;
+    pid_t pid = fork();
+    if (!pid) {
+        if (ptrace(PTRACE_TRACEME, 0, 0, 0))
+            _exit(1);
+        execl("/proc/self/exe", "control", (char *)0);
+        _exit(1);
+    }
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFSTOPPED(status))
+        return 1;
+    status = ptrace(PTRACE_SETOPTIONS, pid, 0, PTRACE_O_TRACEEXIT | PTRACE_O_EXITKILL) != 0;
+    ptrace(PTRACE_KILL, pid, 0, 0);
+    waitpid(pid, 0, 0);
+    return status;
+}
+"""
 with tempfile.TemporaryDirectory() as scratch:
     work = Path(scratch)
     probe = work / "start-cost"
@@ -39,7 +59,16 @@ with tempfile.TemporaryDirectory() as scratch:
         row["command"] = ["program"]
         lines.append(row)
     # The library shows in the count of mapped files, and only there for certain.
-    assert lines[0]["files"] == lines[1]["files"] + 1, lines
+    # A host that refuses ptrace to a clean control can't count them.
+    (work / "control.c").write_text(CONTROL)
+    subprocess.run([cc, work / "control.c", "-o", work / "control"], check=True)
+    counted = subprocess.run([work / "control"], timeout=60).returncode == 0
+    if counted:
+        assert lines[0]["files"] == lines[1]["files"] + 1, lines
+    else:
+        assert all(row["files"] == -1 for row in lines), lines
+        for row in lines:  # the comparison still gets counts to compare
+            row["files"] = 2 if row["arm"] == "now" else 1
     (work / "lines").write_text("".join(json.dumps(row) + "\n" for row in lines))
     text = api["compare"]("now", api["load"]([work / "lines"])).splitlines()
     assert text[1].split("\t")[1:3] == ["now", "3"] and "(-1)" in text[2].split("\t")[3], text
@@ -53,3 +82,6 @@ with tempfile.TemporaryDirectory() as scratch:
     else:
         raise AssertionError("a missing control arm was accepted")
 print("ok - start-cost counts mapped files, faults and time, and compares arms")
+if not counted:
+    print("SKIP: this host refuses ptrace, so mapped files were not counted")
+    sys.exit(77)

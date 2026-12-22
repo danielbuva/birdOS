@@ -50,7 +50,8 @@ int main(void)
     if (!fork()) {
         dup2(in[0], 0);
         close(in[1]);
-        execl("/load", "load", "/dev/dri/card0", NULL);
+        /* Our own kernel recipe numbers the display card1. */
+        execl("/load", "load", access("/dev/dri/card1", F_OK) ? "/dev/dri/card0" : "/dev/dri/card1", NULL);
         _exit(127);
     }
     sleep(1);
@@ -83,6 +84,7 @@ def threads(label):
     return {t["name"]: t for t in run[label]["threads"]}
 
 assert run["menu"]["pictures"] is None  # nobody has the display open
+assert run["menu"]["page_tables"]["address_bits"] in (39, 48) and run["menu"]["page_tables"]["kb"] > 0
 for r in run.values():
     assert r["trace"]["lost"] == r["trace"]["out_of_order"] == r["trace"]["unknown_ms"] == 0, r["trace"]
     assert r["energy_model"] is None  # no clock table here

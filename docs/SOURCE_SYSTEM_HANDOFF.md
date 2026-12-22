@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A, B and C run [build 12](#installed-build-v010-alpha1-if50566a). The
+A and C run [build 13](#installed-build-v010-alpha1-ie59d38d), B still runs
+[build 12](#installed-build-v010-alpha1-if50566a). The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -9,9 +10,66 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
+## Installed build v0.1.0-alpha.1-ie59d38d
+
+On C and A since 22 December 2026, identical bytes, source `e59d38d`, build 13,
+development key. Both took it through Tools > Update, which first asked to keep
+build 12. B stays on build 12 until the game measurements there are done.
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 295,559,168 bytes | `7124dc4c1ad2bde33443da4dab57601a59d85c47cc60270eb4838302305a7a1d` |
+| Linux 7.0.11 LZ4 | `9cd48616b410ea89ec4d2727771a5c955ddca403f7348e9aaabe64493f938a86` |
+| Panel DTB | `b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d` |
+| Combined early archive | `fe21c3b656078b49667cc9e28cfeff7490b59c40d01b884854bfca5536f4ad39` |
+| Deploy manifest | `629ffb980a5c3fba425502790226762dcb760a54077f9d587a878b68bb7e5abe` |
+
+New since build 12: gpSP, DeSmuME, 32-bit PCSX and the 32-bit RetroArch are
+gone (7.0 MB, nothing else left SYSTEM), RetroArch reconnects its sound, the crash
+note names its cause, and the fixes to Tools and the updater. Box86 and Box64 start.
+
+On C, warm restarts and an idle menu as in the [baseline](BASELINE.md):
+
+| | Build 13 | Build 12 |
+| --- | ---: | ---: |
+| Menu, kernel time, n=6 | 141 ms (140-148) | 141 (140-144) |
+| Storage ready, kernel time, n=6 | 550 ms (543-555) | 555 (551-559) |
+| Applications ready, kernel time, n=6 | 1530 ms (1510-1550) | about 1564 |
+| Menu hand-over to sound, Game Boy, warm, n=5 | 0.10 s (0.10-0.11) | 0.10 (0.10-0.11) |
+| Exit helper to menu, Game Boy, n=6 | 116 ms (max 140) | 111 (max 137) |
+| All processes at the menu, PSS, n=1 | 33.3 MB | 33.2 |
+
+On C the update took 71 s from A pressed to the new build answering. Going
+back to build 12 from Tools > Update took 46 s and installing 13 again 83 s. All
+44 save and state files were unchanged each time. GBA, Game Boy, 2600 and
+Spectrum games resumed on 13, and GBA and Game Boy again on 12.
+
+## On main, not in build 13
+
+Landed after `e59d38d`. **Source only**, host or guest tested unless the row says otherwise.
+
+| Change | Expected effect | Check |
+| --- | --- | --- |
+| [bird-ready](BASELINE.md#fixed-hardware-that-start-up-still-checks) replaces the start-up scripts, no wait for the backlight | Games can start sooner. Isolated on C: 0.50 s of scripts became 0.024 s | Order of work, 5 |
+| Device replay covers 100 devices instead of about 630 | 0.14 instead of 0.43 s in the background, repeated on an idle C | Order of work, 5 |
+| [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz, Bash, RetroArch, unused tools | Fewer libraries at every program start | Section 1 |
+| [exFAT rename fix](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22) | No wrong checksum after a save | P4 |
+| [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
+| Saturn and Gearsystem states keep the sound chip | A resumed game sounds right | B18 for Saturn |
+| [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
+| Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |
+| Safe RetroArch sound buffers below 64 ms, default unchanged | Allows the listening trials | Section 2, item 3 |
+
+Built only with a switch, and off: [screen rates](DISPLAY_REFRESH_PROPOSAL.md) (`panel_rates`),
+[first light](KERNEL_SPECIALIZATION.md#first-light) (`panel_light`),
+[three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables) (`va39`),
+[games on the plane](PLANE_DISPLAY.md), [films on the decoder](VIDEO_DECODE.md) and
+[idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down).
+The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+
 ## Installed build v0.1.0-alpha.1-if50566a
 
-On A, B and C since 22 December 2026, identical bytes, source `f50566a`, build
+On A, B and C from 22 December 2026 (B only since build 13), identical bytes, source `f50566a`, build
 12, development key. C took it through Tools > Update. A and B came from build
 8, which has no such screen, so the Mac updater put it there for the last time.
 The build to go back to is build 10 on C and build 8 on A and B. Numbers and
@@ -449,9 +507,9 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 | Unit | Installed | Notes |
 | --- | --- | --- |
-| A with card A | v0.1.0-alpha.1-if50566a (build 12), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
+| A with card A | v0.1.0-alpha.1-ie59d38d (build 13), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
-| C with card C | v0.1.0-alpha.1-if50566a (build 12), slot 0 | 2048 MiB, layout A, DATA p2 |
+| C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
 All have loader `fe50103b` and are ours for development. dani needs no backup
 or recovery copy of A or B.
@@ -480,10 +538,10 @@ C restarted during repeated [standby trials](BOOT_TO_GAME_HANDOFF.md#software-st
 The fresh Linux log has PSCI 1.1, CPU_IDLE with the menu governor but
 no registered idle driver, a 16 s sunxi watchdog and panic=5. Neither
 the current log nor an empty pstore distinguishes a reset, a panic or
-a supply event. The installed systems have no RAM or block pstore
-backend. The integrated source build adds a [crash log](CRASH_LOG.md)
+a supply event. The builds of that time had no RAM or block pstore
+backend. Every build since has a [crash log](CRASH_LOG.md)
 (a note on the card plus the PMIC power-off cause; RAM does not survive a
-restart on C), not yet installed. Preserve the
+restart on C). Preserve the
 existing recovery media. Keep C's CPU mask fixed. No hotplug or
 system sleep cycles on that unit.
 
@@ -521,23 +579,15 @@ reservation. The current ABI, boot layout and release pins are unchanged.
 
 ## Reuse before rebuilding
 
-On this Mac the ignored `kernel/work/composition` holds the six checked
-archive sets. Docker images `bird-source` and `bird-source-boot` use tag
-2025.02.20, linux/arm64. The current build uses `bird-source-rc4`
-and `bird-source-rc4-armhf`:
+On this Mac the ignored `kernel/work/composition` holds the checked source
+archives. Docker images `bird-source` and `bird-source-boot` use tag
+2025.02.20, linux/arm64. A build uses one volume and its `-armhf` pair.
 
-| Output | State on 2026-12-20 | Next build |
-| --- | --- | --- |
-| Both bases | Include the Mesa, Compose, SDL mapping and SDL Wayland patches. Recipe fingerprint of 7a73734 | Reuse while `compose.sh` accepts the fingerprint |
-| `boot`, `port-libs` | Copied from `bird-source-rc2`, recipe inputs unchanged | Reuse. The launcher and early init come from the checkout |
-| 34 AArch64 cores | Same, including the save fixes | Reuse |
-| `core-beetle-pce-fast` | Rebuilt with its pinned identity | Reuse |
-| `apps`, `reader`, `providers`, all ARM32 outputs, SYSTEM | Rebuilt at 08fe2b7 with reader, PSP and save fixes | Repeat `apps`, `apps-armhf`, `reader`, `providers`, then `system-multilib` and its test, from current `main` |
-
-The removed 7a73734 multilib SYSTEM (`51c29fda72f4`, 328,192,000 bytes) passed
-the service guest with defaults, overrides and a fresh seed, and the frontend
-save checks on both ABIs. It was not boot-tested from a card image and never
-ran on a handheld.
+Since build 13 `buildroot.patch` changed (Bash, coreutils, kmod and HarfBuzz
+link fewer libraries). `compose.sh` rejects a volume prepared before that, so
+the next build starts from an empty pair and rebuilds every stage. Only the
+`cache` folder of checked downloads carries over. After it, a stage can be
+reused while its recipe and everything below it are unchanged.
 
 **No stage after the base checks the recipe an earlier output came from.**
 `system-multilib` packs whatever is there. Before building, compare the

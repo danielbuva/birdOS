@@ -1,0 +1,29 @@
+Read pixels into a buffer object on the GPU.
+
+Panfrost asks for no blit-based transfers, which also turns off the shader
+that fills a pixel buffer. glReadPixels then waited for the GPU and untiled
+the picture through uncached memory. Take the shader path for buffers only.
+
+--- a/src/mesa/state_tracker/st_cb_readpixels.c
++++ b/src/mesa/state_tracker/st_cb_readpixels.c
+@@ -441,7 +441,8 @@
+    st_validate_state(st, ST_PIPELINE_UPDATE_FB_STATE_MASK);
+    st_flush_bitmap_cache(st);
+ 
+-   if (!st->prefer_blit_based_texture_transfer) {
++   if (!st->prefer_blit_based_texture_transfer &&
++       !(st->pbo.download_enabled && pack->BufferObj)) {
+       goto fallback;
+    }
+ 
+@@ -493,6 +494,10 @@
+          return;
+    }
+ 
++   if (!st->prefer_blit_based_texture_transfer) {
++      goto fallback;
++   }
++
+    if (needs_integer_signed_unsigned_conversion(ctx, format, type)) {
+       goto fallback;
+    }

@@ -212,7 +212,7 @@ static void prepare_menu(void) {
     for (active_system = 0; active_system < catalog.system_count; ++active_system)
         if (catalog_system_entry_count(active_system) >= 2) break;
     if (active_system >= catalog.system_count) fail("need at least two catalogue rows");
-    h700_input = 1;
+    /* The launcher now unconditionally decodes the fixed H700 pad map. */
     view = VIEW_GAMES;
     selection = 0;
     selected_status = "ROM STORAGE READY";

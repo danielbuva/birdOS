@@ -61,6 +61,13 @@ for START in early return; do
 	"$TMP/menu-dim-host-$START"
 done
 
+# Recent games from play to resume, over several menus and power cuts.
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+	-Wno-unused-function -Wno-unused-variable \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-host"
+"$TMP/recent-games-host"
+
 build_and_run release
 build_and_run profile -DBIRD_PROFILE
 build_and_run deep -DBIRD_PROFILE_DEEP

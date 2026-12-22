@@ -1,0 +1,228 @@
+From: nuubOS Project <noreply@nuubos.invalid>
+Subject: [PATCH] allwinner: h616: PSCI CPU_SUSPEND, an idle CPU loses power
+
+nuubOS patches 0001-allwinner-h616-add-native-psci-cpu-suspend and
+0002-allwinner-h616-support-v1-v2-cpuidle for TF-A v2.15.0, at 7be237d
+(github.com/baf93/nuubOS, BSD-3-Clause like TF-A). birdOS moved them to v2.12.0
+on top of tfa-system-suspend.patch:
+
+* SUNXI_CPU_SUSPEND=1 switches it on. Unset, BL31 is byte for byte the same.
+* One set of PSCI operations serves both sleeps. A system suspend goes to the
+  deep sleep stub as before, a CPU suspend to the power controller. On RAM
+  without a stub only the CPU suspend is offered.
+* The register writes and their order are nuubOS's, which ran on an RG CubeXX.
+  CPU_OFF uses them too. No unit of ours has run them.
+
+---
+--- a/plat/allwinner/common/include/sunxi_private.h
++++ b/plat/allwinner/common/include/sunxi_private.h
+@@ -18,6 +18,12 @@ void sunxi_configure_mmu_el3(int flags);
+ void sunxi_cpu_on(u_register_t mpidr);
+ void sunxi_cpu_power_off_others(void);
+ void sunxi_cpu_power_off_self(void);
++#if defined(SUNXI_CPU_SUSPEND) && SUNXI_CPU_SUSPEND
++#define SUNXI_HAS_CPU_SUSPEND		1
++void sunxi_cpuidle_init(void);
++#else
++#define SUNXI_HAS_CPU_SUSPEND		0
++#endif
+ void sunxi_power_down(void);
+ 
+ #if SUNXI_PSCI_USE_NATIVE
+--- a/plat/allwinner/common/sunxi_native_pm.c
++++ b/plat/allwinner/common/sunxi_native_pm.c
+@@ -66,6 +66,7 @@ static void __dead2 sunxi_system_reset(void)
+ 	panic();
+ }
+ 
++#if !SUNXI_HAS_CPU_SUSPEND
+ static const plat_psci_ops_t sunxi_native_psci_ops = {
+ 	.pwr_domain_on			= sunxi_pwr_domain_on,
+ 	.pwr_domain_off			= sunxi_pwr_domain_off,
+@@ -74,18 +75,69 @@ static const plat_psci_ops_t sunxi_native_psci_ops = {
+ 	.system_reset			= sunxi_system_reset,
+ 	.validate_ns_entrypoint		= sunxi_validate_ns_entrypoint,
+ };
++#endif
++
++#if SUNXI_HAS_CPU_SUSPEND
++/*
++ * One state, 0x00010000: this CPU loses power, the cluster, its L2 cache and
++ * the system keep running. Linux finds it in the device tree.
++ */
++static int sunxi_validate_power_state(unsigned int power_state,
++				      psci_power_state_t *req_state)
++{
++	if ((psci_get_pstate_pwrlvl(power_state) != MPIDR_AFFLVL0) ||
++	    (psci_get_pstate_id(power_state) != 0U) ||
++	    (psci_get_pstate_type(power_state) != PSTATE_TYPE_POWERDOWN)) {
++		return PSCI_E_INVALID_PARAMS;
++	}
++
++	for (unsigned int i = 0U; i <= PLAT_MAX_PWR_LVL; ++i) {
++		req_state->pwr_domain_state[i] = PSCI_LOCAL_STATE_RUN;
++	}
++	req_state->pwr_domain_state[MPIDR_AFFLVL0] = PLAT_MAX_OFF_STATE;
++
++	return PSCI_E_SUCCESS;
++}
++
++/* All there is when no suspend stub fits this board's RAM. */
++static const plat_psci_ops_t sunxi_native_idle_psci_ops = {
++	.pwr_domain_on			= sunxi_pwr_domain_on,
++	.pwr_domain_off			= sunxi_pwr_domain_off,
++	.pwr_domain_suspend		= sunxi_pwr_domain_off,
++	.pwr_domain_on_finish		= sunxi_pwr_domain_on_finish,
++	.pwr_domain_suspend_finish	= sunxi_pwr_domain_on_finish,
++	.system_off			= sunxi_system_off,
++	.system_reset			= sunxi_system_reset,
++	.validate_power_state		= sunxi_validate_power_state,
++	.validate_ns_entrypoint		= sunxi_validate_ns_entrypoint,
++};
++#endif /* SUNXI_HAS_CPU_SUSPEND */
+ 
+ #if SUNXI_HAS_SYSTEM_SUSPEND
+ #define SUNXI_SYSTEM_PWR_STATE(state) \
+ 	((state)->pwr_domain_state[PLAT_MAX_PWR_LVL])
+ 
+-/* Nothing to do: the GIC and its CPU interface stay up so the wake IRQ can end the stub's WFI. */
++/*
++ * System suspend: nothing to do. The GIC and its CPU interface stay up so the
++ * wake IRQ can end the stub's WFI.
++ */
+ static void sunxi_pwr_domain_suspend(const psci_power_state_t *target_state)
+ {
++#if SUNXI_HAS_CPU_SUSPEND
++	if (is_local_state_off(SUNXI_SYSTEM_PWR_STATE(target_state)) == 0) {
++		sunxi_pwr_domain_off(target_state);
++	}
++#endif
+ }
+ 
+ static void sunxi_pwr_domain_suspend_finish(const psci_power_state_t *target_state)
+ {
++#if SUNXI_HAS_CPU_SUSPEND
++	if (is_local_state_off(SUNXI_SYSTEM_PWR_STATE(target_state)) == 0) {
++		sunxi_pwr_domain_on_finish(target_state);
++		return;
++	}
++#endif
+ 	sunxi_system_suspend_finish();
+ }
+ 
+@@ -116,6 +168,9 @@ static const plat_psci_ops_t sunxi_native_suspend_psci_ops = {
+ 	.system_reset			= sunxi_system_reset,
+ 	.validate_ns_entrypoint		= sunxi_validate_ns_entrypoint,
+ 	.get_sys_suspend_power_state	= sunxi_get_sys_suspend_power_state,
++#if SUNXI_HAS_CPU_SUSPEND
++	.validate_power_state		= sunxi_validate_power_state,
++#endif
+ };
+ #endif /* SUNXI_HAS_SYSTEM_SUSPEND */
+ 
+@@ -127,5 +182,9 @@ void sunxi_set_native_psci_ops(const plat_psci_ops_t **psci_ops)
+ 		return;
+ 	}
+ #endif
++#if SUNXI_HAS_CPU_SUSPEND
++	*psci_ops = &sunxi_native_idle_psci_ops;
++#else
+ 	*psci_ops = &sunxi_native_psci_ops;
++#endif
+ }
+--- a/plat/allwinner/common/sunxi_pm.c
++++ b/plat/allwinner/common/sunxi_pm.c
+@@ -60,6 +60,10 @@ int plat_setup_psci_ops(uintptr_t sec_entrypoint,
+ 		}
+ 	}
+ 
++#if SUNXI_HAS_CPU_SUSPEND
++	sunxi_cpuidle_init();
++#endif
++
+ 	if (sunxi_set_scpi_psci_ops(psci_ops) == 0) {
+ 		INFO("PSCI: Suspend is available via SCPI\n");
+ 		psci_is_scpi = true;
+--- a/plat/allwinner/sun50i_h616/platform.mk
++++ b/plat/allwinner/sun50i_h616/platform.mk
+@@ -51,3 +51,8 @@ BL31_SOURCES		+=	${AW_PLAT}/${PLAT}/sunxi_suspend.c	\
+ 
+ ${BUILD_PLAT}/bl31/sunxi_suspend_stub.o: ${SUNXI_SUSPEND_STUB_ABS}
+ endif
++
++# SUNXI_CPU_SUSPEND=1: idle CPUs may lose power (PSCI CPU_SUSPEND 0x00010000).
++SUNXI_CPU_SUSPEND	?=	0
++$(eval $(call assert_boolean,SUNXI_CPU_SUSPEND))
++$(eval $(call add_define,SUNXI_CPU_SUSPEND))
+--- a/plat/allwinner/sun50i_h616/sunxi_power.c
++++ b/plat/allwinner/sun50i_h616/sunxi_power.c
+@@ -8,6 +8,8 @@
+ #include <errno.h>
+ #include <string.h>
+ 
++#include <platform_def.h>
++
+ #include <arch_helpers.h>
+ #include <common/debug.h>
+ #include <common/fdt_wrappers.h>
+@@ -264,6 +266,55 @@ void sunxi_power_down(void)
+ 	}
+ }
+ 
++#if SUNXI_HAS_CPU_SUSPEND
++#define SUNXI_CPUIDLE_VERSION_MASK	0x7U
++#define SUNXI_CPUIDLE_V1_CTRL_REG	(SUNXI_R_CPUCFG_BASE + 0x010c)
++
++/*
++ * The chip has two generations of the CPUIDLE controller. The vendor firmware
++ * tells them apart by the chip version. It is read each time on purpose: this
++ * runs with the data cache off, where a variable could be stale.
++ */
++static bool sunxi_cpuidle_is_v1(void)
++{
++	return (plat_get_soc_revision() & SUNXI_CPUIDLE_VERSION_MASK) == 0U;
++}
++
++/* Once per start: the delays and enables apply to all CPUs. */
++void sunxi_cpuidle_init(void)
++{
++	if (sunxi_cpuidle_is_v1()) {
++		mmio_setbits_32(SUNXI_CPUCFG_CLS_CTRL_REG0(0), BIT(24));
++	} else {
++		mmio_setbits_32(SUNXI_CPU_CTRL_REG(0), BIT(0));
++	}
++
++	mmio_write_32(SUNXI_CONFIG_DELAY_REG, 0x18);
++	mmio_write_32(SUNXI_PWR_SW_DELAY_REG, 0x18);
++	mmio_write_32(SUNXI_CPUIDLE_EN_REG, 0x16aa0000);
++	mmio_write_32(SUNXI_CPUIDLE_EN_REG, 0xaa160001);
++
++	if (sunxi_cpuidle_is_v1()) {
++		mmio_write_32(SUNXI_CPUIDLE_V1_CTRL_REG, 0xf);
++	} else {
++		for (unsigned int core = 0U; core < PLATFORM_CORE_COUNT; ++core) {
++			mmio_setbits_32(SUNXI_CPU_UNK_REG(core), BIT(4));
++		}
++	}
++}
++
++/* Ask for this CPU's power to go at its next WFI. */
++void sunxi_cpu_power_off_self(void)
++{
++	unsigned int core = MPIDR_AFFLVL0_VAL(read_mpidr());
++
++	if (sunxi_cpuidle_is_v1()) {
++		mmio_write_32(SUNXI_CORE_CLOSE_REG, BIT_32(core));
++	} else {
++		mmio_setbits_32(SUNXI_CPU_UNK_REG(core), BIT(8));
++	}
++}
++#else
+ void sunxi_cpu_power_off_self(void)
+ {
+ 	u_register_t mpidr = read_mpidr();
+@@ -276,3 +327,4 @@ void sunxi_cpu_power_off_self(void)
+ 	/* Trigger power off for this core. */
+ 	mmio_write_32(SUNXI_CORE_CLOSE_REG, BIT_32(core));
+ }
++#endif /* SUNXI_HAS_CPU_SUSPEND */

@@ -19,13 +19,22 @@ phase lead keeps this table true.
 | Console rates and 120 Hz ([DISPLAY_REFRESH](../../docs/DISPLAY_REFRESH_PROPOSAL.md)) | `--arm 59.73`, `--arm 119.46` | play-trace, with stays in ms so rates compare. The probe judges lateness by the session's own interval. [refresh-look](#a-look-at-another-refresh-isolated-lab-only) for the switch itself | |
 | RetroArch late reading ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#late-reading)) | `--arm late` | Probe: `read_to_next_queued_dispatch_ms`, the time from reading the pad to the picture. `runner_evidence` keeps the delay, slowest frame, lead and late flips that the frontend logs, and the report refuses a run without GPU times. play-trace for late pictures | |
 | Kiosk commit time | `--arm lead0` | [kiosk-latency](#kiosk-frame-queue-client-isolated-lab-only) | |
-| PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Buffers inside the server, underruns, and games outside RetroArch |
+| Kiosk without its own copy ([FRAME_PATH](../../docs/FRAME_PATH.md#the-kiosk-change)) | `--arm scanout` | kiosk-latency for the wait, play-trace for GPU awake and late pictures | |
+| Films on the video decoder ([VIDEO_DECODE](../../docs/VIDEO_DECODE.md#trial-on-b)) | `--arm decoder` | play-trace for core time and wakeups, MPV's own count of dropped pictures | The decoder's own clock and power |
+| RetroArch's cost per frame ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | [frame-cost](#cost-of-a-frame-offline): instructions and bytes, exact on any host | Time and cache misses: play-trace on B |
+| Only the pads that exist ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | frame-cost for the count. [check-input.py](../system/check-input.py): two builds read the same buttons, also with pads that come and go | Real pads: [B25](../../docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power) |
+| Preemptive frames ([RETROARCH_LATENCY](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)) | `--arm preempt` | [check-runahead.py](../system/check-runahead.py): is the core exact. Probe for press to picture, play-trace for late pictures at a press | |
+| PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Underruns inside a real game: press-sound plays its own programs |
+| Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
+| Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
-| Start of birdOS | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
+| [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
+| Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for battery voltage at the menu | Milliwatts |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -380,6 +389,12 @@ python3 -B tools/a53/play_trace.py compare t.jsonl
 - `--arm NAME` names what else this run tries: a build, a setting, a refresh.
   `compare` sets every arm and placement against the runs with neither, or
   against `--control ARM`. Alternate them like placements.
+- `--tlb` counts first-level TLB misses of data and code per thread instead of
+  cache misses, because six counters can't hold both. Take it as extra runs, and
+  compare only runs that have it. Most of these misses hit the main TLB, so the
+  number bounds the page walks and isn't their count.
+- **`page_tables`** has the width of an address (48 bits is four levels, 39 is
+  three), all page tables, and those of the busiest thread's process.
 - `--place NAME=CPUS[,fifo:N|,nice:N]` moves matching threads for the window and
   puts them back, also on Ctrl-C. CPUS is a hex mask, so `e` is cores 1 to 3. A
   killed trace (`kill -9`) leaves them moved until the game exits.
@@ -401,6 +416,25 @@ Checked on recorded and live loads by
 [a four-core guest](../cloud/README.md#play-trace-guest). Neither says anything
 about time on a unit.
 [SCHEDULING](../../docs/SCHEDULING.md#trial-on-b) has the trials.
+
+### Core wake (isolated lab only)
+
+[core-wake.c](core-wake.c) wakes a sleeping core from core 0 and from its own timer
+and prints one JSON line: time to the first instruction, time of the same small job
+right after it, and instructions per sleep and wake. Three arms, `off`, `rest` (it
+may lose power) and `held` (a game's zero latency request), in the order a b c c b a.
+It puts the state back. A kernel or loader without the state gets only `off`. It
+switches no core off, but `rest` does cut core power, so **never on C**. Never put it
+in SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/core-wake.c -o "$scratch/core-wake"
+/tmp/core-wake --core 1 --wakes 200    # as root, menu idle, about 40 s
+```
+
+Checked in [a four-core guest](../cloud/README.md#idle-cores-guest).
 
 ### Start cost (isolated lab only)
 

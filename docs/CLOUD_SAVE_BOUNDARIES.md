@@ -198,3 +198,47 @@ though subsequent complete publication passed the fixture's byte
 checks. A second mount/unmount without writing and a matched
 unpatched-driver comparison have not been measured. No repair or
 production change follows from the classification.
+
+### Cause and fix (2026-12-22)
+
+**Reproduced and fixed in a guest.** The 19 cases match a mistake in the pinned driver, and
+need no torn write. exFAT keeps a name in entries of 15 characters. A rename to a
+name that needs fewer of them marks the spare entries deleted, but still counts
+them in the file's checksum. The directory sync puts that wrong checksum on the
+card. It is corrected only when the inode is written again, up to about half a
+minute later, or at once by a clean shutdown.
+
+Every publisher here writes a longer temporary name and renames it, so a save is
+affected when the suffix crosses a multiple of 15 characters. Linux doesn't check
+the checksum, so birdOS still reads the save. `fsck.exfat` calls the file corrupted
+and its repair is to **delete** it. macOS and Windows were not tried.
+
+[exfat-rename.patch](../tools/system/exfat-rename.patch) sets the count before the
+checksum, as torvalds/linux does now. [check-exfat-rename.sh](../tools/cloud/check-exfat-rename.sh)
+publishes a file on the pinned source with the kernel stopped right after the directory
+sync: 4 of 8 cases damaged before, 0 of 8 after. The 32 cuts above then [all
+passed](#verified-patched-kernel-regression-guest-2026-12-22). Left: [check P4](HANDHELD_CHECKS.md) on a unit.
+
+### Verified patched-kernel regression (guest, 2026-12-22)
+
+Using main `ab8c129` with the reviewed exFAT correction `d727405`,
+the same Linux 7.0.11 AArch64 guest-only config
+(SHA-256 `ca6c96e885bad34affd5f403b40f8d0247d17926756503fb9cc52fa3191a027d`)
+built successfully with Clang 19.1.7. Patched Image SHA-256:
+`afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`.
+QEMU 10.0.13 TCG, cross GCC 14.2.0 and exfatprogs 1.2.9.
+
+| Covered scope | Strict recovery success |
+| --- | ---: |
+| exFAT before owner correction | 13/32 |
+| exFAT with owner correction | **32/32** |
+| ext4 earlier matched fixture | 32/32 |
+
+All 32 selected exFAT cases recovered the expected whole pair and
+unrelated profile bytes, completed their normal retry, and passed
+every read-only filesystem-health check. Exit status zero; no failures.
+The unfiltered two-filesystem invocation was not repeated; the
+exFAT-only regression intentionally reports partial matrix scope.
+This closes the requested guest regression, not validation of the
+full H700 kernel, physical-media power loss or actual core-owned
+RZIP/state writers. No production changes or relaxed checks in this run.

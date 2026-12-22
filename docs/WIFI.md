@@ -1,7 +1,7 @@
 # Wi-Fi
 
-State: **Tools > Wi-Fi is in the development build, tested on the host only.
-It is installed nowhere and nobody has tried it on a handheld.** Until that
+State: **Tools > Wi-Fi is installed since build 12, tested on the host only.
+Nobody has joined a network with it on a handheld.** Until that
 happens Wi-Fi stays in the configurator's `hidden` list
 ([what it needs](CHOICES.md#before-an-option-appears-on-the-page)) and
 [ALPHA.md](ALPHA.md) keeps saying there is no way to join a network.

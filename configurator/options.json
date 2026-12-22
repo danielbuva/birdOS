@@ -25,6 +25,7 @@
       "port-compat": "In the build, only useful with ports.",
       "koreader-preinstalled": "Not built.",
       "homebrew": "Not built.",
+      "idle-cores": "Not in the build. It needs a loader that dani has not approved and a trial on B first (docs/IDLE_POWER.md).",
       "rom-folders": "Every image has all the folders, picked or not.",
       "bios-guide": "Only a file in the page's ZIP, nothing on the card.",
       "save-import": "Not tried on a console, and mounting the part when the tool opens is not done yet."
@@ -55,6 +56,9 @@
     {"id": "usb-host", "group": "hardware", "name": "USB host (OTG)",
      "desc": "Plug gamepads, USB drives and USB audio into the USB-C port through an OTG adapter. Charging and connecting to a computer work without it.",
      "packs": ["usb-host"], "status": "untested"},
+    {"id": "idle-cores", "group": "hardware", "name": "Power down idle cores",
+     "desc": "Three of the four CPU cores lose power while the menu, a book, a film or music leaves them idle. Never during a game. Off unless you pick it.",
+     "packs": [], "status": "planned"},
 
     {"id": "psp", "group": "standalone", "name": "PSP (PPSSPP)",
      "desc": "Standalone PPSSPP.", "packs": ["ppsspp"], "status": "supported"},

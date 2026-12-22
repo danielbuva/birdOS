@@ -1,6 +1,7 @@
 # PPSSPP early-game hang
 
-**Analysis / host configuration; needs B.** The board reports WipEout
+**Fixed and installed; the result is in the [gaming stack](GAMING_STACK.md#first-baselines-on-b).
+This page keeps the analysis.** The board reports WipEout
 Pure hung twice and Burnout Legends once on B, with a hot PPSSPP thread
 and idle GPU. WipEout Pulse ran. The source audit used no game, firmware, or device.
 The host replay below uses only original synthetic content. The single busy thread does

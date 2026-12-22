@@ -14,8 +14,9 @@ Nothing is published until dani says so. To install it, see
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
   most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
-  Tools > Bluetooth, which no console has tried yet.
-- **There is no way to join a Wi-Fi network yet**, so PortMaster can't download games.
+  Tools > Bluetooth, where nobody has paired a controller on a console yet.
+- **Joining Wi-Fi is untested.** Tools > Wi-Fi is there, but nobody has joined a
+  network with it on a console yet. PortMaster needs it to download games.
 - **The console may restart by itself.** We saw it once and do not know why.
 - **There is no TV output yet.**
 - **Many game systems were never tried on a console with this version.** Tell us
@@ -81,7 +82,7 @@ The rest of this page is for the people building birdOS.
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
-| Updater on the console, checked on C | [Works on C](ONE_BUILD_UPDATE.md#on-c) (2026-12-22): install, keep, go back, a wrong key and six interrupted installs. Left: a short check by hand, and a first image with the trust file | Mac thread |
+| Updater on the console, checked on C | [Works on C](ONE_BUILD_UPDATE.md#on-c), and on A for build 13 (2026-12-22): install, keep, go back, a wrong key and six interrupted installs. Left: a short check by hand, and a first image with the trust file | Mac thread |
 | Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page offers the real choices with its download off, and joining an image works with a made-up build. Open: launching from packs, their timings on C, and the updater | Alpha thread, with Dot and the Mac thread |
 | A few themes | Not started, on purpose. dani: later | dani says when |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
@@ -94,8 +95,8 @@ The rest of this page is for the people building birdOS.
 ## Updating an alpha
 
 Testers copy one file to BIRD-DATA and choose **Tools > Update**
-([how it works](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). Built and tested
-on a host and in a guest, not yet on a console. dani decided on 2026-12-22 that
+([how it works](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). It works on C
+and A. dani decided on 2026-12-22 that
 the alpha waits for it. This is why:
 
 | | Without the updater | With the updater |
