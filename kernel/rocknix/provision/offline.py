@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -27,6 +28,8 @@ CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700"
 SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
+GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
+PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz"}  # What the loader reads.
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
@@ -116,7 +119,7 @@ def inventory_paths(root, *, managed=None, interrupted=False):
                 if entry.is_dir():
                     require(allowed is None or name in allowed, "unexpected installed directory")
                     pending.append(p)
-                elif interrupted and name == SCRATCH:
+                elif interrupted and name in (SCRATCH, GAP):
                     regular(p)  # Always discarded, never reusable payload.
                 else:
                     yield name, p
@@ -472,6 +475,95 @@ def sync_volume(path):
         os.close(fd)
 
 
+def fat_runs(fd):
+    """Clusters in each piece of a file on FAT, in file order."""
+    import fcntl
+    info = os.fstat(fd)
+    step = info.st_blksize // struct.unpack("i", fcntl.ioctl(fd, 2, bytes(4)))[0]  # FIGETBSZ
+    runs, last = [], None
+    for cluster in range(info.st_blocks*512 // info.st_blksize):
+        block, = struct.unpack("i", fcntl.ioctl(fd, 1, struct.pack("i", cluster*step)))  # FIBMAP
+        if block <= 0:
+            raise OSError("unmapped cluster")
+        if last is not None and block == last+step:
+            runs[-1] += 1
+        else:
+            runs.append(1)
+        last = block
+    return runs
+
+
+def best_start(runs, need):
+    """(pieces, clusters to skip) of the least split place, taking free clusters in order."""
+    best, end, total, skip = None, 0, 0, 0
+    for start, length in enumerate(runs):
+        while total < need and end < len(runs):
+            total += runs[end]
+            end += 1
+        if total < need:
+            break
+        if best is None or end-start < best[0]:
+            best = end-start, skip
+        total -= length
+        skip += length
+    return best
+
+
+def place(fd, size, gap):
+    """Give an empty file on BIRD its clusters, in one piece when any hole fits.
+
+    The loader reads a split kernel more slowly. FAT hands out free clusters in
+    order, going round from the last one it gave, so holding those before a hole
+    puts the file there. Nothing is written but the allocation table. Whatever
+    fails, the file only stays split: it starts all the same.
+    """
+    if sys.platform != "linux":
+        return
+    import ctypes
+    import fcntl
+    libc = ctypes.CDLL(None, use_errno=True)
+
+    def allocate(to, length):  # FALLOC_FL_KEEP_SIZE. A full volume gives what it has.
+        libc.fallocate(to, 1, ctypes.c_long(0), ctypes.c_long(length))
+
+    try:
+        fcntl.ioctl(fd, 0x80047210, bytes(4))  # FAT_IOCTL_GET_ATTRIBUTES: only FAT answers.
+        cluster = os.fstat(fd).st_blksize
+        allocate(fd, size)
+        if len(fat_runs(fd)) <= 1:
+            return
+        os.ftruncate(fd, 0)
+        room = os.fstatvfs(fd)
+        with gap.open("xb") as hold:
+            try:
+                allocate(hold.fileno(), room.f_bavail*room.f_frsize)
+                best = best_start(fat_runs(hold.fileno()), (size+cluster-1)//cluster)
+                os.ftruncate(hold.fileno(), 0)
+                if best and best[1]:
+                    allocate(hold.fileno(), best[1]*cluster)
+                allocate(fd, size)
+            finally:
+                gap.unlink()
+    except OSError:
+        os.ftruncate(fd, 0)
+
+
+def kernel_pieces(root):
+    """For the report only. None where the volume cannot say."""
+    try:
+        with (root/"KERNEL").open("rb") as f:
+            return len(fat_runs(f.fileno()))
+    except OSError:
+        return None
+
+
+def drop_gap(root):
+    # Left by a power cut, it would count as used space.
+    if os.path.lexists(root/GAP):
+        regular(root/GAP).unlink()
+        sync_volume(root)
+
+
 def publish(source, target, expected, path):
     # A power cut can leave this reserved file. Never follow it or truncate
     # another inode. The stage and selector each own one scratch name.
@@ -485,6 +577,8 @@ def publish(source, target, expected, path):
         with temp:
             with regular(source).open("rb") as f:
                 require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
+                if target.name in PLACED:
+                    place(temp.fileno(), expected[0], path.with_name(GAP))
                 shutil.copyfileobj(f, temp)
             temp.flush()
             os.fsync(temp.fileno())
@@ -610,6 +704,7 @@ def stage(source, dest, files, checkpoint):
     sync_volume(partial.parent)
     if os.path.lexists(partial/SCRATCH):
         regular(partial/SCRATCH).unlink()
+    drop_gap(partial)
     for name in sorted(files, key=lambda k: (k == ".complete", k)):
         path = partial/name
         if not path.exists() or files[name][0] and not path.stat().st_size:
@@ -1017,6 +1112,7 @@ def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
         for name in target.get("packs", {}):
             if name not in wanted:
                 (staging(runtime)/pack_file(name)).unlink(missing_ok=True)
+    drop_gap(staging(boot))
     charged = {}
     for dest, key, listed in ((runtime, "runtime", files), (boot, "boot", target["boot"])):
         tree = remaining(dest, listed, details=True)
@@ -1035,7 +1131,8 @@ def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
     checkpoint("verified")
     select_build(flash, data, target, public)
     checkpoint("activated")
-    return dict(action="installed", release=target["release"], previous=active["release"])
+    return dict(action="installed", release=target["release"], previous=active["release"],
+                kernel_pieces=kernel_pieces(boot))
 
 
 def add_packs(bundle, runtime, target, names, capacity, checkpoint):
@@ -1092,6 +1189,7 @@ def repair_build(flash, data, bundle, public, *, capacity=lambda path: shutil.di
     """Rewrite only missing or damaged files of this exact build, then its selector."""
     target = verify_build(bundle, public)
     boot, runtime = check_restore_target(flash, data, tree_of(target))
+    drop_gap(boot)
     charged = {}
     plans = []
     for root, key in ((runtime, "runtime"), (boot, "boot")):
@@ -1121,7 +1219,7 @@ def repair_build(flash, data, bundle, public, *, capacity=lambda path: shutil.di
     if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][SELECTOR]):
         select_build(flash, data, target, public)
     require(installed_build(flash, data, public) == target, "repair failed")
-    return dict(action="repaired", release=target["release"])
+    return dict(action="repaired", release=target["release"], kernel_pieces=kernel_pieces(boot))
 
 
 def build_main(argv):

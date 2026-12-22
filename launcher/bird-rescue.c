@@ -36,6 +36,7 @@ typedef unsigned long long u64;
 #define MARGIN (4u << 20)
 #define STORAGE_BYTES (256u << 20)
 #define SCRATCH ".bird-write"
+#define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
@@ -109,6 +110,11 @@ static int each_entry(const char *path, entry_fn visit, void *context) {
     return result;
 }
 static long read_at(long fd, void *to, u64 n, u64 at) { return pread((int)fd, to, n, (off_t)at); }
+/* Not FAT, so nothing is placed. The guest check covers it. */
+static long sys_ioctl(long fd, u64 request, void *to) { (void)fd; (void)request; (void)to; return -1; }
+static void sys_allocate(long fd, u64 n) { (void)fd; (void)n; }
+static void sys_empty(long fd) { (void)fd; }
+static u64 cluster_bytes(const char *path) { (void)path; return 0; }
 #else
 static long call(long nr, long a, long b, long c, long d, long e) {
     register long x0 __asm__("x0") = a;
@@ -176,6 +182,14 @@ static u64 free_bytes(const char *path) {
     u64 s[15];
     return call(43, (long)path, (long)s, 0, 0, 0) < 0 ? 0 : s[1] * s[4];
 }
+static u64 cluster_bytes(const char *path) {
+    u64 s[15];
+    return call(43, (long)path, (long)s, 0, 0, 0) < 0 ? 0 : s[1];
+}
+static long sys_ioctl(long fd, u64 request, void *to) { return call(29, fd, (long)request, (long)to, 0, 0); }
+/* FALLOC_FL_KEEP_SIZE. A full volume gives what it has. */
+static void sys_allocate(long fd, u64 n) { (void)call(47, fd, 1, 0, (long)n, 0); }
+static void sys_empty(long fd) { (void)call(46, fd, 0, 0, 0, 0); }
 static int each_entry(const char *path, entry_fn visit, void *context) {
     static u64 block[512];
     long fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -558,7 +572,7 @@ static const char *load(struct build *b, const char *base) {
 }
 
 /* ---- files ---- */
-static u8 buffer[1 << 18];
+static u8 buffer[1 << 18] __attribute__((aligned(8)));
 static char flash[PATH_BYTES / 4], data[PATH_BYTES / 4];
 
 /* 1 the exact bytes, 0 different, missing or unreadable. */
@@ -631,6 +645,77 @@ static int make_parents(char *path, u64 from) {
     }
     return 1;
 }
+/* Clusters in each piece of a file on FAT, in file order. -1 not FAT or too many. */
+static int fat_runs(long fd, u64 cluster, u32 *runs, int most) {
+    int size = 0, last = 0, count = 0, step;
+    u32 attributes;
+    if (sys_ioctl(fd, 0x80047210, &attributes) < 0 || sys_ioctl(fd, 2, &size) < 0 || size <= 0 || !cluster)
+        return -1;
+    step = (int)(cluster / (u64)size);
+    for (int at = 0;; at += step) {
+        int block = at;
+        if (sys_ioctl(fd, 1, &block) < 0) return -1; /* FIBMAP */
+        if (block <= 0) return count;
+        if (count && block == last + step) runs[count-1]++;
+        else if (count == most) return -1;
+        else runs[count++] = 1;
+        last = block;
+    }
+}
+static void note_pieces(const char *path) {
+    char text[12];
+    int at = sizeof(text) - 1, n;
+    long fd = sys_open(path);
+    if (fd < 0) return;
+    n = fat_runs(fd, cluster_bytes(path), (u32 *)buffer, sizeof(buffer) / sizeof(u32));
+    sys_close(fd);
+    if (n <= 0) return;
+    text[at] = 0;
+    for (; n; n /= 10) text[--at] = (char)('0' + n % 10);
+    note("kernel pieces: ", text + at);
+}
+/* What the loader reads. */
+static int placed(const char *path) {
+    static const char *const names[3] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz" };
+    for (int i = 0; i < 3; i++) {
+        u64 n = length(path), m = length(names[i]);
+        if (n > m && same(path + n - m, names[i])) return 1;
+    }
+    return 0;
+}
+/* Give an empty file on BIRD its clusters, in one piece when any hole fits. Same
+ * as offline.place: hold the free clusters before the least split place. Whatever
+ * fails, the file only stays split, and starts all the same. */
+static void place(long fd, const char *scratch, u64 size) {
+    char gap[PATH_BYTES];
+    u32 *runs = (u32 *)buffer;
+    const int most = sizeof(buffer) / sizeof(*runs);
+    u64 cluster = cluster_bytes(scratch), need, total = 0, skip = 0, best_skip = 0;
+    int count, best = 0, end = 0;
+    long hold;
+    if (fat_runs(fd, cluster, runs, most) < 0) return;
+    sys_allocate(fd, size);
+    if (fat_runs(fd, cluster, runs, most) == 1) return;
+    sys_empty(fd);
+    if (!join(gap, scratch, "-gap", 0, 0) || (kind(gap, 0) && sys_unlink(gap) < 0) || (hold = sys_create(gap)) < 0)
+        return;
+    sys_allocate(hold, free_bytes(gap));
+    count = fat_runs(hold, cluster, runs, most);
+    need = (size + cluster - 1) / cluster;
+    for (int start = 0; start < count; start++) {
+        while (total < need && end < count) total += runs[end++];
+        if (total < need) break;
+        if (!best || end - start < best) { best = end - start; best_skip = skip; }
+        total -= runs[start];
+        skip += runs[start];
+    }
+    sys_empty(hold);
+    if (best_skip) sys_allocate(hold, best_skip * cluster);
+    if (best) sys_allocate(fd, size);
+    sys_close(hold);
+    sys_unlink(gap);
+}
+
 /* Copy through the volume's one scratch name. The card must return the exact
  * bytes before the rename makes them visible. Same order as offline.publish. */
 static int publish(const char *source, const char *to, const char *scratch, u64 size, const u8 *digest) {
@@ -639,6 +724,7 @@ static int publish(const char *source, const char *to, const char *scratch, u64 
     if (kind(scratch, 0) && sys_unlink(scratch) < 0) return 0;
     if ((in = sys_open(source)) < 0) return 0;
     if ((out = sys_create(scratch)) < 0) { sys_close(in); return 0; }
+    if (placed(to)) place(out, scratch, size);
     while (ok && (n = sys_read(in, buffer, sizeof(buffer))) != 0) {
         long done = 0;
         if (n < 0) ok = 0;
@@ -864,6 +950,10 @@ static int repair(const char *release) {
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
         if (!matches(path, f->size, f->digest)) return refuse("missing or damaged in the bundle: ", f->name);
     }
+    /* A power cut may have left it, and it would count as used space. */
+    file_root(root, &target, &(struct file){ .boot = 1 });
+    join(path, root, "/" GAP, 0, 0);
+    if (kind(path, 0) && (sys_unlink(path) < 0 || sync_volume(root) < 0)) return broken("could not write ", GAP);
     if (need[0] && free_bytes(data) < need[0] + MARGIN) return refuse("not enough free space on BIRD-DATA", 0);
     if (need[1] && free_bytes(flash) < need[1] + MARGIN) return refuse("not enough free space on BIRD", 0);
 
@@ -922,6 +1012,9 @@ static int repair(const char *release) {
     bundle[length(bundle) - 1] = 0;
     sys_rmdir(bundle);
     sync_volume(data);
+    file_root(root, &target, &(struct file){ .boot = 1 });
+    join(path, root, "/KERNEL", 0, 0);
+    note_pieces(path);
     note(changes ? "repaired" : "nothing was damaged", 0);
     return DONE;
 }

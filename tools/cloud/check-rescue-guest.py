@@ -18,6 +18,7 @@ import importlib
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -81,12 +82,13 @@ repair|A|B|cut)
 	if [ $stage != cut ]; then exec /bird-card-mode.sh check; fi
 	# Stop as soon as one file appears (+path) or goes away (-path).
 	/bird-card-mode.sh check & tool=$! w=/run/bird/rescue-${at#?}
-	alive() { kill -0 $tool 2>/dev/null || { echo "GUEST missed $at"; poweroff -f; }; }
 	# Looking inside a mount would block its unmount, so wait for the last one.
 	# The offer to go back mounts both read-only first. The repair writes.
-	until grep -q "rescue-bird vfat rw" /proc/mounts; do alive; done
-	case $at in +*) until [ -e "$w" ]; do alive; done ;; -*) while [ -e "$w" ]; do alive; done ;; esac
-	echo b >/proc/sysrq-trigger ;;
+	until grep -q "rescue-bird vfat rw" /proc/mounts; do
+		grep -q "State:.[SRDT]" /proc/$tool/status || { echo "GUEST missed $at"; poweroff -f; }
+	done
+	/cut "${at%"${at#?}"}$w" $tool
+	echo "GUEST missed $at"; poweroff -f ;;
 esac
 sync; poweroff -f
 """
@@ -111,6 +113,36 @@ reboot|poweroff)
 	dmesg | grep "bird card-mode"; list; sync; exec /bin/busybox poweroff -f ;;
 esac
 exec /bin/busybox "$@"
+"""
+
+# Resets the machine once a file appears (+path) or goes away again (-path).
+# Some files live only while they are written, too briefly for a shell loop.
+CUT = r"""
+#include <fcntl.h>
+#include <sched.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+    struct sched_param first = { .sched_priority = 1 };
+    int trigger = open("/proc/sysrq-trigger", O_WRONLY), seen = 0;
+    char stat[64], line[512];
+    snprintf(stat, sizeof(stat), "/proc/%s/stat", argv[2]);
+    sched_setscheduler(0, SCHED_FIFO, &first);
+    for (unsigned n = 1;; n++) {
+        int there = !access(argv[1] + 1, F_OK);
+        seen |= there;
+        if (seen && there == (*argv[1] == '+')) { write(trigger, "b", 1); pause(); }
+        if (n % 256 == 0) {  /* An exited tool stays as a zombie until waited for. */
+            int fd = open(stat, O_RDONLY), size = fd < 0 ? 0 : read(fd, line, sizeof(line) - 1);
+            char *state;
+            close(fd);
+            line[size > 0 ? size : 0] = 0;
+            if (!(state = strrchr(line, ')')) || state[2] == 'Z') return 1;
+        }
+        usleep(2000);  /* Leaves the emulated processor to the tool. */
+    }
+}
 """
 
 PRESS = r"""
@@ -157,14 +189,16 @@ class Guest:
             shutil.copy(module, self.root/f"modules/{i:02}.ko")
         (self.root/"init").write_text(INIT)
         (work/"press.c").write_text(PRESS)
-        run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/"press.c", "-o", self.root/"press")
+        (work/"cut.c").write_text(CUT)
+        for name in ("press", "cut"):
+            run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/f"{name}.c", "-o", self.root/name)
         (self.root/"list.sh").write_text(LIST)
         (self.root/"early-busybox").write_text(EARLY)
         # The shipped script with its pinned tool, and the shipped key check.
         shutil.copy(work/"overlay/bird-card-mode.sh", self.root/"bird-card-mode.sh")
         run("sh", ROOT/"kernel/rocknix/build-bird-local-binary.sh", "--build", "bird-card-keys",
             "--object", work/"card-keys.o", "--output", self.root/"card-keys")
-        for name in ("init", "press", "early-busybox", "bird-card-mode.sh", "card-keys", "bin/busybox"):
+        for name in ("init", "press", "cut", "early-busybox", "bird-card-mode.sh", "card-keys", "bin/busybox"):
             (self.root/name).chmod(0o755)
         self.archive()
 
@@ -194,6 +228,15 @@ class Guest:
         assert "GUEST" not in text and "Kernel panic" not in text, (log, text[-3000:])
         return text
 
+    def cut(self, fresh, stage, at, release="v1"):
+        """Lose power at one point. A run too busy to see it cut nothing: again."""
+        for tries in range(5, -1, -1):
+            try:
+                return self.boot(fresh(), stage, at=at, release=release)
+            except AssertionError as error:
+                if not tries or "GUEST missed" not in str(error):
+                    raise
+
     def card(self, name, tree):
         path = self.work/name
         fat, data = self.work/(name+".fat"), self.work/(name+".exfat")
@@ -214,6 +257,25 @@ class Guest:
             part.unlink()
         assert "PREPARED" in self.boot(path, "prepare", self.archive(tree, name+".initrd").name)
         return path
+
+    def punch(self, card, fits):
+        """Fill BIRD, then free 256 KiB holes, and one that takes a kernel if asked."""
+        image, block = f"{card}@@{FAT_AT}", 256 << 10
+        free = int(re.search(r"([\d ]+) bytes free", run("mdir", "-i", image, "::", stdout=subprocess.PIPE)
+                             .stdout.decode())[1].replace(" ", ""))
+        with tempfile.TemporaryDirectory(dir=self.work) as d:
+            names = [f"{i:03}" for i in range(free//block - 1)]
+            for name in names:
+                (Path(d)/name).write_bytes(bytes(block))
+            run("mmd", "-i", image, "::/holes")
+            run("mcopy", "-i", image, *(Path(d)/n for n in names), "::/holes")
+        opened = names[20:100:2] + (names[301:310] if fits else names[301:319:2])
+        run("mdel", "-i", image, *("::/holes/"+n for n in opened))
+
+    def kernel_pieces(self, card, release):
+        shown = run("mshowfat", "-i", f"{card}@@{FAT_AT}", f"::/bird-releases/{release}/KERNEL",
+                    stdout=subprocess.PIPE).stdout.decode()
+        return len(re.findall(r"<[\d-]+>", shown))
 
     def check_volumes(self, card):
         for tool, at, size in (("fsck.vfat", FAT_AT, FAT_SIZE), ("fsck.exfat", FAT_AT+FAT_SIZE, DATA_SIZE)):
@@ -239,7 +301,8 @@ def files(text):
     for line in text.splitlines():
         if line.startswith("FILE "):
             _, sha, name = line.split(maxsplit=2)
-            found[name] = sha
+            if not name.startswith("f/holes/"):
+                found[name] = sha
     log = found.pop("d/Bird/log/rescue.txt", None)
     return found, log
 
@@ -320,10 +383,15 @@ def main(kernel, busybox, *modules):
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
-            run("cp", "--sparse=always", source, card)
+
+            def fresh():
+                run("cp", "--sparse=always", source, card)
+                return card
+
+            fresh()
             release = "v2" if stage in ("A", "B") else "v1"
             if cut is not None:
-                text = guest.boot(card, "cut", at=cut, release=release)
+                text = guest.cut(fresh, "cut", cut, release)
                 assert "sysrq: Resetting" in text and "LEAVE" not in text, text
             text = guest.boot(card, stage, release=release)
             found, log = files(text)
@@ -334,6 +402,9 @@ def main(kernel, busybox, *modules):
             assert f"LEAVE {left}\n" in text and note in text and "MOUNTS 0\n" in text and not problem, (
                 name, problem, [line for line in text.splitlines() if not line.startswith("FILE ")])
             assert "STORAGE 268435456 " in text, text[-3000:]
+            if "holes" in name:
+                assert guest.kernel_pieces(card, "v1") == 1, name
+                assert cut or "kernel pieces: 1" in text, text[-3000:]
             if cut is None:
                 assert bool(log) == (stage == "repair"), "rescue log"
                 guest.check_volumes(card)
@@ -352,6 +423,13 @@ def main(kernel, busybox, *modules):
                 "selector-writing": "+bird/extlinux/.bird-write", "cleanup": f"-data/Bird/incoming/v1/runtime/{u.SYSTEM}",
                 "bundle-gone": "-data/Bird/incoming/v1/build.json"}
         jobs += [("cut-"+name, broken, "repair", repaired, intact, at) for name, at in cuts.items()]
+        # The same on a BIRD nearly full of holes, where only one takes KERNEL whole.
+        holed = work/"holed"
+        run("cp", "--sparse=always", broken, holed)
+        guest.punch(holed, True)
+        jobs += [("holes-repair", holed, "repair", repaired, intact),
+                 ("holes-cut-kernel-writing", holed, "repair", repaired, intact, cuts["kernel-writing"]),
+                 ("holes-cut-kernel-written", holed, "repair", repaired, intact, "+bird/bird-releases/v1/dtb.img")]
         with ThreadPoolExecutor(guest_jobs()) as pool:
             for line in pool.map(lambda job: finish(*job), jobs):
                 print(line, flush=True)
