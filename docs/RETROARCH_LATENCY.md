@@ -744,3 +744,50 @@ before any observed continuation. Generated state bytes were unchanged
 on disk. In all four scenarios patched same-version controls matched.
 This is supported-format acceptance/refusal evidence, not proof of
 unchanged in-memory state after a declined read or a device claim.
+
+
+### Ordinary WonderSwan active content (task 69)
+
+**Host/guest-user, exact selected Beetle WonderSwan pin `2aeb47d3`.**
+Two creator releases exercised privately without a commercial BIOS:
+[SWANFRAME 0.1.0](https://github.com/RegionallyFamous/swansong-core/releases/tag/swanframe-v0.1.0),
+an original five-song animated player under GPL-3.0-or-later, 131,072-byte
+standalone ROM SHA-256
+`94d6d2cb4a436796a154dbae1293629a67d27ba75c3f2c2aecbcc77d08b8802c`;
+[144p Test Suite 0.2.4](https://github.com/asiekierka/240p-test-ws/releases/tag/v0.2.4),
+GPL-3.0-or-later project with separate asset notices not exhaustively
+audited, 131,072-byte standalone ROM SHA-256
+`0705d10ddcfd078486613f66665e0035d44291a7f526d4d972f65ef083d1695f`.
+The publisher release hashes matched; no ROM files retained or published.
+These are active diagnostics, not a representative commercial library.
+Actual normal music, picture and button witnesses and 2bpp/4bpp modes
+are in [the startup experiment](BOOT_TO_GAME_HANDOFF.md#wonderswan-tile-decoding-table-task-78-host-and-arm64-qemu-user).
+
+Fresh ordinary writer (SWANFRAME warm 120, 144p warm 600) and reader,
+240 following callbacks, valid same-core 69,639-byte states; no malformed
+states. Both the default and the unselected table experiment closed
+normally and had exactly identical respective write and read callback
+rows. Separate-start raw state files differed by a single byte each;
+`WSwan_RTCReset` seeds `CurrentTime` from the wall clock and
+`WSwan_RTCStateAction` saves it. A planned independent paired launch in
+the same natural clock second per fixture (no clock override or
+normalization) generated raw states byte-identical across the two arms:
+SWANFRAME SHA `8f606df7367d1c04c4e54b73c8356e3e2354b112e176563a99024001d68360ab`,
+144p SHA `6d907ea9bf1605b0cf52e8e54fef3f2260ac5c8c513f9e6891e8b4fa2c19d3ed`.
+Ordinary matched writer rows also exact.
+
+| Fresh read vs uninterrupted writer (both arms) | Picture rows | Sound rows | Complete rows |
+| --- | ---: | ---: | ---: |
+| SWANFRAME | 240/240 | 0/240; first at call 120 | 0/240 |
+| 144p Test Suite | 240/240 | 210/240; first at call 611 | 210/240 |
+
+The diagnostic is normally silent; sound digest divergence is not proof
+of audible music loss there. Active SWANFRAME confirms an ordinary
+continuation gap already present in the selected core, not caused by the
+table variant. From `mednafen/wswan/sound.c:399–440`, PSG state saves
+registers, counters and sample positions but not the two blip buffers,
+sample-cache/output-tail values or all HyperVoice and timestamp fields;
+reset (`:445–479`) clears those separately. These missing values are
+candidate explanations for sound continuity, not individually isolated
+causes. Do not change state format or allowlist on this evidence.
+Report only; no default, public artifact or hardware change.

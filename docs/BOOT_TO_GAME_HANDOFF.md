@@ -2434,3 +2434,69 @@ The synchronous read-only stream lifecycle can be corrected without
 removing useful database semantics or changing the save format. The
 larger temporary-copy and build-time parsing opportunities remain
 separate. No hardware claim or default change.
+
+
+#### WonderSwan tile decoding table (task 78, host and ARM64 QEMU-user)
+
+Selected Beetle WonderSwan pin `2aeb47d3a58bf0360c686f842d9bb5bd201306fe`.
+`mednafen/wswan/tcache.c:26,71–96` allocates a 1,048,576-byte zero-backed
+array and fills all 65,536 pairs of 2-bitplane bytes, each containing
+8 forward and 8 reversed indices. `libretro.c:549–559` calls this before
+reset on each game load. `tcache.c:177–192,276–291` use it on cache fills
+for both banks; 4bpp decoding is separate. Four mutable 32 KiB tile
+caches, flags, invalidation and mode changes are not this lookup table.
+
+**Experimental host:** made one disposable variant with an immutable
+build-time table and empty `wsMakeTiles` (no production patch or
+recipe change). A host oracle executed the exact original loop and
+compared every byte to the generated table: all 1,048,576 matched.
+Generator takes bits 7→0 of the two bytes, combines each pair as
+`x_bit | (y_bit << 1)` and adds the reverse row. No runtime decoding,
+mutable cache, controller, save or renderer paths were otherwise edited.
+
+Both exact prepared ARM64 source roots compiled under Debian GCC/G++14.2,
+matching Cortex-A53 flags and explicit pinned revision; not the canonical
+SDK. The build-time table moves storage from BSS to read-only file data.
+
+| Output | Default | Static-table experiment | Delta |
+| --- | ---: | ---: | ---: |
+| Stripped core ELF | 1,173,872 B | 2,222,448 B | +1,048,576 B |
+| `.rodata` | 38,760 B | 1,087,336 B | +1,048,576 B |
+| `.bss` | 1,274,536 B | 225,960 B | −1,048,576 B |
+| `.text` | 122,336 B | 126,192 B | +3,856 B |
+| Individual ELF LZ4 (`-9 -T1`) | 161,256 B | 493,159 B | +331,903 B |
+
+Stripped control SHA-256
+`056ea9b6f6baae729a615b00a957f84a02994031a7bfd98ed323b4b7475a514c`,
+candidate `8e5c847d025ab51eb1ab60272859078e8b83e3a65b1ca125a668eb90c5984030`.
+Single-file compression is not a SYSTEM/image-size measurement.
+The table avoids the ordinary eager 1 MiB initialization writes; actual
+resident-page and cold-card read savings/costs remain unmeasured.
+
+**Ordinary guest-user results:** same QEMU-user 10.0.13 and pinned
+frontend header, exact 720 SWANFRAME callbacks (201 distinct pictures,
+717 sound-active, 96 pressed observations) and 900 callbacks of
+144p Test Suite (35 distinct pictures, silent, 104 pressed observations).
+The test sequence waited for the menu, moved down seven times, selected
+with A, then moved right. Separate scratch tracing logged only first
+ordinary tile path per mode/bank/flip and produced exact callback rows
+and trace parity with both uninstrumented arms. SWANFRAME reached
+mode 4 (2bpp); 144p reached mode 0 (mono) then mode 6 (4bpp), with both
+banks and all four flip combinations observed (bank 1 without flips).
+No claim of every mode or all bank/flip permutations. Genuine state
+read/write comparisons and remaining ordinary sound gap are in
+[the replay notes](RETROARCH_LATENCY.md#ordinary-wonderswan-active-content-task-69).
+
+**Decision: retain default, needs owner review.** Saving an eager RAM
+write is not proof of lower launch latency, especially with +332 kB
+single-ELF compressed payload and more potential cold-card reads. An
+immutable table may demand-page and share, but no PSS or actual page
+faults were measured. A compact two-plane expansion table is a distinct
+idea that would trade storage/startup for instructions during cache
+fills; do not introduce that cost without normal frame-path evidence.
+The full immutable table experiment is disposable; preserve only the
+source rationale and measurements, no generated initializer/ROM/binary
+or selected recipe change. Before reconsidering, compare matched
+cold/warm card launches, residency and late pictures on the native
+system, including ordinary controls, music, save continuity and the
+actual 2bpp/4bpp consumers. No hardware or installed-state claim.
