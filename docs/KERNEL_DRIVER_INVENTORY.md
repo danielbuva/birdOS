@@ -181,3 +181,69 @@ accessory support. A separate matched PL011 guest pair would test early
 userspace, not actual hardware binding. First check B/C brightness,
 status LEDs, recovery indications, rumble and supported accessories
 against the current integrated kernel before considering a recipe edit.
+
+
+### Task 53: isolated RSB transport candidate (verified host and guest)
+
+Replayed default kernel source preparation at `53ef8d3` from the two
+locked Linux 7.0.11/ROCKNIX archives, including all 23 vendor patches and
+local default patches. Both base and overlaid panel DTB hash gates and
+native source checks passed. Rootless Debian snapshot AArch64 GCC 14.2
+and binutils 2.44, fixed recipe build identity, LZ4 1.10.0. The default
+control took 505 s and the incremental candidate 14 s in the same tree;
+these are construction times, not boot measurements or a fair clean
+build-time comparison. The candidate removed only the two enabled
+options `SUNXI_RSB` and `MFD_AXP20X_RSB`. `MFD_AC100` was already disabled;
+its Kconfig symbol disappears because it depends on RSB. The initial
+strict textual diff stopped on that third line; the active-value map
+confirmed exactly the two intended removals before proceeding.
+`MFD_AXP20X`, `MFD_AXP20X_I2C` and `I2C_MV64XXX` remain built in.
+
+| Output | Default | RSB-only candidate | Delta |
+| --- | ---: | ---: | ---: |
+| `Image` bytes | 15,302,664 | 15,237,128 | −65,536 |
+| `Image.lz4` bytes | 8,104,463 | 8,102,077 | −2,386 |
+| Final original/revised DTBs | 49,444 / 49,456 | 49,444 / 49,456 | both exact |
+| Stripped modules | 95 / 7,686,784 B | 95 / 7,686,784 B | all hashes exact |
+| Built-in entries | 375 | 373 | two RSB entries only |
+
+Control Image SHA-256 `6c153b5939350327fb4174158d3d6f0b16a5bf0c2485bc5262fb59fc59bc9fad`,
+compressed `a523172907b016a884efd0a32aabf799563d7d807a1700e59e38996a24e47de4`.
+Candidate Image `dec75fb3ac4aaf73ac67f9976c048f6138611f6fe47bb1eec0cd3c5a32bf84f1`,
+compressed `24f96187cbb726b05fab91369186d1e2a5b2faa47b0728c4138911fe99c24bdb`.
+The two RSB-specific exported symbols disappear from `Module.symvers`;
+all remaining exports and CRCs are identical. Linked H616 clock notifier
+order remains `pll mux pll mux`. This is not a new early archive build.
+
+**Guest only.** Both arms rebuilt with the same additional PL011 driver
+and console options, preserving exactly the same RSB enabled-symbol
+delta. QEMU 10.0.13 TCG `virt`, Cortex-A53, 2 vCPU, 2048 MiB. Reused
+`tools/cloud/check-bird-init-guest.sh` verbatim with a minimal disposable
+root using the exact verified official test-input BusyBox and matching
+Debian cross glibc (not the independent source-built early archive or
+full SYSTEM). Both passed readiness cycles, service lifecycle, stop
+post-hook and clean poweroff. The same fixture with two extra reads of
+`/proc/meminfo` and `/proc/slabinfo` passed three times per arm. Samples
+are at initial PID1 readiness and following the same ordinary service
+work; arms were grouped, not alternated. Each range is all three
+observations, in KiB, not a hardware memory or latency result.
+
+| Field | Initial default | Initial candidate | After default | After candidate |
+| --- | ---: | ---: | ---: | ---: |
+| Slab | 5132–5140 | 5056–5076 | 5192–5232 | 5144–5212 |
+| SReclaimable | 376–396 | 364–392 | 376–420 | 388–420 |
+| SUnreclaim | 4744–4764 | 4684–4692 | 4812–4836 | 4756–4792 |
+| MemAvailable | 1987032–1991052 | 1986816–1987028 | 1986408–1990332 | 1986504–1986640 |
+
+Median slab is 64 KiB lower initially and 44 KiB lower after work, with
+post-work ranges overlapping and MemAvailable not improved. MemTotal
+identical (2,045,544 KiB). `kernfs_node_cache` and kmalloc-64/-256 active
+object counts varied, not a reliable driver-local attribution. This
+virtual machine does not expose the H700 PMIC or board RSB bus, nor
+accessory/charging/sleep routes. **Needs-owner-review; retain defaults.**
+The compressed difference is only 2,386 B and no latency gain is
+established. Test the exact real panel/RAM variants, battery and rail
+readings, charge behavior, buttons, shutdown, recovery and wake on
+hardware, with paired timing and settled slab measurements, before
+selecting the proposed two-symbol reduction. No on-card change and no
+installed-state claim.
