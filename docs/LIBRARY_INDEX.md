@@ -211,3 +211,29 @@ scan 776.587 ms / 23,776 KiB peak process RSS; unchanged scan
 **Guest still required:** run the command above on a pinned kernel
 and record output; the host replay does not establish mounted
 semantics. **Needs Mac:** real handheld navigation and timings.
+
+### Verified mounted-filesystem guest (task 46, 2026-12-22)
+
+The pinned Linux 7.0.11 AArch64 guest kernel used for task 47, including
+birdOS's exFAT directory plug patch, mounted VFAT and exFAT through the
+emulated SD controller in QEMU 10.0.13 TCG. Clang 19.1.7 kernel and
+Debian arm64 Python 3.13.5, with static BusyBox 1.37.0. See
+`tools/cloud/README.md` for the guest config and Image identities.
+
+Nine selected indexer tests passed on **each** mount with no skips,
+including occupied case-insensitive names, metadata entries, Unicode,
+long entries, missing/unknown folders, conversion, ZIP/multidisc,
+10,000 games and unchanged reuse. Independent filesystem checks passed
+after unmount; actual native launcher catalog C reader on the host
+accepted the exact exported guest catalogs (7 and 10,000 entries for
+each filesystem) and matched every path.
+
+| Mounted guest filesystem | Fresh 10,000 (ms) | Fresh peak RSS (KiB) | Unchanged (ms) | Unchanged peak RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| VFAT | 11,749.920 | 31,500 | 275.883 | 24,596 |
+| exFAT | 7,866.987 | 31,524 | 213.746 | 24,592 |
+
+The guest stopwatch and peak RSS belong to the indexer processes under
+TCG; the actual handheld card speed, RAM footprint and menu latency
+still need matched hardware measurement. The launcher parse is a host
+read of the guest-produced catalog, not a physical game launch.
