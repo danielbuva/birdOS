@@ -159,7 +159,11 @@ one() (
             sed -i 's/\r$//' source/core/NstApu.cpp
             patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
         # Load a state right after saving one, as undo does.
-        flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
+        # Tell the driver each draw's vertex range.
+        flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch
+            patch -p1 --fuzz=0 </recipe/flycast-range.patch ;;
+        # Copy pictures on the GPU.
+        mupen64plus_next) patch -p1 --fuzz=0 </recipe/mupen-blit.patch ;;
         # Carry the sound still on its way to the speaker in states.
         stella|fuse) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
     esac
