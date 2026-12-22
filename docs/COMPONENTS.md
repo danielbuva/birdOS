@@ -338,6 +338,25 @@ What the work decided:
     resources and `menu/menu_driver.c` connect it to translated labels,
     wide glyphs and on-screen keyboard choices. The managed route uses RGUI;
     removing extra language support requires a separate accessibility decision.
+  At birdOS `855416b`, two further explicit make switches in
+  `tools/system/apps.sh:179`, against the same prepared frontend:
+  - `HAVE_LIBRETRODB=1`: **needs-owner-review** for managed-mode
+    specialization, not global removal. The frontend's `Makefile.common:563`
+    adds seven database and two Explore objects; `menu/menu_displaylist.c:4144,
+    4339,8457` exposes Database Manager, Explore and automatic directory/file
+    scans (manual scan remains outside the guard). birdOS already owns the
+    ordinary game list. Although `tools/system/console.sh:282` creates the
+    database directory and `kernel/rocknix/system-prune.tsv:147` prunes the
+    reference database, `tools/system/bird-init.h:112` retains an overlay
+    with the user's `/storage/database`. Preserve existing databases and
+    verify Scan/Explore access before deciding whether to specialize.
+  - `HAVE_NETWORKING=1`: **keep**. The frontend's `Makefile.common:2357`
+    includes network and multiplayer discovery tasks. `tools/system/bird-session.h:136,416`
+    excludes selected netplay from the fast route and disables it only in the
+    native session. `tools/system/wrapper.py` preserves the generic launch
+    mode; `tools/system/check-system.py:238-254` checks host/connect/no-mode
+    argument handling and settings preservation (not live multiplayer).
+    An offline default is not evidence that multiplayer is dispensable.
   Source evidence only; no resolved target SDK, build, binary comparison,
   measured savings or device result.
 - **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
