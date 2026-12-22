@@ -129,6 +129,14 @@ verify_release_runtime() {
 
 	# Build all three ordered lists during the schema pass. No temporary
 	# inventory or additional awk processes on the successful path.
+	# The same checks in one native process. Any other result leaves them
+	# to the shell below, which also names the failure.
+	if [ -x "${BIRD_LOADER_VERIFY:-}" ] &&
+		"$BIRD_LOADER_VERIFY" runtime "$RELEASE_ROOT" "$BIRD_RELEASE" \
+			"$BIRD_LOADER_HOOK_ACTUAL_BYTES" "$BIRD_LOADER_HOOK_ACTUAL_SHA" 2>/dev/null; then
+		return 0
+	fi
+
 	RUNTIME_BATCH=$(awk -F '\t' -v expected="$BIRD_RELEASE" -v root="$RELEASE_ROOT" \
 		-v hook_bytes="$BIRD_LOADER_HOOK_ACTUAL_BYTES" -v hook_sha="$BIRD_LOADER_HOOK_ACTUAL_SHA" '
 		BEGIN {
