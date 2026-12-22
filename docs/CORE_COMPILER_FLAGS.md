@@ -112,6 +112,59 @@ profile-use ELF is 256,072 bytes (3.79%) smaller, not evidence of lower
 latency. The pinned SDK, additional independent scenes and exact
 executed-instruction measurements remain open; no flags selected.
 
+### Gambatte PGO and LTO rehearsal (host build / QEMU-user, task 41)
+
+**Verified**, 2026-12-22, source at `4c2963a` plus the test-only harness
+extension. Two independent preparations of the pinned `6924c76ba0`
+source applied the current options/refusal/state patches and produced
+the same 176-row source manifest (SHA-256
+`6e32a2e7698b3b8c90122e541149a5f3ba46dbfc5da0ec8f02fc9f6c5a08cffa`).
+Used the recipe's `platform=unix` and explicit lock version, Debian
+AArch64 GCC 14.2.0-19cross1 / binutils 2.44, glibc cross sysroot, and
+QEMU-user 10.0.13, not the pinned SDK. The observer used the exact locked
+frontend header. No production flag change.
+
+| Unstripped ELF | Bytes | Difference from baseline | SHA-256 |
+| --- | ---: | ---: | --- |
+| Current flags | 929056 | — | `668eb24a5d63da3e44bc78286da5afbe1df63e10c42ee5bc4236885c9c707243` |
+| Profile-use | 870112 | -58944 (-6.34%) | `0ce655dc7a72811f685ae252212a3a548d66954825fd13a5f228e4a2407445a1` |
+| Separate LTO | 835392 | -93664 (-10.08%) | `02adb56b01c2b1509ec1bcd9fe6206a6634efe1904103f168ebba3fd10dd361e` |
+
+Both baseline and profile-use binaries were byte-identical across the
+two independent preparations; the instrumented auxiliary ELF was
+1,856,320 bytes with differing digests and was not retained for a byte
+offset comparison. The two runs trained 43 distinct profiles; cumulative
+run counts 1 then 2 and strict profile-use compile checks passed, with
+unchanged profile bytes after use and LTO. The lab rerun took 70.4 s,
+not a latency measurement. Both alternatives matched ten ordinary
+callback comparisons against baseline, with exact exports/dependencies.
+Frame and Color require changing picture, nonzero sound and input;
+Save and Pair are independently authored ordinary RAM-progress probes
+with changing sampled battery/RAM counters, not extra visual games.
+Color uses the same original Frame program in the other hardware mode.
+
+The initial raw state comparison failed even though the callback rows
+matched. Repeated ordinary writes by the same binary at different wall
+times also differed. Source `initstate.cpp` initializes both cartridge
+clock records from wall time. A separate matched-clock replay then
+confirmed raw state bytes, not normalized bytes: the complete baseline
+and alternative write journeys ran concurrently inside a single wall
+second and produced identical 59,982-byte Color and 35,406-byte Pair
+states. The reusable check repeats that bracket for both PGO and LTO,
+checks all 240 callback rows, fails on a matched-clock difference, and
+reports an inconclusive comparison if three brackets miss. Both actual
+alternatives passed on the full rerun. No change to the device clock,
+serializer, existing states or production build. This is not evidence
+of full RTC cartridge compatibility or broader game coverage.
+
+Use the same command above with `--core gambatte --compare-lto`
+and `--source-sha256` set to the verified manifest above, supplying a
+fresh prepared Gambatte tree. LTO is the smaller tested candidate;
+neither can be selected without matched instruction/latency and memory
+measurements, broader independent held-out games and canonical/device
+checks. Keep both alternatives off; the cloud size comparison alone
+does not choose between them. Task 41 remains open.
+
 ## Gambatte AArch64 ELF pair (verified host)
 
 One provider measured; this is not the Buildroot SDK output or a gameplay

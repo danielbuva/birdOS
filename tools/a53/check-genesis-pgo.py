@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Disposable Genesis PGO feasibility only; run when the build slot is free.
+"""Disposable Genesis/Gambatte PGO feasibility; run when the build slot is free.
 
-Supply a trusted clean source prepared by the pinned Genesis recipe and explicit
+Supply a trusted clean source prepared by the selected pinned recipe and explicit
 target compiler, observer and QEMU-user environment. Never run on user content.
 No device, release, or exact instruction counts.
 """
 import argparse
+import concurrent.futures
 import hashlib
 import importlib.util
 import json
@@ -31,6 +32,59 @@ ROM_SHA = {
     'held-sms.sms': '6ef4fff802a4c07ab8a0568781064e7ed54a39a7df5985fed7dbd55bcf518ba9',
     'held-gg.gg': '62eabefe0649008a7416eb6804acb2def0ce7781b69bf79718ee4c9e2facc1c4',
 }
+GAMBATTE_SHA = {
+    'train-frame.gb': 'ba1735a475edadee71d14713a7544764930e3fbe3f1800b1e3b60ffc40955281',
+    'train-save.gb': '3c2e5b37f8c943bb828be22c5e87b06398eb6b34f79b59d183e9654898d3f0c6',
+    'held-color.gbc': '8a6bf8a14536048fa9a2ede1f4fb25e76781aef1dd4ee481bd4f504369e9f176',
+    'held-pair.gb': '8c87995fb5ead22c194a2db2a375560c9382fa41369e76ac9d4b820e72ba23e8',
+}
+SPECS = {
+    'genesis_plus_gx': {
+        'train': TRAIN, 'held': HELD, 'hashes': ROM_SHA, 'workloads': {},
+        'header': 'libretro/bird-options.h',
+        'source_sha': 'be06709c4706f26d0a96c299e8553434daa5852d5f8fa3ec4eb4637eea8e1c9e',
+    },
+    'gambatte': {
+        'train': ('train-frame.gb', 'train-save.gb'),
+        'held': ('held-color.gbc', 'held-pair.gb'),
+        'hashes': GAMBATTE_SHA,
+        # Color is the Frame program at double speed in another console mode,
+        # while Pair is a separately authored RAM-progress workload. Save and
+        # Pair deliberately have no moving graphics or music.
+        'workloads': {'train-frame.gb': 'av-pad', 'train-save.gb': 'battery',
+                      'held-color.gbc': 'av-pad', 'held-pair.gb': 'pair'},
+        'header': 'libgambatte/libretro/bird-options.h',
+        'source_sha': None,  # require a reviewed prepared manifest for this core
+    },
+}
+
+
+def core_make_args(core):
+    if core == 'genesis_plus_gx':
+        return []
+    assert core == 'gambatte'
+    # Match cores.sh: its root lock supplies the explicit version, not outer git.
+    locks = [line.split() for line in (ROOT/'tools/system/cores.lock').read_text().splitlines()]
+    versions = [row[5] for row in locks if len(row) == 6 and row[1] == core and row[3] == '.']
+    assert len(versions) == 1 and re.fullmatch('[0-9a-f]{40}', versions[0])
+    return ['platform=unix', f'GIT_VERSION=" {versions[0][:10]}"']
+
+
+def generator(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT/f'tools/system/check-{name}.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fixture_bytes(core):
+    continuity = generator('continuity')
+    if core == 'genesis_plus_gx':
+        return {'train-md.md': frame_roms.rom('md'), 'train-sms.sms': frame_roms.rom('sms'),
+                'held-sms.sms': continuity.sega(False), 'held-gg.gg': continuity.sega(True)}
+    assert core == 'gambatte'
+    return {'train-frame.gb': frame_roms.rom('gb'), 'train-save.gb': generator('saves').cartridge(),
+            'held-color.gbc': continuity.color(), 'held-pair.gb': generator('pairs').cartridge()}
 
 
 def digest(path):
@@ -87,6 +141,7 @@ def make(name, extra='', link_extra='', clean=False):
     env = build_env(extra, link_extra)
     args = ['make', '-f', 'Makefile.libretro', '-j4', f'CC={CC}', f'CXX={CXX}',
             f'AR={AR}', f'RANLIB={RANLIB}']
+    args.extend(core_make_args(CORE_NAME))
     if clean: args.append('clean')
     command(args, SRC, env, OUT/f'{name}.log', 900)
     if clean:
@@ -98,7 +153,7 @@ def make(name, extra='', link_extra='', clean=False):
             shutil.copyfile(CORE, OUT/f'{name}.so')
 
 
-def semantics(log, count):
+def semantics(log, count, workload='av'):
     lines = log.read_text(errors='replace').splitlines()
     frames = [line for line in lines if line.startswith('bird-frame ')]
     loaded = [line for line in lines if line.startswith('bird-loaded ')]
@@ -106,27 +161,38 @@ def semantics(log, count):
     rows = [line.split() for line in frames]
     assert all(len(row) == 14 for row in rows), log
     assert all(int(row[1]) == 120+i for i,row in enumerate(rows)), log
-    assert any(int(row[4]) for row in rows), 'no picture'
-    assert len({row[5] for row in rows}) >= 2, 'no changing picture'
-    assert any(int(row[7]) for row in rows), 'no nonzero audio'
+    if workload in ('battery', 'pair'):
+        # Witnesses are four sampled bytes at offset zero, not whole-RAM
+        # hashes. Do not accept a constant/absent counter as meaningful play.
+        for index in (13, 12) if workload == 'pair' else (13,):
+            values = [row[index] for row in rows]
+            assert all(re.fullmatch('[0-9a-f]{8}', value) for value in values), 'no RAM witness'
+            assert len(set(values)) >= 2, 'no changing RAM witness'
+    else:
+        assert workload in ('av', 'av-pad')
+        assert any(int(row[4]) for row in rows), 'no picture'
+        assert len({row[5] for row in rows}) >= 2, 'no changing picture'
+        assert any(int(row[7]) for row in rows), 'no nonzero audio'
+        if workload == 'av-pad':
+            assert any(int(row[3]) for row in rows), 'no pressed input witness'
     return loaded + frames
 
 
-def observe(arm, name, mode, count, state=None):
-    assert name in ROM_SHA
+def observe(arm, name, mode, count, state=None, core=None):
+    assert name in SPEC['hashes']
     # Instrumented builds train only on the explicitly enumerated pair.
-    if arm == 'generate': assert name in TRAIN and mode == 'play' and count == 600
+    if arm == 'generate': assert name in SPEC['train'] and mode == 'play' and count == 600
     cwd = OUT/'work'/arm/name/mode
     cwd.mkdir(parents=True)
     env = build_env()
     env.update(HOME=str(cwd), BIRD_CORE_PAD='1', BIRD_CORE_PRIME='0',
                BIRD_CORE_RAM='0', BIRD_CORE_SAVE='0')
     args = [QEMU, '-L', SYSROOT, '-E', f'LD_LIBRARY_PATH={LIBRARY_PATH}',
-            OBSERVE, CORE, FIX/name, mode, '120', str(count), 'pulse']
+            OBSERVE, core or CORE, FIX/name, mode, '120', str(count), 'pulse']
     if state: args.append(state)
     log = cwd/'observe.log'
     command(args, cwd, env, log, 180)
-    return semantics(log, count)
+    return semantics(log, count, SPEC['workloads'].get(name, 'av'))
 
 
 def profiles_after(run):
@@ -146,9 +212,9 @@ def profiles_after(run):
 
 def validate(arm):
     rows = {}
-    for name in TRAIN + HELD:
+    for name in SPEC['train'] + SPEC['held']:
         rows[(name,'play')] = observe(arm, name, 'play', 240)
-        if name in HELD:
+        if name in SPEC['held']:
             state = OUT/'work'/arm/name/'check.state'
             rows[(name,'write')] = observe(arm, name, 'write', 240, state)
             assert state.is_file() and state.stat().st_size > 0
@@ -156,6 +222,47 @@ def validate(arm):
             rows[(name,'reset')] = observe(arm, name, 'reset', 240)
             assert rows[(name,'write')][1:] == rows[(name,'read')][1:], 'fresh restore differs'
     return rows
+
+
+def compare(arm, baseline, candidate):
+    assert baseline.keys() == candidate.keys()
+    for key in baseline:
+        assert baseline[key] == candidate[key], ('normal callback mismatch', arm, key)
+    if CORE_NAME == 'gambatte':
+        for name in SPEC['held']:
+            reference = OUT/'work'/'baseline'/name/'check.state'
+            other = OUT/'work'/arm/name/'check.state'
+            # Gambatte initializes both cartridge clocks from wall time even
+            # for these ordinary non-RTC fixtures. Different start seconds
+            # cannot establish a raw-state mismatch between compiler flags.
+            # Compare new, untouched outputs using a whole-second bracket;
+            # no clock override, state normalization or acceptance on a miss.
+            print('unbracketed states', arm, name, 'exact', digest(reference) == digest(other), flush=True)
+            clock_matched_state(arm, name, baseline[(name, 'write')])
+
+
+def clock_matched_state(arm, name, reference):
+    for attempt in range(3):
+        epoch = int(time.time()) + 1
+        time.sleep(max(0, epoch - time.time() + 0.03))
+
+        def capture(which):
+            label = f'clock-{arm}-{attempt}-{which}'
+            state = OUT/'work'/label/name/'write'/'state'
+            rows = observe(label, name, 'write', 240, state, OUT/f'{which}.so')
+            assert rows == reference, ('clock-pair callback mismatch', arm, name, which)
+            return int(time.time()), digest(state), state.stat().st_size
+
+        started = int(time.time())
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as workers:
+            left, right = workers.map(capture, ('baseline', arm))
+        if started != epoch or left[0] != epoch or right[0] != epoch:
+            print('clock bracket missed', arm, name, attempt + 1, flush=True)
+            continue
+        assert left[1:] == right[1:], ('matched-clock genuine state mismatch', arm, name)
+        print('matched-clock states exact', arm, name, left[2], 'bytes', flush=True)
+        return
+    raise AssertionError(('no complete matching clock bracket; state comparison inconclusive', arm, name))
 
 
 def main():
@@ -172,23 +279,28 @@ def main():
     generate = f'-fprofile-generate={P}'
     make('generate', generate, generate)
     first = None
-    for number,name in enumerate(TRAIN, 1):
+    for number,name in enumerate(SPEC['train'], 1):
         observe('generate', name, 'play', 600)
         current = profiles_after(number)
         if first is not None: assert first.keys() == current.keys(), 'profile file set changed'
         first = current
-    assert len(list((OUT/'work/generate').iterdir())) == len(TRAIN)
+    assert len(list((OUT/'work/generate').iterdir())) == len(SPEC['train'])
     make('clean-generate', clean=True)
     use = f'-fprofile-use={P}'
     make('use', use + ' -Werror=missing-profile -Werror=coverage-mismatch', use)
     profile_use = validate('use')
-    assert baseline.keys() == profile_use.keys()
-    for key in baseline:
-        assert baseline[key] == profile_use[key], ('normal callback mismatch', key)
+    compare('use', baseline, profile_use)
     assert {f.relative_to(P).as_posix():digest(f) for f in P.rglob('*.gcda')} == first
+    arms = ['baseline', 'use']
+    if COMPARE_LTO:
+        make('clean-use', clean=True)
+        make('lto', '-flto', '-flto')
+        compare('lto', baseline, validate('lto'))
+        assert {f.relative_to(P).as_posix():digest(f) for f in P.rglob('*.gcda')} == first
+        arms.append('lto')
     for tool,args in ((READELF, ['-d']), (NM, ['-D','--defined-only'])):
         outputs = []
-        for arm in ('baseline','use'):
+        for arm in arms:
             file = OUT/f'{arm}.so'
             p = subprocess.run([str(tool),*args,str(file)], cwd=OUT, env=build_env(),
                                capture_output=True,text=True,check=True,timeout=15)
@@ -197,25 +309,32 @@ def main():
                 outputs.append(sorted(re.findall(r'\(NEEDED\).*\[(.*?)\]', p.stdout)))
             else:
                 outputs.append(sorted(line.split()[-1] for line in p.stdout.splitlines() if line.split() and line.split()[-1].startswith('retro_')))
-        assert outputs[0] and outputs[0] == outputs[1], ('ABI/dependency mismatch', tool.name)
+        assert outputs[0] and all(outputs[0] == output for output in outputs[1:]), ('ABI/dependency mismatch', tool.name)
     print('HOST/GUEST-user feasibility: profile-use consumed, exact matching normal callbacks', len(baseline), 'pairs; elapsed lab seconds', round(time.monotonic()-started,1), flush=True)
+    if COMPARE_LTO: print('LTO also exact across the same normal callback pairs and ABI/dependencies.', flush=True)
     print('No exact instruction counts, physical latency, or hardware power result.', flush=True)
 
 
 def cli():
     global W, SRC, P, OUT, FIX, CORE, QEMU, OBSERVE, DUMP, CC, CXX, AR, RANLIB, READELF, NM, SYSROOT, LIBRARY_PATH
+    global CORE_NAME, SPEC, COMPARE_LTO
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--prepared', type=Path, required=True, help='trusted, clean source from locked Genesis recipe')
+    parser.add_argument('--core', choices=SPECS, default='genesis_plus_gx')
+    parser.add_argument('--compare-lto', action='store_true', help='also build and validate a separate +LTO arm')
+    parser.add_argument('--prepared', type=Path, required=True, help='trusted, clean source from selected locked recipe')
     parser.add_argument('--work', type=Path, required=True, help='new disposable directory; must not exist')
     for name in ('cc', 'cxx', 'ar', 'ranlib', 'gcov-dump', 'readelf', 'nm', 'qemu', 'observer', 'sysroot'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--library-path', required=True, help='explicit target libraries for QEMU')
-    parser.add_argument('--source-sha256', default='be06709c4706f26d0a96c299e8553434daa5852d5f8fa3ec4eb4637eea8e1c9e',
-                        help='expected prepared source manifest digest (review if recipe changes)')
+    parser.add_argument('--source-sha256', help='expected prepared source manifest digest (required for Gambatte; reviewed default for Genesis)')
     a = parser.parse_args()
+    CORE_NAME, SPEC, COMPARE_LTO = a.core, SPECS[a.core], a.compare_lto
+    expected = a.source_sha256 or SPEC['source_sha']
+    if not expected or not re.fullmatch('[0-9a-f]{64}', expected):
+        parser.error('a reviewed --source-sha256 is required for the selected core')
     W, prepared = a.work.resolve(), a.prepared.resolve()
     assert not W.exists() and prepared.is_dir() and not W.is_relative_to(prepared)
-    assert (prepared/'Makefile.libretro').is_file() and (prepared/'libretro/bird-options.h').is_file()
+    assert (prepared/'Makefile.libretro').is_file() and (prepared/SPEC['header']).is_file()
     assert not list(prepared.rglob('*.o')) and not list(prepared.rglob('*.so'))
     QEMU, OBSERVE, DUMP = a.qemu.resolve(), a.observer.resolve(), a.gcov_dump.resolve()
     CC, CXX, AR, RANLIB = a.cc.resolve(), a.cxx.resolve(), a.ar.resolve(), a.ranlib.resolve()
@@ -225,22 +344,20 @@ def cli():
     assert SYSROOT.is_dir()
     assert all(Path(part).is_absolute() and Path(part).is_dir() for part in LIBRARY_PATH.split(':'))
     manifest = source_manifest(prepared)
-    assert hashlib.sha256(manifest).hexdigest() == a.source_sha256, 'prepared source manifest differs'
+    assert hashlib.sha256(manifest).hexdigest() == expected, 'prepared source manifest differs'
     SRC, P, OUT, FIX = (W/name for name in ('src','profiles','run','fixtures'))
-    CORE = SRC/'genesis_plus_gx_libretro.so'
+    CORE = SRC/f'{CORE_NAME}_libretro.so'
     W.mkdir(); FIX.mkdir()
     shutil.copytree(prepared, SRC, symlinks=True)
     assert manifest == source_manifest(SRC)
     (W/'source.sha256').write_bytes(manifest)
     (W/'tools.sha256').write_text(''.join(f'{digest(p)} {p.name}\n' for p in (QEMU, OBSERVE, DUMP, CC, CXX, AR, RANLIB, READELF, NM)))
     # Existing original generators. No arbitrary content accepted.
-    spec = importlib.util.spec_from_file_location('continuity', ROOT/'tools/system/check-continuity.py')
-    continuity = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(continuity)
-    for name, body in {'train-md.md':frame_roms.rom('md'), 'train-sms.sms':frame_roms.rom('sms'),
-                       'held-sms.sms':continuity.sega(False), 'held-gg.gg':continuity.sega(True)}.items():
+    fixtures = fixture_bytes(CORE_NAME)
+    assert fixtures.keys() == SPEC['hashes'].keys()
+    for name, body in fixtures.items():
         (FIX/name).write_bytes(body)
-    assert all(digest(FIX/name) == value for name,value in ROM_SHA.items()), 'fixture changed; review before training'
+    assert all(digest(FIX/name) == value for name,value in SPEC['hashes'].items()), 'fixture changed; review before training'
     main()
 
 
