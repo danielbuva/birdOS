@@ -507,3 +507,24 @@ archive also embeds an iOS GoogleMobileAds binary whose redistribution
 and relationship to the selected Linux libretro build are unverified.
 Do not infer publication permission from the source label. This adds
 three records, for 168/171 exact lock evidence, not release clearance.
+
+## Verified host: final two exact reader archive evidence rows
+
+Add `--review tools/system/final-asset-source-review.json`. The pinned
+MuPDF 41,120,423-byte source archive and legacy KOReader 43,795,686-byte
+outer archive match their exact SHA-256 locks. MuPDF's AGPL-3-or-later
+notice, third-party and font notices, and ten selected patch names and
+hashes from the independently locked KOReader base were inspected.
+The static recipe removes nine vendor trees and disables selected
+features; match actual output rather than infer source or licensing
+scope. No patch replay or target build ran in this batch.
+
+The legacy KOReader outer/inner archives and modified launcher script
+match the recorded recipe identities, but the prebuilt shared library
+provenance and separate asset notices remain unresolved. Retain
+unknown/held status, not a release permission. The pinned RetroArch
+assets archive exceeded the 100 MiB audit download ceiling; its partial
+download was removed without claiming a digest match. **170 of 171**
+locks now have evidence records; assets.tgz remains unreviewed and
+other explicit unknown/restricted rows remain held. No release
+clearance, final bundle or publication follows.
