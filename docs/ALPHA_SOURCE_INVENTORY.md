@@ -282,3 +282,28 @@ FreeIntv is GPL-2.0-or-later and Gearcoleco/Gearsystem GPL-3.0-or-later; match
 compiled/staged files before distributing. Include the nine rows in
 `core-next-source-review.json`; 99/171 locked inputs have source evidence,
 not release clearance.
+
+## Verified host: TIC-80 and its thirteen locked vendor archives
+
+All fourteen SHA-256 digests (8,805,758 source bytes in total; see
+the per-lock inventory) and the ROCKNIX patch archive were
+verified before inspecting the source files. The pinned `tic80-lr`
+package directory contains its recipe only, with no common or ABI patch.
+The CMake recipe statically assembles the core and enables Lua, Fennel,
+Wren and zlib. The source graph distinguishes the core's statically
+linked blip-buf, libpng, GIFLIB and language dependencies from
+studio dependencies, Windows-only dlfcn and the unselected Moon/LPeg
+path. Acquisition alone is not evidence that a library is shipped.
+
+blip-buf is LGPL-2.1-or-later (the source header and full LGPL 2.1
+notice agree); the static library and eventual combined core require
+a corresponding-source and relinking review. Bundled Fennel has an MIT
+SPDX notice in the generated Lua file, but the exact originating source
+and complete notice still need matching. MoonScript's notice covers
+five named MIT-family components separately. The lock rows retain
+all these notices, even for dependencies apparently not selected in
+the current build; verify the linked/staged scope on the canonical
+multilib candidate before deciding the necessary distribution contents.
+No target core was built or run. This adds fourteen records to
+`core-next-source-review.json`, for 113 of 171 locked inputs with
+recorded source evidence, not release clearance.

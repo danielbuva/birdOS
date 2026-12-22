@@ -89,6 +89,13 @@ assert rows["core/fmsx.tgz"]["restriction"] == "redistribution-unconfirmed"
 assert rows["core/gearcoleco.tgz"]["license"].startswith("GPL-3.0-or-later")
 assert rows["core/gearsystem.tgz"]["license"].startswith("GPL-3.0-or-later")
 assert rows["core/picodrive-libpicofe.tgz"]["restriction"] == "unknown"
+tic80 = {key for key in expected if key.startswith("core/tic80")}
+assert len(tic80) == 14
+assert all(rows[key]["status"] == "review-recorded" for key in tic80)
+assert rows["core/tic80.tgz"]["restriction"] == "unknown"  # generated Fennel source
+assert rows["core/tic80-blip-buf.tgz"]["license"].startswith("LGPL-2.1-or-later")
+assert rows["core/tic80-blip-buf.tgz"]["restriction"] == "redistribution-limited"
+assert any("lpeg.html" in item for item in rows["core/tic80-lpeg.tgz"]["evidence"])
 assert rows["core/mgba.tgz"]["license"].startswith("MPL-2.0")
 assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 2
 assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")

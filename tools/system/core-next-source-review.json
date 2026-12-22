@@ -206,5 +206,189 @@
     ],
     "restriction": "none-recorded",
     "sha256": "9401f12e95980e5912ea1c91f68c40bb04b7847d379b2ad52ff76e88ecb6e991"
+  },
+  "core/tic80-argparse.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-argparse.tgz:LICENSE, sha256:b0d8a0bf3f08168138be5b10746acf1d7e2d82661ae043b8e1142b0696415cee",
+      "core/tic80-argparse.tgz:README.md, sha256:02843eb1c8d797f20d0fb7917490d947d8ffc9483d6316af59b7e07a75b4c002",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "b14cfe4b95a4cd1cf148eeecf0dba94ebf5b4312de12f5f5254e7040017477f1"
+  },
+  "core/tic80-blip-buf.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-blip-buf.tgz:license.txt, sha256:319daefe38ebeead3df178e5937898a52d67c0c795f54f1c0bb10ac3b9cffb63",
+      "core/tic80-blip-buf.tgz:blip_buf.c, sha256:89e60b129004b756ee34b94c2b01346281eea3ebd0eaff4166d63cfc5ecfb5cd",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "LGPL-2.1-or-later; compiled as a static library, retain corresponding source and assess relinking requirements for the combined core",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "e86870ecb4b7c3feac6afbf5ddd0aff809e14b2d16d9bde251b712fd4ecd6d99"
+  },
+  "core/tic80-dlfcn.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-dlfcn.tgz:COPYING, sha256:4cc7ac997b9293db5919baf630100cc09b3508efdfe6a6611c95511fb863b3c7",
+      "core/tic80-dlfcn.tgz:README.md, sha256:83eb8a46740eeb8a79f127aea5fe3dd42fe3036c1b5cdaab20f18bd02439e599",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT; Windows-only branch of TIC-80 recipe, installed scope still to be checked",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "a6f8e00c0bf7b84a939036748a7ed472936157bc6b66c4f633d05743ead3bb9e"
+  },
+  "core/tic80-giflib.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-giflib.tgz:COPYING, sha256:0c9b7990ecdca88b676db232c226548ac408b279f550d424d996f0d83591dd8e",
+      "core/tic80-giflib.tgz:README, sha256:d062c5dcf5ac18fa21d339208fa5f1d0e32f0aed7cfc4e5bae60ec10b166a660",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "0061d8b362e1edce6d47c2cf6df218c3d7d4494bacae98d2f0552b8bb1ebc319"
+  },
+  "core/tic80-jsmn.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-jsmn.tgz:LICENSE, sha256:4675b94a50d2afe811c52785463c854f1156056632cce17cc7133939eac8ed55",
+      "core/tic80-jsmn.tgz:README.md, sha256:adaa92e7dc619f9f12c76856d9bfe15d0ad27888f95c37e321bf1d856937b612",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "02ac62537ea34ee33b55efa41a832b78086548715298a454b6f304e29a7c9d43"
+  },
+  "core/tic80-libpng.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-libpng.tgz:LICENSE, sha256:7317e078e2d3b5d7ba5a6159e650945153262b44b76f6700f8e9edb261c5143e",
+      "core/tic80-libpng.tgz:README, sha256:2323427631a134663e4c9e0f14fc76933180e6d9c2196b5377507f6e8ff7d7ab",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "Libpng-2.0; archive also contains historical and contributed notices",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "3179215477e554acc3630b8a508488ade049a359c75253e377e136add1252c9d"
+  },
+  "core/tic80-lpeg.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-lpeg.tgz:lpeg.html, sha256:76ed693b68e1f3858370ee916d3fb0bc6367686ac5283a5facdf851642d68c33",
+      "core/tic80-lpeg.tgz:README.md, sha256:5ba97ec985243e7801cf3cd367a571f1efcc27710c4ada6bcf49dbee2a9b0c56",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT; license text in lpeg.html; Moon option disabled by current recipe, installed scope still to be checked",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "90c17ee5719103b9b757b0d9c2994a862f68021922173b510cd4e714cb068e1e"
+  },
+  "core/tic80-lua.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-lua.tgz:lua.h, sha256:d05e8e3b199aa51fec7c3d40f058a1e4f9aa76bb0587a9fe211f00c800f71a9d",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT (Lua copyright and permission in lua.h)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "9f2f625653b8a6ce9e4489385370256831e71fe2fc15801d9b738aadde45e98d"
+  },
+  "core/tic80-moonscript.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-moonscript.tgz:LICENSE, sha256:b25a79ceee04bf15b80442b2d117833d4eaf42df001fb86cff655fae62cbd073",
+      "core/tic80-moonscript.tgz:README.txt, sha256:537df33310f2f917fd096136607febc17180b795e98165d6296d32ae6def3ce3",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT family notices for MoonScript, lua_getopt, LPeg, Lua and LuaFileSystem; Moon option disabled by current recipe, installed scope still to be checked",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "10f0ebf82ae92a1389d353b349bef25deea594aebb3a65d09f36cd1193d7de18"
+  },
+  "core/tic80-naett.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-naett.tgz:LICENSE, sha256:48b79daf8988912a6c2dadffdbbba99f514817dddf11cebf3605a5f0dbfafa94",
+      "core/tic80-naett.tgz:README.md, sha256:2098f5c79dc4dd146a9ad2d4ff58bcce84aeeebf12be48a8e11863c5ecf2209e",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT; studio HTTP dependency, installed scope still to be checked",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "f476b55a6983fc08150ed37cc91dbc0a0a24e05c0891de7e1c86b0536ac8eb76"
+  },
+  "core/tic80-wren.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-wren.tgz:LICENSE, sha256:ee3c38d9dc66cfda45018fc828a895efed1dc61cbec4baff4b9a40ad617d03b1",
+      "core/tic80-wren.tgz:README.md, sha256:b1489466897629bcc329d3d20669607984b112739b91c89fae0b545d667be61d",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "fb885f12767ea8b1101145b9d86735995e28c5298b712c1c3f71ed9bbf17f567"
+  },
+  "core/tic80-zip.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-zip.tgz:UNLICENSE, sha256:6a872e74952f8f332fc8eec087bf08ada61c4ef5cab5266de3a6dfb3e0ee309e",
+      "core/tic80-zip.tgz:README.md, sha256:41bfef70620fcbc3f440c578c6da23a55952fdbb41f64efe361bd82581cd0fe8",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "Unlicense; bundled miniz and other file-level notices need exact linked scope",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "f121ff9a6df3414afe958c341c0e3f05d638e43e3be735a9dad8d05ce9322c49"
+  },
+  "core/tic80-zlib.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80-zlib.tgz:LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "core/tic80-zlib.tgz:README, sha256:d106dcdb2a0b3087cb3a2380b9f00a0bbadc7eb835cd80408f94a2d78d69727d",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches",
+      "core/tic80.tgz:cmake/core.cmake and cmake/libretro.cmake; link and staged scope must be confirmed on the canonical build"
+    ],
+    "license": "Zlib",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "d9e270d46252734aa49770fbc544125391617956266f220bd63216c834f3a522"
+  },
+  "core/tic80.tgz": {
+    "evidence": [
+      "tools/system/cores.sh: TIC-80 locked vendor assembly and CMake flags",
+      "core/tic80.tgz:LICENSE, sha256:f78d627327e763b070de95b2da58c5f040343a5290961d7fc88c578ae4c59f33",
+      "core/tic80.tgz:vendor/fennel/fennel.lua, sha256:d80f10d88c004a7e676816014e35a42b5089b5cb3492fdf13e38eead34a1b19d",
+      "core/tic80.tgz:src/system/libretro/libretro-common/include/libretro.h, sha256:f9d063e7beeb67c7d80fbe1543a89070c5b371d6412a9c3341a8fe7e0d25cd3d",
+      "core/tic80.tgz:cmake/core.cmake, sha256:172342229304e1d9229359bbfcf00793954443f02614d4e9b0793f57b019f552",
+      "core/tic80.tgz:cmake/libretro.cmake, sha256:dcbc90c328a71bff56e982afd3f68671778344764031b492bc348c48a51b3593",
+      "core/tic80.tgz:cmake/fennel.cmake, sha256:9c3dca39f3d0dfeaa4714637bcfb61f7c0b9811429bdf1817aa9797d99303918",
+      "patches.tgz: pinned tic80-lr package directory contains package.mk only; no common or ABI-specific patches"
+    ],
+    "license": "MIT; bundled Fennel (MIT SPDX), libretro API header (MIT); exact generated Fennel source correspondence and linked/staged notices still require review",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "4bd1905f100729211a4d2cc88dee8ca34ba157bedc26435f68eecb1a25233db2"
   }
 }
