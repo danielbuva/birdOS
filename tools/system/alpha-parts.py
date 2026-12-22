@@ -11,16 +11,17 @@ import runpy
 import stat
 import tempfile
 
-# id: (packed, mount prerequisites, immutable roots).
+# id: (packed, compression, mount prerequisites, immutable roots).
+# Set one compression word to "zstd" to compare against the default LZ4 HC.
 # Change 'True' to 'False' on one row to keep that whole part in SYSTEM.
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
-    "koreader": (True, (), ("usr/lib/koreader",)),
-    "compat32": (True, ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
-    "portmaster-runtime": (True, (), ("usr/config/PortMaster",)),
-    "ppsspp": (True, (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
-    "arcade": (True, (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
-    "drastic": (True, (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    "koreader": (True, "lz4", (), ("usr/lib/koreader",)),
+    "compat32": (True, "lz4", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
+    "portmaster-runtime": (True, "lz4", (), ("usr/config/PortMaster",)),
+    "ppsspp": (True, "lz4", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
+    "arcade": (True, "lz4", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
+    "drastic": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
 }
 MOUNT_ROOT = "/run/bird/packs"
 
@@ -35,7 +36,7 @@ def descendants(folders, part, visiting=()):
     if part in visiting:
         raise ValueError(f"circular part prerequisite: {part}")
     result = set()
-    for child in folders[part][1]:
+    for child in folders[part][2]:
         if child not in folders:
             raise ValueError(f"unknown part prerequisite: {child}")
         result.add(child)
@@ -49,7 +50,9 @@ def plan(root, parts=PARTS):
     if not root.is_dir() or root.is_symlink():
         raise ValueError("expected an intact SYSTEM directory")
     roots = {}
-    for part, (_, _, paths) in parts.items():
+    for part, (_, compression, _, paths) in parts.items():
+        if compression not in ("lz4", "zstd"):
+            raise ValueError(f"unsupported part compression: {part}: {compression}")
         for path in paths:
             if (path.startswith("/") or not path.startswith("usr/") or
                     any(p in ("", ".", "..") for p in path.split("/"))):
@@ -60,7 +63,7 @@ def plan(root, parts=PARTS):
 
     deps = {part: descendants(parts, part) for part in parts}
     result = {}
-    for part, (packed, _, paths) in parts.items():
+    for part, (packed, compression, _, paths) in parts.items():
         files = []
         for path in paths:
             # Do not accidentally traverse symlinked package directories.
@@ -86,7 +89,8 @@ def plan(root, parts=PARTS):
                     raise ValueError(f"unsupported part file: {relative}")
                 files.append(relative)
         result[part] = dict(
-            packed=packed, requires=sorted(dep for dep in deps[part] if parts[dep][0]),
+            packed=packed, compression=compression,
+            requires=sorted(dep for dep in deps[part] if parts[dep][0]),
             roots=list(paths), entries=sorted(files),
             links={p: f"{MOUNT_ROOT}/{part}/{p}" for p in paths} if packed else {},
         )
@@ -121,7 +125,7 @@ def split(root, destination, release, build_pack, *, parts=PARTS):
             files = [path for path in row["entries"]
                      if (root/path).is_symlink() or not (root/path).is_dir()]
             records[name] = build_pack(name, files, root, {}, release, output, "mksquashfs",
-                                       trees=tuple(row["roots"]))
+                                       trees=tuple(row["roots"]), compression=row["compression"])
             records[name]["requires"] = row["requires"]
         layout.update(release=release, archives=records)
         (output/"alpha-layout.json").write_text(json.dumps(layout, sort_keys=True) + "\n")

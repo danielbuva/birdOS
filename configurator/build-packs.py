@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build birdOS packs (*.birdpack) and packs-manifest.json for one release.
 
-A pack is a read-only LZ4 squashfs whose root mirrors SYSTEM paths, plus a
+A pack is a read-only SquashFS whose root mirrors SYSTEM paths, plus a
 `pack.tsv` header (id, release, then path/bytes/sha256 per file). LZ4 is chosen
 for decompression speed: packs are mounted on first use, never at boot.
 
@@ -116,7 +116,10 @@ def pack_files(root: pathlib.Path, packs: dict[str, list[str]]) -> dict[str, lis
 
 def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, pathlib.Path],
                release: str, out: pathlib.Path, mksquashfs: str, portmaster_archive: pathlib.Path | None = None,
-               *, trees: tuple[str, ...] = ()) -> dict:
+               *, trees: tuple[str, ...] = (), compression: str = "lz4") -> dict:
+    options = {"lz4": ["-Xhc"], "zstd": ["-Xcompression-level", "19"]}
+    if compression not in options:
+        raise ValueError(f"unsupported pack compression: {compression}")
     with tempfile.TemporaryDirectory(prefix=f"birdpack-{pid}-") as tmp:
         stage = pathlib.Path(tmp) / "root"
         stage.mkdir()
@@ -183,7 +186,8 @@ def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, 
             raise FileExistsError(target)
         env = os.environ.copy()
         env.pop("SOURCE_DATE_EPOCH", None)  # Conflicts with explicit SquashFS timestamps.
-        subprocess.run([mksquashfs, str(stage), str(target), "-comp", "lz4", "-Xhc", "-noappend",
+        subprocess.run([mksquashfs, str(stage), str(target), "-comp", compression,
+                        *options[compression], "-noappend",
                         "-all-root", "-no-progress", "-quiet", "-mkfs-time", "0", "-all-time", "0"],
                        check=True, env=env)
     record = {"file": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "files": len(rows)}

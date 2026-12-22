@@ -32,7 +32,7 @@ def fail(fn, reason):
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
     full = tmp/"SYSTEM"
-    for part, (_, _, paths) in parts.items():
+    for part, (_, _, _, paths) in parts.items():
         for name in paths:
             directory = name in ("usr/lib/koreader", "usr/share/box86", "usr/share/box64",
                                  "usr/config/PortMaster", "usr/config/ppsspp",
@@ -83,12 +83,19 @@ with tempfile.TemporaryDirectory() as d:
             assert filecmp.cmp(origin, found, shallow=False)
             assert found.stat().st_mode == origin.stat().st_mode
 
-    for part, (_, requires, paths) in parts.items():
-        selected = dict(parts, **{part: (False, requires, paths)})
+    for part, (_, compression, requires, paths) in parts.items():
+        selected = dict(parts, **{part: (False, compression, requires, paths)})
         embedded = plan(full, selected)["parts"]
         assert not embedded[part]["links"] and not embedded[part]["packed"]
         assert all(part not in row["requires"] for row in embedded.values())
         assert sum(row["packed"] for row in embedded.values()) == 5
+
+    packed, _, deps, roots = parts["ppsspp"]
+    mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
+    invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
+    assert all(row["compression"] == "lz4" for row in p.values())
+    assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
+    fail(lambda: plan(full, invalid), "unsupported part compression")
 
     if shutil.which("mksquashfs") and shutil.which("unsquashfs"):
         tree = shutil.copytree(full, tmp/"staged", symlinks=True)
@@ -97,14 +104,18 @@ with tempfile.TemporaryDirectory() as d:
         (tree/"usr/lib/koreader/hardlink").hardlink_to(tree/"usr/lib/koreader/payload")
         out = tmp/"real-packs"
         writer = runpy.run_path(str(ROOT/"configurator/build-packs.py"))["build_pack"]
-        report = tool["split"](tree, out, "v0.1.0-alpha.1-ifixed", writer)
+        report = tool["split"](tree, out, "v0.1.0-alpha.1-ifixed", writer, parts=mixed)
         assert set(report["archives"]) == set(parts)
         assert report["archives"]["compat32"]["requires"] == ["portmaster-runtime"]
         for part, bundle in p.items():
             readback = tmp/"readback"/part
             readback.parent.mkdir(exist_ok=True)
+            archive = out/f"{part}.birdpack"
+            stats = subprocess.check_output(["unsquashfs", "-s", archive], text=True)
+            assert f"Compression {mixed[part][1]}" in stats.splitlines(), stats
+            assert report["parts"][part]["compression"] == mixed[part][1]
             subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-d", readback,
-                            out/f"{part}.birdpack"], check=True)
+                            archive], check=True)
             assert {x.relative_to(readback).as_posix() for x in readback.rglob("*")
                     if not x.is_dir() or x.is_symlink()} == {
                         path for path in bundle["entries"]
@@ -139,7 +150,7 @@ with tempfile.TemporaryDirectory() as d:
         link.unlink()
         link.symlink_to(tmp)
         fail(verify, "wrong canonical mount link")
-        print("PASS six SquashFS pack readbacks; empty directory and hardlink preserved")
+        print("PASS mixed LZ4/Zstd SquashFS readbacks; empty directory and hardlink preserved")
     else:
         print("skip - real pack readback needs mksquashfs and unsquashfs")
 
@@ -149,7 +160,7 @@ with tempfile.TemporaryDirectory() as d:
     assert (full/"usr/bin/ppsspp").is_file() and not (full/"usr/bin/ppsspp").is_symlink()
     assert not (tmp/"failed").exists()
 
-    cycle = dict(parts, **{"portmaster-runtime": (True, ("compat32",), ("usr/config/PortMaster",))})
+    cycle = dict(parts, **{"portmaster-runtime": (True, "lz4", ("compat32",), ("usr/config/PortMaster",))})
     fail(lambda: plan(full, cycle), "circular")
     bad = full/"usr/lib/koreader/bad"
     bad.symlink_to("/usr/config/drastic/payload")

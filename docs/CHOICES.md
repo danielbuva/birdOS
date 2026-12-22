@@ -56,6 +56,13 @@ together are 348,499,968 bytes, 46 MB more than the full SYSTEM. SYSTEM uses
 zstd level 19 and the packs use LZ4 HC, which is the likely cause (inferred from
 the recipes, not tested). Step 5 should compare both on C.
 
+To compare a part on C, change only its compression word in
+`tools/system/alpha-parts.py` from `lz4` (LZ4 HC, the default) to `zstd`
+(level 19), and rebuild with `BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`.
+Compare archive bytes and first and repeat launch for the same content after
+the launch and signed-install steps land. The codec does not change the part
+ID, dependencies or base link paths. Do not change the default on size alone.
+
 `usr/lib32` (68.9 MB unpacked) stays in the base for the first alpha.
 RetroArch 32 and three 32-bit cores use it. A static scan, not a run, found
 about 5.3 MB that only PortMaster's tools or Box86 reach, and 5.4 MB with no
