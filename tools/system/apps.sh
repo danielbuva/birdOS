@@ -115,6 +115,7 @@ frontend() (
     git apply /recipe/bird-handover.patch
     git apply /recipe/bird-compress.patch
     git apply /recipe/bird-load-box.patch
+    git apply /recipe/bird-refresh.patch
     cp /recipe/bird-session.h /recipe/bird-resume.h /recipe/bird-save.h /recipe/bird-close.h /recipe/bird-pair.h /recipe/bird-handover.h .
     python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         /contract/bird-device-contract.h >tasks/bird_h700.h
