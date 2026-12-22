@@ -79,3 +79,29 @@ signature that the recipe copies. Do not regenerate that upstream signature.
 These are source and recipe checks only. Verify candidate bytes and notices
 under `usr/lib/kernel-overlays/base/lib/firmware/` and the external notice
 materials before relying on the inventory.
+
+## Verified host: media and Bluetooth audio
+
+Add `--review tools/system/media-source-review.json`. The nine archive bytes
+match `sources`. The records identify the exact accompanying notices and
+trace the 64-bit recipe. MPV's pinned Meson option defaults to GPL-2.0-or-later
+and birdOS does not turn it off; the local patch also applied with zero fuzz
+in a dry run. Keep its full source, patch, copied adapter headers and Lua
+include rewrite. Keep LuaJIT, libplacebo and the inputs to its generated
+OpenGL loader; the same recipe unpacks Vulkan headers but disables Vulkan.
+Do not infer that all archives in a source offer produce installed files.
+
+For the Bluetooth plugins, preserve the PipeWire source and build settings
+alongside these inputs. The aptX plugin directly compiles `freeaptx.c`, so
+include that exact source as well as its notice. Preserve libldac's separate
+product-certification `NOTICE` rather than treating its Apache-2.0 license
+as a certification decision. The FDK AAC notice calls for the complete
+license text with binaries and complete source plus any changes available to
+recipients at no charge; it does not grant patent rights. Flag both for the
+owner's specific decision against the candidate. A free OS is not itself
+that decision.
+
+The recipe copies notices to the builder's `licenses/` directory. Verify the
+download's accompanying notice materials and the actual candidate outputs
+before counting those files as distributed. No binary build, installation,
+or permission determination was part of this review.

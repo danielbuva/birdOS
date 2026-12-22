@@ -1,0 +1,103 @@
+{
+  "fdk-aac.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "fdk-aac.tgz:NOTICE, sha256:95ec80da40b4af12ad4c4f3158c9cfb80f2479f3246e4260cb600827cc8c7836"
+    ],
+    "license": "Fraunhofer FDK AAC software license (copyright terms; no patent grant)",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "829b6b89eef382409cda6857fd82af84fabb63417b08ede9ea7a553f811cb79e"
+  },
+  "freeaptx.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "freeaptx.tgz:COPYING, sha256:dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "freeaptx.tgz:freeaptx.c, sha256:7a2e580aab1291b3578347656fa9ae7426d64116a1d098a6c05d702988a5a08c"
+    ],
+    "license": "LGPL-2.1-or-later (combined into aptX SPA plugin)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "83a294bdf48f285b081c86bfe483e25008c180c3799f14d815c90b8a52ce38b2"
+  },
+  "glad.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "glad.tgz:LICENSE, sha256:cbb325cd4ac5bd06717ffa34a322b984f9d285e4c67c8ca1b7380d6ef08c2a77"
+    ],
+    "license": "MIT generator; Apache-2.0 Khronos specs; separate Khronos EGL/header notice",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "7a5fb3299a20e8088a504f3bb2b7247d85c4207706754180a1b4a4840a8728e4"
+  },
+  "ldacbt.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "ldacbt.tgz:LICENSE, sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    ],
+    "license": "Apache-2.0 (wrapper; separate libldac notice applies to its code)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "f8bfa84949236e06ea5bb7f92ff9a16bea4498603570568882d4da59dd1efc34"
+  },
+  "libldac.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "libldac.tgz:LICENSE, sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "libldac.tgz:NOTICE, sha256:2fdf859264d3d799cef9eb2e3cf3effc99d2782667eae1fd518d70d121cbac59"
+    ],
+    "license": "Apache-2.0 with separate product certification notice",
+    "patches": [],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "d61edcd3bfc4b71123136895fe71e7ba974f4a91f16a158f0ec8d5eb1913c51a"
+  },
+  "luajit.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "luajit.tgz:COPYRIGHT, sha256:1130331ac861a4b4520e9c8ad0814efdc6f1e79ea55ea9c460c73733d13ccb5f"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "e322ab3d39d722fa06076258a495dee8cd11b9fdfbff7608d19b60b6e378e206"
+  },
+  "mpv.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "mpv.tgz:Copyright, sha256:ca8f78358716ff15098bf681e07d508007e4e5f1bbcbefc5d859bef55559d00d",
+      "mpv.tgz:LICENSE.GPL, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "mpv.tgz:LICENSE.LGPL, sha256:dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "mpv.tgz:meson_options.txt, sha256:9ead114286b49bd08b09973f111deb05e8a044a77da7739aef020639364ab258"
+    ],
+    "license": "GPL-2.0-or-later (default build; source also includes LGPL material)",
+    "patches": [
+      "tools/system/bird-mpv.patch",
+      "tools/system/apps.sh: insert bird-mpv.h and bird-position.h",
+      "tools/system/apps.sh: rewrite Lua include paths before meson"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "dad9517224f0cbf257f1476f8609743b73edcf0a8d5333dd7ab81166e306ad9f"
+  },
+  "placebo.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "placebo.tgz:LICENSE, sha256:b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
+      "placebo.tgz:src/include/libplacebo/common.h, sha256:d61d6425038783aa93582d80d8e828ecb63fcfb6c6f9d5d1577e95d3996f4f10"
+    ],
+    "license": "LGPL-2.1-or-later (library; demos omitted)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "6c54eedb092ab8ec49d846e4eb4a7692c1888fc7b0d622c43548164e2b3e62d5"
+  },
+  "vulkan-headers.tgz": {
+    "evidence": [
+      "tools/system/apps.sh",
+      "vulkan-headers.tgz:LICENSE.txt, sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "vulkan-headers.tgz:include/vulkan/vulkan_core.h, sha256:63fba4c8139f100217f1b23bc688d18214e445c89d07e4a67e32b6bdd831c91b"
+    ],
+    "license": "Apache-2.0 (headers; Vulkan disabled in this recipe)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "570f9ae1e65466dbaf5fcab667abd079dd0a61c4ab86cf535efd492bf70a5b74"
+  }
+}

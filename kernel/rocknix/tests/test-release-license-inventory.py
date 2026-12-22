@@ -45,13 +45,18 @@ for row in port_rows:
     assert any(item.startswith(f"buildroot-{buildroot}:package/") for item in row["evidence"])
     assert any(", sha256:" in item for item in row["evidence"])
     assert all(p.startswith(f"buildroot-{buildroot}:package/") for p in row["patches"])
-reviews = [RECIPE/"port-source-review.json", RECIPE/"firmware-source-review.json"]
+reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-review.json",
+                                   "media-source-review.json")]
 merged = ns["load_reviews"](reviews)
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 for key in ("rtl8761b_config.bin", "rtl8821cs_fw.bin", "rtw8821c_fw.bin", "LICENCE.rtlwifi_firmware.txt"):
     assert rows["boot/"+key]["restriction"] == "redistribution-limited"
     assert rows["boot/"+key]["patches"] == []
 assert rows["boot/regdb.tar.xz"]["license"] == "ISC"
+assert rows["fdk-aac.tgz"]["restriction"] == "redistribution-limited"
+assert rows["libldac.tgz"]["restriction"] == "redistribution-unconfirmed"
+assert rows["mpv.tgz"]["patches"][0] == "tools/system/bird-mpv.patch"
+assert rows["mpv.tgz"]["license"].startswith("GPL-2.0-or-later")
 try:
     ns["load_reviews"]([reviews[0], reviews[0]])
 except ValueError:
