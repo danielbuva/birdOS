@@ -323,14 +323,14 @@ index ba3cbb79..1ef3f21e 100644
  }
  
 diff --git a/tools/system/kernel.sh b/tools/system/kernel.sh
-index 71600611..dc684e95 100644
+index 96d51fcc..99518806 100644
 --- a/tools/system/kernel.sh
 +++ b/tools/system/kernel.sh
-@@ -49,6 +49,7 @@ patch -p1 --fuzz=0 </recipe/h700-power.patch
- cp /recipe/axp717-charge.h drivers/power/supply/
- patch -p1 --fuzz=0 </recipe/h700-usb.patch
- patch -p1 --fuzz=0 </recipe/h700-pll.patch
-+patch -p1 --fuzz=0 </recipe/h700-sticks.patch
- patch -p1 --fuzz=0 </recipe/h700-codec.patch
- patch -p1 --fuzz=0 </recipe/h700-uart.patch
- patch -p1 --fuzz=0 </recipe/axp717-reason.patch
+@@ -92,6 +92,7 @@ recipe_patch "$recipe/h700-power.patch" -p1 --fuzz=0
+ cp "$recipe/axp717-charge.h" drivers/power/supply/
+ recipe_patch "$recipe/h700-usb.patch" -p1 --fuzz=0
+ recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
++recipe_patch "$recipe/h700-sticks.patch" -p1 --fuzz=0
+ recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
+ recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
+ recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0

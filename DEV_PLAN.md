@@ -210,6 +210,7 @@ on the units for now, so ask before anything that needs hands.
 | PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | Built, on no card. Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
 | Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
+| DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
 | Checks on the units | One list | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
 
 **Branches that stay until their work lands:**
