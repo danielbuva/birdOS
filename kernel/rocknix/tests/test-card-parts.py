@@ -70,6 +70,29 @@ def files(image):
         return out
 
 
+def prefix_digest(image, bytes_):
+    digest = hashlib.sha256()
+    with image.open("rb") as f:
+        while bytes_:
+            chunk = f.read(min(1 << 20, bytes_))
+            assert chunk, "truncated fixed prefix"
+            digest.update(chunk)
+            bytes_ -= len(chunk)
+    return digest.digest()
+
+
+def excludes(image, markers):
+    if not markers:
+        return
+    keep = max(map(len, markers)) - 1
+    with image.open("rb") as f:
+        tail = b""
+        while chunk := f.read(1 << 20):
+            window = tail + chunk
+            assert not any(marker in window for marker in markers), "an unchosen pack is still on the card"
+            tail = window[-keep:] if keep else b""
+
+
 with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     work = Path(name)
     rng = random.Random(1)
@@ -77,6 +100,9 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
               "a-pack-with-a-rather-long-name": rng.randbytes(131072)}
     (work/"boot").mkdir()
     (work/"boot/notice.txt").write_text("fixture\n")
+    (work/"boot/bird").mkdir()
+    (work/"boot/bird/run-content.sh").write_text("#!/bin/sh\nexit 0\n")
+    (work/"boot/bird/core-routes.tsv").write_text("fixture routes must not follow choices\n")
     (work/"uboot.bin").write_bytes(b"not a loader\n"*100)
     data = empty_data(work, "A")
     (data/PACKS).mkdir(parents=True)
@@ -115,6 +141,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     print("ok - every pack chosen gives the original image back")
 
     start = parts["DATA"].start*512
+    fixed = prefix_digest(work/"full.img", start)
     for chosen in ([], ["games"], ["books", "small"], ["a-pack-with-a-rather-long-name"]):
         text = "choices " + " ".join(chosen) + "\n"
         image = compose(chosen, text)
@@ -122,16 +149,15 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
                 if not k.startswith(PACKS) or Path(k).stem in chosen}
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         assert files(image) == want, chosen
-        for pack, body in bodies.items():
-            if pack not in chosen:
-                assert body[:4096] not in image.read_bytes(), "an unchosen pack is still on the card"
+        assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
+        excludes(image, [body[:4096] for pack, body in bodies.items() if pack not in chosen])
         # bird-grow changes only the size, so check DATA as it is written.
         with open(image, "rb") as f, open(work/"data.check", "wb") as out:
             f.seek(start)
             shutil.copyfileobj(f, out, 1 << 20)
         check = subprocess.run(["fsck.exfat", "-n", work/"data.check"], capture_output=True, text=True)
         assert check.returncode == 0 and "clean" in check.stdout, check.stdout + check.stderr
-    print("ok - other choices give a clean card with exactly those packs")
+    print("ok - chosen packs give a clean card with the same whole BIRD, routes and SYSTEM")
 
     assert "isn't in this version" in compose(["nothing"], ok=False)
     assert "Too many" in compose([], "x"*5000, ok=False)
