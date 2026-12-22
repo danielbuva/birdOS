@@ -710,6 +710,32 @@ reset; requery capacity separately if needed. Do not infer exact continuation
 from accepted serialization or from an unchanged state file alone. The
 fixture has no disk persistence and is stopped by closing the content.
 
+#### Original Neo Geo Pocket Color fixture (experimental)
+
+The authored `frame-roms/FrameNGP.c` moves a geometric tile with the
+console D-pad, changes its palette/tone with the console A button, and
+animates an independent bar. It uses original geometry and generated
+tones, with the MIT-licensed NgpCraft startup and small open polling
+Z80 driver credited in source. No vendor libraries, external BIOS,
+commercial ROM or generated file is committed. Build with the exact
+[NgpCraft source pin](https://github.com/Tixul/NgpCraft_Toolchain/tree/de310fdf8921bed0da2da1ad14c4b643644d038c)
+whose tar.gz SHA is checked by the builder:
+
+```sh
+python3 -B tools/a53/frame-roms/build-ngp.py "$NGPCRAFT_SOURCE_ARCHIVE" /absolute/new/scratch/Frame.ngc
+python3 -B tools/a53/frame-roms/build-ngp.py --silent "$NGPCRAFT_SOURCE_ARCHIVE" /absolute/new/scratch/FrameSilent.ngc
+```
+
+Both source-build variants have pinned observed ROM hashes, independent
+private temporary compiler caches and no automatic download; the optional
+host test uses `BIRD_NGPCRAFT_SOURCE` to select the verified input. The
+selected Beetle NGP maps libretro B (bit0) to console A, so compare
+ordinary `play 0 720 pulse:129` (Right + console A) against idle `0`.
+A normal authored-state writer/reader or the existing explicitly
+selected `check-runahead.py --rom … --keys 0x9f --slow` test measures
+exactness; do not add a new allowlist or confuse no fixed SAVE_RAM
+exposure with flash persistence. See [the measured NGP replay](../../docs/RETROARCH_LATENCY.md#original-active-ngp-diagnostic-task-69).
+
 #### Ordinary-play process memory (experimental)
 
 Build a **separate** `core-observe.c` with `-DBIRD_CORE_SESSION_MEMORY`

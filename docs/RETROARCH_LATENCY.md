@@ -838,3 +838,71 @@ recomputes next event timestamps but does not serialize the two `sbuf`
 buffers. Those are plausible sources of the observed ordinary audio
 continuity gap, not isolated causes. Report only; preserve current
 state/allowlist, no core change and no hardware claim.
+
+
+### Original active NGP diagnostic (task 69)
+
+**Host and guest-user.** No clearly licensed creator ROM with all linked
+libraries established was found, so built an original ordinary geometry,
+input and generated-tone diagnostic, using MIT startup and the 65-byte
+open polling Z80 driver from [NgpCraft base template](https://github.com/Tixul/NgpCraft_base_template/blob/5ef0b7e3dd8da4af7297f78e6e3d9fbde0dfe719/src/audio/sounds.c)
+with the full MIT notice in the fixture. No vendor libraries, commercial
+BIOS/font, proprietary art, samples or ROM. Toolchain from exact
+[NgpCraft commit `de310fdf`](https://github.com/Tixul/NgpCraft_Toolchain/tree/de310fdf8921bed0da2da1ad14c4b643644d038c),
+source tar.gz SHA `f3510129b6d998c4ba552b3f2d92f065b8130c349d67f716284f44dd99117ddf`;
+CLI 0.1.0-alpha, `--lib none --size 128K -j 1`, original C source.
+Separate project/cache roots produced equal bytes twice for each 128 KiB
+ROM, and the reusable [verified-source builder](../tools/a53/frame-roms/build-ngp.py)
+and [source](../tools/a53/frame-roms/FrameNGP.c) reproduce both exact
+hashes: sound-active `e51585c7d723f634aad3eabd55d6b25a31e392f8437f38ae3ecd3cfc398a877d`,
+silent geometry control `30624a81822f0c7eebd1b3eaed5795e3d7420322531baf01165893b61e1c407d`.
+This verifies this small program, not the experimental compiler generally.
+No generated ROM in Git.
+
+Actual selected Beetle NGP pin `139fe34c8dfc5585d6ee1793a7902bca79d544de`
+with the selected flash/lineage patches applied by the source recipe,
+Debian AArch64 GCC/G++14.2, frontend header SHA `d45613a8…` and explicit
+pinned revision. Stripped 416,416-byte core SHA
+`8664761ec175a921f3eb2ca286fbd244d044e9a671a28b23218c1758854ba4ff`;
+QEMU-user 10.0.13. `libretro.c` installs internal HLE BIOS and handles
+normal palette, input and audio path; no outside BIOS. The open Z80
+polling driver writes normal PSG tone/attenuation commands from the
+original diagnostic. The selected core maps libretro B to console A;
+initial Right+libretro A diagnostic was Right+console B, so the actual
+A/tone test uses `pulse:129` (Right + libretro B).
+
+| 720 ordinary callbacks | Distinct pictures | Sound-active | Pressed |
+| --- | ---: | ---: | ---: |
+| Geometry idle | 21 | 0 | 0 |
+| Geometry Right+A | 90 | 0 | 96 |
+| Audio idle | 21 | 393 | 0 |
+| Audio Right+A | 90 | 401 | 96 |
+
+Both active inputs change 719/720 picture rows versus idle; audio
+variant changes 316/720 sound rows. Separate allocator observer matches
+all ordinary rows. A genuine normal state after 180 calls is 31,785 B,
+SHA `a9cbbbed33ea8c033177e5c992c7a8789aa34e376a92cdd196bff877c84a7e3c`;
+writer and independent reader close normally, following 240 rows video
+240/240, audio and whole rows 103/240 (first audio difference call 192).
+No cartridge flash was written by this diagnostic; fixed SAVE_RAM is
+not exposed, so no inference about core-owned saves.
+
+Actual `check-runahead.py --rom` with the verified diagnostic, ordinary
+states (`--slow`), seed 29, warm180, 600 calls, state interval20 and
+`--keys 0x9f`; existing activity gate met, all modes exit nonexact:
+
+| Mode | Picture differences / compared | Audio differences / compared | State differences / compared |
+| --- | ---: | ---: | ---: |
+| Restore | 0/600 | 491/600 | 0/30 |
+| Ahead | 0/516 | 368/516 | 0/30 |
+| Preempt | 0/516 | 389/516 | 0/29 |
+
+RAM bytes (16,384) exact across all ordinary compared rows; battery
+counter has zero bytes, not a persistence pass. First sound divergences
+at observed calls 2, 2 and 32 respectively. `mednafen/ngp/sound.cpp:91–130`
+serializes DAC and T6W28 oscillator registers/phases but not the stereo
+Blip buffer's fractional/pending output, explicitly clears it on load,
+and resets last DAC values to current DAC values. This explains the
+source-level omission, not an isolated causal patch or audible quality
+judgment. Retain current state policy/allowlist and flash ownership;
+report only. No default, release or hardware claim.

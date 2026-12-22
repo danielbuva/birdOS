@@ -452,6 +452,25 @@ class ContinuityCompatibility(unittest.TestCase):
 
 
 class Cartridges(unittest.TestCase):
+    def test_original_ngp_fixture(self):
+        archive = os.environ.get("BIRD_NGPCRAFT_SOURCE")
+        if not archive:
+            self.skipTest("supply the pinned NgpCraft source archive to build the NGP fixture")
+        builder = ROOT / "tools/a53/frame-roms/build-ngp.py"
+        with tempfile.TemporaryDirectory() as folder:
+            for flags, digest in (
+                    ([], "e51585c7d723f634aad3eabd55d6b25a31e392f8437f38ae3ecd3cfc398a877d"),
+                    (["--silent"], "30624a81822f0c7eebd1b3eaed5795e3d7420322531baf01165893b61e1c407d")):
+                with self.subTest(flags=flags):
+                    first, second = Path(folder) / "one.ngc", Path(folder) / "two.ngc"
+                    for path in (first, second):
+                        subprocess.run([sys.executable, "-B", builder, *flags, archive, path], check=True)
+                    self.assertEqual(first.read_bytes(), second.read_bytes())
+                    self.assertEqual(first.stat().st_size, 128 * 1024)
+                    self.assertEqual(hashlib.sha256(first.read_bytes()).hexdigest(), digest)
+                    first.unlink()
+                    second.unlink()
+
     def test_original_dos_fixture(self):
         if sys.platform != "linux" or platform.machine() not in ("x86_64", "i386", "i686", "amd64"):
             self.skipTest("needs GNU x86 binutils on Linux")

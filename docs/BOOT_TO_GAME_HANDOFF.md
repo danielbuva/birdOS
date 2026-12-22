@@ -2515,3 +2515,15 @@ This is target allocator accounting, not PSS/RSS, mapped core static
 data or physical timing. It does not locate a removable allocation;
 retain behavior and measure actual resident pages on native SYSTEM
 before proposing an optimization. No production change.
+
+
+#### Neo Geo Pocket allocator baseline (task 78, ARM64 QEMU-user)
+
+The actual selected NGP core ran the new geometrical/input/audio
+[original diagnostic](RETROARCH_LATENCY.md#original-active-ngp-diagnostic-task-69)
+for 720 ordinary active callbacks. Separate glibc allocator observation
+matched every ordinary row. Metadata live 95,392 B; initialized 95,584 B;
+loaded, first software picture and call 603 (nominal ten seconds at
+60.25 fps) all 648,848 B, 1,048,576 B arena capacity, zero allocator
+mmap bytes at all five stages. Not PSS/RSS or static mapped bytes, not
+proof of savings. No production change or hardware result.
