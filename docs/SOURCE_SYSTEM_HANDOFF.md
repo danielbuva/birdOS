@@ -55,7 +55,9 @@ Landed after `e59d38d`. **Source only**, host or guest tested unless the row say
 | [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz, Bash, RetroArch, unused tools | Fewer libraries at every program start | Section 1 |
 | [exFAT rename fix](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22) | No wrong checksum after a save | P4 |
 | [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
-| Saturn and Gearsystem states keep the sound chip | A resumed game sounds right | B18 for Saturn |
+| Saturn states keep the sound chip | A resumed game sounds right | B18 |
+| [States that keep everything](RETROARCH_LATENCY.md#what-our-patches-add-to-the-state) in Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte | A resumed game goes on with the same picture and sound. Saving no longer disturbs a running Game Boy game | B26 |
+| Run-ahead and preemptive frames only on the five cores found exact, off by default as before | No setting can play a game wrong or write a wrong save this way | B19, step 5 |
 | [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
 | Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |
 | Safe RetroArch sound buffers below 64 ms, default unchanged | Allows the listening trials | Section 2, item 3 |

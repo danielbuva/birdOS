@@ -226,7 +226,7 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
   3. The same with the pad connected before the start. With a third pad if one is at hand.
   4. `play-trace` in one Game Boy game against the build before, ABBA, ten minutes each: `retroarch` uses no more CPU time. Expect a few tenths of a percent of a core less.
 - **B26 Resume points that keep everything (default build):** the [four state patches](RETROARCH_LATENCY.md#what-our-patches-add-to-the-state).
-  1. Before installing, on build 12: a resume point in the middle of music in one Master System, Game Gear, Mega Drive (with FM music), PC Engine, Game Boy and Game Boy Color game.
+  1. Before installing, on build 12 or 13: a resume point in the middle of music in one Master System, Game Gear, Mega Drive (with FM music), PC Engine, Game Boy and Game Boy Color game.
   2. On the new build each of them opens. The sound may start over, and Master System and Game Gear music may be missing until the next tune.
   3. Leave each game mid-music and resume it: picture and music go on as if it had never stopped. In the Mega Drive game save in the game as well, leave and start again: the save is there.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).

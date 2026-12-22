@@ -126,6 +126,8 @@ with run-ahead and preemptive frames. The files stay out of the repository.
   in 26. The games are every 17th in the public homebrew database. One more doesn't load in either core.
 - Genesis Plus GX before its patch: RAM goes wrong in all 10, the picture in 7. Not repeated since.
 - Gearsystem before its patch: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
+- Beetle PCE Fast: no homebrew tried, and none on Gearsystem since its patch. In Gambatte real games
+  showed faults that the authored one didn't, so try some before either one gets a setting.
 - mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
   its own state ("CPU cycles are negative") on 7 of 900 frames of run-ahead. It
   never did in 15,561 states taken in plain play over 39 games.
