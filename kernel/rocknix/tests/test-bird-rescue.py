@@ -47,6 +47,7 @@ class Rescue(fixtures.BuildFixture):
                            env=dict(os.environ, **env))
         self.log = p.stderr.decode()
         self.said = p.stdout.decode().strip()
+        self.assert_config_unchanged()  # after success, refusal, or any cut
         return p.returncode
 
     def offer_bundle(self, source=None):
