@@ -55,7 +55,7 @@ RetroArch does not name its threads, so all but the sound ones read `retroarch`.
 | **Short queue** (Gambatte, Snes9x, Genesis Plus GX, Nestopia, Beetle PCE Fast, Gearsystem) | Main: input, core, drawing, flip, resampling | normal | The flip's end, 60/s. The sound ring when full, up to once a quantum | CPUs 1 to 3 | Any late picture that no placement does not have |
 | **Long queue** (mGBA, PCSX, PicoDrive, arcade, the rest) | Main: input, core, resampling | normal | The video thread taking the last picture, sound ring | CPUs 1 to 3 | Same |
 | | Video: copy, GL, waits for the flip | normal | Main, 60/s; the flip's end | CPUs 1 to 3 | Same |
-| All | `data-loop.0` of RetroArch: copies sound out | fifo 83 | PipeWire, once a quantum | CPUs 1 to 3, comes with the game | An underrun |
+| All | `data-loop.0` of RetroArch: copies sound out | fifo 83 from the next build; normal on builds 11 and 12 | PipeWire, once a quantum | CPUs 1 to 3, comes with the game | An underrun |
 | All | `audio_driver`: PipeWire's client loop | normal | Stream changes | Comes with the game | - |
 | All | Task and save threads | normal | Saves, 10 s timer for battery saves | Comes with the game | - |
 | **PlayStation** adds | Compiler thread | normal | A block of game code not yet compiled | CPUs 1 to 3 | More late pictures in the first minutes |

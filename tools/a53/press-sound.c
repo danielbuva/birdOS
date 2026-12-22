@@ -44,15 +44,18 @@ static void sleep_until(int64_t ns)
 
 /* A game without a screen has nothing to wait for. PRESS_SOUND_HZ stands in
  * for the refresh and PRESS_SOUND_WORK_US for the time one frame takes. Every
- * PRESS_SOUND_MISS frames one takes a whole refresh longer. */
+ * PRESS_SOUND_MISS frames one takes a whole refresh longer, or K of them as
+ * "N:K", which is what a save state or a slow card does to a core. */
 static __attribute__((unused)) void next_frame(void)
 {
-    static int64_t at, period = -1, work, miss, frames;
+    static int64_t at, period = -1, work, miss, longer = 1, frames;
     if (period < 0) {
         const char *hz = getenv("PRESS_SOUND_HZ"), *us = getenv("PRESS_SOUND_WORK_US");
         period = hz && atof(hz) > 0 ? (int64_t)(NS / atof(hz)) : 0;
         work = us ? atoll(us) * 1000 : 0;
-        miss = getenv("PRESS_SOUND_MISS") ? atoll(getenv("PRESS_SOUND_MISS")) : 0;
+        const char *late = getenv("PRESS_SOUND_MISS"), *by = late ? strchr(late, ':') : NULL;
+        miss = late ? atoll(late) : 0;
+        longer = by ? atoll(by + 1) : 1;
         at = now_ns();
     }
     if (period) {
@@ -62,7 +65,7 @@ static __attribute__((unused)) void next_frame(void)
             at += period;
         while (at < now);
         if (miss > 0 && ++frames % miss == 0)
-            at += period;
+            at += period * longer;
         sleep_until(at);
     }
     if (work)
@@ -151,19 +154,34 @@ size_t retro_get_memory_size(unsigned i) { (void)i; return 0; }
 
 static SDL_atomic_t held;
 
+static int64_t busy_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return t.tv_sec * NS + t.tv_nsec;
+}
+
 static void SDLCALL fill(void *data, Uint8 *out, int bytes)
 {
     Sint16 level = (Sint16)(SDL_AtomicGet(&held) ? LEVEL * 32767 : -LEVEL * 32767), *s = (Sint16 *)out;
-    (void)data;
     for (int i = 0; i < bytes / 2; i++)
         s[i] = level;
+    /* A game that mixes or decodes here, or an emulated one. */
+    int64_t work = bytes / 4 * *(int64_t *)data, begin = busy_ns();
+    while (work && busy_ns() - begin < work)
+        for (volatile int i = 0; i < 20000; i++)    /* not a storm of system calls */
+            ;
 }
 
-/* press-sdl [RATE [SAMPLES]]: 0 samples asks for SDL's own default. */
+/* press-sdl [RATE [SAMPLES]]: 0 samples asks for SDL's own default. The
+ * callback takes PRESS_SOUND_CALLBACK percent of the time its sound lasts. */
 int main(int argc, char **argv)
 {
     SDL_AudioSpec want = {.freq = argc > 1 ? atoi(argv[1]) : 48000, .format = AUDIO_S16SYS, .channels = 2,
                           .samples = argc > 2 ? (Uint16)atoi(argv[2]) : 0, .callback = fill}, got;
+    const char *load = getenv("PRESS_SOUND_CALLBACK");
+    int64_t frame_ns = load ? NS / want.freq * atoi(load) / 100 : 0;
+    want.userdata = &frame_ns;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (!getenv("PRESS_SOUND_HZ"))
         setenv("PRESS_SOUND_HZ", "60", 1);
@@ -466,7 +484,9 @@ int main(int argc, char **argv)
 
     pw_init(NULL, NULL);
     struct pw_thread_loop *loop = pw_thread_loop_new("press-sound", NULL);
-    struct pw_context *context = pw_context_new(pw_thread_loop_get_loop(loop), NULL, 0);
+    /* Real time, or the card runs dry waiting for this program. */
+    struct pw_context *context = pw_context_new(pw_thread_loop_get_loop(loop),
+        pw_properties_new(PW_KEY_CONFIG_NAME, "client-rt.conf", NULL), 0);
     pw_thread_loop_start(loop);
     pw_thread_loop_lock(loop);
     struct pw_core *core = pw_context_connect(context, NULL, 0);

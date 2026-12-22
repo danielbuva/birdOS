@@ -53,9 +53,9 @@ C
             env $rest "$here/press-sdl" "$first" "$samples" >/run/game.log 2>&1 & ;;
     esac
     game=$!
-    echo "CASE $name: $("$here/press-sound" --presses 30 --listen 10 2>&1)"
+    echo "CASE $name: $("$here/press-sound" --presses 30 --listen 10 2>&1 | tail -n 1)"
     kill "$game"; wait "$game" 2>/dev/null
-    grep 'press-sound core' /run/game.log
+    grep -a 'press-sound core\|^SDL ' /run/game.log
     sleep 1
 done <"$here/cases"
 echo DONE
