@@ -56,6 +56,7 @@ Landed after `e59d38d`. **Source only**, host or guest tested unless the row say
 | [exFAT rename fix](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22) | No wrong checksum after a save | P4 |
 | [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
 | Saturn and Gearsystem states keep the sound chip | A resumed game sounds right | B18 for Saturn |
+| [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
 | Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |
 | Safe RetroArch sound buffers below 64 ms, default unchanged | Allows the listening trials | Section 2, item 3 |
 

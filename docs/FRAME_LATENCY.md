@@ -187,46 +187,63 @@ owner should choose.
 
 ### What RetroArch itself costs per frame
 
-**Guest (qemu-user), 2026-12-22, task 59. Proposals only.** Instruction and byte
+**Guest (qemu-user), 2026-12-22, tasks 59 and brief 17.** Instruction and byte
 counts for one frame of an authored game that scrolls, changes colors and plays
 sound. They hold on any host, but say nothing about time, cache misses or the
 kernel. [frame-cost](../tools/a53/README.md#cost-of-a-frame-offline) prints them.
-The frontend was the pinned source with our patches up to bird-pipewire, built with
+The frontend is the pinned source with our patches up to bird-exact, built with
 Ubuntu's GCC 14.2 and not the birdOS toolchain, on Mesa 24.0.9's real panfrost
 driver with a GPU that does nothing. Two images, no video thread, 48 kHz. mGBA ran
-with the video thread and three images, as shipped.
+with the video thread and three images, as shipped. The built-in pad is connected
+and nothing is pressed.
 
 | Instructions per frame | Gambatte | Nestopia | Snes9x | Genesis Plus GX | Beetle PCE Fast | Gearsystem | mGBA |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Core | 1,555,000 | 5,231,000 | 6,312,000 | 3,252,000 | 2,403,000 | 9,084,000 | 10,088,000 |
 | Sound conversion | 73,800 | 85,800 | 73,100 | 82,800 | 82,500 | 82,800 | 104,200 |
-| Hotkeys, menu and loop | 33,900 | 33,900 | 33,900 | 33,900 | 33,900 | 33,900 | 57,100 |
-| Reading the pad | 22,800 | 26,300 | 27,200 | 31,500 | 40,300 | 27,200 | 38,500 |
-| Picture upload | 11,700 | 32,200 | 21,800 | 25,400 | 23,200 | 15,500 | 16,500 |
-| Drawing and flip | 24,300 | 24,400 | 24,300 | 24,200 | 24,400 | 24,300 | 24,000 |
-| Rest of the video driver | 3,900 | 3,900 | 3,900 | 3,900 | 3,900 | 3,900 | 20,200 |
-| **Frontend** | **170,700** | **206,800** | **184,600** | **202,200** | **208,300** | **187,900** | **260,800** |
-| Share of the core | 11% | 4% | 3% | 6% | 9% | 2% | 3% |
+| Hotkeys, menu and loop | 50,000 | 50,000 | 50,000 | 50,000 | 50,000 | 50,000 | 84,100 |
+| Reading the pad | 23,800 | 27,400 | 28,200 | 32,600 | 41,400 | 28,200 | 39,800 |
+| Picture upload | 11,900 | 32,400 | 22,000 | 25,600 | 23,300 | 15,700 | 16,700 |
+| Drawing and flip | 25,600 | 25,600 | 25,600 | 25,600 | 25,600 | 25,600 | 25,600 |
+| Rest of the video driver | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 20,600 |
+| **Frontend before** | **189,600** | **225,800** | **203,600** | **221,300** | **227,300** | **206,800** | **291,500** |
+| Hotkeys, menu and loop, now | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 4,200 |
+| Reading the pad, now | 7,500 | 7,400 | 7,700 | 7,900 | 8,200 | 7,700 | 9,600 |
+| **Frontend now** | **127,500** | **159,900** | **137,200** | **150,600** | **148,100** | **140,300** | **181,200** |
+| Less | 33% | 29% | 33% | 32% | 35% | 32% | 38% |
+| Core | 2,049,000 | 5,231,000 | 6,339,000 | 3,250,000 | 2,407,000 | 9,084,000 | 10,800,000 |
 | Picture bytes copied | 48 KB | 230 KB | 118 KB | 147 KB | 127 KB | 98 KB | 169 KB |
+
+The first version of this table was too low for hotkeys and the pad: the lab's
+pad was refused by RetroArch, so it measured a handheld without buttons. Gambatte's
+core was 1,555,000 then, for a reason nobody looked for.
 
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
 
-The five largest costs that a handheld with one pad and one screen can avoid:
+What became of the five largest costs:
 
-1. **The resampler, 50,000 to 72,000.** RetroArch turns each core's rate into 48 kHz
+1. **Hotkeys and pads for five players: done, 62,000 to 110,000 less. On main, in
+   no build yet.** RetroArch asked for the buttons of five players and searched every
+   hotkey in each frame. Now a pad, keyboard or mouse is an event
+   ([bird-input.h](../tools/system/bird-input.h),
+   [bird-input.patch](../tools/system/bird-input.patch)). Hotkeys are searched only
+   while their button is held, and a player costs something only once that player has a
+   pad. `input_max_users` stays 5, so a pad can come during a game. Nothing new
+   is read or checked at launch. A hotkey bound without the modifier, a key held on a
+   keyboard, a mouse, network commands or Game Focus bring the full search back.
+   [check-input.py](../tools/system/check-input.py) plays random presses with up to four
+   pads, a keyboard and a mouse that come and go, against the builds with
+   and without the patch: 238 runs of 3,000 frames in 17 button layouts, and the game and the
+   hotkeys saw the same in every frame (**guest**). Two
+   deliberately broken builds were caught. Left for a unit:
+   [check B25](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+2. **The resampler, 50,000 to 72,000.** RetroArch turns each core's rate into 48 kHz
    with a sinc filter in plain C. The compiler vectorizes it, and the hand-written
    NEON version saved only 4%. A cheaper filter is audible, so the gain has to come
    from the core: Gambatte and Beetle PCE Fast already resample once inside, and
    could give 48 kHz directly. Dropping the filter (`nearest`) would save 42,000 on
    Snes9x and shows the ceiling. It sounds worse and is not proposed.
-2. **Hotkeys and pads for five players, 28,000.** `input_max_users = "5"` comes from
-   the ROCKNIX seed, so each frame asks for 64 button states, most of absent players, and
-   139 times about a mouse. With 1 the same run fell from 184,800 to 156,500.
-   Proposal: the session writes the number of connected pads at launch, one with
-   only the built-in one. A pad that connects during a game has to raise it, so
-   this waits for whoever owns bird-session.h.
 3. **Sound that isn't vectorized, 21,000.** Turning samples into floats, volume and
    clipping have NEON versions behind `__ARM_NEON__`, a name only 32-bit compilers
    define, and the recipe passes `--disable-neon`. With `-D__ARM_NEON__` Snes9x's

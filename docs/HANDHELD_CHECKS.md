@@ -217,6 +217,11 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
   4. Game start and return to the menu, five each, against the baseline.
   5. Lid closed and opened in a game and at the menu, Bluetooth and Wi-Fi switched on, sound through the speaker.
 - **B24 Snes9x that no file can end (core build, then default build):** `tools/system/build.sh fetch-cores snes9x`, then `tools/system/build.sh cores snes9x`. The build runs [check-snes9x.py](../tools/system/check-snes9x.py) itself. On B: one SNES game starts, plays, and resumes from a point the old core made ([why](RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
+- **B25 Only the pads that exist (default build):** [what changed](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame). The frontend builds with the canonical toolchain first. Its table is a computer's, so what counts here is that nothing is missing.
+  1. In a SNES game with the built-in buttons: every button, and every hotkey with Menu held, also Menu held first and Menu pressed last. The volume and brightness keys as before.
+  2. Start a two-player game, then connect a Bluetooth or USB pad while it runs: it plays as player two, and its own hotkeys work. Pull it out with a direction held: player two stops moving and player one plays on. Connect it again.
+  3. The same with the pad connected before the start. With a third pad if one is at hand.
+  4. `play-trace` in one Game Boy game against the build before, ABBA, ten minutes each: `retroarch` uses no more CPU time. Expect a few tenths of a percent of a core less.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
