@@ -144,6 +144,10 @@ one() (
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
         # Carry the sound still on its way to the speaker in states.
         stella|fuse) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
+        # A sound thread that can sleep, off by default.
+        yabasanshiro)
+            sed -i 's/\r$//' yabause/src/yabause.c
+            patch -p1 --fuzz=0 </recipe/saturn-sound.patch ;;
     esac
     output=${core}_libretro
     metadata=$output
@@ -222,6 +226,18 @@ one() (
             (cd "$work/amiga"
              truncate -s 901120 Test.adf
              timeout -k 1 60 "${loader[@]}" "$work/check-puae" "$PWD/Test.adf") ;;
+        yabasanshiro)
+            # The core's own objects under both sound threads, without libretro.c.
+            mapfile -t objects < <(find yabause/src -name '*.o' ! -name libretro.c.o -type f | sort)
+            "$CC" -O2 -std=gnu11 -w -DAARCH64 -DDYNAREC_DEVMIYAX=1 -DIMPROVED_SAVESTATES -DARCH_IS_LINUX=1 \
+                -DHAVE_MUSASHI=1 -DHAVE_SYS_PARAM_H -DHAVE_STDINT_H=1 -DHAVE_C99_VARIADIC_MACROS=1 -DNO_CLI \
+                -D__LIBRETRO__ -D_OGLES3_ -DHAVE_OPENGLES -DHAVE_OPENGLES3 -DHAVE_GLSYM_PRIVATE \
+                -Iyabause/src/libretro -Iyabause/src -Iyabause/src/libretro/libretro-common/include \
+                -c /recipe/check-saturn.c -o "$work/check-saturn.o"
+            "$CXX" "$work/check-saturn.o" "${objects[@]}" \
+                -Wl,--wrap=setM68kCounter,--wrap=setM68kDoneCounter,--wrap=ScspClock,--wrap=YabThreadStart \
+                -lGLESv2 -lm -lpthread -o "$work/check-saturn"
+            python3 -B /recipe/check-saturn.py run "$work/check-saturn" "${loader[@]}" ;;
     esac
     so=$(find . -name "$output.so" -type f)
     test -f "$so"

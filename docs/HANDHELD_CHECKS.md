@@ -146,6 +146,12 @@ Times are guesses.
   6. **Memory while playing:** `CmaFree` and MPV's own memory for 720p, 1080p H.264, 1080p HEVC 10 bit and 1080p VP9. A 4K film falls back to the CPU at the start and says so. Fill memory with a game's leftovers first and start a film: the pool still empties in time.
   7. **Trouble.** Lid closed and opened in the middle of a film, 20 seeks in a row, a truncated file, leaving during the first second, 20 films one after the other. After each the next film plays. If the log says the decoder timed out, note the film and whether it needs a restart.
   8. HDMI tree with a TV: the film plays under the kiosk with `--hwdec=drm`, and unplugging the TV in the middle doesn't end it.
+- **B18 Saturn's sound chip in batches (one core, never on C):** `tools/system/build.sh fetch-cores yabasanshiro`, then `tools/system/build.sh cores yabasanshiro`. The build runs [check-saturn.py](../tools/system/check-saturn.py) itself: every line must say 0 frames differ. That is the first run on a real AArch64 processor, so stop and report if it doesn't. Put the core on B ([why](GAMING_STACK.md#saturns-sound-chip-in-batches)).
+  1. The option goes in `/storage/.config/retroarch/config/YabaSanshiro/YabaSanshiro.opt` (folder name from the source, check it): `yabasanshiro_sound_thread = "batch"`. It counts from the next start of a game. Remove the line for the control. RetroArch rewrites the file, so change it with no game running.
+  2. Two games, one in 3D, same scene, ABBA, 60 s each: `play-trace --label GAME --arm batch` against no arm, balanced mode, on battery. Expect the sound thread to fall well below the main thread. If it still "never sleeps", the game keeps the chip's interrupt on: note the game and try another.
+  3. dani listens for ten minutes to each game on `batch`: no crackle, missing or late effects, music at the right speed, film sound in step.
+  4. Save on one path, quit, load on the other, both ways. Sound comes back as well as it does without the change.
+  5. Reject if either game shows more late pictures, the main thread uses more CPU, or anything sounds different. If both pass, `batch` becomes the default in saturn-sound.patch.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later

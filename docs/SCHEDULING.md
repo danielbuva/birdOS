@@ -71,7 +71,7 @@ PCSX's threads for its GPU and sound are off by default (source).
 | **Dreamcast** | Main: draws, then flips | The emulation's finished display list, up to 60/s | CPUs 1 to 3 | Fewer pictures, more late ones |
 | | Emulation: SH-4, sound. Unnamed | The sound ring, about 86/s, paces it | CPUs 1 to 3 | Sound breaks up |
 | **Saturn** | Main: both SH-2s and drawing | The flip, sound's finished frame | CPUs 1 to 2 | Fewer pictures |
-| | Sound chip, nice -20, **binds itself to CPU 3** | Main, once a frame, then [never sleeps](#work-that-spins) | Leave it there | - |
+| | Sound chip, nice -20, **binds itself to CPU 3** | Main, once a frame, then [never sleeps](#work-that-spins). In batches: about 16 times a frame, and no core of its own | Batches, [P3](#the-first-placement-to-try) | Sound differs, or fewer pictures |
 
 ## Under the kiosk
 
@@ -106,10 +106,13 @@ Found by reading, so the size is an estimate until a trace shows it.
    gives it a thread that asks again and again whether the SH-2s have moved on
    (`ScspAsynMainCpuTime` in `scsp.c`), without a pause. It sleeps only once it
    has finished the frame. So it takes a second core for as long as the main
-   thread emulates, about doubling the game's CPU energy (estimate), at nice -20
-   on a core nobody else can win. **Largest single find here.** A sleep per step
-   can't work: the SH-2s step it every 6 µs. Working in batches could, but games
-   read sound registers mid-frame, so that change needs its own checks.
+   thread emulates, at nice -20 on a core nobody else can win. **Largest single
+   find here.** A sleep per step can't work: the SH-2s step it every 6 µs. The
+   core can now [run the chip in batches](GAMING_STACK.md#saturns-sound-chip-in-batches)
+   behind an option that is off. On the host the sound is the same and, with a
+   game slowed to 5.5 ms a frame, the thread's work fell from about 6 ms to 0.4 to
+   1.5 ms. What B saves is the time a game computes beyond what the chip itself
+   needs, so only a trace on B gives the size.
 2. **N64's GL queue spins before it sleeps**, 10,000 turns on every empty queue
    (`atomicops.h`, a value its author tuned on a desktop Core i7). That is about
    35 µs at 1416 MHz (estimate), close to what a sleep and a wakeup cost, so it
@@ -174,7 +177,9 @@ RetroArch, PSP, DS and ports, not for the player and the reader. The fallback in
 
 **P2: `bird-kiosk` at fifo 1**, only if B1 shows late commits under load.
 
-**P3: Saturn's sound thread in batches**, once a trace has shown its size.
+**P3: Saturn's sound thread in batches.** Built, off, and the same on every host
+case. It becomes the default if [B18](HANDHELD_CHECKS.md) shows less CPU time and
+no more late pictures in two games.
 
 ## Trial on B
 

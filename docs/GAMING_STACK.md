@@ -648,6 +648,71 @@ unless it loses on frame time, sound or a resume. If it wins, repeat the
 [short queue test](#retroarch-frame-queue-on-b): PCSX kept the long queue only
 because it fell to 58.7 fps, and it now has less to do before the flip.
 
+## Saturn's sound chip in batches
+
+2026-12-22. **In the core, off by default.** [saturn-sound.patch](../tools/system/saturn-sound.patch)
+adds the core option `yabasanshiro_sound_thread`: `follow` is today's path, `batch`
+the new one. It takes effect when a game starts. Everything here ran on the host with
+generated programs. No unit and no commercial game has run it.
+
+**Today.** The main thread runs both SH-2s and the drawing. The sound chip and its
+68000 run in a thread of their own, which spins until the main thread has moved on
+([why that costs a core](SCHEDULING.md#work-that-spins)). When the SH-2s read a sound
+register they get whatever the thread has reached by then, so two runs of one game
+never match exactly.
+
+**In batches.** The thread sleeps until 32 samples are due (about 16 wakeups a frame)
+or the frame ends. Whatever depends on the chip's state first brings it up to the
+current time:
+
+| Who touches the chip | What happens |
+| --- | --- |
+| An SH-2 or its DMA reads or writes a sound register or sound RAM | The chip runs up to now, in the game's thread or by waiting for the thread that is on it |
+| Sound off, sound on, reset, a save or a load | Same |
+| The 68000, the chip's timers and its interrupts to the 68000 | Nothing: they live inside the batch and keep their exact sample |
+| The end of a frame | The thread finishes the frame's samples and hands them over, as today |
+| The game turned on the chip's interrupt to the SH-2s | The thread follows without a pause, as today, for as long as it is on. The interrupt can't be foreseen, so a batch would deliver it late |
+
+The thread also no longer binds itself to CPU 3: waking up there would put it on top
+of whatever took that core meanwhile.
+
+**The same sound.** The control is today's code with the SH-2s held until the chip has
+caught up, because today's free run doesn't repeat. Samples, sound RAM, registers,
+timers and interrupts were compared after every frame.
+
+| Case | Frames | Different |
+| --- | --- | --- |
+| Eight kinds of generated program, three seeds each | 7200 | 0 |
+| 50 Hz, and a reset in mid-game | 500 | 0 |
+| The AArch64 core in qemu-user, a shorter run of the same | all | 0 |
+| `follow` against the unpatched core | 180 | 0 |
+| Save states | Byte for byte the same, and each path continues the other's | 0 |
+
+The thread sanitizer reports no race in batches and 87 in five frames of today's thread.
+
+**Work per frame on the host**, with a game slowed to about 5.5 ms a frame:
+
+| Program | Thread today | In batches | Sleeps a frame, today and in batches |
+| --- | --- | --- | --- |
+| Quiet, the chip plays by itself | 5.6 to 6.4 ms | 1.5 ms | 1 and 15.6 |
+| Streams sound from the SH-2s | same | 0.4 to 0.5 ms | 1 and 12.3 |
+| Everything at once | same | 0.5 to 0.6 ms | 1 and 16.4 |
+| The interrupt to the SH-2s is on | 5.2 to 5.3 ms | 5.2 to 5.3 ms | It never sleeps, no gain |
+
+The game's own thread took no longer in any of them. A game starts about 0.2 s sooner
+and a save state is about 35 ms shorter, because fixed sleeps are gone.
+
+**Rerun.** `python3 tools/system/check-saturn.py source DIR` with the patched source
+(21 s). The recipe runs the same check on the objects it just built, so on the Mac's
+AArch64 builder it also covers that processor's memory order, which qemu doesn't.
+
+**Not ours, found on the way.** Yabasanshiro's save states leave out the 68000's
+registers (`M68KMusashiSaveState` writes nothing). A state opened in a fresh session
+therefore doesn't continue the same music or sounds, on either path. That concerns
+Saturn resume points and needs a new state number to fix.
+
+**Needs a unit.** B18 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+
 ## Order of work
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and
