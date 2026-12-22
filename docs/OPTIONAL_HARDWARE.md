@@ -59,12 +59,13 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
 4. **Missing modules must be quiet.** With the pack left out, the kernel still
    reports the SDIO Wi-Fi device. `bird-dev`'s module load for it must fail
    once without a retry or a log line per event. Owner: supervisor work.
-5. **Menu entries.** The launcher is the same signed file on every card, so
-   its rows can't depend on the choice. A row stays, and opening it on a card
-   without the pack says the feature isn't on this card and goes back, like a
-   game whose pack is missing. Tools > Bluetooth (`f97f72a`) already returns
-   to the menu when its program is missing; with B1 the program stays and
-   checks the pack instead. Nothing checks at boot or on the main page.
+5. **Menu entries.** Done on a host. The launcher is the same signed file on
+   every card, and it hides the Tools row of a part the card left out
+   ([how](CHOICES.md#on-the-console)). W1 and B1 each add their part's name to
+   the launcher's `tool_part` table. Nothing checks at boot or on the main page.
+6. **Cards made before the part existed** don't list it, so an update would drop
+   it ([CHOICES](CHOICES.md#on-the-console)). Settle this before W1 or B1 if any
+   card has been given out by then.
 
 ## Wi-Fi (owner: Wi-Fi work, with the supervisor work for W2)
 

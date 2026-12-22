@@ -3997,6 +3997,7 @@ static int run_navigation_batch_tests(void) {
     setup_navigation_test(&batch, VIEW_MAIN);
     resume.magic = UI_RESUME_MAGIC;
     resume.catalog_tag = (u32)CATALOG_CONTENT_ID_A;
+    resume.tools_hidden = 0U;
     resume.view = VIEW_SYSTEMS;
     resume.active_index = 0U;
     resume.selection = SYSTEM_ROWS + 1U;
@@ -4025,6 +4026,7 @@ static int run_navigation_batch_tests(void) {
     setup_navigation_test(&batch, VIEW_MAIN);
     resume.magic = UI_RESUME_MAGIC;
     resume.catalog_tag = (u32)CATALOG_CONTENT_ID_A;
+    resume.tools_hidden = 0U;
     resume.view = VIEW_FAVORITES;
     resume.active_index = 0U;
     resume.selection = 3U;
@@ -4305,8 +4307,9 @@ static int run_tool_setting_tests(void) {
     return ok;
 }
 
-/* Import saves is an optional part (docs/CHOICES.md): a card that left it out
- * has no row, one that never chose or whose choice is damaged has it. */
+/* A row that needs an optional part (docs/CHOICES.md) is not there on a card
+ * that left it out. A card that never chose, or whose choice is damaged, has
+ * every row. */
 static int open_tools_with_choices(const char *choices) {
     setup_test_framebuffer(1U, fake_framebuffer);
     view = VIEW_MAIN;
@@ -4319,69 +4322,100 @@ static int open_tools_with_choices(const char *choices) {
     return select_current() == ACTION_NONE && view == VIEW_TOOLS;
 }
 
-static int run_import_saves_row_tests(void) {
+static int run_tool_row_tests(void) {
+    enum { PORTS = 1U << TOOL_PORTMASTER, SAVES = 1U << TOOL_IMPORT_SAVES };
     static char padded[4096];
-    static const struct { const char *choices; u32 rows; } card[] = {
-        {"bird-choices 1\narcade\nkoreader\n", TOOL_IMPORT_SAVES},
-        {0, TOOLS_COUNT},
-        {"bird-choices 1\n", TOOL_IMPORT_SAVES},
-        {"bird-choices 1\narcade\nsave-import\n", TOOLS_COUNT},
-        {"bird-choices 1\nsave-import-old\n", TOOL_IMPORT_SAVES},
-        {"damaged\n", TOOLS_COUNT},
-        {padded, TOOL_IMPORT_SAVES},
+    static const struct { const char *choices; u32 hidden; } card[] = {
+        {"bird-choices 1\narcade\nkoreader\n", PORTS | SAVES},
+        {0, 0U},
+        {"bird-choices 1\n", PORTS | SAVES},
+        {"bird-choices 1\narcade\nsave-import\n", PORTS},
+        {"bird-choices 1\nportmaster-runtime\n", SAVES},
+        {"bird-choices 1\nportmaster-runtime\nsave-import\n", 0U},
+        {"bird-choices 1\nsave-import-old\n", PORTS | SAVES},
+        {"damaged\n", 0U},
+        {padded, PORTS | SAVES},
     };
     struct ui_resume_state resume;
     int ok = 1;
 
     memset(padded, ' ', sizeof(padded) - 2U);
-    memcpy(padded, "bird-choices 1\ndrastic\n", 23U);
+    memcpy(padded, "bird-choices 1\nds\n", 18U);
     padded[sizeof(padded) - 2U] = '\n';
     storage_ready = 1;
     for (unsigned i = 0; i < sizeof(card) / sizeof(card[0]); i++) {
         ok &= check(open_tools_with_choices(card[i].choices) &&
-                        current_count() == card[i].rows &&
+                        tools_hidden == card[i].hidden && selection == 0U &&
+                        current_count() == TOOLS_COUNT -
+                            (u32)__builtin_popcount(card[i].hidden) &&
                         fake_open_calls >= 3U &&
                         strstr(fake_open_path[2], "Bird/choices.txt") != 0,
-                    "the Import saves row did not follow the card's choices");
+                    "the Tools rows did not follow the card's choices");
+        for (u32 row = 0; row < tools_count; row++)
+            ok &= check(!(card[i].hidden & (1U << tool_row[row])) &&
+                            (!row || tool_row[row - 1U] < tool_row[row]),
+                        "a hidden Tools row is listed or the order changed");
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
         ok &= dirty_framebuffer_matches_full(
             1U, "Tools differs from a full render after reading the choices");
     }
 
-    /* Without the row, up from the first row wraps to the last setting. */
+    /* Both parts are left out. The second row is Battery and opens Battery,
+     * and up from the first row wraps to the last setting. */
     {
         struct navigation_batch batch;
         reset_navigation_batch(&batch);
-        stage_selection_move(&batch, -1, 1U);
-        ok &= check(selection == TOOL_POWER_MODE,
+        stage_selection_move(&batch, 1, 1U);
+        ok &= check(!strcmp(current_selected_text(), "BATTERY"),
+                    "the row after a hidden one has the wrong label");
+        reset_fake_file(FAKE_FD, 0, 0);
+        ok &= check(select_current() == ACTION_BATTERY_SETTINGS,
+                    "the row after a hidden one opens the wrong tool");
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, -1, 2U);
+        ok &= check(tool_row[selection] == TOOL_POWER_MODE,
                     "a card without Import saves can still select its row");
-        selection = 0U;
     }
 
-    /* Nothing is read before the card is up. */
-    storage_ready = 0;
-    ok &= check(open_tools_with_choices(0) && fake_open_calls <= 1U &&
-                    current_count() == TOOL_IMPORT_SAVES,
-                "Tools read the choices before storage was ready");
-    storage_ready = 1;
-
-    /* Back from the tool, its row is there on the first frame. */
-    view = VIEW_TOOLS;
-    selection = TOOL_IMPORT_SAVES;
+    /* The rows survive a tool or game: the first frame back is right. */
     capture_ui_resume_state(&resume);
-    tools_count = TOOL_IMPORT_SAVES;
+    (void)set_tools_hidden(0U, 0U);
+    selection = 0U;
     reset_fake_file(FAKE_FD, 0, 0);
     fake_read_script[0].result = sizeof(resume);
     fake_read_script[0].payload = (const char *)&resume;
     fake_read_script_count = 1U;
-    ok &= check(load_ui_resume() && selection == TOOL_IMPORT_SAVES &&
-                    current_count() == TOOLS_COUNT,
-                "returning from Import saves lost its row");
-    /* A choice that dropped the part moves the selection off it. */
+    ok &= check(load_ui_resume() && tools_hidden == (PORTS | SAVES) &&
+                    tool_row[selection] == TOOL_POWER_MODE,
+                "returning to Tools lost its hidden rows");
+    /* A row that belongs to every card can't be hidden by a damaged state. */
+    resume.tools_hidden = 1U << TOOL_MENU_DIM;
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_read_script[0].result = sizeof(resume);
+    fake_read_script[0].payload = (const char *)&resume;
+    fake_read_script_count = 1U;
+    ok &= check(!load_ui_resume() && !(tools_hidden & (1U << TOOL_MENU_DIM)),
+                "a damaged return state hid a setting");
+
+    /* The selected tool stays selected when rows appear or go. */
+    view = VIEW_TOOLS;
+    reset_fake_file(-ENOENT, 0, 0);
+    refresh_tool_rows();
+    ok &= check(tools_count == TOOLS_COUNT && tool_row[selection] == TOOL_POWER_MODE,
+                "showing the rows moved the selection to another tool");
+    selection = TOOL_IMPORT_SAVES;
     reset_fake_file(FAKE_FD, "bird-choices 1\n", 0);
-    refresh_import_saves();
-    ok &= check(current_count() == TOOL_IMPORT_SAVES && selection == TOOL_POWER_MODE,
+    refresh_tool_rows();
+    ok &= check(tool_row[selection] == TOOL_POWER_MODE,
                 "a removed Import saves row stayed selected");
+
+    /* Nothing is read before the card is up. */
+    storage_ready = 0;
+    (void)set_tools_hidden(0U, 0U);
+    ok &= check(open_tools_with_choices("bird-choices 1\n") &&
+                    fake_open_calls <= 1U && current_count() == TOOLS_COUNT,
+                "Tools read the choices before storage was ready");
+    storage_ready = 1;
 
     setup_test_framebuffer(1U, fake_framebuffer);
     reset_fake_file(FAKE_FD, 0, 0);
@@ -4507,7 +4541,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
     (void)handle_back();
 
     ok &= run_tool_setting_tests();
-    ok &= run_import_saves_row_tests();
+    ok &= run_tool_row_tests();
 
     selection = 5U;
     action = select_current();

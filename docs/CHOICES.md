@@ -99,13 +99,25 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   background after the menu is up, and wait only if a launch comes first.
   Check the memory each mount holds before choosing that.
 - Selecting a game whose pack is missing says so in the menu.
-- **Import saves** is the last row of Tools, and a card whose `Bird/choices.txt`
-  leaves `save-import` out doesn't show it. The menu reads that file only after
-  it has drawn Tools, so boot, drawing and starting a game do no extra work. A
-  missing or damaged file shows the row, since such a card has every part. If the part
-  was chosen but Tools > Update has not added it yet, the row shows and returns
-  to the menu. Its mount at the press is part of the launch work (step 3). Until
-  that lands, a build made with `BIRD_ALPHA_PARTS=1` can't run the tool.
+- **Tools rows follow the card.** Import saves (the last row) and PortMaster have
+  no row on a card whose `Bird/choices.txt` leaves their part out. The menu reads
+  that file only after it has drawn Tools, so boot, drawing and starting a game
+  read nothing extra. Before the first visit after a start every row is assumed.
+  The answer is kept in `/run`, so later visits are right from the first frame.
+  A missing or damaged file shows every row, since such a card has every part.
+  If a part was chosen but Tools > Update has not added it yet, its row shows
+  and returns to the menu. The mount at the press is part of the launch work
+  (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
+- **Wi-Fi and Bluetooth** use the same table (`tool_part` in
+  [the launcher](../launcher/bird-launcher.c)). They are on every card today, so
+  their rows always show. When `wifi` or `bluetooth` becomes a row in
+  `alpha-parts.py`, name it in that table in the same commit; `test-alpha-parts.py`
+  fails until both agree.
+- **Split a feature out before cards exist, or plan its move.** A card's choice
+  file lists only the parts that existed when it was made. If Wi-Fi becomes a part
+  later, an older card doesn't list it, so an update would leave Wi-Fi out and
+  its row would go. Either make it a part before the first alpha card or have the
+  updater add parts the running build had in its base. Not solved yet.
 
 ### In the browser
 
