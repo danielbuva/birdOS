@@ -44,12 +44,28 @@ finish() {
 # A one-shot request must be gone before the card is exposed. If it cannot be
 # removed, boot normally instead of trapping every later boot in card mode.
 # A failed return to read-only is caught by release_card, which fails closed.
-consume_flag() {
+consume() {
 	$BUSYBOX mount -o remount,rw "$FLASH" || return 1
-	$BUSYBOX rm -f "$FLAG" || :
+	$BUSYBOX rm -f "$1" || :
 	$BUSYBOX sync
 	$BUSYBOX mount -o remount,ro "$FLASH" || note '/flash stayed writable'
-	[ ! -e "$FLAG" ]
+	[ ! -e "$1" ]
+}
+
+# A fresh image carries bird-grow at the top of BIRD. It extends BIRD-DATA over
+# the rest of the card before anything mounts it, then goes away. After a
+# failure the boot goes on with the small volume and the next start tries again.
+grow() {
+	GROW=1
+	if $BUSYBOX mkdir -p "$RUN" &&
+		$BUSYBOX cp "$FLASH/bird-grow" "$RUN/bird-grow" &&
+		$BUSYBOX chmod 700 "$RUN/bird-grow"; then
+		GROW=0
+		"$RUN/bird-grow" "$DISK" "${DISK}p2" || GROW=$?
+	fi
+	$BUSYBOX rm -f "$RUN/bird-grow"
+	note "fill the card: $GROW"
+	[ "$GROW" -ne 0 ] || consume "$FLASH/bird-grow" || note 'bird-grow could not be removed'
 }
 
 stop_process() {
@@ -268,14 +284,15 @@ case "${1:-}" in
 	check)
 		# Rescue: hold L2 and R2 while powering on.
 		if [ -e "$FLAG" ]; then
-			consume_flag && enter reboot
+			consume "$FLAG" && enter reboot
 			note 'request could not be consumed; booting normally'
 		elif "$KEYS"; then
 			enter poweroff
 		fi
 		;;
+	grow) grow ;;
 	*)
-		printf 'usage: %s check\n' "$0" >&2
+		printf 'usage: %s check|grow\n' "$0" >&2
 		exit 2
 		;;
 esac

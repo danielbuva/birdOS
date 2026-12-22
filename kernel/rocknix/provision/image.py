@@ -2,6 +2,7 @@
 """Assemble a lab image in new regular files only. No raw device access."""
 import argparse
 import hashlib
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,7 @@ import tempfile
 
 from FATtools import Volume, mkfat
 
+import growable
 from layout import geometry, tables, STORAGE, LEGACY_STORAGE, BOOT_MIB, TRIAL_BOOT_MIB
 from payload import prepare, ROOT, run, ENV, digest
 
@@ -74,10 +76,11 @@ def fill(volume, tree, verify=False):
             handle.close()
 
 
-def exfat(work, data):
+def exfat(work, data, grow=False):
     with (work/"data.img").open("x+b") as f:
-        disk = DataImage(f, data.length*512)
-        if mkfat.exfat_mkfs(disk, disk.size, params={}):
+        # A growable volume is formatted for the largest card, then cut to size.
+        disk = DataImage(f, (max(growable.LARGEST, data.length) if grow else data.length)*512)
+        if mkfat.exfat_mkfs(disk, disk.size, params={"wanted_cluster": growable.CLUSTER} if grow else {}):
             raise ValueError("cannot format DATA")
         root = Volume.openvolume(disk)
         root.label("BIRD-DATA")
@@ -98,7 +101,10 @@ def exfat(work, data):
             raise ValueError("wrong volume label")
         fill(root, work/"data", True)
         root.close()
-        return (disk.end+MB-1)//MB*MB
+        end = (disk.end+MB-1)//MB*MB
+    if grow:
+        growable.cut(work/"data.img", data.length)
+    return end
 
 
 def transfer(image, sector, src, size):
@@ -122,11 +128,19 @@ def transfer(image, sector, src, size):
         raise ValueError("image readback failed")
 
 
+def game_folders():
+    """Every folder the menu reads, so nobody has to type a name."""
+    spec = importlib.util.spec_from_file_location("catalog", ROOT/"generate-launcher-catalog.py")
+    catalog = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(catalog)
+    return ["ROMS/"+system.directory for system in catalog.SYSTEMS]
+
+
 def empty_data(work, layout):
     data = work/"data"
     for folder in ("Bird/log", "Bird/state", "Bird/runtime", "ROMS/bios",
                    "ROMS/Ports", "ROMS/savestates", "ROMS/screenshots", "Saves", "States",
-                   "MEDIA/LISTEN", "MEDIA/READ", "MEDIA/WATCH"):
+                   "MEDIA/LISTEN", "MEDIA/READ", "MEDIA/WATCH", *game_folders()):
         (data/folder).mkdir(parents=True, exist_ok=True)
     (data/"Bird/namespace-v1.tsv").write_text("revision\tbird-canonical-namespace-v1\nstate\tcommitted\n")
     (data/"Bird/layout").write_text(f"bird-layout-v1-{layout}\n")
@@ -143,6 +157,8 @@ def assemble(args, work):
     release = prepare(args.build, system, seed, work, parts, providers=args.providers,
                       fresh_loader=fresh_loader)
     data = empty_data(work, args.layout)
+    if args.growable:
+        shutil.copyfile(args.growable, work/"boot/bird-grow")
     if args.usb_public_key:
         key = args.usb_public_key.read_bytes()
         if not key.startswith(b"ssh-ed25519 ") or len(key.splitlines()) != 1:
@@ -154,7 +170,7 @@ def assemble(args, work):
     if args.game:
         if args.game.suffix.lower() != ".gb":
             raise ValueError("expected an uncompressed GB test game")
-        (data/"ROMS/GB").mkdir()
+        (data/"ROMS/GB").mkdir(exist_ok=True)
         shutil.copyfile(args.game, data/"ROMS/GB"/args.game.name)
         run(sys.executable, ROOT/"bird-library-index.py", "--no-normalize", data)
     if args.layout in ("A", "control"):
@@ -186,12 +202,13 @@ def assemble(args, work):
             run("e2fsck", "-fp", seed, env=ENV)
             run("resize2fs", seed, env=ENV)
             run("e2fsck", "-fn", seed, env=ENV)
-    size = assemble_files(work, parts, args.output, system=system, seed=seed, host_fs=args.host_fs)
+    size = assemble_files(work, parts, args.output, system=system, seed=seed, host_fs=args.host_fs,
+                          grow=bool(args.growable))
     print("Verified", args.layout, release, "populated prefix", size, "bytes", flush=True)
 
 
 def assemble_files(work, parts, output, *, system=None, seed=None, expected_prefix=None,
-                   host_fs=False):
+                   host_fs=False, grow=False):
     """Format and check both staged trees before linking the new sparse file."""
     bird, data = parts["BIRD"], parts["DATA"]
     loader = work/"uboot.bin"
@@ -208,7 +225,7 @@ def assemble_files(work, parts, output, *, system=None, seed=None, expected_pref
         else:
             linux(work, script)
 
-    end = exfat(work, data)
+    end = exfat(work, data, grow)
     check(f"""
         mformat -i boot.img -C -T {bird.length} -F -c 2 -H {bird.start} -v BIRD ::
         mcopy -i boot.img -s boot/* ::
@@ -262,6 +279,8 @@ if __name__ == "__main__":
     p.add_argument("--usb-slot", type=int, choices=range(10), default=0)
     p.add_argument("--boot-mib", type=int, choices=(BOOT_MIB, TRIAL_BOOT_MIB),
                    help="FAT32 capacity for a new image (larger trial is layout A only)")
+    p.add_argument("--growable", type=Path, metavar="BIRD_GROW",
+                   help="built bird-grow: a layout A image that fills any larger card on its first start")
     args = p.parse_args()
     if bool(args.fresh_loader) != bool(args.loader_sha256):
         p.error("--fresh-loader and --loader-sha256 must be used together")
@@ -271,6 +290,10 @@ if __name__ == "__main__":
         p.error("--fresh-loader requires an explicit --boot-mib")
     if args.boot_mib is None:
         args.boot_mib = BOOT_MIB
+    if args.growable and args.layout != "A":
+        p.error("--growable supports layout A only")
+    if args.growable and (args.usb_public_key or args.game):
+        p.error("a growable image is for other people: no developer key, no game")
     if args.usb_slot and not args.usb_public_key:
         p.error("--usb-slot requires --usb-public-key")
     with tempfile.TemporaryDirectory(dir=args.output.resolve().parent) as directory:

@@ -123,6 +123,24 @@ run_card check
 [ "$CARD_STATUS" -eq 0 ] || die 'ordinary boot check failed'
 [ ! -s "$CASE/events" ] || die 'ordinary boot touched the card'
 
+# A fresh image grows BIRD-DATA once. A failure keeps the tool for the next start.
+for GROW_RESULT in 0 1; do
+	new_case "grow-$GROW_RESULT"
+	printf '#!/bin/sh\nprintf "grow %%s\\n" "$*" >>"$CASE/events"\nexit %s\n' "$GROW_RESULT" >"$CASE/flash/bird-grow"
+	run_card grow
+	[ "$CARD_STATUS" -eq 0 ] || die 'growing the card stopped the boot'
+	expect_event 'grow /dev/mmcblk0 /dev/mmcblk0p2'
+	[ ! -e "$CASE/run/bird-grow" ] || die 'the running copy of bird-grow stayed'
+	reject_event end
+	if [ "$GROW_RESULT" = 0 ]; then
+		[ ! -e "$CASE/flash/bird-grow" ] || die 'bird-grow survived its success'
+		expect_event "mount -o remount,ro $CASE/flash"
+	else
+		[ -e "$CASE/flash/bird-grow" ] || die 'a failed grow cannot be tried again'
+		reject_event "mount -o remount,rw $CASE/flash"
+	fi
+done
+
 # A request is consumed first, then an eject on the computer restarts.
 new_case request-ejected
 : >"$CASE/flash/bird-card-mode"

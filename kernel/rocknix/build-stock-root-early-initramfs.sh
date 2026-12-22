@@ -457,6 +457,7 @@ awk '
 		print "  if [ \"$BIRD_KEYS_STATUS\" != 10 ] || [ -e /flash/bird-card-mode ]; then"
 		print "    /bird-card-mode.sh check"
 		print "  fi"
+		print "  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow"
 		print "  if [ -f /bird-release-loader.sh ]; then"
 		next
 	}
@@ -599,6 +600,8 @@ done
 [ "$(grep -Fxc '    /opt/bird/bird-card-keys &' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '    /bird-card-mode.sh check' "$PAYLOAD/init")" = 1 ] || \
 	fail 'card-mode injection count changed'
+[ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow' "$PAYLOAD/init")" = 1 ] || \
+	fail 'first-start grow injection count changed'
 [ "$(grep -c '^  \[ "${BOOT_STEP}" != "prepare_sysroot" \] || /bird-early.sh root-ready$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'
 [ "$(grep -c '^  if \[ "${BOOT_STEP}" = "mount_storage" \]; then$' "$PAYLOAD/init")" = 1 ] || \
