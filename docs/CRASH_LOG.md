@@ -190,8 +190,9 @@ refresh. Only a loader change could help C, and none is planned.
 attribute a size of 4096 bytes, and the collector read from what it took for the
 end. It now reads from the start. The registers themselves read all zeros on C
 and `on 0x04 off 0x02` on A. After a menu power-off and the power button C reads
-`on 0x01 off 0x02`, so it does store a cause. Its zeros came from before that.
-The value stays through later restarts and describes the last power cycle.
+`on 0x01 off 0x02`, so it does store a cause. After the next `reboot` it reads
+zeros again, while A and B keep theirs. C also loses its RAM in a restart, so
+C's restart probably cuts power to more than the processor. Not measured.
 
 ## Device trial
 
@@ -216,5 +217,6 @@ minimum on stable power:
 
 1. Hold the power key on C until it goes off, then on: expect
    `ended-without-shutdown`.
-2. With the next build, time the restart again. It starts writing the note
-   earlier, which is host-tested only. Drop that if it shows no gain.
+
+Starting to write the note earlier (build 10) shows no gain: 2.32 s [2.28 to
+2.34], n=8, against 2.33.

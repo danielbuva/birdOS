@@ -330,6 +330,9 @@ static void start(int i)
         say("%s skipped: %s exists", s->name, s->unless_exists);
         return;
     }
+    /* A socket left by a crash must not make its successor look ready. */
+    if (s->ready_path)
+        unlink(path(s->ready_path));
     run[i].pid = spawn(i, s->argv);
     if (run[i].pid < 0) {
         run[i].state = FAILED;

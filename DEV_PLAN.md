@@ -155,7 +155,7 @@ installs and distinguish planned options from published support.
 
 | State | What it is |
 | --- | --- |
-| Installed | A, B and C run [v0.1.0-alpha.1-i4e5879b](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i4e5879b), identical bytes, with bird-init as PID 1, installed through the [updater](docs/ONE_BUILD_UPDATE.md). |
+| Installed | A and B run [v0.1.0-alpha.1-i4e5879b](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i4e5879b), C build 10 (-i394ff33) with the updater on the handheld, with bird-init as PID 1, installed through the [updater](docs/ONE_BUILD_UPDATE.md). |
 | Integrated development build | `main`. The next build is named `v0.1.0-alpha.1-i<commit>` instead of v6.23 ([rules](docs/ALPHA.md#version-and-build-name)). SYSTEM is built with bird-init only. Its [kernel trims](docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21), [crash log](docs/CRASH_LOG.md) and [sound server cuts](docs/IDLE_MEMORY.md) are not on a unit yet. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |

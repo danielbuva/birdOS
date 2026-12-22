@@ -141,7 +141,7 @@ these units only. dani chooses another key before any public release.
 
 ## Updating on the handheld
 
-*Built 2026-12-22, tested on a host and in a guest, on no unit yet.*
+*Built 2026-12-22. Works on C the same day ([results](#on-c)). Not yet done with real hands.*
 
 A tester copies one `.birdupdate` file to the top of the games drive
 (BIRD-DATA), opens **Tools > Update** and confirms. Nothing looks for the file
@@ -196,7 +196,29 @@ and a death at every write.
 emulated card with real buttons and power cuts, with an Ubuntu kernel and
 Python rather than ours.
 
-**Needs C** (layout A, two test-key builds assembled with `--signed`):
+### On C
+
+2026-12-22, v0.1.0-alpha.1-if526a73 (build 9) to -i394ff33 (build 10), test
+key, both of the same system code. Menu and answers were driven over USB with
+[unit-ui.py](../tools/system/unit-ui.py), and the screens read back from the
+framebuffer.
+
+| Check | Result |
+| --- | --- |
+| Tools > Update without a file | "No update file found". B returns to the same menu row |
+| A file signed with another key | "This update can not be used, signature verification failed" |
+| Install from a 313 MB file | 61 s from A to the new build answering over USB, n=1. The file and the unpacked copy are gone |
+| Go back | 37 s, n=1 |
+| Keep | 19 and about 29 s, mostly verifying both builds. The screen does not move meanwhile |
+| Forced restart (`sysrq` b) during an install | Six points: three while unpacking, then writing SYSTEM, writing BIRD, and after the description but before the switch. The old build started each time |
+| Install again on those leftovers | 74 s. Every file matches the signed bundle, nothing is left over |
+| Saves, states, games, settings | 620 files identical before and after |
+| Start-up and restart | Menu 140 ms [138 to 144], n=8. Restart to next kernel 2.32 s, n=8. Unchanged |
+
+Still needs hands: the screen the right way up, the printed A and B buttons, a
+real power cut, and L2+R2 on a trial build made by this path.
+
+The full list (layout A, two test-key builds assembled with `--signed`):
 
 1. Tools shows UPDATE. With no file it says so, and A or B returns to the menu.
 2. Copy the file to BIRD-DATA from a Mac, install it. The screens are readable

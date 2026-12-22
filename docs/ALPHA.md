@@ -79,7 +79,7 @@ The rest of this page is for the people building birdOS.
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
-| Updater on the console, checked on C | Built, host and guest. Needs the image assembled with `--signed` from a bundle made with the trust file, then the [C checks](ONE_BUILD_UPDATE.md#updating-on-the-handheld) | Update thread, then Mac thread |
+| Updater on the console, checked on C | [Works on C](ONE_BUILD_UPDATE.md#on-c) (2026-12-22): install, keep, go back, a wrong key and six interrupted installs. Left: a short check by hand, and a first image with the trust file | Mac thread |
 | Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page offers the real choices with its download off, and joining an image works with a made-up build. Open: launching from packs, their timings on C, and the updater | Alpha thread, with Dot and the Mac thread |
 | A few themes | Not started, on purpose. dani: later | dani says when |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |

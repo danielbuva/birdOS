@@ -123,6 +123,12 @@ def main():
             assert ask("state b").startswith("running")
             assert ask("state c").startswith("done")
             assert ask("start nothing") == "unknown"
+            (root / "stale-ready").touch()
+            ctl.sendto(b"start stale", target)  # Answered once ready, which needs a new file.
+            wait_for(lambda: (root / "stale-ran").exists(), "a service with a leftover ready file")
+            assert not (root / "saw-stale").exists(), "a crashed service's socket counted as ready"
+            (root / "stale-ready").touch()
+            assert ctl.recv(160).decode() == "ok"
             assert ask("start demand") == "ok"
             wait_for(lambda: (root / "demand").exists(), "on-demand start")
             assert ask("state demand").startswith("running")
