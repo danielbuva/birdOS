@@ -154,6 +154,8 @@ one() (
             patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
         # Load a state right after saving one, as undo does.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
+        # Carry the sound still on its way to the speaker in states.
+        stella|fuse) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
     esac
     output=${core}_libretro
     metadata=$output
@@ -264,6 +266,10 @@ one() (
     if [[ $core = nestopia || $core = fmsx ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
+    fi
+    if [[ $core = stella || $core = fuse ]]; then
+        "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
+        python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
     sha256sum "$core"_libretro.*
     cd "$work"

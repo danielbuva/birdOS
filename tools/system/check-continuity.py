@@ -1,0 +1,145 @@
+"""A resumed game continues with the same pictures and samples. Inputs are all authored.
+
+check-continuity.py stella|fuse CORE OBSERVE...
+
+The pinned Stella and Fuse saved the machine but not the sound still on its
+way to the speaker, so a resumed game played different samples from the one
+that saved. The recipe appends that sound as a tagged block. Older states
+have no tag and load as before.
+"""
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+TAGS = {"stella": b"birdTIA1", "fuse": b"birdZXS1"}
+
+
+def tia():
+    # 6502 reset, two tones, 262 scanlines with changing background, pitch
+    # and volume, so both channels and the picture move every frame.
+    code = bytearray.fromhex("78 d8 a2 ff 9a a9 00 85 80 a9 04 85 15 a9 0c 85 16 a9 06 85 19 85 1a")
+    loop = len(code)
+
+    def lines(n):
+        # LDX #n / STA WSYNC / DEX / BNE
+        code.extend([0xa2, n, 0x85, 0x02, 0xca, 0xd0, 0xfb])
+
+    code.extend(bytes.fromhex("a9 02 85 01 85 00"))
+    lines(3)
+    code.extend(bytes.fromhex("a9 00 85 00"))
+    lines(37)
+    # INC $80, background and AUDF0 from it, AUDF1 and AUDV1 from it / 4.
+    code.extend(bytes.fromhex("a9 00 85 01 e6 80 a5 80 85 09 85 17 4a 4a 85 18 85 1a"))
+    lines(192)
+    code.extend(bytes.fromhex("a9 02 85 01"))
+    lines(30)
+    code.extend([0x4c, loop, 0xf0])
+    return code.ljust(4090, b"\xea") + b"\x00\xf0" * 3
+
+
+def ay(reg, value=None):
+    # LD BC,$FFFD / LD A,reg / OUT (C),A / LD B,$BF / LD A,value or E / OUT (C),A
+    load = bytes([0x3e, value]) if value is not None else b"\x7b"
+    return bytes.fromhex(f"01 fd ff 3e {reg:02x} ed 79 06 bf") + load + b"\xed\x79"
+
+
+def spectrum128():
+    # Version 3 .z80 for a Spectrum 128K, 48K BASIC ROM paged in, IM 1 at SP
+    # $9000. (A 128K .sna means a Pentagon.) On every interrupt the program
+    # steps tone A and C periods and the border, keeps noise and an envelope
+    # on B and toggles the beeper: AY tone, noise, envelope and beeper play.
+    code = bytearray()
+    code += ay(7, 0b00101000)              # tones A, B, C and noise B on
+    code += ay(6, 5) + ay(8, 15) + ay(9, 0x10) + ay(10, 9)
+    code += ay(11, 0x40) + ay(12, 0) + ay(13, 0x0e)
+    code += bytes.fromhex("1e 20")         # LD E,$20
+    loop = 0x8000 + len(code)
+    code += bytes.fromhex("fb 76 1c")      # EI / HALT / INC E
+    code += ay(0) + ay(4) + ay(1, 0) + ay(5, 1)
+    code += bytes.fromhex("7b e6 17 d3 fe")  # LD A,E / AND $17 / OUT ($FE),A
+    code += bytes([0xc3, loop & 0xff, loop >> 8])
+    header = bytearray(30)
+    struct.pack_into("<H", header, 8, 0x9000)  # SP; PC 0 means version 2 or 3
+    header[29] = 1                         # IM 1, interrupts off until EI
+    extra = bytearray(54)
+    struct.pack_into("<HBB", extra, 0, 0x8000, 4, 0x10)  # PC, 128K, $7FFD
+    banks = {n: bytearray(16384) for n in range(8)}
+    banks[2][:len(code)] = code
+    blocks = b"".join(struct.pack("<HB", 0xffff, 3 + n) + bytes(data) for n, data in banks.items())
+    return bytes(header) + struct.pack("<H", len(extra)) + bytes(extra) + blocks
+
+
+def split(state, tag):
+    assert state[-8:] == tag, "no continuity footer"
+    length, = struct.unpack_from("<I", state, len(state) - 12)
+    return len(state) - 12 - length, length
+
+
+def check(kind, folder, core, command):
+    rom = folder / ("Check.a26" if kind == "stella" else "Check.z80")
+    rom.write_bytes(tia() if kind == "stella" else spectrum128())
+    tag = TAGS[kind]
+    pad = b"\x00" if kind == "stella" else b"\xff"
+
+    def run(mode, warm, state=None, refused=False):
+        args = [*command, core, rom, mode, str(warm), "240", "0"]
+        if state:
+            args.append(state)
+        env = {k: v for k, v in os.environ.items() if k not in ("BIRD_CORE_RAM", "BIRD_CORE_SAVE")}
+        p = subprocess.run(args, cwd=folder, capture_output=True, timeout=60,
+                           env=dict(env, BIRD_CORE_PRIME="0"))
+        if refused:
+            assert p.returncode == 1 and b"unserialize(state, n)" in p.stderr, p
+            return None
+        assert p.returncode == 0 and b"bird-closed" in p.stdout, (p.returncode, p.stderr[-500:])
+        rows = [line.split()[1:] for line in p.stdout.splitlines() if line.startswith(b"bird-frame ")]
+        assert len(rows) == 240 and all(len(row) == 13 for row in rows)
+        return rows
+
+    def picture(rows):
+        return [r[:5] for r in rows]
+
+    for warm in (120, 121, 122):
+        path = folder / f"{warm}.state"
+        original = run("write", warm, path)
+        # Every picture, sample count and sample digest matches.
+        assert run("read", warm, path) == original
+        assert len({r[4] for r in original}) >= 8, "the picture should move"
+        assert len({r[7] for r in original}) > 30 and all(int(r[6]) for r in original), "sound should play"
+        if warm == 120:
+            assert original == run("play", warm)
+            assert run("reset", warm) != original
+
+        state = path.read_bytes()
+        start, length = split(state, tag)
+        assert length > 16
+
+        # An older state, without the block, still loads. The picture
+        # continues; the samples in flight start over as they used to.
+        legacy = state[:start] + pad * (len(state) - start)
+        path.write_bytes(legacy)
+        old = run("read", warm, path)
+        assert picture(old) == picture(original)
+        assert old != original, "the block should be what carries the sound"
+
+        # A damaged footer or block is refused before the machine changes.
+        for broken in (
+            state[:-12] + struct.pack("<I", len(state)) + tag,
+            state[:-12] + struct.pack("<I", 3) + tag,
+            state[:start] + b"\xff" * 4 + state[start + 4:],
+        ):
+            path.write_bytes(broken)
+            run("read", warm, path, refused=True)
+    print(f"PASS {kind} resumes with the same pictures and samples; older states load, damaged ones are refused")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("enable Python checks")
+    kind = sys.argv[1]
+    assert kind in TAGS
+    with tempfile.TemporaryDirectory(prefix=f"bird-{kind}.") as tmp:
+        check(kind, Path(tmp), Path(sys.argv[2]).resolve(), sys.argv[3:])

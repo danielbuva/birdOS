@@ -2174,3 +2174,42 @@ instrumented 7800 probe and the previous negotiation on several cores.
 Do not infer a frontend regression, compatibility with commercial
 software or timing from this comparison. Revisit VICE startup and audio
 buffering with paced input and non-silent controls.
+
+#### Stella and Fuse resume with their sound
+
+In the table above Stella and Fuse restored the picture but not the sound.
+Both pinned cores save the machine and drop the samples still on their way
+to the speaker. Stella's TIA keeps a partly filled fragment and a queue of
+finished ones, which its own state [leaves out](https://github.com/stella-emu/stella/blob/5d737b2e54717753be235c4fd2cd172e307da623/src/emucore/tia/Audio.cxx#L105-L136).
+Fuse's SZX snapshot has no Blip_Buffer contents, phase or synth
+amplitudes, and the AY noise and envelope generators sat in function
+statics. A resumed game therefore played other samples than the one that
+saved, and Fuse was one sample short in the first frame.
+
+The recipe appends that sound as a tagged block at the end of the state:
+[stella-state.patch](../tools/system/stella-state.patch) and
+[fuse-state.patch](../tools/system/fuse-state.patch). The core checks the
+footer and the block's framing before it touches the machine and refuses
+a damaged one. A state without the tag is an older one and loads exactly
+as before. A block written for another audio layout, such as a changed
+Stella stereo option, is skipped. Stella states grow from 1228 to 8072
+bytes for the probe cartridge, Fuse states by a few hundred bytes. The
+pinned Fuse wrapper also copied a whole snapshot into a smaller buffer
+under its default automatic size. It now refuses.
+
+[check-continuity.py](../tools/system/check-continuity.py) runs in the
+core recipe. A 2600 cartridge drives two tones, pitch, volume and the
+background. A Spectrum 128K program plays AY tone, noise and envelope with
+the beeper and steps the border. Saving after 120, 121 and 122 frames, all
+240 following frames matched in every picture, sample count and sample
+digest, with play-through and reset as controls. Older states kept the
+picture and differed in sound, and three damaged footers or blocks were
+refused. The pinned cores fail the same check, and so does Fuse with the AY
+restore removed. Host evidence only, 2026-12-22: x86-64 builds from the
+pinned sources and patches with the ROCKNIX Stella patch, not yet the
+AArch64 recipe run.
+
+PUAE is not covered. Its restore runs up to two frames inside
+`retro_unserialize`, so on a blank AROS disk the first frame after a load
+has no picture and later changes arrive about two frames early. That
+needs a restore at the frame boundary, a separate change.

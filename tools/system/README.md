@@ -119,6 +119,9 @@ and per-core license restrictions until each replacement is reviewed.
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
+Stella and Fuse run [check-continuity.py](check-continuity.py) after
+their build: a resumed authored game must repeat every picture and sample
+of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-fuse-resume-with-their-sound)).
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops Gambatte during save publication and feeds Gambatte and PUAE

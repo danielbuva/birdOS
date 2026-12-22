@@ -1,0 +1,291 @@
+diff --git a/src/common/AudioQueue.cxx b/src/common/AudioQueue.cxx
+index bbf8fa1..371ffde 100644
+--- a/src/common/AudioQueue.cxx
++++ b/src/common/AudioQueue.cxx
+@@ -134,6 +134,32 @@ void AudioQueue::closeSink(Int16* fragment)
+     myFirstFragmentForDequeue = fragment;
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++uInt32 AudioQueue::copyQueued(Int16* out) const
++{
++  const std::scoped_lock guard(myMutex);
++  const size_t length = static_cast<size_t>(myFragmentSize) * (myIsStereo ? 2 : 1);
++  const auto capacity = static_cast<uInt32>(myFragmentQueue.size());
++
++  for (uInt32 i = 0; i < mySize; ++i)
++    std::copy_n(myFragmentQueue[(myNextFragment + i) % capacity], length, out + length * i);
++
++  return mySize;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void AudioQueue::restoreQueued(const Int16* in, uInt32 count)
++{
++  const std::scoped_lock guard(myMutex);
++  const size_t length = static_cast<size_t>(myFragmentSize) * (myIsStereo ? 2 : 1);
++  const auto capacity = static_cast<uInt32>(myFragmentQueue.size());
++
++  if (count > capacity) throw runtime_error("too many queued fragments");
++  for (uInt32 i = 0; i < count; ++i)
++    std::copy_n(in + length * i, length, myFragmentQueue[(myNextFragment + i) % capacity]);
++  mySize = count;
++}
++
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ void AudioQueue::ignoreOverflows(bool shouldIgnoreOverflows)
+ {
+diff --git a/src/common/AudioQueue.hxx b/src/common/AudioQueue.hxx
+index 849dc56..651f7c2 100644
+--- a/src/common/AudioQueue.hxx
++++ b/src/common/AudioQueue.hxx
+@@ -97,6 +97,18 @@ class AudioQueue
+      */
+     void ignoreOverflows(bool shouldIgnoreOverflows);
+ 
++    /**
++      birdOS: copy the queued fragments, oldest first, into 'out', which holds
++      capacity() fragments. Returns how many were queued.
++     */
++    uInt32 copyQueued(Int16* out) const;
++
++    /**
++      birdOS: replace the queue with 'count' fragments from 'in', oldest first.
++      The circulating fragments stay with their owners.
++     */
++    void restoreQueued(const Int16* in, uInt32 count);
++
+   private:
+ 
+     // The size of an individual fragment (in stereo / mono samples)
+diff --git a/src/emucore/tia/Audio.cxx b/src/emucore/tia/Audio.cxx
+index 918f12f..f1c0ff4 100644
+--- a/src/emucore/tia/Audio.cxx
++++ b/src/emucore/tia/Audio.cxx
+@@ -101,6 +101,99 @@ void Audio::addSample(uInt8 sample0, uInt8 sample1)
+   }
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++// birdOS continuity block, little endian:
++//   u32 fragment size, u32 capacity, u32 channels, u32 pending, u32 queued,
++//   pending fragment, then 'capacity' queued fragments oldest first.
++// Unused samples are zero so equal states produce equal bytes.
++namespace {
++  constexpr size_t CONTINUITY_HEADER = 5 * 4;
++
++  uInt32 word(const uInt8* p)
++  {
++    return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uInt32>(p[3]) << 24);
++  }
++
++  void putWord(uInt8* p, uInt32 v)
++  {
++    for (int i = 0; i < 4; ++i) p[i] = static_cast<uInt8>(v >> (8 * i));
++  }
++
++  size_t fragmentBytes(uInt32 fragmentSize, uInt32 channels)
++  {
++    return static_cast<size_t>(fragmentSize) * channels * 2;
++  }
++} // namespace
++
++size_t Audio::continuitySize() const
++{
++  if (!myAudioQueue || !myCurrentFragment) return 0;
++  return CONTINUITY_HEADER + fragmentBytes(myAudioQueue->fragmentSize(),
++    myAudioQueue->isStereo() ? 2 : 1) * (1 + static_cast<size_t>(myAudioQueue->capacity()));
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void Audio::saveContinuity(uInt8* out) const
++{
++  const uInt32 size = myAudioQueue->fragmentSize();
++  const uInt32 capacity = myAudioQueue->capacity();
++  const uInt32 channels = myAudioQueue->isStereo() ? 2 : 1;
++  const size_t length = static_cast<size_t>(size) * channels;
++  vector<Int16> samples(length * (1 + static_cast<size_t>(capacity)), 0);
++
++  std::copy_n(myCurrentFragment, mySampleIndex * channels, samples.begin());
++  const uInt32 queued = myAudioQueue->copyQueued(samples.data() + length);
++
++  putWord(out, size);
++  putWord(out + 4, capacity);
++  putWord(out + 8, channels);
++  putWord(out + 12, mySampleIndex);
++  putWord(out + 16, queued);
++  uInt8* p = out + CONTINUITY_HEADER;
++  for (const Int16 s : samples) {
++    p[0] = static_cast<uInt8>(s);
++    p[1] = static_cast<uInt8>(static_cast<uInt16>(s) >> 8);
++    p += 2;
++  }
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool Audio::continuityValid(const uInt8* in, size_t n)
++{
++  if (n < CONTINUITY_HEADER) return false;
++  const uInt32 size = word(in), capacity = word(in + 4), channels = word(in + 8);
++  if (!size || size > 0x10000 || !capacity || capacity > 0x100 ||
++      (channels != 1 && channels != 2))
++    return false;
++  if (n != CONTINUITY_HEADER + fragmentBytes(size, channels) * (1 + static_cast<size_t>(capacity)))
++    return false;
++  return word(in + 12) < size && word(in + 16) <= capacity;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool Audio::loadContinuity(const uInt8* in, size_t n)
++{
++  if (!continuityValid(in, n) || n != continuitySize() ||
++      word(in) != myAudioQueue->fragmentSize() ||
++      word(in + 4) != myAudioQueue->capacity() ||
++      word(in + 8) != (myAudioQueue->isStereo() ? 2U : 1U))
++    return false;
++
++  const uInt32 channels = word(in + 8);
++  const size_t length = static_cast<size_t>(word(in)) * channels;
++  vector<Int16> samples((n - CONTINUITY_HEADER) / 2);
++  const uInt8* p = in + CONTINUITY_HEADER;
++  for (Int16& s : samples) {
++    s = static_cast<Int16>(p[0] | (p[1] << 8));
++    p += 2;
++  }
++
++  mySampleIndex = word(in + 12);
++  std::copy_n(samples.begin(), length, myCurrentFragment);
++  myAudioQueue->restoreQueued(samples.data() + length, word(in + 16));
++  return true;
++}
++
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ bool Audio::save(Serializer& out) const
+ {
+diff --git a/src/emucore/tia/Audio.hxx b/src/emucore/tia/Audio.hxx
+index dc3adfe..90ab0a4 100644
+--- a/src/emucore/tia/Audio.hxx
++++ b/src/emucore/tia/Audio.hxx
+@@ -57,6 +57,17 @@ class Audio : public Serializable
+     bool save(Serializer& out) const override;
+     bool load(Serializer& in) override;
+ 
++    /**
++      birdOS: the samples a state leaves between the machine and the speaker,
++      as one fixed-size block for the current queue. Zero without a queue.
++      loadContinuity refuses a malformed block and returns false with nothing
++      changed if the block was written for another queue geometry.
++    */
++    size_t continuitySize() const;
++    void saveContinuity(uInt8* out) const;
++    static bool continuityValid(const uInt8* in, size_t size);
++    bool loadContinuity(const uInt8* in, size_t size);
++
+   private:
+     void createSample();
+     void addSample(uInt8 sample0, uInt8 sample1);
+diff --git a/src/emucore/tia/TIA.hxx b/src/emucore/tia/TIA.hxx
+index 70207c8..6499ad3 100644
+--- a/src/emucore/tia/TIA.hxx
++++ b/src/emucore/tia/TIA.hxx
+@@ -596,6 +596,12 @@ class TIA : public Device
+     */
+     bool load(Serializer& in) override;
+ 
++    /**
++      birdOS: the audio still on its way to the speaker, see Audio.
++    */
++    Audio& audio() { return myAudio; }
++    const Audio& audio() const { return myAudio; }
++
+     /**
+      * Run and forward TIA emulation to the current system clock.
+      */
+diff --git a/src/os/libretro/StellaLIBRETRO.cxx b/src/os/libretro/StellaLIBRETRO.cxx
+index 6532829..54b1cd2 100644
+--- a/src/os/libretro/StellaLIBRETRO.cxx
++++ b/src/os/libretro/StellaLIBRETRO.cxx
+@@ -184,15 +184,45 @@ void StellaLIBRETRO::updateAudio()
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++// birdOS: a state is Stella's own state, then the audio still on its way to
++// the speaker, then a 12-byte footer: the block length (u32, little endian)
++// and the tag. Without the tag it is an older state and loads as before.
++namespace {
++  constexpr uInt8 CONTINUITY_TAG[8] = {'b', 'i', 'r', 'd', 'T', 'I', 'A', '1'};
++  constexpr size_t CONTINUITY_FOOTER = 4 + sizeof(CONTINUITY_TAG);
++} // namespace
++
+ bool StellaLIBRETRO::loadState(const void* data, size_t size)
+ {
++  const auto* bytes = reinterpret_cast<const uInt8*>(data);
++  const uInt8* block = nullptr;
++  size_t blockSize = 0;
++
++  if (size >= CONTINUITY_FOOTER &&
++      !memcmp(bytes + size - sizeof(CONTINUITY_TAG), CONTINUITY_TAG, sizeof(CONTINUITY_TAG)))
++  {
++    const uInt8* p = bytes + size - CONTINUITY_FOOTER;
++    blockSize = p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<size_t>(p[3]) << 24);
++    // Refuse a damaged footer or block before the machine changes.
++    if (blockSize > size - CONTINUITY_FOOTER ||
++        !Audio::continuityValid(p - blockSize, blockSize))
++      return false;
++    block = p - blockSize;
++    size -= CONTINUITY_FOOTER + blockSize;
++  }
++
+   Serializer state;
+ 
+-  state.putByteArray(reinterpret_cast<const uInt8*>(data), size);
++  state.putByteArray(bytes, size);
+ 
+   if(!myOSystem->state().loadState(state))
+     return false;
+ 
++  // A block from another audio layout (a changed stereo option) is skipped:
++  // the machine is right, only the samples in flight start over.
++  if (block)
++    myOSystem->console().tia().audio().loadContinuity(block, blockSize);
++
+   memcpy(system_ram, myOSystem->console().system().m6532().getRAM(), 128);
+   return true;
+ }
+@@ -205,10 +235,24 @@ bool StellaLIBRETRO::saveState(void* data, size_t size) const
+   if (!myOSystem->state().saveState(state))
+     return false;
+ 
+-  if (state.size() > size)
++  const Audio& audio = myOSystem->console().tia().audio();
++  const size_t blockSize = audio.continuitySize();
++  const size_t total = state.size() + (blockSize ? blockSize + CONTINUITY_FOOTER : 0);
++
++  if (total > size)
+     return false;
+ 
+-  state.getByteArray(reinterpret_cast<uInt8*>(data), state.size());
++  auto* out = reinterpret_cast<uInt8*>(data);
++  state.getByteArray(out, state.size());
++  // A larger buffer keeps the footer at its end, so a reader still finds it.
++  memset(out + state.size(), 0, size - state.size());
++  if (blockSize)
++  {
++    uInt8* p = out + size - CONTINUITY_FOOTER;
++    audio.saveContinuity(p - blockSize);
++    for (int i = 0; i < 4; ++i) p[i] = static_cast<uInt8>(blockSize >> (8 * i));
++    memcpy(p + 4, CONTINUITY_TAG, sizeof(CONTINUITY_TAG));
++  }
+   return true;
+ }
+ 
+@@ -220,7 +264,8 @@ size_t StellaLIBRETRO::getStateSize() const
+   if (!myOSystem->state().saveState(state))
+     return 0;
+ 
+-  return state.size();
++  const size_t blockSize = myOSystem->console().tia().audio().continuitySize();
++  return state.size() + (blockSize ? blockSize + CONTINUITY_FOOTER : 0);
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

@@ -1,0 +1,521 @@
+diff --git a/fuse/sound.c b/fuse/sound.c
+index 9aa4cfd..6ffaada 100644
+--- a/fuse/sound.c
++++ b/fuse/sound.c
+@@ -38,6 +38,8 @@
+ #include "tape.h"
+ #include "timer/timer.h"
+ #include "ui/ui.h"
++#include <string.h>
++
+ #include "sound/blipbuffer.h"
+ 
+ /* Do we have any of our sound devices available? */
+@@ -86,6 +88,12 @@ struct ay_change_tag
+ static struct ay_change_tag ay_change[ AY_CHANGE_MAX ];
+ static int ay_change_count;
+ 
++/* Noise and envelope generator state, kept between frames. birdOS moved
++   these out of sound_ay_overlay() so a snapshot can carry them. */
++static int ay_rng = 1;
++static int ay_noise_toggle = 0;
++static int ay_env_first = 1, ay_env_rev = 0, ay_env_counter = 15;
++
+ Blip_Buffer *left_buf = NULL;
+ Blip_Buffer *right_buf = NULL;
+ blip_sample_t *samples = NULL;
+@@ -424,9 +432,6 @@ ay_do_tone( int level, unsigned int tone_count, int *var, int chan )
+ static void
+ sound_ay_overlay( void )
+ {
+-  static int rng = 1;
+-  static int noise_toggle = 0;
+-  static int env_first = 1, env_rev = 0, env_counter = 15;
+   int tone_level[3];
+   int mixer, envshape;
+   int g, level;
+@@ -478,9 +483,9 @@ sound_ay_overlay( void )
+         break;
+       case 13:
+         ay_env_internal_tick = ay_env_tick = ay_env_cycles = 0;
+-        env_first = 1;
+-        env_rev = 0;
+-        env_counter = ( sound_ay_registers[13] & AY_ENV_ATTACK ) ? 0 : 15;
++        ay_env_first = 1;
++        ay_env_rev = 0;
++        ay_env_counter = ( sound_ay_registers[13] & AY_ENV_ATTACK ) ? 0 : 15;
+         break;
+       }
+     }
+@@ -491,7 +496,7 @@ sound_ay_overlay( void )
+ 
+     /* envelope */
+     envshape = sound_ay_registers[13];
+-    level = ay_tone_levels[ env_counter ];
++    level = ay_tone_levels[ ay_env_counter ];
+ 
+     for( g = 0; g < 3; g++ )
+       if( sound_ay_registers[ 8 + g ] & 16 )
+@@ -508,16 +513,16 @@ sound_ay_overlay( void )
+         ay_env_tick -= ay_env_period;
+ 
+         /* do a 1/16th-of-period incr/decr if needed */
+-        if( env_first ||
++        if( ay_env_first ||
+             ( ( envshape & AY_ENV_CONT ) && !( envshape & AY_ENV_HOLD ) ) ) {
+-          if( env_rev )
+-            env_counter -= ( envshape & AY_ENV_ATTACK ) ? 1 : -1;
++          if( ay_env_rev )
++            ay_env_counter -= ( envshape & AY_ENV_ATTACK ) ? 1 : -1;
+           else
+-            env_counter += ( envshape & AY_ENV_ATTACK ) ? 1 : -1;
+-          if( env_counter < 0 )
+-            env_counter = 0;
+-          if( env_counter > 15 )
+-            env_counter = 15;
++            ay_env_counter += ( envshape & AY_ENV_ATTACK ) ? 1 : -1;
++          if( ay_env_counter < 0 )
++            ay_env_counter = 0;
++          if( ay_env_counter > 15 )
++            ay_env_counter = 15;
+         }
+ 
+         ay_env_internal_tick++;
+@@ -526,21 +531,21 @@ sound_ay_overlay( void )
+ 
+           /* end of cycle */
+           if( !( envshape & AY_ENV_CONT ) )
+-            env_counter = 0;
++            ay_env_counter = 0;
+           else {
+             if( envshape & AY_ENV_HOLD ) {
+-              if( env_first && ( envshape & AY_ENV_ALT ) )
+-                env_counter = ( env_counter ? 0 : 15 );
++              if( ay_env_first && ( envshape & AY_ENV_ALT ) )
++                ay_env_counter = ( ay_env_counter ? 0 : 15 );
+             } else {
+               /* non-hold */
+               if( envshape & AY_ENV_ALT )
+-                env_rev = !env_rev;
++                ay_env_rev = !ay_env_rev;
+               else
+-                env_counter = ( envshape & AY_ENV_ATTACK ) ? 0 : 15;
++                ay_env_counter = ( envshape & AY_ENV_ATTACK ) ? 0 : 15;
+             }
+           }
+ 
+-          env_first = 0;
++          ay_env_first = 0;
+         }
+ 
+         /* don't keep trying if period is zero */
+@@ -567,21 +572,21 @@ sound_ay_overlay( void )
+       level = chan1;
+       ay_do_tone( level, tone_count, &chan1, 0 );
+     }
+-    if( ( mixer & 0x08 ) == 0 && noise_toggle )
++    if( ( mixer & 0x08 ) == 0 && ay_noise_toggle )
+       chan1 = 0;
+ 
+     if( ( mixer & 2 ) == 0 ) {
+       level = chan2;
+       ay_do_tone( level, tone_count, &chan2, 1 );
+     }
+-    if( ( mixer & 0x10 ) == 0 && noise_toggle )
++    if( ( mixer & 0x10 ) == 0 && ay_noise_toggle )
+       chan2 = 0;
+ 
+     if( ( mixer & 4 ) == 0 ) {
+       level = chan3;
+       ay_do_tone( level, tone_count, &chan3, 2 );
+     }
+-    if( ( mixer & 0x20 ) == 0 && noise_toggle )
++    if( ( mixer & 0x20 ) == 0 && ay_noise_toggle )
+       chan3 = 0;
+ 
+     if( last_chan1 != chan1 ) {
+@@ -605,16 +610,16 @@ sound_ay_overlay( void )
+     while( ay_noise_tick >= ay_noise_period ) {
+       ay_noise_tick -= ay_noise_period;
+ 
+-      if( ( rng & 1 ) ^ ( ( rng & 2 ) ? 1 : 0 ) )
+-        noise_toggle = !noise_toggle;
++      if( ( ay_rng & 1 ) ^ ( ( ay_rng & 2 ) ? 1 : 0 ) )
++        ay_noise_toggle = !ay_noise_toggle;
+ 
+       /* rng is 17-bit shift reg, bit 0 is output.
+        * input is bit 0 xor bit 3.
+        */
+-      if( rng & 1 ) {
+-        rng ^= 0x24000;
++      if( ay_rng & 1 ) {
++        ay_rng ^= 0x24000;
+       }
+-      rng >>= 1;
++      ay_rng >>= 1;
+ 
+       /* don't keep trying if period is zero */
+       if( !ay_noise_period )
+@@ -752,3 +757,241 @@ sound_beeper( libspectrum_dword at_tstates, int on )
+   if( sound_stereo_ay != SOUND_STEREO_AY_NONE )
+     blip_synth_update( right_beeper_synth, at_tstates, val );
+ }
++
++/* birdOS: the sound state an SZX snapshot leaves out, so a restored game
++ * continues with the same samples as the one that saved. Little endian:
++ *   u32 version, enabled, stereo, synth mask
++ *   21 AY generator words, 16 AY registers
++ *   12 synth amplitudes (i32)
++ *   per buffer (left, then right when stereo):
++ *     u64 offset, i64 reader accumulator, u32 n, n i64 words
++ * It is only written at a frame boundary, where no AY change is pending.
++ */
++#define CONTINUITY_VERSION 1
++#define CONTINUITY_AY_WORDS 21
++#define CONTINUITY_SYNTHS 12
++#define CONTINUITY_FIXED ( 4 * 4 + CONTINUITY_AY_WORDS * 4 + 16 + \
++                           CONTINUITY_SYNTHS * 4 )
++
++#define CONTINUITY_EXTRA ( BLIP_WIDEST_IMPULSE_ + 2 ) /* BUFFER_EXTRA in blipbuffer.c */
++
++static void
++continuity_synths( Blip_Synth **slots[ CONTINUITY_SYNTHS ] )
++{
++  slots[0] = &left_beeper_synth; slots[1] = &right_beeper_synth;
++  slots[2] = &ay_a_synth; slots[3] = &ay_b_synth; slots[4] = &ay_c_synth;
++  slots[5] = &ay_a_synth_r; slots[6] = &ay_b_synth_r; slots[7] = &ay_c_synth_r;
++  slots[8] = &left_specdrum_synth; slots[9] = &right_specdrum_synth;
++  slots[10] = &left_covox_synth; slots[11] = &right_covox_synth;
++}
++
++static unsigned int *
++continuity_ay( unsigned int words[ CONTINUITY_AY_WORDS ], int store )
++{
++  unsigned int *fields[ CONTINUITY_AY_WORDS ] = {
++    &ay_tone_tick[0], &ay_tone_tick[1], &ay_tone_tick[2],
++    &ay_tone_high[0], &ay_tone_high[1], &ay_tone_high[2],
++    &ay_noise_tick, &ay_tone_cycles, &ay_env_cycles,
++    &ay_env_internal_tick, &ay_env_tick,
++    &ay_tone_period[0], &ay_tone_period[1], &ay_tone_period[2],
++    &ay_noise_period, &ay_env_period,
++    (unsigned int *)&ay_rng, (unsigned int *)&ay_noise_toggle,
++    (unsigned int *)&ay_env_first, (unsigned int *)&ay_env_rev,
++    (unsigned int *)&ay_env_counter
++  };
++  int i;
++  for( i = 0; i < CONTINUITY_AY_WORDS; i++ ) {
++    if( store ) *fields[i] = words[i];
++    else words[i] = *fields[i];
++  }
++  return words;
++}
++
++static void
++put32( libspectrum_byte **p, libspectrum_dword v )
++{
++  int i;
++  for( i = 0; i < 4; i++ ) *(*p)++ = v >> ( 8 * i );
++}
++
++static void
++put64( libspectrum_byte **p, unsigned long long v )
++{
++  int i;
++  for( i = 0; i < 8; i++ ) *(*p)++ = v >> ( 8 * i );
++}
++
++static libspectrum_dword
++get32( const libspectrum_byte **p )
++{
++  libspectrum_dword v = 0;
++  int i;
++  for( i = 0; i < 4; i++ ) v |= (libspectrum_dword)*(*p)++ << ( 8 * i );
++  return v;
++}
++
++static unsigned long long
++get64( const libspectrum_byte **p )
++{
++  unsigned long long v = 0;
++  int i;
++  for( i = 0; i < 8; i++ ) v |= (unsigned long long)*(*p)++ << ( 8 * i );
++  return v;
++}
++
++static int
++continuity_stereo( void )
++{
++  return sound_stereo_ay != SOUND_STEREO_AY_NONE && right_buf;
++}
++
++static size_t
++continuity_buffer_size( Blip_Buffer *buf )
++{
++  return 8 + 8 + 4 + 8 * ( blip_buffer_samples_avail( buf ) + CONTINUITY_EXTRA );
++}
++
++size_t
++sound_continuity_size( void )
++{
++  size_t n = CONTINUITY_FIXED;
++  if( !sound_enabled || !left_buf ) return n;
++  n += continuity_buffer_size( left_buf );
++  if( continuity_stereo() ) n += continuity_buffer_size( right_buf );
++  return n;
++}
++
++static libspectrum_dword
++continuity_mask( void )
++{
++  Blip_Synth **slots[ CONTINUITY_SYNTHS ];
++  libspectrum_dword mask = 0;
++  int i;
++  continuity_synths( slots );
++  for( i = 0; i < CONTINUITY_SYNTHS; i++ )
++    if( *slots[i] ) mask |= 1u << i;
++  return mask;
++}
++
++void
++sound_continuity_save( libspectrum_byte *out )
++{
++  Blip_Synth **slots[ CONTINUITY_SYNTHS ];
++  unsigned int ay[ CONTINUITY_AY_WORDS ];
++  Blip_Buffer *bufs[2];
++  int i, j, buffers = 0;
++
++  continuity_synths( slots );
++  put32( &out, CONTINUITY_VERSION );
++  put32( &out, sound_enabled && left_buf );
++  put32( &out, continuity_stereo() );
++  put32( &out, continuity_mask() );
++  continuity_ay( ay, 0 );
++  for( i = 0; i < CONTINUITY_AY_WORDS; i++ ) put32( &out, ay[i] );
++  memcpy( out, sound_ay_registers, 16 );
++  out += 16;
++  for( i = 0; i < CONTINUITY_SYNTHS; i++ ) {
++    Blip_Synth *s = *slots[i];
++    put32( &out, s ? (libspectrum_dword)s->impl.last_amp : 0 );
++  }
++
++  if( !sound_enabled || !left_buf ) return;
++  bufs[ buffers++ ] = left_buf;
++  if( continuity_stereo() ) bufs[ buffers++ ] = right_buf;
++  for( j = 0; j < buffers; j++ ) {
++    long words = blip_buffer_samples_avail( bufs[j] ) + CONTINUITY_EXTRA;
++    put64( &out, bufs[j]->offset_ );
++    put64( &out, (unsigned long long)(long long)bufs[j]->reader_accum );
++    put32( &out, words );
++    for( i = 0; i < words; i++ )
++      put64( &out, (unsigned long long)(long long)bufs[j]->buffer_[i] );
++  }
++}
++
++/* Check the framing only. 0 when malformed. */
++int
++sound_continuity_valid( const libspectrum_byte *in, size_t n )
++{
++  const libspectrum_byte *p = in, *end = in + n;
++  libspectrum_dword enabled, stereo;
++  int j;
++
++  if( n < CONTINUITY_FIXED ) return 0;
++  if( get32( &p ) != CONTINUITY_VERSION ) return 0;
++  enabled = get32( &p );
++  stereo = get32( &p );
++  if( enabled > 1 || stereo > 1 ) return 0;
++  p = in + CONTINUITY_FIXED;
++  if( !enabled ) return p == end;
++  for( j = 0; j < 1 + (int)stereo; j++ ) {
++    unsigned long long offset;
++    libspectrum_dword words;
++    if( end - p < 20 ) return 0;
++    offset = get64( &p );
++    get64( &p );
++    words = get32( &p );
++    if( words != ( offset >> BLIP_BUFFER_ACCURACY ) + CONTINUITY_EXTRA ||
++        words > 0x100000 || (size_t)( end - p ) < 8 * (size_t)words )
++      return 0;
++    p += 8 * (size_t)words;
++  }
++  return p == end;
++}
++
++/* Apply a valid block. Returns 0, changing nothing, when it was written for
++   another sound setup (a changed option); the samples in flight then start
++   over as they did before birdOS. */
++int
++sound_continuity_load( const libspectrum_byte *in, size_t n )
++{
++  const libspectrum_byte *p = in;
++  Blip_Synth **slots[ CONTINUITY_SYNTHS ];
++  unsigned int ay[ CONTINUITY_AY_WORDS ];
++  Blip_Buffer *bufs[2];
++  int i, j, buffers = 0;
++
++  if( !sound_continuity_valid( in, n ) ) return 0;
++  continuity_synths( slots );
++  get32( &p );
++  if( get32( &p ) != (libspectrum_dword)( sound_enabled && left_buf ) ||
++      get32( &p ) != (libspectrum_dword)continuity_stereo() ||
++      get32( &p ) != continuity_mask() )
++    return 0;
++  if( sound_enabled && left_buf ) {
++    const libspectrum_byte *q = in + CONTINUITY_FIXED;
++    bufs[ buffers++ ] = left_buf;
++    if( continuity_stereo() ) bufs[ buffers++ ] = right_buf;
++    for( j = 0; j < buffers; j++ ) {
++      unsigned long long offset = get64( &q );
++      libspectrum_dword words;
++      get64( &q );
++      words = get32( &q );
++      if( !bufs[j] || words > bufs[j]->buffer_size_ + CONTINUITY_EXTRA ||
++          bufs[j]->factor_ == 0 )
++        return 0;
++      (void)offset;
++      q += 8 * (size_t)words;
++    }
++  }
++
++  for( i = 0; i < CONTINUITY_AY_WORDS; i++ ) ay[i] = get32( &p );
++  continuity_ay( ay, 1 );
++  memcpy( sound_ay_registers, p, 16 );
++  p += 16;
++  ay_change_count = 0;
++  for( i = 0; i < CONTINUITY_SYNTHS; i++ ) {
++    Blip_Synth *s = *slots[i];
++    libspectrum_dword amp = get32( &p );
++    if( s ) s->impl.last_amp = (int)(libspectrum_signed_dword)amp;
++  }
++  for( j = 0; j < buffers; j++ ) {
++    long words;
++    blip_buffer_clear( bufs[j], 1 );
++    bufs[j]->offset_ = get64( &p );
++    bufs[j]->reader_accum = (long)(long long)get64( &p );
++    words = get32( &p );
++    for( i = 0; i < words; i++ )
++      bufs[j]->buffer_[i] = (buf_t_)(long long)get64( &p );
++  }
++  return 1;
++}
+diff --git a/fuse/sound.h b/fuse/sound.h
+index aacf3a5..0a12589 100644
+--- a/fuse/sound.h
++++ b/fuse/sound.h
+@@ -41,6 +41,12 @@ void sound_frame( void );
+ void sound_beeper( libspectrum_dword at_tstates, int on );
+ libspectrum_dword sound_get_effective_processor_speed( void );
+ 
++/* birdOS: sound state a snapshot leaves out, see sound.c. */
++size_t sound_continuity_size( void );
++void sound_continuity_save( libspectrum_byte *out );
++int sound_continuity_valid( const libspectrum_byte *in, size_t n );
++int sound_continuity_load( const libspectrum_byte *in, size_t n );
++
+ extern int sound_enabled;
+ extern int sound_framesiz;
+ 
+diff --git a/src/libretro.c b/src/libretro.c
+index 8fbfbfd..5a11948 100644
+--- a/src/libretro.c
++++ b/src/libretro.c
+@@ -20,6 +20,7 @@
+ #include <peripherals/disk/opus.h>
+ #include <peripherals/disk/disciple.h>
+ #include <pokefinder/pokemem.h>
++#include <sound.h>
+ 
+ #include "ui/uimedia.h"
+ 
+@@ -1379,13 +1380,25 @@ void retro_reset(void)
+    fuse_emulation_unpause();
+ }
+ 
++/* birdOS: a state is the SZX snapshot, padding, the sound still on its way
++   to the speaker, then a 12-byte footer: the block length (u32, little
++   endian) and the tag. Without the tag it is an older state and loads as
++   before. */
++static const unsigned char continuity_tag[8] = {'b','i','r','d','Z','X','S','1'};
++#define CONTINUITY_FOOTER (4 + sizeof(continuity_tag))
++
++static size_t continuity_total(void)
++{
++   return sound_continuity_size() + CONTINUITY_FOOTER;
++}
++
+ size_t retro_serialize_size(void)
+ {
+    if (auto_size_savestate) {
+       fuse_emulation_pause();
+       snapshot_update();
+       fuse_emulation_unpause();
+-      return snapshot_size;
++      return snapshot_size + continuity_total();
+    }
+    else
+    {
+@@ -1417,32 +1430,49 @@ size_t retro_serialize_size(void)
+ 
+ bool retro_serialize(void *data, size_t size)
+ {
++   unsigned char *out = data, *footer;
++   size_t block = sound_continuity_size();
++
+    snapshot_update();
+ 
+-   if (auto_size_savestate)
++   /* The pinned wrapper copied the whole snapshot into a smaller buffer. */
++   if (size < snapshot_size + continuity_total())
+    {
+-      if (size <= snapshot_size)
+-      {
+-         memcpy(data, snapshot_buffer, snapshot_size);
+-         return true;
+-      }  
+       log_cb(RETRO_LOG_WARN, "Data size is not enough for snapshot\n");
+       return false;
+    }
+-
+-   if (size < snapshot_size)
+-   {
+-      log_cb(RETRO_LOG_WARN, "Snapshot size is larger than fixed size\n");
+-      return false;
+-   }
+-   memcpy(data, snapshot_buffer, snapshot_size);
+-   memset(data + snapshot_size, 0xFF, size - snapshot_size);
++   memcpy(out, snapshot_buffer, snapshot_size);
++   memset(out + snapshot_size, 0xFF, size - snapshot_size);
++   footer = out + size - CONTINUITY_FOOTER;
++   sound_continuity_save(footer - block);
++   footer[0] = block; footer[1] = block >> 8; footer[2] = block >> 16; footer[3] = block >> 24;
++   memcpy(footer + 4, continuity_tag, sizeof(continuity_tag));
+    return true;
+ }
+ 
+ bool retro_unserialize(const void *data, size_t size)
+ {
+-   return snapshot_read_buffer(data, size, LIBSPECTRUM_ID_SNAPSHOT_SZX) == 0;
++   const unsigned char *in = data, *block = NULL;
++   size_t length = 0;
++
++   if (size >= CONTINUITY_FOOTER &&
++       !memcmp(in + size - sizeof(continuity_tag), continuity_tag, sizeof(continuity_tag)))
++   {
++      const unsigned char *footer = in + size - CONTINUITY_FOOTER;
++      length = footer[0] | footer[1] << 8 | footer[2] << 16 | (size_t)footer[3] << 24;
++      /* Refuse a damaged footer or block before the machine changes. */
++      if (length > size - CONTINUITY_FOOTER || !sound_continuity_valid(footer - length, length))
++         return false;
++      block = footer - length;
++      size -= CONTINUITY_FOOTER + length;
++   }
++   if (snapshot_read_buffer(data, size, LIBSPECTRUM_ID_SNAPSHOT_SZX) != 0)
++      return false;
++   /* A block for another sound setup is skipped: only the samples in
++      flight start over. */
++   if (block)
++      sound_continuity_load(block, length);
++   return true;
+ }
+ 
+ void retro_cheat_reset(void)
