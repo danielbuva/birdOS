@@ -1,0 +1,136 @@
+# A birdOS made from your choices
+
+State: **a design and its first piece. Nothing here is installed or public.**
+dani set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
+a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
+
+The parts marked **dani** change what the signature covers or what goes public.
+
+## What works today
+
+Judged by what ends up on the card, not by what the page can export.
+
+| Choice | In the image | What is missing |
+| --- | --- | --- |
+| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
+| Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
+| Wi-Fi | Drivers and NetworkManager | A way to enter a network. A fresh card has none |
+| PortMaster, 32-bit ports | Yes | Wi-Fi |
+| Bluetooth | Yes, as a command | A menu screen |
+| TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |
+| USB pads, drives and sound | Drivers | A try on a console |
+| Books unpacked ahead, homebrew games | No | Building them |
+| Presets, packs, "Add to my card", source plans | Not connected to the image | This design |
+| Menu backgrounds, cartridge menu | Need a launcher built for them | Themes, later |
+| Hardware | The loader detects memory at every start. Nothing is asked | Nothing |
+
+The public page shows the first two rows as a preview and hides the rest
+([how](../configurator/README.md#what-the-public-page-shows)).
+
+## The design
+
+**One build, one signed list, any set of its packs.** The base always holds the
+system, menu, small cores and players. Only big parts become packs.
+
+### What becomes a pack
+
+A pack saves download and storage, the lowest priority. It costs a mount before
+its first launch, the highest one. So a pack must be big, and nothing small
+leaves SYSTEM:
+
+| Pack | LZ4 size | Notes |
+| --- | --- | --- |
+| Books (KOReader) | ~108 MB | |
+| 32-bit port libraries | 87 MB | Needs PortMaster |
+| PortMaster | 58 MB | 111 MB more on first use |
+| PSP | 30 MB | |
+| Arcade: FBNeo, MAME 2003-Plus | 23 + 12 MB | |
+| DS (DraStic) | 8 MB | Small, but separate so it can be withdrawn |
+
+Every other core is under 5 MB. Python stays, because the game index uses it.
+Turning off a small core would save almost nothing, so its option
+only hides the system from the menu, or goes away. The sizes are from
+the ROCKNIX-based pack builder. Our own SYSTEM is about 302 MB with everything,
+and its size without these packs is not measured.
+
+Presets therefore differ in size, not in speed. The page must not say otherwise.
+
+### On the console
+
+- Packs stay as files in the build's own folder, `Bird/runtime/<build>/packs/`.
+- Nothing at boot or in the menu looks at them.
+- The first launch that needs one mounts it, and it stays mounted until power-off.
+  Links in SYSTEM point into the mount, as in the
+  [split experiment](PACK_NATIVE_LAUNCH_HANDOFF.md). No overlay.
+- Launch does not hash the pack. The experiment does, and that is most of its
+  extra first-launch time (2608 ms, then 1537 ms on reuse, n=1). SYSTEM is not
+  hashed at start either. Packs are hashed when installed and on repair.
+- If the mount alone costs a measurable time on C, mount the chosen packs in the
+  background after the menu is up, and wait only if a launch comes first.
+  Check the memory each mount holds before choosing that.
+- Selecting a game whose pack is missing says so in the menu.
+
+### In the browser
+
+A full image is built once, with every pack in one piece on BIRD-DATA.
+[card_parts.py](../kernel/rocknix/provision/card_parts.py) cuts it into
+gzip parts. [compose.js](../site/compose.js) checks and joins them:
+
+- A chosen pack is copied as it is. An omitted one becomes zeros.
+- Only the clusters that list the packs, mark used space or hold the choices are
+  edited. Omitted packs become ordinary free space. No file system code runs in
+  the browser and nothing is recompressed.
+- The choices go into one small file on BIRD-DATA.
+
+**Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
+layout from `image.py` with made-up contents, choosing everything gives the
+original image back byte for byte, and other sets pass `fsck.exfat` with exactly the
+right files. In Chromium on a cloud machine, joining 215 MB took 1.2 s and 493 MB took
+1.8 s, not counting the download. Not checked: a phone, Safari, Firefox,
+Raspberry Pi Imager itself (it reads gzip with libarchive, which passes the test, but
+may guess the size wrong from the last piece), or a real card.
+
+### Where the parts live
+
+GitHub release files can't be read by a page on another address, so the
+[release page workflow](../.github/workflows/pages.yml) copies them onto the site.
+GitHub Pages allows [1 GB per site and about 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
+At 200 to 500 MB per card that is one version online and roughly 200 to 500
+downloads a month. Enough for a Discord alpha. A public release needs
+another host, such as Cloudflare R2.
+
+### Updates and the signature (**dani**, checking with the update thread)
+
+- One signed description per build lists the base files and **every** pack with its
+  hash, size and what it needs.
+- The card's choice is a small unsigned file. It can only leave out or add packs that
+  are signed anyway, so the worst it can do is hide a feature.
+- The rescue tool and the updater accept a build when the base is right, every pack
+  present matches the list and the chosen packs with everything they need are there.
+  Today both want one exact set of options and files.
+- One update file for everyone holds all packs. The updater copies the chosen ones.
+  Adding a pack later uses the same file.
+- Unchanged packs are copied again with each build at first. Sharing them saves only
+  storage.
+
+Without this change, each combination would need its own signature, and the
+browser can't hold the key.
+
+## Order to build it
+
+| Step | What | Who | Needs |
+| --- | --- | --- | --- |
+| 1 | Cut and join the image | Alpha thread | Done on a host |
+| 2 | Agree what is signed, then change updater and rescue tool | Update thread | **dani** |
+| 3 | Build SYSTEM without the six packs, and the packs from the same build | Dot writes and checks the recipe, the Mac builds | - |
+| 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
+| 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
+| 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
+| 7 | Connect the page to the parts | Alpha thread | Step 6 |
+| 8 | Join Wi-Fi: a name and password typed on the page go into the card and are read once at first start. They never leave the browser. Unlocks PortMaster | Alpha thread, then Mac | - |
+| 9 | TV output as a second display tree in the same build | Dot, then Mac with a TV | - |
+| 10 | Bluetooth screen in the menu | Mac | - |
+| 11 | Themes | Later | **dani** |
+
+Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
+can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.

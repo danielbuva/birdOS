@@ -1,0 +1,78 @@
+// Put a card image together from published parts (docs/CHOICES.md).
+//
+// The parts are pieces of one finished image that holds every pack, made by
+// kernel/rocknix/provision/card_parts.py. Gzip files can be joined end to end,
+// so nothing is unpacked. A pack nobody chose becomes zeros. Only the clusters
+// that list files or hold the choices are changed.
+var birdCompose = (function () {
+  "use strict";
+
+  function fail(message) { throw new Error(message); }
+
+  function gzip(stream) {
+    return new Response(stream.pipeThrough(new CompressionStream("gzip"))).blob();
+  }
+  function zeros(size) {
+    var block = new Uint8Array(1 << 20);
+    return gzip(new ReadableStream({
+      pull: function (c) {
+        if (!size) return c.close();
+        var n = Math.min(size, block.length);
+        c.enqueue(block.subarray(0, n));
+        size -= n;
+      }
+    }));
+  }
+
+  // Edits one plain part in place. All offsets are the whole image's.
+  function edit(bytes, at, plan, chosen, choices) {
+    function inside(offset) { return offset >= at && offset < at + bytes.length; }
+    Object.keys(plan.packs).forEach(function (id) {
+      if (chosen.includes(id)) return;
+      var pack = plan.packs[id];
+      // exFAT marks a removed file by clearing the top bit of each entry.
+      pack.entries.forEach(function (offset) { if (inside(offset)) bytes[offset - at] &= 0x7f; });
+      for (var i = 0, bit = pack.bits[1]; i < pack.bits[2]; i++, bit++) {
+        var offset = pack.bits[0] + (bit >> 3);
+        if (inside(offset)) bytes[offset - at] &= ~(1 << (bit & 7));
+      }
+    });
+    if (inside(plan.choices[0])) {
+      var room = bytes.subarray(plan.choices[0] - at, plan.choices[0] - at + plan.choices[1]);
+      if (choices.length > room.length) fail("Too many choices for the card");
+      room.fill(32);
+      room.set(choices);
+      room[room.length - 1] = 10;
+    }
+  }
+
+  // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
+  function compose(plan, chosen, choicesText, read, progress) {
+    if (plan.schema !== 1) fail("Unknown card format");
+    chosen.forEach(function (id) { if (!Object.hasOwn(plan.packs, id)) fail(id + " isn't in this version"); });
+    var choices = new TextEncoder().encode(choicesText);
+    var wanted = plan.parts.filter(function (p) { return !p.pack || chosen.includes(p.pack); });
+    var total = wanted.reduce(function (n, p) { return n + p.bytes; }, 0), done = 0;
+    var out = [];
+    return plan.parts.reduce(function (before, part) {
+      return before.then(function () {
+        if (!wanted.includes(part)) return zeros(part.raw);
+        return read(part.file).then(function (body) {
+          if (body.byteLength !== part.bytes) fail(part.file + " has the wrong size");
+          return crypto.subtle.digest("SHA-256", body).then(function (hash) {
+            var hex = Array.from(new Uint8Array(hash), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+            if (hex !== part.sha256) fail(part.file + " is damaged");
+            done += part.bytes;
+            if (progress) progress(done, total);
+            if (part.at === undefined) return new Blob([body]);
+            var bytes = new Uint8Array(body);
+            edit(bytes, part.at, plan, chosen, choices);
+            return gzip(new Blob([bytes]).stream());
+          });
+        });
+      }).then(function (blob) { out.push(blob); });
+    }, Promise.resolve()).then(function () { return new Blob(out, { type: "application/gzip" }); });
+  }
+
+  return { compose: compose };
+})();

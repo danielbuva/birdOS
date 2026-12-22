@@ -1,11 +1,9 @@
 # Crash log across restarts
 
-State: **the RAM log is installed since build 4 and does not work on C.** RAM
-loses more than half of its stored ones in every restart
-([measurements](#why-ram-cannot-carry-it)). The
-[note on the card](#the-note-on-the-card) replaces it for telling a crash from a
-normal restart. It is guest-tested and on no unit yet. The RAM window is
-[proposed for removal](#proposal-remove-the-ram-window).
+State: **the RAM log is installed since build 4. It works on A and not on C.**
+Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
+The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
+on every console. It is merged, guest-tested and being timed on C. B is not measured.
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
@@ -120,8 +118,8 @@ keeps its stage in RTC + 0x10c).
   pretimeout stay off; each adds a periodic wakeup.
 - Crashes before the second device replay leave no record.
 - A power loss or PMIC shutdown loses RAM. Then only the note and the PMIC line help.
-- [RAM does not survive a restart on C](#why-ram-cannot-carry-it), so the kinds
-  that need RAM records are proven only in a guest. ECC turns a corrupted
+- [RAM does not survive a restart on C](#ram-across-a-restart). On A a
+  `clean-restart` came with its console record. A real panic is proven only in a guest. ECC turns a corrupted
   window into no record, never a false one.
 
 ## Checks
@@ -154,18 +152,23 @@ runs one QEMU process through power-on, orderly restart, panic, sysrq
 reset and a monitor reset after a hang, and finally a new process for a
 power loss.
 
-## Why RAM cannot carry it
+## RAM across a restart
 
-Measured on C on 2026-12-22 with v6.23-iabd7fa4 and loader `fe50103b`, at about
+Measured on 2026-12-22 with loader `fe50103b`. C ran v6.23-iabd7fa4 at about
 44 C, read about 12 s after start. [check-ram-retention.py](../tools/system/check-ram-retention.py)
 wrote 8,832 known words into the window, read them back with no error, and
 read them again after `reboot`:
 
-| Round | Words intact | Words moved | Bits wrong |
+| Unit, round | Words intact | Words moved | Bits wrong |
 | --- | --- | --- | --- |
-| 1 | 0 | 0 | 26.90% |
-| 2 | 0 | 0 | 27.63% |
-| 3 | 0 | 0 | 28.02% |
+| A, 1 | 8,832 | 0 | 0.00% |
+| C, 1 | 0 | 0 | 26.90% |
+| C, 2 | 0 | 0 | 27.63% |
+| C, 3 | 0 | 0 | 28.02% |
+
+On A, `last-restart.txt` also said `clean-restart` with a console record. So the
+RAM window stays: it is the only record of a panic's last words, on the consoles
+that keep it. B gets a round after its battery test. On C:
 
 - An earlier test with another pattern had 20% wrong, spread evenly.
 - In the four words printed each round, every error is a one that became zero
@@ -177,29 +180,14 @@ read them again after `reboot`:
 - Two plain restarts in a row gave four `uncorrectable error in header` lines
   and `no-record` each time, so it is not a first-start effect.
 
-Not measured: whether the reset cuts RAM power or only its refresh, and whether
-A and B behave the same. Either way only a loader change could help, and none
-is planned.
+Not known: why A and C differ, and whether C's reset cuts RAM power or only its
+refresh. Only a loader change could help C, and none is planned.
 
 **The PMIC line.** `pmic unavailable` was a collector bug: sysfs gives every
 attribute a size of 4096 bytes, and the collector read from what it took for the
 end. It now reads from the start. The registers themselves read all zeros on C
 and `on 0x04 off 0x02` on A. Why C has no stored cause is open. Step 3 of the
 trial shows whether an ordinary power-off leaves one there.
-
-## Proposal: remove the RAM window
-
-It reserves 128 KiB, loads two modules (about 55 KB on disk) and copies each kernel
-message into a log that no restart keeps. First run one retention round on A or
-B, since only C was measured. If it also fails, remove in one build:
-
-- `crashlog.dtso`, its overlay step and the pinned DTB digests in kernel.sh
-- `PSTORE_RAM` and `PSTORE_CONSOLE`, and `PSTORE` itself if nothing else selects it
-- the pstore half of bird-crashlog and its tests, `check-crashlog-qemu.py` and
-  `check-ram-retention.py`
-
-Keep the note, the oops copy and the PMIC line. What goes is the record of a
-panic, which RAM would lose before the next start could save it.
 
 ## Device trial
 

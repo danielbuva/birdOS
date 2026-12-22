@@ -13,9 +13,13 @@ Nothing is published until dani says so. To install it, see
 - **Few memory cards have been tested.** If yours does not start, tell us the
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
-  most often newer Low Energy ones such as the 8BitDo Ultimate 2.
+  most often newer Low Energy ones such as the 8BitDo Ultimate 2. There is no
+  Bluetooth screen in the menu yet, so pairing needs a command.
+- **There is no way to join a Wi-Fi network yet**, so PortMaster can't download games.
 - **The console may restart by itself.** We saw it once and do not know why.
-- **TV output has not been tested.**
+- **There is no TV output yet.**
+- **Many game systems were never tried on a console with this version.** Tell us
+  which ones work.
 - **Resume points can fail** in some Atari 2600, ZX Spectrum and Amiga games.
   Save inside the game as well.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
@@ -59,22 +63,28 @@ The rest of this page is for the people building birdOS.
   a reinstall if their build [can update itself](#updating-an-alpha). No private
   key ever enters this repository.
 - **The alpha waits for the updater on the console**, checked on C first.
+- **It also waits for the configurator:** a person picks a preset, adjusts options
+  and gets a birdOS made from them. A few themes come before the first alpha too, but
+  later: nobody starts on them yet.
+- **There is no release date.** We get it ready and release when dani says so.
 
 ## The alpha must have
 
 | Item | State | Owner |
 | --- | --- | --- |
-| One image for every card size | `bird-grow` and `image.py --growable` pass host tests, not run on a device | Alpha thread |
+| One image for every card size | `bird-grow` filled card A. Other card sizes pass host tests | Alpha thread |
 | Image assembled from one clean `main` commit | Test image from 8fad227 (build 5, development key) being written to card A. The alpha itself waits for the updater and the release keys | Mac thread |
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
 | Updater on the console, checked on C | In progress, see [updating an alpha](#updating-an-alpha) | Update thread, then Mac thread |
+| Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page is a preview without a download. Joining an image in the browser works on a host; packs on the console and what is signed are open | Alpha thread, with Dot and the Mac thread |
+| A few themes | Not started, on purpose. dani: later | dani says when |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
-| First start on a real card, bigger than the image | Not started. Card A, which dani allowed us to erase | Mac thread |
+| First start on a real card, bigger than the image | Done on card A (2026-12-22): BIRD-DATA grew from 2 GB to 29 GB, and two games, a test save and settings survived. It cost about 160 ms, once, after the menu. It needed a fix to the tool's permissions, so repeat it from a fresh image | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |
 | Copied games appear in the menu on this build | Not checked on a device | Mac thread |
-| **Must fix:** the crash log tells a crash from a normal restart | RAM loses the log on C. A [note on the card](CRASH_LOG.md#the-note-on-the-card) now tells an orderly ending from any other. Guest-tested, on no unit yet: next is the [device trial](CRASH_LOG.md#device-trial) | Mac thread |
+| **Must fix:** the crash log tells a crash from a normal restart | It depends on the console: RAM keeps the log on A, loses it on C, and B is not measured. A [note on the card](CRASH_LOG.md#the-note-on-the-card) covers those that lose it. Being timed on C, then the rest of the [device trial](CRASH_LOG.md#device-trial) | Mac thread |
 | What Windows and macOS do with the visible BIRD drive | macOS opens the card by itself after writing it and adds its Spotlight index to both drives. Checked on a real card (2026-12-21): both file systems stay clean, no birdOS file or short name changes, and the grow step still works on a copy. A writing tool that reads the card back may report a mismatch. Raspberry Pi Imager should not: it checks the card before it writes the partition table, so macOS cannot open it yet ([source](https://github.com/raspberrypi/rpi-imager/blob/main/src/downloadthread.cpp), not tried with our image). Copying files to BIRD by hand and Windows are not checked | Mac thread |
 
 ## Updating an alpha
@@ -112,14 +122,13 @@ number, not the name, decides which build is newer, so a console on v6.23 can
 update to 0.1.0-alpha.1. `v0.0.0-unbuilt` in a source file is a placeholder that
 the build replaces.
 
-A GitHub release marked as a pre-release does not appear on the release page,
-which only asks for the latest full release.
+The release page never looks at GitHub releases. It shows a download only when
+`offer.download` is set in [options.json](../configurator/options.json).
 
 ## The alpha can wait for
 
-Two identical clean builds, power cuts during updates on real cards, the
-configurator, themes, HDMI, an LPDDR3 test and the BIRD size for the public
-release. An interrupted update on an alpha card can be fixed by installing
+Two identical clean builds, power cuts during updates on real cards, HDMI, an
+LPDDR3 test and the BIRD size for the public release. An interrupted update on an alpha card can be fixed by installing
 again, after copying BIRD-DATA.
 
 ## The first start
