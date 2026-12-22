@@ -5086,23 +5086,38 @@ static int store_setting(const char *temp, const char *path,
     return 0;
 }
 
-/* A press on a setting row changes it in place; the menu stays open. */
+static void draw_tool_setting(void) {
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
+}
+
+/* A press on a setting row changes it in place; the menu stays open. The new
+ * value shows first and the card is written after, as with favorites. A
+ * failed write puts the saved value back. */
 static void change_tool_setting(u32 index) {
     int failed;
     if (!storage_ready) {
         selected_status = "SETTINGS WAIT FOR THE CARD";
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        draw_status_update();
         return;
     }
     if (index == TOOL_MENU_DIM) {
         int on = !menu_dim_allowed();
+        tools_item[TOOL_MENU_DIM] =
+            on ? "MENU DIMMING: ON" : "MENU DIMMING: OFF";
+        selected_status = on ? "MENU DIMS AFTER A MINUTE" : "MENU STAYS LIT";
+        draw_tool_setting();
         failed = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING,
                                on ? "D11" : "D10");
-        selected_status = failed ? "MENU DIMMING NOT SAVED"
-                          : on   ? "MENU DIMS AFTER A MINUTE"
-                                 : "MENU STAYS LIT";
         log_text(on ? "setting menu_dim=on result=" : "setting menu_dim=off result=");
     } else {
         u32 mode = (read_power_mode() + 1U) % 3U;
+        tools_item[TOOL_POWER_MODE] = power_mode_label[mode];
+        selected_status = mode == 1U ? "FASTEST GRAPHICS FROM THE NEXT GAME"
+                          : mode == 2U ? "LONGER BATTERY FROM THE NEXT GAME"
+                                       : "BALANCED FROM THE NEXT GAME";
+        draw_tool_setting();
         if (mode == 0U) {
             failed = fixed_unlink(POWER_MODE_PATH) < 0 &&
                      read_power_mode() != 0U;
@@ -5110,16 +5125,16 @@ static void change_tool_setting(u32 index) {
             failed = store_setting(POWER_MODE_TEMP, POWER_MODE_PATH,
                                    power_mode_word[mode]);
         }
-        selected_status = failed     ? "POWER MODE NOT SAVED"
-                          : mode == 1U ? "FASTEST GRAPHICS FROM THE NEXT GAME"
-                          : mode == 2U ? "LONGER BATTERY FROM THE NEXT GAME"
-                                       : "BALANCED FROM THE NEXT GAME";
         log_text("setting power_mode=");
         log_text(mode ? power_mode_word[mode] : "balanced");
         log_text(" result=");
     }
     log_text(failed ? "failed\n" : "ready\n");
-    refresh_tool_settings();
+    if (failed) {
+        selected_status = "SETTING NOT SAVED";
+        refresh_tool_settings();
+        draw_tool_setting();
+    }
 }
 
 static int launch_tool(u32 index) {
@@ -5358,8 +5373,6 @@ static int select_current(void) {
          * Keep it alive and accepting input until that handoff completes. */
         if (selection >= TOOL_MENU_DIM) {
             change_tool_setting(selection);
-            BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
-            draw_interactive_screen();
             rendered = 1;
         } else if (current_selection_matches_pending()) {
             visibly_cancel_pending_launch("user-cancel");
@@ -6393,6 +6406,10 @@ static void load_favorites_and_update_view(void) {
             selection = favorite_count - 1U;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
         draw_content_and_status_update();
+    } else if (view == VIEW_TOOLS) {
+        /* Back from a tool, the menu opens here before the card is read. */
+        refresh_tool_settings();
+        draw_tool_setting();
     }
 }
 

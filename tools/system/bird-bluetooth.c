@@ -781,9 +781,10 @@ static void pair_from_screen(void)
     say("SEARCHING. B CANCELS");
     failure = NULL;
     int failed = pair(NULL, 60);
-    stop = 0;
-    if (cancelled)
+    if (cancelled) {        /* B, not a request to end */
+        stop = 0;
         simple(adapter, ADAPTER, "StopDiscovery", 5000, NULL, 0);
+    }
     unregister_agent();
     status = cancelled ? "PAIRING CANCELLED" : failed ? failure : "PAIRED. IT RECONNECTS BY ITSELF";
 }
