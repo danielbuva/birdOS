@@ -147,7 +147,8 @@ one() (
         # A sound thread that can sleep, off by default.
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c
-            patch -p1 --fuzz=0 </recipe/saturn-sound.patch ;;
+            patch -p1 --fuzz=0 </recipe/saturn-sound.patch
+            patch -p1 --fuzz=0 </recipe/saturn-state.patch ;;
     esac
     output=${core}_libretro
     metadata=$output

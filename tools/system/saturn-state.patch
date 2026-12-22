@@ -1,0 +1,437 @@
+diff --git a/yabause/src/core.h b/yabause/src/core.h
+index 73d9900..3d195cd 100644
+--- a/yabause/src/core.h
++++ b/yabause/src/core.h
+@@ -159,6 +159,9 @@ extern "C" {
+     check->size += (unsigned int)nmemb;
+   }
+ 
++  // Reads, writes or counts one piece of a save state
++  typedef void (*StateField)(void *data, size_t size);
++
+   static INLINE int StateWriteHeader(FILE *fp, const char *name, int version) {
+     IOCheck_struct check = { 0, 0 };
+     fprintf(fp, "%s", name);
+diff --git a/yabause/src/m68kmusashi.c b/yabause/src/m68kmusashi.c
+index c14e4c5..4c74fd3 100644
+--- a/yabause/src/m68kmusashi.c
++++ b/yabause/src/m68kmusashi.c
+@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+ \brief Musashi 68000 interface.
+ */
+ 
++#include <stddef.h>
+ #include "m68kmusashi.h"
+ #include "musashi/m68k.h"
+ #include "m68kcore.h"
+@@ -165,9 +166,15 @@ static void M68KMusashiSetWriteW(M68K_WRITE *Func) {
+    rw_funcs.w_16 = Func;
+ }
+ 
++// In the last chunk, not here: an older core has to find the rest of this one.
+ static void M68KMusashiSaveState(FILE *fp) {
+ }
+ 
++void M68KMusashiStateRest(StateField field) {
++   field(m68ki_cpu.dar, offsetof(m68ki_cpu_core, cyc_bcc_notake_b) -
++                        offsetof(m68ki_cpu_core, dar));
++}
++
+ static void M68KMusashiLoadState(FILE *fp) {
+ }
+ 
+diff --git a/yabause/src/m68kmusashi.h b/yabause/src/m68kmusashi.h
+index 5a5cc87..9297a8c 100644
+--- a/yabause/src/m68kmusashi.h
++++ b/yabause/src/m68kmusashi.h
+@@ -23,5 +23,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+ #include "m68kcore.h"
+ 
+ extern M68K_struct M68KMusashi;
++void M68KMusashiStateRest(StateField field);
+ 
+ #endif
+diff --git a/yabause/src/memory.c b/yabause/src/memory.c
+index dec1db1..2322655 100644
+--- a/yabause/src/memory.c
++++ b/yabause/src/memory.c
+@@ -1518,6 +1518,94 @@ int YabSaveState(const char *filename)
+ //    [sh2core.c] frc.div changed to frc.shift
+ //    [sh2core.c] wdt probably needs to be written as well
+ 
++// What the chunks before it leave out, as one last chunk. An older core loads
++// the state without looking at it, and a state without it loads as before.
++#define REST_VERSION 1
++static FILE *rest_file;
++static u32 rest_size;
++static void RestCount(void *data, size_t size) { rest_size += size; }
++static void RestWrite(void *data, size_t size) { rest_size += fwrite(data, 1, size, rest_file); }
++static void RestRead(void *data, size_t size) { rest_size += fread(data, 1, size, rest_file); }
++
++static void RestLink(StateField field, void *link, const void *table, size_t each, s32 count)
++{
++   const char *at = *(char **)link;
++   s32 number = at ? (at - (const char *)table) / (s32)each : -1;
++
++   field(&number, sizeof(number));
++   *(const char **)link = number < 0 || number >= count ? NULL : (const char *)table + number * each;
++}
++
++static void RestSH2(StateField field, SH2_struct *context)
++{
++   u32 none = 0, *ahead = &none;
++
++#if DYNAREC_DEVMIYAX
++   extern u32 *SH2DynCyclesAhead(SH2_struct *context);
++   if (SH2Core->id == 3)
++      ahead = SH2DynCyclesAhead(context);
++#endif
++   field(&context->wdt, sizeof(context->wdt));
++   field(&context->isSleeping, sizeof(context->isSleeping));
++   field(ahead, sizeof(*ahead));
++}
++
++static void StateRest(StateField field)
++{
++   extern u8 bustmp;
++   Cs2 *cd = Cs2Area;
++
++   field(&yabsys.SH2CycleFrac, sizeof(yabsys.SH2CycleFrac));
++   field(&yabsys.UsecFrac, sizeof(yabsys.UsecFrac));
++   field(&bustmp, sizeof(bustmp));
++   field(&vdp2_is_odd_frame, sizeof(vdp2_is_odd_frame));
++   RestSH2(field, MSH2);
++   RestSH2(field, SSH2);
++
++   RestLink(field, &cd->outconcddev, cd->filter, sizeof(*cd->filter), MAX_SELECTORS);
++   RestLink(field, &cd->outconmpegfb, cd->filter, sizeof(*cd->filter), MAX_SELECTORS);
++   RestLink(field, &cd->outconmpegbuf, cd->filter, sizeof(*cd->filter), MAX_SELECTORS);
++   RestLink(field, &cd->outconmpegrom, cd->filter, sizeof(*cd->filter), MAX_SELECTORS);
++   RestLink(field, &cd->outconhost, cd->filter, sizeof(*cd->filter), MAX_SELECTORS);
++   RestLink(field, &cd->datatranspartition, cd->partition, sizeof(*cd->partition), MAX_SELECTORS);
++   field(&cd->workblock, sizeof(cd->workblock));
++   field(&cd->curdirsize, sizeof(cd->curdirsize));
++   field(&cd->curdirfidoffset, sizeof(cd->curdirfidoffset));
++   field(&cd->numfiles, sizeof(cd->numfiles));
++   field(&cd->mpegmode, sizeof(cd->mpegmode));
++   field(&cd->_statuscycles, sizeof(cd->_statuscycles));
++   field(&cd->_statustiming, sizeof(cd->_statustiming));
++   field(&cd->_periodiccycles, sizeof(cd->_periodiccycles));
++   field(&cd->_periodictiming, sizeof(cd->_periodictiming));
++   field(&cd->_delay_irq, sizeof(cd->_delay_irq));
++
++   SoundStateRest(field);
++}
++
++static int SaveStateRest(FILE *fp)
++{
++   int offset = StateWriteHeader(fp, "REST", REST_VERSION);
++
++   rest_file = fp;
++   StateRest(RestWrite);
++   return StateFinishHeader(fp, offset);
++}
++
++static void LoadStateRest(FILE *fp)
++{
++   int version, size;
++
++   if (StateCheckRetrieveHeader(fp, "REST", &version, &size) != 0 || version != REST_VERSION)
++      return;
++   rest_size = 0;
++   StateRest(RestCount);
++   if (rest_size != size)
++      return;
++   rest_file = fp;
++   StateRest(RestRead);
++   ScspResume();
++}
++
+ int YabSaveStateStream(FILE *fp)
+ {
+    u32 i;
+@@ -1618,6 +1706,7 @@ int YabSaveStateStream(FILE *fp)
+    SaveMovieInState(fp, check);
+ 
+    i += StateFinishHeader(fp, offset);
++   i += SaveStateRest(fp);
+ 
+    // Go back and update size
+    fseek(fp, 8, SEEK_SET);
+@@ -1691,6 +1780,7 @@ int YabLoadStateStream(FILE *fp)
+    int curroutputheight;
+    int movieposition;
+    int temp;
++   long rest;
+    u32 temp32;
+ 	int test_endian;
+ 
+@@ -1769,6 +1859,9 @@ int YabLoadStateStream(FILE *fp)
+       return -3;
+    }
+    Cs2LoadState(fp, version, chunksize);
++   // A new session has no pointer yet, and a game in the middle of a transfer uses it
++   if (Cs2Area->datatranspartitionnum < MAX_SELECTORS)
++      Cs2Area->datatranspartition = Cs2Area->partition + Cs2Area->datatranspartitionnum;
+ 
+    if (StateCheckRetrieveHeader(fp, "MSH2", &version, &chunksize) != 0)
+    {
+@@ -1824,6 +1917,7 @@ int YabLoadStateStream(FILE *fp)
+       // Revert back to old state here
+       return -3;
+    }
++   rest = ftell(fp) + chunksize;
+    // Other data
+    //yread(&check, (void *)BupRam, 0x10000, 1, fp);
+    fseek(fp, 0x10000, SEEK_CUR ); // skip this data
+@@ -1877,6 +1971,9 @@ int YabLoadStateStream(FILE *fp)
+    MovieReadState(fp);
+    }
+ 
++   fseek(fp, rest, SEEK_SET);
++   LoadStateRest(fp);
++
+    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
+ 
+    OSDPushMessage(OSDMSG_STATUS, 150, "STATE LOADED");
+diff --git a/yabause/src/scsp.c b/yabause/src/scsp.c
+index 3dd1cde..5c17e33 100644
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -117,6 +117,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
+ #include "scu.h"
+ #include "yabause.h"
+ #include "scsp.h"
++#if defined(HAVE_MUSASHI)
++#include "m68kmusashi.h"
++#endif
+ #include "scspdsp.h"
+ #include "threads.h"
+ 
+@@ -4971,6 +4974,16 @@ static void ScspBatchFrame(void)
+   pthread_mutex_unlock(&batch_chip);
+ }
+ 
++// After a load: the frame has got this far.
++static void ScspBatchResume(u32 samples)
++{
++  pthread_mutex_lock(&batch_chip);
++  atomic_store(&batch_done, samples);
++  atomic_store(&batch_due, samples);
++  batch_sent = 0;
++  pthread_mutex_unlock(&batch_chip);
++}
++
+ static void ScspAsynMainBatch(void *p)
+ {
+   int send;
+@@ -5706,6 +5719,9 @@ void ScspExec(){
+ #include <inttypes.h>
+ #define __STDC_FORMAT_MACROS
+ 
++#define FOLLOW_HOLD 0xFFFFFFFFu
++static _Atomic u32 follow_from; // A load moved the 68000: its cycle plus one
++
+ void ScspAsynMainCpuTime( void * p ){
+ 
+   u64 before;
+@@ -5742,6 +5758,15 @@ void ScspAsynMainCpuTime( void * p ){
+     u64 m68k_cycle = 0;
+     do {
+       m68k_integer_part = getM68KCounter() >> SCSP_FRACTIONAL_BITS;
++      if (atomic_load(&follow_from)) {
++        while (atomic_load(&follow_from) == FOLLOW_HOLD) {}
++        pre_m68k_cycle = atomic_exchange(&follow_from, 0) - 1;
++        m68k_inc = pre_m68k_cycle % samplecnt;
++        frame = pre_m68k_cycle - m68k_inc;
++        m68k_cycle = 0;
++        if (thread_running == 0) break;
++        continue;
++      }
+       m68k_cycle = m68k_integer_part - pre_m68k_cycle;
+       if (thread_running == 0) break;
+     } while (m68k_cycle == 0);
+@@ -6889,6 +6914,59 @@ SoundLoadState (FILE *fp, int version, int size)
+ 
+ //////////////////////////////////////////////////////////////////////////////
+ 
++// What the SCSP chunk leaves out or doesn't bring back exactly.
++void
++SoundStateRest (StateField field)
++{
++  const u32 start = (cdda_next_in + sizeof (cddabuf.data) - cdda_out_left) %
++                    sizeof (cddabuf.data);
++
++#if defined(HAVE_MUSASHI)
++  if (M68K == &M68KMusashi)
++    M68KMusashiStateRest (field);
++#endif
++  field ((void *)&saved_m68k_cycles, sizeof (saved_m68k_cycles));
++  field (&new_scsp, sizeof (new_scsp));
++  field (scsp_reg, sizeof (scsp_reg));
++  field (&scsp_dsp, sizeof (scsp_dsp));
++  field (&scsp.ca, sizeof (scsp.ca));
++  field (&scsp.sgc, sizeof (scsp.sgc));
++  field (&scsp.eg, sizeof (scsp.eg));
++  field (&new_scsp_outbuf_pos, sizeof (new_scsp_outbuf_pos));
++  field (new_scsp_outbuf_l, sizeof (new_scsp_outbuf_l));
++  field (new_scsp_outbuf_r, sizeof (new_scsp_outbuf_r));
++
++  // Played CD music packs to nothing as zeros. Nobody reads it again.
++  if (start < cdda_next_in || cdda_out_left == 0)
++    {
++      memset (cddabuf.data, 0, cdda_out_left ? start : sizeof (cddabuf.data));
++      if (cdda_out_left)
++        memset (cddabuf.data + cdda_next_in, 0,
++                sizeof (cddabuf.data) - cdda_next_in);
++    }
++  else
++    memset (cddabuf.data + cdda_next_in, 0, start - cdda_next_in);
++  field (cddabuf.data, sizeof (cddabuf.data));
++}
++
++// After a load: the sound chip's thread goes on from saved_m68k_cycles.
++void
++ScspResume (void)
++{
++  const u32 cycles = saved_m68k_cycles >> SCSP_FRACTIONAL_BITS;
++
++  atomic_store (&follow_from, FOLLOW_HOLD);
++  setM68kCounter (saved_m68k_cycles);
++  setM68kDoneCounter (cycles);
++  atomic_store (&follow_from, cycles + 1);
++#if defined(BATCH_FRAME)
++  if (g_scsp_main_mode == 2)
++    ScspBatchResume (cycles / 256);
++#endif
++}
++
++//////////////////////////////////////////////////////////////////////////////
++
+ static char *
+ AddSoundLFO (char *outstring, const char *string, u16 level, u16 waveform)
+ {
+diff --git a/yabause/src/scsp.h b/yabause/src/scsp.h
+index 549345e..7c9a280 100644
+--- a/yabause/src/scsp.h
++++ b/yabause/src/scsp.h
+@@ -132,6 +132,8 @@ void ScspConvert32uto16s(s32 *srcL, s32 *srcR, s16 *dst, u32 len);
+ void ScspReceiveCDDA(const u8 *sector);
+ int SoundSaveState(FILE *fp);
+ int SoundLoadState(FILE *fp, int version, int size);
++void SoundStateRest(StateField field);
++void ScspResume(void);
+ void ScspSlotDebugStats(u8 slotnum, char *outstring);
+ void ScspCommonControlRegisterDebugStats(char *outstring);
+ int ScspSlotDebugSaveRegisters(u8 slotnum, const char *filename);
+diff --git a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
+index d389d4c..306ab43 100755
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
+@@ -1394,6 +1394,15 @@ void DynarecSh2::Undecoded(){
+   return;
+ }
+ 
++// Compiling reads ahead of the game, and that must not take the game's time: a
++// loaded state has every block compiled anew.
++Block * DynarecSh2::Compile(addrs * parents){
++  const u32 spent = memcycle_;
++  Block * block = m_pCompiler->CompileBlock(GET_PC(), parents);
++  memcycle_ = spent;
++  return block;
++}
++
+ inline int DynarecSh2::Execute(){
+ 
+   Block * pBlock = NULL;
+@@ -1409,7 +1418,7 @@ inline int DynarecSh2::Execute(){
+     pBlock = m_pCompiler->LookupTableC[(GET_PC() & 0x000FFFFF) >> 1];
+     if (pBlock == NULL)
+     {
+-      pBlock = m_pCompiler->CompileBlock(GET_PC());
++      pBlock = Compile();
+       m_pCompiler->LookupTableC[(GET_PC() & 0x000FFFFF) >> 1] = pBlock;
+       if (pBlock == NULL) {
+         Undecoded();
+@@ -1448,7 +1457,7 @@ inline int DynarecSh2::Execute(){
+       pBlock = m_pCompiler->LookupTableRom[(GET_PC() & 0x000FFFFF) >> 1];
+       if (pBlock == NULL)
+       {
+-        pBlock = m_pCompiler->CompileBlock(GET_PC());
++        pBlock = Compile();
+         if (pBlock == NULL) {
+           Undecoded();
+           return IN_INFINITY_LOOP;
+@@ -1462,7 +1471,7 @@ inline int DynarecSh2::Execute(){
+       pBlock = m_pCompiler->LookupTableLow[(GET_PC() & 0x000FFFFF) >> 1];
+       if (pBlock == NULL)
+       {
+-        pBlock = m_pCompiler->CompileBlock(GET_PC());
++        pBlock = Compile();
+         if (pBlock == NULL) {
+           Undecoded();
+           return IN_INFINITY_LOOP;
+@@ -1478,7 +1487,7 @@ inline int DynarecSh2::Execute(){
+       pBlock = m_pCompiler->LookupTable[(GET_PC() & 0x000FFFFF) >> 1];
+       if (pBlock == NULL)
+       {
+-        pBlock = m_pCompiler->CompileBlock(GET_PC(), m_pCompiler->LookupParentTable);
++        pBlock = Compile(m_pCompiler->LookupParentTable);
+         if (pBlock == NULL) {
+           Undecoded();
+           return IN_INFINITY_LOOP;
+@@ -1489,7 +1498,7 @@ inline int DynarecSh2::Execute(){
+ 
+       // Cache
+     default:
+-      pBlock = m_pCompiler->CompileBlock(GET_PC());
++      pBlock = Compile();
+       if (pBlock == NULL) {
+         Undecoded();
+         return IN_INFINITY_LOOP;
+diff --git a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
+index 2f48955..63bcaf2 100755
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
+@@ -328,12 +328,15 @@ public:
+   void ResetCPU();  
+   void ExecuteCount(u32 Count );
+   int Execute();
++  Block * Compile(addrs * parents = NULL);
+   void Undecoded();
+ 
+   void AddCycle(u32 cycle) {
+     addcycle_ += cycle;
+   }
+ 
++  u32 * CyclesAhead() { return &pre_exe_count_; }
++
+   u32 addcycle_ = 0;
+   u32 memcycle_ = 0;
+   void ShowStatics();
+diff --git a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2CInterface.cpp b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2CInterface.cpp
+index 71c3066..4363404 100755
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2CInterface.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2CInterface.cpp
+@@ -63,6 +63,7 @@ int SH2DynGetInterrupts(SH2_struct *context, interrupt_struct interrupts[MAX_INT
+ void SH2DynSetInterrupts(SH2_struct *context, int num_interrupts, const interrupt_struct interrupts[MAX_INTERRUPTS]);
+ void SH2DynWriteNotify(u32 start, u32 length);
+ void SH2DynAddCycle(SH2_struct *context, u32 value);
++u32 * SH2DynCyclesAhead(SH2_struct *context);
+ 
+ SH2Interface_struct SH2Dyn = {
+   SH2CORE_DYNAMIC,
+@@ -217,7 +218,12 @@ int SH2DynGetInterrupts(SH2_struct *context, interrupt_struct interrupts[MAX_INT
+     i++;
+   }
+ 
+-  return 0;
++  return i;
++}
++
++// Cycles the last block ran past its share. The next slice is shorter by them.
++u32 * SH2DynCyclesAhead(SH2_struct *context){
++  return ((DynarecSh2*)context->ext)->CyclesAhead();
+ }
+ 
+ void SH2DynSetInterrupts(SH2_struct *context, int num_interrupts, const interrupt_struct interrupts[MAX_INTERRUPTS]){

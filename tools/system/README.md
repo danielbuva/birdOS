@@ -121,7 +121,8 @@ checks here. Even a successful load says nothing about game accuracy, save
 formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
 Yabasanshiro runs [check-saturn.py](check-saturn.py) on its own objects: the
-sound chip in batches must sound the same as in step
+sound chip in batches must sound the same as in step, and a resumed game must go
+on like one that never stopped
 ([evidence](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)).
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults

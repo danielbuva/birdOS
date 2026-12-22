@@ -709,7 +709,7 @@ timers and interrupts were compared after every frame.
 | 50 Hz, and a reset in mid-game | 500 | 0 |
 | The AArch64 core in qemu-user, a shorter run of the same | all | 0 |
 | `follow` against the unpatched core | 180 | 0 |
-| Save states | Byte for byte the same, and each path continues the other's | 0 |
+| Save states | Byte for byte the same on both paths, and each continues the other's | 0 |
 
 The thread sanitizer reports no race in batches and 87 in five frames of today's thread.
 
@@ -729,12 +729,43 @@ and a save state is about 35 ms shorter, because fixed sleeps are gone.
 (21 s). The recipe runs the same check on the objects it just built, so on the Mac's
 AArch64 builder it also covers that processor's memory order, which qemu doesn't.
 
-**Not ours, found on the way.** Yabasanshiro's save states leave out the 68000's
-registers (`M68KMusashiSaveState` writes nothing). A state opened in a fresh session
-therefore doesn't continue the same music or sounds, on either path. That concerns
-Saturn resume points and needs a new state number to fix.
+Its save states used to differ from the game that made them. That is fixed in the
+[next section](#saturn-save-states).
 
 **Needs a unit.** B18 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+
+## Saturn save states
+
+2026-12-22. **Fixed in the core, on for everyone.** [saturn-state.patch](../tools/system/saturn-state.patch).
+A resume point on the unpatched core opened, but in a new session the game never went
+on as it had been: every frame after it differed. The state left out:
+
+- all registers of the 68000 that plays the music, and how far into the frame the
+  sound chip was;
+- the CD music already read, up to two seconds;
+- the disc drive's timing, its half-read sector and its link to a transfer under way.
+  A game saved during a transfer would follow an empty pointer in a new session
+  (from the source, not seen in a game);
+- interrupts waiting for the SH-2s. The recompiler counted them as zero;
+- the SH-2s' watchdog timers and leftover cycles, the interlace field, and smaller
+  clocks.
+
+They go in one new chunk at the end. **Older states still load**, and go on as they
+did before: what they never held can't come back. The unpatched core loads new states
+too, so the state number stays 1. A state grows from 4.85 to 5.22 MB before packing,
+nearly all of it the CD music. Music already played is written as zeros.
+
+The recompiler also charged a game for reading ahead when it compiled a block. After a
+load every block is compiled anew, so the game lost cycles. Compiling is now free.
+
+**Host.** Eight generated programs, each saved and opened in a new session and in the
+middle of a running one: 0 of 480 frames differ in sound, sound chip, memory, registers
+and clocks. The AArch64 core with its recompiler gives the same in qemu-user. Also equal:
+50 Hz, and states crossing between `follow` and `batch`. The check runs after every
+build of the core.
+
+**Not covered.** What the GPU has drawn, so the first picture after a resume can be off
+as before. The check doesn't draw. No unit and no commercial game has run it: B18.
 
 ## Order of work
 

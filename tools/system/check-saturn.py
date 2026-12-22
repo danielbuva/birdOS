@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Does the Saturn core's sound chip in batches (saturn-sound.patch) sound the
-same as today's thread?
+same as today's thread? Does a saved game go on (saturn-state.patch) like one that
+never stopped?
 
     check-saturn.py run CHECK [RUNNER...]     compare with a built check-saturn.c
     check-saturn.py source DIR [CC [CXX]]     build it from a patched core first
@@ -267,7 +268,7 @@ def check(run):
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            assert int(out.stderr.split()[0]) > 100, f"{path.name}: silent"
+            assert FRAMES not in args or int(out.stderr.split()[0]) > 100, f"{path.name}: silent"
             return out.stdout.splitlines()
 
         for seed, kind in enumerate(MIX, 1):
@@ -276,13 +277,19 @@ def check(run):
             today = play(path, "step", FRAMES)
             assert len(today) == FRAMES
             # The SH-2s' interrupt can land at any moment today. Held in step it can't.
-            batch = play(path, "batch-step" if kind == "request" else "batch", FRAMES)
+            mode = "batch-step" if kind == "request" else "batch"
+            state = folder / "state"
+            batch = play(path, mode, FRAMES, "save", FRAMES - 31, state)
             differ = [n for n, (a, b) in enumerate(zip(today, batch)) if a != b]
+            # A new session, and the middle of a running one, go on like the one that saved.
+            resumed = [play(path, mode, 30, "load", state), play(path, mode, 40, "back", 10, state)[10:]]
+            lost = sum(a != b for after in resumed for a, b in zip(batch[-30:], after, strict=True))
             print(
                 f"{kind}: {len(differ)} of {len(batch)} frames differ"
                 + (f", first {differ[0]}" if differ else "")
+                + f", {lost} of 60 after a resume"
             )
-            failed |= bool(differ) or len(batch) != FRAMES
+            failed |= bool(differ) or len(batch) != FRAMES or lost != 0
             if kind == "request":
                 assert len(play(path, "batch", FRAMES)) == FRAMES
         # States written by one path and opened by the other.
@@ -297,6 +304,16 @@ def check(run):
             f"{len(after)} way to go on"
         )
         failed |= states[0] != states[1] or len(after) != 1
+        # Parts of a state that no ROM here reaches.
+        marks = play(path, "step", 0, "marks", state)
+        same = marks == play(path, "step", 0, "marked", state) and all(" 45:1" in m for m in marks[1:])
+        print(f"marks: {'the same' if same else 'DIFFERENT'}")
+        # A state from before saturn-state.patch has no last chunk. It still loads.
+        old = states[0][: states[0].rindex(b"REST")]
+        state.write_bytes(old[:8] + struct.pack("<I", len(old) - 20) + old[12:])
+        older = len(play(path, "batch", 30, "load", state)) == 30
+        print(f"older state: {'loads' if older else 'FAILS'}")
+        failed |= not same or not older
     sys.exit("FAIL" if failed else None)
 
 
