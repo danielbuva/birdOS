@@ -60,6 +60,26 @@ python3 -B "$BIRD/tools/cloud/check-update-guest.py" --chain \
     /path/to/Image "$PYROOT" "$PYROOT/usr/bin/busybox"
 ```
 
+Optional diagnostics for future rescue/update runs (host-tested with mock
+processes; not a guest result):
+
+```sh
+# New temporary log directory outside the card/image work tree.
+QEMU_GUEST_LOG_DIR=/tmp/bird-guest-logs QEMU_GUEST_TIMEOUT=600 \
+    python3 -B "$BIRD/tools/cloud/check-update-guest.py" --chain \
+    /path/to/Image "$PYROOT" "$PYROOT/usr/bin/busybox"
+```
+
+Each invocation gets an independent directory with live `serial.stdout`,
+`qemu.stderr` and `run.json` (exact chain step/stage, configured timeout,
+start/end UTC, elapsed seconds, observed selected release and exit status).
+The 124 timeout and 137 kill statuses are distinct; 137 on its own does not
+prove the timeout caused the kill. Opt-in runs allow a 5-second termination
+grace after the timeout. With neither variable set, the existing 600-second
+in-memory capture remains unchanged. Logs can show where a guest stopped,
+not that the final host digest/fsck assertions passed. Remove the named
+synthetic log directories when no longer needed.
+
 The guest uses the actual on-console updater and the guest kernel's FAT32
 and exFAT mounts; it does not execute any fixture kernel from the card.
 The chain has independent host inventory checks and must pass both

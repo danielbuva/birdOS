@@ -9,6 +9,8 @@ BUSYBOX is a static AArch64 one. Also needs qemu-system-aarch64,
 aarch64-linux-gnu-gcc, clang, lld, dosfstools, exfatprogs and cpio. No root,
 Docker, card or real key. The guest checks the kernel paths a host test can't:
 mounts, FAT and exFAT writes, power cuts, buttons and the frame.
+Optional QEMU_GUEST_LOG_DIR records serial/stderr and timing per boot;
+QEMU_GUEST_TIMEOUT sets the per-boot timeout in seconds (default 600).
 """
 from concurrent.futures import ThreadPoolExecutor
 import gzip
@@ -21,6 +23,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+from guest_diagnostics import capture
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
@@ -175,18 +179,18 @@ class Guest:
             shutil.rmtree(self.root/"tree")
         return out
 
-    def boot(self, card, stage, initrd="initrd", at="", release="v1"):
-        args = ["timeout", "600", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
+    def boot(self, card, stage, initrd="initrd", at="", release="v1", *, label=None):
+        args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
                 "-nographic", "-no-reboot", "-net", "none", "-kernel", self.kernel, "-initrd", self.work/initrd,
                 "-append", f"console=ttyAMA0 quiet panic=-1 bird_release={release} stage={stage} at={at}",
                 "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
                 "-device", "sd-card,drive=card"]
         if os.environ.get("QEMU_DATA"):
-            args[3:3] = ["-L", os.environ["QEMU_DATA"]]
-        p = subprocess.run([str(a) for a in args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            args[1:1] = ["-L", os.environ["QEMU_DATA"]]
+        p, log = capture(args, stage=stage, at=at, release=release, card=card, initrd=initrd, label=label)
         text = p.stdout.replace("\r", "")
-        assert p.returncode == 0, (p.returncode, stage, at, text[-3000:])
-        assert "GUEST" not in text and "Kernel panic" not in text, text[-3000:]
+        assert p.returncode == 0, (p.returncode, stage, at, log, text[-3000:], p.stderr[-3000:])
+        assert "GUEST" not in text and "Kernel panic" not in text, (log, text[-3000:])
         return text
 
     def card(self, name, tree):

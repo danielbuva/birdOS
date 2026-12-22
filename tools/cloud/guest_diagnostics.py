@@ -1,0 +1,70 @@
+"""Optional full serial/stderr capture for disposable rescue/update guests."""
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def capture(command, *, stage, at, release, card, initrd, label=None):
+    """Return (completed process, log directory or None).
+
+    Default behavior is the existing 600-second command and in-memory
+    capture. An opt-in timeout/log directory also enables a 5-second kill
+    grace; when logging, the files are visible during execution and survive
+    cleanup of the disposable card. The optional path is a local host path,
+    never a guest/card mount.
+    """
+    directory = os.environ.get("QEMU_GUEST_LOG_DIR")
+    limit = os.environ.get("QEMU_GUEST_TIMEOUT")
+    if limit is not None and (not limit.isascii() or not limit.isdecimal() or int(limit) <= 0):
+        raise ValueError("QEMU_GUEST_TIMEOUT must be positive whole seconds")
+    seconds = int(limit) if limit is not None else 600
+    timeout = ["timeout"] + (["-k", "5"] if directory or limit is not None else []) + [str(seconds)]
+    args = timeout + [str(a) for a in command]
+    if not directory:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True), None
+
+    parent = Path(directory).resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    log = Path(tempfile.mkdtemp(prefix="guest-", dir=parent))
+    meta = dict(label=label, stage=stage, at=at, release_hint=release,
+                card=Path(card).name, initrd=Path(initrd).name, timeout_seconds=seconds,
+                kill_grace_seconds=5, started_utc=now(), state="running")
+    record = log / "run.json"
+
+    def save():
+        # Readers can distinguish a running capture from a completed one.
+        temporary = record.with_suffix(".tmp")
+        temporary.write_text(json.dumps(meta, indent=2) + "\n")
+        temporary.replace(record)
+
+    start = time.monotonic()
+    save()
+    print(f"guest start {label or stage}: {log}", flush=True)
+    try:
+        with (log / "serial.stdout").open("xb") as out, (log / "qemu.stderr").open("xb") as err:
+            p = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        meta["returncode"] = p.returncode
+        meta["state"] = {0: "returned", 124: "timeout", 137: "killed-137", -9: "killed-signal"}.get(
+            p.returncode, "nonzero")
+        # 137 can be timeout's kill escalation or another SIGKILL; record the
+        # observed status without implying a timeout cause not measured here.
+        serial = (log / "serial.stdout").read_text(errors="replace")
+        errors = (log / "qemu.stderr").read_text(errors="replace")
+        meta["observed_running"] = [row.removeprefix("RUNNING ") for row in serial.splitlines()
+                                    if row.startswith("RUNNING ")]
+        return subprocess.CompletedProcess(args, p.returncode, serial, errors), log
+    except BaseException as error:
+        meta.update(state="capture-error", error_type=type(error).__name__)
+        raise
+    finally:
+        meta.update(elapsed_seconds=round(time.monotonic() - start, 6), ended_utc=now())
+        save()
+        print(f"guest end {label or stage}: {meta['state']} {meta['elapsed_seconds']:.2f}s {log}", flush=True)

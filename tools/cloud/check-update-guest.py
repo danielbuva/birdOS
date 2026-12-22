@@ -14,7 +14,8 @@ and real power cuts. --chain adds ordinary update/switch-back/accept and
 sequence-refusal journeys on one disposable card; the chain's host oracle
 does not establish the guest results. The existing cut matrix covers one
 transition; cuts on the remaining chain edges and full/fragmented volumes
-still need separate guest evidence.
+still need separate guest evidence. Optional QEMU_GUEST_LOG_DIR and
+QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics.
 """
 from concurrent.futures import ThreadPoolExecutor
 import argparse
@@ -181,16 +182,16 @@ class Guest(rescue_guest.Guest):
             (self.root/name).chmod(0o755)
         self.archive()
 
-    def press(self, card, keys, stage="tool", at=""):
-        return self.boot(card, f"{stage} keys={keys}", at=at)
+    def press(self, card, keys, stage="tool", at="", *, label=None):
+        return self.boot(card, f"{stage} keys={keys}", at=at, label=label)
 
-    def offer(self, card, bundle):
+    def offer(self, card, bundle, *, label=None):
         with tempfile.TemporaryDirectory(dir=self.work) as temp:
             tree = Path(temp)
             handheld.pack(bundle, tree/(bundle.name+handheld.SUFFIX))
             initrd = self.archive(tree, "offer.initrd")
             try:
-                assert "OFFERED" in self.boot(card, "offer", initrd.name)
+                assert "OFFERED" in self.boot(card, "offer", initrd.name, label=label)
             finally:
                 initrd.unlink()
 
@@ -450,8 +451,8 @@ def chain(kernel=None, python=None, busybox=None, *modules):
         card = guest.card("chain", tree)
         for name, offer, keys, status, running, want in cases:
             if offer:
-                guest.offer(card, work/offer)
-            check(guest, card, guest.press(card, keys), status, running, want, storage)
+                guest.offer(card, work/offer, label=f"{name}:offer")
+            check(guest, card, guest.press(card, keys, label=name), status, running, want, storage)
             print(f"ok chain {name}: {len(want)} files, full STORAGE hash", flush=True)
 
 
