@@ -11,8 +11,11 @@
 #   dsperate-generic          upstream flags and compiler profile, our patch
 #   dsperate-a53              the same with -mcpu=cortex-a53
 #   dsperate-a53-noprofile    -mcpu=cortex-a53, no profile
+#   libSDL2-2.0.so.0          SDL with only its dummy drivers, for ds-bench.sh:
+#                             the system's SDL has no screenless driver
 set -euo pipefail
 commit=6e87946d10732cd6d56b6399bdf4d53029086b42
+sdl=8236e01a9f758d15927624925c6043f84d8a261f   # release-2.30.12, the version on the units
 gcc=13.3.0   # the compiler upstream's profile was made with
 recipe=$(cd "$(dirname "$0")" && pwd)
 
@@ -35,11 +38,15 @@ found=$(aarch64-linux-gnu-g++ -dumpfullversion)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 src=$work/src
-git init -q "$src"
-git -C "$src" fetch -q --depth 1 https://github.com/beebono/DSperate "$commit"
 # A Git commit names its whole content, so this is the check of the source.
-[[ $(git -C "$src" rev-parse FETCH_HEAD) == "$commit" ]]
-git -C "$src" checkout -q FETCH_HEAD
+fetch() {
+    git init -q "$1"
+    git -C "$1" fetch -q --depth 1 "$2" "$3"
+    [[ $(git -C "$1" rev-parse FETCH_HEAD) == "$3" ]]
+    git -C "$1" checkout -q FETCH_HEAD
+}
+fetch "$src" https://github.com/beebono/DSperate "$commit"
+fetch "$work/sdl" https://github.com/libsdl-org/SDL "$sdl"
 git -C "$src" apply "$recipe/save-writer.patch"
 
 build() {
@@ -53,6 +60,16 @@ finish() {
     aarch64-linux-gnu-strip -o "$out/dsperate-$1" "$work/$1/src/frontend/sdl/dsperate"
     rm -rf "${work:?}/$1"
 }
+
+off=()
+for part in X11 WAYLAND KMSDRM OPENGL OPENGLES VULKAN ALSA PULSEAUDIO PIPEWIRE JACK SNDIO OSS DBUS IBUS LIBSAMPLERATE HIDAPI; do
+    off+=("-DSDL_$part=OFF")
+done
+{ cmake -S "$work/sdl" -B "$work/sdl/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$src/cmake/aarch64-linux-gnu.cmake" -DSDL_UNIX_CONSOLE_BUILD=ON \
+    -DSDL_STATIC=OFF -DSDL_TEST=OFF "${off[@]}" && ninja -C "$work/sdl/build"; } >"$work/sdl.log" 2>&1 ||
+    { tail -30 "$work/sdl.log" >&2; exit 1; }
+aarch64-linux-gnu-strip -o "$out/libSDL2-2.0.so.0" "$work/sdl/build/libSDL2-2.0.so.0"
 
 build generic -DDSPERATE_PGO=use || { tail -30 "$work/generic.log" >&2; exit 1; }
 finish generic
@@ -69,4 +86,4 @@ finish a53
 
 build a53-noprofile $tune || { tail -30 "$work/a53-noprofile.log" >&2; exit 1; }
 finish a53-noprofile
-(cd "$out" && sha256sum dsperate-generic dsperate-a53 dsperate-a53-noprofile | tee SHA256SUMS)
+(cd "$out" && sha256sum dsperate-generic dsperate-a53 dsperate-a53-noprofile libSDL2-2.0.so.0 | tee SHA256SUMS)

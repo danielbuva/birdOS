@@ -86,14 +86,17 @@ DSperate pins threads to cores.
 
 Build the binaries with [build.sh](../tools/dsperate/build.sh) (Docker, Ubuntu
 24.04, GCC 13.3). It pins the source commit and refuses another compiler.
-Checksums can differ between an Arm and an x86 host, so compare two copies of
-one build, not two builds.
+Every build has new checksums, even on one host, so use SHA256SUMS to check
+copies of one build, not to compare two builds.
 
 1. **Cost.** [ds-bench.sh](../tools/dsperate/ds-bench.sh) `GAME.nds BINARY...`
    runs three builds and DraStic's own benchmark, alternating, with no screen or
-   sound, in a temporary directory. Use Mario Kart DS, a 2D game and a heavy 3D
-   game. DraStic's benchmark covers a different stretch of the game, so it is a
-   guide, not a match. Pass: DSperate's p99 "frame ms" under 12 of the DS's 16.7.
+   sound, in a temporary directory. The first try on B gave no numbers: the
+   system's SDL has no screenless driver. build.sh now also makes a small SDL
+   that has only that, used for these runs alone. Use Mario Kart DS, a 2D game
+   and a heavy 3D game. Both emulators count the same stretch from power-on, give
+   or take some start-up frames. Pass: DSperate's p99 "frame ms" under 12 of the
+   DS's 16.7.
 2. **Screen.** Launch each under the kiosk, then DSperate on KMS, sound on:
    late frames, press to picture (40 presses, two launches), PSS, CPU use,
    temperature and clock over 60 s, frame skip off in both.

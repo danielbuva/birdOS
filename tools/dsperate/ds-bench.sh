@@ -1,42 +1,75 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# DS emulator cost on a handheld: DSperate builds against each other, and
-# DraStic's own benchmark on the same game. No screen, no sound, nothing
-# written outside a temporary directory. Run it with no game open.
+# DS emulator cost on a handheld: DSperate builds and DraStic on one game.
+# No screen, no sound, nothing written outside a temporary directory. Run it
+# with no game open.
 #
-#   ds-bench.sh GAME.nds DSPERATE_BINARY...      (ROUNDS=3 FRAMES=3600)
+#   ds-bench.sh GAME.nds DSPERATE_BINARY...      (ROUNDS=3 FRAMES=1800)
 #
-# From power-on with no buttons, so every build runs the same frames.
-set -eu
+# Both start the game from power-on with no buttons, run FRAMES frames
+# uncounted and then count FRAMES. Compare DSperate's "frame ms" mean with
+# DraStic's "Full run time" less its "Screen Update". "work ms" adds scaling to
+# a made-up screen. The start-up of the two differs by some frames.
+#
+# The units' SDL has no screenless driver. A libSDL2-2.0.so.0 beside this
+# script (build.sh makes it) is used for these runs only.
+set -u
 game=$1; shift
-rounds=${ROUNDS:-3} frames=${FRAMES:-3600} run=${RUN:-}
+rounds=${ROUNDS:-3} frames=${FRAMES:-1800} run=${RUN:-}
 drastic=${DRASTIC:-/usr/config/drastic}
-tmp=$(mktemp -d /tmp/ds-bench.XXXXXX)
+here=$(cd "$(dirname "$0")" && pwd)
+[ -r "$game" ] || { echo "cannot read $game" >&2; exit 1; }
+tmp=$(mktemp -d /tmp/ds-bench.XXXXXX) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM HUP
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy HOME="$tmp" DS_FRAME_STATS=1
+[ ! -e "$here/libSDL2-2.0.so.0" ] || export LD_LIBRARY_PATH="$here"
 
 temp() { cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0; }
 clock() { cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0; }
 
-echo "game=${game##*/} frames=$frames governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo unknown)"
+# dsperate BINARY COUNTED_FRAMES, drastic COUNTED_FRAMES: output in $tmp/log.
+dsperate() {
+    rm -rf "$tmp/s"; mkdir "$tmp/s"
+    timeout 300 $run "$1" "$game" --no-audio --no-vsync --limiter off \
+        --frames $(($2 * 2)) --stats-from "$2" --saves "$tmp/s" --states "$tmp/s" >"$tmp/log" 2>&1
+}
+drastic() {
+    # DraStic opens its settings and saves relative to where it runs.
+    rm -rf "$tmp/d"; cp -r "$drastic" "$tmp/d"
+    (cd "$tmp/d" && timeout 300 $run ./drastic --benchmark "$1" "$game") >"$tmp/log" 2>&1
+}
+
+# Everything must start before anything is measured.
+bad=0
+for bin; do
+    dsperate "$bin" 30 || { echo "${bin##*/} failed ($?):"; tail -5 "$tmp/log"; bad=1; }
+done
+have=no
+if [ -x "$drastic/drastic" ]; then
+    if drastic 30 && grep -q 'Full run time' "$tmp/log"; then have=yes
+    else echo "drastic failed:"; tail -5 "$tmp/log"; bad=1; fi
+else
+    echo "no DraStic in $drastic"; bad=1
+fi
+[ "$bad" = 0 ] || exit 1
+[ "${CHECK:-}" != 1 ] || { echo "all start"; exit 0; }
+
+echo "game=${game##*/} counted=$frames governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo unknown)"
 i=1
 while [ "$i" -le "$rounds" ]; do
     for bin; do
-        mkdir -p "$tmp/s"
         t=$(temp)
-        $run "$bin" "$game" --no-audio --no-vsync --limiter off --frames "$frames" \
-            --saves "$tmp/s" --states "$tmp/s" >"$tmp/log" 2>&1 || { tail -5 "$tmp/log"; exit 1; }
-        # "frame ms" is the emulation, "work ms" adds the present.
-        echo "round=$i build=${bin##*/} khz=$(clock) temp=$t..$(temp) $(grep '^frame ms' "$tmp/log")"
-        grep '^frame budget' "$tmp/log" | sed 's/^/    /'
-        rm -rf "$tmp/s"
+        dsperate "$bin" "$frames" || { echo "round=$i ${bin##*/} failed"; tail -5 "$tmp/log"; continue; }
+        echo "round=$i build=${bin##*/} khz=$(clock) temp=$t..$(temp)"
+        grep -E '^(frame ms|work ms|work budget)' "$tmp/log" | sed 's/^/    /'
     done
-    if [ -x "$drastic/drastic" ]; then
-        # DraStic opens its settings and saves relative to where it runs.
-        rm -rf "$tmp/d"; cp -r "$drastic" "$tmp/d"
-        echo "round=$i build=drastic khz=$(clock) temp=$(temp)"
-        (cd "$tmp/d" && timeout 120 $run ./drastic --benchmark 600 "$game" 2>&1 | tail -12 | sed 's/^/    /') || true
+    t=$(temp)
+    if drastic "$frames"; then
+        echo "round=$i build=drastic khz=$(clock) temp=$t..$(temp)"
+        grep 'run time:' "$tmp/log" | sed 's/^ */    /'
+    else
+        echo "round=$i drastic failed"; tail -5 "$tmp/log"
     fi
     i=$((i + 1))
 done
