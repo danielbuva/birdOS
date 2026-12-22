@@ -298,7 +298,7 @@ an emulator. They show which files open and how much the loader relocates, not t
 | ---: | --- | --- | --- |
 | 1 | PipeWire without GSettings: no GLib, GIO, GObject or PCRE2 in the sound process | With the PipeWire 1.6 update, on the Mac ([how](HANDHELD_CHECKS.md#1-build-mac)) | |
 | 2 | coreutils without OpenSSL, GMP and libcap | In the recipe | `true`: 22,164 to 4,108 relative relocations, 17 to 7 mappings, only the C library left. Checksums match |
-| 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries, 6,299 to 3,589 symbol lookups. A config that names ALSA falls back to PipeWire |
+| 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries against Ubuntu's (build 12 on a unit starts from [35 files](BASELINE.md#program-starts)), 6,299 to 3,589 symbol lookups. A config that names ALSA falls back to PipeWire |
 | 4 | wlroots without XWayland | Waits for portmaster-runtime to have its own kiosk ([ports](#ports-that-open-an-x-display)) | |
 | 5 | The volume and brightness message from bird-fixed-controls, without a shell and socat | On main | One datagram and no new program for each step. The volume message now follows the change, where it could show the level before |
 | 6 | Bash with its own line editor; kmod without OpenSSL and decompressors; HarfBuzz without GLib | In the recipe | `bash -c :`: 15 to 7 mappings, only the C library left. kmod: only the C library |

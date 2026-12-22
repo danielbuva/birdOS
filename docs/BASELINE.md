@@ -44,6 +44,30 @@ Still missing: G1 to G7 in play ([table](GAMING_STACK.md)), a cold start from th
 power key, shutdown to off, and battery use. HDMI needs a TV and Wi-Fi a
 network.
 
+## Program starts
+
+The "before" for the [first cuts](COMPONENTS.md#first-cuts), taken with
+[start-cost](../tools/a53/README.md#start-cost-isolated-lab-only) on C on
+2026-12-22: build 12, menu idle, governor `ondemand`, 41-43 °C, all four cores
+online. Three lines each, 30 starts a line (RetroArch 10). Medians of the line
+medians, and the range from the fastest start to the slowest line's 90th
+percentile.
+
+| Command | Files mapped | Request to exit | Core time | Page faults |
+| --- | ---: | ---: | ---: | ---: |
+| `true` | 6 | 8.8 ms (7.5-10.4) | 8.5 ms | 212 |
+| `bash -c :` | 6 | 7.0 ms (6.2-8.5) | 6.7 ms | 117 |
+| `kmod --version` | 7 | 8.7 ms (7.2-9.7) | 8.3 ms | 205 |
+| `retroarch --version` | 35 | 24.6 ms (23.9-27.2) | 24.1 ms | 506 |
+
+The first RetroArch start, read from the card, took 244 ms with 56 major faults
+(n=1). `sha256sum` of a 64 MiB file of zeros in `/tmp` took 187 ms in runs 2 to
+4 (184 in the first). C holds no pack, so use the same made-up file afterwards.
+
+RetroArch maps 35 files on the unit, itself and the loader included, and the
+loader's own list agrees. The 66 libraries in the first-cuts table were counted
+on a host against Ubuntu's libraries. Compare the cut build with 35.
+
 ## Panels
 
 All three units report MIPI Display ID 305201 (NV3052C) in the kernel log. Pin
