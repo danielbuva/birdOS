@@ -111,6 +111,7 @@ echo $1 >>calls
                 r = self.record(["floor=936000", "poll=0"])
                 self.assertEqual((r["ended"], len(r["windows"])), (reason, 1))
 
+    @unittest.skipUnless(hasattr(os, "sched_getaffinity"), "needs Linux CPU masks")
     def test_cores_without_power(self):
         """rest=1 keeps the menu on core 0 first, and every end undoes both."""
         with self.assertRaises(SystemExit):  # today's loader and kernel
