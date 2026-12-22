@@ -473,7 +473,7 @@ class Chooser(unittest.TestCase):
             packs[pack] = dict(bytes=3000, entries=[4001 + n], bits=[4000, n, 1])
         add(b"\xff" + b"\x85" * len(ids) + b" " * 199 + b"\n", plain=True)
         for pack in ids:
-            add((pack.encode() * 1000)[:3000], pack=pack)
+            add((pack.encode() * 3000)[:3000], pack=pack)
         plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 200], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
