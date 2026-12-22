@@ -3780,7 +3780,7 @@ static u32 viewport_first(u32 current_view, u32 current_selection) {
     if (current_view != VIEW_SYSTEMS && current_view != VIEW_GAMES &&
         current_view != VIEW_FAVORITES &&
         current_view != VIEW_MEDIA_CATEGORIES &&
-        current_view != VIEW_MEDIA_ENTRIES)
+        current_view != VIEW_MEDIA_ENTRIES && current_view != VIEW_TOOLS)
         return 0U;
     return (current_selection / rows) * rows;
 }
@@ -4253,7 +4253,8 @@ static void draw_main_row(u32 item_index,
                          (view == VIEW_PLAY ? play_item :
                           (view == VIEW_TOOLS ? tools_item : quit_item));
     int top = MENU_MAIN_ROW_START_Y +
-              (int)item_index * MENU_MAIN_ROW_SPACING;
+              (int)(item_index - viewport_first(view, item_index)) *
+                  MENU_MAIN_ROW_SPACING;
     int y = top + MENU_MAIN_TEXT_Y_OFFSET;
     const char *text = items[view == VIEW_TOOLS ? tool_row[item_index]
                                                 : item_index];
@@ -4319,8 +4320,9 @@ static void draw_content_rows(const struct launcher_palette *palette,
     u32 i;
     if (view == VIEW_MAIN || view == VIEW_PLAY ||
         view == VIEW_TOOLS || view == VIEW_QUIT) {
-        for (i = start; i < end && i < current_count(); i++)
-            draw_main_row(i, palette);
+        u32 first = viewport_first(view, selection);
+        for (i = start; i < end && first + i < current_count(); i++)
+            draw_main_row(first + i, palette);
     } else {
         u32 count = current_count();
         u32 rows = (view == VIEW_SYSTEMS ||
@@ -4741,7 +4743,7 @@ static void draw_selection_update(u32 old_selection, u32 old_first) {
     } else if (view == VIEW_MAIN || view == VIEW_PLAY ||
                view == VIEW_TOOLS || view == VIEW_QUIT) {
         int old_y = MENU_MAIN_ROW_START_Y +
-                    (int)old_selection * MENU_MAIN_ROW_SPACING;
+                    (int)(old_selection - old_first) * MENU_MAIN_ROW_SPACING;
         rectangle(MENU_ROW_LEFT, old_y, MENU_ROW_WIDTH,
                   MENU_MAIN_ROW_H, palette.menu_panel);
         draw_main_row(old_selection, &palette);
@@ -4780,8 +4782,8 @@ static void draw_selected_text_scroll(const char *text,
     if (view == VIEW_MAIN || view == VIEW_PLAY ||
         view == VIEW_TOOLS || view == VIEW_QUIT) {
         y = MENU_MAIN_ROW_START_Y +
-            (int)selection * MENU_MAIN_ROW_SPACING +
-            MENU_MAIN_TEXT_Y_OFFSET;
+            (int)(selection - viewport_first(view, selection)) *
+                MENU_MAIN_ROW_SPACING + MENU_MAIN_TEXT_Y_OFFSET;
     } else {
         u32 first = viewport_first(view, selection);
         y = MENU_CONTENT_Y +
@@ -6397,6 +6399,13 @@ static void probe_storage(void) {
     log_text(view == VIEW_FAVORITES ? "favorites" : "deferred");
     log_text("\n");
     adopt_card_catalog_after_storage();
+    if (view == VIEW_TOOLS) {
+        /* Back from a tool, the menu opens here before the card is read. Not
+         * tied to favorites: those can come with the return state. */
+        refresh_tool_settings();
+        draw_tool_setting();
+        refresh_tool_rows();
+    }
 }
 
 static void load_favorites_and_update_view(void) {
@@ -6411,11 +6420,6 @@ static void load_favorites_and_update_view(void) {
             selection = favorite_count - 1U;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
         draw_content_and_status_update();
-    } else if (view == VIEW_TOOLS) {
-        /* Back from a tool, the menu opens here before the card is read. */
-        refresh_tool_settings();
-        draw_tool_setting();
-        refresh_tool_rows();
     }
 }
 

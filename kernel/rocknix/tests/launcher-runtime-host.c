@@ -4108,11 +4108,54 @@ static int run_tool_setting_tests(void) {
 
     /* Back from a tool, Tools opens before the card is read. */
     tools_item[TOOL_MENU_DIM] = "MENU DIMMING";
-    favorites_loaded = 0;
-    reset_fake_file(FAKE_FD, 0, -ENOENT);
-    load_favorites_and_update_view();
-    ok &= check(strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING") != 0,
+    favorites_loaded = 1; /* as the return state leaves it */
+    storage_ready = 0;
+    storage_probe_attempted = 0;
+    reset_fake_file(FAKE_FD, "", 0);
+    if (STORAGE_READY_SIGNAL[0])
+        receive_storage_handoff_signal();
+    else
+        probe_storage();
+    ok &= check(storage_ready &&
+                    strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING") != 0 &&
+                    strcmp(tools_item[TOOL_POWER_MODE], "POWER MODE") != 0,
                 "Returning to Tools left the settings without a value");
+    storage_ready = 1;
+
+    /* Every row stays inside the panel, on any page, and moving between the
+     * pages leaves nothing of the old one. */
+    {
+        u32 rows = MENU_FOOTER_Y - (MENU_CONTENT_Y + MENU_CONTENT_H);
+        u64 below = (u64)(MENU_CONTENT_Y + MENU_CONTENT_H) * RG34XX_FB_STRIDE;
+        struct navigation_batch batch;
+        view = VIEW_MAIN;
+        selection = 0U;
+        setup_test_framebuffer(1U, fake_framebuffer_reference);
+        draw_screen();
+        view = VIEW_TOOLS;
+        for (u32 row = 0U; row < tools_count; row++) {
+            selection = row;
+            setup_test_framebuffer(1U, fake_framebuffer);
+            draw_screen();
+            ok &= check(memcmp(fake_framebuffer + below,
+                               fake_framebuffer_reference + below,
+                               (size_t)rows * RG34XX_FB_STRIDE) == 0,
+                        "A Tools row was drawn below the panel");
+        }
+        for (int direction = -1; direction <= 1; direction += 2) {
+            selection = 0U;
+            setup_test_framebuffer(1U, fake_framebuffer);
+            draw_screen();
+            for (u32 step = 0U; step <= tools_count; step++) {
+                reset_navigation_batch(&batch);
+                stage_selection_move(&batch, direction, 1U);
+                commit_navigation_batch(&batch);
+                ok &= dirty_framebuffer_matches_full(
+                    1U, "Moving through Tools differs from a full render");
+                setup_test_framebuffer(1U, fake_framebuffer);
+            }
+        }
+    }
 
     /* A setting never queues behind a pending launch or replaces one. */
     view = VIEW_TOOLS;
