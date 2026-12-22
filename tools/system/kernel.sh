@@ -231,6 +231,8 @@ make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install
 cp "$driver" "$out/"
 cp "$out/lib/modules/7.0.11/modules.builtin" "$out/"
 grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$out/modules.builtin"
+# bird-early.sh writes the backlight without waiting for its driver.
+grep -Fxq kernel/drivers/video/backlight/pwm_bl.ko "$out/modules.builtin"
 unlink "$out/lib/modules/7.0.11/build"
 /work/root/host/bin/lz4 -9 -T1 "$out/Image" "$out/Image.lz4"
 cd "$out"

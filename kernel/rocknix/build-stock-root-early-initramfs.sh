@@ -627,6 +627,8 @@ done
 
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
+# bird-early.sh loads no module: the pad driver must be in the kernel.
+[ "$EMBED_JOYPAD" -eq 0 ] || fail 'this kernel has no built-in joypad driver'
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
 	"$PAYLOAD/bird-card-mode.sh"
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-update.sh" \
@@ -638,17 +640,11 @@ cp -fp "$ROOT/kernel/rocknix/stock-root/bird-release-loader.sh" \
 sed "s#BIRD_LOADER_RELEASE=v0\.0\.0-unbuilt\$#BIRD_LOADER_RELEASE=$RELEASE_ID#" \
 	"$ROOT/kernel/rocknix/stock-root/bird-release-loader.sh" \
 	>"$PAYLOAD/bird-release-loader.sh"
-if [ "$EMBED_JOYPAD" -eq 1 ]; then
-	cp -fp "$JOYPAD" "$PAYLOAD/opt/bird/rocknix-singleadc-joypad.ko"
-fi
 chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
 	"$PAYLOAD/bird-card-mode.sh" \
 	"$PAYLOAD/bird-card-update.sh" \
 	"$PAYLOAD/bird-card-apply.sh" \
 	"$PAYLOAD/bird-release-loader.sh"
-if [ "$EMBED_JOYPAD" -eq 1 ]; then
-	chmod 0644 "$PAYLOAD/opt/bird/rocknix-singleadc-joypad.ko"
-fi
 [ "$(grep -c '^[[:space:]]*/bird-early.sh watchdog >/dev/null 2>&1 &$' \
 	"$PAYLOAD/bird-early.sh")" = 1 ] || \
 	fail 'pre-launch storage watchdog count changed'
@@ -722,10 +718,7 @@ if [ -n "${BIRD_CART_BOOT_PACK:-}" ]; then
 elif [ -e "$VERIFY/opt/bird/cart.birdtheme" ]; then
 	fail 'early image carries a cartridge pack it was not given'
 fi
-if [ "$EMBED_JOYPAD" -eq 1 ]; then
-	cmp "$JOYPAD" "$VERIFY/opt/bird/rocknix-singleadc-joypad.ko" || \
-		fail 'verified H700 input module changed'
-elif [ -e "$VERIFY/opt/bird/rocknix-singleadc-joypad.ko" ]; then
+if [ -e "$VERIFY/opt/bird/rocknix-singleadc-joypad.ko" ]; then
 	fail 'built-in H700 input build retained a duplicate early module'
 fi
 

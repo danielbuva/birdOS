@@ -71,9 +71,9 @@ can start.
 | perfmode, cpu-governor | Tests and writes CPU policy nodes | 70–80 ms together | Same |
 | rumble, turbo-mode | One setting and one write each | 50–60 ms together | Same |
 | fixed-sway, application-ready | Compare files that only these scripts write | about 80 ms together | Same as fixed-platform |
-| `bird-early.sh` joypad | Tests for the built-in pad driver, else loads a module | Inside the 3.3 ms from PID 1 to the launcher | Drop the test and the module |
-| `bird-early.sh` backlight | Polls up to 500 times for the backlight node | Same 3.3 ms | Drop the loop if the driver is always bound by then |
-| `bird-dev restore` | Compares built-in device records with sysfs | 8 ms | Write them without comparing |
+| `bird-early.sh` joypad | Tested for the built-in pad driver, else loaded a module | Inside the 3.3 ms from PID 1 to the launcher | Done in source: no test, no module |
+| `bird-early.sh` backlight | Polled up to 500 times for the backlight node | Same 3.3 ms | Done in source: two writes. The driver is built in and bound before `/init` |
+| `bird-dev restore` | Compares 21 built-in device records with sysfs, then writes them | 8 ms, of which the compare is 0.5–0.7 ms (n=5) and the writing 1.6–1.9 ms | Keep: device numbers follow driver order, which a kernel build can change |
 | `bird-coldplug` | Replays about 830 devices through udev, after applications are ready | 675 ms in the background | Replay only what a pluggable device needs |
 | Codec power-up | The chip needs it | 270 ms, beside everything else | Keep |
 | Wait for the card | The card is removable | 3–12 ms | Keep |
