@@ -1,10 +1,10 @@
 # Crash log across restarts
 
-State: **the RAM log is installed since build 4. It works on A and not on C.**
+State: **the RAM log is installed since build 4. It works on A and B and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
 on every console. It is installed on A and C since v0.1.0-alpha.1-i4e5879b and
-[named every ending tried so far](#device-trial). B is not measured.
+[named every ending tried so far](#device-trial). B has it too.
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
@@ -163,13 +163,14 @@ read them again after `reboot`:
 | Unit, round | Words intact | Words moved | Bits wrong |
 | --- | --- | --- | --- |
 | A, 1 | 8,832 | 0 | 0.00% |
+| B, 1 | 8,832 | 0 | 0.00% |
 | C, 1 | 0 | 0 | 26.90% |
 | C, 2 | 0 | 0 | 27.63% |
 | C, 3 | 0 | 0 | 28.02% |
 
 On A, `last-restart.txt` also said `clean-restart` with a console record. So the
 RAM window stays: it is the only record of a panic's last words, on the consoles
-that keep it. B gets a round after its battery test. On C:
+that keep it. On C:
 
 - An earlier test with another pattern had 20% wrong, spread evenly.
 - In the four words printed each round, every error is a one that became zero
@@ -187,8 +188,9 @@ refresh. Only a loader change could help C, and none is planned.
 **The PMIC line.** `pmic unavailable` was a collector bug: sysfs gives every
 attribute a size of 4096 bytes, and the collector read from what it took for the
 end. It now reads from the start. The registers themselves read all zeros on C
-and `on 0x04 off 0x02` on A. Why C has no stored cause is open. Step 3 of the
-trial shows whether an ordinary power-off leaves one there.
+and `on 0x04 off 0x02` on A. After a menu power-off and the power button C reads
+`on 0x01 off 0x02`, so it does store a cause. Its zeros came from before that.
+The value stays through later restarts and describes the last power cycle.
 
 ## Device trial
 
@@ -199,7 +201,9 @@ Build v0.1.0-alpha.1-i4e5879b, 2026-12-22, installed:
 | C, `reboot` | `clean-restart` | `before clean` with the earlier boot's ID, PMIC `0x00` |
 | C, `sysrq` b | `ended-without-shutdown` | Right boot ID, a folder in `Bird/log/crash`, card fine |
 | C, `sysrq` c | `ended-without-shutdown` | Same |
-| A, `reboot` | `clean-restart` | PMIC `on 0x04 off 0x02`, and the RAM record |
+| C, power-off from the menu | `clean-restart` | PMIC `on 0x01 off 0x02`: power key on, software off |
+| A and B, `reboot` | `clean-restart` | The RAM record too |
+| A, `sysrq` c (build 7, before the note) | `kernel-panic` | RAM kept the whole trace, 23,907 bytes, no ECC errors |
 
 From the restart command to the next kernel start C took 2.33 s with the note
 (n=8, 2.29 to 2.36), against 2.31 and 2.30 s without it (two runs of 8, 2.21 to
@@ -211,7 +215,5 @@ minimum on stable power:
 
 1. Hold the power key on C until it goes off, then on: expect
    `ended-without-shutdown`.
-2. Power off from the menu, then on: expect `clean-restart`. Note the PMIC line.
-3. With the next build, time the restart again. It starts writing the note
+2. With the next build, time the restart again. It starts writing the note
    earlier, which is host-tested only. Drop that if it shows no gain.
-4. `sysrq` c on A: does RAM keep a real panic?
