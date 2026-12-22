@@ -118,6 +118,21 @@ its `nls_iso8859-1`, `nls_utf8`, `exfat`, `cqhci`, `sdhci` and `sdhci-pci`
 modules, decompressed and passed in that order. It takes about two minutes on
 four cores.
 
+## Play trace guest
+
+[check-play-trace-guest.sh](check-play-trace-guest.sh) runs
+[play-trace](../a53/README.md#play-trace-isolated-lab-only) on four emulated A53
+cores against a load with known answers: a spinning thread, a 200 Hz one, a pair
+that wake each other, and pictures with every tenth held too long. It needs an
+AArch64 `Image` with `PERF_EVENTS`, `ARM_PMUV3`, `DRM_VKMS`, PL011 and devtmpfs
+built in, and takes about 40 s:
+
+```sh
+bash tools/cloud/check-play-trace-guest.sh IMAGE
+```
+
+QEMU counts cycles while a core sleeps, so its counters and costs mean nothing.
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It

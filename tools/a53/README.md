@@ -329,6 +329,52 @@ refresh reached the glass. The JSON line has the frame times, missed refreshes
 and `switch_ms`, the time from the last picture of one mode to the first of the
 next. Host-tested against a pretend display only. Never put it in SYSTEM.
 
+### Play trace (isolated lab only)
+
+[play-trace.c](play-trace.c) watches a running game from outside for one window
+and prints one JSON line: each thread's core time, wakeups, core moves, cycles
+and cache misses, interrupts per core, time at each CPU clock, and how long each
+picture stayed on the screen. No change to the game or kernel. Never put it in
+SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/play-trace.c -o "$scratch/play-trace"
+```
+
+Copy it to `/tmp` and run it as root over SSH while the game plays:
+
+```sh
+/tmp/play-trace --cost                                     # what it costs itself
+/tmp/play-trace --seconds 30 --label mario64 >>/tmp/t.jsonl
+/tmp/play-trace --seconds 30 --label mario64 --place 'retroarch=e' >>/tmp/t.jsonl
+python3 -B tools/a53/play_trace.py report t.jsonl          # on the Mac
+python3 -B tools/a53/play_trace.py compare t.jsonl
+```
+
+- `--place NAME=CPUS[,fifo:N|,nice:N]` moves matching threads for the window and
+  puts them back, also on Ctrl-C. CPUS is a hex mask, so `e` is cores 1 to 3. A
+  killed trace (`kill -9`) leaves them moved until the game exits.
+- **Pictures** are read once a refresh, 1 ms before the next, so they include
+  every flip on both display paths and nothing between two refreshes. `late`
+  counts pictures that stayed longer than the usual stay. A steady 30 fps game
+  isn't late. A still picture that the game shows again counts as shown only when
+  it is a new buffer.
+- **`energy_model`** is cycles times voltage squared from
+  [bird-perf.h](../system/bird-perf.h), where 1.00 is one core flat out at 1416
+  MHz. It is a model without leakage, memory, GPU or panel. Compare two runs of one
+  scene, never two games.
+- **`trace`** says what the tool cost and what it missed. The reader refuses
+  runs with lost records.
+- `compare` wants the same number of runs per placement, taken in ABBA order.
+
+Checked on recorded and live loads by
+[test-play-trace.py](../../kernel/rocknix/tests/test-play-trace.py) and in
+[a four-core guest](../cloud/README.md#play-trace-guest). Neither says anything
+about time on a unit.
+[SCHEDULING](../../docs/SCHEDULING.md#trial-on-b) has the trials.
+
 ### RetroArch pacing probe (isolated lab only)
 
 The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA
