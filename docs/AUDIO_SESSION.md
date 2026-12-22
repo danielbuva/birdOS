@@ -159,13 +159,23 @@ the saved volume, the child is reaped, and a job that fails costs nothing.
 ## If the sound process dies in a game
 
 The daemon returns in 1.1 s on C, but clients do not reconnect by themselves.
-**Proposal, not built:** RetroArch's PipeWire driver already skips every write
-while its stream is not running. When that state is "unconnected", let the write
-retry the connection at most twice a second, inside the driver. That is about 30
-lines beside our existing RetroArch patches, no work while sound runs, and one
-short hitch when it reconnects. The ALSA plugin, Pulse and SDL clients have no
-such place: each application would have to reopen its device, so they stay
-silent until left.
+RetroArch does since the [driver patch](../tools/system/bird-pipewire.patch):
+
+- When its stream is unconnected, the driver starts a thread that opens a new
+  connection, at most twice a second. The game never waits for it. While sound
+  runs, the cost is one pointer test per call.
+- The driver no longer stops its own loop from inside that loop on a server
+  error, and three waits for the server end after two seconds instead of never.
+
+Emulated guest, a harness around the real driver writing at 60 Hz, with
+1.2.7 and 1.6.12: the server killed during play, twice in one run, during a
+pause and for good, with and without audio sync. Sound is back 1.2 to 2.1 s
+after the server restarts, no call took longer than the 34 ms a synced write
+takes, and it exits cleanly. The unpatched driver stays silent. Not built with
+the pinned SDK, not run on a unit.
+
+The ALSA plugin, Pulse and SDL clients have no such place: each application
+would have to reopen its device, so they stay silent until left.
 
 ## On C
 
@@ -193,8 +203,8 @@ monitor, not by ear.
 - Volume starts at the saved level. The real volume keys were pressed by a
   person during a test and worked.
 - Daemon killed at the menu: back in 1.1 s at the saved volume. Killed during a
-  game: the game runs on, silent until it is left, because RetroArch does not
-  reconnect. Build 10 was worse: WirePlumber did not come back and there was no
+  game: the game runs on, silent until it is left, because RetroArch did not
+  [reconnect](#if-the-sound-process-dies-in-a-game) in that build. Build 10 was worse: WirePlumber did not come back and there was no
   output at all until a restart.
 - The log has one "node 20: ports: Input/output error" per daemon start, when a
   recording first opens the monitor. No effect seen.
@@ -206,6 +216,8 @@ monitor, not by ear.
   the `boot volume applied` line and the usable menu. One `pipewire` process,
   no leftover `aplay`, no `boot-volume` failure in the boot log.
 - First game sound with a game queued before boot.
+- Kill `pipewire` during a RetroArch game, playing and in its menu: sound returns
+  in about three seconds, no hitch in the picture, the game still quits normally.
 - Headphones in and out, during play and with the lid closed.
 - Lid close and wake: muted while closed, back at the same level.
 - Pause, fast-forward and rewind in RetroArch, and button to sound.

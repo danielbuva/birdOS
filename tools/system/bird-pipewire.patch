@@ -1,8 +1,106 @@
+diff --git a/audio/common/pipewire.c b/audio/common/pipewire.c
+index e6f5060..1083ca6 100644
+--- a/audio/common/pipewire.c
++++ b/audio/common/pipewire.c
+@@ -30,7 +30,9 @@ static void core_error_cb(void *data, uint32_t id, int seq, int res, const char
+    RARCH_ERR("[PipeWire] Error id:%u seq:%d res:%d (%s): %s.\n",
+              id, seq, res, spa_strerror(res), message);
+ 
+-   pw_thread_loop_stop(pw->thread_loop);
++   /* birdOS: this runs in that thread, which cannot stop and join itself.
++    * Wake whoever waits. pipewire_core_deinit stops it. */
++   pw_thread_loop_signal(pw->thread_loop, false);
+ }
+ 
+ static void core_done_cb(void *data, uint32_t id, int seq)
+@@ -58,7 +60,9 @@ void pipewire_core_wait_resync(pipewire_core_t *pw)
+ 
+    for (;;)
+    {
+-      pw_thread_loop_wait(pw->thread_loop);
++      /* birdOS: a server that dies here never answers. */
++      if (pw_thread_loop_timed_wait(pw->thread_loop, 2) < 0)
++         break;
+       if (pw->pending_seq == pw->last_seq)
+          break;
+    }
+@@ -74,7 +78,7 @@ bool pipewire_stream_set_active(struct pw_thread_loop *loop, struct pw_stream *s
+ 
+    pw_thread_loop_lock(loop);
+    pw_stream_set_active(stream, active);
+-   pw_thread_loop_wait(loop);
++   pw_thread_loop_timed_wait(loop, 2);
+    pw_thread_loop_unlock(loop);
+ 
+    st = pw_stream_get_state(stream, &error);
 diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
-index 46f9bff..7d8da8e 100644
+index 46f9bff..627c834 100644
 --- a/audio/drivers/pipewire.c
 +++ b/audio/drivers/pipewire.c
-@@ -636,7 +636,11 @@ static void *pwire_init(const char *device, unsigned rate,
+@@ -22,6 +22,8 @@
+ #include <boolean.h>
+ #include <retro_miscellaneous.h>
+ #include <retro_endianness.h>
++#include <features/features_cpu.h>
++#include <rthreads/rthreads.h>
+ 
+ #include "../common/pipewire.h"
+ #include "../audio_driver.h"
+@@ -45,6 +47,12 @@ typedef struct pipewire_audio
+    uint32_t highwater_mark;
+    uint32_t frame_size;
+    struct spa_ringbuffer ring;
++   /* birdOS: what a new connection needs, and the thread that makes one */
++   char *device;
++   unsigned rate, latency;
++   bool nonblock, reopened;
++   retro_time_t next_try;
++   sthread_t *reopen;
+    uint8_t buffer[RINGBUFFER_SIZE];
+ } pipewire_audio_t;
+ 
+@@ -540,8 +548,6 @@ static void pwire_playback_process_cb(void *data)
+    pw_thread_loop_signal(audio->pw->thread_loop, false);
+ }
+ 
+-static void pwire_free(void *data);
+-
+ static void pwire_stream_state_changed_cb(void *data,
+       enum pw_stream_state old, enum pw_stream_state state, const char *error)
+ {
+@@ -592,25 +598,21 @@ static const struct pw_registry_events pwire_registry_events = {
+       .global = pwire_registry_event_global,
+ };
+ 
+-static void *pwire_init(const char *device, unsigned rate,
+-      unsigned latency,
+-      unsigned block_frames,
+-      unsigned *new_rate)
++static bool pwire_open(pipewire_audio_t *audio)
+ {
+    int                         res;
+    uint64_t            buf_samples;
+    const struct spa_pod *params[1];
+    uint8_t             buffer[1024];
+    struct pw_properties     *props = NULL;
+-   const char               *error = NULL;
+-   pipewire_audio_t         *audio = (pipewire_audio_t*)calloc(1, sizeof(*audio));
++   const char              *device = audio->device;
++   unsigned                   rate = audio->rate;
++   unsigned                latency = audio->latency;
+    struct spa_pod_builder        b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+ 
+-   if (!audio)
+-      return NULL;
+-
+    if (!pipewire_core_init(&audio->pw, "audio_driver", &pwire_registry_events))
+-      goto error;
++      return false;
++   audio->pw->nonblock = audio->nonblock;
+ 
+    /* unlock, run the loop and wait, this will trigger the callbacks */
+    pipewire_core_wait_resync(audio->pw);
+@@ -636,7 +638,11 @@ static void *pwire_init(const char *device, unsigned rate,
     if (device)
        pw_properties_set(props, PW_KEY_TARGET_OBJECT, device);
  
@@ -15,3 +113,241 @@ index 46f9bff..7d8da8e 100644
     pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%" PRIu64 "/%u", buf_samples, rate);
     pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", rate);
     audio->stream = pw_stream_new(audio->pw->core, PW_RARCH_APPNAME, props);
+@@ -664,16 +670,105 @@ static void *pwire_init(const char *device, unsigned rate,
+    audio->highwater_mark = MIN(RINGBUFFER_SIZE,
+          latency * (uint64_t)rate / 1000 * audio->frame_size);
+ 
+-   pw_thread_loop_wait(audio->pw->thread_loop);
++   pw_thread_loop_timed_wait(audio->pw->thread_loop, 2);
+    pw_thread_loop_unlock(audio->pw->thread_loop);
+-
+-   *new_rate = audio->info.rate;
+-
+-   return audio;
++   return true;
+ 
+ unlock_error:
+    pw_thread_loop_unlock(audio->pw->thread_loop);
+-error:
++   return false;
++}
++
++static void pwire_close(pipewire_audio_t *audio)
++{
++   if (audio->stream)
++   {
++      pw_thread_loop_lock(audio->pw->thread_loop);
++      pw_stream_destroy(audio->stream);
++      audio->stream = NULL;
++      pw_thread_loop_unlock(audio->pw->thread_loop);
++   }
++   if (audio->pw)
++      pipewire_core_deinit(audio->pw);
++   audio->pw = NULL;
++}
++
++/* birdOS: the sound server is one process. If it dies, it is back a second
++ * later, and the game must not stay silent until it is left. Connecting can
++ * wait for the server, so another thread does it and the game keeps its
++ * frames. While that thread exists it alone owns pw and stream. */
++static void pwire_reopen(void *data)
++{
++   pipewire_audio_t *audio = (pipewire_audio_t*)data;
++
++   pwire_close(audio);
++   spa_ringbuffer_init(&audio->ring);
++   if (!pwire_open(audio))
++      pwire_close(audio);
++   __atomic_store_n(&audio->reopened, true, __ATOMIC_RELEASE);
++}
++
++/* Called from the thread that owns the driver. UNCONNECTED also stands for
++ * a server that is still being looked for. */
++static enum pw_stream_state pwire_state(pipewire_audio_t *audio)
++{
++   enum pw_stream_state st = PW_STREAM_STATE_UNCONNECTED;
++
++   if (audio->reopen)
++   {
++      if (!__atomic_load_n(&audio->reopened, __ATOMIC_ACQUIRE))
++         return st;
++      sthread_join(audio->reopen);
++      audio->reopen = NULL;
++      if (audio->pw)
++         audio->pw->nonblock = audio->nonblock;
++   }
++   if (audio->stream)
++      st = pw_stream_get_state(audio->stream, NULL);
++   if (st == PW_STREAM_STATE_UNCONNECTED || st == PW_STREAM_STATE_ERROR)
++   {
++      retro_time_t now = cpu_features_get_time_usec();
++      if (now >= audio->next_try)
++      {
++         audio->next_try = now + 500000;
++         audio->reopened = false;
++         audio->reopen   = sthread_create(pwire_reopen, audio);
++      }
++      return PW_STREAM_STATE_UNCONNECTED;
++   }
++   return st;
++}
++
++static void pwire_free(void *data)
++{
++   pipewire_audio_t *audio = (pipewire_audio_t*)data;
++
++   if (!audio)
++      return;
++   if (audio->reopen)
++      sthread_join(audio->reopen);
++   pwire_close(audio);
++   free(audio->device);
++   free(audio);
++}
++
++static void *pwire_init(const char *device, unsigned rate,
++      unsigned latency,
++      unsigned block_frames,
++      unsigned *new_rate)
++{
++   pipewire_audio_t *audio = (pipewire_audio_t*)calloc(1, sizeof(*audio));
++
++   if (!audio)
++      return NULL;
++   audio->device  = device ? strdup(device) : NULL;
++   audio->rate    = rate;
++   audio->latency = latency;
++   if (pwire_open(audio))
++   {
++      *new_rate = audio->info.rate;
++      return audio;
++   }
+    RARCH_ERR("[PipeWire] Failed to initialize audio.\n");
+    pwire_free(audio);
+    return NULL;
+@@ -684,9 +779,8 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+    int32_t   filled, avail;
+    uint32_t            idx;
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-   const char       *error = NULL;
+ 
+-   if (pw_stream_get_state(audio->stream, &error) != PW_STREAM_STATE_STREAMING)
++   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING)
+       return 0;  /* wait for stream to become ready */
+ 
+    if (len > audio->highwater_mark)
+@@ -718,7 +812,7 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+          }
+ 
+          pw_thread_loop_wait(audio->pw->thread_loop);
+-         if (pw_stream_get_state(audio->stream, &error) != PW_STREAM_STATE_STREAMING)
++         if (pw_stream_get_state(audio->stream, NULL) != PW_STREAM_STATE_STREAMING)
+          {
+             pw_thread_loop_unlock(audio->pw->thread_loop);
+             return -1;
+@@ -754,20 +848,22 @@ static ssize_t pwire_write(void *data, const void *buf_, size_t len)
+ static bool pwire_stop(void *data)
+ {
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-   const char       *error = NULL;
+    bool                res = false;
+ 
+-   if (!audio || !audio->pw)
++   if (!audio)
+       return false;
+ 
+-   if (pw_stream_get_state(audio->stream, &error) == PW_STREAM_STATE_STREAMING)
++   if (pwire_state(audio) == PW_STREAM_STATE_STREAMING)
+       res =  pipewire_stream_set_active(audio->pw->thread_loop, audio->stream, false);
+    else
+       /* For other states we assume that the stream is inactive */
+       res = true;
+ 
+-   spa_ringbuffer_read_update(&audio->ring, 0);
+-   spa_ringbuffer_write_update(&audio->ring, 0);
++   if (!audio->reopen)
++   {
++      spa_ringbuffer_read_update(&audio->ring, 0);
++      spa_ringbuffer_write_update(&audio->ring, 0);
++   }
+ 
+    return res;
+ }
+@@ -776,12 +872,11 @@ static bool pwire_start(void *data, bool is_shutdown)
+ {
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+ 
+-   if (audio && audio->pw)
++   if (audio)
+    {
+-      const char *error = NULL;
+-      enum pw_stream_state st = pw_stream_get_state(audio->stream, &error);
+-      switch (st)
++      switch (pwire_state(audio))
+       {
++         case PW_STREAM_STATE_UNCONNECTED: /* a new stream starts active */
+          case PW_STREAM_STATE_STREAMING:
+             return true;
+          case PW_STREAM_STATE_PAUSED:
+@@ -797,37 +892,21 @@ static bool pwire_start(void *data, bool is_shutdown)
+ static bool pwire_alive(void *data)
+ {
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-   const char       *error = NULL;
+ 
+    if (!audio)
+       return false;
+ 
+-   return pw_stream_get_state(audio->stream, &error) == PW_STREAM_STATE_STREAMING;
++   return pwire_state(audio) == PW_STREAM_STATE_STREAMING;
+ }
+ 
+ static void pwire_set_nonblock_state(void *data, bool state)
+ {
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-   if (audio && audio->pw)
+-      audio->pw->nonblock = state;
+-}
+-
+-static void pwire_free(void *data)
+-{
+-   pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-
+    if (!audio)
+       return;
+-
+-   if (audio->stream)
+-   {
+-      pw_thread_loop_lock(audio->pw->thread_loop);
+-      pw_stream_destroy(audio->stream);
+-      audio->stream = NULL;
+-      pw_thread_loop_unlock(audio->pw->thread_loop);
+-   }
+-   pipewire_core_deinit(audio->pw);
+-   free(audio);
++   audio->nonblock = state;
++   if (!audio->reopen && audio->pw)
++      audio->pw->nonblock = state;
+ }
+ 
+ static bool pwire_use_float(void *data) { return true; }
+@@ -836,7 +915,7 @@ static void *pwire_device_list_new(void *data)
+ {
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+ 
+-   if (audio && audio->pw && audio->pw->devicelist)
++   if (audio && !audio->reopen && audio->pw && audio->pw->devicelist)
+       return string_list_clone(audio->pw->devicelist);
+ 
+    return NULL;
+@@ -854,9 +933,8 @@ static size_t pwire_write_avail(void *data)
+ {
+    uint32_t idx, written, length;
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+-   const char       *error = NULL;
+ 
+-   if (pw_stream_get_state(audio->stream, &error) != PW_STREAM_STATE_STREAMING)
++   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING)
+       return 0;  /* wait for stream to become ready */
+ 
+    pw_thread_loop_lock(audio->pw->thread_loop);
