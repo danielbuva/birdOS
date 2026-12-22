@@ -156,8 +156,12 @@ nothing was attached to them: B had CPU and GPU cooling devices, but none
 was bound to a zone, so the first action was the critical shutdown at 110 °C
 (read on B) and a long game at a fixed 1416 MHz had no soft limit. Since
 build 12 the device tree binds the CPU to both trips
-([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
-60 °C, as far as needed at 70 °C. Not yet checked under load.
+([cooling maps](GAMING_THERMAL_PROPOSAL.md)). Checked on B, build 12: both bind,
+but the 60 °C step slows nothing. The kernel counts steps from 1512 MHz, which
+is switched off, so one step down is the usual 1416 MHz (state 1 at 65 °C under
+four busy loops). Slowing starts at 70 °C, as far as needed, and has not been
+seen yet. Left like this on purpose: 60 °C is far from harmful, and a real
+slowdown there is untested.
 
 ## Where each optimization belongs
 
@@ -825,15 +829,11 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    heavier scenes.
 2. Thermal limit in the device tree. A 30-minute Crazy Taxi run on B at
    1416 MHz (USB power, room temperature not measured) peaked at 57.4 °C,
-   still rising about half a degree every five minutes. A 60 °C trip would
-   not have acted, with 2.6 °C to spare. The clock never dropped. CPU cooling
-   maps are in the development build; B's CPU-only comparison is next.
-   Reviewed against that run: at 60 °C they take only one step (1320 MHz),
-   and each core's busiest thread used at most 63% of a core at 1416 MHz in
-   the [baselines](#first-baselines-on-b), so lost frames are not expected.
-   That is an inference. The 70 °C map can go to 480 MHz and would cost
-   frames, but is 12 °C above anything measured. Check on B that both maps
-   bind, and log the clock through a hot, heavy game.
+   still rising about half a degree every five minutes. The clock never
+   dropped. The CPU cooling maps are installed since build 12.
+   At 60 °C [they slow nothing](#hardware-facts-that-shape-policy). The 70 °C
+   map can go to 480 MHz and would cost frames, but is 12 °C above any game
+   measured. Next: log the clock through a hot, heavy game.
 3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
    other cores next. The widest reach for the least code.
 4. One sound path with a measured buffer.
