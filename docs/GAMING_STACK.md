@@ -150,7 +150,7 @@ development build now binds the CPU to both trips
 | 120 Hz or content-matched refresh | Shared, panel dependent | Launch | Latency, smoothness | Flicker, blank on switch, HDMI |
 | Hold the GPU at 600 MHz | GPU workloads | Launch | Latency | Energy per minute |
 | CPU ceiling by profile | Workload | Launch | Battery | Any added latency in balanced mode |
-| Thread placement and priority | Workload | Launch | Latency | Starved sound or input |
+| Thread placement and priority ([map and first trial](SCHEDULING.md)) | Workload | Launch | Latency | Starved sound or input |
 | Run-ahead | Core | Launch | Latency | Any state difference |
 | Frame skip off, internal resolution | Workload, some games | Launch | Accuracy | Sound breaking up |
 | Link-time and profile-guided builds | Hot cores | Build | Latency, then battery | Accuracy, larger pages |
@@ -320,12 +320,12 @@ These extend the [development plan metrics](../DEV_PLAN.md#metrics).
 | ID | Metric | Method |
 | --- | --- | --- |
 | G1 | Button to displayed frame | Injected press to the page flip that shows the response. Light output needs a camera or sensor |
-| G2 | Frame intervals: p50, p99, max, missed and repeated | Page flip times, or the kiosk's presentation feedback |
+| G2 | Frame intervals: p50, p99, max, missed and repeated | Page flip times, or the kiosk's presentation feedback. [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) reads both paths from outside the game |
 | G3 | Core time per frame at 936, 1008, 1200 and 1416 MHz | `tools/a53` core probe, then the same scene on the device |
 | G4 | Sound delay and underruns | PipeWire and codec counters. Audible delay needs a microphone |
 | G5 | Average power over ten minutes | On battery only. USB power hides the draw |
 | G6 | Settled temperature and time to first trip | Thirty minutes, lid open, noted room temperature |
-| G7 | Memory and wakeups in play | PSS, context switches, interrupts |
+| G7 | Memory and wakeups in play | PSS, context switches, interrupts. play-trace counts the last two per thread |
 
 Use one fixed scene per class: GB, GBA, SNES, MD, PS1, N64, Dreamcast, PSP, DS,
 a GameMaker port and one other engine. Alternate old and new runs, at least

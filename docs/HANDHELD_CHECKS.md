@@ -87,6 +87,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 - **B9 Problem report:** press it twice: report-01, then report-02, A returns to the same row. Before that, play a game with an apostrophe in its name and connect a Bluetooth device. Read a report on the Mac: no game, Wi-Fi or Bluetooth name, address or serial number, and both the kernel and menu log sections are filled. Then fill BIRD-DATA: "REPORT NOT SAVED", the menu comes back, no `report.tmp` stays.
 - **B10 mGBA, old core against new:** frame time and late frames, press to picture, sound in a 32768 Hz and a 65536 Hz game, one save, quit and resume, BIOS if present.
 - **B11 Import saves:** with no old card it says so and returns. With a copy of a muOS card: counts, A copies, each save loads in its game, a second run finds nothing new. Hash the old card before and after on the Mac: every partition unchanged. Also import a game that was already tried on birdOS: its automatic state still opens first, so check what the player sees.
+- **B12 What runs where:** [SCHEDULING](SCHEDULING.md#trial-on-b) steps 1 to 3 with [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only): its own cost, one trace of each baseline game plus Saturn and a port, then games on cores 1 to 3 against today's free placement in ABBA order. Traces from step 2 also fill G2 and the wakeups in G7. Never on C.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later
