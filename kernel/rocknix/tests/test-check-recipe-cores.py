@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Trusted tiny core sources: lock order, patch order, and recipe edits."""
+import difflib
+import hashlib
+import io
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+CHECKER = ROOT / "tools/cloud/check-recipe.py"
+check = runpy.run_path(str(CHECKER))
+stage_vendor, stage_core = check["stage_core_vendor"], check["stage_core"]
+core_selection, private_source_env = check["core_selection"], check["private_source_env"]
+
+for tool in ("tar", "patch", "sed", "sha256sum"):
+    if not shutil.which(tool):
+        print(f"SKIP: needs {tool}")
+        sys.exit(77)
+    version = subprocess.run([tool, "--version"], text=True, capture_output=True)
+    if version.returncode or "GNU" not in version.stdout:
+        print(f"SKIP: needs GNU {tool}")
+        sys.exit(77)
+
+
+def diff(name, old, new):
+    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
+                                        fromfile="a/" + name, tofile="b/" + name))
+
+
+def archive(path, files):
+    with tarfile.open(path, "w:gz") as tar:
+        for name, data in files.items():
+            if isinstance(data, str):
+                data = data.encode()
+            member = tarfile.TarInfo("fixture/" + name)
+            member.size = len(data)
+            tar.addfile(member, io.BytesIO(data))
+
+
+lock = [line.split() for line in (ROOT / "tools/system/cores.lock").read_text().splitlines()]
+root_order = [owner for _, owner, _, slot, _, _ in lock if slot == "."]
+order, required = core_selection(None)
+assert order == root_order
+expected = ["patches.tgz"]
+for core in root_order:
+    expected += ["core/" + owner + ("" if slot == "." else "-" + slot.rsplit("/", 1)[-1]) + ".tgz"
+                 for _, owner, _, slot, _, _ in lock if owner == core]
+assert [row["file"] for row in required] == expected
+for invalid in (["no_such_core"], [root_order[0], root_order[0]]):
+    try:
+        core_selection(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted invalid core selection")
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    inputs, recipe, vendor = [root / name for name in ("inputs", "recipe", "vendor")]
+    for folder in (inputs / "core", recipe, vendor):
+        folder.mkdir(parents=True)
+    for name in ("cores.sh",):
+        shutil.copyfile(ROOT / "tools/system" / name, recipe / name)
+
+    rows = []
+
+    def core_archive(owner, package, slot, files, revision):
+        name = owner + ("" if slot == "." else "-" + slot.rsplit("/", 1)[-1]) + ".tgz"
+        path = inputs / "core" / name
+        archive(path, files)
+        rows.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()} {owner} {package} {slot} fixture/repo {revision}")
+
+    revision = "a" * 40
+    base = "begin\nboard=H700\nstage=root\nend\n"
+    generic = base.replace("stage=root", "stage=generic")
+    arm = generic.replace("stage=generic", "stage=aarch64")
+    core_archive("picodrive", "picodrive-lr", ".",
+                 {"notes.txt": base, "pico/a/version": "root\n",
+                  "pico/a/deeper/version": "root nested\n"}, revision)
+    core_archive("picodrive", "picodrive-lr", "pico/a",
+                 {"version": "outer slot\n", "deeper/version": "outer nested\n"}, "b" * 40)
+    core_archive("picodrive", "picodrive-lr", "pico/a/deeper",
+                 {"version": "inner slot\n"}, "c" * 40)
+
+    pcsx = ('   {\n      "pcsx_rearmed_gpu_thread_rendering",\n'
+            '      "disabled",\n   },\n   {\n      "unrelated",\n      "disabled",\n   },\n')
+    core_archive("pcsx_rearmed", "pcsx_rearmed-lr", ".",
+                 {"frontend/libretro_core_options.h": pcsx}, revision)
+
+    # Two dependent local patches after normalization.
+    before = "begin\nstage=raw\nend\n"
+    sound = before.replace("stage=raw", "stage=sound")
+    state = sound.replace("stage=sound", "stage=state")
+    core_archive("yabasanshiro", "yabasanshiro-lr", ".",
+                 {"yabause/src/yabause.c": before.replace("\n", "\r\n")}, revision)
+    (recipe / "saturn-sound.patch").write_text(diff("yabause/src/yabause.c", before, sound))
+    state_file = recipe / "saturn-state.patch"
+    state_file.write_text(diff("yabause/src/yabause.c", sound, state))
+
+    # The real generator is a checked-in host tool. Here a tiny trusted
+    # substitute marks its execution before the actual shared local patch.
+    after_options = before.replace("stage=raw", "stage=options")
+    after_state = after_options.replace("stage=options", "stage=state")
+    core_archive("nestopia", "nestopia-lr", ".",
+                 {"source/core/NstApu.cpp": before.replace("\n", "\r\n")}, revision)
+    (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
+    (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
+
+    core_archive("fbneo", "fbneo-lr", ".",
+                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n"}, revision)
+    core_archive("mupen64plus_next", "mupen64plus_next-lr", ".",
+                 {f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}": "#include <string>\n" for ext in ("cpp", "hpp")}, revision)
+    (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
+
+    # The archive helper adds the distribution-test directory. Its
+    # remaining path matches the production ROCKNIX extraction globs.
+    prefix = "projects/ROCKNIX/packages/emulators/libretro/"
+    archive(inputs / "patches.tgz", {
+        prefix + "picodrive-lr/patches/0001-test.patch": diff("notes.txt", base, generic).replace("H700", "@DEVICE@"),
+        prefix + "picodrive-lr/patches/aarch64/0001-test.patch": diff("notes.txt", generic, arm),
+        prefix + "pcsx_rearmed-lr/patches/pcsx_rearmed-patch-enable-threaded-rendering.patch":
+            "This fixture selects the recipe's existing option transformation.\n",
+    })
+    stage_vendor(inputs, vendor, recipe)
+
+    def fresh(name):
+        work = root / name
+        work.mkdir()
+        return work
+
+    work = fresh("picodrive")
+    out = subprocess.run(["bash", "-euo", "pipefail", "-c",
+                          'source "$1/cores.sh"; '
+                          'cores_prepare_source "$2" "$1" "$3" picodrive aarch64; '
+                          'printf "%s %s\\n" "$package" "$sha"',
+                          "fixture", recipe, inputs, vendor], cwd=work, env=private_source_env(work),
+                         check=True, capture_output=True, text=True)
+    assert out.stdout.splitlines()[-1] == "picodrive-lr " + revision
+    assert "patches/0001-test.patch" in out.stderr and "patches/aarch64/0001-test.patch" in out.stderr
+    assert (work / "notes.txt").read_text() == arm
+    assert (work / "pico/a/version").read_text() == "outer slot\n"
+    assert (work / "pico/a/deeper/version").read_text() == "inner slot\n"
+
+    work = fresh("pcsx")
+    stage_core(inputs, work, vendor, "pcsx_rearmed", recipe)
+    assert (work / "frontend/libretro_core_options.h").read_text() == pcsx.replace('"disabled"', '"sync"', 1)
+
+    work = fresh("saturn")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == state.encode()
+    state_file.write_text(state_file.read_text().replace(" begin", " absent"))
+    work = fresh("saturn-wrong-context")
+    try:
+        stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    except subprocess.CalledProcessError:
+        pass
+    else:
+        raise AssertionError("wrong context accepted")
+    assert (work / "yabause/src/yabause.c").read_bytes() == sound.encode()
+
+    work = fresh("nestopia")
+    stage_core(inputs, work, vendor, "nestopia", recipe)
+    assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
+    work = fresh("fbneo")
+    stage_core(inputs, work, vendor, "fbneo", recipe)
+    assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"
+    work = fresh("mupen")
+    stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
+    for ext in ("cpp", "hpp"):
+        assert (work / f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}").read_text() == "#include <string>\n#include <cstdint>\n"
+
+    # Real CLI verifies *all* selected root/submodule archives before any
+    # work directory, regardless of the first missing/mismatched one.
+    never = root / "never-extracted"
+    reflected = subprocess.run(["python3", "-B", CHECKER, "--scope", "cores",
+                                "--core", "picodrive", "--inputs", inputs,
+                                "--work-parent", never], capture_output=True, text=True, timeout=15)
+    _, selected_records = core_selection(["picodrive"])
+    assert reflected.returncode != 0 and not never.exists()
+    assert all(row["file"] in reflected.stdout + reflected.stderr for row in selected_records)
+    assert "core/nestopia.tgz" not in reflected.stdout + reflected.stderr
+
+print("PASS core lock slots, root identity, vendor/PCSX/local order, CRLF/options and preflight")

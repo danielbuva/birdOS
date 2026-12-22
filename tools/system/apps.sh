@@ -2,6 +2,76 @@
 # Build against a private copy of the completed target SDK. Never add
 # application headers or libraries to Buildroot's own package sysroot.
 set -eo pipefail
+recipe_patch_label() {
+    printf 'Applying patch: %s\n' "$1" >&2
+}
+recipe_patch() {
+    local file=$1
+    shift
+    recipe_patch_label "$file"
+    patch "$@" <"$file"
+}
+recipe_git_apply() {
+    local file=$1
+    recipe_patch_label "$file"
+    git apply "$file"
+}
+# Source preparation shared with the rootless patch audit. The caller owns
+# the otherwise empty build tree and the pinned, read-only source cache.
+apps_unpack() {
+    local inputs=$1
+    shift
+    mkdir -p "$2"
+    tar --strip-components=1 -xf "$inputs/$1.tgz" -C "$2"
+}
+apps_prepare_mpv_sources() {
+    local inputs=$1 recipe=$2 bird=$3
+    apps_unpack "$inputs" mpv mpv
+    recipe_patch "$recipe/bird-mpv.patch" -d mpv -p1 --fuzz=0
+    cp "$recipe/bird-mpv.h" "$bird/bird-position.h" mpv/player/
+}
+# The production caller performs the SDK adapter check before this edit.
+apps_prepare_mpv_lua() {
+    sed -i -E 's@^#include <(lua|lualib|lauxlib)\.h>@#include <luajit-2.1/\1.h>@' mpv/player/lua.c
+}
+apps_prepare_frontend_inputs() {
+    local inputs=$1
+    apps_unpack "$inputs" source retroarch
+    tar --strip-components=7 -xf "$inputs/patches.tgz" --wildcards \
+        '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/*.patch' \
+        '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg'
+    tar -xOf "$inputs/patches.tgz" --wildcards \
+        '*/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh' >setsettings.sh
+}
+# The caller has changed into the extracted RetroArch directory.
+apps_patch_frontend() {
+    local recipe=$1 contract=$2 patch
+    sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
+    for patch in ../patches/*.patch; do recipe_git_apply "$patch"; done
+    recipe_git_apply "$recipe/h700-pad.patch"
+    recipe_git_apply "$recipe/bird-session.patch"
+    recipe_git_apply "$recipe/bird-resume.patch"
+    recipe_git_apply "$recipe/bird-publish.patch"
+    recipe_git_apply "$recipe/bird-exit.patch"
+    recipe_git_apply "$recipe/rewind.patch"
+    recipe_git_apply "$recipe/bird-media.patch"
+    recipe_git_apply "$recipe/bird-pair.patch"
+    recipe_git_apply "$recipe/bird-start.patch"
+    recipe_git_apply "$recipe/bird-handover.patch"
+    recipe_git_apply "$recipe/bird-compress.patch"
+    recipe_git_apply "$recipe/bird-load-box.patch"
+    recipe_git_apply "$recipe/bird-refresh.patch"
+    recipe_git_apply "$recipe/bird-pipewire.patch"
+    recipe_git_apply "$recipe/bird-pace.patch"
+    recipe_git_apply "$recipe/bird-exact.patch"
+    recipe_git_apply "$recipe/bird-input.patch"
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" .
+    python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
+        "$contract/bird-device-contract.h" >tasks/bird_h700.h
+}
+# The source-preparation audit can source these exact functions without
+# entering the production build or touching its paths.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 host=/work/root/host
 export PATH=$host/bin:$host/sbin:$PATH SOURCE_DATE_EPOCH=1794939800
 prefix=aarch64-birdos-linux-gnu-
@@ -17,10 +87,7 @@ mkdir -p "$dest/usr/bin" "$dest/usr/lib" licenses
 cp -a "$base" "$sdk"
 sed "s|$base|$sdk|g" "$host/etc/meson/cross-compilation.conf" >cross
 grep -F "$sdk" cross
-unpack() {
-    mkdir -p "$2"
-    tar --strip-components=1 -xf "/inputs/$1.tgz" -C "$2"
-}
+unpack() { apps_unpack /inputs "$@"; }
 meson_build() (
     src=$1
     shift
@@ -44,16 +111,14 @@ media() {
     cp placebo/LICENSE licenses/libplacebo
     cp placebo/3rdparty/glad/LICENSE licenses/glad
     cp placebo/3rdparty/Vulkan-Headers/LICENSE.txt licenses/Vulkan-Headers
-    unpack mpv mpv
-    patch -d mpv -p1 --fuzz=0 </recipe/bird-mpv.patch
-    cp /recipe/bird-mpv.h /bird/bird-position.h mpv/player/
+    apps_prepare_mpv_sources /inputs /recipe /bird
     # Check the retained adapter against the pinned public headers.
     # The independent player handles the same records in its own load path.
     "$cc" --sysroot="$sdk" -D_GNU_SOURCE -DBIRD_MPV_SDK -I"$work/mpv" \
         -fsyntax-only -Wall -Wextra -Werror /bird/mpv-stock.c
     # The SDK's top-level lua.h belongs to WirePlumber's Lua 5.4. Meson
     # puts that directory before LuaJIT's even with -Dlua=luajit.
-    sed -i -E 's@^#include <(lua|lualib|lauxlib)\.h>@#include <luajit-2.1/\1.h>@' mpv/player/lua.c
+    apps_prepare_mpv_lua
     meson_build mpv -Dbuild-date=false -Dsdl2=enabled -Dlua=luajit -Dpipewire=enabled \
         -Dalsa=enabled -Dpulse=enabled -Ddrm=enabled -Dwayland=enabled -Dx11=disabled \
         -Degl=enabled -Degl-wayland=enabled -Degl-drm=enabled -Dvulkan=disabled
@@ -89,39 +154,13 @@ frontend() (
     fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
-    unpack source retroarch
-    tar --strip-components=7 -xf /inputs/patches.tgz --wildcards \
-        '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/patches/*.patch' \
-        '*/projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg'
-    tar -xOf /inputs/patches.tgz --wildcards \
-        '*/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh' >setsettings.sh
+    apps_prepare_frontend_inputs /inputs
     install -Dm644 'retroarch-joypads/gamepads/H700 Gamepad.cfg' "$dest/usr/share/libretro/autoconfig/H700 Gamepad.cfg"
     tar --strip-components=1 -xf /inputs/assets.tgz -C "$dest/usr/share" --wildcards '*/rgui/*'
     mkdir "$dest/usr/share/retroarch-assets"
     mv "$dest/usr/share/rgui" "$dest/usr/share/retroarch-assets/"
     cd retroarch
-    sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
-    for patch in ../patches/*.patch; do git apply "$patch"; done
-    git apply /recipe/h700-pad.patch
-    git apply /recipe/bird-session.patch
-    git apply /recipe/bird-resume.patch
-    git apply /recipe/bird-publish.patch
-    git apply /recipe/bird-exit.patch
-    git apply /recipe/rewind.patch
-    git apply /recipe/bird-media.patch
-    git apply /recipe/bird-pair.patch
-    git apply /recipe/bird-start.patch
-    git apply /recipe/bird-handover.patch
-    git apply /recipe/bird-compress.patch
-    git apply /recipe/bird-load-box.patch
-    git apply /recipe/bird-refresh.patch
-    git apply /recipe/bird-pipewire.patch
-    git apply /recipe/bird-pace.patch
-    git apply /recipe/bird-exact.patch
-    git apply /recipe/bird-input.patch
-    cp /recipe/bird-session.h /recipe/bird-resume.h /recipe/bird-save.h /recipe/bird-close.h /recipe/bird-pair.h /recipe/bird-handover.h /recipe/bird-pace.h /recipe/bird-input.h .
-    python3 -B /recipe/h700-pad.py "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
-        /contract/bird-device-contract.h >tasks/bird_h700.h
+    apps_patch_frontend /recipe /contract
     # Exercise the generated table against scoped settings on the builder.
     /usr/bin/cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. /recipe/check-session.c -o ../check-session
     ../check-session
