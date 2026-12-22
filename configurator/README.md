@@ -7,6 +7,8 @@ signed installer. The [public page](https://danielbuva.github.io/birdOS/)
 can differ from this checkout. See the separate private build and
 [offline update contract](../docs/OFFLINE_UPDATE.md).
 
+For switching from another CFW, the experimental [desktop migration utility](../tools/migration/README.md) separately inventories and verifies user data before a simulated restore. It does not write real media or authenticate production releases.
+
 The RG34XX-SP panel, controls and boot slot are fixed build inputs. Keep
 per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.md)
 detects RAM at every start. SD card power-up and identity checks

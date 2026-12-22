@@ -51,6 +51,10 @@ installer, release, real-card or handheld validation is claimed.
 | KNULLI | [Pinned game storage documentation](https://github.com/knulli-cfw/knulli.org/blob/314b26f1822c8531bed8a9cea72028b229b4436e/docs/play/add-games/game-storage.md) | `system/knulli.conf` is a distinctive marker; SHARE/SD2 data root contains `roms`, `bios`, `saves`, `system`, `screenshots`, `themes`. Earlier versions may use different markers. |
 | muOS | [Pinned storage documentation](https://github.com/MustardOS/mustardos.github.io/blob/a8136b3f8056c3148cc63768c7460d0b36187a03/docs/infrastructure/storage.md), [existing legacy importer](../../kernel/rocknix/provision/import_os_saves.py) | Legacy `MUOS/save/file`, or current `MUOS/pickles` and `MUOS/wasabi`; BIOS under `MUOS/bios`. Source metadata, settings, saves and states are retained; system configuration may be on a different volume. |
 | ROCKNIX | [Pinned H700 RetroArch settings](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/emulators/libretro/retroarch/sources/H700/retroarch.cfg#L659-L711), [upstream game storage](https://rocknix.org/play/add-games/) | `roms`, `roms/bios`, content-adjacent saves, separate RetroArch states; .config directories alone are not unique, so report hint and require explicit source selection. |
+| PaperPlane menu | [Pinned menu data template](https://github.com/PaperPlaneOS/paperplane-menu/blob/180538abfb30188631dcec55fad827ab7491290d/frontend/templates/games-readme.txt.in), [v0.1.0 OS architecture](https://github.com/PaperPlaneOS/paperplane/blob/c056c46c974363c6fb807107eee2e76b04d6cb8e/docs/architecture.md) | Menu-specific `PaperPlane/settings.txt` with `Roms`; `Bios`, `Saves`, boxart/video and screenshots. Other frontends may choose different locations; the v0.1.0 README listed RG34XXSP as in testing. |
+| MinUI | [Pinned data layout](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/skeleton/BASE/README.txt), [rg35xxplus launcher](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/skeleton/SYSTEM/rg35xxplus/paks/MinUI.pak/launch.sh) | Family-specific launcher/userdata markers; `Roms/Display Name (TAG)` classified by reviewed alias of TAG, not display name. `Bios`, `Saves`, collections and userdata. |
+| NextUI | [Pinned H700 launcher](https://github.com/LoveRetro/NextUI/blob/b6ec1343c0a2636ddaf2502fde52cff237c67377/skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh) | Shared MinUI-family layout; generic marker is only a hint; explicit selection required. Exact device/release support is not established. |
+| plorpOS on BaseOS | [Pinned H700 install guide](https://github.com/thwonp/plorpOS/blob/bc1a73f9fd3f5dcb91a2e1f6dff33f65b4980b62/docs/install-h700.md), [data layout](https://github.com/thwonp/plorpOS/blob/bc1a73f9fd3f5dcb91a2e1f6dff33f65b4980b62/README.md) | `plorpOS/`, `Roms`, `Saves` markers; `Bios`, `Music`, `Audiobooks`, .media, userdata. No inference about default core compatibility across releases. |
 | Stock and other CFWs | [Anbernic firmware listing](https://win.anbernic.com/download/586.html) names versions and sizes but not a confirmed storage schema. | Unknown; preserve all regular source files without automatic restore. Generic ROM/saves labels are not identification. |
 
 Different firmware revisions and dual-card setups are not interchangeable.
@@ -62,7 +66,7 @@ a claim of hardware/filesystem layout validation.
 
 ## Run on a simulated card
 
-Commands are usable independently or from a desktop UI; no destructive
+Commands are usable independently or from the optional Tkinter desktop UI; no destructive
 operation is part of this prototype:
 
 ```sh
@@ -71,7 +75,58 @@ python3 tools/migration/migrate.py plan scratch/old-card
 python3 tools/migration/migrate.py backup scratch/old-card scratch/verified-backup
 python3 tools/migration/migrate.py verify scratch/verified-backup
 python3 tools/migration/migrate.py restore scratch/verified-backup scratch/prepared-birdos-data
+python3 tools/migration/desktop.py
 ```
+
+The desktop wizard is local: inspect source, specify a new backup, verify,
+then restore to a separate prepared target. It gates restore on the exact
+verified backup and reports retained data and conflicts. The desktop UI
+needs Tk and a graphical display; the cloud verification is headless.
+
+For a compatible battery-save migration, explicitly supply the target
+release's reviewed route file in the simulated projection. Preview before
+apply; the existing importer checks ROM/provider compatibility and never
+overwrites differing saves. For KNULLI favorites, the preview resolves
+only exact system-relative gamelist paths to restored, hash-matching game
+files; conflicting/existing differing favorites stay untouched. Custom
+collections remain preserved.
+```sh
+python3 tools/migration/migrate.py save-import scratch/verified-backup scratch/prepared-birdos-data path/to/core-routes.tsv
+python3 tools/migration/migrate.py save-import scratch/verified-backup scratch/prepared-birdos-data path/to/core-routes.tsv --apply
+python3 tools/migration/migrate.py favorites scratch/verified-backup scratch/prepared-birdos-data
+python3 tools/migration/migrate.py favorites scratch/verified-backup scratch/prepared-birdos-data --apply
+```
+
+KNULLI favorite syntax is source-verified against its
+[pinned EmulationStation](https://github.com/knulli-cfw/batocera-emulationstation/tree/10834d004ec3de0808703b46220b6a8574d53218):
+`roms/<system>/gamelist.xml` or the per-system configured gamelist,
+`./relative-rom.ext` against that system root, and exact
+`<favorite>true</favorite>`. Existing differing favorites are a report,
+not an implicit merge. No source route authentication is supplied by
+the desktop adapter; the eventual release integration must verify the
+actual signed target before offering compatible save migration.
+
+For read-only layout inventory on ordinary regular image files (Linux
+util-linux):
+```sh
+python3 tools/migration/layout_probe.py scratch/card.img
+```
+It reports MBR/GPT and filesystem geometry/labels without assuming
+firmware from a label. No mounts, raw devices, or data writes.
+
+A separate regular-file simulation driver uses mtools/dosfstools to
+project a small unpartitioned FAT image, verify the backup before
+creating a staged copy of a known simulated seed, restore and read back
+all projected bytes, check filesystem consistency, and publish a new
+output without overwriting. It verifies that the original source and
+seed have not changed:
+```sh
+python3 tools/migration/simulate_image.py scratch/source.img scratch/seed.img     EXPECTED_SEED_SHA256 scratch/backup scratch/new-output.img
+```
+Caller-supplied seed hash checks bytes only, not release authenticity.
+This is **not** a production flasher or partitioned birdOS image handler.
+Conflicts or failed restore prevent output publication, with verified
+backup kept for retry.
 
 Specify `--from rocknix` on plan/backup only when independently confirmed.
 A backup must be a new directory, outside the source and target. Keep it
@@ -84,11 +139,17 @@ migration completeness and permissions are separate.
 
 ## Acceptance so far
 
-Host-only tests exercise exact original file bytes, two firmware layout
-generations, unknown firmware, source changes during migration, an
-incomplete backup, independent duplicate files, save/metadata retention,
-case collisions, verified publication failure and retry, existing file
-conflicts, and no source mutation. Run:
+Host-only tests exercise exact original file bytes, source-backed layout
+generations, unknown firmware, source changes during migration, incomplete
+backup, independent duplicate files, save/metadata retention, case
+collisions, verified publication failure and retry, existing file
+conflicts, and no source mutation. The integrated CLI tests verify
+portable content first, then a known-compatible battery save and KNULLI
+favorite from the backup after the original source is removed. Simulated
+ordinary MBR/GPT FAT/exFAT/ext4 images test read-only layout inventory;
+the unpartitioned FAT workflow verifies readback and publishes only a
+new file image. No real device, release image or graphical display was
+used. Run:
 
 ```sh
 python3 kernel/rocknix/tests/test-desktop-migration.py
@@ -96,9 +157,9 @@ python3 kernel/rocknix/tests/test-desktop-migration.py
 
 **Next integration:** read-only physical partition recognition (including
 multiple cards), version-specific source/target adapters and choice
-generation, existing compatible battery save importer, explicit favorites
-and scraped metadata conversion, safe regular-file image staging using
-verified release artifacts, then platform-specific direct FAT/exFAT/actual
+generation, exact authenticated target route selection, additional source
+save and favorites adapters, scraped metadata and collections conversion,
+partitioned image staging using verified release artifacts, then platform-specific direct FAT/exFAT/actual
 disk writing only after owner review and physical validation. Save states,
 app settings, network credentials, themes and executable applications
 remain backup-only until compatibility and privacy are proven. Both

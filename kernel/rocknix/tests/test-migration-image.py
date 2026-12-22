@@ -6,6 +6,7 @@ The files are authored dummy bytes; no ROM/game is executed.  The
 regular-file target starts as a byte copy of a known, simulated seed.
 """
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import shutil
@@ -13,11 +14,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / "tools/migration/migrate.py"
 
-TOOLS = ("mkfs.fat", "mcopy", "fsck.fat")
+SIM = Path(__file__).resolve().with_name("simulate_image.py")
+if not SIM.is_file():
+    SIM = CLI.with_name("simulate_image.py")
+TOOLS = ("mkfs.fat", "mcopy", "mmd", "fsck.fat")
 MISSING = [name for name in TOOLS if not shutil.which(name)]
 
 SOURCE = {
@@ -141,6 +146,134 @@ class ImageRoundTrip(unittest.TestCase):
             for unchanged, expected in ((original, original_hash), (seed, seed_hash)):
                 self.assertEqual(digest(unchanged), expected)
                 command("fsck.fat", "-n", unchanged)
+
+
+class SimulatedImageDriver(unittest.TestCase):
+    def setUp(self):
+        self.scope = tempfile.TemporaryDirectory(prefix="bird-image-driver-")
+        self.addCleanup(self.scope.cleanup)
+        self.base = Path(self.scope.name)
+        self.source, self.seed = self.base / "source.img", self.base / "seed.img"
+        self.backup, self.output = self.base / "backup", self.base / "result.img"
+        source_tree = self.base / "fixture-source"
+        seed_tree(source_tree, SOURCE)
+        make_image(self.source, source_tree, "SHARE")
+        self.source_sha = digest(self.source)
+        self.seed_contents = dict(SEED)
+        self.seed_contents["ROMS/GB/Existing.gb"] = b"untouched preinstalled seed fixture"
+        self.make_seed(self.seed_contents)
+
+    def make_seed(self, contents):
+        tree = self.base / "fixture-seed"
+        if tree.exists():
+            shutil.rmtree(tree)
+        if self.seed.exists():
+            self.seed.unlink()
+        seed_tree(tree, contents)
+        make_image(self.seed, tree, "BIRD-DATA")
+        self.seed_sha = digest(self.seed)
+
+    def run_sim(self, *, sha=None, source=None):
+        return subprocess.run([sys.executable, str(SIM), str(source or self.source),
+                               str(self.seed), self.seed_sha if sha is None else sha,
+                               str(self.backup), str(self.output)],
+                              capture_output=True, text=True)
+
+    def assert_originals(self):
+        self.assertEqual(digest(self.source), self.source_sha)
+        self.assertEqual(digest(self.seed), self.seed_sha)
+        command("fsck.fat", "-n", self.source)
+        command("fsck.fat", "-n", self.seed)
+
+    def test_publish_verified_new_image(self):
+        result = self.run_sim()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        parsed = json.loads(result.stdout)
+        self.assertTrue(parsed["verified"])
+        self.assertTrue(parsed["source_and_seed_unchanged"])
+        self.assertEqual(parsed["output_sha256"], digest(self.output))
+        self.assertEqual(parsed["seed_sha256"], self.seed_sha)
+        self.assertEqual(parsed["source_sha256"], self.source_sha)
+        self.assertEqual({r["status"] for r in parsed["restore"]["files"]},
+                         {"restored", "retained"})
+        command("fsck.fat", "-n", self.output)
+        tree = self.base / "readback"
+        project(self.output, tree)
+        self.assertEqual({p.relative_to(tree).as_posix(): p.read_bytes()
+                          for p in tree.rglob("*") if p.is_file()},
+                         dict(self.seed_contents, **SAFE))
+        command(sys.executable, CLI, "verify", self.backup)
+        self.assert_originals()
+
+    def test_wrong_seed_digest_never_creates_backup_or_output(self):
+        result = self.run_sim(sha=("0" if self.seed_sha[0] != "0" else "1") + self.seed_sha[1:])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SHA-256", result.stderr)
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.output.exists())
+        self.assert_originals()
+
+    def test_existing_backup_never_creates_output(self):
+        self.backup.mkdir()
+        (self.backup / "previous.txt").write_text("previous backup")
+        result = self.run_sim()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.backup / "previous.txt").read_text(), "previous backup")
+        self.assertFalse(self.output.exists())
+        self.assert_originals()
+
+    def test_failed_backup_verification_never_stages_output(self):
+        spec = importlib.util.spec_from_file_location("simulated_image_driver", SIM)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        run_migration = module._migrate
+        calls = []
+
+        def interrupted_verification(cli, *args):
+            calls.append(args[0])
+            if args[0] == "verify":
+                raise module.SimulationError("simulated backup verification failure")
+            return run_migration(cli, *args)
+
+        with mock.patch.object(module, "_migrate", side_effect=interrupted_verification):
+            with self.assertRaisesRegex(module.SimulationError, "verification failure"):
+                module.simulate(self.source, self.seed, self.seed_sha,
+                                self.backup, self.output, cli=CLI)
+        self.assertEqual(calls, ["backup", "verify"])
+        self.assertFalse(self.output.exists())
+        # The finished backup is retained even though no output was published.
+        command(sys.executable, CLI, "verify", self.backup)
+        self.assert_originals()
+
+    def test_existing_output_never_overwritten(self):
+        self.output.write_bytes(b"existing result")
+        result = self.run_sim()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.output.read_bytes(), b"existing result")
+        self.assertFalse(self.backup.exists())
+        self.assert_originals()
+
+    def test_symlink_source_refused(self):
+        linked = self.base / "source-link.img"
+        linked.symlink_to(self.source)
+        result = self.run_sim(source=linked)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.output.exists())
+        self.assert_originals()
+
+    def test_restore_conflict_retains_backup_and_refuses_output(self):
+        self.make_seed(dict(self.seed_contents, **{
+            "ROMS/GB/Cloud Game.gb": b"different existing seed bytes"
+        }))
+        result = self.run_sim()
+        self.assertNotEqual(result.returncode, 0)
+        parsed = json.loads(result.stderr)
+        conflicts = [r for r in parsed["restore"]["files"] if r["status"] == "conflict"]
+        self.assertEqual([r["destination"] for r in conflicts], ["ROMS/GB/Cloud Game.gb"])
+        self.assertFalse(self.output.exists())
+        command(sys.executable, CLI, "verify", self.backup)
+        self.assert_originals()
 
 
 if __name__ == "__main__":
