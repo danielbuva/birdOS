@@ -858,7 +858,7 @@
    "id": "bluetooth",
    "group": "hardware",
    "name": "Bluetooth",
-   "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
+   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Tools > Bluetooth.",
    "packs": [
     "bluetooth"
    ],

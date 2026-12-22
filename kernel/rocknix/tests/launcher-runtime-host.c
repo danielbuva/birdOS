@@ -4208,12 +4208,13 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 4U &&
+                    current_count() == 5U &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
-                    strcmp(tools_item[3], "UPDATE") == 0,
-                "Tools did not expose Battery and Update after the existing tools");
+                    strcmp(tools_item[3], "UPDATE") == 0 &&
+                    strcmp(tools_item[4], "BLUETOOTH") == 0,
+                "Tools did not expose Battery, Update and Bluetooth after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4234,6 +4235,18 @@ static int run_phase9_menu_hierarchy_tests(void) {
     action = select_current();
     ok &= check(action == ACTION_UPDATE && action_preserves_frame(action),
                 "Tools Update did not hand off");
+    selection = 4U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_BLUETOOTH && action_preserves_frame(action),
+                "Tools Bluetooth did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "18\n", 3U) == 0,
+                "Bluetooth action was not published across early handoff");
     selection = 2U;
     action = ACTION_BATTERY_SETTINGS;
     reset_fake_file(FAKE_FD, 0, 0);

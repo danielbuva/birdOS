@@ -10,6 +10,7 @@ RUNNER=/flash/bird/run-content.sh
 CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
 CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
+BLUETOOTH=/usr/bin/bird-bluetooth
 REQUEST=/run/bird/bird-launch-request
 FIRST_FRAME=/run/bird/bird-first-frame-ready
 HANDOFF_ACTION=/run/bird/bird-launch-action
@@ -511,6 +512,17 @@ run_update() {
 	return 0
 }
 
+# Tools > Bluetooth (docs/BLUETOOTH.md#the-screen). A card without Bluetooth
+# has no program, and the menu comes straight back.
+run_bluetooth() {
+	if [ ! -x "$BLUETOOTH" ]; then
+		printf 'bird bluetooth not on this card\n'
+	elif ! "$BLUETOOTH" screen; then
+		printf 'bird bluetooth screen failed; returning to launcher\n'
+	fi
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -538,6 +550,7 @@ dispatch_handoff_action() {
 		15) consume_handoff_action && run_input_tester ;;
 		16) consume_handoff_action && run_battery_settings ;;
 		17) consume_handoff_action && run_update ;;
+		18) consume_handoff_action && run_bluetooth ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -550,7 +563,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17) return 0 ;;
+		10|11|12|13|14|15|16|17|18) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -860,6 +873,7 @@ while :; do
 		15) run_input_tester ;;
 		16) run_battery_settings ;;
 		17) run_update ;;
+		18) run_bluetooth ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
 				"$RESULT"

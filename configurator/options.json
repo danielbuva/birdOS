@@ -17,7 +17,7 @@
     ],
     "hidden": {
       "wifi": "No screen to join a network. A fresh card has no saved one.",
-      "bluetooth": "Pairing exists only as a command, not in the menu.",
+      "bluetooth": "The Tools > Bluetooth screen has not been tried on a console.",
       "hdmi": "The image carries the panel display tree, which switches HDMI off.",
       "usb-host": "The drivers are in the build. No USB pad, drive or sound device was tried on it.",
       "portmaster": "In the build, but it needs Wi-Fi to fetch ports.",
@@ -44,7 +44,7 @@
      "desc": "Wireless networking for PortMaster downloads. Connection settings stay on the device.",
      "packs": ["wifi"], "status": "supported"},
     {"id": "bluetooth", "group": "hardware", "name": "Bluetooth",
-     "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
+     "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Tools > Bluetooth.",
      "packs": ["bluetooth"], "status": "untested"},
     {"id": "hdmi", "group": "hardware", "name": "HDMI output",
      "desc": "Mirror to a TV over mini HDMI. Leaving it out boots with a display tree that has HDMI switched off, which skips HDMI setup (estimated at about 10 ms, not measured yet).",

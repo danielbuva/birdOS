@@ -78,6 +78,7 @@ def compose(root):
     libs.mkdir()
     shutil.copy((tree / LIB / "libdbus-1.so.3").resolve(), libs / "libdbus-1.so")
     guest.cc("-I", tree / "usr/include/dbus-1.0", "-I", tree / LIB / "dbus-1.0/include",
+             "-I", guest.REPO / "launcher",
              "-o", check / "bird-bluetooth", SYSTEM / "bird-bluetooth.c",
              "-L", libs, "-Wl,--allow-shlib-undefined", "-ldbus-1")
     source = bluez()

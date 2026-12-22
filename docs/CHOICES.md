@@ -27,7 +27,7 @@ Judged by what ends up on the card, not by what the page can export.
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
 | Wi-Fi | Drivers and NetworkManager | A way to enter a network. A fresh card has none |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
-| Bluetooth | Yes, as a command | A menu screen |
+| Bluetooth | Yes, with a Tools > Bluetooth screen | A try on a console |
 | TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
@@ -185,7 +185,7 @@ a part that can be left out becomes a choice.
 | 7 | Connect the page to the parts | Alpha thread | Done with a made-up build, in Chromium. Turned on with one entry in `options.json` once step 6 exists |
 | 8 | Join Wi-Fi: a name and password typed on the page go into the card and are read once at first start. They never leave the browser. Unlocks PortMaster | Alpha thread, then Mac | - |
 | 9 | TV output as a second display tree in the same build | Dot, then Mac with a TV | - |
-| 10 | Bluetooth screen in the menu | Mac | - |
+| 10 | Bluetooth screen in the menu: written and host-tested ([BLUETOOTH](BLUETOOTH.md#the-screen)) | Mac on C | - |
 | 11 | Themes | Later | **dani** |
 
 The image of step 6 must be able to update itself: run

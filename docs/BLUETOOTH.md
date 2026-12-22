@@ -22,8 +22,42 @@ The timing table under Results is from an emulated guest.
 | `connect`, `disconnect`, `remove` `ADDRESS` | One paired device |
 
 Output is one device a line: address, kind, state and name, separated by tabs.
-Names come over the air, so control characters become spaces. The menu has no
-Bluetooth screen yet; these lines are meant for one.
+Names come over the air, so control characters become spaces. `screen` is
+[Tools > Bluetooth](#the-screen).
+
+## The screen
+
+Tools > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
+`run_bluetooth` in the supervisor). **Host only: no unit has run it.**
+
+| Row | A | X |
+| --- | --- | --- |
+| Bluetooth on or off | `on` or `off` | |
+| Pair a controller | `pair`: the first controller or keyboard in pairing mode, for up to 60 s. Switches Bluetooth on first if it was off | |
+| Each paired device, in address order, three at a time: connected or paired | Connect, or disconnect | Forget, on a second press |
+
+B leaves, or cancels the step that is running (search, connecting, switching
+on). Headphones are listed and connect, but pairing them stays `pair audio`.
+
+Why it is the same program as the command, not a menu screen or a tool
+beside it:
+
+- **Live state with no polling.** A pad that switches on or off shows at once,
+  from BlueZ's own signals on the connection the screen already holds. A
+  separate screen would rerun the command and reconnect to the bus for every
+  refresh. Idle, the screen sleeps in `poll()` until a press or a signal.
+- **The launcher stays free of networking**, as its contract asks. The menu
+  only hands over the panel, like Battery and Update.
+- **Nothing new is resident.** The process lives while the screen is open,
+  with an agent only while it pairs, then BlueZ again refuses everyone. With
+  Bluetooth off it opens no bus and starts nothing.
+- The first frame needs only the saved switch, before the bus is opened.
+- A card without `bird-bluetooth` returns straight to the menu.
+
+`test-bird-bluetooth.py` compiles the program, checks the text, drawing,
+device order and scrolling, and on Linux drives the screen with Bluetooth off
+on a file for a panel and a FIFO for the pad. Pairing from it is untested
+anywhere; the guest's `check` still covers the commands it calls.
 
 ## What was wrong
 
@@ -158,8 +192,10 @@ input service is not the whole cause. Next: record the radio traffic with
   found 69, with no firmware errors (n=1 each). ReduxOS saw that load fail with
   the pin low, with its U-Boot cycling the supply.
 - A full power-off with Bluetooth left on.
-- Pair a real controller, play, switch it off and on again, close and open the
-  lid.
+- Pair a real controller from Tools > Bluetooth, play, switch it off and on
+  again, close and open the lid. On the screen: the pad's row turns connected
+  and back without a press, B cancels a search, X twice forgets, and the menu
+  returns to the Tools row afterwards.
 - The pad gets its input properties and mapping when it connects after the
   idle `udevd` stop.
 - Headphones: sound, volume, and back to the speaker when they leave.

@@ -308,6 +308,21 @@ grep -Fq '15) run_input_tester ;;' "$SUPERVISOR"
 grep -Fq '16) consume_handoff_action && run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '16) run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --battery-settings' "$SUPERVISOR"
+grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
+grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18) return 0 ;;' "$SUPERVISOR"
+grep -Fq '"$BLUETOOTH" screen' "$SUPERVISOR"
+# Tools > Bluetooth always comes back to the menu, with or without the program.
+awk '/^run_bluetooth\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/bluetooth.sh"
+# shellcheck source=/dev/null
+. "$TMP/bluetooth.sh"
+BLUETOOTH=$TMP/missing-bluetooth
+[ "$(run_bluetooth)" = 'bird bluetooth not on this card' ]
+printf '#!/bin/sh\necho "$@" >"%s"\nexit 3\n' "$TMP/bluetooth.args" >"$TMP/fake-bluetooth"
+chmod 0755 "$TMP/fake-bluetooth"
+BLUETOOTH=$TMP/fake-bluetooth
+[ "$(run_bluetooth)" = 'bird bluetooth screen failed; returning to launcher' ]
+[ "$(cat "$TMP/bluetooth.args")" = screen ]
 grep -Fq 'bird input tester result=%s class=%s uptime=' "$SUPERVISOR"
 grep -Fq 'wait_content_cleanup' "$SUPERVISOR"
 grep -Fq 'early_launcher_adoptable' "$SUPERVISOR"

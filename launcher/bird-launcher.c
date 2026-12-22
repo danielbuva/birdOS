@@ -200,6 +200,7 @@ typedef signed long s64;
 #define ACTION_INPUT_TESTER 15
 #define ACTION_BATTERY_SETTINGS 16
 #define ACTION_UPDATE 17
+#define ACTION_BLUETOOTH 18
 
 #define POLL_RESULT_READY 0
 #define POLL_RESULT_INTERRUPTED 1
@@ -584,8 +585,8 @@ static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-static const char *tools_item[4] = {"INPUT TESTER", "PORTMASTER", "BATTERY",
-                                    "UPDATE"};
+static const char *tools_item[5] = {"INPUT TESTER", "PORTMASTER", "BATTERY",
+                                    "UPDATE", "BLUETOOTH"};
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2896,7 +2897,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_UPDATE) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_BLUETOOTH) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -2942,7 +2943,7 @@ static int load_ui_resume(void) {
     } else if (state.view == VIEW_PLAY) {
         if (state.selection >= 2U) goto invalid;
     } else if (state.view == VIEW_TOOLS) {
-        if (state.selection >= 4U) goto invalid;
+        if (state.selection >= 5U) goto invalid;
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3282,7 +3283,8 @@ static int publish_frame_resume(void) {
 static int action_preserves_frame(int action) {
     return action == ACTION_LAUNCH || action == ACTION_PORTMASTER ||
            action == ACTION_RELOAD || action == ACTION_INPUT_TESTER ||
-           action == ACTION_BATTERY_SETTINGS || action == ACTION_UPDATE;
+           action == ACTION_BATTERY_SETTINGS || action == ACTION_UPDATE ||
+           action == ACTION_BLUETOOTH;
 }
 
 static void clear_frame_resume(void) {
@@ -3750,7 +3752,7 @@ static const char *empty_media_text(void) {
 static u32 current_count(void) {
     if (view == VIEW_MAIN) return 6U;
     if (view == VIEW_PLAY) return 2U;
-    if (view == VIEW_TOOLS) return 4U;
+    if (view == VIEW_TOOLS) return 5U;
     if (view == VIEW_QUIT) return 3U;
     if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
@@ -5039,8 +5041,12 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING BATTERY SETTINGS";
         return ACTION_BATTERY_SETTINGS;
     }
-    selected_status = "OPENING UPDATE";
-    return ACTION_UPDATE;
+    if (index == 3U) {
+        selected_status = "OPENING UPDATE";
+        return ACTION_UPDATE;
+    }
+    selected_status = "OPENING BLUETOOTH";
+    return ACTION_BLUETOOTH;
 }
 
 static int dispatch_pending_launch(void) {
@@ -7322,6 +7328,8 @@ service_events:
         log_text("exit reason=battery-settings-request boot_ms=");
     else if (exit_action == ACTION_UPDATE)
         log_text("exit reason=update-request boot_ms=");
+    else if (exit_action == ACTION_BLUETOOTH)
+        log_text("exit reason=bluetooth-request boot_ms=");
     else
         log_text("exit reason=runtime-recovery boot_ms=");
     log_number(boot_ms());
@@ -7350,7 +7358,8 @@ service_events:
         exit_action == ACTION_PORTMASTER || exit_action == ACTION_RELOAD ||
         exit_action == ACTION_REBOOT || exit_action == ACTION_INPUT_TESTER ||
         exit_action == ACTION_BATTERY_SETTINGS ||
-        exit_action == ACTION_UPDATE || exit_action == ACTION_RECOVER)
+        exit_action == ACTION_UPDATE || exit_action == ACTION_BLUETOOTH ||
+        exit_action == ACTION_RECOVER)
         return exit_action;
     return 0;
 }

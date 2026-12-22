@@ -13,8 +13,8 @@ Nothing is published until dani says so. To install it, see
 - **Few memory cards have been tested.** If yours does not start, tell us the
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
-  most often newer Low Energy ones such as the 8BitDo Ultimate 2. There is no
-  Bluetooth screen in the menu yet, so pairing needs a command.
+  most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
+  Tools > Bluetooth, which no console has tried yet.
 - **There is no way to join a Wi-Fi network yet**, so PortMaster can't download games.
 - **The console may restart by itself.** We saw it once and do not know why.
 - **There is no TV output yet.**
