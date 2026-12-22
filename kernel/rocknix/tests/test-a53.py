@@ -428,6 +428,32 @@ class Journey(unittest.TestCase):
                 self.assertEqual(b"pmem" in data, name == "Test.saved.tic")
             self.assertNotEqual(subprocess.run(command, stderr=subprocess.PIPE).returncode, 0)
 
+    def test_core_active_fantasy_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            control = Path(folder) / "control"
+            active = Path(folder) / "active"
+            generator = [sys.executable, "-B", ROOT / "tools/a53/replay-fixtures.py"]
+            subprocess.run([*generator, control], check=True)
+            subprocess.run([*generator, active, "--active-fantasy"], check=True)
+            self.assertEqual(sorted(f.name for f in active.iterdir()),
+                             sorted([f.name for f in control.iterdir()] + ["Test.active.p8"]))
+            for old in control.iterdir():
+                self.assertEqual(old.read_bytes(), (active / old.name).read_bytes())
+            lua, bank = (active / "Test.active.p8").read_bytes().split(b"__sfx__\n")
+            self.assertIn(b"__lua__\n", lua)
+            for public_api in (b"btn(0)", b"btn(1)", b"btn(4)", b"cartdata(",
+                               b"dget(0)", b"dset(0,progress)", b"sfx(0,0)"):
+                self.assertIn(public_api, lua)
+            row, = bank.splitlines()
+            self.assertEqual(len(row), 168)
+            self.assertEqual(row[:8], b"00040000")
+            notes = [row[i:i + 5] for i in range(8, 168, 5)]
+            self.assertEqual(len(notes), 32)
+            self.assertGreater(len({note[:2] for note in notes}), 1)
+            for note in notes:
+                self.assertLess(int(note[:2], 16), 64)
+                self.assertEqual(note[2:], b"060")
+
     def test_core_registration_lifetime(self):
         source = (ROOT / "tools/a53/core-probe.c").read_text()
         start = source.index("static struct retro_frame_time_callback frame_time;")

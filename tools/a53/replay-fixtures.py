@@ -1,7 +1,7 @@
 """Original offline core diagnostics. Write only into a new scratch directory."""
+import argparse
 from pathlib import Path
 import struct
-import sys
 
 
 def tia():
@@ -51,7 +51,48 @@ def tic(program):
     return struct.pack("<BHB", 5, len(program), 0) + program
 
 
-def generate(root):
+def fake08_active():
+    # Original triangle melody; each complete P8 SFX row has four
+    # two-digit header fields and 32 five-digit note fields.
+    pitches = (48, 52, 55, 60, 55, 52, 48, 43) * 4
+    sfx = "00040000" + "".join(f"{pitch:02x}060" for pitch in pitches)
+    assert len(sfx) == 168
+    return b"""pico-8 cartridge // http://www.pico-8.com
+version 32
+__lua__
+t=0
+x=20
+progress=0
+held=false
+function _init()
+ cartdata("birdcontinuity")
+ progress=dget(0)%120
+ sfx(0,0)
+end
+function _update()
+ t=(t+1)%120
+ if btn(0) then x=(x+119)%120 end
+ if btn(1) then x=(x+1)%120 end
+ local down=btn(4)
+ if down and not held then
+  progress=(progress+1)%120
+  dset(0,progress)
+  sfx(0,0)
+ end
+ held=down
+ if t%30==0 then sfx(0,0) end
+end
+function _draw()
+ cls(0)
+ rectfill(t,0,t+7,7,11)
+ rectfill(x,40,x+7,47,12)
+ rectfill(0,80,progress,84,9)
+end
+__sfx__
+""" + (sfx + "\n").encode("ascii")
+
+
+def generate(root, active_fantasy=False):
     root.mkdir()
     (root / "Test.a26").write_bytes(tia())
     (root / "Test.scan.bin").write_bytes(maria())
@@ -79,7 +120,14 @@ end
         b"t=0\nfunction TIC() t=t+1 cls(0) rect(t%220,40,8,8,11) end\n"))
     (root / "Test.saved.tic").write_bytes(tic(
         b"function TIC() local t=pmem(0)+1 pmem(0,t) cls(0) rect(t%220,40,8,8,11) end\n"))
+    if active_fantasy:
+        (root / "Test.active.p8").write_bytes(fake08_active())
 
 
 if __name__ == "__main__":
-    generate(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--active-fantasy", action="store_true",
+                        help="also write the original input/audio/progress Fantasy cart")
+    args = parser.parse_args()
+    generate(args.directory, args.active_fantasy)

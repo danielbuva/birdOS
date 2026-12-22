@@ -358,3 +358,30 @@ full VM resume; the volatile counter fresh-read mismatch remains.
 No allowlist or state-format change, no general core compatibility
 claim. Add original active-input, non-silent progress coverage before
 a fuller continuity decision.
+
+### Original active Fake-08 control (task 69, QEMU-user)
+
+The opt-in `replay-fixtures.py --active-fantasy` fixture preserves the
+eight original cartridge files byte-for-byte and adds a moving display,
+input-driven progress indicator, original triangle tone, and ordinary
+cartridge data. On the same rootless AArch64 GCC/G++14.2 core and
+QEMU-user 10.0.13, three 240-call runs closed successfully: fresh idle,
+fresh held-input, and idle reopen from the latter's disposable home.
+The authored fixture SHA-256 is
+`fdcba677109c6600dd0032efd426c65f22a02db40002de216494b928d0253d49`.
+
+| Control | Input queries | Pressed replies | Distinct video digests | Stereo frames / nonzero |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh idle | 840 | 0 | 120 | 88200 / 88180 |
+| Fresh held input | 840 | 120 | 120 | 88200 / 88180 |
+| Idle reopen | 840 | 0 | 120 | 88200 / 88180 |
+
+Fresh idle versus held-input and fresh idle versus reopen matched
+0/240 video rows; held-input versus reopen matched 240/240 video
+rows. Audio matched in all three controls. Separate disposable homes
+contained different ordinary cartridge-data bytes. This demonstrates
+meaningful input, picture and non-silent audio and a distinct reopened
+picture on this authored workload. It does not establish exact
+serialized VM resume, durable power-loss safety, direction-control
+coverage or player-facing device performance; no state format or
+allowlist changed.
