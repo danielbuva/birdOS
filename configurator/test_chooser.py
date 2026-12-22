@@ -222,6 +222,88 @@ class Chooser(unittest.TestCase):
             saved.write_text(json.dumps(VECTORS["legacy-addon"]))
             self.assertNotEqual(subprocess.run([CHECK, "check-selection", saved], capture_output=True).returncode, 0)
 
+    def test_source_choice_matrix_matches_canonical_checker(self):
+        # Source choices are separate from the seven published-card parts.
+        # Exercise real checkbox selection and download, not fabricated plans.
+        ids = self.catalog["source"]["options"]
+        opts = {o["id"]: o for o in self.catalog["options"]}
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(opts[name]["status"] == "supported" for name in ids))
+        self.open("#source=packs&languages=all&options=")
+        self.assertCountEqual(self.page.locator("#groups input").evaluate_all(
+            "elements => elements.map(e => e.value)"), ids)
+        rng = random.Random(80)
+        cases = [set(), set(ids)] + [{i} for i in ids]
+        cases += [{i for i in ids if rng.getrandbits(1)} for _ in range(3)]
+
+        def closure(requested):
+            selected = set(requested)
+            while True:
+                required = selected | {d for i in selected for d in opts[i]["requires"]}
+                self.assertLessEqual(required, set(ids))
+                if required == selected:
+                    return selected
+                selected = required
+
+        def size_text(n):
+            if not n:
+                return "0 B"
+            if n >= 1_000_000_000:
+                d = (n + 50_000_000) // 100_000_000
+                return f"{d//10}.{d%10} GB"
+            if n >= 100_000_000:
+                return f"{(n + 500_000)//1_000_000} MB"
+            if n >= 1_000_000:
+                d = (n + 50_000) // 100_000
+                return f"{d//10}.{d%10} MB"
+            return f"{max(1, (n + 500)//1000)} KB"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "bird-selection.json"
+            def check_download(profile, selected, packs):
+                saved.write_bytes(self.download("bird-selection.json"))
+                expected = dict(schema=self.catalog["source"]["schema"], profile=profile,
+                                options=sorted(selected), languages="all")
+                self.assertEqual(json.loads(saved.read_bytes()), expected)
+                result = json.loads(subprocess.check_output([CHECK, "check-selection", saved]))
+                self.assertEqual(result["plan"], expected)
+                self.assertEqual(result["packs"], sorted(packs))
+
+            for requested in cases:
+                with self.subTest(requested=sorted(requested)):
+                    # Independent scenarios start from a fresh document.
+                    # Rapidly replaying all 30 scenarios in one document can
+                    # exceed WebKit's History API rate limit, unlike one plan.
+                    self.page.goto("about:blank")
+                    self.open("#source=packs&languages=all&options=")
+                    expect(self.page.locator("#groups input:checked")).to_have_count(0)
+                    for name in sorted(requested):
+                        self.option(name).check()
+                    selected = closure(requested)
+                    self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                        "elements => elements.map(e => e.value)")), selected)
+                    packs = {part for name in selected for part in opts[name]["packs"]}
+                    # Shared providers count once. Catalog sizes are reference
+                    # estimates, not an actual constructed source image.
+                    n = sum(self.catalog["packs"][p].get("download_bytes") or
+                            (42 * self.catalog["packs"][p]["bytes"] + 50)//100 for p in packs)
+                    expect(self.page.locator("#sum-size")).to_have_text(f"About {size_text(n)} of packs")
+                    expect(self.page.locator("#sum-detail")).to_have_text(
+                        f"{len(selected)} choices · {len(packs)} packs · excludes base system")
+                    check_download("packs", selected, packs)
+
+            # All fixed profiles export their explicit fixed plan rather than
+            # silently importing optional choices; returning preserves the UI.
+            for profile in self.catalog["source"]["profiles"]:
+                if profile != "packs":
+                    self.page.locator(f'[data-profile="{profile}"]').click()
+                    expect(self.page.locator("#groups")).to_be_hidden()
+                    check_download(profile, set(), set())
+            self.page.locator('[data-profile="packs"]').click()
+            self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                "elements => elements.map(e => e.value)")), selected)
+            check_download("packs", selected, packs)
+
     def test_settings_without_a_zip_and_keyboard_focus(self):
         self.open()
         self.page.locator("#omit-untested").click()
