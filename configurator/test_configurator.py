@@ -143,7 +143,7 @@ for (const diff of [
         # Exercise the page script up to UI startup, supplying just the DOM
         # and fetch calls used by the download. Read the actual generated zip.
         page = (ROOT / "site/index.html").read_text()
-        script = page.split("<script>")[-1].split("  initBackground();")[0]
+        script = page.split("<script>")[-1].split("  // ---------- Start ----------")[0]
         harness = """
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto').webcrypto;
@@ -164,6 +164,7 @@ const fetch = async path => {
 """
         scenario = """
   catalog = JSON.parse(require('node:fs').readFileSync('site/catalog.json'));
+  offer = catalog.offer;
   catalog.options.forEach(o => byId[o.id] = o);
   closureAdd("portmaster");
   assert(selected.has("wifi"));

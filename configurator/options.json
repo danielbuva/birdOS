@@ -1,5 +1,24 @@
 {
   "comment": "Hand-authored half of the birdOS configurator catalog. Game systems are derived from kernel/rocknix/stock-root/run-content.sh by build-catalog.py; everything else lives here. Prefixes are SYSTEM-relative paths measured against the ROCKNIX 20260701 SYSTEM inventory (see pack-sizes.tsv).",
+  "offer": {
+    "comment": "What the public page shows now. A part or option that is off stays out of the page, its links and its opened files. Turn one on only when it changes what ends up on the card. download is null until dani says go, then {url, bytes, sha256}.",
+    "stage": "alpha",
+    "download": null,
+    "parts": {"add": false, "source": false, "background": false, "styles": false},
+    "hidden": {
+      "wifi": "No screen to join a network. A fresh card has no saved one.",
+      "bluetooth": "Pairing exists only as a command, not in the menu.",
+      "hdmi": "The image carries the panel display tree, which switches HDMI off.",
+      "usb-host": "The drivers are in the build. No USB pad, drive or sound device was tried on it.",
+      "portmaster": "In the build, but it needs Wi-Fi to fetch ports.",
+      "port-compat": "In the build, only useful with ports.",
+      "koreader-preinstalled": "Not built.",
+      "homebrew": "Not built.",
+      "rom-folders": "Every image has all the folders, picked or not.",
+      "bios-guide": "Only a file in the page's ZIP, nothing on the card."
+    },
+    "tried": ["sys-gb", "sys-gba", "sys-snes", "sys-md", "sys-pce", "sys-ps", "sys-n64", "sys-dreamcast", "nds", "psp", "music", "movies", "books"]
+  },
   "groups": [
     {"id": "hardware", "name": "Hardware and connectivity"},
     {"id": "consoles", "name": "Consoles and handhelds"},
@@ -76,16 +95,16 @@
   },
   "presets": [
     {"id": "ultra-minimal", "name": "Ultra minimal",
-     "desc": "Nintendo and Sega 8 and 16-bit only. No radios, no media.",
+     "desc": "Nintendo and Sega 8 and 16-bit only. No media.",
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "rom-folders"]},
     {"id": "minimal", "name": "Minimal",
      "desc": "Classic consoles and handhelds plus the music player.",
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "sys-a2600", "sys-pce", "sys-msx", "sys-gw", "sys-pico", "music", "rom-folders"]},
     {"id": "standard", "name": "Standard",
-     "desc": "All consoles, arcade, PSP and DS, media and PortMaster.",
+     "desc": "All consoles, arcade, PSP and DS, music, video and books.",
      "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "rom-folders", "bios-guide"]},
     {"id": "full", "name": "Full",
-     "desc": "All selectable features, including untested options.",
+     "desc": "Everything you can pick, including older computers.",
      "options": ["@all"]}
   ]
 }

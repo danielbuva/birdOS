@@ -12,6 +12,22 @@ per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.m
 detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
+## What the public page shows
+
+The `offer` block in `options.json` decides it. The rest of the catalog
+stays complete, so switching something on is one line there.
+
+| Field | Meaning |
+| --- | --- |
+| `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then the image's `url`, `bytes` and `sha256` |
+| `parts` | `add`, `source`, `background` and `styles`: the modes and sections that are on |
+| `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
+| `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
+
+Unhide an option only when it changes what ends up on the card. The
+release page workflow leaves out the files of parts that are off. The
+page never reads GitHub's latest release, so publishing one announces nothing.
+
 ## Which choices belong here
 
 Follow the [feature policy](../DEV_PLAN.md#feature-policy). Use presets

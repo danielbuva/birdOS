@@ -51,6 +51,20 @@ var birdPlans = (function () {
     return plan;
   }
 
+  // The catalog without what the page doesn't offer yet. Links and files are
+  // checked against this copy, so an old one can't bring a hidden choice back.
+  function offered(catalog) {
+    var hidden = catalog.offer.hidden;
+    function shown(id) { return !hidden.includes(id); }
+    return Object.assign({}, catalog, {
+      options: catalog.options.filter(function (o) { return shown(o.id); }),
+      presets: catalog.presets.map(function (p) {
+        return Object.assign({}, p, { options: p.options.filter(shown) });
+      }),
+      source: Object.assign({}, catalog.source, { options: catalog.source.options.filter(shown) })
+    });
+  }
+
   function validRelease(id) {
     return typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(id);
   }
@@ -84,8 +98,12 @@ var birdPlans = (function () {
         /^(none|#[a-fA-F0-9]{6})$/.test(plan.backgroundColor), "Invalid background color");
     requirePlan(plan.menu === undefined ||
       (typeof plan.menu === "string" && /^[a-z0-9][a-z0-9-]{0,95}$/.test(plan.menu)), "Invalid menu");
+    requirePlan(catalog.offer.parts.background || !plan.background || plan.background === "default",
+      "Menu backgrounds aren't available yet");
+    requirePlan(catalog.offer.parts.styles || !plan.menu || plan.menu === "list",
+      "Other menu styles aren't available yet");
     return plan;
   }
 
-  return { parse: parse, source: source, card: card, validRelease: validRelease };
+  return { parse: parse, offered: offered, source: source, card: card, validRelease: validRelease };
 })();

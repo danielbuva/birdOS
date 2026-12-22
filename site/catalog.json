@@ -6,6 +6,44 @@
   "never_shipped": 0,
   "base": 717418998
  },
+ "offer": {
+  "stage": "alpha",
+  "version": "0.1.0-alpha.1",
+  "download": null,
+  "parts": {
+   "add": false,
+   "source": false,
+   "background": false,
+   "styles": false
+  },
+  "hidden": [
+   "bios-guide",
+   "bluetooth",
+   "hdmi",
+   "homebrew",
+   "koreader-preinstalled",
+   "port-compat",
+   "portmaster",
+   "rom-folders",
+   "usb-host",
+   "wifi"
+  ],
+  "tried": [
+   "sys-gb",
+   "sys-gba",
+   "sys-snes",
+   "sys-md",
+   "sys-pce",
+   "sys-ps",
+   "sys-n64",
+   "sys-dreamcast",
+   "nds",
+   "psp",
+   "music",
+   "movies",
+   "books"
+  ]
+ },
  "groups": [
   {
    "id": "hardware",
@@ -1120,7 +1158,7 @@
   {
    "id": "ultra-minimal",
    "name": "Ultra minimal",
-   "desc": "Nintendo and Sega 8 and 16-bit only. No radios, no media.",
+   "desc": "Nintendo and Sega 8 and 16-bit only. No media.",
    "options": [
     "sys-fc",
     "sys-gb",
@@ -1156,7 +1194,7 @@
   {
    "id": "standard",
    "name": "Standard",
-   "desc": "All consoles, arcade, PSP and DS, media and PortMaster.",
+   "desc": "All consoles, arcade, PSP and DS, music, video and books.",
    "options": [
     "sys-32x",
     "sys-a2600",
@@ -1214,7 +1252,7 @@
   {
    "id": "full",
    "name": "Full",
-   "desc": "All selectable features, including untested options.",
+   "desc": "Everything you can pick, including older computers.",
    "options": [
     "sys-32x",
     "sys-a2600",

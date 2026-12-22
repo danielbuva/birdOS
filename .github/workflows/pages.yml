@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "firmware/cart_theme.py", "themes/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "firmware/cart_theme.py", "themes/**", "tools/system/VERSION", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -25,9 +25,25 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # configurator/options.json ("offer") decides what is public. Files of a
+      # part that is off never reach the site.
+      - name: Read what the page offers
+        id: offer
+        run: |
+          python3 -c '
+          import json
+          o = json.load(open("configurator/options.json"))["offer"]
+          for k in ("background", "styles"): print(f"{k}={str(o["parts"][k]).lower()}")
+          print("download=" + str(o["download"] is not None).lower())
+          ' >> "$GITHUB_OUTPUT"
       - name: Add the default menu background
+        if: steps.offer.outputs.background == 'true'
         run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png
+      - name: Leave out the menu background data
+        if: steps.offer.outputs.background != 'true'
+        run: rm site/themes.json
       - name: Build the cartridge shelf packs and previews
+        if: steps.offer.outputs.styles == 'true'
         run: python3 configurator/build-shelves.py site/shelves
       - name: Check the configurator catalog
         run: |
@@ -36,6 +52,7 @@ jobs:
       # Browsers can't fetch GitHub release assets cross-origin, so the page
       # gets packs from its own origin. Copy the latest release's packs here.
       - name: Copy the latest release's packs onto the site
+        if: steps.offer.outputs.download == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

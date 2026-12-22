@@ -54,6 +54,12 @@ class Chooser(unittest.TestCase):
         self.page.set_default_timeout(4000)
         self.addCleanup(self.page.context.close)
         self.errors, self.files, self.requests, self.downloads = [], {}, [], []
+        # Most checks cover the whole page, also the parts the public one hides.
+        self.catalog = json.loads((SITE / "catalog.json").read_text())
+        self.offer = self.catalog["offer"]
+        self.public = json.loads(json.dumps(self.offer))
+        self.offer.update(hidden=[], parts=dict.fromkeys(self.offer["parts"], True), download=dict(
+            url="https://github.com/danielbuva/birdOS/releases/download/v0/fixture.img.gz", bytes=1, sha256="0"*64))
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("download", lambda d: self.downloads.append(d))
         self.page.route("**/*", self.route)
@@ -67,7 +73,9 @@ class Chooser(unittest.TestCase):
         if u.hostname == "localhost":
             path = u.path.lstrip("/") or "index.html"
             self.requests.append(path)
-            if path in ("index.html", "plans.js", "catalog.json", "themes.json"):
+            if path == "catalog.json":
+                return route.fulfill(json=self.catalog)
+            if path in ("index.html", "plans.js", "themes.json"):
                 return route.fulfill(path=SITE / path)
             if path == "default-background.png" or path == "shelves/demo.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
@@ -386,6 +394,53 @@ class Chooser(unittest.TestCase):
             self.assertIsNone(z.testzip())
             self.assertIn(b"background-kind\tpicture", z.read("BIRD/bird-theme/theme.tsv"))
             self.assertEqual(len(z.read("BIRD/bird-theme/launcher-base.xrgb")), 852848)
+
+    def test_public_page_offers_only_what_is_ready(self):
+        self.offer.update(self.public)
+        self.assertIsNone(self.offer["download"], "dani decides when the download goes up")
+        self.assertFalse(any(self.offer["parts"].values()))
+        raw = (SITE / "index.html").read_text()
+        self.assertIn("Not out yet", raw)  # also without JavaScript
+        # Presets, links from before with hidden choices, and hidden parts.
+        for fragment, status in [("", ""), ("#p=full", ""), ("#p=ultra-minimal&add=wifi,hdmi,music", "Left out"),
+                                 ("#p=standard&del=wifi", ""), ("#p=minimal&add=nonsense", "Link ignored"),
+                                 ("#add", "isn't available yet"),
+                                 ("#source=packs&languages=all&options=", "isn't available yet")]:
+            with self.subTest(fragment):
+                self.page.goto("about:blank")
+                self.open(fragment)
+                expect(self.page.locator("#release-body")).to_contain_text("isn't out yet")
+                expect(self.page.locator("#lede-preview")).to_be_visible()
+                expect(self.page.locator("#status")).to_contain_text(status)
+                for name in self.offer["hidden"]:
+                    expect(self.option(name)).to_have_count(0)
+                for part in ("#download", "#restore", "#modes", "#addon-load", "#background", "#shelf",
+                             "#lede-new", "#card-note", "#preview-only", "#languages"):
+                    expect(self.page.locator(part)).to_be_hidden()
+                text = self.page.locator("main").inner_text().lower()
+                for word in ("portmaster", "wi-fi", "bluetooth", "hdmi", "cartridge menu", "download the"):
+                    self.assertNotIn(word, text)
+        self.open("#p=ultra-minimal&add=wifi,hdmi,music")
+        expect(self.option("music")).to_be_checked()
+        self.assertTrue(self.page.url.endswith("#p=ultra-minimal&add=music"))
+        # A saved file can't bring them back, even if someone reaches the input.
+        for old in (dict(OLD, options=["wifi"], packs=["wifi"]), dict(OLD, menu="demo"), dict(OLD, background="bird-theme")):
+            self.upload(old)
+            expect(self.page.locator("#plan-status")).to_contain_text("Couldn't open this file")
+            self.page.evaluate("document.getElementById('plan-status').textContent = ''")
+        expect(self.option("music")).to_be_checked()
+        tried = self.page.locator('label.opt:has(input[value="sys-gb"])')
+        expect(tried).to_be_visible()
+        expect(tried.locator(".pill")).to_have_count(0)
+        untried = self.page.locator('label.opt:has(input[value="sys-gbc"])')
+        expect(untried.locator(".pill")).to_have_text("untested")
+        self.assertEqual(set(self.requests), {"index.html", "plans.js", "catalog.json"})
+
+    def test_download_link_when_released(self):
+        self.offer.update(self.public, download=self.offer["download"])
+        self.open()
+        expect(self.page.locator("#release-body a").first).to_have_attribute("href", self.offer["download"]["url"])
+        expect(self.page.locator("#lede-preview")).to_be_hidden()
 
 
 if __name__ == "__main__":
