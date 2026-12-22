@@ -74,7 +74,7 @@ can start.
 | `bird-early.sh` joypad | Tested for the built-in pad driver, else loaded a module | Inside the 3.3 ms from PID 1 to the launcher | Done in source: no test, no module |
 | `bird-early.sh` backlight | Polled up to 500 times for the backlight node | Same 3.3 ms | Done in source: two writes. The driver is built in and bound before `/init` |
 | `bird-dev restore` | Compares 21 built-in device records with sysfs, then writes them | 8 ms, of which the compare is 0.5–0.7 ms (n=5) and the writing 1.6–1.9 ms | Keep: device numbers follow driver order, which a kernel build can change |
-| `bird-coldplug` | Replays about 830 devices through udev, after applications are ready | 675 ms in the background | Replay only what a pluggable device needs |
+| `bird-coldplug` | Replays about 630 devices, subsystems and drivers through udev, after applications are ready | 675 ms in the background | Done in source: only the eleven kinds that load a module or have a reader, about 100. On an idle C, repeated: 419–448 ms became 140–151 ms (n=3 each, before `serial` and `bluetooth` were added) |
 | Codec power-up | The chip needs it | 270 ms, beside everything else | Keep |
 | Wait for the card | The card is removable | 3–12 ms | Keep |
 | File check of BIRD | Not hardware: a full FAT check at every start | 123 ms before storage | Look at separately |

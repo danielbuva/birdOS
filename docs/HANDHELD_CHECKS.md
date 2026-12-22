@@ -34,7 +34,9 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
 4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
 5. **The next ordinary build:** P1, P3, B6, B6c, and `bird-ready`'s real
-   gain in [start-up](BASELINE.md). It needs no trial build, only override files.
+   gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 12:
+   the same modules in `lsmod`, the same records for block, net, rfkill and usb, Tools >
+   Wi-Fi and Bluetooth open, a pad plugged in before power-on works, `/sys/fs/pstore` is filled. It needs no trial build, only override files.
 6. **Trial files beside that build,** each swapped alone, on B: the Saturn core (B18),
    the PlayStation core (B13), the kiosk (B14, then B15).
 7. **Trial builds,** one change each: first light (P2), screen rates (B5, B5c), games

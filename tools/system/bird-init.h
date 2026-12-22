@@ -186,15 +186,19 @@ static const struct service services[] = {
       .argv = ARGV("/bin/sh", "-c",
                    "for f in /storage/.config/hwdb.d/*.hwdb; do [ -s \"$f\" ] || continue; "
                    "ln -sfn /storage/.config/hwdb.d /run/hwdb.d && exec systemd-hwdb update; done") },
-    /* The rest of the 830 devices, when nobody is waiting. */
+    /* When nobody is waiting: the kinds of device whose driver is a module
+     * (Wi-Fi, Bluetooth, the crash log's memory) or whose record a later
+     * reader opens. The built-in ones a game needs are in bird-dev's table,
+     * and no rule does anything for the other three quarters. */
     { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb", .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
-                   "exec udevadm trigger --settle --type=all --action=add "
-                   "--prioritized-subsystem=module,block,tpmrm,net,tty --subsystem-nomatch=input "
-                   "--subsystem-nomatch=drm --subsystem-nomatch=sound --subsystem-nomatch=graphics "
-                   "--subsystem-nomatch=power_supply") },
+                   "exec udevadm trigger --settle --type=devices --action=add "
+                   "--subsystem-match=block --subsystem-match=net --subsystem-match=sdio "
+                   "--subsystem-match=platform --subsystem-match=i2c --subsystem-match=serial "
+                   "--subsystem-match=bluetooth --subsystem-match=rfkill --subsystem-match=rtc "
+                   "--subsystem-match=misc --subsystem-match=usb") },
     /* The image's first files are the boot's and the first game's
      * (system-boot-order.txt). Have them in memory before a game is chosen.
      * Without idle_io every other card read waits behind it. */

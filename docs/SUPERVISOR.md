@@ -292,7 +292,8 @@ Replacement, first step (built and timed in the C trial, not installed):
   On C this takes 5 to 7 ms where the trigger took 190 to 220 ms.
 - **udevd later.** udevd is an on-demand service. `bird-coldplug` starts
   it (`bird-dev udevd` waits for its control socket) after the menu or a
-  queued game, then triggers the other devices as before.
+  queued game, then triggers the kinds of device that load a module or
+  whose record is read later ([costs](BASELINE.md)).
 - **udevd only around events.** `bird-dev watch` loads the USB host
   drivers, as the boot trigger did, and stays on kernel uevents. With udevd
   stopped, an `add` starts it and triggers that device and its children; a
