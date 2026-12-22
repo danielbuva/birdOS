@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""Optional desktop front end for the offline migration CLI (projected cards only)."""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+import hashlib
+import json
+import os
+import queue
+import stat
+import subprocess
+import sys
+import threading
+
+CLI = Path(__file__).resolve().with_name("migrate.py")
+FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
+REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply")
+
+
+class DesktopError(RuntimeError):
+    pass
+
+
+def call_cli(arguments, cli=CLI):
+    """Run the existing verified migration implementation; never use a shell."""
+    process = subprocess.run([sys.executable, "-B", str(cli), *map(str, arguments)],
+                             capture_output=True, text=True, encoding="utf-8",
+                             env=dict(os.environ, PYTHONIOENCODING="utf-8"), check=False)
+    if process.returncode:
+        raise DesktopError(process.stderr.strip() or "Migration command failed.")
+    try:
+        value = json.loads(process.stdout)
+    except ValueError as exc:
+        raise DesktopError("The migration command returned an invalid report.") from exc
+    if not isinstance(value, dict):
+        raise DesktopError("The migration command returned an invalid report.")
+    return value
+
+
+def separate(first, second):
+    if not first or not second:
+        return True
+    a, b = Path(first).resolve(), Path(second).resolve()
+    return a != b and a not in b.parents and b not in a.parents
+
+
+def route_identity(value):
+    """Notice ordinary route-file replacements between preview and apply.
+
+    This is not authentication. The CLI still validates the selected route table.
+    """
+    route = Path(value)
+    info = route.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 16 * 1024 * 1024:
+        raise DesktopError("Choose a reviewed regular route file from the target build (up to 16 MiB).")
+    def identity(st):
+        return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    digest = hashlib.sha256()
+    with route.open("rb") as stream:
+        if identity(os.fstat(stream.fileno())) != identity(info):
+            raise DesktopError("Route file changed. Choose it again.")
+        while chunk := stream.read(64 * 1024):
+            digest.update(chunk)
+        if identity(os.fstat(stream.fileno())) != identity(info):
+            raise DesktopError("Route file changed. Choose it again.")
+    if identity(route.lstat()) != identity(info):
+        raise DesktopError("Route file changed. Choose it again.")
+    return (str(route.resolve()), *identity(info), digest.hexdigest())
+
+
+@dataclass
+class Workflow:
+    source: str = ""
+    firmware: str = "auto"
+    backup: str = ""
+    target: str = ""
+    planned: tuple[str, str] | None = None
+    verified: str | None = None
+    busy: bool = False
+    routes: str = ""
+    save_review: tuple | None = None
+    favorites_review: tuple | None = None
+    pending_review: tuple | None = None
+
+    def invalidate_review(self):
+        self.save_review = self.favorites_review = self.pending_review = None
+
+    def target_ready(self):
+        return bool(self.target and self.backup and self.verified == self.backup)
+
+    def ready(self, action):
+        if self.busy:
+            return False
+        if action == "plan":
+            return bool(self.source)
+        if action == "backup":
+            return bool(self.backup and self.source and self.planned == (self.source, self.firmware))
+        if action == "verify":
+            return bool(self.backup)
+        if action == "restore" or action == "favorites-preview":
+            return self.target_ready()
+        if action == "save-preview":
+            return self.target_ready() and bool(self.routes)
+        if action == "save-apply":
+            return bool(self.target_ready() and self.save_review and
+                        self.save_review[:3] == (self.backup, self.target, self.routes))
+        if action == "favorites-apply":
+            return self.target_ready() and self.favorites_review == (self.backup, self.target)
+        return False
+
+    def arguments(self, action):
+        if not self.ready(action):
+            raise DesktopError("Complete the previous step before continuing.")
+        if action in ("plan", "backup"):
+            args = [action, self.source]
+            if action == "backup":
+                if not separate(self.source, self.backup):
+                    raise DesktopError("Choose a backup folder outside the source card.")
+                args.append(self.backup)
+            if self.firmware != "auto":
+                args.extend(["--from", self.firmware])
+            return args
+        if action == "verify":
+            return [action, self.backup]
+        if not separate(self.source, self.target) or not separate(self.backup, self.target):
+            raise DesktopError("Choose a separate prepared birdOS target folder.")
+        if action == "restore":
+            return [action, self.backup, self.target]
+        if action.startswith("save-"):
+            try:
+                selection = (self.backup, self.target, self.routes, route_identity(self.routes))
+            except (DesktopError, OSError):
+                self.invalidate_review()
+                raise
+            if action == "save-preview":
+                self.invalidate_review()
+                self.pending_review = selection
+            elif self.save_review != selection:
+                self.invalidate_review()
+                raise DesktopError("Route file changed. Preview compatible saves again.")
+            return ["save-import", self.backup, self.target, self.routes] + (["--apply"] if action.endswith("-apply") else [])
+        if action == "favorites-preview":
+            self.invalidate_review()
+            self.pending_review = (self.backup, self.target)
+        return ["favorites", self.backup, self.target] + (["--apply"] if action.endswith("-apply") else [])
+
+    def completed(self, action, result):
+        if action == "plan":
+            self.planned = (self.source, self.firmware)
+        if action in ("backup", "verify"):
+            self.verified = self.backup if result.get("verified") is True else None
+        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
+            self.invalidate_review()
+        if action == "save-preview":
+            try:
+                current = (self.backup, self.target, self.routes, route_identity(self.routes))
+            except (DesktopError, OSError):
+                current = None
+            items = result.get("items")
+            if (current is not None and current == self.pending_review and
+                    isinstance(items, dict) and isinstance(items.get("import"), list) and items["import"] and
+                    result.get("applied") is False and result.get("routes_sha256") == current[3][-1]):
+                self.save_review = current
+            self.pending_review = None
+        elif action == "favorites-preview":
+            current = (self.backup, self.target)
+            if (current == self.pending_review and result.get("status") == "planned" and
+                    result.get("applied") is False and isinstance(result.get("proposed_entries"), list) and result["proposed_entries"]):
+                self.favorites_review = current
+            self.pending_review = None
+
+    def failed(self, action):
+        if action == "plan":
+            self.planned = None
+        if action in ("backup", "verify", "restore", *REVIEW_ACTIONS):
+            self.verified = None
+            self.invalidate_review()
+
+
+def count_items(value):
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, (list, tuple, dict)):
+        return len(value)
+    return 0
+
+
+def detail_items(label, value):
+    if isinstance(value, list):
+        return [f"{label}: " + (json.dumps(row, ensure_ascii=False, sort_keys=True) if isinstance(row, dict) else str(row)) for row in value]
+    if isinstance(value, dict):
+        return [f"{label}: {key} — {item}" for key, item in value.items()]
+    return []
+
+
+def compatibility_report(action, report):
+    firmware = report.get("source_firmware", report.get("firmware", "unknown"))
+    preview = action.endswith("-preview")
+    title = "Compatible save" if action.startswith("save-") else "Favorites"
+    lines = [f"{title} {'preview (nothing copied)' if preview else 'apply report'}",
+             f"Source firmware: {firmware or 'unknown'}",
+             "Existing files are not overwritten. Unreviewed or incompatible data stays in the backup."]
+    details = []
+    if action.startswith("save-"):
+        lines.append("Route file selected by user; not independently authenticated.")
+        if report.get("routes_sha256"):
+            lines.append(f"Reviewed route SHA-256: {report['routes_sha256']}")
+        items = report.get("items", {})
+        if isinstance(items, dict):
+            for status, rows in sorted(items.items()):
+                lines.append(f"{status}: {count_items(rows):,}")
+                details += detail_items(status, rows)
+        else:
+            lines.append(f"Items: {count_items(items):,}")
+            details += detail_items("Item", items)
+        fields = (("retained", "Retained"), ("review_pending", "Review pending"),
+                  ("applied", "Applied"), ("states_left", "States left"), ("other_files", "Other files"))
+        if report.get("importer_exit") is not None:
+            lines.append(f"Importer result code: {report['importer_exit']}")
+    else:
+        lines.append(f"Status: {report.get('status', 'unknown')}")
+        if report.get("destination"):
+            lines.append(f"Destination: {report['destination']}")
+        fields = (("proposed_entries", "Proposed entries"), ("eligible", "Eligible"),
+                  ("retained", "Retained"), ("collections_retained", "Collections retained"),
+                  ("review_pending", "Review pending"), ("applied", "Applied"))
+    for field, label in fields:
+        value = report.get(field)
+        if isinstance(value, bool):
+            lines.append(f"{label}: {'yes' if value else 'no'}")
+        else:
+            lines.append(f"{label}: {count_items(value):,}")
+        details += detail_items(label, value)
+    lines.extend(details[:200])
+    if len(details) > 200:
+        lines.append("Save the complete report to inspect all entries.")
+    return lines
+
+
+def report_lines(action, report):
+    if action in REVIEW_ACTIONS:
+        return compatibility_report(action, report)
+    if action != "restore":
+        summary = report.get("summary", {})
+        detection = report.get("detection", {})
+        lines = [f"Source firmware: {summary.get('firmware', 'unknown')}"]
+        lines += [f"• {item}" for item in detection.get("evidence", [])]
+        lines += [f"• {item}" for item in detection.get("hints", [])]
+        lines.append(f"Files: {summary.get('files', 0):,}  |  Data: {summary.get('bytes', 0):,} bytes")
+        if "unique_bytes" in summary:
+            lines.append(f"Backup content: {summary['unique_bytes']:,} bytes (plus manifest and filesystem overhead)")
+        if "directories" in summary:
+            lines.append(f"Directories recorded: {summary['directories']:,}")
+        lines.append(f"Mapped for restore: {summary.get('automatic', 0):,}  |  Backup only: {summary.get('backup_only', 0):,}")
+        categories = summary.get("categories", {})
+        manifest = report.get("manifest", {})
+        backup_only = Counter(row["category"] for row in manifest.get("files", []) if row.get("destination") is None)
+        for category, count in sorted(categories.items()):
+            suffix = f" ({backup_only[category]:,} backup only)" if manifest else ""
+            lines.append(f"• {category}: {count:,}{suffix}")
+        omitted = summary.get("unsupported", len(manifest.get("unsupported", [])))
+        lines.append(f"Non-regular entries (metadata only): {omitted:,}")
+        if manifest:
+            retained = [row for row in manifest.get("files", []) if row.get("destination") is None]
+            exceptions = [f"Backup only: {row.get('path')} — {row.get('reason', '')}" for row in retained]
+            exceptions += [f"Metadata only: {row.get('path')} — {row.get('reason', '')}" for row in manifest.get("unsupported", [])]
+            lines.extend(exceptions[:200])
+            if len(exceptions) > 200:
+                lines.append("Save the complete report to inspect all retained entries.")
+        if report.get("verified"):
+            lines.append("Backup verified. Keep it until you have reviewed all restored files.")
+        return lines
+    rows = report.get("files", [])
+    totals = Counter(row.get("status", "unknown") for row in rows)
+    lines = ["Restore report (only the selected target folder is written)"]
+    lines.extend(f"• {status}: {count:,}" for status, count in sorted(totals.items()))
+    lines.append(f"Non-regular entries (metadata only): {len(report.get('unsupported', [])):,}")
+    exceptions = [f"{row.get('status')}: {row.get('path')} — {row.get('reason', '')}" for row in rows if row.get("status") not in ("restored", "unchanged")]
+    exceptions += [f"Metadata only: {row.get('path')} — {row.get('reason', '')}" for row in report.get("unsupported", [])]
+    lines.extend(exceptions[:200])
+    if len(exceptions) > 200:
+        lines.append(f"… {len(exceptions) - 200:,} additional entries. Save the complete report to inspect them.")
+    if totals.get("failed") or totals.get("conflict"):
+        lines.append("Review failed or conflicting files. Existing files were not replaced.")
+    return lines
+
+
+def main():
+    # Tk is optional and imported only for the graphical entry point.
+    try:
+        import tkinter as tk
+        from tkinter import filedialog, messagebox, simpledialog, ttk
+    except ImportError:
+        print("desktop: Tkinter is unavailable; use migrate.py instead", file=sys.stderr)
+        return 1
+
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        print(f"desktop: graphical display unavailable ({exc}); use migrate.py instead", file=sys.stderr)
+        return 1
+    root.title("birdOS Migration")
+    root.minsize(720, 650)
+    state = Workflow()
+    results = queue.Queue()
+    last_report = None
+    controls = {}
+    labels = {key: tk.StringVar(value="Choose a folder…") for key in ("source", "backup", "target")}
+    labels["routes"] = tk.StringVar(value="Choose the reviewed route file from the target build…")
+    firmware = tk.StringVar(value="auto")
+    status = tk.StringVar(value="No card has been inspected.")
+    shell = ttk.Frame(root, padding=18)
+    shell.pack(expand=True, fill="both")
+    shell.columnconfigure(0, weight=1)
+    shell.rowconfigure(7, weight=1)
+    ttk.Label(shell, text="Move your library to birdOS", font=("TkDefaultFont", 15, "bold")).grid(row=0, column=0, sticky="w")
+    ttk.Label(shell, text="Offline preview · projected card folders only · no flashing or erasing", wraplength=900).grid(row=1, column=0, sticky="w", pady=(3, 12))
+
+    def set_folder(key, value):
+        nonlocal last_report
+        if state.busy or not value:
+            return
+        last_report = None
+        setattr(state, key, value)
+        state.invalidate_review()
+        labels[key].set(value)
+        if key == "source":
+            state.planned = None
+            state.verified = None
+            status.set("Source changed. Preview before backing up.")
+        elif key == "backup":
+            state.verified = None
+            status.set("Backup changed. Verify before restoring.")
+        elif key == "target":
+            status.set("Target changed. Preview compatible data again before applying.")
+        elif key == "routes":
+            status.set("Route file changed. Preview compatible saves before applying.")
+        refresh()
+
+    def choose(key):
+        value = filedialog.askdirectory(parent=root, mustexist=True, title=f"Choose {key} folder")
+        set_folder(key, value)
+
+    def choose_routes():
+        value = filedialog.askopenfilename(parent=root, title="Choose reviewed route file from target build")
+        set_folder("routes", value)
+
+    def choose_new_backup():
+        folder = filedialog.askdirectory(parent=root, mustexist=True, title="Choose where to keep the backup")
+        if not folder:
+            return
+        name = simpledialog.askstring("New backup", "New folder name:", initialvalue="birdOS-backup", parent=root)
+        if name is None:
+            return
+        if not name or Path(name).name != name or name in (".", "..") or "/" in name or "\\" in name:
+            messagebox.showerror("Backup folder", "Use a new folder name, not a path.", parent=root)
+            return
+        target = Path(folder) / name
+        if target.exists() or target.is_symlink():
+            messagebox.showerror("Backup folder", "That folder exists. Choose a new name or verify the existing backup.", parent=root)
+            return
+        set_folder("backup", str(target))
+
+    def block(title, row, key):
+        frame = ttk.LabelFrame(shell, text=title, padding=9)
+        frame.grid(row=row, column=0, sticky="ew", pady=(0, 8))
+        frame.columnconfigure(0, weight=1)
+        ttk.Label(frame, textvariable=labels[key], wraplength=460).grid(row=0, column=0, sticky="w")
+        return frame
+
+    source = block("1. Inspect source card", 2, "source")
+    controls["source"] = ttk.Button(source, text="Choose source", command=lambda: choose("source"))
+    controls["source"].grid(row=0, column=1, sticky="e")
+    inner = ttk.Frame(source)
+    inner.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(5, 0))
+    ttk.Label(inner, text="Firmware:").pack(side="left")
+    controls["firmware"] = ttk.Combobox(inner, textvariable=firmware, values=FIRMWARES, width=12, state="readonly")
+    controls["firmware"].pack(side="left", padx=6)
+
+    def firmware_changed(_event):
+        nonlocal last_report
+        last_report = None
+        state.firmware = firmware.get()
+        state.planned = None
+        state.verified = None
+        state.invalidate_review()
+        status.set("Firmware selection changed. Preview to continue.")
+        refresh()
+
+    controls["firmware"].bind("<<ComboboxSelected>>", firmware_changed)
+    controls["plan"] = ttk.Button(inner, text="Preview", command=lambda: start("plan"))
+    controls["plan"].pack(side="right")
+
+    backup = block("2. Keep a verified backup", 3, "backup")
+    controls["new_backup"] = ttk.Button(backup, text="New backup…", command=choose_new_backup)
+    controls["new_backup"].grid(row=0, column=1)
+    controls["existing_backup"] = ttk.Button(backup, text="Existing…", command=lambda: choose("backup"))
+    controls["existing_backup"].grid(row=0, column=2, padx=(5, 0))
+    controls["backup"] = ttk.Button(backup, text="Back up", command=lambda: start("backup"))
+    controls["backup"].grid(row=1, column=1, pady=(5, 0))
+    controls["verify"] = ttk.Button(backup, text="Verify", command=lambda: start("verify"))
+    controls["verify"].grid(row=1, column=2, pady=(5, 0))
+    target = block("3. Restore to prepared birdOS", 4, "target")
+    controls["target"] = ttk.Button(target, text="Choose target", command=lambda: choose("target"))
+    controls["target"].grid(row=0, column=1)
+    controls["restore"] = ttk.Button(target, text="Restore safe mappings", command=lambda: start("restore"))
+    controls["restore"].grid(row=1, column=1, pady=(5, 0))
+    compatibility = ttk.LabelFrame(shell, text="4. Review optional compatible saves and favorites", padding=9)
+    compatibility.grid(row=5, column=0, sticky="ew", pady=(0, 8))
+    compatibility.columnconfigure(0, weight=1)
+    ttk.Label(compatibility, textvariable=labels["routes"], wraplength=460).grid(row=0, column=0, sticky="w")
+    controls["routes"] = ttk.Button(compatibility, text="Choose routes…", command=choose_routes)
+    controls["routes"].grid(row=0, column=1, columnspan=2, sticky="e")
+    ttk.Label(compatibility, text="Reviewed route data is not independently authenticated.", wraplength=460).grid(row=1, column=0, sticky="w")
+    controls["save-preview"] = ttk.Button(compatibility, text="Preview saves", command=lambda: start("save-preview"))
+    controls["save-preview"].grid(row=1, column=1, padx=4, pady=(4, 0))
+    controls["save-apply"] = ttk.Button(compatibility, text="Apply saves", command=lambda: start("save-apply"))
+    controls["save-apply"].grid(row=1, column=2, pady=(4, 0))
+    ttk.Label(compatibility, text="Unreviewed data stays in the backup; no overwrite.", wraplength=460).grid(row=2, column=0, sticky="w")
+    controls["favorites-preview"] = ttk.Button(compatibility, text="Preview favorites", command=lambda: start("favorites-preview"))
+    controls["favorites-preview"].grid(row=2, column=1, padx=4, pady=(4, 0))
+    controls["favorites-apply"] = ttk.Button(compatibility, text="Apply favorites", command=lambda: start("favorites-apply"))
+    controls["favorites-apply"].grid(row=2, column=2, pady=(4, 0))
+    ttk.Label(shell, textvariable=status, wraplength=900).grid(row=6, column=0, sticky="ew")
+    log_frame = ttk.Frame(shell)
+    log_frame.grid(row=7, column=0, sticky="nsew", pady=8)
+    log_frame.columnconfigure(0, weight=1)
+    log_frame.rowconfigure(0, weight=1)
+    log = tk.Text(log_frame, wrap="word", height=10, state="disabled", font="TkDefaultFont")
+    log.grid(row=0, column=0, sticky="nsew")
+    scrollbar = ttk.Scrollbar(log_frame, command=log.yview)
+    scrollbar.grid(row=0, column=1, sticky="ns")
+    log.configure(yscrollcommand=scrollbar.set)
+    bottom = ttk.Frame(shell)
+    bottom.grid(row=8, column=0, sticky="ew")
+    progress = ttk.Progressbar(bottom, mode="indeterminate")
+    progress.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+    def save_report():
+        if last_report is None or state.busy:
+            return
+        value = filedialog.asksaveasfilename(parent=root, defaultextension=".json", initialfile="birdOS-migration-report.json", filetypes=[("JSON report", "*.json")])
+        if not value:
+            return
+        try:
+            with Path(value).open("x", encoding="utf-8") as stream:
+                json.dump(last_report, stream, indent=2, ensure_ascii=False)
+                stream.write("\n")
+        except OSError as exc:
+            messagebox.showerror("Save report", str(exc), parent=root)
+
+    controls["save"] = ttk.Button(bottom, text="Save full report…", command=save_report)
+    controls["save"].pack(side="right")
+
+    def render(message):
+        log.configure(state="normal")
+        log.delete("1.0", "end")
+        log.insert("1.0", message)
+        log.configure(state="disabled")
+
+    def refresh():
+        for key, widget in controls.items():
+            if key in ("plan", "backup", "verify", "restore", *REVIEW_ACTIONS):
+                enabled = state.ready(key)
+            elif key == "save":
+                enabled = not state.busy and last_report is not None
+            else:
+                enabled = not state.busy
+            widget.configure(state=("readonly" if key == "firmware" else "normal") if enabled else "disabled")
+
+    def start(action):
+        try:
+            args = state.arguments(action)
+        except (DesktopError, OSError) as exc:
+            status.set(str(exc))
+            refresh()
+            return
+        if action.endswith("-apply") and not messagebox.askyesno("Apply reviewed data", "Apply the reviewed compatible data to the selected target? The verified backup remains; existing data will not be overwritten.", parent=root):
+            return
+        state.busy = True
+        if action in ("backup", "verify"):
+            state.verified = None
+        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
+            state.invalidate_review()
+        refresh()
+        status.set({"plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        progress.start(15)
+        def worker():
+            try:
+                results.put((action, call_cli(args), None))
+            except Exception as exc:
+                results.put((action, None, str(exc)))
+        threading.Thread(target=worker, daemon=False).start()
+
+    def poll():
+        nonlocal last_report
+        try:
+            action, value, error = results.get_nowait()
+        except queue.Empty:
+            root.after(80, poll)
+            return
+        state.busy = False
+        progress.stop()
+        if error is not None:
+            last_report = None
+            state.failed(action)
+            status.set(f"{action.capitalize()} did not finish. Review the report below.")
+            render(error)
+        else:
+            state.completed(action, value)
+            last_report = value
+            status.set({"plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            render("\n".join(report_lines(action, value)))
+        refresh()
+        root.after(80, poll)
+
+    def close():
+        if state.busy:
+            messagebox.showinfo("Migration running", "Let the current operation finish before closing.", parent=root)
+        else:
+            root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", close)
+    refresh()
+    root.after(80, poll)
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Headless tests for desktop workflow and command/report boundary."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+from desktop import DesktopError, FIRMWARES, REVIEW_ACTIONS, Workflow, call_cli, report_lines, separate
+
+
+class DesktopWorkflowTest(unittest.TestCase):
+    def test_restore_requires_current_verified_backup(self):
+        w = Workflow(backup='/tmp/backup', target='/tmp/target')
+        self.assertFalse(w.ready('restore'))
+        self.assertTrue(w.ready('verify'))
+        w.completed('verify', {'verified': False})
+        self.assertFalse(w.ready('restore'))
+        w.completed('verify', {'verified': True})
+        self.assertEqual(w.arguments('restore'), ['restore', '/tmp/backup', '/tmp/target'])
+        w.backup = '/tmp/new-backup'
+        self.assertFalse(w.ready('restore'))
+        w.completed('verify', {'verified': True})
+        w.failed('verify')
+        self.assertFalse(w.ready('restore'))
+
+    def test_preview_requires_same_firmware_and_source(self):
+        w = Workflow(source='/tmp/source with space', firmware='muos', backup='/tmp/backup')
+        self.assertFalse(w.ready('backup'))
+        self.assertEqual(w.arguments('plan'), ['plan', '/tmp/source with space', '--from', 'muos'])
+        w.completed('plan', {})
+        self.assertEqual(w.arguments('backup'), ['backup', '/tmp/source with space', '/tmp/backup', '--from', 'muos'])
+        w.firmware = 'auto'
+        self.assertFalse(w.ready('backup'))
+        w.completed('plan', {})
+        self.assertEqual(w.arguments('backup'), ['backup', '/tmp/source with space', '/tmp/backup'])
+        w.source = '/tmp/different'
+        self.assertFalse(w.ready('backup'))
+
+    def test_busy_blocks_every_operation(self):
+        w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
+                     ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
+        for action in ('plan', 'backup', 'verify', 'restore', *REVIEW_ACTIONS):
+            with self.subTest(action=action):
+                self.assertFalse(w.ready(action))
+                with self.assertRaises(DesktopError):
+                    w.arguments(action)
+
+    def test_separate_directories(self):
+        self.assertFalse(separate('/tmp/source', '/tmp/source/child'))
+        self.assertFalse(separate('/tmp/source/child', '/tmp/source'))
+        self.assertTrue(separate('/tmp/source', '/tmp/source-other'))
+        w = Workflow('/tmp/source', 'auto', '/tmp/source/backup', '/tmp/source',
+                     ('/tmp/source', 'auto'), '/tmp/source/backup')
+        with self.assertRaises(DesktopError):
+            w.arguments('backup')
+        with self.assertRaises(DesktopError):
+            w.arguments('restore')
+
+    def test_explicit_report(self):
+        plan = {'summary': {'firmware': 'knulli', 'files': 2, 'bytes': 5,
+                            'automatic': 1, 'backup_only': 1, 'unique_bytes': 3, 'unsupported': 1, 'directories': 3,
+                            'categories': {'game': 1, 'save': 1}},
+                'detection': {'evidence': ['marker'], 'hints': ['hint']},
+                'manifest': {'files': [{'path':'cart.sav', 'category':'save', 'destination': None, 'reason':'provider mismatch'}],
+                             'unsupported': [{'path':'link', 'reason':'metadata only'}]}}
+        report = '\n'.join(report_lines('plan', plan))
+        for phrase in ('knulli', 'marker', 'hint', 'Backup only: 1', 'provider mismatch', 'metadata only', 'Backup content: 3 bytes', 'Directories recorded: 3'):
+            self.assertIn(phrase, report)
+        verified = '\n'.join(report_lines('verify', {'summary': plan['summary'], 'verified': True}))
+        self.assertIn('Non-regular entries (metadata only): 1', verified)
+        self.assertIn('Backup content: 3 bytes', verified)
+        self.assertIn('Backup verified', verified)
+        result = {'files': [{'path': 'game', 'status': 'restored'},
+                            {'path': 'save', 'status': 'conflict', 'reason': 'retain backup'}], 'unsupported': [{}]}
+        report = '\n'.join(report_lines('restore', result))
+        for phrase in ('restored: 1', 'conflict: 1', 'retain backup', 'metadata only'):
+            self.assertIn(phrase, report)
+
+    def test_save_preview_apply_requires_verified_matching_route(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            route = root / "routes.txt"
+            route.write_text("reviewed route fixture")
+            w = Workflow(backup=str(root / "backup"), target=str(root / "target"), routes=str(route))
+            self.assertFalse(w.ready("save-preview"))
+            w.completed("verify", {"verified": True})
+            self.assertTrue(w.ready("save-preview"))
+            self.assertFalse(w.ready("save-apply"))
+            self.assertEqual(w.arguments("save-preview"), ["save-import", w.backup, w.target, w.routes])
+            digest = hashlib.sha256(route.read_bytes()).hexdigest()
+            result = {"items": {"import": [{"source": "game.sav", "dest": "game.srm"}]},
+                      "applied": False, "routes_sha256": digest}
+            w.completed("save-preview", result)
+            self.assertTrue(w.ready("save-apply"))
+            self.assertEqual(w.arguments("save-apply"), ["save-import", w.backup, w.target, w.routes, "--apply"])
+            w.target = str(root / "another")
+            self.assertFalse(w.ready("save-apply"))
+            w.target = str(root / "target")
+            route.write_text("changed route fixture")
+            with self.assertRaisesRegex(DesktopError, "Route file changed"):
+                w.arguments("save-apply")
+            self.assertFalse(w.ready("save-apply"))
+
+    def test_save_no_eligible_or_wrong_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            route = root / "routes.txt"
+            route.write_text("reviewed route fixture")
+            w = Workflow(backup=str(root / "backup"), target=str(root / "target"), routes=str(route))
+            w.completed("verify", {"verified": True})
+            digest = hashlib.sha256(route.read_bytes()).hexdigest()
+            for result in ({"items": {"retained": [{}]}, "applied": False, "routes_sha256": digest},
+                           {"items": {"import": []}, "applied": False, "routes_sha256": digest},
+                           {"items": {"import": [{}]}, "applied": False, "routes_sha256": "wrong"},
+                           {"items": {"import": [{}]}, "applied": True, "routes_sha256": digest}):
+                with self.subTest(result=result):
+                    w.arguments("save-preview")
+                    w.completed("save-preview", result)
+                    self.assertFalse(w.ready("save-apply"))
+            w.arguments("save-preview")
+            route.write_text("changed after preview")
+            w.completed("save-preview", {"items": {"import": [{}]}, "applied": False, "routes_sha256": digest})
+            self.assertFalse(w.ready("save-apply"))
+
+    def test_favorites_conflicts_never_enable_apply(self):
+        w = Workflow(backup="/tmp/backup", target="/tmp/target")
+        self.assertFalse(w.ready("favorites-preview"))
+        w.completed("verify", {"verified": True})
+        for result in ({"status": "conflict", "proposed_entries": ["game"], "applied": False},
+                       {"status": "unsupported", "proposed_entries": ["game"], "applied": False},
+                       {"status": "planned", "proposed_entries": [], "applied": False},
+                       {"status": "planned", "proposed_entries": ["game"], "applied": True}):
+            w.arguments("favorites-preview")
+            w.completed("favorites-preview", result)
+            self.assertFalse(w.ready("favorites-apply"))
+        self.assertEqual(w.arguments("favorites-preview"), ["favorites", w.backup, w.target])
+        w.completed("favorites-preview", {"status": "planned", "proposed_entries": ["game"], "applied": False})
+        self.assertEqual(w.arguments("favorites-apply"), ["favorites", w.backup, w.target, "--apply"])
+        w.completed("favorites-apply", {"status": "restored", "applied": True})
+        self.assertFalse(w.ready("favorites-apply"))
+
+    def test_review_lifecycle_and_separate_target(self):
+        w = Workflow(source="/tmp/source", backup="/tmp/backup", target="/tmp/source")
+        w.completed("verify", {"verified": True})
+        with self.assertRaises(DesktopError):
+            w.arguments("favorites-preview")
+        w.target = "/tmp/target"
+        w.arguments("favorites-preview")
+        w.completed("favorites-preview", {"status": "planned", "proposed_entries": ["game"], "applied": False})
+        w.backup = "/tmp/another"
+        self.assertFalse(w.ready("favorites-apply"))
+        w.backup = "/tmp/backup"
+        w.completed("verify", {"verified": True})
+        self.assertFalse(w.ready("favorites-apply"))
+        w.arguments("favorites-preview")
+        w.completed("favorites-preview", {"status": "planned", "proposed_entries": ["game"], "applied": False})
+        w.failed("favorites-apply")
+        self.assertFalse(w.ready("favorites-preview"))
+
+    def test_compatibility_reports_and_new_firmware_names(self):
+        report = {"firmware": "unknown", "applied": False, "routes_sha256": "fixture-sha",
+                  "items": {"import": [{"source": "old.sav", "dest": "new.srm", "reason": "reviewed"}]},
+                  "retained": [{"path": "other.sav", "reason": "incompatible"}], "review_pending": True,
+                  "states_left": 2, "other_files": 1, "importer_exit": 3}
+        text = "\n".join(report_lines("save-preview", report))
+        for phrase in ("unknown", "nothing copied", "not independently authenticated", "import: 1", "old.sav", "Retained: 1", "incompatible", "Review pending: yes", "Applied: no", "States left: 2", "Other files: 1", "Importer result code: 3", "fixture-sha"):
+            self.assertIn(phrase, text)
+        report = {"status": "conflict", "applied": False, "proposed_entries": ["ROMs/game.gba"],
+                  "retained": [{"reason": "missing target"}], "collections_retained": ["collection.txt"],
+                  "review_pending": True}
+        text = "\n".join(report_lines("favorites-preview", report))
+        for phrase in ("conflict", "Proposed entries: 1", "missing target", "Collections retained: 1", "collection.txt", "Existing files are not overwritten"):
+            self.assertIn(phrase, text)
+        self.assertTrue({"paperplane", "minui", "nextui", "plorp"}.issubset(FIRMWARES))
+
+    def test_actual_cli_workflow(self):
+        cli = Path(os.environ.get("BIRD_DESKTOP_CLI", Path(__file__).with_name("migrate.py"))).resolve()
+        if not cli.is_file():
+            self.skipTest("migration CLI is not adjacent to the desktop module")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            old = root / "projection"
+            files = {"system/knulli.conf": b"# fixture\n",
+                     "roms/snes/original.sfc": b"original game fixture",
+                     "saves/snes/original.srm": b"ordinary save fixture",
+                     "bios/test.bin": b"bios fixture"}
+            for relative, value in files.items():
+                path = old / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(value)
+            target = root / "fresh"
+            (target / "Bird").mkdir(parents=True)
+            (target / "Bird/layout").write_text("bird-layout-v1-A\n")
+            w = Workflow(str(old), "auto", str(root / "backup"), str(target))
+            for action in ("plan", "backup", "verify", "restore"):
+                report = call_cli(w.arguments(action), cli=cli)
+                w.completed(action, report)
+            self.assertEqual((target / "ROMS/SNES/original.sfc").read_bytes(), files["roms/snes/original.sfc"])
+            self.assertEqual((target / "ROMS/bios/test.bin").read_bytes(), files["bios/test.bin"])
+            for relative, value in files.items():
+                self.assertEqual((old / relative).read_bytes(), value)
+            self.assertEqual({row["path"] for row in report["files"] if row["status"] == "retained"},
+                             {"system/knulli.conf", "saves/snes/original.srm"})
+
+    def test_cli_invocation_preserves_path_and_unicode(self):
+        with tempfile.TemporaryDirectory() as d:
+            script = Path(d) / 'fixture CLI.py'
+            script.write_text('import json, sys\nprint(json.dumps({"args":sys.argv[1:]}, ensure_ascii=False))\n')
+            self.assertEqual(call_cli(['plan', '/tmp/Library ポケモン'], cli=script),
+                             {'args': ['plan', '/tmp/Library ポケモン']})
+            script.write_text('import sys\nprint("could not verify", file=sys.stderr)\nsys.exit(1)\n')
+            with self.assertRaisesRegex(DesktopError, 'could not verify'):
+                call_cli(['verify', '/tmp/backup'], cli=script)
+
+
+if __name__ == '__main__':
+    unittest.main()
