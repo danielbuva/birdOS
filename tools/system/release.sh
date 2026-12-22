@@ -1,0 +1,97 @@
+#!/bin/bash
+# The one build, from sources to a signed .birdupdate file.
+#
+#   release.sh OUT NUMBER FOLLOWS KEYS [STEP]
+#
+# Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
+# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub.
+# FOLLOWS is the lowest build number this one may replace. With an unused
+# BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
+# older pair to copy only the checked downloads from. STEP resumes a stopped
+# run: prepare fetch base boot cores apps providers system sign.
+# Nothing here writes to a card or publishes anything.
+set -euo pipefail
+[[ $# = 4 || $# = 5 ]] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+mkdir -p "$1"
+out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}
+case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+[[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
+export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
+image=bird-source:2025.02.20
+cd "$repo"
+[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo 'commit or drop the local changes first'; exit 1; }
+git fetch -q origin main
+git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
+commit=$(git rev-parse HEAD)
+if [[ $from = prepare ]]; then echo "$commit" >"$out/commit"; fi
+[[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
+
+on=
+step() {
+    if [[ $from = "$1" ]]; then on=1; fi
+    [[ -n $on ]] || return 1
+    echo "== $1 $(date +%T)"
+}
+run() {
+    local log=$out/$1.log start=$SECONDS
+    "$here/build.sh" "$@" >"$log" 2>&1 || { echo "FAILED: $*, see $log"; tail -25 "$log"; return 1; }
+    echo "$* $((SECONDS - start)) s" | tee -a "$out/times.txt"
+}
+# The two ABIs have separate volumes, so their long stages run together.
+both() {
+    local other
+    run "$1" & other=$!
+    run "$2" || { wait "$other" || true; return 1; }
+    wait "$other"
+}
+
+if step prepare; then
+    for abi in '' -armhf; do
+        docker volume create "$BIRD_SOURCE_VOLUME$abi" >/dev/null
+        [[ -n ${BIRD_CACHE_VOLUME:-} ]] || continue
+        docker run --rm --network none --user 0 -v "$BIRD_CACHE_VOLUME$abi:/old:ro" -v "$BIRD_SOURCE_VOLUME$abi:/new" \
+            "$image" bash -ec '[ -z "$(ls -A /new)" ] || { echo "volume is in use"; exit 1; }
+            cp -a /old/cache /new/cache; chown --reference=/old /new; chmod --reference=/old /new'
+    done
+fi
+if step fetch; then
+    for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
+fi
+if step base; then both armhf base; fi
+if step boot; then run firmware; run kernel; run early; fi
+if step cores; then run cores; fi
+if step apps; then both apps-armhf apps; run clients; run saves; fi
+if step providers; then run providers; run port-libs; run reader; fi
+if step system; then
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
+    rm -rf "${out:?}/guest"
+    run system-multilib
+    run system-multilib-test & checks=$!
+    BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
+    wait "$checks"
+fi
+if step sign; then
+    rm -rf "${out:?}/scratch" "$out/b$number"
+    mkdir "$out/b$number"
+    release=$(python3 -B "$here/version.py")
+    PYTHONPATH=$here python3 -B - "$out" "$release" "$number" "$follows" "$keys" <<'PY'
+import sys
+from pathlib import Path
+import updates
+out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
+build = out/("b" + number)
+updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
+                   image="console-multilib", rescue_key=keys/"key.pub")
+updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))
+desc = updates.offline.verify_build(build, keys/"key.pub")
+print("signed", desc["release"], "build", desc["build"])
+PY
+    rm -rf "${out:?}/scratch" "$out/guest"
+    file=$out/birdOS-${release#v}-build$number.birdupdate
+    rm -f "$file"
+    python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file"
+    ls -l "$file"
+fi
+echo "done $(date +%T)"
