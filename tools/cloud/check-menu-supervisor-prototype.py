@@ -6,6 +6,7 @@ substitute names for their effects, and measure only the blocked fixture
 parent. This is not a full supervisor replacement or physical timing test.
 """
 import argparse
+import concurrent.futures
 import errno
 import os
 from pathlib import Path
@@ -42,12 +43,17 @@ REQUEST=fixture-request
 FIXTURE = r'''
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 int main(int argc, char **argv) {
     if (argc != 4) return 1;
     if (!strcmp(argv[3], "early")) return 10;
+    if (!strcmp(argv[3], "timeout-term") || !strcmp(argv[3], "timeout-kill")) {
+        if (!strcmp(argv[3], "timeout-kill") && signal(SIGTERM, SIG_IGN) == SIG_ERR) return 2;
+        for (;;) pause();
+    }
     int fd = open(argv[1], O_WRONLY|O_CREAT|O_EXCL, 0600);
     if (fd < 0 || dprintf(fd, "%ld\n", (long)getpid()) < 0 || close(fd)) return 1;
     fd = open(argv[2], O_RDONLY);
@@ -77,19 +83,23 @@ normal_dispatch() {
 case "$1" in
     --exit-fixture) normal_dispatch "$2" ;;
     --handoff-fixture) HANDOFF_ACTION=$2; dispatch_handoff_action ;;
-    --wait-fixture)
+    --wait-fixture|--loop-fixture)
         FIRST_FRAME=$3
-        [ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
-        "$2" "$3" "$4" "$5" &
-        pid=$!
-        if ! mark_healthy "$pid"; then
-            if launcher_exited "$pid"; then reap_launcher "$pid"; else stop_and_reap_launcher "$pid"; fi
-            echo startup-failure
-            exit 1
-        fi
-        echo ready
-        reap_launcher "$pid"
-        normal_dispatch "$LAUNCHER_RESULT"
+        while :; do
+            [ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
+            "$2" "$3" "$4" "$5" &
+            pid=$!
+            if ! mark_healthy "$pid"; then
+                if launcher_exited "$pid"; then reap_launcher "$pid"; else stop_and_reap_launcher "$pid"; fi
+                echo "startup-result $LAUNCHER_RESULT"
+                echo startup-failure
+                exit 1
+            fi
+            echo ready
+            reap_launcher "$pid"
+            normal_dispatch "$LAUNCHER_RESULT"
+            [ "$1" = --loop-fixture ] || break
+        done
         ;;
     *) exit 2 ;;
 esac
@@ -192,11 +202,15 @@ def run_wait(command, child, folder, mode, status):
                 raise RuntimeError("fixture reader did not wait on gate")
             with os.fdopen(fd, "wb") as stream:
                 stream.write(bytes([status]))
-        remainder, _ = proc.communicate(timeout=5)
+        remainder, _ = proc.communicate(timeout=30 if mode.startswith("timeout-") else 5)
         chunks.extend(remainder)
         text = chunks.decode(errors="replace")
-        if mode == "early":
+        if mode != "ready":
             assert proc.returncode == 1 and emitted(text) == ("startup-failure",), text
+            result = {"early": 10, "timeout-term": 143, "timeout-kill": 137}[mode]
+            assert f"startup-result {result}\n" in text, text
+            if mode.startswith("timeout-") and command[0].endswith("bash"):
+                assert "bird stock-root first-frame timeout" in text, text
         else:
             name = NAMES[status - 10] if 10 <= status <= 21 else "stop"
             assert proc.returncode == (name == "stop"), text
@@ -214,11 +228,100 @@ def run_wait(command, child, folder, mode, status):
         fifo.unlink(missing_ok=True)
 
 
+def run_loop(command, child, folder, statuses):
+    marker = folder / "ready"
+    fifo = folder / "gate"
+    marker.write_text("stale\n")
+    os.mkfifo(fifo)
+    proc = sp.Popen([*command, "--loop-fixture", str(child), str(marker), str(fifo), "ready"],
+                    stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, start_new_session=True)
+    chunks = bytearray()
+    pids = []
+    try:
+        with selectors.DefaultSelector() as sel:
+            sel.register(proc.stdout, selectors.EVENT_READ)
+            for turn, status in enumerate(statuses, 1):
+                deadline = time.monotonic() + 5
+                while emitted(chunks.decode(errors="replace")).count("ready") < turn:
+                    assert time.monotonic() < deadline, chunks
+                    if sel.select(0.2):
+                        block = os.read(proc.stdout.fileno(), 65536)
+                        assert block, chunks
+                        chunks.extend(block)
+                # Each ready marker belongs to this turn's actual fixture
+                # child; a stale previous marker cannot release the gate.
+                for _ in range(100):
+                    try:
+                        pid = int(marker.read_text().strip())
+                        break
+                    except (FileNotFoundError, ValueError):
+                        time.sleep(0.01)
+                else:
+                    raise AssertionError("fixture did not publish a PID")
+                assert pid not in pids, (pid, pids)
+                own = read_mem(pid)
+                if "PPid" in own:
+                    assert own["PPid"] == proc.pid, own
+                pids.append(pid)
+                for _ in range(100):
+                    try:
+                        fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                        break
+                    except OSError as exc:
+                        if exc.errno != errno.ENXIO:
+                            raise
+                        time.sleep(0.01)
+                else:
+                    raise AssertionError("fixture did not wait on gate")
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(bytes([status]))
+        out, _ = proc.communicate(timeout=5)
+        chunks.extend(out)
+        trace = emitted(chunks.decode(errors="replace"))
+        # Shell's terminal diagnostic is not an action name; require its
+        # exact unexpected status before assigning the shared stop outcome.
+        if command[0].endswith("bash"):
+            assert f"bird launcher unexpected post-frame exit={statuses[-1]}; stopping" in chunks.decode(), chunks
+            trace += ("stop",)
+        expected = tuple(x for status in statuses for x in
+                         ("ready", NAMES[status-10] if 10 <= status <= 21 else "stop"))
+        assert proc.returncode == 1 and trace == expected, (trace, expected, chunks)
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        marker.unlink(missing_ok=True)
+        fifo.unlink(missing_ok=True)
+
+
+def compare_extended(shell, compiled, child, work):
+    # Four actual production-loop deadline/grace pairs in independent scratch
+    # dirs. They are I/O waits, not performance tests; do not shorten the
+    # constants in either arm to make the test faster.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = []
+        for label, cmd in (("shell", shell), ("c", compiled)):
+            for mode in ("timeout-term", "timeout-kill"):
+                folder = work / f"{label}-{mode}"
+                folder.mkdir()
+                jobs.append(pool.submit(run_wait, cmd, child, folder, mode, 0))
+        for job in jobs:
+            job.result()
+    print("host matched 4 actual timeout/reap cases: TERM=143 and KILL escalation=137 per arm")
+    for label, cmd in (("shell", shell), ("c", compiled)):
+        for number, statuses in enumerate(((10, 13, 21, 0), (19, 15, 17, 137))):
+            folder = work / f"{label}-loop-{number}"
+            folder.mkdir()
+            run_loop(cmd, child, folder, statuses)
+    print("host matched 4 repeated-menu fixtures: 16 launches total, 12 normal dispatches, 4 fail-stops")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", default=os.environ.get("CC", "cc"))
     parser.add_argument("--ubsan", action="store_true",
                         help="repeat the existing fixtures with undefined-behavior checks, not memory measurements")
+    parser.add_argument("--extended", action="store_true", help="also run actual 20-second deadline and repeated-menu fixtures")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bird-menu-prototype-") as temp:
         work = Path(temp)
@@ -246,6 +349,8 @@ def main():
             samples = [run_wait(command, child, work, "ready", n) for n in (10, 13, 0, 21, 137)]
             if not args.ubsan:
                 print(f"{label} parent blocked fixture snapshots: {samples}")
+        if args.extended:
+            compare_extended(bash, compiled, child, work)
         if args.ubsan:
             reports = list(work.glob("ubsan.*"))
             assert not reports, "\n".join(p.read_text() for p in reports)

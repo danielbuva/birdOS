@@ -36,7 +36,7 @@ behavioral parity gate, not a passing test against the prototype.
 | Input tester; battery settings; update screen and status 10 reboot; Bluetooth and import saves optional presence; problem-report result; Wi-Fi screen and stop (483–566) | Keep dedicated helpers; route through one typed dispatch table. Missing optional component returns to menu. Update verification stays with update owner; pack mounting with task 44. | S: dispatch rows, tester logging, Bluetooth/import absent and failed screens, report saved/fail argument propagation; tool-specific tests (`test-input-tester-c.sh`, `test-import-os-saves.py`, `test-bird-bluetooth.py`, update/handheld tests). Needs full argv, failure/return, missing pack, update reboot and Wi-Fi teardown parity. P action mapping only. |
 | Atomically published early action: consume before dispatch; reject torn/multi-line/unknown; early reload consume-only; completed action plus interactive marker (568–637) | Small menu owner, shared enum for early and final launcher. Consume and dispatch must remain one-shot; no permission to infer action from partial state. | S: line reader and enum, static dispatch contracts; P: accepted plus ordinary malformed records, consume/reinvoke. Needs failed-remove/real publication and marker/owner-race tests. |
 | Archive early logs, load exact initramfs launcher identity, first frame/owner exit race, timeout/revalidation/retirement; pidfd-backed wait/historical fallback (639–757, 877–901) | Small owner may reuse `bird-pidwait`; PID 1 already owns reaping and general process tracking. Preserve actual early owner across switch-root and do not relaunch solely to simplify code. Retire only verified exact owner. | S static stale/retire/health hooks; boot/`check-system.py --handoff` and `test-bird-local-binary.sh` (pidwait contract) coverage where available. Needs early-frame after switch-root, completed action, stale PID/executable, timeout and adopted owner exit parity. P handles direct fixture child **only**. |
-| Final-root readiness poll, early death/timeouts, stop then reap, remove stale marker, launch child, settle CPU only after first frame, wait final exit and restart on known action; fail stopped on unexpected exit (759–817, 903–946) | Resident small owner (direct child wait and typed action) preserves no periodic wakeups while menu is healthy; check child liveness before/after marker. `bird-init` observes service failure, no automatic restart. | S: stale marker removal, no recovery-loop contract, governor sequence, fail stopped. P: exact shell health functions and 5 blocked ready+exit cases, early child exit with stale marker. Needs full timeout/termination/escalation, wakeup/race and multiple-loop parity. |
+| Final-root readiness poll, early death/timeouts, stop then reap, remove stale marker, launch child, settle CPU only after first frame, wait final exit and restart on known action; fail stopped on unexpected exit (759–817, 903–946) | Resident small owner (direct child wait and typed action) preserves no periodic wakeups while menu is healthy; check child liveness before/after marker. `bird-init` observes service failure, no automatic restart. | S: stale marker removal, no recovery-loop contract, governor sequence, fail stopped. P: exact shell health functions and 5 blocked ready+exit cases, early child exit with stale marker. Extended P: timeout/TERM/escalation and multiple-loop dispatch parity for explicit fixture children; integrated wakeup/race and full action parity still needed. |
 | Background deferred adoption if saves-p2 not marked; once-per-boot idle index with pause on active content; log pruning only after application-ready, idle I/O available and no active content; cleanup before either job or early adoption (819–876) | `bird-scope adopt` owns save migration; index/prune existing programs under low priority; menu owner starts delayed one-shot jobs after storage and crash cleanup, or delegate to typed bird-init units only with same gating. No new mandatory discovery on launch/boot. | `test-save-adoption.py` supervisor once/marker test, `test-stock-root-compat-log-prune.py::test_supervisor_hook` verifies index/prune gate. Needs race with content and crash guard, delayed starts, missing ionice/disabled index, failure/marker behavior parity. |
 
 There are therefore two separable parts: resident wait/action selection and
@@ -108,6 +108,35 @@ rechecks), five ready-child cases and one early exit per arm with no
 reports. The ordinary uninstrumented suite also passed. This is a checked
 execution of a disposable fixture, not evidence about the broader launcher
 or system runtime and not closure of task 51.
+
+## Extended child lifecycle fixtures
+
+```sh
+python3 -B tools/cloud/check-menu-supervisor-prototype.py --extended
+python3 -B tools/cloud/check-menu-supervisor-prototype.py --cc gcc --ubsan --extended
+```
+
+**Verified HOST** (same c4e8d7e base, GCC 14.2.0, x86-64 Linux): retain
+the real 1,000 readiness polls and 50 termination polls at 20 ms; never
+shorten the deadline in the extracted functions or the C arm. Each arm
+passes a child that never publishes its first-frame marker and responds
+to TERM (reaped exit status 143), then a child that never publishes it
+and ignores TERM (reaped exit status 137 after KILL escalation). Both
+stop without dispatching; the shell's timeout reason is also checked.
+Four cases in independent scratch folders, not device timing.
+
+A bounded fixture driver also runs two four-launch sequences in each
+parent: content → reload → Wi-Fi → unexpected exit 0; import →
+tester → update → unexpected exit 137. Every launch emits readiness,
+uses a fresh fixture child and its own PID marker, and the exact shell
+dispatch table or the C fixture emits the prior action name before the
+next ready event. Both stop after the fourth launch; no stale marker or
+automatic retry accepted. This gives 16 launches, 12 expected dispatches,
+and four fail-stops across the two arms. All cases also passed the
+UBSan-instrumented runner with no reports. The production actions are
+still replaced by printed names; no adopted owner, service, storage
+or device effects have been exercised. The ordinary cases remain
+unchanged, and extended coverage is opt-in due to the actual wait.
 
 ## Remaining qualifications (not met)
 
