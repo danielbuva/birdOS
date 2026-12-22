@@ -2231,3 +2231,21 @@ mutable user choices or profile pre-copy at boot. Confirm from
 normal guest trace and matched first picture/audio/selection bytes
 before owner changes; internal closed-provider file traces remain
 unmeasured.
+
+### Film and port ownership review (task 75, source)
+
+**Analysis** at `a89d571a`; prior recorded native port/media timings
+above remain separate. No new execution or timing claim.
+
+| Route | Fixed at construction or setup | Live duties and candidate |
+| --- | --- | --- |
+| Film/music | [card.py](../tools/system/card.py) installs native position handling in the retained compatibility hook at construction; native owner supplies kiosk/profile facts. | [Media wrapper](../kernel/rocknix/stock-root/bird-mpv-player.sh) checks actual content/controller helper; per-session IPC, one controls child, kiosk geometry, position and volume ownership are live. Native route already avoids legacy geometry helpers. Consider event notification instead of the controls' conditional 10 ms socket-ready retry only if measured; retain watch-before-recheck, timed recovery and first-input behavior. |
+| Ordinary port/PortMaster | [prepare-ports.sh](../kernel/rocknix/stock-root/prepare-ports.sh) stages and verifies offline provider/checkpoint; first selection, not boot, establishes actual namespace and adapter readiness. | Arbitrary engine display readiness, verified current provider, custom controller mapping, retained runtime and offline fallback are live. [Matching PortMaster control](../tools/system/portmaster-control.txt) re-reads RAM and checks installed armhf loader per matching invocation; evaluate emitting a verified composed-profile ABI fact and setup-measured RAM only with correct invalidation. Keep fallback for unknown version, external controllers and live user mappings. |
+
+The PortMaster UI's battery/network path is distinct from the ordinary
+port route. Do not remove arbitrary shell profile functions merely
+because a native route's environment already matches. Any adapter
+reuse must verify exact destination identity, permissions and user
+state. No launcher/runner changes, raw initiation bypass, position
+format or trust-model change. Needs normal guest route trace and
+matched first picture/controls before a proposal becomes implementation.
