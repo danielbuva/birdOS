@@ -95,6 +95,12 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 - **B10 mGBA, old core against new:** frame time and late frames, press to picture, sound in a 32768 Hz and a 65536 Hz game, one save, quit and resume, BIOS if present.
 - **B11 Import saves:** with no old card it says so and returns. With a copy of a muOS card: counts, A copies, each save loads in its game, a second run finds nothing new. Hash the old card before and after on the Mac: every partition unchanged. Also import a game that was already tried on birdOS: its automatic state still opens first, so check what the player sees.
 - **B12 What runs where:** [SCHEDULING](SCHEDULING.md#trial-on-b) steps 1 to 3 with [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only): its own cost, one trace of each baseline game plus Saturn and a port, then games on cores 1 to 3 against today's free placement in ABBA order. Traces from step 2 also fill G2 and the wakeups in G7. Never on C.
+- **B13 PCSX-ReARMed, pinned against newer (one trial core, no other change):** build e18c574 with the [recipe changes](GAMING_STACK.md#pcsx-rearmed-version) on a branch and put it beside the pinned core.
+  1. In an empty folder, `time ps-bench -n 2000 -w 300 CORE.so PROGRAM` for both at 1008 and 1416 MHz, median of five. PROGRAM is the built scene, or any PlayStation game on the card (it runs without buttons). Compare elapsed time: `ms` adds up all threads.
+  2. Three games, one of them heavy in 3D and one with films, ABBA, 40 presses and 10 minutes each: frame time, late frames, press to picture, sound underruns, battery voltage, memory. Record each with `play-trace`.
+  3. Launch time with the BIOS folder as shipped and with 50 files in it.
+  4. A resume point and a memory card save made on the pinned core open in the newer one, and the other way round. No `pcsx-card2.mcd` appears.
+  5. If all hold, PCSX with two images and no video thread, as in the short queue test. Adopt it only at a steady 60 fps.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later

@@ -543,6 +543,109 @@ time and late frames, press to picture, and sound in a 32768 Hz and a
 BIOS load if a BIOS is present. Keep the new pin unless it loses on any of
 these.
 
+## PCSX-ReARMed version
+
+2026-12-22. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
+(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later) after check B13. The pin
+is unchanged. Everything here ran in qemu-user on generated or freely licensed
+programs, never on a unit and never with a commercial game.
+
+**A mistake in today's build.** The AArch64 core draws everything on the
+emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
+the H700 platform block never defines `THREAD_RENDERING`, so the option is not
+compiled in. The newer core has a new graphics thread that any plugin can use,
+and turns it on by itself with two or more cores.
+
+**Work per frame.** Millions of AArch64 instructions, recompiler thread off so
+that runs repeat, 300 frames, our own checksums left out. The emulation thread is
+what a frame waits for, plus whatever drawing is still unfinished at the end.
+
+| Program | All threads, pin | Newer | Emulation thread, pin | Newer |
+| --- | --- | --- | --- | --- |
+| Generated scene: 60 lit textured cubes, sprites, 24 voices, reverb | 5.02 | 4.30 | 5.02 | **2.33** (-54%) |
+| PSn00bSDK balls | 3.64 | 3.70 | 3.64 | **1.77** (-51%) |
+| PSn00bSDK tilesasm | 1.87 | 1.92 | 1.87 | **1.11** (-40%) |
+| ps1-tests spu/playback, sound only | 2.32 | 1.42 | 2.32 | **1.42** (-39%) |
+| PSn00bSDK render2tex | 1.37 | 1.32 | 1.37 | **0.97** (-29%) |
+| n00bdemo, 640 x 480 | 2.85 | 2.83 | 2.85 | **2.10** (-26%) |
+| PSn00bSDK billboard | 1.18 | 1.15 | 1.18 | **0.95** (-19%) |
+| PSn00bSDK fpscam | 1.31 | 1.34 | 1.31 | **1.14** (-13%) |
+| ps1-tests mdec/movie | 1.39 | 1.34 | 1.39 | 1.34 (-4%) |
+
+In the generated scene sound costs 44% less and drawing 9% less. Total work is
+between 39% lower and 3% higher here (7% higher while reading a disc, where the
+newer core read 12% more in the same time), so battery should hardly change, but a
+second core wakes each frame. None of this is time: cache misses and waits are not
+counted. The stripped core grows from 1719 to 1727 kB and its zeroed memory
+shrinks by 1.4 MB.
+
+**Correctness.**
+
+- **3D maths:** ps1-tests' recorded console results, changed only to go on after
+  a failure. The pin passes 561 of 1150, the newer core 1138 with its recompiler
+  and 1150 with its interpreter. Many of these use operand bits few games use.
+- **Drawing:** the converted arm64 assembly gave the same pixels as the C version
+  in 200 random runs of 300 batches each, 120 of them at enhanced resolution. In
+  40 ps1-tests programs the two cores end with the same video memory, apart from
+  the mask bit of see-through untextured shapes (now cleared, as documented for the
+  console) and a few pixels in two tests of undefined overlaps and texture reads.
+  Two console checks that the pin failed now pass, and none got worse.
+- **Pictures:** once started, the generated scene is identical, picture for
+  picture, on both, also through a real boot with the free OpenBIOS (1200 of
+  1200). The graphics thread changed no picture and added no frame of delay.
+- **Repeatability:** with default options five runs of the pin gave three different
+  picture sequences, because recompiling on another thread changes its timing.
+  In three of the five the scene stayed silent: its sound upload was lost. Nine
+  runs of the newer core gave one picture sequence, always with sound. A few
+  samples can still differ between runs.
+- **Sound:** envelopes were rewritten to the current console documentation, so
+  output is not sample-equal. Loudness per 50 ms mostly stays within 5%.
+- **Disc:** reads from CUE and CHD gave the same bytes, and a disc's audio track
+  plays the same.
+
+**Saves.** States are the same size, and each core takes the other's. In six
+programs, and during a disc read, 199 of 199 pictures after the resume (198 in
+balls, on either core) match an uninterrupted run, in both directions. Sound returns
+at once, with 0.8 to 1.05 times the usual loudness in the first 50 ms. So `state-formats.tsv` can keep number 1. The first
+memory card is still the 128 KB that RetroArch holds, byte for byte.
+
+**What the recipe must change with the pin.** In [cores.sh](../tools/system/cores.sh),
+the defaults in `frontend/libretro_core_options.h`:
+
+1. `pcsx_rearmed_memcard2` defaults to `shared` now. Left alone, every game gets a
+   second card, `pcsx-card2.mcd`, in the save folder, outside the managed saves.
+   Set `none`, which is what the pin does.
+2. `pcsx_rearmed_gpu_thread_rendering` has the values `auto`, `disabled` and
+   `enabled`. The `sync` edit finds nothing and stops the build. Set `enabled`:
+   four cores are a fact here, not something to count at each launch.
+   `pcsx_rearmed_drc_thread` gets `enabled` for the same reason.
+3. `pcsx_rearmed_display_info` shows notices such as the BIOS name in the game.
+   Set `disabled`.
+4. The core now looks through the whole BIOS folder at every start and opens each
+   512 KB or 4 MB file there. Measure that on the card. If it shows, patch it to
+   try `scph1001.bin` first.
+5. Renew the source record (miniz replaces zlib, libchdr and lightrec moved), the
+   state digest, and the wording in the gaming inventory. The platform patch
+   applies unchanged.
+
+With the four new defaults in 1 to 3 the core builds, draws and plays the generated
+scene as before and leaves the save folder empty.
+
+**Rerun.** Build [ps-bench.c](../tools/system/ps-bench.c) with libretro-common's
+`libretro.h`, and the [scene](../tools/system/ps-test-scene.c) and
+[disc](../tools/system/ps-test-disc.c) programs with PSn00bSDK.
+`ps-bench -n 600 -H hashes CORE.so scene.exe` prints one line of checksums per
+frame, `-s 400:FILE` and `-l FILE` save and load a state, and
+[ps-count.py](../tools/system/ps-count.py) gives the table above. ps-bench also
+runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
+(`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
+`elf2x` skips segments below 0x80010000.
+
+**Needs a unit.** B13 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md). Take the newer pin
+unless it loses on frame time, sound or a resume. If it wins, repeat the
+[short queue test](#retroarch-frame-queue-on-b): PCSX kept the long queue only
+because it fell to 58.7 fps, and it now has less to do before the flip.
+
 ## Order of work
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and

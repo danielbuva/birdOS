@@ -113,7 +113,7 @@ def inventory(info, system=None, build=None, readelf="readelf"):
                             "flycast2021-lr/patches/aarch64/000-platform.patch"),
             "mupen64plus_next": ("AArch64 dynarec; H700 GLES3",
                                  "mupen64plus-nx-lr/patches/000-platform.patch"),
-            "pcsx_rearmed": ("ari64 dynarec, NEON GPU; synchronous threaded-render option",
+            "pcsx_rearmed": ("ari64 dynarec, NEON GPU; graphics on the emulation thread, the threaded option is not compiled in",
                              "pcsx_rearmed-lr/patches/aarch64/"),
             "yabasanshiro": ("rockpro64 path enables ARM dynarec and forces GLES",
                              "yabause/src/libretro/Makefile#L151-L163"),
