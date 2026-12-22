@@ -10,7 +10,8 @@ writing any card.
 
 FEL is the H700 boot ROM's USB download mode. When the ROM finds nothing to
 boot, it waits on the USB OTG port for a host running `sunxi-fel` from
-[sunxi-tools](https://github.com/linux-sunxi/sunxi-tools). The host can read
+[sunxi-tools](https://github.com/linux-sunxi/sunxi-tools). Build that from Git
+(`2549daa` checked): v1.4.2 lacks H616 and FIT support. The host can read
 and write memory and registers, run our SPL, and load BL31 and U-Boot proper
 into RAM. Nothing is written to a card.
 

@@ -55,6 +55,10 @@ the plain decoder from source for the [guest check](test-direct.sh).
 [deep sleep](../../docs/DEEP_SLEEP.md). The item `sleep` of `jump/build.sh`
 puts it into a loader. That is a proposal: the build above does not use it.
 
+The item `fit-align` is a second proposal, for every start: the first stage
+copies BL31, U-Boot proper and the DTB one uncached byte at a time today, because the
+images sit 4 bytes off. See [the numbers](../../docs/DEEP_SLEEP.md#what-the-larger-loader-costs-at-every-start).
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.

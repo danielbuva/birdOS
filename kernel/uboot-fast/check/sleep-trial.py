@@ -70,6 +70,8 @@ def once(seconds, clock):
     write("/power/mem_sleep", "deep")
     write("/class/rtc/rtc0/wakealarm", "0")
     write("/class/rtc/rtc0/wakealarm", f"+{seconds}")
+    # If RAM came back damaged, as little as possible should be waiting to reach a card.
+    os.sync()
     asleep = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
     write("/power/wakeup_count", events)
     write("/power/state", "mem")

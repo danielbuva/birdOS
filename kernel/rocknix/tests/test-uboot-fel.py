@@ -69,7 +69,7 @@ def fdt(tree):
     return head + rsv + bytes(body) + bytes(strings)
 
 
-def loader(*, uboot_size=0x8000, description=DT, uboot_entry=False, compression="none",
+def loader(*, note="", uboot_size=0x8000, description=DT, uboot_entry=False, compression="none",
            spl_len=40960, dt_name=DT, corrupt=False):
     uboot = bytes((i * 7) & 0xFF for i in range(uboot_size))
     atf = b"\x11" * 0x6000
@@ -84,7 +84,7 @@ def loader(*, uboot_size=0x8000, description=DT, uboot_entry=False, compression=
         images["uboot"]["entry"] = 0x4A000000
     images["atf"].update(os="arm-trusted-firmware", arch="arm64", load=0x40000000, entry=0x40000000)
     images["fdt-1"]["compression"] = "none"
-    tree = {"description": "synthetic loader", "images": images,
+    tree = {"description": "synthetic loader" + note, "images": images,
             "configurations": {"default": "config-1", "config-1": {
                 "description": description, "firmware": "atf", "loadables": ["uboot"], "fdt": "fdt-1"}}}
     fit = bytearray(fdt(tree))
@@ -114,6 +114,10 @@ class ImageCheck(unittest.TestCase):
         self.assertEqual(result["dt_name"], DT)
         self.assertEqual(result["entry"], "0x40000000")
         self.assertEqual(result["dtb_at"], hex(0x4A000000 + 0x8000))
+
+    def test_copy_step_follows_the_alignment(self):
+        steps = {fel_image.check(loader(note="+" * n))["spl_copy_step"] for n in (0, 4)}
+        self.assertEqual(steps, {1, 8})
 
     def test_payload_matches_birdjump(self):
         raw = loader()

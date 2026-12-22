@@ -187,6 +187,10 @@ def check(raw):
         if start < FEL_SRAM_END and end > SPL_ADDR:
             raise Problem(f"{name!r} loads to SRAM at {start:#x}, where the SPL and FEL live")
 
+    # SPL runs uncached. Its memcpy moves 8 bytes at a time only if both ends
+    # are aligned (jump/patches/fit-align.patch), otherwise single bytes.
+    aligned = all(address % 8 == 0 and fit.index(data) % 8 == 0 for address, data in
+                  [(i["load"], i["data"]) for i in loaded] + [(uboot["load"] + size, dtb["data"])])
     payload = uboot["data"] + dtb["data"]
     return {
         "loader_sha256": hashlib.sha256(raw).hexdigest(),
@@ -198,6 +202,7 @@ def check(raw):
                     "entry": None if i["entry"] is None else hex(i["entry"])} for i in loaded],
         "entry": hex(entry["entry"]),
         "dtb_at": hex(uboot["load"] + size),
+        "spl_copy_step": 8 if aligned else 1,
         # Same bytes as jump/fit-payload.py writes for this loader, so a FEL
         # boot runs exactly the proper that birdjump and the card run.
         "proper_payload_sha256": hashlib.sha256(payload).hexdigest(),
@@ -224,6 +229,7 @@ def main(argv):
             print(f"  {item['name']}: {item['bytes']} bytes at {item['load']}"
                   + (f", entry {item['entry']}" if item["entry"] else ""))
         print(f"entry {result['entry']}, control DTB at {result['dtb_at']}")
+        print(f"from a card, SPL copies {result['spl_copy_step']} byte(s) at a time")
         print(f"proper payload {result['proper_payload_sha256']}")
         print("ok: sunxi-fel places what SPL places")
     return 0

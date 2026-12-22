@@ -7,6 +7,33 @@ new on today's loader, which does not offer it.
 
 dani decides whether it stays, by [what it adds to latency](#latency).
 
+## The decision for dani
+
+**The question:** may this one loader, named by its digest, run on B? Not
+asked yet. The candidate below should be rebuilt first.
+
+| | |
+| --- | --- |
+| Built on the Mac, on no card | `a17a664a9a01923b8674853cf97f1a474921a3fd3324dd329e2e10e210c6aa2d`, 498,745 bytes, two identical builds |
+| What changes | Only BL31, 41,065 to 65,641 bytes. First stage and U-Boot proper equal today's `fe50103b` |
+| Still to do | Rebuild with `fit-align` as well (see [the start](#what-the-larger-loader-costs-at-every-start)). It moves the images by 4 bytes and changes one unused text in the control DTB, so it has another digest |
+
+**What could go wrong**
+
+| Risk | What happens | Way back |
+| --- | --- | --- |
+| The loader does not start | B stays dark | From USB: hold power until off, start normally. From the card: put the card in the Mac's reader and write today's loader back |
+| A wake hangs | The stub's watchdog restarts B after 16 s if the stub itself hangs. A hang later, in Linux, may need the power button. Unsaved progress is lost | Hold power until off |
+| RAM comes back damaged | Wrong data could reach the card. No simulation can rule this out | The trial tool compares 64 MB per sleep and writes pending data first. B's card holds nothing that must be kept |
+| B misses updates | With another loader on its card, B refuses birdOS updates. A USB start does not have this problem | Write today's loader back |
+
+**Recommended order:** first [from USB](#starting-it-from-usb-first), which
+writes nothing to the card. Only if every sleep passes there, write it to B's
+card to measure starts. A and C are not touched.
+
+**What dani needs to do:** for USB, take B's card out, connect the cable, press
+power, put the card back when asked. For the card, be near the Mac's reader.
+
 ## What it is
 
 Today's standby is software only: the game is frozen, the screen is off, the
@@ -70,7 +97,7 @@ Every "with deep sleep" figure is an **estimate, not a measurement**.
 | Going to sleep: lid to dark screen | 23 ms (C) | 23 ms. Deep sleep starts 15 minutes later, unseen | 0 |
 | Opening the lid within 15 minutes, to a lit screen | 262 ms (C) | 262 ms, the same code | 0 |
 | Opening the lid after 15 minutes | Cold boot: 1311.6 ms to the menu, then loading the game | 0.6 to 0.8 s to the same game | About 0.5 to 0.7 s **less** |
-| Power button to a usable menu | 1311.6 ms | 1312 to 1315 ms | About 1 ms, at most 3 |
+| Power button to a usable menu | 1311.6 ms | 1316 to 1320 ms as built. About 2 ms more than the same loader without deep sleep once `fit-align` is in | [4 to 8 ms, or about 2](#what-the-larger-loader-costs-at-every-start) |
 
 Today's figures are from [standby on C](BOOT_TO_GAME_HANDOFF.md#software-standby),
 in software and not by camera, and the [boot contract](BOOT_CONTRACT.md),
@@ -78,9 +105,8 @@ from the start of the ARM counter.
 
 Where the estimates come from:
 
-- **Power button.** The loader reads 20,480 more bytes. At the 23.8 MB/s of
-  that read this is 0.9 ms. ROCKNIX's patch also prints messages, about 6 ms of
-  serial output on every start. birdOS's copy leaves them out.
+- **Power button.** See the next section. ROCKNIX's patch also prints messages,
+  about 6 ms of serial output on every start. birdOS's copy leaves them out.
 - **Deep wake.** The stub waits 2.4 ms in total on the simulated board and
   needs perhaps 5 to 10 ms in all. The panel's own setup file asks for 251 ms of
   waits (120 ms after leaving sleep and 120 ms before the backlight). Other
@@ -89,6 +115,28 @@ Where the estimates come from:
 
 If deep sleep replaced standby from the first second, every short lid close
 would pay about 0.35 to 0.5 s more. That is why it does not.
+
+### What the larger loader costs at every start
+
+BL31 grows by 24,576 bytes with the Mac's toolchain. An earlier version of this
+page said about 1 ms, which counted only the card read. There are two parts:
+
+1. **Reading it from the card:** 1.0 ms at 23.8 MB/s.
+2. **Copying it into place.** The first stage has no data cache on, and its
+   `memcpy` moves 8 bytes at a time only when both ends are 8-byte aligned. In
+   today's loader all three images sit 4 bytes off, so every byte is a
+   separate RAM access. The extra 24,576 bytes make 49,152 accesses. At an
+   assumed 70 to 150 ns each that is 3.4 to 7.4 ms.
+
+BL31's own check of the RAM type is a few register reads.
+
+The same copy already costs every start today: about 433,000 bytes, so about
+866,000 accesses, or by the same assumption 60 to 130 ms.
+[fit-align.patch](../kernel/uboot-fast/jump/patches/fit-align.patch) shifts the
+images by 4 bytes. That leaves an eighth of the accesses, which **may save 50 to
+110 ms on every start**, with or without deep sleep. The access counts come from
+running the linked copy routine on a host. The time per access is a guess, so only a
+start from B's card shows the real gain. `fel-image.py` prints the copy step.
 
 ### Measuring it
 
@@ -107,7 +155,8 @@ For quick deep-sleep trials set `system.shutdown_delay=10` and the running-game
 delay likewise, and restore both afterwards.
 
 **Keep it if** the short lid close and going to sleep are unchanged within
-their ranges, the start costs no more than 3 ms, and every wake works.
+their ranges, the start costs no more than 3 ms against the same loader without
+the `sleep` item, and every wake works.
 
 ## What the review checked
 
@@ -116,7 +165,7 @@ their ranges, the start costs no more than 3 ms, and every wake works.
 | Does anything else use SRAM A1? | No. BL31 runs from RAM with nothing linked below 0x40000000, which the build now checks, and Linux only describes SRAM C |
 | Do the log messages cost time? | Yes, about 6 ms per start and 7 ms per wake. Removed. The stub leaves the same facts in RTC registers |
 | Does the patch change BL31 when switched off? | No, the file is byte-identical. The build checks it |
-| How much larger is the loader? | 20,480 bytes with the LPDDR4 stub alone, not the 41 KB first noted for two stubs |
+| How much larger is the loader? | 24,576 bytes with the Mac's toolchain and the LPDDR4 stub alone (20,480 with Ubuntu's), not the 41 KB first noted for two stubs |
 | Do ROCKNIX's kernel patches all fit? | 0157 must **not** be used: it hides the power key press that woke the unit, and `bird-standby` needs that press. birdOS already has 0160, 0164 and 0166 in its own form. 0163 is taken without the amplifier switch, which waits 100 ms before a first sound. 0165 is left for later |
 | Licence | The stub is GPL-2.0-or-later. A release with it must ship its source. That belongs in the licence inventory and is dani's call |
 
@@ -136,6 +185,25 @@ candidate:
   with warnings as errors. The rest of that kernel was not built. The overlay
   changes only the second card's supply and the panel's pins.
 
+## Starting it from USB first
+
+Yes, [USB boot](FEL.md) can run this whole loader on B from RAM, by the
+source and `fel-image.py`. Nobody has tried it on an RG34XX-SP.
+
+- **What it proves:** that BL31 starts, that Linux sees `deep`, and that real RAM
+  survives sleep. Steps 4 and 5 below run unchanged, because the card's own
+  system starts as usual.
+- **What it cannot show:** start time. USB skips the first stage's read and copy.
+- **Safer than the card:** any restart, also the stub's watchdog, starts today's
+  loader from the card again. The RTC words survive that, so
+  `sleep-trial.py status` still says where it stopped.
+- **It needs hands at every start.** The ROM only waits for USB when no card
+  has a loader, so the card must come out first and go back in after.
+- **It needs `sunxi-fel` built from Git**, `2549daa` or later. The last release,
+  v1.4.2, has neither H616 support nor FIT loading.
+- **Order:** `check`, `strap`, then `boot` with today's loader. Only if
+  that reaches the menu, `boot` with the candidate.
+
 ## Trial on B
 
 **dani approves the exact loader digest before step 3.** Never on C. Keep the
@@ -153,17 +221,21 @@ lid open and the battery between 20% and 60%.
    kernel/uboot-fast/sleep/build.sh IN/uboot.tgz IN/atf.tgz IN/stub.tgz IN/gcc-asm.patch OUT
    ```
 
-   Then build the loader with the item list from the
-   [loader page](../kernel/uboot-fast/README.md#build), `sleep` added after
-   `package`, `SLEEP_BL31=OUT/bl31.bin` and a separate `OUT`. Keep
+   Then build two loaders with the item list from the
+   [loader page](../kernel/uboot-fast/README.md#build) in a separate `OUT`:
+   `aligned` with `fit-align` added after `package`, and `sleep` with
+   `fit-align,sleep` and `SLEEP_BL31=OUT/bl31.bin`. Keep
    `kernel/work/loader/loader.bin` as it is.
 2. **Check the files:** `sleep-stub.py` on this build, `fel-image.py` and
-   `spl-read.py` on the loader. Its first stage and U-Boot proper must equal the
-   current loader's. Send dani the digest and these results.
-3. **Start it.** Prefer [USB boot](FEL.md), which writes nothing, though it is
-   unproven on this handheld. Otherwise write B's card under the
+   `spl-read.py` on both loaders. `fel-image.py` must say that SPL copies 8 bytes
+   at a time. First stage and U-Boot proper must equal the current loader's, and
+   the control DTB may differ only in the FIT description. Send dani the digests and results.
+3. **Start it** [from USB](#starting-it-from-usb-first), then do steps 4 and 5.
+   Then, or if USB does not work and dani agrees, write B's card under the
    [usual rules](../kernel/uboot-fast/README.md#writing-a-card). A bad loader
-   needs the card in the Mac's reader.
+   needs the card in the Mac's reader. On the card, measure `aligned` and
+   `sleep` against `fe50103b`: `bird-bench.py boot -n 20 --clock` and 5
+   power-ons each. The first firmware marker should show the difference.
 4. **Look before sleeping.** `sleep-trial.py status` must list `deep`. Record
    the RAM size and `dram-training.py`, and run the boot benchmark. Set
    `system.suspend.deep=0` until step 6.
