@@ -61,7 +61,7 @@ The rest of this page is for the people building birdOS.
 | Item | State | Owner |
 | --- | --- | --- |
 | One image for every card size | `bird-grow` and `image.py --growable` pass host tests, not run on a device | Alpha thread |
-| Image assembled from one clean `main` commit | Not started | Mac thread, board task 36 |
+| Image assembled from one clean `main` commit | Test image from 8fad227 (build 5, development key) being written to card A. The alpha itself waits for the updater and the release keys | Mac thread |
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
@@ -70,8 +70,8 @@ The rest of this page is for the people building birdOS.
 | First start on a real card, bigger than the image | Not started. Card A, which dani allowed us to erase | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |
 | Copied games appear in the menu on this build | Not checked on a device | Mac thread |
-| Crash log in the build and seen working | In source, needs its [device trial](CRASH_LOG.md#device-trial) | Mac thread |
-| What Windows and macOS do with the visible BIRD drive | Not checked. macOS can damage names on it | Mac thread |
+| Crash log in the build and seen working | In the build, but [finds nothing after a restart](CRASH_LOG.md) on C. Needs a fix before the [device trial](CRASH_LOG.md#device-trial) | Mac thread |
+| What Windows and macOS do with the visible BIRD drive | macOS opens the card by itself after writing it and adds its Spotlight index to both drives. Checked on a real card (2026-12-21): both file systems stay clean, no birdOS file or short name changes, and the grow step still works on a copy. A writing tool that reads the card back may report a mismatch. Copying files to BIRD by hand and Windows are not checked | Mac thread |
 
 ## Updating an alpha
 
