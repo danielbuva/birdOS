@@ -967,7 +967,7 @@ with tempfile.TemporaryDirectory() as work:
                 raise AssertionError(mode)
             fixture["display"](card, dtb, mode)
             assert (card / "dtb.img").read_bytes() == (b"board" if mode == "on" else b"panel")
-            assert ("/usr/bin/bird-hdmi || exit 1" in volume.read_text()) == (mode == "on")
+            assert volume.read_bytes() == (fixture["STOCK"] / volume.name).read_bytes()
 for name in fixture["dev"]["RUNTIME_FILES"]:
     assert (fixture["STOCK"] / name).is_file(), name
 PY

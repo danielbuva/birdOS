@@ -6,15 +6,20 @@
  *   - the saved volume on every route before the first sample;
  *   - the default output and input;
  *   - connecting each application's stream to its output;
- *   - closing an output 5 s after its last sound.
+ *   - closing an output 5 s after its last sound;
+ *   - an attached TV first, the codec again when it is unplugged.
  * It keeps no state files, runs on the daemon's main loop and never wakes
  * while nothing changes. Bluetooth audio still comes from WirePlumber's own
  * instance, started with bluetoothd. See docs/AUDIO_SESSION.md. */
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <linux/netlink.h>
+#include <sys/socket.h>
 
 #include <spa/monitor/device.h>
 #include <spa/monitor/event.h>
@@ -65,6 +70,10 @@ struct impl {
     char wanted[2][256];            /* default.configured.audio.{sink,source} */
     char chosen[2][256];            /* default.audio.{sink,source} */
     float level;                    /* linear volume of every ACP route */
+
+    char hdmi_status[256];          /* the connector's status attribute */
+    struct spa_source *hdmi;        /* kernel uevents, once an HDMI output exists */
+    bool tv, tv_arrived;
 };
 
 /* A card stands between ACP and the daemon's device: it names the nodes
@@ -99,7 +108,7 @@ struct node {
     uint32_t failures;
     char wanted[256];               /* target.object metadata */
     struct spa_audio_info_raw format;   /* the ports we asked for */
-    bool configured, synced;
+    bool configured, synced, hdmi;
 };
 
 struct connection {
@@ -318,9 +327,10 @@ static bool node_available(struct impl *impl, struct node *n)
 {
     struct { struct node *node; bool no; } q = { n, false };
     struct card *card;
-    spa_list_for_each(card, &impl->cards, link)
-        for_each_route(card, find_unavailable, &q);
-    return !q.no;
+    if (!n->hdmi)
+        spa_list_for_each(card, &impl->cards, link)
+            for_each_route(card, find_unavailable, &q);
+    return bird_output_usable(n->hdmi, impl->tv, q.no);
 }
 
 static void acp_info(void *data, const struct spa_device_info *info)
@@ -388,8 +398,11 @@ static void name_node(struct card *card, struct pw_properties *p)
     pw_properties_setf(p, PW_KEY_NODE_DESCRIPTION, "%s %s", card->description, text ? text : profile);
     pw_properties_set(p, PW_KEY_NODE_NICK, nick ? nick : card->description);
     pw_properties_set(p, PW_KEY_MEDIA_CLASS, capture ? "Audio/Source" : "Audio/Sink");
-    pw_properties_setf(p, PW_KEY_PRIORITY_DRIVER, "%d", bird_priority(capture, device, profile));
-    pw_properties_setf(p, PW_KEY_PRIORITY_SESSION, "%d", bird_priority(capture, device, profile));
+    int priority = bird_priority(capture, device, profile);
+    if (!capture && (bird_hdmi_name(name) || bird_hdmi_name(pw_properties_get(p, "api.alsa.card.name"))))
+        priority = BIRD_HDMI_PRIORITY;
+    pw_properties_setf(p, PW_KEY_PRIORITY_DRIVER, "%d", priority);
+    pw_properties_setf(p, PW_KEY_PRIORITY_SESSION, "%d", priority);
     pw_properties_set(p, PW_KEY_NODE_PAUSE_ON_IDLE, "false");
     pw_properties_set(p, "node.adapter", SPA_NAME_AUDIO_ADAPT);
     pw_properties_set(p, "adapter.auto-port-config", "{ mode = dsp monitor = true position = preserve }");
@@ -588,6 +601,77 @@ static const struct spa_device_events monitor_events = {
     SPA_VERSION_DEVICE_EVENTS, .object_info = monitor_object_info,
 };
 
+/* ---- HDMI ---- */
+
+/* The kernel announces a connector change on the drm device. Nothing here
+ * runs on the panel tree: the watch starts with the first HDMI output, and
+ * the socket wakes the daemon only for kernel device events. */
+static bool tv_attached(struct impl *impl)
+{
+    char text[32];
+    int fd = open(impl->hdmi_status, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text));
+    if (fd >= 0)
+        close(fd);
+    return n > 0 && bird_hdmi_connected(text, (size_t)n);
+}
+
+static void tv_check(struct impl *impl)
+{
+    bool tv = tv_attached(impl);
+    if (tv == impl->tv)
+        return;
+    pw_log_info("TV %s", tv ? "attached" : "unplugged");
+    impl->tv = tv;
+    impl->tv_arrived |= tv;
+    schedule(impl);
+}
+
+static void hdmi_event(void *data, int fd, uint32_t mask)
+{
+    struct impl *impl = data;
+    char buffer[4096];
+    ssize_t n;
+    bool drm = false;
+    /* A message from anyone only makes us read the connector again. */
+    while ((n = recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT)) > 0)
+        drm |= bird_uevent_drm(buffer, (size_t)n);
+    if (drm)
+        tv_check(impl);
+}
+
+static void hdmi_watch(struct impl *impl)
+{
+    struct sockaddr_nl address = { .nl_family = AF_NETLINK, .nl_groups = 1 };
+    int fd;
+    if (impl->hdmi)
+        return;
+    /* Listen first, so a plug between the read and the bind is not lost. */
+    fd = socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT);
+    if (fd < 0 || bind(fd, (struct sockaddr *)&address, sizeof(address)) < 0 ||
+        !(impl->hdmi = pw_loop_add_io(impl->loop, fd, SPA_IO_IN, true, hdmi_event, impl))) {
+        pw_log_warn("no HDMI hotplug events: %m");
+        if (fd >= 0)
+            close(fd);
+    }
+    tv_check(impl);
+}
+
+/* A TV that arrives takes the current volume before its first sound. */
+static void level_tv(struct impl *impl)
+{
+    struct card *card;
+    struct node *n;
+    impl->tv_arrived = false;
+    spa_list_for_each(card, &impl->cards, link)
+        for (int32_t i = 0; i < BIRD_MAX_DEVICES; i++)
+            if ((n = card_node(card, i)) && n->hdmi) {
+                memset(card->route, 0xff, sizeof(card->route));
+                n->synced = false;
+                card->changed = true;
+            }
+}
+
 /* ---- Default output and input ---- */
 
 static struct node *best_node(struct impl *impl, enum kind kind)
@@ -604,7 +688,7 @@ static struct node *best_node(struct impl *impl, enum kind kind)
             return n;
         if ((s = prop(n, PW_KEY_PRIORITY_SESSION)))
             spa_atoi32(s, &priority, 10);
-        if (!best || priority > top) {
+        if (bird_output_better(priority, best != NULL, top)) {
             best = n;
             top = priority;
         }
@@ -936,6 +1020,8 @@ static void run(void *data, uint64_t count)
     struct impl *impl = data;
     struct card *card;
     struct node *n;
+    if (impl->tv_arrived)
+        level_tv(impl);
     spa_list_for_each(card, &impl->cards, link)
         if (card->changed) {
             card->changed = false;
@@ -1043,6 +1129,11 @@ static void global_added(void *data, struct pw_global *global)
     pw_impl_node_add_listener(object, &n->listener, &node_events, n);
     if (kind == SINK || kind == SOURCE) {
         struct card *card;
+        const struct pw_properties *p = pw_impl_node_get_properties(object);
+        n->hdmi = kind == SINK && (bird_hdmi_name(pw_properties_get(p, PW_KEY_NODE_NAME)) ||
+                                   bird_hdmi_name(pw_properties_get(p, "api.alsa.card.name")));
+        if (n->hdmi)
+            hdmi_watch(impl);
         n->timer = pw_loop_add_timer(impl->loop, suspend, n);
         node_state(n, PW_NODE_STATE_CREATING, pw_impl_node_get_info(object)->state, NULL);
         spa_list_for_each(card, &impl->cards, link)
@@ -1082,6 +1173,8 @@ static void module_destroy(void *data)
     }
     if (impl->work)
         pw_loop_destroy_source(impl->loop, impl->work);
+    if (impl->hdmi)
+        pw_loop_destroy_source(impl->loop, impl->hdmi);
     free(impl);
 }
 
@@ -1105,6 +1198,11 @@ int pipewire__module_init(struct pw_impl_module *module, const char *args)
     spa_list_init(&impl->cards);
     spa_list_init(&impl->nodes);
     impl->level = bird_level(bird_saved_volume(BIRD_SETTINGS));
+    /* The audio guest points this at a file it writes. */
+    struct pw_properties *options = args ? pw_properties_new_string(args) : NULL;
+    const char *status = options ? pw_properties_get(options, "bird.hdmi-status") : NULL;
+    snprintf(impl->hdmi_status, sizeof(impl->hdmi_status), "%s", status ? status : BIRD_HDMI_STATUS);
+    pw_properties_free(options);
     pw_impl_module_add_listener(module, &impl->module_listener, &module_events, impl);
 
     impl->work = pw_loop_add_event(impl->loop, run, impl);

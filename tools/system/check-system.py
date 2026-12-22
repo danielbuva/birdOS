@@ -491,7 +491,6 @@ pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
-test -x /usr/bin/bird-hdmi
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
@@ -731,11 +730,8 @@ echo uninitialized >/storage/.cache/systemd-machine-id
 prepare_sysroot
 /bird-early.sh root-ready
 test -s /run/bird/boot-watchdog-disarmed
-if "$B" grep -q '/usr/bin/bird-hdmi' /sysroot/flash/bird/bird-volume.sh; then
-    test -x /sysroot/usr/bin/bird-hdmi
-else
-    "$B" grep -q '# BIRD_HDMI_ROUTE' /sysroot/flash/bird/bird-volume.sh
-fi
+# One volume script for both display trees (docs/HDMI.md).
+! "$B" grep -q -i hdmi_sense /sysroot/flash/bird/bird-volume.sh
 for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
     "$B" mount --bind /noop "/sysroot/flash/bird/$script.sh"
 done

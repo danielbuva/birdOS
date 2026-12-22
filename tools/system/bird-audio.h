@@ -97,6 +97,56 @@ static int bird_priority(bool capture, int device, const char *profile)
     return strncmp(profile, "iec958-", 7) ? p : p + 8;
 }
 
+/* HDMI (docs/HDMI.md). A TV that is attached outranks the built-in codec,
+ * whose single node carries both the speaker and the headphone routes
+ * (1000). It stays below a USB headset's analog output (1009) and a
+ * Bluetooth headset (1010, WirePlumber's bluez monitor), so those still
+ * take sound from the TV as they take it from the speaker. */
+#define BIRD_HDMI_PRIORITY 1005
+/* The display engine is card1 (bird-dev-table). Only the HDMI display tree
+ * has this connector. */
+#define BIRD_HDMI_STATUS "/sys/class/drm/card1-HDMI-A-1/status"
+
+/* The test ROCKNIX's hdmi_sense made on sink names, without regard to case. */
+static bool bird_hdmi_name(const char *s)
+{
+    for (; s && *s; s++)
+        if ((s[0] | 32) == 'h' && (s[1] | 32) == 'd' && (s[2] | 32) == 'm' && (s[3] | 32) == 'i')
+            return true;
+    return false;
+}
+
+/* The connector's status attribute. "unknown" and anything else is not a TV. */
+static bool bird_hdmi_connected(const char *text, size_t length)
+{
+    if (length && text[length - 1] == '\n')
+        length--;
+    return length == 9 && !memcmp(text, "connected", 9);
+}
+
+/* A kernel uevent: "action@path" then NUL-separated KEY=value fields. */
+static bool bird_uevent_drm(const char *buffer, size_t length)
+{
+    for (size_t i = 0; i < length; i += strnlen(buffer + i, length - i) + 1)
+        if (length - i >= 14 && !memcmp(buffer + i, "SUBSYSTEM=drm", 14))
+            return true;
+    return false;
+}
+
+/* Whether an output may be the default. The HDMI codec reports no jack, so
+ * an HDMI output counts only while the connector reads connected. Any other
+ * counts unless its route reports it unplugged. */
+static bool bird_output_usable(bool hdmi, bool tv, bool unplugged)
+{
+    return hdmi ? tv : !unplugged;
+}
+
+/* After the user's choice, the highest priority wins, the first on a tie. */
+static bool bird_output_better(int priority, bool have, int best)
+{
+    return !have || priority > best;
+}
+
 /* An available profile beats an unknown one, then the priority decides.
  * "off" is the last resort and raw channels ("pro-audio") never win. */
 static bool bird_better_profile(const char *name, bool yes, int priority,

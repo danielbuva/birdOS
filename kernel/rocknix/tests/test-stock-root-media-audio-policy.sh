@@ -93,11 +93,7 @@ cat >"$TMP/bin/systemctl" <<'EOF'
 printf 'systemctl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 [ "$1" != is-active ] || [ "${BIRD_TEST_ACTIVE:-1}" = 1 ]
 EOF
-cat >"$TMP/bin/bird-hdmi" <<'EOF'
-#!/bin/sh
-echo route >>"$BIRD_TEST_EVENTS"
-EOF
-chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/bird-hdmi"
+chmod 0755 "$TMP/bin/systemctl"
 chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 
 sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
@@ -106,7 +102,6 @@ sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
 	-e "s#/usr/bin/bird-gain#$TMP/bin/bird-gain#g" \
 	-e "s#/usr/bin/volume#$TMP/bin/volume#" \
 	-e "s#/run/bird#$TMP/run/bird#g" \
-	-e "s#/usr/bin/bird-hdmi#$TMP/bin/bird-hdmi#" \
 	-e "s#systemctl#$TMP/bin/systemctl#g" \
 	-e "s#pactl#$TMP/bin/pactl#g" \
 	-e "s#/usr/bin/amixer#$TMP/bin/amixer#" \
@@ -294,17 +289,21 @@ if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense|bird-hdmi' "$VOLUME"; th
 	printf '%s\n' 'panel audio discovered optional hardware' >&2
 	exit 1
 fi
-sed "s@# BIRD_HDMI_ROUTE@$TMP/bin/bird-hdmi || exit 1@" "$TMP/volume-test.sh" >"$TMP/hdmi.sh"
-DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot
-grep -Fxq route "$BIRD_TEST_EVENTS"
+# HDMI sound belongs to the audio session (docs/HDMI.md), so every card
+# runs this same script.
+if grep -Fq 'BIRD_HDMI_ROUTE' "$VOLUME"; then
+	printf '%s\n' 'volume script still has an HDMI hook' >&2
+	exit 1
+fi
+DEVICE_VOLUME=75 sh "$TMP/volume-test.sh" boot
 reject_audio_event 'list short sinks'
 grep -Fxq 'volume 75' "$BIRD_TEST_EVENTS"
 reject_audio_event 'systemctl start'
 : >"$BIRD_TEST_EVENTS"
-DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot connect
-reject_audio_event '^route|^volume '
-DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot connected
-[ "$(tail -n 2 "$BIRD_TEST_EVENTS")" = "$(printf 'route\nvolume 75')" ]
+DEVICE_VOLUME=75 sh "$TMP/volume-test.sh" boot connect
+reject_audio_event '^volume '
+DEVICE_VOLUME=75 sh "$TMP/volume-test.sh" boot connected
+[ "$(tail -n 1 "$BIRD_TEST_EVENTS")" = 'volume 75' ]
 : >"$TMP/storage/.config/system/configs/system.cfg"
 "$TMP/volume-test.sh" boot
 grep -Fxq 'volume 60' "$BIRD_TEST_EVENTS"

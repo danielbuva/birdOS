@@ -116,11 +116,10 @@ pack that is mounted later.
   other signed tree for the next boot, as the update tool already replaces
   the selector last ([one-build design](ONE_BUILD_UPDATE.md)). Never probe
   HDMI on a panel boot.
-- **H4. Sound route.** Decided by dani on 2026-12-22: no HDMI check in
-  `bird-volume.sh` and the panel audio test stays as it is. The rule lives in
-  `bird-audio.c`: an available HDMI output outranks the built-in codec, and
-  sound returns to the codec on unplug. If that covers a TV at boot,
-  `bird-hdmi` and the `BIRD_HDMI_ROUTE` line go. The HDMI work is doing it.
+- **H4. Sound route.** Done as dani decided on 2026-12-22, with no HDMI check in
+  `bird-volume.sh`: the audio session ranks an attached TV above the codec
+  and follows the connector ([HDMI](HDMI.md#sound-the-audio-session)),
+  so the same signed SYSTEM and `bird-volume.sh` serve both trees.
 
 ## USB host
 

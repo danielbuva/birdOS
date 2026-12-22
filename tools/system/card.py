@@ -63,15 +63,9 @@ def display(card, dtb, hdmi):
     target = card / "dtb.img"
     # The existing transform checks both input and panel-only hashes.
     subprocess.run([sys.executable, INTEGRATION / "trim/make-hdmi-off-dtb.py", dtb, target], check=True)
-    volume = card / "bird/bird-volume.sh"
-    marker = "# BIRD_HDMI_ROUTE"
-    route = "/usr/bin/bird-hdmi || exit 1"
-    script = volume.read_text()
-    if script.count(marker) != 1 or route in script:
-        raise ValueError("unexpected volume script")
+    # The audio session routes HDMI sound itself (docs/HDMI.md).
     if hdmi == "on":
         install(dtb, target)
-        volume.write_text(script.replace(marker, route))
 
 
 def native_player(path):

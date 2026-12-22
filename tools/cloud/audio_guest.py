@@ -157,11 +157,17 @@ def compose(root):
     shutil.rmtree(check, ignore_errors=True)
     check.mkdir()
     cc("-static", "-o", check / "check-controls", SYSTEM / "check-controls.c")
+    cc("-static", "-o", check / "check-uevent", SYSTEM / "check-uevent.c")
     # Only Pulse's own headers: the C library's belong to the compiler.
     shutil.copytree(tree / "usr/include/pulse", libs / "pulse")
     cc("-isystem", libs, "-o", check / "bird-gain", SYSTEM / "bird-gain.c", *link, "-lpulse")
     shutil.copy(SYSTEM / "check-audio.sh", check)
-    shutil.copy(SYSTEM / "bird-pipewire.conf", check / "pipewire.conf")
+    # The guest has no HDMI connector: the session reads a file the check writes.
+    module = "{ name = libpipewire-module-bird-audio }"
+    conf = (SYSTEM / "bird-pipewire.conf").read_text()
+    assert conf.count(module) == 1
+    (check / "pipewire.conf").write_text(conf.replace(module, module[:-1] +
+        "args = { bird.hdmi-status = /run/hdmi-status } }"))
     image.unlink(missing_ok=True)
     run("mke2fs", "-q", "-t", "ext4", "-d", tree, "-E", "root_owner=0:0", image, "700M",
         stdout=subprocess.DEVNULL)

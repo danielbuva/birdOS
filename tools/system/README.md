@@ -188,9 +188,9 @@ comparison only. No test mounts a real card.
 
 By default the panel-only DTB skips HDMI probing and route discovery.
 For the alternate private fixture run `BIRD_HDMI=on tools/system/build.sh boot-test`.
-This pairs the original verified board tree with the
-[bird-hdmi](../../docs/HDMI.md) sound route and checks the installed helper
-before stubbing volume in the guest. Keep
+This pairs the original verified board tree with the same SYSTEM, whose
+audio session routes [HDMI sound](../../docs/HDMI.md) itself, before
+stubbing volume in the guest. Keep
 the configurator status untested pending physical hotplug and audio tests.
 `BIRD_PROFILE=console-multilib` boots the image with both ABIs instead of
 `console-full`, in either display mode.
