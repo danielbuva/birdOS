@@ -37,6 +37,8 @@ for name in ("console.sh", "wrapper.py", "check-system.py", "sources"):
 # Off takes the radio down, and never unloads a driver that has no adapter.
 assert re.search(r'if \(!access\(UART_ADAPTER, F_OK\)\)\s*failed \|= run\([^;]*"modprobe", "-r", "hci_uart"',
                  (SYSTEM / "bird-bluetooth.c").read_text())
+# Left off, start only holds the chip's enable low.
+assert re.search(r'return start\(\);\s*hold_radio_off\(\);', (SYSTEM / "bird-bluetooth.c").read_text())
 service = re.search(r'unit\("start", "(wireplumber[^"]*)"', (SYSTEM / "bird-bluetooth.c").read_text())[1]
 assert f'.name = "{service}"' in (SYSTEM / "bird-init.h").read_text()
 print("PASS bird-bluetooth")

@@ -9,11 +9,13 @@
 #include <dbus/dbus.h>
 #include <fcntl.h>
 #include <glob.h>
+#include <linux/gpio.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -525,6 +527,30 @@ static int start(void)
     return 0;
 }
 
+/* Drive the built-in radio's enable (PG19) low. Until something drives it the
+ * pin floats, and the chip's Bluetooth half may run. It keeps the level after
+ * release, and the driver takes it over when it loads. While the driver holds
+ * it, the request fails and nothing changes. */
+static void hold_radio_off(void)
+{
+    for (int n = 0; n < 4; n++) {
+        char path[32];
+        struct gpiochip_info info = { 0 };
+        snprintf(path, sizeof(path), "/dev/gpiochip%d", n);
+        int chip = open(path, O_RDONLY | O_CLOEXEC);
+        if (chip < 0)
+            continue;
+        if (!ioctl(chip, GPIO_GET_CHIPINFO_IOCTL, &info) && !strcmp(info.label, "300b000.pinctrl")) {
+            /* An output starts low. */
+            struct gpio_v2_line_request line = { .offsets = { 6 * 32 + 19 }, .num_lines = 1,
+                .consumer = "bird-bluetooth", .config.flags = GPIO_V2_LINE_FLAG_OUTPUT };
+            if (!ioctl(chip, GPIO_V2_GET_LINE_IOCTL, &line))
+                close(line.fd);
+        }
+        close(chip);
+    }
+}
+
 static int off(void)
 {
     int failed = setting("0");
@@ -564,8 +590,12 @@ int main(int argc, char **argv)
         return setting("1") || start();
     if (!strcmp(command, "off") && !arg)
         return off();
-    if (!strcmp(command, "start") && !arg)
-        return bird_enabled(BIRD_SETTINGS) ? start() : 0;
+    if (!strcmp(command, "start") && !arg) {
+        if (bird_enabled(BIRD_SETTINGS))
+            return start();
+        hold_radio_off();
+        return 0;
+    }
 
     int seconds = 30;
     bool pairing = !strcmp(command, "pair") && (!arg || address || !strcmp(arg, "audio"));

@@ -49,7 +49,10 @@ Bluetooth screen yet; these lines are meant for one.
 - Off costs nothing: no daemon, no agent, no D-Bus and, on a fresh boot, no
   radio driver. SYSTEM blacklists `hci_uart`, and `on` and `start` load it.
   Before, it loaded at boot, and with a silent chip it woke the machine ten
-  times a second for as long as it was on (power not measured).
+  times a second for as long as it was on (power not measured). Nothing then
+  drives the chip's enable (PG19): the SoC resets it undriven with no pull, and
+  no source shows a pull on the board. So `start`, finding Bluetooth off, drives
+  it low. That is one request from the background one-shot, off the boot path.
 - `off` also unloads `hci_uart`. Stopping `bluetoothd` leaves `hci0` listed and
   the chip enabled; unloading removes the adapter, and the driver's close takes
   the enable (PG19) low, which disables the chip's Bluetooth half. Wi-Fi has its
@@ -120,9 +123,13 @@ time or real latency.
   `hci_uart` is not in `/proc/modules`, and
   `check-bt-radio.py`'s register `0x0300b0e8` has bit 19 clear. Then `on` brings
   `hci0` back, three times over.
-- After a boot with Bluetooth off, `hci_uart` is not loaded. What level PG19
-  takes then is not known: read the same register. Nothing drives it, so the
-  chip may be enabled.
+- After a boot with Bluetooth off: `hci_uart` is not loaded, register
+  `0x0300b0e0` shows PG19 as an output (`0x1` in bits 12-15) and `0x0300b0e8`
+  has bit 19 clear. Then `on` brings `hci0`.
+- **Wi-Fi with Bluetooth off**, from that boot: `wlan0` comes up and a scan
+  finds networks. ReduxOS saw Wi-Fi's first firmware load fail with PG19 held
+  low into Linux (with its U-Boot cycling the supply); Anbernic's firmware
+  holds it low while Wi-Fi starts. If ours fails, take the low level out again.
 - A full power-off with Bluetooth left on.
 - Pair a real controller, play, switch it off and on again, close and open the
   lid.
