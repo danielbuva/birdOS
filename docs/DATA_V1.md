@@ -144,9 +144,9 @@ load, and a state from another game no longer replaces the battery. The
 [check-migrate.py](../tools/system/check-migrate.py) gave rebuilt cores
 authored saves and states from two older builds each of these cores,
 PokeMini and Handy. They resumed, and every original was kept.
-Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. The installed
-system still has the old cores, and no real save has been tested on a
-handheld. Unpatched, the pinned Beetle NGP
+Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. Build 12
+has the new cores, and made-up saves [came over on C and B](HANDHELD_CHECKS.md#2-on-c-first-install-safety-and-sound).
+No real in-game save has been tested there. Unpatched, the pinned Beetle NGP
 [commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
 Its [`.flash` writer](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/system.c#L35-L51)
 ignores short writes and close errors. Frontend SRAM checks alone miss

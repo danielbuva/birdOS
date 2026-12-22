@@ -1067,7 +1067,7 @@ both to 3909. Blocking SRAM overwrite gave 9967 and 3909. A battery-only
 copy advanced both to 9967 in this diagnostic. Never infer that choice
 for an unfamiliar game.
 
-**In source since 2026-12-15, not installed.** [bird-pair.h](../tools/system/bird-pair.h)
+**In source since 2026-12-15, installed since the source builds.** [bird-pair.h](../tools/system/bird-pair.h)
 resolves this. The battery file is published first, then one automatic
 state that also identifies the exact battery bytes, the hash of the battery
 file they replaced and a checksum of the whole container. Most cores
@@ -1403,7 +1403,7 @@ Restoring a state alone never replaces a nonempty file. Only an accepted
 automatic resume can regenerate a missing backup without a game write.
 
 `tools/system/build.sh saves-armhf` exercises the real core and frontend
-with an [authored cartridge](../tools/system/check-ds.py). In the armhf
+with an authored cartridge (`check-ds.py`, removed with DeSmuME in 5e4edec6). In the armhf
 container, raw and RZIP, the old slot retained 168 on disk across the
 next resume. At guest frame 64 the program read 166 from its cartridge
 and saved 167. Raw import, malformed and empty backups, four process
@@ -1630,18 +1630,10 @@ profiles out of these trials.
 
 ## Deferred physical checklist
 
-- On matched hardware measure actual power to responsive pixels, first
-  valid input, immediate queue and cancellation, normal navigation, first
-  moving content, audible sound, button to affected pixel, exact return,
-  sleep/wake and shutdown. Retain slow runs. Compare cold and warm separately.
-- Check display modes, overlays, brightness, volume, hotkeys, controller
-  disconnect, in-game lid cycles including rapid reclose, charging, saves,
-  state reload and provider failure. Repeat on smaller RAM and transferred
-  media. Verify standalone use and every provider class.
-- Only with separately authorized disposable media and verified external
-  recovery, validate clean loader timing, interrupted updates, failed
-  first boot, signed repair, early recovery controls and data migration.
-  No loader freeze or public release.
+Moved to [HANDHELD_CHECKS](HANDHELD_CHECKS.md#what-needs-a-person), the only list.
+Only with separately authorized disposable media and verified external recovery,
+validate clean loader timing, interrupted updates, a failed first boot, signed
+repair, early recovery controls and data migration.
 
 ## Core loading and translated options
 

@@ -151,13 +151,13 @@ scanout takes half as long. We also own the panel description, so a refresh
 that matches 59.73 Hz or 50 Hz systems is possible. New timings need care and
 a person watching the screen.
 
-**Heat.** The tree has CPU trip points at 60 and 70 °C. On the installed
-build nothing is attached to them: B has CPU and GPU cooling devices, but none
-is bound to a zone, so the first action is the critical shutdown at 110 °C
-(read on B) and a long game at a fixed 1416 MHz has no soft limit. The
-development build now binds the CPU to both trips
+**Heat.** The tree has CPU trip points at 60 and 70 °C. Up to build 8
+nothing was attached to them: B had CPU and GPU cooling devices, but none
+was bound to a zone, so the first action was the critical shutdown at 110 °C
+(read on B) and a long game at a fixed 1416 MHz had no soft limit. Since
+build 12 the device tree binds the CPU to both trips
 ([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
-60 °C, as far as needed at 70 °C. Not yet installed or checked on B.
+60 °C, as far as needed at 70 °C. Not yet checked under load.
 
 ## Where each optimization belongs
 

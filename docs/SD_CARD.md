@@ -71,7 +71,7 @@ left is reading fewer bytes, in longer runs, while something else happens.
    before and after, n=5 alternated. Check idle PSS, `VmallocUsed` in
    `/proc/meminfo` (expect up to about 0.6 MB more) and that
    `/sys/block/mmcblk0/queue/scheduler` reads `[mq-deadline]`.
-2. **Sequential prefetch: adopted, for the next build.** bird-init's
+2. **Sequential prefetch: adopted, installed since build 12.** bird-init's
    `bird-readahead` reads the first 20 MB of SYSTEM at nice 19 and idle card
    priority after `bird-coldplug`. Only page cache, dropped when memory is short. C, Game Boy,
    request to sound in seconds, alternated after real restarts:

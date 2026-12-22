@@ -157,7 +157,7 @@ still leaves 69 ms of one earlier restart unexplained under the
 | 4a000000 | Initial U-Boot proper image |
 | 4fa00000, 4fc00000–4ff00000 | DTB plus 0x3000 bytes, script, PXE file, overlay, ramdisk |
 | top 96 MiB of RAM | U-Boot relocation, malloc, stack, tables |
-| 58000000–58020000 | [Crash log](CRASH_LOG.md) window, reserved by the final DTB (integrated development build, not installed). The loader must leave it alone |
+| 58000000–58020000 | [Crash log](CRASH_LOG.md) window, reserved by the final DTB, installed on A, B and C. The loader must leave it alone |
 
 ### RAM geometry and RAM timing (Verified, Owner review)
 
@@ -635,8 +635,8 @@ starts. No 1 GB chip marking was published. Our loaders would show nothing
 on these units. Nothing later in the chain can recover, because no code
 runs from DRAM.
 
-**Prepared, not installed:** [one loader for both types](LPDDR3.md) covers
-items 1 to 3 below in source, with emulator results. Items 4 to 6 are open.
+**Installed on A, B and C, all LPDDR4:** [one loader for both types](LPDDR3.md)
+covers items 1 to 3 below. The LPDDR3 path has emulator results only. Items 4 to 6 are open.
 
 What one image for both would need, in order:
 

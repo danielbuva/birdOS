@@ -47,7 +47,7 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
    (model). Start with `limiter = 60`: 0.29% fast, in step with today's panel,
    no screen switch, and what [DraStic already does](#the-screens-rate). The
    exact rate waits for a way to change it [without turning the panel
-   off](DISPLAY_REFRESH_PROPOSAL.md#switching-without-turning-the-panel-off).
+   off](DISPLAY_REFRESH_PROPOSAL.md#switching-with-the-panel-on-h700-retimepatch).
 3. **Start each frame from the refresh.** Read the buttons and emulate so the
    picture is ready just before the refresh. A finished picture now waits 0 to
    16.7 ms, about 8 on average (model). The slack has to come from B's worst

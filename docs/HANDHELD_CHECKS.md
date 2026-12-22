@@ -3,18 +3,20 @@
 Checks still owed for changes already on `main`. Remove a line once its result is
 recorded in the document that owns it.
 
-Reviewed up to main adc6640 (2026-12-22). Keep the 20% battery minimum, 70% cap and C's CPU mask.
+This is the only list of physical checks. Pages that own a subject hold the steps,
+and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
+minimum, 70% cap and C's CPU mask.
 
-## Ready for the next build
-An ordinary build from main at the commit that added this line, or later. The
-screen-rate records are off by default since f43e7b2, so de046a5 no longer has to be
-kept out. The HDMI display tree stays a separate choice.
+Reviewed 2026-12-22 against `main` at e6a8e6fe. A and C ran build 13 (e59d38d) and B
+build 12. Everything that landed after e59d38d is **source only**: see
+[what the next build brings](SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). Trials
+are off by default and stay out of an ordinary build.
 
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
 
-1. **Baseline build**: done, [build 12](BASELINE.md) is on A, B and C. Now the checks
-   that need no hands, B1 (kiosk timing) and B6 (frame delay) first.
+1. **Baseline build**: done, [build 12](BASELINE.md) was measured. Build 13 matches it.
+   Now the checks that need no hands, B1 (kiosk timing) and B6 (late reading) first.
 2. **G1 to G7 on that build**, before anything else changes. The
    [table in GAMING_STACK](GAMING_STACK.md#benchmarks) has the methods:
 
@@ -34,7 +36,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
 4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
 5. **The next ordinary build:** P1, P3, P4, B6, B6c, and `bird-ready`'s real
-   gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 12:
+   gain in [start-up](BASELINE.md). With the narrower device replay, compare with build 13:
    the same modules in `lsmod`, the same records for block, net, rfkill and usb, Tools >
    Wi-Fi and Bluetooth open, a pad plugged in before power-on works, `/sys/fs/pstore` is filled. It needs no trial build, only override files.
 6. **Trial files beside that build,** each swapped alone, on B: the Saturn core (B18),
@@ -83,10 +85,25 @@ load a save made on the other setting and hear whether the sound comes back.
 12. Approve or refuse a [loader](LOADER_START.md) by its exact digest, and later the [deep sleep](DEEP_SLEEP.md) one. A bad one leaves B dark until the card is rewritten in the reader.
 13. The [USB rescue checks](FEL.md#device-checks-for-dani). `sunxi-fel` is built on the Mac in `kernel/work/fel/`.
 
+**Everyday use, any handheld, about 20 minutes**
+
+14. Select+Start leaves a game, also within a second of starting it and pressed twice.
+    The menu comes back once, on the same row.
+15. Lid closed and opened quickly in a game, sleep, wake, and Quit > Shutdown. The save
+    is there each time.
+16. One game of every kind (RetroArch, PSP, DS, OpenBOR, a port), a film, music and a
+    book: picture, sound, brightness and volume keys, and a controller pulled out.
+17. Charging stops at the limit and starts again below it.
+
+**Only with a spare card and a way to rewrite it**
+
+18. A power cut during an update, a build that doesn't start, and repair with L2 + R2.
+
 ## 1. Build (Mac)
-- `tools/system/build.sh fetch-cores stella fuse mgba && tools/system/build.sh cores stella fuse mgba`. mGBA now builds with CMake and both its save checks must run.
-- Both RetroArch ABIs after 14e7d64, the kiosk, both launchers, then `tools/system/build.sh console-multilib` and check-system.py.
-- `bird-pipewire.patch` has only been checked with `git apply` against the pinned file: watch that it applies in the full series.
+The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding), so every stage runs again. Watch for these:
+
+- `bird-pipewire.patch`, `bird-pace.patch` and `exfat-rename.patch` were only checked with `git apply` or outside the pinned SDK. They must apply without fuzz.
+- Cores with new patches: Gearsystem and Yabasanshiro. Their state checks run in the `cores` stage and must pass on AArch64.
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
 - With the PipeWire 1.6 update: also build it without GSettings, by adding to `buildroot.patch` the change of `-Dgsettings=enabled` to `-Dgsettings=disabled` in `package/pipewire/pipewire.mk` (line 181 in 2025.02.20). Its Pulse module then no longer opens GLib in the sound process. Check with `load-map.py --system` that the module needs no libgio.
@@ -95,7 +112,6 @@ load a save made on the other setting and hear whether the sound comes back.
 - After the next `console-multilib` build: `python3 tools/system/load-map.py --system SYSTEM > /tmp/load-map.json`, with SYSTEM the image (needs unsquashfs) or its folder. If it stops on an unclaimed file, add its path to a row of `load-map.tsv` and run it again. Commit the table and `load-map-sizes.tsv`, which then hold real sizes. In the JSON, read `missing` (a library nobody ships) and `blocked` (what still links to a library marked remove) before acting on the [first cuts](COMPONENTS.md#first-cuts).
 - `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
-- After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
 - Run [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) once on the canonical Nestopia, Snes9x, Gambatte, Beetle PCE Fast, Gearsystem, mGBA and Genesis Plus GX: it exits 0.
 
 ## 2. On C, first install (safety and sound)
@@ -202,7 +218,24 @@ load a save made on the other setting and hear whether the sound comes back.
   5. Lid closed and opened in a game and at the menu, Bluetooth and Wi-Fi switched on, sound through the speaker.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
-## 4. Later
+## 4. Checks kept with their subject
+Not repeated above. Each page holds the steps and what would reject the change.
+
+| Subject | Steps | State |
+| --- | --- | --- |
+| Buttons and sticks | [INPUT_LATENCY](INPUT_LATENCY.md#needs-c) | Installed |
+| Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
+| SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
+| Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
+| Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#needs-c) | Installed |
+| Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
+| Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
+| Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Left: holding the power key |
+| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair |
+| Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
+| Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
+
+## 5. Later
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.

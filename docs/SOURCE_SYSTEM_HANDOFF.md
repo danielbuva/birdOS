@@ -44,6 +44,28 @@ back to build 12 from Tools > Update took 46 s and installing 13 again 83 s. All
 44 save and state files were unchanged each time. GBA, Game Boy, 2600 and
 Spectrum games resumed on 13, and GBA and Game Boy again on 12.
 
+## On main, not in build 13
+
+Landed after `e59d38d`. **Source only**, host or guest tested unless the row says otherwise.
+
+| Change | Expected effect | Check |
+| --- | --- | --- |
+| [bird-ready](BASELINE.md#fixed-hardware-that-start-up-still-checks) replaces the start-up scripts, no wait for the backlight | Games can start sooner. Isolated on C: 0.50 s of scripts became 0.024 s | Order of work, 5 |
+| Device replay covers 100 devices instead of about 630 | 0.14 instead of 0.43 s in the background, repeated on an idle C | Order of work, 5 |
+| [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz, Bash, RetroArch, unused tools | Fewer libraries at every program start | Section 1 |
+| [exFAT rename fix](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22) | No wrong checksum after a save | P4 |
+| [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
+| Saturn and Gearsystem states keep the sound chip | A resumed game sounds right | B18 for Saturn |
+| Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |
+| Safe RetroArch sound buffers below 64 ms, default unchanged | Allows the listening trials | Section 2, item 3 |
+
+Built only with a switch, and off: [screen rates](DISPLAY_REFRESH_PROPOSAL.md) (`panel_rates`),
+[first light](KERNEL_SPECIALIZATION.md#first-light) (`panel_light`),
+[three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables) (`va39`),
+[games on the plane](PLANE_DISPLAY.md), [films on the decoder](VIDEO_DECODE.md) and
+[idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down).
+The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+
 ## Installed build v0.1.0-alpha.1-if50566a
 
 On A, B and C from 22 December 2026 (B only since build 13), identical bytes, source `f50566a`, build
@@ -515,10 +537,10 @@ C restarted during repeated [standby trials](BOOT_TO_GAME_HANDOFF.md#software-st
 The fresh Linux log has PSCI 1.1, CPU_IDLE with the menu governor but
 no registered idle driver, a 16 s sunxi watchdog and panic=5. Neither
 the current log nor an empty pstore distinguishes a reset, a panic or
-a supply event. The installed systems have no RAM or block pstore
-backend. The integrated source build adds a [crash log](CRASH_LOG.md)
+a supply event. The builds of that time had no RAM or block pstore
+backend. Every build since has a [crash log](CRASH_LOG.md)
 (a note on the card plus the PMIC power-off cause; RAM does not survive a
-restart on C), not yet installed. Preserve the
+restart on C). Preserve the
 existing recovery media. Keep C's CPU mask fixed. No hotplug or
 system sleep cycles on that unit.
 

@@ -1,9 +1,9 @@
 # One audio process
 
 State: **installed on C** in build 11, where it replaced WirePlumber and
-pipewire-pulse ([results](#on-c)). The [start-up](#start-up) change in build 12
-is in the integrated development build, tested on the host and in an emulated
-guest only.
+pipewire-pulse ([results](#on-c)), and on A and B since build 12, which also has
+the [start-up](#start-up) change. Build 13 adds RetroArch's
+[reconnect](#if-the-sound-process-dies-in-a-game), not yet tried on a unit.
 
 birdOS keeps PipeWire's daemon, mixer and Pulse protocol. It replaces the
 two processes around them. [bird-audio.c](../tools/system/bird-audio.c) is a
@@ -345,10 +345,6 @@ monitor, not by ear.
 
 ## Needs C
 
-- After the [start-up](#start-up) change, n=6 boots against build 11: kernel
-  time of the application contract (1750 ms, 1560 before it), the Pulse socket,
-  the `boot volume applied` line and the usable menu. One `pipewire` process,
-  no leftover `aplay`, no `boot-volume` failure in the boot log.
 - First game sound with a game queued before boot.
 - Kill `pipewire` during a RetroArch game, playing and in its menu: sound returns
   in about three seconds, no hitch in the picture, the game still quits normally.

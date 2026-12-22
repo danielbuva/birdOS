@@ -28,7 +28,8 @@ Names come over the air, so control characters become spaces. `screen` is
 ## The screen
 
 Tools > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
-`run_bluetooth` in the supervisor). **Host only: no unit has run it.**
+`run_bluetooth` in the supervisor). Installed since build 12. **No pad
+has been paired from it on a unit.**
 
 | Row | A | X |
 | --- | --- | --- |

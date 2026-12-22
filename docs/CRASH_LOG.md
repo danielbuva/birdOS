@@ -3,8 +3,8 @@
 State: **the RAM log is installed since build 4. It works on A and B and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
-on every console. It is installed on A and C since v0.1.0-alpha.1-i4e5879b and
-[named every ending tried so far](#device-trial). B has it too.
+on every console. It is installed on A, B and C since v0.1.0-alpha.1-i4e5879b and
+[named every ending tried so far](#device-trial).
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next

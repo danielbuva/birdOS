@@ -2,7 +2,9 @@
 
 What runs between Select+Start in a game and a usable menu, what was cut on
 2026-12-21, and what other owners could cut next. Written from source and
-host tests. **Nothing here has run on a device or is installed.**
+host tests. The changes are **installed since build 12**, where a Game Boy game
+reaches the menu 111 ms after the exit helper starts ([baseline](BASELINE.md)).
+The proposed hooks are not built.
 
 ## The path today
 

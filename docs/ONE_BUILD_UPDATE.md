@@ -277,7 +277,8 @@ change from cold on C before publishing it, with a reader at hand.
 
 ### Rescue tool
 
-*Built 2026-12-21, tested on a host and in a guest, installed nowhere.*
+*Built 2026-12-21 and in every build since build 4. Card mode and going back worked
+on A. Repairing a damaged build ran only on a host and in a guest.*
 [bird-rescue.c](../launcher/bird-rescue.c) reads the same signed description
 as `offline.py` with the public key and contract compiled in. It repairs the
 installed build and switches back. It never installs a newer build, accepts

@@ -13,7 +13,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 ## Available on development units
 
 - **A menu in about a second.** Development units reach a usable menu
-  roughly 1.2 to 1.3 seconds after power-on. You can browse and pick a game
+  about 1.1 seconds after the processor starts. You can browse and pick a game
   while the card is still mounting, and it starts as soon as storage is ready.
 - **Play, Listen, Read and Watch** in one menu with favorites. Leaving a game
   or a book returns you to the same row.
@@ -24,6 +24,12 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   across power loss and restored quietly if something goes wrong.
 - **Charging and standby** that respect a charge limit and resume charging
   below it.
+- **Updates on the console.** Copy one signed file to the card and choose
+  Tools > Update. You can go back to the build before it. Games, saves and
+  settings stay.
+- **A menu that dims when idle** and lights up on the first press, with a
+  setting to turn it off.
+- **Power modes** in Tools: performance, balanced or battery saver.
 - **Built from source.** The system is built from pinned upstream sources
   instead of a prebuilt image.
 
@@ -32,18 +38,14 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
 - **First sound and first frame** without stalls or pops.
-- **Safe updates and recovery** with signed offline updates and a rescue path
-  that never touches your saves.
+- **Recovery** that repairs a damaged system without touching your saves.
 - **Your build, your way.** A [configurator](configurator/README.md) on the
   release page with presets (ultra minimal, minimal and more) and options
   such as HDMI, Bluetooth, Wi-Fi and PortMaster.
 - **Themes** with their own look and menus, chosen as a build option.
 - **Bring your saves along** from muOS, Knulli or ROCKNIX. Put the old card
   in the second slot and use Tools > Import saves. It never replaces a save.
-- **Smoother, quicker games.** Less delay between a button and the picture,
-  and a choice of high performance, balanced or battery saver.
-- **A menu that dims when idle** and lights up on the first press, with a
-  setting to turn it off.
+- **Smoother, quicker games.** Less delay between a button and the picture.
 - **Recent games.** Press Menu to see what you played last and go on where you
   stopped. Choose how many show, or hide the list.
 - **Better battery life** in the menu, in games and in standby.
