@@ -152,12 +152,15 @@ def _sync_directory(path):
         os.close(descriptor)
 
 
-def simulate(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img, *, cli=CLI):
+def simulate(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img, *,
+             cli=CLI, after_verified_backup=None):
     """Create a verified backup and a new simulated FAT image, never replacing an existing path.
 
     Backup directories successfully verified before a later failure are
     intentionally retained. A caller-provided seed digest checks byte identity,
-    not provenance or authenticity.
+    not provenance or authenticity. The optional local callback runs after
+    verified backup, before any target staging (used by the whole-card
+    simulation to retain its original source image).
     """
     if not re.fullmatch(r"[0-9a-f]{64}", expected_seed_sha):
         raise SimulationError("expected seed SHA-256 must be 64 lowercase hex digits")
@@ -191,6 +194,8 @@ def simulate(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img
         raise SimulationError("source image changed after backup")
     if _read(seed, seed_identity) != seed_sha:
         raise SimulationError("seed image changed after backup")
+    if after_verified_backup is not None:
+        after_verified_backup(backup)
 
     # Stage in the output's filesystem so an exclusive hard link can publish
     # it without replacing any previous result. Unsupported files remain in

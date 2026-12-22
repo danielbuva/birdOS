@@ -152,9 +152,17 @@ python3 tools/migration/simulate_card.py scratch/source-card.img scratch/seed-ca
 This uses the same verified-backup and FAT migration engine on private
 data extents, stages only a new regular-file seed copy, and verifies
 that every byte outside the target data extent (including its boot
-partition, raw prefix and partition table) remains unchanged. It does
-**not** back up other source partitions, replace a loader, or authenticate
-a production image. Ambiguous/no markers, conflicts and unsupported
+partition, raw prefix and partition table) remains unchanged. The verified local backup retains the **complete original image** in
+`source.img` and publishes `card-backup.json` last, binding source bytes,
+selected partition geometry and the exact content manifest. Verify the
+full escrow independently:
+```sh
+python3 tools/migration/simulate_card.py verify-backup scratch/backup
+```
+Other source partitions are preserved byte-for-byte in that original
+image but their files are not classified by the FAT data adapter. It
+does not replace a loader or authenticate a production image.
+Ambiguous/no markers, incomplete backup, conflicts and unsupported
 geometry stop output publication. Keep the original whole source card.
 FAT modification times are preserved at filesystem precision where
 mtools supports it; byte readback is the integrity contract.
@@ -192,6 +200,40 @@ levels, brightness curves, device calibration and language preferences
 are not assumed equivalent; settings on another volume are not covered
 by a single data-volume backup.
 
+To recover the original regular files, not translated firmware paths,
+from the verified content backup, preview then explicitly apply into a
+completely new directory:
+```sh
+python3 tools/migration/migrate.py recover-original scratch/verified-backup scratch/original-tree
+python3 tools/migration/migrate.py recover-original scratch/verified-backup scratch/original-tree --apply
+```
+Recovery includes held saves, states, settings, applications, original
+names, and empty directories. Regular file timestamps are preserved
+where supported. Link/special metadata and unportable/case-equivalent
+names remain reported in the backup; no link or special-file recreation,
+no overwrite. For whole-card simulation the byte-exact original
+`source.img` is separately available for filesystem-level recovery.
+
+Additional cloud-verifiable filesystem adapters operate on standalone
+small regular-file extents, not real disks:
+```sh
+python3 tools/migration/ext4_projection.py scratch/source-ext4.img scratch/projected-ext4
+python3 tools/migration/exfat_projection.py project scratch/source-exfat.img scratch/projected-exfat
+python3 tools/migration/exfat_projection.py build scratch/restored-data scratch/new-exfat.img --mib 64
+```
+The ext4 adapter uses read-only e2fsck/debugfs on a private copy and
+publishes only verified ordinary projections. Keep its JSON inventory
+alongside the backup; nonregular entries are metadata-only, ACLs/xattrs,
+directory timestamps and hard-link identity are not guaranteed. The
+exFAT adapter reuses birdOS's existing `DataImage` and `fill` construction
+path plus FATtools readback and independent fsck. It verifies complete
+regular files and empty directories and refuses name collisions; DOS
+attributes and modification times on exFAT are not preserved yet.
+Physical device/filesystem writing and automatic multi-volume
+classification are not part of this prototype. For production all
+source volumes need a verified backup and explicit completeness gate
+before any destructive operation.
+
 Specify `--from rocknix` on plan/backup only when independently confirmed.
 A backup must be a new directory, outside the source and target. Keep it
 on trusted private storage; it can contain private settings and content.
@@ -213,7 +255,9 @@ favorite from the backup after the original source is removed. Simulated
 ordinary MBR/GPT FAT/exFAT/ext4 images test read-only layout inventory;
 the unpartitioned FAT workflow verifies readback and publishes only a
 new file image. No real device, release image or graphical display was
-used. Run:
+used. Separate regular exFAT/ext4 projection tests and complete source
+image verification explicitly cover recoverability, not production
+hardware or media metadata parity. Run:
 
 ```sh
 python3 kernel/rocknix/tests/test-desktop-migration.py
@@ -228,3 +272,20 @@ disk writing only after owner review and physical validation. Save states,
 app settings, network credentials, themes and executable applications
 remain backup-only until compatibility and privacy are proven. Each additional destination needs reviewed target schemas and independently
 tested round trips; no generic same-name merge.
+
+### Physical installer review gate (proposed, not implemented)
+
+Before any actual card replacement, independently verify a stable selected
+removable-device identity and geometry, require the source to be
+quiescent, preserve the full source or all source volumes with explicit
+unsupported-media handling, and verify a backup stored outside that card.
+The image must come from the existing signed release authority; metadata,
+hashes embedded in a configurator or a caller digest alone cannot
+authorize writing. Recheck identity before publication, verify bytes
+afterwards, retain the complete original backup until the user has
+confirmed their games and progress, and report any interrupted or
+incomplete operation as repair-required. Test both full card restoration
+and safe recovery on disposable images first; owner-reviewed physical
+trials must validate media behavior, install/eject and failed-write
+recovery. These are production acceptance gates, not claims from the
+cloud simulations.

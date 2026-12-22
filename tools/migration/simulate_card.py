@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -183,6 +184,147 @@ def _geometry(layout):
               p["partition_name"]) for p in layout["partitions"]])
 
 
+CARD_BACKUP_RECEIPT = "card-backup.json"
+CARD_BACKUP_IMAGE = "source.img"
+CARD_BACKUP_SCHEMA = 1
+
+
+def _backup_root(backup):
+    backup = Path(backup)
+    if backup.is_symlink() or not backup.is_dir():
+        raise fat.SimulationError("whole-card backup directory is not a real directory")
+    return backup.resolve()
+
+
+def _selected_geometry(layout, row):
+    return {"partition_table": layout["partition_table"],
+            "sector_size_bytes": layout["sector_size_bytes"],
+            **{key: row[key] for key in ("index", "start_sector", "sectors",
+                                        "offset_bytes", "size_bytes")}}
+
+
+def _data_manifest_sha(backup, cli):
+    manifest = backup / "manifest.json"
+    initial = fat._digest(manifest)
+    if not fat._migrate(cli, "verify", backup).get("verified"):
+        raise fat.SimulationError("selected-data backup does not verify")
+    if fat._digest(manifest) != initial:
+        raise fat.SimulationError("selected-data manifest changed during verification")
+    return initial
+
+
+def _check_escrow_image(image, expected_sha, size, selected):
+    archived, identity = fat._image(image)
+    if identity[2] != size or fat._read(archived, identity) != expected_sha:
+        raise fat.SimulationError("original source-image escrow does not match its receipt")
+    layout = _layout(archived, identity)
+    selected_rows = [row for row in layout["partitions"] if row["index"] == selected["index"]]
+    if len(selected_rows) != 1 or _selected_geometry(layout, selected_rows[0]) != selected:
+        raise fat.SimulationError("selected source geometry does not match archived image")
+    fs = selected_rows[0]["filesystem"] or {}
+    if (fs.get("status"), fs.get("type"), fs.get("version")) != ("identified", "vfat", "FAT32"):
+        raise fat.SimulationError("archived selected data volume is not FAT32")
+    return archived, identity
+
+
+def _validate_receipt(receipt):
+    fields = {"schema", "source_image", "size_bytes", "sha256",
+              "data_manifest_sha256", "selected_data"}
+    if (not isinstance(receipt, dict) or set(receipt) != fields
+            or type(receipt["schema"]) is not int or receipt["schema"] != CARD_BACKUP_SCHEMA
+            or receipt["source_image"] != CARD_BACKUP_IMAGE
+            or type(receipt["size_bytes"]) is not int
+            or not 0 < receipt["size_bytes"] <= fat.MAX_IMAGE_BYTES):
+        raise fat.SimulationError("whole-card completion receipt is unsupported or incomplete")
+    for field in ("sha256", "data_manifest_sha256"):
+        if not isinstance(receipt[field], str) or not re.fullmatch(r"[0-9a-f]{64}", receipt[field]):
+            raise fat.SimulationError("whole-card completion receipt has no valid byte digest")
+    selected = receipt["selected_data"]
+    numeric = {"sector_size_bytes", "index", "start_sector", "sectors", "offset_bytes", "size_bytes"}
+    if (not isinstance(selected, dict) or set(selected) != numeric | {"partition_table"}
+            or selected["partition_table"] not in ("mbr", "gpt")
+            or any(type(selected[key]) is not int or selected[key] <= 0 for key in numeric)
+            or selected["start_sector"] * selected["sector_size_bytes"] != selected["offset_bytes"]
+            or selected["sectors"] * selected["sector_size_bytes"] != selected["size_bytes"]
+            or selected["offset_bytes"] + selected["size_bytes"] > receipt["size_bytes"]):
+        raise fat.SimulationError("whole-card completion receipt has invalid extent geometry")
+    return receipt
+
+
+def verify_card_backup(backup_dir, *, cli=fat.CLI):
+    """Recheck a complete local card backup, not authenticity or device safety."""
+    backup = _backup_root(backup_dir)
+    receipt_path = backup / CARD_BACKUP_RECEIPT
+    if not receipt_path.is_file() or receipt_path.is_symlink():
+        raise fat.SimulationError("whole-card backup incomplete: no valid completion receipt")
+    _, receipt_identity = fat._image(receipt_path)
+    if receipt_identity[2] > 64 * 1024:
+        raise fat.SimulationError("whole-card completion receipt is unexpectedly large")
+    with _open_checked(receipt_path, receipt_identity) as stream:
+        receipt = _validate_receipt(json.load(stream))
+        _still_same(receipt_path, stream, receipt_identity)
+    if _data_manifest_sha(backup, cli) != receipt["data_manifest_sha256"]:
+        raise fat.SimulationError("selected-data manifest does not match whole-card receipt")
+    archive = backup / CARD_BACKUP_IMAGE
+    if not archive.is_file() or archive.is_symlink():
+        raise fat.SimulationError("whole-card backup incomplete: original source-image escrow missing")
+    archived, identity = _check_escrow_image(archive, receipt["sha256"],
+                                            receipt["size_bytes"], receipt["selected_data"])
+    # All byte identities must still be true when returning this receipt.
+    if (fat._read(archived, identity) != receipt["sha256"]
+            or fat._digest(backup / "manifest.json") != receipt["data_manifest_sha256"]
+            or fat._identity(receipt_path.lstat()) != receipt_identity):
+        raise fat.SimulationError("whole-card backup changed during verification")
+    return {"verified": True, "simulated": True, "receipt": receipt}
+
+
+def _retain_card_backup(source, source_id, source_sha, source_layout, source_row,
+                        backup_dir, cli):
+    """Publish verified escrow and its completion receipt after data backup."""
+    backup = _backup_root(backup_dir)
+    image_path = fat._new_path(backup / CARD_BACKUP_IMAGE)
+    receipt_path = fat._new_path(backup / CARD_BACKUP_RECEIPT)
+    # This is a small bounded simulation, not an allocation guarantee:
+    # concurrent files may consume space after this check; any ENOSPC still
+    # stops publication and leaves the ordinary content backup available.
+    if shutil.disk_usage(backup).free < source_id[2] + (1 << 20):
+        raise fat.SimulationError("insufficient space for original-image escrow; data backup retained")
+    try:
+        manifest_sha = _data_manifest_sha(backup, cli)
+        selected = _selected_geometry(source_layout, source_row)
+        receipt = {"schema": CARD_BACKUP_SCHEMA, "source_image": CARD_BACKUP_IMAGE,
+                   "size_bytes": source_id[2], "sha256": source_sha,
+                   "data_manifest_sha256": manifest_sha, "selected_data": selected}
+        with tempfile.TemporaryDirectory(prefix=".bird-card-escrow-", dir=backup) as temporary:
+            temporary = Path(temporary)
+            image_stage = temporary / CARD_BACKUP_IMAGE
+            fat._copy_image(source, source_id, source_sha, image_stage)
+            image_stage.chmod(0o600)
+            with image_stage.open("rb") as stream:
+                os.fsync(stream.fileno())
+            _check_escrow_image(image_stage, source_sha, source_id[2], selected)
+            if (_data_manifest_sha(backup, cli) != manifest_sha
+                    or fat._read(source, source_id) != source_sha):
+                raise fat.SimulationError("source or selected-data backup changed before escrow")
+            os.link(image_stage, image_path)
+            fat._sync_directory(backup)
+            # Receipt is the whole-card completion marker. Write it only
+            # after original bytes, extent geometry and selected-data manifest
+            # have verified; neither escrow nor receipt can replace a file.
+            receipt_stage = temporary / CARD_BACKUP_RECEIPT
+            with receipt_stage.open("x", encoding="utf-8") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                json.dump(receipt, stream, indent=2, sort_keys=True)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.link(receipt_stage, receipt_path)
+            fat._sync_directory(backup)
+        return verify_card_backup(backup, cli=cli)
+    except (fat.SimulationError, LayoutProbeError, OSError, ValueError) as exc:
+        raise fat.SimulationError(f"whole-card escrow could not be verified; data backup retained: {exc}") from exc
+
+
 def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img,
                   *, cli=fat.CLI):
     """Migrate only a unique strongly marked data extent and verify a new card."""
@@ -224,21 +366,30 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
         # exists yet. The same FAT simulator performs the verified backup
         # and non-overwriting file restore into a private selected extent.
         restored_partition = scratch / "restored.img"
+
+        def retain_original(verified_backup):
+            _retain_card_backup(source, source_id, source_sha, source_layout,
+                                source_row, verified_backup, cli)
+
         try:
             result = fat.simulate(source_partition, seed_partition, fat._digest(seed_partition),
-                                  backup, restored_partition, cli=cli)
+                                  backup, restored_partition, cli=cli,
+                                  after_verified_backup=retain_original)
         except fat.SimulationError as exc:
             raise fat.SimulationError(str(exc), {"source_candidates": source_candidates,
                                                "seed_candidates": seed_candidates,
                                                "partition_restore": exc.report}) from exc
         if not result["verified"]:
             raise fat.SimulationError("selected data partition was not verified")
+        card_backup = verify_card_backup(backup, cli=cli)
 
         receipt = {
             "source_candidates": source_candidates, "seed_candidates": seed_candidates,
             "source_data_index": source_row["index"], "target_data_index": seed_row["index"],
             "source_firmware": detection["firmware"], "partition_restore": result["restore"],
             "outside_extent_byte_exact": False,
+            "card_backup": card_backup["receipt"],
+            "original_image_preserved": True,
         }
         try:
             with tempfile.TemporaryDirectory(prefix=".bird-migrate-card-", dir=output.parent) as stage:
@@ -271,8 +422,8 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
                     raise fat.SimulationError("restored card no longer carries the expected data marker", receipt)
                 if fat._read(source, source_id) != source_sha or fat._read(seed, seed_id) != seed_sha:
                     raise fat.SimulationError("an original image changed during the simulation", receipt)
-                if not fat._migrate(cli, "verify", backup).get("verified"):
-                    raise fat.SimulationError("backup no longer verifies", receipt)
+                if verify_card_backup(backup, cli=cli) != card_backup:
+                    raise fat.SimulationError("whole-card backup no longer verifies", receipt)
                 final_sha = fat._digest(staged)
                 with staged.open("rb") as stream:
                     os.fsync(stream.fileno())
@@ -291,7 +442,21 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["verify-backup"]:
+        parser = argparse.ArgumentParser(prog="simulate_card.py verify-backup",
+                                         description="Recheck a local whole-card backup")
+        parser.add_argument("backup_dir", type=Path)
+        args = parser.parse_args(argv[1:])
+        try:
+            result = verify_card_backup(args.backup_dir)
+        except (fat.SimulationError, LayoutProbeError, OSError, ValueError) as exc:
+            print(json.dumps({"verified": False, "error": str(exc)}, indent=2), file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Or use verify-backup BACKUP_DIR to recheck a local backup.")
     parser.add_argument("source_img", type=Path)
     parser.add_argument("seed_img", type=Path)
     parser.add_argument("expected_seed_sha", help="known SHA-256, not authentication")
