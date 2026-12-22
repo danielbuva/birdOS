@@ -345,3 +345,27 @@ the separate loader pair and the prior early-archive pair above (its recipe
 and archive locks are unchanged from `d528e1d` to `13d4d6f`), this covers
 the rootless boot pieces. It does not establish reproducibility under the
 pinned SDK or across workers, full guest boot, or installed behavior.
+
+## Verified — two clean rootless Genesis Plus GX component builds (task 85/65)
+
+Exact selected recipe/source preparation at `47e6b45` and `91dcfb6`;
+relevant locks and preparation inputs unchanged. Independently extracted
+verified core archive `183f55d4784b6f38a0021cb13e8373318923bfc2e8109e0437f70b14a18372fa`
+(upstream `e48a37173350b5aec2a6431add7c1a625d1f28bf`) in two different
+absolute roots, generated the same option header, and applied the same
+13-file local continuity patch. No copied objects or binaries. Both
+source manifests matched all 719 regular-file hashes, 811 paths and
+modes; 40 timestamps differed without source-byte drift. Rootless
+Debian AArch64 GCC 14.2.0, same merged target sysroot, `SOURCE_DATE_EPOCH=1794939800`,
+`CFLAGS/CXXFLAGS=-mcpu=cortex-a53 -O2`, existing `Makefile.libretro`
+options. Both roots are outside an enclosing Git checkout.
+
+| Output | Bytes | SHA-256 (both builds) |
+| --- | ---: | --- |
+| `genesis_plus_gx_libretro.so` | 6755648 | `a687aba1f22e60830b951a4a2146bcf26e187fc888f0ccd71ed3702130d2126c` |
+
+Direct `cmp` passed: there is no first differing byte. This is one
+component, two clean private roots in the same cloud VM; no pinned SDK,
+separate-VM, complete SYSTEM, release or physical device assertion.
+Needs Mac: independently compose the named final integrated revision
+with the pinned SDK and compare its official component/system outputs.
