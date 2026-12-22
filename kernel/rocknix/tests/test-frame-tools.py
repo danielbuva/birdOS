@@ -204,6 +204,33 @@ class Runahead(unittest.TestCase):
         self.assertEqual(set(rows), set(runahead.MODES))
         return status, {m: {k for k in runahead.KINDS if r[k]["different"]} for m, r in rows.items()}
 
+    def test_allocator_observer_preserves_ordinary_replay(self):
+        libc, version = platform.libc_ver()
+        if sys.platform != "linux" or libc != "glibc" or tuple(map(int, version.split(".")[:2])) < (2, 33):
+            self.skipTest("allocator observer needs glibc 2.33 or later")
+        observer = self.folder / "observer-allocator"
+        subprocess.run(["cc", "-std=c11", "-O1", "-Wall", "-Werror", "-Wno-unused-function",
+                        "-I", self.folder, "-DBIRD_CORE_SESSION_MEMORY", "-DBIRD_CORE_ALLOCATOR_MEMORY",
+                        ROOT / "tools/a53/core-observe.c", "-o", observer, "-ldl"], check=True)
+        def run(exe):
+            with tempfile.TemporaryDirectory() as folder:
+                return subprocess.run([exe, self.folder / "fake0.so", self.folder / "game.bin",
+                                       "play", "0", "720", "pulse"], cwd=folder,
+                                      capture_output=True, text=True, check=True)
+        ordinary, observed = run(self.folder / "observer"), run(observer)
+        self.assertEqual(ordinary.stdout, observed.stdout)
+        self.assertIn("bird-closed", observed.stdout)
+        self.assertEqual(sum(row.startswith("bird-frame ") for row in observed.stdout.splitlines()), 720)
+        rows = [row.split() for row in observed.stderr.splitlines() if row.startswith("bird-allocator ")]
+        self.assertEqual([(row[1], row[2]) for row in rows],
+                         [("metadata", "calls=0"), ("init", "calls=0"), ("loaded", "calls=0"),
+                          ("first-software-frame", "calls=1"), ("ten-emulated-seconds-nominal", "calls=600")])
+        for row in rows:
+            self.assertEqual([field.split("=")[0] for field in row[3:]],
+                             ["arena_bytes", "live_bytes", "mmap_bytes", "mmap_count", "free_bytes"])
+            self.assertTrue(all(field.split("=")[1].isdigit() for field in row[3:]))
+        self.assertNotIn("Pss_KiB=", observed.stderr)
+
     def test_observer_pulse_mask(self):
         def observe(selection):
             with tempfile.TemporaryDirectory() as folder:

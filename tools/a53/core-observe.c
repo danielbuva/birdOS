@@ -21,7 +21,24 @@ static unsigned step, mask, queries, down;
 static bool pulse, stopped;
 static uint64_t left_head, left_tail, right, nonzero;
 
+#if defined(BIRD_CORE_ALLOCATOR_MEMORY) && !defined(BIRD_CORE_SESSION_MEMORY)
+#error allocator observations require the ordinary session memory guard
+#endif
+
 #ifdef BIRD_CORE_SESSION_MEMORY
+#ifdef BIRD_CORE_ALLOCATOR_MEMORY
+/* Per-target glibc allocator accounting. This is not RSS/PSS, and is
+ * meaningful even in user emulation without interpreting host /proc. */
+#include <malloc.h>
+#define observe_session_memory observe_allocator_memory
+static void observe_allocator_memory(const char *stage, unsigned calls)
+{
+    struct mallinfo2 m = mallinfo2();
+    fprintf(stderr, "bird-allocator %s calls=%u arena_bytes=%zu live_bytes=%zu mmap_bytes=%zu mmap_count=%zu free_bytes=%zu\n",
+            stage, calls, m.arena, m.uordblks, m.hblkhd, m.hblks, m.fordblks);
+    fflush(stderr);
+}
+#else
 /* Optional ordinary-play observer. The calling environment must establish
  * whether this is a real ARM64 system guest; /proc/self under qemu-user
  * instead describes the host emulator. Never infer guest status here. */
@@ -66,6 +83,7 @@ static void observe_session_memory(const char *stage, unsigned calls)
     fputc('\n', stderr);
     fflush(stderr);
 }
+#endif
 #else
 #define observe_session_memory(stage, calls) ((void)0)
 #endif

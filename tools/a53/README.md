@@ -724,6 +724,17 @@ core-observe-memory "$core" "$game" play 0 720 pulse >observed.out 2>memory.log
 cmp ordinary.out observed.out
 ```
 
+For a glibc target (2.33 or later), the separate opt-in build with both
+`-DBIRD_CORE_SESSION_MEMORY -DBIRD_CORE_ALLOCATOR_MEMORY` reports target
+`mallinfo2()` counters at the same stages. It does not read `/proc` and
+may be used in QEMU-user as allocator accounting, not as PSS/RSS,
+resident-page or device evidence. `arena_bytes`, `live_bytes`,
+`mmap_bytes`, `mmap_count` and `free_bytes` are glibc allocator fields;
+`mmap_bytes` includes allocator mapping overhead. Compare an ordinary
+play output byte for byte against the observer before interpreting a
+counter. The ordinary zero-warm `play` restriction is unchanged. Do not
+time either instrumented memory build.
+
 Check both exits, `bird-closed`, all frame digests and fixture-specific
 progress. The observer accepts only ordinary play with zero warm calls.
 It logs the selected **own-process** `/proc/self/smaps_rollup` counters in
