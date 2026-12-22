@@ -339,6 +339,20 @@ Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.
 
+On the handheld, **Tools > Import saves** (launcher action 19) runs
+[import_screen.py](../kernel/rocknix/provision/import_screen.py) from the
+menu with no game running. It takes the library index lock, mounts each
+partition of the TF2 card read-only (`ro,noexec`, and `noload` for ext4
+so no journal is replayed), shows the counts and copies on A. When Knulli
+or ROCKNIX doesn't record a core, it asks once per system whether the old
+card used birdOS's core; B or no answer leaves those saves for review. The
+full list goes to `Bird/log/save-import.txt`, and both cards are unmounted
+on the way out. Put the old card in the second slot first. If muOS kept
+its saves on SD1, that is the card to insert. The configurator offers it
+as **Import saves** (pack `save-import`, `usr/lib/bird-import`). It stays
+hidden, and every card carries the 36 KB, until alpha-parts.py gives it a
+row of its own. A card without the folder returns straight to the menu.
+
 On a computer, with the birdOS card's data volume and BIRD partition
 mounted (read BIRD only) and the old card mounted:
 
@@ -350,11 +364,13 @@ python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
   "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD" --apply
 ```
 
+On the handheld the routes are `/flash/bird/core-routes.tsv`.
 It exits 3 when something is left for review. `--json` gives the same
-list for a program. Run `./run-host-tests.sh import-os` for the host
+list for a program. Run `./run-host-tests.sh import` for the host
 checks: per-system layouts, matching, conflicts across core builds and two
 old cards, a cut during copy, a source change, a save appearing after the
-preview and low space. Host only. No real muOS, Knulli or ROCKNIX card or
+preview, low space, and on the screen the core question, B, finding TF2
+and read-only mounts. Host only. No real muOS, Knulli or ROCKNIX card or
 handheld has been tried.
 
 Per-game settings can route a title through the full ROCKNIX wrapper.

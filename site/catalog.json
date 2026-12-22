@@ -103,6 +103,7 @@
    "port-compat",
    "portmaster",
    "rom-folders",
+   "save-import",
    "usb-host",
    "wifi"
   ],
@@ -150,6 +151,10 @@
   {
    "id": "media",
    "name": "Music, movies and books"
+  },
+  {
+   "id": "tools",
+   "name": "Tools"
   },
   {
    "id": "preload",
@@ -1000,6 +1005,18 @@
    "bios": []
   },
   {
+   "id": "save-import",
+   "group": "tools",
+   "name": "Import saves",
+   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Tools > Import saves. It never replaces a save, and save states stay on the old card.",
+   "packs": [
+    "save-import"
+   ],
+   "status": "untested",
+   "requires": [],
+   "bios": []
+  },
+  {
    "id": "rom-folders",
    "group": "preload",
    "name": "Empty game folders",
@@ -1223,6 +1240,9 @@
    "bytes": 18170628,
    "download_bytes": 8171520
   },
+  "save-import": {
+   "bytes": 36369
+  },
   "usb-host": {
    "bytes": 1565624,
    "download_bytes": 573440
@@ -1323,6 +1343,7 @@
     "music",
     "movies",
     "books",
+    "save-import",
     "rom-folders",
     "bios-guide"
    ]
@@ -1391,6 +1412,7 @@
     "music",
     "movies",
     "books",
+    "save-import",
     "rom-folders",
     "bios-guide"
    ]

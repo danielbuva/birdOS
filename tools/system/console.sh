@@ -304,6 +304,10 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
+# Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
+# system's python3; a card made without that choice leaves the folder out.
+install -d usr/lib/bird-import
+install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

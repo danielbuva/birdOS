@@ -25,7 +25,8 @@
       "koreader-preinstalled": "Not built.",
       "homebrew": "Not built.",
       "rom-folders": "Every image has all the folders, picked or not.",
-      "bios-guide": "Only a file in the page's ZIP, nothing on the card."
+      "bios-guide": "Only a file in the page's ZIP, nothing on the card.",
+      "save-import": "Every card has it until it is its own part in alpha-parts.py. Not tried on a console."
     },
     "tried": ["sys-gb", "sys-gba", "sys-snes", "sys-md", "sys-pce", "sys-ps", "sys-n64", "sys-dreamcast", "nds", "psp", "music", "movies", "books"]
   },
@@ -37,6 +38,7 @@
     {"id": "standalone", "name": "Standalone emulators"},
     {"id": "ports", "name": "Ports"},
     {"id": "media", "name": "Music, movies and books"},
+    {"id": "tools", "name": "Tools"},
     {"id": "preload", "name": "Preloaded on the card"}
   ],
   "options": [
@@ -74,6 +76,10 @@
     {"id": "books", "group": "media", "name": "Book reader (KOReader)",
      "desc": "EPUB and PDF.", "packs": ["koreader", "portmaster-runtime", "python"], "status": "supported"},
 
+    {"id": "save-import", "group": "tools", "name": "Import saves",
+     "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Tools > Import saves. It never replaces a save, and save states stay on the old card.",
+     "packs": ["save-import"], "status": "untested"},
+
     {"id": "rom-folders", "group": "preload", "name": "Empty game folders",
      "desc": "A folder for each system you picked, so you know where games go.", "packs": [], "status": "supported"},
     {"id": "bios-guide", "group": "preload", "name": "BIOS checklist",
@@ -88,6 +94,7 @@
     "wifi": ["usr/lib/iwd", "usr/sbin/NetworkManager", "usr/bin/nmcli", "usr/lib/NetworkManager", "etc/iwd", "etc/NetworkManager", "usr/bin/iwd_get-networks", "usr/lib/kernel-overlays/base/lib/firmware/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/net/wireless/realtek/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/wireless", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/mac80211"],
     "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/bird-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
     "ppsspp": ["usr/bin/ppsspp", "usr/config/ppsspp", "usr/bin/start_ppsspp.sh"],
+    "save-import": ["usr/lib/bird-import"],
     "drastic": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
     "openbor": ["usr/bin/OpenBOR", "usr/bin/start_OpenBOR.sh"],
     "portmaster-runtime": ["usr/config/PortMaster", "usr/bin/start_portmaster.sh"],
@@ -112,7 +119,7 @@
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "sys-a2600", "sys-pce", "sys-msx", "sys-gw", "sys-pico", "music", "rom-folders"]},
     {"id": "standard", "name": "Standard",
      "desc": "All consoles, arcade, PSP and DS, music, video and books.",
-     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "rom-folders", "bios-guide"]},
+     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "save-import", "rom-folders", "bios-guide"]},
     {"id": "full", "name": "Full",
      "desc": "Everything you can pick, including older computers.",
      "options": ["@all"]}
