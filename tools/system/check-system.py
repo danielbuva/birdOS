@@ -717,7 +717,6 @@ if [ -f /media-check/route.sh ]; then
     "$B" mkdir -p /storage/cores
     echo 'savestate = "false"' >/storage/cores/gambatte_libretro.info
 fi
-test -s /storage/.config/swap.conf
 test -s /storage/.config/sleep.conf.d/sleep.conf
 "$B" mkdir -p /storage/.config/hwdb.d /storage/.config/firmware /storage/.config/system.d
 echo fixture >/storage/.config/firmware/test.bin

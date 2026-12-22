@@ -181,19 +181,17 @@ if [ -e /check-storage ]; then
         echo test=keep >/storage/.config/system/configs/system.cfg
         for pass in first configured; do
             . /check-storage
-            [ -s /storage/.config/swap.conf ]
             [ -s /storage/.config/sleep.conf.d/sleep.conf ]
             [ -s /storage/.config/retroarch/retroarch.cfg ]
             "$B" grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
             [ -z "${LD_LIBRARY_PATH:-}" ]
             if [ -x /flash/bird/bird-policy-check ]; then
                 /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
-                /flash/bird/bird-policy-check /flash/bird/bird-swap.conf /storage/.config/swap.conf
                 if [ "$pass" = first ]; then
                     # A configured boot must work without loading the SYSTEM
                     # executable or its libraries. Check the target ABI too.
-                    "$B" ln -s /storage/.config/swap.conf /tmp/swap-link
-                    if /flash/bird/bird-policy-check /flash/bird/bird-swap.conf /tmp/swap-link; then exit 1; fi
+                    "$B" ln -s /storage/.config/sleep.conf.d/sleep.conf /tmp/sleep-link
+                    if /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /tmp/sleep-link; then exit 1; fi
                     "$B" rm /sysroot/usr/bin/busybox
                 fi
             fi

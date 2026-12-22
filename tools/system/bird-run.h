@@ -824,6 +824,7 @@ static void child(struct game *g, int gate)
     if (id[32] != 'A')
         _exit(125);
     id[32] = 0;
+    oom_score(OOM_GAME);
     snprintf(extra[0], sizeof(*extra), "INVOCATION_ID=%s", id);
     snprintf(extra[1], sizeof(*extra), "BIRD_PROVIDER_ID=%s", g->provider);
     snprintf(extra[2], sizeof(*extra), "BIRD_PROVIDER_DIR=%s", g->directory);

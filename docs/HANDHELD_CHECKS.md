@@ -16,13 +16,12 @@ kept out. The HDMI display tree stays a separate choice.
 - `bird-pipewire.patch` has only been checked with `git apply` against the pinned file: watch that it applies in the full series.
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
-- Update the pinned STORAGE checksum in `test-storage-seed.py`: seeded settings changed with fc8cb39, cb1bbcd or 21d896c.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
 - After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
-2. Headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
+2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
 3. RetroArch: button to sound, pause, fast-forward and rewind.
 4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
 5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
@@ -40,7 +39,7 @@ kept out. The HDMI display tree stays a separate choice.
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.
 - **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth. `bird-nav-latency.py` and boot unchanged.
 - **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool. With a file holding only `bird-choices 1`, it and PORTMASTER are gone, no gap is left, and the rows are still right on the first frame after a game. Opening Tools and moving in it cost the same as before.
-- **B3 Power modes:** saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
+- **B3 Power modes:** on C, build 11 restored every mode but saver never capped and performance cost 72 ms at launch. Both are fixed in a7b7b2d, so check on C too, after the next build: the cap reads 1008000, the GPU hold comes 3 s into the game, launch time equals balanced, and no kernel warning. Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** the CPU cooling device is bound to both trips. Under load the clock drops one step at 60 C and as far as needed at 70 C, and comes back. Then control against CPU-only cooling (GAMING_THERMAL_PROPOSAL.md).
 - **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
   1. Boot with `drm.debug=0x04`. Start and leave a GBA game. The kernel log says "Retiming to 826 x 527 totals", then "813 x 533" on the way out, with no "Disabling the CRTC" in between.
@@ -49,7 +48,6 @@ kept out. The HDMI display tree stays a separate choice.
   4. Back at 60 Hz (813 x 533) after a normal exit, the exit chord, a killed RetroArch, and the lid closed and opened during the game and at the menu.
   5. Then SNES (824 x 525) and a 50 Hz game (828 x 628), the largest changes. Ten minutes each: steady refresh, no crackle, no edge artefacts. `clk/clk_summary` keeps pll-video0 at 312 MHz.
 - **B6 RetroArch frame delay:** delay 0 against automatic with caps 10 and 12 on Gambatte, Nestopia and Gearsystem, two launches each, 40 presses each ([FRAME_LATENCY](FRAME_LATENCY.md)).
-
 - **B7 Core parking (21d896c):** `suspend.core_parking_required` reads 0, all cores are online with the lid closed, waking is no slower than before.
 - **B8 RAM set:** the strap reads set 15, LPDDR4, 1100000 uV ([LPDDR3](LPDDR3.md)).
 - **B9 Problem report:** press it twice: report-01, then report-02, A returns to the same row. Before that, play a game with an apostrophe in its name and connect a Bluetooth device. Read a report on the Mac: no game, Wi-Fi or Bluetooth name, address or serial number, and both the kernel and menu log sections are filled. Then fill BIRD-DATA: "REPORT NOT SAVED", the menu comes back, no `report.tmp` stays.

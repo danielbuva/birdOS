@@ -107,11 +107,13 @@ trap 'exit 1' HUP INT TERM
 	BIRD_STAGE5_LABEL=post-autostart \
 		/flash/bird/capture-stage5-state.sh 2>&1 || :
 	printf '%s\n' '--- fixed memory policy ---'
-	if [ -r /storage/.config/swap.conf ]; then
-		cat /storage/.config/swap.conf
-	else
-		printf '%s\n' 'swap.conf=missing'
-	fi
+	cat /proc/swaps
+	for PROPERTY in swappiness overcommit_memory min_free_kbytes \
+		watermark_scale_factor dirty_ratio dirty_background_ratio \
+		dirty_expire_centisecs dirty_writeback_centisecs; do
+		printf '%s=' "$PROPERTY"
+		cat "/proc/sys/vm/$PROPERTY"
+	done
 	for PROPERTY in run pages_to_scan sleep_millisecs pages_shared \
 		pages_sharing pages_unshared; do
 		FILE=/sys/kernel/mm/ksm/$PROPERTY
