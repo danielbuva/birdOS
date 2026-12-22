@@ -20,7 +20,7 @@ def validate(boot):
     fit = (fw / "u-boot.itb").read_bytes()
     proper = (fw / "u-boot.bin").read_bytes()
     headroom.verify_fit(fit, proper, (fw / "bl31.bin").read_bytes(), (fw / "u-boot.dtb").read_bytes())
-    env = headroom.lz4.parse_environment(proper)
+    env = headroom.parse_environment(proper)
     staging, entry = headroom.STAGING, headroom.LINUX_LOAD
     bound = staging - entry
     if (env["kernel_addr_r"], env["kernel_comp_addr_r"], env["kernel_comp_size"]) != (staging, entry, bound):

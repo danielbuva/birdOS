@@ -342,7 +342,7 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         require(self.digest(seed) == self.up.SEED, "wrong initial profile")
         prefix, loader, parts = trial_update.spare_prefix(capture)
         fit = headroom.parse_fit(loader[headroom.SLOT:])
-        env = headroom.lz4.parse_environment(fit["/images/uboot"]["data"])
+        env = headroom.parse_environment(fit["/images/uboot"]["data"])
         frame = (card / "KERNEL").read_bytes()
         require(0 < len(frame) <= env["kernel_comp_size"], "kernel exceeds loader input buffer")
         decoded = headroom.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
