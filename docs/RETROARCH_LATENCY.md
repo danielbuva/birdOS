@@ -111,7 +111,7 @@ ways, with 432 to 449 button changes:
 | **Gearsystem**, [patched](#what-our-patches-add-to-the-state) | exact | exact | exact | exact | exact | none |
 | Genesis Plus GX, patched | exact | exact | differs | exact | exact | Battery, frame 3 to 53, byte 1, by design |
 | **Beetle PCE Fast**, patched | exact | exact | exact | exact | exact | none |
-| Gambatte | exact here | differs | exact | exact here | differs | Sound, frame 1, byte 0. State byte 250 |
+| **Gambatte**, patched | exact | exact | exact | exact | exact | none |
 | mGBA | exact | differs | run-ahead only | exact | differs | Sound, frame 1, byte 0. State byte 306 |
 
 "First" is the frame after the first restore. Then homebrew cartridges, 600 frames each,
@@ -121,7 +121,9 @@ with run-ahead and preemptive frames. The files stay out of the repository.
 - **Snes9x: 12 games, picture, sound, battery and RAM exact.** One byte of the state
   differs in 11 of them, at 2729. It is a flag that makes the renderer
   work out its clip windows again, and nothing that is played depends on it.
-- Gambatte: picture and RAM go wrong in 6 of 9 games.
+- **Gambatte, patched: 83 games, every byte exact**, 300 frames each in all three
+  ways. With the pinned core the sound was wrong in all of them, the RAM in 33 and the picture
+  in 26. The games are every 17th in the public homebrew database. One more doesn't load in either core.
 - Genesis Plus GX before its patch: RAM goes wrong in all 10, the picture in 7. Not repeated since.
 - Gearsystem before its patch: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
 - mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
@@ -134,7 +136,7 @@ where marked):
 | Core | Missing from the state |
 | --- | --- |
 | Beetle PCE Fast | The sound buffer and each channel's last output level. **Fixed**, see below |
-| Gambatte | The same two, and the counters that decide when a picture is skipped. With them back, the two homebrew games tried with preemptive frames are exact (**confirmed**). The authored game still has a small sound difference on one frame in five. Saving also nudges the sound unit |
+| Gambatte | The same two, the counters that decide when a picture is skipped, and more. **Fixed**, see below |
 | Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **Fixed**, see below |
 | Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing. All but the battery is **fixed**, see below |
 | mGBA | Part of the sound unit. The battery copy can keep a write from a frame that was taken back, until the game's next write |
@@ -187,7 +189,7 @@ To run the check, build the probe for AArch64 with the frontend's
 table in the script doesn't already list, and when a listed core has become exact:
 
 ```sh
-aarch64-linux-gnu-gcc -O2 -Itools/a53 -I"$include" tools/system/check-runahead.c -o "$scratch/probe" -ldl
+aarch64-linux-gnu-gcc -O2 -rdynamic -Itools/a53 -I"$include" tools/system/check-runahead.c -o "$scratch/probe" -ldl
 python3 -B tools/system/check-runahead.py --frames 3000 "$cores"/nestopia_libretro.so \
     "$cores"/snes9x_libretro.so -- qemu-aarch64 "$scratch/probe"
 ```
@@ -208,6 +210,16 @@ damaged state, or one of the wrong length, is refused before the running game ch
 | Gearsystem ([patch](../tools/system/gearsystem-state.patch)) | The sound chip's registers and running counters, the tail of its samples and the filter: 368 bytes before the header. The volume that goes with the FM unit is set again too | Loads. As before, the sound chip is silent until the game writes to it. The FM unit was always complete | Loads as an older one |
 | Genesis Plus GX ([patch](../tools/system/genesis-state.patch)) | FM busy time and last output, the 68000's bus refresh and prefetch, waiting volume changes, the tail of the samples, the pads' line and 6-button counters, the interlace field: 872 bytes in the unused end of its fixed-size state | Loads, and plays on better than before (next paragraph) | Loads as an older one |
 | Beetle PCE Fast ([patch](../tools/system/pce-fast-state.patch)) | Each channel's last output level, the first channel's pitch as the second one bent it, the tail of the samples, the CD's last levels: one more section at the end, 286 bytes | Loads. As before, the sound in flight starts over | Loads as an older one |
+| Gambatte ([patch](../tools/system/gambatte-state.patch)) | The sound still on its way, the channels' last levels, when the next picture is due and whether it is skipped or blank, and when the noise, the sprites and the line interrupts are due: one more field at the end, 356 bytes | Loads. As before, the sound in flight starts over | Refused, and the game plays on. That core takes one size only |
+
+**Saving moved the pinned Game Boy core.** It could lose the next line interrupt, because a
+save rebases the machine's clock and planned that interrupt anew where an older plan came
+first. Some games then ran a few clocks differently from there on. Four more faults, all
+fixed: a tone that a sweep had moved came back at the wrong pitch, noise that ran on in
+silence was computed wrongly from the 15th step, and was different again after a save, a
+game at double speed came back half a clock off, and fields that a game doesn't use held
+whatever was on the stack. The noise is the one thing that also sounds different without
+any state. It now follows the console's shift register.
 
 **Loading any state froze the Mega Drive's HV counter** until the game set the video mode
 again: the reset inside the load latches it, and restoring the registers skips the step
@@ -232,7 +244,7 @@ authored game saves, another process loads the state, and all 240 following fram
 must match in picture and sound. For Gearsystem that is a Master System game with
 notes held on the sound chip and the FM unit, and a Game Gear game in stereo. Genesis
 Plus GX plays those two and the lab's Mega Drive game, Beetle PCE Fast the lab's
-PC Engine game.
+PC Engine game, Gambatte the Game Boy one and the same as a Color game at double speed.
 (**Guest**, 2026-12-22.)
 
 ## A SNES file may not end the program

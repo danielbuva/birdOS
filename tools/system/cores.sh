@@ -134,8 +134,11 @@ one() (
         beetle_ngp) patch -p1 --fuzz=0 </recipe/ngp-flash.patch; patch -p1 --fuzz=0 </recipe/ngp-lineage.patch ;;
         mgba) patch -p1 --fuzz=0 </recipe/mgba-bank.patch; patch -p1 --fuzz=0 </recipe/mgba-settle.patch ;;
         pokemini|handy) patch -p1 --fuzz=0 </recipe/$core-battery.patch ;;
-        # Say so when a state was refused.
-        gambatte) patch -p1 --fuzz=0 </recipe/gambatte-refuse.patch ;;
+        # Say so when a state was refused. Then keep the sound still on its way and
+        # what no register tells, and don't let saving move the machine.
+        gambatte)
+            patch -p1 --fuzz=0 </recipe/gambatte-refuse.patch
+            patch -p1 --fuzz=0 </recipe/gambatte-state.patch ;;
         puae2021) patch -p1 --fuzz=0 </recipe/puae-refuse.patch ;;
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp
@@ -271,7 +274,7 @@ one() (
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx || $core = beetle_pce_fast ]]; then
+    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx || $core = beetle_pce_fast || $core = gambatte ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi

@@ -127,7 +127,7 @@ on like one that never stopped
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
-Stella, Fuse, Gearsystem, Genesis Plus GX and Beetle PCE Fast run [check-continuity.py](check-continuity.py) after
+Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-fuse-resume-with-their-sound)).
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may

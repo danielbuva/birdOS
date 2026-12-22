@@ -3,7 +3,7 @@
 
     check-runahead.py [options] CORE.so... -- PROBE...
 
-PROBE is the command that runs check-runahead.c, for example `qemu-aarch64 ./probe`.
+PROBE is the command that runs check-runahead.c, linked with -rdynamic, for example `qemu-aarch64 ./probe`.
 Each core plays its authored cartridge (tools/a53/frame_roms.py) twice, once plainly
 and once with a state saved and restored around the frames, with the same buttons. The
 bytes of every picture, sample, battery and RAM are compared, and those of a whole
@@ -35,7 +35,7 @@ MODES = ("restore", "ahead", "preempt")
 CORES = {
     "nestopia": ("nes", 0x1fd, ()),
     "snes9x": ("snes", 0xfff, ()),
-    "gambatte": ("gb", 0x1fd, ("audio", "state")),
+    "gambatte": ("gb", 0x1fd, ()),
     "mednafen_pce_fast": ("pce", 0x1fd, ()),
     "gearsystem": ("sms", 0x1fd, ()),
     "mgba": ("gba", 0xdfd, ("audio", "battery", "state")),

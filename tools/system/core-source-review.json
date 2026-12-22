@@ -55,7 +55,8 @@
     "license": "GPL-2.0-only for the core; bundled notices retained",
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
-      "tools/system/gambatte-refuse.patch"
+      "tools/system/gambatte-refuse.patch",
+      "tools/system/gambatte-state.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "fd6cbfe794c2b59565f62afa96c58501f4abc63ec07f888f4758a92fa61d178c"
