@@ -1,6 +1,6 @@
 # DSperate for Nintendo DS
 
-A review of [DSperate](https://github.com/beebono/DSperate) v4.6.0
+A review of and plan for [DSperate](https://github.com/beebono/DSperate) v4.6.0
 (`6e87946d`, 2026-12-13) as an open replacement for DraStic. **Proposal.**
 Nothing here is in a build or on a unit, and DraStic stays in the alpha.
 No handheld has run it for us yet, so there is no speed verdict.
@@ -42,15 +42,16 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
    900 frames, six saves, 60 ms added to each fsync: 582 ms lost before, 17 ms
    after (one start-up frame), same save bytes. The stall on our cards is not
    measured.
-2. **A panel mode at the DS's rate.** A DS runs at 59.8261 Hz and the panel at
-   60.0006, so a finished picture waits 0 to 16.7 ms and one is shown twice
-   every 5.7 s (model). [panel-timing.py](../tools/system/panel-timing.py)
-   finds 26,720 kHz, 818 x 546, 59.826074 Hz, 0.4 ppm away. It carries the same
-   risks as the [GBA mode](DISPLAY_REFRESH_PROPOSAL.md) and should follow it.
-3. **Start each frame from the refresh.** With the rates matched, read the
-   buttons and emulate so the picture is ready just before the refresh. That
-   removes the wait in item 2, about 8 ms on average (model). The slack has to
-   come from B's worst frame time.
+2. **Match the screen's rate.** A DS runs at 59.8261 Hz and the panel at
+   60.0006. At the DS's own rate one picture is shown twice every 5.7 s
+   (model). Start with `limiter = 60`: 0.29% fast, in step with today's panel,
+   no screen switch, and what [DraStic already does](#the-screens-rate). The
+   exact rate waits for a way to change it [without turning the panel
+   off](DISPLAY_REFRESH_PROPOSAL.md#switching-without-turning-the-panel-off).
+3. **Start each frame from the refresh.** Read the buttons and emulate so the
+   picture is ready just before the refresh. A finished picture now waits 0 to
+   16.7 ms, about 8 on average (model). The slack has to come from B's worst
+   frame time. This works at 60 Hz too, so it doesn't wait for item 2.
 4. **Leave behind the menu.** Exit writes the save, then closes. Give the last
    save to the [save queue](RETURN_PATH.md) and return at once.
 5. **Build only our device.** Drop the Wayland, fbdev, Vulkan and other-board
@@ -78,6 +79,149 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - **Author.** Nearly all commits are one person's, written largely with AI
   tools, several releases a month. Pin a commit and rerun our checks per update.
 - **Accuracy.** Its default CPU timing is `fast`, not `exact`.
+
+## Plan to replace DraStic
+
+This is the one plan for DS (Duet's was folded in on 2026-12-22). Nothing
+below changes a default until B's numbers exist and dani has seen them.
+
+### Order
+
+| Step | What | Waits for |
+| --- | --- | --- |
+| 1 | [Test on B](#test-on-b), DSperate started by hand | A slot on B |
+| 2 | dani picks DSperate or DraStic from the comparison | Step 1, and an answer on [origin](#open-risks) |
+| 3 | Build recipe with our SDK and a trained profile, output in the `ds` part | Step 2 |
+| 4 | Launch change, in the same commit as the part's new contents | Step 3, Dot's task 44 |
+| 5 | Remove DraStic's shim, starter, checks and `providers.sources` row | Step 4 proven on B, then C |
+| Any time | Remove DeSmuME | Whoever changes the 32-bit cores |
+
+There is never a build with both emulators or a switch between them. Going back
+means reverting step 4: `.dsv` saves work in both.
+
+### DeSmuME: remove it, don't move it to 64-bit
+
+No menu entry starts it. `rocknix_tuple` in
+[run-content.sh](../kernel/rocknix/stock-root/run-content.sh) sends every NDS game
+to DraStic, so only someone loading a core by hand inside RetroArch can reach it
+(source). It is not a fallback for DSperate: DraStic is, until step 5.
+
+**gpSP and 32-bit PCSX have no menu entry either.** GBA goes to mGBA and
+PlayStation to 64-bit PCSX. So removing all three needs no port, and then nothing
+in the menu uses 32-bit RetroArch. Whether gpSP or 64-bit PCSX work is still wanted
+for speed is the gaming thread's call. `usr/lib32` itself stays for Box86 and 32-bit
+ports, so this frees the three cores and `retroarch32`, not the 68.9 MB of libraries.
+
+One commit, together with whatever happens to the other two, since they share loops:
+
+- `cores.sh` (its case), `desmume-backup.patch`, the `armhf.sources` row and
+  `release_inputs.py`.
+- `console.sh` (the move loop), the guest list in `check-system.py`, `check-ds.py` with its
+  calls in `compose.sh` and `check-migrate.py`, `system-boot-order.txt`, and the
+  `*desmume*` pattern in `retroarch_binary`.
+- Tests: `test-source-system.sh`, `test-release-inputs.py`, `test-gaming-inventory.py`.
+- `profiles.json` in `tools/a53`, and the rows in the inventory, README and data notes.
+
+Keep the `|-DESMUME SAVE-|` checks in `drastic-save.c`: that is the footer of the
+`.dsv` format DraStic and DSperate use. Keep `.dsv` in `relocate.py`, which refuses to
+lose a save someone made by hand. The `DeSmuME` stand-in in `compose.sh` tests
+`bird-pair.h` in general. Give it another name if its table row goes.
+
+### Configurator: one DS option whose contents change
+
+The page should keep **one** Nintendo DS option. Two would ask people to pick an engine,
+and the losing one would have to be withdrawn later.
+
+- **Before the first alpha:** rename the part from `drastic` to `ds` in
+  [alpha-parts.py](../tools/system/alpha-parts.py), `options.json`, the generated catalogue
+  and their tests. The part name is written into each card's `Bird/choices.txt`. If cards
+  go out saying `drastic`, swapping the emulator needs a rename rule in the updater, or
+  those cards lose DS. With `ds` the swap is an ordinary update. Costs nothing today. The
+  option's text still says "DraStic, by Exophase".
+- **At step 4:** the `ds` part holds `usr/bin/dsperate` and `usr/share/dsperate` instead of
+  `usr/config/drastic` and `usr/lib/libdrastouch.so`. Change the option's text, licence row
+  and size. About 2.9 MB (xz, test build) against 8,069,120 bytes (LZ4 pack). LZ4 will be larger.
+- It stays a part although it is under the 5 MB line, so cards keep one name and it can
+  still be left out.
+- `.config/drastic` on a card is the player's. Leave it.
+
+"Release a small birdOS alpha" owns these files.
+
+### Launch: DSperate drives the screen itself
+
+DSperate flips its own pages, so it takes RetroArch's place on the panel, not a kiosk
+game's. It skips the compositor's start, its 3 ms commit lead and its memory.
+
+Today `g->app` in [bird-run.h](../tools/system/bird-run.h) means both "not RetroArch" and
+"needs the kiosk". Split the second meaning out:
+
+```c
+/* DSperate flips its own pages, as RetroArch does. */
+static bool kiosk(const struct game *g) { return g->app && g->app != DS; }
+```
+
+| Where in bird-run.h | Change |
+| --- | --- |
+| `requested`, program name | `"dsperate"` maps to `DS` |
+| `provider`, first check | `kiosk(g) && !filled(KIOSK)`. The guide check stays on `g->app` |
+| `provider`, DS check | Game readable and `/usr/bin/dsperate` executable |
+| `play`, `early` | `kiosk(g) && g->app != PORT` |
+| `session`, `display_path` and `kiosk_start` | Use `kiosk(g)`. Keep the governor write on `g->app`: RetroArch sets its own, DSperate doesn't |
+| `session`, `OSD` | No change if DSperate listens on the kiosk's volume socket (`@bird-kiosk-osd`, free when no kiosk runs) and draws the bar. Without that, DS games lose the volume bar |
+| `child`, environment | **Replace** `SDL_VIDEODRIVER=wayland` with `kmsdrm` and drop `WAYLAND_DISPLAY`. Appending doesn't work, since `getenv` returns the first match |
+| `child`, exec | Below, with no starter script |
+
+```c
+execve("/usr/bin/dsperate", (char *const[]){ "dsperate",
+    "--config", "/usr/share/dsperate/birdos.ini", "--saves", ROMS "nds",
+    "--states", ROMS "savestates/nds", g->path, NULL }, (char **)env);
+```
+
+The fixed settings go in `birdos.ini`: `sink = kms` (automatic can pick fbdev on an H700),
+`limiter = 60`, `save_file = dsv` (the default writes `.sav` for a new game, so going back to
+DraStic would miss it), `cache = off` (zipped games otherwise unpack beside the ROM) and frame skip
+off. Whether a second, writable file is needed for the player's own changes is open.
+
+In [run-content.sh](../kernel/rocknix/stock-root/run-content.sh), one route:
+`nds dsperate dsperate-sa`, with the matching case in `content-tuples.sh`. When the owner
+declines a launch, that script calls `runemu.sh`, which doesn't know DSperate. Its case
+must run the same command itself.
+
+- **Saves.** [start_drastic.sh](../tools/system/start_drastic.sh) refuses to start when two save
+  folders hold different saves for one game. A card whose `backup` is a real folder, not a link,
+  keeps its saves outside `ROMS/nds`. Copy them over, never replacing, before the
+  first DSperate launch on such a card.
+- **Leaving.** The exit chord ends the scope with SIGTERM. DSperate handles that and writes the
+  save before it closes.
+- **Missing part.** Dot's task 44 adds the mount and the message, and may edit `bird-run.h`.
+  Step 4 goes after it. Nothing here touches that file before then.
+- **Tests.** `check-run.py` needs a DSperate stand-in that checks arguments, the environment, that
+  no kiosk starts and that SIGTERM ends it. `check-drastic.py` goes in step 5.
+
+### The screen's rate
+
+**Don't pass the DS's rate to the kiosk for DraStic.** It would make DraStic worse.
+The pinned DraStic, run on the test cartridge with a shim that records its SDL calls
+(emulated, 20 s each, frame skip off unless stated):
+
+| Simulated screen | DraStic's speed, DS frames/s | Pictures handed over/s |
+| --- | ---: | ---: |
+| Never waits | 60.00 | 60.00 |
+| Never waits, reports 50 Hz | 60.00 | 60.00 |
+| Waits at 75 Hz | 60.00 | 60.00 |
+| Waits at 59.826 Hz, frame skip as shipped | 59.98 | 58.08 |
+| Waits at 59.826 Hz | 59.83 | 59.83 |
+
+- DraStic holds **60.00 by its own clock**, not the DS's 59.83, and ignores the rate the screen
+  reports. It asks SDL for no vertical sync, and SDL 2.30.12 then doesn't wait under Wayland
+  (source). So on birdOS it is the "never waits" row.
+- Today that is nearly in step with the 60.0006 Hz panel. On a 59.83 Hz panel it would make one
+  picture too many about every 5.7 s, and that one would be dropped (model).
+- The line would do nothing today anyway: the shipped panel description has no such mode.
+  With `panel_rates=1` it is a full switch, so the panel turns off and on at launch and
+  return.
+- DSperate doesn't use the kiosk, so it never needs the line. When a switch that keeps the panel
+  on exists, DSperate or SDL picks the mode, and `limiter` goes back to `auto`.
 
 ## Test on B
 

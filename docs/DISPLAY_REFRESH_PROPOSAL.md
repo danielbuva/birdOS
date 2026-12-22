@@ -104,7 +104,7 @@ pinned cores, not the consoles' published rates.
 | PC Engine (Beetle PCE Fast) | 59.82 | `libretro.cpp:43` |
 | NES (Nestopia) | 60.0, PAL 50.0 | `libretro.cpp:429` |
 | PlayStation (PCSX ReARMed) | 60.0, PAL 50.0; 59.817 / 49.751 with its fractional framerate option | `psxcounters.c:80–106` |
-| DS (DraStic, standalone under bird-kiosk) | not reported; the DS runs 33,513,982 / 560,190 = 59.826 | closed source |
+| DS (DraStic, standalone under bird-kiosk) | not reported; the DS runs 33,513,982 / 560,190 = 59.826, DraStic runs it at 60.00 | [emulated](DSPERATE.md#the-screens-rate) |
 
 So NES and PlayStation already match mode 0 (60.0006 Hz, 10 ppm), and a
 60.0988 Hz NES record would never be used: Nestopia runs the NES at 60.0.
@@ -149,14 +149,13 @@ mode 0 when the last DRM master closes.
 [test-bird-refresh.py](../kernel/rocknix/tests/test-bird-refresh.py) builds the
 patched function and checks every row above.
 
-**DS (proposal, not built).** DraStic runs under bird-kiosk, which commits the
-preferred mode. The kiosk would need the rate from its starter:
-`kiosk_start` in [bird-run.h](../tools/system/bird-run.h) passing
-`BIRD_KIOSK_REFRESH=33513982/560190` when `g->app == DS`, and the kiosk
-committing the nearest mode within 500 ppm instead of the preferred one.
-bird-run.h belongs to the birdOS project's launch work, so this waits for
-it. Whether DraStic paces to the display or to its sound is not visible in
-its closed source; that decides whether the record helps it at all.
+**DS: not for DraStic.** The idea was a `BIRD_KIOSK_REFRESH=33513982/560190`
+line from `kiosk_start` in [bird-run.h](../tools/system/bird-run.h). DraStic holds
+60.00 frames a second by its own clock and doesn't wait for the screen, so a
+59.83 Hz panel would drop a picture about every 5.7 s
+([measured in emulation](DSPERATE.md#the-screens-rate)). DSperate, its proposed
+replacement, drives the panel itself and would pick a mode without the kiosk.
+The DS record stays for that and for PC Engine.
 
 ### Switching with the panel on (h700-retime.patch)
 
