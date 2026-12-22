@@ -159,14 +159,9 @@ def exercise(root, bundles, public):
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--loader", choices=u.LOADERS, default=u.CONTROL)
-    parser.add_argument("--boundary-trial", action="store_true")
     parser.add_argument("bundles", type=Path)
     parser.add_argument("public", type=Path)
     args = parser.parse_args()
-    u.CONTRACT["bootloader"] = args.loader
-    if args.boundary_trial:
-        u.CONTRACT["boundary_trial"] = True
     with tempfile.TemporaryDirectory() as tmp:
         exercise(Path(tmp), args.bundles, args.public)
     print("ok - restored exact original file inventory after eighteen worker exits")

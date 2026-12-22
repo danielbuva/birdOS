@@ -1,19 +1,14 @@
-"""Assemble offline live-probe trials. Never writes a card."""
+"""Addresses, frame bounds and RAM map checks shared by the offline loader tools."""
 from importlib import import_module
 from pathlib import Path
 import sys
 
-direct = import_module("assemble-direct")
-one = direct.one
-fit = direct.fit
-CONTROL = "e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7"
-WINDOW = direct.STAGING - one.LINUX_LOAD
-DIGESTS = {
-    "control": CONTROL,
-    "wide": "7b7ddd64b450d6122ea498cefa932887b75fab73a80a3f52cb496a8f8290b582",
-    "direct": "c87e6cbd76cc3ce7e5abc0c02723b057912cd71cb7c80c19725c762f150d25a2",
-    "inline": "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd",
-}
+one = import_module("build-one-copy")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rocknix"))
+fit = import_module("verify-uboot-status-led-build")
+SLOT = 40960  # The SPL's length. The FIT follows it.
+STAGING = 0x44000000
+WINDOW = STAGING - one.LINUX_LOAD
 
 
 def check_map(env, ram_mib, *, dtb, initrd, selector, reserved=()):
@@ -25,7 +20,7 @@ def check_map(env, ram_mib, *, dtb, initrd, selector, reserved=()):
     """
     if ram_mib not in (512, 1024, 2048):
         raise ValueError("unsupported RAM map")
-    if {env["kernel_addr_r"], env["kernel_comp_addr_r"]} != {one.LINUX_LOAD, direct.STAGING}:
+    if {env["kernel_addr_r"], env["kernel_comp_addr_r"]} != {one.LINUX_LOAD, STAGING}:
         raise ValueError("unexpected buffers")
     if not 0 < env["kernel_comp_size"] <= WINDOW:
         raise ValueError("compressed window overlaps adjacent buffer")
@@ -35,8 +30,8 @@ def check_map(env, ram_mib, *, dtb, initrd, selector, reserved=()):
     # reservations observed on 2 GiB. Smaller maps remain simulated.
     regions = [
         (0x40000000, 0x40040000, "BL31 / secmon"),
-        (one.LINUX_LOAD, direct.STAGING, "low buffer"),
-        (direct.STAGING, direct.STAGING + WINDOW, "high buffer"),
+        (one.LINUX_LOAD, STAGING, "low buffer"),
+        (STAGING, STAGING + WINDOW, "high buffer"),
         (0x47fff000, 0x48000000, "Linux reserved page"),
         (0x4a000000, 0x4a100000, "initial U-Boot"),
         (top - (96 << 20), top, "high exclusion"),
@@ -54,43 +49,3 @@ def check_map(env, ram_mib, *, dtb, initrd, selector, reserved=()):
             raise ValueError(f"overlap or out-of-RAM region at {name}")
         end = stop
     return regions
-
-
-def assemble(out, control, mode):
-    if fit.sha256(control) != CONTROL or mode not in DIGESTS:
-        raise ValueError("unexpected control or trial")
-    spl = control[:direct.SLOT]
-    if (out/"control-spl.bin").read_bytes().ljust(direct.SLOT, b"\0") != spl:
-        raise ValueError("live-detection SPL changed")
-    original = control[direct.SLOT:]
-    trial = (out/f"{mode}.itb").read_bytes()
-    before = fit.parse_fit(original)
-    after = fit.parse_fit(trial)
-    proper = after["/images/uboot"]["data"]
-    fit.verify_fit(trial, proper, before["/images/atf"]["data"], before["/images/fdt-1"]["data"])
-    old = before["/images/uboot"]["data"]
-    if original.count(old) != 1 or original.replace(old, proper) != trial:
-        raise ValueError("unexpected FIT change")
-    expected = one.lz4.parse_environment(old)
-    if mode != "control":
-        expected["kernel_comp_size"] = WINDOW
-    if mode in ("direct", "inline"):
-        expected.update(kernel_addr_r=direct.STAGING, kernel_comp_addr_r=one.LINUX_LOAD)
-    if one.lz4.parse_environment(proper) != expected or (mode == "control" and trial != original):
-        raise ValueError("unexpected trial environment")
-    for ram_mib in (512, 1024, 2048):
-        check_map(expected, ram_mib, dtb=49090, initrd=128 << 20, selector=(1 << 20) - 1)
-    if fit.sha256(spl + trial) != DIGESTS[mode]:
-        raise ValueError(f"unexpected {mode} rebuild")
-    return spl + trial
-
-
-if __name__ == "__main__":
-    out, base, kernel = map(Path, sys.argv[1:])
-    control = base.read_bytes()
-    one.validate_kernel(kernel.read_bytes(), direct.STAGING, WINDOW)
-    for mode in DIGESTS:
-        firmware = assemble(out, control, mode)
-        with (out/f"{mode}.bin").open("xb") as dst:
-            dst.write(firmware)
-        print(mode, len(firmware), fit.sha256(firmware))

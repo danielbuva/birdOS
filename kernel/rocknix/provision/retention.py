@@ -275,11 +275,7 @@ def main():
         check.add_argument(name, type=Path)
     check.add_argument("--previous", type=Path)
     check.add_argument("--export", type=Path)
-    for command in (add, check):
-        command.add_argument("--loader", choices=u.LOADERS, default=u.CONTROL,
-                             help="independently checked installed loader digest")
     args = vars(parser.parse_args())
-    u.CONTRACT["bootloader"] = args.pop("loader")
     try:
         from tuf.api.exceptions import DownloadError, RepositoryError
     except ImportError:

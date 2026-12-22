@@ -4,13 +4,11 @@
 import argparse
 import gzip
 import hashlib
-from importlib import import_module
 from pathlib import Path
 import re
 import runpy
 import struct
 import subprocess
-import sys
 import tempfile
 
 extract = runpy.run_path(str(Path(__file__).parents[1] / "release_verify.py"))["extract_newc_member"]
@@ -334,66 +332,6 @@ echo ready >/run/bird/bird-storage-anchor-ready
     return release, data
 
 
-PROFILE_FIT_SHA = "7bc57410f8d0bae0edf1d6906bf3c000b46ce7b9d1cb3ba6e7c2eabbaa19652f"
-PROFILE_GUEST_SHA = "03be4128c4771e7edaa6535ce397a327c3eb72e54dbabf15a1d4ff360d96a998"
-
-
-def check_profile_fit(itb, entry):
-    # This diagnostic has no installable image or update contract. Keep its
-    # linked guest and FIT together and outside headroom.DIGESTS.
-    if hashlib.sha256(itb).hexdigest() != PROFILE_FIT_SHA:
-        raise ValueError("unexpected counter FIT")
-    if hashlib.sha256(entry).hexdigest() != PROFILE_GUEST_SHA:
-        raise ValueError("unexpected counter guest")
-
-
-def direct_loaders(build, image, work, *, inline=False, trial=None):
-    """Stage the actual linked U-Boot code and a reference for the guest."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast"))
-    direct = import_module("assemble-direct")
-    frame = image.with_name("KERNEL.lz4").read_bytes()
-    variant = trial or ("inline" if inline else "direct")
-    itb = (build / f"{variant}.itb").read_bytes()
-    entry = build / f"test-{variant}.bin"
-    if trial:
-        import headroom
-        if trial == "ticks":
-            check_profile_fit(itb, entry.read_bytes())
-        elif trial in ("timed", "early"):
-            import inline_profile
-            inline_profile.verify(build, early=trial == "early")
-        else:
-            firmware = headroom.assemble(build, (build/"control.bin").read_bytes(), trial)
-            if (build/f"{trial}.bin").read_bytes() != firmware:
-                raise ValueError(f"bootloader differs from the verified {variant} build")
-        limit = direct.BOUND if trial in ("control", "ticks") else headroom.WINDOW
-        if not 0 < len(frame) <= limit:
-            raise ValueError("frame exceeds trial limit")
-        decoded = direct.one.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
-        direct.one.validate_image(decoded, direct.STAGING)
-        size = len(decoded)
-    else:
-        control = (build / "bird-uboot-one-copy-dram.bin").read_bytes()
-        firmware, size = direct.assemble(control, itb, frame, inline=inline)
-        path = build/f"bird-uboot-{variant}-lz4.bin"
-        if path.read_bytes() != firmware:
-            raise ValueError(f"bootloader differs from the verified {variant} build")
-    proper = direct.fit.parse_fit(itb)["/images/uboot"]["data"]
-    reference = image.read_bytes()
-    if len(reference) != size:
-        raise ValueError("unexpected reference Image length")
-    loaders = []
-    for name, address, data in (
-        ("proper", 0x4a000000, proper),
-        ("frame", direct.one.lz4.parse_environment(proper)["kernel_addr_r"], frame),
-        ("reference", 0x56000000, struct.pack("<Q", size) + reference),
-    ):
-        path = work / name
-        path.write_bytes(data)
-        loaders.extend(["-device", f"loader,file={path},addr={address:#x},force-raw=on"])
-    return entry, loaders
-
-
 def decoder_instructions(output, *, placement=False):
     """One virtual ns per guest instruction, rounded to the guest timer tick."""
     name = b"bird-placement" if placement else b"bird-lz4"
@@ -412,42 +350,19 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path, help="build containing card/ and deploy-manifest.tsv")
     parser.add_argument("--system-root", type=Path, help="exercise storage setup with the extracted SYSTEM BusyBox and libraries")
     parser.add_argument("--zstd", action="store_true", help="test a temporary zstd overlay in the guest")
-    decoder = parser.add_mutually_exclusive_group()
-    decoder.add_argument("--direct-lz4", type=Path, metavar="BUILD",
-                         help="run the direct U-Boot decoder and Image placement test using Image's sibling KERNEL.lz4")
-    decoder.add_argument("--inline-lz4", type=Path, metavar="BUILD",
-                         help="run the same test with the inline decoder build")
-    decoder.add_argument("--headroom", type=Path, metavar="BUILD")
-    parser.add_argument("--trial", choices=("control", "wide", "direct", "inline", "ticks", "timed", "early"))
     parser.add_argument("--ram-mib", type=int, choices=(512, 1024, 2048), default=512)
-    parser.add_argument("--count-lz4", action="store_true",
-                        help="use QEMU's instruction clock to measure the linked decoder in the test guest")
     args = parser.parse_args()
-    build = args.direct_lz4 or args.inline_lz4 or args.headroom
-    if bool(args.headroom) != bool(args.trial):
-        parser.error("--headroom and --trial must be used together")
-    if args.count_lz4 and not build:
-        parser.error("--count-lz4 requires a decoder build")
     release, data = make_overlay(args.root, zstd=args.zstd, system_root=args.system_root)
     with tempfile.TemporaryDirectory() as tmp:
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
-        entry, loaders = args.image, []
-        if build:
-            entry, loaders = direct_loaders(build, args.image, Path(tmp), inline=bool(args.inline_lz4), trial=args.trial)
-        counters = ["-icount", "shift=0", "-serial", "stdio"] if args.count_lz4 else []
-        guest = subprocess.run(
+        subprocess.run(
             ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
-             "-m", str(args.ram_mib), "-smp", "2", "-nodefaults", "-nographic", *counters,
-             "-nic", "none", "-kernel", str(entry), "-initrd", str(overlay), *loaders,
+             "-m", str(args.ram_mib), "-smp", "2", "-nodefaults", "-nographic",
+             "-nic", "none", "-kernel", str(args.image), "-initrd", str(overlay),
              "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "
                         f"quiet bird_release={release}"],
-            check=True, timeout=45 if args.headroom else 15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-        if args.count_lz4:
-            print(f"QEMU LZ4 decoder instructions (approximate): {decoder_instructions(guest.stdout)}")
-            if b"bird-placement " in guest.stdout:
-                print("QEMU post-decode placement instructions (approximate):",
-                      decoder_instructions(guest.stdout, placement=True))
+            check=True, timeout=15, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
     if args.system_root:
         print("ok - first and configured storage policies ran with SYSTEM BusyBox before switch_root")
     print(f"ok - {release} dispatched the launcher, checked and mounted FAT, bound the verified runtime "

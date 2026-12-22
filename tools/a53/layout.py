@@ -323,30 +323,6 @@ def summary(name, report, profiles):
             f"{sum(x % 8 == 4 for x in edges)} ({status})")
 
 
-def headroom(directory, profiles):
-    sys.path.insert(0, str(HERE.parents[1] / "kernel/uboot-fast"))
-    bench = import_module("bench-decoder")
-    for mode, (offset, _) in bench.OFFSETS.items():
-        blob = (directory / (mode + ".bin")).read_bytes()
-        image = bench.proper(mode, blob)
-        symbols = (directory / (mode + ".map")).read_text().splitlines()
-        found = False
-        for line in symbols:
-            start, size, _, name = line.split()
-            pc, length = int(start, 16) - 0x4a000000, int(size, 16)
-            if not 0 <= pc < pc + length <= len(image):
-                raise ValueError("invalid U-Boot map")
-            if name == "ulz4fn":
-                if pc != offset:
-                    raise ValueError("decoder offset changed")
-                found = True
-            entry = dict(sha256=sha(blob), bytes=length, pc=pc,
-                         **branches(image[pc:pc + length], pc))
-            print(summary(mode + "/" + name, entry, profiles))
-        if not found:
-            raise ValueError("missing decoder symbol")
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name")
@@ -371,9 +347,6 @@ if __name__ == "__main__":
     if args.against or args.resident:
         parser.error("--against and --resident require pages")
     profiles = json.loads((HERE / "profiles.json").read_text())
-    if args.name == "headroom":
-        headroom(args.binary, profiles)
-        sys.exit()
     result = inspect(args.binary)
     print(summary(args.name, result, profiles))
     if args.detail:

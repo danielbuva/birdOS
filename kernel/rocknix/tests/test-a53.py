@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -15,11 +16,13 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
-import device
 import layout
 import journey
-import pipeline
 import tune
+
+CLANG = os.getenv("CLANG", "/opt/homebrew/opt/llvm/bin/clang")
+LLD = os.getenv("LLD", "/opt/homebrew/opt/lld/bin/ld.lld")
+SOURCE = ROOT / "kernel/rocknix/stock-root/bird-sha256.c"
 
 
 class Journey(unittest.TestCase):
@@ -678,8 +681,8 @@ class Layout(unittest.TestCase):
             layout.elf(b"not an image")
 
     def test_uboot_split_text(self):
-        clang = shutil.which(tune.CLANG) or shutil.which("clang")
-        lld = shutil.which(tune.LLD) or shutil.which("ld.lld")
+        clang = shutil.which(CLANG) or shutil.which("clang")
+        lld = shutil.which(LLD) or shutil.which("ld.lld")
         if not clang or not lld:
             self.skipTest("need Clang and LLD")
         with tempfile.TemporaryDirectory() as tmp:
@@ -722,14 +725,14 @@ class Layout(unittest.TestCase):
             self.assertEqual((base, len(code)), (0x4000, 12))
 
     def test_real_worker(self):
-        clang = shutil.which(tune.CLANG) or shutil.which("clang")
-        lld = shutil.which(tune.LLD) or shutil.which("ld.lld")
+        clang = shutil.which(CLANG) or shutil.which("clang")
+        lld = shutil.which(LLD) or shutil.which("ld.lld")
         if not clang or not lld:
             self.skipTest("need Clang and LLD")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             subprocess.run([clang, "--target=aarch64-linux-gnu", "-Os", "-ffreestanding",
-                            "-c", tune.SOURCE, "-o", path/"worker.o"], check=True)
+                            "-c", SOURCE, "-o", path/"worker.o"], check=True)
             subprocess.run([lld, "-static", "-s", path/"worker.o", "-o", path/"worker"], check=True)
             report = layout.inspect(path/"worker")
             self.assertTrue(report["backward"])
@@ -741,199 +744,13 @@ class Layout(unittest.TestCase):
                 dst.write(b"x")
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
-    def test_pinned_decoder_only(self):
-        with self.assertRaises(ValueError):
-            tune.decoder.proper("inline", bytes(411977))
-        with self.assertRaises(ValueError):
-            tune.decoder.layout(bytes(292168), 2)
-        with self.assertRaises(ValueError):
-            tune.copy_cases(None, bytes(292168))
-        code = bytearray(292168)
-        code[0x2c6e0] = 1
-        code[0x32000] = 2
-        moved = tune.decoder.layout(code, 4)
-        self.assertEqual((moved[0x6e4], moved[0x6000]), (1, 2))
-
-    def test_guard_and_recovery(self):
-        with patch.object(device.Path, "read_text", return_value="65000"):
-            with self.assertRaises(RuntimeError):
-                device.conditions()
-        with self.assertRaises(ValueError), tempfile.TemporaryDirectory() as tmp:
-            lab = Path(tmp)
-            (lab/"B").mkdir()
-            (lab/"B/area.bin").write_bytes(b"wrong")
-            tune.preflight(lab)
-
-    def test_only_loader_changes_in_live_prefix(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            lab = Path(tmp)
-            (lab/"B").mkdir()
-            (lab/"placement-a").mkdir()
-            area = b"control".ljust(1 << 20, b"\0")
-            prefix = (bytes(8192) + area).ljust(16 << 20, b"\0")
-            (lab/"B/area.bin").write_bytes(area)
-            (lab/"B/prefix.bin").write_bytes(prefix)
-            (lab/"placement-a/control.bin").write_bytes(b"control")
-            (lab/"placement-a/inline.bin").write_bytes(b"inline!")
-            with patch.object(tune.decoder, "proper"):
-                self.assertEqual(tune.expected_prefix(lab),
-                                 layout.sha(prefix.replace(b"control", b"inline!")))
-                (lab/"B/area.bin").write_bytes(area[:-1] + b"x")
-                with self.assertRaises(ValueError):
-                    tune.expected_prefix(lab)
-
-
-class Pipeline(unittest.TestCase):
-    def test_read_windows_and_output_bounds(self):
-        # One full B6 block, then a raw short block. The host verifies all
-        # checksums and the independent decode before planning these cuts.
-        header = bytes.fromhex("04224d18646000")
-        frame = header + struct.pack("<I", 510) + bytes(510)
-        frame += struct.pack("<I", 0x80000003) + b"abc" + bytes(8)
-        spans = pipeline.blocks(frame, (1 << 20) + 3)
-        self.assertEqual(spans, [[7, 521, 0, 1 << 20], [521, 528, 1 << 20, 3]])
-        self.assertEqual(pipeline.rounded(521 + 4), 1024)
-        for bad in (frame[:-1], frame+b"x", frame[:4]+b"@"+frame[5:],
-                    header+bytes(8), header+struct.pack("<I", 0x400001)+bytes(8)):
-            with self.assertRaises(ValueError):
-                pipeline.blocks(bad, (1 << 20) + 3)
-
-    def test_direct_short_read_and_overlap(self):
-        with patch.object(pipeline.os, "preadv", return_value=511, create=True):
-            pipeline.direct(3, bytearray(512), 512, 1023, 1023)
-            with self.assertRaises(ValueError):
-                pipeline.direct(3, bytearray(512), 512, 1024, 1024)
-        intervals = [(10, 20), (25, 31)]
-        self.assertEqual(pipeline.overlap(intervals, [(5, 11), (15, 26)]), 7)
-        self.assertEqual(pipeline.overlap(intervals, [(20, 25)]), 0)
-
-
-class Evidence(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.cache = Path(self.tmp.name)
-        self.cases = [dict(name=name) for name in ("a", "b")]
-        self.rows = [dict(name=n, round=i, temp=[38000, 39000], pmu={},
-                          ns=99_000_000 if i == 0 else 1_000_000)
-                     for i, names in enumerate(("ab", "ba", "ab")) for n in names]
-        self.plan = dict(cases=self.cases, pairs=1, kind="restore")
-
-    def test_restore_screen_keeps_hash_implementations_distinct(self):
-        job = SimpleNamespace(tmp=self.cache, block=unittest.mock.Mock())
-        with patch.object(tune, "compile_case", side_effect=[
-                (dict(name="base"), b"base"), (dict(name="chunk64"), b"chunk64")]):
-            tune.Search.restore(job)
-        _, cases, files, _ = job.block.call_args.args
-        self.assertEqual(len(cases), 4)
-        self.assertIn(b"worker=absent", files["stock.sh"])
-        self.assertIn(b'"$worker" dgst -sha256 -r ', files["openssl.sh"])
-        for key in ("base", "chunk64"):
-            code = files[key + ".sh"]
-            self.assertIn(b"worker=./" + key.encode(), code)
-            self.assertNotIn(b"eq 77", code)
-            subprocess.run(["bash", "-n"], input=code, check=True)
-            result = subprocess.run(["bash"], input=code, cwd=self.cache)
-            self.assertEqual(result.returncode, 2)
-
-    def test_warmup_order_partial_and_tails(self):
-        tune.validate(self.plan, self.rows)
-        self.assertEqual(tune.compare(self.rows, "a")["median"], 1)
-        for change in (dict(ns=0), dict(ns=float("nan")), dict(temp=[30000,65000]),
-                       dict(name="a"), dict(round=0)):
-            broken = self.rows.copy()
-            broken[2] = dict(broken[2], **change)
-            with self.assertRaises(ValueError):
-                tune.validate(self.plan, broken)
-        with self.assertRaises(ValueError):
-            tune.validate(self.plan, self.rows[:-1])
-        slow = self.rows.copy()
-        slow[-1] = dict(slow[-1], ns=20_000_000)
-        with redirect_stdout(io.StringIO()) as log:
-            result = tune.report(slow, self.plan, self.rows)
-        self.assertIn("ADVISORY", log.getvalue())
-        self.assertEqual(result["b"]["high"], 20)
-
-    def test_resumption_and_invalidation(self):
-        args = SimpleNamespace(cache=self.cache, repeat=False, pairs=1, no_pmu=False)
-        env = dict(hwdb="fixture", khz=480000)
-        with patch.object(tune.subprocess, "check_output", return_value="fixture"):
-            search = tune.Search(args, self.cache, "boot", env)
-        def screen(data=b"image"):
-            return search.block("restore", self.cases, {"app": data}, "prediction")
-        with patch.object(tune, "execute", return_value=self.rows) as run, redirect_stdout(io.StringIO()):
-            screen()
-            screen()
-            self.assertEqual(run.call_count, 1)
-            screen(b"moved")
-            env["khz"] += 1
-            screen()
-            search.identity["tools"]["clang"] = "another compiler"
-            screen()
-            self.cases[0]["flags"] = ["-O3"]
-            screen()
-            self.assertEqual(run.call_count, 5)
-            args.repeat = True
-            run.side_effect = RuntimeError("transport")
-            with self.assertRaises(RuntimeError):
-                screen()
-            args.repeat = False
-            screen()
-            self.assertEqual(run.call_count, 6)
-            for path in self.cache.glob("*.json"):
-                doc = json.loads(path.read_bytes())
-                doc["rows"].pop()
-                path.write_text(json.dumps(doc))
-            with self.assertRaises(ValueError):
-                screen()
-
-    def test_probe_rejects_unpinned_loader_before_execution(self):
-        args = SimpleNamespace(profile_dir=self.cache)
-        for name in ("control-spl.bin", "inline.itb", "timed.itb"):
-            (self.cache/name).write_bytes(b"untrusted")
-        with patch.object(tune.subprocess, "check_output", return_value="test"):
-            search = tune.Search(args, self.cache, "boot", {})
-        with patch.object(tune, "execute") as run:
-            with self.assertRaisesRegex(ValueError, "clean inline"):
-                search.probes()
-            run.assert_not_called()
-
-    def test_noise_aware_parent_selection(self):
-        s = {"fast": dict(median=5, mad=2, high=11),
-             "steady": dict(median=6, mad=0, high=7), "cc": dict(median=6, mad=1, high=7)}
-        self.assertEqual(tune.choose(s, ["fast", "steady"], ["cc"]), ["steady", "cc"])
-
+class Profile(unittest.TestCase):
     def test_profile_orders_measured_intervals(self):
         bench = SimpleNamespace(read_samples=lambda _: [dict(metrics=dict(
             release_hashes=73, counter_minus_boottime=1400, systemd_hwdb=620,
             usable=204, launcher_start=202))], boot_stats=lambda _: {})
         with patch.object(tune, "import_module", return_value=bench), redirect_stdout(io.StringIO()):
             self.assertEqual(tune.profile(None), ["decode", "restore", "hash", "render"])
-
-    def test_pipeline_ranks_pre_oracle_wall_and_bounds_intersections(self):
-        plan = dict(self.plan, kind="pipeline")
-        rows = [dict(r, ready_ns=500000, cpu_ns=123000, io_ns=410000, init_ns=50000,
-                     decode_ns=120000, overlap_ns=35000, init_overlap_ns=20000)
-                for r in self.rows]
-        tune.validate(plan, rows)
-        with redirect_stdout(io.StringIO()):
-            self.assertEqual(tune.report(rows, plan)["a"]["median"], 0.5)
-        for change in (dict(ready_ns=1100000), dict(io_ns=520000), dict(overlap_ns=120001),
-                       dict(init_overlap_ns=50001), dict(cpu_ns=0)):
-            with self.assertRaises(ValueError):
-                tune.validate(plan, rows[:-1]+[dict(rows[-1], **change)])
-
-    def test_decoder_and_subtiming_checks(self):
-        copy = dict(self.plan, kind="copy", cases=[dict(c, pc=0x22e8) for c in self.cases])
-        tune.validate(copy, [dict(r, pc=0x2e8) for r in self.rows])
-        with self.assertRaises(ValueError):
-            tune.validate(copy, [dict(r, pc=0x2ec) for r in self.rows])
-        plan = dict(self.plan, kind="decode", cases=[dict(c, pc=0x10004, copy=True) for c in self.cases])
-        rows = [dict(r, pc=4, copy_ns=1) for r in self.rows]
-        tune.validate(plan, rows)
-        for change in (dict(copy_ns=0), dict(copy_ns=1000000), dict(pc=8)):
-            with self.assertRaises(ValueError):
-                tune.validate(plan, rows[:-1]+[dict(rows[-1], **change)])
 
 
 if __name__ == "__main__":

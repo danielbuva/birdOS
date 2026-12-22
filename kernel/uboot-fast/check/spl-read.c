@@ -160,9 +160,9 @@ static void *negotiate(void)
 	static const struct ops ops = { send, set_ios, ok, present };
 	static const struct config cfg = { "SD", &ops, 0x2000000e, 0x00300000,
 					   400000, 52000000, 65535 };
-	void (*list_init)(void) = (void *)0x276d0;
-	void *(*create)(const struct config *, void *) = (void *)0x27708;
-	int (*init)(void *) = (void *)0x26bb4;
+	void (*list_init)(void) = (void *)0x27938;
+	void *(*create)(const struct config *, void *) = (void *)0x27970;
+	int (*init)(void *) = (void *)0x26e1c;
 
 	list_init();
 	void *card = create(&cfg, 0);
@@ -181,7 +181,7 @@ static void *negotiate(void)
 void probe(void)
 {
 	static ulong card[512], boot[8] = {1}, image[32];
-	int (*load)(void *, void *) = (void *)0x23c14; // spl_mmc_load_image
+	int (*load)(void *, void *) = (void *)0x23e48; // spl_mmc_load_image
 	ulong *desc = card + 0xd8 / 8;
 
 	void *dev = card;

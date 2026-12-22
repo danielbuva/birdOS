@@ -63,10 +63,10 @@ def inside():
     disk, loader = work/"disk", os.urandom(474_169)
     disk.write_bytes(bytes(8192)+loader)
     digest = tool.hashlib.sha256(loader).hexdigest()
-    u.BUILD_LOADERS[digest] = 1 << 30
+    u.LOADER = digest
     for number, name in enumerate(("v1", "v2"), 1):
         fixtures.fixture(work/name/"boot", work/name/"runtime", name, ["music"], kernel=os.urandom(3 << 20))
-        u.sign_build(work/name, key, number, number-1, [digest])
+        u.sign_build(work/name, key, number, number-1)
 
     flash, data = Path("/flash"), Path("/storage/bird-data")
     flash.mkdir()
@@ -149,7 +149,7 @@ def inside():
         assert code == 1 and "altered bundle" in out, out
         disk.write_bytes(bytes(8192+474_169))
         code, out = act("revert", "v2")
-        assert code == 1 and "loader is not admitted" in out, out
+        assert code == 1 and "does not hold the supported loader" in out, out
         assert u.selected(flash/u.SELECTOR) == "v2"
     finally:
         subprocess.run(["umount", "-R", flash])

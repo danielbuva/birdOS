@@ -82,7 +82,7 @@ class Budget(fixtures.UpdateFixture):
         self.config = self.data/"bird-config.json"
         self.config.write_bytes(b'{"user_choice":"keep"}\n')
 
-    def prepare_size(self, size, loader):
+    def prepare_size(self, size):
         for name in ("update.json", "update.sig"):
             (self.bundle/name).unlink()
         new = (self.bundle/"boot", self.bundle/"runtime")
@@ -93,7 +93,7 @@ class Budget(fixtures.UpdateFixture):
             sized_release(*new, "v2", ["portmaster", "sys-gb"], size),
         }
         self.enterContext(patch.object(u, "PAIRINGS", pairs))
-        self.enterContext(patch.dict(u.CONTRACT, bootloader=loader))
+        self.enterContext(patch.object(u, "KERNEL_LIMIT", max(size, u.KERNEL_LIMIT)))
         self.base = u.current(self.flash, self.data)
         u.sign(self.flash, self.data, self.bundle, self.key)
 
@@ -156,7 +156,7 @@ class Budget(fixtures.UpdateFixture):
             image.unlink()
 
     def test_ordinary_update_budget(self):
-        self.prepare_size(ORDINARY_KERNEL, u.CONTROL)
+        self.prepare_size(ORDINARY_KERNEL)
         self.measure_fat(128, True, ORDINARY_KERNEL + BOOT_REST + BOOT_FILES*u.PER_FILE + u.MARGIN)
         amount = self.thresholds(ORDINARY_KERNEL, self.bundle)
         u.install(*self.args, capacity=lambda _: amount)
@@ -167,10 +167,8 @@ class Budget(fixtures.UpdateFixture):
         self.assertEqual(self.config.read_bytes(), b'{"user_choice":"keep"}\n')
 
     def test_maximum_size_delivery_and_retention(self):
-        # Select a known wider lab limit in the fixture. Do not assert that
-        # any installed loader accepts this synthetic pair.
-        loader = next(key for key, size in u.LOADERS.items() if size == DIAGNOSTIC_KERNEL)
-        self.prepare_size(DIAGNOSTIC_KERNEL, loader)
+        # The fixture widens the limit. No handheld has run a kernel this big.
+        self.prepare_size(DIAGNOSTIC_KERNEL)
         boot_required = DIAGNOSTIC_KERNEL + BOOT_REST + BOOT_FILES*u.PER_FILE + u.MARGIN
         self.measure_fat(128, False, boot_required)
         self.measure_fat(192, True, boot_required)

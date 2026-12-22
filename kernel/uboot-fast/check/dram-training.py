@@ -14,7 +14,6 @@ Geometry (ranks, width, columns, rows) and timing (the trained delays below)
 are different facts. Only geometry may ever be cached by birdOS. SPL trains
 the delays on every boot, and this tool never stores or restores them.
 """
-import importlib.util
 import json
 import mmap
 import os
@@ -56,13 +55,6 @@ def main():
         os.close(wd)
     widths = {k: [h - l for l, h in v] for k, v in out['eyes'].items()}
     out['min_width'] = {k: min(v) for k, v in widths.items()}
-    here = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), 'bird-dram-cache.py')
-    if os.path.exists(here):
-        spec = importlib.util.spec_from_file_location('cache', here)
-        cache = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cache)
-        cols, rows, ranks, full = cache.live_geometry()
-        out['geometry'] = dict(cols=cols, rows=rows, ranks=ranks, full_width=full)
     print(json.dumps(out))
 
 

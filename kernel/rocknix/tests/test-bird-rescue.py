@@ -169,7 +169,7 @@ class Rescue(fixtures.BuildFixture):
     def test_never_turns_one_variant_into_another(self):
         other = self.root/"variant"
         importlib.import_module("test-offline").fixture(other/"boot", other/"runtime", "v1", ["sys-gb"])
-        u.sign_build(other, self.key, 1, 0, [u.CONTROL])
+        u.sign_build(other, self.key, 1, 0)
         self.offer_bundle(other)
         self.refused("another description")
         (self.data/"Bird/runtime/v1.build.json").unlink()

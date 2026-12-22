@@ -18,7 +18,6 @@ import offline as u
 import components
 import trial_update
 import kernel_trial
-import maintenance
 
 
 def put(root, name, data):
@@ -398,9 +397,9 @@ class Update(UpdateFixture):
             files = dict(old["boot"])
             files[field] = [0, "bad"]
             with self.assertRaises(ValueError):
-                u.compatible(files, old["runtime"], u.CONTROL)
-        with patch.dict(u.LOADERS, {u.CONTROL: 1}):
-            with self.assertRaisesRegex(ValueError, "exceeds installed loader"):
+                u.compatible(files, old["runtime"])
+        with patch.object(u, "KERNEL_LIMIT", 1):
+            with self.assertRaisesRegex(ValueError, "exceeds loader limit"):
                 u.install(*self.args)
         with patch.object(u, "PAIRINGS", set()):
             with self.assertRaisesRegex(ValueError, "unverified kernel"):
@@ -417,32 +416,8 @@ class Update(UpdateFixture):
         with self.assertRaisesRegex(ValueError, "incompatible with boot hook"):
             u.validate(boot, self.bundle/"runtime")
 
-    def test_lab_limit_is_separate_from_normal_updates(self):
-        files = dict(self.base["boot"], KERNEL=[62 << 20, u.LIMIT_SLAB])
-        files["dtb.img"] = [49010, u.BOARD_DTB]
-        managed = {u.SYSTEM: [414867456, u.FULL_SHA]}
-        for loader in u.LOADERS.keys() - {u.CONTROL}:
-            with self.assertRaisesRegex(ValueError, "explicit boundary"):
-                u.compatible(files, managed, loader, release="v6.23-size")
-            with patch.dict(u.CONTRACT, boundary_trial=True):
-                u.compatible(files, managed, loader, release="v6.23-size")
-                with self.assertRaisesRegex(ValueError, "exceeds installed"):
-                    u.compatible(files, managed, u.CONTROL, release="v6.23-size")
-                with self.assertRaisesRegex(ValueError, "explicit boundary"):
-                    u.compatible(files, managed, loader, release="v6.23-slab")
-                with self.assertRaisesRegex(ValueError, "explicit boundary"):
-                    u.compatible(dict(files, KERNEL=[62 << 20, u.SLAB]), managed, loader,
-                                 release="v6.23-size")
-                self.assertRaisesRegex(ValueError, "incompatible", u.verify, self.bundle, self.pub)
-
-    def test_loader_specific_signature(self):
-        for digest in u.LOADERS.keys() - {u.CONTROL}:
-            with patch.dict(u.CONTRACT, bootloader=digest):
-                self.assertRaisesRegex(ValueError, "incompatible", u.verify, self.bundle, self.pub)
-                for name in ("update.json", "update.sig"):
-                    (self.bundle/name).unlink()
-                u.sign(self.flash, self.data, self.bundle, self.key)
-                self.assertEqual(u.verify(self.bundle, self.pub)["contract"]["bootloader"], digest)
+    def test_a_bundle_for_another_loader_is_refused(self):
+        with patch.dict(u.CONTRACT, bootloader="0"*64):
             self.assertRaisesRegex(ValueError, "incompatible", u.verify, self.bundle, self.pub)
 
     def test_loader_never_travels_with_os(self):
@@ -456,29 +431,29 @@ class Update(UpdateFixture):
         parts = trial_update.geometry("A", sectors)
         disk = bytearray(16 << 20)
         disk[:512] = next(trial_update.tables(parts))[1]
-        loader = b"T" * trial_update.LOADER_BYTES
+        loader = b"T" * u.LOADER_BYTES
         disk[8192:8192+len(loader)] = loader
         capture = self.data.parent/"prefix"
         capture.write_bytes(disk)
         digest = u.hashlib.sha256(loader).hexdigest()
         with self.assertRaisesRegex(ValueError, "loader"):
-            trial_update.spare_prefix(capture, digest)
-        with patch.dict(u.LOADERS, {digest: 17_563_981}):
-            self.assertEqual(trial_update.spare_prefix(capture, digest), (disk, loader, parts))
+            trial_update.spare_prefix(capture)
+        with patch.object(u, "LOADER", digest):
+            self.assertEqual(trial_update.spare_prefix(capture), (disk, loader, parts))
             for offset, why in [(454, "partition map"), (512, "outside loader"),
                                 (8192, "unsupported loader"), (len(disk)-1, "outside loader")]:
                 disk[offset] ^= 1
                 capture.write_bytes(disk)
                 with self.assertRaisesRegex(ValueError, why):
-                    trial_update.spare_prefix(capture, digest)
+                    trial_update.spare_prefix(capture)
                 disk[offset] ^= 1
             capture.write_bytes(disk[:-1])
             with self.assertRaisesRegex(ValueError, "16 MiB"):
-                trial_update.spare_prefix(capture, digest)
+                trial_update.spare_prefix(capture)
             link = self.data.parent/"link"
             link.symlink_to(capture)
             with self.assertRaisesRegex(ValueError, "regular file"):
-                trial_update.spare_prefix(link, digest)
+                trial_update.spare_prefix(link)
 
     def test_trial_identity(self):
         root = self.data.parent/"root"
@@ -487,12 +462,12 @@ class Update(UpdateFixture):
         put(root, "sys/block/mmcblk0/mmcblk0p2/start", b"294912\n")
         disk = bytearray(16 << 20)
         disk[:512] = next(trial_update.tables(trial_update.geometry("A", 121561088)))[1]
-        disk[8192:8192+411977] = b"test"*102994+b"."
+        disk[8192:8192+u.LOADER_BYTES] = b"T"*u.LOADER_BYTES
         put(root, "dev/mmcblk0", disk)
         with self.assertRaisesRegex(ValueError, "loader"):
             trial_update.identify(root, self.data)
-        digest = u.hashlib.sha256(disk[8192:8192+411977]).hexdigest()
-        with patch.dict(u.CONTRACT, bootloader=digest), patch.dict(u.LOADERS, {digest: 17_563_981}):
+        digest = u.hashlib.sha256(disk[8192:8192+u.LOADER_BYTES]).hexdigest()
+        with patch.object(u, "LOADER", digest):
             self.assertEqual(trial_update.identify(root, self.data), u.hashlib.sha256(disk).digest())
             disk[454] ^= 1
             put(root, "dev/mmcblk0", disk)
@@ -501,28 +476,6 @@ class Update(UpdateFixture):
             put(root, "sys/block/mmcblk0/size", b"1000144896")
             with self.assertRaisesRegex(ValueError, "card"):
                 trial_update.identify(root, self.data)
-
-    def test_card_b_loader_recognition_does_not_authorize_an_update(self):
-        readonly = bytearray(16 << 20)
-        sectors = 123473920
-        readonly[:512] = next(trial_update.tables(trial_update.geometry("A", sectors)))[1]
-        for size, actual in trial_update.B_CANDIDATES:
-            with self.subTest(loader=actual[:8]):
-                self.assertNotIn(actual, u.LOADERS)
-                with self.assertRaisesRegex(ValueError, "unsupported loader"):
-                    u.compatible(self.base["boot"], self.base["runtime"], actual)
-
-                # Model the full byte extent without requiring the lab image.
-                start = 8192
-                readonly[start+411977:start+size] = b"B" * (size - 411977)
-                digest = u.hashlib.sha256(readonly[start:start+size]).hexdigest()
-                with patch.object(trial_update, "B_CANDIDATES", ((size, digest),)):
-                    with self.assertRaisesRegex(ValueError, f"{digest[:8]} has no signed OS update"):
-                        trial_update.check_prefix(readonly, u.CONTROL, sectors)
-                    readonly[start+size-1] ^= 1
-                    with self.assertRaisesRegex(ValueError, "unsupported loader"):
-                        trial_update.check_prefix(readonly, u.CONTROL, sectors)
-        self.assertEqual(u.current(self.flash, self.data), self.base)
 
     def test_independently_pinned_trial_card(self):
         root = self.data.parent/"root"
@@ -539,8 +492,8 @@ class Update(UpdateFixture):
         def sha(value):
             return u.hashlib.sha256(value).hexdigest()
         pin = dict(sectors=sectors, card=sha(card), board=sha(board), prefix=sha(disk))
-        loader = sha(disk[8192:8192+411977])
-        with patch.dict(u.CONTRACT, bootloader=loader), patch.dict(u.LOADERS, {loader: 1}):
+        loader = sha(disk[8192:8192+u.LOADER_BYTES])
+        with patch.object(u, "LOADER", loader):
             self.assertRaises(ValueError, trial_update.identify, root, self.data)
             self.assertEqual(trial_update.identify(root, self.data, pin).hex(), pin["prefix"])
             for field in pin:
@@ -564,38 +517,6 @@ class Update(UpdateFixture):
             disk[-1] ^= 1
             put(root, "dev/mmcblk0", disk)
             self.assertRaisesRegex(ValueError, "boot prefix", trial_update.identify, root, self.data, pin)
-
-    def test_maintenance_requires_exact_image_and_untouched_surroundings(self):
-        prefix = bytearray(16 << 20)
-        prefix[:512] = next(trial_update.tables(trial_update.geometry("A", 121561088)))[1]
-        prefix[8192:] = b"a" * (len(prefix)-8192)
-        prefix = bytes(prefix)
-        area = prefix[8192:8192+(1 << 20)]
-        image = b"b"*411977
-        control, new = (u.hashlib.sha256(data).hexdigest() for data in (area[:len(image)], image))
-        with patch.object(u, "CONTROL", control), patch.dict(u.LOADERS, {control: 1, new: 2}):
-            trial = maintenance.expected_trial(prefix, area, image, new)
-            self.assertEqual(trial[8192+len(image):], prefix[8192+len(image):])
-            sectors = 123473920
-            other = next(trial_update.tables(trial_update.geometry("A", sectors)))[1] + prefix[512:]
-            self.assertRaisesRegex(ValueError, "partition map", maintenance.expected_trial,
-                                   other, area, image, new)
-            self.assertRaisesRegex(ValueError, "partition map", maintenance.expected_trial,
-                                   prefix, area, image, new, sectors=sectors)
-            self.assertEqual(maintenance.expected_trial(other, area, image, new, sectors=sectors),
-                             other[:512] + trial[512:])
-            self.assertRaisesRegex(ValueError, "backup", maintenance.expected_trial,
-                                   prefix, area[:-1]+b"x", image, new)
-            self.assertRaisesRegex(ValueError, "loader", maintenance.expected_trial,
-                                   prefix, area, image[:-1]+b"x", new)
-        for state, exact in (("original", prefix), ("trial", trial)):
-            maintenance.check_capture(prefix, trial, exact, state)
-            for pos in (0, 8192, 8192+len(image), len(prefix)-1):
-                bad = bytearray(exact)
-                bad[pos] ^= 1
-                self.assertRaises(ValueError, maintenance.check_capture, prefix, trial, bad, state)
-            torn = trial[:65536]+prefix[65536:]
-            self.assertRaises(ValueError, maintenance.check_capture, prefix, trial, torn, state)
 
     def test_not_accepted(self):
         with self.assertRaises(ValueError):

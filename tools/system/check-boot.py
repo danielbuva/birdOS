@@ -11,7 +11,7 @@ import tempfile
 
 KERNEL = Path(__file__).resolve().parents[2] / "kernel"
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
-direct = import_module("assemble-direct")
+headroom = import_module("headroom")
 oracle = runpy.run_path(str(KERNEL / "rocknix/trim/check-release-boot.py"))
 
 
@@ -19,17 +19,17 @@ def validate(boot):
     fw = boot / "firmware"
     fit = (fw / "u-boot.itb").read_bytes()
     proper = (fw / "u-boot.bin").read_bytes()
-    direct.fit.verify_fit(fit, proper, (fw / "bl31.bin").read_bytes(), (fw / "u-boot.dtb").read_bytes())
-    env = direct.one.lz4.parse_environment(proper)
-    staging, entry = direct.STAGING, direct.one.LINUX_LOAD
+    headroom.fit.verify_fit(fit, proper, (fw / "bl31.bin").read_bytes(), (fw / "u-boot.dtb").read_bytes())
+    env = headroom.one.lz4.parse_environment(proper)
+    staging, entry = headroom.STAGING, headroom.one.LINUX_LOAD
     bound = staging - entry
     if (env["kernel_addr_r"], env["kernel_comp_addr_r"], env["kernel_comp_size"]) != (staging, entry, bound):
         raise ValueError("guest and firmware placement differ")
     frame = (boot / "linux/Image.lz4").read_bytes()
     if not 0 < len(frame) <= bound or staging + bound > env["fdt_addr_r"]:
         raise ValueError("invalid frame window")
-    image = direct.one.lz4.parse_lz4_frame(frame, output_limit=bound).output
-    direct.one.validate_image(image, staging)
+    image = headroom.one.lz4.parse_lz4_frame(frame, output_limit=bound).output
+    headroom.one.validate_image(image, staging)
     if image != (boot / "linux/Image").read_bytes():
         raise ValueError("decoded Image mismatch")
     return image
@@ -72,7 +72,7 @@ def check(boot, fixture, ram, system):
                "-initrd", str(tmp / "initrd"), "-append",
                "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=" + release]
         for path, addr in ((boot / "firmware/u-boot.bin", 0x4a000000),
-                           (boot / "linux/Image.lz4", direct.STAGING), (tmp / "reference", 0x56000000)):
+                           (boot / "linux/Image.lz4", headroom.STAGING), (tmp / "reference", 0x56000000)):
             cmd += ["-device", f"loader,file={str(path).replace(',', ',,')},addr={addr:#x},force-raw=on"]
         result = subprocess.run(cmd, check=True, timeout=60, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         count = oracle["decoder_instructions"](result.stdout)

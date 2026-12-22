@@ -79,7 +79,7 @@ class BuildFixture(unittest.TestCase):
     def bundle(self, release, number, follows, *, key=None, options=("music",)):
         path = self.root/f"bundle-{release}"
         fixture(path/"boot", path/"runtime", release, list(options))
-        u.sign_build(path, key or self.key, number, follows, [u.CONTROL])
+        u.sign_build(path, key or self.key, number, follows)
         return path
 
     def tearDown(self):
@@ -142,15 +142,12 @@ class OneBuild(BuildFixture):
                 subprocess.run(["openssl", "pkey", "-in", root/"e", "-pubout", "-out", root/"p"], check=True)
                 refused("expected an RSA public key", body, sig, root/"p")
 
-    def test_safe_loader_is_for_builds_only(self):
-        self.assertNotIn(u.SAFE_LOADER, u.LOADERS)
-        path = self.root/"safe"
+    def test_a_build_names_the_one_loader(self):
+        path = self.root/"other"
         fixture(path/"boot", path/"runtime", "v2", ["music"])
-        u.sign_build(path, self.key, 2, 1, [u.SAFE_LOADER])
-        self.assertRaisesRegex(ValueError, "not signed for the installed loader", u.verify_build, path, self.pub)
-        with patch.dict(u.CONTRACT, bootloader=u.SAFE_LOADER):
-            self.assertEqual(u.verify_build(path, self.pub)["loaders"], [u.SAFE_LOADER])
-            self.assertRaisesRegex(ValueError, "unsupported loader", u.validate, path/"boot", path/"runtime")
+        with patch.object(u, "LOADER", "0"*64):
+            u.sign_build(path, self.key, 2, 1)
+        self.assertRaisesRegex(ValueError, "not signed for this loader", u.verify_build, path, self.pub)
 
     def test_refusals_leave_the_card_unchanged(self):
         before = u.inventory(self.root)

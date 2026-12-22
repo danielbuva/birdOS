@@ -163,11 +163,10 @@ def prepare(build, system, seed, work, parts, *, alternate=False, providers=None
     shutil.copytree(card/"extlinux", boot/"extlinux")
     loader = work/"uboot.bin"
     if fresh_loader is None:
-        run(sys.executable, ROOT/"kernel/uboot-fast/build-one-copy.py",
-            ROOT/"kernel/work/bird-fixed-xor-pair/fixed-xor-pair.bin", card/"KERNEL", loader)
-    else:
-        path, expected_sha = fresh_loader
-        stage_source_loader(path, expected_sha, loader, parts["BIRD"].start)
+        from offline import LOADER
+        fresh_loader = ROOT/"kernel/work/loader/loader.bin", LOADER
+    path, expected_sha = fresh_loader
+    stage_source_loader(path, expected_sha, loader, parts["BIRD"].start)
     return release
 
 

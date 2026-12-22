@@ -533,11 +533,8 @@ if __name__ == "__main__":
     fetch.add_argument("--asset", type=Path, help="use a separately saved ZIP with the refreshed metadata")
     fetch.add_argument("--expect-sha256", help="also require this ZIP digest from an earlier check")
     for command in (build, probe, fetch):
-        command.add_argument("--loader", choices=u.LOADERS, default=u.CONTROL,
-                             help="independently verified trial loader SHA-256")
         command.add_argument("--selection", type=Path, help="also require this exact signed provider selection")
     args = vars(parser.parse_args())
-    u.CONTRACT["bootloader"] = args.pop("loader")
     errors = (OSError, ValueError, KeyError, BadZipFile, EOFError, HTTPException)
     if args["run"] in (check, receive):
         try:

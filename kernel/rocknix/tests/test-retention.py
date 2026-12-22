@@ -152,8 +152,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             changed = self.ledger("replaced", [{**self.row, field: "a"*64}])
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.review(changed, self.first)
-        wrong = next(digest for digest in u.LOADERS if digest != u.CONTROL)
-        with patch.dict(u.CONTRACT, bootloader=wrong), self.assertRaises(ValueError):
+        with patch.dict(u.CONTRACT, bootloader="0"*64), self.assertRaises(ValueError):
             self.review()
         with self.assertRaises(ValueError):
             self.review(self.ledger("ambiguous", [self.row, self.row]))

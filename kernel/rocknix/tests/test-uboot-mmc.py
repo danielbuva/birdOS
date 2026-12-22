@@ -254,17 +254,14 @@ def main():
     args = parser.parse_args()
     if shutil.which("clang") and shutil.which("ld.lld"):
         # The exact SPL is a local build input. Check its diskless guest
-        # still links even on hosts that lack the one-copy control.
+        # still links even on hosts that lack the loader.
         spl = runpy.run_path(str(FAST / "check/spl-read.py"))
         with tempfile.TemporaryDirectory() as tmp:
             spl["build"](Path(tmp))
             if shutil.which("qemu-system-aarch64"):
-                for name in ("stage12-uboot-one-copy/bird-uboot-one-copy.bin",
-                             "boot-candidate-64155294/loader.bin",
-                             "boot-candidate-7b370b2a/loader.bin"):
-                    image = FAST.parent / "work" / name
-                    if image.is_file():
-                        spl["check"](Path(tmp), image)
+                image = FAST.parent / "work/loader/loader.bin"
+                if image.is_file():
+                    spl["check"](Path(tmp), image)
     if not args.archive.is_file():
         print("SKIP: need pinned U-Boot v2026.01 source", args.archive)
         raise SystemExit(77)

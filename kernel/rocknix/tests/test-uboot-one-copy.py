@@ -11,12 +11,8 @@ KERNEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
 sys.path.insert(0, str(KERNEL / "rocknix/trim"))
 one_copy = import_module("build-one-copy")
-direct = import_module("assemble-direct")
 guest = import_module("check-release-boot")
-fixture = import_module("limit-fixture")
-bench = import_module("bench-decoder")
 import headroom
-import inline_profile
 from check import frame as frame_plan
 
 TEMP = 0x44000000
@@ -136,21 +132,6 @@ class OneCopyTest(unittest.TestCase):
                     headroom.check_map(dict(env, kernel_comp_size=headroom.WINDOW+1),
                                        capacity, **sizes)
 
-    def test_headroom_boundaries(self):
-        image = one_copy.lz4.parse_lz4_frame(kernel_frame(image_size=4096)).output
-        for bound in (BOUND, headroom.WINDOW):
-            for delta in (-1, 0, 1):
-                data, frame = fixture.frame_at_size(image, bound + delta)
-                self.assertEqual(len(frame), bound + delta)
-                if delta > 0:
-                    with self.assertRaisesRegex(ValueError, "compressed kernel"):
-                        one_copy.validate_kernel(frame, TEMP, bound)
-                else:
-                    self.assertEqual(one_copy.validate_kernel(frame, TEMP, bound),
-                                     (len(data) + 4095) & ~4095)
-                    with self.assertRaisesRegex(ValueError, "end marker"):
-                        one_copy.validate_kernel(frame[:-1], TEMP, bound)
-
     def test_reservation_and_decoder_capacity_are_independent(self):
         with self.assertRaisesRegex(ValueError, "uncompressed kernel"):
             one_copy.validate_kernel(kernel_frame(image_size=63), TEMP, BOUND)
@@ -166,134 +147,7 @@ class OneCopyTest(unittest.TestCase):
             one_copy.build(bytes(one_copy.fixed_xor.EXPECTED["combined"][0]), kernel_frame())
 
 
-class DecoderBenchTest(unittest.TestCase):
-    def test_offsets_are_only_for_the_exact_loader(self):
-        self.assertEqual(set(bench.OFFSETS), set(headroom.DIGESTS))
-        for mode in bench.OFFSETS:
-            with self.assertRaisesRegex(ValueError, "firmware"):
-                bench.proper(mode, bytes(411977))
-
-    def test_shifts_preserve_calls_and_keep_constants_fixed(self):
-        code = (bytes(range(251)) * 1200)[:292168]
-        for mode, shift, limit in bench.cases("layout"):
-            self.assertEqual(limit, headroom.WINDOW)
-            part = bench.layout(code, shift)
-            self.assertEqual(part[shift:shift + 0x4000], code[0x2c000:0x30000])
-            self.assertEqual(part[0x5000:], code[0x31000:0x35000])
-            entry = bench.OFFSETS[mode][0] - 0x2c000 + shift
-            self.assertEqual(entry // 4096, 0)
-        for shift in (-4, 2, 32):
-            with self.assertRaises(ValueError):
-                bench.layout(code, shift)
-        with self.assertRaises(ValueError):
-            bench.layout(code[:-1], 0)
-
-    def test_limit_comparison_holds_code_location_fixed(self):
-        limits = bench.cases("limits")
-        self.assertEqual(len(limits), 6)
-        for mode in ("control", "wide"):
-            for limit in (BOUND, headroom.WINDOW):
-                self.assertIn((mode, 0, limit), limits)
-
-
-class InlineDiagnosticTest(unittest.TestCase):
-    def test_recorder_output_needs_pre_relocation_ticks_and_exact_per_file_reads(self):
-        recorder = import_module("check-ticks")
-        hz = 62_500_000
-        unit = hz//1000
-        points = [400, 500, 550, 610, 640, 1130, 1160, 1168, 0, 1170, 1400, 1410, 1600]
-        detail = [unit*t for t in (560, 570, 1180)]
-        for i, ms in enumerate((620, 660, 1140, 1164)):
-            sectors = (recorder.LENGTHS[i]+511)//512+i
-            detail.extend((ms*unit, unit, 512*sectors, i+1))
-
-        def prop(name, cells):
-            return "bird,boot-"+name+" "+"".join(f"{x:016x}" for x in cells)+"\n"
-
-        ticks = prop("ticks", [hz]+[t*unit for t in points])
-        sizes = prop("file-bytes", recorder.LENGTHS+[0])
-        extra = prop("detail", detail)
-        recorder.check(ticks+sizes+extra)
-        bounds = (*range(410, 490, 10), *range(551, 557), 580, 590)
-        extended = prop("detail", detail+[t*unit for t in bounds])
-        recorder.check(ticks+sizes+extended, init=True)
-        with self.assertRaises(ValueError):
-            recorder.check(ticks+sizes+extended)
-        with self.assertRaises(ValueError):
-            recorder.check(ticks+sizes+extra, init=True)
-        for bad in (ticks+sizes, ticks+sizes+extra*2,
-                    prop("ticks", [hz, 0]+[t*unit for t in points[1:]])+sizes+extra,
-                    ticks+sizes+prop("detail", detail[:-1]+[3]),
-                    ticks+sizes+prop("detail", detail[:-2]+[detail[-2]+512, 4])):
-            with self.assertRaises(ValueError):
-                recorder.check(bad)
-
-    def test_requires_matched_link_and_preserves_copy_code(self):
-        def linked(shift):
-            return {name: (idx*256+shift, b"code") for idx, name in enumerate(inline_profile.HOT)}
-        baseline = linked(0)
-        with patch("builtins.print"):
-            inline_profile.compare(baseline, linked(768))
-            for name in inline_profile.HOT:
-                for offset in (4, 8, 32):
-                    moved = linked(768)
-                    pc, code = moved[name]
-                    moved[name] = (pc+offset, code)
-                    with self.assertRaisesRegex(ValueError, "offset"):
-                        inline_profile.compare(baseline, moved)
-            with self.assertRaisesRegex(ValueError, "copy"):
-                inline_profile.compare(baseline, dict(baseline, memcpy=(1024, b"oops")))
-
-    def test_uninstrumented_cache_call_order(self):
-        self.assertNotIn("early", headroom.DIGESTS)
-        symbols = {name: (i*256, b"") for i, name in enumerate(inline_profile.INIT_SYMBOLS)}
-
-        def linked(*targets):
-            code = b"".join(struct.pack("<I", 0x94000000 | (((t-1024)//4-i) & 0x3ffffff))
-                            for i, t in enumerate(targets))
-            return dict(symbols, board_init_f=(1024, code))
-
-        control = linked(1280, 1536)
-        early = linked(512, 1280, 1536, 768, 1024)
-        inline_profile.check_window(control, False)
-        inline_profile.check_window(early, True)
-        for bad in (control, linked(1280, 512, 1536, 768, 1024),
-                    linked(512, 1280, 1536, 768), linked(512, 1280, 768, 1536, 1024)):
-            with self.assertRaisesRegex(ValueError, "window"):
-                inline_profile.check_window(bad, True)
-
-    def test_requires_pinned_diagnostic_and_real_map(self):
-        self.assertNotIn("timed", headroom.DIGESTS)
-        sha = direct.fit.sha256
-        with patch.multiple(inline_profile, FIT_SHA=sha(b"fit"), GUEST_SHA=sha(b"entry"),
-                            INIT_FIT=sha(b"init"), INIT_GUEST=sha(b"extended"),
-                            CACHE_FIT=sha(b"cache"), CACHE_GUEST=sha(b"cache-guest")):
-            self.assertEqual(inline_profile.check_pair(b"fit", b"entry"), "inline")
-            self.assertEqual(inline_profile.check_pair(b"init", b"extended"), "init")
-            self.assertEqual(inline_profile.check_pair(b"cache", b"cache-guest"), "icache")
-            for pair in ((b"bad", b"entry"), (b"fit", b"bad"),
-                         (b"fit", b"extended"), (b"init", b"entry"), (b"cache", b"extended")):
-                with self.assertRaises(ValueError):
-                    inline_profile.check_pair(*pair)
-        lines = [f"{0x4a000000+i*4:x} 4 T {name}" for i, name in enumerate(inline_profile.HOT)]
-        image = bytes(4*len(lines))
-        self.assertEqual(inline_profile.mapped("\n".join(lines), image)["booti_setup"][0], 0)
-        for bad in (lines[:-1], lines+lines, ["4a100000 4 T memcpy"]+lines):
-            with self.assertRaises(ValueError):
-                inline_profile.mapped("\n".join(bad), image)
-
-
-class DirectLz4Test(unittest.TestCase):
-    def test_counter_fit_and_guest_are_a_separate_pinned_pair(self):
-        self.assertNotIn("ticks", headroom.DIGESTS)
-        sha = direct.fit.sha256
-        with patch.multiple(guest, PROFILE_FIT_SHA=sha(b"fit"), PROFILE_GUEST_SHA=sha(b"stub")):
-            guest.check_profile_fit(b"fit", b"stub")
-            with self.assertRaisesRegex(ValueError, "FIT"):
-                guest.check_profile_fit(b"bad", b"stub")
-            with self.assertRaisesRegex(ValueError, "guest"):
-                guest.check_profile_fit(b"fit", b"bad")
-
+class GuestCounterTest(unittest.TestCase):
     def test_guest_counter_requires_one_valid_sample_and_uses_its_frequency(self):
         sample = b"bird-lz4 0000000000000020 0000000003b9aca0\n"
         self.assertEqual(guest.decoder_instructions(sample), 512)
@@ -307,26 +161,6 @@ class DirectLz4Test(unittest.TestCase):
                         sample.replace(b"03b9aca0", b"00000000")):
             with self.assertRaises(ValueError):
                 guest.decoder_instructions(invalid)
-
-    def setUp(self):
-        self.env = dict(kernel_comp_addr_r=0x40200000, kernel_addr_r=TEMP,
-                        kernel_comp_size=BOUND, fdt_addr_r=0x4fa00000)
-
-    def test_counts_decoded_bytes_and_checks_larger_reservation(self):
-        limit = TEMP - 0x40200000
-        self.assertEqual(direct.validate_layout(self.env, kernel_frame(image_size=limit)), 64)
-        for frame in (kernel_frame(image_size=limit + 1), kernel_frame(flags=2),
-                      kernel_frame(text_offset=0x80000), kernel_frame()[:-1]):
-            with self.assertRaises(ValueError):
-                direct.validate_layout(self.env, frame)
-
-    def test_rejects_old_layout_or_overlap_even_on_short_frames(self):
-        for change in (dict(kernel_comp_addr_r=TEMP), dict(kernel_addr_r=0x40200000),
-                       dict(kernel_comp_size=BOUND + 1), dict(fdt_addr_r=TEMP + BOUND - 1)):
-            with self.assertRaises(ValueError):
-                direct.validate_layout(dict(self.env, **change), kernel_frame())
-        with self.assertRaisesRegex(ValueError, "control"):
-            direct.assemble(b"", b"", kernel_frame())
 
 
 if __name__ == "__main__":

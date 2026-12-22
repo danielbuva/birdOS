@@ -239,9 +239,9 @@ def bind(lab, folder, native, plan, runner):
     compatible = lab.compatible
     expected = {lab.SYSTEM: evidence["system"]}
 
-    def check(files, managed, loader, *, release=None, pinned=True):
+    def check(files, managed, *, release=None, pinned=True):
         require(pinned, "measured source rehearsal requires pinned compatibility")
-        compatible(files, managed, loader, release=release)
+        compatible(files, managed, release=release)
         if release == native or managed[lab.SYSTEM][1] == evidence["system"][1]:
             require(release == native and managed == expected,
                     "wrong measured source release or inventory")

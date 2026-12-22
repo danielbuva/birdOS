@@ -19,18 +19,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 PARTS = ("offline.py", "components.py", "layout.py")
-SMALL = 411_977  # Every loader before the safe-mode one.
 
 
-def loader_of(disk, loaders, safe):
-    """The admitted loader whose exact bytes sit at 8 KiB."""
+def check_loader(disk, size, digest):
+    """The one supported loader must sit at 8 KiB, byte for byte."""
     with open(disk, "rb") as f:
         f.seek(8192)
-        raw = f.read(474_169)
-    for digest in (hashlib.sha256(raw).hexdigest(), hashlib.sha256(raw[:SMALL]).hexdigest()):
-        if digest in loaders:
-            return digest
-    raise ValueError("this card's loader is not admitted for updates")
+        if hashlib.sha256(f.read(size)).hexdigest() != digest:
+            raise ValueError("this card does not hold the supported loader")
 
 
 def extents(path):
@@ -86,7 +82,7 @@ class Writable:
 def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
            disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
     import offline as u
-    u.CONTRACT["bootloader"] = loader_of(disk, u.BUILD_LOADERS, u.SAFE_LOADER)
+    check_loader(disk, u.LOADER_BYTES, u.LOADER)
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
     if action == "accept":

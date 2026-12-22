@@ -11,10 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-KNOWN = runpy.run_path(str(HERE.parent / "headroom.py"))["DIGESTS"]
-EARLIER = "64155294f73f25b9423a4688f15e2dd5882bd7821483bd7351048954864d804a"
-SAFE = "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"
-SPL = "0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c"
+LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
 NODES = runpy.run_path(str(HERE.parent / "jump/fit-payload.py"))["fdt_nodes"]
 WIDE, HIGH_SPEED, REFUSE_SPEED, REFUSE_WIDTH = 1, 2, 4, 8
 BOTH = WIDE | HIGH_SPEED
@@ -109,14 +106,13 @@ def replay(work, fit, fail, caps=None, busy=0, length_errors=0):
 
 
 def check(work, path):
-    if not path.is_file() or path.stat().st_size not in (411977, 466433, 474169):
+    if not path.is_file() or path.stat().st_size != 474169:
         raise ValueError("expected a standalone loader file")
     data = path.read_bytes()
     spl, fit = data[:40960], data[40960:]
     digest = hashlib.sha256(data).hexdigest()
-    if (hashlib.sha256(spl).hexdigest() != SPL or
-            digest not in (KNOWN["control"], KNOWN["inline"], EARLIER, SAFE)):
-        raise ValueError("unreviewed loader or SPL layout")
+    if digest != LOADER:
+        raise ValueError("unreviewed loader")
     (work / "spl").write_bytes(spl)
     # Compare a preinitialized block device with the linked SDHC path.
     for caps in (None, *MODES):

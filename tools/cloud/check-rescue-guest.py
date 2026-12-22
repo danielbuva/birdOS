@@ -200,7 +200,7 @@ def main(kernel, busybox, *modules):
         for number, name in enumerate(("v1", "v2"), 1):
             fixture(work/name/"boot", work/name/"runtime", name, ["music"],
                     kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB))
-            u.sign_build(work/name, key, number, number-1, [u.CONTROL])
+            u.sign_build(work/name, key, number, number-1)
         put(data, "Bird/layout", b"bird-layout-v1-A\n")
         put(data, "ROMS/GB/Test.sav", b"saved")
         put(data, u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))

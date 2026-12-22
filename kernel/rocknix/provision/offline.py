@@ -15,35 +15,23 @@ import sys
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
+# The one supported loader, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
+LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
+LOADER_BYTES = 474_169
+# The largest LZ4 kernel measured on a handheld. This loader's own limit is higher.
+KERNEL_LIMIT = 17_563_981
 CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700",
                 layout="bird-layout-v1-A", state=1, packs=1, kernel="7.0.11",
                 modules="7.0.11", key_epoch=1,
-                bootloader="e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7")
+                bootloader=LOADER)
 SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
-# Local trials only. The operator, not a bundle, selects the installed loader.
-CONTROL = CONTRACT["bootloader"]
-LOADERS = {
-    CONTROL: 17_563_981,
-    "7b7ddd64b450d6122ea498cefa932887b75fab73a80a3f52cb496a8f8290b582": 62 << 20,
-    "c87e6cbd76cc3ce7e5abc0c02723b057912cd71cb7c80c19725c762f150d25a2": 62 << 20,
-    "250f2996c801ab470a0b7c45c35d0f2ec8cbbfc83b908ee17d724af33afbb3cd": 62 << 20,
-}
-# One-build bundles also admit the loaders on our own units. The signed
-# pairs never do. B and C's kernel limit is unmeasured, so keep the smallest.
-SAFE_LOADER = "7b370b2a2bdb219bb90ab6a7870e94a90a6de09a2876b8361fdedc2999557a7a"
-# A has the one-copy loader behind the SPL that keeps its RAM geometry.
-CACHE_LOADER = "dd89f16c12128e3e2feed83271cbb4fdc02e8ca377c659ce3947ffb5ea0ea81e"
-# The safe-mode loader that also starts LPDDR3 units, on trial on B (docs/LPDDR3.md).
-STRAP_LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
-BUILD_LOADERS = {**LOADERS, **dict.fromkeys((SAFE_LOADER, CACHE_LOADER, STRAP_LOADER), LOADERS[CONTROL])}
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
 PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
 SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
-LIMIT_SLAB = "f598b1655e9bff24529f26978f08cbd2e018f050fb51c28bfe38ab5850e844f7"
 HDMI_OFF = "e6458c1fc25cfeeeab3d496443df647b44fad8179175b5a198a5b6e1a49397a2"
 BOARD_DTB = "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31"
 PAIRINGS = {(PRESCAN, HDMI_OFF, FULL_SHA), (PRESCAN, HDMI_OFF, SPLIT_SHA),
@@ -57,18 +45,12 @@ SOURCE_INPUTS = frozenset("""KERNEL dtb.img ROCKNIX-SYSTEM ROCKNIX-STORAGE bird/
 initramfs/init initramfs/busybox linux/config linux/modules.builtin linux/rocknix-singleadc-joypad.c""".split())
 
 
-def compatible(files, managed, loader, *, release=None, pinned=True):
-    loaders = LOADERS if pinned else BUILD_LOADERS
-    require(loader in loaders, "unsupported loader, check the reader maintenance procedure")
+def compatible(files, managed, *, release=None, pinned=True):
     size, kernel = files["KERNEL"]
-    require(0 < size <= loaders[loader], "kernel exceeds installed loader limit")
+    require(0 < size <= KERNEL_LIMIT, "kernel exceeds loader limit")
     pairing = kernel, files["dtb.img"][1], managed[SYSTEM][1]
     if not pinned:
         pass  # A signed build description, not a lab triple, vouches for these bytes.
-    elif kernel == LIMIT_SLAB or release == "v6.23-size":
-        require(CONTRACT.get("boundary_trial") is True and release == "v6.23-size"
-                and size == 62 << 20 and pairing == (LIMIT_SLAB, BOARD_DTB, FULL_SHA),
-                "diagnostic kernel requires explicit boundary trial")
     else:
         require(pairing in PAIRINGS,
                 "unverified kernel, DTB or SYSTEM for this loader, use a matched OS build")
@@ -194,7 +176,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
                 or name.startswith("bird/"), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
-    compatible(files, managed, CONTRACT["bootloader"], release=release, pinned=pinned)
+    compatible(files, managed, release=release, pinned=pinned)
     with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
@@ -738,7 +720,7 @@ BUILD_MEMBERS = ("build.json", "build.sig")
 
 
 def build_contract():
-    return {k: v for k, v in CONTRACT.items() if k not in ("bootloader", "boundary_trial")}
+    return {k: v for k, v in CONTRACT.items() if k != "bootloader"}
 
 
 def described(root, release):
@@ -746,17 +728,16 @@ def described(root, release):
     return [root/"Bird/runtime"/f"{release_id(release)}.{name}" for name in BUILD_MEMBERS]
 
 
-def sign_build(bundle, key, number, follows, loaders):
+def sign_build(bundle, key, number, follows):
     require(type(number) is int and type(follows) is int and 0 <= follows <= number,
             "build numbers must satisfy 0 <= follows <= build")
-    require(loaders and all(x in BUILD_LOADERS for x in loaders), "unknown loader")
     require({p.name for p in bundle.iterdir()} == {"boot", "runtime"}, "unexpected bundle member")
     target = validate(bundle/"boot", bundle/"runtime", pinned=False)
     for tree in ("boot", "runtime"):
         names = {name for name, _ in inventory_paths(bundle/tree, managed=target[tree])}
         require(names == target[tree].keys(), "bundle changed before signing")
     body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
-                       follows=follows, loaders=sorted(set(loaders))))
+                       follows=follows, loaders=[LOADER]))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
     for name, buf in zip(BUILD_MEMBERS, (body, signature)):
         with (bundle/name).open("xb") as f:
@@ -807,7 +788,7 @@ def read_description(body_path, sig_path, public):
             and isinstance(v[1], str) and re.fullmatch("[0-9a-f]{64}", v[1])
             for v in files.values()), "invalid signed inventory")
     # The operator names the installed loader; the build must admit it.
-    require(CONTRACT["bootloader"] in desc["loaders"], "build not signed for the installed loader")
+    require(LOADER in desc["loaders"], "build not signed for this loader")
     return desc
 
 
@@ -975,14 +956,10 @@ def build_main(argv):
     parser = argparse.ArgumentParser(prog="offline.py", description="One-build bundles (docs/ONE_BUILD_UPDATE.md)")
     parser.add_argument("action", choices=["build-sign", "build-verify", "build-install", "build-accept",
                                            "build-revert", "build-repair"])
-    parser.add_argument("--loader", choices=BUILD_LOADERS, default=CONTROL,
-                        help="SHA-256 of the loader installed on this card")
     parser.add_argument("--build", type=int, help="build-sign: this build's number")
     parser.add_argument("--follows", type=int, help="build-sign: lowest build it may replace")
-    parser.add_argument("--admit", action="append", choices=BUILD_LOADERS, help="build-sign: admitted loaders")
     parser.add_argument("paths", type=Path, nargs="+")
     a = parser.parse_args(argv)
-    CONTRACT["bootloader"] = a.loader
     shapes = {"build-sign": 2, "build-verify": 2, "build-install": 4, "build-accept": 3,
               "build-revert": 3, "build-repair": 4}
     if len(a.paths) != shapes[a.action]:
@@ -995,7 +972,7 @@ def build_main(argv):
         parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
     try:
         if a.action == "build-sign":
-            sign_build(a.paths[0], a.paths[1], a.build, a.follows, a.admit or [a.loader])
+            sign_build(a.paths[0], a.paths[1], a.build, a.follows)
             return
         if a.action == "build-verify":
             desc = verify_build(*a.paths)
@@ -1019,11 +996,8 @@ def main(argv=None):
         return build_main(argv)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["sign", "verify", "plan", "install", "accept", "repair", "revert", "restore"])
-    parser.add_argument("--loader", choices=LOADERS, default=CONTROL,
-                        help="independently verified trial loader SHA-256")
     parser.add_argument("--release", help="explicit signed release for external repair")
     parser.add_argument("--selection", type=Path, help="restrict verify, plan or install to this selection")
-    parser.add_argument("--boundary-trial", action="store_true")
     for field in ("flash", "data"):
         parser.add_argument(field, type=Path, nargs="?", help="required except for verify")
     for field in ("bundle", "key"):
@@ -1036,9 +1010,6 @@ def main(argv=None):
         parser.error("provide FLASH DATA BUNDLE KEY")
     if a.selection and a.action not in ("verify", "plan", "install"):
         parser.error("--selection is only for verify, plan and install")
-    CONTRACT["bootloader"] = a.loader
-    if a.boundary_trial:
-        CONTRACT["boundary_trial"] = True
     if (a.action in ("repair", "restore")) != bool(a.release):
         parser.error("repair and restore require --release")
     try:

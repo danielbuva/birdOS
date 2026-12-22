@@ -340,13 +340,13 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         card, runtime = lab.paths(self.flash, self.data, release)
         seed = self.source / "console-full/STORAGE"
         require(self.digest(seed) == self.up.SEED, "wrong initial profile")
-        prefix, loader, parts = trial_update.spare_prefix(capture, signed["contract"]["bootloader"])
-        fit = headroom.fit.parse_fit(loader[headroom.direct.SLOT:])
+        prefix, loader, parts = trial_update.spare_prefix(capture)
+        fit = headroom.fit.parse_fit(loader[headroom.SLOT:])
         env = headroom.one.lz4.parse_environment(fit["/images/uboot"]["data"])
         frame = (card / "KERNEL").read_bytes()
         require(0 < len(frame) <= env["kernel_comp_size"], "kernel exceeds loader input buffer")
         decoded = headroom.one.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
-        headroom.one.validate_image(decoded, headroom.direct.STAGING)
+        headroom.one.validate_image(decoded, headroom.STAGING)
         require(decoded == (self.source / "linux/Image").read_bytes(), "decoded kernel differs")
         for ram in (512, 1024, 2048):
             headroom.check_map(env, ram, dtb=(card / "dtb.img").stat().st_size,
@@ -389,7 +389,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("--selections", type=Path, help="builder only: prepare later pack releases")
     parser.add_argument("--spare", type=Path, nargs=2, metavar=("PREFIX", "OUTPUT"),
-                        help="check a control loader capture and create a new sparse lab image")
+                        help="check a loader capture and create a new sparse lab image")
     args = parser.parse_args()
     if args.spare and args.selections:
         parser.error("--spare needs the completed source build")

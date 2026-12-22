@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-direct = import_module("assemble-direct")
+headroom = import_module("headroom")
 
 # See jump/patches/stream.patch, stream-defer.patch and base.config.
 SECTOR = 512
@@ -26,11 +26,11 @@ def bulk_bytes(size, joined_tail=False):
 
 def report(data, image, *, joined_tail=False, detail=False):
     bulk = bulk_bytes(len(data), joined_tail)
-    parsed = direct.one.lz4.parse_lz4_frame(
-        data, output_limit=direct.STAGING - direct.one.LINUX_LOAD, record_blocks=True)
+    parsed = headroom.one.lz4.parse_lz4_frame(
+        data, output_limit=headroom.STAGING - headroom.one.LINUX_LOAD, record_blocks=True)
     if parsed.output != image:
         raise ValueError("decoded Image mismatch")
-    direct.one.validate_image(image, direct.STAGING)
+    headroom.one.validate_image(image, headroom.STAGING)
     maximum = 1 << (8 + 2 * (parsed.block_descriptor >> 4))
     # The driver publishes one descriptor behind progress. Assume completion
     # is already visible at the final return, which skips that callback.

@@ -279,19 +279,14 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         request.write_bytes(u.encode(plan))
         bundle = self.data.parent/"providers"
         pins = split_fixture(bundle, options)
-        trial = next(k for k in u.LOADERS if k != u.CONTROL)
         self.enterContext(patch.object(u, "PAIRINGS", u.PAIRINGS | {pins}))
         self.enterContext(patch.object(u, "SPLIT_SHA", pins[-1]))
-        self.enterContext(patch.dict(u.CONTRACT, bootloader=trial))
         u.sign(self.flash, self.data, bundle, self.key)
-        flags = ("--selection", request, "--loader", trial)
+        flags = ("--selection", request)
         packed = self.cli("pack", bundle, self.pub, self.asset.parent, *flags)
         asset = Path(packed.stdout.strip())
         self.assertEqual(asset.name, delivery.asset_name(self.base, plan))
         self.assertTrue(asset.name.endswith("-"+selection.digest(plan)+".zip"))
-        with patch.dict(u.CONTRACT, bootloader=u.CONTROL):
-            control = self.asset.parent/delivery.asset_name(self.base, plan)
-            self.assertNotEqual(asset.name, control.name)
         # A full SYSTEM can share boot files with a different runtime set.
         other_base = self.data.parent/"other-base"
         fixture.fixture(other_base/"boot", other_base/"runtime", "v1", ["sys-gb"])
@@ -305,18 +300,13 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         cmd = ("receive", self.flash, self.data, self.pub, self.root, self.cache)
         listing = self.cli("check", *cmd[1:], self.url, *flags)
         self.assertEqual(json.loads(listing.stdout)["archive_sha256"], u.record(asset)[1])
-        mismatch = self.cli("check", *cmd[1:], self.url, "--selection", request)
+        unlisted = self.data.parent/"other-plan.json"
+        unlisted.write_bytes(u.encode(dict(plan, options=["sys-gb"])))
+        mismatch = self.cli("check", *cmd[1:], self.url, "--selection", unlisted)
         self.assertEqual(json.loads(mismatch.stdout)["status"], "unavailable")
         self.assertIn("no update", self.cli(*cmd, self.out, self.url, "--selection",
-                                            request, status=1).stderr)
-        shutil.copyfile(asset, control)
-        self.repo.asset = control
-        self.repo.publish(3)
-        self.assertIn("incompatible update", self.cli(*cmd, self.out, self.url, "--selection",
-                                                     request, status=1).stderr)
+                                            unlisted, status=1).stderr)
         self.assertFalse(self.out.exists())
-        self.repo.asset = asset
-        self.repo.publish(4)
         for output, extra in ((self.out, ()), (self.out.with_name("from-file"), ("--asset", asset))):
             self.cli(*cmd, output, self.url, *flags, *extra)
             self.assertEqual(u.inventory(output), u.inventory(bundle))
@@ -347,7 +337,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         u.main(["install", *map(str, (*args, *flags))])
         installed = u.current(*pair)
         self.assertEqual(installed["options"], options)
-        u.main(["accept", *map(str, args), "--loader", trial])
+        u.main(["accept", *map(str, args)])
         self.assertFalse(any(path.exists() for path in u.paths(*pair, self.base["release"])))
         receipt = self.data.parent/"receipt"
         receipt.mkdir()
@@ -360,7 +350,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         self.cli(*cmd, recovered, self.url, *flags, "--receipt", receipt)
         self.assertFalse((self.flash/u.SELECTOR).exists())
         u.main(["restore", *map(str, (*pair, recovered, self.pub)), "--release",
-                installed["release"], "--loader", trial])
+                installed["release"]])
         self.assertEqual(u.current(*pair), installed)
 
     def test_private_source_selection_keeps_its_verifier(self):
