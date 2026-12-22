@@ -1001,7 +1001,7 @@ done
     shared=$lib/libsystemd-shared-256.so
     mkdir -p "$tree" && cd "$tree"
     # Stand in for readelf: a fixture program lists its own dependencies.
-    printf '#!/bin/sh\ncat "$2"\n' >"$BIRD_SOURCE_DIR/readelf"
+    printf '#!/bin/sh\nshift\ncat "$@"\n' >"$BIRD_SOURCE_DIR/readelf"
     chmod 755 "$BIRD_SOURCE_DIR/readelf"
     fill() {
         rm -rf "$tree"/*
@@ -1026,6 +1026,9 @@ done
         done
         touch usr/lib/udev/{ata_id,scsi_id,cdrom_id,dmi_memory_id,fido_id,iocost,mtd_probe,v4l_id}
         touch usr/share/consolefonts/{default8x16.psfu.gz,partialfonts/none.psfu.gz,other.psfu.gz}
+        touch usr/bin/{chvt,kbdinfo,psfxtable,rctest,spa-inspect,pw-cat,bsdtar} usr/sbin/{genl,tc,iw} \
+            usr/lib/libnl-{3,genl-3}.so.200
+        ln -s pw-cat usr/bin/pw-play
     }
     prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
     fill
@@ -1039,6 +1042,12 @@ done
     test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
     test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
     test "$(find usr/share -type f)" = usr/share/consolefonts/default8x16.psfu.gz
+    test -z "$(ls usr/sbin)"
+    # Something left still links to a library that goes, or a set has no file left.
+    fill; echo ' 0x1 (NEEDED) Shared library: [libnl-3.so.200]' >usr/lib/libuser.so.1
+    if prune >/dev/null 2>&1; then exit 1; fi
+    fill; rm usr/bin/bsdtar
+    if prune >/dev/null 2>&1; then exit 1; fi
     # A renamed rule, a helper with another caller or a missing kept program.
     fill; rm usr/lib/udev/rules.d/70-camera.rules
     if prune 2>/dev/null; then exit 1; fi
