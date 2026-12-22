@@ -5,8 +5,17 @@ collector pass host and QEMU guest checks. On C, after an ordinary `reboot`
 (2026-12-21, v6.23-iabd7fa4), all four RAM headers were unreadable
 (`ramoops: uncorrectable error in header`) and the summary said `no-record`
 where `clean-restart` was expected. C logged the same header errors with the
-loader before `fe50103b`. So the window's contents do not come back after a
-restart, cause open, and the [device trial](#device-trial) starts there.
+loader before `fe50103b`. 
+**RAM does not survive a restart on this unit.** A known pattern in the window's
+unused record area (24 KiB through `/dev/mem`, 0 wrong before) came back after one
+`reboot` with 6137 of 6144 words and 39,391 of 196,608 bits (20%) wrong. The
+errors are spread evenly and the right data is still recognisable, so it decayed
+and nothing overwrote it. Moving the window would not help, and ramoops'
+error correction cannot repair a fifth of all bits. Open: whether the reset cuts
+the DRAM supply or only its refresh, and whether that can be avoided. Otherwise
+the record has to live elsewhere: a cause code in the 32 bytes of RTC registers,
+and the last messages on the card. The PMIC line read all zeros on that boot
+and `unavailable` on the one before.
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
