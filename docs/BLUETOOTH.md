@@ -37,7 +37,9 @@ Bluetooth screen yet; these lines are meant for one.
    That covers classic controllers only. Low Energy ones always go through
    `bluetoothd` and `/dev/uhid`, so dani's 8BitDo Ultimate 2 Wireless paired
    on A and gave no gamepad. The kernel now builds `uhid` as a module, which
-   `on` and `start` load. Not installed yet.
+   `on` and `start` load. Installed on A and C as v6.23-iabd7fa4. On A, three
+   rounds: loaded with `on`, gone after `off`. No controller has used it there
+   yet.
 2. **Bluetooth did not return after a restart**, even when left on. Nothing in
    the image called the enable command. Hook 2 below fixes it.
 3. **Anybody could pair at any time.** The agent accepted every request while

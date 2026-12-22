@@ -19,7 +19,7 @@ inputs = ns["inputs"]
 locks, groups, owners = inputs.locks()
 license_cores = (set(owners) | {"desmume", "gpsp"}) - {"fake08"}
 with tempfile.TemporaryDirectory() as td:
-    tmp = Path(td)
+    tmp = Path(td).resolve()
     archive = tmp / "info.tgz"
     with tarfile.open(archive, "w:gz") as out:
         for name in sorted(license_cores):

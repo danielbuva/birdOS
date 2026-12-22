@@ -78,7 +78,7 @@ Counts are by executable/core output (32-bit and 64-bit outputs count separately
 
 ## Shared work
 
-Build: `v6.23-i19f7bd7`.
+Build: `v6.23-iabd7fa4 SYSTEM de2018df16a5`.
 
 | Direct library | Observed rows |
 | --- | ---: |

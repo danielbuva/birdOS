@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A, B and C all run [v6.23-i3fca818](#installed-build-v623-i3fca818). The
+A and C run [v6.23-iabd7fa4](#installed-build-v623-iabd7fa4). B still runs
+build 3, v6.23-i3fca818, while its battery is measured, and gets build 4 next. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -9,29 +10,30 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v6.23-i3fca818
+## Installed build v6.23-iabd7fa4
 
-On A, B and C since 21 December 2026, identical bytes on all three. Source is
-`3fca818`. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
-(`Bird/dev/usb-slot`), so no unit needs its own build. It is build 3 of the
+On A and C since 21 December 2026, identical bytes on both. Source is
+`abd7fa4`. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
+(`Bird/dev/usb-slot`), so no unit needs its own build. It is build 4 of the
 [one-build updates](ONE_BUILD_UPDATE.md), signed with the development key and
 carrying the rescue tool.
 
 | Component | SHA-256 |
 | --- | --- |
-| SYSTEM, 302,563,328 bytes | `0e7a30dae87e17d426b90ef694487e6089de720c560ee059a2e942d748a65c86` |
-| Linux 7.0.11 LZ4, 8,091,093 bytes | `3f69740ba31b4b6266e9ac84eedddc3dce7669f76cda5e8f95fe2cfa9f13a6af` |
+| SYSTEM, 302,567,424 bytes | `de2018df16a5a5e77ee02cfc9785a14c58dfeeaedb29d388a179fe3723de4778` |
+| Linux 7.0.11 LZ4, 8,091,093 bytes | `3bee82900302296d21720d7205e9eeb0cf7c35bbe8c0afa80ecd438791f97a84` |
 | Panel DTB | `19b4392fdbce15593df232a2ea6b7978402ab81466d00dcb14f2883a2fbc15b5` |
-| Combined early archive | `908c205a618462b8869178028c09ffc90142b53a2c184baa78b9ac127eef7971` |
-| Deploy manifest | `c7b0399cc64d007596ad585e946ed28247c8ccb10cde910bfa04624c624aa956` |
+| Combined early archive | `d795c68237b8ea6e0e6e20cf12b962b59263eab718ea6a067744265e3290bbcc` |
+| Deploy manifest | `7a2017de3ba381116d8b1ea868d7cef011175740263419cc58b18d236dc906e6` |
 
-New since build 2, v6.23-ic1f945a: the [loading box fix](RETURN_PATH.md) and
-Bluetooth's driver and pin released on `off`. Both frontends were rebuilt; the
-kernel, early files and providers are build 2's.
+New since build 3: the kernel's `uhid` module for
+[Low Energy controllers](BLUETOOTH.md#low-energy-controllers). Build 3 brought
+the [loading box fix](RETURN_PATH.md) and Bluetooth's driver and pin released on
+`off`. Frontends and providers are build 3's.
 
-Installed over USB by [the updater](ONE_BUILD_UPDATE.md) on all three and
-accepted, which removed build 2. Build 2 took 77 to 101 s to install, and A
-also went back from it and forward again. Loaders differ and were not part of the update: A has
+Installed over USB by [the updater](ONE_BUILD_UPDATE.md) on A and C and
+accepted. C first went back to build 3, a different kernel (28 s and a restart),
+started cleanly there, and took build 4 again (78 and 69 s). Loaders differ and were not part of the update: A has
 `dd89f16c`, C `7b370b2a`, B the [dual-RAM loader](LPDDR3.md) `fe50103b`.
 
 Guest checks passed: SYSTEM with defaults, overrides and fresh storage, boot
@@ -39,8 +41,11 @@ at 512, 1024 and 2048 MiB, the FAT handoff to services, and the save checks on
 both ABIs. On the devices:
 
 * **Start-up on C**, restarts on USB power, n=8, median [min–max] ms of kernel
-  time: usable menu 140 [138–142], storage ready 532 [529–538], application
-  contract 1550 [1540–1560]. Three of five starts soon after the install had
+  time: usable menu 141 [139–142], storage ready 543 [537–547], application
+  contract 1560 [1550–1570]. Build 3, back on C in between, n=8: 140.5, 533
+  [527–539] and 1560. The 10 ms sit in one step, the first read of SYSTEM from
+  the card. B took 23 ms there with build 3's bytes and C 4, so the file's
+  place on the card probably decides it. Three of five starts of build 3 had
   storage ready at 921 to 932, waiting on card writes while the settings image
   mounted. It passed by itself; the cause is not proven. Build 2 gave 141, 530
   and 1530, v6.23-i08fe2b7 with bird-init gave 197, 613 and
@@ -51,14 +56,16 @@ both ABIs. On the devices:
   (Dreamcast): menu back in 0.34 to 0.37 s, save complete in 1.80 to 1.86 s.
   Blast Corps (N64): 0.50 to 0.88 s and 1.10 to 1.53 s. Every state file was
   replaced, nothing was left behind, and a menu restart right after an exit
-  worked. Build 3, Crazy Taxi, n=8: menu 0.32 to 0.41 s, save 1.80 to 3.61 s,
+  worked. Build 4, Crazy Taxi, n=3: menu 0.37 to 0.38 s, save 1.82 to 1.85.
+  Build 3, n=8: menu 0.32 to 0.41 s, save 1.80 to 3.61 s,
   slowest right after the install; the log of the last launch shows its resume.
-* **[Bluetooth](BLUETOOTH.md) on A**: three rounds of on, scan and off.
-* **Shutdown on C**, requested as the menu does, over USB (n=1): it left USB and
+* **[Bluetooth](BLUETOOTH.md) on A**: three rounds of on and off, the drivers
+  loaded only while on.
+* **Shutdown on C** (build 3), requested as the menu does, over USB (n=1): it left USB and
   was still off a minute later. The restart before it, after a Dreamcast exit,
   logged no refused read-only remount and the settings image needed no recovery.
 
-Not checked yet: the start after that shutdown, the rescue tool, a cold start,
+B had five clean [cold starts](LPDDR3.md) with build 3. Not checked yet: the rescue tool,
 exits with the real buttons, a USB pad or sound device, a paired controller.
 
 ## Private integration at 08fe2b7
