@@ -52,14 +52,16 @@ consume() {
 	[ ! -e "$1" ]
 }
 
+# Files copied from BIRD and BIRD-DATA arrive executable. The early BusyBox has
+# no chmod (check-boot.py checks every command used here).
+#
 # A fresh image carries bird-grow at the top of BIRD. It extends BIRD-DATA over
 # the rest of the card before anything mounts it, then goes away. After a
 # failure the boot goes on with the small volume and the next start tries again.
 grow() {
 	GROW=1
 	if $BUSYBOX mkdir -p "$RUN" &&
-		$BUSYBOX cp "$FLASH/bird-grow" "$RUN/bird-grow" &&
-		$BUSYBOX chmod 700 "$RUN/bird-grow"; then
+		$BUSYBOX cp "$FLASH/bird-grow" "$RUN/bird-grow" && [ -x "$RUN/bird-grow" ]; then
 		GROW=0
 		"$RUN/bird-grow" "$DISK" "${DISK}p2" || GROW=$?
 	fi
@@ -88,7 +90,7 @@ load_rescue() {
 	case "$RESCUE_ID" in ''|*/*) return 0 ;; esac
 	$BUSYBOX cp "$1/$RESCUE_ID/${2}bird-rescue" "$RUN/bird-rescue" 2>/dev/null || return 0
 	RESCUE_SUM=$($BUSYBOX sha256sum "$RUN/bird-rescue") || return 0
-	if [ "${RESCUE_SUM%% *}" = "$RESCUE_SHA" ] && $BUSYBOX chmod 700 "$RUN/bird-rescue"; then
+	if [ "${RESCUE_SUM%% *}" = "$RESCUE_SHA" ] && [ -x "$RUN/bird-rescue" ]; then
 		UPDATE=$RUN/bird-rescue
 	else
 		$BUSYBOX rm -f "$RUN/bird-rescue"

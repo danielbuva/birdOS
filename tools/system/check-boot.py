@@ -3,6 +3,7 @@
 import argparse
 from importlib import import_module
 from pathlib import Path
+import re
 import runpy
 import struct
 import subprocess
@@ -15,7 +16,20 @@ headroom = import_module("headroom")
 oracle = runpy.run_path(str(KERNEL / "rocknix/trim/check-release-boot.py"))
 
 
+def early_commands(boot):
+    """Every BusyBox command an early script names must be in the early BusyBox.
+    A missing one fails quietly on the device: chmod once kept the first start
+    from filling the card and rescue from loading."""
+    names = (boot / "early/busybox").read_bytes()
+    stock = KERNEL / "rocknix/stock-root"
+    for path in (*sorted(stock.glob("bird-card-*.sh")), stock / "bird-early.sh", stock / "bird-release-loader.sh"):
+        for name in sorted(set(re.findall(r"\$\w*BUSYBOX\"?\s+([a-z][a-z0-9_]*)", path.read_text()))):
+            if b"\0" + name.encode() + b"\0" not in names:
+                raise ValueError(f"{path.name} uses {name}, which the early BusyBox lacks")
+
+
 def validate(boot):
+    early_commands(boot)
     fw = boot / "firmware"
     fit = (fw / "u-boot.itb").read_bytes()
     proper = (fw / "u-boot.bin").read_bytes()

@@ -55,6 +55,7 @@ case "$APPLET" in
 	ln) printf 'publish\n' >>"$CASE/events"; command ln "$@" ;;
 	kill) printf 'kill %s\n' "$*" >>"$CASE/events" ;;
 	sync|usleep) ;;
+	chmod) printf '%s\n' 'chmod: applet not found' >&2; exit 127 ;; # as on the device
 	sleep)
 		TICK=$(($(cat "$CASE/tick") + 1))
 		printf '%s\n' "$TICK" >"$CASE/tick"
@@ -127,6 +128,7 @@ run_card check
 for GROW_RESULT in 0 1; do
 	new_case "grow-$GROW_RESULT"
 	printf '#!/bin/sh\nprintf "grow %%s\\n" "$*" >>"$CASE/events"\nexit %s\n' "$GROW_RESULT" >"$CASE/flash/bird-grow"
+	chmod 0755 "$CASE/flash/bird-grow" # FAT marks every file executable
 	run_card grow
 	[ "$CARD_STATUS" -eq 0 ] || die 'growing the card stopped the boot'
 	expect_event 'grow /dev/mmcblk0 /dev/mmcblk0p2'
@@ -417,6 +419,7 @@ printf 'rescue %s\n' "${1:-repair}" >>"$CASE/events"
 [ -e "$CASE/go-back" ]
 EOF
 	printf 'quiet bird_release=v1 rw\n' >"$CASE/cmdline"
+	chmod 0755 "$CASE/flash/bird-releases/v1/bird-rescue"
 	RESCUE_SHA=$(python3 -c 'import hashlib, sys
 print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$CASE/flash/bird-releases/v1/bird-rescue")
 	sed "s/^RESCUE_SHA=\$/RESCUE_SHA=$RESCUE_SHA/" "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" >"$CASE/card-mode"
