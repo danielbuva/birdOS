@@ -116,7 +116,9 @@ assert rows["mpv.tgz"]["license"].startswith("GPL-2.0-or-later")
 assert rows["source.tgz"]["license"].startswith("GPL-3.0-or-later")
 assert any("0004-drm-resolution.patch (DRM substitution" in p for p in rows["source.tgz"]["patches"])
 assert rows["overlays.tgz"]["restriction"] == "unknown"
-assert rows["patches.tgz"]["status"] == "needs-owner-review"
+assert rows["patches.tgz"]["status"] == "review-recorded"
+assert rows["patches.tgz"]["restriction"] != "none-recorded"
+assert rows["box86.tgz"]["sha256"] == rows["providers/box86.tgz"]["sha256"]
 assert rows["core/genesis_plus_gx.tgz"]["restriction"] == "non-commercial"
 assert rows["core/snes9x.tgz"]["restriction"] == "non-commercial"
 assert rows["core/picodrive.tgz"]["restriction"] == "non-commercial"

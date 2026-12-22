@@ -492,3 +492,18 @@ and KOReader's prebuilt archive exceeded this batch's initial 35 MB
 cap; their evidence remains open. Coverage is now 165/171 exact lock
 evidence records (including this explicitly unconfirmed binary).
 No release authorization follows.
+
+## Verified host: shared vendor source and final non-reader archives
+
+The compatibility Box86 source lock is byte-identical to its separately
+named provider lock (matching SHA-256 and origin); reuse the exact
+source evidence rather than invent a second distinct archive. The
+verified ROCKNIX archive has mixed terms (original code/scripts GPLv2,
+artwork CC BY-NC-SA 4.0 and other bundled files under their respective
+terms); identify the exact consumed members, not a blanket source offer
+or artwork grant. Yabasanshiro's 53 MiB archive matched its pinned digest.
+Its selected source notices include multiple GPL/permissive terms; the
+archive also embeds an iOS GoogleMobileAds binary whose redistribution
+and relationship to the selected Linux libretro build are unverified.
+Do not infer publication permission from the source label. This adds
+three records, for 168/171 exact lock evidence, not release clearance.
