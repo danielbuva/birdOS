@@ -7,7 +7,7 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum, 70% cap and C's CPU mask.
 
-Reviewed 2026-12-22 against `main` at e6a8e6fe. A and C ran build 13 (e59d38d) and B
+Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C ran build 13 (e59d38d) and B
 build 12. Everything that landed after e59d38d is **source only**: see
 [what the next build brings](SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). Trials
 are off by default and stay out of an ordinary build.

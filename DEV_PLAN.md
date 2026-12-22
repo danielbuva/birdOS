@@ -182,6 +182,41 @@ Validate add, omit, upgrade and re-enable paths, including shared dependencies.
 Keep saves and preferences when a component is removed. Preserve existing
 installs and distinguish planned options from published support.
 
+## Paused: resume here
+
+dani paused development on 2026-12-22 at a safe stopping point. Nothing was
+consolidated and no new build was made. Start with this section, then the note
+of the piece you pick up.
+
+**Installed:** A and C run build 13 (`e59d38d`), B build 12 (`f50566a`). A's
+other build slot holds a trial that does not start: leave it unselected. If A
+hangs, L2+R2 at power-on, then A, goes back to build 13. dani can't press buttons
+on the units for now, so ask before anything that needs hands.
+
+**Before the next build:**
+
+1. The kiosk timing. `main` and builds 12 and 13 wait with a fixed lead of 3 ms, which
+   [repeats pictures under load](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3).
+   Pass the new timing on B, or set the lead to 0.
+2. It must contain 0a39e6b4, on `main`, or
+   [Bluetooth headphones stay silent](docs/AUDIO_SESSION.md#bluetooth-headsets).
+3. No install before its complete start passes in the guest. Then B first, C, A.
+
+| Open piece | Where it stands | Resume note |
+| --- | --- | --- |
+| Faster start: zstd kernel, card checks, smaller kernel, early panel | On a branch. The zstd kernel started A from memory with the menu 90 ms sooner | `docs/BOOT_STAGES.md` on `dani/project-thread-1yozu7`, "Paused: resume here" |
+| N64, Dreamcast and kiosk timing | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
+| Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#where-this-stopped) |
+| PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
+| Faster loader start | Built, on no card. Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
+| Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
+| Checks on the units | One list | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
+
+**Branches that stay until their work lands:**
+
+- `dani/project-thread-1yozu7`: the faster start.
+- `claude/project-thread-cjmaol`: the game fixes (d300d72c). Don't merge it as it is.
+
 ## Current state
 
 | State | What it is |
@@ -306,6 +341,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [A better timing](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) is written, not run |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
+| If storage fails to mount, the menu stays but does nothing, instead of a report and power-off | A, 2026-12-22, with a trial packed wrongly | Open |
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
 | Low Energy pads can pair late or not at all | 8BitDo Ultimate 2 | [Open](docs/BLUETOOTH_LE_PAIRING.md) |
 
