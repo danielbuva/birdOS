@@ -21,13 +21,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
 console = (SYSTEM / "console.sh").read_text()
 assert "-o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
-# Without CONFIG_UHID a controller only works through the kernel's HIDP.
+# Classic controllers stay on the kernel's HIDP. Low Energy ones need uhid.
 assert "grep -qx UserspaceHID=false etc/bluetooth/input.conf" in console
 trim = (REPO / "kernel/rocknix/trim/expected/tier1-none.config").read_text()
 assert re.search(r"^CONFIG_BT_HIDP=m$", trim, re.M)
 # The radio's driver must not load at boot, so the switch has to load it.
 assert "'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf" in console
-assert re.search(r'"modprobe", "hci_uart".*?unit\("start", "bluetooth"\)',
+assert "scripts/config --module UHID" in (SYSTEM / "kernel.sh").read_text()
+assert re.search(r'"modprobe", "uhid".*?"modprobe", "hci_uart".*?unit\("start", "bluetooth"\)',
                  (SYSTEM / "bird-bluetooth.c").read_text(), re.S)
 # The one resident helper is gone, so nothing may ask for it.
 for name in ("console.sh", "wrapper.py", "check-system.py", "sources"):

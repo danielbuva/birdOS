@@ -130,9 +130,13 @@ scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
 # Keep the kernel's last words across a restart. The RAM backend is a module
 # that the deferred device replay loads, never on the way to the menu.
 scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
+# BlueZ hands Bluetooth Low Energy controllers to games through this. Only
+# bird-bluetooth loads it, when Bluetooth is switched on.
+scripts/config --module UHID
 make olddefconfig
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
+grep -qx CONFIG_UHID=m .config
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.

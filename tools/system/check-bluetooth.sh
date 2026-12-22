@@ -56,7 +56,7 @@ t=$(ms); bird-bluetooth on; echo "     on in $(($(ms) - t)) ms"
 ok "on starts it" pidof bluetoothd
 ok "on is remembered" grep -qx controllers.bluetooth.enabled=1 "$settings"
 ok "other settings kept" grep -qx audio.volume=70 "$settings"
-ok "on loads the radio driver first" [ "$(head -1 /run/units)" = "load hci_uart" ]
+ok "on loads the drivers first" [ "$(head -2 /run/units | tr '\n' ' ')" = "load uhid load hci_uart " ]
 ok "no audio service for controllers" no grep -q wireplumber-bluetooth /run/units
 ok "nothing is paired" [ -z "$(bird-bluetooth list)" ]
 

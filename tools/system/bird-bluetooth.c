@@ -517,7 +517,9 @@ static int start(void)
 {
     /* SYSTEM does not load the radio's driver at boot: while the chip is
      * silent it asks ten times a second for ever. Loading it here may fail on
-     * a unit with only a USB adapter. */
+     * a unit with only a USB adapter. uhid comes first: BlueZ needs it when a
+     * Low Energy controller connects, and does not try again. */
+    run((const char *const[]){ "modprobe", "uhid", NULL });
     run((const char *const[]){ "modprobe", "hci_uart", NULL });
     if (unit("start", "bluetooth"))
         return 1;
@@ -556,6 +558,7 @@ static int off(void)
     int failed = setting("0");
     unit("stop", "wireplumber-bluetooth");
     failed |= unit("stop", "bluetooth") != 0;
+    run((const char *const[]){ "modprobe", "-r", "uhid", NULL });
     /* Unloading the driver takes the chip's enable low; stopping the daemon
      * leaves the radio powered. Only with an adapter: without one, unloading
      * frees memory the kernel still uses. */

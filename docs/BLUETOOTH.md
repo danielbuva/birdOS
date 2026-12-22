@@ -34,6 +34,10 @@ Bluetooth screen yet; these lines are meant for one.
    [console.sh](../tools/system/console.sh) now sets `UserspaceHID=false`. The
    kernel's own `hidp` driver then carries each report from the radio to the
    game, without waking `bluetoothd`.
+   That covers classic controllers only. Low Energy ones always go through
+   `bluetoothd` and `/dev/uhid`, so dani's 8BitDo Ultimate 2 Wireless paired
+   on A and gave no gamepad. The kernel now builds `uhid` as a module, which
+   `on` and `start` load. Not installed yet.
 2. **Bluetooth did not return after a restart**, even when left on. Nothing in
    the image called the enable command. Hook 2 below fixes it.
 3. **Anybody could pair at any time.** The agent accepted every request while
@@ -111,8 +115,6 @@ time or real latency.
 
 ## Proposals
 
-- `CONFIG_BT_LE` is off, so controllers that only speak Bluetooth Low Energy
-  cannot work. Recent Xbox firmware is one. They also need `CONFIG_UHID`.
 - `HID_NINTENDO`, `HID_SONY` and `HID_MICROSOFT` are off. Such pads get the
   generic driver at best, and Switch pads may send nothing. `HID_PLAYSTATION`
   is a module.

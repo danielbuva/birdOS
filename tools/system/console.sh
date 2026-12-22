@@ -201,8 +201,8 @@ sed -i '/^StateDirectory=bluetooth$/a BindPaths=/storage/.cache/bluetooth:/var/l
 grep -qx 'BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/AutoEnable=true/' etc/bluetooth/main.conf
 # Reports go from the radio to the game inside the kernel (CONFIG_BT_HIDP).
-# BlueZ's default sends each through bluetoothd and needs CONFIG_UHID, which
-# this kernel does not have, so no controller could connect.
+# BlueZ's default sends each through bluetoothd. Low Energy controllers have
+# no kernel path and always go that way, through uhid.
 sed -i 's/^#UserspaceHID=.*/UserspaceHID=false/' etc/bluetooth/input.conf
 grep -qx UserspaceHID=false etc/bluetooth/input.conf
 
