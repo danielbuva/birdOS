@@ -21,7 +21,8 @@ import unicodedata
 
 from relocate import check, digest, profile, publish_copy, safe, staged_file, sync_parents
 
-REPO = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2] if len(HERE.parents) > 2 else HERE
 
 BATTERY = (".srm", ".rtc", ".flash", ".eep", ".eeprom")
 STATE = re.compile(r"\.state([0-9]+|\.auto)?(\.png)?$")
@@ -56,7 +57,11 @@ def nfc(text):
 
 
 def load_index():
-    spec = importlib.util.spec_from_file_location("bird_library_index", REPO/"bird-library-index.py")
+    # The repository's copy on a computer, the card's own copy on the handheld.
+    path = REPO/"bird-library-index.py"
+    if not path.is_file():
+        path = Path("/flash/bird/bird-library-index.py")
+    spec = importlib.util.spec_from_file_location("bird_library_index", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -174,9 +179,9 @@ class Report:
     states: int = 0
     other: list = field(default_factory=list)
 
-    def add(self, status, source, reason, dest=None):
+    def add(self, status, source, reason, dest=None, **extra):
         self.items.setdefault(status, []).append(
-            {"source": str(source), "reason": reason, **({"dest": dest} if dest else {})})
+            {"source": str(source), "reason": reason, **({"dest": dest} if dest else {}), **extra})
 
 
 class Library:
@@ -213,8 +218,8 @@ def choose(titles, rel):
     return near[0] if len(near) == 1 else None
 
 
-def plan(data, sources, routes, *, source_cores=None, config=None):
-    index = load_index()
+def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
+    index = index or load_index()
     library = Library(data, index)
     report, wanted = Report(), {}
     managed = {folder: owner for folder, (_, owner) in routes.items()}
@@ -265,7 +270,8 @@ def plan(data, sources, routes, *, source_cores=None, config=None):
                     report.add("review", item.source,
                                f"the old card doesn't record which {item.system} core wrote it; "
                                f"birdOS uses {dest_core} (--source-core {item.system}={dest_core} "
-                               f"if that is the core you used)")
+                               f"if that is the core you used)",
+                               system=item.system, core=dest_core, unrecorded=True)
                     continue
                 if canonical(said) != canonical(dest_core):
                     report.add("review", item.source, f"written by {said}, birdOS uses {dest_core}")
@@ -348,6 +354,14 @@ def apply(data, imports, report, checkpoint=lambda: None):
     return done
 
 
+def lines(report):
+    for status in ("copied", "import", "done", "conflict", "review", "ambiguous", "no-game", "skipped"):
+        for item in report.items.get(status, []):
+            yield (f"{status:9} {item['source']}" + (f" -> {item['dest']}" if "dest" in item else "")
+                   + (f"  ({item['reason']})" if item["reason"] else ""))
+    yield f"{report.states} save states stay on the old card: they need the exact same emulator build."
+
+
 def parse_core(text):
     system, _, core = text.partition("=")
     if not system or not core:
@@ -385,11 +399,7 @@ def main(argv=None):
         print(json.dumps({"items": report.items, "states_left": report.states,
                           "other_files": len(report.other)}, indent=1, ensure_ascii=False))
     else:
-        for status in ("copied", "import", "done", "conflict", "review", "ambiguous", "no-game", "skipped"):
-            for item in report.items.get(status, []):
-                print(f"{status:9} {item['source']}" + (f" -> {item['dest']}" if "dest" in item else "")
-                      + (f"  ({item['reason']})" if item["reason"] else ""))
-        print(f"{report.states} save states stay on the old card: they need the exact same emulator build.")
+        print("\n".join(lines(report)))
         if not args.apply and report.items.get("import"):
             print("Preview only. Run again with --apply to copy.")
     left = any(report.items.get(s) for s in ("conflict", "review", "ambiguous"))

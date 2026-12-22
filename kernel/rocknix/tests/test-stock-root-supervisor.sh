@@ -310,7 +310,9 @@ grep -Fq '16) run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --battery-settings' "$SUPERVISOR"
 grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19) return 0 ;;' "$SUPERVISOR"
+grep -Fq '19) consume_handoff_action && run_import_saves ;;' "$SUPERVISOR"
+grep -Fq '19) run_import_saves ;;' "$SUPERVISOR"
 grep -Fq '"$BLUETOOTH" screen' "$SUPERVISOR"
 # Tools > Bluetooth always comes back to the menu, with or without the program.
 awk '/^run_bluetooth\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/bluetooth.sh"
@@ -323,6 +325,15 @@ chmod 0755 "$TMP/fake-bluetooth"
 BLUETOOTH=$TMP/fake-bluetooth
 [ "$(run_bluetooth)" = 'bird bluetooth screen failed; returning to launcher' ]
 [ "$(cat "$TMP/bluetooth.args")" = screen ]
+# Tools > Import saves also always comes back, with or without the program.
+awk '/^run_import_saves\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/import.sh"
+# shellcheck source=/dev/null
+. "$TMP/import.sh"
+IMPORT_SAVES=$TMP/missing-import.py
+[ "$(run_import_saves)" = 'bird import saves not on this card' ]
+printf 'import sys\nsys.exit(1)\n' >"$TMP/import.py"
+IMPORT_SAVES=$TMP/import.py
+[ "$(run_import_saves)" = 'bird import saves failed; returning to launcher' ]
 grep -Fq 'bird input tester result=%s class=%s uptime=' "$SUPERVISOR"
 grep -Fq 'wait_content_cleanup' "$SUPERVISOR"
 grep -Fq 'early_launcher_adoptable' "$SUPERVISOR"

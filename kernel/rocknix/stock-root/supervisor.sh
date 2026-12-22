@@ -11,6 +11,7 @@ CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
 CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
 BLUETOOTH=/usr/bin/bird-bluetooth
+IMPORT_SAVES=/usr/lib/bird-import/import_screen.py
 REQUEST=/run/bird/bird-launch-request
 FIRST_FRAME=/run/bird/bird-first-frame-ready
 HANDOFF_ACTION=/run/bird/bird-launch-action
@@ -523,6 +524,17 @@ run_bluetooth() {
 	return 0
 }
 
+# Tools > Import saves (docs/DATA_V1.md#saves-from-muos-knulli-or-rocknix).
+# A card made without that choice has no program, and the menu comes back.
+run_import_saves() {
+	if [ ! -r "$IMPORT_SAVES" ]; then
+		printf 'bird import saves not on this card\n'
+	elif ! python3 -B "$IMPORT_SAVES"; then
+		printf 'bird import saves failed; returning to launcher\n'
+	fi
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -551,6 +563,7 @@ dispatch_handoff_action() {
 		16) consume_handoff_action && run_battery_settings ;;
 		17) consume_handoff_action && run_update ;;
 		18) consume_handoff_action && run_bluetooth ;;
+		19) consume_handoff_action && run_import_saves ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -563,7 +576,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -874,6 +887,7 @@ while :; do
 		16) run_battery_settings ;;
 		17) run_update ;;
 		18) run_bluetooth ;;
+		19) run_import_saves ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
 				"$RESULT"
