@@ -92,6 +92,17 @@
     "covers": [
      "port-compat"
     ]
+   },
+   {
+    "requires": [],
+    "id": "save-import",
+    "part": "save-import",
+    "bytes": 16384,
+    "name": "Import saves",
+    "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.",
+    "covers": [
+     "save-import"
+    ]
    }
   ],
   "hidden": [

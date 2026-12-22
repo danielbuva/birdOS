@@ -349,9 +349,9 @@ card used birdOS's core; B or no answer leaves those saves for review. The
 full list goes to `Bird/log/save-import.txt`, and both cards are unmounted
 on the way out. Put the old card in the second slot first. If muOS kept
 its saves on SD1, that is the card to insert. The configurator offers it
-as **Import saves** (pack `save-import`, `usr/lib/bird-import`). It stays
-hidden, and every card carries the 36 KB, until alpha-parts.py gives it a
-row of its own. A card without the folder returns straight to the menu.
+as **Import saves** (pack `save-import`, `usr/lib/bird-import`). It is
+its own [optional part](CHOICES.md), so a card made without it has no
+**Import saves** row. The option stays hidden until it is tried on a console.
 
 On a computer, with the birdOS card's data volume and BIRD partition
 mounted (read BIRD only) and the old card mounted:

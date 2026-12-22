@@ -83,7 +83,7 @@ unit.**
 
 | Step | Who | What |
 | --- | --- | --- |
-| Press | [launcher](../launcher/bird-launcher.c) | Seventh Tools row, action 20. The menu's frame stays on screen |
+| Press | [launcher](../launcher/bird-launcher.c) | Sixth Tools row, action 20. The menu's frame stays on screen |
 | Write | `bird-crashlog report` ([bird-crashlog.c](../tools/system/bird-crashlog.c)), started by [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Builds the file as `report.tmp`, fsyncs it, renames it to the next free number without replacing anything (`RENAME_NOREPLACE`), fsyncs the folder, prints the name |
 | Show | `bird-input-tester --problem-report NAME` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED ON THE BIRD-DATA DRIVE AS BIRD/REPORTS/REPORT-NN.TXT", or "REPORT NOT SAVED". A or B returns to the Tools row |
 

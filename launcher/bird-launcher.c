@@ -587,15 +587,19 @@ static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-/* The first seven leave the menu. The last two are settings that change in
- * place; their labels show the value once the card has been read. */
+/* Menu dimming and Power change in place; their labels show the value once
+ * the card has been read. The other rows leave the menu. Import saves is an
+ * optional part and the last row, so a card without it is one row shorter. */
 #define TOOLS_COUNT 9U
-#define TOOL_MENU_DIM 7U
-#define TOOL_POWER_MODE 8U
+#define TOOL_PROBLEM_REPORT 5U
+#define TOOL_MENU_DIM 6U
+#define TOOL_POWER_MODE 7U
+#define TOOL_IMPORT_SAVES 8U
 static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
                                               "BATTERY", "UPDATE", "BLUETOOTH",
-                                              "IMPORT SAVES", "PROBLEM REPORT",
-                                              "MENU DIMMING", "POWER MODE"};
+                                              "PROBLEM REPORT", "MENU DIMMING",
+                                              "POWER MODE", "IMPORT SAVES"};
+static u32 tools_count = TOOL_IMPORT_SAVES;
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2989,6 +2993,8 @@ static int load_ui_resume(void) {
     } else if (view == VIEW_MEDIA_CATEGORIES)
         media_section = state.active_index;
     selection = state.selection;
+    if (view == VIEW_TOOLS && selection == TOOL_IMPORT_SAVES)
+        tools_count = TOOLS_COUNT;
     selected_status = "RETURNED TO PREVIOUS SCREEN";
     return 1;
 invalid:
@@ -3759,10 +3765,14 @@ static const char *empty_media_text(void) {
     return "NOTHING TO WATCH YET";
 }
 
+static int tool_is_setting(u32 row) {
+    return row == TOOL_MENU_DIM || row == TOOL_POWER_MODE;
+}
+
 static u32 current_count(void) {
     if (view == VIEW_MAIN) return 6U;
     if (view == VIEW_PLAY) return 2U;
-    if (view == VIEW_TOOLS) return TOOLS_COUNT;
+    if (view == VIEW_TOOLS) return tools_count;
     if (view == VIEW_QUIT) return 3U;
     if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
@@ -5069,6 +5079,41 @@ static void refresh_tool_settings(void) {
     tools_item[TOOL_POWER_MODE] = power_mode_label[read_power_mode()];
 }
 
+/* The parts this card was made with (docs/CHOICES.md): a header, then one
+ * name a line, padded with spaces. A card that never chose has every part. */
+#define CARD_CHOICES_PATH "/storage/bird-data/Bird/choices.txt"
+static __attribute__((noinline)) int card_has_import_saves(void) {
+    static const char header[] = "bird-choices 1\n";
+    static const char part[] = "\nsave-import";
+    char text[1024];
+    long count;
+    int fd = (int)fixed_open(CARD_CHOICES_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 1;
+    count = sys_read(fd, text, sizeof(text) - 1U);
+    sys_close(fd);
+    if (count <= 0) return 1;
+    text[count] = 0;
+    if (!string_starts_with(text, header)) return 1;
+    for (const char *line = text; *line; line++)
+        if (string_starts_with(line, part) &&
+            (u8)line[sizeof(part) - 1U] <= ' ')
+            return 1;
+    return 0;
+}
+
+/* After Tools is on screen, so the read delays neither boot nor the press.
+ * The row is the last one: nothing moves when it appears. */
+static void refresh_import_saves(void) {
+    u32 count;
+    if (!storage_ready) return;
+    count = card_has_import_saves() ? TOOLS_COUNT : TOOL_IMPORT_SAVES;
+    if (count == tools_count) return;
+    tools_count = count;
+    if (selection >= count) selection = count - 1U;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
+}
+
 /* Whole file, then rename, then the directory, as favorites are saved. */
 static int store_setting(const char *temp, const char *path,
                          const char *text) {
@@ -5166,12 +5211,12 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING BLUETOOTH";
         return ACTION_BLUETOOTH;
     }
-    if (index == 5U) {
-        selected_status = "OPENING IMPORT SAVES";
-        return ACTION_IMPORT_SAVES;
+    if (index == TOOL_PROBLEM_REPORT) {
+        selected_status = "SAVING PROBLEM REPORT";
+        return ACTION_PROBLEM_REPORT;
     }
-    selected_status = "SAVING PROBLEM REPORT";
-    return ACTION_PROBLEM_REPORT;
+    selected_status = "OPENING IMPORT SAVES";
+    return ACTION_IMPORT_SAVES;
 }
 
 static int dispatch_pending_launch(void) {
@@ -5223,7 +5268,7 @@ static int current_selection_would_replace_pending(void) {
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
                                              selection);
-    return view == VIEW_TOOLS && selection < TOOL_MENU_DIM &&
+    return view == VIEW_TOOLS && !tool_is_setting(selection) &&
            !current_selection_matches_pending();
 }
 
@@ -5383,7 +5428,7 @@ static int select_current(void) {
     } else if (view == VIEW_TOOLS) {
         /* Only this launcher can acknowledge the moved storage mounts.
          * Keep it alive and accepting input until that handoff completes. */
-        if (selection >= TOOL_MENU_DIM) {
+        if (tool_is_setting(selection)) {
             change_tool_setting(selection);
             rendered = 1;
         } else if (current_selection_matches_pending()) {
@@ -5485,9 +5530,10 @@ static int select_current(void) {
         BIRD_PROFILE_RENDER(view != original_view
                                 ? PROFILE_RENDER_VIEW_CHANGE
                                 : PROFILE_RENDER_STATUS);
-        if (view != original_view)
+        if (view != original_view) {
             draw_interactive_screen();
-        else
+            if (view == VIEW_TOOLS) refresh_import_saves();
+        } else
             draw_status_update();
     }
     if (replaced.kind != PENDING_LAUNCH_NONE)
@@ -6422,6 +6468,7 @@ static void load_favorites_and_update_view(void) {
         /* Back from a tool, the menu opens here before the card is read. */
         refresh_tool_settings();
         draw_tool_setting();
+        refresh_import_saves();
     }
 }
 

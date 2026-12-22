@@ -4305,6 +4305,90 @@ static int run_tool_setting_tests(void) {
     return ok;
 }
 
+/* Import saves is an optional part (docs/CHOICES.md): a card that left it out
+ * has no row, one that never chose or whose choice is damaged has it. */
+static int open_tools_with_choices(const char *choices) {
+    setup_test_framebuffer(1U, fake_framebuffer);
+    view = VIEW_MAIN;
+    selection = 4U;
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
+    /* The two settings are read first and are absent. */
+    fake_open_script[0] = fake_open_script[1] = -ENOENT;
+    fake_open_script_count = 2U;
+    return select_current() == ACTION_NONE && view == VIEW_TOOLS;
+}
+
+static int run_import_saves_row_tests(void) {
+    static char padded[4096];
+    static const struct { const char *choices; u32 rows; } card[] = {
+        {"bird-choices 1\narcade\nkoreader\n", 8U},
+        {0, 9U},
+        {"bird-choices 1\n", 8U},
+        {"bird-choices 1\narcade\nsave-import\n", 9U},
+        {"bird-choices 1\nsave-import-old\n", 8U},
+        {"damaged\n", 9U},
+        {padded, 8U},
+    };
+    struct ui_resume_state resume;
+    int ok = 1;
+
+    memset(padded, ' ', sizeof(padded) - 2U);
+    memcpy(padded, "bird-choices 1\ndrastic\n", 23U);
+    padded[sizeof(padded) - 2U] = '\n';
+    storage_ready = 1;
+    for (unsigned i = 0; i < sizeof(card) / sizeof(card[0]); i++) {
+        ok &= check(open_tools_with_choices(card[i].choices) &&
+                        current_count() == card[i].rows &&
+                        fake_open_calls >= 3U &&
+                        strstr(fake_open_path[2], "Bird/choices.txt") != 0,
+                    "the Import saves row did not follow the card's choices");
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        ok &= dirty_framebuffer_matches_full(
+            1U, "Tools differs from a full render after reading the choices");
+    }
+
+    /* Without the row, up from the first row wraps to the last setting. */
+    {
+        struct navigation_batch batch;
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, -1, 1U);
+        ok &= check(selection == TOOL_POWER_MODE,
+                    "a card without Import saves can still select its row");
+        selection = 0U;
+    }
+
+    /* Nothing is read before the card is up. */
+    storage_ready = 0;
+    ok &= check(open_tools_with_choices(0) && fake_open_calls <= 1U &&
+                    current_count() == 8U,
+                "Tools read the choices before storage was ready");
+    storage_ready = 1;
+
+    /* Back from the tool, its row is there on the first frame. */
+    view = VIEW_TOOLS;
+    selection = TOOL_IMPORT_SAVES;
+    capture_ui_resume_state(&resume);
+    tools_count = TOOL_IMPORT_SAVES;
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_read_script[0].result = sizeof(resume);
+    fake_read_script[0].payload = (const char *)&resume;
+    fake_read_script_count = 1U;
+    ok &= check(load_ui_resume() && selection == TOOL_IMPORT_SAVES &&
+                    current_count() == TOOLS_COUNT,
+                "returning from Import saves lost its row");
+    /* A choice that dropped the part moves the selection off it. */
+    reset_fake_file(FAKE_FD, "bird-choices 1\n", 0);
+    refresh_import_saves();
+    ok &= check(current_count() == 8U && selection == TOOL_POWER_MODE,
+                "a removed Import saves row stayed selected");
+
+    setup_test_framebuffer(1U, fake_framebuffer);
+    reset_fake_file(FAKE_FD, 0, 0);
+    (void)handle_back();
+    return ok;
+}
+
 static int run_phase9_menu_hierarchy_tests(void) {
     struct navigation_batch batch;
     int action;
@@ -4328,17 +4412,17 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 9U &&
+                    current_count() == 9U && tools_count == TOOLS_COUNT &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
                     strcmp(tools_item[3], "UPDATE") == 0 &&
                     strcmp(tools_item[4], "BLUETOOTH") == 0 &&
-                    strcmp(tools_item[5], "IMPORT SAVES") == 0 &&
-                    strcmp(tools_item[6], "PROBLEM REPORT") == 0 &&
-                    strncmp(tools_item[7], "MENU DIMMING", 12) == 0 &&
-                    strncmp(tools_item[8], "POWER", 5) == 0,
-                "Tools did not expose Battery, Update, Bluetooth, Import saves, Problem report and the settings after the existing tools");
+                    strcmp(tools_item[5], "PROBLEM REPORT") == 0 &&
+                    strncmp(tools_item[6], "MENU DIMMING", 12) == 0 &&
+                    strncmp(tools_item[7], "POWER", 5) == 0 &&
+                    strcmp(tools_item[8], "IMPORT SAVES") == 0,
+                "Tools did not expose Battery, Update, Bluetooth, Problem report, the settings and Import saves after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4371,7 +4455,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
     ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
                     memcmp(fake_write_capture, "18\n", 3U) == 0,
                 "Bluetooth action was not published across early handoff");
-    selection = 5U;
+    selection = TOOL_IMPORT_SAVES;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
     ok &= check(action == ACTION_IMPORT_SAVES && action_preserves_frame(action),
@@ -4385,7 +4469,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
                 "Import saves action was not published across early handoff");
     /* Problem report: one press leaves the menu, which stays on screen
      * while the report is written. */
-    selection = 6U;
+    selection = TOOL_PROBLEM_REPORT;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
     ok &= check(action == ACTION_PROBLEM_REPORT && action_preserves_frame(action) &&
@@ -4410,6 +4494,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
     (void)handle_back();
 
     ok &= run_tool_setting_tests();
+    ok &= run_import_saves_row_tests();
 
     selection = 5U;
     action = select_current();

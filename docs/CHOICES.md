@@ -1,7 +1,7 @@
 # A birdOS made from your choices
 
 > **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
-> It is connected to the six packs since 2026-12-22, with the download still off.
+> It is connected to the packs since 2026-12-22, with the download still off.
 >
 > - dani decided on **one build with one signature**. A person's card is a set of its
 >   packs. The page never makes separately built or separately signed versions.
@@ -57,11 +57,12 @@ leaves SYSTEM:
 | PSP | 27,684,864 | |
 | 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
 | DS (DraStic) | 8,069,120 | Small, but separate so it can be withdrawn |
+| Import saves (`save-import`) | 16,384 | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
 
 **Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is
-302,567,424 bytes and the base without the six parts is 171,024,384. The split
+302,567,424 bytes and the base without the first six parts is 171,024,384. The split
 matched the full tree (11,792 entries, 2,307 of them packed), and the only
-dangling links in the base are the 15 declared mount links. Base and all six
+dangling links in the base were the 15 declared mount links (`save-import` adds one). Base and those six
 together are 348,499,968 bytes, 46 MB more than the full SYSTEM. SYSTEM uses
 zstd level 19 and the packs use LZ4 HC, which is the likely cause (inferred from
 the recipes, not tested). Step 5 should compare both on C.
@@ -98,6 +99,13 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   background after the menu is up, and wait only if a launch comes first.
   Check the memory each mount holds before choosing that.
 - Selecting a game whose pack is missing says so in the menu.
+- **Import saves** is the last row of Tools, and a card whose `Bird/choices.txt`
+  leaves `save-import` out doesn't show it. The menu reads that file only after
+  it has drawn Tools, so boot, drawing and starting a game do no extra work. A
+  missing or damaged file shows the row, since such a card has every part. If the part
+  was chosen but Tools > Update has not added it yet, the row shows and returns
+  to the menu. Its mount at the press is part of the launch work (step 3). Until
+  that lands, a build made with `BIRD_ALPHA_PARTS=1` can't run the tool.
 
 ### In the browser
 
@@ -181,7 +189,7 @@ a part that can be left out becomes a choice.
 | --- | --- | --- | --- |
 | 1 | Cut and join the image | Alpha thread | Done on a host |
 | 2 | Change the updater and rescue tool to accept any signed set | Update thread | The alpha updater |
-| 3 | Build SYSTEM without the six packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
+| 3 | Build SYSTEM without the packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
 | 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
