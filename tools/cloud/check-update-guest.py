@@ -70,7 +70,9 @@ tool="python3 -B /flash/bird-releases/$release/update/handheld.py"
 /press "$keys" &
 if [ "$stage" = cut ]; then
 	# Stop as soon as one file appears (+path) or goes away (-path).
-	$tool & pid=$! w=/run/bird-update/flash/${at#?}
+	$tool & pid=$!
+	# BIRD is writable only in the updater's own mount namespace.
+	w=/proc/$pid/root/run/bird-update/flash/${at#?}
 	case $at in *data/*) w=/storage/bird-data/${at#*data/} ;; esac
 	alive() { kill -0 $pid 2>/dev/null || { echo "GUEST missed $at"; poweroff -f; }; }
 	case $at in

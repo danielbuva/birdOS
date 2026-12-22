@@ -433,6 +433,9 @@ def remaining(dest, files, *, details=False):
         require(present == files, "release collision")
     else:
         present = inventory(partial, managed=files, interrupted=True) if os.path.lexists(partial) else {}
+        # On FAT a cut just after a rename can leave the new name with no
+        # contents yet. stage() writes it again.
+        present = {k: v for k, v in present.items() if v[0] or not files.get(k, v)[0]}
         require(all(files.get(k) == v for k, v in present.items()), "unexpected partial file")
     missing = files.keys() - present.keys()
     needed = write_budget(partial, files, missing) if not complete else 0
@@ -501,7 +504,7 @@ def stage(source, dest, files, checkpoint):
         regular(partial/SCRATCH).unlink()
     for name in sorted(files, key=lambda k: (k == ".complete", k)):
         path = partial/name
-        if not path.exists():
+        if not path.exists() or files[name][0] and not path.stat().st_size:
             publish(source/name, path, files[name], partial/SCRATCH)
             checkpoint("file")
     require(inventory(partial, managed=files) == files, "incomplete stage")

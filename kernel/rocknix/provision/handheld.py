@@ -78,7 +78,8 @@ class Writable:
     def __exit__(self, *error):
         os.sync()
         self.mount(None, self.at, self.REMOUNT | self.NOATIME | self.RDONLY)
-        self.call("umount2", os.fsencode(self.at), 0)
+        # Detach: a passing look into the mount must not fail a finished step.
+        self.call("umount2", os.fsencode(self.at), 2)
 
 
 # ---- screen and buttons ----
@@ -257,7 +258,11 @@ def settle(card):
     if not u.described(card.data, other)[0].is_file():
         card.change(u.accept_build, card.both_keys(other))  # A cut left only its signature.
         return None
-    if card.number(other) > card.number(card.running):
+    try:
+        newer = card.number(other) > card.number(card.running)
+    except ValueError:
+        return None  # A cut left the new description empty: install again.
+    if newer:
         return None  # Already gone back. The next install removes the other.
     keys = card.both_keys(other)
     if console.ask("KEEP THIS NEW VERSION?", "", "A  KEEP IT", "B  NOT YET"):

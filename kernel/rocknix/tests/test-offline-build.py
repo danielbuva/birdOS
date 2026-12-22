@@ -144,6 +144,13 @@ class OneBuild(BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(self.active(), last)
 
+    def test_a_name_a_cut_left_empty_is_written_again(self):
+        v2 = self.bundle("v2", 2, 1)
+        for tree, name in zip(u.paths(self.flash, self.data, "v2"), (".complete", u.SYSTEM)):
+            put(u.staging(tree), name, b"")
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.active(), "v2")
+
     def test_either_trusted_key(self):
         for number, key in ((2, self.spare), (3, self.key)):
             bundle = self.bundle(f"v{number}", number, number-1, key=key)

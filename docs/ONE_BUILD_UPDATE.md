@@ -173,6 +173,11 @@ A power cut leaves the old or the new build selected. Running **Tools >
 Update** again resumes or finishes. A half-written build that nothing
 describes is removed before the next install, so it cannot fill BIRD.
 
+The guest's power cuts found one fault in `offline.py`, which `bird-update.py`
+shared: on FAT, a cut just after a rename can leave the new name empty, and
+every later attempt then stopped on an "unexpected partial file". An empty
+file in a half-written build is now written again.
+
 To publish, sign the bundle as before and pack it:
 
 ```sh
