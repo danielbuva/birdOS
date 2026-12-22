@@ -331,3 +331,23 @@ name queries exercise accessibility-tree semantics, not a real
 screen-reader session. The synthetic published-release fixture does
 not publish, authorize installation or replace signed-build checks.
 Production choices and held options unchanged.
+
+**Expanded host browser coverage, `9625435`:** in a clean x86-64 cloud
+VM, Playwright 1.62 WebKit 26.5 and signed Debian Chromium
+156.0.8078.149 ran the full 17-test offline chooser suite. WebKit's
+first run was 16/17: unlike Chromium, it routes the user-selected
+local PNG's `blob:http://localhost/…` image request through the test
+fixture. The fixture returned HTTP 404, before its real decoder could
+read the file. A focused re-run captured the local image-route event
+and selected 434,155-byte PNG. Corrected only the fixture routing for
+same-origin browser-local image blobs, keeping all HTTP/other resource
+requests fixture-fulfilled or refused. Existing color/shelf round-trip
+then passed with the expected background-kind marker and static-base
+length. Full reruns both
+17/17 (WebKit 28.030 s, Chromium 13.627 s), including choice matrix,
+keyboard and accessibility snapshot, source-plan/pack composition,
+and joined download. Current synthetic joined gzip 426 compressed /
+25,208 raw bytes; bsdcat byte comparison passed (last member ISIZE
+3000). No site production code, download policy or deployment changed.
+Firefox's prior SWGL launch limitation remains, and real Safari/card
+writing and assistive-device trials remain separate.

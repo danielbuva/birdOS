@@ -77,6 +77,13 @@ class Chooser(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def route(self, route):
+        # WebKit routes the user-selected local image's generated blob URL;
+        # Chromium may decode it without routing. It is browser-local data,
+        # not an HTTP request. Leave only this same-origin image decode to
+        # the engine; every network URL is still fixture-fulfilled or refused.
+        if (route.request.resource_type == "image" and
+                route.request.url.startswith("blob:" + BASE)):
+            return route.continue_()
         # Fulfill only named, local fixtures. Even release metadata never leaves the browser.
         u = urlsplit(route.request.url)
         if u.hostname == "localhost":
