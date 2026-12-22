@@ -281,3 +281,24 @@ normal read-only volume checks clean. Existing no-sync recent-history
 behavior unchanged. This is an ordinary control, not power-cut
 coverage; damaged/empty-after-interruption acceptance remains
 separate from the strict Favorites/settings old-or-new contract.
+
+### Verified ordinary absent/empty controls (guest)
+
+At source base `bc26878` plus test-only controls fixture,
+the same prior verified patched Linux 7.0.11 guest Image
+(`afd7349195ac43d718ce8e2f6028238edb4287672c83c9d064fa478faf67faf0`)
+completed four normal journeys (absent and empty initial history/
+settings on both VFAT and exFAT). Real launcher writers add first/
+remove last favorite, change dim state and cycle power to balanced;
+fresh readback/decoded view and exact unrelated Favorites/save/
+profile inventories passed. Valid empty favorite bytes and absent
+balanced power setting retain their distinct semantics. All
+normal post-edit read-only checks were clean. The seeded
+interruption matrix is unchanged. No new cut/hardware result.
+
+The existing real session-note fixture was separately attempted
+with a disposable guest config adding virtio block and loop
+support. Config and Image build passed but the first nested
+STORAGE mount returned EBUSY, so the run ended before any accepted
+note/volume comparator. This does not invalidate earlier owner
+guest evidence or establish a production mount failure.
