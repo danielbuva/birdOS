@@ -289,22 +289,56 @@ each program opens at start. A new package stops the first form until it has a r
 
 ### First cuts
 
-In the order of the priorities. Each is one build option or one small change. The gains
-are not measured, and each needs its own before and after on a handheld.
+In the order of the priorities. Host results are from ARM builds of the pinned
+sources (kmod and HarfBuzz: the nearest release) against Ubuntu's libraries, run in
+an emulator. They show which files open and how much the loader relocates, not time.
+[start-cost](../tools/a53/README.md#start-cost-isolated-lab-only) measures time on a unit.
 
-| | Cut | What it ends | Check first |
+| | Cut | State | Host result |
 | ---: | --- | --- | --- |
-| 1 | Build PipeWire with `gsettings=disabled` | GLib, GIO, GObject and PCRE2 in the resident audio process, at every start. Its Pulse module links them for a settings store birdOS doesn't have | Sound on C. Fits the 1.6 update |
-| 2 | Build coreutils without OpenSSL and GMP | Two libraries mapped by every `mkdir`, `rm`, `cat` and `timeout`, because all of them are one program | `sha256sum` then uses its own code. Time it on a large pack, or let bird-pack do the hashing |
-| 3 | Build RetroArch without SDL2, PulseAudio, ALSA and Wayland | Libraries opened at each game start. Its settings use udev, KMS and PipeWire | Messages on screen need their font. The settings still name ALSA for MIDI |
-| 4 | Build wlroots without XWayland | Eight X libraries opened at each kiosk start | Which ports open an X display. They would need an XWayland kiosk in portmaster-runtime |
-| 5 | Send the volume and brightness message from bird-fixed-controls | A shell and socat for every step in a film, PSP or DS game | The message on screen looks the same |
-| 6 | Build kmod without OpenSSL, HarfBuzz without GLib, Bash without readline | Libraries opened for module loads, films and scripts | Modules are not signed. The SSH shell loses line editing |
-| 7 | Move `usr/lib/compat` to portmaster-runtime | 47 old libraries, 40.6 MB unpacked, on cards without ports | One port that uses them |
-| 8 | Leave out files nobody calls: the kiosk copy, iw, bsdtar, the XML tools, console keymaps, disk tools, and the spare sound, Bluetooth and network tools | Storage and update size only | `blocked` is empty for each |
-| 9 | Make RetroArch's other menus and its bezels a part | Storage only | The text menu and its icons stay |
+| 1 | PipeWire without GSettings: no GLib, GIO, GObject or PCRE2 in the sound process | With the PipeWire 1.6 update, on the Mac ([how](HANDHELD_CHECKS.md#1-build-mac)) | |
+| 2 | coreutils without OpenSSL, GMP and libcap | In the recipe | `true`: 22,164 to 4,108 relative relocations, 17 to 7 mappings, only the C library left. Checksums match |
+| 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries, 6,299 to 3,589 symbol lookups. A config that names ALSA falls back to PipeWire |
+| 4 | wlroots without XWayland | Waits for portmaster-runtime to have its own kiosk ([ports](#ports-that-open-an-x-display)) | |
+| 5 | The volume and brightness message from bird-fixed-controls, without a shell and socat | Open | |
+| 6 | Bash with its own line editor; kmod without OpenSSL and decompressors; HarfBuzz without GLib | In the recipe | `bash -c :`: 15 to 7 mappings, only the C library left. kmod: only the C library |
+| 7 | `usr/lib/compat` (47 libraries, 40.6 MB) into portmaster-runtime | Waits for task 44 | |
+| 8 | Tools nobody calls: keymaps, test tools for Bluetooth, PipeWire and traffic, bsdtar, iw | In the recipe | |
+| 9 | RetroArch's other menus and its bezels as a part | Waits for task 44 | |
 
-After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with them.
+What the work decided:
+
+- **Hashing.** The published rates for a Cortex-A53 are 2.4 cycles a byte with its SHA
+  instructions and about 33 for compiled C ([OpenSSL's table](https://github.com/openssl/openssl/blob/master/crypto/sha/asm/sha512-armv8.pl)).
+  At 1.4 GHz that C is about 42 MB/s, so checking a pack would take more than half as
+  long again as reading it. So `sha256sum` asks the kernel, as bird-sha256 does, and no
+  caller changes.
+- **Line editor.** Bash without any editor would be smaller still, but it loses
+  `compgen`, which PortMaster's control.txt calls.
+- **Wayland in RetroArch.** run-content.sh joins a compositor that is still open, and
+  RetroArch must then be its client. Mesa's EGL brings libwayland-client anyway, so
+  the gain would be two very small libraries.
+- **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
+- **Tools that stay** because a published port runs them: taskset, ss, jq, sqlite3, rsync,
+  swapon, mkswap and pw-metadata. Disk repair tools stay for the owner's data. The kiosk copy and
+  the SSH client stay because check-system.py runs them.
+
+After 1, only Wi-Fi and Bluetooth need GLib, so it can leave the base with them.
+
+### Ports that open an X display
+
+From the 1605 start scripts and 1553 descriptions in PortMaster's library on
+2026-12-22 (source only, no port was run):
+
+- 94 ports use PortMaster's Weston runtime, which brings its own X server.
+- OpenMW (Morrowind) sets `SDL_VIDEODRIVER=x11` on ROCKNIX. It is the only script
+  that asks for ours.
+- Everything else gets `SDL_VIDEODRIVER=wayland` from the session. A game that carries an
+  SDL built for X alone would not show in its script, so the list can miss some.
+
+The kiosk starts XWayland only for such a client, but opens its libraries at every
+start. A kiosk without it is right for films, PSP and DS. The one with it belongs in
+portmaster-runtime, which waits for task 44.
 
 <!-- load-map: generated by tools/system/load-map.py -->
 
@@ -337,7 +371,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
-| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, yet every game start also links SDL2, Pulse, ALSA, fontconfig and Wayland. Build it without them, after checking the on-screen message font |
+| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
 | RetroArch media module | ? | RetroArch, only for a film, recording or camera | keep | Keeps FFmpeg out of every game start |
 | Arcade cores | ≈111 MB | RetroArch, arcade games | part | Already the arcade part |
 | Other cores | ≈104 MB | RetroArch, one per game | keep | Each is under 5 MB packed, so a part would cost a mount and save little |
@@ -391,7 +425,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | Keyboard layouts | ≈4.8 MB | bird-kiosk and its clients, each start | keep | Only the default US layout is read. Cut the data to those files; xkbcli and xkbregistry have no user |
 | Keyboard layout tools | ≈0.9 MB | Nobody | remove | xkbregistry is why the recipe has libxml2 here |
 | XWayland and X11 libraries | ≈7.5 MB | bird-kiosk starts XWayland when a port opens an X display. wlroots, SDL2, D-Bus and PipeWire link or open pieces | part | No birdOS program is an X program. Goes with portmaster-runtime once wlroots and the rest are built without X |
-| Fonts and text | ≈12.5 MB | MPV subtitles and messages, RetroArch, SDL2 ttf | keep | Build HarfBuzz without GLib so films don't load it. Keep DejaVu Sans; the serif, condensed and mono faces have no user |
+| Fonts and text | ≈12.5 MB | MPV subtitles and messages, RetroArch, SDL2 ttf | keep | HarfBuzz is built without GLib, so films don't load it. Keep DejaVu Sans; the serif, condensed and mono faces have no user |
 | PNG | ≈0.3 MB | RetroArch, SDL2 image, FreeType, PPSSPP | keep | Small |
 | RetroArch menus and bezels | 13.7 MB | RetroArch only when someone picks another menu, or a bezel or effect | part | The text menu and one icon set are the default. The rest is choice, not system |
 | RetroArch menu, pads, filters, sounds | 12.7 MB | RetroArch, each start or in its menu | keep | The rgui menu, on-screen icons, pad profiles. |
@@ -417,7 +451,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Tools > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
 | Other NetworkManager files | ≈2.6 MB | Nobody, or only NetworkManager itself | remove | Phone modems, ADSL, teams, the text screen, cloud and start-up generators. libndp stays as long as NetworkManager does |
 | GnuTLS and its helpers | ≈4.8 MB | NetworkManager only, to read certificates (nettle also libarchive) | remove | A second TLS library beside OpenSSL. NetworkManager has no OpenSSL option, so it goes with NetworkManager |
-| GMP | ≈0.5 MB | coreutils, so every mkdir, rm, cat and timeout; nettle | remove | Only expr and factor use it, for huge numbers. Build coreutils without it |
+| GMP | ≈0.5 MB | nettle, for GnuTLS | remove | coreutils is built without it. It goes with GnuTLS |
 | iwd | ≈1.8 MB | PID 1 for the network; bird-network.sh asks iwctl for the radio | part | Goes with Wi-Fi |
 | iw, iwmon, netlink library | ≈2.2 MB | Nobody | remove | iw is the netlink library's only user |
 | ip | ≈0.8 MB | Wi-Fi, PortMaster and the developer link | keep | BusyBox's ip does these calls too, so this can end as one build option |
@@ -436,7 +470,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | C library | ≈4.8 MB | Everything | keep | The ABI for ports, Box64 and DraStic |
 | Compiler libraries | ≈3.1 MB | Every C++ program, OpenMP ports | keep | Runtime of the compiler |
 | Bash | ≈1.6 MB | Supervisor (resident), application set-up, volume, network and every port script | keep | Ports need Bash. The supervisor should be ours: 1.3 MB resident |
-| Readline, ncurses | ≈2.4 MB | Bash, so each script start; SSH shells | keep | Scripts never edit a line. A Bash built without readline links three libraries less at each script start. Keep an interactive one with the developer link |
+| Readline, ncurses | ≈2.4 MB | iwctl, nmcli and bluetoothctl | keep | Bash has its own copy built in, so scripts no longer open them. iwctl and nmcli still do |
 | coreutils | ? | All scripts: supervisor, start-up, volume, network, ports | keep | Ports expect GNU behaviour. Build it without OpenSSL and GMP: one program serves every small command, so each one maps and links a crypto library that only the checksum commands and sort -R use |
 | BusyBox | ? | Early start, awk, sed, grep, find, tar, PID 1's helpers, the USB address server | keep | Already the second copy of most small commands |
 | util-linux tools in use | ≈1.7 MB | flock, ionice, mount, umount, mountpoint, dmesg, rfkill, unshare; lscpu for PortMaster | keep | BusyBox has most of them. Compare options, then keep only what differs |
@@ -444,13 +478,13 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | Disk repair tools | ≈2.7 MB | Nobody in SYSTEM. The early archive carries its own fsck.fat | remove | Repair happens before SYSTEM is mounted or on a computer |
 | com_err library | ≈0.1 MB | One old port library links to it | part | Goes with the old port libraries |
 | Python | ≈32.4 MB | Library index 8 s after the menu, Tools > Update, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
-| SQLite | ≈1.9 MB | Python's sqlite3 module; no birdOS or PortMaster file imports it | remove | Check the ports' own Python use first |
+| SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
 | libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
-| GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber; MPV through HarfBuzz | part | Build PipeWire without GSettings and HarfBuzz without GLib. Then only Wi-Fi and Bluetooth need it |
+| GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |
 | Compression libraries | ≈3.1 MB | Python, OpenSSL-free tools, kmod, FFmpeg, FreeType, bird-hwdb.sh (zstd) | keep | Small and shared. The bzip2 and xz commands have no user but PortMaster's xz |
 | libarchive, bsdtar | ≈1.1 MB | Nobody runs bsdtar; MPV links the library if its build found it | remove | Build MPV without it |
-| XML libraries and xmlstarlet | ≈2.9 MB | Two profile functions for EmulationStation, which nothing calls | remove | No remaining caller. xkbregistry and libarchive are the other links |
-| jq | ≈1.1 MB | setsettings.sh, only when a game runs the script way with a bezel folder on the card | remove | The script reads back a small JSON that it wrote itself. Pass the path directly |
+| XML libraries and xmlstarlet | ≈2.9 MB | Two profile functions for EmulationStation, which nothing calls | remove | No remaining caller, but console.sh still asks for xmlstarlet. xkbregistry and libarchive are the other links |
+| jq | ≈1.1 MB | setsettings.sh, only when a game runs the script way with a bezel folder on the card | remove | The script reads back a small JSON that it wrote itself. Pass the path directly. PortMaster asks for it only on RetroDECK |
 | socat | ≈0.6 MB | bird-control-osd.sh, once per volume or brightness step in the kiosk | own | A shell and socat, with OpenSSL, to send one short message. bird-fixed-controls can send it itself |
 | rsync | ≈0.7 MB | First start of a card, once; a ROCKNIX settings check | own | A copy that skips existing files. cp or a small helper does it |
 | evtest | ≈0.1 MB | The old suspend script, which bird-standby replaced | remove | Goes with that script |
