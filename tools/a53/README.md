@@ -31,6 +31,7 @@ phase lead keeps this table true.
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
+| [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review

@@ -54,6 +54,25 @@ class NavTests(unittest.TestCase):
             self.assertEqual(len((root / "nav.jsonl").read_text().splitlines()), len(LINES))
             self.assertIn("miss", out.getvalue())
 
+    def test_menu_button(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / "bird-usb.sh"
+            fake.write_text(f"#!/bin/sh\ncat >/dev/null\necho \"$*\" >{shlex.quote(str(root / 'args'))}\n"
+                            """echo '{"kind": "ready", "calibrate": 3}'\n""")
+            fake.chmod(0o755)
+            out = io.StringIO()
+            with patch.dict("os.environ", BIRD_BENCH_USB=str(fake)), redirect_stdout(out):
+                NAV["main"](["-n", "3", "--button", "menu", "--out", str(root)])
+            self.assertTrue((root / "args").read_text().endswith("- 3 menu\n"))
+            self.assertIn("Tap Menu about", out.getvalue())
+        # The probe watches that key and no other.
+        line = next(l for l in NAV["DEVICE_PROBE"].splitlines() if l.startswith("WATCHED"))
+        for argv, want in ((["-", "3", "menu"], {316: "menu"}), (["-", "3", "dpad"], {544: "up"})):
+            scope = {"sys": type("sys", (), {"argv": argv}), "DPAD": {544: "up"}}
+            exec(line, scope)
+            self.assertEqual(scope["WATCHED"], want)
+
 
 if __name__ == "__main__":
     unittest.main()

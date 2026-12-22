@@ -20,8 +20,9 @@ an SD controller's cache, a torn sector, or the RG34XX-SP timing.
 
 Settings ownership is still changing. Do not edit launcher, standby,
 audio, supervisor, signing or updater production code for this
-qualification. If task 50 also means `recent.txt` (currently temp/rename
-without explicit fsync), menu return checkpoint, report files or
+qualification. If task 50 also means `recent.txt` (since the
+[recent games list](RECENT_GAMES.md#the-log) one unsynced append at a launch,
+and temp/fsync/rename when tidied), menu return checkpoint, report files or
 `Bird/choices.txt`, add them explicitly with the same owner/recovery
 contract rather than treating the list above as the whole filesystem.
 

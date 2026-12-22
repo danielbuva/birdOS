@@ -676,13 +676,16 @@ static int run_phase7_catalog_and_favorites_tests(void) {
     ok &= check(
         fake_write_capture_bytes ==
                 (u64)index + sizeof(struct ui_resume_state) +
-                    strlen(catalog_entry_path(0U)) + 1U &&
+                    strlen(catalog_entry_path(0U)) + 2U &&
             memcmp(fake_write_capture, expected_request, index) == 0 &&
             memcmp(fake_write_capture + fake_write_capture_bytes -
                        strlen(catalog_entry_path(0U)) - 1U,
                    catalog_entry_path(0U),
                    strlen(catalog_entry_path(0U))) == 0 &&
-            fake_write_capture[fake_write_capture_bytes - 1U] == '\n',
+            fake_write_capture[(u64)index + sizeof(struct ui_resume_state)] ==
+                '\n' &&
+            fake_write_capture[fake_write_capture_bytes - 1U] == '\n' &&
+            fake_rename_calls == 0U,
         "game request or recent path changed through catalog accessors");
 
     view = VIEW_MEDIA_ENTRIES;
@@ -2186,6 +2189,7 @@ static int run_phase6_background_tests(void) {
     fake_clock_calls = 0;
     storage_ready = 1;
     favorites_loaded = 1;
+    recent_loaded = 1;
     storage_signal_fd = -1;
     storage_signal_disabled = 0;
     storage_probe_attempted = 1;
@@ -2815,6 +2819,54 @@ static int dirty_framebuffer_matches_full(u32 pages, const char *message) {
         return check(0, message);
     }
     return 1;
+}
+
+/* The recent list: opened, moved in, filled in behind the menu and closed.
+ * Every step must leave the same pixels as drawing the whole screen. */
+static int run_recent_render_tests(void) {
+    struct navigation_batch batch;
+    int ok = 1;
+    setup_main_view();
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    storage_ready = 1;
+    view = VIEW_GAMES;
+    active_system = 0U;
+    selection = 3U;
+    recent_limit = 18U;
+    recent_count = 0U;
+    recent_loaded = 0;
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    reset_fake_file(-ENOENT, 0, 0);
+    open_recent();
+    ok &= dirty_framebuffer_matches_full(1U, "the empty recent list differs");
+    /* What load_recent() leaves behind, on more than one page. */
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    recent_loaded = 1;
+    for (recent_count = 0U; recent_count < 20U; recent_count++)
+        recent_games[recent_count] = (u16)(20U - recent_count);
+    pending_render_invalid |= RENDER_INVALID_HELP;
+    draw_content_and_status_update();
+    ok &= dirty_framebuffer_matches_full(1U, "the loaded recent list differs");
+    ok &= check(current_count() == 18U, "the list ignored its limit");
+    for (u32 step = 0U; step < 19U; step++) {
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, 1, 1U);
+        commit_navigation_batch(&batch);
+        ok &= dirty_framebuffer_matches_full(1U, "moving in the recent list differs");
+    }
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    (void)handle_back();
+    ok &= check(view == VIEW_GAMES && selection == 3U && active_system == 0U,
+                "closing the recent list lost the row it was opened on");
+    ok &= dirty_framebuffer_matches_full(1U, "closing the recent list differs");
+    recent_count = 0U;
+    recent_limit = RECENT_DEFAULT;
+    return ok;
 }
 
 static int run_dirty_region_render_tests(void) {
@@ -3774,7 +3826,7 @@ static int run_navigation_batch_tests(void) {
     event.code = BTN_EAST;
     action = handle_batched_input_event(&batch, &event);
     ok &= check(action == ACTION_LAUNCH && !batch.active && selection == 1U &&
-                    fake_checkpoint_calls == 2U && fake_rename_calls == 1U,
+                    fake_checkpoint_calls == 2U && fake_rename_calls == 0U,
                 "content handoff did not commit the final batched selection");
 
     setup_navigation_test(&batch, VIEW_GAMES);
@@ -4260,7 +4312,7 @@ static int run_tool_row_tests(void) {
                     "the row after a hidden one opens the wrong tool");
         reset_navigation_batch(&batch);
         stage_selection_move(&batch, -1, 2U);
-        ok &= check(tool_row[selection] == TOOL_POWER_MODE,
+        ok &= check(tool_row[selection] == TOOL_RECENT,
                     "a card without Import saves can still select its row");
     }
 
@@ -4273,7 +4325,7 @@ static int run_tool_row_tests(void) {
     fake_read_script[0].payload = (const char *)&resume;
     fake_read_script_count = 1U;
     ok &= check(load_ui_resume() && tools_hidden == (PORTS | SAVES) &&
-                    tool_row[selection] == TOOL_POWER_MODE,
+                    tool_row[selection] == TOOL_RECENT,
                 "returning to Tools lost its hidden rows");
     /* A row that belongs to every card can't be hidden by a damaged state. */
     resume.tools_hidden = 1U << TOOL_MENU_DIM;
@@ -4288,12 +4340,12 @@ static int run_tool_row_tests(void) {
     view = VIEW_TOOLS;
     reset_fake_file(-ENOENT, 0, 0);
     refresh_tool_rows();
-    ok &= check(tools_count == TOOLS_COUNT && tool_row[selection] == TOOL_POWER_MODE,
+    ok &= check(tools_count == TOOLS_COUNT && tool_row[selection] == TOOL_RECENT,
                 "showing the rows moved the selection to another tool");
     selection = TOOL_IMPORT_SAVES;
     reset_fake_file(FAKE_FD, "bird-choices 1\n-save-import\n", 0);
     refresh_tool_rows();
-    ok &= check(tool_row[selection] == TOOL_POWER_MODE,
+    ok &= check(tool_row[selection] == TOOL_RECENT,
                 "a removed Import saves row stayed selected");
 
     /* Nothing is read before the card is up. */
@@ -4333,7 +4385,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 10U && tools_count == TOOLS_COUNT &&
+                    current_count() == 11U && tools_count == TOOLS_COUNT &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
@@ -4343,7 +4395,8 @@ static int run_phase9_menu_hierarchy_tests(void) {
                     strcmp(tools_item[6], "WI-FI") == 0 &&
                     strncmp(tools_item[7], "MENU DIMMING", 12) == 0 &&
                     strncmp(tools_item[8], "POWER", 5) == 0 &&
-                    strcmp(tools_item[9], "IMPORT SAVES") == 0,
+                    strncmp(tools_item[9], "RECENT GAMES", 12) == 0 &&
+                    strcmp(tools_item[10], "IMPORT SAVES") == 0,
                 "Tools did not expose Battery, Update, Bluetooth, Problem report, Wi-Fi, the settings and Import saves after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
@@ -5918,6 +5971,7 @@ int main(void) {
     ok &= run_full_render_golden_tests();
     ok &= run_selected_text_scroll_tests();
     ok &= run_dirty_region_render_tests();
+    ok &= run_recent_render_tests();
     ok &= run_pending_launch_ui_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();

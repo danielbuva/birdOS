@@ -2,6 +2,7 @@
 """Measure menu navigation latency (Stage 12 L5) on the RG34XX-SP over USB.
 
     ./bird-nav-latency.py -n 40        then tap the D-pad 40 times, slowly
+    ./bird-nav-latency.py --button menu    tap Menu: the recent games open and close
 
 A probe on the device opens the same evdev node as the launcher (no grab, so
 the launcher still gets every event) and maps /dev/fb0 read-only. For each
@@ -41,6 +42,7 @@ DEVICE_PROBE = r'''
 import fcntl, json, mmap, os, select, struct, sys, time
 
 DPAD = {544: "up", 545: "down", 546: "left", 547: "right"}
+WATCHED = {316: "menu"} if sys.argv[2:] == ["menu"] else DPAD
 FBIOGET_VSCREENINFO, FBIOGET_FSCREENINFO = 0x4600, 0x4602
 EVIOCGNAME = (2 << 30) | (256 << 16) | (ord("E") << 8) | 0x06
 EVIOCSCLOCKID = (1 << 30) | (4 << 16) | (ord("E") << 8) | 0xA0
@@ -128,8 +130,8 @@ def read_presses():
             return presses
         for offset in range(0, len(data) - EVENT.size + 1, EVENT.size):
             sec, usec, kind, code, value = EVENT.unpack_from(data, offset)
-            if kind == 1 and value == 1 and code in DPAD:
-                presses.append((sec + usec / 1e6, DPAD[code]))
+            if kind == 1 and value == 1 and code in WATCHED:
+                presses.append((sec + usec / 1e6, WATCHED[code]))
 
 
 calibration = []
@@ -222,6 +224,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-n", type=int, default=40, help="presses to measure after calibration")
+    parser.add_argument("--button", choices=("dpad", "menu"), default="dpad",
+                        help="menu times opening and closing the recent games")
     parser.add_argument("--out", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
     if args.n < 1:
@@ -233,7 +237,7 @@ def main(argv=None):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "nav.jsonl"
     process = subprocess.Popen(
-        [program, "ssh", f"LC_ALL=C /usr/bin/python3 -u -B - {args.n}"],
+        [program, "ssh", f"LC_ALL=C /usr/bin/python3 -u -B - {args.n} {args.button}"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, errors="replace")
     process.stdin.write(DEVICE_PROBE)
     process.stdin.close()
@@ -248,7 +252,8 @@ def main(argv=None):
             output.write(json.dumps(record) + "\n")
             kind = record["kind"]
             if kind == "ready":
-                print(f"Tap the D-pad (up or down) about twice a second. The first "
+                keys = "Menu" if args.button == "menu" else "the D-pad (up or down)"
+                print(f"Tap {keys} about twice a second. The first "
                       f"{record['calibrate']} taps calibrate, then {args.n} are measured.")
             elif kind == "region":
                 print(f"Watching rows {record['box'][0]}-{record['box'][1]} "

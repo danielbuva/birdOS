@@ -59,6 +59,7 @@ typedef signed long s64;
 #define O_RDWR 2
 #define O_CREAT 0100
 #define O_TRUNC 01000
+#define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_CLOEXEC 02000000
 #define PROT_READ 1
@@ -3298,35 +3299,28 @@ static int save_favorites(void) {
     return failed;
 }
 
+/* The same log as the list launcher writes (docs/RECENT_GAMES.md), so its
+ * history survives this theme. This launcher doesn't show the list yet. */
 static void save_recent(u32 catalog_index) {
     const char *path = catalog_entry_path(catalog_index);
+    char line[CATALOG_PATH_MAX_BYTES + 2U];
+    u32 length = catalog_path_supported(path);
+    u32 i;
     long fd;
-    int result = -1;
-    if (!catalog_path_supported(path)) {
-        log_text("recent_save boot_ms=");
-        log_number(boot_ms());
-        log_text(" result=unsupported-path\n");
+    int failed;
+    if (!length) {
+        log_text("recent_save result=unsupported-path\n");
         return;
     }
-    fd = fixed_create(RECENT_TEMP, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd >= 0) {
-        if (write_exact((int)fd, path, string_length(path)) == 0 &&
-            write_exact((int)fd, "\n", 1) == 0)
-            result = 0;
-        sys_close((int)fd);
-    }
-    if (!result && fixed_rename(RECENT_TEMP, RECENT_PATH) == 0) {
-        log_text("recent_save boot_ms=");
-        log_number(boot_ms());
-        log_text(" result=ready path=");
-        log_text(path);
-        log_text("\n");
-        return;
-    }
-    fixed_unlink(RECENT_TEMP);
-    log_text("recent_save boot_ms=");
-    log_number(boot_ms());
-    log_text(" result=failed\n");
+    line[0] = '\n';
+    for (i = 0U; i < length; i++) line[i + 1U] = path[i];
+    line[length + 1U] = '\n';
+    fd = fixed_create(RECENT_PATH,
+                      O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    failed = fd < 0 ||
+             sys_write((int)fd, line, length + 2U) != (long)(length + 2U);
+    if (fd >= 0) sys_close((int)fd);
+    if (failed) log_text("recent_save result=failed\n");
 }
 
 static int framebuffer_field_is(struct fb_bitfield field, u32 offset,

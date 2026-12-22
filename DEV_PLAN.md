@@ -251,9 +251,11 @@ issue holds the current split, so check it before starting anything.
   [A kernel patch and a RetroArch driver](docs/PLANE_DISPLAY.md) pass host tests.
   Not in the build, waits for a trial on B.
 
-**Recent games, started 2026-12-22 (dani asked).** A list on the Menu button, each
-game resumed where it stopped, with settings on the handheld for whether it shows
-and how many it holds. birdOS already keeps the resume points, so the work is the menu.
+**[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
+the list, each game going on where it stopped, and Tools > RECENT GAMES sets how many
+show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). The
+on-device settings screen, not started, should take over that row and the other
+settings in Tools.
 
 ## Active work
 

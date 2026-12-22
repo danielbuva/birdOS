@@ -44,6 +44,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   and a choice of high performance, balanced or battery saver.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
+- **Recent games.** Press Menu to see what you played last and go on where you
+  stopped. Choose how many show, or hide the list.
 - **Better battery life** in the menu, in games and in standby.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
