@@ -136,7 +136,8 @@ def _candidate_partitions(path, identity, layout, workspace, cli, *, target=Fals
     recognized = []
     for row in layout["partitions"]:
         file_system = row["filesystem"] or {}
-        record = {"index": row["index"], "offset_bytes": row["offset_bytes"],
+        record = {"index": row["index"], "partition_number": row.get("partition_number"),
+                  "offset_bytes": row["offset_bytes"],
                   "size_bytes": row["size_bytes"], "filesystem": file_system}
         examined.append(record)
         kind = _filesystem_kind(row)
@@ -144,7 +145,7 @@ def _candidate_partitions(path, identity, layout, workspace, cli, *, target=Fals
             record["status"] = "not_supported_by_simulation"
             continue
         private_image = workspace / f"partition-{row['index']}.img"
-        _extract(path, identity, row, private_image)
+        record["extent_sha256"] = _extract(path, identity, row, private_image)
         projection = workspace / f"partition-{row['index']}"
         record["projection"] = _project_partition(private_image, projection, kind)
         detection = fat._migrate(cli, "detect", projection)
@@ -167,6 +168,38 @@ def _one_data(examined, recognized, *, target=False):
         raise fat.SimulationError(f"expected exactly one recognized {kind} data partition",
                                   {"partition_candidates": examined})
     return recognized[0]
+
+
+def _expected_data(examined, recognized, expected):
+    """Bind a previously established selection to fresh exact image evidence."""
+    if any(row.get("status") == "conflicting_markers" for row in examined):
+        raise fat.SimulationError("source contains conflicting markers; do not select a fallback")
+    matches = [entry for entry in recognized
+               if entry[0].get("partition_number") == expected["partition"]]
+    if len(matches) != 1:
+        raise fat.SimulationError("configured source partition is not uniquely recognized")
+    row, image, detection, _ = matches[0]
+    if (row["offset_bytes"] != expected["offset_bytes"]
+            or row["size_bytes"] != expected["size_bytes"]
+            or row["filesystem"] != expected["filesystem"]
+            or detection["firmware"] != expected["firmware"]
+            or fat._digest(image) != expected["extent_sha256"]):
+        raise fat.SimulationError("configured source partition differs from selection evidence")
+    return matches[0]
+
+
+def _validate_expected(expected):
+    fields = {"sha256", "partition", "offset_bytes", "size_bytes",
+              "filesystem", "extent_sha256", "firmware"}
+    if (not isinstance(expected, dict) or set(expected) != fields
+            or any(type(expected[key]) is not int or expected[key] <= 0
+                   for key in ("partition", "offset_bytes", "size_bytes"))
+            or not isinstance(expected["filesystem"], dict)
+            or expected["firmware"] != "knulli"):
+        raise fat.SimulationError("source selection evidence is unsupported or incomplete")
+    for key in ("sha256", "extent_sha256"):
+        if not isinstance(expected[key], str) or not re.fullmatch(r"[0-9a-f]{64}", expected[key]):
+            raise fat.SimulationError("source selection has no valid image or extent digest")
 
 
 def _splice(private_card, partition_file, partition):
@@ -424,7 +457,8 @@ def _fresh_exfat(source_tree, seed_tree, target_row, target_sector_size, backup,
 
 
 def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_output_img,
-                  *, cli=fat.CLI):
+                  *, cli=fat.CLI, expected_source_selection=None,
+                  after_verified_card_backup=None, before_publish=None):
     """Migrate only a unique strongly marked data extent and verify a new card."""
     if not re.fullmatch(r"[0-9a-f]{64}", expected_seed_sha):
         raise fat.SimulationError("expected seed SHA-256 must be 64 lowercase hex digits")
@@ -439,6 +473,10 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
     if backup == output:
         raise fat.SimulationError("backup and output must be separate")
     source_sha = fat._read(source, source_id)
+    if expected_source_selection is not None:
+        _validate_expected(expected_source_selection)
+        if source_sha != expected_source_selection["sha256"]:
+            raise fat.SimulationError("source image differs from configured selection evidence")
     seed_sha = fat._read(seed, seed_id)
     if seed_sha != expected_seed_sha:
         raise fat.SimulationError("seed image SHA-256 does not match caller-supplied digest")
@@ -454,8 +492,12 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
         seed_candidates, recognized_seeds = _candidate_partitions(
             seed, seed_id, seed_layout, seed_workspace, cli, target=True)
         try:
-            source_row, source_partition, detection, source_tree = _one_data(
-                source_candidates, recognized_sources)
+            if expected_source_selection is None:
+                chosen_source = _one_data(source_candidates, recognized_sources)
+            else:
+                chosen_source = _expected_data(source_candidates, recognized_sources,
+                                               expected_source_selection)
+            source_row, source_partition, detection, source_tree = chosen_source
             seed_row, seed_partition, _, seed_tree = _one_data(
                 seed_candidates, recognized_seeds, target=True)
         except fat.SimulationError as exc:
@@ -473,6 +515,8 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
         def retain_original(verified_backup):
             _retain_card_backup(source, source_id, source_sha, source_layout,
                                 source_row, verified_backup, cli)
+            if after_verified_card_backup is not None:
+                after_verified_card_backup(verified_backup)
 
         try:
             if seed_kind == "fat32":
@@ -493,7 +537,9 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
 
         receipt = {
             "source_candidates": source_candidates, "seed_candidates": seed_candidates,
-            "source_data_index": source_row["index"], "target_data_index": seed_row["index"],
+            "source_data_index": source_row["index"],
+            "source_partition_number": source_row.get("partition_number"),
+            "target_data_index": seed_row["index"],
             "source_firmware": detection["firmware"], "partition_restore": result["restore"],
             "source_filesystem": source_kind, "target_filesystem": seed_kind,
             "target_metadata": result.get("metadata", "FAT mtime precision; file bytes and names"),
@@ -534,6 +580,8 @@ def simulate_card(source_img, seed_img, expected_seed_sha, backup_dir, new_outpu
                 final_sha = fat._digest(staged)
                 with staged.open("rb") as stream:
                     os.fsync(stream.fileno())
+                if before_publish is not None:
+                    before_publish(backup)
                 os.link(staged, output)
                 fat._sync_directory(output.parent)
         except (fat.SimulationError, LayoutProbeError, OSError, ValueError) as exc:
