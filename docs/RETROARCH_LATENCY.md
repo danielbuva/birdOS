@@ -79,14 +79,115 @@ apps.
    one missed refresh, and the guest holds 48 without a gap
    ([press to sound](AUDIO_SESSION.md#press-to-sound)).
 5. Keep `run_ahead_enabled = "false"` and
-   `preemptive_frames_enable = "false"` as global defaults. Test one
-   frame on proven software cores only: compare runahead
-   (`run_ahead_enabled=true`, `run_ahead_frames=1`,
-   `run_ahead_secondary_instance=false`) separately from preemptive
-   (`run_ahead_enabled=false`, `preemptive_frames_enable=true`,
-   `run_ahead_frames=1`). The latter needs a disposable run with those values applied after
-   managed config generation, which otherwise writes zero when runahead
-   is off. Verify the effective values before measuring. Reject state/hash divergence, input-edge
-   deadline misses, save anomalies, SRAM writes from speculative frames
-   or higher tail latency. Don't broaden the managed exclusion list
-   without core-specific evidence.
+   `preemptive_frames_enable = "false"` as global defaults. Try one preemptive
+   frame on [the cores that proved exact](#run-ahead-and-preemptive-frames) only,
+   Nestopia first, then Snes9x ([check B19](HANDHELD_CHECKS.md)). It needs a
+   disposable run with `run_ahead_enabled=false`, `preemptive_frames_enable=true`
+   and `run_ahead_frames=1` applied after managed config generation, which
+   otherwise writes zero when runahead is off. Verify the effective values before
+   measuring. Reject input-edge deadline misses, save anomalies or higher tail
+   latency. Don't change the managed exclusion list without the owner of
+   bird-session.h.
+
+## Run-ahead and preemptive frames
+
+**Guest (qemu-user) and source, 2026-12-22, task 60. No default changed.** Both
+features hide one frame of a game's own delay by saving the machine, running and
+restoring it. Run-ahead does that on every frame and doubles the core's work.
+Preemptive frames save on every frame but run again only when a button changes, so
+they are the ones to try. They work only if a core plays on from a restored state as
+if nothing had happened. The core info files don't settle that: RetroArch would
+allow it on all seven cores below.
+
+[check-runahead.py](../tools/system/check-runahead.py) plays each pinned core twice,
+plainly and with states, with the same changing buttons, and compares every byte.
+3,000 frames of an [authored game](../tools/a53/frame_roms.py) in each of three
+ways, with 432 to 449 button changes:
+
+| Core | Picture | Sound | Battery | Console RAM | State | First difference |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Nestopia** | exact | exact | exact | exact | exact | none |
+| **Snes9x** | exact | exact | exact | exact | exact | none |
+| Beetle PCE Fast | exact | differs | exact | exact | exact | Sound, frame 1, byte 0 |
+| Gambatte | exact here | differs | exact | exact here | differs | Sound, frame 1, byte 0. State byte 250 |
+| Gearsystem | exact | differs | exact | exact | differs | Sound, frame 1, byte 0. State byte 65588 |
+| mGBA | exact | differs | run-ahead only | exact | differs | Sound, frame 1, byte 0. State byte 306 |
+| Genesis Plus GX | exact here | differs | differs | differs | differs | RAM, frame 1, byte 18. Battery byte 1 |
+
+"First" is the frame after the first restore. Then homebrew cartridges, 600 frames each,
+with run-ahead and preemptive frames. The files stay out of the repository.
+
+- **Nestopia: 41 games, every byte exact.**
+- **Snes9x: 12 games, picture, sound, battery and RAM exact.** One byte of the state
+  differs in 11 of them, at 2729. It is a flag that makes the renderer
+  work out its clip windows again, and nothing that is played depends on it.
+- Gambatte: picture and RAM go wrong in 6 of 9 games.
+- Genesis Plus GX: RAM goes wrong in all 10, the picture in 7.
+- Gearsystem: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
+- mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
+  its own state ("CPU cycles are negative") on 7 of 900 frames of run-ahead. It
+  never did in 15,561 states taken in plain play over 39 games.
+
+What the states leave out (source, confirmed by adding it back in scratch copies
+where marked):
+
+| Core | Missing from the state |
+| --- | --- |
+| Beetle PCE Fast | The sound buffer and each channel's last output level. With both back, every byte is exact (**confirmed**) |
+| Gambatte | The same two, and the counters that decide when a picture is skipped. With them back, the two homebrew games tried with preemptive frames are exact (**confirmed**). The authored game still has a small sound difference on one frame in five. Saving also nudges the sound unit |
+| Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **This affects resume points today** |
+| Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing |
+| mGBA | Part of the sound unit. The battery copy can keep a write from a frame that was taken back, until the game's next write |
+
+Turbo buttons count frames outside the state in several cores, so the check leaves
+them out.
+
+**Cost** ([frame-cost](../tools/a53/README.md#cost-of-a-frame-offline), instructions
+per frame with one preemptive frame and no button change):
+
+| | Saving the state | Share of the core | Bytes written |
+| --- | --- | --- | --- |
+| Genesis Plus GX | 19,900 | 0.6% | 145 KB |
+| Gambatte | 20,200 | 1.3% | 52 KB |
+| Gearsystem | 39,100 | 0.4% | 229 KB |
+| Beetle PCE Fast | 57,000 | 2.4% | 143 KB |
+| Nestopia | 89,600 | 1.7% | 187 KB |
+| mGBA | 123,900 | 1.2% | 902 KB |
+| Snes9x | 199,300 | 3.2% | 923 KB |
+
+Reading the pad a second time adds 22,000, or less with
+[one player](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame). A frame with a
+button change also loads a state and runs the core once more, so it takes twice as
+long. That is the risk to measure on B: with [late reading](FRAME_LATENCY.md#late-reading)
+the loop sleeps for as long as recent frames allowed, and the longer frame comes
+exactly when somebody presses.
+
+**Proposal**
+
+1. Try one preemptive frame on B with Nestopia, then Snes9x. It takes a whole refresh
+   out of any game that reacts one frame late (**model**, 16.7 ms).
+2. If that holds, patch Beetle PCE Fast and Gambatte to append what is missing to the
+   state, as the Stella and Fuse patches do, and run this check in
+   [cores.sh](../tools/system/cores.sh) for every core that uses the feature.
+3. Fix Gearsystem's state for resume points in any case.
+4. Never offer either feature on Genesis Plus GX or mGBA as pinned. The managed
+   `runahead` setting still lets a user switch it on there, where it can write a
+   wrong save. The exclusion list in h700-pad.py and bird-session.h should name every
+   core that isn't exact.
+
+Also found: the pinned Snes9x crashes while loading a file it takes for an
+interleaved dump ("ROM image is in interleaved format - converting"), here a
+homebrew game of 393,728 bytes. RetroArch ends with it.
+
+To run the check, build the probe for AArch64 with the frontend's
+`libretro-common/include` on the include path. It exits 1 on any difference that the
+table in the script doesn't already list, and when a listed core has become exact:
+
+```sh
+aarch64-linux-gnu-gcc -O2 -Itools/a53 -I"$include" tools/system/check-runahead.c -o "$scratch/probe" -ldl
+python3 -B tools/system/check-runahead.py --frames 3000 "$cores"/nestopia_libretro.so \
+    "$cores"/snes9x_libretro.so -- qemu-aarch64 "$scratch/probe"
+```
+
+`--rom FILE` plays another game on one core. These cores were built with Ubuntu's GCC
+14.2 and the recipe's flags, so repeat it on the canonical ones.

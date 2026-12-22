@@ -129,6 +129,9 @@ and a scratch blank disk. Only the test intercepts CPU execution.
 Stella and Fuse run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-fuse-resume-with-their-sound)).
+[check-runahead.py](check-runahead.py) asks seven cores the harder question: whether a state
+restored on every frame changes anything ([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
+No build runs it yet.
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops Gambatte during save publication and feeds Gambatte and PUAE

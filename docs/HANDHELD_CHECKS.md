@@ -93,6 +93,7 @@ load a save made on the other setting and hear whether the sound comes back.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
 - After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
 - Unused 32-bit emulators removed (the build after 12): `tools/system/build.sh fetch-armhf && tools/system/build.sh armhf && tools/system/build.sh apps-armhf`, `apps`, the cores, `saves`, `system-multilib` and `system-multilib-test` pass. There is no `saves-armhf`. `apps-armhf` still needs an `-armhf` volume without `box86` and `compat`. Old `apps` and `cores` folders there are no longer used: delete them once. The SYSTEM has no `usr/bin/retroarch32` and no gpsp, desmume or pcsx_rearmed32 core, has `usr/bin/box86`, and is about 7 MB smaller than build 12.
+- Run [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) once on the canonical Nestopia, Snes9x, Gambatte, Beetle PCE Fast, Gearsystem, mGBA and Genesis Plus GX: it exits 0.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -166,6 +167,13 @@ load a save made on the other setting and hear whether the sound comes back.
   3. dani listens for ten minutes to each game on `batch`: no crackle, missing or late effects, music at the right speed, film sound in step.
   4. Save on one path, quit, load on the other, both ways. Sound comes back as well as it does without the change.
   5. Reject if either game shows more late pictures, the main thread uses more CPU, or anything sounds different. If both pass, `batch` becomes the default in saturn-sound.patch.
+- **B19 One preemptive frame (no rebuild, after B6):** Nestopia, then Snes9x, the two cores that [play exactly from a restored state](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames). A disposable run with `run_ahead_enabled = "false"`, `preemptive_frames_enable = "true"` and `run_ahead_frames = "1"` applied after the managed settings, which otherwise write zero. Confirm the values in the log.
+  1. ABBA with `play-trace --arm preempt`, 40 presses and 10 minutes each: press to flip should fall by about one refresh in a game that reacts a frame late.
+  2. Late flips, above all on the frames with a press, which run the core twice. Longest frame, sound underruns, battery voltage.
+  3. With late reading on as well. Reject the pair if presses now miss their flip.
+  4. Save in the game, leave, start again: the save is there. Suspend and resume once.
+  5. Never on Genesis Plus GX, mGBA, Gearsystem, Gambatte or Beetle PCE Fast as pinned.
+- **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `-D__ARM_NEON__` added to CFLAGS in apps.sh and `--disable-neon` left in place. On the Mac, the same input gives the same samples to within one step. On B: no crackle, no more underruns than before, and battery over ten minutes, ABBA. Expect about 19,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Later
