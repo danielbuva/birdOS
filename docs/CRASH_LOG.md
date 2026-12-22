@@ -218,5 +218,5 @@ minimum on stable power:
 1. Hold the power key on C until it goes off, then on: expect
    `ended-without-shutdown`.
 
-Starting to write the note earlier (build 10) shows no gain: 2.32 s [2.28 to
+Starting to write the note earlier (build 10) showed no gain and is gone: 2.32 s [2.28 to
 2.34], n=8, against 2.33.
