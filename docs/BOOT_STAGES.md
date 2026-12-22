@@ -175,7 +175,7 @@ install risk.
 | # | Change | Expected gain | Evidence | Risk | Without a person? | Touches |
 | ---: | --- | ---: | --- | --- | --- | --- |
 | 1 | **zstd kernel.** The loader on A, B and C already decodes it | **about 90 ms** | Measured: 94 ms on B in the harness, n=8, older kernel. Estimate for today's: 8.09 MB to about 6 MB | Low. The harness can start the exact file from memory first | **Yes** | The kernel file and the updater's size limit. No loader write |
-| 2 | **Kernel carries only what the menu and the card need.** GPU, sound, USB, HID, HDMI, IPv6, packet filters, FUSE, media, perf and BPF become modules that bird-init loads behind the menu | 60 to 120 ms, plus about 10 ms of driver set-up | Estimate: 1,493 options are built in and 96 are modules. Each MB less is 42 ms | Medium. A game needs those modules, so "a game can start" must not get later. USB access for development must still come up | Guest for function. C for time | Kernel config, bird-init, SYSTEM |
+| 2 | **Kernel carries only what must be there before bird-init.** HID, HDMI, IPv6, packet filters, FUSE, media, perf and BPF become modules loaded behind the menu. Sound, GPU and the USB link stay built in: the device numbers and the developer link depend on them | 40 to 50 ms | Estimate: 1,493 options are built in and 96 are modules. Each MB less is 42 ms | Medium. A game needs those modules, so "a game can start" must not get later. USB access for development must still come up | Guest for function. C for time | Kernel config, bird-init, SYSTEM |
 | 3 | **One panel wait instead of two** (`panel_light=1`) | **115 ms sooner light**, at every start and every panel switch | Estimate from source. Patch exists, compiles, never run | Low for function. A white flash or a fade-in is possible | **No: it needs eyes or a camera** | Kernel patch |
 | 4 | **Start the panel in the loader, during the kernel read.** Linux takes over a running panel | up to 245 ms sooner light | Estimate | High. New loader, and a driver that must not reset the panel | No | Loader, kernel |
 | 5 | **fit-direct loader**: no byte copy in the first stage | 55 to 125 ms | Estimate. Built on the Mac, emulated | Medium. A loader write | No. Needs dani at B | Loader |
@@ -190,9 +190,9 @@ install risk.
 | # | Change | Expected gain | Evidence | Risk | Without a person? | Touches |
 | ---: | --- | ---: | --- | --- | --- | --- |
 | G1 | **bird-ready and the short device replay** | about 0.45 s | Measured isolated on C | Low. On main already | Yes | Final build |
-| G2 | **File check of BIRD only when needed** | 122 ms | Measured cost on C. The gate is a proposal | Medium. Settle first which writers can damage BIRD without the dirty mark | Guest yes | Early `/init` |
-| G3 | **Release check beside the mounts, not before them** | up to 91 ms | Measured cost on C. The overlap is an estimate: both use the card | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
-| G4 | **Release check's set-up in native code** | up to about 40 ms | Measured cost on C | Low | Guest yes | Early `/init` |
+| G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 73 checks. On a branch, not in a build | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
+| G3 | **Release check beside the mounts, not before them** | small | The check already runs beside the DATA mount, and its hashing mostly reads `bird/` files that are used straight after. Little is left to overlap | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
+| G4 | **Release check's set-up in native code**, with the image mount and names beside it | 30 to 50 ms | Measured cost on C | Low | Guest yes | Early `/init` |
 | G5 | **Storage set-up**, 102 ms | the supervisor thread's | Measured split | | Yes | bird-init |
 
 If 1 and 2 held their estimates, the menu in memory would come at about
