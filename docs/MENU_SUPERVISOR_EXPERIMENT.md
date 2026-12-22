@@ -48,6 +48,58 @@ launcher temporarily would lose the parent that owns its exit contract;
 embedding everything in PID 1 increases its failure surface. Both are poor
 tradeoffs for this prototype.
 
+### Current contract delta (9292b2e, analysis)
+
+The resident shell's action enums and readiness wait/exit logic have not
+changed since the table above. The four-line net reduction is the idle
+job change in `fee893a` (`supervisor.sh:840–865`): SYSTEM has no
+`ionice`, so adoption and indexing use `nice -n 19`; log pruning no longer
+requires that executable. The pruner itself enters SCHED_IDLE before
+its work and stops on an OS error (`bird-log-prune.py:68–74`).
+It independently checks the app-ready and content markers during scan
+and before each deletion (21–65). Do not reproduce the previous
+ionice prerequisite or introduce an idle-I/O claim for adoption/indexing.
+Keep the current delay, absence/disable and no-content gates; if a game
+appears as indexing finishes, skip pruning that boot. The existing
+`test-stock-root-compat-log-prune.py::test_supervisor_hook` can also
+exercise disabled/missing index and that late normal game transition.
+
+Three adjacent responsibilities must not accidentally move into the
+resident owner:
+
+* **Readiness:** the first-frame marker is a menu-health observation, not
+  the application contract. `bird-ready.c:321–339,422–460` owns the
+  profile/app contracts; the asynchronous boot-volume lease is acquired
+  before app readiness (394–419). The native launch gate reads those
+  contracts (`bird-run.h:368` and nearby). The early storage-failure
+  behavior in `16f06d2` is still owned by the initramfs before this
+  supervisor: no successful menu handoff after a failed prerequisite.
+  Preserve the separate complete-action/marker acceptance and actual
+  owner checks; a usable first frame need not wait for all app setup.
+* **Power mode:** launcher Tools reads and writes the selected
+  persistent mode (`bird-launcher.c:5304–5338,5471–5493`), balanced
+  represented by absence. The next launch owner reads it and keeps
+  the restoration record before changing the CPU/GPU; settle is
+  deferred (`bird-perf.h:188–245`). The resident supervisor's
+  transition boost/settle and cleanup are not permission to apply
+  the selected cap early or replace the recovery record.
+  `test-launcher-runtime-c.sh` checks the Tools settings; use existing
+  state and scope tests for the launch/recovery effects, not a new enum.
+* **Optional Tools and import:** choices decide visible rows and preserve
+  selection on refresh after drawing (`bird-launcher.c:5340–5382`).
+  `7c3e2f1` adds an ordinary save-import addition with preserved selection
+  and action-handoff case to the existing launcher tests. The supervisor's
+  action 19 still calls the optional explicitly chosen import screen
+  only when readable (`supervisor.sh:530–537,596,933`); this is separate
+  from deferred profile adoption by `bird-scope adopt` (840–846)
+  and targeted adoption during content preparation. Keep tool return,
+  optional absence and failure behavior distinct; do not add import
+  work to boot or assume visible menu rows prove a pack verified.
+
+The nucleus still compares action names and direct-child lifecycle,
+not these effects. None of this source comparison demonstrates a new
+guest pass, device behavior or replacement permission.
+
 ## Host-only nucleus prototype
 
 The C file is **only** a disposable fixture executable. It accepts a child
