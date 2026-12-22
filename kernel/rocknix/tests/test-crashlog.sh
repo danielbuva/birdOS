@@ -4,6 +4,7 @@
 # holds them.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../../.." && pwd)
+[ "$(uname)" = Linux ] || { echo "SKIP: needs Linux headers"; exit 77; }
 CC=${CC:-cc}
 command -v "$CC" >/dev/null || { echo "SKIP: no $CC"; exit 77; }
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/bird-crashlog.XXXXXX")
@@ -16,7 +17,9 @@ fresh() {
     mkdir -p "$root/sys/fs/pstore" "$root/sys/module/ramoops" \
         "$root/sys/bus/i2c/devices/0-0034" "$root/proc/sys/kernel/random" \
         "$root/storage/bird-data/Bird"
-    echo "on 0x01 off 0x08 fault 0x00" >"$root/sys/bus/i2c/devices/0-0034/power_reason"
+    # sysfs reports 4096 bytes whatever the attribute holds.
+    { echo "on 0x01 off 0x08 fault 0x00"; head -c 4068 /dev/zero | tr '\0' '\n'; } \
+        >"$root/sys/bus/i2c/devices/0-0034/power_reason"
     echo 0123abcd-0000-4000-8000-000000000001 >"$root/proc/sys/kernel/random/boot_id"
     echo "boot=LABEL=BIRD bird_release=v0.1.0-alpha.1-iabd7fa4 quiet" >"$root/proc/cmdline"
     log=$root/storage/bird-data/Bird/log

@@ -76,11 +76,14 @@ static int has(const char *path, const char *needle)
     return read_tail(path, buf, sizeof buf) > 0 && strstr(buf, needle);
 }
 
+/* From the start: sysfs calls every attribute 4096 bytes, so a tail is empty. */
 static void first_line(const char *path, char *out, size_t size)
 {
-    out[0] = 0;
-    if (read_tail(path, out, size) <= 0)
-        return;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, out, size - 1);
+    if (fd >= 0)
+        close(fd);
+    out[n > 0 ? n : 0] = 0;
     out[strcspn(out, "\n")] = 0;
 }
 
