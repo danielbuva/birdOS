@@ -39,20 +39,31 @@ A pack saves download and storage, the lowest priority. It costs a mount before
 its first launch, the highest one. So a pack must be big, and nothing small
 leaves SYSTEM:
 
-| Pack | LZ4 size | Notes |
-| --- | --- | --- |
-| Books (KOReader) | ~108 MB | |
-| 32-bit port libraries | 87 MB | Needs PortMaster |
-| PortMaster | 58 MB | 111 MB more on first use |
-| PSP | 30 MB | |
-| Arcade: FBNeo, MAME 2003-Plus | 23 + 12 MB | |
-| DS (DraStic) | 8 MB | Small, but separate so it can be withdrawn |
+| Part | LZ4 pack, bytes | Notes |
+| --- | ---: | --- |
+| Books (KOReader) | 47,534,080 | |
+| PortMaster | 41,222,144 | 111 MB more on first use |
+| Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
+| PSP | 27,684,864 | |
+| 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
+| DS (DraStic) | 8,069,120 | Small, but separate so it can be withdrawn |
+
+**Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is
+302,567,424 bytes and the base without the six parts is 171,024,384. The split
+matched the full tree (11,792 entries, 2,307 of them packed), and the only
+dangling links in the base are the 15 declared mount links. Base and all six
+together are 348,499,968 bytes, 46 MB more than the full SYSTEM. SYSTEM uses
+zstd level 19 and the packs use LZ4 HC, which is the likely cause (inferred from
+the recipes, not tested). Step 5 should compare both on C.
+
+`usr/lib32` (68.9 MB unpacked) stays in the base for the first alpha.
+RetroArch 32 and three 32-bit cores use it. A static scan, not a run, found
+about 5.3 MB that only PortMaster's tools or Box86 reach, and 5.4 MB with no
+user found that downloaded ports may still need.
 
 Every other core is under 5 MB. Python stays, because the game index uses it.
-Turning off a small core would save almost nothing, so its option
-only hides the system from the menu, or goes away. The sizes are from
-the ROCKNIX-based pack builder. Our own SYSTEM is about 302 MB with everything,
-and its size without these packs is not measured.
+Turning off a small core would save almost nothing, so its option only hides
+the system from the menu, or goes away.
 
 Presets therefore differ in size, not in speed. The page must not say otherwise.
 
