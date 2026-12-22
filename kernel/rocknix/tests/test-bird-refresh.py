@@ -97,6 +97,12 @@ int main(void)
     drmModeModeInfo stock[] = { m(26000, 47, 720, 480), m(52000, 47, 720, 480) };
     drmModeModeInfo other[] = { m(26000, 47, 720, 480), m(26200, 57, 640, 480) };
     drmModeModeInfo near[] = { m(26000, 47, 720, 480), m(26150, 57, 720, 480) };
+    /* All the console records kernel.sh can add (panel-timing.py pick). */
+    drmModeModeInfo all[] = { m(26000, 47, 720, 480), m(52000, 47, 720, 480), m(27000, 50, 720, 480),
+        m(26400, 49, 720, 480), m(26400, 59, 720, 480), m(26880, 63, 720, 480), m(24000, 63, 720, 480),
+        m(24000, 58, 720, 480) };
+    all[2].vtotal = 554; all[3].vtotal = 539; all[4].vtotal = 534; all[5].vtotal = 542;
+    all[6].vtotal = 579; all[7].vtotal = 586;
 
     CHECK(pick(GBA, 0, v1, 3) == 2);
     CHECK(pick(GB, 0, v1, 3) == 2);
@@ -115,6 +121,19 @@ int main(void)
     CHECK(pick(GBA, 0, near, 2) == 0);            /* 59.613 Hz is past 500 ppm */
     v1[2].flags = 0; CHECK(pick(GBA, 0, v1, 3) == 0); v1[2].flags = 0xa;
     CHECK(pick(GBA, 0, v1, 1) == 0);              /* only mode 0 listed */
+    /* Every console rate finds its own record, and nothing else moves. */
+    CHECK(pick(GBA, 0, all, 8) == 2);
+    CHECK(pick(21477272.0 / 357366.0, 0, all, 8) == 3);     /* SNES */
+    CHECK(pick(53693175.0 / 896040.0, 0, all, 8) == 4);     /* Mega Drive */
+    CHECK(pick(33513982.0 / 560190.0, 0, all, 8) == 5);     /* DS */
+    CHECK(pick(59.82, 0, all, 8) == 5);                     /* PC Engine core */
+    CHECK(pick(50.0, 0, all, 8) == 6);                      /* Nestopia, PCSX PAL */
+    CHECK(pick(21281370.0 / 425568.0, 0, all, 8) == 6);     /* SNES PAL */
+    CHECK(pick(53203424.0 / 1070460.0, 0, all, 8) == 7);    /* Mega Drive PAL */
+    CHECK(pick(60.0, 0, all, 8) == 0);                      /* Nestopia, PCSX NTSC */
+    CHECK(pick(120.0012, 0, all, 8) == 0);
+    CHECK(pick(49.7514, 0, all, 8) == 0);                   /* PCSX fractional PAL */
+    CHECK(pick(40.0, 0, all, 8) == 0);
     /* A second output, lit or unknown, keeps the panel's PLL alone. */
     connectors = 2;
     tv_state = DRM_MODE_DISCONNECTED; CHECK(pick(GBA, 0, v1, 3) == 2);

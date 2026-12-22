@@ -9,9 +9,9 @@
 ROCKNIX's generic panel patch 0110: big-endian, 16-byte header, 48-byte
 configuration, 32-byte timing records, then commands). `solve` finds the
 record closest to a target refresh that the pinned 7.0.11 clock code can
-produce exactly. `trial` writes a copy with that record appended, never
-preferred, for a person to try on the screen. Nothing here is wired into the
-build (docs/DISPLAY_REFRESH_PROPOSAL.md).
+produce exactly. `trial` appends the record `pick` chooses, never preferred;
+kernel.sh runs it for each console rate birdOS matches
+(docs/DISPLAY_REFRESH_PROPOSAL.md).
 
 The clock model follows Linux 7.0.11: sun4i_tcon_dclk.c walks TCON dividers
 min..127 and takes the first exact parent rate, else the nearest below.
@@ -103,7 +103,7 @@ def dot_clock(hz, min_div=1):
     return best
 
 
-def solve(stock, target, khz=(24_000, 27_000), extra=(16, 32), min_div=1):
+def solve(stock, target, khz=(24_000, 27_000), extra=(16, 32), min_div=1, limit=8):
     """Records that only lengthen the front porches and hit a clock exactly.
 
     Sync widths and back porches stay as the panel description has them, so
@@ -136,9 +136,33 @@ def solve(stock, target, khz=(24_000, 27_000), extra=(16, 32), min_div=1):
             continue
         t = dict(stock, hfp=stock["hfp"] + dh, vfp=stock["vfp"] + dv, khz=k)
         out.append((float(err) * 1e6, t, name, parent, div))
-        if len(out) == 8:
+        if len(out) == limit:
             break
     return out
+
+
+def vco(name, parent):
+    """The video PLL's own rate behind a tcon-lcd0 parent."""
+    return parent if name.endswith("-4x") else parent * 4
+
+
+def pick(stock, target, within=50):
+    """The record birdOS builds for a target refresh.
+
+    Among exact-clock records within `within` ppm, take the lowest PLL rate
+    (it relocks on every switch and is the one cost that grows with it), then
+    the fewest added pixels. Original crystals drift more than 50 ppm, so the
+    last few ppm buy nothing a player can see. Targets below the panel's own
+    rate may lengthen the vertical blank as far as they need (50 Hz needs
+    about 100 lines); horizontal timing stays within 16 pixels."""
+    ht0, vt0 = totals(stock)
+    need = max(0, int(vt0 * (refresh(stock) / target - 1)))
+    found = solve(stock, target, extra=(16, max(32, need + 64)), limit=400)
+    close = [f for f in found if f[0] <= within]
+    if not close:
+        return found[0]
+    return min(close, key=lambda f: (vco(f[2], f[3]),
+                                     f[1]["hfp"] - stock["hfp"] + f[1]["vfp"] - stock["vfp"], f[0]))
 
 
 def append(blob, record):
@@ -176,13 +200,15 @@ def main(argv):
             print(f"{mark}{i}: {describe(t)}; clock {got} Hz from {name} {parent} / {div}")
         return 0
     target = Fraction(argv[2])
-    found = solve(timings[index], target)
     if argv[0] == "solve":
+        found = solve(timings[index], target)
         for ppm, t, name, parent, div in found:
             print(f"{ppm:9.3f} ppm  {describe(t)}  ({name} {parent} / {div})")
         return 0
-    open(argv[3], "wb").write(append(blob, found[0][1]))
-    print(f"appended record {len(timings)}: {describe(found[0][1])}")
+    ppm, record, name, parent, div = pick(timings[index], target)
+    open(argv[3], "wb").write(append(blob, record))
+    print(f"appended record {len(timings)}: {describe(record)}; {ppm:.2f} ppm,"
+          f" {name} {parent} / {div}")
     return 0
 
 

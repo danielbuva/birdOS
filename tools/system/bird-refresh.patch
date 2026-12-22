@@ -1,17 +1,18 @@
 diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
-index 78119d0..e665d64 100644
+index 78119d0..536a0c2 100644
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -830,6 +830,65 @@ error:
+@@ -830,6 +830,67 @@ error:
     return NULL;
  }
  
 +/* birdOS: the RG34XX-SP panel description lists a record at the game's own
 + * refresh beside the preferred 60 Hz one (docs/DISPLAY_REFRESH_PROPOSAL.md).
-+ * With an automatic size, take a fine-tuned copy of mode 0 (same size and
-+ * flags, refresh within 1%) only when it is within 500 ppm of the core's
-+ * frame rate and nearer than mode 0, with no black frame insertion and no
-+ * second display lit. Anything else keeps mode 0, exactly as before. */
++ * With an automatic size, take a copy of mode 0 (same size and flags, from
++ * 80% of its refresh up to 1% above, so 50 Hz but never the 120 Hz record)
++ * only when it is within 500 ppm of the core's frame rate and nearer than
++ * mode 0, with no black frame insertion and no second display lit. Anything
++ * else keeps mode 0, exactly as before. */
 +static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion)
 +{
 +   int i;
@@ -28,12 +29,13 @@ index 78119d0..e665d64 100644
 +   for (i = 1; i < g_drm_connector->count_modes; i++)
 +   {
 +      drmModeModeInfo *mode = &g_drm_connector->modes[i];
-+      double err;
++      double err, ratio;
 +      if (   mode->hdisplay != first->hdisplay
 +          || mode->vdisplay != first->vdisplay
 +          || mode->flags    != first->flags)
 +         continue;
-+      if (fabs(drm_calc_refresh_rate(mode) / base - 1.0) > 0.01)
++      ratio = drm_calc_refresh_rate(mode) / base;
++      if (ratio < 0.8 || ratio > 1.01)
 +         continue;
 +      err = fabs(drm_calc_refresh_rate(mode) / fps - 1.0);
 +      if (err <= 0.0005 && err < best_err)
@@ -68,7 +70,7 @@ index 78119d0..e665d64 100644
  static bool gfx_ctx_drm_set_video_mode(void *data,
        unsigned width, unsigned height,
        bool fullscreen)
-@@ -866,8 +925,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -866,8 +927,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
     }
     if ((width == 0 && height == 0) || !fullscreen)
     {
@@ -82,7 +84,7 @@ index 78119d0..e665d64 100644
     }
     else
     {
-@@ -949,6 +1011,17 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -949,6 +1013,17 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
           g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
        goto error;
  
