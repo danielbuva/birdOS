@@ -8,6 +8,8 @@ import io
 import json
 import os
 import pathlib
+import shutil
+import subprocess
 import struct
 import sys
 import tempfile
@@ -55,7 +57,9 @@ def run_index(*args: str) -> str:
 
 class IndexerTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temporary = tempfile.TemporaryDirectory()
+        # A mounted disposable FAT/exFAT volume can run these same fixtures.
+        # Never use the card root itself: only create/remove our unique temp dir.
+        self.temporary = tempfile.TemporaryDirectory(dir=os.environ.get("BIRD_LIBRARY_TEST_PARENT"))
         self.card = pathlib.Path(self.temporary.name) / "card"
         self.catalog = self.card / "Bird" / "state" / "library.catalog"
 
@@ -65,6 +69,41 @@ class IndexerTests(unittest.TestCase):
     def summary(self, output: str) -> dict[str, str]:
         line = output.strip().splitlines()[-1]
         return dict(part.split("=", 1) for part in line.split() if "=" in part)
+
+    def export_catalog(self, name: str, paths) -> None:
+        # The guest runner gets real catalogue bytes, not a regenerated host
+        # model. The independent expected paths come from the fixture.
+        if exported := os.environ.get("BIRD_LIBRARY_TEST_EXPORT"):
+            folder = pathlib.Path(exported)
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.catalog, folder / f"{name}.catalog")
+            (folder / f"{name}.paths").write_text(
+                "".join(f"/storage/roms/{path.removeprefix('ROMS/')}\n" for path in sorted(paths)),
+                encoding="utf-8")
+
+    def measured_index(self, label: str) -> str:
+        if not os.environ.get("BIRD_LIBRARY_TEST_EXPORT") or not sys.platform.startswith("linux"):
+            return run_index(str(self.card))
+        # Isolate each invocation so peak RSS is per scan, not the test
+        # process's accumulated high-water mark. Linux VmHWM reports KiB
+        # for the current executable, unlike getrusage's possible carryover
+        # from the parent before exec. Timing excludes Python imports.
+        proc = subprocess.run([sys.executable, "-B", "-c",
+            "import runpy, sys, time; "
+            "index = runpy.run_path(sys.argv[1]); start = time.monotonic_ns(); "
+            "assert index['main']([sys.argv[2]]) == 0; "
+            "elapsed = (time.monotonic_ns()-start)/1e6; "
+            "peak = next(line.split()[1] for line in open('/proc/self/status') "
+            "if line.startswith('VmHWM:')); "
+            "print(f'INDEX_METRIC elapsed_ms={elapsed:.3f} peak_rss_kib={peak}')",
+            str(ROOT / "bird-library-index.py"), str(self.card)],
+            check=True, text=True, capture_output=True)
+        output, metric = proc.stdout.rstrip().rsplit("\n", 1)
+        self.assertTrue(metric.startswith("INDEX_METRIC "), metric)
+        with (pathlib.Path(os.environ["BIRD_LIBRARY_TEST_EXPORT"]) /
+              "bulk.measurements.txt").open("w" if label == "fresh" else "a", encoding="utf-8") as out:
+            print(f"{label} {metric}", file=out)
+        return output
 
     def test_matches_full_generator_scan(self) -> None:
         for name in (
@@ -254,14 +293,15 @@ class IndexerTests(unittest.TestCase):
         result = self.summary(run_index(str(self.card)))
         self.assertEqual(result["games"], str(len(visible)))
         inventory = (self.card / "Bird/library/inventory.tsv").read_text()
-        for name in visible:
-            self.assertIn(name, inventory)
+        self.assertEqual({row.split("\t")[3] for row in inventory.splitlines()[1:]},
+                         set(visible))
         for name in excluded:
             self.assertNotIn(name, inventory)
             self.assertTrue((self.card / name).exists())
         data = self.catalog.read_bytes()
         self.assertIn("日本語.gba".encode(), data)
         self.assertNotIn(b"Fake.gba", data)
+        self.export_catalog("metadata", visible)
         report = self.card / "Bird/library/report.txt"
         self.assertIn("ROMS/Arcade/", report.read_text())
         self.assertIn("ROMS/loose.zip", report.read_text())
@@ -292,6 +332,26 @@ class IndexerTests(unittest.TestCase):
         self.assertIn("ROMS/gba -> ROMS/GBA (target exists)",
                       (self.card / "Bird/library/report.txt").read_text())
 
+    def test_case_insensitive_duplicate_refuses_overwrite(self) -> None:
+        upper = self.card / "ROMS/GBA/Case.gba"
+        upper.parent.mkdir(parents=True)
+        upper.write_bytes(b"original")
+        lower = upper.with_name("case.gba")
+        try:
+            with lower.open("xb") as other:
+                other.write(b"distinct")
+        except FileExistsError:
+            pass
+        else:
+            self.skipTest("case-sensitive filesystem supports distinct filenames")
+        self.assertEqual(upper.read_bytes(), b"original")
+        self.assertEqual(lower.read_bytes(), b"original")
+        self.assertEqual(self.summary(run_index(str(self.card)))["games"], "1")
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        self.assertIn("ROMS/GBA/Case.gba", inventory)
+        self.assertNotIn("ROMS/GBA/case.gba", inventory)
+        self.assertEqual(upper.read_bytes(), b"original")
+
     def test_case_normalization_then_alias_uses_current_destination(self) -> None:
         touch(self.card / "ROMS/gba/B.gba")
         touch(self.card / "ROMS/gameboy advance/C.gba")
@@ -310,18 +370,19 @@ class IndexerTests(unittest.TestCase):
         for i in range(10000):
             touch(self.card / f"ROMS/GBA/{i // 1000}/Title {i:05}.gba")
         age_tree(self.card)
-        result = self.summary(run_index(str(self.card)))
+        result = self.summary(self.measured_index("fresh"))
         self.assertEqual(result["games"], "10000")
         data = self.catalog.read_bytes()
         self.assertEqual(struct.unpack_from("<I", data, 24)[0], 10000)
         inventory = (self.card / "Bird/library/inventory.tsv").read_text()
         self.assertEqual({row.split("\t")[3] for row in inventory.splitlines()[1:]},
                          {f"ROMS/GBA/{i // 1000}/Title {i:05}.gba" for i in range(10000)})
-        second = self.summary(run_index(str(self.card)))
+        second = self.summary(self.measured_index("unchanged"))
         self.assertEqual(second["catalog"], "unchanged")
         self.assertEqual(second["folders_listed"], "0")
         self.assertEqual(second["games"], "10000")
         self.assertEqual(self.catalog.read_bytes(), data)
+        self.export_catalog("bulk", (f"ROMS/GBA/{i // 1000}/Title {i:05}.gba" for i in range(10000)))
 
     def test_keep_layout_and_dry_run_move_nothing(self) -> None:
         touch(self.card / "ROMS/megadrive/Sonic.md")

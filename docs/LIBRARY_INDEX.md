@@ -166,3 +166,48 @@ host tree indexed seven games. On exFAT a 128 MiB FATtools image passed
 1.1.23 could not open the 244-character filename it listed. Short Unicode
 names opened correctly. This is a FATtools readback problem, not a measured
 Linux exFAT mount/indexer result. Both images were disposable.
+
+### Mounted guest replay (task 46, host-validated harness)
+
+The host cases above can also run on a real, disposable FAT/exFAT mount.
+The runner reuses the SD image, initramfs, boot, and fsck helpers from
+`tools/cloud/check-rescue-guest.py`, stages the existing indexer tests and
+an AArch64 Python interpreter, and creates the fixtures **inside** each
+Linux guest mount. It uses an exclusive create to verify that a
+case-distinct filename cannot overwrite the existing bytes on a
+case-insensitive filesystem. The earlier case-sensitive test remains in
+the default host suite.
+
+```sh
+python3 tools/cloud/check-library-guest.py IMAGE PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+```
+
+Use the pinned 7.0.11 guest kernel with SDHCI, VFAT with UTF-8 support,
+exFAT and initramfs (or supply the matching modules). PYTHON_ROOT is an
+unpacked AArch64 Python sysroot (e.g. Debian python3.13-minimal,
+libpython3.13-minimal and libpython3.13-stdlib, their shared-library
+dependencies and the ARM64 loader). The host needs mtools, dosfstools,
+exfatprogs, cpio, a C compiler and QEMU. The host tool creates only a
+temporary, regular sparse image; never supply a real card.
+
+The guest records the mount-specific scan elapsed time, Linux process
+`VmHWM` in KiB in a fresh process for each invocation, and verifies the
+second scan reuses every folder. It exports the actual metadata and
+10,000-file catalogue bytes to a temporary FAT results directory for
+the production C loader replay; the host C check compares every
+path-to-index lookup against the fixture's independent expected path
+set, checks the entry count, and confirms both filesystem checks are
+clean. The guest wall clock is set solely to give FAT a valid date,
+not to measure performance. This exercises the real mount and decoder,
+not the RG34XX-SP menu timing or physical SD behavior.
+
+**Host verified, Python 3.12.16, Clang 19.1.7:** the default indexer
+suite ran 20 tests (one expected skip for case-insensitive-only
+behavior on a case-sensitive host); two selected export cases passed
+on a temporary ordinary Linux filesystem, and the C reader adopted
+all 7 and 10,000 exact paths respectively. Example measured fresh
+scan 776.587 ms / 23,776 KiB peak process RSS; unchanged scan
+9.808 ms / 15,788 KiB (scan elapsed excludes Python imports).
+**Guest still required:** run the command above on a pinned kernel
+and record output; the host replay does not establish mounted
+semantics. **Needs Mac:** real handheld navigation and timings.
