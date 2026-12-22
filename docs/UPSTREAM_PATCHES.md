@@ -82,9 +82,16 @@ This is a partial provider inventory, not a new compiled target result.
 | `openbor/patches/openbor-02-addplatform.patch` (`50473bdf`) | GNU/Linux make targets, including the actual AArch64 build branch and SDL, graphics, threads, audio/video libraries. The recipe selects `BUILD_LINUX_aarch64=1`. | Retain the necessary target build contract and gameplay/media functionality; the x86-64 make branch is not selected, so dropping it has no demonstrated ARM runtime gain. |
 | `ppsspp-sa/patches/002-fullscreen-drm.patch` (`d194f6bc`) | SDL fullscreen selection and low-resolution/FBDEV behavior, with a frontend fullscreen-control change; the selected recipe enables FBDEV, GLES2 and Wayland WSI. | Keep until native and compatibility display ownership, external-display behavior, first picture and restore are matched. Kiosk geometry may supersede some behavior, but that has not been proved. |
 
+| `ppsspp-sa/patches/003-disable-mouse.patch` (`688772ef`) | `SDL/SDLMain.cpp` event processing and startup force the SDL cursor hidden; mouse events are not disabled. The selected PPSSPPSDL path uses SDL/GLES/Wayland. | Keep pending owner review of USB/Bluetooth pointers, accessible navigation, HDMI, and focus/fullscreen. Cursor visibility is UI policy, not a demonstrated latency gain. |
+| `ppsspp-sa/patches/004-set-paths.patch` (`57a7b816`) | `Core/Config.cpp`, `Core/Util/PathUtil.cpp`, SDL joystick and UI startup, and `SaveState.cpp` set persistent config, save/state and screenshot paths, assets and controller mapping. `install-providers.sh` seeds those paths and the local `ppsspp.patch` adds the path-keyed `bird/` slot namespace under the state root. | Retain data ownership and controller mapping; no path retirement without migration, custom settings and exact save/slot preservation. The local patch depends on this context. |
+| `ppsspp-sa/patches/005-hide-unsupported-ui-items.patch` (`3eda2c87`) | PPSSPP main and credits screens omit web/Gold and some game/homebrew help links while retaining main browser tabs, settings and About. The managed content route passes `--pause-menu-exit`, but the provider's UI remains. | Retain pending owner review of accessible help, links and author credits. Only those menu widgets are candidates for a UI-specific reduction; no normal-game cost measured. |
+
+**Additional analysis at `53ef8d3`**: the three rows above were read from the
+same locked vendor archive (`2f91938c…`), all selected by the top-level
+wildcard in `providers.sh:77–83`; the SM8250 subdirectory is not selected.
 No removed patch, default changes, cost measurement or new hardware
-result. The remaining PPSSPP wildcard series and provider patch owners
-still need complete enumeration.
+result. `001-do-not-mute.patch` and the other provider patch owners still
+need review.
 
 ## ROCKNIX incremental review (task 74)
 
