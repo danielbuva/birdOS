@@ -6,6 +6,37 @@ whole interaction, from the user's action to the result they can see,
 hear or control. Use the stages to decide where to intervene and the
 performance priorities to judge the outcome.
 
+## The vision
+
+dani, 2026-12-22. Everything below serves this.
+
+> Our goal is to make birdOS a deeply integrated operating system built specifically
+> for the RG34XX-SP, progressively turning every software component we depend on into
+> our own hardware-specialized implementation. We reuse valuable upstream code while
+> ruthlessly questioning every inherited assumption, including the architecture,
+> organization, dependencies, interfaces, algorithms, hardware utilization, scheduling,
+> ownership, when work happens, where it happens, whether it can happen concurrently,
+> and whether it needs to happen at all. Because we control the entire stack, we can
+> reorganize functionality across conventional boundaries, eliminate unnecessary
+> abstraction layers, resolve fixed decisions at build time, and integrate software
+> directly with the hardware wherever beneficial. We preserve functionality that
+> genuinely serves users, make substantial optional capabilities configurable, and
+> eliminate everything unnecessary. Every decision is evaluated against our four
+> priorities in strict order: reducing latency everywhere, optimizing memory usage,
+> minimizing battery consumption, and reducing storage usage, while preserving
+> correctness, reliability and user data. The ultimate goal is for every part of
+> birdOS to work together as one deliberately engineered system.
+
+The same day, about planning our own player, and for all work:
+
+> we aren't just building a player we are building birdOS itself. so the player can be
+> completely reimagined to fit our goals and priorities because we control the whole stack.
+
+So before improving a component, write down what a person needs from it, then ask what
+it would be if birdOS were designed today with the kernel, drivers, sound, display and menu
+all open to change. "It came that way" is no reason to keep a design. A better one still
+has to prove itself against the current one, and saves come first.
+
 ## Reuse the implementation. Reconsider the architecture.
 
 Treat firmware, Linux, services, applications and cores as parts of one

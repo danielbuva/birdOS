@@ -9,6 +9,10 @@ replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
 
+We are building one system, not improving a set of parts: read
+[the vision](DEV_PLAN.md#the-vision) first. Any part may be completely reimagined, because
+we control the whole stack.
+
 Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read
 only what the task needs:
 
