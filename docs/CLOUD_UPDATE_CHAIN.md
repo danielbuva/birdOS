@@ -213,3 +213,30 @@ an injected extra scratch-copy change, original SHA preservation, and
 refusal of a non-regular input. This is host observer coverage, not an
 additional guest cut. Check both volumes read-only after retry and keep.
 Never use this on owner media or infer SD controller durability.
+
+## Verified guest: chain result and separate Keep diagnostic (2026-12-22)
+
+Using the locked Linux 7.0.11 source plus the birdOS exFAT directory
+patch, guest-only SDHCI/input/power/ext4 config, Clang 19.1.7 Image
+SHA-256 `bc1a215850e2bc3d915592fa1215bd7214df81ff819fdc4bc31ebee3c7d15c4b`
+(6,879,240 bytes), QEMU 10.0.13 TCG, AArch64 Debian Python 3.13.5,
+OpenSSL 3.5.9 and static BusyBox:
+
+- The original same-card chain ran through seven states: skip-v2,
+  install-v2, switch-back-v1, reinstall-v2, keep-v2, refuse-old-v1,
+  install-v3. Each exact file inventory and full 256 MiB STORAGE
+  hash matched. The final Keep v3 timed out after 600 guest seconds
+  (exit 124; serial reached RUNNING v3 but no RESULT).
+- With the later host-oracle pre-Keep fixture and opt-in guest
+  diagnostics, the **separate** new virtual card selected v3 with
+  v2 retained (59 file inventory). Keep v3 returned RESULT 0,
+  full frame, read-only BIRD, 34 exact files including the imported
+  config and full STORAGE hash, clean host filesystem checks and
+  normal shutdown. The guest returned in 39.25 s of emulator wall
+  time; this is not a hardware latency result.
+
+The isolated case rules out the claim that every synthetic Keep-v3
+run fails; it does not establish the reason for the earlier timeout
+or retroactively complete the same-card chain. Further same-card
+continuation with live diagnostics and full/fragmented/interruption
+matrix are outstanding. Nothing was installed.
