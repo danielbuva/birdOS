@@ -68,6 +68,24 @@ camera and reserve services. Candidate retirement only after
 owner tests show no fallback or accessibility/peripheral consumer.
 No patch or config removal, resolved-target size or runtime result.
 
+## Standalone provider slice (task 73)
+
+**Analysis** at `083523d`: three exact pinned ROCKNIX patch blobs at
+`3e4ee5852e6ca5ea73a38369d2639fad2262648b`, reviewed against the current
+[provider recipe](../tools/system/providers.sh) and
+[installation recipe](../tools/system/install-providers.sh).
+This is a partial provider inventory, not a new compiled target result.
+
+| Patch | Purpose and selected consumer | Decision |
+| --- | --- | --- |
+| `oga_controls/patches/000-fix-libevdev.patch` (`d719f6ac`) | Header include spelling compatible with pkg-config libevdev; OGA controls is an installed optional-port controller helper. | Retain compile compatibility; include spelling is not a measured runtime cost. |
+| `openbor/patches/openbor-02-addplatform.patch` (`50473bdf`) | GNU/Linux make targets, including the actual AArch64 build branch and SDL, graphics, threads, audio/video libraries. The recipe selects `BUILD_LINUX_aarch64=1`. | Retain the necessary target build contract and gameplay/media functionality; the x86-64 make branch is not selected, so dropping it has no demonstrated ARM runtime gain. |
+| `ppsspp-sa/patches/002-fullscreen-drm.patch` (`d194f6bc`) | SDL fullscreen selection and low-resolution/FBDEV behavior, with a frontend fullscreen-control change; the selected recipe enables FBDEV, GLES2 and Wayland WSI. | Keep until native and compatibility display ownership, external-display behavior, first picture and restore are matched. Kiosk geometry may supersede some behavior, but that has not been proved. |
+
+No removed patch, default changes, cost measurement or new hardware
+result. The remaining PPSSPP wildcard series and provider patch owners
+still need complete enumeration.
+
 ## ROCKNIX incremental review (task 74)
 
 **Analysis**, birdOS `8dc13a7`, latest observed upstream endpoint
