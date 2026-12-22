@@ -68,6 +68,19 @@ recovery and accessibility even if sizes improve.
 | Dedicated SPDIF block, `SND_SUN4I_SPDIF=y` → `n` (audio owner review only) | Both trees have disabled `spdif@5093000` (`allwinner,sun50i-h616-spdif` in `sound/soc/sunxi/sun4i-spdif.c:604`); on-board codec at `5096000` remains enabled, HDMI route has `format="i2s"`. This is the dedicated controller, not general IEC958 or USB audio support. | **Only this symbol changed.** Defer to audio owner. Preserve HDMI/DW-HDMI/I2S, codec, GPIO amplifier/headphone detect, PCM IEC958, PipeWire and USB audio/MIDI. Check speakers, headphone insertion, television audio and external audio including USB S/PDIF. |
 | Older crypto offloader, `CRYPTO_DEV_SUN8I_SS=m` → `n` | `drivers/crypto/allwinner/sun8i-ss/sun8i-ss-core.c:922–925` matches A83T/A80; neither tree contains these. Enabled `crypto@1904000` is `allwinner,sun50i-h616-crypto`, matched by `sun8i-ce-core.c:1108`; older C log lines 305–313 confirms CE registration. | **Only this module symbol changed.** Retain CE, CRYPTO_ENGINE and all verification/software crypto. Compare exact installed module/depmod inventory; an unbound module might save storage only, with no resident memory effect. Verify encrypted connections, signed offline update and repair before any adoption. |
 
+
+**Additional owner-review candidate, verified host artifact/source only.**
+The default kernel built at `e10b1b5` has resolved config SHA-256
+`fef661f71a0d30d3ca8a3937c68fb15cce7cac58cedcfafc1c394166307c9f25`;
+both final DTB digests match the control prefixes above. Its
+`modules.builtin` includes all four drivers below. Reviewed at
+`9292b2e7`; no new Kconfig resolution, build or removal was performed.
+
+| Group (current state → proposed separate scratch state) | Exact board/source evidence and risk | Remaining check |
+| --- | --- | --- |
+| Alternative PWM and LED providers: `PWM_SUN4I=y` → `n` first; separately assess `PWM_GPIO=y`, `LEDS_PWM=y`, `LEDS_REGULATOR=y` | Linux 7.0.11 `drivers/pwm/pwm-sun4i.c:350–368` matches older Allwinner controllers, including H6 but not H616; `pwm-gpio.c:224` matches software `pwm-gpio`. `drivers/leds/leds-pwm.c:231` and `leds-regulator.c:185` match `pwm-leds` and `regulator-led`. None of these matches appears in either resolved SP tree. The enabled H616 PWM controller, PWM backlight, GPIO LEDs and SPI-GPIO panel transport are different. Non-DT/platform-data and dynamic overlay consumers of the generic alternatives have not been ruled out (`OF_DYNAMIC`, `OF_OVERLAY` and `CONFIGFS_FS` are enabled). | Try only the older hardware PWM provider first; defer other three until consumer review. Keep `PWM_SUN20I`, PWM backbone, `BACKLIGHT_PWM`, `LEDS_GPIO`, LED class and fault/status indications, `SPI_GPIO`, native PWM rumble, GPIO/regulator/IIO and all accessory/recovery paths. Boot/standby uses `green:power` and `red:status` LEDs; check both panel revisions, dim/low-light brightness, charging/status/watchdog/recovery indications, accessible rumble and peripheral/overlay behavior. Resolve each separate config, compare actual linked/installed bytes and matched latency/power/slab before owner adoption; no cost is measured here. |
+
+
 Two **negative controls** matter. `SERIAL_8250_FSL=y` is a Freescale workaround:
 `drivers/tty/serial/8250/Kconfig:364–371` defaults it to SERIAL_8250 on ARM64
 behind a hidden or irrelevant prompt; disabling it returned `y`. Both trees
