@@ -219,8 +219,17 @@ class Guest:
             part = card.with_suffix(".part")
             run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={at//MIB}", f"count={size//MIB}",
                 "conv=sparse", "status=none")
-            run(tool, "-n", part, stdout=subprocess.DEVNULL)
-            part.unlink()
+            try:
+                checked = subprocess.run([tool, "-n", str(part)], text=True,
+                                         capture_output=True)
+                if checked.returncode:
+                    # Report the read-only check before removing the extracted
+                    # partition; an unsuccessful check still fails the trial.
+                    print(checked.stdout, end="", flush=True)
+                    print(checked.stderr, end="", file=sys.stderr, flush=True)
+                    checked.check_returncode()
+            finally:
+                part.unlink()
 
 
 def files(text):

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Mock subprocess only: guest boot logs, timeout statuses and defaults."""
+import contextlib
+import io
 import json
+import runpy
 import os
 from pathlib import Path
 import subprocess
@@ -76,3 +79,35 @@ with patch.dict(os.environ, {}, clear=True):
         meta = json.loads((failed / "run.json").read_text())
         assert meta["state"] == "capture-error" and "ended_utc" in meta
 print("Mock-only guest diagnostics: defaults, exact logs, 124/137 status, failed launch, no QEMU")
+
+
+# Synthetic read-only checker: keep strict status and expose both diagnostics.
+# No real disk, mount, filesystem writes, or QEMU in this host test.
+rescue_guest = runpy.run_path(str(ROOT / "tools/cloud/check-rescue-guest.py"))
+guest = rescue_guest["Guest"].__new__(rescue_guest["Guest"])
+def extract(*args, **kwargs):
+    Path(next(arg[3:] for arg in args if arg.startswith("of="))).touch()
+
+with tempfile.TemporaryDirectory() as directory:
+    card = Path(directory) / "control.img"
+    for statuses in ([0, 0], [1]):
+        outcomes = iter(statuses)
+        def check(args, **kwargs):
+            assert args[1] == "-n"
+            return subprocess.CompletedProcess(args, next(outcomes), "stdout\n", "stderr\n")
+
+        out, err = io.StringIO(), io.StringIO()
+        with (patch.dict(guest.check_volumes.__func__.__globals__, {"run": extract}),
+              patch("subprocess.run", side_effect=check),
+              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err)):
+            try:
+                guest.check_volumes(card)
+                assert statuses == [0, 0]
+            except subprocess.CalledProcessError as error:
+                assert statuses == [1] and error.returncode == 1
+        assert not card.with_suffix(".part").exists()
+        if statuses == [1]:
+            assert out.getvalue() == "stdout\n" and err.getvalue() == "stderr\n"
+        else:
+            assert not out.getvalue() and not err.getvalue()
+print("Mock-only filesystem check: diagnostics retained on failure, status unchanged, extracted copy removed")
