@@ -579,6 +579,24 @@ class Chooser(unittest.TestCase):
             [r for r in self.requests if r.startswith("card/")],
             ["card/" + row["file"] for row in parts])
 
+    def assert_choice_tree(self, choices, selected):
+        # Compare roles, name prefixes and checked states from the actual
+        # ARIA snapshot, not presentation text, layout or heading nesting.
+        # Names include dynamic size/description text which may differ.
+        snapshot = self.page.locator("#groups").aria_snapshot()
+        rows = [line.strip() for line in snapshot.splitlines()
+                if re.match(r"^\s*- checkbox(?:\s|$)", line)]
+        self.assertEqual(len(rows), len(choices), snapshot)
+        for choice in choices:
+            prefix = '- checkbox "' + choice["name"]
+            matching = [line for line in rows if line.startswith(prefix)]
+            self.assertEqual(len(matching), 1, snapshot)
+            attrs = matching[0].rsplit('"', 1)[-1]
+            self.assertEqual("[checked]" in attrs, choice["id"] in selected, snapshot)
+        action = "None" if len(selected) == len(choices) else "All"
+        self.assertIn(f'- button "{action}"', [line.strip() for line in snapshot.splitlines()],
+                      snapshot)
+
     def test_public_download_all_still_omits_held_parts(self):
         # Unlike the all-seven fixture, this keeps the real public visibility
         # mask. A made-up published release must not fetch hidden packs.
@@ -590,10 +608,13 @@ class Chooser(unittest.TestCase):
         self.open()
         self.assertEqual(set(self.page.locator("#groups input").evaluate_all(
             "els => els.map(e => e.value)")), visible)
+        visible_choices = [c for c in choices if c["id"] in visible]
         self.clear_choices()
+        self.assert_choice_tree(visible_choices, set())
         self.page.locator("#groups").get_by_role("button", name="All", exact=True).click()
         self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
             "els => els.map(e => e.value)")), visible)
+        self.assert_choice_tree(visible_choices, visible)
         self.assert_choice_download(ids, json.loads(self.files["card/card.json"]), wanted)
 
     def test_choices_are_operable_by_keyboard_with_accessible_names(self):
@@ -604,6 +625,8 @@ class Chooser(unittest.TestCase):
         group = self.page.locator("#groups")
         button = group.get_by_role("button", name="All", exact=True)
         button.focus()
+        selected = set()
+        self.assert_choice_tree(choices, selected)
         # Tab moves through real labeled checkboxes in visible order; Space
         # toggles the focused option without losing focus. Role/name and
         # checked queries use the browser's accessibility semantics.
@@ -616,15 +639,20 @@ class Chooser(unittest.TestCase):
             self.page.keyboard.press("Space")
             expect(checkbox).to_be_focused()
             expect(group.get_by_role("checkbox", name=name, checked=True)).to_have_count(1)
+            selected.add(choice["id"])
+            self.assert_choice_tree(choices, selected)
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
         group.get_by_role("button", name="None", exact=True).focus()
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
         group.get_by_role("button", name="All", exact=True).focus()
         self.page.keyboard.press("Enter")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
+        self.assert_choice_tree(choices, {c["id"] for c in choices})
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
         # Selecting only the dependent by keyboard pulls in its required part;
         # removing the requirement also clears the dependent.
         compat = group.get_by_role("checkbox", name=re.compile("^32-bit ports"))
@@ -633,10 +661,13 @@ class Chooser(unittest.TestCase):
         self.page.keyboard.press("Space")
         expect(compat).to_be_checked()
         expect(portmaster).to_be_checked()
+        self.assert_choice_tree(choices, {"port-compat", "portmaster"})
         portmaster.focus()
         self.page.keyboard.press("Space")
         expect(compat).not_to_be_checked()
         expect(portmaster).not_to_be_checked()
+        self.assert_choice_tree(choices, set())
+        self.assertIn('- button "Download"', self.page.locator("#download").aria_snapshot().splitlines())
         # The ready-to-download action must also have an accessible name and
         # be activatable by keyboard in the offline fixture.
         with self.page.expect_download() as event:
