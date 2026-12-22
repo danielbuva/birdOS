@@ -60,6 +60,8 @@ Times are guesses.
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
    loudness. The same for each headset.
+   After the speaker has passed at 48 ms (section 2, item 3): a heavy game on the
+   headphones at 64 and 48 ms, listening for crackles.
 
 **With the 8BitDo pad, about 5 minutes**
 8. Pair it from Tools > Bluetooth, switch it off and on, forget it (section 2, item 4).
