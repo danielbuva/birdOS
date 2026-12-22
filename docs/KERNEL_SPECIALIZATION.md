@@ -379,6 +379,11 @@ so the panel cannot bind before the pin controller (79 ms) and in fact binds at
 clock runs, where today it follows it. Mainline's driver has the same order.
 The self-test read shows whether the panel's supply came up.
 
+- **A loader's wake.** If the panel's node carries `bird,awake-ms`, the first
+  probe keeps the panel as it is, without a reset, and counts that time towards
+  the wait ([loader side](../kernel/uboot-fast/panel/README.md)).
+  `early_wake=0` ignores it.
+
 It compiles without warnings on the vendor driver with
 [h700-panel-id.patch](../tools/system/h700-panel-id.patch) (GCC 13, `-Wall -Werror`). Not
 in a build. Before a unit: a complete guest start, then starts on A with the

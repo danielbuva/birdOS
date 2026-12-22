@@ -1,0 +1,136 @@
+birdOS: wake the panel during the kernel read (kernel/uboot-fast/panel).
+
+The device tree is loaded first, because it names the panel. The sequence then
+runs one command at a time inside the card driver's wait for its own transfer,
+and the tree is marked before the jump only if the panel says it is awake.
+build.sh copies the sources next to this. Apply it last.
+
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index f958dfea..02f4b2c3 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -17,4 +17,7 @@ obj-y	+= bird-boot-ticks.o
+ obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-stream.o
+ obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-cpu-clock.o
+ obj-y	+= bird-safe.o
++obj-$(if $(CONFIG_XPL_BUILD),,y) += bird-panel-hook.o bird-panel.o
++CFLAGS_bird-panel.o += -DBIRD_PANEL_FDT
++CFLAGS_bird-panel-hook.o += -DBIRD_PANEL_FDT
+ endif
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 036d5d5a..f6133482 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -12,6 +12,7 @@
+ 
+ #include <clock_legacy.h>
+ #include <bird_boot_ticks.h>
++#include <bird_panel_hook.h>
+ #include <dm.h>
+ #include <env.h>
+ #include <hang.h>
+@@ -924,6 +925,7 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ 	r = bird_ticks_fdt(blob);
+ 	if (r)
+ 		printf("bird: boot ticks not recorded: %d\n", r);
++	bird_panel_fdt(blob);
+ 
+ 	/*
+ 	 * Call setup_environment and fdt_fixup_ethernet again
+diff --git a/boot/pxe_utils.c b/boot/pxe_utils.c
+index 69f232eb..5e44992d 100644
+--- a/boot/pxe_utils.c
++++ b/boot/pxe_utils.c
+@@ -9,6 +9,7 @@
+ #include <bootflow.h>
+ #include <bird_boot_ticks.h>
+ #include <bird_stream.h>
++#include <bird_panel_hook.h>
+ #include <command.h>
+ #include <dm.h>
+ #include <env.h>
+@@ -147,6 +148,28 @@ static int get_relfile(struct pxe_context *ctx, const char *file_path,
+ 	return 1;
+ }
+ 
++/*
++ * birdOS: the device tree first, because it names the panel, which then wakes
++ * during the kernel read. Its place in the timestamps does not move. On any
++ * failure the usual load follows later.
++ */
++static ulong bird_early_fdt(struct pxe_context *ctx, struct pxe_label *label)
++{
++	char path[MAX_TFTP_PATH_LEN + 1];
++	const char *addr = env_get("fdt_addr_r");
++	ulong size;
++
++	if (!label->fdt || label->fdt[0] != '/' || !ctx->allow_abs_path ||
++	    label->fdtoverlays || !addr || strlen(label->fdt) >= sizeof(path))
++		return 0;
++	strcpy(path, label->fdt);
++	if (ctx->getfile(ctx, path, (char *)addr,
++			 (enum bootflow_img_t)IH_TYPE_FLATDT, &size) < 0)
++		return 0;
++	bird_panel_start((void *)hextoul(addr, NULL));
++	return size;
++}
++
+ int get_pxe_file(struct pxe_context *ctx, const char *file_path,
+ 		 ulong file_addr)
+ {
+@@ -556,6 +579,7 @@ static int label_boot(struct pxe_context *ctx, struct pxe_label *label)
+ 	char *bootm_argv[] = { "bootm", NULL, NULL, NULL, NULL };
+ 	char *zboot_argv[] = { "zboot", NULL, "0", NULL, NULL };
+ 	char *kernel_addr = NULL;
++	ulong bird_fdt;
+ 	char *initrd_addr_str = NULL;
+ 	char initrd_filesize[10];
+ 	char initrd_str[28];
+@@ -584,6 +608,7 @@ static int label_boot(struct pxe_context *ctx, struct pxe_label *label)
+ 		return 1;
+ 	}
+ 
++	bird_fdt = bird_early_fdt(ctx, label);
+ 	if (get_relfile_envaddr(ctx, label->kernel, "kernel_addr_r",
+ 				(enum bootflow_img_t)IH_TYPE_KERNEL, NULL)
+ 				< 0) {
+@@ -757,9 +782,16 @@ static int label_boot(struct pxe_context *ctx, struct pxe_label *label)
+ 		}
+ 
+ 		if (fdtfile) {
+-			int err = get_relfile_envaddr(ctx, fdtfile,
+-				"fdt_addr_r",
+-				 (enum bootflow_img_t)IH_TYPE_FLATDT, NULL);
++			int err = 1;
++
++			if (bird_fdt && fdtfile == label->fdt) {
++				bird_detail(BIRD_FILE_BEGIN);
++				bird_tick_file(bird_fdt);
++			} else {
++				err = get_relfile_envaddr(ctx, fdtfile,
++					"fdt_addr_r",
++					(enum bootflow_img_t)IH_TYPE_FLATDT, NULL);
++			}
+ 
+ 			free(fdtfilefree);
+ 			if (err < 0) {
+diff --git a/drivers/mmc/sunxi_mmc.c b/drivers/mmc/sunxi_mmc.c
+index cb54be57..f39cf064 100644
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -268,6 +268,7 @@ static int sunxi_mmc_set_ios_common(struct sunxi_mmc_priv *priv,
+ #include <asm/cache.h>
+ #include <bird_stream.h>
+ #include <bird_safe.h>
++#include <bird_panel_hook.h>
+ /*
+  * birdOS: read through the internal DMA controller in U-Boot proper so the
+  * CPU is free while the card transfers. Descriptors close in order; each
+@@ -454,6 +455,7 @@ static int bird_trans_data_by_dma(struct sunxi_mmc_priv *priv,
+ 		}
+ 		if (closed == n && (rint & done_bit))
+ 			break;
++		bird_panel_poll();
+ 		/* Trust a descriptor's data once the next one has closed. */
+ 		if (closed > 1 && (closed - 1) * BIRD_IDMA_LEN > seen) {
+ 			ulong now = (closed - 1) * BIRD_IDMA_LEN;

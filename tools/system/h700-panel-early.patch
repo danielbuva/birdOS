@@ -1,6 +1,6 @@
 --- a/drivers/gpu/drm/panel/panel-mipi.c
 +++ b/drivers/gpu/drm/panel/panel-mipi.c
-@@ -185,8 +185,38 @@
+@@ -185,8 +185,54 @@
  	u8 recvbuf[1024];
  	size_t recvlen;
  	int display_id;
@@ -25,6 +25,22 @@
 +module_param(early_wake, bool, 0444);
 +
 +/*
++ * birdOS: a loader that woke this panel says so with "bird,awake-ms" on its
++ * node, the time from the wake to the jump, and "regulator-boot-on" on its
++ * supply. The first probe then takes the panel as it is, without a reset. The
++ * kernel's clock starts after the jump, so the panel is never thought to have
++ * been awake longer than it has. Any later wake runs the whole sequence.
++ */
++static bool loader_wake_used;
++
++static bool panel_mipi_loader_woke(struct device *dev, u32 *ms)
++{
++	return early_wake && !loader_wake_used &&
++	       !of_property_read_u32(dev->of_node, "bird,awake-ms", ms) &&
++	       *ms <= 10000;
++}
++
++/*
 + * birdOS, trials only: the wait after the wake and the wait after the picture
 + * is switched on, in ms, on the kernel command line (panel_mipi.wake_ms=,
 + * panel_mipi.light_ms=). Below zero, the default, keeps the panel file's
@@ -39,7 +55,7 @@
  static inline struct panel_mipi *to_panel_mipi(struct drm_panel *panel)
  {
  	return container_of(panel, struct panel_mipi, panel);
-@@ -532,9 +562,15 @@
+@@ -532,9 +578,15 @@
  	if (err)
  		return err;
  
@@ -56,7 +72,7 @@
  	}
  
  	return 0;
-@@ -552,9 +588,9 @@
+@@ -552,9 +604,9 @@
  	return err;
  }
  
@@ -68,7 +84,7 @@
  	int err;
  
  	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
-@@ -581,16 +617,70 @@
+@@ -581,16 +633,72 @@
  		err = panel_mipi_write(mipi, MIPI_DCS_EXIT_SLEEP_MODE);
  		if (err)
  			break;
@@ -111,7 +127,9 @@
 +	});
 +	dev_info(mipi->panel.dev,
 +		 "woke %lld ms%s, picture on %lld ms, waits %d and %d ms, power mode %02x (%d), self-test %02x (%d)\n",
-+		 ktime_to_ms(mipi->woke), early_wake ? " at probe" : "",
++		 ktime_to_ms(mipi->woke),
++		 ktime_to_ms(mipi->woke) < 0 ? " in the loader" :
++		 early_wake ? " at probe" : "",
 +		 ktime_to_ms(mipi->lit),
 +		 wake_ms < 0 ? (int)mipi->sleep_delay : wake_ms,
 +		 light_ms < 0 ? (int)mipi->backlight_delay : light_ms,
@@ -142,7 +160,7 @@
  	return 0;
  }
  
-@@ -885,6 +975,14 @@
+@@ -885,6 +993,14 @@
  
  	panel_mipi_debugfs_remove(mipi);
  
@@ -157,7 +175,15 @@
  	drm_panel_remove(&mipi->panel);
  
  	if (mipi->panel.enabled)
-@@ -961,6 +1059,8 @@
+@@ -954,6 +1070,7 @@
+ static int panel_mipi_probe(struct device *dev, int connector_type)
+ {
+ 	struct panel_mipi *mipi;
++	u32 awake_ms;
+ 	int err;
+ 
+ 	mipi = devm_drm_panel_alloc(dev, __typeof(*mipi), panel, &panel_mipi_funcs, connector_type);
+@@ -961,6 +1078,8 @@
  		return PTR_ERR(mipi);
  
  	mutex_init(&mipi->lock);
@@ -166,11 +192,38 @@
  
  	mipi->display_id = -1;
  
-@@ -1106,6 +1206,9 @@
+@@ -976,7 +1095,9 @@
+ 	}
+ 
+ 	/* GPIO for /RESET */
+-	mipi->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
++	mipi->reset = devm_gpiod_get_optional(dev, "reset",
++					      panel_mipi_loader_woke(dev, &awake_ms) ?
++					      GPIOD_OUT_LOW : GPIOD_OUT_HIGH);
+ 	if (IS_ERR(mipi->reset))
+ 		return dev_err_probe(dev, PTR_ERR(mipi->reset),
+ 				     "%pOF: Failed to get GPIO for RESET\n",
+@@ -1087,6 +1208,7 @@
+ {
+ 	struct panel_mipi *mipi;
+ 	struct gpio_desc *dc;
++	u32 awake_ms;
+ 	int err;
+ 
+ 	err = panel_mipi_probe(&spi->dev, DRM_MODE_CONNECTOR_DPI);
+@@ -1106,6 +1228,17 @@
  	if (err)
  		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
  
-+	if (early_wake)
++	if (panel_mipi_loader_woke(&spi->dev, &awake_ms)) {
++		loader_wake_used = true;
++		if (!regulator_bulk_enable(ARRAY_SIZE(mipi->supplies),
++					   mipi->supplies)) {
++			mipi->woke = -ms_to_ktime(awake_ms);
++			mipi->early = true;
++		}
++	}
++	if (early_wake && !mipi->early)
 +		queue_work(system_unbound_wq, &mipi->wake_work);
 +
  	return 0;
