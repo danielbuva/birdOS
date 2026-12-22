@@ -191,7 +191,6 @@ etc/profile.d/001-functions 100
 etc/profile.d/002-autostart 100
 etc/profile.d/010-wlr-randr 100
 etc/profile.d/050-sway.conf 100
-etc/profile.d/090-systemd.conf 100
 etc/profile.d/098-busybox 100
 etc/profile.d/099-freqfunctions 100
 etc/profile.d/100-gamecontroller-functions 100

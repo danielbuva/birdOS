@@ -192,7 +192,6 @@ sh /recipe/audio.sh "$units" "$wp" usr/share/alsa-card-profile/mixer/profile-set
 
 install -m644 "$busy/config/profile" etc/profile
 install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
-    "$systemd/profile.d/090-systemd.conf" \
     "$vendor"/wayland/compositor/sway/profile.d/050-sway.conf "$vendor"/wayland/util/wlr-randr/profile.d/010-wlr-randr \
     "$vendor/hardware/quirks/profile.d/999-export" etc/profile.d/
 # Keep pairing state in the existing writable directory. Never restore
@@ -209,7 +208,8 @@ sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/Aut
 sed -i 's/^#UserspaceHID=.*/UserspaceHID=false/' etc/bluetooth/input.conf
 grep -qx UserspaceHID=false etc/bluetooth/input.conf
 
-install -m755 "$scripts"/{run,runemu.sh,suspendmode,setsettings.sh,setemu.sh,volume,chksysconfig,brightness,rocknix-fake-suspend,rocknix-memory-manager,amionline,bezels.sh} \
+# Only the scripts a birdOS path still runs (retired-imports.tsv lists the rest).
+install -m755 "$scripts"/{runemu.sh,suspendmode,setsettings.sh,volume,chksysconfig,brightness,rocknix-fake-suspend} \
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
 # Model identity is fixed by this DTB. Avoid reading and filtering it on
 # every login, standalone emulator start and settings cache miss.

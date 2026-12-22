@@ -1,0 +1,15 @@
+# ROCKNIX files the source SYSTEM no longer installs, schema 1.
+#
+# Each was imported from the pinned ROCKNIX tree (tools/system/sources,
+# patches.tgz) and nothing that birdOS runs reads or starts it. Before
+# bringing one back, name the birdOS path that runs it.
+# kernel/rocknix/tests/test-retired-imports.py checks that the recipe does not
+# install them and that no birdOS file or kept ROCKNIX script calls them.
+#
+# Rows (tab separated): installed PATH, upstream PATH under projects/ROCKNIX/packages, reason.
+usr/bin/setemu.sh	rocknix/sources/scripts/setemu.sh	EmulationStation options helper; upstream marks it unused and nothing calls it
+usr/bin/bezels.sh	rocknix/sources/scripts/bezels.sh	Standalone bezel tool; setsettings.sh has its own bezel lookup and nothing calls this
+usr/bin/rocknix-memory-manager	rocknix/sources/scripts/rocknix-memory-manager	Only its systemd unit starts it, and neither that unit nor bird-init's table does
+usr/bin/amionline	rocknix/sources/scripts/amionline	Only runemu.sh's cloud backup block called it, which pinged a web host after each game; no cloud backup tool ships and wrapper.py removes the block
+usr/bin/run	rocknix/sources/scripts/run	Weston or Sway terminal runner; only the removed cloud backup block called it
+etc/profile.d/090-systemd.conf	sysutils/systemd/profile.d/090-systemd.conf	Sets SYSTEMD_COLORS for systemd's own tools, which prune.sh removes; every login shell read it

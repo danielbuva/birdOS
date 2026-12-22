@@ -77,6 +77,9 @@ fi
     replace('bluetooth disable', 'set_kill stop')
     replace('BLUETOOTH_STATE=', '\n')
     replace('        rm ${ROMNAME}.nvmem*', '\n', '        : # retain adjacent NVRAM')
+    # No cloud backup tool ships, so the upstream check pinged a web host
+    # after every game only to find nothing to run.
+    replace('### Backup save games', '${VERBOSE} && log $0 "Checking errors')
     # Reuse the direct path's policy. Legacy cards keep the upstream
     # destinations. Never launch after a failed generation or migration.
     policy, = re.findall(r"^retroarch_save_profile\(\) \{\n.*?^\}", runner, re.M | re.S)
