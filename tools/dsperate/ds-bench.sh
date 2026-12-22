@@ -7,9 +7,11 @@
 #   ds-bench.sh GAME.nds DSPERATE_BINARY...      (ROUNDS=3 FRAMES=1800)
 #
 # Both start the game from power-on with no buttons, run FRAMES frames
-# uncounted and then count FRAMES. Compare DSperate's "frame ms" mean with
-# DraStic's "Full run time" less its "Screen Update". "work ms" adds scaling to
-# a made-up screen. The start-up of the two differs by some frames.
+# uncounted and then count FRAMES, drawing every frame. Compare DSperate's
+# "frame ms" mean with DraStic's "Full run time" less its "Screen Update", at
+# hires_3d=0: DSperate draws 3D at the DS's own size, and hires_3d=1, the
+# shipped setting, is DraStic at four times the pixels. "work ms" adds scaling
+# to a made-up screen. The start-up of the two differs by some frames.
 #
 # The units' SDL has no screenless driver. A libSDL2-2.0.so.0 beside this
 # script (build.sh makes it) is used for these runs only.
@@ -28,7 +30,7 @@ export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy HOME="$tmp" DS_FRAME_STATS=1
 temp() { cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0; }
 clock() { cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo 0; }
 
-# dsperate BINARY COUNTED_FRAMES, drastic COUNTED_FRAMES: output in $tmp/log.
+# dsperate BINARY COUNTED_FRAMES, drastic COUNTED_FRAMES [HIRES]: output in $tmp/log.
 dsperate() {
     rm -rf "$tmp/s"; mkdir "$tmp/s"
     timeout 300 $run "$1" "$game" --no-audio --no-vsync --limiter off \
@@ -36,7 +38,10 @@ dsperate() {
 }
 drastic() {
     # DraStic opens its settings and saves relative to where it runs.
+    # Draw every frame. The shipped settings may skip and draw 3D at four times the pixels.
     rm -rf "$tmp/d"; cp -r "$drastic" "$tmp/d"
+    sed -i -e 's/^frameskip_type = .*/frameskip_type = 0/' \
+        -e "s/^hires_3d = .*/hires_3d = ${2:-0}/" "$tmp/d/config/drastic.cfg" || return 1
     (cd "$tmp/d" && timeout 300 $run ./drastic --benchmark "$1" "$game") >"$tmp/log" 2>&1
 }
 
@@ -64,12 +69,14 @@ while [ "$i" -le "$rounds" ]; do
         echo "round=$i build=${bin##*/} khz=$(clock) temp=$t..$(temp)"
         grep -E '^(frame ms|work ms|work budget)' "$tmp/log" | sed 's/^/    /'
     done
-    t=$(temp)
-    if drastic "$frames"; then
-        echo "round=$i build=drastic khz=$(clock) temp=$t..$(temp)"
-        grep 'run time:' "$tmp/log" | sed 's/^ */    /'
-    else
-        echo "round=$i drastic failed"; tail -5 "$tmp/log"
-    fi
+    for hires in 0 1; do
+        t=$(temp)
+        if drastic "$frames" "$hires"; then
+            echo "round=$i build=drastic hires_3d=$hires khz=$(clock) temp=$t..$(temp)"
+            grep 'run time:' "$tmp/log" | sed 's/^ */    /'
+        else
+            echo "round=$i drastic hires_3d=$hires failed"; tail -5 "$tmp/log"
+        fi
+    done
     i=$((i + 1))
 done

@@ -3,7 +3,7 @@
 A review of and plan for [DSperate](https://github.com/beebono/DSperate) v4.6.0
 (`6e87946d`, 2026-12-13) as an open replacement for DraStic. **Proposal.**
 Nothing here is in a build or on a unit, and DraStic stays in the alpha.
-No handheld has run it for us yet, so there is no speed verdict.
+The [first partial numbers on B](#first-numbers-on-b) have it slower than DraStic.
 
 Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 (times there are not device times), **model** is arithmetic.
@@ -245,6 +245,30 @@ copies of one build, not to compare two builds.
 3. **Leaving.** Launch to first picture, exit to menu, and a save made ten
    seconds before leaving read back in the other emulator.
 4. **Heat and battery.** Thirty minutes each, then battery voltage unplugged.
+
+### First numbers on B
+
+Incomplete, 2026-12-22, build v0.1.0-alpha.1-i4e5879b at 1416 MHz. Mario Kart DS,
+1,800 frames counted, one run each. B stopped answering over USB during the second
+round and the full output is probably lost. The cause is unknown.
+
+| Emulator | Average ms a frame |
+| --- | ---: |
+| DraStic | 8.06 |
+| DSperate a53-noprofile | 10.53 |
+| DSperate a53 | 12.44 |
+| DSperate generic | 12.89 (p99 18.2) |
+
+- The generic build misses the 12 ms p99 limit above and the DS's 16.7 ms frame. The
+  others' p99 isn't known.
+- DraStic ran its shipped settings: 3D at four times the pixels, frame skip allowed. The
+  first makes its number worse, the second could make it better. ds-bench.sh now draws
+  every frame and runs both 3D sizes, so these rows can't be compared with later ones.
+- Upstream's profile looks like a loss on our CPU. One run each doesn't prove it.
+- Real-time threads are an unlikely cause of the lost link (source). With the limiter off
+  the emulation thread drops to normal priority. The drawing workers keep priority 5 and
+  one shares CPU 0 with device interrupts, so SSH can be delayed, but they only
+  work while a frame needs drawing. Not tested on a unit.
 
 Reject it if it loses frames where DraStic with frame skip off does not, if
 press to picture is longer, or if any save differs.
