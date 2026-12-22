@@ -11,3 +11,7 @@ they found and what comes next is in
 | `guest-fat-gate.py seq` or `IMAGE...` | Repeats `/init`'s own FAT check in one guest, or on images another computer wrote. It reads its lines from a dump of the guest's memory, because the production kernel has no serial console |
 | `zstd-trial/` | Makes a one-piece lab volume, patches the birdjump payloads, starts A from memory and saves logs before each restart. `rep.py` compares the starts |
 | `loader-replay/` | Replays an update on a copy of a unit's boot area and has the emulated loader read the result |
+
+**Repeating the storage-step trial.** The change is 221a3d8 in history. The run that passed
+used `-smp 4` instead of `-smp 2` in `check-system.py`, to match the handheld's four cores.
+`BIRD_GUEST_DIR` keeps the guest folder that these scripts read.
