@@ -126,14 +126,32 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
   [the launcher](../launcher/bird-launcher.c)), ready for when they become the
   parts `wifi` and `bluetooth`. No card can leave them out today, so their rows show.
-- **A part an older card never heard of is installed.** The choice file says
-  yes or no to every part of the build it was made from, so an update never drops
-  something a card had.
+- **A feature can become a part after cards exist.** An update keeps every part
+  the card did not leave out ([the rule](#what-an-update-keeps)), so if Wi-Fi
+  becomes a part, an older card gets it and keeps its row.
+
 - Build readback also checks the pack ID and common release header.
   Use `python3 -B tools/system/alpha-parts.py full-tree --verify base-tree parts --release BUILD`
   with the exact build label after extracting all generated pack archives.
   This is a host-only identity check, not proof of an authenticated
   runtime mount or a substitute for signed payload verification.
+
+### What an update keeps
+
+`Bird/choices.txt` lists every part the card knows as `name` (on the card) or
+`-name` (left out). The updater and rescue tool read it like this:
+
+| A part of the new build that is | Gets |
+| --- | --- |
+| listed by name, or needed by one that is kept | installed |
+| listed as `-name` | left out |
+| in neither list | installed, since the card's build had that function |
+| in neither list, and marked `extra` in the signed description | left out: no older build had it |
+
+A missing or damaged file leaves nothing out. Before selecting a new build the
+updater writes down every one of its parts, so the menu, which hides a row only
+for a `-name` line, matches what is on the card. A part that is brand new, not split off
+from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### In the browser
 
@@ -148,7 +166,8 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
   then one line for every part in the image, sorted by part name: its name when
   chosen, `-name` when left out. A chosen part's needs are chosen too. An update
-  installs a part with no line. Spaces fill the rest of the reserved 4 KiB, so
+  installs a part with no line
+  ([the rule](#what-an-update-keeps)). Spaces fill the rest of the reserved 4 KiB, so
   ignore trailing space.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
@@ -198,15 +217,17 @@ another host, such as Cloudflare R2.
 
 ### Updates and the signature (approved)
 
-Checked against the code by the update thread on 2026-12-22. Nothing is built.
+Checked against the code by the update thread on 2026-12-22. The updater and
+rescue tool do this now, host tested only. The launch routes are step 3.
 
 - One signed description per build lists the base files and **every** pack with its
   hash, size and what it needs.
 - The card's choice is a small unsigned file. It can only leave out or add packs that
   are signed anyway, so the worst it can do is hide a feature.
-- The rescue tool and the updater accept a build when the base is right, every pack
-  present matches the list and the chosen packs with everything they need are there.
-  Today both want one exact set of options and files, so both must change.
+- The rescue tool and the updater accept a build when the base is right and every
+  pack present matches the list. The updater writes the chosen packs with what they
+  need, and a repair restores those and the ones already there. A newly chosen pack
+  that is missing does not stop an update or going back.
 - The launch routes (`run-content.sh`, `core-routes.tsv`) are the same for every
   choice and look for the pack when a game starts. Today they are generated from the
   choice and belong to the signed boot files, so each choice would change the base.
@@ -247,7 +268,7 @@ a part that can be left out becomes a choice.
 | Step | What | Who | Needs |
 | --- | --- | --- | --- |
 | 1 | Cut and join the image | Alpha thread | Done on a host |
-| 2 | Change the updater and rescue tool to accept any signed set | Update thread | The alpha updater |
+| 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done in the emulated console, not on a unit |
 | 3 | Build SYSTEM without the packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
@@ -263,8 +284,34 @@ The image of step 6 must be able to update itself: run
 `offline.py build-sign --packs alpha-layout.json`, then `image.py --signed` and
 `handheld.py pack` ([steps](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). The
 `packs/` folder may hold only `*.birdpack` files. Cut the image into parts only after
-that. The `--packs` option is on the branch `claude/project-thread-9o5xok` until the update
-thread merges it.
+that.
 
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
+
+### Launch integrity boundary (task 44, analysis / needs owner review)
+
+The optional-part signed description now supplies the authorized size,
+digest and dependency set. The existing signed-install/repair path
+checks those identities, and the older selected-core mount path
+checks the archive before first use and reuses the verified mount.
+The unsigned choice file selects a subset; it is not an executable
+authority in its own right.
+
+A signed size or a previous installation check is not an independent
+verification of the mutable bytes presented at a later launch. Keep
+existing integrity verification until the launch owner can use
+an authenticated backing object whose identity remains valid for
+execution. A candidate for avoiding a whole-archive first-use read
+is lazy block authentication with an owner-approved signed integrity
+root, rather than treating size as authentication. This needs an
+explicit storage/trust and kernel compatibility decision: the
+rootless default kernel config at `e10b1b5` does not enable filesystem
+verity. No boot parser, trust model, partition, launcher or
+verification change follows from this proposal.
+
+Measure matched first-use/reuse latency and memory, no new boot/menu
+work, ordinary selected and omitted-part behavior, shared dependencies,
+failure/repair and offline recovery. Preserve verified provider identity,
+metadata and save ownership. A legitimate signed host fixture is a
+composition/verification check, not proof of an authenticated mount.

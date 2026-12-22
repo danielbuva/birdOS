@@ -3,7 +3,7 @@
  "id": "cart-bird",
  "kind": "cart-shelf",
  "name": "Cartridges (birdOS edition)",
- "licence": "MIT",
+ "licence": "GPL-2.0-or-later",
  "comment": "birdOS's own cartridges: flat shapes drawn at build time by draw_shells.py, stored as colour runs so the pack stays small. Same layout, label font and folder mapping rules as cart-original.",
  "screen": [720, 480],
  "procedural": "draw_shells.py",

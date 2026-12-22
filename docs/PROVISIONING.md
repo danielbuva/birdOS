@@ -30,8 +30,8 @@ hardcoded and never checked.
   [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred)
   decides whether geometry moves to setup. Electrical timing never does.
 * **A card moved to another handheld** carries the first one's answers. Setup
-  must be able to run again without costing a normal start anything. The
-  birdOS project is working that out with the L2 and R2 start.
+  must be able to run again without costing a normal start anything. [The
+  proposal](UNIT_SETUP.md#a-card-moved-to-another-handheld) uses the L2 and R2 start.
 
 ### Which panel (source and host only)
 
@@ -53,7 +53,8 @@ Still to do, by the birdOS project: run bird-panel after `grow` in
 [bird-card-mode.sh](../kernel/rocknix/stock-root/bird-card-mode.sh), sign both
 trees, let the selector name either (as already decided for
 [HDMI](OPTIONAL_HARDWARE.md), so panel and HDMI make four trees), and have the
-updater and rescue tool keep the card's choice. Unknown: the ID a revised panel
+updater and rescue tool keep the card's choice. The design is in
+[UNIT_SETUP](UNIT_SETUP.md). Unknown: the ID a revised panel
 gives, and that PE6 means what the vendor's loader takes it to mean.
 
 ### Checks that still break the rule (source, 2026-12-22)

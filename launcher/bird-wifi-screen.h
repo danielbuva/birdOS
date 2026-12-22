@@ -50,7 +50,7 @@ struct wifi_network {
 };
 
 /* Printable ASCII, 5x9: capitals, digits and punctuation from the birdOS
- * label face (themes/cart-bird/pixel_font.py, MIT), lower case and the last
+ * label face (themes/cart-bird/pixel_font.py, GPL-2.0-or-later), lower case and the last
  * five symbols drawn for this screen. Rows 7 and 8 are below the baseline. */
 static const u8 wifi_font[95][9] = {
     { 0,  0,  0,  0,  0,  0,  0,  0,  0}, /*   */

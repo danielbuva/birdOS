@@ -78,11 +78,16 @@ def regular(path):
     return path
 
 
+READ = None  # The handheld updater counts bytes here to show it is working.
+
+
 def record(path):
     h = hashlib.sha256()
     with regular(path).open("rb") as f:
         for part in iter(lambda: f.read(1 << 20), b""):
             h.update(part)
+            if READ:
+                READ(len(part))
     return [path.stat().st_size, h.hexdigest()]
 
 
@@ -140,12 +145,106 @@ def selected(selector):
     return name
 
 
-def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
+# Optional parts (docs/CHOICES.md). One description lists every pack of a build
+# and what each needs; a card holds any of them.
+PACK_ID = "[a-z0-9-]{1,40}"
+# "bird-choices 1", then one line a part: its name, or -name when the card left
+# it out. Unsigned. The page pads it with spaces to a fixed size (docs/CHOICES.md).
+CHOICES = "Bird/choices.txt"
+
+
+def pack_file(name):
+    return f"packs/{name}.birdpack"
+
+
+def check_needs(needs):
+    require(isinstance(needs, dict) and all(
+        re.fullmatch(PACK_ID, name) and isinstance(wants, list) and all(w in needs for w in wants)
+        for name, wants in needs.items()), "invalid pack list")
+
+
+def closure(needs, chosen):
+    """The chosen packs this build has, with everything they need."""
+    pending, found = [name for name in chosen if name in needs], set()
+    while pending:
+        name = pending.pop()
+        if name not in found:
+            found.add(name)
+            pending.extend(needs[name])
+    return found
+
+
+def present_packs(desc, runtime):
+    return {name for name in desc.get("packs", {}) if os.path.lexists(runtime/pack_file(name))}
+
+
+def with_packs(desc, parts):
+    """The signed runtime files of a card holding these parts."""
+    left_out = {pack_file(name) for name in desc.get("packs", {}) if name not in parts}
+    return {k: v for k, v in desc["runtime"].items() if k not in left_out}
+
+
+def chosen_packs(data):
+    """(chosen, left out) names, or None when the file is missing or damaged."""
+    try:
+        path = regular(data/CHOICES)
+        require(path.stat().st_size <= 4096, "oversized choices")
+        text = path.read_bytes().decode("ascii")
+    except (OSError, ValueError):
+        return None
+    header, *lines = [line.rstrip(" \t\r") for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    if not text.endswith("\n") or header != "bird-choices 1" or \
+            not all(re.fullmatch("-?" + PACK_ID, line) for line in lines):
+        return None
+    left = {line[1:] for line in lines if line[0] == "-"}
+    return {line for line in lines if line[0] != "-"} - left, left
+
+
+def wanted_packs(data, desc, running_runtime):
+    """What a card should hold of build desc. Only what it left out is dropped:
+    a part it never heard of was in the build it has, unless the signed layout
+    calls it an extra. A missing or damaged file leaves nothing out."""
+    needs = desc.get("packs", {})
+    chosen, left = chosen_packs(data) or (set(), set())
+    default = set(needs) - set(desc.get("extras", ()))
+    held = present_packs(desc, running_runtime)
+    return closure(needs, chosen | ((default | held) - left))
+
+
+def note_choices(data, desc, wanted):
+    """Write down every part of this build, so the menu and the next update know
+    what was left out. Lines about other parts stay."""
+    chosen, left = chosen_packs(data) or (set(), set())
+    left = (left | set(desc["packs"])) - wanted
+    chosen = (chosen | wanted) - left
+    lines = sorted([*chosen, *("-" + name for name in left)], key=lambda x: x.lstrip("-"))
+    body = "".join(line + "\n" for line in ["bird-choices 1", *lines]).encode()
+    target, temp = data/CHOICES, data/(CHOICES + ".new")
+    if os.path.lexists(target) and regular(target).read_bytes() == body:
+        return
+    if os.path.lexists(temp):
+        regular(temp).unlink()
+    with temp.open("xb") as f:
+        f.write(body)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temp, target)
+    sync_dir(target.parent)
+    sync_volume(data)
+
+
+def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
+    signed = expected
+    if signed is not None:
+        needs = signed.get("packs")
     files = inventory(boot, managed=expected["boot"] if expected is not None else None)
     managed = inventory(runtime, managed=expected["runtime"] if expected is not None else None)
     if expected is not None:
         # Don't interpret or decompress a download whose bytes aren't signed.
-        require(files == expected["boot"] and managed == expected["runtime"], "altered bundle")
+        listed = expected["runtime"] if needs is None else with_packs(
+            expected, {name for name in needs if pack_file(name) in managed})
+        require(files == expected["boot"] and managed == listed, "altered bundle")
     release = selected(boot/SELECTOR)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
@@ -200,7 +299,12 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
         require([line for line in contract if line.startswith(key+"\t")] ==
                 [key+"\tstring\t"+value], "wrong device or ABI")
     options = []
-    if "components.json" in managed:
+    if needs is not None:
+        check_needs(needs)
+        optional = {pack_file(name) for name in needs}
+        require(SYSTEM in managed and managed.keys() <= optional | {SYSTEM}, "unlisted pack")
+        require(signed is not None or optional <= managed.keys(), "sign a build with every pack")
+    elif "components.json" in managed:
         plan = json.loads((runtime/"components.json").read_bytes())
         options, packs = resolve(plan["options"])
         require(encode(plan) == encode(dict(schema=1, release=release, options=options, packs=packs)),
@@ -235,7 +339,11 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
                     "native routes differ from signed selection")
         except (ValueError, KeyError) as err:
             raise ValueError("invalid native route table") from err
-    return dict(release=release, boot=files, runtime=managed, options=options)
+    tree = dict(release=release, boot=files, runtime=managed, options=options)
+    if needs is not None:
+        # A card that holds only some packs is still this build.
+        tree.update(runtime=signed["runtime"] if signed is not None else managed, packs=needs)
+    return tree
 
 
 def paths(flash, data, name):
@@ -523,7 +631,7 @@ def identity(path):
     return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def retirement_files(root, files):
+def retirement_files(root, files, *, content=True):
     exact_names(root.parent, root.name)
     if not os.path.lexists(root):
         return None
@@ -532,7 +640,8 @@ def retirement_files(root, files):
     for name, path in inventory_paths(root, managed=files):
         directories.add(path.parent)
         present[name] = identity(path)
-        require(name in files and record(path) == files[name], "changed retirement candidate")
+        require(name in files and (record(path) == files[name] if content
+                                   else path.stat().st_size == files[name][0]), "changed retirement candidate")
     require(all(os.access(p, os.W_OK | os.X_OK) for p in directories),
             "retirement directory is read-only")
     return present
@@ -731,14 +840,17 @@ def described(root, release):
     return [root/"Bird/runtime"/f"{release_id(release)}.{name}" for name in BUILD_MEMBERS]
 
 
-def sign_build(bundle, key, number, follows):
+def sign_build(bundle, key, number, follows, packs=None, extras=()):
     require(type(number) is int and type(follows) is int and 0 <= follows <= number,
             "build numbers must satisfy 0 <= follows <= build")
     require({p.name for p in bundle.iterdir()} == {"boot", "runtime"}, "unexpected bundle member")
-    target = validate(bundle/"boot", bundle/"runtime", pinned=False)
+    target = validate(bundle/"boot", bundle/"runtime", pinned=False, needs=packs)
     for tree in ("boot", "runtime"):
         names = {name for name, _ in inventory_paths(bundle/tree, managed=target[tree])}
         require(names == target[tree].keys(), "bundle changed before signing")
+    if extras:
+        require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
+        target = dict(target, extras=sorted(extras))
     body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
                        follows=follows, loaders=[LOADER]))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
@@ -787,7 +899,7 @@ def read_description(body_path, sig_path, public):
     body = body_path.read_bytes()
     check_signature(body, sig_path.read_bytes(), public)
     desc = json.loads(body)
-    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() ==
+    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() - {"packs", "extras"} ==
             {"schema", "contract", "release", "build", "follows", "loaders", "boot", "runtime", "options"}
             and desc["schema"] == BUILD_SCHEMA and desc["contract"] == build_contract()
             and type(desc["build"]) is int and type(desc["follows"]) is int
@@ -801,13 +913,19 @@ def read_description(body_path, sig_path, public):
             isinstance(v, list) and len(v) == 2 and type(v[0]) is int and v[0] >= 0
             and isinstance(v[1], str) and re.fullmatch("[0-9a-f]{64}", v[1])
             for v in files.values()), "invalid signed inventory")
+    if "packs" in desc:
+        check_needs(desc["packs"])
+        require(not desc["options"] and set(desc["runtime"]) ==
+                {SYSTEM, *map(pack_file, desc["packs"])}, "invalid pack list")
+    extras = desc.get("extras", [])
+    require(isinstance(extras, list) and all(name in desc.get("packs", {}) for name in extras), "invalid pack list")
     # The operator names the installed loader; the build must admit it.
     require(LOADER in desc["loaders"], "build not signed for this loader")
     return desc
 
 
 def tree_of(desc):
-    return {k: desc[k] for k in ("release", "boot", "runtime", "options")}
+    return {k: desc[k] for k in ("release", "boot", "runtime", "options", "packs") if k in desc}
 
 
 def verify_build(bundle, public):
@@ -872,7 +990,17 @@ def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
                   capacity=lambda path: shutil.disk_usage(path).free):
     target = verify_build(bundle, public)
     active = installed_build(flash, data, public)
+    boot, runtime = paths(flash, data, target["release"])
+    wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1])
+    held = present_packs(target, runtime)
+    missing = sorted(map(pack_file, wanted - held))
+    require(all(os.path.lexists(bundle/"runtime"/name) for name in missing), "update lacks a chosen part")
+    files = with_packs(target, held | wanted)
+    # Before the new build is selected. The one running ignores extra lines.
+    note = (lambda: note_choices(data, target, wanted)) if "packs" in target else (lambda: None)
     if active == target:
+        note()
+        add_packs(bundle, runtime, target, missing, capacity, checkpoint)
         publish_description(bundle, data, target)
         sync_volume(data)
         sync_volume(flash)
@@ -883,14 +1011,20 @@ def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
     others = [n for n in stored_builds(data) if n not in (active["release"], target["release"])]
     require(not others, "accept or switch back the previous update first")
     check_selector_scratch(flash)
-    boot, runtime = paths(flash, data, target["release"])
+    if runtime.exists():  # Gone back from this build earlier: it may lack a part now chosen.
+        add_packs(bundle, runtime, target, missing, capacity, checkpoint)
+    else:  # A cut may have staged a part that is no longer wanted.
+        for name in target.get("packs", {}):
+            if name not in wanted:
+                (staging(runtime)/pack_file(name)).unlink(missing_ok=True)
     charged = {}
-    for dest, key in ((runtime, "runtime"), (boot, "boot")):
-        tree = remaining(dest, target[key], details=True)
+    for dest, key, listed in ((runtime, "runtime", files), (boot, "boot", target["boot"])):
+        tree = remaining(dest, listed, details=True)
         margin = MARGIN if key == "boot" or not tree["complete"] else 0
         reserve(dest.parent, key, tree["staging_bytes"] + margin, charged, capacity, "staging")
     checkpoint("preflight")
-    stage(bundle/"runtime", runtime, target["runtime"], checkpoint)
+    note()
+    stage(bundle/"runtime", runtime, files, checkpoint)
     checkpoint("runtime")
     stage(bundle/"boot", boot, target["boot"], checkpoint)
     checkpoint("boot")
@@ -904,6 +1038,17 @@ def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
     return dict(action="installed", release=target["release"], previous=active["release"])
 
 
+def add_packs(bundle, runtime, target, names, capacity, checkpoint):
+    """Put signed packs into an installed build's folder, one rename each."""
+    if not names:
+        return
+    reserve(runtime.parent, "runtime", sum(target["runtime"][n][0]+PER_FILE for n in names) + MARGIN,
+            {}, capacity, "staging")
+    for name in names:
+        publish(bundle/"runtime"/name, runtime/name, target["runtime"][name], runtime.parent/SCRATCH)
+        checkpoint("file")
+
+
 def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     """Delete every other build. Irreversible: run only after the new build passed."""
     active = installed_build(flash, data, public)
@@ -914,7 +1059,9 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
         desc = read_description(*described(data, name), public) if len(files) == 2 else None
         roots = paths(flash, data, name)
         if desc is not None:
-            candidates = [(root, retirement_files(root, desc[key]), desc[key])
+            # Names and sizes only. These bytes are about to be deleted, and
+            # reading them all doubled the wait on the handheld.
+            candidates = [(root, retirement_files(root, desc[key], content=False), desc[key])
                           for root, key in zip(roots, ("boot", "runtime"))]
             for root, present, tree in candidates:
                 retire(root, present, checkpoint, tree)
@@ -950,6 +1097,11 @@ def repair_build(flash, data, bundle, public, *, capacity=lambda path: shutil.di
     for root, key in ((runtime, "runtime"), (boot, "boot")):
         files = target[key]
         present = inventory(root, managed=files, interrupted=True) if os.path.lexists(root) else {}
+        if key == "runtime" and "packs" in target:
+            # What it holds, and what the card chose.
+            files = with_packs(target, present_packs(target, root) | wanted_packs(data, target, root))
+            require(all(os.path.lexists(bundle/key/name) for name in files if present.get(name) != files[name]),
+                    "the bundle lacks a part this card needs")
         require(not any(name.split("/")[0].lower() == SCRATCH for name in files)
                 and present.keys() <= files.keys(), "unexpected installed file")
         changes = [name for name in files if present.get(name) != files[name]]
@@ -978,6 +1130,8 @@ def build_main(argv):
                                            "build-revert", "build-repair"])
     parser.add_argument("--build", type=int, help="build-sign: this build's number")
     parser.add_argument("--follows", type=int, help="build-sign: lowest build it may replace")
+    parser.add_argument("--packs", type=Path, metavar="LAYOUT",
+                        help="build-sign: alpha-layout.json, when runtime/packs holds optional parts")
     parser.add_argument("paths", type=Path, nargs="+")
     a = parser.parse_args(argv)
     shapes = {"build-sign": 2, "build-verify": 2, "build-install": 4, "build-accept": 3,
@@ -992,7 +1146,12 @@ def build_main(argv):
         parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
     try:
         if a.action == "build-sign":
-            sign_build(a.paths[0], a.paths[1], a.build, a.follows)
+            needs, extras = None, []
+            if a.packs:
+                rows = {name: row for name, row in json.loads(a.packs.read_bytes())["parts"].items() if row["packed"]}
+                needs = {name: row["requires"] for name, row in rows.items()}
+                extras = [name for name, row in rows.items() if row.get("extra")]
+            sign_build(a.paths[0], a.paths[1], a.build, a.follows, needs, extras)
             return
         if a.action == "build-verify":
             desc = verify_build(*a.paths)

@@ -179,6 +179,17 @@ shared: on FAT, a cut just after a rename can leave the new name empty, and
 every later attempt then stopped on an "unexpected partial file". An empty
 file in a half-written build is now written again.
 
+**Optional parts** ([choices](CHOICES.md#updates-and-the-signature-approved)). A
+build signed with `--packs alpha-layout.json` lists every pack and what each
+needs. An update drops only the parts a card left out
+([the rule](CHOICES.md#what-an-update-keeps)). After choosing more, copy the
+same update file again and **Tools > Update** adds them. Builds without packs
+work as before.
+
+Long checks show the amount read, so the screen never stands still. **Keep**
+hashes the new build's files and deletes the old one by name and size, without
+reading it again.
+
 To publish, sign the bundle as before and pack it:
 
 ```sh
@@ -311,6 +322,17 @@ and selections, low space and ambiguous names.
 AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
 buttons, and power cuts inside each write and after each point of no return.
 The kernel there is Ubuntu 6.8, not ours, and USB export is not emulated.
+
+**Rare standstills in these guests came from the emulator, not from birdOS.**
+About one run in fifty stopped for good, always at another point. One was caught
+on 2026-12-22 in a power cut repair. The guest slept until its next timer. QEMU
+8.2.2 held that timer in its list, minutes overdue, with a finished card
+transfer waiting, while its main loop slept without a limit. When a debugger
+touched it, the same run went on and passed. A handheld has no such loop, and
+neither tool waits without a limit for anything but a card write. Our guests now
+[touch QEMU every 5 seconds](../tools/cloud/guest_diagnostics.py), so a missed
+wakeup costs seconds. Another wait was the test's own: its power-cut watcher
+looped on a finished tool. It is fixed too.
 Host tests cover the pinning on its own. A complete release built with
 `rescue_key` needs the Mac's SYSTEM build and has not been made.
 

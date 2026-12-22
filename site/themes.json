@@ -116,12 +116,12 @@
   {
    "id": "cart-3d",
    "name": "Cartridges (3D)",
-   "licence": "MIT"
+   "licence": "GPL-2.0-or-later"
   },
   {
    "id": "cart-bird",
    "name": "Cartridges (birdOS edition)",
-   "licence": "MIT"
+   "licence": "GPL-2.0-or-later"
   },
   {
    "id": "cart-original",

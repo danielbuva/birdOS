@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Mock subprocess only: guest boot logs, timeout statuses and defaults."""
+"""Guest monitor facility and mock-only boot diagnostics/filesystem checks."""
 import contextlib
+import errno
 import io
 import json
 import runpy
+import socket
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +15,42 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/cloud"))
-from guest_diagnostics import capture
+import guest_diagnostics
+from guest_diagnostics import awake, capture
+
+def monitor_unavailable():
+    """Probe a plain independent local socket, not the production helper."""
+    with tempfile.TemporaryDirectory(prefix="qemu-probe-") as d:
+        path = str(Path(d) / "monitor")
+        try:
+            with socket.socket(socket.AF_UNIX) as listener, socket.socket(socket.AF_UNIX) as client:
+                listener.settimeout(2)
+                client.settimeout(2)
+                listener.bind(path)
+                listener.listen()
+                client.connect(path)
+                listener.accept()[0].close()
+        except OSError as error:
+            # Only explicit host facility denials qualify. Timeouts,
+            # unexpected path errors, and the real monitor test never skip.
+            if error.errno not in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT,
+                                   errno.EPROTONOSUPPORT, errno.ENOSYS):
+                raise
+            return errno.errorcode[error.errno]
+    return None
+
+
+# The keep-awake socket: added to the command, and really touched.
+unavailable = monitor_unavailable()
+if unavailable is None:
+    with awake(["qemu"], every=0.01) as (name, option, where), socket.socket(socket.AF_UNIX) as monitor:
+        assert (name, option) == ("qemu", "-monitor") and where.endswith(",server=on,wait=off")
+        monitor.settimeout(10)
+        monitor.bind(where.removeprefix("unix:").split(",")[0])
+        monitor.listen()
+        monitor.accept()[0].close()
+        monitor.accept()[0].close()
+guest_diagnostics.awake = contextlib.nullcontext
 
 command = ["qemu-system-aarch64", "-L", "/fixture/qemu-data"]
 kwargs = dict(stage="tool keys=AA", at="", release="v1", card=Path("/fixture/card"),
@@ -111,3 +148,6 @@ with tempfile.TemporaryDirectory() as directory:
         else:
             assert not out.getvalue() and not err.getvalue()
 print("Mock-only filesystem check: diagnostics retained on failure, status unchanged, extracted copy removed")
+if unavailable is not None:
+    print(f"SKIP: independent AF_UNIX monitor probe denied ({unavailable}); other checks passed")
+    raise SystemExit(77)

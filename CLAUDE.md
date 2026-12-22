@@ -34,6 +34,7 @@ only what the task needs:
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
+| Panel and other per-unit answers: where they live (proposal) | [UNIT_SETUP](docs/UNIT_SETUP.md) |
 | Deep sleep: policy, latency split, trial steps | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
@@ -126,6 +127,9 @@ security fixes for every component.
 - Work autonomously and batch anything that needs dani to the end. For sudo
   on the Mac, open Terminal with the command already running (osascript) so
   dani only types the password; don't hand over commands to paste.
+- birdOS's own code is GPL-2.0-or-later ([LICENSING.md](LICENSING.md)). Patches
+  keep their project's license. Check a license before copying code in, and
+  keep GPL code out of libraries that closed programs load.
 - Native ports: never do per-port work. Ports run under the bird-kiosk
   compositor. Only first-class apps like RetroArch get the direct
   no-compositor path.
