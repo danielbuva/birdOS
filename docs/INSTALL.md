@@ -37,7 +37,8 @@ It runs completely from the memory card. Nothing on your console is changed.
 4. **Wait** until it says it is finished, then take the card out.
 5. **Turn your console off.** Take out the card it came with and keep it safe.
 6. **Put the birdOS card in slot TF1.** Leave the other slot empty.
-7. **Turn it on.** You should see the birdOS menu.
+7. **Turn it on.** You should see the birdOS menu. The first start takes a
+   little longer.
 
 ## Add your games
 
