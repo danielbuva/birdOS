@@ -1,6 +1,6 @@
 """A resumed game continues with the same pictures and samples. Inputs are all authored.
 
-check-continuity.py stella|fuse|gearsystem CORE OBSERVE...
+check-continuity.py stella|fuse|gearsystem|genesis_plus_gx CORE OBSERVE...
 
 The pinned cores saved the machine but not the sound still on its way to the
 speaker, and Gearsystem not even the sound chip, so a resumed game played
@@ -13,6 +13,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+# The lab's games sit beside this recipe in the repository and in /tools in the container.
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "a53"), "/tools/a53"]
+import frame_roms
 
 TAGS = {"stella": b"birdTIA1", "fuse": b"birdZXS1"}
 
@@ -98,11 +102,21 @@ def sega(game_gear):
     return bytes(code).ljust(32768, b"\0")
 
 
+# Cores whose block sits where the pinned build never looks, so both builds read
+# both states: tag, bytes after it, whether an older state is as long, whether the
+# picture survives one, and the games.
+BLOCKS = {
+    "gearsystem": (b"birdSMS1", 8, False, True, lambda: (
+        ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
+    # Its states have one size and end in unused space.
+    "genesis_plus_gx": (b"birdGEN1", 0, True, False, lambda: (
+        ("Check.md", frame_roms.rom("md")), ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
+}
+
+
 def blocks(kind, folder, core, command):
-    """Cores whose block sits before their own header, so both builds read both states."""
-    games = {"gearsystem": (("Check.sms", sega(False)), ("Check.gg", sega(True)))}[kind]
-    tag, tail = {"gearsystem": (b"birdSMS1", 8)}[kind]
-    for name, data in games:
+    tag, tail, same_size, same_picture, games = BLOCKS[kind]
+    for name, data in games():
         rom = folder / name
         rom.write_bytes(data)
         for warm in (120, 121):
@@ -118,14 +132,14 @@ def blocks(kind, folder, core, command):
             assert state[end - 8:end] == tag, "no continuity tag"
             length, = struct.unpack_from("<I", state, end - 12)
             start = end - 12 - length
-            older = state[:start] + state[end:]
+            older = state[:start] + (bytes(end - start) if same_size else b"") + state[end:]
             path.write_bytes(older)
             old = observe(command, core, rom, folder, "read", warm, path)
-            assert picture(old) == picture(original)
+            assert picture(old) == picture(original) or not same_picture
             assert old != original, "the block should be what carries the sound"
 
             for broken in (
-                state[:-1], state[1:], older[:-1], older[1:], older[tail:], state[-1000:], state[-tail:],
+                state[:-1], state[1:], older[:-1], older[1:], state[-1000:], state[-8:], state + b"\0",
                 state[:end - 12] + struct.pack("<I", 3) + state[end - 8:],
                 state[:start] + b"\xff" * length + state[start + length:],
             ):

@@ -140,6 +140,10 @@ one() (
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp
             patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
+        # FM busy time, bus refresh, pads and the sound still on its way.
+        genesis_plus_gx)
+            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
+            patch -p1 --fuzz=0 </recipe/genesis-state.patch ;;
         # Load a state right after saving one, as undo does.
         flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch ;;
         # Carry the sound still on its way to the speaker in states, and
@@ -261,7 +265,7 @@ one() (
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    if [[ $core = stella || $core = fuse || $core = gearsystem ]]; then
+    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi

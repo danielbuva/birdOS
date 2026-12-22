@@ -109,10 +109,10 @@ ways, with 432 to 449 button changes:
 | **Nestopia** | exact | exact | exact | exact | exact | none |
 | **Snes9x** | exact | exact | exact | exact | exact | none |
 | **Gearsystem**, [patched](#what-our-patches-add-to-the-state) | exact | exact | exact | exact | exact | none |
+| Genesis Plus GX, patched | exact | exact | differs | exact | exact | Battery, frame 3 to 53, byte 1, by design |
 | Beetle PCE Fast | exact | differs | exact | exact | exact | Sound, frame 1, byte 0 |
 | Gambatte | exact here | differs | exact | exact here | differs | Sound, frame 1, byte 0. State byte 250 |
 | mGBA | exact | differs | run-ahead only | exact | differs | Sound, frame 1, byte 0. State byte 306 |
-| Genesis Plus GX | exact here | differs | differs | differs | differs | RAM, frame 1, byte 18. Battery byte 1 |
 
 "First" is the frame after the first restore. Then homebrew cartridges, 600 frames each,
 with run-ahead and preemptive frames. The files stay out of the repository.
@@ -122,7 +122,7 @@ with run-ahead and preemptive frames. The files stay out of the repository.
   differs in 11 of them, at 2729. It is a flag that makes the renderer
   work out its clip windows again, and nothing that is played depends on it.
 - Gambatte: picture and RAM go wrong in 6 of 9 games.
-- Genesis Plus GX: RAM goes wrong in all 10, the picture in 7.
+- Genesis Plus GX before its patch: RAM goes wrong in all 10, the picture in 7. Not repeated since.
 - Gearsystem before its patch: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
 - mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
   its own state ("CPU cycles are negative") on 7 of 900 frames of run-ahead. It
@@ -136,7 +136,7 @@ where marked):
 | Beetle PCE Fast | The sound buffer and each channel's last output level. With both back, every byte is exact (**confirmed**) |
 | Gambatte | The same two, and the counters that decide when a picture is skipped. With them back, the two homebrew games tried with preemptive frames are exact (**confirmed**). The authored game still has a small sound difference on one frame in five. Saving also nudges the sound unit |
 | Gearsystem | The sound chip's registers. Loading any state resets it (`Audio::LoadState`), so music stops until the game writes to the chip again. **Fixed**, see below |
-| Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing |
+| Genesis Plus GX | Battery RAM, so a hidden frame's writes stay in the save (**confirmed**), and how long the FM chip stays busy, which shifts the 68000's timing. All but the battery is **fixed**, see below |
 | mGBA | Part of the sound unit. The battery copy can keep a write from a frame that was taken back, until the game's next write |
 
 Turbo buttons count frames outside the state in several cores, so the check leaves
@@ -207,9 +207,25 @@ damaged state, or one of the wrong length, is refused before the running game ch
 | Core | Added | An older state | A new state in the pinned core |
 | --- | --- | --- | --- |
 | Gearsystem ([patch](../tools/system/gearsystem-state.patch)) | The sound chip's registers and running counters, the tail of its samples and the filter: 368 bytes before the header. The volume that goes with the FM unit is set again too | Loads. As before, the sound chip is silent until the game writes to it. The FM unit was always complete | Loads as an older one |
+| Genesis Plus GX ([patch](../tools/system/genesis-state.patch)) | FM busy time and last output, the 68000's bus refresh and prefetch, waiting volume changes, the tail of the samples, the pads' line and 6-button counters, the interlace field: 872 bytes in the unused end of its fixed-size state | Loads, and plays on better than before (next paragraph) | Loads as an older one |
+
+**Loading any state froze the Mega Drive's HV counter** until the game set the video mode
+again: the reset inside the load latches it, and restoring the registers skips the step
+that frees it. Games read that counter for timing and for chance. And with a Japanese
+Master System in this core, a load muted the tone chip while FM was on. Both are fixed
+for older states too.
+
+**The battery save stays out of Genesis Plus GX's state.** By the
+[resume design](DATA_V1.md#managed-core-ownership) the battery file decides which
+progress is newest, so a state must never bring an older one back. The core is
+therefore not exact and stays refused for run-ahead. If one preemptive frame proves
+worth it on B (check B19), the battery can go into just the states that RetroArch asks for as
+run-ahead (`RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE`): they never reach the
+card. Serial EEPROM chips and the Mega CD would need the same first.
 
 [check-continuity.py](../tools/system/check-continuity.py) runs in the core recipe: an
 authored game saves, another process loads the state, and all 240 following frames
 must match in picture and sound. For Gearsystem that is a Master System game with
-notes held on the sound chip and the FM unit, and a Game Gear game in stereo.
+notes held on the sound chip and the FM unit, and a Game Gear game in stereo. Genesis
+Plus GX plays those two and the lab's Mega Drive game.
 (**Guest**, 2026-12-22.)
