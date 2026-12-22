@@ -550,9 +550,26 @@ of linked text and +1,971 B of LZ4 bytes.
 | --- | ---: | ---: | ---: | --- |
 | HZ=300 control | 15,302,664 | 8,102,874 | 11,365,433 | 57ff85fb28bd / acdbafd5b74a |
 | HZ=1000 | 15,302,664 | 8,104,845 | 11,373,599 | bc741b0f36ce / 18c4beead82a |
+| HZ=300, SCHED_AUTOGROUP=n | 15,302,664 | 8,102,591 | 11,360,932 | def9f95b681c / 38c3c59d4187 |
+
+The grouping comparison is against the 300 Hz control, not 1000 Hz.
+Only SCHED_AUTOGROUP changed (resolved config SHA-256 starts
+cfc12f8bcc63). Raw Image size held, LZ4 fell by 283 B, and GNU size's
+linked text count fell by 4,501 B. Both DTB hash gates and the linked
+PLL notifier order passed. No guest or handheld timing was measured.
 
 The current main kernel has since gained an unrelated UART patch and
 overlay; the comparison deliberately uses the earlier matched recipe.
-The additional autogroup split remains a separate host follow-up.
+The live sysctl is a policy probe, not a full reproduction of removing
+the feature: the [scheduler checks the flag at group selection][autogroup-h],
+but [setsid still creates and attaches a group][setsid] through
+[autogroup_create][autogroup-c]. Test fresh sessions per setting and
+record the actual CPU-controller placement. The compile-out retains
+CGROUP_SCHED and FAIR_GROUP_SCHED; it is not a cgroups-removal test.
+
+[autogroup-h]: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/kernel/sched/autogroup.h?h=v7.0.11#n32
+[setsid]: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/kernel/sys.c?h=v7.0.11#n1298
+[autogroup-c]: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/kernel/sched/autogroup.c?h=v7.0.11#n194
+
 No change to kernel.sh, support policy or installed state is proposed
 from bytes alone.
