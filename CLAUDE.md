@@ -43,6 +43,7 @@ only what the task needs:
 | Recent games on the Menu button, and their setting | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Tools > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
+| How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |

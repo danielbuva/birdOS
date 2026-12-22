@@ -251,6 +251,11 @@ issue holds the current split, so check it before starting anything.
   [A kernel patch and a RetroArch driver](docs/PLANE_DISPLAY.md) pass host tests.
   Not in the build, waits for a trial on B.
 
+**How birdOS plays games, proposed 2026-12-22 (dani asked for the plan).** [One design](docs/PLAYING_GAMES.md)
+for menu, game, picture, sound and saves in place of RetroArch: the menu stays alive on its own
+screen layer, and a small program draws each game just ahead of the panel's light. It starts with two
+lab programs on B, and nothing is built before dani says so.
+
 **[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
 the list, each game going on where it stopped, and Tools > RECENT GAMES sets how many
 show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). The

@@ -87,8 +87,8 @@ How we apply that to a change today (our reading):
 - What is fixed on this handheld belongs in the C code or the build, not in a script
   that checks it at each launch.
 
-**A player of our own is being planned** (dani asked for the plan on 2026-12-22, building it is
-not decided). It is not a smaller RetroArch: it "can be completely reimagined to fit our
+**A player of our own is [planned](PLAYING_GAMES.md)** (dani asked for the plan on 2026-12-22,
+building it is not decided). It is not a smaller RetroArch: it "can be completely reimagined to fit our
 goals and priorities" ([the vision](../DEV_PLAN.md#the-vision)). RetroArch stays as the
 control for speed and correct behavior, and saves, states and settings must keep working.
 
