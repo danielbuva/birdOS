@@ -43,36 +43,66 @@ i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST
 stage= at=
 for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; esac; done
 : >/dev/fb0
-both() { mount -t vfat -o "$1" /dev/mmcblk0p1 /mnt/f && mount -t exfat -o "$1" /dev/mmcblk0p2 /mnt/d || echo "GUEST mount"; }
-list() {
-	both ro
-	(cd /mnt; find f d -type f ! -name storage.ext4 -exec sha256sum {} +) | sed 's/^/FILE /'
-	echo "STORAGE $(wc -c </mnt/d/Bird/runtime/storage.ext4) $(head -c 65536 /mnt/d/Bird/runtime/storage.ext4 | sha256sum)"
-	umount /mnt/f; umount /mnt/d
-}
+. /list.sh
 case $stage in
 prepare)
 	both rw
 	cp -r /tree/boot/. /mnt/f/; cp -r /tree/data/. /mnt/d/
 	truncate -s 268435456 /mnt/d/Bird/runtime/storage.ext4
 	umount /mnt/f; umount /mnt/d; echo PREPARED ;;
-repair)
-	/bird-rescue; echo "RESULT $?"; echo "FRAME $(wc -c </dev/fb0)"
-	echo "MOUNTS $(grep -c mmcblk0 /proc/mounts)"; dmesg | tail -n 9; list ;;
-cut)
+repair|A|B|cut)
+	# As the early system does it: BIRD read-only at /flash, L2+R2 held, then
+	# the real card mode script. Only the USB gadget is stood in for, by plain
+	# files, because QEMU has no device controller.
+	mkdir -p /flash /run/udc/fake /run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0
+	mount -t vfat -o ro,noatime /dev/mmcblk0p1 /flash || echo "GUEST flash"
+	echo configured >/run/udc/fake/state
+	lun=/run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file
+	keys=-; case $stage in A|B) keys=$stage ;; esac
+	/press "$keys" & usleep 500000
+	# The computer ejects, except for "B": that one only looks and unplugs. A
+	# card handed back after a failed repair is unplugged too.
+	(
+		until [ -s $lun ]; do usleep 100000; done; sleep 2
+		[ $stage = B ] && { echo not attached >/run/udc/fake/state; exit; }
+		: >$lun
+		until [ -s $lun ]; do usleep 100000; done; sleep 2
+		echo not attached >/run/udc/fake/state
+	) &
+	export BIRD_CARD_BUSYBOX=/early-busybox BIRD_CARD_CONFIGFS=/run/cfg BIRD_CARD_UDC_ROOT=/run/udc
+	export BIRD_CARD_KEYS=/card-keys BIRD_CARD_FATCHECK=/bin/true
+	if [ $stage != cut ]; then exec /bird-card-mode.sh check; fi
 	# Stop as soon as one file appears (+path) or goes away (-path).
-	/bird-rescue & tool=$! w=/run/bird/rescue-${at#?}
+	/bird-card-mode.sh check & tool=$! w=/run/bird/rescue-${at#?}
 	alive() { kill -0 $tool 2>/dev/null || { echo "GUEST missed $at"; poweroff -f; }; }
 	# Looking inside a mount would block its unmount, so wait for the last one.
 	until grep -q rescue-bird /proc/mounts; do alive; done
 	case $at in +*) until [ -e "$w" ]; do alive; done ;; -*) while [ -e "$w" ]; do alive; done ;; esac
 	echo b >/proc/sysrq-trigger ;;
-A|B)
-	/press "$stage" & usleep 500000
-	/bird-rescue offer; echo "RESULT $?"; echo "FRAME $(wc -c </dev/fb0)"
-	echo "MOUNTS $(grep -c mmcblk0 /proc/mounts)"; list ;;
 esac
 sync; poweroff -f
+"""
+
+LIST = r"""both() { mount -t vfat -o "$1" /dev/mmcblk0p1 /mnt/f && mount -t exfat -o "$1" /dev/mmcblk0p2 /mnt/d || echo "GUEST mount"; }
+list() {
+	both ro
+	(cd /mnt; find f d -type f ! -name storage.ext4 -exec sha256sum {} +) | sed 's/^/FILE /'
+	echo "STORAGE $(wc -c </mnt/d/Bird/runtime/storage.ext4) $(head -c 65536 /mnt/d/Bird/runtime/storage.ext4 | sha256sum)"
+	umount /mnt/f; umount /mnt/d
+}
+"""
+
+# What the script runs as BusyBox. Like the early one it has no chmod. Leaving
+# the card ends the test, so report what is on it first.
+EARLY = r"""#!/bin/busybox sh
+case $1 in
+chmod) echo "GUEST the early BusyBox has no chmod"; exit 127 ;;
+reboot|poweroff)
+	. /list.sh
+	echo "LEAVE $1"; echo "FRAME $(wc -c </dev/fb0)"; echo "MOUNTS $(grep -c mmcblk0 /proc/mounts)"
+	dmesg | grep "bird card-mode"; list; sync; exec /bin/busybox poweroff -f ;;
+esac
+exec /bin/busybox "$@"
 """
 
 PRESS = r"""
@@ -85,7 +115,13 @@ int main(int argc, char **argv) {
     struct uinput_setup s = { .id = { 25, 18507, 5343, 256 } };
     strcpy(s.name, "H700 Gamepad");
     if (fd < 0 || ioctl(fd, UI_SET_EVBIT, EV_KEY) || ioctl(fd, UI_SET_KEYBIT, key) ||
+        ioctl(fd, UI_SET_KEYBIT, BTN_TL2) || ioctl(fd, UI_SET_KEYBIT, BTN_TR2) ||
         ioctl(fd, UI_DEV_SETUP, &s) || ioctl(fd, UI_DEV_CREATE)) { write(1, "GUEST uinput\n", 13); return 1; }
+    for (int code = BTN_TL2; code <= BTN_TR2; code++) {
+        struct input_event e[2] = { { .type = EV_KEY, .code = code, .value = 1 }, { .type = EV_SYN } };
+        write(fd, e, sizeof(e));
+    }
+    if (*argv[1] == '-') for (;;) pause();
     for (int i = 0; i < 600; i++) {
         struct input_event e[2] = { { .type = EV_KEY, .code = key, .value = i & 1 }, { .type = EV_SYN } };
         write(fd, e, sizeof(e));
@@ -114,8 +150,13 @@ class Guest:
         (self.root/"init").write_text(INIT)
         (work/"press.c").write_text(PRESS)
         run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/"press.c", "-o", self.root/"press")
-        rescue.compile_tool(public, work/"rescue", self.root/"bird-rescue")
-        for name in ("init", "press", "bird-rescue", "bin/busybox"):
+        (self.root/"list.sh").write_text(LIST)
+        (self.root/"early-busybox").write_text(EARLY)
+        # The shipped script with its pinned tool, and the shipped key check.
+        shutil.copy(work/"overlay/bird-card-mode.sh", self.root/"bird-card-mode.sh")
+        run("sh", ROOT/"kernel/rocknix/build-bird-local-binary.sh", "--build", "bird-card-keys",
+            "--object", work/"card-keys.o", "--output", self.root/"card-keys")
+        for name in ("init", "press", "early-busybox", "bird-card-mode.sh", "card-keys", "bin/busybox"):
             (self.root/name).chmod(0o755)
         self.archive()
 
@@ -131,10 +172,10 @@ class Guest:
             shutil.rmtree(self.root/"tree")
         return out
 
-    def boot(self, card, stage, initrd="initrd", at=""):
-        p = subprocess.run([str(a) for a in ("timeout", "240", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
+    def boot(self, card, stage, initrd="initrd", at="", release="v1"):
+        p = subprocess.run([str(a) for a in ("timeout", "600", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
                 "-nographic", "-no-reboot", "-net", "none", "-kernel", self.kernel, "-initrd", self.work/initrd,
-                "-append", f"console=ttyAMA0 quiet panic=-1 bird_release=v1 stage={stage} at={at}",
+                "-append", f"console=ttyAMA0 quiet panic=-1 bird_release={release} stage={stage} at={at}",
                 "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
                 "-device", "sd-card,drive=card")], stdin=subprocess.DEVNULL, capture_output=True, text=True)
         text = p.stdout.replace("\r", "")
@@ -202,9 +243,19 @@ def main(kernel, busybox, *modules):
         tree = work/"tree"
         flash, data = tree/"boot", tree/"data"
         noise = random.Random(1)
+        (work/"overlay").mkdir()
+        (work/"tool").mkdir()
+        shutil.copy(ROOT/"kernel/rocknix/stock-root/bird-card-mode.sh", work/"overlay")
+        listed = []
+        rescue.install(public, work/"rescue", work/"tool", work/"overlay", listed)
         for number, name in enumerate(("v1", "v2"), 1):
             fixture(work/name/"boot", work/name/"runtime", name, ["music"],
                     kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB))
+            release = work/name/"boot"
+            shutil.copy(work/"tool"/rescue.NAME, release)
+            rows = release/"deploy-manifest.tsv"
+            rows.write_text(rows.read_text() + "".join("\t".join(r)+"\n" for r in listed))
+            (release/".complete").write_text(u.record(rows)[1]+"\n")
             u.sign_build(work/name, keys[number-1], number, number-1)
         put(data, "Bird/layout", b"bird-layout-v1-A\n")
         put(data, "ROMS/GB/Test.sav", b"saved")
@@ -224,6 +275,10 @@ def main(kernel, busybox, *modules):
         (damaged/"data/Bird/runtime/v1"/u.SYSTEM).unlink()
         (damaged/"boot"/u.SELECTOR).write_bytes(b"torn")
         shutil.copytree(work/"v1", damaged/"data/Bird/incoming/v1")
+        # BIRD's copy of the tool is damaged too: the bundle's carries the repair.
+        toolless = work/"toolless"
+        shutil.copytree(damaged, toolless)
+        (toolless/"boot/bird-releases/v1"/rescue.NAME).write_bytes(b"rot")
         foreign = work/"foreign"
         shutil.copytree(damaged, foreign)
         with (foreign/"data/Bird/incoming/v1/build.sig").open("wb") as out:
@@ -241,36 +296,42 @@ def main(kernel, busybox, *modules):
         broken = guest.card("broken", damaged)
         newer = guest.card("newer", updated)
         stranger = guest.card("stranger", foreign)
+        no_tool = guest.card("no-tool", toolless)
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
             run("cp", "--sparse=always", source, card)
+            release = "v2" if stage in ("A", "B") else "v1"
             if cut is not None:
-                text = guest.boot(card, "cut", at=cut)
-                assert "sysrq: Resetting" in text and "RESULT" not in text, text
-            text = guest.boot(card, stage)
+                text = guest.boot(card, "cut", at=cut, release=release)
+                assert "sysrq: Resetting" in text and "LEAVE" not in text, text
+            text = guest.boot(card, stage, release=release)
             found, log = files(text)
             if cut:  # Without its description a leftover signature is not a bundle.
                 found.pop("d/Bird/incoming/v1/build.sig", None)
             problem = {k for k in found.keys() | want.keys() if found.get(k) != want.get(k)}
-            assert f"RESULT {result}\n" in text and "MOUNTS 0\n" in text and not problem, (
+            left, note = result
+            assert f"LEAVE {left}\n" in text and note in text and "MOUNTS 0\n" in text and not problem, (
                 name, problem, [line for line in text.splitlines() if not line.startswith("FILE ")])
-            assert ("FRAME 1382400\n" in text or cut) and "STORAGE 268435456 " in text, text[-3000:]
+            assert "STORAGE 268435456 " in text, text[-3000:]
             if cut is None:
                 assert bool(log) == (stage == "repair"), "rescue log"
                 guest.check_volumes(card)
             card.unlink()
-            return f"ok {name}" + (
-                f" ({text.count('damaged or missing')} of 3 files still to write)" if cut else "")
+            return f"ok {name}"
 
-        jobs = [("repair", broken, "repair", 0, intact), ("go-back", newer, "A", 0, went_back),
-                ("keep-new", newer, "B", 1, after_update), ("foreign-key", stranger, "repair", 1, untouched)]
+        repaired = ("reboot", "card update: 0")
+        jobs = [("repair", broken, "repair", repaired, intact),
+                ("repair-without-tool", no_tool, "repair", repaired, intact),
+                ("go-back", newer, "A", ("reboot", "previous build selected"), went_back),
+                ("keep-new", newer, "B", ("poweroff", "leaving: unplugged"), after_update),
+                ("foreign-key", stranger, "repair", ("poweroff", "card update: 1"), untouched)]
         # One stop inside each write and after each point of no return.
         cuts = {"system-writing": "+data/Bird/runtime/v1/.bird-write", "system-renamed": f"+data/Bird/runtime/v1/{u.SYSTEM}",
                 "kernel-writing": "+bird/bird-releases/v1/.bird-write", "tree-complete": "+bird/bird-releases/v1/.complete",
                 "selector-writing": "+bird/extlinux/.bird-write", "cleanup": f"-data/Bird/incoming/v1/runtime/{u.SYSTEM}",
                 "bundle-gone": "-data/Bird/incoming/v1/build.json"}
-        jobs += [("cut-"+name, broken, "repair", 0, intact, at) for name, at in cuts.items()]
+        jobs += [("cut-"+name, broken, "repair", repaired, intact, at) for name, at in cuts.items()]
         with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2)-1))) as pool:
             for line in pool.map(lambda job: finish(*job), jobs):
                 print(line, flush=True)

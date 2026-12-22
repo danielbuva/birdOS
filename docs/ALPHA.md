@@ -79,7 +79,7 @@ The rest of this page is for the people building birdOS.
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
-| Updater on the console, checked on C | In progress, see [updating an alpha](#updating-an-alpha) | Update thread, then Mac thread |
+| Updater on the console, checked on C | Built, host and guest. Needs the image assembled with `--signed` from a bundle made with the trust file, then the [C checks](ONE_BUILD_UPDATE.md#updating-on-the-handheld) | Update thread, then Mac thread |
 | Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page is a preview without a download. Joining an image in the browser works on a host; packs on the console and in the updater are open | Alpha thread, with Dot and the Mac thread |
 | A few themes | Not started, on purpose. dani: later | dani says when |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
@@ -91,14 +91,14 @@ The rest of this page is for the people building birdOS.
 
 ## Updating an alpha
 
-A tester's console cannot install a newer build today. The rescue tool only
-repairs the build it has or goes back to the previous one. dani decided on
-2026-12-22 that the alpha waits for a simple updater that runs on the console.
-This is why:
+Testers copy one file to BIRD-DATA and choose **Tools > Update**
+([how it works](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). Built and tested
+on a host and in a guest, not yet on a console. dani decided on 2026-12-22 that
+the alpha waits for it. This is why:
 
 | | Without the updater | With the updater |
 | --- | --- | --- |
-| New build | Copy BIRD-DATA to a computer, write the new image, copy it back | Copy one file to the card or download it, then confirm on the console. Games, saves and settings stay |
+| New build | Copy BIRD-DATA to a computer, write the new image, copy it back | Copy one file to the card, then confirm on the console. Games, saves and settings stay |
 | Bad build | Write the older image again | Go back with L2 + R2, unless the new build stops too early for that |
 | Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
 | Fits | A few testers and a few builds | Frequent builds |

@@ -1,6 +1,7 @@
 # Updates and recovery with one build
 
-**Proposed design.** Nothing here is installed. It turns dani's rule of
+**Proposed design.** The updater, the rescue tool and the one-build steps are
+built; each section says where they were tested. It turns dani's rule of
 2026-12-21 into an update and recovery contract: the latest stable build is
 the only build, and it is also what repairs itself. Existing behavior is
 marked **Today** and keeps its evidence in the linked pages. The loader and
@@ -138,6 +139,70 @@ far enough for SSH still needs L2+R2 or a reader.
 A, B and C use a development key that dani approved on 2026-12-21. It is for
 these units only. dani chooses another key before any public release.
 
+## Updating on the handheld
+
+*Built 2026-12-22, tested on a host and in a guest, on no unit yet.*
+
+A tester copies one `.birdupdate` file to the top of the games drive
+(BIRD-DATA), opens **Tools > Update** and confirms. Nothing looks for the file
+at boot or in the menu.
+
+| Step | What happens |
+| --- | --- |
+| Find | The newest file signed by a key this build trusts. Other files are passed over |
+| Hand over | The running build checks only the signature and that the number is higher, then runs the installer carried inside the signed update |
+| Ask | "Install this update?" with the version and commit. A installs, B cancels |
+| Check | Battery 30%, or 20% while charging. Free space on BIRD-DATA for two unpacked copies |
+| Install | Unpack to `Bird/incoming/update`, then [installing a build](#installing-a-build) steps 2 to 5 with `offline.py`. Remove the unpacked copy and the file. Restart |
+| Keep or go back | The next **Tools > Update** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
+
+**What can never change after a build ships** is small: the menu entry, the
+signature check, the version comparison and the file format (a ZIP of the
+signed bundle). Everything else comes from the update being installed, so a
+later build can change the kernel, the layout checks or the screens without
+stranding older testers. `handheld.py pack` refuses a bundle without the
+updater and a trust file, for the same reason.
+
+The release carries [handheld.py](../kernel/rocknix/provision/handheld.py),
+`offline.py`, what they import and `trust.pubs` in `update/` on BIRD, outside
+`bird/`, so no boot reads or hashes them. `finalize_layout(rescue_key=...)`
+writes the trust file. The updater runs only on the full system, so it uses
+nothing from the early BusyBox. It never writes saves, settings or STORAGE.
+
+A power cut leaves the old or the new build selected. Running **Tools >
+Update** again resumes or finishes. A half-written build that nothing
+describes is removed before the next install, so it cannot fill BIRD.
+
+To publish, sign the bundle as before and pack it:
+
+```sh
+python3 -B kernel/rocknix/provision/offline.py build-sign BUNDLE KEY --build N --follows M
+python3 -B kernel/rocknix/provision/handheld.py pack BUNDLE birdos-VERSION.birdupdate
+```
+
+The first image is assembled from the same bundle with
+[`image.py --signed`](CARD_LAB.md#image-from-a-signed-build), which puts the
+signed description on the card. An image without it cannot take updates.
+
+[test-handheld.py](../kernel/rocknix/tests/test-handheld.py) covers keep, go
+back, cancel, refusals, low battery and space, a damaged file, a replaced key
+and a death at every write.
+[check-update-guest.py](../tools/cloud/check-update-guest.py) runs it on an
+emulated card with real buttons and power cuts, with an Ubuntu kernel and
+Python rather than ours.
+
+**Needs C** (layout A, two test-key builds assembled with `--signed`):
+
+1. Tools shows UPDATE. With no file it says so, and A or B returns to the menu.
+2. Copy the file to BIRD-DATA from a Mac, install it. The screens are readable
+   and upright, A and B match the printed buttons, the console restarts into
+   the new version. Time it, and note the free space used.
+3. Tools > Update: keep it. Repeat with another file and go back instead.
+4. Pull power once during "Installing", start, run it again.
+5. A file signed with another key is refused. L2+R2 on a trial build offers to
+   go back.
+6. Saves, settings and games are unchanged. Cold boot medians are unchanged.
+
 ## Recovery
 
 ### Switching back
@@ -251,12 +316,8 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 
 **Limits to know before shipping:**
 
-- **A tester's console cannot install a newer build today.** The rescue tool
-  only repairs the build it has or goes back. Installing needs the developer
-  link, which public images lack, or a Linux card reader. So without a reflash
-  or a reader, no console can be given new keys. The spare still lets repair
-  bundles work. An on-console updater has to exist in the image testers flash
-  for this to change, and it must take its trust from the installed build.
+- A console gets new keys only by installing a build that carries them, with
+  the [updater](#updating-on-the-handheld). It needs a build that still starts.
 - **A leak cannot be called back.** A console stops trusting a key only after
   it installs the replacement. Because either key alone signs, whoever holds a
   leaked one can also publish a build that drops the other.

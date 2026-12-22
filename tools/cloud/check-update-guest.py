@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import random
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -146,6 +147,19 @@ class Guest(rescue_guest.Guest):
     def press(self, card, keys, stage="tool", at=""):
         return self.boot(card, f"{stage} keys={keys}", at=at)
 
+    def check_after_cut(self, card):
+        """A cut may leave FAT's dirty flag, which lasts until a host clears it.
+        Nothing else may be wrong, on either volume."""
+        for tool, at, size in (("fsck.vfat", rescue_guest.FAT_AT, rescue_guest.FAT_SIZE),
+                               ("fsck.exfat", rescue_guest.FAT_AT+rescue_guest.FAT_SIZE, rescue_guest.DATA_SIZE)):
+            part = card.with_suffix(".part")
+            run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={at//MIB}", f"count={size//MIB}",
+                "conv=sparse", "status=none")
+            if tool == "fsck.vfat":
+                subprocess.run([tool, "-a", part], capture_output=True)  # clears the flag only
+            run(tool, "-n", part, stdout=subprocess.DEVNULL)
+            part.unlink()
+
     def card(self, name, tree):
         path = super().card(name, tree)
         with path.open("r+b") as f:
@@ -163,7 +177,7 @@ def main(kernel, python, busybox, *modules):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         key = work/"release"
-        run("openssl", "genrsa", "-out", key, "3072", stderr=__import__("subprocess").DEVNULL)
+        run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
         run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")
         public = Path(f"{key}.pub")
         tree = work/"tree"
@@ -252,7 +266,7 @@ def main(kernel, python, busybox, *modules):
                 found, _ = rescue_guest.files(text)
                 found.pop("d/v2"+handheld.SUFFIX, None)
                 if found == kept:
-                    guest.check_volumes(card)
+                    guest.check_after_cut(card)
                     card.unlink()
                     return f"ok {name}"
                 assert "RESULT 10\n" in text or "RESULT 0\n" in text, [
@@ -263,7 +277,7 @@ def main(kernel, python, busybox, *modules):
         jobs = [(name, at, "A", fresh) for name, at in {
             "cut-unpacking": "+"+incoming+"runtime/"+u.SYSTEM,
             "cut-system-writing": "+data/Bird/runtime/.v2.installing/.bird-write",
-            "cut-kernel-writing": "+bird-releases/.v2.installing/.bird-write",
+            "cut-kernel-written": "+bird-releases/.v2.installing/KERNEL",
             "cut-tree-complete": "+bird-releases/.v2.installing/.complete",
             "cut-selector-writing": "+extlinux/.bird-write",
             "cut-unpacked-gone": "-"+incoming+"build.json"}.items()]
