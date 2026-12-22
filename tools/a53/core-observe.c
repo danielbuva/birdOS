@@ -9,6 +9,55 @@ static unsigned step, mask, queries, down;
 static bool pulse, stopped;
 static uint64_t left_head, left_tail, right, nonzero;
 
+#ifdef BIRD_CORE_SESSION_MEMORY
+/* Optional ordinary-play observer. The calling environment must establish
+ * whether this is a real ARM64 system guest; /proc/self under qemu-user
+ * instead describes the host emulator. Never infer guest status here. */
+static const char *const memory_keys[] = {
+    "Rss", "Pss", "Pss_Anon", "Pss_File", "Pss_Shmem",
+    "Private_Clean", "Private_Dirty", "Swap"
+};
+#define MEMORY_KEYS (sizeof(memory_keys) / sizeof(memory_keys[0]))
+static void memory_values(FILE *file, uint64_t values[MEMORY_KEYS],
+                          bool found[MEMORY_KEYS])
+{
+    char line[256], name[64], unit[16];
+    uint64_t value;
+    while (file && fgets(line, sizeof(line), file)) {
+        if (sscanf(line, "%63[^:]: %" SCNu64 " %15s", name, &value, unit) != 3 ||
+            strcmp(unit, "kB"))
+            continue;
+        for (size_t i = 0; i < MEMORY_KEYS; ++i) {
+            if (!strcmp(name, memory_keys[i])) {
+                values[i] = value;
+                found[i] = true;
+            }
+        }
+    }
+    if (file && ferror(file))
+        memset(found, 0, MEMORY_KEYS * sizeof(*found));
+}
+
+static void observe_session_memory(const char *stage, unsigned calls)
+{
+    uint64_t values[MEMORY_KEYS] = {0};
+    bool found[MEMORY_KEYS] = {0};
+    FILE *file = fopen("/proc/self/smaps_rollup", "r");
+    memory_values(file, values, found);
+    if (file) fclose(file);
+    fprintf(stderr, "bird-memory %s calls=%u scope=process-context-unverified", stage, calls);
+    for (size_t i = 0; i < MEMORY_KEYS; ++i) {
+        fprintf(stderr, " %s_KiB=", memory_keys[i]);
+        if (found[i]) fprintf(stderr, "%" PRIu64, values[i]);
+        else fputs("NA", stderr);
+    }
+    fputc('\n', stderr);
+    fflush(stderr);
+}
+#else
+#define observe_session_memory(stage, calls) ((void)0)
+#endif
+
 static bool setup(unsigned command, void *data)
 {
     if (command == RETRO_ENVIRONMENT_SHUTDOWN) {
@@ -92,6 +141,9 @@ int main(int argc, char **argv)
     bool restarting = argc == 7 && !strcmp(argv[3], "reset");
     bool reload = argc == 7 && !strcmp(argv[3], "reload");
     CHECK(argc == 2 || write || read || restarting || reload || (argc == 7 && !strcmp(argv[3], "play")));
+#ifdef BIRD_CORE_SESSION_MEMORY
+    CHECK(argc == 7 && !strcmp(argv[3], "play") && number(argv[4], 1000000) == 0);
+#endif
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
 #define LOAD(fn) __typeof__(&retro_##fn) fn = dlsym(lib, "retro_" #fn); CHECK(fn)
@@ -103,6 +155,7 @@ int main(int argc, char **argv)
     get_system_info(&info);
     CHECK(info.library_name && info.library_version && info.valid_extensions);
     puts("bird-bound"); fflush(stdout);
+    observe_session_memory("metadata", 0);
     provide_defaults = true;
     set_environment(setup);
     set_video_refresh(refresh);
@@ -112,6 +165,7 @@ int main(int argc, char **argv)
     set_input_state(buttons);
     init();
     puts("bird-init"); fflush(stdout);
+    observe_session_memory("init", 0);
     CHECK(!stopped);
     if (argc == 2) {
         deinit();
@@ -143,6 +197,16 @@ int main(int argc, char **argv)
     size_t size = read || write ? serialize_size() : 0;
     printf("bird-loaded %u %.8f %.8f %zu\n", (unsigned)format, av.timing.fps, av.timing.sample_rate, size);
     fflush(stdout);
+    observe_session_memory("loaded", 0);
+#ifdef BIRD_CORE_SESSION_MEMORY
+    /* Round up nominal frame calls, not host time. Invalid/missing negotiated
+     * rates cannot establish ten emulated seconds. */
+    bool rate_known = av.timing.fps > 0.0 && av.timing.fps <= 1000.0;
+    double target = rate_known ? 10.0 * av.timing.fps : 0.0;
+    unsigned ten_seconds = (unsigned)target;
+    if (ten_seconds < target) ++ten_seconds;
+    bool first_picture = false, ten_observed = false, sound_seen = false;
+#endif
     if (read || write) CHECK(size && size <= 64 * 1024 * 1024);
     const char *prime = getenv("BIRD_CORE_PRIME");
     unsigned before = read ? (prime && !strcmp(prime, "1")) : warm;
@@ -190,8 +254,27 @@ int main(int argc, char **argv)
         witness(get_memory_data, get_memory_size, RETRO_MEMORY_SYSTEM_RAM, ram);
         witness(get_memory_data, get_memory_size, RETRO_MEMORY_SAVE_RAM, save);
         putchar('\n');
+#ifdef BIRD_CORE_SESSION_MEMORY
+        sound_seen |= nonzero != 0;
+        if (!first_picture && pixels) {
+            first_picture = true;
+            observe_session_memory("first-software-frame", step + 1);
+        }
+        if (rate_known && step + 1 == ten_seconds) {
+            ten_observed = true;
+            observe_session_memory("ten-emulated-seconds-nominal", step + 1);
+        }
+#endif
     }
     fflush(stdout);
+#ifdef BIRD_CORE_SESSION_MEMORY
+    if (!first_picture) fputs("bird-memory first-software-frame unavailable\n", stderr);
+    if (!ten_observed)
+        fprintf(stderr, "bird-memory ten-emulated-seconds-nominal unavailable target_calls=%u\n",
+                ten_seconds);
+    fprintf(stderr, "bird-memory observation-complete calls=%u target_calls=%u nonzero_audio=%s\n",
+            count, ten_seconds, sound_seen ? "yes" : "no");
+#endif
     unload_game();
     deinit();
     clear_defaults();
