@@ -359,7 +359,8 @@ On the unit, menu stopped as for a RetroArch trial, a disposable config, volume 
 3. Repeat 48 and 1024 with four busy loops and a 200 MB copy to BIRD running, then with
    headphones in.
 4. Pass: `gaps` 0, `card_xrun_ms` 0, `least_left_ms` above 1, and a lower median.
-   `quantum` is 256. Reject a setting at the first gap that 64 or the default does not have.
+   Use games that hold full speed: a game that runs too slowly can count 0 and still sound
+   broken (Super Mario 64 on build 12). `quantum` is 256. Reject a setting at the first gap that 64 or the default does not have.
    Without a person, stop here and take the CPU and battery numbers of step 7: that decides the
    speaker. Steps 5 and 6 and headphones need ears.
 5. Then a real game for ten minutes each: Gambatte, Snes9x and one Dreamcast or N64 game that
