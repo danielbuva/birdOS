@@ -31,6 +31,7 @@ FAKE = r"""
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <linux/input.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -67,7 +68,7 @@ int fake_open(const char *path, int flags, ...)
 {
     if (!strncmp(path, "/dev/dri/card", 13)) return path[13] == '1' ? dup(d->events[0]) : -1;
     if (!strncmp(path, "/sys/", 5)) path = getenv("PANEL");
-    return openat(-100, path, flags);
+    return openat(AT_FDCWD, path, flags);
 }
 int fake_klogctl(int type, char *to, int size)
 {
