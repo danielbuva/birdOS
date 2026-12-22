@@ -126,10 +126,12 @@ time or real latency.
 - After a boot with Bluetooth off: `hci_uart` is not loaded, register
   `0x0300b0e0` shows PG19 as an output (`0x1` in bits 12-15) and `0x0300b0e8`
   has bit 19 clear. Then `on` brings `hci0`.
-- **Wi-Fi with Bluetooth off**, from that boot: `wlan0` comes up and a scan
-  finds networks. ReduxOS saw Wi-Fi's first firmware load fail with PG19 held
-  low into Linux (with its U-Boot cycling the supply); Anbernic's firmware
-  holds it low while Wi-Fi starts. If ours fails, take the low level out again.
+- Joining a network with PG19 low. Wi-Fi was checked on A (v6.23-ic1f945a,
+  fresh boot, Bluetooth off, the pin driven low by hand and read back before and
+  after): `wlan0` came up and a scan found 76 networks, and after reloading
+  `rtw88_8821cs` with the pin still low its firmware (24.11.0) loaded and a scan
+  found 69, with no firmware errors (n=1 each). ReduxOS saw that load fail with
+  the pin low, with its U-Boot cycling the supply.
 - A full power-off with Bluetooth left on.
 - Pair a real controller, play, switch it off and on again, close and open the
   lid.
