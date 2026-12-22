@@ -49,6 +49,93 @@ A rootless build uses another compiler than the pinned Buildroot SDK. Its
 bytes and sizes are evidence about the recipe, not the canonical output.
 Say so wherever a result is recorded.
 
+## Recipe source-preparation audit
+
+From a Linux host with GNU tar/patch, rsync, host C/C++ compilers, Python
+and the already acquired source cache:
+
+```sh
+python3 -B tools/cloud/check-recipe.py --inputs kernel/work/composition
+# Optional: --scope kernel|console|apps|cores|all; --kernel-profile default|panel-rates|panel-light
+# For apps: --app-component frontend|mpv|all
+# For cores: --core gambatte --core nestopia (default: all locked roots)
+```
+
+The preparation functions stay inline in the production recipes; the
+audit's shell invocation returns from sourcing them before production
+setup, then calls only the named preparation functions. The kernel
+uses its explicit preparation-only branch. There is no new external
+shell helper outside the existing recipe identity.
+
+The kernel audit verifies `boot/linux.tar.xz` and `patches.tgz`; the
+console audit needs only `patches.tgz`. Both check the existing source
+locks before creating their writable tree. It does not
+download, change the cache or use the installed system. The production
+`kernel.sh` source-preparation path is the one executed: vendor patch
+order and substitutions, post-vendor hashes, local strict patches,
+driver checks, DTS and firmware inputs, source transformations and both
+opt-in panel patch branches (separate trees). Each patch is named in the
+output before execution; the original patch exit and hunk diagnostics
+fail the audit. The production no-argument build and its default panel
+choices are unchanged. One temporary tree is removed before starting
+the next profile.
+
+The console script audit extracts only the source inputs for
+`001-functions`, `setsettings.sh` and `runemu.sh`, installs them with
+the production modes, and invokes the same production source hash
+checks, normalization, patches, wrapper-generation checks and syntax
+checks. It does not execute the generated scripts or simulate the
+compiled DTB: the actual build retains that check in its grouped
+manifest. The audit is independent of the staging SYSTEM.
+
+The application audit uses `source.tgz` and `patches.tgz` for frontend
+preparation, and `mpv.tgz` for MPV. It invokes the source preparation
+shared with the production recipe: extract inputs, apply vendor patches
+with the existing 0004 context normalization, apply the ordered local
+frontend series, copy headers, and generate the H700 table; or apply
+the MPV patch, copy headers and normalize the Lua includes. Git's
+discovery ceiling is the disposable work tree, so a cache under the
+repository cannot accidentally change how `git apply` interprets paths.
+The audit does not extract the large asset archive. The actual build
+retains that installation, the SDK adapter check, the session/rewind
+checks and the configure, compile and link steps in their previous order.
+
+The core audit verifies `patches.tgz` and every selected root and
+submodule lock before any core scratch tree. With no selection it uses
+all root rows in the order of `cores.lock`. Vendor patches are extracted
+once, and source trees are built one at a time using the same lock
+slot order, generic/aarch64 vendor patch globs, option normalization,
+host core-options generator/check, local patch series and pre-build
+source edits as the production core recipe. The generator uses only
+the checked-in host code and the pinned bundled headers; no core
+build is started. The metadata and libretro probe inputs
+(`info.tgz`, `source.tgz`), SDK compiler flags, configure/compile and
+target checks remain in the full build, not this patch audit.
+
+These slices stop before kernel Kconfig/compilation, the rest of
+console assembly and application/core target compilation. The host
+tests `test-check-recipe.py`, `test-check-recipe-console.py`,
+`test-check-recipe-apps.py` and `test-check-recipe-cores.py` use tiny
+trusted patch/selection fixtures, changed context and incorrect cache
+identities, without source downloads. Each requested scope validates
+its complete required cache before staging that scope; the combined
+scope also verifies the union of all requested inputs before staging
+any tree.
+
+Verified host source-preparation replay (2026-12-22, candidate base
+`8dc13a7`): kernel default and both individual panel variants,
+console, MPV, frontend, and four locked cores (Gearsystem,
+Yabasanshiro, Snes9x, Beetle PCE Fast) all passed twice from the
+same exact pinned cache. Wall time 54s then 49s; temporary trees
+removed. Expanded replay from 47/53 verified core archive records
+covered 31/35 complete core owners plus all six other source-prep
+scopes twice (56s then 59s, zero failures). A default all-scope run
+failed before staging on six unavailable input archives (three
+PicoDrive slots and PUAE, Stella and VICE). This is not a full
+35-core replay or a target build. Candidate complete Linux host
+suite: 139 passed, 0 failed, 15 explicit skips in 515s. No SDK or
+target build inferred.
+
 ## ARM64 supervisor guest
 
 With an AArch64 `Image` built with the QEMU `virt` PL011 console,
@@ -226,7 +313,8 @@ No core loses power there, so it says nothing about energy or time.
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
 has the registers the kernel touches before `/init`, a power chip on a bus
 that takes as long as its clock says, and a TF1 card. The unchanged kernel
-logs the same probe sequence there as [C does](../../kernel/boot-logs/dmesg-C.txt).
+logs the same probe sequence there as C did before the change
+(`kernel/boot-logs/dmesg-C.txt` at 6526175).
 Build that QEMU, then compare a kernel with its replacement:
 
 ```sh

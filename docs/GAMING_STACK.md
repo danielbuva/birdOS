@@ -156,8 +156,12 @@ nothing was attached to them: B had CPU and GPU cooling devices, but none
 was bound to a zone, so the first action was the critical shutdown at 110 °C
 (read on B) and a long game at a fixed 1416 MHz had no soft limit. Since
 build 12 the device tree binds the CPU to both trips
-([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
-60 °C, as far as needed at 70 °C. Not yet checked under load.
+([cooling maps](GAMING_THERMAL_PROPOSAL.md)). Checked on B, build 12: both bind,
+but the 60 °C step slows nothing. The kernel counts steps from 1512 MHz, which
+is switched off, so one step down is the usual 1416 MHz (state 1 at 65 °C under
+four busy loops). Slowing starts at 70 °C, as far as needed, and has not been
+seen yet. Left like this on purpose: 60 °C is far from harmful, and a real
+slowdown there is untested.
 
 ## Where each optimization belongs
 
@@ -410,10 +414,15 @@ and 20 injected presses each. Late means more than 25 ms after the picture befor
 | MD Batman & Robin | 59.95 | 0 | 22.9 ms |
 | GBA V-Rally 3 | 59.95 | 0 | 41.8 ms |
 | PS1 Vagrant Story | 59.95 | 0 | 36.3 ms |
-| N64 Super Mario 64 | 29.95, its own rate | | 92.9 ms |
+| N64 Super Mario 64 | 29.95, **at half speed** | | 92.9 ms |
 | Dreamcast Crazy Taxi | 59.9 | 1 | 44.0 ms |
 | Dreamcast Soulcalibur | 38.25 | 397 | 62.1 ms |
 | N64 F-Zero X | 18.95 | 379 | 140.4 ms |
+
+Super Mario 64's own counters in memory show 15 game frames and 30 screen
+updates a second in the castle grounds, where the console has 30 and 60 (two
+launches). Pictures a second alone do not show that a core runs slow, and a
+sound underrun count of 0 does not either.
 
 Do not ask RetroArch for `GET_STATUS` while measuring: 5 of 5 launches that did
 stopped for 2.8 to 2.9 s and read 64 MB from the card, 0 of 5 without.
@@ -454,7 +463,7 @@ threaded with three images against unthreaded with two:
 The four switched cores had no extra late frames in play on either game. NeoCD,
 FBNeo and MAME are not measured.
 
-**Decision, in source.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
+**Decision, installed since build 12.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
 GX, Nestopia, Beetle PCE Fast and Gearsystem an unthreaded driver and two
 images. Every other core keeps the thread and three images until it passes the
 same test. Core and game overrides still
@@ -518,10 +527,18 @@ for the CPU. Two changes, which only help together:
   it stores, so the Mali compiler took 16-bit floats and wrote green pixels
   (name it). It runs only for 8-bit RGBA into a buffer.
 
-With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the same scene
-gives 34.4 a second with the GPU 99.5% busy at 600 MHz. That is the GPU's limit,
-and the most any fix that keeps the copy can approach. Games that read their
-picture back can break without it, so that is dani's choice.
+**With both, isolated on B** (build 12, one traced launch each, same scene):
+33.5 pictures a second against 14.9, the picture copy 0.7 ms against 42.8, the
+read 0.4 ms against 15.0, and the GPU 98.8% busy at 600 MHz. Every picture read
+back was compared with the old path: 0 differed in F-Zero X (525), Super Mario
+64 (400) and Mario Kart 64's demo races (1,325; its trackside screen was not
+seen). Super Mario 64 goes from 15.0 to 20.0 game frames a second, 50% to 67% of
+full speed. Left: repeat timing without the tracer, sound, saves, and what still
+limits Super Mario 64.
+
+With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
+scene gives 34.4 a second. The copy now costs less than one picture a second, so
+turning it off, which breaks games that read their picture back, is not worth it.
 
 **Soulcalibur** shows 37 to 42 pictures a second and drops the rest: Flycast
 starts a new picture before the drawing thread is done. The emulation thread is
@@ -812,18 +829,15 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    heavier scenes.
 2. Thermal limit in the device tree. A 30-minute Crazy Taxi run on B at
    1416 MHz (USB power, room temperature not measured) peaked at 57.4 °C,
-   still rising about half a degree every five minutes. A 60 °C trip would
-   not have acted, with 2.6 °C to spare. The clock never dropped. CPU cooling
-   maps are in the development build; B's CPU-only comparison is next.
-   Reviewed against that run: at 60 °C they take only one step (1320 MHz),
-   and each core's busiest thread used at most 63% of a core at 1416 MHz in
-   the [baselines](#first-baselines-on-b), so lost frames are not expected.
-   That is an inference. The 70 °C map can go to 480 MHz and would cost
-   frames, but is 12 °C above anything measured. Check on B that both maps
-   bind, and log the clock through a hot, heavy game.
-3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
-   other cores next. The widest reach for the least code.
-4. One sound path with a measured buffer.
+   still rising about half a degree every five minutes. The clock never
+   dropped. The CPU cooling maps are installed since build 12.
+   At 60 °C [they slow nothing](#hardware-facts-that-shape-policy). The 70 °C
+   map can go to 480 MHz and would cost frames, but is 12 °C above any game
+   measured. Next: log the clock through a hot, heavy game.
+3. RetroArch frame latency defaults: [six cores have the short queue](#retroarch-frame-queue-on-b).
+   Next [late reading](FRAME_LATENCY.md#late-reading), built and off (check B6).
+4. One sound path: [installed](AUDIO_SESSION.md). Its smaller buffers wait for a
+   measurement on C.
 5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
    now commits just before the refresh, one refresh sooner in the model
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.

@@ -1,6 +1,40 @@
 #!/bin/bash
 # Runs under Buildroot fakeroot on the disposable squashfs staging tree.
 set -euo pipefail
+recipe_patch_label() {
+    printf 'Applying patch: %s\n' "$1" >&2
+}
+recipe_patch() {
+    local file=$1
+    shift
+    recipe_patch_label "$file"
+    patch "$@" <"$file"
+}
+# Shared production and audit source preparation; called in the target tree.
+console_script_hashes() {
+    cat <<'EOF'
+dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd  usr/bin/setsettings.sh
+e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/001-functions
+EOF
+}
+console_prepare_scripts() {
+    local recipe=$1 runner=$2
+    printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
+    sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
+        -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
+    # In the upstream title-aware lookup substitute only the bare key. Title,
+    # platform and system matches still win and an empty session falls through.
+    recipe_patch "$recipe/netplay.patch" -d etc/profile.d -p1 --fuzz=0
+    cat "$recipe/retroarch-settings.sh" >>etc/profile.d/001-functions
+    recipe_patch "$recipe/settings.patch" -d usr/bin -p1 --fuzz=0
+    python3 -B "$recipe/wrapper.py" usr/bin/runemu.sh "$runner" usr/bin/setsettings.sh
+    bash -n usr/bin/runemu.sh
+    bash -n usr/bin/setsettings.sh
+    bash -n etc/profile.d/001-functions
+}
+# The source-preparation audit can source these exact functions without
+# entering the production build or touching its paths.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 [[ $# = 2 && $1 == /work/root/build/buildroot-fs/squashfs/target ]] || exit 2
 [[ $2 == console || $2 == console-packs || $2 == console-native || $2 == console-full || $2 == console-multilib ]] || exit 2
 cd "$1"
@@ -210,23 +244,13 @@ install -m755 "$scripts"/{runemu.sh,suspendmode,setsettings.sh,volume,chksysconf
     "$vendor/hardware/quirks/platforms/H700/bin/ledcontrol" usr/bin/
 # Model identity is fixed by this DTB. Avoid reading and filtering it on
 # every login, standalone emulator start and settings cache miss.
-sha256sum -c - <<'EOF'
+{
+    cat <<'EOF'
 cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
-dfad070cd8c9b3cff3064354241b6901b9aa144c429439a63a1a5f63a398e8fd  usr/bin/setsettings.sh
-e259844cb4f70f615fd96530380a602bf52dca64c9ce3447879439b4069f0fce  etc/profile.d/001-functions
 EOF
-printf "%s\n" "export QUIRK_DEVICE='Anbernic RG34XX-SP'" >etc/profile.d/002-autostart
-sed -i -e '/^function wait_lock()/,/^}/d' -e '/^function del_setting()/,/^}/d' \
-    -e '/^function sort_settings()/,/^}/d' -e '/^function set_setting()/,/^}/d' etc/profile.d/001-functions
-# In the upstream title-aware lookup substitute only the bare key. Title,
-# platform and system matches still win and an empty session falls through.
-patch -d etc/profile.d -p1 --fuzz=0 </recipe/netplay.patch
-cat /recipe/retroarch-settings.sh >>etc/profile.d/001-functions
-patch -d usr/bin -p1 --fuzz=0 </recipe/settings.patch
-python3 -B /recipe/wrapper.py usr/bin/runemu.sh /bird/run-content.sh usr/bin/setsettings.sh
-bash -n usr/bin/runemu.sh
-bash -n usr/bin/setsettings.sh
-bash -n etc/profile.d/001-functions
+    console_script_hashes
+} | sha256sum -c -
+console_prepare_scripts /recipe /bird/run-content.sh
 install -m644 "$ra"/sources/H700/* usr/config/retroarch/
 # Seed the same first-use choice as set_gambatte during the existing
 # missing-defaults copy. An older card can still create it on first launch.

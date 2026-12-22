@@ -1,6 +1,6 @@
 """A resumed game continues with the same pictures and samples. Inputs are all authored.
 
-check-continuity.py stella|fuse|gearsystem|genesis_plus_gx|beetle_pce_fast CORE OBSERVE...
+check-continuity.py stella|fuse|gearsystem|genesis_plus_gx|beetle_pce_fast|gambatte CORE OBSERVE...
 
 The pinned cores saved the machine but not the sound still on its way to the
 speaker, and Gearsystem not even the sound chip, so a resumed game played
@@ -102,6 +102,21 @@ def sega(game_gear):
     return bytes(code).ljust(32768, b"\0")
 
 
+def color():
+    # The Game Boy lab game as a Game Boy Color cartridge, with four colors and
+    # the processor at double speed before it starts.
+    data = bytearray(frame_roms.rom("gb"))
+    assert data[0x101] == 0xc3 and data[0x7f00:] == b"\xff" * 256
+    start = b"".join(bytes([0x3e, value, 0xe0, port]) for port, value in (
+        (0x68, 0x80), *((0x69, n) for n in (0xff, 0x7f, 0xe0, 3, 0x1f, 0, 0, 0)),
+        (0, 0x30), (0x4d, 1))) + b"\x10\0" + data[0x101:0x104]
+    data[0x7f00:0x7f00 + len(start)] = start
+    data[0x102:0x104] = 0x00, 0x7f
+    data[0x143] = 0x80
+    data[0x14d] = -sum(data[0x134:0x14d]) - 25 & 255
+    return bytes(data)
+
+
 def trailing(tag, tail=0, same_size=False):
     # values, their length, the tag, then `tail` bytes the pinned build ends with
     def cut(state):
@@ -122,6 +137,12 @@ def section(state):
     return start + 36 + 1 + state[start + 36] + 4, len(state), start + 32, bytes(older)
 
 
+def field(state):
+    # One more of Gambatte's fields: a label, three bytes of length, the values.
+    start = state.rindex(b"birdGBC1\0")
+    return start + 12, len(state), start + 9, state[:start]
+
+
 # For the cores that append to a state of the pinned build: where the values start
 # and end, where their length is, and the state as the pinned build makes it. Then
 # whether the picture survives that older state, and the games.
@@ -132,6 +153,7 @@ BLOCKS = {
     "genesis_plus_gx": (trailing(b"birdGEN1", same_size=True), False, lambda: (
         ("Check.md", frame_roms.rom("md")), ("Check.sms", sega(False)), ("Check.gg", sega(True)))),
     "beetle_pce_fast": (section, True, lambda: (("Check.pce", frame_roms.rom("pce")),)),
+    "gambatte": (field, True, lambda: (("Check.gb", frame_roms.rom("gb")), ("Check.gbc", color()))),
 }
 
 

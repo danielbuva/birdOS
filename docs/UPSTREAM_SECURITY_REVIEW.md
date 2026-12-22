@@ -115,3 +115,53 @@ release clearance.
 These are update candidates and ownership decisions, not judgments
 that a feature is safe to remove or that a particular file triggers a
 fault. No publication or pin change follows.
+
+### Graphics/input maintenance follow-up (analysis)
+
+Source at `14c0853`, upstream status checked 2026-12-22.
+This is support and migration evidence, not exploit or device testing.
+
+- **SDL2 2.30.12:** [upstream SDL2 policy](https://wiki.libsdl.org/SDL2/FrontPage)
+  says only occasional critical maintenance is expected. Evaluate the
+  classic 2.32.10 interim candidate already in the ledger separately from
+  [SDL2 compatibility on SDL3](https://github.com/libsdl-org/sdl2-compat)
+  (current stable series 2.32.76). An ABI claim alone does not validate
+  our local input/joystick patches and existing prebuilt providers. Match
+  both ABIs, controller hotplug, SDL audio, Wayland/KMSDRM/X11 and
+  accessibility routes before deciding.
+- **Wayland 1.23.1:** exact [Buildroot base recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/wayland/wayland.mk)
+  remains the pin; local protocols overlay differs from libwayland.
+  [Upstream releases](https://wayland.freedesktop.org/releases.html)
+  list 1.26.0 stable. Align host scanner, target generated protocol
+  code, wlroots and SDL; no individual new advisory applicability
+  established here.
+- **libxkbcommon 1.9.2:** [base recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/libxkbcommon/libxkbcommon.mk);
+  [upstream release notes](https://xkbcommon.org/doc/current/release-notes.html)
+  list 1.13.3 compatibility and validation fixes. New include-path
+  packaging needs matched local compose hook, dual ABI keyboard maps,
+  actual X11/Wayland layouts and external controls; avoid beta versions.
+- **libinput 1.27.0:** the [exact base package recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/libinput/libinput.mk)
+  documents carried fixes and some excluded code. This is branch evidence,
+  not verification of installed target libraries or all exposure. Keep
+  peripheral compatibility; verify actual selected closure separately.
+
+Official latest libinput/wlroots release endpoints were unavailable in
+this review; no unsupported latest version claim. No pin update,
+build, release clearance or feature removal.
+
+### Common library maintenance follow-up (analysis)
+
+Exact upstream Buildroot 2025.02.20 recipe text (source tree reviewed
+at `f07f2f8`), not an assertion about a particular installed SYSTEM.
+
+| Selected library | Official release status | Candidate and boundary |
+| --- | --- | --- |
+| libarchive 3.8.10 | [3.8.11](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) is described as a security/bugfix release. | Evaluate same-series upgrade; the CLI pruning does not remove the library or MPV use. Verify actual staged library/dependents and ordinary archive/media behavior. No specific affected-range assertion. |
+| OpenSSL 3.5.9 | [3.5.10 notes](https://openssl-library.org/news/openssl-3.5-notes/) describe a security patch release, largest severity Low; [3.5 LTS](https://openssl-library.org/source/index.html) continues through 2030. | Same-branch owner review, ordinary TLS/Python/SSH/media and update/rescue checks. No production signature or trust policy change. |
+| Expat 2.10.0 | [2.11.0 release](https://github.com/libexpat/libexpat/releases/tag/R_2_11_0) describes security corrections and XML support changes. | Verify both ABIs and host dependency separately, ordinary configuration/ABI cases, no affected-endpoint inference. |
+| zlib 1.4 | [Upstream](https://zlib.net/) lists 1.4 current in this review. | Retain current stable unless new source-matched evidence; not security clearance. |
+
+The source package recipes contain no libarchive/libzlib/Expat local
+patch files at this tag; OpenSSL's listed patches are portability,
+reproducibility and installation related. This is an update-readiness
+inventory, not a change to pinned inputs, a rehearsal or a release claim.

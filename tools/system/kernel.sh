@@ -1,17 +1,59 @@
 #!/bin/bash
 # Build only. Keep the installed kernel and its recovery media untouched.
 set -euo pipefail
+recipe_patch_label() {
+    printf 'Applying patch: %s\n' "$1" >&2
+}
+recipe_patch() {
+    local file=$1
+    shift
+    recipe_patch_label "$file"
+    patch "$@" <"$file"
+}
+# The source-preparation audit can source these exact functions without
+# entering the production build or touching its paths.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 export ARCH=arm64 CROSS_COMPILE=/work/root/host/bin/aarch64-birdos-linux-gnu-
 export KBUILD_BUILD_USER=bird KBUILD_BUILD_HOST=rg34xxsp KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_TIMESTAMP="2026-07-01 04:53:00 UTC" SOURCE_DATE_EPOCH=1782881580 LOCALVERSION=
-out=/work/boot/linux
-tree=/work/boot/kernel
-mkdir -p /work/boot
+# Keep the production paths and defaults. The explicit audit entry point
+# stops before Kconfig and the compiler's kernel build.
+recipe=/recipe
+integration=/integration
+contract=/contract
+inputs=/inputs
+work=/work
+checks=/tmp
+panel_rates=0
+panel_light=0
+prepare_only=0
+case $# in
+    0) ;;
+    5)
+        [[ $1 == --prepare-only && $2 == /* && $3 == /* &&
+           $4 =~ ^[01]$ && $5 =~ ^[01]$ ]] || exit 2
+        # tools/cloud/check-recipe.py verifies the immutable cache first.
+        prepare_only=1
+        inputs=$2
+        work=$3
+        panel_rates=$4
+        panel_light=$5
+        recipe=$(cd "$(dirname "$0")" && pwd -P)
+        integration=$recipe/../../kernel/rocknix
+        contract=$recipe/../../launcher
+        checks=$work/checks
+        mkdir "$checks"
+        ;;
+    *) exit 2 ;;
+esac
+out=$work/boot/linux
+tree=$work/boot/kernel
+mkdir -p "$work/boot"
 mkdir "$tree" "$out"
 cd "$tree"
-tar xf /inputs/boot/linux.tar.xz --strip-components=1
+tar xf "$inputs/boot/linux.tar.xz" --strip-components=1
 mkdir vendor
-tar xf /inputs/patches.tgz --strip-components=3 -C vendor --wildcards \
+tar xf "$inputs/patches.tgz" --strip-components=3 -C vendor --wildcards \
     '*/projects/ROCKNIX/packages/linux/patches/mainline/*.patch' \
     '*/projects/ROCKNIX/packages/linux/patches/7.0/*.patch' \
     '*/projects/ROCKNIX/devices/H700/patches/linux/*.patch' \
@@ -31,6 +73,7 @@ for file in vendor/packages/linux/patches/{mainline,7.0}/*.patch vendor/devices/
         */H700/patches/linux/0151-phy-fix-OTG-host-mode.patch) continue ;;
     esac
     sha256sum "$file" >>"$out/patches"
+    recipe_patch_label "$file"
     sed 's/@TARGET_CPU@/cortex-a53/g; s/@DEVICE@/H700/g' "$file" | patch -s -p1
 done
 test "$(wc -l <"$out/patches")" = 23
@@ -44,65 +87,64 @@ d2aed27b7d840743170a86d60616bdc0a54261bfbf4701c2d9f8c12aa6466185  drivers/power/
 569f057d214352d9bb566b694d7272f4d1ed87adace2ba4e11e11ac1014e7a0f  drivers/clk/sunxi-ng/ccu-sun50i-h616.c
 b351031ca4c506bc9a0b054d2686302d07075ad05e76d1bea18929a9c3c608bb  sound/soc/sunxi/sun4i-codec.c
 EOF
-patch -p1 --fuzz=0 </recipe/axp717.patch
-patch -p1 --fuzz=0 </recipe/h700-power.patch
-cp /recipe/axp717-charge.h drivers/power/supply/
-patch -p1 --fuzz=0 </recipe/h700-usb.patch
-patch -p1 --fuzz=0 </recipe/h700-pll.patch
-patch -p1 --fuzz=0 </recipe/h700-codec.patch
-patch -p1 --fuzz=0 </recipe/h700-uart.patch
-patch -p1 --fuzz=0 </recipe/axp717-reason.patch
-patch -p1 --fuzz=0 </recipe/small-tables.patch
-patch -p1 --fuzz=0 </recipe/rodata-blocks.patch
+recipe_patch "$recipe/axp717.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-power.patch" -p1 --fuzz=0
+cp "$recipe/axp717-charge.h" drivers/power/supply/
+recipe_patch "$recipe/h700-usb.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
+recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
+recipe_patch "$recipe/small-tables.patch" -p1 --fuzz=0
+recipe_patch "$recipe/rodata-blocks.patch" -p1 --fuzz=0
 # A mode that only moves the panel's front porches at the same clock is a
 # retime: new totals in vertical blank, no panel off and on
 # (docs/DISPLAY_REFRESH_PROPOSAL.md). Nothing qualifies without panel_rates=1.
-patch -p1 --fuzz=0 </recipe/h700-retime.patch
+recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
-patch -p1 --fuzz=0 </recipe/h700-panel-id.patch
+recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
 # First light: turn the original panel on 115 ms sooner. Off until someone has
 # watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
 # panel ships, so a build that also ships the revised one must check that too.
-panel_light=0
-[ "$panel_light" = 0 ] || patch -p1 --fuzz=0 </recipe/h700-panel-light.patch
+[ "$panel_light" = 0 ] || recipe_patch "$recipe/h700-panel-light.patch" -p1 --fuzz=0
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
     /if (phy->pmu && data->cfg->hci_phy_ctl_clear)/!p
-}' "$phy" >/tmp/phy-start.inc
+}' "$phy" >"$checks/phy-start.inc"
 sed -n '/^static int sun4i_usb_phy_exit(/,/^}/{
     /if (data->cfg->needs_phy2_siddq/,/clk_disable_unprepare(phy->clk);/p
-}' "$phy" >/tmp/phy-stop.inc
-cc -std=c11 -Wall -Wextra -Werror -I/tmp /recipe/check-phy.c -o /tmp/check-phy
-/tmp/check-phy
+}' "$phy" >"$checks/phy-stop.inc"
+cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-phy.c" -o "$checks/check-phy"
+"$checks/check-phy"
 codec=sound/soc/sunxi/sun4i-codec.c
-sed -n '/if (scodec->clk_request != clk_freq/,/^\t}$/p' "$codec" >/tmp/codec-rate.inc
-cc -std=c11 -Wall -Wextra -Werror -I/tmp /recipe/check-codec.c -o /tmp/check-codec
-/tmp/check-codec
+sed -n '/if (scodec->clk_request != clk_freq/,/^\t}$/p' "$codec" >"$checks/codec-rate.inc"
+cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-codec.c" -o "$checks/check-codec"
+"$checks/check-codec"
 ! grep -Eq '[mu]sleep|[mu]delay' "$codec"
 rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
-    patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"
+    recipe_patch "$integration/trim/$patch.patch" -p1 --fuzz=0
 done
 # A rename to a shorter name left a wrong checksum on the card.
-patch -p1 --fuzz=0 </recipe/exfat-rename.patch
-python3 /integration/transform-sunxi-mmc-deferred-wifi.py drivers/mmc/host/sunxi-mmc.c --defer-sd
-python3 /integration/transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
-python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/8250_dw.c
+recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
+python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
+python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
 # Two squashfs decompressors, each about 0.6 MB once used. More did not read
 # SYSTEM faster in the slow-card guest (docs/SD_CARD.md).
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # Probe the power chip beside the initcalls instead of after them.
-patch -p1 --fuzz=0 </recipe/boot-order.patch
+recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
 driver=$joy/rocknix-singleadc-joypad.c
-cp /recipe/h700-gamepad.c "$driver"
-cp /contract/bird-device-contract.h "$joy"
+cp "$recipe/h700-gamepad.c" "$driver"
+cp "$contract/bird-device-contract.h" "$joy"
 echo 'obj-y += rocknix-singleadc-joypad.o' >>"$joy/Makefile"
 mkdir external-firmware
 cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels external-firmware/
@@ -120,16 +162,15 @@ cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels exter
 # clock too: the same totals, 119.457 Hz for GBA, 100.003 for PAL.
 # h700-reclock.patch runs both clocks from one parent rate, so 60 and 120 Hz
 # also switch with the panel on. The revised panel lists 60 Hz only.
-panel_rates=0
 if [ "$panel_rates" = 1 ]; then
-    patch -p1 --fuzz=0 </recipe/h700-reclock.patch
+    recipe_patch "$recipe/h700-reclock.patch" -p1 --fuzz=0
     for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
         for hz in 16777216/280896 21477272/357366 53693175/896040 33513982/560190 50 \
             53203424/1070460; do
-            python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new"
+            python3 -B "$recipe/panel-timing.py" trial "$panel" "$hz" "$panel.new"
             mv "$panel.new" "$panel"
             [[ $panel != *-v2-* ]] || continue
-            python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new" --index 1 --times 2
+            python3 -B "$recipe/panel-timing.py" trial "$panel" "$hz" "$panel.new" --index 1 --times 2
             mv "$panel.new" "$panel"
         done
     done
@@ -142,6 +183,10 @@ else
 929432ef1971f7332c8bd3cad6837c1bb6d0a8d5f7176e206e1eea554a8b2c09  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
 3ecd82f153a07ce86097a6cf3326484b235a9d6c5556e5ad56299a490096d3c2  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
 EOF
+fi
+if [ "$prepare_only" = 1 ]; then
+    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light)"
+    exit 0
 fi
 # Layout trial: all early userspace goes into the external archive.
 cp /integration/trim/expected/tier1-none.config .config
