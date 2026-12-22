@@ -1,0 +1,184 @@
+diff --git b/kernel/rocknix/tests/test-bird-audio.py a/kernel/rocknix/tests/test-bird-audio.py
+index 0cd1e80b..04f5af3e 100755
+--- b/kernel/rocknix/tests/test-bird-audio.py
++++ a/kernel/rocknix/tests/test-bird-audio.py
+@@ -27,6 +27,13 @@ assert modules[-2:] == ["libpipewire-module-bird-audio", "libpipewire-module-pro
+ for name in ("rt", "protocol-native", "metadata", "client-node", "client-device", "access", "adapter"):
+     assert "libpipewire-module-" + name in modules[:-2], name
+ assert "module-always-sink" in conf    # clients that come before the card
++# Upstream raised these to 256, which doubles a Pulse client's least delay.
++for key in ("req", "frag", "quantum"):
++    assert re.search(rf"pulse\.min\.{key}\s*=\s*128/48000", conf), key
++# The fixes no release has, and the smaller tables, must reach the build and its fingerprint.
++compose = (SYSTEM / "compose.sh").read_text()
++for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch"):
++    assert (SYSTEM / name).is_file() and compose.count(name) == 2, name
+ assert conf.count("{") == conf.count("}") and conf.count("[") == conf.count("]")
+ 
+ header = (SYSTEM / "bird-audio.h").read_text()
+diff --git b/tools/a53/bluez-probe.c a/tools/a53/bluez-probe.c
+index ba34447e..e9457973 100644
+--- b/tools/a53/bluez-probe.c
++++ a/tools/a53/bluez-probe.c
+@@ -20,9 +20,10 @@ static void encode(const struct media_codec *c, unsigned rate, unsigned format)
+         .media_type = SPA_MEDIA_TYPE_audio, .media_subtype = SPA_MEDIA_SUBTYPE_raw,
+         .info.raw = { .format = format, .rate = rate, .channels = 2 },
+     };
+-    int size = c->fill_caps(c, 0, caps);
++    void *extra = NULL;
++    int size = c->fill_caps(c, 0, NULL, caps);
+     assert(size > 0);
+-    size = c->select_config(c, 0, caps, size, &pref, NULL, config);
++    size = c->select_config(c, 0, caps, size, &pref, NULL, config, &extra);
+     assert(size > 0);
+     void *props = c->init_props ? c->init_props(c, 0, NULL) : NULL;
+     void *state = c->init(c, 0, config, size, &pcm, props, sizeof(dst));
+@@ -57,6 +58,7 @@ static void encode(const struct media_codec *c, unsigned rate, unsigned format)
+     free(samples);
+     c->deinit(state);
+     if (props) c->clear_props(props);
++    if (extra) c->free_config_data(c, extra);
+ }
+ 
+ int main(int argc, char **argv)
+diff --git b/tools/system/apps.sh a/tools/system/apps.sh
+index bfd24db6..1b835086 100755
+--- b/tools/system/apps.sh
++++ a/tools/system/apps.sh
+@@ -169,7 +169,7 @@ check_frontend() (
+ bluetooth_audio() (
+     # These are loaded by the server even for an armhf client.
+     # Do not expose codec headers to the general SDK or FFmpeg.
+-    local stage=$work/codecs pw=/work/root/build/pipewire-1.2.8
++    local stage=$work/codecs pw=/work/root/build/pipewire-1.6.12
+     mkdir -p "$stage"
+     cd "$stage"
+     unpack ldacbt ldac
+@@ -213,7 +213,7 @@ find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f
+     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
+ check_frontend
+ (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
+-pw=/work/root/build/pipewire-1.2.8
++pw=/work/root/build/pipewire-1.6.12
+ "$cc" -std=gnu11 -mcpu=cortex-a53 -O2 -Wall -Werror -I"$pw/spa/include" -I"$pw/spa/plugins/bluez5" \
+     /tools/a53/bluez-probe.c -o bluez-probe -ldl
+ dir=/work/root/target/usr/lib
+@@ -223,8 +223,8 @@ for codec in aac aptx ldac; do
+ done >bluez-results
+ # C/C reference vectors. Ignore the final wall-clock field only.
+ diff -u <(cut -d" " -f1-5 bluez-results) - <<"VECTORS"
+-aac 48000 32768 27690 6563a7e5
+-aac 44100 32768 30105 615d6d7b
++aac 48000 32768 20673 b846e525
++aac 44100 32768 21851 fab174e0
+ aptx 48000 32000 32000 d192b8e0
+ aptx 44100 32000 32000 d192b8e0
+ ldac 48000 12288 21536 a83623ad
+diff --git b/tools/system/bird-pipewire.conf a/tools/system/bird-pipewire.conf
+index 22a4c83c..1466c23a 100644
+--- b/tools/system/bird-pipewire.conf
++++ a/tools/system/bird-pipewire.conf
+@@ -62,6 +62,11 @@ context.objects = [
+ 
+ pulse.properties = {
+     server.address = [ "unix:native" ]
++    # PipeWire 1.4 doubled these defaults to 256 frames. Keep a Pulse
++    # client's smallest block at 2.7 ms.
++    pulse.min.req     = 128/48000
++    pulse.min.frag    = 128/48000
++    pulse.min.quantum = 128/48000
+ }
+ 
+ pulse.cmd = [
+diff --git b/tools/system/buildroot.patch a/tools/system/buildroot.patch
+index 4af2f07e..bfd14bce 100644
+--- b/tools/system/buildroot.patch
++++ a/tools/system/buildroot.patch
+@@ -145,3 +145,29 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
+ +LIBXKBCOMMON_PRE_BUILD_HOOKS += LIBXKBCOMMON_BIRD_COMPOSE
+ +
+  $(eval $(meson-package))
++--- a/package/pipewire/pipewire.hash
+++++ b/package/pipewire/pipewire.hash
++@@ -2 +2 @@
++-sha256  7670f617220cc053948fc8f2c1ff788192479ef5d4f373d878ac8a7cab76a71c  pipewire-1.2.8.tar.bz2
+++sha256  21f8e48f8cd0eaf9ade514c5088c267317d2e99c947277841a8480e721147e23  pipewire-1.6.12.tar.bz2
++--- a/package/pipewire/pipewire.mk
+++++ b/package/pipewire/pipewire.mk
++@@ -7 +7 @@
++-PIPEWIRE_VERSION = 1.2.8
+++PIPEWIRE_VERSION = 1.6.12
++@@ -73 +73 @@
++-	-Dsystemd=enabled \
+++	-Dlibsystemd=enabled \
++@@ -79 +79 @@
++-	-Dsystemd=disabled \
+++	-Dlibsystemd=disabled \
++--- a/package/wireplumber/wireplumber.hash
+++++ b/package/wireplumber/wireplumber.hash
++@@ -2 +2 @@
++-sha256  4926399cffe3da12f1338e1feec53ef944e86ae7c719384bff87490d7e3edbc7  wireplumber-0.5.5.tar.bz2
+++sha256  2807a9d1e97075ba10f8b7b8156e31175817d620fa7fc84442b5474123eff5db  wireplumber-0.5.14.tar.bz2
++--- a/package/wireplumber/wireplumber.mk
+++++ b/package/wireplumber/wireplumber.mk
++@@ -7 +7 @@
++-WIREPLUMBER_VERSION = 0.5.5
+++WIREPLUMBER_VERSION = 0.5.14
+diff --git b/tools/system/clients.py a/tools/system/clients.py
+index 05562240..51d57dab 100644
+--- b/tools/system/clients.py
++++ a/tools/system/clients.py
+@@ -34,7 +34,7 @@ def build(work, name):
+     for module in MODULES:
+         if module not in ("libEGL_mesa.so.0", "gbm/dri_gbm.so"):
+             b.elf(LIB + module)
+-    for item in ("alsa/alsa.conf", "pipewire/client.conf", "pipewire/client-rt.conf"):
++    for item in ("alsa/alsa.conf", "pipewire/client.conf"):
+         b.add("usr/share/" + item)
+     for item in ("50-pipewire.conf", "99-pipewire-default.conf"):
+         b.links["etc/alsa/conf.d/" + item] = "/" + b.add("usr/share/alsa/alsa.conf.d/" + item)
+diff --git b/tools/system/compose.sh a/tools/system/compose.sh
+index 5a6ff003..ed7b4908 100644
+--- b/tools/system/compose.sh
++++ a/tools/system/compose.sh
+@@ -19,7 +19,7 @@ if [[ $1 = *armhf ]]; then
+     config=/recipe/armhf_defconfig
+     lock=aa6326396a8ec74b56d7b571fc39d45efe21d16afdb6426d89713c70ce8d4cd1
+ fi
+-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch,sdl2-wayland.patch} \
++fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+     "$config" /inputs/buildroot.tar.xz)
+ if [[ $1 = *armhf ]]; then
+     fingerprint+=$(sha256sum /recipe/armhf.mk)
+@@ -38,6 +38,9 @@ if [[ ! -f prepared ]]; then
+     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
+     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
+     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
++    cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
++    cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
++    cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
+     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
+     if [[ $1 = *armhf ]]; then
+         # Include after package definitions and before building targets.
+diff --git b/tools/system/system-boot-order.txt a/tools/system/system-boot-order.txt
+index 5b60ea58..f7ec7ae1 100644
+--- b/tools/system/system-boot-order.txt
++++ a/tools/system/system-boot-order.txt
+@@ -45,7 +45,7 @@ usr/lib/libm.so.6 100
+ usr/lib/libmount.so.1.1.0 100
+ usr/lib/libncurses.so.6.4 100
+ usr/lib/libpcre2-8.so.0.16.1 100
+-usr/lib/libpipewire-0.3.so.0.1208.0 100
++usr/lib/libpipewire-0.3.so.0.1612.0 100
+ usr/lib/libpulse.so.0.24.3 100
+ usr/lib/libreadline.so.8.2 100
+ usr/lib/libresolv.so.2 100
+@@ -239,7 +239,7 @@ usr/share/alsa/pcm/default.conf 50
+ usr/share/alsa/pcm/dmix.conf 50
+ usr/share/alsa/pcm/dsnoop.conf 50
+ usr/share/alsa/pcm/hdmi.conf 50
+-usr/share/pipewire/client-rt.conf 50
++usr/share/pipewire/client.conf 50
+ usr/share/retroarch-assets/xmb/monochrome/font.ttf 50
+ usr/share/retroarch-assets/xmb/monochrome/png/menu_achievements.png 50
+ usr/share/retroarch-assets/xmb/monochrome/png/menu_add.png 50

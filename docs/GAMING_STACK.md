@@ -156,8 +156,12 @@ nothing was attached to them: B had CPU and GPU cooling devices, but none
 was bound to a zone, so the first action was the critical shutdown at 110 °C
 (read on B) and a long game at a fixed 1416 MHz had no soft limit. Since
 build 12 the device tree binds the CPU to both trips
-([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
-60 °C, as far as needed at 70 °C. Not yet checked under load.
+([cooling maps](GAMING_THERMAL_PROPOSAL.md)). Checked on B, build 12: both bind,
+but the 60 °C step slows nothing. The kernel counts steps from 1512 MHz, which
+is switched off, so one step down is the usual 1416 MHz (state 1 at 65 °C under
+four busy loops). Slowing starts at 70 °C, as far as needed, and has not been
+seen yet. Left like this on purpose: 60 °C is far from harmful, and a real
+slowdown there is untested.
 
 ## Where each optimization belongs
 
@@ -398,6 +402,31 @@ Scenes are not matched for load, so do not rank systems from this table.
   draws less than at 1416. A per-game 1008 needs button delay and slow frames
   checked first.
 
+### Frames and button delay on build 12
+
+B, v0.1.0-alpha.1-if50566a, 1416 MHz, balanced, USB power, 2026-12-22. One launch
+and 20 injected presses each. Late means more than 25 ms after the picture before.
+
+| Game | Pictures a second | Late in 20 s | Press to picture, median |
+| --- | ---: | ---: | ---: |
+| GB Kirby | 59.95 | 0 | 25.0 ms |
+| SNES Yoshi's Island | 59.95 | 0 | 23.1 ms |
+| MD Batman & Robin | 59.95 | 0 | 22.9 ms |
+| GBA V-Rally 3 | 59.95 | 0 | 41.8 ms |
+| PS1 Vagrant Story | 59.95 | 0 | 36.3 ms |
+| N64 Super Mario 64 | 29.95, **at half speed** | | 92.9 ms |
+| Dreamcast Crazy Taxi | 59.9 | 1 | 44.0 ms |
+| Dreamcast Soulcalibur | 38.25 | 397 | 62.1 ms |
+| N64 F-Zero X | 18.95 | 379 | 140.4 ms |
+
+Super Mario 64's own counters in memory show 15 game frames and 30 screen
+updates a second in the castle grounds, where the console has 30 and 60 (two
+launches). Pictures a second alone do not show that a core runs slow, and a
+sound underrun count of 0 does not either.
+
+Do not ask RetroArch for `GET_STATUS` while measuring: 5 of 5 launches that did
+stopped for 2.8 to 2.9 s and read 64 MB from the card, 0 of 5 without.
+
 ## RetroArch frame queue on B
 
 Isolated on B, 2026-12-21, with a disposable override and the CPU at 1416 MHz.
@@ -434,7 +463,7 @@ threaded with three images against unthreaded with two:
 The four switched cores had no extra late frames in play on either game. NeoCD,
 FBNeo and MAME are not measured.
 
-**Decision, in source.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
+**Decision, installed since build 12.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
 GX, Nestopia, Beetle PCE Fast and Gearsystem an unthreaded driver and two
 images. Every other core keeps the thread and three images until it passes the
 same test. Core and game overrides still
@@ -470,73 +499,66 @@ has passed yet.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 
-B, v0.1.0-alpha.1-i4e5879b, 1416 MHz, 2026-12-22. The normal figures repeated
-over several launches. **Each changed setting had one launch**, so treat those
-as leads. Nothing has been changed.
+B, 1416 MHz, balanced, 2026-12-22. Build 12 and the build before it ship the
+same two cores byte for byte. The fixes are **not in a build**: their code is in
+`tools/system/`, used by no recipe until they pass on B.
 
-**F-Zero X runs at about a quarter speed.** It draws one picture per game step
-(its race clock moved 3.8 s in 15.3 s). After every picture Mupen64Plus-Next
-copies the image back into emulated memory, and Mesa 24.0.9 does that on the
-CPU: the drawing thread spends about 40% of its time waiting for the GPU and
-45% unpacking. With the copy off, 34 pictures a second and the GPU 99% busy at
-600 MHz. Dithering off as well gave 40, the scaling filter off 37, both of
-which can change the picture. Framebuffer emulation off gave 9.
+**F-Zero X runs at about a quarter speed** (15 to 19 pictures a second by scene;
+its race clock moved 3.8 s in 15.3 s). It already draws at the N64's own
+320 x 240, so a lower resolution is not available. A trace of one scene at 15
+pictures a second, 67 ms each:
 
-**Soulcalibur's drawing thread is too slow**, so Flycast drops finished
-pictures. The console clock runs at 58 to 59 of 60 (game speed not confirmed).
-21% of that thread's samples are Mesa rescanning vertex lists, about 340 draws
-a picture. The emulation thread is near one full core too. A setting that
-waits instead of dropping ships under the old name `flycast_…`, but this core
-reads only `flycast2021_…`, so **none of the Dreamcast settings reach it**.
-With that one set, 47 pictures a second instead of 39. Emulated CPU speed and
-half resolution changed little.
+| Step, once per picture | Time | What it is |
+| --- | ---: | --- |
+| `glCopyImageSubData` | 43 ms | 26.5 waiting for the GPU, 16 copying: Panfrost always does this copy on the CPU |
+| `glReadPixels` into a buffer | 15 ms | Unpacking the picture through uncached memory, on the CPU |
+| Drawing | 3 ms | |
 
-**Option names, checked on B's cores (same build).** Of the 12 shipped
-Dreamcast lines in `retroarch-core-options.cfg`, only
-`synchronous_rendering = enabled` changes anything once renamed to
-`flycast2021_`: the rest equal the core's defaults or name nothing. That file
-only seeds a core's first run, so a card that has played a Dreamcast game
-also needs a one-time change that keeps the user's own choices. N64 names are
-all valid. PlayStation, MAME 2003-Plus and Amiga carry some dead names, which
-turn nothing off that was found to matter. Not checked: 32-bit PCSX.
+The GPU is busy 47% of the time, because the CPU waits for it and then it waits
+for the CPU. Two changes, which only help together:
 
-**Where the four candidate fixes stand (2026-12-22, wind-down).** None is in
-a build. Numbers are B on v0.1.0-alpha.1-i4e5879b, 1416 MHz, balanced; build
-12 ships the same two cores byte for byte. To rerun one, build the change,
-check which core file is actually loaded, then measure pictures a second,
-press to picture, a screenshot comparison and a second game.
+- `mupen-blit.patch`: copy with a GPU blit. Alone it gives 20 a second, since
+  the wait moves into `glReadPixels`.
+- `mesa-readpixels.patch`: let a shader write the buffer. Three traps in Mesa
+  24.0.9 were found on the way, each silent. A texel buffer holds 65,536 pixels
+  on Panfrost and 320 x 224 has 71,680, so Mesa fell back to the CPU (read in
+  bands of rows). Panfrost gave the shader the whole buffer's size in a 16-bit
+  field, which wrapped (use the bound range). Mesa's shader never named the type
+  it stores, so the Mali compiler took 16-bit floats and wrote green pixels
+  (name it). It runs only for 8-bit RGBA into a buffer.
 
-1. **Soulcalibur, setting only:** `flycast2021_synchronous_rendering =
-   "enabled"`. 46.9 and 45.7 pictures a second against 38.5 to 42.5; press to
-   picture 56.8 and 54.3 ms against 59 to 65. Game speed about 60 either way.
-   The best candidate. Left: more launches, Crazy Taxi, picture comparison,
-   and the one-time change for cards that already played a Dreamcast game.
-2. **Soulcalibur, code, never measured** (metallic77/flycast 603814c9,
-   `core/rend/gles/gldraw.cpp`, `DrawList`, `SortTriangles`, `DrawSorted`).
-   Without a range Panfrost scans each draw's indices through uncached
-   memory. Replace the three `glDrawElements` calls with a helper that, on
-   GLES 3, takes the lowest and highest index in `[first, first + count)` and
-   calls `glDrawRangeElements` (declare it by hand: the file uses GLES 2
-   headers). Make `vidx_sort` a file static so `DrawSorted` can read it. It
-   builds; the source-system and licence host tests passed.
-3. **F-Zero X, code** (mupen64plus-libretro-nx 7c7f1106,
-   `libretro-common/glsm/glsm.c`): drop the version test and set
-   `copy_image_support = 0`, so copies blit on the GPU where
-   `glCopyImageSubData` runs on the CPU. 20.0 and 20.1 against 18.3 to 19.1;
-   press to picture 118 and 121 ms against 136 to 144. Too small to call
-   fixed. Super Mario 64 and a full picture comparison not done.
-4. **F-Zero X, Mesa 24.0.9 experiment**
-   (`st_cb_readpixels.c`, `st_ReadPixels`): take the shader download path
-   for pixel buffers even without `prefer_blit_based_texture_transfer`
-   (skip the first fallback when `st->pbo.download_enabled &&
-   pack->BufferObj`, then fall back right after the pixel-buffer attempt).
-   With 3 it gave 20.05, one launch: **no gain, drop it** unless a profile
-   shows the path is taken.
+**With both, isolated on B** (build 12, one traced launch each, same scene):
+33.5 pictures a second against 14.9, the picture copy 0.7 ms against 42.8, the
+read 0.4 ms against 15.0, and the GPU 98.8% busy at 600 MHz. Every picture read
+back was compared with the old path: 0 differed in F-Zero X (525), Super Mario
+64 (400) and Mario Kart 64's demo races (1,325; its trackside screen was not
+seen). Super Mario 64 goes from 15.0 to 20.0 game frames a second, 50% to 67% of
+full speed. Left: repeat timing without the tracer, sound, saves, and what still
+limits Super Mario 64.
 
-What really limits F-Zero X is the copy back to N64 memory
-(`EnableCopyColorToRDRAM`, shipped Async): off gave 34 pictures a second with
-the GPU 99% busy, but games that read the picture back can break, so that is
-an accuracy choice. Next: profile what the asynchronous copy still waits for.
+With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
+scene gives 34.4 a second. The copy now costs less than one picture a second, so
+turning it off, which breaks games that read their picture back, is not worth it.
+
+**Soulcalibur** shows 37 to 42 pictures a second and drops the rest: Flycast
+starts a new picture before the drawing thread is done. The emulation thread is
+at about 90% of a core in a heavy scene, so 60 may not be reachable.
+
+- `flycast-wait.patch`: wait for the picture instead of dropping it. As a
+  setting it gave 46.9 and 45.7 a second against 38.5 to 42.5, and press to
+  picture 54 to 57 ms against 59 to 65. The recipe renames the option to
+  `flycast2021_wait_for_render`, so a card that saved the old one as "disabled"
+  gets the new default without a migration.
+- `flycast-range.patch`: give each draw its lowest and highest index. Without
+  it Mesa scans every index list, 21% of the drawing thread at 340 draws a
+  picture. Draw calls fell from 12.8 to 6.2 µs in a light scene.
+
+**Option names, checked on B's cores.** `retroarch-core-options.cfg` ships 12
+Dreamcast lines as `flycast_…`, but the core reads only `flycast2021_…`, so none
+reach it. Only the wait would change anything; the rest equal the core's
+defaults or name nothing. Other Dreamcast values made no clear difference (39.6
+to 41.0 a second). N64 names are all valid. PlayStation, MAME 2003-Plus and
+Amiga carry some dead names, which turn nothing off that was found to matter.
 
 ## mGBA version
 
@@ -807,18 +829,15 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    heavier scenes.
 2. Thermal limit in the device tree. A 30-minute Crazy Taxi run on B at
    1416 MHz (USB power, room temperature not measured) peaked at 57.4 °C,
-   still rising about half a degree every five minutes. A 60 °C trip would
-   not have acted, with 2.6 °C to spare. The clock never dropped. CPU cooling
-   maps are in the development build; B's CPU-only comparison is next.
-   Reviewed against that run: at 60 °C they take only one step (1320 MHz),
-   and each core's busiest thread used at most 63% of a core at 1416 MHz in
-   the [baselines](#first-baselines-on-b), so lost frames are not expected.
-   That is an inference. The 70 °C map can go to 480 MHz and would cost
-   frames, but is 12 °C above anything measured. Check on B that both maps
-   bind, and log the clock through a hot, heavy game.
-3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
-   other cores next. The widest reach for the least code.
-4. One sound path with a measured buffer.
+   still rising about half a degree every five minutes. The clock never
+   dropped. The CPU cooling maps are installed since build 12.
+   At 60 °C [they slow nothing](#hardware-facts-that-shape-policy). The 70 °C
+   map can go to 480 MHz and would cost frames, but is 12 °C above any game
+   measured. Next: log the clock through a hot, heavy game.
+3. RetroArch frame latency defaults: [six cores have the short queue](#retroarch-frame-queue-on-b).
+   Next [late reading](FRAME_LATENCY.md#late-reading), built and off (check B6).
+4. One sound path: [installed](AUDIO_SESSION.md). Its smaller buffers wait for a
+   measurement on C.
 5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
    now commits just before the refresh, one refresh sooner in the model
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.

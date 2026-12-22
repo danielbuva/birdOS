@@ -41,7 +41,8 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
    still wait for it, and a failed write is reported and tried again. Emulated,
    900 frames, six saves, 60 ms added to each fsync: 582 ms lost before, 17 ms
    after (one start-up frame), same save bytes. The stall on our cards is not
-   measured.
+   measured. The test cartridge is [save-test.nds.gz](../tools/dsperate/save-test.nds.gz),
+   our own, built from save-test.c.
 2. **Match the screen's rate.** A DS runs at 59.8261 Hz and the panel at
    60.0006. At the DS's own rate one picture is shown twice every 5.7 s
    (model). Start with `limiter = 60`: 0.29% fast, in step with today's panel,

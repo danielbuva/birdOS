@@ -86,6 +86,8 @@ assert not [n for n in order if "wireplumber" in n or n in ("usr/share/pipewire/
 # keeps, down to 40 ms, and a 50 Hz picture always finds room.
 added = "\n".join(line[1:] for line in (SYSTEM / "bird-pipewire.patch").read_text().splitlines()
                   if line.startswith("+") and not line.startswith("+++"))
+# The thread the whole graph waits for runs in real time, also on 1.2.8.
+assert re.search(r'pw_context_new\([^;]*PW_KEY_CONFIG_NAME, "client-rt\.conf"', added)
 sizes = re.search(r"^static void pwire_sizes\(.*?^\}", added, re.M | re.S)[0]
 with tempfile.TemporaryDirectory() as tmp:
     source = Path(tmp) / "sizes.c"

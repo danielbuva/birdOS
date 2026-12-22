@@ -115,7 +115,8 @@ class LogPrune(unittest.TestCase):
         # SYSTEM ships no ionice. The hook once waited for it and never ran.
         self.assertNotIn("ionice", supervisor)
         nice = self.root / "nice"
-        nice.write_text('#!/bin/sh\necho "$@"\n')
+        # printf: dash's echo eats a leading -n.
+        nice.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n')
         nice.chmod(0o755)
         log = self.root / "calls"
 

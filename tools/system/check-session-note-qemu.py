@@ -7,7 +7,9 @@ Starts the real bird-init as PID 1 and the real bird-crashlog over one exFAT
 disk, start after start, and ends each one another way: restart, forced
 restart, power-off, reset, power cut, a restart before the note is written
 and a kernel fault. As on a card, an ext4 image inside exFAT is mounted at
-/storage. IMAGE needs PL011, virtio-blk and loop. Pass modules it lacks, such
+/storage and the root itself is an image on that exFAT, so shutdown can only
+remount the volume read-only. After every orderly ending the volume's dirty
+flag must be off. IMAGE needs PL011, virtio-blk and loop. Pass modules it lacks, such
 as exfat.ko and lkdtm.ko, uncompressed. Without lkdtm the fault is only a
 taint flag. Exits 77 when a tool is missing.
 """
@@ -29,12 +31,12 @@ static const char *const common_env[] = { "PATH=/", NULL };
 static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = { { 0 } };
 static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
     { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 } };
-static const struct { const char *path, *target; } links[] = { { "/var-run", "run" } };
+static const struct { const char *path, *target; } links[] = { { "/run/var-run", "run" } };
 static const struct { const char *file, *value; } sysctls[] = { { 0 } };
 static const struct { const char *where, *options; } overlays[] = { { 0 } };
 static const struct service services[] = {
     { .name = "bird-crashlog", .kind = ONESHOT, .nice = 19,
-      .if_exists = "/collect", .argv = ARGV("/bird-crashlog") },
+      .if_exists = "/run/collect", .argv = ARGV("/bird-crashlog") },
     { .name = "driver", .kind = SIMPLE, .after = "bird-crashlog", .argv = ARGV("/driver") },
 };
 '''
@@ -99,10 +101,25 @@ static void put(const char *path, const char *text)
     if (fd < 0 || write(fd, text, strlen(text)) < 0) perror(path);
     if (fd >= 0) close(fd);
 }
+static void copy(const char *from, const char *to)
+{
+    static char buf[1 << 20];
+    int in = open(from, O_RDONLY), out = open(to, O_CREAT | O_WRONLY, 0644);
+    for (ssize_t n; (n = read(in, buf, sizeof buf)) > 0;) must(write(out, buf, n) != n, "copy");
+    close(in); close(out);
+}
+static void attach(const char *dev, const char *file, const char *where, int mode, unsigned long flags)
+{
+    int loop = open(dev, mode), image = open(file, mode);
+    must(ioctl(loop, LOOP_SET_FD, image), "loop");
+    must(mount(dev, where, "ext4", flags, NULL), where);
+    close(loop); close(image);
+}
 static void init(void)
 {
+    int collect = 0;
     mkdir("/proc", 0755); mkdir("/sys", 0755); mkdir("/dev", 0755); mkdir("/data", 0755);
-    mkdir("/storage", 0755);
+    mkdir("/storage", 0755); mkdir("/newroot", 0755);
     mount("proc", "/proc", "proc", 0, NULL);
     mount("sys", "/sys", "sysfs", 0, NULL);
     mount("dev", "/dev", "devtmpfs", 0, NULL);
@@ -114,25 +131,31 @@ static void init(void)
         if (m >= 0) must(syscall(SYS_finit_module, m, "", 0), name);
     }
     must(mount("/dev/vda", "/data", "exfat", MS_NOATIME, NULL), "exfat");
-    if (access("/data/STORAGE", F_OK)) {  /* the first start fills the disk */
-        static char buf[1 << 20];
-        int in = open("/ext4", O_RDONLY), out = open("/data/STORAGE", O_CREAT | O_WRONLY, 0644);
-        for (ssize_t n; (n = read(in, buf, sizeof buf)) > 0;) must(write(out, buf, n) != n, "copy");
-        close(in); close(out);
+    if (access("/data/Bird", F_OK)) {  /* the first start fills the disk */
+        copy("/ext4", "/data/STORAGE");
+        copy("/system", "/data/SYSTEM");
         mkdir("/data/Bird", 0755);
     }
-    int loop = open("/dev/loop0", O_RDWR), image = open("/data/STORAGE", O_RDWR);
-    must(ioctl(loop, LOOP_SET_FD, image), "loop");
-    must(mount("/dev/loop0", "/storage", "ext4", 0, NULL), "ext4");
-    close(loop); close(image);
+    attach("/dev/loop0", "/data/STORAGE", "/storage", O_RDWR, 0);
+    attach("/dev/loop1", "/data/SYSTEM", "/newroot", O_RDONLY, MS_RDONLY);
     mkdir("/storage/bird-data", 0755);
     must(mount("/data", "/storage/bird-data", NULL, MS_BIND, NULL), "bind");
     show_note(stdout, "BEFORE_NOTE");
     char cmd[1024] = "";
     fd = open("/proc/cmdline", O_RDONLY);
     if (read(fd, cmd, sizeof cmd - 1) > 0 && !strstr(cmd, "end=early"))
-        close(open("/collect", O_CREAT | O_WRONLY, 0644));
+        collect = 1;
     close(fd);
+    /* As switch_root does. The root image now keeps the exFAT volume busy. */
+    static const char *const moved[] = { "/proc", "/sys", "/dev", "/data", "/storage" };
+    for (size_t i = 0; i < sizeof moved / sizeof *moved; i++) {
+        char to[32];
+        snprintf(to, sizeof to, "/newroot%s", moved[i]);
+        must(mount(moved[i], to, NULL, MS_MOVE, NULL), to);
+    }
+    must(chdir("/newroot") || mount(".", "/", NULL, MS_MOVE, NULL) || chroot(".") || chdir("/"), "root");
+    must(mount("run", "/run", "tmpfs", 0, NULL), "run");
+    if (collect) close(open("/run/collect", O_CREAT | O_WRONLY, 0644));
     execl("/bird-init", "bird-init", (char *)NULL);
 }
 static void ctl(const char *a, const char *b)
@@ -184,6 +207,16 @@ def build(tmp, modules):
     run(CC, "-static", "-Os", "-w", "-o", root / "init", "-x", "c", "-", input=GUEST.encode())
     (root / "driver").symlink_to("init")
     (root / "systemctl").symlink_to("bird-init")
+    system = tmp / "system"
+    system.mkdir()
+    for name in ("bird-init", "bird-crashlog", "init", "driver", "systemctl"):
+        shutil.move(root / name, system / name)
+    shutil.copy(system / "init", root / "init")
+    for name in ("proc", "sys", "dev", "data", "storage", "run"):
+        (system / name).mkdir()
+    with open(root / "system", "wb") as f:
+        f.truncate(16 << 20)
+    run("mkfs.ext4", "-q", "-O", "^has_journal", "-d", system, root / "system")
     ext4 = tmp / "root/ext4"
     with open(ext4, "wb") as f:
         f.truncate(8 << 20)
@@ -202,6 +235,20 @@ def build_disk(tmp):
         f.truncate(64 << 20)
     run("mkfs.exfat", "-q", disk, stdout=subprocess.DEVNULL)
     return disk
+
+
+def dirty(disk):
+    """The exFAT boot sector's VolumeDirty flag."""
+    with open(disk, "rb") as f:
+        f.seek(106)
+        return bool(f.read(1)[0] & 2)
+
+
+def mark_checked(disk):
+    """Linux keeps a flag it finds at mount. Clear it, as a repair would."""
+    with open(disk, "r+b") as f:
+        f.seek(106)
+        f.write(b"\0")
 
 
 def start(tmp, image, disk, end):
@@ -293,8 +340,13 @@ def main():
             check = subprocess.run(["fsck.exfat", "-n", str(disk)], capture_output=True, text=True)
             if orderly:
                 assert check.returncode == 0 and "clean" in check.stdout, (end, check.stdout, check.stderr)
+                assert not dirty(disk), (end, "left the exFAT volume marked dirty", text[-3000:])
+            else:
+                print(f"note - {end} left the volume marked {'dirty' if dirty(disk) else 'clean'}")
+                mark_checked(disk)
             print(f"ok - start reported {kind or 'nothing, too early'}, then ended by {end}", flush=True)
         data = disk.read_bytes()
+        assert b"read-only remount of /" not in data, "shutdown could not remount the volume"
         assert b"guest fault marker" in data, "kernel messages not on the card"
         if any("lkdtm" in m for m in modules):
             assert b"Internal error: Oops" in data, "oops text not on the card"

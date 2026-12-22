@@ -1,0 +1,311 @@
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -1304,6 +1304,61 @@
+ }
+ 
+ 
++// birdOS: the names and sizes in a state of this game, to compare others with.
++static uint8_t *state_layout;
++static uint32_t state_layout_size;
++
++// The sound still on its way, in a section of its own at the end. A
++// core without it skips the section, and a state without it loads as before.
++#define CONTINUITY_NAME "BIRDSND1"
++enum { continuity_levels = PCEFast_PSG::continuity_size + 3,
++       continuity_buffer = 1 + 2 + 1 + blip_buffer_extra_,
++       continuity_size = continuity_levels + 2 * continuity_buffer };
++
++static void SaveContinuity(int32 *out)
++{
++   psg->SaveContinuity(out);
++   PCECD_SaveLevels(out + PCEFast_PSG::continuity_size);
++   out += continuity_levels;
++   memset(out, 0, 2 * continuity_buffer * sizeof(*out));
++   for(int y = 0; y < 2; y++, out += continuity_buffer)
++   {
++      // Samples wait only if a frame made more than fit. Then none are kept.
++      if(!sbuf[y].buffer || Blip_Buffer_samples_avail(&sbuf[y]))
++         continue;
++      out[0] = 1;
++      out[1] = (int32)(uint32)sbuf[y].offset;
++      out[2] = (int32)(uint32)(sbuf[y].offset >> 32);
++      out[3] = sbuf[y].reader_accum;
++      memcpy(out + 4, sbuf[y].buffer, blip_buffer_extra_ * sizeof(*out));
++   }
++}
++
++static bool ContinuityValid(const int32 *in)
++{
++   const int32 *buffer = in + continuity_levels;
++   for(int y = 0; y < 2; y++, buffer += continuity_buffer)
++      if((buffer[0] & ~1) || buffer[2])
++         return false;
++   return PCEFast_PSG::ContinuityValid(in);
++}
++
++static void LoadContinuity(const int32 *in)
++{
++   psg->LoadContinuity(in);
++   PCECD_LoadLevels(in + PCEFast_PSG::continuity_size);
++   in += continuity_levels;
++   for(int y = 0; y < 2; y++, in += continuity_buffer)
++   {
++      if(!in[0] || !sbuf[y].buffer)
++         continue;
++      Blip_Buffer_clear(&sbuf[y], 0);
++      sbuf[y].offset = (uint32)in[1];
++      sbuf[y].reader_accum = in[3];
++      memcpy(sbuf[y].buffer, in + 4, blip_buffer_extra_ * sizeof(*in));
++   }
++}
++
+ extern "C" int StateAction(StateMem *sm, int load, int data_only)
+ {
+    SFORMAT StateRegs[] =
+@@ -1321,6 +1376,19 @@
+    ret &= INPUT_StateAction(sm, load, data_only);
+    ret &= HuC_StateAction(sm, load, data_only);
+ 
++   // retro_unserialize() loads this section itself, once the rest is in.
++   if(!load)
++   {
++      int32 words[continuity_size];
++      SFORMAT ContinuityRegs[] =
++      {
++         SFARRAY32N(words, continuity_size, "sound"),
++         SFEND
++      };
++      SaveContinuity(words);
++      ret &= MDFNSS_StateAction(sm, load, data_only, ContinuityRegs, CONTINUITY_NAME, true);
++   }
++
+    return(ret);
+ }
+ 
+@@ -2131,6 +2199,9 @@
+ 
+    MDFN_FlushGameCheats(0);
+ 
++   free(state_layout);
++   state_layout = NULL;
++
+    CloseGame();
+ 
+    MDFNMP_Kill();
+@@ -2558,7 +2629,9 @@
+    if (!MDFNSS_SaveSM(&st, 0, 0, NULL, NULL, NULL))
+       return 0;
+ 
+-   free(st.data);
++   free(state_layout);
++   state_layout      = st.data;
++   state_layout_size = st.len;
+ 
+    return st.len;
+ }
+@@ -2592,6 +2665,22 @@
+ bool retro_unserialize(const void *data, size_t size)
+ {
+    StateMem st;
++   int32 words[continuity_size];
++   uint32_t at = 0;
++   int found;
++
++   // Loading writes straight into the machine, so look first.
++   if (!state_layout && !retro_serialize_size())
++      return false;
++   found = MDFNSS_Compare((const uint8_t *)data, size, state_layout, state_layout_size,
++         CONTINUITY_NAME, &at);
++   if (found > 0)
++      memcpy(words, (const uint8_t *)data + at, sizeof(words));
++   if (found < 0 || (found && !ContinuityValid(words)))
++   {
++      log_cb(RETRO_LOG_ERROR, "Not a whole state of this game\n");
++      return false;
++   }
+ 
+    st.data_frontend  = (uint8_t *)data;
+    st.data           = st.data_frontend;
+@@ -2600,7 +2689,11 @@
+    st.malloced       = 0;
+    st.initial_malloc = 0;
+ 
+-   return MDFNSS_LoadSM(&st, 0, 0);
++   if (!MDFNSS_LoadSM(&st, 0, 0))
++      return false;
++   if (found)
++      LoadContinuity(words);
++   return true;
+ }
+ 
+ void *retro_get_memory_data(unsigned type)
+--- a/mednafen/pce_fast/pcecd.cpp
++++ b/mednafen/pce_fast/pcecd.cpp
+@@ -846,6 +846,22 @@
+    return(ret);
+ }
+ 
++void PCECD_SaveLevels(int32 *out)
++{
++   const int16 *last = PCECD_Drive_LastSample();
++   out[0] = ADPCM.last_pcm;
++   out[1] = last[0];
++   out[2] = last[1];
++}
++
++void PCECD_LoadLevels(const int32 *in)
++{
++   int16 *last = PCECD_Drive_LastSample();
++   ADPCM.last_pcm = in[0];
++   last[0] = in[1];
++   last[1] = in[2];
++}
++
+ int PCECD_StateAction(StateMem *sm, int load, int data_only)
+ {
+    SFORMAT StateRegs[] =
+--- a/mednafen/pce_fast/pcecd.h
++++ b/mednafen/pce_fast/pcecd.h
+@@ -37,6 +37,9 @@
+ bool PCECD_IsBRAMEnabled(void);
+ 
+ int PCECD_StateAction(StateMem *sm, int load, int data_only);
++// birdOS: the last ADPCM level and the last CD sample of each side
++void PCECD_SaveLevels(int32 *out);
++void PCECD_LoadLevels(const int32 *in);
+ 
+ #endif
+ 
+--- a/mednafen/pce_fast/pcecd_drive.cpp
++++ b/mednafen/pce_fast/pcecd_drive.cpp
+@@ -1187,6 +1187,11 @@
+  cdda.CDDAVolume = vol;
+ }
+ 
++int16 *PCECD_Drive_LastSample(void)
++{
++ return cdda.last_sample;
++}
++
+ int PCECD_Drive_StateAction(StateMem * sm, int load, int data_only, const char *sname)
+ {
+  SFORMAT StateRegs[] = 
+--- a/mednafen/pce_fast/pcecd_drive.h
++++ b/mednafen/pce_fast/pcecd_drive.h
+@@ -80,6 +80,7 @@
+ void PCECD_Drive_SetTransferRate(uint32 TransferRate);
+ void PCECD_Drive_SetCDDAVolume(unsigned vol); // vol of 65536 = 1.0 = maximum.
+ int PCECD_Drive_StateAction(StateMem *sm, int load, int data_only, const char *sname);
++int16 *PCECD_Drive_LastSample(void);
+ 
+ void PCECD_Drive_SetDisc(bool tray_open, CDIF *cdif, bool no_emu_side_effects) MDFN_COLD;
+ 
+--- a/mednafen/pce_fast/psg.cpp
++++ b/mednafen/pce_fast/psg.cpp
+@@ -701,3 +701,30 @@
+    }
+    return(ret); 
+ }
++
++void PCEFast_PSG::SaveContinuity(int32 *out) const
++{
++   *out++ = channel[0].freq_cache;
++   for(int ch = 0; ch < 6; ch++)
++   {
++      *out++ = channel[ch].blip_prev_samp[0];
++      *out++ = channel[ch].blip_prev_samp[1];
++   }
++}
++
++bool PCEFast_PSG::ContinuityValid(const int32 *in)
++{
++   // A period of zero would never end.
++   return in[0] >= 2 && in[0] <= 8192;
++}
++
++void PCEFast_PSG::LoadContinuity(const int32 *in)
++{
++   channel[0].freq_cache = *in++;
++   RecalcUOFunc(0);
++   for(int ch = 0; ch < 6; ch++)
++   {
++      channel[ch].blip_prev_samp[0] = *in++;
++      channel[ch].blip_prev_samp[1] = *in++;
++   }
++}
+--- a/mednafen/pce_fast/psg.h
++++ b/mednafen/pce_fast/psg.h
+@@ -51,6 +51,13 @@
+ 
+       void EndFrame(int32 timestamp);
+ 
++      // birdOS: each channel's last output level, and the first channel's
++      // period, which the second one may have changed since. After StateAction.
++      enum { continuity_size = 13 };
++      void SaveContinuity(int32 *out) const MDFN_COLD;
++      static bool ContinuityValid(const int32 *in) MDFN_COLD;
++      void LoadContinuity(const int32 *in) MDFN_COLD;
++
+    private:
+ 
+       void Update(int32 timestamp);
+--- a/mednafen/state.c
++++ b/mednafen/state.c
+@@ -436,3 +436,41 @@
+ 
+    return StateAction(st, stateversion, 0);
+ }
++
++int MDFNSS_Compare(const uint8_t *data, uint32_t size, const uint8_t *own, uint32_t own_size,
++      const char *last, uint32_t *at)
++{
++   uint32_t pos = 32, length;
++
++   if (size < 32 || (memcmp(data, "MEDNAFENSVESTATE", 16) && memcmp(data, "MDFNSVST", 8)))
++      return -1;
++   length = MDFN_de32lsb(data + 20);
++   if (length != size)
++      return -1;
++
++   /* Names and sizes have to match one by one, so both advance together. */
++   while (pos < own_size)
++   {
++      uint32_t end;
++      bool closing = !strncmp((const char *)own + pos, last, 32);
++
++      if (closing && pos == length)
++         return 0;
++      if (length - pos < 36 || memcmp(data + pos, own + pos, 36))
++         return -1;
++      end  = pos + 36 + MDFN_de32lsb(own + pos + 32);
++      pos += 36;
++      if (end > length)
++         return -1;
++      if (closing)
++         *at = pos + 1 + own[pos] + 4;
++      while (pos < end)
++      {
++         uint32_t head = 1 + own[pos] + 4;
++         if (memcmp(data + pos, own + pos, head))
++            return -1;
++         pos += head + MDFN_de32lsb(own + pos + head - 4);
++      }
++   }
++   return (pos == length) ? 1 : -1;
++}
+--- a/mednafen/state.h
++++ b/mednafen/state.h
+@@ -48,6 +48,13 @@
+ int MDFNSS_SaveSM(void *st, int a, int b, const void *c, const void *d, const void *e);
+ int MDFNSS_LoadSM(void *st, int a, int b);
+ 
++/* birdOS: does 'data' hold the same sections and values as 'own', a state of the
++ * running game? Reads nothing into the machine. 1: all of them, 0: all but the
++ * section 'last', which closes 'own', -1: cut, damaged or foreign. For 1, 'at'
++ * is where the first value of 'last' starts. */
++int MDFNSS_Compare(const uint8_t *data, uint32_t size, const uint8_t *own, uint32_t own_size,
++      const char *last, uint32_t *at);
++
+ 
+ int MDFNSS_StateAction(void *st, int load, int data_only, SFORMAT *sf, const char *name, bool optional);
+ 

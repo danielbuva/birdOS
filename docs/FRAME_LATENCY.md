@@ -167,6 +167,11 @@ the CPU at the lowest clock any mode uses for the core.
 7. Put the old override back. Cores that pass go into `bird-session.h` beside
    the short queue.
 
+**Not run yet:** build 12 has no `bird-pace.patch`. RetroArch's own automatic
+delay, which ours replaces, took Kirby from 23.7 to 13.5 ms press to picture on
+B, but gave 4 and 4 late pictures around the 0.7 s burst against 0 and 0. That is
+the gain to expect and the fault ours has to avoid.
+
 ### Twice the rate: each picture shown for two refreshes
 
 At 120 Hz a 60 fps game shows every picture twice, with no black frames. The
@@ -187,59 +192,87 @@ owner should choose.
 
 ### What RetroArch itself costs per frame
 
-**Guest (qemu-user), 2026-12-22, task 59. Proposals only.** Instruction and byte
+**Guest (qemu-user), 2026-12-22, tasks 59 and brief 17.** Instruction and byte
 counts for one frame of an authored game that scrolls, changes colors and plays
 sound. They hold on any host, but say nothing about time, cache misses or the
 kernel. [frame-cost](../tools/a53/README.md#cost-of-a-frame-offline) prints them.
-The frontend was the pinned source with our patches up to bird-pipewire, built with
+The frontend is the pinned source with our patches up to bird-exact, built with
 Ubuntu's GCC 14.2 and not the birdOS toolchain, on Mesa 24.0.9's real panfrost
 driver with a GPU that does nothing. Two images, no video thread, 48 kHz. mGBA ran
-with the video thread and three images, as shipped.
+with the video thread and three images, as shipped. The built-in pad is connected
+and nothing is pressed.
 
 | Instructions per frame | Gambatte | Nestopia | Snes9x | Genesis Plus GX | Beetle PCE Fast | Gearsystem | mGBA |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Core | 1,555,000 | 5,231,000 | 6,312,000 | 3,252,000 | 2,403,000 | 9,084,000 | 10,088,000 |
 | Sound conversion | 73,800 | 85,800 | 73,100 | 82,800 | 82,500 | 82,800 | 104,200 |
-| Hotkeys, menu and loop | 33,900 | 33,900 | 33,900 | 33,900 | 33,900 | 33,900 | 57,100 |
-| Reading the pad | 22,800 | 26,300 | 27,200 | 31,500 | 40,300 | 27,200 | 38,500 |
-| Picture upload | 11,700 | 32,200 | 21,800 | 25,400 | 23,200 | 15,500 | 16,500 |
-| Drawing and flip | 24,300 | 24,400 | 24,300 | 24,200 | 24,400 | 24,300 | 24,000 |
-| Rest of the video driver | 3,900 | 3,900 | 3,900 | 3,900 | 3,900 | 3,900 | 20,200 |
-| **Frontend** | **170,700** | **206,800** | **184,600** | **202,200** | **208,300** | **187,900** | **260,800** |
-| Share of the core | 11% | 4% | 3% | 6% | 9% | 2% | 3% |
+| Hotkeys, menu and loop | 50,000 | 50,000 | 50,000 | 50,000 | 50,000 | 50,000 | 84,100 |
+| Reading the pad | 23,800 | 27,400 | 28,200 | 32,600 | 41,400 | 28,200 | 39,800 |
+| Picture upload | 11,900 | 32,400 | 22,000 | 25,600 | 23,300 | 15,700 | 16,700 |
+| Drawing and flip | 25,600 | 25,600 | 25,600 | 25,600 | 25,600 | 25,600 | 25,600 |
+| Rest of the video driver | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 20,600 |
+| **Frontend before** | **189,600** | **225,800** | **203,600** | **221,300** | **227,300** | **206,800** | **291,500** |
+| Hotkeys, menu and loop, now | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 4,100 | 4,200 |
+| Reading the pad, now | 7,500 | 7,400 | 7,700 | 7,900 | 8,200 | 7,700 | 9,600 |
+| **Frontend now** | **127,500** | **159,900** | **137,200** | **150,600** | **148,100** | **140,300** | **181,200** |
+| Less | 33% | 29% | 33% | 32% | 35% | 32% | 38% |
+| Core | 2,049,000 | 5,231,000 | 6,339,000 | 3,250,000 | 2,407,000 | 9,084,000 | 10,800,000 |
 | Picture bytes copied | 48 KB | 230 KB | 118 KB | 147 KB | 127 KB | 98 KB | 169 KB |
+
+The first version of this table was too low for hotkeys and the pad: the lab's
+pad was refused by RetroArch, so it measured a handheld without buttons. Gambatte's
+core was 1,555,000 then, for a reason nobody looked for.
 
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
 
-The five largest costs that a handheld with one pad and one screen can avoid:
+What became of the five largest costs:
 
-1. **The resampler, 50,000 to 72,000.** RetroArch turns each core's rate into 48 kHz
-   with a sinc filter in plain C. The compiler vectorizes it, and the hand-written
-   NEON version saved only 4%. A cheaper filter is audible, so the gain has to come
-   from the core: Gambatte and Beetle PCE Fast already resample once inside, and
-   could give 48 kHz directly. Dropping the filter (`nearest`) would save 42,000 on
-   Snes9x and shows the ceiling. It sounds worse and is not proposed.
-2. **Hotkeys and pads for five players, 28,000.** `input_max_users = "5"` comes from
-   the ROCKNIX seed, so each frame asks for 64 button states, most of absent players, and
-   139 times about a mouse. With 1 the same run fell from 184,800 to 156,500.
-   Proposal: the session writes the number of connected pads at launch, one with
-   only the built-in one. A pad that connects during a game has to raise it, so
-   this waits for whoever owns bird-session.h.
-3. **Sound that isn't vectorized, 21,000.** Turning samples into floats, volume and
-   clipping have NEON versions behind `__ARM_NEON__`, a name only 32-bit compilers
-   define, and the recipe passes `--disable-neon`. With `-D__ARM_NEON__` Snes9x's
-   sound fell from 73,100 to 54,200 and Gambatte's from 73,800 to 54,700. Proposal:
-   that one define in [apps.sh](../tools/system/apps.sh). `--enable-neon` is wrong
-   here, because it adds 32-bit compiler flags. The samples can differ in the last
-   bit, so compare them, then [check B20](HANDHELD_CHECKS.md).
+1. **Hotkeys and pads for five players: done, 62,000 to 110,000 less. On main, in
+   no build yet.** RetroArch asked for the buttons of five players and searched every
+   hotkey in each frame. Now a pad, keyboard or mouse is an event
+   ([bird-input.h](../tools/system/bird-input.h),
+   [bird-input.patch](../tools/system/bird-input.patch)). Hotkeys are searched only
+   while their button is held, and a player costs something only once that player has a
+   pad. `input_max_users` stays 5, so a pad can come during a game. Nothing new
+   is read or checked at launch. A hotkey bound without the modifier, a key held on a
+   keyboard, a mouse, network commands or Game Focus bring the full search back.
+   [check-input.py](../tools/system/check-input.py) plays random presses with up to four
+   pads, a keyboard and a mouse that come and go, against the builds with
+   and without the patch: 238 runs of 3,000 frames in 17 button layouts, and the game and the
+   hotkeys saw the same in every frame (**guest**). Two
+   deliberately broken builds were caught. Left for a unit:
+   [check B25](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+2. **The resampler, 50,000 to 72,000: stays in RetroArch, and no core changes for it.**
+   A core that gives 48 kHz saves nothing. Nestopia already does, and pays the
+   most of all but mGBA. RetroArch has no short way for equal rates, and with rate control the
+   ratio is never exactly 1 (source). Dropping the filter (`nearest`) would
+   save 42,000 on Snes9x, but is audible. So the gain is all or nothing:
+   [does anything have to be resampled?](#does-anything-have-to-be-resampled)
+3. **Sound that isn't vectorized: built with `vector_sound=1` in
+   [apps.sh](../tools/system/apps.sh), off by default. 19,000 to 23,000 less.**
+   Turning samples into floats, volume and clipping have NEON versions behind
+   `__ARM_NEON__`, a name only 32-bit compilers define. The switch adds that one
+   define and keeps `--disable-neon`, because `--enable-neon` adds 32-bit compiler
+   flags. Nothing else in RetroArch changes with it (source). Sound falls to 54,700,
+   63,100, 54,200, 61,000, 60,800, 61,000 and 83,100, in the order of the table.
+   [check-vector-sound.py](../tools/system/check-vector-sound.py) plays the same input
+   through both at 32,040, 32,768, 44,100 and 48,000 Hz, 4.8 million samples each: they
+   differ by at most 0.012 of a 16-bit step, and clip in the same places (**guest**).
+   mGBA's 65,536 Hz is different. The plain code filters with 12 taps there and the
+   vector code rounds up to 16, so the sound isn't the same but as good or better:
+   the noise of a tone up to 10 kHz is about 70 dB down instead of 62, and 20 kHz loses
+   0.8 dB instead of 1.5. Then [check B20](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
 4. **Copying the picture, 48 to 230 KB.** The core draws into its own memory and the
    driver copies that into a texture. The copy itself is 6,000 to 30,000
    instructions, and also pushes the core's data out of the 32 KB cache, which this
-   count can't show. The [plane driver](PLANE_DISPLAY.md) is the place for cores to
-   draw straight into the buffer. Nestopia sends 32-bit pixels: 16-bit ones would
-   halve its copy.
+   count can't show. The way out is a core that draws
+   [into the buffer it is given](#which-cores-can-draw-into-a-buffer-they-are-given).
+   **16-bit pixels from Nestopia: dropped, because colors are lost** (host). They would halve
+   its copy, but in 16 of its 17 palettes 9 to 32 of the 421 to 436 colors fall together with
+   another, and most of the 512 entries change, by up to 7 of 255. Only its `rgb`
+   palette keeps all 116. Inside, Nestopia draws 16-bit numbers into a table of 512 colors, so
+   a player that takes numbers and table gets the half copy with every color.
 5. **The GPU for one rectangle, 24,000.** Building the draw and the flip costs the
    same for every core, before the GPU's own work. The plane driver removes the
    drawing part. mGBA pays more: its video thread copies the picture a second time
@@ -248,6 +281,51 @@ The five largest costs that a handheld with one pad and one screen can avoid:
 Also seen: about 26 system calls per frame here, but 8 are clock reads that a unit
 answers without entering the kernel. The network command socket costs one more read
 per frame, and 250 instructions.
+
+### Does anything have to be resampled?
+
+**Source and arithmetic, 2026-12-22. Not on the speaker or headphones, as far as the
+source shows.** Two things have to hold.
+
+- **The clock can be set to the core's rate.** The sound PLL is 24 MHz times a number with a
+  17-bit fraction (register `0x178`), so one step at 98.304 MHz is 18 Hz, 0.19 ppm. The
+  fraction alone spans about -2.3 to +1.7% around 24.576 MHz, more than the 0.5% that
+  RetroArch's rate control uses.
+- **Picture and sound keep that ratio.** The panel's and the codec's clocks come from
+  the same 24 MHz crystal, so one number for each core rate and refresh rate holds for
+  good. Rate control exists for two clocks that drift apart, which this handheld doesn't
+  have.
+
+What stands in the way today: the codec driver (`sun4i-codec`, `get_mod_freq`) refuses every rate
+outside the two usual families, such as 32,040 Hz, and PipeWire holds the card at 48 kHz.
+Still needed: a rule for the queue after a missed picture. Bluetooth and
+USB have clocks of their own and HDMI expects a standard rate, so these are resampled once, in
+the server. Unknown until a unit: whether the fraction can move without a click, and
+whether the codec sounds right at odd clocks. This belongs to the
+[player](PLAYING_GAMES.md), which writes to the codec itself, and not to RetroArch.
+
+| Core | Rate it gives |
+| --- | --- |
+| Nestopia | 48,000 |
+| Genesis Plus GX, Beetle PCE Fast, Gearsystem | 44,100 |
+| Snes9x | 32,040 |
+| Gambatte | 32,768. 65,536 with its `cc` resampler |
+| mGBA | 65,536 for GBA |
+
+### Which cores can draw into a buffer they are given
+
+**Source, pinned cores, 2026-12-22. Nothing changed or measured.** None of the seven asks
+RetroArch for a buffer (`GET_CURRENT_SOFTWARE_FRAMEBUFFER`), so each needs a small change.
+
+| Core | Can it | What it takes |
+| --- | --- | --- |
+| Nestopia | Yes | Its last step writes to any address and row length. It only writes. 32-bit pixels |
+| Gambatte | Yes | `runFor` takes the address and row length on every call, and it only writes. Blending two pictures needs its own copy |
+| Genesis Plus GX | Yes | Each line is made in private memory and then written to `bitmap.data` by `bitmap.pitch`. The light gun cursor writes too. The two-field picture writes every second line, so it needs the last buffer |
+| Beetle PCE Fast | Yes | Writes line by line to `surf->pixels`, and never reads. The change is the address before each frame |
+| Gearsystem | Yes | `RunToVBlank` takes the address and converts the finished picture into it. Rows are packed, so it needs a row length. The glasses option skips pictures |
+| mGBA | Only with care | `setVideoBuffer` takes both. But it doesn't draw lines that didn't change, so the buffer must still hold the last picture. With one buffer that is always so. With two or three it must draw every line |
+| Snes9x | Partly | It draws into `GFX.Screen` with a fixed row of 1,024 bytes and reads it back when a game changes to 512 columns or lines in mid-picture, and in its hires blend. Those pictures need a private copy |
 
 ## Kiosk: games under bird-kiosk
 
@@ -336,6 +414,28 @@ with a build that has this kiosk. Keep the CPU at 1416 MHz.
 
 `--input /dev/input/eventN` adds press to presented for the injected south
 button, as the RetroArch trials injected it.
+
+### Results on B, build 12 (steps 1 to 3)
+
+1416 MHz, 1200 pictures a run, two runs each, 2026-12-22. Old is lead 0.
+
+| Drawing time | Hand-over to scanout, old | New | Repeats at rest, old / new | Repeats with four busy loops, old / new |
+| --- | ---: | ---: | --- | --- |
+| 0 ms | 33.0 ms | 16.6 ms | 0, 0 / 0, 0 | 0, 0 / 0, 11 |
+| 8 ms | 25.0 ms | 8.6 ms | 0, 0 / 0, 0 | 0, 0 / 1, 3 |
+| 12 ms | 21.0 ms | 4.6 ms | 0, 0 / 0, 0 | 0, 0 / 55, 15 |
+| 15 ms | 18.0 ms | 2.9 and 18.3 ms | 0, 0 / 1, 1 | 14, 10 / 363, 273 |
+
+The model holds: one refresh sooner for every game that draws in time. Under
+load the new timing repeats pictures the old one did not. Real-time priority 1
+for the kiosk did not cure it (same day, repeats plus discards under load, old /
+new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 15
+/ 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
+time and sometimes not, and each change repeats or drops a picture.
+
+Being tried on B: a kiosk that waits only while pictures make it, and goes back
+to committing at once when one lands a refresh late. If it does not pass, the
+lead goes back to 0. Steps 4 to 6 are open.
 
 ## What is left, in order
 

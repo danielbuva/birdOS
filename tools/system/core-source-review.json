@@ -25,7 +25,9 @@
     ],
     "license": "GPL-2.0-or-later Mednafen code; separate Tremor, LZMA and Zstd terms",
     "patches": [
-      "tools/system/core-options.sh: generate bird-options.h and rewrite the option table"
+      "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
+      "tools/system/cores.sh: normalize CRLF in the header that pce-fast-state.patch changes",
+      "tools/system/pce-fast-state.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "8a82f29a13c53fec049c8aeef2ddccba90830d4a6a341ce8c94772a643bac19f"
@@ -53,7 +55,8 @@
     "license": "GPL-2.0-only for the core; bundled notices retained",
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
-      "tools/system/gambatte-refuse.patch"
+      "tools/system/gambatte-refuse.patch",
+      "tools/system/gambatte-state.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "fd6cbfe794c2b59565f62afa96c58501f4abc63ec07f888f4758a92fa61d178c"

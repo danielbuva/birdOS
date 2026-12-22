@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <libudev.h>
 #include <pipewire/pipewire.h>
 #include <xf86drm.h>
@@ -176,6 +177,33 @@ struct udev_device *udev_device_get_parent_with_subsystem_devtype(struct udev_de
     (void)d; (void)s; (void)t;
     return NULL;
 }
+
+/* RetroArch takes device number 0, which every pipe has, for one it already opened. */
+static int numbered(int (*next)(const void *, struct stat *), const void *what, struct stat *st)
+{
+    int result = next(what, st);
+    if (!result && S_ISFIFO(st->st_mode)) st->st_rdev = makedev(13, 68);
+    return result;
+}
+
+static int real_fstat(const void *fd, struct stat *st)
+{
+    static int (*next)(int, struct stat *);
+    if (!next) next = dlsym(RTLD_NEXT, "fstat");
+    return next(*(const int *)fd, st);
+}
+
+static int real_stat(const void *path, struct stat *st)
+{
+    static int (*next)(const char *, struct stat *);
+    if (!next) next = dlsym(RTLD_NEXT, "stat");
+    return next(path, st);
+}
+
+int fstat(int fd, struct stat *st) { return numbered(real_fstat, &fd, st); }
+int stat(const char *path, struct stat *st) { return numbered(real_stat, path, st); }
+int fstat64(int fd, struct stat64 *st) { return fstat(fd, (struct stat *)st); }     /* one layout here */
+int stat64(const char *path, struct stat64 *st) { return stat(path, (struct stat *)st); }
 
 int ioctl(int fd, unsigned long request, ...)
 {

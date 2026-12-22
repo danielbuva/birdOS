@@ -18,8 +18,8 @@ patch = (ROOT/"tools/system/h700-reclock.patch").read_text()
 kernel = (ROOT/"tools/system/kernel.sh").read_text()
 # Only the opt-in build gets it, so the default kernel keeps its clocks.
 optin = kernel.split('if [ "$panel_rates" = 1 ]; then', 1)[1].split("\nfi", 1)[0]
-assert "patch -p1 --fuzz=0 </recipe/h700-reclock.patch" in optin
-assert kernel.count("h700-reclock.patch </") == 0 and kernel.count("</recipe/h700-reclock.patch") == 1
+assert 'recipe_patch "$recipe/h700-reclock.patch" -p1 --fuzz=0' in optin
+assert kernel.count('recipe_patch "$recipe/h700-reclock.patch"') == 1
 assert "[[ $panel != *-v2-* ]] || continue" in optin and "--index 1 --times 2" in optin
 
 added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]

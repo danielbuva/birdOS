@@ -1,0 +1,110 @@
+Finalize BlueZ MIDI proxies once
+
+Upstream 0269cc9f, by Charles (Canonical). Each time the adapter goes away,
+as when Bluetooth is switched off, WirePlumber wrote to freed memory.
+Drop this file when a pinned release contains it.
+
+diff --git a/spa/plugins/bluez5/midi-enum.c b/spa/plugins/bluez5/midi-enum.c
+index 6622280..dafc99e 100644
+--- a/spa/plugins/bluez5/midi-enum.c
++++ b/spa/plugins/bluez5/midi-enum.c
+@@ -524,7 +524,7 @@ static void midi_enum_characteristic_proxy_init(MidiEnumCharacteristicProxy *chr
+ {
+ }
+ 
+-static void midi_enum_characteristic_proxy_finalize(GObject *object)
++static void midi_enum_characteristic_proxy_clear(GObject *object)
+ {
+ 	MidiEnumCharacteristicProxy *chr = MIDI_ENUM_CHARACTERISTIC_PROXY(object);
+ 
+@@ -543,6 +543,13 @@ static void midi_enum_characteristic_proxy_finalize(GObject *object)
+ 	chr->description = NULL;
+ }
+ 
++static void midi_enum_characteristic_proxy_finalize(GObject *object)
++{
++	midi_enum_characteristic_proxy_clear(object);
++
++	G_OBJECT_CLASS(midi_enum_characteristic_proxy_parent_class)->finalize(object);
++}
++
+ static void midi_enum_characteristic_proxy_class_init(MidiEnumCharacteristicProxyClass *klass)
+ {
+ 	GObjectClass *object_class = (GObjectClass *) klass;
+@@ -554,7 +561,7 @@ static void midi_enum_manager_proxy_init(MidiEnumManagerProxy *manager)
+ {
+ }
+ 
+-static void midi_enum_manager_proxy_finalize(GObject *object)
++static void midi_enum_manager_proxy_clear(GObject *object)
+ {
+ 	MidiEnumManagerProxy *manager = MIDI_ENUM_MANAGER_PROXY(object);
+ 
+@@ -562,6 +569,13 @@ static void midi_enum_manager_proxy_finalize(GObject *object)
+ 	g_clear_object(&manager->register_call);
+ }
+ 
++static void midi_enum_manager_proxy_finalize(GObject *object)
++{
++	midi_enum_manager_proxy_clear(object);
++
++	G_OBJECT_CLASS(midi_enum_manager_proxy_parent_class)->finalize(object);
++}
++
+ static void midi_enum_manager_proxy_class_init(MidiEnumManagerProxyClass *klass)
+ {
+ 	GObjectClass *object_class = (GObjectClass *) klass;
+@@ -578,7 +592,7 @@ static void manager_update(struct dbus_monitor *monitor, GDBusInterface *iface)
+ 
+ static void manager_clear(struct dbus_monitor *monitor, GDBusInterface *iface)
+ {
+-	midi_enum_manager_proxy_finalize(G_OBJECT(iface));
++	midi_enum_manager_proxy_clear(G_OBJECT(iface));
+ }
+ 
+ static void device_update(struct dbus_monitor *monitor, GDBusInterface *iface)
+@@ -618,7 +632,7 @@ static void chr_update(struct dbus_monitor *monitor, GDBusInterface *iface)
+ 
+ static void chr_clear(struct dbus_monitor *monitor, GDBusInterface *iface)
+ {
+-	midi_enum_characteristic_proxy_finalize(G_OBJECT(iface));
++	midi_enum_characteristic_proxy_clear(G_OBJECT(iface));
+ }
+ 
+ static void monitor_start(struct impl *impl)
+diff --git a/spa/plugins/bluez5/midi-server.c b/spa/plugins/bluez5/midi-server.c
+index 8c03c67..1333f45 100644
+--- a/spa/plugins/bluez5/midi-server.c
++++ b/spa/plugins/bluez5/midi-server.c
+@@ -401,7 +401,7 @@ static void midi_server_manager_proxy_init(MidiServerManagerProxy *manager)
+ {
+ }
+ 
+-static void midi_server_manager_proxy_finalize(GObject *object)
++static void midi_server_manager_proxy_clear(GObject *object)
+ {
+ 	MidiServerManagerProxy *manager = MIDI_SERVER_MANAGER_PROXY(object);
+ 
+@@ -409,6 +409,13 @@ static void midi_server_manager_proxy_finalize(GObject *object)
+ 	g_clear_object(&manager->register_call);
+ }
+ 
++static void midi_server_manager_proxy_finalize(GObject *object)
++{
++	midi_server_manager_proxy_clear(object);
++
++	G_OBJECT_CLASS(midi_server_manager_proxy_parent_class)->finalize(object);
++}
++
+ static void midi_server_manager_proxy_class_init(MidiServerManagerProxyClass *klass)
+ {
+ 	GObjectClass *object_class = (GObjectClass *) klass;
+@@ -425,7 +432,7 @@ static void manager_update(struct dbus_monitor *monitor, GDBusInterface *iface)
+ 
+ static void manager_clear(struct dbus_monitor *monitor, GDBusInterface *iface)
+ {
+-	midi_server_manager_proxy_finalize(G_OBJECT(iface));
++	midi_server_manager_proxy_clear(G_OBJECT(iface));
+ }
+ 
+ static void on_name_owner_change(struct dbus_monitor *monitor)

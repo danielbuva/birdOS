@@ -1,6 +1,114 @@
 #!/bin/bash
 # One isolated build per selected core. No installed packs or ROMs.
 set -euo pipefail
+recipe_patch_label() {
+    printf 'Applying patch: %s\n' "$1" >&2
+}
+recipe_patch() {
+    local file=$1
+    shift
+    recipe_patch_label "$file"
+    patch "$@" <"$file"
+}
+# Pinned core source preparation. Production supplies its existing aarch64
+# vendor work tree; the audit supplies a disposable tree with the same paths.
+cores_vendor_inputs() {
+    local inputs=$1
+    tar --strip-components=6 -xf "$inputs/patches.tgz" --wildcards '*/projects/ROCKNIX/packages/emulators/libretro/*/patches/*'
+}
+# package and sha intentionally return the root lock's values to the caller:
+# the real build's per-core flags still use that exact source revision.
+cores_prepare_source() {
+    local inputs=$1 recipe=$2 vendor=$3 core=$4 arch=$5
+    local hash owner pkg path repo revision file patch
+    package= sha=
+    while read -r hash owner pkg path repo revision; do
+        [[ $owner = "$core" ]] || continue
+        file=$inputs/core/$owner.tgz
+        if [[ $path = . ]]; then
+            package=$pkg
+            sha=$revision
+        else
+            mkdir -p "$path"
+            file=$inputs/core/$owner-${path##*/}.tgz
+        fi
+        echo "$hash  $file" | sha256sum -c -
+        tar -xf "$file" --strip-components=1 -C "$path"
+    done <"$recipe/cores.lock"
+    [[ -n $package && -n $sha ]]
+    for patch in "$vendor/$package"/patches/{,"$arch"/}*.patch; do
+        if [[ -f $patch ]]; then
+            # PCSX renamed the option label and moved it. Match only the
+            # GPU option block so another default cannot be changed.
+            if [[ $patch = */pcsx_rearmed-patch-enable-threaded-rendering.patch ]]; then
+                printf 'Applying recipe transformation for patch: %s\n' "$patch" >&2
+                file=frontend/libretro_core_options.h
+                sed -i '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/s/^      "disabled",$/      "sync",/' "$file"
+                sed -n '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/p' "$file" | grep -qx '      "sync",'
+            else
+                recipe_patch_label "$patch"
+                sed 's/@DEVICE@/H700/g' "$patch" | patch -p1 --fuzz=0
+            fi
+        fi
+    done
+    case "$core" in
+        gambatte|beetle_pce_fast|nestopia|genesis_plus_gx) bash "$recipe/core-options.sh" "$core" ;;
+    esac
+    # Preserve cartridge flash through reopening, snapshots and remaps.
+    case "$core" in
+        beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
+        mgba) recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0; recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0 ;;
+        pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
+        # Say so when a state was refused. Then keep the sound still on its way and
+        # what no register tells, and don't let saving move the machine.
+        gambatte)
+            recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0 ;;
+        puae2021) recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0 ;;
+        nestopia)
+            sed -i 's/\r$//' source/core/NstApu.cpp
+            recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0 ;;
+        # FM busy time, bus refresh, pads and the sound still on its way.
+        genesis_plus_gx)
+            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
+            recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0 ;;
+        # Each channel's last level and the sound still on its way. Look before a load.
+        beetle_pce_fast)
+            sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
+            recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0 ;;
+        # A game file may be refused, but never end the frontend.
+        snes9x) recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0 ;;
+        # Load a state right after saving one, as undo does.
+        flycast2021) recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0 ;;
+        # Carry the sound still on its way to the speaker in states, and
+        # Gearsystem's sound chip.
+        stella|fuse|gearsystem) recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0 ;;
+        # A sound thread that can sleep, off by default.
+        yabasanshiro)
+            sed -i 's/\r$//' yabause/src/yabause.c
+            recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0 ;;
+    esac
+}
+# These pre-build source edits were interleaved with the per-core build
+# argument cases. The production callers remain at those same positions.
+cores_build_source_edits() {
+    case "$1" in
+        fbneo)
+            sed -i 's/-static-libgcc -static-libstdc++/-static-libgcc/' src/burner/libretro/Makefile ;;
+        flycast2021)
+            sed -i 's/define CORE_OPTION_NAME "reicast"/define CORE_OPTION_NAME "flycast2021"/g' core/libretro/libretro_core_option_defines.h
+            # A block comment in SelectFramebuffer also swallows Render.
+            # Restore the matching allocation, draw and deletion methods.
+            sed -i '/^void PostProcessor::Init()/,$ {s|/\*||g; s|\*/||g;}' core/rend/gles/postprocess.cpp
+            echo '53c6c56a7374f323a7085f73faf7ff12935b039e060a1ec4087160bc27aeb547  core/rend/gles/postprocess.cpp' | sha256sum -c - ;;
+        mupen64plus_next)
+            sed -i '/include <string>/a #include <cstdint>' mupen64plus-rsp-paraLLEl/rsp_disasm.{cpp,hpp} ;;
+    esac
+}
+# The source-preparation audit can source these exact functions without
+# entering the production build or touching its paths.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
 arch=aarch64
 prefix=aarch64-birdos-linux-gnu-
@@ -12,7 +120,7 @@ mkdir -p "$base"
 work=$(mktemp -d "$base/build.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-tar --strip-components=6 -xf /inputs/patches.tgz --wildcards '*/projects/ROCKNIX/packages/emulators/libretro/*/patches/*'
+cores_vendor_inputs /inputs
 mkdir info
 tar --strip-components=1 -xf /inputs/info.tgz -C info
 # The ELF export list cannot detect an unresolved call inside the core.
@@ -100,71 +208,7 @@ one() (
     [[ ! -e $target ]] || { echo "$target exists" >&2; exit 1; }
     mkdir "$work/src-$core"
     cd "$work/src-$core"
-    while read -r hash owner pkg path repo revision; do
-        [[ $owner = "$core" ]] || continue
-        file=/inputs/core/$owner.tgz
-        if [[ $path = . ]]; then
-            package=$pkg
-            sha=$revision
-        else
-            mkdir -p "$path"
-            file=/inputs/core/$owner-${path##*/}.tgz
-        fi
-        echo "$hash  $file" | sha256sum -c -
-        tar -xf "$file" --strip-components=1 -C "$path"
-    done </recipe/cores.lock
-    for patch in "$work/$package"/patches/{,"$arch"/}*.patch; do
-        if [[ -f $patch ]]; then
-            # PCSX renamed the option label and moved it. Match only the
-            # GPU option block so another default cannot be changed.
-            if [[ $patch = */pcsx_rearmed-patch-enable-threaded-rendering.patch ]]; then
-                file=frontend/libretro_core_options.h
-                sed -i '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/s/^      "disabled",$/      "sync",/' "$file"
-                sed -n '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/p' "$file" | grep -qx '      "sync",'
-            else
-                sed 's/@DEVICE@/H700/g' "$patch" | patch -p1 --fuzz=0
-            fi
-        fi
-    done
-    case "$core" in
-        gambatte|beetle_pce_fast|nestopia|genesis_plus_gx) bash /recipe/core-options.sh "$core" ;;
-    esac
-    # Preserve cartridge flash through reopening, snapshots and remaps.
-    case "$core" in
-        beetle_ngp) patch -p1 --fuzz=0 </recipe/ngp-flash.patch; patch -p1 --fuzz=0 </recipe/ngp-lineage.patch ;;
-        mgba) patch -p1 --fuzz=0 </recipe/mgba-bank.patch; patch -p1 --fuzz=0 </recipe/mgba-settle.patch ;;
-        pokemini|handy) patch -p1 --fuzz=0 </recipe/$core-battery.patch ;;
-        # Say so when a state was refused.
-        gambatte) patch -p1 --fuzz=0 </recipe/gambatte-refuse.patch ;;
-        puae2021) patch -p1 --fuzz=0 </recipe/puae-refuse.patch ;;
-        nestopia)
-            sed -i 's/\r$//' source/core/NstApu.cpp
-            patch -p1 --fuzz=0 </recipe/nestopia-state.patch ;;
-        # FM busy time, bus refresh, pads and the sound still on its way.
-        genesis_plus_gx)
-            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
-            patch -p1 --fuzz=0 </recipe/genesis-state.patch ;;
-        # A game file may be refused, but never end the frontend.
-        snes9x) patch -p1 --fuzz=0 </recipe/snes9x-load.patch ;;
-        # Load a state right after saving one, as undo does.
-        # Tell the driver each draw's vertex range. Wait for a picture
-        # instead of dropping it, under a new name so old saved settings
-        # don't turn that off.
-        flycast2021) patch -p1 --fuzz=0 </recipe/flycast-lock.patch
-            patch -p1 --fuzz=0 </recipe/flycast-range.patch
-            sed -i 's/"_synchronous_rendering"/"_wait_for_render"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
-            patch -p1 --fuzz=0 </recipe/flycast-wait.patch ;;
-        # Copy pictures on the GPU.
-        mupen64plus_next) patch -p1 --fuzz=0 </recipe/mupen-blit.patch ;;
-        # Carry the sound still on its way to the speaker in states, and
-        # Gearsystem's sound chip.
-        stella|fuse|gearsystem) patch -p1 --fuzz=0 </recipe/$core-state.patch ;;
-        # A sound thread that can sleep, off by default.
-        yabasanshiro)
-            sed -i 's/\r$//' yabause/src/yabause.c
-            patch -p1 --fuzz=0 </recipe/saturn-sound.patch
-            patch -p1 --fuzz=0 </recipe/saturn-state.patch ;;
-    esac
+    cores_prepare_source /inputs /recipe "$work" "$core" "$arch"
     output=${core}_libretro
     metadata=$output
     args=()
@@ -202,19 +246,15 @@ one() (
         mame2003_plus) args=(ARCH= NATIVE_CC=/usr/bin/gcc LD="$CC") ;;
         fbneo)
             args=(-C src/burner/libretro USE_CYCLONE=0 profile=performance NEON_FLAGS=)
-            sed -i 's/-static-libgcc -static-libstdc++/-static-libgcc/' src/burner/libretro/Makefile ;;
+            cores_build_source_edits "$core" ;;
         flycast2021)
             output=flycast_libretro
             metadata=$output
-            sed -i 's/define CORE_OPTION_NAME "reicast"/define CORE_OPTION_NAME "flycast2021"/g' core/libretro/libretro_core_option_defines.h
-            # A block comment in SelectFramebuffer also swallows Render.
-            # Restore the matching allocation, draw and deletion methods.
-            sed -i '/^void PostProcessor::Init()/,$ {s|/\*||g; s|\*/||g;}' core/rend/gles/postprocess.cpp
-            echo '53c6c56a7374f323a7085f73faf7ff12935b039e060a1ec4087160bc27aeb547  core/rend/gles/postprocess.cpp' | sha256sum -c -
+            cores_build_source_edits "$core"
             args=(platform=H700 LDFLAGS_END=-Wl,--no-undefined ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
         mupen64plus_next)
             export CFLAGS="$CFLAGS -DHAVE_UNISTD_H -Wno-error=incompatible-pointer-types"
-            sed -i '/include <string>/a #include <cstdint>' mupen64plus-rsp-paraLLEl/rsp_disasm.{cpp,hpp}
+            cores_build_source_edits "$core"
             args=(platform=H700 GL_LIB=-lGLESv2 GLES3=1 "GIT_VERSION=\" ${sha:0:7}\"") ;;
         vecx) args=(-f Makefile.libretro HAS_GPU=1 HAS_GLES=1) ;;
         yabasanshiro)
@@ -275,9 +315,14 @@ one() (
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
-    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx ]]; then
+    if [[ $core = stella || $core = fuse || $core = gearsystem || $core = genesis_plus_gx || $core = beetle_pce_fast || $core = gambatte ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
+    fi
+    # A core that may run ahead must play on from a state as if nothing had happened.
+    if grep -q "\"$core\"" /recipe/bird-exact.patch; then
+        "$CC" -O2 -rdynamic -I"$work" -I/tools/a53 /recipe/check-runahead.c -ldl -o "$work/check-runahead"
+        python3 -B /recipe/check-runahead.py --frames 1000 "$dest/${core}_libretro.so" -- "${loader[@]}" "$work/check-runahead"
     fi
     sha256sum "$core"_libretro.*
     cd "$work"

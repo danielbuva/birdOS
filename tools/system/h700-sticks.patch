@@ -1,0 +1,248 @@
+Pause the stick poll while no reader wants the axes. Applies to the pinned
+Linux 7.0.11 tree.
+
+evdev readers can already name the event types they want (EVIOCSMASK). Count
+that per open handle and park the poller of a device whose poll reads only
+axes once every handle ignores them. A reader without a mask, including every
+emulator, SDL and joydev, wants them. It restarts the poll and gets a fresh
+sample before its open returns, so no program has to restore anything. Keys
+are interrupts on this pad and never pass through the poll.
+--- a/drivers/input/evdev.c
++++ b/drivers/input/evdev.c
+@@ -377,6 +377,27 @@
+ 	synchronize_rcu();
+ }
+ 
++/* must be called with evdev->mutex held, which also protects the masks */
++static void evdev_update_axes(struct evdev *evdev)
++{
++	struct evdev_client *client;
++	bool ignore = false;
++
++	spin_lock(&evdev->client_lock);
++	list_for_each_entry(client, &evdev->client_list, node) {
++		unsigned long *types = client->evmasks[0];
++		unsigned long *axes = client->evmasks[EV_ABS];
++
++		ignore = (types && !test_bit(EV_ABS, types)) ||
++			 (axes && bitmap_empty(axes, ABS_CNT));
++		if (!ignore)
++			break;
++	}
++	spin_unlock(&evdev->client_lock);
++
++	input_handle_ignore_axes(&evdev->handle, ignore);
++}
++
+ static int evdev_open_device(struct evdev *evdev)
+ {
+ 	int retval;
+@@ -385,12 +406,15 @@
+ 	if (retval)
+ 		return retval;
+ 
+-	if (!evdev->exist)
++	if (!evdev->exist) {
+ 		retval = -ENODEV;
+-	else if (!evdev->open++) {
+-		retval = input_open_device(&evdev->handle);
+-		if (retval)
+-			evdev->open--;
++	} else {
++		evdev_update_axes(evdev);
++		if (!evdev->open++) {
++			retval = input_open_device(&evdev->handle);
++			if (retval)
++				evdev->open--;
++		}
+ 	}
+ 
+ 	mutex_unlock(&evdev->mutex);
+@@ -401,8 +425,12 @@
+ {
+ 	mutex_lock(&evdev->mutex);
+ 
+-	if (evdev->exist && !--evdev->open)
+-		input_close_device(&evdev->handle);
++	if (evdev->exist) {
++		if (!--evdev->open)
++			input_close_device(&evdev->handle);
++		else
++			evdev_update_axes(evdev);
++	}
+ 
+ 	mutex_unlock(&evdev->mutex);
+ }
+@@ -982,6 +1010,9 @@
+ 
+ 	bitmap_free(oldmask);
+ 
++	if (type == EV_SYN || type == EV_ABS)
++		evdev_update_axes(client->evdev);
++
+ 	return 0;
+ }
+ 
+--- a/drivers/input/input-poller.c
++++ b/drivers/input/input-poller.c
+@@ -20,6 +20,9 @@
+ 	unsigned int poll_interval_max; /* msec */
+ 	unsigned int poll_interval_min; /* msec */
+ 
++	bool axes_only;
++	bool parked; /* nobody reads the axes, protected by input->mutex */
++
+ 	struct input_dev *input;
+ 	struct delayed_work work;
+ };
+@@ -55,7 +58,7 @@
+ void input_dev_poller_start(struct input_dev_poller *poller)
+ {
+ 	/* Only start polling if polling is enabled */
+-	if (poller->poll_interval > 0) {
++	if (poller->poll_interval > 0 && !poller->parked) {
+ 		poller->poll(poller->input);
+ 		input_dev_poller_queue_work(poller);
+ 	}
+@@ -66,6 +69,49 @@
+ 	cancel_delayed_work_sync(&poller->work);
+ }
+ 
++/*
++ * Park the poller while every open handle ignores the axes. The first
++ * reader that wants them gets a fresh sample before its open returns.
++ * Called with dev->mutex held.
++ */
++void input_dev_poller_demand(struct input_dev *dev)
++{
++	struct input_dev_poller *poller = dev->poller;
++	struct input_handle *handle;
++	bool parked = false;
++
++	lockdep_assert_held(&dev->mutex);
++
++	if (!poller || !poller->axes_only)
++		return;
++
++	list_for_each_entry(handle, &dev->h_list, d_node) {
++		if (!handle->open || handle->handler->passive_observer)
++			continue;
++		parked = handle->ignores_axes;
++		if (!parked)
++			break;
++	}
++
++	if (parked == poller->parked)
++		return;
++	poller->parked = parked;
++	if (!input_device_enabled(dev))
++		return;
++	if (parked)
++		input_dev_poller_stop(poller);
++	else
++		input_dev_poller_start(poller);
++}
++
++/* The poll function reports axes and nothing else. */
++void input_set_poll_axes_only(struct input_dev *dev)
++{
++	if (dev->poller)
++		dev->poller->axes_only = true;
++}
++EXPORT_SYMBOL(input_set_poll_axes_only);
++
+ int input_setup_polling(struct input_dev *dev,
+ 			void (*poll_fn)(struct input_dev *dev))
+ {
+@@ -169,7 +215,7 @@
+ 
+ 	if (input_device_enabled(input)) {
+ 		cancel_delayed_work_sync(&poller->work);
+-		if (poller->poll_interval > 0)
++		if (poller->poll_interval > 0 && !poller->parked)
+ 			input_dev_poller_queue_work(poller);
+ 	}
+ 
+--- a/drivers/input/input-poller.h
++++ b/drivers/input/input-poller.h
+@@ -12,6 +12,7 @@
+ void input_dev_poller_finalize(struct input_dev_poller *poller);
+ void input_dev_poller_start(struct input_dev_poller *poller);
+ void input_dev_poller_stop(struct input_dev_poller *poller);
++void input_dev_poller_demand(struct input_dev *dev);
+ 
+ extern struct attribute_group input_poller_attribute_group;
+ 
+--- a/drivers/input/input.c
++++ b/drivers/input/input.c
+@@ -594,6 +594,7 @@
+ 			 * Device is already opened and/or inhibited,
+ 			 * so we can exit immediately and report success.
+ 			 */
++			input_dev_poller_demand(dev);
+ 			return 0;
+ 		}
+ 
+@@ -664,9 +665,28 @@
+ 		 */
+ 		synchronize_rcu();
+ 	}
++	input_dev_poller_demand(dev);
+ }
+ EXPORT_SYMBOL(input_close_device);
+ 
++/**
++ * input_handle_ignore_axes - say whether a handle has a use for axis events
++ * @handle: handle whose readers changed
++ * @ignore: true when none of them wants EV_ABS
++ */
++void input_handle_ignore_axes(struct input_handle *handle, bool ignore)
++{
++	struct input_dev *dev = handle->dev;
++
++	if (!dev->poller)
++		return;
++
++	guard(mutex)(&dev->mutex);
++	handle->ignores_axes = ignore;
++	input_dev_poller_demand(dev);
++}
++EXPORT_SYMBOL(input_handle_ignore_axes);
++
+ /*
+  * Simulate keyup events for all keys that are marked as pressed.
+  * The function must be called with dev->event_lock held.
+--- a/include/linux/input.h
++++ b/include/linux/input.h
+@@ -341,6 +341,7 @@
+  * @private: handler-specific data
+  * @open: counter showing whether the handle is 'open', i.e. should deliver
+  *	events from its device
++ * @ignores_axes: no reader behind the handle has a use for EV_ABS
+  * @name: name given to the handle by handler that created it
+  * @dev: input device the handle is attached to
+  * @handler: handler that works with the device through this handle
+@@ -357,6 +358,7 @@
+ 	void *private;
+ 
+ 	int open;
++	bool ignores_axes;
+ 	const char *name;
+ 
+ 	struct input_dev *dev;
+@@ -403,6 +405,7 @@
+ int input_setup_polling(struct input_dev *dev,
+ 			void (*poll_fn)(struct input_dev *dev));
+ void input_set_poll_interval(struct input_dev *dev, unsigned int interval);
++void input_set_poll_axes_only(struct input_dev *dev);
+ void input_set_min_poll_interval(struct input_dev *dev, unsigned int interval);
+ void input_set_max_poll_interval(struct input_dev *dev, unsigned int interval);
+ int input_get_poll_interval(struct input_dev *dev);
+@@ -425,6 +428,7 @@
+ 
+ int input_open_device(struct input_handle *);
+ void input_close_device(struct input_handle *);
++void input_handle_ignore_axes(struct input_handle *handle, bool ignore);
+ 
+ int input_flush_device(struct input_handle *handle, struct file *file);
+ 

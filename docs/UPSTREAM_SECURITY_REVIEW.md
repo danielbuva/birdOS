@@ -24,7 +24,7 @@ The separate [boot lock](../tools/system/boot.sources) and
 | Buildroot | 2025.02.20 | [2025.02.21 security entries](https://gitlab.com/buildroot.org/buildroot/-/raw/2025.02.21/CHANGES) intersect the ARM64 target package graph at Expat, glibc, GnuTLS, OpenSSL, OpenSSH and zstd; on ARMHF, Expat, glibc and OpenSSL. Build-host matches are Expat, OpenSSL, setuptools and zstd on ARM64, and the first three on ARMHF. These are upgrade-review candidates selected by package name, not confirmed vulnerability findings; test final staged inventories and ABI/configuration before deciding. |
 | Mesa | 24.0.9 | Both ABIs select Panfrost/KMSRO and EGL/GLES. [Later upstream Panfrost notes](https://docs.mesa3d.org/relnotes/26.2.6.html) show correctness and resource fixes, but the notes checked here do not establish security applicability for the selected drivers. Keep unresolved; don't treat a generic Mesa result or an unbuilt driver as evidence about this path. |
 | SDL2 | 2.30.12 | Both ABIs select SDL2 with KMSDRM and X11. [Upstream 2.32.10](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) records an audio correctness fix, not a security advisory. [GHSA-rvfg-86cr-5r6p](https://github.com/FreeRDP/FreeRDP/security/advisories/GHSA-rvfg-86cr-5r6p) applies to FreeRDP's SDL frontend, not the SDL2 library itself. No SDL2-specific post-pin advisory was confirmed in this first pass; not a clearance. |
-| PipeWire | 1.2.8 | [CVE-2026-5674](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/5xxx/CVE-2026-5674.json) covers the PulseAudio compatibility service and lists patched downstream builds. BirdOS declares that service in its source SYSTEM. The installed patch/config state was not read; have the owner establish affected-version and service-policy applicability before any backport. |
+| PipeWire | 1.2.8 | [CVE-2026-5674](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/5xxx/CVE-2026-5674.json) covers the PulseAudio compatibility service and lists patched downstream builds. CVE-2026-14330 (unbounded stack use in the Pulse server) is in no 1.6 release either, 1.6.12 included. An update to 1.6.12 with patches is [written and waiting](PIPEWIRE_UPDATE.md). Not urgent, see below. |
 | wlroots | 0.19.3 (birdOS Buildroot overlay) | [CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) lists versions before 0.20.2, and ARM64 selects Xwayland support. Prioritize owner review of patch and configuration before deciding between a scoped backport and an ABI-changing upgrade. The ARMHF defconfig does not select wlroots. |
 
 Next: compare actual source manifests and staged binaries with this ledger,
@@ -75,7 +75,7 @@ of an unpatched installed vulnerability.
 | Buildroot 2025.02.20 | **Applies to package selection**, not yet to every final artifact. | Compare the named 2025.02.21 intersections against ARM64, ARMHF and host-tool build inventories separately. |
 | Mesa 24.0.9 | **Needs owner:** published evidence reviewed here does not resolve the selected graphics paths. | Match Mesa's built feature inventory to driver-specific fixes; do not infer coverage from the upstream version alone. |
 | SDL2 2.30.12 | **Needs owner:** no direct post-pin advisory confirmed in this pass. | Separate SDL2 from FreeRDP's SDL frontend, SDL add-on libraries and SDL3 compatibility code in future checks. |
-| PipeWire 1.2.8 | **Needs owner:** the source SYSTEM declares the compatibility service; the pin's patch and configured policy need confirmation. | Check the staged service configuration and backport provenance together, then test expected audio routes. |
+| PipeWire 1.2.8 | **Affected, no boundary crossed.** The Pulse server runs inside the audio process, for local root clients only. | Take the [waiting update](PIPEWIRE_UPDATE.md) in its own build. |
 | wlroots 0.19.3 | **Applies at source selection level** on ARM64: the published affected range includes this pin and Xwayland is selected. Not selected on ARMHF. | Confirm the staged version and patch provenance, then test native Wayland and the Xwayland path with the candidate fix. |
 
 This completes the board's per-pin disposition review. Keep the listed
@@ -90,7 +90,7 @@ supported source routes, not observations of an installed handheld.
 
 | Advisory | Disposition |
 | --- | --- |
-| [PipeWire CVE-2026-5674](https://security-tracker.debian.org/tracker/CVE-2026-5674) | **Reachable service; upgrade candidate.** bird-init starts `pipewire-pulse` after WirePlumber; the source SYSTEM also enables the compatibility service, and bird-standby addresses its local socket. No project override disabling Pulse module loading was found. The [five tracked upstream commits](https://security-tracker.debian.org/tracker/CVE-2026-5674#notes) each fail a standalone apply check against authenticated PipeWire 1.2.8; the first already has filter-chain/JACK context conflicts. Prefer an owner-reviewed supported update; a dedicated backport is separate work. |
+| [PipeWire CVE-2026-5674](https://security-tracker.debian.org/tracker/CVE-2026-5674) | **Affected at 1.2.8, fixed by the [waiting 1.6.12](PIPEWIRE_UPDATE.md).** Neither this nor CVE-2026-14330 crosses a boundary on birdOS, so 1.2.8 is not an emergency. The Pulse server listens on one Unix socket in `/run/0-runtime-dir` (mode 0700, root), and `pipewire-0` is writable by root only; an unprivileged user was refused on both in the audio guest, and no network socket is open. Games, ports and emulators run as root, so they can connect, but could already do anything the audio process can. The daemons with their own users (dbus, resolved, timesyncd) are refused. Text a media file supplies, such as a title, reaches the server only as a stream's name, which the unbounded code uses only for a client with no application name. This changes if ports ever run as another user, or if a network audio module is loaded. Its five upstream commits did not apply to 1.2.8, so the update takes the supported 1.6 series instead. |
 | [wlroots CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) | **Reachable for X11 clients; fix applies cleanly.** ARM64 enables wlroots Xwayland; Buildroot selects the Xwayland binary. bird-kiosk creates it in lazy mode, so native Wayland without a connecting X11 client does not start the server. The [two upstream references](https://gitlab.freedesktop.org/wlroots/wlroots/-/commit/4412992469540b1d578cb94a5cd4e6e5829812dc) have the same stable patch ID; each independently passes on wlroots 0.19.3. Use one, not both. |
 
 The pinned Buildroot base recipe says wlroots 0.18.2, but
@@ -99,3 +99,69 @@ to 0.19.3; the apply check used that archive. PipeWire remains 1.2.8. For
 acceptance, the owner should verify the staged package and policy, then run
 ordinary PulseAudio/ALSA and native Wayland/Xwayland application checks
 on the selected fix. No package versions, policies, or releases changed.
+
+## Media dependencies: follow-up source review (task 79)
+
+**Analysis** at `447be4c` (2026-12-22). These entries extend the
+ledger; no newly verified incident, exploit test, target build or
+release clearance.
+
+| Component and current pin | Supported update evidence | Integration decision |
+| --- | --- | --- |
+| FFmpeg 6.1.5 (both target ABIs) | [Official downloads](https://ffmpeg.org/download.html) list same-series 6.1.7; [changelog](https://github.com/FFmpeg/FFmpeg/blob/n6.1.7/Changelog) records further robustness/correctness changes. [Security list](https://ffmpeg.org/security.html) does not establish a specific later CVE mapping for all of them. | Prioritize an owner-reviewed 6.1.7 candidate using exact verified sources and lock closure. Libraries are used by MPV, the deferred RetroArch media module and PPSSPP; CLI disabled is not non-applicability. Run ordinary media/codec checks on both ABIs, retain existing formats and settings. |
+| MPV 0.38.0, locked commit 02254b92 | [Upstream policy](https://github.com/mpv-player/mpv/blob/master/SECURITY.md) supports current stable only; [v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) is available. Upstream reports an advisory affecting older releases; no clearance for the pinned route. | Not a drop-in bump: [new build requirements](https://github.com/mpv-player/mpv/blob/v0.42.0/meson.build) need newer libplacebo than our 7.342.0 and separate SDL options. Review the actual output/control routes and replay the local durable playback-position integration before updating. Treat retained pin as unsupported until migration verified. |
+| PipeWire 1.2.8 | Existing [1.6.12 proposal](PIPEWIRE_UPDATE.md) already records the relevant owner work; no additional distinct fix was verified in this slice. | Keep the existing reviewed update and matched audio/accessory tests, not a separate parallel proposal. |
+
+These are update candidates and ownership decisions, not judgments
+that a feature is safe to remove or that a particular file triggers a
+fault. No publication or pin change follows.
+
+### Graphics/input maintenance follow-up (analysis)
+
+Source at `14c0853`, upstream status checked 2026-12-22.
+This is support and migration evidence, not exploit or device testing.
+
+- **SDL2 2.30.12:** [upstream SDL2 policy](https://wiki.libsdl.org/SDL2/FrontPage)
+  says only occasional critical maintenance is expected. Evaluate the
+  classic 2.32.10 interim candidate already in the ledger separately from
+  [SDL2 compatibility on SDL3](https://github.com/libsdl-org/sdl2-compat)
+  (current stable series 2.32.76). An ABI claim alone does not validate
+  our local input/joystick patches and existing prebuilt providers. Match
+  both ABIs, controller hotplug, SDL audio, Wayland/KMSDRM/X11 and
+  accessibility routes before deciding.
+- **Wayland 1.23.1:** exact [Buildroot base recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/wayland/wayland.mk)
+  remains the pin; local protocols overlay differs from libwayland.
+  [Upstream releases](https://wayland.freedesktop.org/releases.html)
+  list 1.26.0 stable. Align host scanner, target generated protocol
+  code, wlroots and SDL; no individual new advisory applicability
+  established here.
+- **libxkbcommon 1.9.2:** [base recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/libxkbcommon/libxkbcommon.mk);
+  [upstream release notes](https://xkbcommon.org/doc/current/release-notes.html)
+  list 1.13.3 compatibility and validation fixes. New include-path
+  packaging needs matched local compose hook, dual ABI keyboard maps,
+  actual X11/Wayland layouts and external controls; avoid beta versions.
+- **libinput 1.27.0:** the [exact base package recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/libinput/libinput.mk)
+  documents carried fixes and some excluded code. This is branch evidence,
+  not verification of installed target libraries or all exposure. Keep
+  peripheral compatibility; verify actual selected closure separately.
+
+Official latest libinput/wlroots release endpoints were unavailable in
+this review; no unsupported latest version claim. No pin update,
+build, release clearance or feature removal.
+
+### Common library maintenance follow-up (analysis)
+
+Exact upstream Buildroot 2025.02.20 recipe text (source tree reviewed
+at `f07f2f8`), not an assertion about a particular installed SYSTEM.
+
+| Selected library | Official release status | Candidate and boundary |
+| --- | --- | --- |
+| libarchive 3.8.10 | [3.8.11](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) is described as a security/bugfix release. | Evaluate same-series upgrade; the CLI pruning does not remove the library or MPV use. Verify actual staged library/dependents and ordinary archive/media behavior. No specific affected-range assertion. |
+| OpenSSL 3.5.9 | [3.5.10 notes](https://openssl-library.org/news/openssl-3.5-notes/) describe a security patch release, largest severity Low; [3.5 LTS](https://openssl-library.org/source/index.html) continues through 2030. | Same-branch owner review, ordinary TLS/Python/SSH/media and update/rescue checks. No production signature or trust policy change. |
+| Expat 2.10.0 | [2.11.0 release](https://github.com/libexpat/libexpat/releases/tag/R_2_11_0) describes security corrections and XML support changes. | Verify both ABIs and host dependency separately, ordinary configuration/ABI cases, no affected-endpoint inference. |
+| zlib 1.4 | [Upstream](https://zlib.net/) lists 1.4 current in this review. | Retain current stable unless new source-matched evidence; not security clearance. |
+
+The source package recipes contain no libarchive/libzlib/Expat local
+patch files at this tag; OpenSSL's listed patches are portability,
+reproducibility and installation related. This is an update-readiness
+inventory, not a change to pinned inputs, a rehearsal or a release claim.

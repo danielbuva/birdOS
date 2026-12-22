@@ -4,7 +4,8 @@
 #
 #   CROSS_COMPILE=aarch64-linux-gnu- build.sh UBOOT.tgz ATF.tgz STUB.tgz GCC-ASM.patch OUT
 #
-# The first three are the pinned archives. The stub is packed from Git:
+# The first three are the pinned archives. The stub is stub.tgz beside this
+# script, kept here because its source is one person's repository. It was packed by:
 #   git archive --format=tar --prefix=h700-suspend-stub-$COMMIT/ $COMMIT | gzip -n
 # with COMMIT=712653d11230b2450061ddb8e25f31e072da7a48. The fourth is ROCKNIX's
 # 000-use-gcc-for-asm.patch, which tools/system/firmware.sh also applies.

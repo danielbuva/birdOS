@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Trusted tiny frontend/MPV source prep; no configure, make or runtime."""
+import difflib
+import io
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+CHECK = ROOT / "tools/cloud/check-recipe.py"
+check = runpy.run_path(str(CHECK))
+stage_app, private_source_env = check["stage_app"], check["private_source_env"]
+
+for tool in ("tar", "patch", "sed"):
+    if not shutil.which(tool):
+        print(f"SKIP: needs GNU {tool}")
+        sys.exit(77)
+    version = subprocess.run([tool, "--version"], text=True, capture_output=True)
+    if version.returncode or "GNU" not in version.stdout:
+        print(f"SKIP: needs GNU {tool}")
+        sys.exit(77)
+if not shutil.which("git"):
+    print("SKIP: needs git")
+    sys.exit(77)
+
+
+def diff(name, old, new):
+    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
+                                        fromfile="a/" + name, tofile="b/" + name))
+
+
+def archive(path, members):
+    with tarfile.open(path, "w:gz") as tar:
+        for name, text in members.items():
+            data = text.encode()
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            tar.addfile(member, io.BytesIO(data))
+
+
+# Expected ordered patch names. Changing the recipe must change the fixture.
+PATCHES = """
+h700-pad bird-session bird-resume bird-publish bird-exit rewind bird-media
+bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
+bird-pipewire bird-pace bird-exact bird-input
+""".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input".split()
+
+with tempfile.TemporaryDirectory() as tmp:
+    checkout = Path(tmp) / "checkout"
+    checkout.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
+    inputs, recipe, contract, bird = [checkout / name for name in ("inputs", "recipe", "contract", "bird")]
+    for folder in (inputs, recipe, contract, bird):
+        folder.mkdir()
+    for name in ("apps.sh",):
+        shutil.copyfile(ROOT / "tools/system" / name, recipe / name)
+
+    # The 0004 compatibility rewrite must occur on context before git
+    # apply. The raw source uses the current context, the vendor patch
+    # names the corresponding old expression.
+    old_expression = "g_drm_connector->modes[i].vrefresh);"
+    current_expression = "drm_calc_refresh_rate(&g_drm_connector->modes[i]));"
+    base = f"begin\nstage=raw\ncall({current_expression}\nend\n"
+    vendor1 = base.replace("stage=raw", "stage=vendor1")
+    legacy = vendor1.replace(current_expression, old_expression)
+    vendor4 = vendor1.replace("stage=vendor1", "stage=vendor4")
+    prefix = "distribution-test/projects/ROCKNIX/packages/"
+    frontend = prefix + "emulators/libretro/retroarch/"
+    archive(inputs / "source.tgz", {"source-test/notes.txt": base,
+                                   "source-test/tasks/keep": "fixture\n"})
+    archive(inputs / "patches.tgz", {
+        frontend + "patches/0001-test.patch": diff("notes.txt", base, vendor1),
+        frontend + "patches/0004-test.patch": diff("notes.txt", legacy, legacy.replace("stage=vendor1", "stage=vendor4")),
+        frontend + "retroarch-joypads/gamepads/H700 Gamepad.cfg": "pad fixture\n",
+        prefix + "rocknix/sources/scripts/setsettings.sh": "settings fixture\n",
+        prefix + "rocknix/sources/scripts/unused": "not extracted\n",
+    })
+
+    previous = vendor4
+    for name in PATCHES:
+        following = previous.replace(previous.splitlines()[1], "stage=" + name)
+        (recipe / (name + ".patch")).write_text(diff("notes.txt", previous, following))
+        previous = following
+    for name in HEADERS:
+        (recipe / (name + ".h")).write_text(name + " header fixture\n")
+    (contract / "bird-device-contract.h").write_text("contract fixture\n")
+    # Trusted generator fixture verifies the input paths and the final
+    # patch result. No frontend program or upstream script is executed.
+    (recipe / "h700-pad.py").write_text("""
+from pathlib import Path
+import sys
+pad, settings, contract = map(Path, sys.argv[1:])
+assert pad.read_text() == 'pad fixture\\n'
+assert settings.read_text() == 'settings fixture\\n'
+assert contract.read_text() == 'contract fixture\\n'
+assert 'stage=bird-input' in Path('notes.txt').read_text()
+print('generated fixture')
+""")
+
+    def fresh(name):
+        work = checkout / name
+        work.mkdir()
+        return work
+
+    # The audit's working tree is nested in a real enclosing Git repo,
+    # as kernel/work is in normal use. Git must not discover that repo.
+    work = fresh("frontend-good")
+    probe = work / "probe"
+    probe.mkdir()
+    found = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=probe,
+                           env=private_source_env(work), capture_output=True)
+    assert found.returncode != 0, found.stdout
+    stage_app(inputs, work, "frontend", recipe, contract, bird)
+    retro = work / "retroarch"
+    assert (retro / "notes.txt").read_text() == previous
+    assert current_expression in (work / "patches/0004-test.patch").read_text()
+    assert (retro / "tasks/bird_h700.h").read_text() == "generated fixture\n"
+    for name in HEADERS:
+        assert (retro / (name + ".h")).read_bytes() == (recipe / (name + ".h")).read_bytes()
+
+    # Bad context must fail the real shared Git patch call and stop before
+    # following patches or generation. No specially crafted input beyond
+    # an ordinary mismatched trusted text patch.
+    broken = recipe / "bird-pair.patch"
+    broken.write_text(broken.read_text().replace(" begin", " absent"))
+    work = fresh("frontend-wrong-context")
+    try:
+        stage_app(inputs, work, "frontend", recipe, contract, bird)
+    except subprocess.CalledProcessError:
+        pass
+    else:
+        raise AssertionError("wrong context accepted")
+    assert "stage=bird-media" in (work / "retroarch/notes.txt").read_text()
+    assert not (work / "retroarch/tasks/bird_h700.h").exists()
+
+    lua = "#include <lua.h>\n#include <lualib.h>\n#include <lauxlib.h>\n#include <other.h>\nold fixture\n"
+    patched = lua.replace("old fixture", "new fixture")
+    archive(inputs / "mpv.tgz", {"mpv-test/player/lua.c": lua})
+    (recipe / "bird-mpv.patch").write_text(diff("player/lua.c", lua, patched))
+    (recipe / "bird-mpv.h").write_text("player header fixture\n")
+    (bird / "bird-position.h").write_text("position fixture\n")
+
+    # MPV source patch and Lua rewrite are separate, just as they are
+    # in the real recipe (the SDK adapter check lies between them).
+    work = fresh("mpv-step")
+    subprocess.run(["bash", "-euo", "pipefail", "-c",
+                    'source "$1/apps.sh"; '
+                    'apps_prepare_mpv_sources "$2" "$1" "$3"',
+                    "fixture", recipe, inputs, bird], cwd=work, check=True,
+                   env=private_source_env(work))
+    assert (work / "mpv/player/lua.c").read_text() == patched
+    assert (work / "mpv/player/bird-mpv.h").read_bytes() == (recipe / "bird-mpv.h").read_bytes()
+    assert (work / "mpv/player/bird-position.h").read_bytes() == (bird / "bird-position.h").read_bytes()
+    work = fresh("mpv-complete")
+    stage_app(inputs, work, "mpv", recipe, contract, bird)
+    assert (work / "mpv/player/lua.c").read_text() == patched.replace(
+        "<lua.h>", "<luajit-2.1/lua.h>").replace(
+        "<lualib.h>", "<luajit-2.1/lualib.h>").replace("<lauxlib.h>", "<luajit-2.1/lauxlib.h>")
+
+    # The actual CLI refuses these synthetic archives, not the pinned
+    # bytes, before staging anything. Selected MPV needs no frontend lock.
+    never = checkout / "never-extracted"
+    rejected = subprocess.run(["python3", "-B", CHECK, "--scope", "apps",
+                                "--app-component", "mpv", "--inputs", inputs,
+                                "--work-parent", never], capture_output=True, text=True, timeout=15)
+    assert rejected.returncode != 0 and "mpv.tgz: mismatch" in rejected.stdout + rejected.stderr
+    assert "source.tgz" not in rejected.stdout + rejected.stderr and not never.exists()
+
+print("PASS apps source patch order, vendor context normalization, independent Git root, MPV steps and digest refusal")

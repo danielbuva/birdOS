@@ -259,8 +259,12 @@ then ten minutes unplugged on one page.
 
 ## Sticks rest without a reader (not merged)
 
-**Not in any build.** It was written and guest-tested on 2026-12-21. It was not
-merged because the [unplugged run on B](#first-unplugged-run-on-b) found no
+**Not in any build.** It was written and guest-tested on 2026-12-21. The code is
+kept in two files that no build uses:
+[h700-sticks.patch](../tools/system/h700-sticks.patch) for the kernel, and
+[h700-sticks-users.patch](../tools/system/h700-sticks-users.patch) for the
+launchers, driver, kernel recipe and tests. To try it, run
+`git apply tools/system/h700-sticks-users.patch`. It was not merged because the [unplugged run on B](#first-unplugged-run-on-b) found no
 difference between polling the sticks and not reading them.
 
 **How it works.** evdev readers can already name the event types they want
@@ -296,7 +300,7 @@ on a device and was not built with the canonical kernel recipe.
 battery difference beyond the noise, from a better instrument or a longer run on
 the current 3 ms driver, which B's run did not have; or
 [core power-off](#idle-cores-that-power-down) showing that these wakeups keep
-cores from staying down. Then write it again against the current tree, run the
+cores from staying down. Then apply the [two patches](#sticks-rest-without-a-reader-not-merged), run the
 guest cases above, and on a unit check sticks in a game, the input tester, a
 Bluetooth pad and standby and wake. A lighter option without a kernel patch is
 to write `0` to the pad's sysfs `poll` in the menu

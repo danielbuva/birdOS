@@ -5,8 +5,9 @@
 // (the kernel default) moves one cooling state per 500 ms poll while a trip
 // is exceeded and back down once the zone cools below it.
 //
-// State 0 is the full clock. At 60 °C the CPU may lose one step only (1416 to
-// 1320 MHz on B's speed bin). At 70 °C it may go down to the lowest step. The
+// State 0 is 1512 MHz, the boost step that stays off, so the one step allowed
+// at 60 °C lands on the usual 1416 MHz and slows nothing (seen on B, build 12:
+// state 1 at 65 °C, still 1416). At 70 °C it may go down to the lowest step. The
 // four CPUs share one policy (opp-shared); listing all four covers whichever
 // one represents it. The trips, their zero hysteresis, the polling and the
 // critical trip stay as the board tree has them. The GPU is left alone until

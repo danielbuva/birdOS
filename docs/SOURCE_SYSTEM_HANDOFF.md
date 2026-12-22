@@ -55,13 +55,19 @@ Landed after `e59d38d`. **Source only**, host or guest tested unless the row say
 | [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz, Bash, RetroArch, unused tools | Fewer libraries at every program start | Section 1 |
 | [exFAT rename fix](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22) | No wrong checksum after a save | P4 |
 | [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
-| Saturn and Gearsystem states keep the sound chip | A resumed game sounds right | B18 for Saturn |
+| Saturn states keep the sound chip | A resumed game sounds right | B18 |
+| [States that keep everything](RETROARCH_LATENCY.md#what-our-patches-add-to-the-state) in Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte | A resumed game goes on with the same picture and sound. Saving no longer disturbs a running Game Boy game | B26 |
+| [Snes9x that no file can end](RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program) | A bad or oddly titled SNES file no longer takes the game program down | B24 |
+| [Bluetooth headsets](AUDIO_SESSION.md#bluetooth-headsets) play again, at the saved volume | Silent on builds 11 to 13 | What needs a person, 8 and 7 |
+| Run-ahead and preemptive frames only on the five cores found exact, off by default as before | No setting can play a game wrong or write a wrong save this way | B19, step 5 |
+| [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
 | Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |
 | Safe RetroArch sound buffers below 64 ms, default unchanged | Allows the listening trials | Section 2, item 3 |
 
 Built only with a switch, and off: [screen rates](DISPLAY_REFRESH_PROPOSAL.md) (`panel_rates`),
 [first light](KERNEL_SPECIALIZATION.md#first-light) (`panel_light`),
 [three-level page tables](KERNEL_SPECIALIZATION.md#three-level-page-tables) (`va39`),
+[vector sound code](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) (`vector_sound`),
 [games on the plane](PLANE_DISPLAY.md), [films on the decoder](VIDEO_DECODE.md) and
 [idle cores that power down](IDLE_POWER.md#idle-cores-that-power-down).
 The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
@@ -598,16 +604,24 @@ resume Dreamcast games.
 Object files and some sources were trimmed from the two bases to save disk.
 If a base recipe changes, run `make PACKAGE-dirclean` for the changed package
 and `busybox` before the `base` or `armhf` stage, or use empty volumes.
-Raw trials stay private under `kernel/work/a53-results/cc-journey`. The lab
-scripts and test environment are in `kernel/work/retroarch/lab`. The
-serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
+The serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
 
 Treat earlier clean, replay and rc2 volumes as obsolete. Use the pinned
 inputs above to reproduce this build.
 
-For the host suite put `kernel/work/retroarch/lab/testenv/bin` first in PATH,
-unset WORK and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
+For the host suite put a Python with the two packages that
+[CI installs](../.github/workflows/host-tests.yml) first in PATH, unset WORK
+and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
 `images/rootfs.squashfs` or use a private test as production provenance.
+
+[`release.sh`](../tools/system/release.sh) runs every stage of the one build in
+order, times each, and ends with a signed `.birdupdate` file. It needs a clean
+checkout of a pushed commit and an unused volume pair:
+
+~~~sh
+BIRD_SOURCE_VOLUME=bird-source-final BIRD_CACHE_VOLUME=bird-source-rc4 \
+    tools/system/release.sh OUT NUMBER FOLLOWS KEYS
+~~~
 
 For a full replay use an unused volume pair and the same checked cache. Only
 the fetch stages need network access.

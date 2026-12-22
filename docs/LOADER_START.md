@@ -1,8 +1,9 @@
 # A faster loader start
 
 **Host only, 2026-12-22.** Built on the Mac, never written to a card or started on
-a unit. dani has not been asked yet. It has nothing to do with
-[deep sleep](DEEP_SLEEP.md): either can be taken without the other.
+a unit. **Saved for a later cycle:** it needs dani at B, and dani has not been
+asked yet. It has nothing to do with [deep sleep](DEEP_SLEEP.md): either can be
+taken without the other, and this one is tried first.
 
 ## The decision for dani
 
@@ -96,15 +97,23 @@ The emulator does not model time, the real card or RAM.
 
 ## Trial on B
 
-To rebuild the file, use the item list of the
-[loader page](../kernel/uboot-fast/README.md#build) with `fit-direct` added after
-`package`, in a separate `OUT`, and keep `kernel/work/loader/loader.bin` as it
-is. Then:
+First rebuild the file on the Mac. This is the item list of the
+[loader page](../kernel/uboot-fast/README.md#build) plus `fit-direct`:
 
 ```sh
-python3 -B kernel/uboot-fast/check/fel-image.py OUT/direct/loader.bin
-python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin OUT/direct/loader.bin
+OUT=$PWD/kernel/work/loader/direct sh kernel/uboot-fast/jump/build.sh \
+    direct=harness-watchdog,ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe,package,fit-direct,0110,0103
+shasum -a 256 kernel/work/loader/direct/direct/loader.bin
+python3 -B kernel/uboot-fast/check/fel-image.py kernel/work/loader/direct/direct/loader.bin
+python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin kernel/work/loader/direct/direct/loader.bin
 ```
+
+The digest must be the one above. If the loader's sources or patches changed since,
+it is another loader and needs its own request.
+
+The build needs [what every loader build needs](../kernel/uboot-fast/README.md#build).
+The script checks each file's digest. Keep `kernel/work/loader/loader.bin`, which
+the trial falls back to.
 
 1. **Before:** with `fe50103b`, run `bird-bench.py boot -n 20 --clock` and
    `dram-training.py` on B's current build.

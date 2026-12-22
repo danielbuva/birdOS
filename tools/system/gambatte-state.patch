@@ -1,0 +1,704 @@
+--- a/libgambatte/include/gambatte.h
++++ b/libgambatte/include/gambatte.h
+@@ -111,9 +111,13 @@
+ 	/** Returns true if a ROM image is loaded. */
+ 	bool isLoaded() const;
+ 	
+-   void saveState(void *data);
+-   /** Returns false and changes nothing unless the whole state fits. */
+-   bool loadState(const void *data, size_t size);
++   /** What the fields of a state leave out goes to `rest`. */
++   enum { rest_words = 14, rest_late = 9 };
++   void saveState(void *data, uint_least32_t *rest);
++   static bool restValid(uint_least32_t const *rest);
++   /** Returns false and changes nothing unless the whole state fits. `rest` is 0
++     * for a state that has none, and restValid() otherwise. */
++   bool loadState(const void *data, size_t size, uint_least32_t const *rest);
+    size_t stateSize() const;
+ 
+    void setColorCorrection(bool enable);
+--- a/libgambatte/libretro/blipper.c
++++ b/libgambatte/libretro/blipper.c
+@@ -305,6 +305,29 @@
+    blip->integrator = 0;
+ }
+ 
++void blipper_save(const blipper_t *blip, int *out)
++{
++   out[0] = (int)blip->phase;
++   out[1] = blip->integrator;
++   out[2] = blip->last_sample;
++   memcpy(out + 3, blip->output_buffer, BLIPPER_TAPS * sizeof(*out));
++}
++
++int blipper_valid(const int *in)
++{
++   /* Between two outputs, so none is available. */
++   return in[0] > -64 && in[0] <= 0;
++}
++
++void blipper_load(blipper_t *blip, const int *in)
++{
++   blipper_reset(blip);
++   blip->phase = (unsigned)in[0];
++   blip->integrator = in[1];
++   blip->last_sample = in[2];
++   memcpy(blip->output_buffer, in + 3, BLIPPER_TAPS * sizeof(*in));
++}
++
+ blipper_t *blipper_new(unsigned taps, double cutoff, double beta,
+       unsigned decimation, unsigned buffer_samples,
+       const blipper_sample_t *filter_bank)
+--- a/libgambatte/libretro/blipper.h
++++ b/libgambatte/libretro/blipper.h
+@@ -113,6 +113,13 @@
+ #define blipper_reset BLIPPER_MANGLE(blipper_reset)
+ void blipper_reset(blipper_t *blip);
+ 
++/* birdOS: what is left after everything available was read, for a state. */
++#define BLIPPER_TAPS 32
++#define BLIPPER_STATE_WORDS (3 + BLIPPER_TAPS)
++void blipper_save(const blipper_t *blip, int *out);
++int blipper_valid(const int *in);
++void blipper_load(blipper_t *blip, const int *in);
++
+ /* Create a filter which can be passed to blipper_new() in filter_bank.
+  * Arguments to decimation and taps must match. */
+ #define blipper_create_filter_bank BLIPPER_MANGLE(blipper_create_filter_bank)
+--- a/libgambatte/libretro/cc_resampler.h
++++ b/libgambatte/libretro/cc_resampler.h
+@@ -232,6 +232,30 @@
+    CC_next_l    = next_l;
+    CC_next_r    = next_r;
+ }
++
++/* birdOS: what waits for the next output, for a state. Without the high-pass. */
++static void CC_save(int *out)
++{
++   out[0] = CC_accumulated_samples;
++   out[1] = CC_current_l;
++   out[2] = CC_current_r;
++   out[3] = CC_next_l;
++   out[4] = CC_next_r;
++}
++
++static int CC_valid(const int *in)
++{
++   return in[0] >= 0 && in[0] < CC_DECIMATION_RATE;
++}
++
++static void CC_load(const int *in)
++{
++   CC_accumulated_samples = in[0];
++   CC_current_l = in[1];
++   CC_current_r = in[2];
++   CC_next_l    = in[3];
++   CC_next_r    = in[4];
++}
+ #endif // _MIPS_ARCH_ALLEGREX
+ 
+ #ifdef __cplusplus
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -274,8 +274,8 @@
+       CC_init();
+    else
+    {
+-      resampler_l = blipper_new(32, 0.85, 6.5, 64, BLIP_BUFFER_SIZE, NULL);
+-      resampler_r = blipper_new(32, 0.85, 6.5, 64, BLIP_BUFFER_SIZE, NULL);
++      resampler_l = blipper_new(BLIPPER_TAPS, 0.85, 6.5, 64, BLIP_BUFFER_SIZE, NULL);
++      resampler_r = blipper_new(BLIPPER_TAPS, 0.85, 6.5, 64, BLIP_BUFFER_SIZE, NULL);
+ 
+       /* It is possible for blipper_new() to fail,
+        * must handle errors */
+@@ -1750,10 +1750,82 @@
+    }
+ }
+ 
++/* birdOS: what the fields leave out, above all the sound still on its way, as one
++ * more field after the last: its label, its length and big-endian words like the
++ * others. Older states end before it. */
++static const uint8_t rest_head[] = { 'b', 'i', 'r', 'd', 'G', 'B', 'C', '1', 0, 0, 1, 0x58 };
++enum { rest_ahead     = gambatte::GB::rest_words,
++       rest_resampler = rest_ahead + 1,
++       rest_waiting   = rest_resampler + 1,
++       rest_words     = rest_waiting + 2 * BLIPPER_STATE_WORDS,
++       rest_field     = sizeof(rest_head) + rest_words * 4 };
++
++/* Samples made so far, less a frame's worth for each picture shown. A whole
++ * frame ahead means that the next picture is a repeat. */
++static int64_t samples_ahead = 0;
++
++static void rest_save(uint8_t *out, int *words)
++{
++   words[rest_ahead]     = (int)samples_ahead;
++   words[rest_resampler] = use_cc_resampler;
++   if (use_cc_resampler)
++      CC_save(words + rest_waiting);
++   else
++   {
++      blipper_save(resampler_l, words + rest_waiting);
++      blipper_save(resampler_r, words + rest_waiting + BLIPPER_STATE_WORDS);
++   }
++
++   memcpy(out, rest_head, sizeof(rest_head));
++   out += sizeof(rest_head);
++   for (unsigned i = 0; i < rest_words; i++, out += 4)
++   {
++      out[0] = (unsigned)words[i] >> 24;
++      out[1] = (unsigned)words[i] >> 16;
++      out[2] = (unsigned)words[i] >> 8;
++      out[3] = (unsigned)words[i];
++   }
++}
++
++static bool rest_read(const uint8_t *in, int *words)
++{
++   const int *waiting = words + rest_waiting;
++
++   if (memcmp(in, rest_head, sizeof(rest_head)))
++      return false;
++   in += sizeof(rest_head);
++   for (unsigned i = 0; i < rest_words; i++, in += 4)
++      words[i] = (int)((unsigned)in[0] << 24 | in[1] << 16 | in[2] << 8 | in[3]);
++
++   /* A second of repeated pictures can't be waiting. */
++   if (!gambatte::GB::restValid(reinterpret_cast<const gambatte::uint_least32_t*>(words))
++         || words[rest_ahead] >= 60 * SOUND_SAMPLES_PER_FRAME)
++      return false;
++   if (words[rest_resampler] == 1)
++      return CC_valid(waiting);
++   return words[rest_resampler] == 0 && blipper_valid(waiting)
++      && waiting[0] == waiting[BLIPPER_STATE_WORDS];
++}
++
++static void rest_load(const int *words)
++{
++   samples_ahead = words[rest_ahead];
++   /* A state made with the other resampler leaves this one as it is. */
++   if (words[rest_resampler] != use_cc_resampler)
++      return;
++   if (use_cc_resampler)
++      CC_load(words + rest_waiting);
++   else
++   {
++      blipper_load(resampler_l, words + rest_waiting);
++      blipper_load(resampler_r, words + rest_waiting + BLIPPER_STATE_WORDS);
++   }
++}
++
+ static size_t serialize_size = 0;
+ size_t retro_serialize_size(void)
+ {
+-   return gb.stateSize();
++   return gb.stateSize() + rest_field;
+ }
+ 
+ bool retro_serialize(void *data, size_t size)
+@@ -1763,18 +1835,24 @@
+    if (size != serialize_size)
+       return false;
+ 
+-   gb.saveState(data);
++   int words[rest_words] = {0};
++   gb.saveState(data, reinterpret_cast<gambatte::uint_least32_t*>(words));
++   rest_save((uint8_t*)data + size - rest_field, words);
+    return true;
+ }
+ 
+ bool retro_unserialize(const void *data, size_t size)
+ {
+-   serialize_size = retro_serialize_size();
++   int words[rest_words];
++   size_t machine = gb.stateSize();
+ 
+-   if (size != serialize_size)
++   if (size == machine)
++      return gb.loadState(data, machine, NULL);
++   if (size != machine + rest_field || !rest_read((const uint8_t*)data + machine, words)
++         || !gb.loadState(data, machine, reinterpret_cast<const gambatte::uint_least32_t*>(words)))
+       return false;
+-
+-   return gb.loadState(data, size);
++   rest_load(words);
++   return true;
+ }
+ 
+ void retro_cheat_reset()
+@@ -2696,17 +2774,13 @@
+ 
+ void retro_run()
+ {
+-   static uint64_t samples_count = 0;
+-   static uint64_t frames_count = 0;
+-
+    input_poll_cb();
+    update_input_state();
+ 
+-   uint64_t expected_frames = samples_count / SOUND_SAMPLES_PER_FRAME;
+-   if (frames_count < expected_frames) // Detect frame dupes.
++   if (samples_ahead >= SOUND_SAMPLES_PER_FRAME) // Detect frame dupes.
+    {
+       video_cb(NULL, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_PITCH * sizeof(gambatte::video_pixel_t));
+-      frames_count++;
++      samples_ahead -= SOUND_SAMPLES_PER_FRAME;
+       return;
+    }
+ 
+@@ -2730,7 +2804,7 @@
+             audio_out_buffer_read_blipper(read_avail);
+       }
+ 
+-      samples_count += samples;
++      samples_ahead += samples;
+       samples = SOUND_SAMPLES_PER_RUN;
+    }
+ #ifdef DUAL_MODE
+@@ -2752,14 +2826,14 @@
+       unsigned read_avail = blipper_read_avail(resampler_l);
+       audio_out_buffer_read_blipper(read_avail);
+    }
+-   samples_count += samples;
++   samples_ahead += samples;
+    audio_upload_samples();
+ 
+    /* Apply any 'pending' rumble effects */
+    if (rumble_active)
+       apply_rumble();
+ 
+-   frames_count++;
++   samples_ahead -= SOUND_SAMPLES_PER_FRAME;
+ 
+    bool updated = false;
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+--- a/libgambatte/src/cpu.h
++++ b/libgambatte/src/cpu.h
+@@ -88,6 +88,8 @@
+ #endif
+ 	void setSoundBuffer(uint_least32_t *buf, std::size_t size) { mem_.setSoundBuffer(buf, size); }
+ 	std::size_t fillSoundBuffer() { return mem_.fillSoundBuffer(cycleCounter_); }
++	void saveRest(uint_least32_t *out) const { mem_.saveRest(out, cycleCounter_); }
++	void loadRest(uint_least32_t const *in) { mem_.loadRest(in, cycleCounter_); }
+ 	bool isCgb() const { return mem_.isCgb(); }
+ 
+ 	void setDmgPaletteColor(int palNum, int colorNum, unsigned long rgb32) {
+--- a/libgambatte/src/gambatte-memory.cpp
++++ b/libgambatte/src/gambatte-memory.cpp
+@@ -139,6 +139,23 @@
+ 		std::memset(cart_.vramdata() + 0x2000, 0, 0x2000);
+ }
+ 
++void Memory::saveRest(uint_least32_t *out, unsigned long const cc) const {
++	psg_.saveSound(out, cc);
++	out += PSG::sound_words;
++	out[0] = intreq_.eventTime(intevent_blit) - cc;
++	out[1] = blanklcd_;
++	lcd_.saveRest(out + 2, cc);
++}
++
++void Memory::loadRest(uint_least32_t const *in, unsigned long const cc) {
++	psg_.loadSound(in);
++	in += PSG::sound_words;
++	long const due = static_cast<int>(in[0]);
++	intreq_.setEventTime<intevent_blit>(due < 0 && cc < 0ul - due ? 0 : cc + due);
++	blanklcd_ = in[1];
++	lcd_.loadRest(in + 2, cc);
++}
++
+ void Memory::setEndtime(unsigned long cc, unsigned long inc) {
+    unsigned is_doublespeed = (unsigned)isDoubleSpeed();
+ 	if (intreq_.eventTime(intevent_blit) <= cc)
+--- a/libgambatte/src/gambatte-memory.h
++++ b/libgambatte/src/gambatte-memory.h
+@@ -123,6 +123,12 @@
+ 	void setSoundBuffer(uint_least32_t *buf, std::size_t size) { psg_.setBuffer(buf, size); }
+ 	std::size_t fillSoundBuffer(unsigned long cc);
+ 
++	// birdOS: the sound, then when the next picture is due and whether it is blank.
++	// With the screen off, or only just on, no register tells. Then the LCD's.
++	enum { rest_words = PSG::sound_words + 2 + LCD::rest_words };
++	void saveRest(uint_least32_t *out, unsigned long cc) const;
++	void loadRest(uint_least32_t const *in, unsigned long cc);
++
+ 	void setVideoBuffer(video_pixel_t *videoBuf, std::ptrdiff_t pitch) {
+ 		lcd_.setVideoBuffer(videoBuf, pitch);
+ 	}
+--- a/libgambatte/src/gambatte.cpp
++++ b/libgambatte/src/gambatte.cpp
+@@ -54,7 +54,7 @@
+ }
+    
+ void GB::Priv::full_init() {
+-   SaveState state;
++   SaveState state = SaveState();
+    
+    cpu.setStatePtrs(state);
+    setInitState(state, cpu.isCgb(), gbaCgbMode);
+@@ -126,26 +126,45 @@
+ 	p_->cpu.setDmgPaletteColor(palNum, colorNum, rgb32);
+ }
+ 
+-bool GB::loadState(const void *data, size_t size) {
+-   SaveState state;
++/* birdOS: no more than a few pictures' worth of clocks can be waiting. */
++bool GB::restValid(uint_least32_t const *rest) {
++   uint_least32_t const limit = 8 * 70224;
++   uint_least32_t const off = 0xFFFFFFFF;
++   return rest[0] < limit && (rest[6] < 0x400000 || rest[6] == off)
++         && rest[7] + limit < 2 * limit && rest[8] < 2 && rest[rest_late] < 2
++         && (rest[10] <= 80 || rest[10] == 0xFF)
++         && (rest[11] < limit || rest[11] == off) && (rest[12] < limit || rest[12] == off)
++         && (rest[13] < limit || rest[13] == off);
++}
++
++bool GB::loadState(const void *data, size_t size, uint_least32_t const *rest) {
++   typedef char fits[+rest_words == +Memory::rest_words
++         && rest_late == PSG::sound_words + 2 ? 1 : -1];
++   SaveState state = SaveState();
+    p_->cpu.setStatePtrs(state);
+    
+    if (!StateSaver::complete(data, size) || !StateSaver::loadState(state, data))
+       return false;
++   if (rest)
++      state.ppu.late = rest[rest_late];
+    p_->cpu.loadState(state);
++   if (rest)
++      p_->cpu.loadRest(rest);
+    p_->cpu.mem_.bootloader.choosebank(state.mem.ioamhram.get()[0x150] != 0xFF);
+    return true;
+ }
+ 
+-void GB::saveState(void *data) {
+-   SaveState state;
++/* Not every game sets every field, so none may hold what the stack held. */
++void GB::saveState(void *data, uint_least32_t *rest) {
++   SaveState state = SaveState();
+    p_->cpu.setStatePtrs(state);
+    p_->cpu.saveState(state);
+    StateSaver::saveState(state, data);
++   p_->cpu.saveRest(rest);
+ }
+ 
+ size_t GB::stateSize() const {
+-   SaveState state;
++   SaveState state = SaveState();
+    p_->cpu.setStatePtrs(state);
+    p_->cpu.saveState(state);
+    return StateSaver::stateSize(state);
+--- a/libgambatte/src/savestate.h
++++ b/libgambatte/src/savestate.h
+@@ -121,6 +121,8 @@
+ 		unsigned char wscx;
+ 		bool weMaster;
+ 		bool pendingLcdstatIrq;
++		// birdOS: at double speed the picture can be a clock behind. No field.
++		bool late;
+ 	} ppu;
+ 
+ 	struct SPU {
+--- a/libgambatte/src/sound/channel1.cpp
++++ b/libgambatte/src/sound/channel1.cpp
+@@ -197,7 +197,8 @@
+ 	lengthCounter_.saveState(state.spu.ch1.lcounter);
+ 
+ 	state.spu.cycleCounter = cycleCounter_;
+-	state.spu.ch1.nr4 = nr4_;
++	// birdOS: a sweep moves the pitch without the register, so take its high bits.
++	state.spu.ch1.nr4 = (nr4_ & ~7u) | dutyUnit_.freq() >> 8;
+ 	state.spu.ch1.master = master_;
+ }
+ 
+--- a/libgambatte/src/sound/channel1.h
++++ b/libgambatte/src/sound/channel1.h
+@@ -41,6 +41,8 @@
+ 	void setSo(unsigned long soMask);
+ 	bool isActive() const { return master_; }
+ 	void update(uint_least32_t *buf, unsigned long soBaseVol, unsigned long cycles);
++	unsigned long lastOut() const { return prevOut_; }
++	void setLastOut(unsigned long out) { prevOut_ = out; }
+ 	void reset();
+ 	void init(bool cgb);
+ 	void saveState(SaveState &state);
+--- a/libgambatte/src/sound/channel2.h
++++ b/libgambatte/src/sound/channel2.h
+@@ -39,6 +39,8 @@
+ 	void setSo(unsigned long soMask);
+ 	bool isActive() const { return master_; }
+ 	void update(uint_least32_t *buf, unsigned long soBaseVol, unsigned long cycles);
++	unsigned long lastOut() const { return prevOut_; }
++	void setLastOut(unsigned long out) { prevOut_ = out; }
+ 	void reset();
+ 	void saveState(SaveState &state);
+ 	void loadState(SaveState const &state);
+--- a/libgambatte/src/sound/channel3.h
++++ b/libgambatte/src/sound/channel3.h
+@@ -43,6 +43,8 @@
+ 	void setNr4(unsigned data);
+ 	void setSo(unsigned long soMask);
+ 	void update(uint_least32_t *buf, unsigned long soBaseVol, unsigned long cycles);
++	unsigned long lastOut() const { return prevOut_; }
++	void setLastOut(unsigned long out) { prevOut_ = out; }
+ 
+ 	unsigned waveRamRead(unsigned index) const {
+ 		if (master_) {
+--- a/libgambatte/src/sound/channel4.cpp
++++ b/libgambatte/src/sound/channel4.cpp
+@@ -59,9 +59,11 @@
+ 				unsigned const xored = ((reg_ ^ reg_ >> 1) << (7 - periods)) & 0x7F;
+ 				reg_ = (reg_ >> periods & ~(0x80 - (0x80 >> periods))) | xored | xored << 8;
+ 			} else {
+-				while (periods > 15) {
+-					reg_ = reg_ ^ reg_ >> 1;
+-					periods -= 15;
++				// birdOS: in steps of 14, which are exact. 15 lost the first new
++				// bit, so saving halfway through a silence changed the noise.
++				while (periods > 14) {
++					reg_ = reg_ >> 14 | ((reg_ ^ reg_ >> 1) << 1 & 0x7FFF);
++					periods -= 14;
+ 				}
+ 
+ 				reg_ = reg_ >> periods | (((reg_ ^ reg_ >> 1) << (15 - periods)) & 0x7FFF);
+--- a/libgambatte/src/sound/channel4.h
++++ b/libgambatte/src/sound/channel4.h
+@@ -39,6 +39,12 @@
+ 	void setSo(unsigned long soMask);
+ 	bool isActive() const { return master_; }
+ 	void update(uint_least32_t *buf, unsigned long soBaseVol, unsigned long cycles);
++	unsigned long lastOut() const { return prevOut_; }
++	void setLastOut(unsigned long out) { prevOut_ = out; }
++	// birdOS: a silent channel's noise stands still until a write to NR43 starts
++	// it again, so silence alone doesn't tell.
++	unsigned long noiseDue() const { return lfsr_.due(cycleCounter_); }
++	void setNoiseDue(unsigned long due) { lfsr_.setDue(due, cycleCounter_); }
+ 	void reset();
+ 	void saveState(SaveState &state);
+ 	void loadState(SaveState const &state);
+@@ -58,6 +64,12 @@
+ 		void disableMaster() { killCounter(); master_ = false; reg_ = 0x7FFF; }
+ 		void killCounter() { counter_ = counter_disabled; }
+ 		void reviveCounter(unsigned long cc);
++		unsigned long due(unsigned long cc) const {
++			return counter_ == counter_disabled ? counter_ : counter_ - cc;
++		}
++		void setDue(unsigned long due, unsigned long cc) {
++			counter_ = due == counter_disabled ? due : cc + due;
++		}
+ 
+ 	private:
+ 		unsigned long backupCounter_;
+--- a/libgambatte/src/sound.cpp
++++ b/libgambatte/src/sound.cpp
+@@ -94,6 +94,28 @@
+       enabled_ = state.mem.ioamhram.get()[0x126] >> 7 & 1;
+    }
+ 
++   void PSG::saveSound(uint_least32_t *out, unsigned long const cc) const
++   {
++      out[0] = cc - lastUpdate_;
++      out[1] = rsum_;
++      out[2] = ch1_.lastOut();
++      out[3] = ch2_.lastOut();
++      out[4] = ch3_.lastOut();
++      out[5] = ch4_.lastOut();
++      out[6] = ch4_.noiseDue();
++   }
++
++   void PSG::loadSound(uint_least32_t const *in)
++   {
++      lastUpdate_ -= in[0];
++      rsum_ = in[1];
++      ch1_.setLastOut(in[2]);
++      ch2_.setLastOut(in[3]);
++      ch3_.setLastOut(in[4]);
++      ch4_.setLastOut(in[5]);
++      ch4_.setNoiseDue(in[6]);
++   }
++
+    void PSG::accumulateChannels(const unsigned long cycles)
+    {
+       uint_least32_t *const buf = buffer_ + bufferPos_;
+--- a/libgambatte/src/sound.h
++++ b/libgambatte/src/sound.h
+@@ -38,6 +38,12 @@
+ 	void saveState(SaveState &state);
+ 	void loadState(SaveState const &state);
+ 
++	// birdOS: the clocks not yet turned into sound, the running sum, each
++	// channel's last output level and when the noise moves on. After loadState().
++	enum { sound_words = 7 };
++	void saveSound(uint_least32_t *out, unsigned long cc) const;
++	void loadSound(uint_least32_t const *in);
++
+ 	void generateSamples(unsigned long cycleCounter, bool doubleSpeed);
+ 	void resetCounter(unsigned long newCc, unsigned long oldCc, bool doubleSpeed);
+    std::size_t fillBuffer();
+--- a/libgambatte/src/tima.cpp
++++ b/libgambatte/src/tima.cpp
+@@ -33,7 +33,7 @@
+ }
+ 
+ void Tima::saveState(SaveState &state) const {
+-	state.mem.timaLastUpdate = lastUpdate_;
++	state.mem.timaLastUpdate = tac_ & 4 ? lastUpdate_ : 0;
+ 	state.mem.tmatime = tmatime_;
+ }
+ 
+--- a/libgambatte/src/video/lyc_irq.h
++++ b/libgambatte/src/video/lyc_irq.h
+@@ -32,6 +32,7 @@
+ 	void loadState(SaveState const &state);
+ 	void saveState(SaveState &state) const;
+ 	unsigned long time() const { return time_; }
++	void setTime(unsigned long time) { time_ = time; }
+ 	void setCgb(bool cgb) { cgb_ = cgb; }
+ 	void lcdReset();
+ 	void reschedule(LyCounter const &lyCounter, unsigned long cc);
+--- a/libgambatte/src/video/ppu.cpp
++++ b/libgambatte/src/video/ppu.cpp
+@@ -1506,7 +1506,8 @@
+ 	ss.ppu.weMaster = p_.weMaster;
+ 	saveSpriteList(p_, ss);
+ 	ss.ppu.state = p_.nextCallPtr->id;
+-	ss.ppu.lastM0Time = p_.now - p_.lastM0Time;
++	// birdOS: with the screen or the timer off these are left over from before.
++	ss.ppu.lastM0Time = lcdcEn(p_) ? p_.now - p_.lastM0Time : 0;
+ }
+ 
+ namespace {
+@@ -1599,6 +1600,16 @@
+ 			++p.nextSprite;
+ 
+ 		p.currentSprite = std::min<unsigned>(p.nextSprite, ss.ppu.currentSprite);
++	} else {
++		// birdOS: nothing reads these before the next line, but the next state
++		// has them, and two states of one moment should be the same.
++		for (unsigned i = 0; i < 10; ++i) {
++			p.spriteList[i].attrib = ss.ppu.spAttribList[i] & 0xFF;
++			p.spwordList[i] = (ss.ppu.spByte1List[i] * 0x100 + ss.ppu.spByte0List[i]) & 0xFFFF;
++		}
++		p.endx          = std::min<unsigned>(ss.ppu.endx, 168);
++		p.nextSprite    = std::min<unsigned>(ss.ppu.nextSprite, 10);
++		p.currentSprite = ss.ppu.currentSprite;
+ 	}
+ }
+ 
+@@ -1614,10 +1625,10 @@
+ 	                 : videoCycles - ds * m2_ds_offset;
+ 	long const lineCycles  = static_cast<unsigned long>(vcycs) % 456;
+ 
+-	p_.now = ss.cpu.cycleCounter;
++	p_.now = ss.cpu.cycleCounter - ss.ppu.late;
+ 	p_.lcdc = ss.mem.ioamhram.get()[0x140];
+ 	p_.lyCounter.setDoubleSpeed(ds);
+-	p_.lyCounter.reset(std::min(ss.ppu.videoCycles, 70223ul), ss.cpu.cycleCounter);
++	p_.lyCounter.reset(std::min(ss.ppu.videoCycles, 70223ul), p_.now);
+ 	p_.spriteMapper.loadState(ss, oamram);
+ 	p_.winYPos = ss.ppu.winYPos;
+ 	p_.scy = ss.mem.ioamhram.get()[0x142];
+--- a/libgambatte/src/video/ppu.h
++++ b/libgambatte/src/video/ppu.h
+@@ -122,6 +122,8 @@
+ 	void loadState(SaveState const &state, unsigned char const *oamram);
+ 	LyCounter const & lyCounter() const { return p_.lyCounter; }
+ 	unsigned long now() const { return p_.now; }
++	unsigned lastSpriteChange() const { return p_.spriteMapper.lastChange(); }
++	void setLastSpriteChange(unsigned pos) { p_.spriteMapper.setLastChange(pos); }
+ 	void oamChange(unsigned long cc) { p_.spriteMapper.oamChange(cc); }
+ 	void oamChange(unsigned char const *oamram, unsigned long cc) { p_.spriteMapper.oamChange(oamram, cc); }
+ 	unsigned long predictedNextXposTime(unsigned xpos) const;
+--- a/libgambatte/src/video/sprite_mapper.h
++++ b/libgambatte/src/video/sprite_mapper.h
+@@ -60,6 +60,9 @@
+ 	void enableDisplay(unsigned long cc) { oamReader_.enableDisplay(cc); }
+ 	void saveState(SaveState &state) const { oamReader_.saveState(state); }
+ 
++	unsigned lastChange() const { return oamReader_.lastChange(); }
++	void setLastChange(unsigned pos) { oamReader_.setLastChange(pos); }
++
+ 	void loadState(SaveState const &state, unsigned char const *oamram) {
+ 		oamReader_.loadState(state, oamram);
+ 		mapSprites();
+@@ -93,6 +96,8 @@
+ 		void loadState(SaveState const &ss, unsigned char const *oamram);
+ 		bool inactivePeriodAfterDisplayEnable(unsigned long cc) const { return cc < lu_; }
+ 		unsigned lineTime() const { return lyCounter_.lineTime(); }
++		unsigned lastChange() const { return lastChange_; }
++		void setLastChange(unsigned pos) { lastChange_ = pos; }
+ 
+ 	private:
+ 		unsigned char buf_[80];
+--- a/libgambatte/src/video.cpp
++++ b/libgambatte/src/video.cpp
+@@ -82,7 +82,7 @@
+ void LCD::saveState(SaveState &state) const
+ {
+    state.mem.hdmaTransfer = hdmaIsEnabled();
+-   state.ppu.nextM0Irq = eventTimes_(MODE0_IRQ) - ppu_.now();
++   state.ppu.nextM0Irq = ppu_.lcdc() & 0x80 ? eventTimes_(MODE0_IRQ) - ppu_.now() : 0;
+    state.ppu.pendingLcdstatIrq = eventTimes_(ONESHOT_LCDSTATIRQ) != disabled_time;
+    
+    if (isCgb())
+@@ -135,6 +135,34 @@
+    refreshPalettes();
+ }
+ 
++static unsigned long dueIn(unsigned long const time, unsigned long const cc)
++{
++   return time == disabled_time ? time : time - cc;
++}
++
++static unsigned long dueAt(unsigned long const due, unsigned long const cc)
++{
++   return due == disabled_time ? due : cc + due;
++}
++
++void LCD::saveRest(uint_least32_t *const out, unsigned long const cc) const
++{
++   out[0] = (ppu_.lcdc() & 0x80) && ppu_.now() != cc;
++   out[1] = ppu_.lastSpriteChange();
++   out[2] = dueIn(eventTimes_(SPRITE_MAP), cc);
++   out[3] = dueIn(eventTimes_(MODE0_IRQ), cc);
++   out[4] = dueIn(eventTimes_(LYC_IRQ), cc);
++}
++
++void LCD::loadRest(uint_least32_t const *const in, unsigned long const cc)
++{
++   ppu_.setLastSpriteChange(in[1]);
++   eventTimes_.setm<SPRITE_MAP>(dueAt(in[2], cc));
++   eventTimes_.setm<MODE0_IRQ>(dueAt(in[3], cc));
++   eventTimes_.setm<LYC_IRQ>(dueAt(in[4], cc));
++   lycIrq_.setTime(dueAt(in[4], cc));
++}
++
+ void LCD::refreshPalettes()
+ {
+    if (ppu_.cgb() && !ppu_.inDmgMode())
+@@ -168,7 +196,10 @@
+       const unsigned long dec = oldCc - newCc;
+ 
+       nextM0Time_.invalidatePredictedNextM0Time();
+-      lycIrq_.reschedule(ppu_.lyCounter(), newCc);
++      // birdOS: moved, not planned anew. An older plan can come first, and the
++      // new one then lost the next line interrupt right after a save.
++      if (lycIrq_.time() != disabled_time)
++         lycIrq_.setTime(lycIrq_.time() - dec);
+ 
+       for (int i = 0; i < NUM_MEM_EVENTS; ++i)
+       {
+--- a/libgambatte/src/video.h
++++ b/libgambatte/src/video.h
+@@ -47,6 +47,14 @@
+       void reset(const unsigned char *oamram, unsigned char const *vram, bool cgb);
+       void setStatePtrs(SaveState &state);
+       void saveState(SaveState &state) const;
++
++      // birdOS: whether the picture is a clock behind, as at double speed it can be,
++      // which goes to SaveState::late before a load. Then what follows from what a
++      // game did, not from any register: whether the sprites are still being read,
++      // and when they, the mode 0 and the line interrupt are due. After loadState().
++      enum { rest_words = 5 };
++      void saveRest(uint_least32_t *out, unsigned long cc) const;
++      void loadRest(uint_least32_t const *in, unsigned long cc);
+       void loadState(const SaveState &state, const unsigned char *oamram);
+       void setDmgPaletteColor(unsigned palNum, unsigned colorNum, video_pixel_t rgb32);
+       void setVideoBuffer(video_pixel_t *videoBuf, int pitch);

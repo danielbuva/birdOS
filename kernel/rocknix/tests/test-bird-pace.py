@@ -15,9 +15,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 SYSTEM = ROOT/"tools/system"
 patch = (SYSTEM/"bird-pace.patch").read_text()
+assert "apps_patch_frontend /recipe /contract" in (SYSTEM/"apps.sh").read_text()
 apps = (SYSTEM/"apps.sh").read_text()
-assert apps.index("bird-refresh.patch") < apps.index("git apply /recipe/bird-pace.patch")
-assert "/recipe/bird-pace.h" in apps
+assert apps.index("bird-refresh.patch") < apps.index('recipe_git_apply "$recipe/bird-pace.patch"')
+assert '"$recipe/bird-pace.h"' in apps
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {
     "+++ b/gfx/drivers_context/drm_ctx.c", "+++ b/gfx/video_driver.c"}
 added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]

@@ -9,11 +9,11 @@ import sys
 import tempfile
 
 FAST = Path(__file__).resolve().parents[2] / "uboot-fast"
-# uboot.tgz, atf.tgz, stub.tgz and gcc-asm.patch, as sleep/build.sh pins them
+# uboot.tgz, atf.tgz and gcc-asm.patch, as sleep/build.sh pins them
 INPUTS = Path(os.getenv("SLEEP_INPUTS", "/nonexistent"))
 os.environ.setdefault("CROSS_COMPILE", "aarch64-linux-gnu-")
 
-files = [INPUTS / name for name in ("uboot.tgz", "atf.tgz", "stub.tgz", "gcc-asm.patch")]
+files = [INPUTS / "uboot.tgz", INPUTS / "atf.tgz", FAST / "sleep/stub.tgz", INPUTS / "gcc-asm.patch"]
 missing = [tool for tool in (os.environ["CROSS_COMPILE"] + "gcc", "swig", "flex", "bison", "make") if not shutil.which(tool)]
 missing += [f"Python {name}" for name in ("unicorn", "setuptools") if not importlib.util.find_spec(name)]
 missing += [f"SLEEP_INPUTS/{path.name}" for path in files if not path.is_file()]
