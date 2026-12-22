@@ -80,7 +80,7 @@ The rest of this page is for the people building birdOS.
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
 | Updater on the console, checked on C | Built, host and guest. Needs the image assembled with `--signed` from a bundle made with the trust file, then the [C checks](ONE_BUILD_UPDATE.md#updating-on-the-handheld) | Update thread, then Mac thread |
-| Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page is a preview without a download. Joining an image in the browser works on a host; packs on the console and in the updater are open | Alpha thread, with Dot and the Mac thread |
+| Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page offers the real choices with its download off, and joining an image works with a made-up build. Open: launching from packs, their timings on C, and the updater | Alpha thread, with Dot and the Mac thread |
 | A few themes | Not started, on purpose. dani: later | dani says when |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
 | First start on a real card, bigger than the image | Done on card A (2026-12-22): BIRD-DATA grew from 2 GB to 29 GB, and two games, a test save and settings survived. It cost about 160 ms, once, after the menu. It needed a fix to the tool's permissions, so repeat it from a fresh image | Mac thread |

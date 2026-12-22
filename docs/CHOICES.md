@@ -9,7 +9,8 @@
 >   `hidden` list of [options.json](../configurator/options.json) until they have been
 >   tried on a handheld. [What each needs](#before-an-option-appears-on-the-page).
 
-State: **a design and its first piece. Nothing here is installed or public.**
+State: **the page is ready with its download off. The split is built but installed
+nowhere, and the console side is being written.**
 dani set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
 
