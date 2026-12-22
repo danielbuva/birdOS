@@ -442,6 +442,25 @@ Super Mario 64 138, Crazy Taxi 150, Soulcalibur 157, F-Zero X 162. PSP 155 and D
 72, both in menus. **Press to speaker (G4)**, test programs, 40 presses, no gaps:
 RetroArch 52.7 and 54.1 ms, SDL 130.1 and 128.6 ms.
 
+**Context switches and interrupts a second (G7)**, one launch each, averaged over a
+run that stepped through 1416, 1200, 1008 and 720 MHz with tracing on, so only a
+rough picture. These runs also had the `GET_STATUS` stall below. A repeat of GB,
+GBA and SNES was within 15%.
+
+| Game | Switches | Interrupts |
+| --- | ---: | ---: |
+| GB Kirby | 4,986 | 4,181 |
+| GBA V-Rally 3 | 5,223 | 4,354 |
+| SNES Yoshi's Island | 4,896 | 4,201 |
+| MD Batman & Robin | 4,916 | 4,191 |
+| PS1 Vagrant Story | 5,135 | 4,181 |
+| N64 Super Mario 64 | 5,557 | 4,448 |
+| N64 F-Zero X | 5,190 | 4,306 |
+| Dreamcast Crazy Taxi | 6,717 | 5,094 |
+| Dreamcast Soulcalibur | 5,799 | 4,724 |
+| PSP, in a menu | 8,317 | 5,969 |
+| DS, in a menu | 13,976 | 8,910 |
+
 **Still missing:** PSP and DS in play, a port, G3 for the other classes, G5 (a
 person has to pull the cable) and G6 (thirty minutes of heat).
 
@@ -587,6 +606,10 @@ which the real fix never skips. Not confirmed.
 With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
 scene gives 34.4 a second. The copy now costs less than one picture a second, so
 turning it off, which breaks games that read their picture back, is not worth it.
+
+Holding the GPU at full clock gains nothing in F-Zero X either: 33.4 to 34.0
+pictures a second against 33.4 to 33.8 on automatic (one launch each, copy fixes
+only). It was at 600 MHz and 99% busy both ways.
 
 **Soulcalibur** drops pictures: Flycast starts a new one before the drawing
 thread is done. Three runs each in the same fight:
