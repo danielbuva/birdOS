@@ -372,7 +372,8 @@ spread and so is not ruled out. No ceiling changes.
 
 **Open for frame latency work.** At 1416 MHz Soulcalibur showed 37 pictures a
 second and F-Zero X 19 while the processor was 58% and 79% idle and sound kept
-its rhythm. Total CPU is not what limits them. The cause was not looked into.
+its rhythm. Total CPU is not what limits them. **The gaming thread has this**
+(since 2026-12-22), so please don't start it elsewhere.
 
 ## Order of work
 
