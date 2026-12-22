@@ -51,8 +51,9 @@ The rest of this page is for the people building birdOS.
   Credit Exophase in the notices. If they object, withdraw the image and
   publish one without it.
 - **Update key:** testers' consoles trust the final release key from the
-  first alpha. The plan adds a spare key kept offline, so losing one does not
-  lock testers out. No private key ever enters this repository.
+  first alpha, plus a spare key kept offline. The spare only saves testers from
+  a reinstall if their build [can update itself](#updating-an-alpha). No private
+  key ever enters this repository.
 
 ## The alpha must have
 
@@ -63,12 +64,33 @@ The rest of this page is for the people building birdOS.
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
-| Release keys created | Waits for the two-key change. dani creates both on their Mac | dani |
+| Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |
 | First start on a real spare card, bigger than the image | Not started | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |
 | Copied games appear in the menu on this build | Not checked on a device | Mac thread |
 | Crash log in the build and seen working | In source, needs its [device trial](CRASH_LOG.md#device-trial) | Mac thread |
 | What Windows and macOS do with the visible BIRD drive | Not checked. macOS can damage names on it | Mac thread |
+
+## Updating an alpha
+
+A tester's console cannot install a newer build today. The rescue tool only
+repairs the build it has or goes back to the previous one. The update thread is
+starting on a simple updater that runs on the console and sizing the work.
+Whether the alpha waits for it is open, and dani's to decide.
+
+| | Without the updater | With the updater |
+| --- | --- | --- |
+| New build | Copy BIRD-DATA to a computer, write the new image, copy it back | Copy one file to the card or download it, then confirm on the console. Games, saves and settings stay |
+| Bad build | Write the older image again | Go back with L2 + R2, unless the new build stops too early for that |
+| Lost or leaked key | New image and a reinstall for everyone | A lost key is replaced by an update signed with the other. A leaked key can sign builds until each console has updated |
+| Fits | A few testers and a few builds | Frequent builds |
+
+**The updater must be in the image testers flash.** Testers who start without it
+need one more reinstall to get it. The first alpha without it must say so in
+its known problems, which it does today.
+
+The updater needs its own test before it counts: install, go back and a power
+cut on a real card, signed with the key pair the image trusts.
 
 ## The alpha can wait for
 
