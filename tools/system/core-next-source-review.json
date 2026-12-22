@@ -1,4 +1,55 @@
 {
+  "core/fmsx.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/fmsx.tgz:LICENSE, sha256:c08a6731d24348d17fa35c18ad22dc394f2b5d9fcf7be5a2b45f821d04966d7e",
+      "core/fmsx.tgz:NukeYKT/LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "core/fmsx.tgz:README.md, sha256:d7a0691c1e1f7396b2ba7cd0c3a3fba3fbf1ecf7c0b06930a84cf82a404da2ad",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "Custom fMSX terms; non-commercial restriction, author credit and request to contact author before porting or modification; separate NukeYKT GPL-2.0 notice, permission not established",
+    "patches": [
+      "tools/system/msx.mk and tools/system/bird-msx.c: adapter, inline mixer/CPU, function wrapping"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "6d95d777ccc9f918b97aea223e7d88149f1c4fa54fc6c1a37664b258b2b11456"
+  },
+  "core/freeintv.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/freeintv.tgz:LICENSE, sha256:6493d5090b9adc6d2ea8917c162a599ae5d8cd6bdbefceb8f7b7f03231f2041a",
+      "core/freeintv.tgz:README.md, sha256:4b03f84346320cd92c3c16bdc61186fd5860f554cdef72550bf9c15087564c6c",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "GPL-2.0-or-later",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "33f7d4f272320684372bedf1e3f79544099f053ccdd33c7960a83ca58653d313"
+  },
+  "core/gearcoleco.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/gearcoleco.tgz:LICENSE, sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "core/gearcoleco.tgz:platforms/libretro/libretro.cpp, sha256:9277144c29222fd813f4a026dc903f1bee6195d23f6160e7983e2cb9fb1bc89a",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "GPL-3.0-or-later; bundled notice scope requires candidate matching",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "6bac1c177a95cfa17cb0107c4b794032958c8a8b2ee3150320d22bab2ac02079"
+  },
+  "core/gearsystem.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/gearsystem.tgz:LICENSE, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "core/gearsystem.tgz:platforms/libretro/libretro.cpp, sha256:56db1d61d321f8f083efae3345386151e3fb2d9cdaf06b326f018b03914b5314",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "GPL-3.0-or-later; bundled notice scope requires candidate matching",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "825a000a7fb814cba68d651d7f7394d236735062cc653b93cd618dd979684ff1"
+  },
   "core/mgba.tgz": {
     "evidence": [
       "tools/system/cores.sh: CMake LIBMGBA_ONLY=ON, BUILD_LIBRETRO=ON, A53 flags; 6d24bc2",
@@ -57,6 +108,73 @@
     ],
     "restriction": "none-recorded",
     "sha256": "0530dc5772466c31900a5bb8b412b67f82a01d8cbf771e07fe25d5799c161f0a"
+  },
+  "core/picodrive-dr_libs.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/picodrive-dr_libs.tgz:LICENSE, sha256:dd1c647e6f767f8ff4b2dfae0fed314726600a01e0cf1ef556afddd5fa96ff15",
+      "core/picodrive-dr_libs.tgz:README.md, sha256:5853038ae4b74ccaa213be9b29ff85c59a13b7ab8e1127f3a1e166782a60067a",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "Unlicense OR MIT No Attribution; choice must be recorded",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "8f0be8a4aa27cd4ddaba41acbb845b1641964f2cc2f5a5f7b4b72f73368c1c12"
+  },
+  "core/picodrive-emu2413.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/picodrive-emu2413.tgz:LICENSE, sha256:8fb093f26ed0d78c8ca033bbec7063ac5b34c5d2475e6bd121d03ccfaaf2355f",
+      "core/picodrive-emu2413.tgz:README.md, sha256:79b34ffc2e0112659cfeb69eb6b623a3d726213a34479faf5bfe2d93f71c6903",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "bd816079cfbf13c56a260c095d6b8e260c2f877e5b13f50d4e570b96e8b92830"
+  },
+  "core/picodrive-libchdr.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/picodrive-libchdr.tgz:LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "core/picodrive-libchdr.tgz:README.md, sha256:131b330692e1adcf1f3c1e02a6d0259ca74e521b62707615edd1006934b45af4",
+      "core/picodrive-libchdr.tgz:deps/lzma-24.05/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "core/picodrive-libchdr.tgz:deps/zlib-1.3.1/LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "core/picodrive-libchdr.tgz:deps/zstd-1.5.6/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "core/picodrive-libchdr.tgz:deps/zstd-1.5.6/COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "BSD-3-Clause libchdr; separate bundled compression code terms",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "59b99005d3d6317a0d1e45e1c4abf0e551070dbf32c8fdc66ed5b4ae6d8ea702"
+  },
+  "core/picodrive-libpicofe.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/picodrive-libpicofe.tgz:README, sha256:16f925b51d3e03b014edda1d2ee3a429efca52d92af7d31e66dca9664aff399e",
+      "core/picodrive-libpicofe.tgz:arm/neon_scale_license.txt, sha256:0e2375d7980c78fb40a2f70b5c13b5f4decf12d1697c3b6090e9ab6e892a1c66",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MAME license; separate MIT filters; selected combination unresolved",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "f9035150f99682bb2e3e876fb01284c375f1bd04c5cf9f4b52c3fcad076785ff"
+  },
+  "core/picodrive.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/picodrive.tgz:COPYING, sha256:a36c54a119673c1b40233f55ff23c39042f35c3e798ce78aafba5d6bd9c19de4",
+      "core/picodrive.tgz:README.md, sha256:887140d39b7fb9266171a8540f3279f67a0a7e87e33042715709b43b95f24b69",
+      "core/picodrive.tgz:zlib/README, sha256:365db9b693fda6c66ddd97d81ae3eb17be32c890909553973a77439d85900494",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
+    ],
+    "license": "PicoDrive custom non-commercial terms; modified redistribution must provide complete corresponding sources for all used components",
+    "patches": [
+      "tools/system/cores.sh: Makefile.libretro; allow incompatible-pointer-types warnings"
+    ],
+    "restriction": "non-commercial",
+    "sha256": "e65a13d9e14815851ef9e53097f6ab4fbd72d0750403ee6775511de7e2058927"
   },
   "core/snes9x.tgz": {
     "evidence": [

@@ -84,6 +84,11 @@ assert rows["overlays.tgz"]["restriction"] == "unknown"
 assert rows["patches.tgz"]["status"] == "needs-owner-review"
 assert rows["core/genesis_plus_gx.tgz"]["restriction"] == "non-commercial"
 assert rows["core/snes9x.tgz"]["restriction"] == "non-commercial"
+assert rows["core/picodrive.tgz"]["restriction"] == "non-commercial"
+assert rows["core/fmsx.tgz"]["restriction"] == "redistribution-unconfirmed"
+assert rows["core/gearcoleco.tgz"]["license"].startswith("GPL-3.0-or-later")
+assert rows["core/gearsystem.tgz"]["license"].startswith("GPL-3.0-or-later")
+assert rows["core/picodrive-libpicofe.tgz"]["restriction"] == "unknown"
 assert rows["core/mgba.tgz"]["license"].startswith("MPL-2.0")
 assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 2
 assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")

@@ -261,3 +261,24 @@ The mGBA pin changed in `6d24bc2` while the review ran. The current
 `c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8`;
 both current patches applied at zero fuzz. The row references the new CMake
 recipe, not the superseded Makefile.libretro path.
+
+
+## Verified host: PicoDrive, fMSX and three more small-system cores
+
+The nine exact archives (PicoDrive and its four pinned submodules, fMSX,
+FreeIntv, Gearcoleco and Gearsystem) and the pinned ROCKNIX patch archive
+matched their digests. The package directories have no common or ABI patches
+at these pins; the local recipe still supplies PicoDrive's build option and
+fMSX's MSX adapter/Makefile. No target core was built or run in this review.
+PicoDrive's notice forbids commercial redistribution and requires complete
+source for modified redistributions, including used components, subject to
+its stated system-component exception. Record its exact linked dependency
+set and retain the emu2413, libchdr, dr_libs, libpicofe and compression notices.
+The libpicofe license choice for the combined image is still unresolved.
+fMSX's notice restricts commercial use, requires author credit and requests
+contact before porting or modifying it; do not infer permission for the
+birdOS adaptation. Record separate NukeYKT source terms and owner disposition.
+FreeIntv is GPL-2.0-or-later and Gearcoleco/Gearsystem GPL-3.0-or-later; match
+compiled/staged files before distributing. Include the nine rows in
+`core-next-source-review.json`; 99/171 locked inputs have source evidence,
+not release clearance.
