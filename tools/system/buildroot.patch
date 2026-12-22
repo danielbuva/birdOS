@@ -62,6 +62,20 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 -else
  FFMPEG_CONF_OPTS += --disable-libxml2
 -endif
+--- a/package/kmod/kmod.mk
++++ b/package/kmod/kmod.mk
+@@ -33 +33 @@
+-KMOD_CONF_OPTS += --with-zlib
++KMOD_CONF_OPTS += --without-zlib
+@@ -40 +40 @@
+-KMOD_CONF_OPTS += --with-zstd
++KMOD_CONF_OPTS += --without-zstd
+@@ -47 +47 @@
+-KMOD_CONF_OPTS += --with-xz
++KMOD_CONF_OPTS += --without-xz
+@@ -54 +54 @@
+-KMOD_CONF_OPTS += --with-openssl
++KMOD_CONF_OPTS += --without-openssl
 --- a/package/glibc/glibc.mk
 +++ b/package/glibc/glibc.mk
 @@ -198 +198 @@
