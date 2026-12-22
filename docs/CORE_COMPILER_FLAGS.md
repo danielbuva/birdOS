@@ -54,3 +54,86 @@ consumed. Then compare size, p95/p99 frame time, first input/PCM/display,
 audio underruns, save/restore replay and play-time power. Reject lost
 correctness, boot/return regressions, or an improvement limited to the
 training scene. Cloud ELF layout cannot establish hardware latency.
+
+## Gambatte AArch64 ELF pair (verified host)
+
+One provider measured; this is not the Buildroot SDK output or a gameplay
+test. Both clean trees used the lock's 6924c76ba0 source, generated options and
+the birdOS refused-state patch. There are no Gambatte vendor patches in the
+locked ROCKNIX tarball. The Debian GCC 14.2.0-19cross1 / binutils 2.44
+experiment reproduced the optimization order above with a Debian glibc
+sysroot. Only the second build adds LTO to compilation and the shared link.
+
+| Metric | Current optimization flags | + LTO |
+| --- | ---: | ---: |
+| .text (B) | 248,572 | 216,740 |
+| .rodata (B) | 311,120 | 311,031 |
+| Stripped ELF (B) | 793,264 | 727,576 |
+| Static backward targets, mod 8 = 0 / 4 | 780 / 466 | 583 / 405 |
+| Static calls / stack references | 491 / 5,133 | 203 / 3,412 |
+| Static possible adjacent load-use sites | 963 | 831 |
+
+LTO reduced .text by 31,832 B (12.8%) and the stripped ELF by 65,688 B
+(8.3%). All 46 exported retro_* names and the three DT_NEEDED entries
+matched. Stripped SHA-256 prefixes: 2b0b651e9321 / 135fcf62189d.
+The layout scan is static: the share of 8-byte-aligned backward targets
+fell (62.6% to 59.0%). Smaller counts do not prove faster hot loops,
+better frame pacing or lower memory residency. Verify homebrew replay
+and save/restore, then compare matched p95/p99 frame times before any flag
+change. Genesis Plus GX, PCSX and the existing-LTO controls remain open.
+
+### Reproduce this pair
+
+From a clean checkout, set `R` to an extracted Debian cross-tool root
+with gcc/g++-14-aarch64-linux-gnu, binutils-aarch64-linux-gnu, the arm64
+cross libc and libstdc++ development packages (and unversioned compiler
+wrappers). Put LLVM 19's llvm-objdump on PATH. Run:
+
+```bash
+set -euo pipefail
+P=$PWD
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+export PATH="$R/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$R/usr/lib/x86_64-linux-gnu"
+export BIRD_CROSS="$R/usr/bin" BIRD_SYSROOT="$R"
+export CFLAGS='-mcpu=cortex-a53 -O2' CXXFLAGS='-mcpu=cortex-a53 -O2'
+export SOURCE_DATE_EPOCH=1794939800
+read -r hash owner package path repo revision < <(
+    awk '$2=="gambatte"' tools/system/cores.lock)
+curl -fsSL "https://codeload.github.com/$repo/tar.gz/$revision" -o "$W/core.tgz"
+echo "$hash  $W/core.tgz" | sha256sum -c
+mkdir "$W/source"
+tar xf "$W/core.tgz" --strip-components=1 -C "$W/source"
+(cd "$W/source"
+ bash "$P/tools/system/core-options.sh" gambatte
+ patch --fuzz=0 -p1 <"$P/tools/system/gambatte-refuse.patch")
+cat >"$W/cc" <<'SH'
+#!/bin/bash
+set -eu
+kind=gcc
+[[ ${0##*/} != cxx ]] || kind=g++
+extra=()
+if [[ $BIRD_LTO = 1 ]]; then
+    for i in "$@"; do
+        if [[ $i = -c || $i = -shared ]]; then extra=(-flto); break; fi
+    done
+fi
+exec "$BIRD_CROSS/aarch64-linux-gnu-$kind" --sysroot="$BIRD_SYSROOT" "$@" "${extra[@]}"
+SH
+chmod +x "$W/cc"
+ln -s cc "$W/cxx"
+for lane in 0 1; do
+    cp -a "$W/source" "$W/$lane"
+    (cd "$W/$lane"
+     BIRD_LTO=$lane make -j8 -f Makefile.libretro platform=unix \
+         "GIT_VERSION=\" ${revision:0:10}\"" CC="$W/cc" CXX="$W/cxx" \
+         AR=aarch64-linux-gnu-ar RANLIB=aarch64-linux-gnu-ranlib)
+    elf="$W/$lane/gambatte_libretro.so"
+    aarch64-linux-gnu-size -A "$elf"
+    aarch64-linux-gnu-strip -o "$W/$lane.so" "$elf"
+    stat -c %s "$W/$lane.so"
+    sha256sum "$W/$lane.so"
+    python3 -B tools/a53/layout.py gambatte "$elf" --detail
+done
+```
