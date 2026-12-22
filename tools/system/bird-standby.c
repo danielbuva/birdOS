@@ -53,7 +53,7 @@
 
 enum policy { STOCK, GUARD, NATIVE };
 struct settings {
-    bool enabled, timed, park, dpms;
+    bool enabled, timed, park, dpms, deep;
     int delay, running;
 };
 struct snapshot {
@@ -162,7 +162,7 @@ static int lock(const char *path, int flags)
  * settings, including when storage has just been recovered. */
 static struct settings settings(void)
 {
-    struct settings s = { true, true, true, true, 900, 900 };
+    struct settings s = { true, true, true, true, true, 900, 900 };
     FILE *file = fopen(CONFIG, "re");
     char *line = NULL;
     size_t cap = 0;
@@ -186,6 +186,8 @@ static struct settings settings(void)
             s.park = !strcmp(v, "1");
         else if (!strcmp(line, "system.suspend.dpms"))
             s.dpms = !strcmp(v, "1");
+        else if (!strcmp(line, "system.suspend.deep"))
+            s.deep = strcmp(v, "0");
         else if (!strcmp(line, "system.shutdown_delay"))
             s.delay = number(v, 900);
         else if (!strcmp(line, "system.shutdown_delay_running_game"))
@@ -585,6 +587,7 @@ struct sample {
     int raw, power;
     int64_t time;
 };
+static void deep_report(FILE *f);
 static struct sample samples[5];
 static unsigned count;
 
@@ -605,6 +608,7 @@ static void report(void)
         fprintf(f, "bird-suspend stage=%s raw=%d bl_power=%d boottime_s=%lld.%03lld\n",
                 s->stage, s->raw, s->power, (long long)s->time / 1000, (long long)s->time % 1000);
     }
+    deep_report(f);
     fclose(f);
 }
 
@@ -697,6 +701,8 @@ static bool saves_complete(void)
     return !closedir(dir) && ok;
 }
 
+#include "bird-deep.h"
+
 static bool poweroff(enum policy policy)
 {
     if (hdmi() || protected(policy) || waking())
@@ -743,11 +749,24 @@ static bool standby(enum policy policy, struct settings s)
         park();
     pause_sticks();
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
+    int64_t limit = 0;
+    unsigned refused = 0;
     while (!waking()) {
         if (s.timed && !remaining(end)) {
-            if (poweroff(policy))
+            /* Sleep deeply instead of powering off, for a while. A cable
+             * starts that while over. */
+            if (!limit || value(POWER "/axp20x-usb/online") == 1)
+                limit = now() + 1000LL * DEEP_LIMIT;
+            int left = remaining(limit) / 1000;
+            bool again = false;
+            if (s.deep && left > 60 && deep_allowed(policy)) {
+                /* A wake event can refuse a sleep. Try again a few times. */
+                refused = deep_sleep(policy, left) ? 0 : refused + 1;
+                again = refused < 5;
+            }
+            if (!again && poweroff(policy))
                 return true;
-            end = now() + 30000;
+            end = now() + (again ? DEEP_SETTLE : 30000);
         }
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
         if (poll(p, 2, s.timed ? remaining(end) : -1) < 0 || p[0].revents)

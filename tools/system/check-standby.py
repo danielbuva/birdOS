@@ -38,6 +38,10 @@ def check(root, binary, wrapper):
     led = root / "sys/class/leds/green:power/brightness"
     config = root / "storage/.config/system/configs/system.cfg"
     log = root / "storage/bird-data/Bird/log/suspend-latest.log"
+    sleep = root / "sys/power"
+    alarm = root / "sys/class/rtc/rtc0/wakealarm"
+    charger = supply / "battery/charge_behaviour"
+    capacity = supply / "battery/capacity"
     calls = run / "calls"
     boot_config = ("system.suspendmode=off\nsystem.suspend.enable=1\n"
                    "system.suspend.park_cores=1\nsystem.suspend.enable_timed_shutdown=1\n"
@@ -288,6 +292,64 @@ fi
             run_action("native", "lid", "open")
             awake(child)
     incomplete.rmdir()
+    # Deep sleep takes the place of the timed shutdown when the loader offers
+    # it. These are ordinary files, so the unit "wakes" at once each time.
+    put(config, immediate)
+    put(status, "Discharging")
+    put(supply / "axp20x-usb/power/wakeup", "disabled")
+
+    def offer(online=0, percent=50, modes="s2idle [deep]"):
+        put(usb, online)
+        put(capacity, percent)
+        put(sleep / "mem_sleep", modes)
+        put(sleep / "wakeup_count", 7)
+        put(sleep / "state", "")
+        put(charger, "[auto] inhibit-charge")
+        put(alarm, "")
+        calls.write_text("")
+
+    offer()
+    with action("native", "lid", "close") as child:
+        until(lambda: read(sleep / "state") == "mem" and read(alarm) == "0")
+        assert read(charger) == "inhibit-charge" and read(sleep / "mem_sleep") == "deep"
+        assert read(supply / "axp20x-usb/power/wakeup") == "enabled"
+        # A cable woke it. The charge owner needs software standby from here.
+        put(usb, 1)
+        put(sleep / "state", "")
+        time.sleep(3.5)
+        assert not read(sleep / "state") and child.poll() is None
+        run_action("native", "lid", "open")
+        assert "bird-suspend deep=1 " in read(log)
+        awake(child)
+    # Nothing woke it for good: it sleeps again.
+    offer()
+    with action("native", "power") as child:
+        until(lambda: read(sleep / "state") == "mem" and read(alarm) == "0")
+        put(sleep / "state", "")
+        until(lambda: read(sleep / "state") == "mem" and read(alarm) == "0")
+        run_action("native", "power")
+        awake(child)
+    offer(online=1)
+    with action("native", "lid", "close") as child:
+        asleep()
+        time.sleep(.1)
+        assert not read(sleep / "state") and read(charger).startswith("[auto]")
+        run_action("native", "lid", "open")
+        awake(child)
+    # Without all of these the unit powers off after saving, as before.
+    for off in ("loader", "reserve", "setting", "owner"):
+        offer(percent=10 if off == "reserve" else 50, modes="[s2idle]" if off == "loader" else "s2idle [deep]")
+        put(config, immediate + "system.suspend.deep=0\n" if off == "setting" else immediate)
+        if off == "owner":
+            native.unlink()
+        run_action("native", "lid", "close")
+        assert not read(sleep / "state") and read(charger).startswith("[auto]"), off
+        assert "start poweroff.target" in read(calls), off
+        run_action("native", "lid", "open")
+        put(native, "")
+    put(sleep / "mem_sleep", "[s2idle]")
+    print("PASS deep sleep, cable wake, repeat, reserve and off switch", flush=True)
+
     calls.write_text("")
     put(session, "active")
     run_action("native", "lid", "close")

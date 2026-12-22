@@ -645,7 +645,7 @@ Neither has been observed on a handheld.
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
 | CPU and GPU governor | `bird-powerstate` sets a default at startup, then the saved setting, the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
-| Timed shutdown | None | `bird-standby` |
+| Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
 It restores an interrupted warning on its next battery check, up to 40 s
@@ -712,6 +712,11 @@ Release serially before CPU bring-up. The fixed controls can exec the
 existing native resume entry when a snapshot is present. A failed exec
 falls through to the wrapper. New closes still verify the provider.
 See [C controls and limits](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby).
+
+When the shutdown timer runs out, use deep sleep instead if the loader
+offers it. Today's does not, so nothing changes yet. Never on a cable, and
+only with the native charge owner. `system.suspend.deep=0` turns it off. See
+[deep sleep](../../docs/DEEP_SLEEP.md).
 
 Blank before waiting for audio and cancel stale setup on wake. Keep
 the panel, governor, LED, online CPU and mute recovery state in RAM.
