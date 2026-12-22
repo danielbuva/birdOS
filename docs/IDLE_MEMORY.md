@@ -178,26 +178,18 @@ Play time was not measured with it.
 
 Owned by the supervisor work. Not changed here.
 
-1. **Return the huge-page reserve.** Add two rows to `sysctls[]` in
-   [bird-init.h](../tools/system/bird-init.h):
+1. **Return the huge-page reserve: rejected on C.** 5632 / 28 instead of
+   22528 / 10 for `min_free_kbytes` and `watermark_scale_factor` gives about
+   28 MB more MemAvailable, but programs then stop to free memory more often.
+   Crazy Taxi with the page cache full, 8 s of play, n=4 each, alternated:
 
-   ```c
-   { "/proc/sys/vm/watermark_scale_factor", "28" },
-   { "/proc/sys/vm/min_free_kbytes", "5632" },
-   ```
-
-   About 12 MB more MemAvailable. The gap between waking background reclaim
-   and stalling a program stays 5.6 MB, so a burst of allocations keeps the
-   same head start. In a guest with a full page cache, 120 bursts of 4 and
-   16 MB beside steady file reads stalled for reclaim this often:
-
-   | Setting | Stalls per run | 4 MB burst, median ms | 16 MB burst, median ms |
+   | Setting | Launch, s | Exit to menu, s | Stalls per run |
    | --- | ---: | ---: | ---: |
-   | 22528 / 10 (today) | 56, 49 | 6.4, 6.8 | 24.8, 24.4 |
-   | 5632 / 28 (proposed) | 18, 26 | 6.1, 6.5 | 24.3, 24.7 |
-   | 5632 / 10 | 64 | 6.2 | 24.7 |
+   | 22528 / 10 (kept) | 1.93–1.99 | 0.34 | 0, 0, 2, 4 |
+   | 5632 / 28 | 1.94–1.97 | 0.33–0.36 | 7, 12, 24, 27 |
 
-   A factor of 10 frees 7 MB more but stalls the most, so it is not proposed.
+   The guest had suggested fewer stalls (18 and 26 against 56 and 49). Frame
+   times were not measured. Latency comes before memory, so nothing changes.
 2. **Bluetooth audio**: done in bird-init's table. [Bluetooth](BLUETOOTH.md)
    covers the rest, including the 36 MB Python agent that is gone.
 
