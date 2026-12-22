@@ -321,6 +321,25 @@ What the work decided:
 - **Wayland in RetroArch.** run-content.sh joins a compositor that is still open, and
   RetroArch must then be its client. Mesa's EGL brings libwayland-client anyway, so
   the gain would be two very small libraries.
+- **RetroArch build switches (analysis, task 77).** At birdOS `706ae05`, the
+  pinned RetroArch source prepared with the `447be4c` patch series shows:
+  - `HAVE_ZARCH=1`: **needs-owner-review**. No text consumer of
+    `HAVE_ZARCH`, `HAVE_NUKLEAR` or `MENU_DRIVER_ZARCH` remains in that
+    frontend. The recipes in `tools/system/apps.sh`, `tools/system/compose.sh`
+    (load check) and `tools/retroarch/compile.sh` still pass the switch.
+    Check equal resolved configuration and objects with the switch omitted
+    before removing the stale argument; no runtime or size saving is expected.
+  - `HAVE_OVERLAY=1`: **keep**. The resolved-feature gate requires it;
+    `Makefile.common` includes overlay and LED tasks. `bird-session.h` reads
+    the user's bezel/overlay choice and disables the overlay only when selected
+    off; `run-content.sh` preserves the generic route for per-game bezels.
+    Physical controls do not make those user-facing features unnecessary.
+  - `HAVE_LANGEXTRA=1`: **keep**. `Makefile.common`, `msg_hash.c`, RGUI font
+    resources and `menu/menu_driver.c` connect it to translated labels,
+    wide glyphs and on-screen keyboard choices. The managed route uses RGUI;
+    removing extra language support requires a separate accessibility decision.
+  Source evidence only; no resolved target SDK, build, binary comparison,
+  measured savings or device result.
 - **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
 - **Tools that stay** because a published port runs them: taskset, ss, jq, sqlite3, rsync,
   swapon, mkswap and pw-metadata. Disk repair tools stay for the owner's data. The kiosk copy and
