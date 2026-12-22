@@ -41,13 +41,14 @@ compile() {     # inside the builder: /work SDK, /recipe, /source; the files go 
     ninja -C src/build
     DESTDIR=$PWD/new ninja -C src/build install
     lib=$PWD/new/usr/$libdir
-    # WirePlumber builds against the SDK with the new PipeWire in it. The SDK
-    # itself is read-only, so this one is made of links.
-    cp -as "$base" sdk
+    # WirePlumber builds against a copy of the SDK with the new PipeWire in it.
+    # It has to be a real copy named as the sysroot: the linker follows links, and
+    # looks up libc.so's absolute paths in the sysroot only for files inside it.
+    cp -a "$base/." sdk
     cp -a --remove-destination new/usr/include new/usr/"${libdir%%/*}" sdk/usr/
     sed "s|$base|$PWD/sdk|g" "$cross" >cross
     meson setup wp/build wp --cross-file=cross --buildtype=release --prefix=/usr --libdir="$libdir" \
-        --wrap-mode=nodownload "-Dc_link_args=-L$lib -Wl,-rpath-link,$lib" -Ddoc=disabled -Dtests=false \
+        --wrap-mode=nodownload "-Dc_link_args=--sysroot=$PWD/sdk -L$lib -Wl,-rpath-link,$lib" -Ddoc=disabled -Dtests=false \
         -Delogind=disabled -Dsystem-lua=true -Dsystem-lua-version=${BIRD_LUA:-} -Dintrospection=disabled \
         -Dsystemd=enabled -Dsystemd-system-service=false -Dsystemd-user-service=false
     ninja -C wp/build
