@@ -192,9 +192,10 @@ waits for the retime result.
 **What a person must check on B, with `panel_rates=1`, per panel version:**
 the mode list shows the extra 720 × 480 modes; launch and return time against
 `panel_rates=0` (`bird-bench.py`), which decides whether any record ships;
-`drm.debug` shows "Retiming to" and no CRTC disable when a matched game starts
-and ends; the panel never goes dark; the PLL stays at 312 MHz in
-`clk/clk_summary`; no torn or rolled frame at the switch, and no tearing,
+`drm.debug=0x02` shows "Retiming to" and no CRTC disable when a matched game starts
+and ends; the panel never goes dark; the pixel clock, worked out
+from the measured refresh and the totals, stays 26 MHz (our kernel has no debugfs
+for `clk_summary`); no torn or rolled frame at the switch, and no tearing,
 rolling, colour shift or edge artefacts after it; vblank intervals steady over
 ten minutes; the 50 Hz records light at all; the menu back at 60 Hz every
 time, also after the exit chord, a killed RetroArch and standby; sound with no
