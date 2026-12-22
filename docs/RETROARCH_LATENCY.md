@@ -56,7 +56,10 @@ apps.
 2. `video_max_swapchain_images = "2"` on KMS. Test both software and
    hardware cores under steady and load-spike scenes. Reject increased
    dropped vblanks, frame-time tails, tearing or exit/reopen regression.
-3. `video_frame_delay = "1"` and `video_frame_delay_auto = "true"`
+3. (Tried on B with a 1 ms cap: 1 to 2 ms gained, as a 1 ms cap allows. The
+   next trial uses a 10 to 12 ms cap on light cores, see
+   [frame latency](FRAME_LATENCY.md#proposed-trial-a-real-frame-delay-on-light-cores).)
+   `video_frame_delay = "1"` and `video_frame_delay_auto = "true"`
    on a light, unthreaded core after step 2, never auto-zero as the
    first trial. Use identical input events plus an induced workload
    spike. Reject if it fails to recover pacing or worsens input latency
