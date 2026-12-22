@@ -501,6 +501,89 @@ stack, verify the linked PLL notifier order, compare full Image and
 compressed sizes, and boot the QEMU supervisor fixture. The candidate
 stays unpinned; no hardware or installed state changed.
 
+### Combined 7.3.10 replay (task 22)
+
+**Proposed, not integrated.** [kernel.org's longterm list](https://www.kernel.org/category/releases.html)
+still has no post-7.0 longterm line. This experiment keeps the same
+7.3.10 stable archive and the newer ROCKNIX b6415cc4 patch set. The
+ROCKNIX archive SHA-256 is
+`c6fcfc1ed31be08be476aaa63dfee226407b92fc87a9bf9a6156acd9d827212b`.
+Use the split Bluetooth patch from 7.3.9 rather than running the
+old mainline duplicate. Unselected MSM/Rust and legacy PWM/ADC patches
+and the production OTG exclusion still do not enter the replay.
+No production inputs or installed state change.
+
+| Piece | Combined replay disposition |
+| --- | --- |
+| ROCKNIX/H700 stack | 34 selected patches in order. The display mixer changes retain the upstream plane sentinel and DMA setup; the v1/v2 panel stanza keeps its existing semantics at the new Kconfig anchor. Reanchored PWM, MMC, gamepad, regulator, serial and RTC hunks; the RG35XX-H USB fragment already matches the upstream electrical settings. |
+| birdOS USB and SLUB | Use the byte-identical USB reference from the earlier leaf-object check. Add the no-sysfs guards at the functions, not line offsets. The linked SLUB object still provides `get_slabinfo`. |
+| birdOS codec | The original zero-context insert landed in a register array on 7.3.10; move the two clock fields into `struct sun4i_codec` after `clk_module`. Keep the explicit delay header for newer vendor 0163. The unchanged cached-clock host check passed. Keep 0163's supply/GPIO sequencing and 100 ms amplifier waits; these do **not** satisfy the old no-sleep codec gate. Don't remove sequencing from build evidence. |
+| exFAT directory plug | The old positional hunk put statements inside an `if` test. Restore the upstream directory source instead: it calls `exfat_blk_readahead`, which already pairs `blk_start_plug` and `blk_finish_plug` in `fatent.c`. This is source evidence of batching, not a card I/O performance comparison. |
+| birdOS init order and supporting patches | Reanchor `deferred_probe_settle` at the deferred-probe initcall and `param_sysfs_builtin_add` at the builtin-param initcall; preserve the existing MMC transform before applying the init-order patch. AXP, small tables, rodata and panel orientation apply. The older PLL reorder reverse-matches the vendor pair; the linked check remains the gate. |
+| Fixed ARM64 XOR transform | Does not apply to the moved source. Neither final relevant config selects `XOR_BLOCKS`, so the leaf forced-template experiment is not in this Image. No production XOR change. |
+
+**Host configuration.** Re-resolve the pinned 02c34ee 7.0.11 recipe
+and verify its config SHA-256 prefix `3a901c34faeb`, then compare
+against the 7.3.10 resolved config with `scripts/diffconfig`
+(not the checked-in seed). In the 7.3.10 size config there are 47
+removed, 115 added and one changed assignment including disabled
+entries. The guest lane adds the PL011 driver and console. The PWM replacement `PWM_SUN8I=y` is selected explicitly:
+`olddefconfig` does not migrate `PWM_SUN20I=y`. The changed
+surviving assignment in the size lane is `NETFILTER_NETLINK=m→y`. New
+defaults include `SCHED_CACHE=y` and ARM64 errata entries. Panel,
+FHANDLE, seccomp and the PID 1 prerequisites stay enabled.
+This is a drift comparison, not proof the two source graphs are
+identical.
+
+**Host DTB.** Using the same crash-log and DRAM-voltage overlay set
+as 02c34ee, the 7.3.10 DTB is **50,618 B (+1,438 B)**. Its SHA-256 is
+`d2cdc3dafd864390085643824cad1a2a6a13152e354238f82f757ff5f493a859`.
+The existing board validator passed and the decoded DTB preserved
+the three MMC alias entries, TF2 rail and USB VBUS, native panel
+compatible and LCD TCON. Its digest differs from the earlier
+crash-log-only replay even though the byte count is the same.
+
+**Host sizes (verified, Debian GCC 14.2.0-19/binutils 2.44,
+LZ4 1.10.0).** The size lane does not enable PL011. The 7.0.11 row is
+the earlier exact 02c34ee control with config and DTB re-resolved in
+this run. Build both with the same KBUILD identity and `lz4 -9 -T1`.
+Neither row is a canonical Buildroot SDK output. This measures the
+whole staged kernel change, not the cost of one patch.
+
+| Lane | Image B | Image.lz4 B | Linked text B | Overlaid DTB B |
+| --- | ---: | ---: | ---: | ---: |
+| 7.0.11 native reference | 15,302,664 | 8,102,874 | 11,365,433 | 49,180 |
+| 7.3.10 native rehearsal | 15,722,504 | 8,355,962 | 11,745,353 | 50,618 |
+| Difference | +419,840 | +253,088 | +379,920 | +1,438 |
+
+The 7.3.10 native hashes are `d9dab735c3de` (Image),
+`ddda2a14bfed` (LZ4) and `380f90c6ef4f` (config). The guest
+lane is 15,788,040 B raw, 8,370,056 B compressed, with Image hash
+prefix `424d7e1303fd`. Both linked CCU probes verified
+`pll mux pll mux`. The codec and USB model checks passed.
+
+**Guest (QEMU TCG, confirmed).** The current
+`bash tools/cloud/check-bird-init-guest.sh IMAGE EARLY_ROOT LIBDIR`
+passed on the 7.3.10 test-console Image, QEMU 10.0.13 `virt`,
+Cortex-A53, 2 CPUs, 2048 MiB. The temporary root held the digest-checked
+ROCKNIX BusyBox from the existing test inputs, using Debian AArch64
+glibc as for the fixture binary. The unmodified bird-init fixture
+reported PID 1 and devtmpfs, two readiness cycles, a transient unit,
+cgroup kill, the shutdown post-hook and clean poweroff. The guest
+uses QEMU's virt DTB, **not** the built H700 DTB, and no production
+SYSTEM or module loading was exercised.
+
+**Needs owner review before any pin change.** The build still emits
+67 built-in export symbol-version warnings (for example
+`put_pid_ns` and `filemap_check_errors`) under rootless genksyms.
+Review those against a complete canonical kernel/module build before
+claiming module compatibility. The newer vendor amplifier delays
+also need explicit approval or a measured alternative before replacing
+the production no-sleep contract. Needs Mac: full build/module and
+both boot profiles, then a recoverable C run for real screen, audio,
+storage, Wi-Fi/Bluetooth, USB and lid/resume. A successful rehearsal
+does not change the production pin.
+
 ## H700 scheduling and timer options (task 27)
 
 **Proposed, not installed.** The resolved control is Linux 7.0.11 from
