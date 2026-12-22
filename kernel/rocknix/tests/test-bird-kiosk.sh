@@ -40,17 +40,19 @@ for listener, owner in (
         ("xwayland_ready", "wlr_xwayland_destroy"), ("new_xwayland_surface", "wlr_xwayland_destroy")):
     assert main.index("wl_display_destroy_clients") < main.index(
         f"wl_list_remove(&kiosk.{listener}.link)") < main.index(owner)
-# Latest-moment commit (docs/FRAME_LATENCY.md): the flip sends frame-done to
-# clients, the commit waits for the timer, and idle frames are held off
-# until it fires.
+# Latest-moment commit (docs/FRAME_LATENCY.md): while the kiosk waits, the
+# flip only sends frame-done and holds idle frames off until the deadline.
+# Holding frame-done back needs a commit, or no flip would ever send it.
 frame = s[s.index("static void output_frame("):s.index("static void output_present(")]
 assert frame.index("kiosk_commit_delay_ms(") < frame.index("frame_pending = true") \
-    < frame.index("wl_event_source_timer_update(") < frame.index(
-        "wlr_scene_output_send_frame_done(")
-commit = s[s.index("static void output_commit("):s.index("static int output_commit_timer(")]
-assert commit.index("frame_pending = false") < commit.index("wlr_scene_output_commit(")
+    < frame.index("output_commit(output, scene_output) && delay > 0 &&") \
+    < frame.index("kiosk_pace_start(") < frame.index("return;\n\t}\n\tif (delay > 0)") \
+    < frame.index("wlr_scene_output_send_frame_done(")
+commit = s[s.index("static int output_deadline("):s.index("static void output_frame(")]
+assert commit.index("frame_pending = false") < commit.index("wlr_scene_output_commit(") \
+    < commit.index("kiosk_pace_note(")
 destroy = s[s.index("static void output_destroy("):s.index("static void new_output(")]
-assert "wl_event_source_remove(output->commit_timer)" in destroy
+assert "wl_event_source_remove(output->deadline_timer)" in destroy
 assert "wl_list_remove(&output->present.link)" in destroy
 PY
 
