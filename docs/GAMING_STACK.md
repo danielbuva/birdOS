@@ -500,9 +500,43 @@ also needs a one-time change that keeps the user's own choices. N64 names are
 all valid. PlayStation, MAME 2003-Plus and Amiga carry some dead names, which
 turn nothing off that was found to matter. Not checked: 32-bit PCSX.
 
-**To test, one at a time:** an asynchronous GPU copy for F-Zero X (the game
-still gets its copy, a picture later), and for Soulcalibur passing the vertex
-range to Mesa, then the waiting setting after measuring its button delay.
+**Where the four candidate fixes stand (2026-12-22, wind-down).** None is in
+a build. Numbers are B on v0.1.0-alpha.1-i4e5879b, 1416 MHz, balanced; build
+12 ships the same two cores byte for byte. To rerun one, build the change,
+check which core file is actually loaded, then measure pictures a second,
+press to picture, a screenshot comparison and a second game.
+
+1. **Soulcalibur, setting only:** `flycast2021_synchronous_rendering =
+   "enabled"`. 46.9 and 45.7 pictures a second against 38.5 to 42.5; press to
+   picture 56.8 and 54.3 ms against 59 to 65. Game speed about 60 either way.
+   The best candidate. Left: more launches, Crazy Taxi, picture comparison,
+   and the one-time change for cards that already played a Dreamcast game.
+2. **Soulcalibur, code, never measured** (metallic77/flycast 603814c9,
+   `core/rend/gles/gldraw.cpp`, `DrawList`, `SortTriangles`, `DrawSorted`).
+   Without a range Panfrost scans each draw's indices through uncached
+   memory. Replace the three `glDrawElements` calls with a helper that, on
+   GLES 3, takes the lowest and highest index in `[first, first + count)` and
+   calls `glDrawRangeElements` (declare it by hand: the file uses GLES 2
+   headers). Make `vidx_sort` a file static so `DrawSorted` can read it. It
+   builds; the source-system and licence host tests passed.
+3. **F-Zero X, code** (mupen64plus-libretro-nx 7c7f1106,
+   `libretro-common/glsm/glsm.c`): drop the version test and set
+   `copy_image_support = 0`, so copies blit on the GPU where
+   `glCopyImageSubData` runs on the CPU. 20.0 and 20.1 against 18.3 to 19.1;
+   press to picture 118 and 121 ms against 136 to 144. Too small to call
+   fixed. Super Mario 64 and a full picture comparison not done.
+4. **F-Zero X, Mesa 24.0.9 experiment**
+   (`st_cb_readpixels.c`, `st_ReadPixels`): take the shader download path
+   for pixel buffers even without `prefer_blit_based_texture_transfer`
+   (skip the first fallback when `st->pbo.download_enabled &&
+   pack->BufferObj`, then fall back right after the pixel-buffer attempt).
+   With 3 it gave 20.05, one launch: **no gain, drop it** unless a profile
+   shows the path is taken.
+
+What really limits F-Zero X is the copy back to N64 memory
+(`EnableCopyColorToRDRAM`, shipped Async): off gave 34 pictures a second with
+the GPU 99% busy, but games that read the picture back can break, so that is
+an accuracy choice. Next: profile what the asynchronous copy still waits for.
 
 ## mGBA version
 
