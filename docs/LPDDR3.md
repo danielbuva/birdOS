@@ -1,6 +1,6 @@
 # One loader for LPDDR3 and LPDDR4 units
 
-State: **on trial on B since 21 December 2026.** The Linux device tree change
+State: **on B since 21 December 2026, trial passed there.** The Linux device tree change
 is on A, B and C. The loader is `fe50103b`, 474,169 bytes, from the pinned
 toolchain. The same build without the patch reproduces the installed
 `7b370b2a` byte for byte.
@@ -8,7 +8,19 @@ toolchain. The same build without the patch reproduces the installed
 On B, an LPDDR4 unit: PH6 high, `vdd-dram` 1100000 uV, 2 GB and a training
 record identical to the old loader's. 60 of 60 restarts came back. Linux starts
 at 816.6 ms instead of 830.9 (medians, n=60 and 20), a usable menu 139 ms later
-with both. Open: the 5 power-ons by hand. Everything about LPDDR3 is still
+with both. The planned trial is complete with 5 power-ons by dani (21 December,
+v6.23-i3fca818, menu shutdown, then the power button, on USB power). Each lost
+its RAM contents, took the fast path and gave 2 GB, 1100000 uV, the same
+training record and no failed service. Median [min–max] ms:
+
+| Power-on, n=5 | `fe50103b` | `7b370b2a` |
+| --- | ---: | ---: |
+| Counter start to first marker | 491.5 [489.9–508.3] | 519.7 [518.3–522.8] |
+| Counter start to usable menu | 1089.8 [1088.2–1107.3] | 1311.6 [1310.0–1314.0] |
+
+The old loader ran an older system, so the second row is not the loader's gain
+alone. A cold start still costs about 120 ms more than a restart before the
+first marker (371.8, n=60). Everything about LPDDR3 is still
 source, host and emulator results: dani has only 2 GB LPDDR4 units, and other
 units get this loader only by dani's decision ([DEV_PLAN.md](../DEV_PLAN.md#decisions-for-dani)).
 

@@ -103,6 +103,32 @@ an x86-64 host, so expect a different figure on the device.
 The guest says nothing about the RTL8821CS radio, its firmware, range, pairing
 time or real latency.
 
+## Low Energy controllers
+
+dani's 8BitDo Ultimate 2 Wireless on A, 21 December 2026, `uhid` loaded by
+hand, stock BlueZ unless noted:
+
+- It reached the kernel as a joystick with udev's joystick properties. 17
+  buttons, the D-pad and both sticks (0 to 255) arrived. RetroArch and SDL
+  already have a map for it. No game was played.
+- Switched off and on, it came back by itself as a gamepad (n=1). After A
+  restarted, the link came back within 12 s; the gamepad was not shown there,
+  because the driver was not installed.
+- It takes a new address each time it enters pairing mode, one higher than
+  before. The old bond is then dead and stays in `list`.
+
+**Open: the gamepad appears late after a new pairing.** Two pairings with
+`uhid` and stock BlueZ: one had no gamepad 15 s later; one failed first, and
+its automatic second try had it in 5 s. Tried, not shipped: starting the input
+service only once the bond exists (`LEAutoSecurity=false`, and offering the
+services again in `device_bonding_complete`). It did what it should and paired
+first time in 3 s, 3 of 3, yet no gamepad came within 11 to 12 s. In the round
+read in detail, the first read was answered, then the link was silent until it
+timed out. The controller reconnected by itself and the gamepad came then. In
+round 3 A's side closed the link and none came. So the order of pairing and
+input service is not the whole cause. Next: record the radio traffic with
+`btmon` during a pairing.
+
 ## Hooks for bird-init
 
 1. Remove `bluetooth-agent` from the table. Its program has left SYSTEM. Keep
