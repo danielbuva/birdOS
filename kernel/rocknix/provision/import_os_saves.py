@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Bring battery saves over from a muOS, Knulli or ROCKNIX card.
+
+Read-only on the old card. Copies each save into the managed v1 folder of
+the core birdOS uses for that game, only when the old card used the same
+core. Never replaces a file: an identical copy counts as done, anything
+else is reported as a conflict. Preview by default, --apply to copy.
+Each file is published on its own after a synced, verified copy, so an
+interrupted run is resumed by running it again. See docs/DATA_V1.md.
+"""
+import argparse
+from dataclasses import dataclass, field
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import unicodedata
+
+from relocate import check, digest, profile, publish_copy, safe, staged_file, sync_parents
+
+REPO = Path(__file__).resolve().parents[3]
+
+BATTERY = (".srm", ".rtc", ".flash", ".eep", ".eeprom")
+STATE = re.compile(r"\.state([0-9]+|\.auto)?(\.png)?$")
+# Names other systems use for a core, after norm(), where they differ from
+# norm() of birdOS's own core name. Only true synonyms of one core belong
+# here: a different build or fork (stella2014, puae, flycast) is a
+# different core and its saves need a review.
+CORE_ALIASES = {
+    "beetleneopop": "beetlengp", "mednafenngp": "beetlengp",
+    "pcefast": "beetlepcefast", "mednafenpcefast": "beetlepcefast",
+    "beetlewonderswan": "beetlewswan", "mednafenwswan": "beetlewswan",
+    "mednafenvb": "beetlevb",
+    "finalburnneo": "fbneo",
+    "gamewatch": "gw", "gameandwatch": "gw",
+}
+# Knulli and ROCKNIX folder names for which bird-library-index has no alias.
+SYSTEM_ALIASES = {"famicom": "FC", "wonderswancolor": "WS", "pcenginecd": "PCECD",
+                  "zxspectrum": "ZXS", "virtualboy": "VB", "atarilynx": "LYNX"}
+
+
+def norm(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def canonical(core):
+    key = norm(core)
+    return CORE_ALIASES.get(key, key)
+
+
+def nfc(text):
+    return unicodedata.normalize("NFC", text)
+
+
+def load_index():
+    spec = importlib.util.spec_from_file_location("bird_library_index", REPO/"bird-library-index.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def read_routes(path):
+    """folder -> (core, managed owner) from the release's core-routes.tsv."""
+    lines = path.read_text().split("\n")
+    check(lines[0].startswith("bird-core-routes\t1\t") and lines[-1] == "", "not a core route table")
+    routes = {}
+    for line in lines[1:-1]:
+        folder, core, _pack, _archive, binary, info = line.split("\t")
+        check(re.fullmatch(r"[A-Za-z0-9_-]+", folder) and re.fullmatch(r"[a-zA-Z0-9_]+", core)
+              and all(re.fullmatch("[0-9a-f]{64}", d) for d in (binary, info)), "bad route row")
+        routes[folder] = (core, f"{core}_p1_{binary}_{info}")
+    return routes
+
+
+@dataclass
+class Found:
+    source: Path
+    system: str          # Knulli or ROCKNIX folder, or the muOS core folder
+    stem: str
+    suffix: str
+    rel: str = ""        # folder under the system, for in-content saves
+
+
+def save_suffix(name):
+    for suffix in BATTERY:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            return suffix
+    return None
+
+
+def walk(top):
+    """Regular files under top, with links and hidden scratch left out."""
+    for directory, dirs, files in os.walk(top):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".")
+                         and not os.path.islink(os.path.join(directory, d)))
+        for name in sorted(files):
+            path = Path(directory, name)
+            if not name.startswith(".") and not path.is_symlink() and path.is_file():
+                yield path
+
+
+def detect(root):
+    kinds = []
+    if (root/"MUOS/save/file").is_dir():
+        kinds.append("muos")
+    if (root/"saves").is_dir() and ((root/"system").is_dir() or (root/"roms").is_dir()):
+        kinds.append("knulli")
+    if (root/"roms").is_dir() and not (root/"saves").is_dir() and not (root/"MUOS").is_dir():
+        kinds.append("rocknix")
+    check(len(kinds) == 1, f"can't tell which system {root} came from; pass --from")
+    return kinds[0]
+
+
+def scan(root, kind, report):
+    """Return Found battery saves. Count states and other files for the report."""
+    found = []
+    if kind == "muos":
+        base, states = root/"MUOS/save/file", root/"MUOS/save/state"
+        top = lambda p: p.relative_to(base).parts
+    elif kind == "knulli":
+        base, states = root/"saves", None
+        top = lambda p: p.relative_to(base).parts
+    else:
+        base = root/"roms" if (root/"roms").is_dir() else root
+        states = base/"savestates"
+        top = lambda p: p.relative_to(base).parts
+    for path in walk(base):
+        parts = top(path)
+        if kind == "rocknix" and parts[0] == "savestates":
+            continue
+        if len(parts) < 2:
+            report.other.append(str(path))
+            continue
+        if STATE.search(path.name):
+            report.states += not path.name.endswith(".png")
+            continue
+        suffix = save_suffix(path.name)
+        if suffix is None:
+            # ROCKNIX keeps saves beside the games: everything else there is content.
+            if kind != "rocknix":
+                report.other.append(str(path))
+            continue
+        if path.stat().st_size == 0:
+            report.add("skipped", path, "empty file")
+            continue
+        found.append(Found(path, parts[0], path.name[:-len(suffix)], suffix,
+                           "/".join(parts[1:-1])))
+    if states is not None and states.is_dir():
+        report.states += sum(1 for p in walk(states)
+                             if STATE.search(p.name) and not p.name.endswith(".png"))
+    return found
+
+
+def read_config(path):
+    """<system>.core and <system>["file"].core lines (batocera.conf, system.cfg)."""
+    systems, games = {}, {}
+    if path is None or not path.is_file():
+        return systems, games
+    for line in path.read_text(errors="replace").splitlines():
+        line = line.strip()
+        if m := re.fullmatch(r'([A-Za-z0-9_-]+)\["(.+)"\]\.core=(\S+)', line):
+            games[(m[1].lower(), nfc(m[2]))] = m[3]
+        elif m := re.fullmatch(r"([A-Za-z0-9_-]+)\.core=(\S+)", line):
+            systems[m[1].lower()] = m[2]
+    return systems, games
+
+
+@dataclass
+class Report:
+    items: dict = field(default_factory=dict)
+    states: int = 0
+    other: list = field(default_factory=list)
+
+    def add(self, status, source, reason, dest=None):
+        self.items.setdefault(status, []).append(
+            {"source": str(source), "reason": reason, **({"dest": dest} if dest else {})})
+
+
+class Library:
+    """Games on the birdOS card, by folder and stem, read once."""
+
+    def __init__(self, data, index):
+        self.data, self.index, self.cache = data, index, {}
+        self.extensions = {s.directory: s.extensions for s in index.CATALOG.SYSTEMS}
+
+    def folder_for(self, system):
+        key = system.lower()
+        for folder, aliases in self.index.ROM_ALIASES.items():
+            if key == folder.lower() or key in aliases:
+                return folder
+        return SYSTEM_ALIASES.get(key)
+
+    def games(self, folder):
+        if folder not in self.cache:
+            table, top = {}, self.data/"ROMS"/folder
+            exts = tuple(e.lower() for e in self.extensions.get(folder, ()))
+            if top.is_dir() and not top.is_symlink():
+                for path in walk(top):
+                    if path.suffix.lower() in exts:
+                        rel = path.relative_to(self.data/"ROMS").as_posix()
+                        table.setdefault(nfc(path.stem), []).append(rel)
+            self.cache[folder] = table
+        return self.cache[folder]
+
+
+def choose(titles, rel):
+    if len(titles) == 1:
+        return titles[0]
+    near = [t for t in titles if "/".join(t.split("/")[1:-1]).casefold() == nfc(rel).casefold()]
+    return near[0] if len(near) == 1 else None
+
+
+def plan(data, sources, routes, *, source_cores=None, config=None):
+    index = load_index()
+    library = Library(data, index)
+    report, wanted = Report(), {}
+    managed = {folder: owner for folder, (_, owner) in routes.items()}
+    source_cores = {k.lower(): v for k, v in (source_cores or {}).items()}
+    for root, kind in sources:
+        if kind == "knulli":
+            conf = config or next((p for p in (root/"system/batocera.conf", root/"system/knulli.conf")
+                                   if p.is_file()), None)
+        else:
+            conf = config
+        systems, games = read_config(conf) if kind != "muos" else ({}, {})
+        for item in scan(root, kind, report):
+            if kind == "muos":
+                core = canonical(item.system)
+                folders = sorted(f for f, (c, _) in routes.items() if canonical(c) == core)
+                if not folders:
+                    report.add("review", item.source,
+                               f"written by {item.system}, which birdOS doesn't use for any system")
+                    continue
+                matches = [t for f in folders for t in library.games(f).get(nfc(item.stem), [])]
+            else:
+                folder = library.folder_for(item.system)
+                if folder is None:
+                    report.add("skipped", item.source, f"birdOS has no folder for {item.system}")
+                    continue
+                if folder not in routes:
+                    report.add("skipped", item.source,
+                               f"{folder} games don't use a RetroArch core on birdOS yet")
+                    continue
+                folders = [folder]
+                matches = library.games(folder).get(nfc(item.stem), [])
+            title = choose(matches, item.rel)
+            if not matches:
+                report.add("no-game", item.source,
+                           f"no game named {item.stem} in {', '.join(folders)} on the birdOS card")
+                continue
+            if title is None:
+                report.add("ambiguous", item.source, "more than one game has this name: "
+                           + ", ".join(sorted(matches)))
+                continue
+            folder = title.split("/")[0]
+            dest_core = routes[folder][0]
+            if kind != "muos":
+                rom = title.rsplit("/", 1)[-1]
+                said = (games.get((item.system.lower(), nfc(rom)))
+                        or source_cores.get(item.system.lower()) or systems.get(item.system.lower()))
+                if said is None:
+                    report.add("review", item.source,
+                               f"the old card doesn't record which {item.system} core wrote it; "
+                               f"birdOS uses {dest_core} (--source-core {item.system}={dest_core} "
+                               f"if that is the core you used)")
+                    continue
+                if canonical(said) != canonical(dest_core):
+                    report.add("review", item.source, f"written by {said}, birdOS uses {dest_core}")
+                    continue
+            rom_stem = Path(title).stem
+            dest = f"Saves/{managed[folder]}/{title}/{rom_stem}{item.suffix}"
+            wanted.setdefault(dest, []).append(item.source)
+    imports = []
+    for dest, files in sorted(wanted.items()):
+        sums = {f: digest(f) for f in files}
+        if len(set(sums.values())) > 1:
+            for f in files:
+                report.add("conflict", f, "two different saves on the old card(s) for one game", dest)
+            continue
+        source, sha = files[0], sums[files[0]]
+        for extra in files[1:]:
+            report.add("done", extra, "same save as another file on the old card", dest)
+        target = safe(data, dest)
+        clash = existing(data, dest, sha)
+        if target.exists():
+            if target.is_file() and digest(target) == sha:
+                report.add("done", source, "already on the birdOS card", dest)
+            else:
+                report.add("conflict", source, "birdOS already has a different save for this game", dest)
+        elif clash:
+            report.add("conflict", source, f"birdOS already has a different save for this game in {clash}",
+                       dest)
+        else:
+            imports.append((source, sha, dest))
+            report.add("import", source, "", dest)
+    return report, imports
+
+
+def existing(data, dest, sha):
+    """Where birdOS already keeps a different save for this title: another
+    build of a core (its own managed folder) or the legacy unmanaged root."""
+    _, owner, title_file = dest.split("/", 2)
+    saves = data/"Saves"
+    places = [("Saves", saves/title_file)]
+    for d in sorted(saves.iterdir()):
+        if d.name != owner and re.fullmatch(r"[A-Za-z0-9_]+_p1_[0-9a-f]{64}_[0-9a-f]{64}", d.name):
+            places.append((d.name, d/title_file))
+    for label, path in places:
+        if os.path.lexists(path) and not (path.is_file() and not path.is_symlink()
+                                          and digest(path) == sha):
+            return label
+    return None
+
+
+def apply(data, imports, report, checkpoint=lambda: None):
+    need = sum(src.stat().st_size for src, _, _ in imports)
+    free = shutil.disk_usage(data).free
+    check(need + (8 << 20) <= free, f"not enough space on the birdOS card: {need} bytes needed")
+    done = []
+    for source, sha, dest in imports:
+        profile(data)
+        target = safe(data, dest)
+        # Check again just before writing. Something may have saved since the preview.
+        if os.path.lexists(target) or existing(data, dest, sha):
+            if target.is_file() and digest(target) == sha:
+                sync_parents(data, target)
+                done.append(dest)
+                continue
+            report.add("conflict", source, "a save appeared on the birdOS card during the import", dest)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # Stage beside the title, never inside it, so a cut-off copy is never
+        # taken for a save (same rule as import_save.py).
+        with staged_file(target.parent.parent, ".bird-import-") as (out, staged):
+            with source.open("rb") as inp:
+                shutil.copyfileobj(inp, out)
+            out.flush()
+            os.fsync(out.fileno())
+            checkpoint()
+            check(digest(source) == sha, f"{source} changed during the import")
+            check(not staged.is_symlink() and digest(staged) == sha, "copy failed")
+            publish_copy(data, staged, target)
+        check(digest(target) == sha, "failed readback")
+        done.append(dest)
+    return done
+
+
+def parse_core(text):
+    system, _, core = text.partition("=")
+    if not system or not core:
+        raise argparse.ArgumentTypeError("expected SYSTEM=CORE, for example gba=mgba")
+    return system, core
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("data", type=Path, help="the birdOS card's data volume (ROMS, Saves, Bird)")
+    p.add_argument("routes", type=Path, help="the installed release's bird/core-routes.tsv")
+    p.add_argument("source", type=Path, nargs="+", help="root of the old card, read only")
+    p.add_argument("--from", dest="kind", choices=("muos", "knulli", "rocknix"))
+    p.add_argument("--config", type=Path, help="the old system's core settings "
+                   "(ROCKNIX .config/system/configs/system.cfg); Knulli's is found on the card")
+    p.add_argument("--source-core", type=parse_core, action="append", default=[],
+                   help="core the old card used for a system, for example gba=mgba")
+    p.add_argument("--apply", action="store_true", help="copy (default: preview only)")
+    p.add_argument("--json", action="store_true")
+    args = p.parse_args(argv)
+    try:
+        profile(args.data)
+        routes = read_routes(args.routes)
+        sources = [(s, args.kind or detect(s)) for s in args.source]
+        for s in args.source:
+            check(s.resolve() != args.data.resolve(), "the old card and the birdOS card are the same")
+        report, imports = plan(args.data, sources, routes, source_cores=dict(args.source_core),
+                               config=args.config)
+        if args.apply and imports:
+            done = set(apply(args.data, imports, report))
+            report.items["copied"] = [i for i in report.items.pop("import") if i["dest"] in done]
+    except (OSError, ValueError) as error:
+        p.exit(1, f"import_os_saves: {error}\n")
+    if args.json:
+        print(json.dumps({"items": report.items, "states_left": report.states,
+                          "other_files": len(report.other)}, indent=1, ensure_ascii=False))
+    else:
+        for status in ("copied", "import", "done", "conflict", "review", "ambiguous", "no-game", "skipped"):
+            for item in report.items.get(status, []):
+                print(f"{status:9} {item['source']}" + (f" -> {item['dest']}" if "dest" in item else "")
+                      + (f"  ({item['reason']})" if item["reason"] else ""))
+        print(f"{report.states} save states stay on the old card: they need the exact same emulator build.")
+        if not args.apply and report.items.get("import"):
+            print("Preview only. Run again with --apply to copy.")
+    left = any(report.items.get(s) for s in ("conflict", "review", "ambiguous"))
+    return 3 if left else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
