@@ -211,3 +211,23 @@ but it changes who runs where. Build the tool as its
    Yoshi's Island as the light control, then PSP with `--place 'ppsspp=e'` and DS
    with `--place 'drastic=e'`. A scene that repeats by itself, like an attract
    mode, beats playing. Press to picture comes from G1 with the winner only.
+
+## Conditional wakes still worth measuring (task 76)
+
+**Analysis** of source at `13c42c0` (not a wakeup trace or chip
+measurement). The normal blocked menu path is not the same as
+exceptional recovery or one-shot background work.
+
+| Owner and condition | Nominal wake interval | Decision |
+| --- | --- | --- |
+| Supervisor library index waits while content is active | 5 s; indexer waits 1 s if a game starts mid-scan | Preserve launch priority, consider event wait on the existing markers with watch-before-recheck and timed fallback. Measure checks and resume delay. |
+| Launcher exceptional power socket / unreadable favorites | 100 ms exponential to 3.2 s; power retry bounded, favorites I/O retry remains | Keep initial recovery latency and stored paths. No event alone guarantees media recovery; only consider slower persistent-error backoff with visible error state. |
+| Fixed controls | Held-volume repeat 300 then 100 ms; resume marker 25 ms up to 10 s; missing input 250 ms only without inotify | Preserve accessibility and user repeat. Consider event-based resume-marker wake with same hard deadline, fallback and queued-press tests. |
+| bird-dev while external accessories keep udevd needed | 30 s rescan; stopped daemon blocks; stop wait 10 ms bounded 20 s | Retain external USB/input handling. Ignored battery/backlight changes still wake netlink reception, but do not start udevd or reset its timer. |
+| Standby | Event/FIFO wait; timed-shutdown default 900 s, 30 s retry if safety blocks shutdown | Keep deadlines and save/cable protections. Early audio readiness is a bounded event wait; no ordinary process-list polling. |
+
+The index and resume-marker proposals are source-only, no default
+or foreground behavior change. Count timer wakes and paired resume/input
+latency first; include missing-watch fallback, overflow, already-existing
+marker, timeout, second lid event, and accessibility. Do not equate a
+process timer count to battery savings until a hardware trace confirms it.
