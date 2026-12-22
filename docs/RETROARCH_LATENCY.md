@@ -487,3 +487,38 @@ large titles, standalone importer, cheat operations, CRC metadata or
 actual installed frontend path. Keep the candidate unselected until
 those normal comparisons and matched instruction/memory observations
 are available. No buffer-architecture change accompanies it.
+
+### Further authentic state pairs (task 84, QEMU-user)
+
+Rootless Debian AArch64 GCC 14.2 and independent exact pre-continuity
+source preparation, same ordinary options; the intended continuity
+patch is the only source change (13 files in Genesis, 25 in Gambatte).
+The existing Gambatte input refusal fix stays in both builds.
+
+Genesis Plus GX: all six ordinary MD/SMS/GG × two warm-up scenarios
+completed. Source and receiving states are 1,036,288 bytes; all twelve
+cross-version reads accepted, video 240/240 and audio 0/240 versus
+writer's uninterrupted play. All new→old reads match the old reader's
+normal read picture/audio for 240/240 calls; patched same-version
+play/write/read full callback controls match. This extends format and
+picture continuation evidence, not exact legacy audio fidelity.
+
+Gambatte: the first ordinary GB scenario's pinned→patched read
+accepted, picture 240/240, audio 0/240, patched own controls exact.
+The reverse authentic-state read explicitly refused in the existing
+observer (normal process failure, not a crash); the optional matrix
+stopped without covering the remaining scenarios. This establishes
+that the read was refused, not that a running game would be untouched.
+No synthetic/damaged state input or production state-format change.
+Needs Mac: exact integrated binaries and supported-state compatibility.
+
+### Task 92: bounded load dispatch attempt
+
+The test-only non-PIE observer and existing bounded QEMU-user trace
+reader were tried on the normal authored Snes9x workload, with the
+same original baseline and unselected candidate as above. The stream
+hit the existing record limit before producing a complete matched
+comparison. No partial count was accepted; no cap was raised, and the
+existing boot/menu/production paths remain unchanged. The ordinary
+callback/state comparison and 144-byte ELF difference remain valid;
+load instruction cost, memory and standalone/cheat checks remain open.
