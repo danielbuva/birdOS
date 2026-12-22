@@ -222,6 +222,36 @@ The first version of this table was too low for hotkeys and the pad: the lab's
 pad was refused by RetroArch, so it measured a handheld without buttons. Gambatte's
 core was 1,555,000 then, for a reason nobody looked for.
 
+**Analysis, task 91:** the published Gambatte rows are not a matched
+regression pair. Between `31234fd` and `6d332ab`, the Gambatte archive lock,
+its source-option generation and build flags, and the authored Game Boy
+source and embedded fixture generator are unchanged in the repository.
+The QEMU frame-cost script and plugin are byte-identical; their defaults
+are 120 skipped and 120 measured frames. These are repository facts, not
+proof of the actual binary, settings or frame range used by either run.
+The recorded frontend differs (patches through bird-pipewire versus
+bird-exact), and the latter measurement repaired the lab pad's refusal
+by reporting a device number (`frame-unit.c`). The two summaries name
+the same substitute GCC 14.2, Mesa 24.0.9, 48 kHz and two-image unthreaded
+path, but contain no matched core/ROM digest, final effective settings,
+per-frame raw counts or callback digest. The core increase of 494,000
+(about 31.8%) instructions per frame is unexplained; neither the pad
+correction nor the frontend patches alone establish its cause.
+
+To reconcile, use one identical core and one authored ROM with recorded
+SHA-256s, one compiler/flags/library set, a fresh disposable profile and
+identical frame windows. Compare old/new frontend with the old/new pad
+shim as separate factors, keeping the configured input and run-ahead
+settings explicit. Repeat each arm, retain raw frame counts and symbol
+attribution, record the actual accepted pad state and independently
+check same video/audio/RAM evolution with the existing core observer.
+If content or frame evolution differs, do not attribute the difference
+to instruction efficiency. If necessary vary core binaries or flags
+separately after reproducing both measurements; current main also has
+a later Gambatte state-continuity patch (`ae751bc`) that was not part
+of these rows. These are translated guest instruction counts, not
+physical timing. No new run in this analysis.
+
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
