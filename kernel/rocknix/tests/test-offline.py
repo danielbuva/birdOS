@@ -36,7 +36,7 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, path, (path+version).encode())
     if kernel is not None:
         put(boot, "KERNEL", kernel)
-    put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode()))
+    put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode(), mtime=0))
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
         b"dtb.compatible\tstring\tanbernic,rg34xx-sp\nkernel.release\tstring\t7.0.11\n"
