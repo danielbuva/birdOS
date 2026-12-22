@@ -99,7 +99,9 @@ At 200 to 500 MB per card that is one version online and roughly 200 to 500
 downloads a month. Enough for a Discord alpha. A public release needs
 another host, such as Cloudflare R2.
 
-### Updates and the signature (**dani**, checking with the update thread)
+### Updates and the signature (**dani**)
+
+Checked against the code by the update thread on 2026-12-22. Nothing is built.
 
 - One signed description per build lists the base files and **every** pack with its
   hash, size and what it needs.
@@ -107,11 +109,19 @@ another host, such as Cloudflare R2.
   are signed anyway, so the worst it can do is hide a feature.
 - The rescue tool and the updater accept a build when the base is right, every pack
   present matches the list and the chosen packs with everything they need are there.
-  Today both want one exact set of options and files.
+  Today both want one exact set of options and files, so both must change.
+- The launch routes (`run-content.sh`, `core-routes.tsv`) are the same for every
+  choice and look for the pack when a game starts. Today they are generated from the
+  choice and belong to the signed boot files, so each choice would change the base.
+- A missing or damaged choice file means the packs in the running build's folder,
+  never a half-written one. A new build's folder appears with one rename.
 - One update file for everyone holds all packs. The updater copies the chosen ones.
   Adding a pack later uses the same file.
-- Unchanged packs are copied again with each build at first. Sharing them saves only
-  storage.
+- Unchanged packs are copied again with each build. Sharing them would need
+  reference counts and saves only storage.
+- The updater's signed format needs no room for this in advance. The new build's own
+  installer reads the pack list, and must still read older descriptions.
+- Check the size of the one update file, since it holds every pack.
 
 Without this change, each combination would need its own signature, and the
 browser can't hold the key.
@@ -122,7 +132,7 @@ browser can't hold the key.
 | --- | --- | --- | --- |
 | 1 | Cut and join the image | Alpha thread | Done on a host |
 | 2 | Agree what is signed, then change updater and rescue tool | Update thread | **dani** |
-| 3 | Build SYSTEM without the six packs, and the packs from the same build | Dot writes and checks the recipe, the Mac builds | - |
+| 3 | Build SYSTEM without the six packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
 | 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
