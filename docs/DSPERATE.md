@@ -84,6 +84,11 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 Use disposable copies of games and saves. Never on C, whose CPU mask is fixed:
 DSperate pins threads to cores.
 
+Build the binaries with [build.sh](../tools/dsperate/build.sh) (Docker, Ubuntu
+24.04, GCC 13.3). It pins the source commit and refuses another compiler.
+Checksums can differ between an Arm and an x86 host, so compare two copies of
+one build, not two builds.
+
 1. **Cost.** [ds-bench.sh](../tools/dsperate/ds-bench.sh) `GAME.nds BINARY...`
    runs three builds and DraStic's own benchmark, alternating, with no screen or
    sound, in a temporary directory. Use Mario Kart DS, a 2D game and a heavy 3D
