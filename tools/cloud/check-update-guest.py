@@ -2,7 +2,8 @@
 """Run Tools > Update (provision/handheld.py) on a FAT32 + exFAT card in QEMU.
 
 usage: check-update-guest.py [--chain] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
-       check-update-guest.py --chain-plan
+       check-update-guest.py --chain-plan [--chain-step NAME]
+       check-update-guest.py --chain --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
 
 KERNEL, BUSYBOX and the modules are as for check-rescue-guest.py. PYTHON_ROOT
 is a directory holding an AArch64 python3 with its libraries, for example the
@@ -15,12 +16,15 @@ sequence-refusal journeys on one disposable card; the chain's host oracle
 does not establish the guest results. The existing cut matrix covers one
 transition; cuts on the remaining chain edges and full/fragmented volumes
 still need separate guest evidence. Optional QEMU_GUEST_LOG_DIR and
-QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics.
+QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
+prepares a separate fresh synthetic card from the signed host oracle, not
+a continuation of a prior guest or an independently replayed full chain.
 """
 from concurrent.futures import ThreadPoolExecutor
 import argparse
 import hashlib
 import importlib
+import json
 import os
 from pathlib import Path
 import random
@@ -45,6 +49,8 @@ run, MIB = rescue_guest.run, rescue_guest.MIB
 LOADER = random.Random(2).randbytes(4096)
 STORAGE_SIZE = 256*MIB
 STORAGE_SEED = bytes(1080)+b"\x53\xef"+bytes(3000)
+CHAIN_STEPS = ("skip-v2", "install-v2", "switch-back-v1", "reinstall-v2",
+               "keep-v2", "refuse-old-v1", "install-v3", "keep-v3")
 
 INIT = r"""#!/bin/busybox sh
 b=/bin/busybox
@@ -260,6 +266,12 @@ def prepare(work, count=2):
     put(data, "Bird/layout", b"bird-layout-v1-A\n")
     put(data, "ROMS/GB/Test.sav", b"saved")
     if count > 2:
+        # Same user-owned export schema as test-data-preservation, aligned
+        # to this chain's actual initial release and component selection.
+        options, packs = u.resolve(["music"])
+        config = dict(schema=1, release="v1", preset="ultra-minimal", options=options, packs=packs,
+                      background="bird-theme", backgroundColor="#123456", menu="list")
+        put(flash, "bird-config.json", (json.dumps(config, indent=2)+"\n").encode())
         put(data, "Bird/state/favorites.txt", b"GB/Test.gb\n")
         put(data, "States/GB/Test.state", b"state")
         put(data, "ROMS/GB/Test.gb", b"original generated game bytes")
@@ -371,13 +383,42 @@ def main(kernel, python, busybox, *modules):
                 print(line, flush=True)
 
 
-def chain_plan(work, tree, public):
+def snapshot_chain(state, destination, public, running, storage):
+    """Copy an exact pre-operation inventory, with the normal STORAGE seed.
+
+    Guest.prepare reconstructs the 256 MiB sentinel from these bytes. Avoid
+    copying or archiving 256 MiB of zeros in the disposable initramfs.
+    """
+    source = state/"data"/u.STORAGE
+    assert u.record(source) == [STORAGE_SIZE, storage]
+    with source.open("rb") as f:
+        assert f.read(len(STORAGE_SEED)) == STORAGE_SEED
+    shutil.copytree(state, destination, ignore=lambda root, names:
+        [source.name] if Path(root) == source.parent else [])
+    put(destination/"data", u.STORAGE, STORAGE_SEED)
+    assert expected(destination) == expected(state)
+    # Verify the exact logical file that the guest's normal prepare step
+    # recreates, then leave the compact sentinel for that step.
+    replica = destination/"data"/u.STORAGE
+    os.truncate(replica, STORAGE_SIZE)
+    assert u.record(replica) == [STORAGE_SIZE, storage]
+    boot, data = destination/"boot", destination/"data"
+    assert u.installed_build(boot, data, public)["release"] == running
+    retained = u.stored_builds(data)
+    assert retained == u.stored_builds(state/"data")
+    for release in retained:
+        assert u.installed_build(boot, data, public, release)["release"] == release
+    os.truncate(replica, len(STORAGE_SEED))
+
+
+def chain_plan(work, tree, public, *, snapshot_before=None):
     """Host oracle, using the production signed-build operations on fixtures.
 
     The guest must independently produce the same file inventories. The
     offered files are legitimate synthetic signed updates, not bootable OS
     artifacts. All three payloads and their listed trees differ.
     """
+    assert snapshot_before is None or snapshot_before in CHAIN_STEPS
     state = work/"chain-oracle"
     shutil.copytree(tree, state)
     flash, data = state/"boot", state/"data"
@@ -394,6 +435,7 @@ def chain_plan(work, tree, public):
     user_paths = ("ROMS/GB/Test.sav", "Bird/state/favorites.txt",
                   "States/GB/Test.state", "ROMS/GB/Test.gb")
     user = {name: u.record(data/name) for name in user_paths}
+    config = u.record(flash/"bird-config.json")
     cases = []
 
     def step(name, keys, status, active, *, offer=None, operation=None, refusal=None):
@@ -402,6 +444,8 @@ def chain_plan(work, tree, public):
             for v in bundles:
                 (data/(v+handheld.SUFFIX)).unlink(missing_ok=True)
             handheld.pack(bundles[offer], data/(offer+handheld.SUFFIX))
+        if name == snapshot_before:
+            snapshot_chain(state, work/"chain-selected", public, running, storage)
         if refusal:
             before = expected(state)
             try:
@@ -422,6 +466,7 @@ def chain_plan(work, tree, public):
             raise ValueError(operation)
         assert u.installed_build(flash, data, public)["release"] == active, name
         assert {n: u.record(data/n) for n in user_paths} == user, name
+        assert u.record(flash/"bird-config.json") == config, name
         assert u.record(data/u.STORAGE) == [STORAGE_SIZE, storage], name
         cases.append((name, offer, keys, status, running, expected(state)))
 
@@ -433,27 +478,37 @@ def chain_plan(work, tree, public):
     step("refuse-old-v1", "A", 0, "v2", offer="v1", refusal="older build")
     step("install-v3", "A", 10, "v3", offer="v3", operation="install")
     step("keep-v3", "AA", 0, "v3", operation="accept")
+    assert tuple(case[0] for case in cases) == CHAIN_STEPS
+    assert snapshot_before is None or (work/"chain-selected").is_dir()
     assert u.stored_builds(data) == ["v3"]
     assert not (flash/"bird-releases/v2").exists()
     return cases, storage
 
 
-def chain(kernel=None, python=None, busybox=None, *modules):
+def chain(kernel=None, python=None, busybox=None, *modules, selected=None):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         tree, public = prepare(work, count=3)
-        cases, storage = chain_plan(work, tree, public)
+        cases, storage = chain_plan(work, tree, public, snapshot_before=selected)
+        if selected:
+            tree = work/"chain-selected"
+            cases = [case for case in cases if case[0] == selected]
+            assert len(cases) == 1
+            print(f"HOST oracle prepared pre-{selected}: {len(expected(tree))} files, signed running build; full STORAGE hash", flush=True)
         if kernel is None:
             for name, _, _, _, _, want in cases:
                 print(f"host oracle {name}: {len(want)} files, full STORAGE hash", flush=True)
             return
         guest = Guest(work, kernel, python, busybox, modules)
-        card = guest.card("chain", tree)
+        card = guest.card(f"oracle-{selected}" if selected else "chain", tree)
+        if selected:
+            print(f"GUEST separate oracle-prepared card: {selected} only (not same-card continuation)", flush=True)
         for name, offer, keys, status, running, want in cases:
-            if offer:
+            # Selected-mode tree already includes the exact offer, if any.
+            if offer and not selected:
                 guest.offer(card, work/offer, label=f"{name}:offer")
             check(guest, card, guest.press(card, keys, label=name), status, running, want, storage)
-            print(f"ok chain {name}: {len(want)} files, full STORAGE hash", flush=True)
+            print(f"ok {'oracle-prepared step' if selected else 'chain'} {name}: {len(want)} files, full STORAGE hash", flush=True)
 
 
 REAL = u.LOADER, u.LOADER_BYTES
@@ -462,11 +517,14 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--chain", action="store_true", help="run the three-build guest chain")
     cli.add_argument("--chain-plan", action="store_true", help="host oracle only; no guest")
+    cli.add_argument("--chain-step", choices=CHAIN_STEPS, help="separate oracle-prepared selected step")
     cli.add_argument("paths", type=Path, nargs="*")
     args = cli.parse_args()
     if args.chain_plan and not args.chain and not args.paths:
-        chain()
-    elif len(args.paths) < 3 or args.chain_plan:
-        cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan")
+        chain(selected=args.chain_step)
+    elif len(args.paths) < 3 or args.chain_plan or (args.chain_step and not args.chain):
+        cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step requires chain mode")
+    elif args.chain:
+        chain(*args.paths, selected=args.chain_step)
     else:
-        (chain if args.chain else main)(*args.paths)
+        main(*args.paths)

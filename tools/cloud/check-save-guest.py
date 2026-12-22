@@ -42,6 +42,9 @@ for a in $(cat /proc/cmdline); do
     case "$a" in stage=*) stage=${a#*=};; cut=*) cut=${a#*=};; fs=*) fs=${a#*=};; b=*) b=${a#*=};; s=*) s=${a#*=};; esac
 done
 case "$fs" in exfat|ext4) ;; *) exit 1;; esac
+# The small guest can start at epoch zero without RTC. A normal filesystem
+# unlink must have a nonzero dtime, and FAT needs an in-range timestamp.
+date -u -s "2026-12-22 00:00:00" >/dev/null
 # Mount normally on restart, including ext4 journal replay; no fsck repair.
 mount -t "$fs" -o rw,noatime /dev/mmcblk0 /data
 case "$stage" in
