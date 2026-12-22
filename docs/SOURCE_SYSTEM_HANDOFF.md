@@ -609,15 +609,30 @@ Box64/86 are source builds.
 
 ### Remaining imports
 
-- ROCKNIX source patches, board data, init template, profiles and setup and
-  compatibility scripts.
-- Realtek firmware and shared configuration, and signed regulatory data.
-- Closed DraStic, the sealed PortMaster archive, 38 compatibility binaries
-  and the guest x86 shells and libraries. The native profile excludes seven
-  compatibility inputs.
+Each import that still enters the source build, from the pinned ROCKNIX
+tree (`patches.tgz` at 3e4ee585) or a closed or sealed archive, with what
+runs it and what happens next. Traced on 2026-12-22 against `main`; nothing
+here changes installed state.
 
-Licensing, redistribution, codec notices and security review are open. The
-silicon boot ROM cannot be replaced.
+| Import | Recipe | What still runs it | Verdict |
+| --- | --- | --- | --- |
+| setemu.sh, bezels.sh, rocknix-memory-manager, amionline, run, 090-systemd.conf | console.sh | Nothing | **Retired** in 2876618. [retired-imports.tsv](../tools/system/retired-imports.tsv) gives each reason; its test keeps them out. Needs Mac: a console-multilib build and check-system.py |
+| 23 kernel patches, 14 H700 device trees, 10 panel blobs | kernel.sh | The kernel and its display | **Keep, pinned per file.** Board support with no upstream or own replacement yet. Drop each patch when mainline carries it ([rehearsal](KERNEL_SPECIALIZATION.md)) |
+| TF-A asm patch, U-Boot DRAM patch | firmware.sh | The loader | **Keep.** Loader changes need dani's decision |
+| BusyBox init template, busybox-init.conf, functions, kernel-overlays-setup | compose.sh, early.sh, console.sh | The early archive before bird-init | **Own later.** Part of the [deferred architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred) |
+| runemu.sh, setsettings.sh, ten profile.d files, volume, brightness, chksysconfig, suspendmode, rocknix-fake-suspend, H700 ledcontrol | console.sh, wrapper.py | The script launch path, start_*.sh, standby policy and fixed workers | **Own in steps.** Each is hash-pinned and specialized. bird-run already fixes the profile's exports for direct launches; the script path still sources ten profile files per launch, eight from ROCKNIX. Wait for the frame latency and performance mode work, which change these paths now |
+| system.cfg, retroarch.cfg and core options, four .opt files, controller database, mpv keys, hotkey map, hwdb and udev rule, tmpfiles, RetroArch mounts and sounds | console.sh | Defaults copied on first use | **Keep as pinned data.** Defaults, not code; user copies survive updates |
+| Units: hdmi-hotplug, video, sixaxis@, var.mount, userconfig, machine-id, rocknix.target | console.sh, units.sh | bird-init's table and systemctl names | **Owned by the supervisor, HDMI and Bluetooth work.** Not touched here |
+| NetworkManager.conf, iwd main.conf | console.sh | Wi-Fi | **Owned by the Wi-Fi work** |
+| Realtek Wi-Fi and Bluetooth firmware, regulatory database | console.sh | The radio and the kernel's regulatory check | **Keep, justified.** Closed firmware runs on the radio and has no open replacement; the database is signed data the kernel verifies. Licence notices ship beside them |
+| 12 RetroArch and 54 core patches | apps.sh, cores.sh | RetroArch and its cores | **Owned by the frame latency work** |
+| DraStic, the PortMaster archive, Box64 and Box86, 38 compatibility binaries, x86 shells and libraries | providers.sh, armhf.sh, port-libs.sh | DS, ports | **Optional parts** (dot, issue #5 tasks 43 and 44). Redistribution is dani's (task 42). The native profile already builds without seven of them |
+
+Found while tracing: mount-storage.sh still writes `swap.conf` for the
+memory manager, which nothing starts under bird-init. Whether birdOS wants
+swap or zram belongs to [idle memory](IDLE_MEMORY.md). Licensing,
+redistribution, codec notices and security review are open. The silicon
+boot ROM cannot be replaced.
 
 ## What the trials established
 
