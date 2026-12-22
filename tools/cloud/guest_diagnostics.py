@@ -1,10 +1,14 @@
 """Optional full serial/stderr capture for disposable rescue/update guests."""
+import contextlib
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
+import threading
 import time
 
 
@@ -22,6 +26,31 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+@contextmanager
+def awake(command, every=5):
+    """Yield the command with a monitor socket that is touched every few seconds.
+
+    QEMU 8.2.2's main loop can miss a wakeup: one guest stood still for minutes
+    with a card transfer and an expired timer waiting (docs/ONE_BUILD_UPDATE.md).
+    Any event makes the loop look again, so a miss costs seconds, not the run.
+    """
+    with tempfile.TemporaryDirectory(prefix="qemu-") as d:
+        path, done = f"{d}/monitor", threading.Event()
+
+        def touch():
+            while not done.wait(every):
+                with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX) as s:
+                    s.connect(path)
+
+        thread = threading.Thread(target=touch, daemon=True)
+        thread.start()
+        try:
+            yield [*command, "-monitor", f"unix:{path},server=on,wait=off"]
+        finally:
+            done.set()
+            thread.join()
+
+
 def capture(command, *, stage, at, release, card, initrd, label=None):
     """Return (completed process, log directory or None).
 
@@ -37,7 +66,12 @@ def capture(command, *, stage, at, release, card, initrd, label=None):
         raise ValueError("QEMU_GUEST_TIMEOUT must be positive whole seconds")
     seconds = int(limit) if limit is not None else 600
     timeout = ["timeout"] + (["-k", "5"] if directory or limit is not None else []) + [str(seconds)]
-    args = timeout + [str(a) for a in command]
+    with awake(command) as command:
+        return _capture(timeout + [str(a) for a in command], directory, seconds, stage=stage, at=at,
+                        release=release, card=card, initrd=initrd, label=label)
+
+
+def _capture(args, directory, seconds, *, stage, at, release, card, initrd, label):
     if not directory:
         return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True), None
 

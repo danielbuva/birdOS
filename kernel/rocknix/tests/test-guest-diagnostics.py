@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import runpy
+import socket
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +14,18 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/cloud"))
-from guest_diagnostics import capture
+import guest_diagnostics
+from guest_diagnostics import awake, capture
+
+# The keep-awake socket: added to the command, and really touched.
+with awake(["qemu"], every=0.01) as (name, option, where), socket.socket(socket.AF_UNIX) as monitor:
+    assert (name, option) == ("qemu", "-monitor") and where.endswith(",server=on,wait=off")
+    monitor.settimeout(10)
+    monitor.bind(where.removeprefix("unix:").split(",")[0])
+    monitor.listen()
+    monitor.accept()[0].close()
+    monitor.accept()[0].close()
+guest_diagnostics.awake = contextlib.nullcontext
 
 command = ["qemu-system-aarch64", "-L", "/fixture/qemu-data"]
 kwargs = dict(stage="tool keys=AA", at="", release="v1", card=Path("/fixture/card"),
