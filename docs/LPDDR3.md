@@ -1,10 +1,16 @@
 # One loader for LPDDR3 and LPDDR4 units
 
-State: **ready for a device trial, not installed anywhere.** The first
-stage and its U-Boot device tree are source plus host and emulator
-results. The Linux device tree change is in the integrated development
-build. No LPDDR3 unit has run any of this. Installing a loader is
-dani's decision ([DEV_PLAN.md](../DEV_PLAN.md#decisions-for-dani)).
+State: **on trial on B since 21 December 2026.** The Linux device tree change
+is on A, B and C. The loader is `fe50103b`, 474,169 bytes, from the pinned
+toolchain. The same build without the patch reproduces the installed
+`7b370b2a` byte for byte.
+
+On B, an LPDDR4 unit: PH6 high, `vdd-dram` 1100000 uV, 2 GB and a training
+record identical to the old loader's. 60 of 60 restarts came back. Linux starts
+at 816.6 ms instead of 830.9 (medians, n=60 and 20), a usable menu 139 ms later
+with both. Open: the 5 power-ons by hand. Everything about LPDDR3 is still
+source, host and emulator results: dani has only 2 GB LPDDR4 units, and other
+units get this loader only by dani's decision ([DEV_PLAN.md](../DEV_PLAN.md#decisions-for-dani)).
 
 Why: [RG34XX-SP units with LPDDR3 ship](BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources)
 and every birdOS loader so far sets up LPDDR4 only, so they stay dark.

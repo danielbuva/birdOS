@@ -1,7 +1,7 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A, B and C all run [v6.23-i19f7bd7](#installed-build-v623-i19f7bd7). The
+A, B and C all run [v6.23-ic1f945a](#installed-build-v623-ic1f945a). The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -9,45 +9,47 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v6.23-i19f7bd7
+## Installed build v6.23-ic1f945a
 
 On A, B and C since 21 December 2026, identical bytes on all three. Source is
-`19f7bd7` plus the device tree pins of `a1926a7`, which change no other
-output. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
-(`Bird/dev/usb-slot`), so no unit needs its own build.
+`c1f945a`. PID 1 is [bird-init](SUPERVISOR.md). The USB slot is card data
+(`Bird/dev/usb-slot`), so no unit needs its own build. It is build 2 of the
+[one-build updates](ONE_BUILD_UPDATE.md), signed with the development key and
+carrying the rescue tool.
 
 | Component | SHA-256 |
 | --- | --- |
-| SYSTEM, 302,612,480 bytes | `fce00beb1eb1a6fd96a312936ba20118a53113f743603022ee90475461325938` |
-| Linux 7.0.11 LZ4, 8,090,734 bytes | `188d1a491c5ac8ca80a844cb9fbbd057c5e0c407efa382f4432ffac181a9482d` |
-| Panel DTB | `10fe64aae4088b754e09cf6ef0c9b7006e171b20fa881b2a6ab28364b801dbb2` |
-| Combined early archive | `ec2d3c137392de0d9b8a3fe0575d62b04341c680d1a7e1522353003a801b6416` |
-| Deploy manifest | `cbf35ce2341630d73955dca668018358df9f27e09d7389e4ae4293d907fa44d3` |
+| SYSTEM, 302,563,328 bytes | `e7fccacec5d9a15f537d55f6917fb5c5c8679a438494cfe0a74ab60b3da8f560` |
+| Linux 7.0.11 LZ4, 8,091,093 bytes | `3f69740ba31b4b6266e9ac84eedddc3dce7669f76cda5e8f95fe2cfa9f13a6af` |
+| Panel DTB | `19b4392fdbce15593df232a2ea6b7978402ab81466d00dcb14f2883a2fbc15b5` |
+| Combined early archive | `db2612ae8ce2f726ab1b03c8713f4462bed12ae32f08c7a49c64a62361910357` |
+| Deploy manifest | `5e1791b116f317cd8b09e290b464417e1f28985f822a1951243f283db4b01de5` |
 
-It is build 1 of the [one-build updates](ONE_BUILD_UPDATE.md), signed with the
-development key and carrying the rescue tool. It was written over USB by
-hand, with a readback of the boot partition and a digest of SYSTEM. The
-updater has since run on A: it installed a second signed package of the same
-files over USB in 103 s, A restarted into it, went back in 29 s, restarted
-into this build again and accepted it, which removed the package (n=1). A
-package with different files has not been installed yet. Loaders were not
-touched: B and C have `7b370b2a`, A has `dd89f16c`.
+Installed over USB by [the updater](ONE_BUILD_UPDATE.md) on all three: 101 s
+on A the first time, 77 to 82 s after that. A also went back to
+v6.23-i19f7bd7 and forward again. All three then accepted it, which removed
+v6.23-i19f7bd7. Loaders differ and were not part of the update: A has
+`dd89f16c`, C `7b370b2a`, B the [dual-RAM loader](LPDDR3.md) `fe50103b`.
 
 Guest checks passed: SYSTEM with defaults, overrides and fresh storage, boot
-at 512, 1024 and 2048 MiB, and the FAT handoff to services.
+at 512, 1024 and 2048 MiB, the FAT handoff to services, and the save checks on
+both ABIs. On the devices:
 
-C, restarts on USB power, n=5 each, median [min–max] ms of kernel time:
+* **Start-up on C**, restarts on USB power, n=5, median [min–max] ms of kernel
+  time: usable menu 141 [138–144], storage ready 530 [526–533], application
+  contract 1530 [1530–1540]. v6.23-i08fe2b7 with bird-init gave 197, 613 and
+  1750, v6.23-i19f7bd7 140, 524 and 1540.
+* **First Game Boy launch on C** 9 s after a restart: 1.02 s [1.01–1.05], n=5,
+  against 1.28 before the [read-ahead](SD_CARD.md).
+* **Dreamcast exit on C**, Crazy Taxi, exit signal over USB after 5 to 12 s of
+  play: 7 of 7 saved, menu back in 0.35 to 0.43 s, save complete in 0.37 to
+  0.45 s, nothing left behind, and a menu restart right after worked. The save
+  was not resumed.
+* **[Bluetooth](BLUETOOTH.md) on A**: the adapter appears, scans and returns
+  after a restart.
 
-| | v6.23-i08fe2b7 with bird-init | v6.23-i19f7bd7 |
-| --- | ---: | ---: |
-| Usable menu | 197 [193–198] | 140 [139–141] |
-| Storage ready | 613 [605–615] | 524 [523–525] |
-| Application contract | 1750 [1730–1760] | 1540 [1530–1540] |
-| Kernel read by the loader | 353.4 | 338.9 |
-
-B gives 139 [138–141] and 1550 [1540–1580], n=20. On A the menu's restart
-request takes 2.6 s to the next kernel start (n=3). Not checked yet: a menu
-shutdown, the rescue tool, a cold start, a USB pad or sound device.
+Not checked yet: a menu shutdown, the rescue tool, a cold start, exits with
+the real buttons, a USB pad or sound device, a paired controller.
 
 ## Private integration at 08fe2b7
 
