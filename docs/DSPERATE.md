@@ -252,15 +252,18 @@ Incomplete, 2026-12-22, build v0.1.0-alpha.1-i4e5879b at 1416 MHz. Mario Kart DS
 1,800 frames counted, one run each. B stopped answering over USB during the second
 round and the full output is probably lost. The cause is unknown.
 
-| Emulator | Average ms a frame |
-| --- | ---: |
-| DraStic | 8.06 |
-| DSperate a53-noprofile | 10.53 |
-| DSperate a53 | 12.44 |
-| DSperate generic | 12.89 (p99 18.2) |
+| Emulator | Average ms a frame | p99 | Worst |
+| --- | ---: | ---: | ---: |
+| DraStic | 8.06 | not reported | not reported |
+| DSperate a53-noprofile | 10.53 | 13.66 | 17.02 |
+| DSperate a53 | 12.44 | 16.19 | 19.91 |
+| DSperate generic | 12.89 | 18.22 | 22.89 |
 
-- The generic build misses the 12 ms p99 limit above and the DS's 16.7 ms frame. The
-  others' p99 isn't known.
+- All three builds miss the 12 ms p99 limit above. a53-noprofile stays inside the DS's
+  16.7 ms at p99, generic doesn't.
+- With scaling to the made-up screen, a53-noprofile averaged 15.15 ms and 396 of 1,800
+  frames (22%) went over 16.7. That is SDL's software path, not the page flips
+  DSperate would use on the panel, so only the screen test can say what scaling costs.
 - DraStic ran its shipped settings: 3D at four times the pixels, frame skip allowed. The
   first makes its number worse, the second could make it better. ds-bench.sh now draws
   every frame and runs both 3D sizes, so these rows can't be compared with later ones.
