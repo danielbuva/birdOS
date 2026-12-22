@@ -56,7 +56,16 @@ else
                mount -t vfat -o ro,utf8=1,noatime /dev/mmcblk0p1 /other ;;
         *) exit 1 ;;
     esac
-    if [ "$stage" != inspect ]; then /state-cut "$writer" "$cut"; fi
+    if [ "$writer" = recent ]; then
+        # Ordinary launch/read only: no recent power-cut fixture here.
+        case "$stage" in
+            probe) /state-cut recent -1 ;;
+            inspect) /state-cut recent-read -1 ;;
+            *) exit 1 ;;
+        esac
+    elif [ "$stage" != inspect ]; then
+        /state-cut "$writer" "$cut"
+    fi
     (cd "$d"; find . -type f -exec sha256sum {} +) | sed 's/^/TARGET /'
     (cd /other; find . -type f -exec sha256sum {} +) | sed 's/^/OTHER /'
     umount /other
@@ -70,6 +79,7 @@ poweroff -f
 FILES = {"favorites": ("Bird/state/favorites.txt", "Bird/state/favorites.tmp"),
          "menu-dim": ("Bird/state/menu-dim", "Bird/state/menu-dim.new"),
          "power-mode": ("Bird/state/power-mode", "Bird/state/power-mode.new")}
+RECENT = "Bird/state/recent.txt"
 
 
 def sha(data):
@@ -81,7 +91,7 @@ def inventory(folder):
             for p in folder.rglob("*") if p.is_file()}
 
 
-def fixture(tree):
+def fixture(tree, *, recent=None):
     card = tree / "data"
     game = card / "ROMS" / "GBA"
     game.mkdir(parents=True)
@@ -107,9 +117,19 @@ def fixture(tree):
         p = card / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
+    changes = {"favorites":sha(new_favorites), "menu-dim":sha(b"D11"),
+               "power-mode":sha(b"saver")}
+    if recent is not None:
+        # Seed a distinct normal recent-list journey; strict writer matrices
+        # keep their original fixtures. An empty list starts with no file.
+        assert recent in ("old", "empty"), recent
+        log = b""
+        if recent == "old":
+            log = ("\n".join(paths[1:3]) + "\n").encode()
+            (card / RECENT).write_bytes(log)
+        changes["recent"] = sha(log + ("\n" + paths[0] + "\n").encode())
     shutil.copytree(card, tree / "boot")
-    return inventory(card), {"favorites":sha(new_favorites),
-                             "menu-dim":sha(b"D11"), "power-mode":sha(b"saver")}
+    return inventory(card), changes
 
 
 def read_inventory(text, token):
@@ -133,6 +153,45 @@ def verify(text, old, new_digest, writer, allow_temp=False, allow_old=False):
     assert actual in allowed, (target, actual, allowed)
     assert got == dict(old, **{target: actual}), "unrelated data changed"
     return actual == new_digest
+
+
+def verify_recent(text, old, digest, view):
+    """Normal recent-list readback: real decoded view plus exact file inventory."""
+    got = read_inventory(text, "TARGET")
+    assert read_inventory(text, "OTHER") == old, "untouched volume changed"
+    want = dict(old)
+    if digest is None:
+        want.pop(RECENT, None)
+    else:
+        want[RECENT] = digest
+    assert got == want, "ordinary recent-list update changed unexpected bytes"
+    rows = [line.split()[1:] for line in text.splitlines()
+            if line == "RECENT_VIEW" or line.startswith("RECENT_VIEW ")]
+    assert rows == [[str(index) for index in view]], ("recent view", rows, view)
+
+
+def recent_normal(guest, work, filesystems):
+    """Two ordinary launch/reopen journeys; not interruption coverage."""
+    trial = work / "recent-trial.img"
+    for history, before in (("old", [2, 1]), ("empty", [])):
+        tree = work / ("recent-" + history)
+        old, changes = fixture(tree, recent=history)
+        seed = guest.card("recent-" + history + ".img", tree)
+        for fs in filesystems:
+            grow.sparse_copy(seed, trial, 0, seed.stat().st_size)
+            verify_recent(guest.boot(trial, "inspect", fs=fs, writer="recent"),
+                          old, old.get(RECENT), before)
+            played = guest.boot(trial, "probe", fs=fs, writer="recent")
+            assert "STATE_OK" in played
+            assert "STATE_STEP" not in played, "ordinary append must not trace cuts"
+            verify_recent(played, old, changes["recent"], [0, *before])
+            guest.check_volumes(trial)
+            # A separate process opens the persisted history after an
+            # orderly boot; Favorites and the rest of both volumes are exact.
+            verify_recent(guest.boot(trial, "inspect", fs=fs, writer="recent"),
+                          old, changes["recent"], [0, *before])
+            print(f"{fs} recent ({history}): normal append and reopen; no cut coverage",
+                  flush=True)
 
 
 class Guest(rescue.Guest):
@@ -187,13 +246,20 @@ def main():
     p.add_argument("busybox", type=Path)
     p.add_argument("--filesystems", choices=("vfat", "exfat"), nargs="+",
                    default=["vfat", "exfat"])
-    p.add_argument("--writers", choices=FILES, nargs="+", default=list(FILES))
+    p.add_argument("--writers", choices=(*FILES, "recent"), nargs="+", default=list(FILES),
+                   help="select recent separately for ordinary append/reopen, not cuts")
     p.add_argument("--max-cuts", type=int, help="partial smoke, not full matrix")
     a = p.parse_args()
     if a.max_cuts is not None and a.max_cuts < 0:
         p.error("--max-cuts must be nonnegative")
+    if "recent" in a.writers and (a.writers != ["recent"] or a.max_cuts is not None):
+        p.error("recent is an ordinary append/reopen check; select it separately without --max-cuts")
     with tempfile.TemporaryDirectory(prefix="bird-state-guest-") as temp:
         work = Path(temp)
+        if a.writers == ["recent"]:
+            recent_normal(Guest(work, a.kernel, a.busybox), work, a.filesystems)
+            print("PASS recent ordinary append and reopen (no cuts)")
+            return
         old, changes = fixture(work / "tree")
         guest = Guest(work, a.kernel, a.busybox)
         seed = guest.card("seed.img", work / "tree")

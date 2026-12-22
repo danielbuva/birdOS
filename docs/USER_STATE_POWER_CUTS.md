@@ -268,3 +268,16 @@ The narrow rule did not waive other diagnostics or touch the
 original trial media. VFAT's additional accounting discrepancy
 remains a hard failure pending owner review. Absent/empty and
 remaining user-state routes are separate work. No physical evidence.
+
+### Verified recent-history normal controls (guest)
+
+Source base `ed71ae9` plus test-only recent-history fixture.
+Patched Linux 7.0.11 AArch64 guest and QEMU 10.0.13 TCG as above.
+Four normal append/reopen journeys passed: existing and absent/empty
+history on VFAT and exFAT. Actual recent-history writer used; exact
+expected decoded view and committed record checked on fresh reopen,
+all unrelated bytes including Favorites and saved progress retained,
+normal read-only volume checks clean. Existing no-sync recent-history
+behavior unchanged. This is an ordinary control, not power-cut
+coverage; damaged/empty-after-interruption acceptance remains
+separate from the strict Favorites/settings old-or-new contract.
