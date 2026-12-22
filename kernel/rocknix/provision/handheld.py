@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Install a signed update file on the handheld (docs/ONE_BUILD_UPDATE.md).
+
+handheld.py                    Tools > Update: keep, go back or look for a file
+handheld.py apply FILE TRUST   the new build's own copy installs FILE
+handheld.py pack BUNDLE FILE   make the update file from a signed bundle (host)
+
+A release carries this and offline.py in update/ with the public keys it
+trusts. The running build does only what cannot change after it ships: check
+the signature with its own keys, then run the installer that the signed update
+itself holds. Everything else can be fixed by the next update.
+
+It never writes saves, settings or STORAGE. Exit 10 asks for a restart.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import sys
+import time
+import zipfile
+
+import offline as u
+
+SUFFIX = ".birdupdate"
+TRUST = "update/trust.pubs"
+INSTALLER = "update/"
+RESTART = 10
+SPARE = 64 << 20
+
+
+def parts():
+    """What a release carries in update/, beside its trusted keys (host)."""
+    here = Path(__file__).resolve().parent
+    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh")
+    return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
+
+
+# ---- BIRD ----
+def check_loader(disk, size, digest):
+    """The one supported loader must sit at 8 KiB, byte for byte."""
+    with open(disk, "rb") as f:
+        f.seek(8192)
+        if hashlib.sha256(f.read(size)).hexdigest() != digest:
+            raise ValueError("this card does not hold the supported loader")
+
+
+class Writable:
+    """BIRD, writable at a private path. /flash and its binds stay read-only."""
+    RDONLY, NOATIME, REMOUNT, BIND, REC, PRIVATE = 1, 1024, 32, 4096, 16384, 1 << 18
+
+    def __init__(self, flash, at):
+        import ctypes
+        self.flash, self.at = flash, at
+        self.libc = ctypes.CDLL(None, use_errno=True)
+
+    def call(self, name, *args):
+        import ctypes
+        if getattr(self.libc, name)(*args) != 0:
+            code = ctypes.get_errno()
+            raise OSError(code, f"{name}: {os.strerror(code)}")
+
+    def mount(self, source, target, flags):
+        self.call("mount", *(os.fsencode(x) if x else None for x in (source, target)), None, flags, None)
+
+    def __enter__(self):
+        self.call("unshare", 0x20000)  # CLONE_NEWNS
+        self.mount(None, "/", self.REC | self.PRIVATE)
+        self.at.mkdir(parents=True, exist_ok=True)
+        # Not recursive, so this shows BIRD without the running release's binds.
+        self.mount(self.flash, self.at, self.BIND)
+        self.mount(None, self.at, self.REMOUNT | self.NOATIME)
+        return self.at
+
+    def __exit__(self, *error):
+        os.sync()
+        self.mount(None, self.at, self.REMOUNT | self.NOATIME | self.RDONLY)
+        self.call("umount2", os.fsencode(self.at), 0)
+
+
+# ---- screen and buttons ----
+# 5x7 columns, bit 0 on top, for ' ' to '_'.
+FONT = bytes.fromhex(
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000808080808006060000000000000003e5149453e00427f4000426151494621"
+    "41454b311814127f1027454545393c4a49493001710905033649494936064949291e0000000000000000000000000000"
+    "0000000000000000000000020151090600000000007e1111117e7f494949363e414141227f4141221c7f494949417f09"
+    "0909013e4149497a7f0808087f00417f41002040413f017f081422417f404040407f020c027f7f0408107f3e4141413e"
+    "7f090909063e4151215e7f09192946464949493101017f01013f4040403f1f2040201f3f4038403f6314081463070870"
+    "0807615149454300000000000000000000000000000000000000004040404040")
+WIDTH, HEIGHT, SCALE = 720, 480, 3
+BACKGROUND, TEXT = struct.pack("<I", 0x102040), struct.pack("<I", 0xffffff)
+BTN_B, BTN_A = 304, 305  # by the printed legends on this handheld
+
+
+def frame(lines):
+    """One XRGB frame with the lines centred."""
+    out = bytearray(BACKGROUND * (WIDTH*HEIGHT))
+    advance = 6*SCALE
+    top = (HEIGHT - 44*len(lines))//2
+    for n, line in enumerate(lines):
+        line = line.upper()[:WIDTH//advance]
+        left = (WIDTH - len(line)*advance)//2
+        for row in range(7*SCALE):
+            at = ((top + 44*n + row)*WIDTH + left)*4
+            pixels = b"".join(
+                (TEXT if 0 <= ord(c)-32 < 64 and x < 5*SCALE and FONT[(ord(c)-32)*5 + x//SCALE] >> row//SCALE & 1
+                 else BACKGROUND) for c in line for x in range(advance))
+            out[at:at+len(pixels)] = pixels
+    return bytes(out)
+
+
+class Console:
+    def __init__(self, fb="/dev/fb0", inputs=Path("/sys/class/input")):
+        self.fb = fb
+        self.pad = None
+        for name in sorted(inputs.glob("event*/device/name")):
+            if name.read_text().strip() == "H700 Gamepad":
+                self.pad = os.open("/dev/input/"+name.parts[-3], os.O_RDONLY | os.O_NONBLOCK)
+                break
+
+    def show(self, *lines):
+        with open(self.fb, "r+b", buffering=0) as out:
+            out.write(frame(lines))
+
+    def drain(self):
+        try:
+            while os.read(self.pad, 24*64):
+                pass
+        except BlockingIOError:
+            pass
+
+    def ask(self, *lines, seconds=120):
+        """True for A, False for B or no answer. A button already held or
+        pressed before the question never answers it."""
+        import select
+        self.show(*lines)
+        if self.pad is None:
+            return False
+        self.drain()
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            if not select.select([self.pad], [], [], left)[0]:
+                break
+            data = os.read(self.pad, 24*64)
+            for at in range(0, len(data) - 23, 24):
+                _, _, kind, code, value = struct.unpack_from("<qqHHi", data, at)
+                if kind == 1 and value == 1 and code in (BTN_A, BTN_B):
+                    return code == BTN_A
+        return False
+
+    def tell(self, *lines):
+        self.ask(*lines, "", "PRESS A OR B", seconds=60)
+
+
+def label(release):
+    """What a tester reads: the version, then the commit that tells builds apart."""
+    named = re.fullmatch(r"v(.+)-i([0-9a-f]+)", release)
+    return (f"birdOS {named[1]}", f"build {named[2]}") if named else (release,)
+
+
+# ---- the card ----
+class Card:
+    def __init__(self, flash=Path("/flash"), data=Path("/storage/bird-data"), work=Path("/run/bird-update"),
+                 disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"),
+                 power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None):
+        self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
+        self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
+        self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
+        self.incoming = data/"Bird/incoming/update"
+
+    def trust(self, release=None):
+        return self.flash/"bird-releases"/u.release_id(release or self.running)/TRUST
+
+    def both_keys(self, other):
+        """Deleting or returning to another build must read its description,
+        which a key being replaced may have signed."""
+        blocks = []
+        for path in (self.trust(), self.trust(other)):
+            if path.is_file():
+                blocks += [b for b in re.findall(r"-----BEGIN[^-]+-----[^-]+-----END[^-]+-----\n?",
+                                                 path.read_text()) if b not in blocks]
+        self.work.mkdir(parents=True, exist_ok=True)
+        (self.work/"both.pubs").write_text("".join(blocks))
+        return self.work/"both.pubs"
+
+    def number(self, release):
+        """For ordering only. Whatever acts on a build verifies it first."""
+        return json.loads(u.described(self.data, release)[0].read_bytes())["build"]
+
+    def charged(self):
+        level = int((self.power/"capacity").read_text())
+        status = self.power/"status"
+        return level >= 30 or level >= 20 and status.is_file() and status.read_text().strip() == "Charging"
+
+    def change(self, action, *args):
+        """One offline.py step with BIRD writable for just that long."""
+        with self.writable(self.flash, self.work/"flash") as bird:
+            return action(bird, self.data, *args)
+
+
+def read_update(path, trust):
+    """(description, zip) once a trusted key has signed it."""
+    archive = zipfile.ZipFile(path)
+    sizes = {i.filename: i.file_size for i in archive.infolist()}
+    u.require(0 < sizes.get("build.json", 0) <= 1 << 20 and 0 < sizes.get("build.sig", 0) <= 8192,
+              "not an update file")
+    body = archive.read("build.json")
+    u.check_signature(body, archive.read("build.sig"), trust)
+    desc = json.loads(body)
+    u.release_id(desc["release"])
+    return desc, archive
+
+
+def extract(archive, member, target, size, sha):
+    """Only a path inside boot/ or runtime/, and only the signed bytes."""
+    parts = member.split("/")
+    u.require(parts[0] in ("boot", "runtime") and len(parts) > 1 and "\\" not in member
+              and not {"", ".", ".."} & set(parts), "unsafe name in update")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    seen, done = hashlib.sha256(), 0
+    with archive.open(member) as source, target.open("wb") as out:
+        while chunk := source.read(1 << 20):
+            done += len(chunk)
+            u.require(done <= size, "damaged update file")
+            seen.update(chunk)
+            out.write(chunk)
+    u.require(done == size and seen.hexdigest() == sha, "damaged update file")
+
+
+def newest(card):
+    """(build, path, description) of the newest signed update file, and why the
+    others were passed over."""
+    found, refused = [], None
+    for path in sorted(card.data.iterdir()):
+        if path.name.lower().endswith(SUFFIX) and not path.name.startswith("."):
+            try:
+                desc, _ = read_update(path, card.trust())
+                found.append((desc["build"], path, desc))
+            except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
+                refused = str(error)
+    return max(found, default=None, key=lambda x: x[0]), refused
+
+
+def settle(card):
+    """While two builds are on the card: keep the new one or go back.
+    None to go on, or the exit status."""
+    console = card.console
+    others = [n for n in u.stored_builds(card.data) if n != card.running]
+    if not others:
+        return None
+    u.require(len(others) == 1, "more than one other version is on the card")
+    other = others[0]
+    if not u.described(card.data, other)[0].is_file():
+        card.change(u.accept_build, card.both_keys(other))  # A cut left only its signature.
+        return None
+    if card.number(other) > card.number(card.running):
+        return None  # Already gone back. The next install removes the other.
+    keys = card.both_keys(other)
+    if console.ask("KEEP THIS NEW VERSION?", "", "A  KEEP IT", "B  NOT YET"):
+        u.require(card.charged(), "charge the battery first")
+        console.show("FINISHING THE UPDATE", "DO NOT TURN OFF")
+        card.change(u.accept_build, keys)
+        return None
+    if console.ask("GO BACK TO THE OLD VERSION?", *label(other), "", "A  GO BACK", "B  CANCEL"):
+        u.require(card.charged(), "charge the battery first")
+        console.show("GOING BACK", "DO NOT TURN OFF")
+        card.change(u.revert_build, keys)
+        return RESTART
+    return 0
+
+
+def offer(card):
+    """The installed half: signature, then the update's own installer."""
+    u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
+    shutil.rmtree(card.incoming, ignore_errors=True)  # Left by a power cut.
+    status = settle(card)
+    if status is not None:
+        return status
+    found, refused = newest(card)
+    if found is None:
+        card.console.tell(*(["THIS UPDATE CAN NOT BE USED", refused] if refused else
+                            ["NO UPDATE FILE FOUND", "COPY IT TO THE CARD FIRST"]))
+        return 0
+    build, path, desc = found
+    if build <= card.number(card.running):
+        card.console.tell("THIS CARD IS UP TO DATE", *label(card.running))
+        return 0
+    into = card.work/"installer"
+    shutil.rmtree(into, ignore_errors=True)
+    archive = zipfile.ZipFile(path)
+    for name, (size, sha) in desc["boot"].items():
+        if name.startswith(INSTALLER):
+            extract(archive, "boot/"+name, into/name[len(INSTALLER):], size, sha)
+    u.require((into/"handheld.py").is_file() and (into/"trust.pubs").is_file(),
+              "this update could not be updated again")
+    sys.stdout.flush()
+    os.execv(sys.executable, [sys.executable, "-B", str(into/"handheld.py"), "apply", str(path),
+                              str(card.trust())])
+
+
+def clear_strays(flash, data, keep):
+    """Half of a build that a power cut left undescribed: nothing can start or
+    return to it, and on BIRD it could leave no room for the next one."""
+    keep = {n.lower() for n in (*keep, *u.stored_builds(data))}
+    keep |= {f".{n}.installing" for n in keep}  # offline.py resumes these.
+    for root in (flash/"bird-releases", data/"Bird/runtime"):
+        for tree in root.iterdir():
+            if tree.is_dir() and tree.name.lower() not in keep:
+                shutil.rmtree(tree)
+
+
+def apply(card, path, trust):
+    """The new build's half. Its offline.py checks and installs everything."""
+    console = card.console
+    desc, archive = read_update(path, trust)
+    u.require(desc["build"] > card.number(card.running), "not a newer version")
+    if not console.ask("INSTALL THIS UPDATE?", *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
+                       "A  INSTALL", "B  CANCEL"):
+        return 0
+    u.require(card.charged(), "charge the battery first")
+    console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
+    files = {f"{tree}/{name}": record for tree in ("boot", "runtime") for name, record in desc[tree].items()}
+    total = sum(size for size, _ in files.values())
+    shutil.rmtree(card.incoming, ignore_errors=True)
+    # One copy unpacked and one installed, beside the file itself.
+    need = 2*total + SPARE
+    u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
+    others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
+    if others:  # A version the user went back from.
+        card.change(u.accept_build, card.both_keys(others[0]))
+    card.change(clear_strays, {card.running, desc["release"]})
+    for member, (size, sha) in files.items():
+        extract(archive, member, card.incoming/member, size, sha)
+    for name in u.BUILD_MEMBERS:
+        (card.incoming/name).write_bytes(archive.read(name))
+    console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
+    card.change(u.install_build, card.incoming, trust)
+    shutil.rmtree(card.incoming)
+    path.unlink()
+    os.sync()
+    console.show("RESTARTING")
+    return RESTART
+
+
+def pack(bundle, out):
+    """Stored, not compressed: SYSTEM and packs already are."""
+    u.require(out.name.endswith(SUFFIX), "name the file "+SUFFIX)
+    # A release without these would be the last one its testers could install.
+    missing = [n for n in (*parts(), "trust.pubs") if not (bundle/"boot"/INSTALLER/n).is_file()]
+    u.require(not missing and all((bundle/n).is_file() for n in u.BUILD_MEMBERS),
+              "sign the bundle and include update/: " + " ".join(missing))
+    with zipfile.ZipFile(out, "x", zipfile.ZIP_STORED) as archive:
+        for path in sorted(bundle.rglob("*")):
+            if path.is_file():
+                info = zipfile.ZipInfo(path.relative_to(bundle).as_posix())  # no local time
+                with path.open("rb") as source, archive.open(info, "w", force_zip64=True) as target:
+                    shutil.copyfileobj(source, target)
+
+
+def run(card, argv):
+    try:
+        check_loader(card.disk, u.LOADER_BYTES, u.LOADER)
+        if not argv:
+            return offer(card)
+        return apply(card, Path(argv[1]), Path(argv[2]))
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
+        print(f"bird update: {error}", flush=True)
+        shutil.rmtree(card.incoming, ignore_errors=True)
+        card.console.tell("THE UPDATE DID NOT HAPPEN", str(error))
+        return 1
+
+
+def main(argv):
+    if argv[:1] == ["pack"] and len(argv) == 3:
+        return pack(Path(argv[1]), Path(argv[2]))
+    if argv and not (argv[0] == "apply" and len(argv) == 3):
+        sys.exit(__doc__)
+    return run(Card(), argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

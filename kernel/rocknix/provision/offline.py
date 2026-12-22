@@ -173,7 +173,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True):
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
                          "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR}
-                or name.startswith("bird/"), "unexpected boot member")
+                or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
     compatible(files, managed, release=release, pinned=pinned)

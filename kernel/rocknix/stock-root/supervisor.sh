@@ -501,6 +501,16 @@ run_battery_settings() {
 	fi
 }
 
+# Tools > Update (docs/ONE_BUILD_UPDATE.md). Exit 10: a build changed.
+run_update() {
+	local result=0
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" || result=$?
+	printf 'bird update result=%s uptime=' "$result"
+	uptime_now
+	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -527,6 +537,7 @@ dispatch_handoff_action() {
 		14) consume_handoff_action && request_reboot ;;
 		15) consume_handoff_action && run_input_tester ;;
 		16) consume_handoff_action && run_battery_settings ;;
+		17) consume_handoff_action && run_update ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -539,7 +550,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16) return 0 ;;
+		10|11|12|13|14|15|16|17) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -848,6 +859,7 @@ while :; do
 		14) request_reboot ;;
 		15) run_input_tester ;;
 		16) run_battery_settings ;;
+		17) run_update ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
 				"$RESULT"

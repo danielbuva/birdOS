@@ -203,6 +203,16 @@ def bind_routes(card, selection, release, *, native_rows=None):
     run("bash", "-n", runner)
 
 
+def trust_updates(public, card, rows):
+    """The keys Tools > Update accepts, the same ones the rescue tool does."""
+    from offline import public_keys
+    public_keys(public)  # Refuses anything else in the file.
+    name = "update/trust.pubs"
+    (card/"update").mkdir(exist_ok=True)
+    shutil.copyfile(public, card/name)
+    rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
+
+
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
@@ -218,6 +228,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         if rescue_key is not None:
             import rescue
             rescue.install(rescue_key, work/"rescue", card, overlay, rows)
+            trust_updates(rescue_key, card, rows)
     elif rescue_key is not None:
         raise ValueError("the rescue tool supports layout A only")
     change(contract, "/dev/mmcblk0p6", device)

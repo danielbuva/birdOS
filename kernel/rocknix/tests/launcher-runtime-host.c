@@ -4208,11 +4208,12 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 3U &&
+                    current_count() == 4U &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
-                    strcmp(tools_item[2], "BATTERY") == 0,
-                "Tools did not expose Battery after the existing tools");
+                    strcmp(tools_item[2], "BATTERY") == 0 &&
+                    strcmp(tools_item[3], "UPDATE") == 0,
+                "Tools did not expose Battery and Update after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4228,6 +4229,13 @@ static int run_phase9_menu_hierarchy_tests(void) {
     action = select_current();
     ok &= check(action == ACTION_BATTERY_SETTINGS && action_preserves_frame(action),
                 "Tools Battery did not preserve its return screen");
+    selection = 3U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_UPDATE && action_preserves_frame(action),
+                "Tools Update did not hand off");
+    selection = 2U;
+    action = ACTION_BATTERY_SETTINGS;
     reset_fake_file(FAKE_FD, 0, 0);
     begin_fake_file_write_capture();
     action = write_handoff_action(action);

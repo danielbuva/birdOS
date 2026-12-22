@@ -100,6 +100,12 @@ def compose(work, release, hdmi, profile="console-full"):
     for name in ("bird-log-prune.py", "bird-library-index.py", "generate-launcher-catalog.py",
                  "bird-device-contract.tsv"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
+    # Tools > Update. Outside bird/, so no boot reads or hashes it.
+    (card / "update").mkdir()
+    sys.path.insert(0, str(INTEGRATION / "provision"))
+    import handheld
+    for name, source in handheld.parts().items():
+        install(source, card / "update" / name)
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))

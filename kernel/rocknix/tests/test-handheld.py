@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""The on-console updater (provision/handheld.py) on disposable directories."""
+import contextlib
+import importlib
+import io
+import multiprocessing
+import os
+from pathlib import Path
+import shutil
+import struct
+import sys
+import unittest
+from unittest.mock import patch
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
+import handheld as h
+import offline as u
+
+built = importlib.import_module("test-offline-build")
+put = built.put
+PROVISION = Path(h.__file__).parent
+
+
+class Answers:
+    def __init__(self, *answers):
+        self.answers, self.shown = list(answers), []
+
+    def show(self, *lines):
+        self.shown.append(" / ".join(x for x in lines if x))
+
+    def ask(self, *lines):
+        self.show(*lines)
+        return self.answers.pop(0)
+
+    def tell(self, *lines):
+        self.show(*lines)
+
+
+def add_update(boot, trust):
+    """What card.py and finalize_layout put in a release."""
+    rows = (boot/"deploy-manifest.tsv").read_text()
+    files = {name: source.read_bytes() for name, source in h.parts().items()}
+    for name, body in {**files, "trust.pubs": trust.read_bytes()}.items():
+        put(boot, "update/"+name, body)
+        size, sha = u.record(boot/"update"/name)
+        rows += f"file\tupdate/{name}\t644\t{size}\t{sha}\n"
+    (boot/"deploy-manifest.tsv").write_text(rows)
+    (boot/".complete").write_text(u.record(boot/"deploy-manifest.tsv")[1]+"\n")
+
+
+class Handheld(built.BuildFixture):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None):
+        path = self.root/f"bundle-{release}"
+        built.fixture(path/"boot", path/"runtime", release, list(options))
+        add_update(path/"boot", trust or self.trusted)
+        u.sign_build(path, key or self.key, number, follows)
+        return path
+
+    def setUp(self):
+        super().setUp()
+        put(self.root, "power/capacity", b"80\n")
+        put(self.root, "power/status", b"Discharging\n")
+        patcher = patch.object(h, "check_loader", lambda *a: None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def card(self, *answers, running=None):
+        """The console as it would start now: it runs what the selector names."""
+        put(self.root, "cmdline", f"quiet bird_release={running or u.selected(self.flash/u.SELECTOR)}\n".encode())
+        return h.Card(flash=self.flash, data=self.data, work=self.root/"run", cmdline=self.root/"cmdline",
+                      power=self.root/"power", writable=lambda flash, at: contextlib.nullcontext(flash),
+                      console=Answers(*answers))
+
+    def copy(self, release, number, follows, **kwargs):
+        out = self.data/f"birdos-{release}{h.SUFFIX}"
+        h.pack(self.bundle(release, number, follows, **kwargs), out)
+        return out
+
+    def press(self, *answers):
+        """Tools > Update. The installer it hands over to runs in this process."""
+        card = self.card(*answers)
+        handed = []
+
+        def execv(python, argv):
+            handed.append(argv)
+            raise SystemExit
+        with patch.object(os, "execv", execv), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                status = h.run(card, [])
+            except SystemExit:
+                argv = handed[0]
+                self.assertEqual(Path(argv[2]).read_bytes(), (PROVISION/"handheld.py").read_bytes())
+                status = h.run(card, argv[3:])
+        self.assertEqual(card.console.answers, [], card.console.shown)
+        return status, card.console.shown
+
+    def test_install_then_keep(self):
+        update = self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(self.active(), "v2")
+        self.assertFalse(update.exists())
+        self.assertFalse((self.data/"Bird/incoming/update").exists())
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
+        self.assertEqual(self.press(True)[0], 0)  # keep it, then no file
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        self.assertFalse((self.flash/"bird-releases/v1").exists())
+
+    def test_go_back_then_a_newer_file(self):
+        self.copy("v2", 2, 1)
+        self.press(True)
+        status, shown = self.press(False, False)
+        self.assertEqual((status, self.active()), (0, "v2"), shown)
+        self.assertEqual(self.press(False, True)[0], h.RESTART)
+        self.assertEqual(self.active(), "v1")
+        self.copy("v3", 3, 1)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v3"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
+        self.assertFalse((self.flash/"bird-releases/v2").exists())
+
+    def test_cancel_changes_nothing(self):
+        self.copy("v2", 2, 1)
+        before = u.inventory(self.flash), u.inventory(self.data)
+        self.assertEqual(self.press(False)[0], 0)
+        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+
+    def refused(self, words, *answers):
+        before = u.inventory(self.flash)
+        status, shown = self.press(*answers)
+        self.assertIn(words, shown[-1], shown)
+        self.assertEqual(u.inventory(self.flash), before)
+        self.assertEqual(self.active(), "v1")
+        self.assertFalse((self.data/"Bird/incoming/update").exists())
+        return status
+
+    def test_what_is_not_offered(self):
+        self.refused("NO UPDATE FILE FOUND")
+        put(self.data, "junk"+h.SUFFIX, b"not a zip")
+        self.refused("THIS UPDATE CAN NOT BE USED")
+        self.copy("v2", 2, 1, key=self.other)
+        self.refused("THIS UPDATE CAN NOT BE USED")
+        self.copy("v0", 0, 0)
+        self.refused("THIS CARD IS UP TO DATE")
+
+    def test_newest_file_wins_and_a_skipped_build_is_refused(self):
+        self.copy("v2", 2, 1)
+        self.copy("v3", 3, 2)
+        self.assertEqual(self.refused("build skipped", True), 1)
+
+    def test_battery_and_space(self):
+        self.copy("v2", 2, 1)
+        put(self.root, "power/capacity", b"25\n")
+        self.refused("charge the battery", True)
+        put(self.root, "power/status", b"Charging\n")
+        full = shutil._ntuple_diskusage(1 << 30, 1 << 30, 1 << 20)
+        with patch.object(h.shutil, "disk_usage", lambda path: full):
+            self.refused("free up", True)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+
+    def test_damaged_download(self):
+        update = self.copy("v2", 2, 1)
+        with zipfile.ZipFile(update) as archive:
+            info = archive.getinfo("runtime/"+u.SYSTEM)
+        raw = bytearray(update.read_bytes())
+        name, extra = struct.unpack_from("<HH", raw, info.header_offset+26)
+        raw[info.header_offset+30+name+extra] ^= 1
+        update.write_bytes(raw)
+        self.assertEqual(self.refused("", True), 1)
+
+    def test_a_release_without_the_updater_is_not_packed(self):
+        bundle = self.bundle("v2", 2, 1)
+        (bundle/"boot/update/trust.pubs").unlink()
+        self.assertRaisesRegex(ValueError, "trust.pubs", h.pack, bundle, self.data/("x"+h.SUFFIX))
+
+    def test_names_that_leave_the_folder(self):
+        for name in ("/etc/x", "boot/../../x", "boot//x", "boot/", "boot", "other/x", "runtime/a\\..\\x"):
+            self.assertRaisesRegex(ValueError, "unsafe name", h.extract, None, name, self.root/"x", 0, "")
+
+    def test_the_installer_runs_from_the_release_alone(self):
+        """On a handheld there is no repository beside it."""
+        alone = self.v1/"boot/update"
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import handheld, components;"
+                "components.resolve(['music']); assert components.HERE.name == 'update';"
+                "assert (components.HERE/'pack-mount.sh').is_file()")
+        built.subprocess.run([sys.executable, "-I", "-B", "-c", code, alone], check=True, cwd=self.root)
+
+    def test_a_replaced_key(self):
+        new = self.root/"new"
+        built.subprocess.run(["openssl", "genrsa", "-out", new, "3072"], check=True, capture_output=True)
+        built.subprocess.run(["openssl", "pkey", "-in", new, "-pubout", "-out", new.with_suffix(".pub")],
+                             check=True)
+        after = self.keys("after", new, self.spare)
+        self.copy("v2", 2, 1, key=self.spare, trust=after)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.press(True)[0], 0)  # v1 was signed by the dropped key
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        self.copy("v3", 3, 2, key=self.key, trust=after)
+        self.assertIn("CAN NOT BE USED", self.press()[1][-1])
+
+    def test_a_power_cut_at_any_step(self):
+        """Cut at each write, then use Tools > Update until the new build is kept."""
+        self.copy("v2", 2, 1)
+        saved = self.root/"saved"
+        for tree in (self.flash, self.data):
+            shutil.copytree(tree, saved/tree.name)
+
+        def reset():
+            for tree in (self.flash, self.data):
+                shutil.rmtree(tree)
+                shutil.copytree(saved/tree.name, tree)
+
+        total = 0
+        for operation in ("fsync", "replace", "mkdir", "unlink", "rmdir", "copyfileobj"):
+            nth = 0
+            while True:
+                reset()
+                nth += 1
+                child = multiprocessing.get_context("fork").Process(target=self.cut, args=(operation, nth))
+                child.start()
+                child.join()
+                if child.exitcode == 0:
+                    break
+                self.assertEqual(child.exitcode, 91)
+                total += 1
+                with self.subTest(operation=operation, nth=nth):
+                    self.assertIn(self.active_after_cut(), ("v1", "v2"))
+                    self.finish()
+        self.assertGreater(total, 30)
+
+    def cut(self, operation, nth):
+        """Install and keep, dying at the nth call of one file operation."""
+        owner = {"mkdir": Path, "unlink": Path, "rmdir": Path, "copyfileobj": shutil}.get(operation, os)
+        original, calls = getattr(owner, operation), 0
+
+        def die(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == nth:
+                if operation == "copyfileobj":
+                    args[1].write(args[0].read(1))
+                    args[1].flush()
+                else:
+                    original(*args, **kwargs)
+                os._exit(91)
+            return original(*args, **kwargs)
+        with patch.object(owner, operation, die):
+            status = self.press(True)[0]
+            if status == h.RESTART:
+                status = self.press(True)[0]
+        os._exit(0 if status == 0 else 92)
+
+    def active_after_cut(self):
+        return u.installed_build(self.flash, self.data, self.pub,
+                                 u.selected(self.flash/u.SELECTOR))["release"]
+
+    def finish(self):
+        for _ in range(3):
+            if u.stored_builds(self.data) == ["v2"] and self.active_after_cut() == "v2":
+                return
+            card = self.card(True)
+            handed = []
+
+            def execv(python, argv):
+                handed.append(argv)
+                raise SystemExit
+            with patch.object(os, "execv", execv), contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    h.run(card, [])
+                except SystemExit:
+                    h.run(card, handed[0][3:])
+        self.fail(f"stuck: {u.stored_builds(self.data)} {card.console.shown}")
+
+
+class Screen(unittest.TestCase):
+    def test_version_names(self):
+        self.assertEqual(h.label("v0.1.0-alpha.1-iabd7fa4"), ("birdOS 0.1.0-alpha.1", "build abd7fa4"))
+        self.assertEqual(h.label("v6.23-i3fca818"), ("birdOS 6.23", "build 3fca818"))
+        self.assertEqual(h.label("v2"), ("v2",))
+
+    def test_frame(self):
+        blank = h.frame([])
+        self.assertEqual(len(blank), 720*480*4)
+        self.assertNotEqual(h.frame(["A"]), blank)
+        self.assertEqual(len(h.frame(["x"*200, "~{}"])), len(blank))
+
+    def test_font_is_the_rescue_tools(self):
+        self.assertEqual(len(h.FONT), 64*5)
+
+
+def load_tests(loader, tests, pattern):
+    return unittest.TestSuite(loader.loadTestsFromTestCase(c) for c in (Handheld, Screen))
+
+
+if __name__ == "__main__":
+    unittest.main()

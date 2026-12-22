@@ -10,7 +10,6 @@ and writes are offline.py's (docs/ONE_BUILD_UPDATE.md). This adds only the
 transport and a short writable window on BIRD, which is read-only while birdOS
 runs.
 """
-import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -18,15 +17,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-PARTS = ("offline.py", "components.py", "layout.py")
-
-
-def check_loader(disk, size, digest):
-    """The one supported loader must sit at 8 KiB, byte for byte."""
-    with open(disk, "rb") as f:
-        f.seek(8192)
-        if hashlib.sha256(f.read(size)).hexdigest() != digest:
-            raise ValueError("this card does not hold the supported loader")
+PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh")
+sys.path.append(str(ROOT/"kernel/rocknix/provision"))  # On the device they sit beside this file.
 
 
 def extents(path):
@@ -46,42 +38,10 @@ def extents(path):
     return runs
 
 
-class Writable:
-    """BIRD, writable at a private path. /flash and its binds stay read-only."""
-    RDONLY, NOATIME, REMOUNT, BIND, REC, PRIVATE = 1, 1024, 32, 4096, 16384, 1 << 18
-
-    def __init__(self, flash, at):
-        import ctypes
-        self.flash, self.at = flash, at
-        self.libc = ctypes.CDLL(None, use_errno=True)
-
-    def call(self, name, *args):
-        import ctypes
-        if getattr(self.libc, name)(*args) != 0:
-            code = ctypes.get_errno()
-            raise OSError(code, f"{name}: {os.strerror(code)}")
-
-    def mount(self, source, target, flags):
-        self.call("mount", *(os.fsencode(x) if x else None for x in (source, target)), None, flags, None)
-
-    def __enter__(self):
-        self.call("unshare", 0x20000)  # CLONE_NEWNS
-        self.mount(None, "/", self.REC | self.PRIVATE)
-        self.at.mkdir(parents=True, exist_ok=True)
-        # Not recursive, so this shows BIRD without the running release's binds.
-        self.mount(self.flash, self.at, self.BIND)
-        self.mount(None, self.at, self.REMOUNT | self.NOATIME)
-        return self.at
-
-    def __exit__(self, *error):
-        os.sync()
-        self.mount(None, self.at, self.REMOUNT | self.NOATIME | self.RDONLY)
-        self.call("umount2", os.fsencode(self.at), 0)
-
-
 def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
            disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
     import offline as u
+    from handheld import Writable, check_loader
     check_loader(disk, u.LOADER_BYTES, u.LOADER)
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
@@ -118,6 +78,7 @@ def host(action, *args):
 
     send(ROOT/"kernel/rocknix/provision", PARTS, work+"/tool")
     ssh(f"cat >{work}/tool/bird-update.py", stdin=Path(__file__).open("rb"))
+    ssh(f"cat >{work}/tool/catalog.json", stdin=(ROOT/"site/catalog.json").open("rb"))
     ssh(f"cat >{work}/tool/key.pub", stdin=public.open("rb"))
     if action == "install":
         send(args[0], sorted(p.name for p in Path(args[0]).iterdir()), incoming)
