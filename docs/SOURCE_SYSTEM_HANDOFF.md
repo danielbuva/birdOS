@@ -556,23 +556,15 @@ reservation. The current ABI, boot layout and release pins are unchanged.
 
 ## Reuse before rebuilding
 
-On this Mac the ignored `kernel/work/composition` holds the six checked
-archive sets. Docker images `bird-source` and `bird-source-boot` use tag
-2025.02.20, linux/arm64. The current build uses `bird-source-rc4`
-and `bird-source-rc4-armhf`:
+On this Mac the ignored `kernel/work/composition` holds the checked source
+archives. Docker images `bird-source` and `bird-source-boot` use tag
+2025.02.20, linux/arm64. A build uses one volume and its `-armhf` pair.
 
-| Output | State on 2026-12-20 | Next build |
-| --- | --- | --- |
-| Both bases | Include the Mesa, Compose, SDL mapping and SDL Wayland patches. Recipe fingerprint of 7a73734 | Reuse while `compose.sh` accepts the fingerprint |
-| `boot`, `port-libs` | Copied from `bird-source-rc2`, recipe inputs unchanged | Reuse. The launcher and early init come from the checkout |
-| 34 AArch64 cores | Same, including the save fixes | Reuse |
-| `core-beetle-pce-fast` | Rebuilt with its pinned identity | Reuse |
-| `apps`, `reader`, `providers`, all ARM32 outputs, SYSTEM | Rebuilt at 08fe2b7 with reader, PSP and save fixes | Repeat `apps`, `apps-armhf`, `reader`, `providers`, then `system-multilib` and its test, from current `main` |
-
-The removed 7a73734 multilib SYSTEM (`51c29fda72f4`, 328,192,000 bytes) passed
-the service guest with defaults, overrides and a fresh seed, and the frontend
-save checks on both ABIs. It was not boot-tested from a card image and never
-ran on a handheld.
+Since build 13 `buildroot.patch` changed (Bash, coreutils, kmod and HarfBuzz
+link fewer libraries). `compose.sh` rejects a volume prepared before that, so
+the next build starts from an empty pair and rebuilds every stage. Only the
+`cache` folder of checked downloads carries over. After it, a stage can be
+reused while its recipe and everything below it are unchanged.
 
 **No stage after the base checks the recipe an earlier output came from.**
 `system-multilib` packs whatever is there. Before building, compare the
