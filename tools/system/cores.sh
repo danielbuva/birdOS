@@ -79,7 +79,17 @@ cores_prepare_source() {
         # A game file may be refused, but never end the frontend.
         snes9x) recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does.
-        flycast2021) recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0 ;;
+        # Tell the driver each draw's vertex range. Wait for a picture instead of
+        # dropping it, under a new name so old saved settings don't turn that off.
+        flycast2021)
+            recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
+            sed -i 's/"_synchronous_rendering"/"_wait_for_render"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
+            recipe_patch "$recipe/flycast-wait.patch" -p1 --fuzz=0 ;;
+        # Copy pictures on the GPU, and don't draw the same one again.
+        mupen64plus_next)
+            recipe_patch "$recipe/mupen-blit.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mupen-repeat.patch" -p1 --fuzz=0 ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
         stella|fuse|gearsystem) recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0 ;;

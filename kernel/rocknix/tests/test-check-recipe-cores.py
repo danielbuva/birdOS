@@ -114,7 +114,12 @@ with tempfile.TemporaryDirectory() as tmp:
     core_archive("fbneo", "fbneo-lr", ".",
                  {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n"}, revision)
     core_archive("mupen64plus_next", "mupen64plus_next-lr", ".",
-                 {f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}": "#include <string>\n" for ext in ("cpp", "hpp")}, revision)
+                 {f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}": "#include <string>\n" for ext in ("cpp", "hpp")}
+                 | {"notes.txt": before}, revision)
+    blit = before.replace("stage=raw", "stage=blit")
+    repeat = blit.replace("stage=blit", "stage=repeat")
+    (recipe / "mupen-blit.patch").write_text(diff("notes.txt", before, blit))
+    (recipe / "mupen-repeat.patch").write_text(diff("notes.txt", blit, repeat))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
 
     # The archive helper adds the distribution-test directory. Its
@@ -171,6 +176,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"
     work = fresh("mupen")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
+    assert (work / "notes.txt").read_text() == repeat
     for ext in ("cpp", "hpp"):
         assert (work / f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}").read_text() == "#include <string>\n#include <cstdint>\n"
 
