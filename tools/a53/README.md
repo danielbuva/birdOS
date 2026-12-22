@@ -430,6 +430,12 @@ Take the same lines with `--arm cut` on the build with the cuts. A program that
 stays open or draws doesn't belong here. `files` includes the program itself and
 its loader. Checked on a host only.
 
+### Press to sound (isolated lab only)
+
+[press-sound.c](press-sound.c) times an injected button to the sample leaving the
+sound card and counts gaps, for RetroArch and SDL games. Build and steps:
+[AUDIO_SESSION](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
+
 ### RetroArch pacing probe (isolated lab only)
 
 The packaged AArch64 frontend imports DRM page flips, udev reads and ALSA

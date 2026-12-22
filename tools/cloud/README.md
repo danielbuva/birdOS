@@ -224,6 +224,14 @@ a dummy sound card, without root or Docker. It compares the
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
 `kernel/work/audio-guest`. Remove that directory afterwards.
 
+## Press to sound guest
+
+[press_guest.py](press_guest.py) runs the pinned RetroArch and SDL in the audio
+guest, presses a button and times the change at the card
+([results](../../docs/AUDIO_SESSION.md#what-the-guest-shows)). It also needs `cmake`,
+`make` and `pkg-config`. QEMU counts instructions as time there, so guests can
+share a busy host. All cases take about 15 minutes on four cores; name some to run fewer.
+
 ## Bluetooth guest
 
 [bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
