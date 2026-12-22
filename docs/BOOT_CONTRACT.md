@@ -94,6 +94,7 @@ The linked reader fetches
 [one header sector](https://github.com/u-boot/u-boot/blob/v2026.01/include/spl_load.h#L17-L27)
 and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
 including the first sector again. All three components are embedded.
+A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
 
 | Loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
 |---|---:|---:|---:|

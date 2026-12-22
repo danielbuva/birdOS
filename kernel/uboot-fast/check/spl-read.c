@@ -29,10 +29,11 @@ static ulong read_blocks(void *dev, ulong start, ulong count, u8 *dst)
 	emit("lba", start);
 	emit("blocks", count);
 	emit("buffer", (ulong)dst);
-	if (++calls == disk->fail || start != 96 || !count || count > disk->blocks)
+	if (++calls == disk->fail || start < 96 || !count ||
+	    start - 96 + count > disk->blocks)
 		return 0;
 	for (ulong i = 0; i < count * 512; i++)
-		dst[i] = disk->fit[i];
+		dst[i] = disk->fit[(start - 96) * 512 + i];
 	return count;
 }
 

@@ -36,8 +36,9 @@ def align4(data: bytes) -> bytes:
 def make_fit(
     root_timestamps: tuple[bytes, ...] = (struct.pack(">I", 0x11223344),),
     child_timestamp: bytes | None = None,
+    external: bytes | None = None,
 ) -> bytes:
-    strings = b"timestamp\0description\0"
+    strings = b"timestamp\0description\0data-offset\0data-size\0"
     timestamp_name = 0
     description_name = len(b"timestamp\0")
 
@@ -58,13 +59,20 @@ def make_fit(
         structure += begin_node("images")
         structure += prop(timestamp_name, child_timestamp)
         structure += struct.pack(">I", 2)
+    if external is not None:
+        structure += begin_node("image")
+        structure += prop(strings.index(b"data-offset"), struct.pack(">I", 0))
+        structure += prop(
+            strings.index(b"data-size"), struct.pack(">I", len(external))
+        )
+        structure += struct.pack(">I", 2)
     structure += struct.pack(">II", 2, 9)
 
     reserve_offset = 40
     reserve_map = b"\0" * 16
     structure_offset = reserve_offset + len(reserve_map)
     strings_offset = structure_offset + len(structure)
-    trailing = b"\0" * 12
+    trailing = b"\0" * (12 + -len(strings) % 4)
     total_size = strings_offset + len(strings) + len(trailing)
     header = struct.pack(
         ">10I",
@@ -79,7 +87,7 @@ def make_fit(
         len(strings),
         len(structure),
     )
-    return header + reserve_map + structure + strings + trailing
+    return header + reserve_map + structure + strings + trailing + (external or b"")
 
 
 def expect_rejected(function, diagnostic: str) -> None:
@@ -112,6 +120,17 @@ def test_exact_patch(module) -> None:
 
         module.patch_file(path, replacement, old)
         assert path.read_bytes() == original
+
+
+def test_images_after_the_header(module) -> None:
+    fit = make_fit(external=b"\xa5" * 1000)
+    expected = module.find_root_timestamp(make_fit(external=b""))
+    for padding in (0, 511):
+        assert module.find_root_timestamp(fit + bytes(padding)) == expected
+    for wrong in (fit[:-1], fit + bytes(512), make_fit() + b"\0" * 512):
+        expect_rejected(
+            lambda: module.find_root_timestamp(wrong), "FIT size is not exact"
+        )
 
 
 def test_fail_closed(module) -> None:
@@ -194,6 +213,7 @@ def test_real_shipping_round_trip(module) -> bool:
 def main() -> None:
     module = load_patcher()
     test_exact_patch(module)
+    test_images_after_the_header(module)
     test_fail_closed(module)
     shipping_ran = test_real_shipping_round_trip(module)
     suffix = " (real shipping FIT round trip verified)" if shipping_ran else ""
