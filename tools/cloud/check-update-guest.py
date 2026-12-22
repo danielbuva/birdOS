@@ -109,13 +109,8 @@ if [ "$stage" = cut ]; then
 	# BIRD is writable only in the updater's own mount namespace.
 	w=/proc/$pid/root/run/bird-update/flash/${at#?}
 	case $at in *data/*) w=/storage/bird-data/${at#*data/} ;; esac
-	# An exited child stays signalable until waited for: read its state.
-	alive() { read -r _ _ state _ </proc/$pid/stat && [ "$state" != Z ] || { echo "GUEST missed $at"; poweroff -f; }; }
-	case $at in
-	+*) until [ -e "$w" ]; do alive; done ;;
-	-*) until [ -e "$w" ]; do alive; done; while [ -e "$w" ]; do alive; done ;;
-	esac
-	echo b >/proc/sysrq-trigger
+	/cut "${at%"${at#?}"}$w" $pid
+	echo "GUEST missed $at"; poweroff -f
 fi
 $tool; echo "RESULT $?"
 echo "FRAME $(wc -c </dev/fb0)"
@@ -157,6 +152,36 @@ int main(int argc, char **argv) {
 }
 """
 
+# Resets the machine once a file appears (+path) or goes away again (-path).
+# Some files live only while they are written, too briefly for a shell loop.
+CUT = r"""
+#include <fcntl.h>
+#include <sched.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+    struct sched_param first = { .sched_priority = 1 };
+    int trigger = open("/proc/sysrq-trigger", O_WRONLY), seen = 0;
+    char stat[64], line[512];
+    snprintf(stat, sizeof(stat), "/proc/%s/stat", argv[2]);
+    sched_setscheduler(0, SCHED_FIFO, &first);
+    for (unsigned n = 1;; n++) {
+        int there = !access(argv[1] + 1, F_OK);
+        seen |= there;
+        if (seen && there == (*argv[1] == '+')) { write(trigger, "b", 1); pause(); }
+        if (n % 256 == 0) {  /* An exited tool stays as a zombie until waited for. */
+            int fd = open(stat, O_RDONLY), size = fd < 0 ? 0 : read(fd, line, sizeof(line) - 1);
+            char *state;
+            close(fd);
+            line[size > 0 ? size : 0] = 0;
+            if (!(state = strrchr(line, ')')) || state[2] == 'Z') return 1;
+        }
+        usleep(2000);  /* Leaves the emulated processor to the tool. */
+    }
+}
+"""
+
 
 class Guest(rescue_guest.Guest):
     def __init__(self, work, kernel, python, busybox, modules):
@@ -184,8 +209,10 @@ class Guest(rescue_guest.Guest):
             shutil.copy(module, self.root/f"modules/{i:02}.ko")
         (self.root/"init").write_text(INIT)
         (work/"press.c").write_text(PRESS)
-        run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/"press.c", "-o", self.root/"press")
-        for name in ("init", "press", "bin/busybox", "usr/bin/python3"):
+        (work/"cut.c").write_text(CUT)
+        for name in ("press", "cut"):
+            run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/f"{name}.c", "-o", self.root/name)
+        for name in ("init", "press", "cut", "bin/busybox", "usr/bin/python3"):
             (self.root/name).chmod(0o755)
         self.archive()
 
@@ -352,8 +379,16 @@ def main(kernel, python, busybox, *modules):
 
         def cut(job):
             name, at, keys, source = job
-            card = copy(name, source)
-            text = guest.press(card, keys, "cut", at)
+            for tries in range(5, -1, -1):
+                card = copy(name, source)
+                try:
+                    text = guest.press(card, keys, "cut", at)
+                    break
+                except AssertionError as error:
+                    # The selector's scratch file lives for a moment only, so
+                    # a busy host can miss it. That run cut nothing.
+                    if not tries or "GUEST missed" not in str(error):
+                        raise
             assert "sysrq: Resetting" in text and "RESULT" not in text, text[-3000:]
             # Use Tools > Update until the new build is kept.
             for _ in range(3):

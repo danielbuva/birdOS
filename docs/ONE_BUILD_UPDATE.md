@@ -179,7 +179,7 @@ shared: on FAT, a cut just after a rename can leave the new name empty, and
 every later attempt then stopped on an "unexpected partial file". An empty
 file in a half-written build is now written again.
 
-**Optional parts** ([choices](CHOICES.md#updates-and-the-signature-dani)). A
+**Optional parts** ([choices](CHOICES.md#updates-and-the-signature-approved)). A
 build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
 ([the rule](CHOICES.md#what-an-update-keeps)). After choosing more, copy the
