@@ -147,6 +147,36 @@
     "restriction": "redistribution-unconfirmed",
     "sha256": "1aaa59d2a2f4f2fd63d907cef5e31e167cbd50aa3e25369e8c2b709d183718e4"
   },
+  "core/flycast2021.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/flycast2021.tgz:LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "core/flycast2021.tgz:README.md, sha256:dea1cc5d0999b2481d64420ad385d5b1bf5ce9b1b6eff11da699af5c6aec34f5",
+      "core/flycast2021.tgz:Makefile, sha256:a96253c7ed246257e642fc8a2d91b7cf9cbe91f8a7165cd9051bddf5bebaa281",
+      "core/flycast2021.tgz:Makefile.common, sha256:21d0b03385dfd2942ff19fdd88f1a1891de0c4a28b62963b8c511e3a907bb521",
+      "core/flycast2021.tgz:core/deps/glslang/LICENSE.txt, sha256:d3cbc77d99642114bc925cce51eda84b48ae4879947ac89941a2e2aa4150db76",
+      "core/flycast2021.tgz:core/deps/libchdr/LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "core/flycast2021.tgz:core/deps/miniupnpc/LICENSE, sha256:ba6d4c163f15d1a9ecd81cfaf588b8f71556087e31effa91e356a9070cef7e4f",
+      "core/flycast2021.tgz:core/deps/picotcp/COPYING, sha256:af5a2bc623f97a8707322a971e78067c8a1fd25c7493328b52a9baafee97e735",
+      "core/flycast2021.tgz:core/deps/picotcp/LICENSE.GPLv2, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "core/flycast2021.tgz:core/deps/picotcp/LICENSE.GPLv3, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "core/flycast2021.tgz:core/deps/xbrz/License.txt, sha256:321429c853d59b621414832581e93ff38586c348aa2de43c7e571b33423d670a",
+      "core/flycast2021.tgz:core/deps/xbrz/xbrz.h, sha256:a89569a96661fd81f66e1106bd4243bdf2c8cbea61c44556e53001b25375a898",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/package.mk, sha256:b64079a86a64d61a9c49f1f99d29e1ff5f147a750449c7587dca693a419a89e2",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/01-fix-gcc14.patch, sha256:c8a480c2007174d6b59613b83d42b08e969397dce8b6b44e8a3d4d716ad27070",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/aarch64/000-platform.patch, sha256:30a57e10d69ab5df54743bd3b5a9e5ec355af6a25a9b16673ffa380e5ce0e999",
+      "tools/system/flycast-lock.patch, sha256:dbd9c465f87596ee403b2e71408e0622723937d3619de945b7e463794710feb5",
+      "Makefile.common conditionally compiles xBRZ only with HAVE_TEXUPSCALE=1, Makefile default 0. GLSLANG guarded by HAVE_VULKAN; picoTCP bundled by default when not system-provided. Confirm final H700 FORCE_GLES build and actual linked scope for mixed licenses; xBRZ exception does not by itself authorize arbitrary GPL2-only combinations. Recipe also renames core option identity, removes comment delimiters in postprocess function range with digest check, sets H700/GLES flags and pinned revision; include inline changes and source-offer details. No basis for a BIOS/game asset grant."
+    ],
+    "license": "GPL-2.0 Flycast fork; picoTCP GPL-2.0 or GPL-3.0, libchdr and miniupnpc BSD-style, glslang multi-component license; xBRZ GPL-3.0 with MAME-specific linking exception",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/01-fix-gcc14.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/aarch64/000-platform.patch",
+      "tools/system/flycast-lock.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "8aa94bdd669bab05a10ff03c8a977eccd41a30063271da3f81a7a50b1a72f4ca"
+  },
   "core/fmsx.tgz": {
     "evidence": [
       "tools/system/cores.sh",
@@ -270,6 +300,41 @@
     ],
     "restriction": "none-recorded",
     "sha256": "c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8"
+  },
+  "core/mupen64plus_next.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/mupen64plus_next.tgz:LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "core/mupen64plus_next.tgz:Makefile, sha256:273dc90cdcaab8e8e542a0dcbf79345d9321a83ce21dcaa8efcdcf37a3ac8bc7",
+      "core/mupen64plus_next.tgz:Makefile.common, sha256:e79f798a12bb0f8b4384a487388f523c56ba9e7d477700e4a6d8e5885095ffe7",
+      "core/mupen64plus_next.tgz:GLideN64/LICENSE, sha256:7cbdf16d66376d39046abb11a26e5f5823fb631bfc48d4309f5c227957e66d45",
+      "core/mupen64plus_next.tgz:GLideN64/licenses/GLSL-FXAA/LICENSE.md, sha256:91515553fda3d86e82454bab0eb876a2cb9a31c0dcb8be640870fed624e53697",
+      "core/mupen64plus_next.tgz:GLideN64/licenses/Glow/LICENSE, sha256:13a3b6d268be629a2a3f7078639e688c9bbc564c7f0c99063db3ad4952512f98",
+      "core/mupen64plus_next.tgz:GLideN64/licenses/gles2n64/LICENSE, sha256:9ccf26cfe845e0eb8bb58053e47366e7ab6b697ae010f7650978d4b71b7d1fc1",
+      "core/mupen64plus_next.tgz:GLideN64/licenses/readerwriterqueue/LICENSE.md, sha256:74aeda891b7216355084e184f4b908fc166862c12a80d20cda72c2d2a34f8ea8",
+      "core/mupen64plus_next.tgz:mupen64plus-core/LICENSES, sha256:9965cd2096de0bf94290b9004c27760c7e738202313b32137ba909686e3aa86a",
+      "core/mupen64plus_next.tgz:mupen64plus-core/doc/font-license, sha256:1b79efd3785d8825a2d7dffa3e9e534eab9562c7af99cd798dba31f048049a2e",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-hle/LICENSES, sha256:d159cdbd6f4401463d9ca83490f69a7624f69bb0070570497d2ef5463114ecc3",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-cxd4/COPYING, sha256:a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/LICENSE, sha256:3dcbbf07bd9ebb0b6fd117826d5c3fd35bdbfd4b31bb9ebebb4e74aef6959b32",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/LICENSE.MIT, sha256:98295fe4fb291c433b705d40710cd44aaa09e7944943afb8a4ec02e9a4f59289",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/LICENSE.LESSER, sha256:a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/lightning/COPYING, sha256:fc82ca8b6fdb18d4e3e85cfd8ab58d1bcd3f1b29abe782895abd91d64763f8e7",
+      "core/mupen64plus_next.tgz:mupen64plus-rsp-paraLLEl/lightning/COPYING.LESSER, sha256:a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
+      "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/LICENSE, sha256:29e3d9c8af52aa066b05be4ed348b2184052e99b793779c38baca2c6e00240c5",
+      "core/mupen64plus_next.tgz:mupen64plus-core/src/device/pif/bootrom_hle.c, sha256:800016709d4ad5ea6aa0c23938489b5cb63eab57aba50880c28dc2b78c71aaf4",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/package.mk, sha256:d0c5d7c40e0a8096f937c5ee38d0172687d667312666bf3503d7504c1615216c",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/000-platform.patch, sha256:3f63effe3dd3d668ea188812f96144e3f58258264398c464ec969a9894d5e316",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/001-fix-building-with-gcc15.patch, sha256:cb62104cf2e2cbe4fe790d03f022a9b047a1366379a6e98068bb33c98900f8b6",
+      "Core LICENSES identifies separate LGPL/GPL OGLFT, BSD, zlib and font terms. paraLLEl RSP warns of dual-licensed Lightning when statically linked; Makefile.common includes Lightning source under HAVE_PARALLEL_RSP, except DEBUG_JIT branch; H700 platform patch sets aarch64 dynarec without enabling parallel flags (defaults 0), actual link inventory remains to be verified. Recipe additionally inserts cstdint includes and applies build flags; include these inline changes. Combined licensing and retained optional source scope need review; no asset/ROM grant inferred."
+    ],
+    "license": "GPL-2.0 Mupen64Plus Core, GLideN64 and RSP HLE; cxd4 CC0, RSP paraLLEl MIT or LGPL-3.0, bundled GNU Lightning GPL-3.0 or LGPL-3.0, RDP MIT; other component notices and Bitstream font terms apply",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/000-platform.patch",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/mupen64plus-nx-lr/patches/001-fix-building-with-gcc15.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "7f8e2b7bffad562de06eac26c1ccadb805155c5822ead7708d6075f863aae589"
   },
   "core/neocd.tgz": {
     "evidence": [
@@ -426,6 +491,35 @@
     "patches": [],
     "restriction": "none-recorded",
     "sha256": "5a376c6621678daff86977de12b1421f1599602683a8d7228f75281ab4274229"
+  },
+  "core/puae2021.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/puae2021.tgz:COPYING, sha256:dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+      "core/puae2021.tgz:README.md, sha256:c7caa8d222816da339beb982d8dc4bf3418a97951787c7e8a0c6db2a94b84842",
+      "core/puae2021.tgz:Makefile.common, sha256:6ef1390bce1a57b43e55da8e9c916372731a54aa3086175e97b1aa2e0a044256",
+      "core/puae2021.tgz:sources/src/aros.rom.c, sha256:7ae65f4fa51c25ad01d354c7bb69f0fe83e6d64b63158b24334c2e4b2e818c9a",
+      "core/puae2021.tgz:sources/src/rommgr.c, sha256:87f613b441cd6bd5c2aba8fdd0c27a7522b0135483b170558246194c58396f03",
+      "core/puae2021.tgz:libretro/libretro-core.c, sha256:f6042a33a88ffe55d6cc9f198d1ce38d9ce3c5e03dfd192f989d3535c6c0b3b7",
+      "core/puae2021.tgz:retrodep/WHDLoad_cmaker.sh, sha256:696a0f8c8f26135ac5dc1eba3668511f0af4214c332b21aa3e3f3b4e8b397306",
+      "core/puae2021.tgz:retrodep/WHDLoad_files.zip.c, sha256:c8a486e8142f920fe6d26bd3bb0bfea3b0c2a53fbfa9569800497ed652e82ffe",
+      "core/puae2021.tgz:retrodep/WHDLoad_hdf.gz.c, sha256:4716e7564e78722017301e77a0475ebcb64db121c3d4253bd13cedc954536818",
+      "core/puae2021.tgz:whdload/WHDLoad_files/C/WHDLoad, sha256:81072d557d69d4b5a69169b50a67d86dd680864b28508a56328a91886a54e090",
+      "core/puae2021.tgz:whdload/WHDLoad_files/C/MultiView, sha256:e086942951ea54a28639525f8eab7a4a3168150a4bffa6bda346e21c7e8b4d0f",
+      "core/puae2021.tgz:deps/libchdr/LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
+      "core/puae2021.tgz:deps/zstd/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "core/puae2021.tgz:deps/zstd/COPYING, sha256:f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/puae2021-lr/package.mk, sha256:dd7e5dd2b6aa898722a7a846ebdafd246f9a43e8361ebb873a828c3fe442ecd5",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "tools/system/puae-refuse.patch, sha256:8561d0087a82c35bcd9c0bb7ad64a13d23667ce4c241484d9af230afacf8f9c8",
+      "README requires separately supplied Kickstart and identifies built-in AROS fallback. Makefile.common compiles sources/src/aros.rom.c (gzipped byte array), libretro/libretro-core.c includes and writes generated WHDLoad archives; retrodep/WHDLoad_cmaker.sh identifies binary input files and image packaging. Locked archive has WHDLoad helper executables and libraries, source and permissions for every binary not established. No blanket grant inferred from GPL COPYING."
+    ],
+    "license": "GPL-2.0 PUAE, libchdr BSD-style and Zstd BSD/GPL alternative; embedded AROS replacement Kickstart and WHDLoad helper binaries/images need their own corresponding source and permission evidence",
+    "patches": [
+      "tools/system/puae-refuse.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "bcb1a7007ba1d2f6e6f240aa60095de70adcd4ccfe9b994aab00c890ef348023"
   },
   "core/snes9x.tgz": {
     "evidence": [
@@ -666,5 +760,80 @@
     "patches": [],
     "restriction": "redistribution-unconfirmed",
     "sha256": "d564413e9611b16e49e076cadd719587b6712c3cb435eaf90597c2db157546f4"
+  },
+  "core/vice_x64.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vice_x64.tgz:COPYING, sha256:b8a2f73f743dc1a51aff23f1aacbca4b868564db52496fa3c0caba755bfd1eaf",
+      "core/vice_x64.tgz:README.md, sha256:6af8908794f1410ce6dddec00c3a38d7c94b578650d9141b5884e392b15a904b",
+      "core/vice_x64.tgz:vice/README, sha256:f4c7077517c8273e0c19af51fda8292993a8b55e2de7c78159260a81b284aadf",
+      "core/vice_x64.tgz:Makefile.common, sha256:4bc60988a08aa28fc7415046fb80d4eec6b15e58f7d3be7af963fcda4fc9bf3a",
+      "core/vice_x64.tgz:vice/src/c64/c64memrom.c, sha256:fb24c9bb242f78cda9cc18bfa4ea8c225ba36fa0ae23b71e4ba416844df0fb5b",
+      "core/vice_x64.tgz:include/embedded/c64basic.h, sha256:8d1c93ad79e542d546e62c11135ed495209a2f6d78f350093fb63f849ec9fc0f",
+      "core/vice_x64.tgz:include/embedded/c64kernal.h, sha256:ac9e151992097ed9e7d7dcdf24e38930ca46ab93203f224a8313772796f715d2",
+      "core/vice_x64.tgz:include/embedded/c64chargen.h, sha256:7df2522da163b6f9cf57253d0999e3b9b4633936d294b86ea0d7dacc6f57646e",
+      "core/vice_x64.tgz:vice/data/C64/basic-901226-01.bin, sha256:89878cea0a268734696de11c4bae593eaaa506465d2029d619c0e0cbccdfa62d",
+      "core/vice_x64.tgz:vice/data/C64/kernal-901227-03.bin, sha256:83c60d47047d7beab8e5b7bf6f67f80daa088b7a6a27de0d7e016f6484042721",
+      "core/vice_x64.tgz:vice/data/C64/chargen-901225-01.bin, sha256:fd0d53b8480e86163ac98998976c72cc58d5dd8eb824ed7b829774e74213b420",
+      "core/vice_x64.tgz:vice/src/resid/COPYING, sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "core/vice_x64.tgz:vice/src/residfp/builders/residfp-builder/residfp/COPYING, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "core/vice_x64.tgz:vice/src/arch/gtk3/novte/COPYING, sha256:dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/package.mk, sha256:8de21fc8dd74ac8b74164a67e9a7747626ccf0848ee99a2a9f5ed94b73de8b63",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/patches/001-revert-makefile.patch, sha256:759ee8a7625bfba1f2fa6011eed2ac815760fa3c1a080afa972333506ed97415",
+      "README names Commodore and multiple C64DTV ROM copyright owners without granting ROM redistribution rights; decoded include/embedded/c64basic.h, c64kernal.h and c64chargen.h byte-for-byte match locked archive vice/data/C64 BASIC, KERNAL and CHARGEN ROMs (8192/8192/4096 bytes). c64memrom.c conditionally includes embedded BASIC/KERNAL under USE_EMBEDDED. Recipe EMUTYPE=x64, actual output ROM inclusion and source-offer scope require review; external ROM requirements in README do not imply all firmware is external."
+    ],
+    "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/patches/001-revert-makefile.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
+  },
+  "desmume.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "desmume.tgz:license.txt, sha256:9f2e250993c6206fac643824e05e5a0d7d3e0895d9e09a5ce4b12bc2610afc11",
+      "desmume.tgz:desmume/COPYING, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "desmume.tgz:desmume/src/bios.cpp, sha256:decf5f0720fe3a59fb66ea6138aa3f1ee24e7083ac13e60f31916d4ab4a26672",
+      "desmume.tgz:desmume/src/firmware.cpp, sha256:3968971af64d4dc56bd1f39934e58dd419def28b08c1e6c1ba86a4deaf58293e",
+      "desmume.tgz:desmume/src/frontend/libretro/Makefile.common, sha256:fb6f522eda8a36a8340b103d0b4bd1a882944eb73b15d87ff5dc2e9d138fadcc",
+      "desmume.tgz:desmume/src/utils/AsmJit/COPYING.txt, sha256:b3e2d68c9c8c48e16f3e55e1d9a99882956e8c9a813ce2aca52b8cb031e2ccea",
+      "desmume.tgz:desmume/src/frontend/cocoa/source-sans-pro/SIL Open Font License.txt, sha256:d73f22c5f15342b572fee0ef98ff7fdfa8cd3832cb37eff44b0c6ffe3bcd96e2",
+      "desmume.tgz:desmume/src/frontend/windows/File_Extractor/unrar/license.txt, sha256:6ecc1687808b7d66b24f874755abfed7464d9751ed0001cd4e8e5d9bf397ff8a",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/desmume-lr/package.mk, sha256:62ab9e0eb9c99aedb11f0fee13827353e19ff3bc3387275e4eddf5429dd05585",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/desmume-lr/patches/gles/000-enable-gles.patch, sha256:293e4fafad1868fe22cdb0edd7329ac62a3ebc33692c053b671da36642d2e605",
+      "tools/system/desmume-backup.patch, sha256:45c4da96f662d24fe98e99f6fa2f92efdaf35363960ea4cecf99d5a53ac37ff3",
+      "tools/system/bird-save.h, sha256:5ae1705aff5390daa4374a14bcc72e1a24e1659293147ec5ab77fbfe2c8b95c3",
+      "License-only review, not an optimization or build. Windows UnRAR is present in source archive but no evidence it is built by selected libretro recipe. Retain separate notice and check source-offer scope. Actual recipe first fixes mc.cpp fseek on empty backup then special GLES patch, normalizes mc.h line endings, applies backup patch and copies bird-save.h; record inline changes in corresponding source bundle. BIOS and firmware source headers are GPL-2.0-or-later; no claim about externally supplied images or rebuild."
+    ],
+    "license": "GPL-2.0-or-later DeSmuME headers; AsmJit zlib-style, Source Sans Pro SIL OFL and Windows UnRAR separate terms (RAR compression algorithm reverse-engineering restriction plus redistribution notice conditions)",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/desmume-lr/patches/gles/000-enable-gles.patch",
+      "tools/system/desmume-backup.patch"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "2bcbf364f91fcaf533f3b8e1b03a0dae1ebc54df54ee3973c1e0bf79dc32bda6"
+  },
+  "gpsp.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "gpsp.tgz:COPYING, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "gpsp.tgz:main.c, sha256:16534939900902fb9f8a3b108b37620c7bedba2fbb574b7e56945945c215e9b4",
+      "gpsp.tgz:bios/README.md, sha256:0a7dddd8f6fe066f6fe07ce1d81a2a7c5af3ef79d29f146386fa6c6c46d4ad43",
+      "gpsp.tgz:bios/Makefile, sha256:1352938f470137ff2a15118a7dc6c888986320c3e6a15b8500c70f8502fa2833",
+      "gpsp.tgz:bios/open_gba_bios.bin, sha256:661a9afb93624f2c5e77d07dab137bd8d23cff79e8639c62fe621b49bb064749",
+      "gpsp.tgz:bios/source/logo_data.c, sha256:0e1a6387d61ed78a03f2445c95a701e5c2720e30cc6ca74dbbbe8425cf5c4478",
+      "gpsp.tgz:bios_data.S, sha256:45a82a8d4a8c6bdf7c644720426ff58ee3cfe988740f604cc537b1621204de86",
+      "gpsp.tgz:libretro/libretro.c, sha256:aba1c98e24011cfd045fa514b7e067f980a9fbfd2a4ecb11f072673405c496ec",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gpsp-lr/package.mk, sha256:6f15c68c08ebb3185666ff2af831f0b55a75fff2c233347639cd779150a324a9",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gpsp-lr/patches/000-platform.patch, sha256:8b7ad7d82651314e298a80181834314b314e0eede5a711ae42df6b2a88a42ab2",
+      "bios/README.md attributes Normmatt and VBA/VBA-M, names upstream source, and identifies GPL2; archive contains bios/source and build Makefile; libretro/libretro.c copies open_gba_bios_rom as fallback. No original Nintendo BIOS asserted to be present; exact compiled BIOS/source and embedded logo asset correspondence was not rebuilt or validated. Recipe selects platform=H700 armhf."
+    ],
+    "license": "GPL-2.0-or-later gpSP source headers; bundled open GBA BIOS replacement described as GPL-2.0 by BIOS README; verify bundled BIOS corresponding source and asset provenance before shipping",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gpsp-lr/patches/000-platform.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "18b7f436b0ccfd85a21cf3fcdec9248ae65ea83a35b2de57ac2d8c0807f34003"
   }
 }

@@ -450,3 +450,24 @@ and cheat.db credits third-party collections without a verified
 redistribution grant. No candidate clearance follows. The assets
 archive exceeded this audit's 35 MB download cap and remains open.
 Coverage is 155 of 171 locked inputs.
+
+## Verified host: six further complex-core archive reviews
+
+The exact Flycast2021, Mupen64Plus-Next, PUAE2021, VICE x64, gpSP
+and DeSmuME archives matched their locked SHA-256 digests. The pinned
+ROCKNIX recipe/patch archive and local source-affecting references
+are recorded; no target builds or optimization were performed. The
+Yabasanshiro archive exceeded this review's initial 30 MiB cap.
+
+VICE's encoded BASIC, KERNAL and CHARGEN arrays match the archive's
+8192/8192/4096-byte Commodore ROM files; exact linked inclusion is
+conditional and associated redistribution rights remain unresolved.
+PUAE embeds an AROS ROM and WHDLoad helper binary archives; matching
+source and permissions are needed. gpSP labels a bundled BIOS as an
+open GPL replacement and includes source, but source-to-binary
+correspondence is not established. Flycast's xBRZ GPL3/MAME exception
+and Mupen's conditional paraLLEl/Lightning notices need matching to
+the actual H700 build; both paths are disabled by default. DeSmuME's
+archive includes Windows UnRAR restrictions without evidence they are
+in the selected Linux build. Coverage now 161/171, not release
+permission or a compiled-asset inventory.
