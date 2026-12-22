@@ -20,6 +20,10 @@ fi
 PYTHONPATH=/recipe python3 -B -c 'import languages, sys; languages.selection(sys.argv[1])' "${BIRD_LANGUAGES:-all}"
 # A suffix keeps a languages-limited image next to the complete one.
 dest=/work/$profile${BIRD_IMAGE_SUFFIX:+-$BIRD_IMAGE_SUFFIX}
+if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then
+    [[ $profile = console-multilib && -z ${BIRD_IMAGE_SUFFIX:-} ]]
+    dest=/work/console-multilib-alpha-parts
+fi
 export BIRD_IMAGE_DIR=$dest
 mkdir "$dest"
 cd "$dest"

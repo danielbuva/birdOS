@@ -115,17 +115,46 @@ def pack_files(root: pathlib.Path, packs: dict[str, list[str]]) -> dict[str, lis
 
 
 def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, pathlib.Path],
-               release: str, out: pathlib.Path, mksquashfs: str, portmaster_archive: pathlib.Path | None = None) -> dict:
+               release: str, out: pathlib.Path, mksquashfs: str, portmaster_archive: pathlib.Path | None = None,
+               *, trees: tuple[str, ...] = ()) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"birdpack-{pid}-") as tmp:
         stage = pathlib.Path(tmp) / "root"
         stage.mkdir()
         rows = []
         expanded = 0
+        if trees:
+            # Finalized source trees are already composed. Keep their empty
+            # directories, relative links, modes, and shared hard links.
+            if extra or portmaster_archive is not None:
+                raise ValueError("cannot add or rebuild leaves inside finalized trees")
+            inodes = {}
+
+            def copy_linked(src, dst):
+                st = os.stat(src)
+                key = st.st_dev, st.st_ino
+                if st.st_nlink > 1 and key in inodes:
+                    os.link(inodes[key], dst)
+                else:
+                    shutil.copy2(src, dst)
+                    if st.st_nlink > 1:
+                        inodes[key] = dst
+
+            for rel in trees:
+                src, dst = root / rel, stage / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if src.is_dir():
+                    shutil.copytree(src, dst, symlinks=True, copy_function=copy_linked)
+                else:
+                    copy_linked(src, dst)
         sources = [(rel, root / rel) for rel in files] + sorted(extra.items())
         for rel, src in sources:
             dst = stage / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
-            if pid == "portmaster-runtime" and rel == BOOTSTRAP:
+            if trees:
+                if src.is_symlink():
+                    rows.append(f"{rel}\tlink\t{os.readlink(dst)}")
+                    continue
+            elif pid == "portmaster-runtime" and rel == BOOTSTRAP:
                 if not portmaster_archive:
                     raise ValueError("missing pinned PortMaster archive")
                 expanded = portmaster_bootstrap(portmaster_archive, dst)
@@ -145,7 +174,10 @@ def build_pack(pid: str, files: list[str], root: pathlib.Path, extra: dict[str, 
         # A private host umask must not make the root-owned pack inaccessible.
         header.chmod(0o644)
         for directory, _, _ in os.walk(stage):
-            os.chmod(directory, 0o755)
+            if not trees or pathlib.Path(directory) == stage or not any(
+                    catalog.matches(pathlib.Path(directory).relative_to(stage).as_posix(), rel)
+                    for rel in trees):
+                os.chmod(directory, 0o755)
         target = out / f"{pid}.birdpack"
         if target.exists() or target.is_symlink():
             raise FileExistsError(target)

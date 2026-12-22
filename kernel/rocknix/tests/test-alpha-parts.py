@@ -4,6 +4,7 @@ import filecmp
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
 import tempfile
 
 
@@ -44,6 +45,8 @@ with tempfile.TemporaryDirectory() as d:
     put(full, "usr/config/ppsspp/assets/lang/en_US.ini")
     (full/"usr/share/ppsspp-defaults/lang").symlink_to("/usr/config/ppsspp/assets/lang")
     (full/"usr/share/box86/alias").symlink_to("payload")
+    (full/"usr/lib/koreader/empty").mkdir(mode=0o750)
+    (full/"usr/lib/koreader/hardlink").hardlink_to(full/"usr/lib/koreader/payload")
 
     p = plan(full)["parts"]
     assert len(p) == 6
@@ -86,6 +89,48 @@ with tempfile.TemporaryDirectory() as d:
         assert not embedded[part]["links"] and not embedded[part]["packed"]
         assert all(part not in row["requires"] for row in embedded.values())
         assert sum(row["packed"] for row in embedded.values()) == 5
+
+    if shutil.which("mksquashfs") and shutil.which("unsquashfs"):
+        tree = shutil.copytree(full, tmp/"staged", symlinks=True)
+        # Copytree doesn't preserve hardlinks; set up the finalized fakeroot shape.
+        (tree/"usr/lib/koreader/hardlink").unlink()
+        (tree/"usr/lib/koreader/hardlink").hardlink_to(tree/"usr/lib/koreader/payload")
+        out = tmp/"real-packs"
+        writer = runpy.run_path(str(ROOT/"configurator/build-packs.py"))["build_pack"]
+        report = tool["split"](tree, out, "v0.1.0-alpha.1-ifixed", writer)
+        assert set(report["archives"]) == set(parts)
+        assert report["archives"]["compat32"]["requires"] == ["portmaster-runtime"]
+        for part, bundle in p.items():
+            readback = tmp/"readback"/part
+            readback.parent.mkdir(exist_ok=True)
+            subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-d", readback,
+                            out/f"{part}.birdpack"], check=True)
+            assert {x.relative_to(readback).as_posix() for x in readback.rglob("*")
+                    if not x.is_dir() or x.is_symlink()} == {
+                        path for path in bundle["entries"]
+                        if not (full/path).is_dir() or (full/path).is_symlink()
+                    } | {"pack.tsv"}
+            for path in bundle["entries"]:
+                expected, actual = full/path, readback/path
+                if expected.is_symlink():
+                    assert expected.readlink() == actual.readlink()
+                else:
+                    assert expected.stat().st_mode == actual.stat().st_mode
+                    if expected.is_file():
+                        assert filecmp.cmp(expected, actual, shallow=False)
+            for path, link in bundle["links"].items():
+                assert (tree/path).readlink().as_posix() == link
+        books = tmp/"readback/koreader/usr/lib/koreader"
+        assert (books/"payload").samefile(books/"hardlink")
+        print("PASS six SquashFS pack readbacks; empty directory and hardlink preserved")
+    else:
+        print("skip - real pack readback needs mksquashfs and unsquashfs")
+
+    def failed_writer(*args, **kwargs):
+        raise ValueError("build failed")
+    fail(lambda: tool["split"](full, tmp/"failed", "v0.1.0-alpha.1-ifixed", failed_writer), "build failed")
+    assert (full/"usr/bin/ppsspp").is_file() and not (full/"usr/bin/ppsspp").is_symlink()
+    assert not (tmp/"failed").exists()
 
     cycle = dict(parts, **{"portmaster-runtime": (True, ("compat32",), ("usr/config/PortMaster",))})
     fail(lambda: plan(full, cycle), "circular")

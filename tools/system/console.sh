@@ -461,4 +461,10 @@ while read -r _ where _ options _; do
     grep -qF "{ \"$where\", \"${options#X-mount.mkdir,}\" }" /recipe/bird-init.h
 done <"$units/bird-mounts.fstab"
 [ "$(wc -l <"$units/bird-mounts.fstab")" = "$(grep -c '^    { "/tmp/[a-z]*", "lowerdir=' /recipe/bird-init.h)" ]
+if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then
+    [[ $2 = console-multilib && $vendor = /work/console-multilib-alpha-parts ]]
+    PATH="$host:$PATH" python3 -B /recipe/alpha-parts.py "$PWD" \
+        --split-to "$vendor/packs" --release "${BIRD_ALPHA_RELEASE:?missing source build label}" \
+        --writer /project/configurator/build-packs.py
+fi
 find . -type f -print0 | sort -z | xargs -0 sha256sum >"$vendor/manifest.sha256"

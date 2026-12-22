@@ -77,3 +77,23 @@ Needs Mac: extract the exact independent `console-multilib/SYSTEM` with
 `python3 -B tools/system/alpha-parts.py FULL_TREE >alpha-part-layout.json`,
 and report any missing roots or undeclared links plus the materialized byte
 sizes. Use an unmounted scratch directory; do not install this draft.
+
+**Experimental recipe:** `BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`
+branches only the final fakeroot staging step. It writes
+`/work/console-multilib-alpha-parts/{SYSTEM,STORAGE,packs/}` in the source
+builder volume; the unchanged command still builds the ordinary SYSTEM.
+The private `packs/alpha-layout.json` records the build label, exact paths,
+archive hashes and sizes, and prerequisite pack IDs. The six LZ4 SquashFS
+images use the existing writer. Files move only after all archives were
+written. This is not the signed candidate format or a card image.
+Do not install it: the launch, installer, signature and rescue work has
+not been connected, and no boot or latency claim follows from the host test.
+
+Needs Mac: run `BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`
+on an up-to-date, prepared source volume with no existing
+`console-multilib-alpha-parts` directory. Export that output directory
+read-only; extract the built base and all six parts together with the
+ordinary full SYSTEM from the same revision into separate scratch paths.
+Compare logical files, links and modes, split/whole compressed sizes, and
+check for consumers of any remaining 32-bit library that could be
+port-only. No flash, key or publication required for this check.

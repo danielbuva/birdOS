@@ -153,6 +153,14 @@ case "$cmd" in
         fi ;;
 esac
 extra=()
+if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
+    if [[ $cmd != system-multilib || $BIRD_ALPHA_PARTS != 1 || -n ${BIRD_IMAGE_SUFFIX:-} ]]; then
+        echo "BIRD_ALPHA_PARTS=1 requires system-multilib without a suffix" >&2
+        exit 2
+    fi
+    alpha_release=$(python3 -B "$here/version.py")
+    extra+=(-e BIRD_ALPHA_PARTS=1 -e "BIRD_ALPHA_RELEASE=$alpha_release")
+fi
 case "$cmd" in
     saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)

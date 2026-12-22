@@ -5,7 +5,10 @@ import json
 import os
 from pathlib import Path
 import posixpath
+import re
+import runpy
 import stat
+import tempfile
 
 # id: (packed, mount prerequisites, immutable roots).
 # Change 'True' to 'False' on one row to keep that whole part in SYSTEM.
@@ -96,10 +99,64 @@ def _tree(root):
             yield from _tree(entry)
 
 
+def split(root, destination, release, build_pack, *, parts=PARTS):
+    """Split a disposable fakeroot staging tree; never take a mounted card."""
+    root, destination = Path(root), Path(destination)
+    if not re.fullmatch(r"v?[0-9][0-9A-Za-z.-]{0,62}", release):
+        raise ValueError("invalid build label")
+    if destination.exists() or destination.is_symlink() or root.resolve() in destination.resolve().parents:
+        raise ValueError("expected a new output beside, not inside, SYSTEM")
+    layout = plan(root, parts)
+    # Archive first, without changing the source. Stage evacuation separately
+    # on the root's filesystem so each rename is local even if output is not.
+    with (tempfile.TemporaryDirectory(dir=destination.parent) as tmp,
+          tempfile.TemporaryDirectory(dir=root.parent) as save):
+        output = Path(tmp)/"parts"
+        output.mkdir()
+        records = {}
+        for name, row in layout["parts"].items():
+            if not row["packed"]:
+                continue
+            files = [path for path in row["entries"]
+                     if (root/path).is_symlink() or not (root/path).is_dir()]
+            records[name] = build_pack(name, files, root, {}, release, output, "mksquashfs",
+                                       trees=tuple(row["roots"]))
+            records[name]["requires"] = row["requires"]
+        layout.update(release=release, archives=records)
+        (output/"alpha-layout.json").write_text(json.dumps(layout, sort_keys=True) + "\n")
+        moved = []
+        try:
+            for row in layout["parts"].values():
+                for name, target in row["links"].items():
+                    leaf, original = root/name, Path(save)/str(len(moved))
+                    leaf.rename(original)
+                    moved.append((leaf, original))
+                    leaf.symlink_to(target)
+            output.rename(destination)
+        except BaseException:
+            for leaf, original in reversed(moved):
+                if leaf.is_symlink():
+                    leaf.unlink()
+                original.rename(leaf)
+            raise
+    return layout
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("system", type=Path, help="full source-built SYSTEM, unpacked")
-    print(json.dumps(plan(parser.parse_args().system), sort_keys=True, indent=2))
+    parser.add_argument("--split-to", type=Path, help="mutate a disposable SYSTEM tree and emit packs here")
+    parser.add_argument("--release", help="build label (required with --split-to)")
+    parser.add_argument("--writer", type=Path, default=Path(__file__).resolve().parent.parent.parent/"configurator/build-packs.py")
+    args = parser.parse_args()
+    if args.split_to is not None:
+        if not args.release:
+            parser.error("--split-to requires --release")
+        writer = runpy.run_path(str(args.writer))["build_pack"]
+        result = split(args.system, args.split_to, args.release, writer)
+        print(f"Composed {len(result['archives'])} unsigned private alpha parts")
+    else:
+        print(json.dumps(plan(args.system), sort_keys=True, indent=2))
 
 
 if __name__ == "__main__":
