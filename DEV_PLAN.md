@@ -186,7 +186,7 @@ installs and distinguish planned options from published support.
 
 | State | What it is |
 | --- | --- |
-| Installed | A, B and C run [build 12, v0.1.0-alpha.1-if50566a](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-if50566a), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). Its numbers are the [baseline](docs/BASELINE.md). |
+| Installed | A and C run [build 13, v0.1.0-alpha.1-ie59d38d](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-ie59d38d), B still runs build 12 for the game measurements, with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's, and 13 matches it. |
 | Integrated development build | `main`. The next build is named `v0.1.0-alpha.1-i<commit>` instead of v6.23 ([rules](docs/ALPHA.md#version-and-build-name)). SYSTEM is built with bird-init only. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |

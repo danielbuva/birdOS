@@ -1,7 +1,8 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A, B and C run [build 12](#installed-build-v010-alpha1-if50566a). The
+A and C run [build 13](#installed-build-v010-alpha1-ie59d38d), B still runs
+[build 12](#installed-build-v010-alpha1-if50566a). The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -9,9 +10,43 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
+## Installed build v0.1.0-alpha.1-ie59d38d
+
+On C and A since 22 December 2026, identical bytes, source `e59d38d`, build 13,
+development key. Both took it through Tools > Update, which first asked to keep
+build 12. B stays on build 12 until the game measurements there are done.
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 295,559,168 bytes | `7124dc4c1ad2bde33443da4dab57601a59d85c47cc60270eb4838302305a7a1d` |
+| Linux 7.0.11 LZ4 | `9cd48616b410ea89ec4d2727771a5c955ddca403f7348e9aaabe64493f938a86` |
+| Panel DTB | `b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d` |
+| Combined early archive | `fe21c3b656078b49667cc9e28cfeff7490b59c40d01b884854bfca5536f4ad39` |
+| Deploy manifest | `629ffb980a5c3fba425502790226762dcb760a54077f9d587a878b68bb7e5abe` |
+
+New since build 12: gpSP, DeSmuME, 32-bit PCSX and the 32-bit RetroArch are
+gone (7.0 MB, nothing else left SYSTEM), RetroArch reconnects its sound, the crash
+note names its cause, and the fixes to Tools and the updater. Box86 and Box64 start.
+
+On C, warm restarts and an idle menu as in the [baseline](BASELINE.md):
+
+| | Build 13 | Build 12 |
+| --- | ---: | ---: |
+| Menu, kernel time, n=6 | 141 ms (140-148) | 141 (140-144) |
+| Storage ready, kernel time, n=6 | 550 ms (543-555) | 555 (551-559) |
+| Applications ready, kernel time, n=6 | 1530 ms (1510-1550) | about 1564 |
+| Menu hand-over to sound, Game Boy, warm, n=5 | 0.10 s (0.10-0.11) | 0.10 (0.10-0.11) |
+| Exit helper to menu, Game Boy, n=6 | 116 ms (max 140) | 111 (max 137) |
+| All processes at the menu, PSS, n=1 | 33.3 MB | 33.2 |
+
+On C the update took 71 s from A pressed to the new build answering. Going
+back to build 12 from Tools > Update took 46 s and installing 13 again 83 s. All
+44 save and state files were unchanged each time. GBA, Game Boy, 2600 and
+Spectrum games resumed on 13, and GBA and Game Boy again on 12.
+
 ## Installed build v0.1.0-alpha.1-if50566a
 
-On A, B and C since 22 December 2026, identical bytes, source `f50566a`, build
+On A, B and C from 22 December 2026 (B only since build 13), identical bytes, source `f50566a`, build
 12, development key. C took it through Tools > Update. A and B came from build
 8, which has no such screen, so the Mac updater put it there for the last time.
 The build to go back to is build 10 on C and build 8 on A and B. Numbers and
@@ -449,9 +484,9 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 
 | Unit | Installed | Notes |
 | --- | --- | --- |
-| A with card A | v0.1.0-alpha.1-if50566a (build 12), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
+| A with card A | v0.1.0-alpha.1-ie59d38d (build 13), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
-| C with card C | v0.1.0-alpha.1-if50566a (build 12), slot 0 | 2048 MiB, layout A, DATA p2 |
+| C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
 All have loader `fe50103b` and are ours for development. dani needs no backup
 or recovery copy of A or B.

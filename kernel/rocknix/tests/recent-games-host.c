@@ -18,6 +18,7 @@ static void *shared_memory(size_t bytes) {
 #undef PROT_WRITE
 #undef MAP_SHARED
 #undef MAP_PRIVATE
+#undef MADV_DONTNEED
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
