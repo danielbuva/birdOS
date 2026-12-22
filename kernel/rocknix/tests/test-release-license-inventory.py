@@ -56,7 +56,7 @@ reviews = [RECIPE/name for name in ("port-source-review.json", "firmware-source-
                                    "core-source-review.json", "psp-source-review.json",
                                    "alpha-additional-source-review.json", "core-next-source-review.json",
                                    "kernel-source-review.json", "reader-next-source-review.json",
-                                   "reader-system-source-review.json")]
+                                   "reader-system-source-review.json", "provider-next-source-review.json")]
 merged = ns["load_reviews"](reviews)
 psp = json.loads((RECIPE/"psp-source-review.json").read_text())
 assert set(psp) == {key for key in expected if key.startswith("providers/psp-")} | {"providers/ppsspp.tgz"}
@@ -72,6 +72,11 @@ assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
 assert psp["providers/psp-rapidjson.tgz"]["restriction"] == "redistribution-limited"
 assert len(psp["providers/ppsspp.tgz"]["patches"]) == 7
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
+provider_next = json.loads((RECIPE/"provider-next-source-review.json").read_text())
+assert len(provider_next) == 6
+assert all(rows[key]["status"] == "review-recorded" for key in provider_next)
+for key in ("hiscore.dat", "providers/cheat.db", "providers/compat.tar.gz", "providers/koreader-fonts.tgz"):
+    assert rows[key]["restriction"] == "unknown"
 reader_system = json.loads((RECIPE/"reader-system-source-review.json").read_text())
 assert len(reader_system) == 9
 assert all(rows[k]["status"] == "review-recorded" for k in reader_system)

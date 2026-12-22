@@ -428,3 +428,25 @@ source notice and separate BupBoop terms are recorded; external
 BIOS rights remain separate. Verify linked/staged scope and source
 offer before distributing any candidate. These rows raise review
 coverage to 149/171 locked inputs, not permission or release clearance.
+
+## Verified host: additional provider and data sources
+
+Add `--review tools/system/provider-next-source-review.json`. Six exact
+locked inputs were reviewed: OpenBOR, OGA controls, the compatibility
+binary archive, KOReader fonts, hiscore.dat and cheat.db. The shared
+ROCKNIX archive also matched the lock. OpenBOR's vendor patch applied
+using normal mode with fuzz 1 and the checked Makefile intermediate
+and local patch passed; OGA's libevdev patch applied. No build was run.
+
+OpenBOR engine notices are not blanket permission for the separate
+PAK/tool assets. The compatibility archive is binary-only with no
+notice; the recipe excludes two SDL2 files and retains 48 legacy files.
+The 35 font files' embedded notices span Apache-2.0, GPL with font
+exception, OFL, AGPL with font exception and additional glyph terms
+whose source correspondence is still open. Keep font-level source
+and notice evidence, not a blanket aggregate label. The hiscore
+plugin's sibling notice does not establish the data file's terms,
+and cheat.db credits third-party collections without a verified
+redistribution grant. No candidate clearance follows. The assets
+archive exceeded this audit's 35 MB download cap and remains open.
+Coverage is 155 of 171 locked inputs.
