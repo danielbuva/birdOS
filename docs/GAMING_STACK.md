@@ -441,6 +441,33 @@ second and F-Zero X 19 while the processor was 58% and 79% idle and sound kept
 its rhythm. Total CPU is not what limits them. **The gaming thread has this**
 (since 2026-12-22), so please don't start it elsewhere.
 
+## Why Soulcalibur and F-Zero X show few pictures
+
+B, v0.1.0-alpha.1-i4e5879b, 1416 MHz, 2026-12-22. The normal figures repeated
+over several launches. **Each changed setting had one launch**, so treat those
+as leads. Nothing has been changed.
+
+**F-Zero X runs at about a quarter speed.** It draws one picture per game step
+(its race clock moved 3.8 s in 15.3 s). After every picture Mupen64Plus-Next
+copies the image back into emulated memory, and Mesa 24.0.9 does that on the
+CPU: the drawing thread spends about 40% of its time waiting for the GPU and
+45% unpacking. With the copy off, 34 pictures a second and the GPU 99% busy at
+600 MHz. Dithering off as well gave 40, the scaling filter off 37, both of
+which can change the picture. Framebuffer emulation off gave 9.
+
+**Soulcalibur's drawing thread is too slow**, so Flycast drops finished
+pictures. The console clock runs at 58 to 59 of 60 (game speed not confirmed).
+21% of that thread's samples are Mesa rescanning vertex lists, about 340 draws
+a picture. The emulation thread is near one full core too. A setting that
+waits instead of dropping ships under the old name `flycast_…`, but this core
+reads only `flycast2021_…`, so **none of the Dreamcast settings reach it**.
+With that one set, 47 pictures a second instead of 39. Emulated CPU speed and
+half resolution changed little.
+
+**To test, one at a time:** an asynchronous GPU copy for F-Zero X (the game
+still gets its copy, a picture later), and for Soulcalibur passing the vertex
+range to Mesa, then the waiting setting after measuring its button delay.
+
 ## Order of work
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and
