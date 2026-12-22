@@ -148,13 +148,19 @@ test "$(wc -l <"$opt")" = 3
 grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
 (
     . /etc/profile.d/001-functions
-    J_CONF=/tmp/profile-test
+    # Exercise the same publisher over the mounted STORAGE filesystem.
+    # With --fresh --packs this is ext4; the ordinary guest uses tmpfs.
+    mount_type=$(awk '$2=="/storage" {print $3}' /proc/mounts)
+    echo "settings publication filesystem: $mount_type"
+    retained_cfg=$(sha256sum "$cfg")
+    test_dir=$(mktemp -d "${cfg%/*}/.bird-settings-test.XXXXXX")
+    J_CONF=$test_dir/system.cfg
     echo 'netplayXmode=retain' >"$J_CONF"
     echo 'netplay.mode=host' >>"$J_CONF"
     before=$(stat -c%i "$J_CONF")
     del_setting absent
     test "$(stat -c%i "$J_CONF")" = "$before"
-    trap 'touch /tmp/caller-trap' EXIT
+    trap 'rm -rf -- "$test_dir"; touch /tmp/caller-trap' EXIT
     del_setting netplay.mode
     grep -qx 'netplayXmode=retain' "$J_CONF"
     test "$(wc -l <"$J_CONF")" = 1
@@ -173,10 +179,11 @@ grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
     if set_setting audio.volume 9; then exit 1; fi
     unset -f mv
     cmp /tmp/before-write "$J_CONF"
-    test -z "$(find /tmp -maxdepth 1 -name '.bird-settings.*')"
+    test -z "$(find "$test_dir" -maxdepth 1 -name '.bird-settings.*')"
     set_setting audio.volume 12
     test "$(grep -c '^audio.volume=' "$J_CONF")" = 1
     grep -Fxq 'audio.volume=12' "$J_CONF"
+    test "$(sha256sum "$cfg")" = "$retained_cfg"
 )
 test -e /tmp/caller-trap
 # Exercise the fallback path which used to bypass the save policy.

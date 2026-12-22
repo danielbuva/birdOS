@@ -146,3 +146,72 @@ and 2,519,040-byte initrd. No guest boot or filesystem cut has run
 for this runner yet. Remaining task 50 lanes (balanced unlink,
 system.cfg, crash notes, indexer inner writes, and the config export
 question) are unchanged.
+
+### Crash note and live settings: reuse existing guest checks first
+
+**Analysis / host check, no new guest run.** The existing session-note
+guest boots real bird-init and bird-crashlog on one exFAT disk, with an
+ext4 loop mounted as STORAGE. Extend that fixture rather than build a
+second simulator. Its eight whole-boot endings previously checked
+classification after the collector; the revised check additionally
+reads and compares the entire 128-byte note from the mounted disk
+*before* the collector runs and again after it. An early restart has
+to leave the exact previous bytes; initial absence is legitimate; a
+clean shutdown changes only the first seven bytes of the matching
+boot's record. The original classification and fsck tests remain.
+The nested loop layout is real for the guest, but its prior kernel
+was not the pinned birdOS kernel.
+
+For settings, the existing full-system guest's actual Bash publisher
+test now uses a sibling fixture directory on the mounted STORAGE
+rather than /tmp. It checks the same concurrent changes, interruption
+before rename and retry, confirms the active configuration did not
+change, and removes the fixture. The `--fresh --packs` source guest
+can exercise ext4 (the ordinary profiles use tmpfs); this still lacks
+the production nested exFAT-backed loop. Host extraction of that
+existing test block passed against the real Bash publisher with a
+disposable active configuration. The session-note guest C source
+compiled for syntax and its host raw-record parser passed exact
+before/after byte checks. Neither result is a power-cut pass.
+
+**Proposed next sequential guest slice (no production changes):**
+
+1. Repeat the existing eight session-note endings on the matched
+   kernel, including exact pre-collector bytes. Then add narrow
+   test-only write/flush markers to *only* the note publication in
+   the collector and the matching-boot clean transition in bird-init;
+   forward real filesystem calls unchanged and reuse the serial
+   cut driver. Start from a complete running record and previous
+   report, then use a separate first-creation seed with no note.
+   For the established note require exact old or new 128 bytes after
+   a cut; first creation may legitimately leave no file or an
+   empty file before the first complete write. A partial or
+   unrecognized record is incomplete evidence, not proof of a
+   successful clean ending. Observe read-only bytes and filesystem
+   status **before** running the next collector; record classification
+   and retry separately. A temporary diagnostic file is not a
+   committed previous report. Preserve unrelated settings and saves.
+2. Reuse the nested STORAGE mount in that guest and extend its
+   disposable root with the same Bash, coreutils, awk and flock
+   implementations already exercised in the source-system guest.
+   Seed a live config and a distinct prior backup, plus unrelated
+   settings and save bytes. Run the actual `set_setting` and
+   `del_setting` functions and the existing shutdown checkpoint
+   script in separate cases. Trace only their own test-owned
+   filesystem mutations with the shared guest serial-cut protocol.
+   Compare pre-cut, post-cut and retry file contents with an independent
+   reference; require absence of a legitimately deleted key, not a
+   truncated file. Live edits and backup are different contracts:
+   existing live writer does not explicitly flush the file or dir,
+   while the backup verifies and flushes before publishing. The
+   diagnostic shutdown log can differ; the active configuration and
+   unrelated save bytes cannot. With the outer filesystem mounted
+   read-only, export the nested image for an independent ext4 check
+   without repairing it first; report journal-recovery requirements
+   distinctly from actual loss or corruption. Use direct FAT/exFAT
+   settings only as additional compatibility fixtures, since their
+   directory locking and permission capabilities differ.
+
+Do not report a kernel taint flag as a kernel oops, a guest reset
+as proof against physical torn sectors, or host atomicity as
+durability on the handheld. No experiment changes save policy.

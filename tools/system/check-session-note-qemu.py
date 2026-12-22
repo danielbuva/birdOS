@@ -41,6 +41,7 @@ static const struct service services[] = {
 
 GUEST = r'''
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/loop.h>
 #include <stdio.h>
@@ -61,6 +62,32 @@ static void show(const char *path, const char *tag)
     while (f && fgets(line, sizeof line, f))
         fprintf(con, "%s %s", tag, line);
     if (f) fclose(f);
+}
+/* Raw fixture bytes, from the mounted card before the collector sees
+ * them and again after it runs. No production writer is changed. */
+static void show_note(FILE *out, const char *tag)
+{
+    unsigned char data[129];
+    const char *path = "/storage/bird-data/Bird/log/session.txt";
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) {
+        fprintf(out, "%s %s\n", tag, errno == ENOENT ? "absent" : "error");
+        fflush(out);
+        return;
+    }
+    size_t len = 0;
+    while (len < sizeof data) {
+        ssize_t n = read(fd, data + len, sizeof data - len);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) { fprintf(out, "%s error\n", tag); close(fd); fflush(out); return; }
+        if (n == 0) break;
+        len += (size_t)n;
+    }
+    close(fd);
+    fprintf(out, "%s %zu", tag, len);
+    for (size_t i = 0; i < len; i++) fprintf(out, " %02x", data[i]);
+    fprintf(out, "\n");
+    fflush(out);
 }
 static void must(int bad, const char *what)
 {
@@ -100,6 +127,7 @@ static void init(void)
     close(loop); close(image);
     mkdir("/storage/bird-data", 0755);
     must(mount("/data", "/storage/bird-data", NULL, MS_BIND, NULL), "bind");
+    show_note(stdout, "BEFORE_NOTE");
     char cmd[1024] = "";
     fd = open("/proc/cmdline", O_RDONLY);
     if (read(fd, cmd, sizeof cmd - 1) > 0 && !strstr(cmd, "end=early"))
@@ -119,6 +147,7 @@ int main(int argc, char **argv)
     setvbuf(con, NULL, _IOLBF, 0);
     show("/storage/bird-data/Bird/log/last-restart.txt", "LAST");
     show("/storage/bird-data/Bird/log/session.txt", "NOTE");
+    show_note(con, "AFTER_NOTE");
     char cmd[1024] = "";
     int fd = open("/proc/cmdline", O_RDONLY);
     if (read(fd, cmd, sizeof cmd - 1) <= 0) return 1;
@@ -207,6 +236,25 @@ def fields(text):
     return last, note
 
 
+def note_bytes(text, tag):
+    rows = [line[len(tag)+1:] for line in text.splitlines()
+            if line.startswith(tag+" ")]
+    assert len(rows) == 1, (tag, rows)
+    if rows[0] == "absent":
+        return None
+    fields = rows[0].split()
+    data = bytes.fromhex("".join(fields[1:]))
+    assert len(data) == int(fields[0]), (tag, rows)
+    return data
+
+
+def record(boot, clean=False):
+    # Fixed known guest release, independent of the implementation's padding.
+    state = "clean  " if clean else "running"
+    line = f"{state} {boot} v0.0.0-guest".encode("ascii")
+    return line.ljust(127, b" ") + b"\n"
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -220,20 +268,28 @@ def main():
         build(tmp, modules)
         disk = build_disk(tmp)
         previous = None
+        expected_on_card = None
         # How each start ends, and the kind it must report for the one before.
         for end, kind in (("reboot", "no-record"), ("force", "clean-restart"), ("poweroff", "clean-restart"),
                           ("cut", "clean-restart"), ("sysrq", "ended-without-shutdown"),
                           ("early", None), ("oops", "ended-without-shutdown"), ("poweroff", "kernel-oops")):
             text = start(tmp, image, disk, end)
             last, note = fields(text)
+            assert note_bytes(text, "BEFORE_NOTE") == expected_on_card, (end, "before note")
+            after = note_bytes(text, "AFTER_NOTE")
             orderly = end not in ("cut", "sysrq")
             if kind:
                 assert last["kind"] == kind, (end, kind, last)
                 assert note[0] == "running" and note[1] == last["boot"].strip(), (note, last)
                 assert previous is None or previous in last["before"], (previous, last)
                 previous = note[1]
+                assert after == record(previous), (end, "after note", after)
             else:  # restarted before the collector ran: the old note must stay
                 assert note[:2] == ["running", previous], (note, previous)
+                assert after == expected_on_card, (end, "early changed bytes")
+            # Early shutdown must not mark another boot clean. All other
+            # orderly endings mark the collector's exact record clean.
+            expected_on_card = record(previous, clean=orderly) if kind else after
             check = subprocess.run(["fsck.exfat", "-n", str(disk)], capture_output=True, text=True)
             if orderly:
                 assert check.returncode == 0 and "clean" in check.stdout, (end, check.stdout, check.stderr)
