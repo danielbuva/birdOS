@@ -311,10 +311,10 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
 | ours | 9 | ≈0.0 MB | 9 |
-| own | 10 | ≈4.4 MB | 3 |
+| own | 9 | ≈4.4 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 29 | ≈476 MB | 3 |
-| remove | 27 | ≈53.1 MB | 6 |
+| remove | 26 | ≈53.1 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
 
@@ -337,10 +337,8 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
 | RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, yet every game start also links SDL2, Pulse, ALSA, fontconfig and Wayland. Build it without them, after checking the on-screen message font |
-| RetroArch, 32-bit | ? | bird-scope for gpSP, DeSmuME, PCSX (32-bit) | remove | Goes when those three cores are 64-bit or replaced |
 | RetroArch media module | ? | RetroArch, only for a film, recording or camera | keep | Keeps FFmpeg out of every game start |
 | Arcade cores | ≈111 MB | RetroArch, arcade games | part | Already the arcade part |
-| 32-bit cores | ? | RetroArch 32-bit, GBA (gpSP), DS and PS1 choices | own | Move to 64-bit builds or DSperate, which ends the second frontend |
 | Other cores | ≈104 MB | RetroArch, one per game | keep | Each is under 5 MB packed, so a part would cost a mount and save little |
 | MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Films and music. Lua serves only MPV's own scripts: check an MPV without it |
 | PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |
@@ -395,7 +393,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | Fonts and text | ≈12.5 MB | MPV subtitles and messages, RetroArch, SDL2 ttf | keep | Build HarfBuzz without GLib so films don't load it. Keep DejaVu Sans; the serif, condensed and mono faces have no user |
 | PNG | ≈0.3 MB | RetroArch, SDL2 image, FreeType, PPSSPP | keep | Small |
 | RetroArch menus and bezels | 13.7 MB | RetroArch only when someone picks another menu, or a bezel or effect | part | The text menu and one icon set are the default. The rest is choice, not system |
-| RetroArch menu, pads, filters, sounds | 12.7 MB | RetroArch, each start or in its menu | keep | The rgui menu, on-screen icons, pad profiles. The 32-bit filters go with the 32-bit frontend |
+| RetroArch menu, pads, filters, sounds | 12.7 MB | RetroArch, each start or in its menu | keep | The rgui menu, on-screen icons, pad profiles. |
 
 ### Devices and system services
 
@@ -467,6 +465,6 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
-| 32-bit libraries | ≈68.9 MB | RetroArch 32-bit, Box86 and 32-bit ports | part | Goes to the compat32 part when no 32-bit core is left in the base |
+| 32-bit libraries | ≈68.9 MB | Box86 and 32-bit ports | part | No 32-bit core is left, so it can go to the compat32 part |
 
 <!-- load-map: end -->

@@ -472,6 +472,10 @@ archive includes Windows UnRAR restrictions without evidence they are
 in the selected Linux build. Coverage now 161/171, not release
 permission or a compiled-asset inventory.
 
+The gpSP and DeSmuME archives are no longer build inputs (the 32-bit
+emulators were removed), so their two records are gone and later totals
+include two fewer inputs than these notes count.
+
 ## Verified host: three remaining reader source notices and DraStic
 
 Add `--review tools/system/reader-final-source-review.json`: pinned

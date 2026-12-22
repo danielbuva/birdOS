@@ -833,53 +833,6 @@
     "restriction": "redistribution-unconfirmed",
     "sha256": "56aa4dc17f1c9e61e60274a66c71b33371786688df001ac0ca56569d94cc8b3b"
   },
-  "desmume.tgz": {
-    "evidence": [
-      "tools/system/cores.sh",
-      "desmume.tgz:license.txt, sha256:9f2e250993c6206fac643824e05e5a0d7d3e0895d9e09a5ce4b12bc2610afc11",
-      "desmume.tgz:desmume/COPYING, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
-      "desmume.tgz:desmume/src/bios.cpp, sha256:decf5f0720fe3a59fb66ea6138aa3f1ee24e7083ac13e60f31916d4ab4a26672",
-      "desmume.tgz:desmume/src/firmware.cpp, sha256:3968971af64d4dc56bd1f39934e58dd419def28b08c1e6c1ba86a4deaf58293e",
-      "desmume.tgz:desmume/src/frontend/libretro/Makefile.common, sha256:fb6f522eda8a36a8340b103d0b4bd1a882944eb73b15d87ff5dc2e9d138fadcc",
-      "desmume.tgz:desmume/src/utils/AsmJit/COPYING.txt, sha256:b3e2d68c9c8c48e16f3e55e1d9a99882956e8c9a813ce2aca52b8cb031e2ccea",
-      "desmume.tgz:desmume/src/frontend/cocoa/source-sans-pro/SIL Open Font License.txt, sha256:d73f22c5f15342b572fee0ef98ff7fdfa8cd3832cb37eff44b0c6ffe3bcd96e2",
-      "desmume.tgz:desmume/src/frontend/windows/File_Extractor/unrar/license.txt, sha256:6ecc1687808b7d66b24f874755abfed7464d9751ed0001cd4e8e5d9bf397ff8a",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/desmume-lr/package.mk, sha256:62ab9e0eb9c99aedb11f0fee13827353e19ff3bc3387275e4eddf5429dd05585",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/desmume-lr/patches/gles/000-enable-gles.patch, sha256:293e4fafad1868fe22cdb0edd7329ac62a3ebc33692c053b671da36642d2e605",
-      "tools/system/desmume-backup.patch, sha256:45c4da96f662d24fe98e99f6fa2f92efdaf35363960ea4cecf99d5a53ac37ff3",
-      "tools/system/bird-save.h, sha256:5ae1705aff5390daa4374a14bcc72e1a24e1659293147ec5ab77fbfe2c8b95c3",
-      "License-only review, not an optimization or build. Windows UnRAR is present in source archive but no evidence it is built by selected libretro recipe. Retain separate notice and check source-offer scope. Actual recipe first fixes mc.cpp fseek on empty backup then special GLES patch, normalizes mc.h line endings, applies backup patch and copies bird-save.h; record inline changes in corresponding source bundle. BIOS and firmware source headers are GPL-2.0-or-later; no claim about externally supplied images or rebuild."
-    ],
-    "license": "GPL-2.0-or-later DeSmuME headers; AsmJit zlib-style, Source Sans Pro SIL OFL and Windows UnRAR separate terms (RAR compression algorithm reverse-engineering restriction plus redistribution notice conditions)",
-    "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/desmume-lr/patches/gles/000-enable-gles.patch",
-      "tools/system/desmume-backup.patch"
-    ],
-    "restriction": "redistribution-limited",
-    "sha256": "2bcbf364f91fcaf533f3b8e1b03a0dae1ebc54df54ee3973c1e0bf79dc32bda6"
-  },
-  "gpsp.tgz": {
-    "evidence": [
-      "tools/system/cores.sh",
-      "gpsp.tgz:COPYING, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
-      "gpsp.tgz:main.c, sha256:16534939900902fb9f8a3b108b37620c7bedba2fbb574b7e56945945c215e9b4",
-      "gpsp.tgz:bios/README.md, sha256:0a7dddd8f6fe066f6fe07ce1d81a2a7c5af3ef79d29f146386fa6c6c46d4ad43",
-      "gpsp.tgz:bios/Makefile, sha256:1352938f470137ff2a15118a7dc6c888986320c3e6a15b8500c70f8502fa2833",
-      "gpsp.tgz:bios/open_gba_bios.bin, sha256:661a9afb93624f2c5e77d07dab137bd8d23cff79e8639c62fe621b49bb064749",
-      "gpsp.tgz:bios/source/logo_data.c, sha256:0e1a6387d61ed78a03f2445c95a701e5c2720e30cc6ca74dbbbe8425cf5c4478",
-      "gpsp.tgz:bios_data.S, sha256:45a82a8d4a8c6bdf7c644720426ff58ee3cfe988740f604cc537b1621204de86",
-      "gpsp.tgz:libretro/libretro.c, sha256:aba1c98e24011cfd045fa514b7e067f980a9fbfd2a4ecb11f072673405c496ec",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gpsp-lr/package.mk, sha256:6f15c68c08ebb3185666ff2af831f0b55a75fff2c233347639cd779150a324a9",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gpsp-lr/patches/000-platform.patch, sha256:8b7ad7d82651314e298a80181834314b314e0eede5a711ae42df6b2a88a42ab2",
-      "bios/README.md attributes Normmatt and VBA/VBA-M, names upstream source, and identifies GPL2; archive contains bios/source and build Makefile; libretro/libretro.c copies open_gba_bios_rom as fallback. No original Nintendo BIOS asserted to be present; exact compiled BIOS/source and embedded logo asset correspondence was not rebuilt or validated. Recipe selects platform=H700 armhf."
-    ],
-    "license": "GPL-2.0-or-later gpSP source headers; bundled open GBA BIOS replacement described as GPL-2.0 by BIOS README; verify bundled BIOS corresponding source and asset provenance before shipping",
-    "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gpsp-lr/patches/000-platform.patch"
-    ],
-    "restriction": "redistribution-unconfirmed",
-    "sha256": "18b7f436b0ccfd85a21cf3fcdec9248ae65ea83a35b2de57ac2d8c0807f34003"
-  },
   "patches.tgz": {
     "evidence": [
       "patches.tgz:LICENSE.md, sha256:61a24be2b0bc521542d0fa0a22f3452242609fd7570d982e17712a284de79ab4",

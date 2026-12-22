@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as scratch:
         "usr/lib/libc.so.6": library([]),
         "usr/lib/libsndfile.so.1": library(["libgone.so.3"]),
         "usr/lib32/libc.so.6": library([], machine=40),
-        "usr/bin/retroarch32": library(["libc.so.6"], machine=40),
+        "usr/bin/box86": library(["libc.so.6"], machine=40),
         "usr/lib/pulseaudio/libpulsecommon-17.0.so": library([]),
         "usr/lib/libpulse.so.0": library(["libpulsecommon-17.0.so"]),
         "usr/bin/mystery": b"new",
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as scratch:
     # Hard links share one body.
     assert sorted(files[name][1] for name in ("usr/bin/coreutils", "usr/bin/fgconsole"))[0] == 0
     assert graph["usr/bin/coreutils"] == {"usr/lib/libgmp.so.10.5.0", "usr/lib/libc.so.6"}
-    assert graph["usr/bin/retroarch32"] == {"usr/lib32/libc.so.6"}
+    assert graph["usr/bin/box86"] == {"usr/lib32/libc.so.6"}
     assert graph["usr/lib/libpulse.so.0"] == {"usr/lib/pulseaudio/libpulsecommon-17.0.so"}
     assert absent == {"libgone.so.3": ["usr/lib/libsndfile.so.1"]}
     found = lm.report(files, elfs, graph, absent, mentions)
