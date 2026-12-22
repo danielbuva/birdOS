@@ -47,10 +47,18 @@ typedef signed long s64;
 #define EAGAIN 11
 #define EINTR 4
 #define CLOCK_BOOTTIME 7
+#define AF_UNIX 1
+#define AF_INET 2
+#define SOCK_DGRAM 2
+#define MSG_DONTWAIT 0x40
 
 #define SPAWN_INTERNAL_FAILED 0
 #define SPAWN_DISPATCHED 1
 #define SPAWN_EXEC_FAILED (-1)
+
+#define THEN_NOTHING 0
+#define THEN_RESUME 1
+#define THEN_SHOW_VOLUME 2
 
 #define EV_SYN 0x00
 #define EV_KEY 0x01
@@ -73,7 +81,12 @@ typedef signed long s64;
 #define LID_NODE "/dev/input/event3"    /* gpio-keys-lid */
 
 #define VOLUME_PROGRAM "/flash/bird/bird-volume.sh"
-#define OSD_PROGRAM "/flash/bird/bird-control-osd.sh"
+#define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
+#define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
+#define OSD_TARGET "/run/bird/osd-target"
+#define KIOSK_SOCKET "bird-kiosk-osd"
+#define RETROARCH_COMMAND_PORT 55355
+#define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
 #define BRIGHTNESS_MAX BIRD_DEVICE_BACKLIGHT_DIRECTORY "/max_brightness"
 #define BRIGHTNESS_POWER BIRD_DEVICE_BACKLIGHT_DIRECTORY "/bl_power"
@@ -277,6 +290,20 @@ static long sys_wait4(long pid, int *status, int options) {
 __attribute__((noreturn)) static void sys_exit(int status) {
     syscall6(93, status, 0, 0, 0, 0, 0);
     __builtin_unreachable();
+}
+
+static long sys_faccessat(const char *path) {
+    return syscall6(48, AT_FDCWD, (long)path, 0, 0, 0, 0);
+}
+
+static long sys_socket(int family, int type) {
+    return syscall6(198, family, type, 0, 0, 0, 0);
+}
+
+static long sys_sendto(int fd, const void *data, u64 size,
+                       const void *address, u64 address_size) {
+    return syscall6(206, fd, (long)data, (long)size, MSG_DONTWAIT,
+                    (long)address, (long)address_size);
 }
 
 static u64 string_length(const char *text) {
@@ -542,6 +569,110 @@ static void trace_suspend(const char *source, const char *action,
     sys_close((int)fd);
 }
 
+/* The saved volume as bird-volume.sh reads it: the last system.audio.volume,
+ * else audio.volume, else global.audio.volume, and 50 for anything else. */
+static u64 saved_volume(void) {
+    static const char *const keys[] = {
+        "system.audio.volume", "audio.volume", "global.audio.volume"};
+    char values[3][4] = {{0}};
+    char buffer[512];
+    char line[32];
+    u64 length = 0;
+    long count;
+    int key;
+    long fd = sys_open(SETTINGS, O_RDONLY | O_CLOEXEC);
+
+    if (fd < 0) return 50;
+    do {
+        long index;
+        count = sys_read((int)fd, buffer, sizeof(buffer));
+        for (index = 0; index <= count; index++) {
+            char c = index < count ? buffer[index] : '\n';
+            u64 at;
+            if (index == count && count) break;
+            if (c != '\n') {
+                if (length < sizeof(line)) line[length] = c;
+                length++;
+                continue;
+            }
+            /* Only a short line can hold a level. */
+            for (key = 0; key < 3 && length < sizeof(line); key++) {
+                u64 name = string_length(keys[key]);
+                for (at = 0; at < name && line[at] == keys[key][at]; at++) {}
+                if (length <= name || at < name || line[name] != '=') continue;
+                for (at = 0; at < 3; at++)
+                    values[key][at] =
+                        name + 1 + at < length ? line[name + 1 + at] : 0;
+                if (length - name - 1 > 3) values[key][0] = '?';
+            }
+            length = 0;
+        }
+    } while (count > 0);
+    sys_close((int)fd);
+    for (key = 0; key < 3; key++) {
+        u64 level = 0;
+        const char *c = values[key];
+        if (!*c) continue;
+        for (; *c >= '0' && *c <= '9'; c++) level = level * 10U + (u64)(*c - '0');
+        return *c || level > 100U ? 50 : level;
+    }
+    return 50;
+}
+
+static char *append(char *to, const char *text) {
+    while (*text) *to++ = *text++;
+    return to;
+}
+
+/* Tell the program that draws the screen, which the session names in
+ * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
+static int show_level(const char *label, u64 level) {
+    static const char commands[] = "retroarch\n", kiosk[] = "kiosk\n";
+    char target[12] = {0};
+    char text[40];
+    char *end = text;
+    char address[2 + 1 + sizeof(KIOSK_SOCKET)] = {0};
+    u64 address_size;
+    int family;
+    long fd = sys_open(OSD_TARGET, O_RDONLY | O_CLOEXEC);
+
+    if (fd < 0) return 0;
+    if (sys_read((int)fd, target, sizeof(target) - 1) < 0) target[0] = 0;
+    sys_close((int)fd);
+    if (strings_equal(target, commands)) {
+        family = AF_INET;
+        end = append(end, "SHOW_MSG ");
+        address[2] = (char)(RETROARCH_COMMAND_PORT >> 8);
+        address[3] = (char)(RETROARCH_COMMAND_PORT & 255);
+        address[4] = 127;
+        address[7] = 1;
+        address_size = 16;
+    } else if (strings_equal(target, kiosk)) {
+        family = AF_UNIX;
+        /* An abstract name: a zero, then its bytes without an end. */
+        append(address + 3, KIOSK_SOCKET);
+        address_size = 2 + 1 + sizeof(KIOSK_SOCKET) - 1;
+    } else
+        return 0;
+    address[0] = (char)family;
+    end = append(end, label);
+    end = append(end, family == AF_INET ? ": " : " ");
+    if (level >= 100U) *end++ = '1';
+    if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
+    *end++ = (char)('0' + level % 10U);
+    end = append(end, family == AF_INET ? "%" : "\n");
+    fd = sys_socket(family, SOCK_DGRAM | O_CLOEXEC);
+    if (fd < 0) return 1;
+    (void)sys_sendto((int)fd, text, (u64)(end - text), address, address_size);
+    sys_close((int)fd);
+    return 1;
+}
+
+/* The menu shows its own levels. Only a Sway session needs the helper. */
+static int needs_osd_program(const char *label, u64 level) {
+    return !show_level(label, level) && sys_faccessat(SWAY_SOCKET) == 0;
+}
+
 static int report_exec_failure(int fd) {
     const char marker = 'E';
     long result;
@@ -565,7 +696,7 @@ static int report_exec_failure(int fd) {
  * exec failure writes one marker before the detached child exits.
  */
 static int dispatch_action(const char *path, const char *first,
-                           const char *second, int resume) {
+                           const char *second, int then) {
     int handshake[2];
     long child;
     int status = 0;
@@ -594,7 +725,24 @@ static int dispatch_action(const char *path, const char *first,
             /* The sleeping worker already recorded the provider. Match
              * bird-suspend.sh's recovery entry, including the original
              * arguments, and retain its route on older roots. */
-            if (resume && path_exists(STANDBY_STATE)) {
+            if (then == THEN_SHOW_VOLUME) {
+                /* The worker saves the level as its last step. Stay behind
+                 * it, and let the caller go once it has started. */
+                char *const osd[] = {OSD_PROGRAM, "volume", 0};
+                long worker = sys_clone();
+                if (worker > 0) {
+                    sys_close(handshake[1]);
+                    do {
+                        result = sys_wait4(worker, &status, 0);
+                    } while (result == -EINTR);
+                    if (result == worker && status != 127 << 8 &&
+                        needs_osd_program("Volume", saved_volume()))
+                        sys_execve(OSD_PROGRAM, osd);
+                    sys_exit(0);
+                }
+                /* Without a second process the key still works. */
+            }
+            if (then == THEN_RESUME && path_exists(STANDBY_STATE)) {
                 char *const wake[] = {STANDBY_PROGRAM, "stock",
                                       (char *)first, (char *)second, 0};
                 sys_execve(STANDBY_PROGRAM, wake);
@@ -626,20 +774,17 @@ static int dispatch_action(const char *path, const char *first,
 
 static int spawn_action(const char *path, const char *first,
                         const char *second) {
-    return dispatch_action(path, first, second, 0);
+    return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
 static void run_volume(int direction) {
-    int result =
-        spawn_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down", 0);
+    int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
+                                 0, THEN_SHOW_VOLUME);
 
     if (result == SPAWN_DISPATCHED)
-        {
-        (void)spawn_action(OSD_PROGRAM, "volume", 0);
         log_text(direction > 0
                      ? "bird-fixed-controls: volume-up\n"
                      : "bird-fixed-controls: volume-down\n");
-        }
     else if (result == SPAWN_EXEC_FAILED)
         log_text("bird-fixed-controls: volume-exec-failed\n");
     else
@@ -697,7 +842,9 @@ static void run_brightness(int direction) {
     }
     raw = brightness_raw_target(current, maximum, direction);
     if (write_number(BRIGHTNESS_CURRENT, raw)) {
-        (void)spawn_action(OSD_PROGRAM, "brightness", 0);
+        u64 percent = (raw * 100U + maximum / 2U) / maximum;
+        if (needs_osd_program("Brightness", percent ? percent : 1U))
+            (void)spawn_action(OSD_PROGRAM, "brightness", 0);
         log_text(direction > 0
                      ? "bird-fixed-controls: brightness-up-direct\n"
                      : "bird-fixed-controls: brightness-down-direct\n");

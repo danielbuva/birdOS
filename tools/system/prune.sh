@@ -90,6 +90,7 @@ drop 'traffic tools' usr/sbin/arpd usr/sbin/bridge usr/sbin/ctstat usr/sbin/dcb 
     usr/sbin/rtmon usr/sbin/rtstat usr/sbin/tc usr/sbin/tipc usr/sbin/vdpa
 drop bsdtar usr/bin/bsdtar usr/bin/bsdcat usr/bin/bsdcpio usr/bin/bsdunzip
 drop iw usr/sbin/iw
+drop socat usr/bin/socat* usr/bin/filan usr/bin/procan
 drop 'netlink library' usr/lib/libnl-*.so* usr/lib/libnl.so*
 find usr/bin usr/sbin usr/lib usr/libexec -type f \( -perm -100 -o -name '*.so*' \) \
     -exec "$readelf" -d {} + 2>/dev/null | grep -F 'Shared library: [libnl' >&2 &&

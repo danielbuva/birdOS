@@ -1,6 +1,7 @@
 /* Host behavioral harness for the exact production exec handshake and poll
  * recovery code. Linux syscall numbers are mapped to host libc only here. */
 
+#define _DEFAULT_SOURCE
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,9 @@ static int fake_trace_snapshot;
 static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
+static int fake_sway;
+static int fake_family;
+static int fake_worker; /* 1: cannot start, else its exit status */
 static char fake_panel[64]; /* a directory with the panel and the record */
 
 static const char *panel_path(const char *path, char *buffer, size_t size) {
@@ -73,6 +77,36 @@ static int get_level(const char *name) {
     if (fscanf(file, "%d", &level) != 1) level = -1;
     fclose(file);
     return level;
+}
+
+static void put_text(const char *name, const char *text) {
+    char path[128];
+    FILE *file = fopen(panel_path(name, path, sizeof(path)), "w");
+    if (!file || fputs(text, file) < 0 || fclose(file)) abort();
+}
+
+static void forget(const char *name) {
+    char path[128];
+    unlink(panel_path(name, path, sizeof(path)));
+}
+
+/* What was shown since the last call. A detached process gets two seconds. */
+static int shown(const char *want) {
+    char path[128], text[256] = "";
+    int wait;
+    for (wait = 0; wait < 200; wait++) {
+        FILE *file = fopen(panel_path("/sent", path, sizeof(path)), "r");
+        if (file) {
+            text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+            fclose(file);
+        }
+        if (*want ? !strcmp(text, want) : wait == 40) break;
+        usleep(10000);
+    }
+    forget("/sent");
+    if (!strcmp(text, want)) return 1;
+    fprintf(stderr, "wanted \"%s\", shown \"%s\"\n", want, text);
+    return 0;
 }
 
 static int check(int condition, const char *message) {
@@ -120,6 +154,42 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
                       (int)a2 & O_ACCMODE);
         return fd < 0 ? -ENOENT_LINUX : fd;
+    }
+    if (number == 48) return fake_sway ? 0 : -ENOENT_LINUX;
+    if (number == 198) {
+        if ((int)a1 != (SOCK_DGRAM | O_CLOEXEC)) return -EBADF_LINUX;
+        fake_family = (int)a0;
+        return open("/dev/null", O_RDONLY);
+    }
+    if (number == 206) {
+        /* One line per datagram, also from a detached process. */
+        static const unsigned char udp[16] = {2, 0, 55355 >> 8, 55355 & 255, 127, 0, 0, 1};
+        static const char name[17] = "\1\0\0bird-kiosk-osd";
+        char path[128], line[64];
+        int length, fd;
+        int known = fake_family == 2 ? a5 == 16 && !memcmp((void *)a4, udp, 16)
+                                     : a5 == 17 && !memcmp((void *)a4, name, 17);
+        if (!known || a3 != MSG_DONTWAIT) return -EBADF_LINUX;
+        length = snprintf(line, sizeof(line), "%d<%.*s>", fake_family, (int)a2, (char *)a1);
+        fd = open(panel_path("/sent", path, sizeof(path)), O_WRONLY | O_CREAT | O_APPEND, 0600);
+        if (fd < 0 || write(fd, line, (size_t)length) != length || close(fd)) abort();
+        return a2;
+    }
+    if (number == 221 && fake_panel[0]) {
+        /* The volume worker saves late. The message must follow it. */
+        char command[300];
+        char *const *args = (char *const *)a1;
+        char *const shell[] = {"sh", "-c", command, 0};
+        if (!strcmp((const char *)a0, VOLUME_PROGRAM)) {
+            if (fake_worker == 1) return -ENOENT_LINUX;
+            snprintf(command, sizeof(command),
+                     "sleep .1; printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
+                     !strcmp(args[1], "up") ? "45" : "35", fake_panel, fake_worker);
+        } else if (!strcmp((const char *)a0, OSD_PROGRAM))
+            snprintf(command, sizeof(command), "printf '[%s]' >>%s/sent", args[1], fake_panel);
+        else
+            return -ENOENT_LINUX;
+        return (long)execv("/bin/sh", shell);
     }
     if (number == 35 && fake_panel[0]) {
         char path[128];
@@ -623,12 +693,68 @@ int main(int argc, char **argv) {
         handle_volume(&press, &keys);
         ok &= check(get_level("/brightness") == 125,
                     "a volume key moved an undimmed panel");
+        ok &= check(shown(""), "a key at the menu started a message");
+
+        /* The program that owns the screen gets the level that now holds. */
+        fake_worker = 0;
+        put_text(OSD_TARGET, "kiosk\n");
+        run_volume(1);
+        ok &= check(shown("1<Volume 45\n>"), "kiosk volume message");
+        put_text(OSD_TARGET, "retroarch\n");
+        run_volume(-1);
+        ok &= check(shown("2<SHOW_MSG Volume: 35%>"), "RetroArch volume message");
+        fake_worker = 3;
+        run_volume(1);
+        ok &= check(shown("2<SHOW_MSG Volume: 45%>"), "a failed worker hid the level");
+        fake_worker = 1;
+        run_volume(1);
+        ok &= check(shown(""), "a missing worker showed a level");
+        fake_worker = 0;
+        run_brightness(1);
+        ok &= check(shown("2<SHOW_MSG Brightness: 10%>"), "RetroArch brightness message");
+        put_text(OSD_TARGET, "kiosk\n");
+        put_level("/brightness", 2499);
+        run_brightness(1);
+        ok &= check(shown("1<Brightness 100\n>"), "kiosk brightness message");
+        put_level("/brightness", 25);
+        run_brightness(-1);
+        ok &= check(shown("1<Brightness 1\n>"), "lowest brightness message");
+        put_text(OSD_TARGET, "kiosk2\n");
+        fake_sway = 1;
+        run_brightness(-1);
+        ok &= check(shown("[brightness]"), "Sway brightness helper");
+        run_volume(1);
+        ok &= check(shown("[volume]"), "Sway volume helper");
+        fake_sway = 0;
         {
-            char path[128];
-            unlink(panel_path("/brightness", path, sizeof(path)));
-            unlink(panel_path("/max_brightness", path, sizeof(path)));
-            rmdir(fake_panel);
+            static const struct { const char *text; u64 level; } saved[] = {
+                {"", 50}, {"audio.volume=0\n", 0}, {"audio.volume=7", 7},
+                {"audio.volume=100\naudio.volume=30\n", 30},
+                {"audio.volume=30\nsystem.audio.volume=60\nglobal.audio.volume=9\n", 60},
+                {"global.audio.volume=9\nsystem.audio.volume=\n", 9},
+                {"audio.volume=101\n", 50}, {"audio.volume=1000\n", 50},
+                {"audio.volume=4x\n", 50}, {"my.audio.volume=4\naudio.volumes=4\n#audio.volume=4\n", 50},
+            };
+            static char big[3000];
+            for (step = 0; step < sizeof(saved) / sizeof(*saved); step++) {
+                put_text(SETTINGS, saved[step].text);
+                ok &= check(saved_volume() == saved[step].level, saved[step].text);
+            }
+            /* The line can cross the edge of a read at any place. */
+            for (step = 480; step < 520; step++) {
+                memset(big, 'k', sizeof(big));
+                big[step] = '\n';
+                strcpy(big + step + 1, "audio.volume=65\nother=1\n");
+                put_text(SETTINGS, big);
+                ok &= check(saved_volume() == 65, "a level across two reads");
+            }
+            forget(SETTINGS);
+            ok &= check(saved_volume() == 50, "a missing settings file");
         }
+        forget(OSD_TARGET);
+        forget("/brightness");
+        forget("/max_brightness");
+        ok &= check(rmdir(fake_panel) == 0, "leftover files");
         fake_panel[0] = 0;
     }
     if (!ok) return 1;

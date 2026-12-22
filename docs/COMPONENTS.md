@@ -300,10 +300,10 @@ an emulator. They show which files open and how much the loader relocates, not t
 | 2 | coreutils without OpenSSL, GMP and libcap | In the recipe | `true`: 22,164 to 4,108 relative relocations, 17 to 7 mappings, only the C library left. Checksums match |
 | 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries, 6,299 to 3,589 symbol lookups. A config that names ALSA falls back to PipeWire |
 | 4 | wlroots without XWayland | Waits for portmaster-runtime to have its own kiosk ([ports](#ports-that-open-an-x-display)) | |
-| 5 | The volume and brightness message from bird-fixed-controls, without a shell and socat | Open | |
+| 5 | The volume and brightness message from bird-fixed-controls, without a shell and socat | On main | One datagram and no new program for each step. The volume message now follows the change, where it could show the level before |
 | 6 | Bash with its own line editor; kmod without OpenSSL and decompressors; HarfBuzz without GLib | In the recipe | `bash -c :`: 15 to 7 mappings, only the C library left. kmod: only the C library |
 | 7 | `usr/lib/compat` (47 libraries, 40.6 MB) into portmaster-runtime | Waits for task 44 | |
-| 8 | Tools nobody calls: keymaps, test tools for Bluetooth, PipeWire and traffic, bsdtar, iw | In the recipe | |
+| 8 | Tools nobody calls: keymaps, test tools for Bluetooth, PipeWire and traffic, bsdtar, iw, socat | In the recipe | |
 | 9 | RetroArch's other menus and its bezels as a part | Waits for task 44 | |
 
 What the work decided:
@@ -345,10 +345,10 @@ portmaster-runtime, which waits for task 44.
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
 | ours | 10 | ≈0.0 MB | 10 |
-| own | 9 | ≈4.4 MB | 2 |
+| own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 29 | ≈476 MB | 3 |
-| remove | 26 | ≈53.1 MB | 5 |
+| remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
 
@@ -458,7 +458,7 @@ portmaster-runtime, which waits for task 44.
 | Other iproute2 tools | ≈2.4 MB | Nobody | remove | Traffic shaping, bridges, RDMA |
 | curl | ≈1.1 MB | PortMaster's update check, NetworkManager, the old suspend script | part | Goes with Wi-Fi and PortMaster |
 | Root certificates | ≈0.2 MB | PortMaster, curl | part | Goes with Wi-Fi |
-| OpenSSL | ≈6.7 MB | Updates and rescue check signatures with it; Python, sshd. Today also coreutils, kmod, socat and rsync | keep | Needed for signatures. The four small tools should stop linking it |
+| OpenSSL | ≈6.7 MB | Updates and rescue check signatures with it; Python, sshd. Today also rsync | keep | Needed for signatures. rsync should stop linking it |
 | Developer link | ≈2.1 MB | PID 1's USB link job, only with an owner's key on the card | part | sshd, its session and the key maker. A developer choice, not something every card needs |
 | SSH client and agent | ≈3.1 MB | Nobody on the handheld | remove | scp from the Mac uses sftp-server |
 
@@ -485,7 +485,7 @@ portmaster-runtime, which waits for task 44.
 | libarchive, bsdtar | ≈1.1 MB | Nobody runs bsdtar; MPV links the library if its build found it | remove | Build MPV without it |
 | XML libraries and xmlstarlet | ≈2.9 MB | Two profile functions for EmulationStation, which nothing calls | remove | No remaining caller, but console.sh still asks for xmlstarlet. xkbregistry and libarchive are the other links |
 | jq | ≈1.1 MB | setsettings.sh, only when a game runs the script way with a bezel folder on the card | remove | The script reads back a small JSON that it wrote itself. Pass the path directly. PortMaster asks for it only on RetroDECK |
-| socat | ≈0.6 MB | bird-control-osd.sh, once per volume or brightness step in the kiosk | own | A shell and socat, with OpenSSL, to send one short message. bird-fixed-controls can send it itself |
+| socat | ≈0.6 MB | Nobody since bird-fixed-controls sends the message itself | remove | Left out by prune.sh |
 | rsync | ≈0.7 MB | First start of a card, once; a ROCKNIX settings check | own | A copy that skips existing files. cp or a small helper does it |
 | evtest | ≈0.1 MB | The old suspend script, which bird-standby replaced | remove | Goes with that script |
 | Console fonts and keymaps | ≈2.0 MB | Nobody. The recipe keeps one font for a diagnostic screen | remove | BusyBox can load a font |

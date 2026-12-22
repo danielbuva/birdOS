@@ -1026,7 +1026,7 @@ done
         done
         touch usr/lib/udev/{ata_id,scsi_id,cdrom_id,dmi_memory_id,fido_id,iocost,mtd_probe,v4l_id}
         touch usr/share/consolefonts/{default8x16.psfu.gz,partialfonts/none.psfu.gz,other.psfu.gz}
-        touch usr/bin/{chvt,kbdinfo,psfxtable,rctest,spa-inspect,pw-cat,bsdtar} usr/sbin/{genl,tc,iw} \
+        touch usr/bin/{chvt,kbdinfo,psfxtable,rctest,spa-inspect,pw-cat,bsdtar,socat} usr/sbin/{genl,tc,iw} \
             usr/lib/libnl-{3,genl-3}.so.200
         ln -s pw-cat usr/bin/pw-play
     }
