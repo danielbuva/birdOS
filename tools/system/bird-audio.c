@@ -20,6 +20,8 @@
 #include <unistd.h>
 #include <linux/netlink.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
 
 #include <spa/monitor/device.h>
 #include <spa/monitor/event.h>
@@ -65,6 +67,8 @@ struct impl {
 
     struct spa_handle *monitor;     /* api.alsa.enum.udev */
     struct spa_hook monitor_listener;
+    struct spa_source *codec;       /* the job that powers the codec up */
+    pid_t codec_job;
     struct spa_list cards, nodes;
 
     char wanted[2][256];            /* default.configured.audio.{sink,source} */
@@ -600,6 +604,41 @@ static void monitor_object_info(void *data, uint32_t id, const struct spa_device
 static const struct spa_device_events monitor_events = {
     SPA_VERSION_DEVICE_EVENTS, .object_info = monitor_object_info,
 };
+
+/* Listening makes the monitor announce every card at once, and probing one
+ * opens its PCM. bird-init's shell started a job that powers the codec up
+ * and holds that PCM, then became this daemon, so the job is our child: the
+ * probe waits for its end, whatever the result. Clients do not. They play on
+ * the Pulse server's dummy output and move when the card appears. */
+static void find_cards(struct impl *impl)
+{
+    void *iface;
+    if (spa_handle_get_interface(impl->monitor, SPA_TYPE_INTERFACE_Device, &iface) >= 0)
+        spa_device_add_listener((struct spa_device *)iface, &impl->monitor_listener, &monitor_events, impl);
+}
+
+static void codec_done(void *data, int fd, uint32_t mask)
+{
+    struct impl *impl = data;
+    waitpid(impl->codec_job, NULL, WNOHANG);
+    pw_loop_destroy_source(impl->loop, impl->codec);
+    impl->codec = NULL;
+    find_cards(impl);
+}
+
+static void wait_for_codec(struct impl *impl)
+{
+    const char *s = getenv("BIRD_CODEC_JOB");
+    int32_t pid;
+    int fd = s && spa_atoi32(s, &pid, 10) && pid > 1 ? (int)syscall(SYS_pidfd_open, pid, 0) : -1;
+    if (fd >= 0) {
+        impl->codec_job = pid;
+        if ((impl->codec = pw_loop_add_io(impl->loop, fd, SPA_IO_IN, true, codec_done, impl)))
+            return;
+        close(fd);
+    }
+    find_cards(impl);
+}
 
 /* ---- HDMI ---- */
 
@@ -1175,6 +1214,8 @@ static void module_destroy(void *data)
         pw_loop_destroy_source(impl->loop, impl->work);
     if (impl->hdmi)
         pw_loop_destroy_source(impl->loop, impl->hdmi);
+    if (impl->codec)
+        pw_loop_destroy_source(impl->loop, impl->codec);
     free(impl);
 }
 
@@ -1219,7 +1260,7 @@ int pipewire__module_init(struct pw_impl_module *module, const char *args)
     if (!impl->monitor ||
         spa_handle_get_interface(impl->monitor, SPA_TYPE_INTERFACE_Device, &iface) < 0)
         goto fail;
-    spa_device_add_listener((struct spa_device *)iface, &impl->monitor_listener, &monitor_events, impl);
+    wait_for_codec(impl);
     return 0;
 fail:
     res = errno ? -errno : -EIO;

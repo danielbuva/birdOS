@@ -288,19 +288,15 @@ The `bird-prepare-profiles` service prepares application profiles early.
 failed handoff reruns preparation inline. Only `999-export`
 can publish readiness, after checking the generated files.
 
-The `bird-codec` service opens the internal playback device with empty input
-once the built-in devices are known. This overlaps
-speaker startup with the rest of system initialization. The one-shot exits
-before WirePlumber opens the PCM. An unavailable or busy device leaves
-normal audio startup in charge. WirePlumber still handles jack detection
-and `bird-volume.sh boot` applies the saved volume.
+The `pipewire` service powers the speaker up while the sound process loads:
+an `aplay` with empty input opens the internal playback device, and the
+process probes the card once that child ends, whatever its result
+([audio session](docs/AUDIO_SESSION.md#start-up)).
 
-The `rocknix-autostart` coordinator connects to Pulse and loads the switch module
-alongside the CPU, suspend, Pico-8 and rumble steps. It waits for that
-connection before HDMI routing or reading the volume. A failed connection
-retries through the normal boot path. In this configuration the `audio`
-trace ends when the coordinator has started volume setup. On a configured
-card with a saved level and no device override, the worker waits for a
+The `rocknix-autostart` coordinator does not wait for sound. Its `audio`
+trace ends when it has started volume setup. On a configured
+card with a saved level and no device override, the worker waits for the
+server and then a
 named default output, ignoring both `auto_null` and unresolved Pulse
 aliases. It reads the level again before applying it. A content restore
 that reaches this point early joins the worker before checking mute.

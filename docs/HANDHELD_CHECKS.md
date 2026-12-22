@@ -28,6 +28,7 @@ kept out. The HDMI display tree stays a separate choice.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
 7. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
 8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)), first on C, then B and A:
+9. Build 12: applications ready against 1750 ms on build 11 (1560 on build 10), and a game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)).
    1. On the old build, save inside a GBA and a GB game and note the place. Leave an Atari 2600 and a Spectrum game half-way. List `Saves`, `States` and their hashes over SSH.
    2. Install the new build. As soon as the menu shows, start the GBA game: the in-game save is there. `Bird/log` says "Bird save brought over".
    3. Back at the menu, wait until `Bird/state/saves-p2` appears. `Bird/log/save-adoption.log` has no "could not". The GB save is there, and the 2600 and Spectrum games resume. Every file in a `_p1_` folder has its old hash.
