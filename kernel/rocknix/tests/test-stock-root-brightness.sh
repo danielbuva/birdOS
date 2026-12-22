@@ -51,10 +51,8 @@ grep -Fq "'early_storage_fifo=failed'" "$EARLY_SOURCE"
 [ "$(grep -c 'log_leds root-timeout' "$EARLY_SOURCE")" = 1 ]
 [ "$(grep -c 'log_leds handoff-missing' "$EARLY_SOURCE")" = 1 ]
 grep -Fq 'storage-failed)' "$EARLY_SOURCE"
-grep -Fq 'shutdown_countdown_s=3' "$EARLY_SOURCE"
-grep -Fq '$BUSYBOX poweroff -f' "$EARLY_SOURCE"
 grep -Fq '$BUSYBOX sync' "$EARLY_SOURCE"
-[ "$(grep -c '\$BUSYBOX poweroff -f' "$EARLY_SOURCE")" = 1 ]
+[ "$(grep -c '\$BUSYBOX poweroff -n -f' "$EARLY_SOURCE")" = 1 ]
 ! grep -q 'final-root storage signalled' "$EARLY_SOURCE"
 ! grep -q 'storage anchor acknowledged' "$EARLY_SOURCE"
 ! grep -q 'persistent-owner uptime' "$EARLY_SOURCE"

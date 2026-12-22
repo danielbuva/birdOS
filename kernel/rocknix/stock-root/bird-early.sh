@@ -8,7 +8,7 @@ if [ "${1:-}" = init-start ]; then
 	local BUSYBOX RUN PID_FILE LOG LAUNCHER BACKLIGHT
 	local STORAGE_MARKER STORAGE_SIGNAL STORAGE_FIFO WATCHDOG_DISARM
 	local BIRD_FRESH_FIFO="${BIRD_FRESH_FIFO:-}"
-	local WATCHDOG_PID_FILE WATCHDOG_SECONDS WATCHDOG_PERSIST_DELAY
+	local WATCHDOG_PID_FILE WATCHDOG_SECONDS BOOT_FAILED NOTICE NOTICE_SECONDS SYSRQ
 fi
 
 BUSYBOX=/usr/bin/busybox
@@ -22,7 +22,10 @@ STORAGE_SIGNAL=$RUN/bird-storage-ready
 WATCHDOG_DISARM=$RUN/boot-watchdog-disarmed
 WATCHDOG_PID_FILE=$RUN/boot-watchdog.pid
 WATCHDOG_SECONDS=30
-WATCHDOG_PERSIST_DELAY=5
+BOOT_FAILED=$RUN/boot-failed
+NOTICE='/opt/bird/bird-card-keys --failed'
+NOTICE_SECONDS=15
+SYSRQ=/proc/sysrq-trigger
 
 case "${1:-}" in
 	start|init-start)
@@ -96,52 +99,15 @@ case "${1:-}" in
 		esac
 		WATCHDOG_NAME=boot-watchdog-$WATCHDOG_BOOT_ID.log
 		WATCHDOG_TMP=$RUN/$WATCHDOG_NAME
-		WATCHDOG_PERSISTENT=0
-		WATCHDOG_PATH=
-		: >"$WATCHDOG_TMP"
-
-		watchdog_line() {
-			if [ "$WATCHDOG_PERSISTENT" -eq 1 ]; then
-				if printf '%s\n' "$*" >&5 2>/dev/null; then
-					return 0
-				fi
-				exec 5>&- || :
-				WATCHDOG_PERSISTENT=0
-			fi
-			printf '%s\n' "$*" >>"$WATCHDOG_TMP"
-		}
-
-		watchdog_open_persistent() {
-			[ "$WATCHDOG_PERSISTENT" -eq 0 ] || return 0
-			for WATCHDOG_ROOT in /birddata /run/bird-data \
-				/sysroot/storage/bird-data /storage/bird-data; do
-				[ -d "$WATCHDOG_ROOT/Bird/log" ] || continue
-				WATCHDOG_PATH=$WATCHDOG_ROOT/Bird/log/$WATCHDOG_NAME
-				if exec 5>"$WATCHDOG_PATH"; then
-					if $BUSYBOX cat "$WATCHDOG_TMP" >&5 2>/dev/null; then
-						WATCHDOG_PERSISTENT=1
-						watchdog_line "persistent_log=retained path=$WATCHDOG_PATH"
-						return 0
-					fi
-					exec 5>&- || :
-					$BUSYBOX rm -f "$WATCHDOG_PATH" 2>/dev/null || :
-				fi
-			done
-			WATCHDOG_PATH=
-			return 1
-		}
-
-		watchdog_remove_success_record() {
-			[ "$WATCHDOG_PERSISTENT" -eq 0 ] || exec 5>&-
-			for WATCHDOG_ROOT in /birddata /run/bird-data \
-				/sysroot/storage/bird-data /storage/bird-data; do
-				$BUSYBOX rm -f "$WATCHDOG_ROOT/Bird/log/$WATCHDOG_NAME" \
-					2>/dev/null || :
-			done
-			$BUSYBOX rm -f "$WATCHDOG_TMP" "$WATCHDOG_PID_FILE"
-		}
+		{
+			printf '%s\n' 'schema=bird-early-storage-watchdog-v1'
+			printf 'boot_id=%s\n' "$WATCHDOG_BOOT_ID"
+			printf 'deadline_s=%s\n' "$WATCHDOG_SECONDS"
+		} >"$WATCHDOG_TMP"
 
 		watchdog_capture() {
+			printf '%s\n' 'section=kernel'
+			$BUSYBOX dmesg || :
 			printf '%s\n' 'section=uptime'
 			$BUSYBOX cat /proc/uptime || :
 			printf '%s\n' 'section=cmdline'
@@ -152,14 +118,10 @@ case "${1:-}" in
 			$BUSYBOX cat /proc/partitions || :
 			printf '%s\n' 'section=modules'
 			$BUSYBOX cat /proc/modules || :
-			printf '%s\n' 'section=storage-paths'
-			$BUSYBOX ls -ld /birddata /run/bird-data \
-				/sysroot/storage /storage /storage/bird-data 2>&1 || :
 			printf '%s\n' 'section=readiness'
 			for WATCHDOG_ITEM in "$RUN"/*; do
 				[ -e "$WATCHDOG_ITEM" ] || continue
 				[ "$WATCHDOG_ITEM" != "$WATCHDOG_TMP" ] || continue
-				[ "$WATCHDOG_ITEM" != "$WATCHDOG_CAPTURE_TMP" ] || continue
 				if [ -f "$WATCHDOG_ITEM" ] && [ -r "$WATCHDOG_ITEM" ]; then
 					printf 'file=%s value=' "$WATCHDOG_ITEM"
 					$BUSYBOX dd if="$WATCHDOG_ITEM" bs=256 count=1 2>/dev/null || :
@@ -177,84 +139,86 @@ case "${1:-}" in
 				printf 'pid=%s comm=' "${WATCHDOG_PROCESS%/comm}"
 				$BUSYBOX cat "$WATCHDOG_COMM" || :
 			done
+			printf '%s\n' 'section=early-launcher'
+			[ ! -r "$LOG" ] || $BUSYBOX cat "$LOG" || :
+			# From here on the card itself is read.
+			printf '%s\n' 'section=storage-paths'
+			$BUSYBOX ls -ld /birddata /run/bird-data /birddata/Bird/runtime/* \
+				/storage /storage/bird-data 2>&1 || :
 			printf '%s\n' 'section=mount-storage'
-			for WATCHDOG_ROOT in /birddata /run/bird-data \
-				/sysroot/storage/bird-data /storage/bird-data; do
+			for WATCHDOG_ROOT in /birddata /run/bird-data; do
 				WATCHDOG_MOUNT_LOG=$WATCHDOG_ROOT/Bird/log/mount-storage-latest.log
 				[ -r "$WATCHDOG_MOUNT_LOG" ] || continue
 				printf 'path=%s\n' "$WATCHDOG_MOUNT_LOG"
 				$BUSYBOX cat "$WATCHDOG_MOUNT_LOG" || :
 				break
 			done
-			printf '%s\n' 'section=early-launcher'
-			[ ! -r "$LOG" ] || $BUSYBOX cat "$LOG" || :
-			printf '%s\n' 'section=kernel'
-			$BUSYBOX dmesg || :
+			printf '%s\n' 'capture=complete'
 		}
 
-		watchdog_publish_p1() {
-			if $BUSYBOX mount -o remount,rw /flash 2>/dev/null; then
+		# Keep the record on BIRD-DATA, or on BIRD when that is the failed
+		# part. Leave whichever was written clean for the coming power off.
+		watchdog_record() {
+			watchdog_capture >>"$WATCHDOG_TMP" 2>&1
+			for WATCHDOG_ROOT in /birddata /run/bird-data; do
+				[ -d "$WATCHDOG_ROOT/Bird/log" ] || continue
 				$BUSYBOX cat "$WATCHDOG_TMP" \
-					>/flash/bird-watchdog-failure.txt 2>/dev/null || :
+					>"$WATCHDOG_ROOT/Bird/log/$WATCHDOG_NAME" 2>/dev/null || continue
 				$BUSYBOX sync || :
-				$BUSYBOX mount -o remount,ro /flash 2>/dev/null || :
-			fi
+				$BUSYBOX mount -o remount,ro "$WATCHDOG_ROOT" 2>/dev/null || :
+				return 0
+			done
+			$BUSYBOX mount -o remount,rw /flash 2>/dev/null || return 0
+			$BUSYBOX cat "$WATCHDOG_TMP" \
+				>/flash/bird-watchdog-failure.txt 2>/dev/null || :
+			$BUSYBOX sync || :
+			$BUSYBOX mount -o remount,ro /flash 2>/dev/null || :
 		}
 
-		watchdog_line 'schema=bird-early-storage-watchdog-v1'
-		watchdog_line "boot_id=$WATCHDOG_BOOT_ID"
-		watchdog_line "deadline_s=$WATCHDOG_SECONDS"
+		# Touch nothing on the card while waiting. A card that stopped
+		# answering would block this process too.
 		WATCHDOG_COUNT=$WATCHDOG_SECONDS
-		WATCHDOG_ELAPSED=0
-		while [ "$WATCHDOG_COUNT" -gt 0 ]; do
+		while [ "$WATCHDOG_COUNT" -gt 0 ] && [ ! -e "$BOOT_FAILED" ]; do
 			if [ -s "$WATCHDOG_DISARM" ]; then
-				watchdog_remove_success_record
+				$BUSYBOX rm -f "$WATCHDOG_TMP" "$WATCHDOG_PID_FILE"
 				exit 0
 			fi
-			if [ "$WATCHDOG_ELAPSED" -ge "$WATCHDOG_PERSIST_DELAY" ]; then
-				watchdog_open_persistent || :
-			fi
-			$BUSYBOX sleep 1
+			# switch_root empties this root, so BusyBox is gone once the
+			# final system runs. The deadline ended there.
+			$BUSYBOX sleep 1 || exit 0
 			WATCHDOG_COUNT=$((WATCHDOG_COUNT - 1))
-			WATCHDOG_ELAPSED=$((WATCHDOG_ELAPSED + 1))
 		done
 		if [ -s "$WATCHDOG_DISARM" ]; then
-			watchdog_remove_success_record
+			$BUSYBOX rm -f "$WATCHDOG_TMP" "$WATCHDOG_PID_FILE"
 			exit 0
 		fi
-		watchdog_open_persistent || :
-		watchdog_line 'status=fatal reason=storage-readiness-timeout'
-		watchdog_line 'capture=begin'
-		WATCHDOG_CAPTURE_TMP=$RUN/$WATCHDOG_NAME.capture
-		watchdog_capture >"$WATCHDOG_CAPTURE_TMP" 2>&1 || :
-		if [ "$WATCHDOG_PERSISTENT" -eq 1 ]; then
-			if ! $BUSYBOX cat "$WATCHDOG_CAPTURE_TMP" >&5 2>/dev/null; then
-				exec 5>&- || :
-				WATCHDOG_PERSISTENT=0
-				$BUSYBOX cat "$WATCHDOG_CAPTURE_TMP" >>"$WATCHDOG_TMP" || :
-			fi
+		[ -x "$BUSYBOX" ] || exit 0
+		if [ -e "$BOOT_FAILED" ]; then
+			printf '%s\n' 'status=fatal reason=boot-step-failed' >>"$WATCHDOG_TMP"
 		else
-			$BUSYBOX cat "$WATCHDOG_CAPTURE_TMP" >>"$WATCHDOG_TMP" || :
+			printf '%s\n' 'status=fatal reason=storage-readiness-timeout' >>"$WATCHDOG_TMP"
 		fi
-		$BUSYBOX rm -f "$WATCHDOG_CAPTURE_TMP" || :
-		# p6 may be the failed boundary. Persist one bounded fallback outside
-		# the immutable release tree on the already verified BIRD volume.
-		[ "$WATCHDOG_PERSISTENT" -eq 1 ] || watchdog_publish_p1
-		watchdog_line 'capture=complete shutdown_countdown_s=3'
-		WATCHDOG_COUNT=3
+		# The menu cannot open anything now. Take the screen from it.
+		if [ -s "$PID_FILE" ]; then
+			IFS= read -r PID <"$PID_FILE"
+			case "$PID" in *[!0-9]*|'') ;; *) $BUSYBOX kill -KILL "$PID" 2>/dev/null || : ;; esac
+		fi
+		$NOTICE || :
+		# The record may never finish on a failed card. Do not wait for it.
+		watchdog_record &
+		WATCHDOG_COUNT=$NOTICE_SECONDS
+		WATCHDOG_LED=/sys/class/leds/red:status/brightness
 		while [ "$WATCHDOG_COUNT" -gt 0 ]; do
-			watchdog_line "shutdown_countdown remaining_s=$WATCHDOG_COUNT"
-			WATCHDOG_LED=/sys/class/leds/red:status/brightness
 			[ ! -w "$WATCHDOG_LED" ] || \
 				printf '%s\n' $((WATCHDOG_COUNT % 2)) >"$WATCHDOG_LED"
-			$BUSYBOX sync || :
 			$BUSYBOX sleep 1
 			WATCHDOG_COUNT=$((WATCHDOG_COUNT - 1))
 		done
-		watchdog_line 'shutdown_countdown dispatch=poweroff-force'
-		[ "$WATCHDOG_PERSISTENT" -eq 1 ] || watchdog_publish_p1
-		$BUSYBOX sync || :
-		$BUSYBOX poweroff -f
+		# No final sync: it blocks on a failed card, and the record did its own.
+		$BUSYBOX poweroff -n -f &
+		$BUSYBOX sleep 5
+		# Still here: a driver is stuck in its power-off step. Restart instead.
+		printf b >"$SYSRQ"
 		;;
 	root-ready)
 		# prepare_sysroot has moved the completed storage tree beneath /sysroot,
@@ -306,9 +270,9 @@ case "${1:-}" in
 		printf '%s\n' 'Bird early-init owner missing before mount move' >>"$LOG"
 		;;
 	storage-failed)
-		# The independent pre-launch watchdog already owns the deadline and full
-		# capture. Record this exact branch without waiting on launcher behavior;
-		# upstream init then parks while that watchdog seals evidence and powers off.
+		# Wake the watchdog first: it shows the message, keeps the record and
+		# switches off. Everything after this line may block on a failed card.
+		: >"$BOOT_FAILED"
 		FAILURE_LOG=$LOG
 		for FAILURE_ROOT in /run/bird-data /birddata; do
 			if [ -d "$FAILURE_ROOT/Bird/log" ]; then

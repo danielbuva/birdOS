@@ -414,6 +414,20 @@ awk '
 		print "  fi"
 		next
 	}
+	# Upstream asks its own PID 1 to power off, which does nothing, and then
+	# starts the system without the mount. An error waits in a console shell
+	# that needs a keyboard. Hand both to the watchdog and never go on.
+	/^[a-z_]+\(\) \{$/ { in_function = $0 }
+	in_function == "mount_common() {" && /StartProgress countdown/ { next }
+	in_function == "mount_common() {" && $0 == "  poweroff" {
+		print "  /bird-early.sh storage-failed"
+		print "  while :; do sleep 3600; done"
+		next
+	}
+	in_function == "error() {" && $0 == "  debug_shell >&2" {
+		print "  /bird-early.sh storage-failed"
+		next
+	}
 	$0 == "hidecursor" {
 		print
 		print ""
@@ -608,6 +622,9 @@ done
 	fail 'storage integration failure boundary missing'
 [ "$(grep -c '^      while :; do sleep 3600; done$' "$PAYLOAD/init")" = 2 ] || \
 	fail 'fatal initramfs boundary count changed'
+[ "$(grep -c '^  /bird-early.sh storage-failed$' "$PAYLOAD/init")" = 2 ] &&
+[ "$(grep -c '^  while :; do sleep 3600; done$' "$PAYLOAD/init")" = 1 ] || \
+	fail 'a failed mount or error could continue the start'
 [ "$(grep -c 'mount-storage-latest.log' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage integration failure log missing'
 [ "$(grep -c '^/bird-early.sh handoff$' "$PAYLOAD/init")" = 1 ] || \
