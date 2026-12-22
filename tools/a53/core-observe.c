@@ -133,7 +133,7 @@ static void witness(__typeof__(&retro_get_memory_data) get,
 int main(int argc, char **argv)
 {
     if (argc != 2 && argc != 7 && argc != 8) {
-        fputs("core-observe CORE [ROM play|reset|reload|write|read WARM COUNT MASK|pulse [STATE]]\n", stderr);
+        fputs("core-observe CORE [ROM play|reset|reload|write|read WARM COUNT MASK|pulse|pulse:MASK [STATE]]\n", stderr);
         return 2;
     }
     bool write = argc == 8 && !strcmp(argv[3], "write");
@@ -180,8 +180,15 @@ int main(int argc, char **argv)
     unsigned warm = number(argv[4], 1000000);
     unsigned count = number(argv[5], 1000000);
     CHECK(count);
-    pulse = !strcmp(argv[6], "pulse");
-    mask = pulse ? 1u << RETRO_DEVICE_ID_JOYPAD_A : number(argv[6], 65535);
+    if (!strcmp(argv[6], "pulse")) {
+        pulse = true;
+        mask = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+    } else if (!strncmp(argv[6], "pulse:", 6)) {
+        pulse = true;
+        mask = number(argv[6] + 6, 65535);
+    } else {
+        mask = number(argv[6], 65535);
+    }
     struct retro_game_info game = {.path = argv[2]};
     if (!info.need_fullpath) game.data = read_file(game.path, &game.size);
     CHECK(load_game(&game) && !stopped);

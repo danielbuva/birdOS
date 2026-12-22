@@ -41,7 +41,8 @@ enum { RETRO_AV_ENABLE_VIDEO = 1, RETRO_AV_ENABLE_AUDIO = 2, RETRO_AV_ENABLE_FAS
        RETRO_DEVICE_MASK = 255, RETRO_DEVICE_JOYPAD = 1, RETRO_DEVICE_ID_JOYPAD_A = 8,
        RETRO_DEVICE_ID_JOYPAD_MASK = 256, RETRO_MEMORY_SAVE_RAM = 0, RETRO_MEMORY_SYSTEM_RAM = 2,
        RETRO_SAVESTATE_CONTEXT_NORMAL = 0, RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE = 1,
-       RETRO_ENVIRONMENT_GET_CAN_DUPE = 3, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY = 9,
+       RETRO_ENVIRONMENT_GET_CAN_DUPE = 3, RETRO_ENVIRONMENT_SHUTDOWN = 7,
+       RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY = 9,
        RETRO_ENVIRONMENT_SET_PIXEL_FORMAT = 10, RETRO_ENVIRONMENT_GET_VARIABLE = 15,
        RETRO_ENVIRONMENT_SET_VARIABLES = 16, RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK = 21,
        RETRO_ENVIRONMENT_GET_LOG_INTERFACE = 27, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY = 31,
@@ -103,9 +104,14 @@ void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t f) { audio = f; }
 void retro_set_input_poll(retro_input_poll_t f) { poll = f; }
 void retro_set_input_state(retro_input_state_t f) { state = f; }
-void retro_get_system_info(struct retro_system_info *i) { i->library_name = "fake"; }
+unsigned retro_api_version(void) { return RETRO_API_VERSION; }
+void retro_get_system_info(struct retro_system_info *i) {
+    i->library_name = "fake"; i->library_version = "1"; i->valid_extensions = "bin";
+}
 void retro_get_system_av_info(struct retro_system_av_info *i) { i->timing.fps = 60; }
 void retro_init(void) {}
+void retro_deinit(void) {}
+void retro_unload_game(void) {}
 bool retro_load_game(const struct retro_game_info *g) { return g->size > 0; }
 void retro_run(void) {
     uint32_t keys = 0, line[64];
@@ -160,6 +166,8 @@ class Runahead(unittest.TestCase):
         build = ["cc", "-std=c11", "-O1", "-Wall", "-Werror", "-Wno-unused-function", "-I", cls.folder]
         subprocess.run([*build, "-I", ROOT / "tools/a53", ROOT / "tools/system/check-runahead.c",
                         "-o", cls.folder / "probe", "-ldl"], check=True)
+        subprocess.run([*build, ROOT / "tools/a53/core-observe.c",
+                        "-o", cls.folder / "observer", "-ldl"], check=True)
         for broken in range(4):
             subprocess.run([*build, "-shared", "-fPIC", f"-DBROKEN={broken}", cls.folder / "core.c",
                             "-o", cls.folder / f"fake{broken}.so"], check=True)
@@ -176,6 +184,34 @@ class Runahead(unittest.TestCase):
         status, rows = self.check(broken)
         self.assertEqual(set(rows), set(runahead.MODES))
         return status, {m: {k for k in runahead.KINDS if r[k]["different"]} for m, r in rows.items()}
+
+    def test_observer_pulse_mask(self):
+        def observe(selection):
+            with tempfile.TemporaryDirectory() as folder:
+                result = subprocess.run([self.folder / "observer", self.folder / "fake0.so",
+                                         self.folder / "game.bin", "play", "0", "64", selection],
+                                        cwd=folder, capture_output=True, text=True, check=True)
+            self.assertIn("bird-closed", result.stdout)
+            rows = [line.split() for line in result.stdout.splitlines() if line.startswith("bird-frame ")]
+            self.assertEqual([int(row[1]) for row in rows], list(range(64)))
+            self.assertEqual([int(row[2]) for row in rows], [12] * 64)
+            return rows
+
+        idle, held_b, pulse_a, named_a, pulse_b, pulse_ab = map(
+            observe, ("0", "1", "pulse", "pulse:0x100", "pulse:1", "pulse:0x101"))
+        self.assertEqual(pulse_a, named_a)
+        self.assertEqual([int(row[3]) for row in idle], [0] * 64)
+        self.assertEqual([int(row[3]) for row in held_b], [1] * 64)
+        expected = [int(i % 60 < 8) for i in range(64)]
+        for rows in (pulse_a, pulse_b):
+            self.assertEqual([int(row[3]) for row in rows], expected)
+        self.assertEqual([int(row[3]) for row in pulse_ab], [2 * n for n in expected])
+        # The fake core uses the actual selected key bits in its picture and
+        # sound, not merely how many buttons are down.
+        self.assertNotEqual(pulse_b[0][5], pulse_a[0][5])
+        self.assertNotEqual(pulse_b[0][5], idle[0][5])
+        self.assertEqual(pulse_b[:8], held_b[:8])
+        self.assertNotEqual(pulse_b[8][5], held_b[8][5])
 
     def test_a_complete_state_is_exact(self):
         status, rows = self.check(0)

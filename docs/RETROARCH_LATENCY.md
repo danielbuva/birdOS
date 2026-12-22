@@ -435,6 +435,101 @@ collection for either core. No third-party ROM was acquired. Needs
 Mac: repeat against integrated binaries and independently licensed
 additional games, keeping normal picture/sound/state and save checks.
 
+### Task 90: independent licensed homebrew (QEMU-user)
+
+**Verified**, 2026-12-22, pinned current recipe at `1486b30` with the
+ordinary observer's test-only `pulse:MASK` extension. Fresh rootless
+Debian AArch64 GCC 14.2 / QEMU-user 10.0.13 builds reproduced the two
+core ELF hashes in the preceding table exactly. Acquired only the
+creators' normal HuCard/Sega cartridge ROM releases, not commercial
+games, CD discs, BIOS or user files. Record the observed artifact
+identity (not a claim about rights to redistribute a complete release).
+
+| Creator release, license | ROM bytes | SHA-256 of the ROM tested |
+| --- | ---: | --- |
+| [Balloon Master v0.2.2-beta](https://github.com/joergsf4/balloon-master/releases/tag/v0.2.2-beta), [MIT](https://github.com/joergsf4/balloon-master/blob/v0.2.2-beta/LICENSE), creator describes original code/graphics/music | 262144 | `25ff474107fdfb879b11a65c696a4e29c31b1a8f4ca9939ef52ac1e54429ae13` |
+| [Primates 0.5](https://github.com/retcon85/sms-primates/releases/tag/0.5), [Apache-2.0](https://github.com/retcon85/sms-primates/blob/0.5/LICENSE) | 65536 | `a612d97732ecb3ec27c1eb65d06ed5dd984ecdeab7fca60514497f72caf456ae` |
+| [Waternet v1.0](https://github.com/joyrider3774/waternet/releases/tag/v1.0), [MIT](https://github.com/joyrider3774/waternet/blob/v1.0/LICENSE), SMS | 65536 | `6ef398f3e1eed47ec64e540657012c518f11ba0ad11fedf85d87bec4ea4c14d9` |
+| Same Waternet release, GG (not a distinct game) | 65536 | `ab9f288e2b556263cddd7856deb67269cfe08ac1e6729ca9e44c5e2c19bb1d8c` |
+| [PCE_Blox creator build archive](https://github.com/dshadoff/PCE_Blox/blob/48ce57974ef482d7ac4f7c20a656eb1bae22f753/build/20220408.zip), [MIT](https://github.com/dshadoff/PCE_Blox/blob/48ce57974ef482d7ac4f7c20a656eb1bae22f753/LICENSE), including credited MagicKit library | 41472 | `912fa0883fc070fbca0fcd6e05d7383d4d7a0084dc64807603267ad49de20d79` |
+
+Waternet's embedded license matched the release-tag text; only the
+specified ROM entries were extracted, no bundled artwork. PCE_Blox
+archive matched the creator's pinned Git blob `80abc9d3acc2c46956c27c3db93f17995639417a`,
+and the license blob `93fbb5c45a61a4213d8199f9d71f6003f18ddde5`.
+The PCE source enters the ordinary cartridge game after reset; no
+System Card is needed. These are four independently authored titles
+across five ROM variants, not ten titles per core. No ROMs committed.
+
+Existing `check-runahead.py`, 600 observed calls, 180 warm-up, seed 29,
+state interval 20, ordinary `restore/ahead/preempt` (PCE mask `0x1f1`,
+Gearsystem default). All five compared output classes matched wherever
+observed. The existing activity gate was applied unchanged; its picture
+count is not an independent proof of which level or screen was active.
+
+| Title | Picture-change observations (restore/ahead/preempt) | Sound observations (range) | Activity gate |
+| --- | --- | --- | --- |
+| Balloon Master | 495/495/492 | 600 | 3/3 pass |
+| Primates | 149/149/149 | 549 | 3/3 pass |
+| Waternet SMS | 7/7/7 | 554 | 0/3; below 30-picture floor |
+| Waternet GG | 38/38/38 | 555–557 | 3/3 pass |
+| PCE_Blox | 67/67/67 | 400 | 3/3 pass |
+
+The focus retry for Waternet SMS (seed 113, mask `0xf1`, same duration)
+increased the changed-picture observations to 22 in all three modes;
+all byte comparisons still exact but the activity floor still failed.
+Do not call this a passing run-ahead check. Separate ordinary pulse and
+idle observations show why title-specific input matters: the default A
+pulse was static in both Waternet builds; the B pulse (`pulse:1`, eight
+calls per 60) yielded 20 distinct picture digests on SMS and 23 on GG,
+439/410 sound-active frames and every picture row different from idle.
+The original A pulse remains unchanged for existing fixtures. Primates
+showed 36 distinct picture digests and 228 sound-active frames with A
+pulse (idle audio silent); Balloon Master had two distinct picture
+digests and 600 sound-active frames with 254 picture rows different
+from idle. PCE_Blox pulse yielded 28 distinct picture digests and 292
+picture rows different from idle, but **zero** nonzero audio frames:
+its picture/state result is not a mid-music validation.
+
+For authentic older-reader/writer evidence, independently prepared a
+Gearsystem root with just the nine continuity-patch source files reverted
+(pre-continuity ELF SHA-256
+`62b7e72798413558149b5d6be970e07548a1154e4a797bba925c40d90a572fab`).
+Fresh disposable process and directory for each ordinary play/write/read;
+240 continuation calls, ordinary A pulse for Balloon/Primates, B pulse
+for both Waternet variants. Select warm-ups with audible first old frame
+(180, except Primates 507). No edited or injected states. Both authentic
+cross-version directions were accepted for every variant; each matched
+its writer's picture 240/240. The new same-version controls matched all
+callback rows and each input state file remained unchanged after reading.
+
+| ROM | Old/new state bytes | Old play sound-active frames | Old→new audio vs old play (of 240) | New→old audio vs new play (of 240) |
+| --- | --- | ---: | ---: | ---: |
+| Balloon Master SMS | 213448 / 213816 | 240 | 0 | 0 |
+| Primates SMS | 213448 / 213816 | 196 | 10 | 10 |
+| Waternet SMS | 213448 / 213816 | 145 | 62 | 62 |
+| Waternet GG | 213454 / 213822 | 153 | 59 | 59 |
+
+As in the original controls, legacy states do not preserve the prior
+audio path: old→new differs from the new own-version uninterrupted
+control; new→old matches the old reader's own restored audio across all
+240 rows. The sound-active observations above are output, not a claim
+to identify music composition or hardware latency. Needs more
+independently licensed PCE games with sound, wider actual gameplay,
+and a confirmed active Waternet SMS run-ahead workload; no production
+flag or save format change, no release or physical test.
+
+Next source-only candidates, not counted as runs: [Tunnel](https://github.com/liamhays/tunnel)
+(GPL-3, GG, SDCC/devkitSMS), [225](https://github.com/pineberryfox/225)
+(MIT, GG, GBDK), [Land on My Base](https://github.com/retcon85/sms-land-on-my-base)
+(Apache-2.0, SMS), [freem_pong](https://github.com/freem/freem_pong)
+(Unlicense, PCE, ca65/ld65) and [MAPeD prototype](https://github.com/0x8BitDev/MAPeD-SPReD/tree/b6f0abf7bdd7084c88c40a81539d3969ed78c8ec/samples/pce/game_prototype/huc)
+(MIT, PCE, HuC/PCEAS). Recheck exact source and asset notices before
+acquisition. The [240p Test Suite HuCard](https://artemiourbina.itch.io/240p-test-suite)
+is a separate licensed display/audio diagnostic, not a playable title
+for the ten-game count. Do not use derivative commercial ports or
+noncommercial assets as unrestricted distribution evidence.
+
 ### Task 84: valid cross-version Gearsystem/PCE states (QEMU-user)
 
 The optional `check-continuity.py --compat` mode uses only states

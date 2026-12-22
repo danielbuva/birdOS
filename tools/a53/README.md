@@ -631,6 +631,7 @@ each line separately with absolute paths to scratch copies.
 ```sh
 core-observe "$core" "$game" play 0 360 0
 core-observe "$core" "$game" play 0 360 pulse
+core-observe "$core" "$game" play 0 360 pulse:1
 core-observe "$core" "$game" reset 120 240 pulse
 core-observe "$core" "$game" reload 120 240 pulse
 core-observe "$core" "$game" write 120 240 pulse "$state"
@@ -638,7 +639,10 @@ core-observe "$core" "$game" read 120 240 pulse "$state"
 ```
 
 The last three arguments before a state are warm-up calls, observed
-calls and a held port-zero joypad bit mask or the ordinary A pulse.
+calls and a held port-zero joypad bit mask, `pulse` for the ordinary A
+pulse, or `pulse:MASK` for another port-zero joypad bit mask (for example
+`pulse:1` for B). Pulses press the selected buttons for the first eight
+calls of every 60; the original `pulse` remains equivalent to `pulse:0x100`.
 The reader starts the input sequence at the warm-up index without
 replaying that prefix. Only `BIRD_CORE_PRIME=1` gives the reader a first
 frame. `reset` calls retro_reset after warm-up. `reload` unloads the
