@@ -533,7 +533,7 @@ press to picture, a screenshot comparison and a second game.
    With 3 it gave 20.05, one launch: **no gain, drop it** unless a profile
    shows the path is taken.
 
-What really limits F-Zero X is the copy back to N64 memory
+**For dani to choose.** What really limits F-Zero X is the copy back to N64 memory
 (`EnableCopyColorToRDRAM`, shipped Async): off gave 34 pictures a second with
 the GPU 99% busy, but games that read the picture back can break, so that is
 an accuracy choice. Next: profile what the asynchronous copy still waits for.
