@@ -89,10 +89,19 @@ left is reading fewer bytes, in longer runs, while something else happens.
    before a large game.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
-4. **Write-back limit.** The kernel default lets about 20% of available
-   memory (some 380 MB on C) wait to be written, about 20 s of card time.
-   Copy a large file over USB, then time a game launch and a restart, with
-   the default and with `vm.dirty_background_bytes=16777216` and
-   `vm.dirty_bytes=67108864`. Saves use `fsync` and do not depend on this.
+4. **Write-back limit: adopted, for the next build.** bird-init sets
+   `vm.dirty_background_bytes=16777216` and `vm.dirty_bytes=67108864`. The
+   kernel default let 180 to 280 MB wait. C, Game Boy launched right after
+   400 MB was written to the card with `dd`, n=3 each, alternated:
+
+   | | No copy | Default | Limit |
+   | --- | ---: | ---: | ---: |
+   | Request to sound, s | 1.31, 1.35, 1.38 | 1.36, 1.86, 8.10 | 1.31, 1.32, 1.36 |
+   | `sync` after the game, s | 0.1 | 10.4, 11.0, 17.0 | 0.5, 0.7, 1.3 |
+   | The write itself, s | | 4.7, 6.2, 15.7 | 21.3, 21.7, 24.4 |
+
+   The copy waits for the card instead of finishing early, and a shutdown no
+   longer waits behind it. Not measured with a copy over USB. Saves use
+   `fsync` and do not depend on this.
 5. **Host sleep: keep 50.** A 4 KiB read after a 250 ms pause takes 1.083 ms
    with `power/autosuspend_delay_ms` at 50 and 1.037 at -1 (n=40, alternated).

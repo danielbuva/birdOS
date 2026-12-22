@@ -89,6 +89,10 @@ static const struct { const char *file, *value; } sysctls[] = {
     { "/proc/sys/fs/protected_symlinks", "1" },
     { "/proc/sys/fs/protected_regular", "1" },
     { "/proc/sys/fs/protected_fifos", "1" },
+    /* A large copy must not fill RAM with writes the card then needs 20 s
+     * for: games starting meanwhile waited up to 8 s (docs/SD_CARD.md). */
+    { "/proc/sys/vm/dirty_background_bytes", "16777216" },
+    { "/proc/sys/vm/dirty_bytes", "67108864" },
     { "/proc/sys/net/ipv4/conf/default/rp_filter", "2" },
     { "/proc/sys/net/ipv4/conf/default/accept_source_route", "0" },
     { "/proc/sys/net/ipv4/conf/default/promote_secondaries", "1" },
