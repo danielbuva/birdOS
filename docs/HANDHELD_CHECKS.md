@@ -33,7 +33,13 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    them in GAMING_STACK. Phases 2 to 4 are judged against these numbers.
 3. Done: all three units report [panel 305201](BASELINE.md#panels), the original.
 4. **B5b, then B5.** A 120 Hz look with dani watching, then the screen rates.
-5. **P1**, the next kernel build after the baseline.
+5. **The next ordinary build:** P1, P3, B6, B6c, and `bird-ready`'s real
+   gain in [start-up](BASELINE.md). It needs no trial build, only override files.
+6. **Trial files beside that build,** each swapped alone, on B: the Saturn core (B18),
+   the PlayStation core (B13), the kiosk (B14, then B15).
+7. **Trial builds,** one change each: first light (P2), screen rates (B5, B5c), games
+   without the GPU (B6b), films on the decoder (B17).
+8. **B12** can run on build 12 at any time, and again after 5.
 
 ## What needs a person
 One list, grouped by what has to be at hand. Everything else runs unattended.
@@ -64,6 +70,10 @@ Times are guesses.
 
 **Watching the screen on B, about 15 minutes**
 11. 120 Hz for a minute (B5b), later the matched rates (B5), first light (P2) and how films look (B17, item 4).
+
+**Listening on B, about 20 minutes**
+Two Saturn games, ten minutes each, with the new sound setting (B18, step 3), then
+load a save made on the other setting and hear whether the sound comes back.
 
 **With B's card and the Mac's card reader**
 12. Approve or refuse a [loader](LOADER_START.md) by its exact digest, and later the [deep sleep](DEEP_SLEEP.md) one. A bad one leaves B dark until the card is rewritten in the reader.
