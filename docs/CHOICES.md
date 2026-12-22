@@ -1,5 +1,15 @@
 # A birdOS made from your choices
 
+> **In progress, 2026-12-22.** The thread "Release a small birdOS alpha" is connecting
+> the public page to the six packs. Until that lands on `main`, please don't edit
+> `site/`, `configurator/` or `.github/workflows/pages.yml`.
+>
+> - dani decided on **one build with one signature**. A person's card is a set of its
+>   packs. The page never makes separately built or separately signed versions.
+> - Wi-Fi, HDMI and Bluetooth may land in the build when they are ready. They stay in the
+>   `hidden` list of [options.json](../configurator/options.json) until they have been
+>   tried on a handheld. [What each needs](#before-an-option-appears-on-the-page).
+
 State: **a design and its first piece. Nothing here is installed or public.**
 dani set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
@@ -144,6 +154,21 @@ Checked against the code by the update thread on 2026-12-22. Nothing is built.
 
 Without this change, each combination would need its own signature, and the
 browser can't hold the key.
+
+## Before an option appears on the page
+
+Remove it from `hidden` in [options.json](../configurator/options.json) only when
+every point is done. Being in the build or passing a guest test is not enough.
+
+| Option | Must work on a handheld, from the menu, on a fresh card |
+| --- | --- |
+| Wi-Fi | Join a network, reconnect after a restart, a clear message for a wrong password, and nothing extra at start for people who don't use it. No password in a log, link or saved plan |
+| PortMaster, 32-bit ports | Wi-Fi first. Then install and play one port, with the pack chosen and with it left out |
+| TV output | A picture and sound on a real TV, plugging in and out, and the panel still starts as fast with no TV. Both display trees belong to the same signed build |
+| Bluetooth | Pair, reconnect and forget a controller without a command, and off costs nothing |
+
+If it is part of the base, everyone has it and it is listed under "On every card". Only
+a part that can be left out becomes a choice.
 
 ## Order to build it
 
