@@ -92,18 +92,34 @@ cp /contract/bird-device-contract.h "$joy"
 echo 'obj-y += rocknix-singleadc-joypad.o' >>"$joy/Makefile"
 mkdir external-firmware
 cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels external-firmware/
-# GB, GBC and GBA run at 59.7275 Hz. Give each panel description that record
-# after its own, never preferred, so the menu, the kiosk and fbdev stay at
-# 60 Hz and only RetroArch takes it for those games (bird-refresh.patch,
-# docs/DISPLAY_REFRESH_PROPOSAL.md).
-for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
-    python3 -B /recipe/panel-timing.py trial "$panel" 16777216/280896 "$panel.new"
-    mv "$panel.new" "$panel"
-done
-sha256sum -c - <<'EOF'
-9fe0463db325c25bc78fb92a3fe6948bda78cc3b47f864805996f7e4efad630d  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
-8220da7311c53dfbca0bba3dcfb923285eb2fafe08fa20e115b69c1649405552  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
+# Console refresh records, opt-in (dani, 2026-12-22). Each console rate a
+# RetroArch core reports can get its own record after the panel's own, never
+# preferred, so the menu, the kiosk and fbdev stay at 60 Hz and only a game
+# at that rate takes it (bird-refresh.patch, docs/DISPLAY_REFRESH_PROPOSAL.md):
+# GB, GBC and GBA (mGBA, Gambatte); SNES (snes9x); Mega Drive and Sega CD
+# (Genesis Plus GX); DS, and the PC Engine core's 59.82; 50 Hz PAL (Nestopia,
+# PCSX ReARMed, snes9x PAL); PAL Mega Drive. Off by default: entering and
+# leaving such a game is then a full panel off and on (about 0.25 s each way,
+# estimated), so no record ships until launch and return are measured on B.
+panel_rates=0
+if [ "$panel_rates" = 1 ]; then
+    for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
+        for hz in 16777216/280896 21477272/357366 53693175/896040 33513982/560190 50 \
+            53203424/1070460; do
+            python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new"
+            mv "$panel.new" "$panel"
+        done
+    done
+    sha256sum -c - <<'EOF'
+a1cdd18b6cbab81264d97dbf634db2cef53c8288c35c9454dd6e1168a4a99435  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+69623cd1311fe32c0222d3aaee190c171f0affec74a9dcd08a29fad92b7b3f0f  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
 EOF
+else
+    sha256sum -c - <<'EOF'
+929432ef1971f7332c8bd3cad6837c1bb6d0a8d5f7176e206e1eea554a8b2c09  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+3ecd82f153a07ce86097a6cf3326484b235a9d6c5556e5ad56299a490096d3c2  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
+EOF
+fi
 # Layout trial: all early userspace goes into the external archive.
 cp /integration/trim/expected/tier1-none.config .config
 scripts/config --set-str INITRAMFS_SOURCE "" --disable KEYBOARD_ADC --undefine INPUT_POLLDEV
