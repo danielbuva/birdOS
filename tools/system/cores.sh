@@ -45,12 +45,18 @@ check_flash() {
     mapfile -t objects < <(find . -name '*.o' -type f | sort)
     run() { timeout 60 "${loader[@]}" "$probe" "$@"; }
     if [[ $1 = mgba ]]; then
-        mapfile -t flags < <(make -n -B -f Makefile.libretro platform=goadvance CC="$CC" CXX="$CXX" V=1 |
-            grep -m1 'src/gba/savedata' | tr ' ' '\n' | grep -E '^-[DI]')
+        # The core's own compile line for its battery code, from CMake.
+        mapfile -t flags < <(python3 -B -c 'import json, shlex
+for entry in json.load(open("build/compile_commands.json")):
+    if entry["file"].endswith("/src/gba/savedata.c") and "mgba_libretro.dir" in entry["command"]:
+        print("\n".join(t for t in shlex.split(entry["command"]) if t.startswith(("-D", "-I"))))
+        break')
+        (( ${#flags[@]} ))
+        mapfile -t objects < <(find build/CMakeFiles/mgba_libretro.dir -name '*.o' -type f | sort)
         "$CC" -O1 -std=gnu11 "${flags[@]}" -Iinclude -Isrc /recipe/check-mgba.c "${objects[@]}" -lm -lpthread -o "$probe"
         run >/dev/null
         # This one includes the frontend interface to reach its battery.
-        mapfile -t objects < <(printf '%s\n' "${objects[@]}" | grep -v '/platform/libretro/libretro\.o$')
+        mapfile -t objects < <(printf '%s\n' "${objects[@]}" | grep -v '/platform/libretro/libretro\.c\.o$')
         "$CC" -O1 -std=gnu11 "${flags[@]}" -Iinclude -Isrc -I. /recipe/check-mgba-state.c "${objects[@]}" -lm -lpthread -o "$probe"
         run
         return
@@ -176,9 +182,14 @@ one() (
         gearcoleco|gearsystem) args=(-C platforms/libretro) ;;
         handy) args=(platform=emuelec) ;;
         mgba)
-            # Preserve the threaded rendering configuration, retarget the CPU.
-            sed -i '/^else ifeq ($(platform), goadvance)/,/^else/s/-mcpu=cortex-a35/-mcpu=cortex-a53/g' Makefile.libretro
-            args=(-f Makefile.libretro platform=goadvance) ;;
+            # Upstream builds the core with CMake only. Keep the flags of the
+            # old goadvance make route, retargeted to the A53: fast math,
+            # vectorizing and LTO. The target appends its own -O3.
+            fast="-Ofast -march=armv8-a+crc+fp+simd -mcpu=cortex-a53 -flto -frename-registers -ftree-vectorize -fomit-frame-pointer -fno-ident"
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+                "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math"
+            args=(-C build mgba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         gpsp) args=(platform=H700) ;;
         desmume)

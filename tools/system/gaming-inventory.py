@@ -113,7 +113,7 @@ def inventory(info, system=None, build=None, readelf="readelf"):
             else:
                 license_ = meta[metadata_name(core) + "_libretro.info"]
             execution, proof = {
-                "mgba": ("goadvance selects USE_RENDER_THREAD", "Makefile.libretro#L108-L117"),
+                "mgba": ("CMake libretro target; DISABLE_THREADING, no worker threads", "CMakeLists.txt#L1112"),
                 "flycast2021": ("ARM64 dynarec; GLES forced; OpenMP disabled",
                                 "flycast2021-lr/patches/aarch64/000-platform.patch"),
                 "mupen64plus_next": ("AArch64 dynarec; H700 GLES3",
