@@ -77,3 +77,11 @@ inside the QEMU instrumentation interface, if supported by this
 user-mode build, could count the marked interval without persisting
 every instruction. Normal AArch64 output and native byte counts are
 verified; measured dynamic instruction counts remain open.
+
+The verified Debian static-PIE QEMU user 10.0.13 package also does
+not expose its plugin API (`-plugin` is unsupported). An independent
+tiny ordinary AArch64 loop produced a 1,200-byte compact
+`in_asm,exec,nochain` log establishing 13 decoded instructions for
+that particular known interval. That does not establish exact
+retirement or partial-block behavior for the actual launcher, so
+no compact-trace launcher instruction count is claimed either.
