@@ -574,6 +574,25 @@ grep -Fxq 'end 10.55.0.2' "$CASE/run/udhcpd.conf"
 grep -q 'ready interface=gadget udc=musb' "$CASE/log/link.log"
 grep -Fxq 500 "$CASE/configfs/usb_gadget/birdlink/configs/c.1/MaxPower"
 
+# A USB controller that appears late, or is busy at first, still gets the link.
+link_case link-late
+printf 'ssh-ed25519 AAAA test\n' >"$CASE/keys"
+rmdir "$CASE/udc/musb"
+(/bin/sleep 1; mkdir "$CASE/udc/musb") &
+run_link up
+wait
+[ "$LINK_STATUS" -eq 0 ] || { cat "$CASE/log/link.log" >&2; die 'late controller lost the link'; }
+grep -q 'ready interface=gadget udc=musb' "$CASE/log/link.log"
+
+link_case link-busy
+printf 'ssh-ed25519 AAAA test\n' >"$CASE/keys"
+GADGET_UDC=$CASE/configfs/usb_gadget/birdlink/UDC
+(while [ ! -d "${GADGET_UDC%/*}" ]; do :; done; mkdir "$GADGET_UDC"; /bin/sleep 1; rmdir "$GADGET_UDC") &
+run_link up
+wait
+[ "$LINK_STATUS" -eq 0 ] || { cat "$CASE/log/link.log" >&2; die 'busy controller lost the link'; }
+[ "$(cat "$GADGET_UDC")" = musb ] || die 'busy controller not bound'
+
 # Nothing listens when the private address could not be set.
 link_case link-no-address
 printf 'ssh-ed25519 AAAA test\n' >"$CASE/keys"
