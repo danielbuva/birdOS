@@ -24,3 +24,93 @@ test -z "$(ls -A temp)"
 echo 'exit 1' >>kernel/rocknix/tests/test-small.sh
 if bash run-host-tests.sh >/dev/null; then exit 1; fi
 grep -qx result temp/bird-host-tests.*/test-small.sh.log
+
+# Exercise real overlap using the reviewed names but harmless synthetic tests.
+# They rendezvous in this fixture cwd only in parallel mode. Every test must
+# run exactly once, receive a private TMPDIR, and preserve its raw log.
+rm -f kernel/rocknix/tests/test-small.sh
+cat >kernel/rocknix/tests/test-cart-theme.py <<'PY'
+import os, pathlib, time
+assert "BIRD_TEST_LOGS" not in os.environ and "BIRD_TEST_JOBS" not in os.environ
+assert pathlib.Path(os.environ["TMPDIR"]).is_dir()
+pathlib.Path("markers/python-start").mkdir()
+if os.environ.get("EXPECT_OVERLAP") == "1":
+    for _ in range(100):
+        if pathlib.Path("markers/shell-start").is_dir():
+            break
+        time.sleep(.02)
+    else:
+        raise AssertionError("parallel worker never started")
+pathlib.Path("markers/python-end").mkdir()
+print("python result")
+PY
+cat >kernel/rocknix/tests/test-launcher-runtime-c.sh <<'SH'
+#!/bin/sh
+set -eu
+test -z "${BIRD_TEST_JOBS+x}" && test -z "${BIRD_TEST_LOGS+x}"
+test -d "$TMPDIR"
+mkdir markers/shell-start
+if [ "$EXPECT_OVERLAP" = 1 ]; then
+    python3 - <<'PY'
+from pathlib import Path
+import time
+for _ in range(100):
+    if Path("markers/python-start").is_dir():
+        break
+    time.sleep(.02)
+else:
+    raise AssertionError("parallel worker never started")
+PY
+fi
+mkdir markers/shell-end
+echo 'skip - fixture partial'
+SH
+cat >kernel/rocknix/tests/test-core-options.sh <<'SH'
+#!/bin/sh
+echo 'SKIP: fixture facility'
+mkdir markers/skip-once || exit 1
+exit 77
+SH
+cat >kernel/rocknix/tests/test-alpha-serial.sh <<'SH'
+#!/bin/sh
+set -eu
+mkdir markers/serial-once
+if [ "$EXPECT_OVERLAP" = 1 ]; then
+    # The exclusive lane must wait until both parallel workers have finished.
+    test -d markers/python-end && test -d markers/shell-end && test -d markers/skip-once
+else
+    test ! -e markers/python-start && test ! -e markers/shell-start
+fi
+echo 'fixture failure'
+exit 42
+SH
+for jobs in 1 2; do
+    rm -rf markers
+    mkdir markers
+    if [ "$jobs" = 1 ]; then overlap=0; else overlap=1; fi
+    if EXPECT_OVERLAP="$overlap" BIRD_TEST_JOBS=$jobs BIRD_TEST_LOGS="$PWD/logs-$jobs" \
+        bash run-host-tests.sh >"result-$jobs"; then
+        echo 'runner lost a failing status' >&2
+        exit 1
+    fi
+    grep -q '^2 passed, 1 failed, 1 skipped ' "result-$jobs"
+    grep -q '^FAIL .*test-alpha-serial.sh (exit 42)' "result-$jobs"
+    grep -q '^  test-core-options.sh: fixture facility' "result-$jobs"
+    grep -q '^  test-launcher-runtime-c.sh: fixture partial' "result-$jobs"
+    for marker in python-start python-end shell-start shell-end skip-once serial-once; do
+        test -d "markers/$marker"
+    done
+    # The initial fixture's failure leaves its diagnostic logs intentionally;
+    # neither new run may leak its scheduling state or test temp directories.
+    for scratch in temp/bird-test.* temp/bird-test-state.*; do
+        test ! -e "$scratch"
+    done
+    grep -E '^(ok|skip|FAIL) |^[0-9]+ passed|^  test' "result-$jobs" |
+        sed -E 's/ +[0-9]+s / TIME /; s/ in [0-9]+s / in TIME /' >"normalized-$jobs"
+done
+cmp normalized-1 normalized-2
+diff -r logs-1 logs-2
+if BIRD_TEST_JOBS=0 bash run-host-tests.sh >/dev/null 2>&1; then
+    echo 'runner accepted an invalid worker count' >&2
+    exit 1
+fi
