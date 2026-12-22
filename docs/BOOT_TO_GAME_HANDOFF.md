@@ -2232,6 +2232,33 @@ normal guest trace and matched first picture/audio/selection bytes
 before owner changes; internal closed-provider file traces remain
 unmeasured.
 
+### Managed libretro route review (task 75, analysis)
+
+Source at `083523d`; no new guest trace or physical measurement.
+The native and compatibility routes have different work, so count them
+separately rather than attributing all wrapper work to every launch.
+
+| Stage | Ownership and work |
+| --- | --- |
+| Menu request | [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) calls the native owner, then the compatibility runner only on a declined request. |
+| Resolve provider | [bird-run.h](../tools/system/bird-run.h) resolves the compiled content tuple, checks current readiness, user settings and profile, and retains the existing pack verification route for split builds. |
+| Start managed session | The native owner uses direct KMS, publishes OSD state, checks live audio, prepares the selected save/state directories, admits a gated child to its owned scope and executes the frontend with selected provider and save paths. Volume restoration is separate. |
+| Frontend entry | [bird-session.h](../tools/system/bird-session.h) reads the current settings, checks the selected provider contract, sets the governor and supplies the actual core/config arguments. Compatibility is allowed before opening the core/display, not as a retry of an already launched game. |
+
+One warm-launch measurement candidate is the existing directory-preparation
+loop in `folders()`: for a normal one-level GB title the save and state
+paths contain four components each beneath DATA. The current implementation
+attempts one mkdir and then reads directory metadata per component, so
+there are eight attempts and eight metadata checks if all directories
+already exist. This is a source count, not a syscall trace. Measure actual
+warm and first-use costs in the existing [check-run.py](../tools/system/check-run.py)
+fixture before proposing any change. Retain directory identity checks,
+first-use creation, error handling, and save ownership. Also count both
+governor requests from the supervisor and frontend: duplicate requests
+are not evidence of redundancy, since the first write may not succeed.
+No implementation or defaults changed. Needs owner review and a matched
+guest route trace before either candidate becomes an optimization.
+
 ### Film and port ownership review (task 75, source)
 
 **Analysis** at `a89d571a`; prior recorded native port/media timings
