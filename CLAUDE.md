@@ -29,6 +29,7 @@ only what the task needs:
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
+| HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |

@@ -93,11 +93,11 @@ cat >"$TMP/bin/systemctl" <<'EOF'
 printf 'systemctl %s\n' "$*" >>"$BIRD_TEST_EVENTS"
 [ "$1" != is-active ] || [ "${BIRD_TEST_ACTIVE:-1}" = 1 ]
 EOF
-cat >"$TMP/bin/hdmi_sense" <<'EOF'
+cat >"$TMP/bin/bird-hdmi" <<'EOF'
 #!/bin/sh
 echo route >>"$BIRD_TEST_EVENTS"
 EOF
-chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/hdmi_sense"
+chmod 0755 "$TMP/bin/systemctl" "$TMP/bin/bird-hdmi"
 chmod 0755 "$TMP/bin/volume" "$TMP/bin/pactl" "$TMP/bin/amixer"
 
 sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
@@ -106,7 +106,7 @@ sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
 	-e "s#/usr/bin/bird-gain#$TMP/bin/bird-gain#g" \
 	-e "s#/usr/bin/volume#$TMP/bin/volume#" \
 	-e "s#/run/bird#$TMP/run/bird#g" \
-	-e "s#/usr/bin/hdmi_sense#$TMP/bin/hdmi_sense#" \
+	-e "s#/usr/bin/bird-hdmi#$TMP/bin/bird-hdmi#" \
 	-e "s#systemctl#$TMP/bin/systemctl#g" \
 	-e "s#pactl#$TMP/bin/pactl#g" \
 	-e "s#/usr/bin/amixer#$TMP/bin/amixer#" \
@@ -290,11 +290,11 @@ printf '%s\n' joining 'pactl -- set-sink-volume speaker 50%' \
 cmp "$TMP/join.expected" "$TMP/join.actual"
 export BIRD_TEST_ASYNC=0
 : >"$BIRD_TEST_EVENTS"
-if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense' "$VOLUME"; then
+if grep -Eq '/sys/class/drm|list short sinks|hdmi_sense|bird-hdmi' "$VOLUME"; then
 	printf '%s\n' 'panel audio discovered optional hardware' >&2
 	exit 1
 fi
-sed "s@# BIRD_HDMI_ROUTE@$TMP/bin/hdmi_sense || exit 1@" "$TMP/volume-test.sh" >"$TMP/hdmi.sh"
+sed "s@# BIRD_HDMI_ROUTE@$TMP/bin/bird-hdmi || exit 1@" "$TMP/volume-test.sh" >"$TMP/hdmi.sh"
 DEVICE_VOLUME=75 sh "$TMP/hdmi.sh" boot
 grep -Fxq route "$BIRD_TEST_EVENTS"
 reject_audio_event 'list short sinks'

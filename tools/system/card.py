@@ -65,7 +65,7 @@ def display(card, dtb, hdmi):
     subprocess.run([sys.executable, INTEGRATION / "trim/make-hdmi-off-dtb.py", dtb, target], check=True)
     volume = card / "bird/bird-volume.sh"
     marker = "# BIRD_HDMI_ROUTE"
-    route = "/usr/bin/hdmi_sense || exit 1"
+    route = "/usr/bin/bird-hdmi || exit 1"
     script = volume.read_text()
     if script.count(marker) != 1 or route in script:
         raise ValueError("unexpected volume script")

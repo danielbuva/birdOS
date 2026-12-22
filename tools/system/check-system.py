@@ -491,6 +491,7 @@ pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
+test -x /usr/bin/bird-hdmi
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
@@ -730,9 +731,8 @@ echo uninitialized >/storage/.cache/systemd-machine-id
 prepare_sysroot
 /bird-early.sh root-ready
 test -s /run/bird/boot-watchdog-disarmed
-if "$B" grep -q '/usr/bin/hdmi_sense' /sysroot/flash/bird/bird-volume.sh; then
-    test -x /sysroot/usr/bin/hdmi_sense
-    "$B" chroot /sysroot /usr/bin/bash -n /usr/bin/hdmi_sense
+if "$B" grep -q '/usr/bin/bird-hdmi' /sysroot/flash/bird/bird-volume.sh; then
+    test -x /sysroot/usr/bin/bird-hdmi
 else
     "$B" grep -q '# BIRD_HDMI_ROUTE' /sysroot/flash/bird/bird-volume.sh
 fi

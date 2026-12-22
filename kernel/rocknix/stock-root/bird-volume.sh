@@ -191,7 +191,7 @@ if [ "$ACTION" = boot ]; then
 		[ "${2:-}" != connect ] || exit 0
 	fi
 	# The panel-only DTB has one codec. The audio session owns the live
-	# speaker/headphone route. HDMI builds insert their hotplug helper here.
+	# speaker/headphone route. HDMI cards route sound on the next line (docs/HDMI.md).
 	# BIRD_HDMI_ROUTE
 	if [ -n "${DEVICE_PLAYBACK_PATH_SPK:-}" ]; then
 		/usr/bin/amixer -c "${ALSA_PRIMARY_CARD:-0}" cset \
