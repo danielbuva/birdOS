@@ -4,7 +4,8 @@ State: **a design and its first piece. Nothing here is installed or public.**
 dani set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
 
-The parts marked **dani** change what the signature covers or what goes public.
+dani approved one signature that covers every optional part on 2026-12-22, with the
+card's choice left unsigned.
 
 ## What works today
 
@@ -99,7 +100,7 @@ At 200 to 500 MB per card that is one version online and roughly 200 to 500
 downloads a month. Enough for a Discord alpha. A public release needs
 another host, such as Cloudflare R2.
 
-### Updates and the signature (**dani**)
+### Updates and the signature (approved)
 
 Checked against the code by the update thread on 2026-12-22. Nothing is built.
 
@@ -131,7 +132,7 @@ browser can't hold the key.
 | Step | What | Who | Needs |
 | --- | --- | --- | --- |
 | 1 | Cut and join the image | Alpha thread | Done on a host |
-| 2 | Agree what is signed, then change updater and rescue tool | Update thread | **dani** |
+| 2 | Change the updater and rescue tool to accept any signed set | Update thread | The alpha updater |
 | 3 | Build SYSTEM without the six packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
