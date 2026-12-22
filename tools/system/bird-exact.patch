@@ -1,0 +1,44 @@
+diff --git a/core_info.c b/core_info.c
+index fb8658b..d6a63b4 100644
+--- a/core_info.c
++++ b/core_info.c
+@@ -34,6 +34,7 @@
+ 
+ #include "core_info.h"
+ #include "file_path_special.h"
++#include "paths.h"
+ 
+ #if defined(__WINRT__) || defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_PHONE_APP
+ #include "uwp/uwp_func.h"
+@@ -2911,9 +2912,30 @@ bool core_info_current_supports_netplay(void)
+          CORE_INFO_SAVESTATE_DETERMINISTIC);
+ }
+ 
++/* birdOS: the cores that tools/system/check-runahead.py found exact. Run-ahead
++ * and preemptive frames restore a state all the time, so any other core plays
++ * wrong with them and can even write a wrong save. The info files claim more
++ * than the check does. A new core stays out until the check has passed it. */
++static bool bird_exact_core(const char *path)
++{
++   static const char *const exact[] = {
++      "gearsystem", "nestopia", "snes9x"
++   };
++   const char *name = path_basename_nocompression(path ? path : "");
++   size_t i;
++   for (i = 0; i < ARRAY_SIZE(exact); i++)
++   {
++      size_t len = strlen(exact[i]);
++      if (!strncmp(name, exact[i], len) && !strcmp(name + len, "_libretro.so"))
++         return true;
++   }
++   return false;
++}
++
+ bool core_info_current_supports_runahead(void)
+ {
+-   return core_info_current_supports_savestate_level(
++   return bird_exact_core(path_get(RARCH_PATH_CORE))
++       && core_info_current_supports_savestate_level(
+          CORE_INFO_SAVESTATE_DETERMINISTIC);
+ }
+ 

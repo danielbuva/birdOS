@@ -63,7 +63,7 @@ def load_generator():
 
 CATALOG = load_generator()
 
-STATE_VERSION = 1
+STATE_VERSION = 2
 # A folder modified this close to the scan start may change again within the
 # filesystem's timestamp granularity (10 ms on exFAT, 2 s on FAT). Never trust
 # such an mtime for the next run.
@@ -210,7 +210,8 @@ class ContentGate:
 
 
 def hidden(name: str) -> bool:
-    return name.startswith(".") or name.casefold() in CATALOG.IGNORED_DIRECTORY_NAMES
+    return (name.startswith(".") or name.casefold() in CATALOG.IGNORED_DIRECTORY_NAMES
+            or name.casefold() in {"system volume information", "$recycle.bin"})
 
 
 def list_dir(path: pathlib.Path) -> list[os.DirEntry]:
@@ -292,14 +293,24 @@ class Normalizer:
                     # (exFAT, macOS) already resolve it; only a case-sensitive
                     # one needs the rename.
                     directory = next(n for n in canonical if n.casefold() == folded)
-                    if entry.name != directory and not (root / directory).exists():
-                        self.move(pathlib.Path(entry.path), root / directory)
+                    if entry.name != directory:
+                        source, target = pathlib.Path(entry.path), root / directory
+                        if not target.exists():
+                            self.move(source, target)
+                        elif not source.samefile(target):
+                            self.conflicts.append(
+                                f"{self.relative(source)} -> {self.relative(target)} (target exists)"
+                            )
                     continue
                 directory = by_alias.get(folded)
                 if directory is not None:
                     existing = find_child(entries, directory)
-                    target = root / (existing.name if existing else directory)
+                    target = root / directory
+                    if not target.exists() and existing:
+                        target = root / existing.name
                     self.merge_folder(pathlib.Path(entry.path), target)
+                else:
+                    self.unsorted.append(self.relative(pathlib.Path(entry.path)) + "/")
                 continue
             if entry.is_file():
                 suffix = os.path.splitext(entry.name)[1].lower()
@@ -308,7 +319,9 @@ class Normalizer:
                     self.unsorted.append(self.relative(pathlib.Path(entry.path)))
                     continue
                 existing = find_child(entries, directory)
-                folder = root / (existing.name if existing else directory)
+                folder = root / directory
+                if not folder.exists() and existing:
+                    folder = root / existing.name
                 self.move(pathlib.Path(entry.path), folder / entry.name)
 
     def run(self) -> None:
@@ -504,19 +517,30 @@ def append_moves(paths: Paths, moves: list[tuple[str, str]]) -> None:
         os.fsync(handle.fileno())
 
 
-def write_report(paths: Paths, normalizer: Normalizer | None, summary: str) -> None:
+def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
+                 changed: bool) -> None:
     lines = [summary]
     if normalizer is not None:
         if normalizer.conflicts:
             lines.append("")
             lines.append("Not moved because the destination already exists:")
-            lines.extend(f"  {line}" for line in normalizer.conflicts)
+            lines.extend(f"  {line}" for line in sorted(normalizer.conflicts))
         if normalizer.unsorted:
             lines.append("")
             lines.append(
                 "Not indexed: put these in a system folder (for example ROMS/SNES):"
             )
-            lines.extend(f"  {line}" for line in normalizer.unsorted)
+            lines.extend(f"  {line}" for line in sorted(normalizer.unsorted))
+    # A newly copied unknown folder need not change the catalogue. Refresh
+    # its diagnostics even then, but do not rewrite an unchanged report.
+    if not changed and normalizer is None and paths.report.exists():
+        return
+    if not changed and not (normalizer and normalizer.moves):
+        try:
+            if paths.report.read_text(encoding="utf-8").splitlines()[1:] == lines[1:]:
+                return
+        except (OSError, UnicodeError):
+            pass
     CATALOG.write_atomic(paths.report, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
@@ -632,8 +656,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 ensure_ascii=False,
             ).encode("utf-8"),
         )
-    if changed or (normalizer and (normalizer.moves or normalizer.conflicts)) or not paths.report.exists():
-        write_report(paths, normalizer, summary)
+    write_report(paths, normalizer, summary, changed)
     if args.header_output:
         args.header_output.write_text(
             CATALOG.render(systems, categories), encoding="utf-8", newline="\n"

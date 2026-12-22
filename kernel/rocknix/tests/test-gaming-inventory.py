@@ -17,7 +17,7 @@ sys.path.insert(0, str(TOOLS))
 ns = runpy.run_path(str(TOOLS / "gaming-inventory.py"))
 inputs = ns["inputs"]
 locks, groups, owners = inputs.locks()
-license_cores = (set(owners) | {"desmume", "gpsp"}) - {"fake08"}
+license_cores = set(owners) - {"fake08"}
 with tempfile.TemporaryDirectory() as td:
     tmp = Path(td).resolve()
     archive = tmp / "info.tgz"
@@ -31,11 +31,8 @@ with tempfile.TemporaryDirectory() as td:
         data = ns["inventory"](archive)
     rows = {r["id"]: r for r in data["rows"]}
     cores = [r for r in rows.values() if r["kind"] == "libretro core"]
-    assert len(cores) == len(owners) + 3
-    assert {r["id"] for r in cores if r["abi"] == inputs.ABI32} == {
-        "gpsp", "desmume", "pcsx_rearmed32"
-    }
-    assert rows["pcsx_rearmed"]["source"] == rows["pcsx_rearmed32"]["source"]
+    assert len(cores) == len(owners)
+    assert {r["abi"] for r in cores} == {inputs.ABI64}
     assert rows["beetle_pce_fast"]["license"]["file"].endswith("mednafen_pce_fast_libretro.info")
     assert rows["flycast2021"]["license"]["file"].endswith("flycast_libretro.info")
     assert rows["fake08"]["license"]["label"] == "MIT"

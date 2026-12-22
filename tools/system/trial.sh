@@ -19,14 +19,11 @@ compose)
     [[ $# = 1 && -d $1 ]] || exit 2
     guest=$(cd "$1" && pwd) volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20} profile=console-multilib
     from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.20 tar cf - "$@" | tar --ignore-zeros -xf - -C "$guest"; }
-    # Keep the boot-test oracle and 32-bit probe with this exact fixture.
+    # Keep the boot-test oracle with this exact fixture.
     from -C /work/root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
         -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \
         early/{busybox,base.cpio.gz}
     from -C /work "$profile"/{SYSTEM,STORAGE} -C apps/root/usr/bin bird-kiosk
-    docker volume inspect "$volume-armhf" >/dev/null
-    docker run --rm --platform linux/arm64 --network none --pull never -v "$volume-armhf:/armhf:ro" \
-        bird-source:2025.02.20 cat /armhf/cores/probe32 >"$guest/probe32"
     BIRD_RELEASE_ID=source-test sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
     python3 -B "$here/card.py" "$guest" off "$profile" ;;
 send)
@@ -55,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stock = Path(tmp) / "STORAGE"
     subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root / "SYSTEM", "usr/config"], check=True)
     storage_seed.build(stock, tree)
-    if storage_seed.digest(stock) != "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e":
+    if storage_seed.digest(stock) != "9df578fae375290dbca3110e32517652ed476348782a004357f1ca5ffaa3c2b4":
         raise SystemExit("unexpected stock STORAGE seed")
     subprocess.run(["zstd", "-q", stock, "-o", out / "installed.zst"], check=True)
 PYTHON

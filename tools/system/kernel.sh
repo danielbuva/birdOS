@@ -54,6 +54,18 @@ patch -p1 --fuzz=0 </recipe/h700-uart.patch
 patch -p1 --fuzz=0 </recipe/axp717-reason.patch
 patch -p1 --fuzz=0 </recipe/small-tables.patch
 patch -p1 --fuzz=0 </recipe/rodata-blocks.patch
+# A mode that only moves the panel's front porches at the same clock is a
+# retime: new totals in vertical blank, no panel off and on
+# (docs/DISPLAY_REFRESH_PROPOSAL.md). Nothing qualifies without panel_rates=1.
+patch -p1 --fuzz=0 </recipe/h700-retime.patch
+# Which panel a unit has is settled once, when its card is set up, so a start
+# no longer reads the panel's ID (docs/PROVISIONING.md).
+patch -p1 --fuzz=0 </recipe/h700-panel-id.patch
+# First light: turn the original panel on 115 ms sooner. Off until someone has
+# watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
+# panel ships, so a build that also ships the revised one must check that too.
+panel_light=0
+[ "$panel_light" = 0 ] || patch -p1 --fuzz=0 </recipe/h700-panel-light.patch
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -73,6 +85,8 @@ rsync -a vendor/devices/H700/linux/dts/ arch/arm64/boot/dts/
 for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
     patch -p1 --fuzz=0 <"/integration/trim/$patch.patch"
 done
+# A rename to a shorter name left a wrong checksum on the card.
+patch -p1 --fuzz=0 </recipe/exfat-rename.patch
 python3 /integration/transform-sunxi-mmc-deferred-wifi.py drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 /integration/transform-arm64-fixed-xor.py arch/arm64/include/asm/xor.h
 python3 /integration/transform-dw-uart-fixed-type.py drivers/tty/serial/8250/8250_dw.c
@@ -98,21 +112,30 @@ cp -a vendor/packages/linux-firmware/kernel-firmware/extra-firmware/panels exter
 # at that rate takes it (bird-refresh.patch, docs/DISPLAY_REFRESH_PROPOSAL.md):
 # GB, GBC and GBA (mGBA, Gambatte); SNES (snes9x); Mega Drive and Sega CD
 # (Genesis Plus GX); DS, and the PC Engine core's 59.82; 50 Hz PAL (Nestopia,
-# PCSX ReARMed, snes9x PAL); PAL Mega Drive. Off by default: entering and
-# leaving such a game is then a full panel off and on (about 0.25 s each way,
-# estimated), so no record ships until launch and return are measured on B.
+# PCSX ReARMed, snes9x PAL); PAL Mega Drive. Each record keeps the 26 MHz
+# clock and moves only the front porches, so h700-retime.patch switches with
+# new totals and the panel on. Off by default until launch and return are
+# measured on B against a build without records (dani, 2026-12-22).
+# The original panel also lists 120 Hz, so it gets every record at twice the
+# clock too: the same totals, 119.457 Hz for GBA, 100.003 for PAL.
+# h700-reclock.patch runs both clocks from one parent rate, so 60 and 120 Hz
+# also switch with the panel on. The revised panel lists 60 Hz only.
 panel_rates=0
 if [ "$panel_rates" = 1 ]; then
+    patch -p1 --fuzz=0 </recipe/h700-reclock.patch
     for panel in external-firmware/panels/anbernic,rg34xx-sp{,-v2}-panel.panel; do
         for hz in 16777216/280896 21477272/357366 53693175/896040 33513982/560190 50 \
             53203424/1070460; do
             python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new"
             mv "$panel.new" "$panel"
+            [[ $panel != *-v2-* ]] || continue
+            python3 -B /recipe/panel-timing.py trial "$panel" "$hz" "$panel.new" --index 1 --times 2
+            mv "$panel.new" "$panel"
         done
     done
     sha256sum -c - <<'EOF'
-a1cdd18b6cbab81264d97dbf634db2cef53c8288c35c9454dd6e1168a4a99435  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
-69623cd1311fe32c0222d3aaee190c171f0affec74a9dcd08a29fad92b7b3f0f  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
+57a3bdf925bbe36e17cd2d9d46ee894322974d29a40777a9632bec3b9fd57ab8  external-firmware/panels/anbernic,rg34xx-sp-panel.panel
+67ae27ac2f37f54c7adc51677e02786943fa5f746b90d44a660851a2b6373d7d  external-firmware/panels/anbernic,rg34xx-sp-v2-panel.panel
 EOF
 else
     sha256sum -c - <<'EOF'
@@ -161,7 +184,18 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# Three-level page tables, one step less on a deep TLB miss and two pages less
+# for each process. Off until B has played on it
+# (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
+va39=0
 make olddefconfig
+if [ "$va39" = 1 ]; then
+    cp .config .config.va48
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-va39.config
+    make olddefconfig
+    scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
+        diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
+fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
@@ -177,8 +211,13 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
 done
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
-make -j4 DTC_FLAGS=-@ "$dt"
-echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt" | sha256sum -c -
+# The revised panel's tree. Nothing ships it yet: setup has to choose it.
+revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
+make -j4 DTC_FLAGS=-@ "$dt" "$revised"
+sha256sum -c - <<EOF
+f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt
+4920d5051d5d139d33cb655bdaeae24071a32889302dd7f539a8938cb0cdde91  arch/arm64/boot/dts/$revised
+EOF
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
 # UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md). The CPU slows
@@ -186,9 +225,12 @@ echo "f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm
 for overlay in crashlog vdd-dram uart1-pull cpu-cooling; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
 done
-scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$dt" -o "$out/${dt##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
-    /tmp/uart1-pull.dtbo /tmp/cpu-cooling.dtbo
+for tree in "$dt" "$revised"; do
+    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
+        /tmp/uart1-pull.dtbo /tmp/cpu-cooling.dtbo
+done
 echo "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  $out/${dt##*/}" | sha256sum -c -
+echo "2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de  $out/${revised##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
@@ -202,6 +244,8 @@ make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install
 cp "$driver" "$out/"
 cp "$out/lib/modules/7.0.11/modules.builtin" "$out/"
 grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$out/modules.builtin"
+# bird-early.sh writes the backlight without waiting for its driver.
+grep -Fxq kernel/drivers/video/backlight/pwm_bl.ko "$out/modules.builtin"
 unlink "$out/lib/modules/7.0.11/build"
 /work/root/host/bin/lz4 -9 -T1 "$out/Image" "$out/Image.lz4"
 cd "$out"

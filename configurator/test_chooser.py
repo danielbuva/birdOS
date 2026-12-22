@@ -41,12 +41,18 @@ class Chooser(unittest.TestCase):
     def setUpClass(cls):
         engine = sync_playwright().start()
         cls.addClassCleanup(engine.stop)
-        exe = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH") or shutil.which("chromium-headless-shell")
+        name = os.environ.get("PLAYWRIGHT_BROWSER", "chromium")
+        if name not in ("chromium", "firefox", "webkit"):
+            raise ValueError(f"unsupported Playwright browser: {name}")
+        exe = os.environ.get(f"PLAYWRIGHT_{name.upper()}_EXECUTABLE_PATH")
+        if name == "chromium" and not exe:
+            exe = shutil.which("chromium-headless-shell")
         try:
-            cls.browser = engine.chromium.launch(headless=True, executable_path=exe)
+            cls.browser = getattr(engine, name).launch(headless=True, executable_path=exe,
+                                                       timeout=15000)
         except PlaywrightError as error:
             if not exe and "Executable doesn't exist" in str(error):
-                raise unittest.SkipTest("Chromium is not installed") from error
+                raise unittest.SkipTest(f"{name} is not installed") from error
             raise
         cls.addClassCleanup(cls.browser.close)
 
@@ -473,7 +479,7 @@ class Chooser(unittest.TestCase):
             packs[pack] = dict(bytes=3000, entries=[4001 + n], bits=[4000, n, 1])
         add(b"\xff" + b"\x85" * len(ids) + b" " * 199 + b"\n", plain=True)
         for pack in ids:
-            add((pack.encode() * 1000)[:3000], pack=pack)
+            add((pack.encode() * 3000)[:3000], pack=pack)
         plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 200], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
@@ -489,15 +495,30 @@ class Chooser(unittest.TestCase):
         with self.page.expect_download() as event:
             self.page.locator("#download").click()
         self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-alpha.1.img.gz")
-        image = gzip.decompress(event.value.path().read_bytes())
+        compressed = event.value.path().read_bytes()
+        image = gzip.decompress(compressed)
+        plan = json.loads(self.files["card/card.json"])
+        self.assertEqual(len(image), plan["raw"])
+        self.assertEqual(image[:4000], b"base" * 1000)
+        # libarchive reads every gzip member. The final trailer does not
+        # declare the complete image size; Imager's capacity estimate reads it.
+        if bsdcat := shutil.which("bsdcat"):
+            unpacked = subprocess.run([bsdcat], input=compressed, capture_output=True,
+                                      check=True).stdout
+            self.assertEqual(unpacked, image)
+        else:
+            print("skip - libarchive bsdcat is not installed")
+        isize = int.from_bytes(compressed[-4:], "little")
+        print(f"joined gzip: {len(compressed)} compressed, {len(image)} raw, final ISIZE {isize}")
         expect(self.page.locator("#status")).to_contain_text("Saved your card image")
         n = ids.index("ppsspp")
         self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
         self.assertEqual([b >> 7 for b in image[4001:4001+len(ids)]], [int(i == n) for i in range(len(ids))])
-        self.assertEqual(image[4001+len(ids):][:200], b"bird-choices 1\nppsspp\n".ljust(199) + b"\n")
+        self.assertEqual(image[4001+len(ids):][:200], ("bird-choices 1\n" + "".join(f"{'' if p == 'ppsspp' else '-'}{p}\n" for p in sorted(ids)))
+                         .ljust(199).encode() + b"\n")
         body = image[4201+len(ids):]
         for i, pack in enumerate(ids):
-            self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*1000)[:3000] if i == n else bytes(3000))
+            self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*3000)[:3000] if i == n else bytes(3000))
         fetched = [r for r in self.requests if r.startswith("card/0")]
         self.assertEqual(len(fetched), 3)  # base, the edited part and PSP only
         # A damaged part is refused and nothing is saved. A retry works.

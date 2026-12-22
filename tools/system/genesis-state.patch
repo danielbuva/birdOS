@@ -1,0 +1,465 @@
+diff --git a/core/input_hw/gamepad.c b/core/input_hw/gamepad.c
+index 649e3b2..f9dce3e 100644
+--- a/core/input_hw/gamepad.c
++++ b/core/input_hw/gamepad.c
+@@ -348,3 +348,41 @@ void mastertap_2_write(unsigned char data, unsigned char mask)
+   /* update internal state */
+   flipflop[1].Latch = data;
+ }
++
++/*--------------------------------------------------------------------------*/
++/*  birdOS: what the state leaves out                                       */
++/*--------------------------------------------------------------------------*/
++
++void gamepad_extra_save(int *out)
++{
++  int i;
++  for (i = 0; i < GAMEPAD_EXTRA / 4; i++)
++  {
++    *out++ = gamepad[i].State;
++    *out++ = gamepad[i].Counter;
++    *out++ = gamepad[i].Timeout;
++    *out++ = gamepad[i].Latency;
++  }
++}
++
++int gamepad_extra_valid(const int *in)
++{
++  int i, ok = 1;
++  for (i = 0; i < GAMEPAD_EXTRA / 4; i++, in += 4)
++  {
++    ok &= !(in[0] & ~0x40) && !(in[1] & ~0x0e) && !(in[2] & ~0xff);
++  }
++  return ok;
++}
++
++void gamepad_extra_load(const int *in)
++{
++  int i;
++  for (i = 0; i < GAMEPAD_EXTRA / 4; i++)
++  {
++    gamepad[i].State = *in++;
++    gamepad[i].Counter = *in++;
++    gamepad[i].Timeout = *in++;
++    gamepad[i].Latency = *in++;
++  }
++}
+diff --git a/core/input_hw/gamepad.h b/core/input_hw/gamepad.h
+index 2901a84..f3d2ee0 100644
+--- a/core/input_hw/gamepad.h
++++ b/core/input_hw/gamepad.h
+@@ -59,4 +59,10 @@ extern unsigned char mastertap_2_read(void);
+ extern void mastertap_1_write(unsigned char data, unsigned char mask);
+ extern void mastertap_2_write(unsigned char data, unsigned char mask);
+ 
++/* birdOS: the TH line and the 6-button counters of every pad, 4 values each */
++#define GAMEPAD_EXTRA (4 * 8)
++extern void gamepad_extra_save(int *out);
++extern int gamepad_extra_valid(const int *in);
++extern void gamepad_extra_load(const int *in);
++
+ #endif
+diff --git a/core/sound/blip_buf.c b/core/sound/blip_buf.c
+index 65e3e72..4392ac6 100644
+--- a/core/sound/blip_buf.c
++++ b/core/sound/blip_buf.c
+@@ -709,6 +709,36 @@ void blip_add_delta_fast( blip_t* m, unsigned time, int delta )
+ }
+ #endif
+ 
++typedef char blip_tail_holds_extra [(blip_tail_size == 4 + 2 * buf_extra) ? 1 : -1];
++
++int blip_save_tail( const blip_t* m, int out [] )
++{
++	memset( out, 0, blip_tail_size * sizeof *out );
++	if ( m->offset >> time_bits )
++		return 0;
++	out [0] = (int) (unsigned) (m->offset & 0xFFFFFFFF);
++	out [1] = (int) (unsigned) (m->offset >> 16 >> 16);
++	out [2] = m->integrator [0];
++	out [3] = m->integrator [1];
++	memcpy( out + 4, m->buffer [0], buf_extra * sizeof (buf_t) );
++	memcpy( out + 4 + buf_extra, m->buffer [1], buf_extra * sizeof (buf_t) );
++	return 1;
++}
++
++int blip_tail_valid( int const in [] )
++{
++	return !((((fixed_t) (unsigned) in [1] << 16 << 16) | (unsigned) in [0]) >> time_bits);
++}
++
++void blip_load_tail( blip_t* m, int const in [] )
++{
++	m->offset = ((fixed_t) (unsigned) in [1] << 16 << 16) | (unsigned) in [0];
++	m->integrator [0] = in [2];
++	m->integrator [1] = in [3];
++	memcpy( m->buffer [0], in + 4, buf_extra * sizeof (buf_t) );
++	memcpy( m->buffer [1], in + 4 + buf_extra, buf_extra * sizeof (buf_t) );
++}
++
+ void blip_save_buffer_state(const blip_t *buf, blip_buffer_state_t *state)
+ {
+ #ifdef BLIP_MONO
+diff --git a/core/sound/blip_buf.h b/core/sound/blip_buf.h
+index df20258..ac1488d 100644
+--- a/core/sound/blip_buf.h
++++ b/core/sound/blip_buf.h
+@@ -80,6 +80,14 @@ int blip_mix_samples( blip_t* m1, blip_t** m2, int num, short out [], int count)
+ /** Frees buffer. No effect if NULL is passed. */
+ void blip_delete( blip_t* );
+ 
++/** birdOS: what is left once every sample has been read, the tail of the last
++steps and the filter, as blip_tail_size ints. Returns 0 and writes zeros if
++samples still wait. blip_load_tail() refuses a tail that can't be one. */
++enum { blip_tail_size = 4 + 2 * 18 };
++int blip_save_tail( const blip_t*, int out [] );
++int blip_tail_valid( int const in [] );
++void blip_load_tail( blip_t*, int const in [] );
++
+ /** Saves buffer state (samples, accumulators, and offset) to a blip_buffer_state structure */
+ void blip_save_buffer_state(const blip_t *buf, blip_buffer_state_t *state);
+ 
+diff --git a/core/sound/psg.c b/core/sound/psg.c
+index cf7069e..7069f04 100644
+--- a/core/sound/psg.c
++++ b/core/sound/psg.c
+@@ -224,6 +224,23 @@ int psg_context_load(uint8 *state)
+   return bufferptr;
+ }
+ 
++/* birdOS: volume changes that wait for the next internal cycle, 8 values. */
++void psg_save_deltas(int *out)
++{
++  memcpy(out, psg.chanDelta, sizeof(psg.chanDelta));
++}
++
++/* After psg_config(), which may have added a change of its own. */
++void psg_load_deltas(const int *in)
++{
++  int i;
++  for (i=0; i<4; i++)
++  {
++    psg.chanDelta[i][0] += in[i*2];
++    psg.chanDelta[i][1] += in[i*2+1];
++  }
++}
++
+ void psg_write(unsigned int clocks, unsigned int data)
+ {
+   int index;
+diff --git a/core/sound/psg.h b/core/sound/psg.h
+index 9e73777..af36274 100644
+--- a/core/sound/psg.h
++++ b/core/sound/psg.h
+@@ -53,6 +53,8 @@ extern void psg_init(PSG_TYPE type);
+ extern void psg_reset(void);
+ extern int psg_context_save(uint8 *state);
+ extern int psg_context_load(uint8 *state);
++extern void psg_save_deltas(int *out);
++extern void psg_load_deltas(const int *in);
+ extern void psg_write(unsigned int clocks, unsigned int data);
+ extern void psg_config(unsigned int clocks, unsigned int preamp, unsigned int panning);
+ extern void psg_end_frame(unsigned int clocks);
+diff --git a/core/sound/sound.c b/core/sound/sound.c
+index d12ed13..afa5298 100644
+--- a/core/sound/sound.c
++++ b/core/sound/sound.c
+@@ -640,38 +640,52 @@ int sound_context_load(uint8 *state)
+ #include "scd.h"
+ #include "cdd.h"
+ 
+-void save_sound_buffer()
++void sound_extra_save(int *out)
+ {
+   int i;
+-  snd.fm_last_save[0] = fm_last[0];
+-  snd.fm_last_save[1] = fm_last[1];
+-  snd.cd_last_save[0] = cdd.audio[0];
+-  snd.cd_last_save[1] = cdd.audio[1];
+-  for (i = 0; i < 3; i++)
++  *out++ = fm_cycles_busy;
++  *out++ = fm_last[0];
++  *out++ = fm_last[1];
++  *out++ = cdd.audio[0];
++  *out++ = cdd.audio[1];
++  psg_save_deltas(out);
++  out += 8;
++  memset(out, 0, 4 * (1 + blip_tail_size) * sizeof(*out));
++  for (i = 0; i < 4; i++, out += 1 + blip_tail_size)
+   {
+-    if (snd.blips[i] != NULL)
++    if (snd.blips[i])
+     {
+-      if (snd.blip_states[i] == NULL)
+-      {
+-        snd.blip_states[i] = blip_new_buffer_state();
+-      }
+-      blip_save_buffer_state(snd.blips[i], snd.blip_states[i]);
++      *out = blip_save_tail(snd.blips[i], out + 1);
+     }
+   }
+ }
+ 
+-void restore_sound_buffer()
++int sound_extra_valid(const int *in)
++{
++  int i, ok = 1;
++  in += 13;
++  for (i = 0; i < 4; i++, in += 1 + blip_tail_size)
++  {
++    ok &= ((unsigned int)*in <= 1) && blip_tail_valid(in + 1);
++  }
++  return ok;
++}
++
++void sound_extra_load(const int *in)
+ {
+   int i;
+-  fm_last[0] = snd.fm_last_save[0];
+-  fm_last[1] = snd.fm_last_save[1];
+-  cdd.audio[0] = snd.cd_last_save[0];
+-  cdd.audio[1] = snd.cd_last_save[1];
+-  for (i = 0; i < 3; i++)
++  fm_cycles_busy = *in++;
++  fm_last[0] = *in++;
++  fm_last[1] = *in++;
++  cdd.audio[0] = *in++;
++  cdd.audio[1] = *in++;
++  psg_load_deltas(in);
++  in += 8;
++  for (i = 0; i < 4; i++, in += 1 + blip_tail_size)
+   {
+-    if (snd.blips[i] != NULL && snd.blip_states[i] != NULL)
++    if (*in && snd.blips[i])
+     {
+-      blip_load_buffer_state(snd.blips[i], snd.blip_states[i]);
++      blip_load_tail(snd.blips[i], in + 1);
+     }
+   }
+ }
+diff --git a/core/sound/sound.h b/core/sound/sound.h
+index ac2860b..4e77a8f 100644
+--- a/core/sound/sound.h
++++ b/core/sound/sound.h
+@@ -40,6 +40,9 @@
+ #ifndef _SOUND_H_
+ #define _SOUND_H_
+ 
++/* birdOS: FM busy time, last FM and CD outputs, PSG changes, sample buffers */
++#define SOUND_EXTRA (1 + 2 + 2 + 8 + 4 * (1 + blip_tail_size))
++
+ /* Function prototypes */
+ extern void sound_init(void);
+ extern void sound_reset(void);
+@@ -49,7 +52,8 @@ extern int sound_update(unsigned int cycles);
+ extern void (*fm_reset)(unsigned int cycles);
+ extern void (*fm_write)(unsigned int cycles, unsigned int address, unsigned int data);
+ extern unsigned int (*fm_read)(unsigned int cycles, unsigned int address);
+-extern void save_sound_buffer();
+-extern void restore_sound_buffer();
++extern void sound_extra_save(int *out);
++extern int sound_extra_valid(const int *in);
++extern void sound_extra_load(const int *in);
+ 
+ #endif /* _SOUND_H_ */
+diff --git a/core/state.c b/core/state.c
+index 9fb3d06..a3d888c 100644
+--- a/core/state.c
++++ b/core/state.c
+@@ -37,13 +37,52 @@
+  ****************************************************************************************/
+ 
+ #include "shared.h"
++#include "gamepad.h"
+ 
+ int8 fast_savestates = false;
+ int8 reset_do_not_clear_buffers = false;
+ 
++static void extra_save(uint8 *out)
++{
++  static const char tag[8] = {'b','i','r','d','G','E','N','1'};
++  int words[STATE_EXTRA_WORDS];
++  uint32 length = sizeof(words);
++
++  words[0] = system_hw;
++  words[1] = m68k.refresh_cycles;
++  words[2] = m68k.pref_addr;
++  words[3] = m68k.pref_data;
++  words[4] = odd_frame;
++  words[5] = hvc_latch;
++  sound_extra_save(words + 6);
++  gamepad_extra_save(words + 6 + SOUND_EXTRA);
++  memcpy(out, words, sizeof(words));
++  memcpy(out + sizeof(words), &length, 4);
++  memcpy(out + sizeof(words) + 4, tag, 8);
++}
++
++/* 1: read into words, 0: an older state, -1: damaged or another console's */
++static int extra_read(const uint8 *in, int *words)
++{
++  uint32 length;
++  if (memcmp(in + STATE_EXTRA - 8, "birdGEN1", 8))
++  {
++    return 0;
++  }
++  memcpy(&length, in + STATE_EXTRA - 12, 4);
++  if (length != STATE_EXTRA_WORDS * sizeof(*words))
++  {
++    return -1;
++  }
++  memcpy(words, in, length);
++  return ((words[0] == system_hw) && !(words[4] & ~1) && sound_extra_valid(words + 6)
++          && gamepad_extra_valid(words + 6 + SOUND_EXTRA)) ? 1 : -1;
++}
++
+ int state_load(unsigned char *state)
+ {
+-  int i, bufferptr = 0;
++  int i, extra, bufferptr = 0;
++  int words[STATE_EXTRA_WORDS];
+ 
+   /* signature check (GENPLUS-GX x.x.x) */
+   char version[17];
+@@ -60,6 +99,13 @@ int state_load(unsigned char *state)
+     return 0;
+   }
+ 
++  /* nothing has changed yet */
++  extra = extra_read(state + STATE_SIZE - STATE_EXTRA, words);
++  if (extra < 0)
++  {
++    return 0;
++  }
++
+   /* reset system */
+   reset_do_not_clear_buffers = fast_savestates;
+   system_reset();
+@@ -123,6 +169,11 @@ int state_load(unsigned char *state)
+   {
+     psg_config(0, config.psg_preamp, 0xff);
+   }
++  else if ((system_hw & SYSTEM_SMS) && (region_code == REGION_JAPAN_NTSC) && (config.ym2413 & 1))
++  {
++    /* the audio control register here, not a stereo byte (see z80_ms_port_w) */
++    psg_config(0, config.psg_preamp, ((io_reg[6] + 1) & 0x02) ? 0x00 : 0xff);
++  }
+   else
+   {
+     psg_config(0, config.psg_preamp, io_reg[6]);
+@@ -192,6 +243,25 @@ int state_load(unsigned char *state)
+     sms_cart_switch(~io_reg[0x0E]);
+   }
+ 
++  /* The reset froze the HV counter as at power on, and restoring the VDP
++   * registers skips the switch to Mode 5 that frees it. Games read it for
++   * timing and chance, so this matters for older states too. */
++  if ((reg[1] & 0x04) && !(reg[0] & 0x02))
++  {
++    hvc_latch = 0;
++  }
++
++  if (extra)
++  {
++    m68k.refresh_cycles = words[1];
++    m68k.pref_addr = words[2];
++    m68k.pref_data = words[3];
++    odd_frame = words[4];
++    hvc_latch = words[5];
++    sound_extra_load(words + 6);
++    gamepad_extra_load(words + 6 + SOUND_EXTRA);
++  }
++
+   return bufferptr;
+ }
+ 
+@@ -259,7 +329,14 @@ int state_save(unsigned char *state)
+   }
+ 
+   /* Z80 */ 
+-  save_param(&Z80, sizeof(Z80_Regs));
++  {
++    /* addresses in this process mean nothing in another one */
++    Z80_Regs regs;
++    memcpy(&regs, &Z80, sizeof(regs));
++    regs.daisy = NULL;
++    regs.irq_callback = NULL;
++    save_param(&regs, sizeof(regs));
++  }
+ 
+   /* External HW */
+   if (system_hw == SYSTEM_MCD)
+@@ -283,6 +360,11 @@ int state_save(unsigned char *state)
+     bufferptr += sms_cart_context_save(&state[bufferptr]);
+   }
+ 
++  if (bufferptr <= STATE_SIZE - STATE_EXTRA)
++  {
++    extra_save(state + STATE_SIZE - STATE_EXTRA);
++  }
++
+   /* return total size */
+   return bufferptr;
+ }
+diff --git a/core/state.h b/core/state.h
+index 6dbc321..e99e1ec 100644
+--- a/core/state.h
++++ b/core/state.h
+@@ -50,6 +50,11 @@
+   memcpy(&state[bufferptr], param, size); \
+   bufferptr+= size;
+ 
++/* birdOS: what the state leaves out, at the very end of the buffer, where
++ * a core without it never looks. A length and a tag close it. */
++#define STATE_EXTRA_WORDS (6 + SOUND_EXTRA + GAMEPAD_EXTRA)
++#define STATE_EXTRA (STATE_EXTRA_WORDS * 4 + 12)
++
+ /* Function prototypes */
+ extern int state_load(unsigned char *state);
+ extern int state_save(unsigned char *state);
+diff --git a/core/system.c b/core/system.c
+index 9a0d3d5..fcbaab7 100644
+--- a/core/system.c
++++ b/core/system.c
+@@ -197,8 +197,6 @@ void audio_shutdown(void)
+   {
+     blip_delete(snd.blips[i]);
+     snd.blips[i] = 0;
+-    blip_delete_buffer_state(snd.blip_states[i]);
+-    snd.blip_states[i] = 0;
+   }
+ }
+ 
+diff --git a/core/system.h b/core/system.h
+index 361f964..d4bc997 100644
+--- a/core/system.h
++++ b/core/system.h
+@@ -93,9 +93,6 @@ typedef struct
+   double frame_rate;    /* Output Frame rate (usually 50 or 60 frames per second) */
+   int enabled;          /* 1= sound emulation is enabled */
+   blip_t* blips[4];     /* Blip Buffer resampling (stereo) */
+-  blip_buffer_state_t *blip_states[4]; /* states for suspending and restoring the sound buffer */
+-  int fm_last_save[2];  /* For saving and restoring the sound buffer */
+-  int16 cd_last_save[2];  /* For saving and restoring the sound buffer */
+ } t_snd;
+ 
+ /* Global variables */
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 7b8fe93..a3385d4 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -3331,7 +3331,6 @@ bool retro_serialize(void *data, size_t size)
+       return FALSE;
+ 
+    state_save(data);
+-   if (fast_savestates) save_sound_buffer();
+ 
+    return TRUE;
+ }
+@@ -3345,7 +3344,6 @@ bool retro_unserialize(const void *data, size_t size)
+    if (!state_load((uint8_t*)data))
+       return FALSE;
+ 
+-   if (fast_savestates) restore_sound_buffer();
+ 
+ #ifdef HAVE_OVERCLOCK
+    update_overclock();

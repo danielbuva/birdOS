@@ -9,7 +9,7 @@ from relocate import (CORE_FILES, check, copy_file, digest, profile, publish_cop
 
 
 def import_save(root, title, source, rom_sha, file_sha, *, core_file=None, core_sha=None,
-                info_sha=None, apply=False, checkpoint=lambda: None):
+                info_sha=None, state_format=1, apply=False, checkpoint=lambda: None):
     base = save_kind(source.name, Path(title).stem)
     if base == "States" or info_sha is not None:
         check(core_file is not None, "expected the target core")
@@ -21,7 +21,7 @@ def import_save(root, title, source, rom_sha, file_sha, *, core_file=None, core_
         if info_sha is not None:
             check(all(re.fullmatch("[0-9a-f]{64}", key or "") for key in (core_sha, info_sha)),
                   "expected the reviewed core and metadata digests")
-            base += f"_p1_{core_sha}_{info_sha}"
+            base += "_p2" + (f"_s{state_format}" if base.startswith("States") else "")
     else:
         check(core_file is None and core_sha is None, "unexpected core for sidecar")
 
@@ -72,6 +72,8 @@ if __name__ == "__main__":
     p.add_argument("--core-file", type=Path, help="target core for snapshots or a managed import")
     p.add_argument("--core-sha", help="SHA-256 of the reviewed core (must match the writer for snapshots)")
     p.add_argument("--info-sha", help="also require this .info SHA-256 to target the managed pair")
+    p.add_argument("--state-format", type=int, default=1,
+                   help="the target core's number in tools/system/state-formats.tsv")
     p.add_argument("--apply", action="store_true")
     try:
         print(import_save(**vars(p.parse_args())))

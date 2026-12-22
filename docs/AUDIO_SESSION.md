@@ -1,9 +1,9 @@
 # One audio process
 
-State: **integrated development build**, host and emulated guest only.
-bird-init's table starts it in place of WirePlumber and pipewire-pulse
-([the switch](#the-switch-in-bird-init)). Installed units still run all three
-until a build with it is installed; the [C checks](#needs-c) decide that.
+State: **installed on C** in build 11, where it replaced WirePlumber and
+pipewire-pulse ([results](#on-c)), and on A and B since build 12, which also has
+the [start-up](#start-up) change. Build 13 adds RetroArch's
+[reconnect](#if-the-sound-process-dies-in-a-game), not yet tried on a unit.
 
 birdOS keeps PipeWire's daemon, mixer and Pulse protocol. It replaces the
 two processes around them. [bird-audio.c](../tools/system/bird-audio.c) is a
@@ -92,11 +92,11 @@ python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
 
 1. `pipewire` runs
    `/bin/sh -c "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"`
-   with `.after = "bird-mounts bird-codec"` and `.ready_path =
-   "/var/run/0-runtime-dir/pulse/native"`. It follows the codec job,
-   because probing the card collides with the PCM that job holds open.
-2. `wireplumber` and `pipewire-pulse` are gone. `rocknix-autostart` and
-   `bird-check` wait for `pipewire`.
+   with the codec's job in front of it ([start-up](#start-up)), `.after =
+   "bird-mounts bird-dev"` and `.ready_path =
+   "/var/run/0-runtime-dir/pulse/native"`.
+2. `wireplumber`, `pipewire-pulse` and `bird-codec` are gone. `bird-check`
+   waits for `pipewire`. `rocknix-autostart` does not.
 3. `wireplumber-bluetooth` follows `bluetooth pipewire`. Bluetooth cards keep
    the profile their device picks; the module picks profiles only for ALSA
    cards, so a headset's profile is a [C check](#needs-c).
@@ -115,18 +115,241 @@ Nothing in the audio path is optional on its own: games, MPV and the menu
 all need the daemon and its Pulse server. Headset audio already lives and
 stops with Bluetooth, so it follows Bluetooth's configurator choice.
 
-Play-time buffer sizes are not set here. PipeWire's defaults apply as before;
-drop-ins for this daemon go in `bird.conf.d`.
+Play-time buffer sizes are not set here: each program asks for its own
+([press to sound](#press-to-sound)). Drop-ins for this daemon go in `bird.conf.d`.
+
+## Start-up
+
+Powering the codec up takes 0.27 s on C and holds its PCM, which the probe
+needs. Until build 11 the whole daemon waited for that job, and applications
+waited for the daemon. Now only the probe waits:
+
+1. The service's shell starts `aplay` with empty input, exports its pid as
+   `BIRD_CODEC_JOB` and becomes the daemon, so the job is the daemon's child.
+2. The daemon loads and opens its sockets. bird-audio watches the child
+   through a pidfd and probes the card when it ends, whether it worked or not.
+   Without the variable it probes at once.
+3. A client that comes first plays on the Pulse server's dummy output, so it
+   never blocks. It moves to the speaker when the card appears. The saved
+   volume is read at that moment and set on the codec before any stream is
+   connected to it, so nothing the dummy output or a key did meanwhile can make
+   the first sample louder.
+4. `application-contract-ready` no longer waits for sound at all. A launch
+   starts and waits for `pipewire` itself (`bird-run.h`), and the boot volume
+   worker waits for the server and then the speaker.
+
+The boot no longer loads Pulse's `module-switch-on-connect`. With the server up
+before the card, it would record the speaker as the chosen output, and a TV
+could then never take over. The session already prefers a headset, then a TV,
+then the speaker. One difference: with two headsets, the higher priority wins
+instead of the last one connected.
+
+Emulated guest, December 22, 2026, 1.2.7, the job holding the PCM for 0.27 s,
+n=5 each, alternating, median and range. Direction only:
+
+| From start to | Daemon after the job | Beside it |
+| --- | ---: | ---: |
+| Pulse socket | 1790 ms (1784–2256) | 687 ms (493–1001) |
+| Speaker is the default output | 2296 ms (2102–2621) | 1969 ms (1530–2664) |
+
+`audio_guest.py check` holds the PCM for four seconds and passes: the server
+answers, an early client plays on the dummy output and moves to the speaker at
+the saved volume, the child is reaped, and a job that fails costs nothing.
+
+## If the sound process dies in a game
+
+The daemon returns in 1.1 s on C, but clients do not reconnect by themselves.
+RetroArch does since the [driver patch](../tools/system/bird-pipewire.patch):
+
+- When its stream is unconnected, the driver starts a thread that opens a new
+  connection, at most twice a second. The game never waits for it. While sound
+  runs, the cost is one pointer test per call.
+- The driver no longer stops its own loop from inside that loop on a server
+  error, and three waits for the server end after two seconds instead of never.
+
+Emulated guest, a harness around the real driver writing at 60 Hz, with
+1.2.7 and 1.6.12: the server killed during play, twice in one run, during a
+pause and for good, with and without audio sync. Sound is back 1.2 to 2.1 s
+after the server restarts, no call took longer than the 34 ms a synced write
+takes, and it exits cleanly. The unpatched driver stays silent. Not built with
+the pinned SDK, not run on a unit.
+
+The ALSA plugin, Pulse and SDL clients have no such place: each application
+would have to reopen its device, so they stay silent until left.
+
+## Press to sound
+
+From a button to the first changed sample leaving the card's buffer. Before
+2026-12-22 nobody had measured it. **Nothing here changes a shipped default.**
+
+### Every buffer on the way
+
+At 48 kHz, from the pinned sources (PipeWire 1.2.8, RetroArch bdba046, SDL
+2.30.12, PPSSPP afbc66a, mpv 02254b9, Linux 7.0). Milliseconds.
+
+| Path | The program's own buffer | In the sound process | At the card | Who sets it |
+| --- | --- | --- | --- | --- |
+| RetroArch, 64 ms (shipped) | 32: rate control keeps half of `audio_latency` waiting before each picture's sound | none, its stream runs in the graph | 10.7, one graph cycle of 512 | `audiolatency`, the [driver patch](../tools/system/bird-pipewire.patch) |
+| SDL game that names no size | one callback of 85.3 (4096 frames) | 62.7 in the Pulse server | 21.3 (1024) | SDL's default, then the server from that size |
+| SDL game, 2048 frames | 42.7 | 32 | 10.7 (512) | The game |
+| SDL game, 1024 frames | 21.3 | 16 | 5.3 (256) | The game, or `SDL_AUDIO_SAMPLES` when it names none |
+| PPSSPP | 38 in its resampler, 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the 38 is fixed in its source |
+| MPV | 200, plus 21.3 for a stream without a request | none | 21.3 (1024) | `--audio-buffer`. Pause drops it, so it is no delay a person feels |
+| DraStic | Unknown, closed. It asks through SDL | As SDL above | As SDL above | Read `node.latency` with `pw-dump` while it runs |
+
+- **The card adds exactly one graph cycle.** PipeWire wakes on its own timer when
+  one cycle is left to play. The codec's 1024-frame period and 16 periods add
+  nothing. Its DMA driver reports its position in bursts, so PipeWire adds no
+  headroom either. USB cards get an extra period and Bluetooth its own buffers
+  from PipeWire; no value below touches them.
+- **The smallest request wins.** The graph takes the smallest `node.latency` of
+  the playing streams, rounded down to a power of two.
+- **Priorities.** The graph and the part of a stream that feeds it run at
+  real-time 88 and 83. RetroArch's loop and an SDL game's callback do not, so
+  the buffers in the second column are what protects them from a late picture.
+
+### RetroArch below 64 ms
+
+The driver could not go lower safely, for three reasons, all in the patch now.
+At 64 ms and above its sizes are the same as before.
+
+1. **One missed refresh was heard.** The graph must take less than the half that
+   waits, by one 60 Hz refresh. The patch works the cycle out from that: 256
+   frames at 48 ms, 128 at 40. At 36 and below a missed refresh costs a gap.
+2. **A picture's sound stopped fitting.** Below about 34 ms a full ring makes the
+   game wait. The ring now has room for one more picture, unknown to rate control.
+3. **It started empty.** Rate control adds at most 0.5%, so it took seconds to
+   reach the half, with a small gap at each late picture. It now starts there with silence.
+   At 64 ms it still starts empty, as shipped: one to three gaps in the first
+   five seconds in some guest runs. The new default should fix that too.
+
+### What the guest shows
+
+[press_guest.py](../tools/cloud/press_guest.py), 2026-12-22: the real RetroArch,
+SDL and sound process on an emulated A53, snd-dummy as the card, 30 presses at
+random moments, then ten seconds of listening. The guest's clock counts
+instructions, so the host's load does not matter, but its speed is a model:
+at rest four cores share a billion instructions a second, busy is one such core
+for the game (3 ms a picture), the sound process, a busy loop and synced card
+writes together. **Not device latency.** Includes the wait for the game's next read, 0
+to 16.7 ms. Medians move 5 to 8 ms between launches, 17 for SDL's default.
+
+| | Press to sound, ms | Graph cycle, frames | Gaps | Dry, ms | Left, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| RetroArch 64 ms (shipped) | 53.8 (42.9 to 60.2) | 512 | 0 | 0 | 10.42 |
+| RetroArch 48 ms | 35.2 (29.6 to 45.6) | 256 | 0 | 0 | 5.23 |
+| RetroArch 40 ms | 32.5 (22.5 to 39.6) | 128 | 0 | 0 | 2.52 |
+| RetroArch 32 ms | 29.9 (19.5 to 36.3) | 128 | 0 | 0 | 2.45 |
+| 48 ms, one refresh missed every ten seconds | 31.5 (16.2 to 45.0) | 256 | 0 | 0 | 5.23 |
+| 40 ms, the same | 25.6 (9.1 to 38.0) | 128 | 0 | 0 | 2.51 |
+| 32 ms, the same | 25.4 (10.4 to 34.9) | 128 | 3 | 0 | 2.5 |
+| 64 ms, busy | 51.3 (40.7 to 61.5) | 512 | 0 | 0 | 8.02 |
+| 48 ms, busy | 39.4 (30.7 to 44.8) | 256 | 0 | 0 | 2.85 |
+| 48 ms, busy and missing refreshes | 31.7 (17.8 to 47.6) | 256 | 0 | 0 | 2.74 |
+| 40 ms, busy | 33.0 (25.5 to 42.6) | 128 | 0 | 0 | -0.11 |
+| SDL game, no size named (shipped) | 146.9 (92.3 to 177.3) | 1024 | 0 | 0 | 20.94 |
+| SDL game asking for 2048 | 83.4 (59.0 to 103.1) | 512 | 0 | 0 | 10.36 |
+| SDL game, `SDL_AUDIO_SAMPLES=1024` | 45.7 (29.5 to 56.9) | 256 | 0 | 0 | 5.11 |
+| SDL game, `SDL_AUDIO_SAMPLES=512` | 26.0 (16.3 to 38.2) | 128 | 0 | 0 | 2.38 |
+| The same at 1024, busy | 47.7 (28.8 to 58.5) | 256 | 0 | 0 | 1.66 |
+
+"Left" is the least time the card still had to play when a cycle finished. "Dry"
+is how long the card had nothing to play. After the sound process was killed and
+restarted in play, 48 and 64 ms came back at the same size without gaps.
+
+**Proposed, not shipped:**
+
+| | Today | Proposed | Why not lower |
+| --- | --- | --- | --- |
+| RetroArch `audiolatency` | 64 | **48** | At 40 the cycle is 2.7 ms, and with one busy core the guest used all of it (dry in one run of two). Try 40 on the unit when `cycle_ms_max` stays under 1 |
+| SDL games that name no size | 4096 frames | **`SDL_AUDIO_SAMPLES=1024`** | 512 saves about 20 ms more but leaves the game's callback 8 ms to be late |
+| Everything else | | No change | `PULSE_LATENCY_MSEC` would also raise the small buffers of programs that chose well, such as PPSSPP's |
+
+The SDL value belongs beside `SDL_AUDIODRIVER` in the launch environment
+([bird-run.h](../tools/system/bird-run.h) and the profile it mirrors). A game that names
+its own size keeps it. Neither is a choice for the configurator: nobody loses by it.
+The graph wakes more often in play: 188 times a second, from 94 for RetroArch
+and 47 for such an SDL game. Latency comes before battery, but that cost still
+needs its reading on the unit.
+
+### Measuring it on a unit
+
+[press-sound.c](../tools/a53/press-sound.c) is lab only and never goes into
+SYSTEM. One file makes three programs: the measuring tool, a RetroArch core and
+an SDL game. The games play a constant level that changes sign while a button is
+held, so there is no tone, only a faint click, and any missing sample shows.
+The tool writes the button into the pad's own event node, listens at the
+speaker's monitor, finds the monitor's lag with a mark of its own, and prints one JSON line.
+It opens no stream that asks for a size, so it does not change what it measures.
+
+Build all three with the SDK of the build under test:
+
+```sh
+cc="$SDK/bin/aarch64-buildroot-linux-gnu-gcc -mcpu=cortex-a53 -O2 -std=gnu11"
+$cc tools/a53/press-sound.c $(pkg-config --cflags --libs libpipewire-0.3) -o press-sound
+$cc -DPRESS_CORE -shared -fPIC -I RETROARCH/libretro-common/include tools/a53/press-sound.c -o press_sound_libretro.so
+$cc -DPRESS_SDL tools/a53/press-sound.c $(pkg-config --cflags --libs sdl2) -o press-sdl
+```
+
+On C, menu stopped as for a RetroArch trial, a disposable config, volume low:
+
+1. RetroArch: `retroarch -c COPY -L press_sound_libretro.so` with a copy of the
+   managed config that has `audio_driver = "pipewire"` and `audio_out_rate =
+   "48000"`. Set `audio_latency` to 64, 48 and 40, in the order 64 48 40 40 48 64.
+   Beside each run `press-sound --presses 40 --listen 60`.
+2. SDL: `press-sdl 48000 0`, then the same with `SDL_AUDIO_SAMPLES=1024`, twice each.
+3. Repeat 48 and 1024 with four busy loops and a 200 MB copy to BIRD running, then with
+   headphones in.
+4. Pass: `gaps` 0, `card_xrun_ms` 0, `least_left_ms` above 1, and a lower median.
+   `quantum` is 256. Reject a setting at the first gap that 64 or the default does not have.
+5. Then a real game for ten minutes each: Gambatte, Snes9x and one Dreamcast or N64 game that
+   misses pictures, with `audiolatency=48` (or `gb.audiolatency=48`) in the system
+   settings. That line is the per-run switch, no rebuild. Listen in the menu, after
+   pause and after fast-forward. One port with no size of its own.
+6. A Bluetooth or USB headset at 48: it must sound as it does at 64.
+7. CPU time of `pipewire` over a minute at 64 and 48, and battery voltage over ten minutes, ABBA.
+
+## On C
+
+2026-12-22, build 11 (v0.1.0-alpha.1-i7b90e03) against build 10 (-i394ff33),
+which has WirePlumber. Sound was judged from recordings of the speaker's
+monitor, not by ear.
+
+| | Build 10 | Build 11 |
+| --- | ---: | ---: |
+| PSS at the menu, all audio processes | 15,554 KiB | 8,548 KiB |
+| CPU since boot, all audio processes | 0.76 s | 0.18 s |
+| RetroArch stream, graph and codec rate | 44.1 to 48 kHz | 48 kHz throughout |
+| Request a stream makes, 64 ms setting | 705 frames at 44.1 kHz | 768 frames at 48 kHz |
+| Launcher handoff to sound, Game Boy | 0.28 to 0.31 s, n=6 | 0.24 to 0.28 s, n=5 warm |
+| Counter to usable menu | 1071 ms (1036–1087), n=6 | 1052 ms (1034–1060), n=6 |
+| Application contract ready, kernel time | 1560 ms (1560–1580), n=6 | **1750 ms (1740–1760), n=6** |
+
+- **A game can start about 0.19 s later after power-on.** The daemon
+  waited for the codec job (0.27 s) and the contract for its socket
+  (0.64 s). Before, PipeWire started at 0.06 s beside the codec job. Changed
+  in [build 12](#start-up): about 1564 ms, n=6, and the saved volume is set at 1540 ms.
+  A game launched 1.6 s after kernel start had the codec at the saved level before
+  its first sample in 3 of 3 restarts, read from the mixer, not recorded.
+- Clean recordings: Crazy Taxi (40 s, three times), a 32-bit Pulse client,
+  ALSA, MPV, `paplay`, the player app and a port under the kiosk. PPSSPP opened
+  its stream on a dummy file, without real game sound.
+- Volume starts at the saved level. The real volume keys were pressed by a
+  person during a test and worked.
+- Daemon killed at the menu: back in 1.1 s at the saved volume. Killed during a
+  game: the game runs on, silent until it is left, because RetroArch did not
+  [reconnect](#if-the-sound-process-dies-in-a-game) in that build. Build 10 was worse: WirePlumber did not come back and there was no
+  output at all until a restart.
+- The log has one "node 20: ports: Input/output error" per daemon start, when a
+  recording first opens the monitor. No effect seen.
 
 ## Needs C
 
-- SYSTEM build with the pinned SDK (needs Docker, so not run in the cloud).
-- Boot timing, CPU and PSS against the present build, cold, with ranges. Check
-  the application contract, since it waits for the Pulse socket.
-- Speaker audible at the saved volume, volume buttons, first game sound with a
-  game queued before boot.
+- First game sound with a game queued before boot.
+- Kill `pipewire` during a RetroArch game, playing and in its menu: sound returns
+  in about three seconds, no hitch in the picture, the game still quits normally.
 - Headphones in and out, during play and with the lid closed.
 - Lid close and wake: muted while closed, back at the same level.
-- RetroArch, MPV, one kiosk port and a 32-bit Pulse client.
+- Pause, fast-forward and rewind in RetroArch, and [press to sound](#measuring-it-on-a-unit).
 - USB headset plugged in and removed after the idle udevd stop.
 - Bluetooth headset, and an HDMI build with a TV.

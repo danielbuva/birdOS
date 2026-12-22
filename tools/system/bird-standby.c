@@ -198,18 +198,13 @@ static struct settings settings(void)
     return s;
 }
 
+/* The display is always card1, and only the HDMI display tree has this
+ * connector (docs/HDMI.md). Whether a TV is attached changes, so read it. */
 static bool hdmi(void)
 {
-    glob_t matches = {0};
     char status[32];
-    bool connected = false;
-    if (!glob("/sys/class/drm/card*-HDMI-A-[0-9]/status", 0, NULL, &matches)) {
-        for (size_t i = 0; i < matches.gl_pathc; i++)
-            if (get(matches.gl_pathv[i], status, sizeof(status)) && !strcmp(status, "connected"))
-                connected = true;
-    }
-    globfree(&matches);
-    return connected;
+    return get("/sys/class/drm/card1-HDMI-A-1/status", status, sizeof(status)) &&
+           !strcmp(status, "connected");
 }
 
 /* A private RAM record precedes any hardware change. A killed worker

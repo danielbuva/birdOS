@@ -7,8 +7,8 @@ import struct
 
 ROOT = Path(__file__).resolve().parents[3]
 tool = runpy.run_path(str(ROOT/"tools/system/panel-timing.py"))
-decode, dot_clock, solve, append, refresh, totals, pick, vco = (
-    tool[n] for n in ("decode", "dot_clock", "solve", "append", "refresh", "totals", "pick", "vco"))
+decode, dot_clock, solve, append, refresh, totals, pick = (
+    tool[n] for n in ("decode", "dot_clock", "solve", "append", "refresh", "totals", "pick"))
 
 GBA = Fraction(16777216, 280896)   # 59.7275 Hz
 
@@ -68,26 +68,27 @@ assert trial[-5:] == blob[-5:] and len(trial) == len(blob) + 32
 one = panel(record(26_000), preferred=0)
 assert decode(append(one, best))[1][1]["khz"] == 26_200
 
-# The records kernel.sh builds when panel_rates=1: within 50 ppm, the lowest
-# PLL rate, then the fewest added pixels. Sync widths and back porches stay.
+# The records kernel.sh builds when panel_rates=1: today's 26 MHz clock, sync
+# widths and back porches, only the front porches moved (so the switch is a
+# retime, h700-retime.patch), within 50 ppm with the smallest porch change.
 RATES = {
-    GBA: (27_000, 50, 54, 324_000_000),
-    Fraction(21477272, 357366): (26_400, 49, 39, 528_000_000),     # SNES
-    Fraction(53693175, 896040): (26_400, 59, 34, 528_000_000),     # Mega Drive
-    Fraction(33513982, 560190): (26_880, 63, 42, 672_000_000),     # DS
-    Fraction(50): (24_000, 63, 79, 288_000_000),                   # PAL
-    Fraction(53203424, 1070460): (24_000, 58, 86, 288_000_000),    # PAL Mega Drive
+    GBA: (60, 27),
+    Fraction(21477272, 357366): (58, 25),     # SNES
+    Fraction(53693175, 896040): (45, 35),     # Mega Drive
+    Fraction(33513982, 560190): (54, 30),     # DS
+    Fraction(50): (62, 128),                  # PAL
+    Fraction(53203424, 1070460): (63, 131),   # PAL Mega Drive
 }
 for target, want in RATES.items():
     ppm, t, name, parent, div = pick(timings[0], target)
-    assert (t["khz"], t["hfp"], t["vfp"], vco(name, parent)) == want, (float(target), t, name, parent)
-    assert ppm <= 50 and dot_clock(t["khz"] * 1000)[:3] == (t["khz"] * 1000, name, parent)
-    assert {k: t[k] for k in ("hactive", "hslen", "hbp", "vactive", "vslen", "vbp", "flags")} == \
-        {k: timings[0][k] for k in ("hactive", "hslen", "hbp", "vactive", "vslen", "vbp", "flags")}
-    assert t["hfp"] - 47 <= 16 and t["vfp"] >= 33
-# Nothing within 50 ppm: the closest record instead.
-assert pick(timings[0], GBA, within=0)[1]["khz"] == 26_200
-assert vco("pll-video0", 78_000_000) == 312_000_000 and vco("pll-video0-4x", 672_000_000) == 672_000_000
+    assert (t["hfp"], t["vfp"]) == want, (float(target), t)
+    assert ppm <= 50 and t["khz"] == 26_000 and (name, parent, div) == ("pll-video0", 78_000_000, 3)
+    assert {k: t[k] for k in ("khz", "hactive", "hslen", "hbp", "vactive", "vslen", "vbp", "flags")} == \
+        {k: timings[0][k] for k in ("khz", "hactive", "hslen", "hbp", "vactive", "vslen", "vbp", "flags")}
+    assert 39 <= t["hfp"] <= 47 + 32 and 25 <= t["vfp"] <= 33 + 160
+# Nothing within the window: the closest record instead.
+ppm, t, *_ = pick(timings[0], GBA, within=0, shrink=0, grow=(0, 4))
+assert (t["hfp"], t["vfp"]) == (47, 35) and ppm > 50
 
 for bad in (b"", blob.replace(b"PANEL", b"PANEX"), blob[:15] + b"\x02" + blob[16:], blob[:100]):
     try:

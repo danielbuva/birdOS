@@ -21,7 +21,7 @@ PARTS = {
     "portmaster-runtime": (True, "lz4", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "lz4", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     "arcade": (True, "lz4", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
-    "drastic": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
 MOUNT_ROOT = "/run/bird/packs"
@@ -148,7 +148,7 @@ def split(root, destination, release, build_pack, *, parts=PARTS):
     return layout
 
 
-def verify(full, base, unpacked, parts=PARTS):
+def verify(full, base, unpacked, parts=PARTS, *, release=None):
     """Compare a full tree with extracted base and extracted named packs."""
     full, base, unpacked = map(Path, (full, base, unpacked))
     layout = plan(full, parts)["parts"]
@@ -169,15 +169,24 @@ def verify(full, base, unpacked, parts=PARTS):
         if left.is_symlink():
             if os.readlink(left) != os.readlink(right):
                 raise ValueError(f"changed existing link: {name}")
-        elif stat.S_ISREG(a.st_mode) and (a.st_size != b.st_size or contents(left) != contents(right)):
-            raise ValueError(f"changed file bytes: {name}")
+        elif stat.S_ISREG(a.st_mode):
+            if a.st_size != b.st_size:
+                raise ValueError(f"changed file bytes: {name}")
+            digest = contents(left)
+            if digest != contents(right):
+                raise ValueError(f"changed file bytes: {name}")
+            return a.st_size, digest.hex()
 
     original, kept = inventory(full), inventory(base)
     required_packs = {name for name, row in layout.items() if row["packed"]}
     if {node.name for node in unpacked.iterdir()} != required_packs:
         raise ValueError("missing or unexpected extracted part")
+    if release is not None and not re.fullmatch(r"v?[0-9][0-9A-Za-z.-]{0,62}", release):
+        raise ValueError("invalid build label")
     moved = {}
     links = {}
+    owners = {}
+    manifests = {}
     for name in sorted(required_packs):
         row = layout[name]
         tree = unpacked/name
@@ -187,6 +196,23 @@ def verify(full, base, unpacked, parts=PARTS):
         header = actual.pop("pack.tsv", None)
         if header is None or header.is_symlink() or not header.is_file():
             raise ValueError(f"missing pack header: {name}")
+        # The launcher needs the same identity in every pack from one build.
+        # Check the generated records here, outside the launch hot path.
+        with header.open("rb") as f:
+            version, part_id, build = (f.readline(128) for _ in range(3))
+        if version != b"birdpack\t1\n" or part_id != f"id\t{name}\n".encode():
+            raise ValueError(f"wrong pack identity: {name}")
+        try:
+            label = build.decode("ascii").removeprefix("release\t").removesuffix("\n")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"invalid pack build label: {name}") from exc
+        if (not re.fullmatch(r"v?[0-9][0-9A-Za-z.-]{0,62}", label)
+                or build != f"release\t{label}\n".encode()):
+            raise ValueError(f"invalid pack build label: {name}")
+        if release is None:
+            release = label
+        if label != release:
+            raise ValueError(f"wrong pack build label: {name}")
         ancestors = {parent.as_posix() for root in row["roots"] for parent in Path(root).parents
                      if parent != Path(".")}
         for ancestor in ancestors:
@@ -196,6 +222,8 @@ def verify(full, base, unpacked, parts=PARTS):
         if set(row["entries"]) != set(actual):
             raise ValueError(f"pack file inventory differs: {name}")
         moved.update(actual)
+        owners.update((path, name) for path in actual)
+        manifests[name] = (header, [])
         links.update(row["links"])
     if set(kept) != (set(original) - moved.keys()) | links.keys():
         raise ValueError("base file inventory differs")
@@ -204,7 +232,23 @@ def verify(full, base, unpacked, parts=PARTS):
             if not kept[name].is_symlink() or os.readlink(kept[name]) != links[name]:
                 raise ValueError(f"wrong canonical mount link: {name}")
         right = moved[name] if name in moved else kept[name]
-        same(left, right, name)
+        regular = same(left, right, name)
+        if name in owners:
+            _, rows = manifests[owners[name]]
+            if left.is_symlink():
+                rows.append((name, f"link\t{os.readlink(left)}"))
+            elif regular is not None:
+                size, digest = regular
+                rows.append((name, f"{size}\t{digest}"))
+    # Reconstruct the exact writer inventory from the already compared
+    # source bytes, without a second payload-hashing pass. A pack header
+    # that describes different bytes must fail build-time readback as well.
+    for part, (header, rows) in manifests.items():
+        expected = f"birdpack\t1\nid\t{part}\nrelease\t{release}\n" + "".join(
+            path + "\t" + row + "\n" for path, row in sorted(rows))
+        expected = expected.encode()
+        if header.stat().st_size != len(expected) or header.read_bytes() != expected:
+            raise ValueError(f"wrong pack file manifest: {part}")
     return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs)}
 
 
@@ -215,7 +259,7 @@ def main():
     action.add_argument("--split-to", type=Path, help="mutate a disposable SYSTEM tree and emit packs here")
     action.add_argument("--verify", nargs=2, metavar=("BASE", "UNPACKED_PARTS"),
                         help="compare the extracted base and named unpacked packs to SYSTEM")
-    parser.add_argument("--release", help="build label (required with --split-to)")
+    parser.add_argument("--release", help="build label (required with --split-to; optional expected label with --verify)")
     parser.add_argument("--writer", type=Path, default=Path(__file__).resolve().parent.parent.parent/"configurator/build-packs.py")
     args = parser.parse_args()
     if args.split_to is not None:
@@ -225,7 +269,7 @@ def main():
         result = split(args.system, args.split_to, args.release, writer)
         print(f"Composed {len(result['archives'])} unsigned private alpha parts")
     elif args.verify:
-        print(json.dumps(verify(args.system, *args.verify), sort_keys=True))
+        print(json.dumps(verify(args.system, *args.verify, release=args.release), sort_keys=True))
     else:
         print(json.dumps(plan(args.system), sort_keys=True, indent=2))
 

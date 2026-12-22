@@ -54,6 +54,7 @@ typedef signed long s64;
 #define O_RDWR 2
 #define O_CREAT 0100
 #define O_TRUNC 01000
+#define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_CLOEXEC 02000000
 #define PROT_READ 1
@@ -67,30 +68,19 @@ typedef signed long s64;
 #define FBIOGET_FSCREENINFO 0x4602
 #define FB_TYPE_PACKED_PIXELS 0U
 #define FB_VISUAL_TRUECOLOR 2U
-#define EVIOCGNAME_128 0x80804506
-#define EVIOCGID 0x80084502UL
-#define EVIOCGBIT_EV 0x80084520UL
-#define EVIOCGBIT_KEY 0x80604521UL
-#define EVIOCGBIT_ABS 0x80084523UL
-#define EVIOCGBIT_FF 0x80104535UL
 
 #define EV_KEY 0x01
-#define EV_ABS 0x03
 #define BTN_SOUTH 304
 #define BTN_EAST 305
-#define BUTTON_Y 306
 #define BTN_NORTH 307
 #define BTN_WEST 308
-#define MUOS_BTN_TL 308
-#define MUOS_BTN_TR 309
+#define BTN_MODE 316
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
 #define BTN_DPAD_LEFT 546
 #define BTN_DPAD_RIGHT 547
-#define ABS_HAT0X 16
-#define ABS_HAT0Y 17
 #define POLLIN 0x0001
 #define POLLERR 0x0008
 #define POLLHUP 0x0010
@@ -158,7 +148,7 @@ typedef signed long s64;
 #endif
 #define UI_RESUME_MAGIC 0x42495245U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 6U
+#define FRAME_RESUME_VERSION 8U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -171,6 +161,14 @@ typedef signed long s64;
 #ifndef RECENT_TEMP
 #define RECENT_TEMP "/storage/bird-data/Bird/state/recent.tmp"
 #endif
+/* Recent games (docs/RECENT_GAMES.md). A whole number, 0 hides the list. */
+#define RECENT_SETTING "/storage/bird-data/Bird/state/recent-games"
+#define RECENT_SETTING_TEMP RECENT_SETTING ".new"
+#define RECENT_DEFAULT 9U  /* one screen */
+#define RECENT_MAX 36U     /* four screens */
+#define RECENT_LINES 64U   /* distinct paths looked at and kept */
+#define RECENT_WINDOW 8192U
+#define RECENT_KEEP_BYTES 6000U
 #ifndef FIRST_FRAME_MARKER
 #define FIRST_FRAME_MARKER "/run/bird/bird-first-frame-ready"
 #endif
@@ -190,6 +188,7 @@ typedef signed long s64;
 #define VIEW_MEDIA_ENTRIES 6U
 #define VIEW_TOOLS 7U
 #define VIEW_QUIT 8U
+#define VIEW_RECENT 9U
 #define ACTION_NONE 0
 #define ACTION_RECOVER 1
 #define ACTION_LAUNCH 10
@@ -210,8 +209,7 @@ typedef signed long s64;
 #define POLL_RESULT_FAILED 2
 
 #define NAVIGATION_EVENT_NONE 0
-#define NAVIGATION_EVENT_CONSUMED 1
-#define NAVIGATION_EVENT_MOVEMENT 2
+#define NAVIGATION_EVENT_MOVEMENT 1
 
 #define PENDING_LAUNCH_NONE 0U
 #define PENDING_LAUNCH_GAME 1U
@@ -219,8 +217,6 @@ typedef signed long s64;
 #define PENDING_LAUNCH_TOOL 3U
 #define PENDING_REPLACEMENT_NONE 0U
 #define PENDING_REPLACEMENT_CONFIRM 1U
-#define INPUT_EVENT_SCAN_COUNT ((int)BIRD_DEVICE_INPUT_SCAN_COUNT)
-#define PREFERRED_INPUT_EVENT ((int)BIRD_DEVICE_INPUT_PREFERRED_EVENT)
 #define NAVIGATION_BATCH_MAX_EVENTS 16U
 #define NAVIGATION_BATCH_MAX_RECORDS 32U
 #define POWER_EVENT_READ_BUDGET 8U
@@ -416,15 +412,6 @@ struct input_event {
     s32 value;
 };
 
-struct input_id {
-    u16 bus;
-    u16 vendor;
-    u16 product;
-    u16 version;
-};
-
-_Static_assert(sizeof(struct input_id) == 8U, "input ID ABI changed");
-
 struct timespec {
     s64 sec;
     s64 nsec;
@@ -462,6 +449,8 @@ struct ui_resume_state {
     u32 selection;
     /* Low bits of the catalogue identity the indexes refer to. */
     u32 catalog_tag;
+    /* Tools rows this card has no part for, so they never flash. */
+    u32 tools_hidden;
 };
 
 struct frame_resume_state {
@@ -483,6 +472,11 @@ struct frame_resume_state {
     u32 favorites_bytes;
     u32 favorites_unresolved;
     u32 scroll_offset;
+    u32 recent_loaded;
+    u32 recent_limit;
+    u32 recent_count;
+    u32 recent_compact_due;
+    u16 recent_games[RECENT_MAX];
     /* Read one extra byte to reject trailing data even for a full card. */
     u8 favorites[CATALOG_FAVORITES_BYTES + 1U];
 };
@@ -526,7 +520,6 @@ static u32 framebuffer_path;
 static u64 framebuffer_mismatch_mask;
 static int input_fd = -1;
 static int power_event_fd = -1;
-static int h700_input;
 static int charging_state = -1;
 static int battery_percent = -1;
 static int displayed_charging_state = -1;
@@ -545,14 +538,11 @@ static int storage_handoff_signaled;
 static int storage_probe_attempted;
 static int power_event_disabled;
 static u64 input_ready_ms;
-static char input_path[32] = "/dev/input/event0";
 static u32 view;
 static u32 selection;
 static u32 active_system;
 static u32 active_media_category;
 static u32 media_section;
-static int axis_x;
-static int axis_y;
 static int storage_ready;
 static int favorites_loaded;
 static int favorites_unresolved;
@@ -562,6 +552,19 @@ static u16 favorite_indices[CATALOG_ENTRY_CAPACITY];
 static u64 next_favorites_retry;
 static u64 favorites_retry_ms = FAVORITES_RETRY_INITIAL_MS;
 static u32 favorites_retry_count;
+/* Newest first, as catalogue indexes. Counts what the card holds, up to
+ * RECENT_MAX; recent_limit is how many of them show. */
+static u16 recent_games[RECENT_MAX];
+static u32 recent_count;
+static u32 recent_limit = RECENT_DEFAULT;
+static int recent_loaded;
+static int recent_compact_due;
+/* Where Menu was pressed, to go back there. */
+static struct {
+    u32 view, selection, active_system, active_media_category, media_section;
+} recent_origin;
+static int menu_press_woke; /* the last press lit a dimmed panel */
+static int menu_chord;      /* Menu is still held after opening or closing */
 static struct pending_launch_state pending_launch;
 static u32 pending_replacement;
 static u32 pending_render_invalid;
@@ -582,27 +585,42 @@ struct selected_text_scroll_state {
 static struct selected_text_scroll_state selected_text_scroll;
 
 static void probe_storage(void);
+static void compact_recent(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-/* Menu dimming and Power change in place; their labels show the value once
- * the card has been read. The other rows leave the menu. Import saves is an
- * optional part and the last row, so a card without it is one row shorter. */
-#define TOOLS_COUNT 10U
+/* Menu dimming, Power and Recent games change in place; their labels show the value once
+ * the card has been read. The other rows leave the menu. */
+#define TOOLS_COUNT 11U
+#define TOOL_PORTMASTER 1U
+#define TOOL_BLUETOOTH 4U
 #define TOOL_PROBLEM_REPORT 5U
 #define TOOL_WIFI 6U
 #define TOOL_MENU_DIM 7U
 #define TOOL_POWER_MODE 8U
-#define TOOL_IMPORT_SAVES 9U
+#define TOOL_RECENT 9U
+#define TOOL_IMPORT_SAVES 10U
 static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
                                               "BATTERY", "UPDATE", "BLUETOOTH",
                                               "PROBLEM REPORT", "WI-FI",
                                               "MENU DIMMING", "POWER MODE",
-                                              "IMPORT SAVES"};
-static u32 tools_count = TOOL_IMPORT_SAVES;
+                                              "RECENT GAMES", "IMPORT SAVES"};
+/* The optional part a row needs (docs/CHOICES.md). A card made without it has
+ * no such row. Wi-Fi and Bluetooth aren't parts yet, so no card can leave
+ * them out and their rows always show. */
+static const char *const tool_part[TOOLS_COUNT] = {
+    [TOOL_PORTMASTER] = "portmaster-runtime",
+    [TOOL_BLUETOOTH] = "bluetooth",
+    [TOOL_WIFI] = "wifi",
+    [TOOL_IMPORT_SAVES] = "save-import",
+};
+/* The tool on each visible row. Every row shows until the card says less. */
+static u8 tool_row[TOOLS_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+static u32 tools_count = TOOLS_COUNT;
+static u32 tools_hidden;
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -1774,16 +1792,19 @@ static int service_menu_dim(long poll_result) {
         boot_ms() < menu_dim_deadline_ms)
         return 0;
     dim_menu();
+    if (recent_compact_due) compact_recent();
     return 1;
 }
 
 /* Any button counts, also one the menu ignores. Stick noise does not. */
 static void note_menu_input(const struct input_event *event) {
-    if (event->value == 0 ||
-        !((event->type == EV_KEY && event->value == 1) ||
-          (event->type == EV_ABS && (event->code == ABS_HAT0X ||
-                                     event->code == ABS_HAT0Y))))
+    if (event->type != EV_KEY) return;
+    if (event->value != 1) {
+        if (event->code == BTN_MODE && !event->value) menu_chord = 0;
         return;
+    }
+    menu_chord = 0;
+    menu_press_woke = menu_dim_level != 0U;
     if (menu_dim_level) light_menu();
     menu_dim_deadline_ms = 0U;
 }
@@ -2349,27 +2370,20 @@ static void bird_profile_note_exit_and_emit(void) {
  * Charging is owned by the AXP717 kernel driver. Bird reads its fixed sysfs
  * contract directly and blocks on kernel uevents, so the indicator needs no
  * polling timer, helper daemon or dependency on the later ROCKNIX service
- * graph. The second path keeps the launcher useful with an unpatched kernel.
+ * graph.
  */
 static int read_charging_state(void) {
-    static const char *paths[] = {
-        "/sys/class/power_supply/battery/status",
-        "/sys/class/power_supply/axp20x-battery/status",
-    };
     char value[32];
-    u32 index;
+    long fd = fixed_open("/sys/class/power_supply/battery/status",
+                         O_RDONLY | O_NONBLOCK);
+    long count;
 
-    for (index = 0; index < sizeof(paths) / sizeof(paths[0]); index++) {
-        long fd = fixed_open(paths[index], O_RDONLY | O_NONBLOCK);
-        long count;
-        if (fd < 0) continue;
-        count = sys_read((int)fd, value, sizeof(value) - 1U);
-        sys_close((int)fd);
-        if (count <= 0) continue;
-        value[count] = 0;
-        return string_starts_with(value, "Charging") ? 1 : 0;
-    }
-    return -1;
+    if (fd < 0) return -1;
+    count = sys_read((int)fd, value, sizeof(value) - 1U);
+    sys_close((int)fd);
+    if (count <= 0) return -1;
+    value[count] = 0;
+    return string_starts_with(value, "Charging") ? 1 : 0;
 }
 
 static int read_battery_percent_path(const char *path) {
@@ -2394,17 +2408,7 @@ static int read_battery_percent_path(const char *path) {
 }
 
 static int read_battery_percent_direct(void) {
-    static const char *paths[] = {
-        "/sys/class/power_supply/battery/capacity",
-        "/sys/class/power_supply/axp20x-battery/capacity",
-    };
-    u32 index;
-
-    for (index = 0; index < sizeof(paths) / sizeof(paths[0]); index++) {
-        int result = read_battery_percent_path(paths[index]);
-        if (result >= 0) return result;
-    }
-    return -1;
+    return read_battery_percent_path("/sys/class/power_supply/battery/capacity");
 }
 
 static int read_battery_percent(void) {
@@ -2534,15 +2538,19 @@ static void open_storage_signal_once(void) {
     storage_signal_fd = (int)reopened;
 }
 
-static int is_power_supply_uevent(const char *event, u64 length) {
+static int uevent_has(const char *event, u64 length, const char *subsystem) {
     u64 offset = 0;
     while (offset < length) {
         const char *field = event + offset;
         u64 field_length = string_length(field);
-        if (string_equal(field, "SUBSYSTEM=power_supply")) return 1;
+        if (string_equal(field, subsystem)) return 1;
         offset += field_length + 1U;
     }
     return 0;
+}
+
+static int is_power_supply_uevent(const char *event, u64 length) {
+    return uevent_has(event, length, "SUBSYSTEM=power_supply");
 }
 
 static void mark_first_frame(void) {
@@ -2868,6 +2876,7 @@ static void load_favorites(void) {
 static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
     state->catalog_tag = (u32)catalog.id_a;
+    state->tools_hidden = tools_hidden;
     state->view = view;
     if (view == VIEW_MEDIA_ENTRIES)
         state->active_index = active_media_category;
@@ -2939,6 +2948,19 @@ static int write_handoff_action(int action) {
 
 static u32 media_category_count(void);
 
+/* Returns the row that keeps the given tool selected, or the nearest one. */
+static u32 set_tools_hidden(u32 hidden, u32 tool) {
+    u32 selected = 0U;
+    tools_hidden = hidden;
+    tools_count = 0U;
+    for (u32 item = 0U; item < TOOLS_COUNT; item++) {
+        if (hidden & (1U << item)) continue;
+        if (item <= tool) selected = tools_count;
+        tool_row[tools_count++] = (u8)item;
+    }
+    return selected;
+}
+
 static int load_ui_resume(void) {
     struct ui_resume_state state;
     long fd = fixed_open(UI_RESUME_PATH, O_RDONLY);
@@ -2954,12 +2976,16 @@ static int load_ui_resume(void) {
         state.view != VIEW_MAIN && state.view != VIEW_PLAY &&
         state.view != VIEW_TOOLS && state.view != VIEW_QUIT)
         goto invalid;
+    for (u32 tool = 0U; tool < 32U; tool++)
+        if ((state.tools_hidden & (1U << tool)) &&
+            (tool >= TOOLS_COUNT || !tool_part[tool])) goto invalid;
+    (void)set_tools_hidden(state.tools_hidden, 0U);
     if (state.view == VIEW_MAIN) {
         if (state.selection >= 6U) goto invalid;
     } else if (state.view == VIEW_PLAY) {
         if (state.selection >= 2U) goto invalid;
     } else if (state.view == VIEW_TOOLS) {
-        if (state.selection >= TOOLS_COUNT) goto invalid;
+        if (state.selection >= tools_count) goto invalid;
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -2972,6 +2998,9 @@ static int load_ui_resume(void) {
         /* Storage and Favorites initialization are post-marker work. Until
          * then a cold resume renders the explicit loading state; a verified
          * return record restores the exact Favorites snapshot separately. */
+    } else if (state.view == VIEW_RECENT) {
+        /* As with Favorites, the return record holds the list itself. */
+        if (state.selection >= RECENT_MAX) goto invalid;
     } else if (state.view == VIEW_MEDIA_ENTRIES) {
         if (state.active_index >= catalog.media_category_count ||
             state.selection >=
@@ -2996,8 +3025,6 @@ static int load_ui_resume(void) {
     } else if (view == VIEW_MEDIA_CATEGORIES)
         media_section = state.active_index;
     selection = state.selection;
-    if (view == VIEW_TOOLS && selection == TOOL_IMPORT_SAVES)
-        tools_count = TOOLS_COUNT;
     selected_status = "RETURNED TO PREVIOUS SCREEN";
     return 1;
 invalid:
@@ -3168,6 +3195,17 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
     state->catalog_id_b = catalog.id_b;
     state->favorites_bytes = catalog_favorites_bytes();
     state->scroll_offset = selected_text_scroll.offset;
+    /* A game leaves the list as it is, so the next menu needs no read. After
+     * a tool it is read again, because a tool may change the setting. */
+    if (recent_loaded && (view == VIEW_GAMES || view == VIEW_FAVORITES ||
+                          view == VIEW_RECENT)) {
+        state->recent_loaded = 1U;
+        state->recent_limit = recent_limit;
+        state->recent_count = recent_count;
+        state->recent_compact_due = recent_compact_due ? 1U : 0U;
+        for (offset = 0; offset < recent_count; offset++)
+            state->recent_games[offset] = recent_games[offset];
+    }
     for (offset = 0; offset < state->favorites_bytes; offset++)
         state->favorites[offset] = favorites[offset];
     seal_frame_resume_descriptor(state);
@@ -3197,6 +3235,20 @@ static int frame_resume_favorites_are_consistent(
     return 1;
 }
 
+static int frame_resume_recent_is_consistent(
+    const struct frame_resume_state *state) {
+    u32 shown = state->recent_count < state->recent_limit
+                    ? state->recent_count : state->recent_limit;
+    if (state->recent_loaded > 1U || state->recent_limit > RECENT_MAX ||
+        state->recent_count > RECENT_MAX || state->recent_compact_due > 1U ||
+        (!state->recent_loaded && (state->recent_count || state->recent_limit)))
+        return 0;
+    for (u32 i = 0U; i < state->recent_count; i++)
+        if (state->recent_games[i] >= catalog.entry_count) return 0;
+    return state->ui.view != VIEW_RECENT ||
+           (state->recent_loaded && state->ui.selection < shown);
+}
+
 static u32 qualify_frame_resume(
     const struct frame_resume_state *state) {
     struct ui_resume_state current;
@@ -3208,7 +3260,8 @@ static u32 qualify_frame_resume(
         state->battery_percent < -1 || state->battery_percent > 100 ||
         state->favorites_loaded > 1U || state->favorites_unresolved > 1U ||
         state->favorite_count > catalog.entry_count ||
-        !frame_resume_favorites_are_consistent(state))
+        !frame_resume_favorites_are_consistent(state) ||
+        !frame_resume_recent_is_consistent(state))
         return FRAME_RECOVERY_MISMATCH;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         state->framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
@@ -3257,6 +3310,14 @@ static void restore_frame_resume_snapshot(
         favorites[offset] = state->favorites[offset];
     for (; offset < sizeof(favorites); offset++) favorites[offset] = 0U;
     favorite_count = rebuild_favorite_index(favorites);
+    if (state->recent_loaded) {
+        recent_loaded = 1;
+        recent_limit = state->recent_limit;
+        recent_count = state->recent_count;
+        recent_compact_due = (int)state->recent_compact_due;
+        for (offset = 0; offset < recent_count; offset++)
+            recent_games[offset] = state->recent_games[offset];
+    }
     restore_selected_text_scroll(state->scroll_offset);
     frame_recovery_snapshot_restored = 1;
 }
@@ -3398,35 +3459,198 @@ static int save_favorites(void) {
     return failed;
 }
 
-static void save_recent(u32 catalog_index) {
+/* Recent games ------------------------------------------------------------
+ *
+ * recent.txt is a log of launches, newest last (docs/RECENT_GAMES.md). A
+ * launch adds one line with one write and renames nothing. The list is read
+ * once, behind the menu, and then travels in the return record. */
+struct recent_line {
+    u16 at;
+    u16 length;
+};
+
+static u32 recent_shown(void) {
+    return recent_count < recent_limit ? recent_count : recent_limit;
+}
+
+static int recent_pages(void) {
+    return view == VIEW_RECENT && recent_shown() > GAME_ROWS;
+}
+
+static __attribute__((minsize)) u32 read_recent_limit(void) {
+    char text[4];
+    u32 value = 0U;
+    long count, i;
+    int fd = (int)fixed_open(RECENT_SETTING, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return RECENT_DEFAULT;
+    count = sys_read(fd, text, sizeof(text));
+    sys_close(fd);
+    if (count > 0 && text[count - 1] == '\n') count--;
+    if (count < 1 || count > 2) return RECENT_DEFAULT;
+    for (i = 0; i < count; i++) {
+        if (text[i] < '0' || text[i] > '9') return RECENT_DEFAULT;
+        value = value * 10U + (u32)(text[i] - '0');
+    }
+    return value < RECENT_MAX ? value : RECENT_MAX;
+}
+
+/* The end of the log. Returns its bytes, or an error. */
+static long read_recent_tail(char *text, u32 *skipped) {
+    long fd = fixed_open(RECENT_PATH, O_RDONLY | O_CLOEXEC);
+    long size, count;
+    *skipped = 0U;
+    if (fd < 0) return fd;
+    size = sys_lseek((int)fd, 0, SEEK_END);
+    if (size > (long)RECENT_WINDOW) *skipped = 1U;
+    count = size <= 0 ? size
+                      : sys_pread((int)fd, text, RECENT_WINDOW,
+                                  *skipped ? (u64)size - RECENT_WINDOW : 0U);
+    sys_close((int)fd);
+    return count;
+}
+
+/* Split the log into distinct lines, newest first. A power cut can leave
+ * the last line unfinished or full of anything: a line that isn't a path is
+ * skipped, and an unfinished one counts only if it names a game. */
+static __attribute__((minsize)) u32 split_recent(const char *text, u32 used, u32 skipped,
+                        struct recent_line *line) {
+    u32 count = 0U;
+    u32 end = used;
+    while (end && count < RECENT_LINES) {
+        u32 start = end;
+        u32 length, i;
+        while (start && text[start - 1U] != '\n') start--;
+        if (!start && skipped) break;
+        length = end - start;
+        if (length && text[end - 1U] == '\r') length--;
+        if (favorite_line_well_formed(text + start, length) &&
+            (end != used || catalog_find_entry_by_path(text + start, length) <
+                                catalog.entry_count)) {
+            for (i = 0U; i < count; i++) {
+                u32 byte = 0U;
+                if (line[i].length != length) continue;
+                while (byte < length &&
+                       text[line[i].at + byte] == text[start + byte]) byte++;
+                if (byte == length) break;
+            }
+            if (i == count) {
+                line[count].at = (u16)start;
+                line[count++].length = (u16)length;
+            }
+        }
+        end = start ? start - 1U : 0U;
+    }
+    return count;
+}
+
+static __attribute__((noinline, minsize)) void set_recent_label(void) {
+    static char label[] = "RECENT GAMES: OFF";
+    char *value = label + 14;
+    if (!recent_limit) {
+        value[0] = 'O';
+        value[1] = value[2] = 'F';
+    } else {
+        value[0] = (char)('0' + recent_limit / 10U);
+        value[1] = (char)('0' + recent_limit % 10U);
+        value[2] = 0;
+        if (recent_limit < 10U) {
+            value[0] = value[1];
+            value[1] = 0;
+        }
+    }
+    tools_item[TOOL_RECENT] = label;
+}
+
+/* A log that can't be read shows as empty and is left alone. A hidden list
+ * reads only its setting. */
+static __attribute__((noinline, minsize)) void load_recent(void) {
+    char text[RECENT_WINDOW];
+    struct recent_line line[RECENT_LINES];
+    u32 skipped, lines, i;
+    long used;
+    recent_loaded = 1;
+    recent_count = 0U;
+    recent_compact_due = 0;
+    recent_limit = read_recent_limit();
+    set_recent_label();
+    if (!recent_limit) return;
+    used = read_recent_tail(text, &skipped);
+    if (used <= 0) return;
+    recent_compact_due = (int)skipped;
+    lines = split_recent(text, (u32)used, skipped, line);
+    for (i = 0U; i < lines && recent_count < RECENT_MAX; i++) {
+        u32 game = catalog_find_entry_by_path(text + line[i].at,
+                                              line[i].length);
+        /* The card may no longer have it. Its line stays. */
+        if (game < catalog.entry_count) recent_games[recent_count++] = (u16)game;
+    }
+}
+
+/* Keep the log to one read. This waits for the card, so it runs only when
+ * the menu has been idle for a minute and dims. */
+static int store_setting(const char *temp, const char *path, const char *text);
+static __attribute__((noinline, minsize)) void compact_recent(void) {
+    char text[RECENT_WINDOW];
+    char kept[RECENT_KEEP_BYTES + 1U];
+    struct recent_line line[RECENT_LINES];
+    u32 skipped, lines, bytes = 0U, used = 0U, keep = 0U;
+    long count;
+    recent_compact_due = 0;
+    count = read_recent_tail(text, &skipped);
+    if (count <= 0) return;
+    lines = split_recent(text, (u32)count, skipped, line);
+    while (keep < lines &&
+           bytes + line[keep].length + 1U <= RECENT_KEEP_BYTES)
+        bytes += line[keep++].length + 1U;
+    if (!keep) return;
+    while (keep--) {
+        for (u32 i = 0U; i < line[keep].length; i++)
+            kept[used++] = text[line[keep].at + i];
+        kept[used++] = '\n';
+    }
+    kept[used] = 0;
+    log_text(store_setting(RECENT_TEMP, RECENT_PATH, kept)
+                 ? "recent_compact result=failed\n"
+                 : "recent_compact result=ready\n");
+}
+
+/* On the launch path. No sync and no rename: an append can't lose the lines
+ * before it, and the kernel writes it out while the game starts. The line
+ * starts with a newline too, in case a power cut left the last one open. */
+static __attribute__((noinline, minsize)) void save_recent(u32 catalog_index) {
     const char *path = catalog_entry_path(catalog_index);
+    char line[CATALOG_PATH_MAX_BYTES + 2U];
+    u32 length, position, i;
     long fd;
-    int result = -1;
-    if (!catalog_path_supported(path)) {
-        log_text("recent_save boot_ms=");
-        log_number(boot_ms());
-        log_text(" result=unsupported-path\n");
+    int failed;
+    if (recent_count && recent_games[0] == catalog_index) return;
+    length = catalog_path_supported(path);
+    if (!length) {
+        log_text("recent_save result=unsupported-path\n");
         return;
     }
-    fd = fixed_create(RECENT_TEMP, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd >= 0) {
-        if (write_exact((int)fd, path, string_length(path)) == 0 &&
-            write_exact((int)fd, "\n", 1) == 0)
-            result = 0;
-        sys_close((int)fd);
-    }
-    if (!result && fixed_rename(RECENT_TEMP, RECENT_PATH) == 0) {
-        log_text("recent_save boot_ms=");
-        log_number(boot_ms());
-        log_text(" result=ready path=");
-        log_text(path);
-        log_text("\n");
+    line[0] = '\n';
+    for (i = 0U; i < length; i++) line[i + 1U] = path[i];
+    line[length + 1U] = '\n';
+    fd = fixed_create(RECENT_PATH,
+                      O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    failed = fd < 0 ||
+             sys_write((int)fd, line, length + 2U) != (long)(length + 2U);
+    if (fd >= 0) sys_close((int)fd);
+    if (failed) {
+        log_text("recent_save result=failed\n");
         return;
     }
-    fixed_unlink(RECENT_TEMP);
-    log_text("recent_save boot_ms=");
-    log_number(boot_ms());
-    log_text(" result=failed\n");
+    if (!recent_loaded || !recent_limit) return;
+    for (position = 0U; position < recent_count &&
+                        recent_games[position] != catalog_index; position++) {}
+    if (position == recent_count) {
+        if (recent_count < RECENT_MAX) recent_count++;
+        else position--;
+    }
+    for (; position; position--)
+        recent_games[position] = recent_games[position - 1U];
+    recent_games[0] = (u16)catalog_index;
 }
 
 static int framebuffer_field_is(struct fb_bitfield field, u32 offset,
@@ -3768,8 +3992,9 @@ static const char *empty_media_text(void) {
     return "NOTHING TO WATCH YET";
 }
 
-static int tool_is_setting(u32 row) {
-    return row == TOOL_MENU_DIM || row == TOOL_POWER_MODE;
+static int tool_is_setting(u32 tool) {
+    return tool == TOOL_MENU_DIM || tool == TOOL_POWER_MODE ||
+           tool == TOOL_RECENT;
 }
 
 static u32 current_count(void) {
@@ -3780,6 +4005,7 @@ static u32 current_count(void) {
     if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
     if (view == VIEW_FAVORITES) return favorite_count;
+    if (view == VIEW_RECENT) return recent_shown();
     if (view == VIEW_MEDIA_CATEGORIES) return media_category_count();
     if (view == VIEW_MEDIA_ENTRIES)
         return catalog_media_category_entry_count(active_media_category);
@@ -3796,9 +4022,9 @@ static u32 viewport_first(u32 current_view, u32 current_selection) {
                 current_view == VIEW_MEDIA_CATEGORIES)
                    ? SYSTEM_ROWS : GAME_ROWS;
     if (current_view != VIEW_SYSTEMS && current_view != VIEW_GAMES &&
-        current_view != VIEW_FAVORITES &&
+        current_view != VIEW_FAVORITES && current_view != VIEW_RECENT &&
         current_view != VIEW_MEDIA_CATEGORIES &&
-        current_view != VIEW_MEDIA_ENTRIES)
+        current_view != VIEW_MEDIA_ENTRIES && current_view != VIEW_TOOLS)
         return 0U;
     return (current_selection / rows) * rows;
 }
@@ -4058,6 +4284,8 @@ static u32 current_catalog_index(void) {
     }
     if (view == VIEW_FAVORITES && selection < favorite_count)
         return favorite_catalog_index(selection);
+    if (view == VIEW_RECENT && selection < recent_shown())
+        return recent_games[selection];
     return catalog.entry_count;
 }
 
@@ -4111,6 +4339,8 @@ static const char *current_sidebar_label(void) {
         label = catalog_system_name(active_system);
     else if (view == VIEW_FAVORITES)
         label = "FAVORITES";
+    else if (view == VIEW_RECENT)
+        label = "RECENT";
     else if (view == VIEW_MEDIA_CATEGORIES)
         label = media_section_name();
     else if (view == VIEW_MEDIA_ENTRIES)
@@ -4169,6 +4399,8 @@ static u32 current_breadcrumb(char *path, u32 limit) {
         length = breadcrumb_push_text(path, length, limit, "PLAY");
         length = breadcrumb_push_separator(path, length, limit);
         length = breadcrumb_push_text(path, length, limit, "FAVORITES");
+    } else if (view == VIEW_RECENT) {
+        length = breadcrumb_push_text(path, length, limit, "RECENT GAMES");
     } else if (view == VIEW_MEDIA_CATEGORIES) {
         length = breadcrumb_push_text(path, length, limit,
                                      media_section_name());
@@ -4212,7 +4444,7 @@ static const char *current_selected_text(void) {
     if (selection >= current_count()) return 0;
     if (view == VIEW_MAIN) return menu_item[selection];
     if (view == VIEW_PLAY) return play_item[selection];
-    if (view == VIEW_TOOLS) return tools_item[selection];
+    if (view == VIEW_TOOLS) return tools_item[tool_row[selection]];
     if (view == VIEW_QUIT) return quit_item[selection];
     if (view == VIEW_SYSTEMS) return catalog_system_name(selection);
     if (view == VIEW_GAMES)
@@ -4220,6 +4452,8 @@ static const char *current_selected_text(void) {
                                   selection);
     if (view == VIEW_FAVORITES)
         return catalog_entry_name(favorite_catalog_index(selection));
+    if (view == VIEW_RECENT)
+        return catalog_entry_name(recent_games[selection]);
     if (view == VIEW_MEDIA_CATEGORIES)
         return catalog_media_category_name(media_category_first() + selection);
     if (view == VIEW_MEDIA_ENTRIES)
@@ -4271,16 +4505,19 @@ static void draw_main_row(u32 item_index,
                          (view == VIEW_PLAY ? play_item :
                           (view == VIEW_TOOLS ? tools_item : quit_item));
     int top = MENU_MAIN_ROW_START_Y +
-              (int)item_index * MENU_MAIN_ROW_SPACING;
+              (int)(item_index - viewport_first(view, item_index)) *
+                  MENU_MAIN_ROW_SPACING;
     int y = top + MENU_MAIN_TEXT_Y_OFFSET;
+    const char *text = items[view == VIEW_TOOLS ? tool_row[item_index]
+                                                : item_index];
     if (item_index == selection) {
-        bind_selected_text_scroll(items[item_index]);
+        bind_selected_text_scroll(text);
         rectangle(MENU_ROW_LEFT, top, MENU_ROW_WIDTH, MENU_MAIN_ROW_H,
                   palette->selected);
-        draw_item_text_limited(MENU_TEXT_X, y, items[item_index],
+        draw_item_text_limited(MENU_TEXT_X, y, text,
                                palette->ink, MENU_LIST_TEXT_LIMIT);
     } else {
-        draw_item_text(MENU_TEXT_X, y, items[item_index], palette->primary);
+        draw_item_text(MENU_TEXT_X, y, text, palette->primary);
     }
 }
 
@@ -4300,6 +4537,8 @@ static void draw_list_row(u32 item_index, u32 screen_row,
     } else if (view == VIEW_FAVORITES) {
         catalog_index = favorite_catalog_index(item_index);
         name = catalog_entry_name(catalog_index);
+    } else if (view == VIEW_RECENT) {
+        name = catalog_entry_name(recent_games[item_index]);
     } else if (view == VIEW_MEDIA_CATEGORIES) {
         name = catalog_media_category_name(media_category_first() + item_index);
     } else {
@@ -4335,8 +4574,9 @@ static void draw_content_rows(const struct launcher_palette *palette,
     u32 i;
     if (view == VIEW_MAIN || view == VIEW_PLAY ||
         view == VIEW_TOOLS || view == VIEW_QUIT) {
-        for (i = start; i < end && i < current_count(); i++)
-            draw_main_row(i, palette);
+        u32 first = viewport_first(view, selection);
+        for (i = start; i < end && first + i < current_count(); i++)
+            draw_main_row(first + i, palette);
     } else {
         u32 count = current_count();
         u32 rows = (view == VIEW_SYSTEMS ||
@@ -4347,6 +4587,11 @@ static void draw_content_rows(const struct launcher_palette *palette,
             draw_item_text(MENU_TEXT_X, MENU_CONTENT_Y + 56,
                            favorites_loaded ? "NO FAVORITES YET"
                                             : "LOADING FAVORITES",
+                           palette->primary);
+        if (view == VIEW_RECENT && !count)
+            draw_item_text(MENU_TEXT_X, MENU_CONTENT_Y + 56,
+                           recent_loaded ? "NOTHING PLAYED YET"
+                                         : "LOADING RECENT",
                            palette->primary);
         if (view == VIEW_MEDIA_CATEGORIES && !count)
             draw_item_text(MENU_TEXT_X, MENU_CONTENT_Y + 56,
@@ -4422,8 +4667,8 @@ static int pending_launch_matches_media(u32 category_index, u32 item_index) {
 static __attribute__((noinline)) int current_selection_matches_pending(void) {
     if (view == VIEW_TOOLS)
         return pending_launch.kind == PENDING_LAUNCH_TOOL &&
-               pending_launch.index == selection;
-    if (view == VIEW_GAMES || view == VIEW_FAVORITES)
+               pending_launch.index == tool_row[selection];
+    if (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_RECENT)
         return pending_launch_matches_game(current_catalog_index());
     if (view == VIEW_MEDIA_ENTRIES)
         return pending_launch_matches_media(active_media_category, selection);
@@ -4475,7 +4720,7 @@ static void draw_help(const struct launcher_palette *palette) {
                           view == VIEW_TOOLS || view == VIEW_QUIT)
                              ? "SELECT" : "PLAY";
     int paged = view == VIEW_SYSTEMS || view == VIEW_GAMES ||
-                view == VIEW_FAVORITES ||
+                view == VIEW_FAVORITES || recent_pages() ||
                 view == VIEW_MEDIA_CATEGORIES ||
                 view == VIEW_MEDIA_ENTRIES;
     int favorite_action = view == VIEW_GAMES || view == VIEW_FAVORITES;
@@ -4757,7 +5002,7 @@ static void draw_selection_update(u32 old_selection, u32 old_first) {
     } else if (view == VIEW_MAIN || view == VIEW_PLAY ||
                view == VIEW_TOOLS || view == VIEW_QUIT) {
         int old_y = MENU_MAIN_ROW_START_Y +
-                    (int)old_selection * MENU_MAIN_ROW_SPACING;
+                    (int)(old_selection - old_first) * MENU_MAIN_ROW_SPACING;
         rectangle(MENU_ROW_LEFT, old_y, MENU_ROW_WIDTH,
                   MENU_MAIN_ROW_H, palette.menu_panel);
         draw_main_row(old_selection, &palette);
@@ -4796,8 +5041,8 @@ static void draw_selected_text_scroll(const char *text,
     if (view == VIEW_MAIN || view == VIEW_PLAY ||
         view == VIEW_TOOLS || view == VIEW_QUIT) {
         y = MENU_MAIN_ROW_START_Y +
-            (int)selection * MENU_MAIN_ROW_SPACING +
-            MENU_MAIN_TEXT_Y_OFFSET;
+            (int)(selection - viewport_first(view, selection)) *
+                MENU_MAIN_ROW_SPACING + MENU_MAIN_TEXT_Y_OFFSET;
     } else {
         u32 first = viewport_first(view, selection);
         y = MENU_CONTENT_Y +
@@ -4846,6 +5091,8 @@ static int publish_handoff_action(int action) {
     clear_frame_resume();
     if (action == ACTION_LAUNCH)
         fixed_unlink(LAUNCH_REQUEST);
+    /* The launch already moved its game to the top. */
+    if (view == VIEW_RECENT) pending_render_invalid |= RENDER_INVALID_CONTENT;
     BIRD_PROFILE_CANCEL_SELECTION();
     selected_status = "HANDOFF PUBLICATION FAILED";
     log_text("handoff_action boot_ms=");
@@ -4935,7 +5182,14 @@ static int launch_catalog_entry(u32 catalog_index) {
             catalog_system_launch_kind(system_index),
             catalog_system_core(system_index), catalog_entry_name(catalog_index),
             catalog_path, "STARTING GAME");
-        if (action == ACTION_LAUNCH) save_recent(catalog_index);
+        if (action == ACTION_LAUNCH) {
+            save_recent(catalog_index);
+            /* The game is now the first row, so return to that one. */
+            if (view == VIEW_RECENT && selection) {
+                selection = 0U;
+                (void)save_ui_resume();
+            }
+        }
         return action;
     }
     selected_status = "WAITING FOR ROM STORAGE";
@@ -5080,39 +5334,49 @@ static void refresh_tool_settings(void) {
     tools_item[TOOL_MENU_DIM] =
         menu_dim_allowed() ? "MENU DIMMING: ON" : "MENU DIMMING: OFF";
     tools_item[TOOL_POWER_MODE] = power_mode_label[read_power_mode()];
+    if (recent_loaded) set_recent_label();
 }
 
-/* The parts this card was made with (docs/CHOICES.md): a header, then one
- * name a line, padded with spaces. A card that never chose has every part. */
+/* The parts this card was made with (docs/CHOICES.md): a header, then one a
+ * line, -name when left out, padded with spaces. A part that isn't listed is
+ * on the card. */
 #define CARD_CHOICES_PATH "/storage/bird-data/Bird/choices.txt"
-static __attribute__((noinline)) int card_has_import_saves(void) {
-    static const char header[] = "bird-choices 1\n";
-    static const char part[] = "\nsave-import";
-    char text[1024];
-    long count;
-    int fd = (int)fixed_open(CARD_CHOICES_PATH, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 1;
-    count = sys_read(fd, text, sizeof(text) - 1U);
-    sys_close(fd);
-    if (count <= 0) return 1;
-    text[count] = 0;
-    if (!string_starts_with(text, header)) return 1;
-    for (const char *line = text; *line; line++)
-        if (string_starts_with(line, part) &&
-            (u8)line[sizeof(part) - 1U] <= ' ')
+static int choices_leave_out(const char *text, const char *part) {
+    u64 length = string_length(part);
+    for (; *text; text++)
+        if (text[0] == '\n' && text[1] == '-' &&
+            string_starts_with(text + 2, part) &&
+            (u8)text[length + 2U] <= ' ')
             return 1;
     return 0;
 }
 
+static __attribute__((noinline)) u32 read_tools_hidden(void) {
+    char text[1024];
+    long count;
+    u32 hidden = 0U;
+    int fd = (int)fixed_open(CARD_CHOICES_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0U;
+    count = sys_read(fd, text, sizeof(text) - 1U);
+    sys_close(fd);
+    if (count <= 0) return 0U;
+    text[count] = 0;
+    if (!string_starts_with(text, "bird-choices 1\n")) return 0U;
+    for (u32 tool = 0U; tool < TOOLS_COUNT; tool++)
+        if (tool_part[tool] && choices_leave_out(text, tool_part[tool]))
+            hidden |= 1U << tool;
+    return hidden;
+}
+
 /* After Tools is on screen, so the read delays neither boot nor the press.
- * The row is the last one: nothing moves when it appears. */
-static void refresh_import_saves(void) {
-    u32 count;
+ * The answer travels with the return state: only the first visit after a
+ * start can change the rows. */
+static void refresh_tool_rows(void) {
+    u32 hidden;
     if (!storage_ready) return;
-    count = card_has_import_saves() ? TOOLS_COUNT : TOOL_IMPORT_SAVES;
-    if (count == tools_count) return;
-    tools_count = count;
-    if (selection >= count) selection = count - 1U;
+    hidden = read_tools_hidden();
+    if (hidden == tools_hidden) return;
+    selection = set_tools_hidden(hidden, tool_row[selection]);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
     draw_content_and_status_update();
 }
@@ -5135,6 +5399,41 @@ static int store_setting(const char *temp, const char *path,
     if (dir < 0) return 0;
     sys_fsync((int)dir);
     sys_close((int)dir);
+    return 0;
+}
+
+/* Next of 9, 18, 36 and off. Another number may be in the file: any screen
+ * that writes it can offer finer steps. */
+static __attribute__((noinline, minsize)) int change_recent_setting(void) {
+    u32 previous, limit;
+    char text[3];
+    if (!recent_loaded) load_recent();
+    previous = recent_limit;
+    limit = previous < RECENT_DEFAULT ? RECENT_DEFAULT
+            : previous < 2U * RECENT_DEFAULT ? 2U * RECENT_DEFAULT
+            : previous < RECENT_MAX ? RECENT_MAX : 0U;
+    recent_limit = limit;
+    set_recent_label();
+    selected_status = limit ? "MENU BUTTON SHOWS RECENT GAMES"
+                            : "RECENT GAMES HIDDEN";
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
+    if (limit < 10U) {
+        text[0] = (char)('0' + limit);
+        text[1] = 0;
+    } else {
+        text[0] = (char)('0' + limit / 10U);
+        text[1] = (char)('0' + limit % 10U);
+        text[2] = 0;
+    }
+    if (store_setting(RECENT_SETTING_TEMP, RECENT_SETTING, text)) {
+        recent_limit = previous;
+        set_recent_label();
+        return -1;
+    }
+    /* A hidden list holds nothing. Read it behind the menu when it shows. */
+    if (!limit) recent_count = 0U;
+    else if (!previous) recent_loaded = 0;
     return 0;
 }
 
@@ -5163,6 +5462,11 @@ static void change_tool_setting(u32 index) {
         failed = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING,
                                on ? "D11" : "D10");
         log_text(on ? "setting menu_dim=on result=" : "setting menu_dim=off result=");
+    } else if (index == TOOL_RECENT) {
+        failed = change_recent_setting();
+        log_text("setting recent_games=");
+        log_number(recent_limit);
+        log_text(" result=");
     } else {
         u32 mode = (read_power_mode() + 1U) % 3U;
         tools_item[TOOL_POWER_MODE] = power_mode_label[mode];
@@ -5198,7 +5502,7 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING INPUT TESTER";
         return ACTION_INPUT_TESTER;
     }
-    if (index == 1U) {
+    if (index == TOOL_PORTMASTER) {
         selected_status = "CONNECTING PORTMASTER";
         return ACTION_PORTMASTER;
     }
@@ -5210,7 +5514,7 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING UPDATE";
         return ACTION_UPDATE;
     }
-    if (index == 4U) {
+    if (index == TOOL_BLUETOOTH) {
         selected_status = "OPENING BLUETOOTH";
         return ACTION_BLUETOOTH;
     }
@@ -5264,7 +5568,7 @@ static int dispatch_pending_launch(void) {
 static int current_selection_would_replace_pending(void) {
     u32 catalog_index;
     if (pending_launch.kind == PENDING_LAUNCH_NONE) return 0;
-    if (view == VIEW_GAMES || view == VIEW_FAVORITES) {
+    if (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_RECENT) {
         catalog_index = current_catalog_index();
         return catalog_index < catalog.entry_count &&
                !pending_launch_matches_game(catalog_index);
@@ -5275,7 +5579,7 @@ static int current_selection_would_replace_pending(void) {
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
                                              selection);
-    return view == VIEW_TOOLS && !tool_is_setting(selection) &&
+    return view == VIEW_TOOLS && !tool_is_setting(tool_row[selection]) &&
            !current_selection_matches_pending();
 }
 
@@ -5435,8 +5739,8 @@ static int select_current(void) {
     } else if (view == VIEW_TOOLS) {
         /* Only this launcher can acknowledge the moved storage mounts.
          * Keep it alive and accepting input until that handoff completes. */
-        if (tool_is_setting(selection)) {
-            change_tool_setting(selection);
+        if (tool_is_setting(tool_row[selection])) {
+            change_tool_setting(tool_row[selection]);
             rendered = 1;
         } else if (current_selection_matches_pending()) {
             visibly_cancel_pending_launch("user-cancel");
@@ -5444,14 +5748,15 @@ static int select_current(void) {
             rendered = 1;
         } else if (STORAGE_ANCHOR_MARKER[0] && !storage_ready) {
             if (replacement_confirmed) replaced = pending_launch;
-            queue_pending_launch(PENDING_LAUNCH_TOOL, selection, 0U);
+            queue_pending_launch(PENDING_LAUNCH_TOOL,
+                                 tool_row[selection], 0U);
             queued = 1;
         } else {
             if (pending_launch.kind != PENDING_LAUNCH_NONE) {
                 visibly_cancel_pending_launch("replacement-confirmed");
                 rendered = 1;
             }
-            action = launch_tool(selection);
+            action = launch_tool(tool_row[selection]);
         }
     } else if (view == VIEW_QUIT) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -5474,7 +5779,8 @@ static int select_current(void) {
         view = VIEW_GAMES;
         selection = 0U;
         selected_status = storage_ready ? "ROM STORAGE READY" : "CATALOG READY // ROMS MOUNTING";
-    } else if (view == VIEW_GAMES || view == VIEW_FAVORITES) {
+    } else if (view == VIEW_GAMES || view == VIEW_FAVORITES ||
+               view == VIEW_RECENT) {
         u32 catalog_index = current_catalog_index();
         if (catalog_index < catalog.entry_count) {
             if (pending_launch_matches_game(catalog_index)) {
@@ -5539,7 +5845,7 @@ static int select_current(void) {
                                 : PROFILE_RENDER_STATUS);
         if (view != original_view) {
             draw_interactive_screen();
-            if (view == VIEW_TOOLS) refresh_import_saves();
+            if (view == VIEW_TOOLS) refresh_tool_rows();
         } else
             draw_status_update();
     }
@@ -5608,9 +5914,55 @@ static void move_selection(int direction, u32 steps) {
     commit_navigation_batch(&batch);
 }
 
+static __attribute__((noinline)) void open_recent(void) {
+    recent_origin.view = view;
+    recent_origin.selection = selection;
+    recent_origin.active_system = active_system;
+    recent_origin.active_media_category = active_media_category;
+    recent_origin.media_section = media_section;
+    view = VIEW_RECENT;
+    selection = 0U;
+    selected_status = "RECENT GAMES";
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+    draw_interactive_screen();
+    preserve_early_handoff_state();
+}
+
+/* Back to the row Menu was pressed on. After a game that place is gone and
+ * the origin is still its initial value, Home. */
+static __attribute__((noinline)) void close_recent(void) {
+    u32 count;
+    view = recent_origin.view;
+    active_system = recent_origin.active_system;
+    active_media_category = recent_origin.active_media_category;
+    media_section = recent_origin.media_section;
+    count = current_count();
+    selection = recent_origin.selection < count ? recent_origin.selection
+                : count ? count - 1U : 0U;
+    selected_status = "DIRECT FRAMEBUFFER READY";
+    /* The card may have come up in between. */
+    if (view == VIEW_TOOLS) refresh_tool_settings();
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+    draw_interactive_screen();
+    if (view == VIEW_TOOLS) refresh_tool_rows();
+    preserve_early_handoff_state();
+}
+
+/* Menu opens and closes the list. Hidden, the button does nothing. */
+static int toggle_recent(void) {
+    if (view == VIEW_RECENT) close_recent();
+    else if (recent_limit) open_recent();
+    else return 0;
+    return 1;
+}
+
 static int handle_back(void) {
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
         BIRD_PROFILE_CANCEL_SELECTION();
+    if (view == VIEW_RECENT) {
+        close_recent();
+        return 0;
+    }
     if (view == VIEW_FAVORITES) {
         view = VIEW_PLAY;
         selection = 1U;
@@ -5698,22 +6050,9 @@ static int handle_back(void) {
     return ACTION_NONE;
 }
 
-static void reset_input_latches(void) {
-    axis_x = 0;
-    axis_y = 0;
-}
-
 static void abandon_input(void) {
-    reset_input_latches();
     if (input_fd >= 0) sys_close(input_fd);
     input_fd = -1;
-}
-
-static int update_axis_latch(int *latch, int value) {
-    int next = value < 0 ? -1 : (value > 0 ? 1 : 0);
-    int direction = next && !*latch ? next : 0;
-    *latch = next;
-    return direction;
 }
 
 static int decode_navigation_event(const struct input_event *event,
@@ -5721,75 +6060,48 @@ static int decode_navigation_event(const struct input_event *event,
     *direction = 0;
     *steps = 0U;
     if (event->type == EV_KEY && event->value == 1) {
-        u16 page_up_button = h700_input ? H700_BTN_TL : MUOS_BTN_TL;
-        u16 page_down_button = h700_input ? H700_BTN_TR : MUOS_BTN_TR;
-
-        if (h700_input && (event->code == BTN_DPAD_UP ||
-                           event->code == BTN_DPAD_LEFT)) {
+        if (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_LEFT) {
             *direction = -1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (h700_input && (event->code == BTN_DPAD_DOWN ||
-                           event->code == BTN_DPAD_RIGHT)) {
+        if (event->code == BTN_DPAD_DOWN || event->code == BTN_DPAD_RIGHT) {
             *direction = 1;
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
         if ((view == VIEW_SYSTEMS || view == VIEW_GAMES || view == VIEW_FAVORITES ||
-             view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) &&
-            event->code == page_up_button) {
+             recent_pages() || view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) &&
+            event->code == H700_BTN_TL) {
             *direction = -1;
             *steps = view == VIEW_SYSTEMS || view == VIEW_MEDIA_CATEGORIES
                          ? SYSTEM_ROWS : GAME_ROWS;
             return NAVIGATION_EVENT_MOVEMENT;
         }
         if ((view == VIEW_SYSTEMS || view == VIEW_GAMES || view == VIEW_FAVORITES ||
-             view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) &&
-            event->code == page_down_button) {
+             recent_pages() || view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) &&
+            event->code == H700_BTN_TR) {
             *direction = 1;
             *steps = view == VIEW_SYSTEMS || view == VIEW_MEDIA_CATEGORIES
                          ? SYSTEM_ROWS : GAME_ROWS;
             return NAVIGATION_EVENT_MOVEMENT;
-        }
-    }
-
-    if (event->type == EV_ABS) {
-        if (event->code == ABS_HAT0X) {
-            *direction = update_axis_latch(&axis_x, event->value);
-            *steps = *direction ? 1U : 0U;
-            return *direction ? NAVIGATION_EVENT_MOVEMENT
-                              : NAVIGATION_EVENT_CONSUMED;
-        }
-        if (event->code == ABS_HAT0Y) {
-            *direction = update_axis_latch(&axis_y, event->value);
-            *steps = *direction ? 1U : 0U;
-            return *direction ? NAVIGATION_EVENT_MOVEMENT
-                              : NAVIGATION_EVENT_CONSUMED;
         }
     }
     return NAVIGATION_EVENT_NONE;
 }
 
 static int input_event_is_action_boundary(const struct input_event *event) {
-    u16 select_button;
-    u16 back_button;
-    u16 favorite_button;
     if (event->type != EV_KEY || event->value != 1) return 0;
-    select_button = h700_input ? BTN_EAST : BTN_SOUTH;
-    back_button = h700_input ? BTN_SOUTH : BTN_EAST;
-    favorite_button = h700_input ? BTN_NORTH : BUTTON_Y;
-    if (event->code == select_button || event->code == back_button)
+    if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
+        event->code == BTN_MODE)
         return 1;
     return (view == VIEW_GAMES || view == VIEW_FAVORITES) &&
-           event->code == favorite_button;
+           event->code == BTN_NORTH;
 }
 
 #ifdef BIRD_PROFILE
 static int bird_profile_event_may_start(const struct input_event *event) {
-    if (event->type == EV_KEY && event->value == 1) return 1;
-    return event->type == EV_ABS &&
-           (event->code == ABS_HAT0X || event->code == ABS_HAT0Y);
+    return event->type == EV_KEY && event->value == 1;
 }
 #endif
 
@@ -5803,14 +6115,9 @@ static int handle_event(const struct input_event *event) {
         move_selection(direction, steps);
         return 0;
     }
-    if (navigation == NAVIGATION_EVENT_CONSUMED) return 0;
 
     if (event->type == EV_KEY && event->value == 1) {
-        u16 select_button = h700_input ? BTN_EAST : BTN_SOUTH;
-        u16 back_button = h700_input ? BTN_SOUTH : BTN_EAST;
-        u16 favorite_button = h700_input ? BTN_NORTH : BUTTON_Y;
-
-        if (event->code == select_button) {
+        if (event->code == BTN_EAST) { /* A */
 #ifdef BIRD_PROFILE
             int action;
             if (pending_launch.kind == PENDING_LAUNCH_NONE ||
@@ -5825,7 +6132,7 @@ static int handle_event(const struct input_event *event) {
             return select_current();
 #endif
         }
-        if (event->code == back_button) {
+        if (event->code == BTN_SOUTH) { /* B */
             if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
                 dismiss_pending_replacement();
                 BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -5838,8 +6145,14 @@ static int handle_event(const struct input_event *event) {
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             return ACTION_NONE;
         if ((view == VIEW_GAMES || view == VIEW_FAVORITES) &&
-            event->code == favorite_button) {
+            event->code == BTN_NORTH) {
             toggle_current_favorite();
+            return 0;
+        }
+        /* On the press, not the release. Menu is also the brightness chord:
+         * see service_power_poll_event(). */
+        if (event->code == BTN_MODE) {
+            if (toggle_recent()) menu_chord = !menu_press_woke;
             return 0;
         }
     }
@@ -5892,14 +6205,6 @@ static int handle_batched_input_event(struct navigation_batch *batch,
             (batch->event_count >= NAVIGATION_BATCH_MAX_EVENTS ||
              batch->record_count >= NAVIGATION_BATCH_MAX_RECORDS))
             finish_navigation_batch(batch);
-        return ACTION_NONE;
-    }
-    if (navigation == NAVIGATION_EVENT_CONSUMED) {
-        if (batch->active) {
-            batch->record_count++;
-            if (batch->record_count >= NAVIGATION_BATCH_MAX_RECORDS)
-                finish_navigation_batch(batch);
-        }
         return ACTION_NONE;
     }
 
@@ -6345,6 +6650,10 @@ static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(
             }
         }
     }
+    /* The place Menu was pressed on used the old tables. */
+    if (recent_origin.view != VIEW_PLAY && recent_origin.view != VIEW_TOOLS &&
+        recent_origin.view != VIEW_QUIT && recent_origin.view != VIEW_MAIN)
+        recent_origin.view = recent_origin.selection = 0U;
     if (!retained) dismiss_pending_replacement();
     if (view == VIEW_SYSTEMS || view == VIEW_GAMES ||
         view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) {
@@ -6457,6 +6766,13 @@ static void probe_storage(void) {
     log_text(view == VIEW_FAVORITES ? "favorites" : "deferred");
     log_text("\n");
     adopt_card_catalog_after_storage();
+    if (view == VIEW_TOOLS) {
+        /* Back from a tool, the menu opens here before the card is read. Not
+         * tied to favorites: those can come with the return state. */
+        refresh_tool_settings();
+        draw_tool_setting();
+        refresh_tool_rows();
+    }
 }
 
 static void load_favorites_and_update_view(void) {
@@ -6471,133 +6787,46 @@ static void load_favorites_and_update_view(void) {
             selection = favorite_count - 1U;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
         draw_content_and_status_update();
-    } else if (view == VIEW_TOOLS) {
-        /* Back from a tool, the menu opens here before the card is read. */
-        refresh_tool_settings();
-        draw_tool_setting();
-        refresh_import_saves();
     }
 }
 
-static void set_input_path(int index) {
-    static const char prefix[] = "/dev/input/event";
-    int position = 0;
-    while (prefix[position]) {
-        input_path[position] = prefix[position];
-        position++;
+static void load_recent_and_update_view(void) {
+    load_recent();
+    if (view == VIEW_TOOLS) {
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        draw_content_and_status_update();
     }
-    if (index >= 10) input_path[position++] = (char)('0' + index / 10);
-    input_path[position++] = (char)('0' + index % 10);
-    input_path[position] = 0;
-}
-
-static int fixed_input_scan_index(int order) {
-    int index;
-    if (!order) return PREFERRED_INPUT_EVENT;
-    index = order - 1;
-    return index >= PREFERRED_INPUT_EVENT ? index + 1 : index;
-}
-
-static int input_words_equal(const u64 *left, const u64 *right, u32 count) {
-    u32 index;
-
-    for (index = 0U; index < count; index++) {
-        if (left[index] != right[index]) return 0;
+    if (view != VIEW_RECENT) return;
+    if (!recent_limit) {
+        close_recent();
+        return;
     }
-    return 1;
+    if (selection >= recent_shown()) selection = 0U;
+    pending_render_invalid |= RENDER_INVALID_HELP; /* it may page now */
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
 }
 
-static int h700_input_contract_matches(int fd) {
-    static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-    static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-        BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
-    struct input_id id;
-    u64 event_bits = 0U;
-    u64 key_bits[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] = {0U};
-    u64 absolute_bits = 0U;
-    u64 force_feedback_bits[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] = {0U};
-
-    if (sys_ioctl(fd, EVIOCGID, &id) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_EV, &event_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_KEY, key_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_ABS, &absolute_bits) < 0 ||
-        sys_ioctl(fd, EVIOCGBIT_FF, force_feedback_bits) < 0)
-        return 0;
-    return id.bus == BIRD_DEVICE_INPUT_BUS &&
-           id.vendor == BIRD_DEVICE_INPUT_VENDOR &&
-           id.product == BIRD_DEVICE_INPUT_PRODUCT &&
-           id.version == BIRD_DEVICE_INPUT_VERSION &&
-           event_bits == BIRD_DEVICE_INPUT_EV_BITMAP &&
-           input_words_equal(key_bits, expected_key,
-                             BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT) &&
-           absolute_bits == BIRD_DEVICE_INPUT_ABS_BITMAP &&
-           input_words_equal(force_feedback_bits, expected_ff,
-                             BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT);
-}
-
-static int try_fixed_input_index(int index) {
-    char name[128];
-
-    set_input_path(index);
-    input_fd = (int)fixed_open(input_path, O_RDONLY | O_NONBLOCK);
+/* The built-in gamepad is always this node: the kernel numbers it before
+ * /init runs and no other device can take the number
+ * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
+static int try_fixed_input(void) {
+    input_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, O_RDONLY | O_NONBLOCK);
     if (input_fd < 0) {
         input_fd = -1;
         return -1;
     }
-
-    name[0] = 0;
-    if (sys_ioctl(input_fd, EVIOCGNAME_128, name) < 0) name[0] = 0;
-    name[127] = 0;
-    if (string_equal(name, "muOS-Keys")) {
-        h700_input = 0;
-        goto found;
-    }
-    if (string_equal(name, BIRD_DEVICE_INPUT_NAME) &&
-        h700_input_contract_matches(input_fd)) {
-        h700_input = 1;
-        goto found;
-    }
-    sys_close(input_fd);
-    input_fd = -1;
-    return -1;
-
-found:
     BIRD_PROFILE_INPUT_OPENED();
-    reset_input_latches();
     input_ready_ms = boot_ms();
     return 0;
 }
 
-static int open_fixed_input_once(void) {
-    int order;
+static int input_event_name_matches(const char *name, u32 length) {
+    static const char node[] = BIRD_DEVICE_INPUT_NODE;
+    const char *expected = node + sizeof("/dev/input/") - 1U;
 
-    for (order = 0; order < INPUT_EVENT_SCAN_COUNT; order++) {
-        if (try_fixed_input_index(fixed_input_scan_index(order)) == 0)
-            return 0;
-    }
-    return -1;
-}
-
-static int fixed_input_event_index(const char *name, u32 length) {
-    static const char prefix[] = "event";
-    u32 position = 0U;
-    int index = 0;
-
-    while (prefix[position]) {
-        if (position >= length || name[position] != prefix[position])
-            return -1;
-        position++;
-    }
-    if (position >= length || name[position] < '0' || name[position] > '9')
-        return -1;
-    while (position < length && name[position] >= '0' && name[position] <= '9') {
-        index = index * 10 + (name[position] - '0');
-        if (index >= INPUT_EVENT_SCAN_COUNT) return -1;
-        position++;
-    }
-    if (position >= length || name[position] != 0) return -1;
-    return index;
+    return length >= sizeof(node) - (sizeof("/dev/input/") - 1U) &&
+           string_equal(name, expected);
 }
 
 static int open_fixed_input_watch(void) {
@@ -6644,18 +6873,13 @@ static int wait_fixed_input_watch(int watch_fd) {
                     struct inotify_event *event =
                         (struct inotify_event *)(event_buffer + offset);
                     u64 record_bytes = sizeof(*event) + event->len;
-                    int index;
 
                     if (record_bytes > (u64)count - offset) return -1;
-                    if (event->mask & IN_Q_OVERFLOW) {
-                        if (open_fixed_input_once() == 0) return 0;
-                    } else if ((event->mask & (IN_CREATE | IN_MOVED_TO)) &&
-                               event->len) {
-                        index = fixed_input_event_index(event->name,
-                                                        event->len);
-                        if (index >= 0 && try_fixed_input_index(index) == 0)
-                            return 0;
-                    }
+                    if (((event->mask & IN_Q_OVERFLOW) ||
+                         ((event->mask & (IN_CREATE | IN_MOVED_TO)) &&
+                          input_event_name_matches(event->name, event->len))) &&
+                        try_fixed_input() == 0)
+                        return 0;
                     offset += record_bytes;
                 }
                 if (offset != (u64)count) return -1;
@@ -6669,23 +6893,23 @@ static int open_fixed_input_poll_fallback(void) {
     u64 deadline = boot_ms() + DEVICE_WAIT_MS;
 
     while (boot_ms() < deadline) {
-        if (open_fixed_input_once() == 0) return 0;
+        if (try_fixed_input() == 0) return 0;
         sys_nanosleep(1000000L);
     }
     return -1;
 }
 
-/* On both boot and return the built-in gamepad is usually present.
- * A miss still needs the full scan AFTER registration to cover devices
- * created between the speculative open and inotify_add_watch. Leave the
- * watch armed across framebuffer setup only if still waiting for input. */
+/* On both boot and return the built-in gamepad is usually present: one open.
+ * A miss needs a second try AFTER registration, to cover a node created
+ * between the speculative open and inotify_add_watch. Leave the watch armed
+ * across framebuffer setup only if still waiting for input. */
 static int preopen_fixed_input(int *pending_watch) {
     int input_watch_fd;
 
     *pending_watch = -1;
-    if (try_fixed_input_index(PREFERRED_INPUT_EVENT) == 0) return 1;
+    if (try_fixed_input() == 0) return 1;
     input_watch_fd = open_fixed_input_watch();
-    if (open_fixed_input_once() == 0) {
+    if (try_fixed_input() == 0) {
         if (input_watch_fd >= 0) sys_close(input_watch_fd);
         return 1;
     }
@@ -6812,13 +7036,8 @@ static int open_fixed_framebuffer(void) {
 }
 
 static void log_input_ready(void) {
-    log_text("input ");
-    log_text(input_path);
-    log_text(" name=");
-    log_text(h700_input ? BIRD_DEVICE_INPUT_NAME : "muOS-Keys");
-    log_text(" map=");
-    log_text(h700_input ? "mainline-h700" : "vendor-muos");
-    log_text(" ready_boot_ms=");
+    log_text("input " BIRD_DEVICE_INPUT_NODE " name=" BIRD_DEVICE_INPUT_NAME
+             " map=mainline-h700 ready_boot_ms=");
     log_number(input_ready_ms);
     log_text("\n");
 }
@@ -7048,7 +7267,8 @@ static u64 idle_background_poll_timeout(int startup_ready, u64 timeout_ms) {
     if ((!STORAGE_READY_SIGNAL[0] && !storage_probe_attempted) ||
         (power_event_fd < 0 && !power_event_disabled &&
          !next_power_event_retry) ||
-        (storage_ready && !favorites_loaded && !next_favorites_retry))
+        (storage_ready && (!recent_loaded ||
+                           (!favorites_loaded && !next_favorites_retry))))
         return 0U;
     if (power_event_fd < 0 && !power_event_disabled)
         deadline = next_power_event_retry;
@@ -7106,6 +7326,7 @@ static int service_power_poll_event(short revents, int polled) {
         int previous = charging_state;
         int previous_percent = battery_percent;
         int power_changed = 0;
+        int light_changed = 0;
         /* Coalesce a bounded uevent burst into one sysfs snapshot and one
          * possible battery render. If the budget is exhausted, the live
          * descriptor remains readable and the next clean input sample gets
@@ -7117,6 +7338,8 @@ static int service_power_poll_event(short revents, int polled) {
                 uevent[count] = 0;
                 if (is_power_supply_uevent(uevent, (u64)count))
                     power_changed = 1;
+                else if (uevent_has(uevent, (u64)count, "SUBSYSTEM=backlight"))
+                    light_changed = 1;
                 continue;
             }
             if (count == -EINTR) continue;
@@ -7125,6 +7348,12 @@ static int service_power_poll_event(short revents, int polled) {
             break;
         }
         notice_menu_light();
+        /* Menu was held for a volume key, to change the brightness. The list
+         * opened with the press, so take that back. */
+        if (light_changed && menu_chord) {
+            menu_chord = 0;
+            (void)toggle_recent();
+        }
         if (power_changed) {
             charging_state = read_charging_state();
             battery_percent = read_battery_percent();
@@ -7173,6 +7402,10 @@ static int service_idle_background_after_input(
             load_favorites_and_update_view();
             return 1;
         }
+    }
+    if (storage_ready && !recent_loaded) {
+        load_recent_and_update_view();
+        return 1;
     }
     if (power_event_fd < 0 && !power_event_disabled) {
         if (!next_power_event_retry) {

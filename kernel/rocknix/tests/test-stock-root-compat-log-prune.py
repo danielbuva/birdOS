@@ -112,9 +112,11 @@ class LogPrune(unittest.TestCase):
         supervisor = (ROCKNIX / "stock-root/supervisor.sh").read_text()
         hook = supervisor[supervisor.index("library_index_content_running()"):
                           supervisor.index("# A restarted supervisor")]
-        ionice = self.root / "ionice"
-        ionice.write_text('#!/bin/sh\necho "$@"\n')
-        ionice.chmod(0o755)
+        # SYSTEM ships no ionice. The hook once waited for it and never ran.
+        self.assertNotIn("ionice", supervisor)
+        nice = self.root / "nice"
+        nice.write_text('#!/bin/sh\necho "$@"\n')
+        nice.chmod(0o755)
         log = self.root / "calls"
 
         def calls():
@@ -128,7 +130,7 @@ class LogPrune(unittest.TestCase):
 
         index, prune = calls()
         self.assertIn("bird-library-index.py --pause-while", index)
-        self.assertEqual(prune, "-c 3 nice -n 19 python3 /flash/bird/bird-log-prune.py")
+        self.assertEqual(prune, "-n 19 python3 /flash/bird/bird-log-prune.py")
         self.ready.unlink()
         self.assertEqual(calls(), [index])
 

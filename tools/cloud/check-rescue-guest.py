@@ -9,6 +9,8 @@ BUSYBOX is a static AArch64 one. Also needs qemu-system-aarch64,
 aarch64-linux-gnu-gcc, clang, lld, dosfstools, exfatprogs and cpio. No root,
 Docker, card or real key. The guest checks the kernel paths a host test can't:
 mounts, FAT and exFAT writes, power cuts, buttons and the frame.
+Optional QEMU_GUEST_LOG_DIR records serial/stderr and timing per boot;
+QEMU_GUEST_TIMEOUT sets the per-boot timeout in seconds (default 600).
 """
 from concurrent.futures import ThreadPoolExecutor
 import gzip
@@ -21,6 +23,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+from guest_diagnostics import capture, guest_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
@@ -60,6 +64,9 @@ repair|A|B|cut)
 	lun=/run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file
 	keys=-; case $stage in A|B) keys=$stage ;; esac
 	/press "$keys" & usleep 500000
+	# On the device the gamepad is always event4. Here it is the last one made.
+	for pad in /dev/input/event*; do :; done
+	[ "$pad" = /dev/input/event4 ] || ln -sf "$pad" /dev/input/event4
 	# The computer ejects, except for "B": that one only looks and unplugs. A
 	# card handed back after a failed repair is unplugged too.
 	(
@@ -172,15 +179,18 @@ class Guest:
             shutil.rmtree(self.root/"tree")
         return out
 
-    def boot(self, card, stage, initrd="initrd", at="", release="v1"):
-        p = subprocess.run([str(a) for a in ("timeout", "600", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
+    def boot(self, card, stage, initrd="initrd", at="", release="v1", *, label=None):
+        args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
                 "-nographic", "-no-reboot", "-net", "none", "-kernel", self.kernel, "-initrd", self.work/initrd,
                 "-append", f"console=ttyAMA0 quiet panic=-1 bird_release={release} stage={stage} at={at}",
                 "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
-                "-device", "sd-card,drive=card")], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                "-device", "sd-card,drive=card"]
+        if os.environ.get("QEMU_DATA"):
+            args[1:1] = ["-L", os.environ["QEMU_DATA"]]
+        p, log = capture(args, stage=stage, at=at, release=release, card=card, initrd=initrd, label=label)
         text = p.stdout.replace("\r", "")
-        assert p.returncode == 0, (p.returncode, stage, at, text[-3000:])
-        assert "GUEST" not in text and "Kernel panic" not in text, text[-3000:]
+        assert p.returncode == 0, (p.returncode, stage, at, log, text[-3000:], p.stderr[-3000:])
+        assert "GUEST" not in text and "Kernel panic" not in text, (log, text[-3000:])
         return text
 
     def card(self, name, tree):
@@ -209,8 +219,17 @@ class Guest:
             part = card.with_suffix(".part")
             run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={at//MIB}", f"count={size//MIB}",
                 "conv=sparse", "status=none")
-            run(tool, "-n", part, stdout=subprocess.DEVNULL)
-            part.unlink()
+            try:
+                checked = subprocess.run([tool, "-n", str(part)], text=True,
+                                         capture_output=True)
+                if checked.returncode:
+                    # Report the read-only check before removing the extracted
+                    # partition; an unsuccessful check still fails the trial.
+                    print(checked.stdout, end="", flush=True)
+                    print(checked.stderr, end="", file=sys.stderr, flush=True)
+                    checked.check_returncode()
+            finally:
+                part.unlink()
 
 
 def files(text):
@@ -332,7 +351,7 @@ def main(kernel, busybox, *modules):
                 "selector-writing": "+bird/extlinux/.bird-write", "cleanup": f"-data/Bird/incoming/v1/runtime/{u.SYSTEM}",
                 "bundle-gone": "-data/Bird/incoming/v1/build.json"}
         jobs += [("cut-"+name, broken, "repair", repaired, intact, at) for name, at in cuts.items()]
-        with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2)-1))) as pool:
+        with ThreadPoolExecutor(guest_jobs()) as pool:
             for line in pool.map(lambda job: finish(*job), jobs):
                 print(line, flush=True)
 

@@ -89,6 +89,9 @@ and module signing is off on this kernel.
   after `cleanup_before_linux` every access is Device memory, an 8-byte
   store to a 4-byte aligned property faults, and an uncached libfdt walk
   costs about 24 ms.
+* `fit-direct.patch`: puts the FIT's images behind its header, so SPL reads them
+  [straight to their address](../../../docs/LOADER_START.md). The harness cannot
+  show it. Not in the package.
 * `cleanup-order.patch`: `cleanup_before_linux()` flushes the D-cache
   before turning the I-cache off, so its set/way loops run from the
   I-cache.

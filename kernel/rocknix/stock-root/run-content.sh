@@ -93,15 +93,19 @@ retroarch_save_profile() {
 	RAD_SAVE=$RAD_DATA/Saves/$RAD_TITLE
 	RAD_STATE=$RAD_DATA/States/$RAD_CORE/$RAD_TITLE
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
-		# A standalone .info override can change state support. Keep this
-		# pair together even after loading settings and per-game overrides.
+		# Require the verified pair, even after loading settings and
+		# per-game overrides. It names the writer inside each state.
 		[[ $RAD_CORE == "${BIRD_PROVIDER_CORE:-}" &&
 			${BIRD_PROVIDER_ID:-} =~ ^[0-9a-f]{64}_[0-9a-f]{64}$ ]] || return 1
-		local LC_ALL=C owner=${RAD_CORE}_p1_$BIRD_PROVIDER_ID parent
-		# Battery saves stay useful without states. Sharing their format
-		# between different providers still needs explicit review.
-		RAD_SAVE=$RAD_DATA/Saves/$owner/$RAD_TITLE
-		RAD_STATE=$RAD_DATA/States/$owner/$RAD_TITLE
+		# Neither folder names the binary, so an update or going back
+		# finds the same files. Give a core a new state format here when
+		# its new build can misread older states (state-formats.tsv).
+		local LC_ALL=C format=1 parent
+		case $RAD_CORE in
+			*) ;;
+		esac
+		RAD_SAVE=$RAD_DATA/Saves/${RAD_CORE}_p2/$RAD_TITLE
+		RAD_STATE=$RAD_DATA/States/${RAD_CORE}_p2_s$format/$RAD_TITLE
 		# Reject truncation and directory aliases into another provider.
 		[ "${#RAD_STATE}" -lt 1024 ] || return 1
 		for parent in "$RAD_STATE" "$RAD_SAVE"; do
@@ -110,6 +114,9 @@ retroarch_save_profile() {
 				parent=${parent%/*}
 			done
 		done
+		# Only until the idle menu has brought every older folder over.
+		[ -e "$RAD_DATA/Bird/state/saves-p2" ] || [ ! -x /usr/bin/bird-scope ] ||
+			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return 1
 		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
 		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
 	fi
@@ -132,15 +139,6 @@ retroarch_save_profile() {
 			printf '%s\n' 'core_info_cache_enable = "false"' || return 1
 		fi
 	} >"$RAD_APPEND" || return 1
-}
-
-# The private source recipes copy this decision into the compatibility
-# wrapper and filter selector. Both providers must load the same ELF class.
-retroarch_binary() {
-	case "$1" in
-		*pcsx_rearmed32*|*gpsp*|*desmume*) RAD_BINARY=retroarch32 ;;
-		*) RAD_BINARY=retroarch ;;
-	esac
 }
 
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
@@ -241,7 +239,6 @@ retroarch_direct() {
 	[ "${RAD_OPTIONS[*]:-}" != '--set-shader /tmp/shaders/' ] || RAD_OPTIONS=()
 	RAD_GOVERNOR=$(<"$RAD_KEY.governor")
 
-	retroarch_binary "$RAD_CORE"
 	# The exit chord terminates the whole scope. Outlive RetroArch's own save and
 	# exit so its status is reported and the governor is restored.
 	trap : TERM
@@ -255,7 +252,7 @@ retroarch_direct() {
 			RAD_GOVERNOR_PID=$!
 			;;
 	esac
-	"$RAD_ROOT/usr/bin/$RAD_BINARY" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
+	"$RAD_ROOT/usr/bin/retroarch" -L "${BIRD_PROVIDER_DIR:-/tmp/cores}/${RAD_CORE}_libretro.so" \
 		${RAD_OPTIONS[@]+"${RAD_OPTIONS[@]}"} --config "$RAD_CONFIG" \
 		--appendconfig "$RAD_APPEND" "$RAD_ROM" >>"$RAD_OUTPUT" 2>&1
 	RAD_RESULT=$?
@@ -2571,10 +2568,9 @@ run_selected() {
 				-f /storage/bird-data/Bird/state/save-profile &&
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
-				local RAD_SAVE RAD_STATE RAD_TITLE RAD_BINARY
+				local RAD_SAVE RAD_STATE RAD_TITLE
 				retroarch_save_profile paths || return 1
-				retroarch_binary "$RAD_CORE"
-				run_managed "/usr/bin/$RAD_BINARY" --bird-session "$BIRD_PLATFORM" \
+				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then
 				run_managed /bin/bash "$RUN_CONTENT" --retroarch \

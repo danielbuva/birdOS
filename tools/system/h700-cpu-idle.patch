@@ -1,0 +1,45 @@
+Idle CPUs may lose power, once something asks (docs/IDLE_POWER.md#idle-cores-that-power-down).
+
+A PSCI power-down state is on as soon as the driver finds it in the device
+tree. That would use it from the middle of the start on, on every card, on core
+0 and in games. Start it off instead: writing 0 to cpuN/cpuidle/state1/disable
+turns it on for one core. default_status then reads "disabled".
+
+Linux already asks the firmware whether it has CPU_SUSPEND, but only keeps a yes.
+On today's loader every idle core would then ask in vain and never sleep. Keep
+the no as well: the driver doesn't register and idle is exactly what it was.
+
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -400,6 +400,10 @@
+ 	if (ret <= 0)
+ 		return ret ? : -ENODEV;
+ 
++	/* State 0 is WFI and stays on. */
++	for (int i = 1; i <= ret; i++)
++		drv->states[i].flags |= CPUIDLE_FLAG_OFF;
++
+ 	/*
+ 	 * Initialize PSCI idle states.
+ 	 */
+@@ -433,6 +437,9 @@
+ 	struct cpuidle_driver *drv;
+ 	struct cpuidle_device *dev;
+ 
++	if (!psci_ops.cpu_suspend)
++		return -ENODEV;
++
+ 	for_each_present_cpu(cpu) {
+ 		ret = psci_idle_init_cpu(&fdev->dev, cpu);
+ 		if (ret)
+--- a/drivers/firmware/psci/psci.c
++++ b/drivers/firmware/psci/psci.c
+@@ -588,6 +588,8 @@
+ 
+ 	if (feature != PSCI_RET_NOT_SUPPORTED)
+ 		psci_cpu_suspend_feature = feature;
++	else
++		psci_ops.cpu_suspend = NULL;
+ }
+ 
+ /*

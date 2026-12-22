@@ -156,7 +156,7 @@ def empty_data(work, layout):
 
 # The clean first-boot storage of our own system (tools/system). The older
 # ROCKNIX release chain has its own seed in payload.prepare.
-SOURCE_SEED = "82c37386a7b8b03c7cf5836894caba32af88627cdde16082d89e34adc3d92383"
+SOURCE_SEED = "42cc4a726efe151678d1eafb736f00648fdf75a41c30fae8d8635ab2ffaf8b6f"
 
 
 def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data):

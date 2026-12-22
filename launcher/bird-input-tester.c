@@ -1405,13 +1405,20 @@ static void draw_report_result(const char *name) {
 #endif
 }
 
+/* The built-in gamepad for the screens below. Only the tester itself, a
+ * diagnostic, still checks what the node says it is. */
+static int open_gamepad(void) {
+    return (int)sys_open(BIRD_DEVICE_INPUT_NODE,
+                         O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+}
+
 #include "bird-wifi-screen.h"
 
 #ifndef BIRD_HOST_TEST
 /* Shows the result until A or B, then returns to the menu. */
 static void report_application(const char *name) {
     struct pollfd poll;
-    int input = discover_input();
+    int input = open_gamepad();
     if (input < 0) return;
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
     if (framebuffer_fd < 0) {
@@ -1469,7 +1476,7 @@ static void battery_application(void) {
     struct battery_settings settings = {80U, 0U};
     struct pollfd poll;
     int selected = 0;
-    int input = discover_input();
+    int input = open_gamepad();
     int available;
     if (input < 0) return;
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);

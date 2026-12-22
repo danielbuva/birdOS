@@ -33,7 +33,7 @@ frame pacing or wake.
 | Standby | [Backlight off before mute, CPU park and event wait](../tools/system/bird-standby.c#L725-L751); [timed shutdown waits in the dark for owner and writes](../tools/system/bird-standby.c#L694-L722). | C isolated software dispatch: **23 ms** to blank; **214 ms** to CPU0/GPU powersave. [Trial](BOOT_TO_GAME_HANDOFF.md#software-standby) | Keep blank early and foreground pause exact/cancellable. Waking cancels a shutdown wait, not a live writer. Keep HDMI/charge protection and refuse when ownership is unknown. |
 | Wake | [Release grabs, unpark, restore sticks/app, panel and audio](../tools/system/bird-standby.c#L628-L658); low levels keep the 50 ms panel strike. | C isolated software dispatch: **262 ms** to panel on; **287 ms** ready. [Trial](BOOT_TO_GAME_HANDOFF.md#software-standby) Cold-start improvement of ~50–55 ms is a [different device trial](../DEVICE_PROFILE.md#launcher-menu). | Correct panel and input gate readiness. Don't resume unrelated jobs or remove the low-level strike for speed. Optional diagnostics can follow, not steps needed to regain controls. |
 | Settings change | [Option processing and flush](../tools/system/settings.patch#L20-L62); [launch owner checks required settings](../tools/system/bird-run.h#L411-L443). [Battery settings handoff](../kernel/rocknix/stock-root/supervisor.sh#L498-L507) and [transactional config checkpoint](../kernel/rocknix/stock-root/bird-save-config.sh#L91-L129) are separate. | No matched setting-change time found. | Show edits immediately; preserve next-launch read-your-write, ordering, unexplained preference fields and failure status. Don't reapply a stale setting after a newer choice. |
-| Favorites | [Draw first, then write on launcher input thread](../launcher/bird-launcher.c#L5006-L5033); [file sync, rename, directory sync](../launcher/bird-launcher.c#L3206-L3231). | No matched favorites sync or input-gap measurement. | First feedback is already ahead of disk, but next input can wait. Measure slow-card input gaps. If worth it, one coalescing owner can use generations, dirty state and an exit boundary. Keep double-toggle, selection and rollback semantics. |
+| Favorites | [Draw first, then write on launcher input thread](https://github.com/danielbuva/birdOS/blob/8732aaed740e2fd8f9b49808e363b25a4df7b097/launcher/bird-launcher.c#L5358-L5413); [file sync, rename, directory sync](https://github.com/danielbuva/birdOS/blob/8732aaed740e2fd8f9b49808e363b25a4df7b097/launcher/bird-launcher.c#L3405-L3429). | No matched favorites sync or input-gap measurement yet; see [guest timing plan](#favorites-queued-input-experiment). | First feedback already precedes disk, but next input can wait. If quantified, one coalescing owner can use generations, dirty state and an exit boundary. Keep double-toggle, selection and rollback semantics. |
 | Volume | [Controls dispatch helper and OSD](../kernel/rocknix/stock-root/bird-fixed-controls.c#L654-L669); [helper takes one lock, applies gain, persists setting](../kernel/rocknix/stock-root/bird-volume.sh#L99-L128); launch restore already [overlaps provider](../tools/system/bird-run.h#L960-L985). | No matched key-to-gain/OSD time. Hold-repeat is not response latency. | Keep actual gain, sink and key order correct. OSD mustn't advertise stale gain after device change. No need for additional foreground persistence wait; keep standby mute and the latest value through shutdown. |
 | Brightness | [Direct live panel read/write, then OSD](../kernel/rocknix/stock-root/bird-fixed-controls.c#L702-L719). | No matched key-to-light number. | Panel write is the result. Keep low-end steps and order with standby; OSD and logging can run separately. Don't infer a card wait from the boot/wake path. |
 | Wi-Fi / opening PortMaster | [PortMaster waits before opening](../kernel/rocknix/stock-root/run-content.sh#L2532-L2567); [Wi-Fi starts services/radio](../kernel/rocknix/stock-root/bird-network.sh#L252-L321), [then activation and optional retry](../kernel/rocknix/stock-root/bird-network.sh#L419-L492). No saved profile skips association wait. | No matched local-menu, DHCP or useful-link timing. 91 s is a runner bound, not usual latency. | Local UI does not need DHCP; downloads do. Test a local-ready screen with explicit connection state only if PortMaster won't probe or update before online. Preserve profile/no-link behavior, owned stop/retry and cancel. |
@@ -64,3 +64,123 @@ frame pacing or wake.
    lost saves or weaker recovery.
 
 No handheld, card, release or build default was touched in this review.
+
+
+## Favorites queued-input experiment
+
+**Analysis / host compile verified, guest replay pending.** Source snapshot
+[8732aae](https://github.com/danielbuva/birdOS/tree/8732aaed740e2fd8f9b49808e363b25a4df7b097).
+The launcher handles a favorite as an H700 action boundary, flushing previous
+navigation and synchronously returning through the same input handler. Its
+[single-thread drain](https://github.com/danielbuva/birdOS/blob/8732aaed740e2fd8f9b49808e363b25a4df7b097/launcher/bird-launcher.c#L7379-L7499)
+reads the next evdev record only after that call returns. The
+[profile event start](https://github.com/danielbuva/birdOS/blob/8732aaed740e2fd8f9b49808e363b25a4df7b097/launcher/bird-launcher.c#L1938-L1962)
+therefore does not capture queued time before read. The present
+[host runtime fixture](https://github.com/danielbuva/birdOS/blob/8732aaed740e2fd8f9b49808e363b25a4df7b097/kernel/rocknix/tests/launcher-runtime-host.c#L3181-L3210)
+checks draw-before-create through simulated storage calls, not a real sync.
+The on-card favorites file is on exFAT DATA; VFAT is an additional qualifier.
+
+The experimental `tools/cloud/check-favorites-wait.py` uses the existing guest
+SDHCI/image/volume-check helpers and the real launcher catalogue generator.
+The guest-only AArch64 fixture renders into memory, delegates actual file
+operations to the guest filesystem, and runs one button then one navigation
+record through the real batched input handler. An independent sender on a
+second virtual CPU releases the second record when the first reaches file
+sync. Both processes use guest CLOCK_BOOTTIME. No fake successful syscalls,
+production binary, panel or physical input device.
+
+With the existing ARM64 guest Image (SDHCI PCI, FAT/VFAT, exFAT, tmpfs,
+devtmpfs, serial and poweroff) and static ARM64 BusyBox with mkfifo/date:
+
+```sh
+python3 tools/cloud/check-favorites-wait.py Image busybox --runs 1 --rates 0 20 --entries 2
+python3 tools/cloud/check-favorites-wait.py Image busybox --runs 3 --rates 0 20 5 --entries 256 --unresolved
+python3 tools/cloud/check-favorites-wait.py Image busybox --filesystem exfat --runs 3 --rates 0 20 5 --entries 256 --unresolved
+```
+
+Use the rootless guest tool PATH/LD_LIBRARY_PATH and QEMU_DATA if needed. Each
+sample starts from the same seeded sparse card; use the same matched catalog,
+CPU configuration and guest kernel. Report median/range of first read to
+changed framebuffer (upper bound at create), temp create, writes, file sync,
+close, rename, parent sync, total handler, second send-to-read and send-to-
+navigation-batch-return. Framebuffer check overhead is separate; no claim of
+vblank or key-to-photon latency. The synthetic input timestamp is rounded
+down to a microsecond; only unambiguous overlap is counted. Sender scheduling
+and measurement instrumentation are included, not hardware measurements.
+
+Write-throttled QEMU uses writeback+flush, fixed 4096-byte I/O accounting and
+the given write IOPS. This is a controlled workload, not a model of SD flash
+or a guaranteed flush delay. Inspect actual phase times and overlap counts;
+a throttled run with no overlap cannot complete the experiment. If write
+throttle does not yield overlap, an alternate disposable guest may add the
+Linux device-mapper delay target for explicit write/flush delay with identical
+zero-delay control. Do not change any shipped kernel defaults. Compare exact
+favorite bytes, including one absent-but-valid path in the larger fixture,
+absence of the temporary file, clean unmount and both read-only filesystem
+checks after every sample. Keep separate from task 50 abrupt-cut durability
+and from real controller/panel validation.
+
+**Proposed; needs-owner-review.** Only if a sizable wait is measured,
+evaluate one ordered, coalescing publisher with immutable canonical path
+snapshots (not indices tied to a mutable catalog), generation and mounted
+volume identity. Retain unresolved paths; retain the temp-write, file-sync,
+rename, parent-sync order. A prior generation's failure must not revert a
+newer visible edit. Before rename preserve the last complete file; after
+rename preserve visible state and distinguish directory-sync failure from
+lasting success. Keep explicit dirty/error status and an accountable flush
+boundary for launcher handoff, standby/shutdown and card removal. Recheck
+double toggles, current selection, catalog adoption, storage loss, full
+volume, retry and second cuts; an async completion must not claim success
+before durability. Measure input/audio/frame responsiveness and memory with
+the same workloads. No launcher change or physical evidence in this patch.
+
+Host check: Clang 19.1.7 built the freestanding static AArch64 test fixture
+(585,192 bytes, unstripped). Wrapper and guest shell syntax checked; actual
+generator produced a 282-byte two-row catalogue and a 13,234-byte 256-row
+catalogue. The latter expected 257 favorite lines (7,707 bytes), including
+one retained unresolved path. These are fixture checks, not guest timings.
+
+### Verified guest smoke (2026-12-22; task 37)
+
+At `ab8c129`, using the existing pinned Linux 7.0.11 AArch64
+guest-only configuration, Clang 19.1.7 and QEMU 10.0.13 TCG,
+the two-entry VFAT control and 20 write-IOPS sample each passed
+the normal save/readback and filesystem checks. The next synthetic
+input was observed queued during file sync in both samples.
+
+| Guest IOPS setting | First feedback before create (ms) | File sync (ms) | Directory sync (ms) | Next input send-to-read (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Unthrottled | 0.762 | 5.930 | 1.435 | 10.884 |
+| 20 | 1.063 | 63.316 | 194.764 | 263.089 |
+
+One sample per condition, two entries, memory-framebuffer probe.
+This demonstrates the queue mechanism under controlled guest delay,
+not a physical screen or handheld timing. The matched VFAT/exFAT
+256-entry, unresolved-path and 5-IOPS cases remain pending.
+No change to the launcher or durability ordering.
+
+### Verified guest matched matrix (2026-12-22)
+
+At `d28b81d` with the same guest config and the reviewed exFAT
+correction, the 256-entry fixture retained its unresolved path,
+completed every save/readback and passed both volume checks. All
+18 samples passed (three per row); next synthetic input was queued
+before handler return in all 18, while 16 overlapped file sync.
+
+| Filesystem | Guest write IOPS | First feedback (ms) | File sync (ms) | Directory sync (ms) | Next send-to-read median [range] (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| VFAT | 0 | 0.937 | 10.721 | 1.618 | 15.911 [14.134, 17.197] |
+| VFAT | 20 | 0.774 | 804.850 | 193.592 | 1004.963 [1004.576, 1006.298] |
+| VFAT | 5 | 1.102 | 3644.354 | 800.029 | 4450.374 [4433.765, 4470.868] |
+| exFAT | 0 | 0.908 | 8.817 | 1.626 | 15.713 [14.484, 15.933] |
+| exFAT | 20 | 1.133 | 794.690 | 143.582 | 944.382 [943.310, 945.343] |
+| exFAT | 5 | 0.768 | 3496.148 | 594.646 | 4096.869 [4096.145, 4097.196] |
+
+Unthrottled is QEMU's unlimited setting, not infinite device speed.
+This confirms the persistence wait dominates the next-input queue gap
+under deliberately delayed virtual media while initial in-memory feedback
+remains early. It does not measure controller, panel, actual SD latency,
+or user-perceived motion. Evaluate the previously described coalescing
+publisher only with the launcher/save owner, preserving ordered durable
+writes, error visibility, retained paths and handoff flush. Network gate
+work is separate and parked by the board.

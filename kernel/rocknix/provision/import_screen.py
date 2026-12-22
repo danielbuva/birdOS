@@ -17,7 +17,8 @@ import time
 import import_os_saves as ios
 
 DATA = Path("/storage/bird-data")
-ROUTES = Path("/flash/bird/core-routes.tsv")
+# A split build has the first, every build the second.
+ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 REPORT = "Bird/log/save-import.txt"
 MOUNTS = Path("/run/bird/save-import")
 TF2 = "4022000.mmc"
@@ -195,7 +196,7 @@ def main():
         return 0
     try:
         ios.profile(DATA)
-        routes = ios.read_routes(ROUTES)
+        routes = ios.read_routes(next((p for p in ROUTES if p.is_file()), ROUTES[-1]))
         console.show("LOOKING FOR AN OLD CARD", "IN THE SECOND SLOT")
         sources = mount_old_card()
         if not sources:

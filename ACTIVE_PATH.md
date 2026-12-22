@@ -132,6 +132,9 @@ their old spelling (`essway` is the menu supervisor). `systemctl` and
    required profile and link is validated. A queued selection remains intact
    when that contract cannot be completed.
 
+   Both services run `bird-ready` (`tools/system/bird-ready.c`). On a card in
+   its normal state it only compares files and sets fixed controls. At any
+   difference it runs `bird-autostart`, described next.
    The `bird-prepare-profiles` service runs the six profile producers early.
    `rocknix-autostart` consumes one complete handoff or repeats the work
    synchronously. It keeps audio, thread policy and final validation.

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-2.0
+// An idle core may lose power (docs/IDLE_POWER.md#idle-cores-that-power-down).
+// Not in any build. It needs a loader whose BL31 offers PSCI CPU_SUSPEND
+// (kernel/uboot-fast/idle) and h700-cpu-idle.patch, which keeps the state off
+// until something turns it on. On today's loader the driver finds no
+// CPU_SUSPEND, does not register, and nothing changes.
+//
+// The state and its times are nuubOS's (patches/linux/h700/0107 at 7be237d,
+// GPL-2.0), qualified on an RG CubeXX. 0x00010000 is the vendor's number: the
+// core goes, the cluster with its L2 cache and the system stay on. All four
+// cores list it because the driver gives up if one doesn't. Core 0 is never
+// turned on: it takes every device interrupt.
+//
+// timer0 is mainline's node (Linux 7.4, sun50i-h616.dtsi). A core without
+// power loses its own timer, so another one has to wake it. Without this node
+// Linux borrows a core's timer for that, and that core cannot power down.
+/dts-v1/;
+/plugin/;
+
+&{/cpus} {
+	idle-states {
+		entry-method = "psci";
+
+		cpu_sleep: cpu-sleep-0 {
+			compatible = "arm,idle-state";
+			arm,psci-suspend-param = <0x00010000>;
+			local-timer-stop;
+			entry-latency-us = <100>;
+			exit-latency-us = <500>;
+			min-residency-us = <5000>;
+		};
+	};
+};
+
+&cpu0 { cpu-idle-states = <&cpu_sleep>; };
+&cpu1 { cpu-idle-states = <&cpu_sleep>; };
+&cpu2 { cpu-idle-states = <&cpu_sleep>; };
+&cpu3 { cpu-idle-states = <&cpu_sleep>; };
+
+&{/soc} {
+	timer@3009000 {
+		compatible = "allwinner,sun50i-h616-timer", "allwinner,sun8i-a23-timer";
+		reg = <0x03009000 0xa0>;
+		interrupts = <0 48 4>, <0 49 4>;	/* GIC_SPI, IRQ_TYPE_LEVEL_HIGH */
+		clocks = <&osc24M>;
+	};
+};

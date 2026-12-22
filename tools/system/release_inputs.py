@@ -177,11 +177,7 @@ def optional_facts(profile):
                    dict(id="ports", distribution="upstream release, prebuilt compatibility imports; private"),
                    dict(id="box64", abi=ABI64, entry="usr/bin/box64", guest_abi="x86_64")]
     if profile == "multilib":
-        output += [dict(id="box86", abi=ABI32, entry="usr/bin/box86", guest_abi="i386"),
-                   dict(id="retroarch32", abi=ABI32, entry="usr/bin/retroarch32"),
-                   *({"id": name, "abi": ABI32, "entry": f"{CORE_PATH}/{name}_libretro.so",
-                      "metadata": f"{CORE_PATH}/{name}_libretro.info"} for name in
-                     ("gpsp", "desmume", "pcsx_rearmed32"))]
+        output += [dict(id="box86", abi=ABI32, entry="usr/bin/box86", guest_abi="i386")]
     return output
 
 
@@ -226,7 +222,7 @@ def compile_plan(plan):
         else:
             fixed_source |= groups["providers.sources"]
         if profile == "multilib":
-            fixed_source |= groups["armhf.sources"] | set(cores["pcsx_rearmed"].values())
+            fixed_source |= groups["armhf.sources"]
     locked = common | requested_core_sources | fixed_source
     stocked_sources = common | {item for rows in cores.values() for item in rows.values()} | fixed_source
     require(locked <= sources.keys() and stocked_sources <= sources.keys(), "incomplete reviewed source lock")

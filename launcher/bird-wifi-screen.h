@@ -724,7 +724,7 @@ static void wifi_session(struct wifi_screen *screen) {
 static void wifi_application(char *const *envp) {
     static struct wifi_screen screen;
     wifi_envp = envp;
-    screen.input = discover_input();
+    screen.input = open_gamepad();
     if (screen.input < 0) return;
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
     if (framebuffer_fd < 0) {

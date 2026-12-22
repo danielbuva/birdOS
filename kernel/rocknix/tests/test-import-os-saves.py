@@ -16,9 +16,9 @@ sys.path.insert(0, str(PROVISION))
 import import_os_saves as ios
 
 A, B, C, D = ("a"*64, "b"*64), ("c"*64, "d"*64), ("e"*64, "f"*64), ("1"*64, "2"*64)
-GAMBATTE = f"gambatte_p1_{A[0]}_{A[1]}"
-MGBA = f"mgba_p1_{B[0]}_{B[1]}"
-SNES9X = f"snes9x_p1_{C[0]}_{C[1]}"
+GAMBATTE = "gambatte_p2"
+MGBA = "mgba_p2"
+SNES9X = "snes9x_p2"
 
 
 def put(path, data):

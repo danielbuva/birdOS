@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One-build bundles (docs/ONE_BUILD_UPDATE.md step 2) on disposable directories."""
 import contextlib
+import hashlib
 import importlib
 import io
 import multiprocessing
@@ -18,6 +19,16 @@ import offline as u
 
 put = importlib.import_module("test-offline").put
 fixture = importlib.import_module("test-offline").fixture
+
+# Synthetic stand-in for a configurator export already copied by the owner.
+# Its retained formatting and old release are part of the user's file, not
+# the signed build's inventory. Do not regenerate it from new components.
+IMPORTED_CONFIG = (
+    b'{ "schema": 1, "release": "v1",\n'
+    b'  "options": ["music"], "packs": ["mpv"], "preset": "ultra-minimal",\n'
+    b'  "background": "bird-theme", "backgroundColor": "#123456", "menu": "list" }\n'
+)
+CONFIG_RECORD = [len(IMPORTED_CONFIG), hashlib.sha256(IMPORTED_CONFIG).hexdigest()]
 
 
 def death(argv, operation, nth):
@@ -85,6 +96,7 @@ class BuildFixture(unittest.TestCase):
         for name in u.BUILD_MEMBERS:
             shutil.copyfile(self.v1/name, self.data/"Bird/runtime"/f"v1.{name}")
         put(self.flash, u.SELECTOR, (boot/u.SELECTOR).read_bytes())
+        put(self.flash, "bird-config.json", IMPORTED_CONFIG)
 
     def bundle(self, release, number, follows, *, key=None, options=("music",)):
         path = self.root/f"bundle-{release}"
@@ -92,13 +104,20 @@ class BuildFixture(unittest.TestCase):
         u.sign_build(path, key or self.key, number, follows)
         return path
 
+    def assert_config_unchanged(self, flash=None):
+        path = (self.flash if flash is None else flash)/"bird-config.json"
+        self.assertEqual(u.record(path), CONFIG_RECORD)
+        self.assertEqual(path.read_bytes(), IMPORTED_CONFIG)
+
     def tearDown(self):
+        self.assert_config_unchanged()
         with (self.data/u.STORAGE).open("rb") as f:
             f.seek(1082)
             self.assertEqual(f.read(13), b"user settings")
         self.assertEqual((self.data/"ROMS/GB/Test.sav").read_bytes(), b"saved")
 
     def active(self):
+        self.assert_config_unchanged()
         return u.installed_build(self.flash, self.data, self.pub)["release"]
 
 
@@ -126,6 +145,16 @@ class OneBuild(BuildFixture):
         self.assertEqual(self.active(), "v2")
         u.accept_build(self.flash, self.data, self.pub)
         self.assertRaisesRegex(ValueError, "no previous build", u.revert_build, self.flash, self.data, self.pub)
+
+    def test_every_switch_looks_for_saves_in_older_folders(self):
+        marker = self.data/"Bird/state/saves-p2"
+        v2 = self.bundle("v2", 2, 1)
+        for switch in (lambda: u.install_build(self.flash, self.data, v2, self.pub),
+                       lambda: u.revert_build(self.flash, self.data, self.pub),
+                       lambda: u.install_build(self.flash, self.data, v2, self.pub)):
+            put(self.data, "Bird/state/saves-p2", b"")
+            switch()
+            self.assertFalse(marker.exists())
 
     def test_from_the_old_numbering(self):
         """v6.23 builds move on to 0.1.0-alpha.1. Only the signed number orders builds."""
@@ -285,6 +314,7 @@ class OneBuild(BuildFixture):
         shutil.copytree(self.root/"data", probe/"data")
         u.install_build(probe/"boot", probe/"data", v2, self.pub, checkpoint=steps.append)
         self.assertIn("activated", steps)
+        self.assert_config_unchanged(probe/"boot")
         for stop in range(len(steps)):
             with self.subTest(stop=steps[stop]):
                 flash, data = self.root/f"cut{stop}/boot", self.root/f"cut{stop}/data"
@@ -298,12 +328,15 @@ class OneBuild(BuildFixture):
                         raise InterruptedError(step)
                 self.assertRaises(InterruptedError, u.install_build, flash, data, v2, self.pub,
                                   checkpoint=cut)
+                self.assert_config_unchanged(flash)
                 # Whatever survived, one build is selected and intact.
                 self.assertIn(u.installed_build(flash, data, self.pub)["release"], ("v1", "v2"))
                 u.install_build(flash, data, v2, self.pub)
                 self.assertEqual(u.installed_build(flash, data, self.pub)["release"], "v2")
+                self.assert_config_unchanged(flash)
                 u.accept_build(flash, data, self.pub)
                 self.assertEqual(u.stored_builds(data), ["v2"])
+                self.assert_config_unchanged(flash)
                 shutil.rmtree(self.root/f"cut{stop}")
 
     def test_process_death_at_every_write(self):

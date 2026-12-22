@@ -55,6 +55,10 @@ and build order. Recheck all three locks (source archives, host and package
 inventory) on upgrades. Review security fixes, licenses, firmware rights
 and any kernel ABI change separately. See the [manual](https://buildroot.org/downloads/manual/manual.html).
 
+`load-map.py` keeps the [load map](../../docs/COMPONENTS.md#load-map). A new package, or a
+changed defconfig or Buildroot patch, needs `load-map.py --packages` with the two
+`make show-info` outputs, and a row in `load-map.tsv` for anything new.
+
 Inspect `/work/root` inside the volume. `packages.json` gives dependency,
 version, license and patch details. `archives.sha256` lists individual
 source digests. `legal-info/` covers the base. Native and compatibility
@@ -116,20 +120,27 @@ The loader probe in tools/a53 tests a stronger condition than the export
 checks here. Even a successful load says nothing about game accuracy, save
 formats, accessories or graphics contexts. Preserve the existing packs
 and per-core license restrictions until each replacement is reviewed.
+Yabasanshiro runs [check-saturn.py](check-saturn.py) on its own objects: the
+sound chip in batches must sound the same as in step, and a resumed game must go
+on like one that never stopped
+([evidence](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)).
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
-Stella and Fuse run [check-continuity.py](check-continuity.py) after
+Stella, Fuse, Gearsystem and Genesis Plus GX run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-fuse-resume-with-their-sound)).
+Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
+not end it, and interleaved ones must play
+([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
+[check-runahead.py](check-runahead.py) asks seven cores the harder question: whether a state
+restored on every frame changes anything ([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
+No build runs it yet.
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops Gambatte during save publication and feeds Gambatte and PUAE
-damaged states. After `apps-armhf`, run `tools/system/build.sh saves-armhf`
-on a builder that executes hard-float binaries. That checks the real
-DeSmuME cartridge bus, slot loads, interrupted and failed writes. Both
-commands exercise four test cores that write files of their own. They
-also link the built frontend objects to test-only hotkeys for RAM saves,
+damaged states. It exercises four test cores that write files of their
+own. It also links the built frontend objects to test-only hotkeys for RAM saves,
 RAM loads, Undo Load and Undo Save. The test core can change its machine
 and battery before refusing a restore. Check the final frame, both
 battery copies and which point can still be undone. See
@@ -500,7 +511,7 @@ The runtime binds [managed core pairs](../../docs/COMPONENTS.md) after
 application readiness. Fixed roots prepare the two digests once under
 `/usr/lib/bird/core-id`. Split roots read them from the verified pack.
 The runner exports the selected directory, basename and identity and
-prepares provider-specific save and state paths. Scope both libretro
+prepares the core's [save and state paths](../../docs/DATA_V1.md#managed-core-ownership). Scope both libretro
 paths and disable the basename cache after override loading. Never persist
 those session values. Check both overlay shadow cases through application
 launch and resume on the [actual frontend](../../docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay).
@@ -670,9 +681,9 @@ This is scheduling work, not a measured battery saving.
 - Restoring a saved limit needs 4.75–5.25 V. The PMIC is rated to 5.5 V, so
   a charger above 5.25 V stays at 100 mA. Measure real chargers first.
 - The menu polls the sticks at 100 Hz but ignores them. Pausing the poll
-  removed about 300 ADC interrupts/s on C. A failed restore would leave
-  sticks dead in a game, so the [ready change](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader)
-  has nothing to restore. Decide after a measured current difference.
+  removed about 300 ADC interrupts/s on C, but not reading them showed no
+  battery difference on B. A kernel pause that needs no restore was
+  [guest-tested and not merged](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged).
 - Linux has no registered CPU idle driver and no qualified deep sleep.
   Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
 
@@ -1577,24 +1588,18 @@ tools/system/build.sh system-multilib-test
 ```
 
 The first three commands use a separate volume ending in -armhf. The
-101-archive SDK targets the same Cortex-A53. Reuse the frontend and core
-recipes with NEON, the ARM versions of the H700 patches, the 32-bit filter
-directory and exactly gpSP, PCSX-ReARMed and DeSmuME. The last needs
-pcap headers even though its reference ELF lists no pcap dependency.
-The pinned DeSmuME backup helper leaves its cursor on the last byte
-for subsequent writes. Restore an empty backup at offset zero so that
-the unsigned subtraction cannot wrap. Keep the original offset for all
-nonempty saves, footer and snapshot format. The independent core keeps
-the restored cartridge private until the program writes. See [DS cartridge
-saves](../../docs/BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves) and the [cartridge
-controls](../../docs/BOOT_TO_GAME_HANDOFF.md#cartridge-replay).
+101-archive SDK targets the same Cortex-A53. It builds Box86 and supplies
+the 32-bit libraries that ports load. No 32-bit RetroArch or libretro core
+is built: GBA, PlayStation and DS use mGBA, the AArch64 PCSX-ReARMed and
+DraStic. Saves and states that gpSP, DeSmuME or the 32-bit PCSX wrote stay
+on the card, untouched.
 Box86 and Box64 need ncurses' terminfo symbols when running their bundled
 shells. Checking only their versions missed that dependency.
 
 Only the combined image imports this tree. Generate a single ABI-aware
 loader cache offline with the native SDK's ldconfig. Mesa, PipeWire, SPA
 and ALSA need their plugin search paths compiled for /usr/lib32. Test
-those imports, both frontends, eager core metadata callbacks and both
+those imports and both
 x86 shell interpreters in the guest. The retained binary exceptions
 remain private. This does not prove JIT correctness, rendering, physical
 input, audio or compatibility with saves. Keep the existing optional pack
@@ -1774,14 +1779,6 @@ to a loop device and requires both the read-only FAT and writable exFAT
 mounts before continuing through the source services. Only populated
 sectors travel in cpio. The remaining space is sparse inside the guest.
 A pass creates no production update pairing.
-
-Both frontends use /tmp/cores over /usr/lib/libretro. The armhf build
-stages its core pairs under lib32 to avoid an SDK collision. At final
-assembly move gpSP, DeSmuME and PCSX-ReARMed to the shared lower directory.
-Use the reference pcsx_rearmed32 alias for the hard-float pair. Verify
-through the mounted overlay alongside the AArch64 pcsx_rearmed binary.
-Loading a library directly from the intermediate lib32 tree misses this
-contract.
 
 ### Settings and controls
 

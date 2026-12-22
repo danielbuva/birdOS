@@ -129,3 +129,111 @@ title off and on preserved the absent path. Restoring the second title
 and reloading let us clear its star with one press. After removing the
 temporary copy and reloading, the catalog had one game again. Favorites
 and recent files matched their initial SHA-256 digests.
+
+## Tester-card regression (host, board task 46)
+
+The indexer ignores Windows `System Volume Information` and `$RECYCLE.BIN`
+throughout the scan, as well as dot-prefixed macOS metadata and artwork. It
+leaves unknown system folders and ambiguous loose archives untouched and reports
+both, even when the rest of the catalogue is unchanged. If case-distinct system
+folders coexist on a case-sensitive source, the noncanonical folder is reported
+rather than silently dropped or merged. Same-folder distinct filenames remain
+separate entries. Disc images and their playlist remain separate selectable
+paths; no content is removed or automatically regrouped. The cache schema is
+bumped so existing cards cannot reuse old metadata-folder entries.
+
+**Host verified**, Linux x86-64, Python 3.12.16, based on `ec612a1`: three
+fresh index runs with 10,000 empty GBA files in ten directories took
+429–483 ms (23,576–23,624 KiB peak process RSS); three unchanged runs took
+3–5 ms (15,696–15,704 KiB), listed zero folders and reused eleven. The
+590,182-byte catalogue was identical on every run. This is a synthetic Linux
+filesystem tree with warm OS caches, not FAT/exFAT or handheld timing.
+The regression also covers non-ASCII/long names, ZIPs, multi-disc entries,
+empty folders, layout conversion order and preserving unplaced files.
+**Needs Mac/guest:** actual FAT/exFAT mount semantics, menu display/navigation
+with the resulting catalogue, device memory and scan measurements.
+
+**Host C reader replay, Clang 19.1.7:** a disposable wrapper around the
+existing `launcher-runtime-host.c` reader adopted a 590,522-byte catalogue
+with 10,006 entries (the 10,000-file set plus the six Unicode, ZIP and
+multi-disc paths). All 10,006 path-to-index lookups matched; the excluded
+metadata and unplaced archive were absent. No launcher source changed.
+
+**Host filesystem image readback:** mtools 4.0.48 on a disposable FAT32 image
+preserved every fixture filename and byte, `fsck.fat -n` passed, and the extracted
+host tree indexed seven games. On exFAT a 128 MiB FATtools image passed
+`fsck.exfat -n`; it listed the long, Unicode and metadata names, but FATtools
+1.1.23 could not open the 244-character filename it listed. Short Unicode
+names opened correctly. This is a FATtools readback problem, not a measured
+Linux exFAT mount/indexer result. Both images were disposable.
+
+### Mounted guest replay (task 46, host-validated harness)
+
+The host cases above can also run on a real, disposable FAT/exFAT mount.
+The runner reuses the SD image, initramfs, boot, and fsck helpers from
+`tools/cloud/check-rescue-guest.py`, stages the existing indexer tests and
+an AArch64 Python interpreter, and creates the fixtures **inside** each
+Linux guest mount. It uses an exclusive create to verify that a
+case-distinct filename cannot overwrite the existing bytes on a
+case-insensitive filesystem. The earlier case-sensitive test remains in
+the default host suite.
+
+```sh
+python3 tools/cloud/check-library-guest.py IMAGE PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+```
+
+Use the pinned 7.0.11 guest kernel with SDHCI, VFAT with UTF-8 support,
+exFAT and initramfs (or supply the matching modules). PYTHON_ROOT is an
+unpacked AArch64 Python sysroot (e.g. Debian python3.13-minimal,
+libpython3.13-minimal and libpython3.13-stdlib, their shared-library
+dependencies and the ARM64 loader). The host needs mtools, dosfstools,
+exfatprogs, cpio, a C compiler and QEMU. The host tool creates only a
+temporary, regular sparse image; never supply a real card.
+
+The guest records the mount-specific scan elapsed time, Linux process
+`VmHWM` in KiB in a fresh process for each invocation, and verifies the
+second scan reuses every folder. It exports the actual metadata and
+10,000-file catalogue bytes to a temporary FAT results directory for
+the production C loader replay; the host C check compares every
+path-to-index lookup against the fixture's independent expected path
+set, checks the entry count, and confirms both filesystem checks are
+clean. The guest wall clock is set solely to give FAT a valid date,
+not to measure performance. This exercises the real mount and decoder,
+not the RG34XX-SP menu timing or physical SD behavior.
+
+**Host verified, Python 3.12.16, Clang 19.1.7:** the default indexer
+suite ran 20 tests (one expected skip for case-insensitive-only
+behavior on a case-sensitive host); two selected export cases passed
+on a temporary ordinary Linux filesystem, and the C reader adopted
+all 7 and 10,000 exact paths respectively. Example measured fresh
+scan 776.587 ms / 23,776 KiB peak process RSS; unchanged scan
+9.808 ms / 15,788 KiB (scan elapsed excludes Python imports).
+**Guest still required:** run the command above on a pinned kernel
+and record output; the host replay does not establish mounted
+semantics. **Needs Mac:** real handheld navigation and timings.
+
+### Verified mounted-filesystem guest (task 46, 2026-12-22)
+
+The pinned Linux 7.0.11 AArch64 guest kernel used for task 47, including
+birdOS's exFAT directory plug patch, mounted VFAT and exFAT through the
+emulated SD controller in QEMU 10.0.13 TCG. Clang 19.1.7 kernel and
+Debian arm64 Python 3.13.5, with static BusyBox 1.37.0. See
+`tools/cloud/README.md` for the guest config and Image identities.
+
+Nine selected indexer tests passed on **each** mount with no skips,
+including occupied case-insensitive names, metadata entries, Unicode,
+long entries, missing/unknown folders, conversion, ZIP/multidisc,
+10,000 games and unchanged reuse. Independent filesystem checks passed
+after unmount; actual native launcher catalog C reader on the host
+accepted the exact exported guest catalogs (7 and 10,000 entries for
+each filesystem) and matched every path.
+
+| Mounted guest filesystem | Fresh 10,000 (ms) | Fresh peak RSS (KiB) | Unchanged (ms) | Unchanged peak RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| VFAT | 11,749.920 | 31,500 | 275.883 | 24,596 |
+| exFAT | 7,866.987 | 31,524 | 213.746 | 24,592 |
+
+The guest stopwatch and peak RSS belong to the indexer processes under
+TCG; the actual handheld card speed, RAM footprint and menu latency
+still need matched hardware measurement. The launcher parse is a host
+read of the guest-produced catalog, not a physical game launch.

@@ -1,0 +1,495 @@
+/* What stands between the menu and the first game: the settings files a game
+ * reads, a few fixed controls, and the two contracts a launch waits for.
+ *
+ * On a card in its normal state nothing has to be repaired, so this compares
+ * and writes in one process what bird-autostart does with a dozen shells.
+ * It decides nothing itself: at the first difference, or when a setting asks
+ * for something rare, it runs bird-autostart, which repairs as before.
+ * The hardware is the same on every RG34XX-SP, so no control is looked for.
+ *
+ *   bird-ready prepare   what bird-autostart --prepare leaves behind
+ *   bird-ready finish    the rest, up to application-contract-ready
+ *
+ * test-bird-ready.py runs the scripts and this on the same card and compares. */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define FLASH "/flash/bird/"
+#define CONFIG "/storage/.config/"
+#define PROFILE CONFIG "profile.d/"
+#define SETTINGS CONFIG "system/configs/system.cfg"
+#define DEV "/storage/bird-data/Bird/dev/"
+#define PREPARED "/run/bird/profiles-prepared"
+#define PROFILES_READY "/run/bird/profile-contract-ready"
+#define APPS_READY "/run/bird/application-contract-ready"
+#define VOLUME_PENDING "/run/bird/boot-volume-pending"
+#define BOOTLOG "/var/log/boot.log"
+#define REVISION "bird-fixed-autostart-v2\n"
+#define CPU "/sys/devices/system/cpu/"
+#define GPU "/sys/devices/platform/soc/1800000.gpu/"
+#define GOVERNOR CPU "cpufreq/policy0/scaling_governor"
+
+static const struct { const char *path, *text; } fixed[] = {
+    { PROFILE "001-device_config",
+      "DEVICE_TEMP_SENSOR=\"/sys/devices/virtual/thermal/thermal_zone2/temp\"\n"
+      "DEVICE_GPU_OVERCLOCK=\"true\"\n" },
+    { PROFILE "002-turbo-mode_config", "DEVICE_TURBO_MODE=\"true\"\n" },
+    { PROFILE "010-governors",
+      "CPU_FREQ=(\"/sys/devices/system/cpu/cpufreq/policy0\")\n"
+      "GPU_FREQ=(\"/sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu\")\n" },
+    { PROFILE "010-led_control",
+      "DEVICE_LED_CONTROL=\"true\"\nDEVICE_LED_BRIGHTNESS=\"false\"\nDEVICE_LED_CHARGING=\"false\"\n" },
+    { PROFILE "020-fan_control", "DEVICE_HAS_FAN=\"false\"\n" },
+    { PROFILE "050-modifiers",
+      "DEVICE_FUNC_KEYA_MODIFIER=\"BTN_MODE\"\nDEVICE_FUNC_KEYB_MODIFIER=\"BTN_START\"\n" },
+    { PROFILE "080-dual_screen_mode", "DEVICE_HAS_DUAL_SCREEN=false\n" },
+    { PROFILE "090-ui_service", "UI_SERVICE=\"essway.service\"\n" },
+    { PROFILE "091-ui_shader", "UI_SHADER=\"slangp\"\n" },
+    { PROFILE "095-sway", "WLR_DRM_DEVICES=/dev/dri/card1\nWLR_BACKENDS=drm,libinput\nWLR_CON=DSI-1\n" },
+    { CONFIG "sway/config",
+      "seat * hide_cursor 1000\ndefault_border none\nexec_always mako\n"
+      "output DSI-1 transform 0\noutput DSI-1 bg #000000 solid_color\n"
+      "output DSI-1 allow_tearing yes\noutput DSI-1 max_render_time off\n" },
+};
+/* Compared with the release's own copy. */
+static const struct { const char *path, *source; } copies[] = {
+    { PROFILE "098-controller", FLASH "bird-controller-profile" },
+    { CONFIG "sleep.conf.d/sleep.conf", FLASH "bird-sleep.conf" },
+};
+static const struct { const char *path, *target; } links[] = {
+    { PROFILE "999-export", "/etc/profile.d/999-export" },
+    { CONFIG "retroarch/logs", "/var/log/retroarch" },
+    { "/storage/cache/.cores", "/tmp/cache" },
+};
+#define COUNT(a) (sizeof(a) / sizeof *(a))
+
+#ifdef BIRD_READY_TEST
+static const char *path(const char *p)
+{
+    static char text[4][1024];
+    static unsigned n;
+    char *out = text[n++ % 4];
+    snprintf(out, sizeof text[0], "%s%s", getenv("BIRD_ROOT"), p);
+    return out;
+}
+#else
+#define path(p) (p)
+#endif
+
+static int bootlog = -1;
+static bool prepare;
+static char settings[65536];
+
+__attribute__((format(printf, 1, 2))) static void note(const char *format, ...)
+{
+    char line[512];
+    va_list args;
+    va_start(args, format);
+    int n = vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    if (n > 0 && bootlog >= 0 && write(bootlog, line, n < (int)sizeof line ? n : (int)sizeof line - 1) < 0)
+        return;
+}
+
+/* The scripts do all of it again, from the start. */
+__attribute__((noreturn)) static void scripts(const char *why)
+{
+    note("bird-ready %s: %s, running the scripts\n", prepare ? "prepare" : "finish", why);
+    /* They skip their first half on this mark, and need what it stages. */
+    unlink(path(PREPARED));
+#ifdef BIRD_READY_TEST
+    exit(42);
+#endif
+    if (prepare)
+        execl(FLASH "bird-autostart", FLASH "bird-autostart", "--prepare", NULL);
+    else
+        execl("/bin/bash", "/bin/bash", "-a", "-c",
+              "source /etc/profile && exec " FLASH "bird-autostart", NULL);
+    _exit(127);
+}
+
+/* The whole file, or -1 when it doesn't fit, is no file or can't be read. */
+static ssize_t load(const char *name, char *text, size_t size)
+{
+    struct stat st;
+    size_t used = 0;
+    ssize_t n = -1;
+    int fd = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    if (fd < 0)
+        return -1;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode))
+        while (used < size && (n = read(fd, text + used, size - used)) > 0)
+            used += n;
+    close(fd);
+    return n == 0 && used < size ? (ssize_t)used : -1;
+}
+
+static void same(const char *name, const char *want, size_t size)
+{
+    char text[4096];
+    if (load(name, text, sizeof text) != (ssize_t)size || memcmp(text, want, size))
+        scripts(name);
+}
+
+static void control(const char *name, const char *value)
+{
+    int fd = open(path(name), O_WRONLY | O_TRUNC | O_CLOEXEC);
+    size_t size = strlen(value);
+    bool done = fd >= 0 && write(fd, value, size) == (ssize_t)size;
+    if (fd >= 0)
+        close(fd);
+    if (!done)
+        scripts(name);
+}
+
+static void directory(const char *name, mode_t mode)
+{
+    if (mkdir(path(name), mode) && errno != EEXIST)
+        scripts(name);
+}
+
+/* First value of a setting, or NULL. `times` counts its lines. */
+static const char *setting(const char *key, char *value, size_t size, unsigned *times)
+{
+    size_t length = strlen(key);
+    const char *found = NULL;
+    *times = 0;
+    for (const char *line = settings; *line; line = strchr(line, '\n') + 1) {
+        if (strncmp(line, key, length) || line[length] != '=')
+            continue;
+        if (!(*times)++) {
+            size_t n = strcspn(line + length + 1, "\n");
+            if (n >= size)
+                scripts(key);
+            memcpy(value, line + length + 1, n);
+            value[n] = 0;
+            found = value;
+        }
+    }
+    return found;
+}
+
+static bool is(const char *key, const char *want)
+{
+    char value[64];
+    unsigned times;
+    const char *found = setting(key, value, sizeof value, &times);
+    return found && !strcmp(found, want);
+}
+
+/* What `chksysconfig verify` and bird-fixed-setup.sh accept: text, sorted,
+ * every line a setting. */
+static void read_settings(void)
+{
+    ssize_t size = load(SETTINGS, settings, sizeof settings);
+    if (size <= 0 || settings[size - 1] != '\n')
+        scripts("system.cfg is empty, too long or cut off");
+    settings[size] = 0;
+    const char *before = NULL;
+    size_t before_size = 0;
+    for (char *line = settings; *line;) {
+        size_t n = strcspn(line, "\n");
+        for (size_t i = 0; i < n; i++)
+            if ((unsigned char)line[i] >= 127 || ((unsigned char)line[i] < 32 && line[i] != '\t'))
+                scripts("system.cfg is not plain text");
+        if (line[n] != '\n' || !((*line >= 'a' && *line <= 'z') || (*line >= '0' && *line <= '9')))
+            scripts("system.cfg has a line that is no setting");
+        if (before) {
+            int order = memcmp(before, line, before_size < n ? before_size : n);
+            if (order > 0 || (!order && before_size > n))
+                scripts("system.cfg is not sorted");
+        }
+        before = line;
+        before_size = n;
+        line += n + 1;
+    }
+    if (!strstr(settings, "system.hostname"))
+        scripts("system.cfg has no host name");
+    unsigned times;
+    char value[64];
+    const char *found = setting("system.suspendmode", value, sizeof value, &times);
+    if (!found || times != 1 || strcmp(found, "off"))
+        scripts("system.suspendmode");
+    found = setting("clouddrive.mounted", value, sizeof value, &times);
+    if (!found || times != 1 || strcmp(found, "0"))
+        scripts("clouddrive.mounted");
+    /* One saved level. None, or several that disagree, is for bird-volume.sh. */
+    static const char *const keys[] = { "system.audio.volume", "audio.volume", "global.audio.volume" };
+    unsigned levels = 0;
+    for (size_t i = 0; i < COUNT(keys); i++) {
+        found = setting(keys[i], value, sizeof value, &times);
+        levels += times;
+        if (found && (!*found || found[strspn(found, "0123456789")]))
+            scripts(keys[i]);
+    }
+    if (levels != 1)
+        scripts("audio.volume");
+}
+
+static void check_files(void)
+{
+    for (size_t i = 0; i < COUNT(fixed); i++)
+        same(fixed[i].path, fixed[i].text, strlen(fixed[i].text));
+    for (size_t i = 0; i < COUNT(copies); i++) {
+        char text[4096];
+        ssize_t size = load(copies[i].source, text, sizeof text);
+        if (size <= 0)
+            scripts(copies[i].source);
+        same(copies[i].path, text, size);
+    }
+    for (size_t i = 0; i < COUNT(links); i++) {
+        char target[256];
+        ssize_t size = readlink(path(links[i].path), target, sizeof target);
+        if (size != (ssize_t)strlen(links[i].target) || memcmp(target, links[i].target, size))
+            scripts(links[i].path);
+    }
+    if (access(path("/etc/profile.d/999-export"), R_OK))
+        scripts("999-export");
+    /* A profile someone added can set anything, so let the shell read it. */
+    DIR *dir = opendir(path(PROFILE));
+    if (!dir)
+        scripts(PROFILE);
+    for (struct dirent *entry; (entry = readdir(dir));) {
+        if (entry->d_name[0] == '.')
+            continue;
+        bool known = !strcmp(entry->d_name, "098-controller") || !strcmp(entry->d_name, "999-export");
+        for (size_t i = 0; i < COUNT(fixed) && !known; i++)
+            known = !strcmp(entry->d_name, strrchr(fixed[i].path, '/') + 1);
+        if (!known)
+            scripts("a profile of the owner's");
+    }
+    closedir(dir);
+}
+
+static void publish(const char *name, const char *text)
+{
+    char temp[256];
+    size_t size = strlen(text);
+    snprintf(temp, sizeof temp, "%s.tmp", name);
+    int fd = open(path(temp), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool done = fd >= 0 && write(fd, text, size) == (ssize_t)size;
+    if (fd >= 0)
+        close(fd);
+    if (!done || rename(path(temp), path(name)))
+        scripts(name);
+}
+
+static void contract(const char *name, const char *revision)
+{
+    char up[64], text[160];
+    ssize_t size = load("/proc/uptime", up, sizeof up - 1);
+    up[size > 0 ? size : 0] = 0;
+    up[strspn(up, "0123456789.")] = 0;
+    if (!*up)
+        scripts("/proc/uptime");
+    snprintf(text, sizeof text, "contract_revision=%s\npublished_uptime=%s\n", revision, up);
+    publish(name, text);
+    note("bird-ready %s uptime=%s\n", prepare ? "prepare" : "finish", up);
+}
+
+/* The cap can retune the PLL, and panfrost gates its clock while suspended:
+ * hold the GPU awake through the write, unless someone else already does. */
+static void gpu_cap(void)
+{
+    char policy[16];
+    const char *cap = is("enable.gpu-overclock", "1") ? "648000000\n" : "600000000\n";
+    ssize_t size = load(GPU "power/control", policy, sizeof policy);
+    bool hold = size == 5 && !memcmp(policy, "auto\n", 5);
+    if (hold)
+        control(GPU "power/control", "on\n");
+    int fd = open(path(GPU "devfreq/1800000.gpu/max_freq"), O_WRONLY | O_TRUNC | O_CLOEXEC);
+    bool done = fd >= 0 && write(fd, cap, 10) == 10;
+    if (fd >= 0)
+        close(fd);
+    if (hold)
+        control(GPU "power/control", "auto\n");
+    if (!done)
+        scripts("GPU limit");
+}
+
+static void prepare_profiles(void)
+{
+    unlink(path(PREPARED));
+    unlink(path(PROFILES_READY));
+    read_settings();
+    check_files();
+    struct stat st;
+    if (stat(path(CONFIG "retroarch/retroarch-core-options.cfg"), &st) || !st.st_size ||
+        stat(path(CONFIG "retroarch/retroarch.cfg"), &st) || !st.st_size)
+        scripts("RetroArch's settings");
+    directory("/tmp/cache", 0755);
+    directory("/var/log/retroarch", 0755);
+    directory("/var/run/0-runtime-dir", 0700);
+    if (chmod(path("/var/run/0-runtime-dir"), 0700))
+        scripts("runtime folder");
+    gpu_cap();
+    publish(PREPARED, REVISION);
+    contract(PROFILES_READY, "bird-profiles-v1");
+}
+
+static void online(void)
+{
+    static const char *const few[] = { "1", "2", "3" };
+    for (size_t i = 0; i < COUNT(few); i++)
+        if (is("system.threads", few[i]))
+            scripts("system.threads");
+    for (int cpu = 1; cpu <= 3; cpu++) {
+        char name[64], state[8];
+        snprintf(name, sizeof name, CPU "cpu%d/online", cpu);
+        if (load(name, state, sizeof state) != 2 || state[0] != '1')
+            control(name, "1\n");
+    }
+}
+
+static const char *governor(const char *key, const char *const *known, const char *otherwise)
+{
+    static char value[64];
+    unsigned times;
+    const char *found = setting(key, value, sizeof value - 1, &times);
+    for (; found && *known; known++)
+        if (!strcmp(found, *known))
+            return strcat(value, "\n");
+    return otherwise;
+}
+
+static bool any(const char *folder, const char *prefix, const char *suffix)
+{
+    bool found = false;
+    DIR *dir = opendir(path(folder));
+    for (struct dirent *entry; dir && !found && (entry = readdir(dir));) {
+        size_t size = strlen(entry->d_name), end = strlen(suffix);
+        found = entry->d_name[0] != '.' && !strncmp(entry->d_name, prefix, strlen(prefix)) &&
+                size >= end && !strcmp(entry->d_name + size - end, suffix);
+    }
+    if (dir)
+        closedir(dir);
+    return found;
+}
+
+static int run(const char *const *argv)
+{
+    int status;
+    pid_t pid = fork();
+    if (!pid) {
+        execv(argv[0], (char *const *)argv);
+        _exit(127);
+    }
+    while (pid > 0 && waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR)
+            return -1;
+    return pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/* The volume follows once the codec is there. A game that starts first waits
+ * for this lock (bird-volume.sh), so it is held before anything is published. */
+static void start_volume(void)
+{
+    int fd = open(path(VOLUME_PENDING), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB))
+        scripts("boot volume");
+    pid_t pid = fork();
+    if (pid < 0)
+        scripts("boot volume");
+    if (pid) {
+        close(fd);
+        return;
+    }
+    static const char *const worker[] = { "/usr/bin/timeout", "--kill-after=1s", "2s",
+                                          FLASH "bird-volume.sh", "boot-route", NULL };
+#ifdef BIRD_READY_TEST
+    int status = 0;
+    (void)worker, (void)run;
+#else
+    int status = run(worker);
+#endif
+    if (status)
+        note("Bird autostart step failed: boot-volume status=%d\n", status);
+    unlink(path(VOLUME_PENDING));
+    _exit(0);
+}
+
+static void finish(void)
+{
+    static const char *const gpu[] = { "performance", "powersave", "userspace", NULL };
+    static const char *const cpu[] = { "conservative", "ondemand", "userspace", "powersave",
+                                       "performance", "schedutil", NULL };
+    char mark[64];
+    struct stat st;
+    unlink(path(APPS_READY));
+    if (load(PREPARED, mark, sizeof mark) != (ssize_t)strlen(REVISION) ||
+        memcmp(mark, REVISION, strlen(REVISION)) || unlink(path(PREPARED)))
+        scripts("profiles are not prepared");
+    if (any(CONFIG "autostart", "", ""))
+        scripts("a hook of the owner's");
+    if (!access(path("/run/bird/hwdb.pending"), F_OK) || !access(path(DEV "prewarm-retroarch"), F_OK) ||
+        (!stat(path("/storage/roms/pico-8"), &st) &&
+         access(path("/storage/roms/pico-8/.disable_splore"), F_OK) &&
+         access(path("/storage/roms/pico-8/Splore.png"), F_OK)))
+        scripts("an optional step");
+    /* Again: the first half can have been the scripts' or a while ago. */
+    read_settings();
+    check_files();
+    control(GOVERNOR, "performance\n");
+    online();
+    control(GPU "devfreq/1800000.gpu/governor", governor("system.gpuperf", gpu, "simple_ondemand\n"));
+    control("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
+            is("rumble.enabled", "0") ? "0\n" : "1\n");
+    control(CPU "cpufreq/boost", is("enable.turbo-mode", "1") ? "1\n" : "0\n");
+    start_volume();
+    contract(APPS_READY, "bird-application-v1");
+    /* Past this point a game can run. It holds full speed, and the
+     * supervisor settles the governor back at the menu. */
+    if (!any("/run/bird", "content-runner-", ".state")) {
+        const char *value = governor("system.cpugovernor", cpu, "ondemand\n");
+        int fd = open(path(GOVERNOR), O_WRONLY | O_TRUNC | O_CLOEXEC);
+        if (fd < 0 || write(fd, value, strlen(value)) < 0)
+            note("Bird autostart step failed: cpu-governor status=1\n");
+        if (fd >= 0)
+            close(fd);
+    }
+#ifndef BIRD_READY_TEST
+    static const char *const usb[] = { FLASH "bird-usb-link.sh", "start", NULL };
+    if (!stat(DEV "authorized_keys", &st) && st.st_size) {
+        int status = run(usb);
+        if (status)
+            note("Bird autostart step failed: usb-link status=%d\n", status);
+    }
+#endif
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 2 || (strcmp(argv[1], "prepare") && strcmp(argv[1], "finish")))
+        return 2;
+    prepare = argv[1][0] == 'p';
+    umask(022);
+    bootlog = open(path(BOOTLOG), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+#ifndef BIRD_READY_TEST
+    int null = open("/dev/null", O_RDONLY);
+    if (null >= 0)
+        dup2(null, 0);
+    if (bootlog >= 0) {
+        dup2(bootlog, 1);
+        dup2(bootlog, 2);
+    }
+#endif
+    /* The scripts can time each of their steps. */
+    if (!access(path(DEV "trace-autostart"), F_OK))
+        scripts("their steps are being timed");
+    if (prepare)
+        prepare_profiles();
+    else
+        finish();
+    return 0;
+}

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Optional H700 hard-float payload. No second init, services or writable seed.
+# Optional H700 hard-float payload for ports: Box86 and 32-bit libraries. No second init, services or writable seed.
 set -euo pipefail
 cd /work
 export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
@@ -11,8 +11,6 @@ cmake -S box86 -B box86/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/sh
     -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-mcpu=cortex-a53 \
     -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,noexecstack
 ninja -C box86/build -j3 box86
-bash /recipe/apps.sh armhf
-bash /recipe/cores.sh armhf
 
 mkdir compat
 dest=/work/compat/root
@@ -20,10 +18,6 @@ usr=$dest/usr
 lib=$usr/lib32
 sdk=/work/root/target/usr/lib
 mkdir -p "$usr"/{bin,config,lib,share/box86/lib} "$lib"/{pulseaudio,dri} "$dest/etc/binfmt.d"
-cp -a apps/root/usr/bin/retroarch32 "$usr/bin/"
-cp apps/root/usr/lib/libretroarch-media.so "$lib/"
-cp -a apps/root/usr/share/retroarch "$usr/share/"
-for core in cores/core-*; do cp -a "$core/usr/lib32/." "$lib/"; done
 arm-linux-strip -o "$usr/bin/box86" box86/build/box86
 cp box86/tests/bash "$usr/bin/bash-x86"
 cp box86/x86lib/* "$usr/share/box86/lib/"
@@ -48,9 +42,6 @@ for path in pipewire-0.3 spa-0.2 dri alsa-lib; do
     esac
     strings "$lib/$obj.so" | grep -Fx "/usr/lib32/$path"
 done
-for file in "$usr"/bin/{box86,retroarch32} "$lib/libretro"/*.so; do
-    arm-linux-readelf -l "$file" | grep 'GNU_STACK.* RW '
-done
-test "$(find "$lib/libretro" -name '*.so' | wc -l)" -eq 3
+arm-linux-readelf -l "$usr/bin/box86" | grep 'GNU_STACK.* RW '
 cd "$dest"
 find . -type f -print0 | sort -z | xargs -0 sha256sum >../manifest.sha256

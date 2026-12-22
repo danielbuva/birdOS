@@ -143,7 +143,7 @@ def clone(source, target, sectors):
 
 
 def grow(path, stop=None):
-    env = dict(os.environ)
+    env = sanitizer_env.copy()
     if stop is not None:
         env["BIRD_GROW_STOP"] = str(stop)
     return subprocess.run([tool, path, "-"], env=env).returncode
@@ -155,10 +155,33 @@ with tempfile.TemporaryDirectory() as directory:
     work = Path(directory)
     tool = work/"grow"
     flags = ["-O1", "-Wall", "-Wextra", "-Werror", "-DBIRD_GROW_HOST", ROOT/"launcher/bird-grow.c", "-o", tool]
-    if subprocess.run([CLANG, "-fsanitize=address,undefined", "-fno-sanitize-recover=all", *flags],
-                      stderr=subprocess.DEVNULL).returncode:
+    sanitizer_flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    sanitizer_env = dict(os.environ)
+    leak_unavailable = False
+    # Probe a clean program, not the grow binary: only a facility failure
+    # on the control can downgrade leak checking. Keep ASan/UBSan active.
+    control = work/"sanitizer-control"
+    build_control = subprocess.run([CLANG, *sanitizer_flags, "-x", "c", "-", "-o", control],
+                                   input="int main(void) { return 0; }\n", text=True,
+                                   capture_output=True)
+    if build_control.returncode:
         print("skip - sanitizers are not installed")
         subprocess.run([CLANG, *flags], check=True)
+    else:
+        subprocess.run([CLANG, *sanitizer_flags, *flags], check=True)
+        probe = subprocess.run([control], env=sanitizer_env, capture_output=True, text=True)
+        if probe.returncode:
+            if (probe.returncode == 1
+                    and "LeakSanitizer has encountered a fatal error" in probe.stderr
+                    and "LeakSanitizer does not work under ptrace" in probe.stderr
+                    and "ERROR: AddressSanitizer" not in probe.stderr
+                    and "runtime error:" not in probe.stderr):
+                leak_unavailable = True
+                sanitizer_env["ASAN_OPTIONS"] = (
+                    sanitizer_env.get("ASAN_OPTIONS", "") + ":detect_leaks=0").lstrip(":")
+            else:
+                sys.stderr.write(probe.stderr)
+                probe.check_returncode()
 
     data = work/"data"
     with data.open("wb") as f:
@@ -259,3 +282,6 @@ with tempfile.TemporaryDirectory() as directory:
     assert grow(card) == 0
     check(card)
 print("PASS one image fills every card size, and every power cut can be finished")
+if leak_unavailable:
+    print("SKIP: LeakSanitizer control cannot inspect processes on this host")
+    sys.exit(77)

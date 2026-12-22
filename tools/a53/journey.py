@@ -81,7 +81,13 @@ def runner_evidence(log):
         elif (requests[0][2] == "queued" and len(applied) == 1 and
               reads[0].end() <= applied[0].start() < saves[0].start()):
             proof = "applied"
+    # bird-pace.patch prints this at the end of a game that read the pad late.
+    pace = re.findall(r"Bird late reading: delay (\d+) us, slowest frame (\d+) us, "
+                      r"lead (\d+) us, late flips (\d+)(, no GPU time)?$", log, re.M)
+    late = dict(zip(("delay_us", "slowest_us", "lead_us", "late_flips"), map(int, pace[0][:4])),
+                blind=bool(pace[0][4])) if len(pace) == 1 else None
     return dict(
+        **({"late_reading": late} if late else {}),
         stages=re.findall(r"Bird content stage=([\w-]+) uptime=([.0-9]+)", log),
         frames=re.findall(r"Frames pushed: (\d+), Frames dropped: (\d+)", log),
         settings=re.findall(r"Bird RetroArch settings=(\w+)", log),
@@ -348,7 +354,7 @@ def pacing(trace, launch):
     for line in lines[:-1]:
         kind, ns = line.split()
         ms = int(ns) / 1e6
-        if len(kind) != 1 or kind not in "SQDAPIX" or not events["select"] <= ms <= events["menu"]:
+        if len(kind) != 1 or kind not in "SQDAPWIX" or not events["select"] <= ms <= events["menu"]:
             raise ValueError("wrong session or failed display operation")
         points[kind].append(ms)
     for values in points.values():
@@ -357,7 +363,7 @@ def pacing(trace, launch):
     (frames,) = launch["frames"]
     pushed, dropped = map(int, frames)
     submitted, dispatched = points["Q"], points["D"]
-    audio = sorted(points["A"] + points["P"])
+    audio = sorted(points["A"] + points["P"] + points["W"])
     if (not audio or len(dispatched) < 3 or len(submitted) != len(dispatched)
             or not ordered([start, events["core"]])
             or any(q > d for q, d in zip(submitted, dispatched))
@@ -366,23 +372,31 @@ def pacing(trace, launch):
     buttons = launch["buttons"]
     if not buttons or not ordered([events["select"], *buttons, events["exit"]]) or len(buttons) != len(points["I"]):
         raise ValueError("missing or additional input events")
-    reads, following = [], []
+    reads, following, waits = [], [], []
     for inject, read in zip(buttons, points["I"]):
         i = bisect_left(submitted, read)
         if read < inject or i >= len(submitted) or read >= events["exit"]:
             raise ValueError("unmatched input or no following submission")
         reads.append(read - inject)
         following.append(dispatched[i] - inject)
+        waits.append(dispatched[i] - read)
     # A final event may drain during exit. Retain those intervals separately.
     gaps, drain = [], []
     for a, b in zip(dispatched, dispatched[1:]):
         (gaps if b <= events["exit"] else drain).append(b - a)
+    late_reading = launch.get("late_reading")
+    if late_reading and late_reading["blind"]:
+        raise ValueError("late reading had no GPU time, so it never delayed")
     if len(gaps) < 2 or audio[0] >= events["exit"] or pushed < 1 or dropped < 0:
         raise ValueError("insufficient playback")
+    # One picture may be a refresh at 60 Hz, two at 120 or a PAL one at 50, so
+    # the session's own usual interval says what is late.
+    usual = median(gaps)
+    late = 1.5 * usual
     # Cold starts can stall just after the first buffers. Report the start
     # of the first short run separately. Never label it playable content.
     continuous = next((dispatched[i] for i in range(len(gaps) - 10)
-                       if dispatched[i] >= audio[0] and max(gaps[i:i+11]) <= 25), None)
+                       if dispatched[i] >= audio[0] and max(gaps[i:i+11]) <= late), None)
     q = quantiles(gaps, n=100, method="inclusive")
     return {
         "select_to_runtime_ms": start - events["select"],
@@ -393,8 +407,9 @@ def pacing(trace, launch):
         "dispatches": len(dispatched), "pushed": pushed, "dropped": dropped,
         "alsa_epipe": len(points["X"]), "interval_ms_p50_p95_p99_max": [q[49], q[94], q[98], max(gaps)],
         "drain_intervals_ms": drain,
-        "intervals_over_25ms": sum(g > 25 for g in gaps),
+        "usual_interval_ms": usual, "late_intervals": sum(g > late for g in gaps),
         "injection_to_read_ms": reads, "injection_to_next_queued_dispatch_ms": following,
+        "read_to_next_queued_dispatch_ms": waits, "late_reading": late_reading,
     }
 
 

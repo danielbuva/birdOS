@@ -28,48 +28,24 @@ printf '123.45 67.89\n' >"$UPTIME"
 # Linux may register the inherited cold-boot backlight as blanked. Early init
 # stores the proven ten-percent starting level before unblanking it, without
 # replaying the timed resume strike.
-EARLY_FUNCTION=$TMP/early-brightness-function.sh
-python3 - "$EARLY_SOURCE" "$EARLY_FUNCTION" <<'PY'
-from pathlib import Path
-import sys
-
-source = Path(sys.argv[1]).read_text()
-start = source.index("set_early_brightness() {")
-end = source.index("\n}\n\ncase ", start) + 2
-Path(sys.argv[2]).write_text(source[start:end] + "\n")
-PY
-sh -n "$EARLY_FUNCTION"
-(
-	. "$EARLY_FUNCTION"
-	set_early_brightness
-) >"$TMP/early.log"
+# Both are built-ins of the one device: no probe, no wait, no module.
+sed -n '/>"$BACKLIGHT\//p' "$EARLY_SOURCE" >"$TMP/early-writes"
+[ "$(wc -l <"$TMP/early-writes")" -eq 2 ]
+sed -n 1p "$TMP/early-writes" | grep -Fq '250 >"$BACKLIGHT/brightness"'
+sed -n 2p "$TMP/early-writes" | grep -Fq '0 >"$BACKLIGHT/bl_power"'
+grep -Fqx '#define BIRD_DEVICE_BACKLIGHT_MAXIMUM_RAW 2499U' "$ROOT/launcher/bird-device-contract.h"
+(. "$TMP/early-writes") >"$TMP/early.log"
 [ "$(cat "$BACKLIGHT/bl_power")" = 0 ]
 [ "$(cat "$BACKLIGHT/brightness")" = 250 ]
 [ ! -s "$TMP/early.log" ]
-! grep -Eq 'STRIKE|usleep' "$EARLY_FUNCTION"
-python3 - "$EARLY_FUNCTION" <<'PY'
-from pathlib import Path
-import sys
-
-source = Path(sys.argv[1]).read_text()
-brightness = source.index('"$RAW" >"$BACKLIGHT/brightness"')
-unblank = source.index('0 >"$BACKLIGHT/bl_power"')
-if brightness >= unblank:
-    raise SystemExit("cold backlight was unblanked before target storage")
-if source.count('>"$BACKLIGHT/brightness"') != 1:
-    raise SystemExit("cold brightness must be written exactly once")
-PY
-grep -Fq 'IFS= read -r MAX <"$BACKLIGHT/max_brightness"' "$EARLY_SOURCE"
-! grep -Fq '$BUSYBOX cat "$BACKLIGHT/max_brightness"' "$EARLY_SOURCE"
+! grep -Eq 'insmod|max_brightness|singleadc|drivers/' "$EARLY_SOURCE"
 
 # Normal start must dispatch the launcher without probing diagnostic LEDs.
 # LED inspection and verbose uptime evidence remain failure-only.
 ! grep -q 'Bird early-init start uptime' "$EARLY_SOURCE"
 ! grep -q 'log_leds start' "$EARLY_SOURCE"
 ! grep -q 'early_storage_fifo=%s' "$EARLY_SOURCE"
-! grep -q 'early_input_module=loaded' "$EARLY_SOURCE"
 grep -Fq "'early_storage_fifo=failed'" "$EARLY_SOURCE"
-grep -Fq "'early_input_module=failed'" "$EARLY_SOURCE"
 ! grep -q 'log_leds root-ready' "$EARLY_SOURCE"
 ! grep -Eq 'log_leds handoff([[:space:]]|$)' "$EARLY_SOURCE"
 [ "$(grep -c 'log_leds root-timeout' "$EARLY_SOURCE")" = 1 ]

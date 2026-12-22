@@ -53,7 +53,6 @@ def defaults(tree):
     files[cfg] = files[cfg + ".backup"] = "".join(
         sorted(f"{k}={v}\n" for k, v in settings.items())).encode()
     files[".config/sleep.conf.d/sleep.conf"] = (HERE / "stock-root/bird-sleep.conf").read_bytes()
-    files[".config/swap.conf"] = (HERE / "stock-root/bird-swap.conf").read_bytes()
     files[".configured"] = b""  # userconfig-setup would rsync every application.
     files[".bird-storage"] = b"bird-storage-v1\n"
     # usercache-setup imports the upstream password when this line is

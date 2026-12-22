@@ -148,13 +148,19 @@ test "$(wc -l <"$opt")" = 3
 grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
 (
     . /etc/profile.d/001-functions
-    J_CONF=/tmp/profile-test
+    # Exercise the same publisher over the mounted STORAGE filesystem.
+    # With --fresh --packs this is ext4; the ordinary guest uses tmpfs.
+    mount_type=$(awk '$2=="/storage" {print $3}' /proc/mounts)
+    echo "settings publication filesystem: $mount_type"
+    retained_cfg=$(sha256sum "$cfg")
+    test_dir=$(mktemp -d "${cfg%/*}/.bird-settings-test.XXXXXX")
+    J_CONF=$test_dir/system.cfg
     echo 'netplayXmode=retain' >"$J_CONF"
     echo 'netplay.mode=host' >>"$J_CONF"
     before=$(stat -c%i "$J_CONF")
     del_setting absent
     test "$(stat -c%i "$J_CONF")" = "$before"
-    trap 'touch /tmp/caller-trap' EXIT
+    trap 'rm -rf -- "$test_dir"; touch /tmp/caller-trap' EXIT
     del_setting netplay.mode
     grep -qx 'netplayXmode=retain' "$J_CONF"
     test "$(wc -l <"$J_CONF")" = 1
@@ -173,10 +179,11 @@ grep -qx 'gambatte_gb_colorization = "GBC"' "$opt"
     if set_setting audio.volume 9; then exit 1; fi
     unset -f mv
     cmp /tmp/before-write "$J_CONF"
-    test -z "$(find /tmp -maxdepth 1 -name '.bird-settings.*')"
+    test -z "$(find "$test_dir" -maxdepth 1 -name '.bird-settings.*')"
     set_setting audio.volume 12
     test "$(grep -c '^audio.volume=' "$J_CONF")" = 1
     grep -Fxq 'audio.volume=12' "$J_CONF"
+    test "$(sha256sum "$cfg")" = "$retained_cfg"
 )
 test -e /tmp/caller-trap
 # Exercise the fallback path which used to bypass the save policy.
@@ -203,8 +210,8 @@ if [ -n "${CHECK_PROVIDER:-}" ]; then
         export BIRD_PROVIDER_DIR=$CHECK_PROVIDER BIRD_PROVIDER_ID=$CHECK_PAIR BIRD_PROVIDER_CORE=gambatte
         launch gb
         grep -Fxq "$CHECK_PROVIDER/gambatte_libretro.so" /tmp/argv
-        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" \
-            "$data/Saves/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" | cmp - /tmp/locations
+        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p2_s1/GB/A & B.gb" \
+            "$data/Saves/gambatte_p2/GB/A & B.gb" | cmp - /tmp/locations
     )
 fi
 launch gb
@@ -494,6 +501,7 @@ test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
+test -x /usr/bin/bird-ready
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py --buttons
@@ -515,21 +523,15 @@ if [ -x /flash/bird/check-compose64 ]; then
     /flash/bird/check-compose64
     /flash/bird/check-compose32
 fi
-if [ -x /flash/bird/probe32 ]; then
-    LD_BIND_NOW=1 /usr/bin/retroarch32 --version
+if [ -e /flash/bird/multilib ]; then
     for plugin in /usr/lib32/{dri/panfrost_dri,alsa-lib/libasound_module_pcm_pipewire,pipewire-0.3/libpipewire-module-protocol-native,spa-0.2/support/libspa-support}.so; do
         /usr/lib32/ld-linux-armhf.so.3 --list "$plugin" >/dev/null
-    done
-    for core in gpsp pcsx_rearmed32 desmume; do
-        test -s "/tmp/cores/${core}_libretro.info"
-        /flash/bird/probe32 "/tmp/cores/${core}_libretro.so"
     done
     /usr/lib/ld-linux-aarch64.so.1 --list /tmp/cores/pcsx_rearmed_libretro.so >/dev/null
     LD_BIND_NOW=1 /usr/bin/box86 -v
     test "$(BOX86_NOBANNER=1 BOX86_LOG=0 /usr/bin/box86 /usr/bin/bash-x86 --noprofile --norc -c 'echo $((21+21))')" = 42
-else
-    test ! -e /usr/bin/retroarch32
 fi
+test ! -e /usr/bin/retroarch32
 LD_BIND_NOW=1 /usr/bin/mpv --version
 mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/probe.lua \
     /flash/bird/test.y4m >/tmp/mpv.log 2>&1 || { cat /tmp/mpv.log; exit 1; }
@@ -717,7 +719,6 @@ if [ -f /media-check/route.sh ]; then
     "$B" mkdir -p /storage/cores
     echo 'savestate = "false"' >/storage/cores/gambatte_libretro.info
 fi
-test -s /storage/.config/swap.conf
 test -s /storage/.config/sleep.conf.d/sleep.conf
 "$B" mkdir -p /storage/.config/hwdb.d /storage/.config/firmware /storage/.config/system.d
 echo fixture >/storage/.config/firmware/test.bin
@@ -908,9 +909,9 @@ grep -q '&& bird_prepare_provider && start_display_and_services' /flash/bird/run
         for leaf in (b"check-profile", b"check-pair.py"):
             probe = probe.replace(b"/flash/bird/" + leaf, b"/run/bird/" + leaf)
     if multilib:
-        # The same check requires the 32-bit clients exactly when it gets this.
-        probe = probe.replace(b"/flash/bird/probe32", b"/run/bird/probe32")
-        buf.extend(record("media-check/probe32", (boot / "probe32").read_bytes(), 0o100755))
+        # The same check requires the 32-bit parts exactly when it gets this.
+        probe = probe.replace(b"/flash/bird/multilib", b"/run/bird/multilib")
+        buf.extend(record("media-check/multilib", b""))
     if lab_usb:
         check = b"echo '" + hashlib.sha256(key).hexdigest().encode() + b"  /run/bird/guest-owner' | sha256sum -c -\n"
         if probe.count(b"set -ex\n") != 1 or b"10.55.0." not in probe:
@@ -975,7 +976,7 @@ def initrd(boot, overrides, providers=False, multilib=False, packs=False, native
         buf.extend(record("bird/check-pack.tsv", (boot / "check-pack.tsv").read_bytes()))
         buf.extend(record("bird/check-pack.py", Path(__file__).with_name("check-run.py").read_bytes()))
     if multilib:
-        buf.extend(record("bird/probe32", (boot / "probe32").read_bytes(), 0o100755))
+        buf.extend(record("bird/multilib", b""))
         if not (overrides or fresh):
             for probe in ("check-compose64", "check-compose32"):
                 buf.extend(record("bird/" + probe, (boot / probe).read_bytes(), 0o100755))

@@ -62,8 +62,8 @@ For the gaming thread, which owns these defaults. RetroArch was read in
    which reads the pad when the core first asks. Check the effective value on
    B and keep 2. Early (0) can only add age.
 2. **Frame delay is the real input lever.** The pad is read once a frame, so
-   the read must move closer to the deadline. See the
-   [trial order](RETROARCH_LATENCY.md). Faster evdev reads gain microseconds.
+   the read must move closer to the deadline. That is
+   [late reading](FRAME_LATENCY.md#late-reading), off until B's trial. Faster evdev reads gain microseconds.
 3. **Very short taps can vanish in RetroArch.** Its udev driver keeps only the
    latest state, so a press and release between two reads are both lost. That
    needs a tap shorter than one frame, or a long stall. If a trace ever shows

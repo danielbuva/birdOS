@@ -5,7 +5,12 @@ import importlib.util
 import io
 from pathlib import Path
 import struct
+import sys
 import tempfile
+
+if not sys.platform.startswith("linux"):
+    print("SKIP: needs CLOCK_BOOTTIME")
+    raise SystemExit(77)
 
 TOOL = Path(__file__).resolve().parents[2] / "uboot-fast/check/sleep-trial.py"
 spec = importlib.util.spec_from_file_location("trial", TOOL)

@@ -1,0 +1,85 @@
+diff --git a/drivers/gpu/drm/panel/panel-mipi.c b/drivers/gpu/drm/panel/panel-mipi.c
+index a4da1fd2e..b6f319590 100644
+--- a/drivers/gpu/drm/panel/panel-mipi.c
++++ b/drivers/gpu/drm/panel/panel-mipi.c
+@@ -555,7 +555,7 @@ static int panel_mipi_disable(struct drm_panel *panel)
+ static int panel_mipi_prepare(struct drm_panel *panel)
+ {
+ 	struct panel_mipi *mipi = to_panel_mipi(panel);
+-	int err, display_id;
++	int err;
+ 
+ 	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
+ 	if (err)
+@@ -571,14 +571,6 @@ static int panel_mipi_prepare(struct drm_panel *panel)
+ 
+ 		msleep(mipi->init_delay);
+ 
+-		/* Read the Display ID */
+-		mipi->display_id = panel_mipi_read_display_id(mipi);
+-		if (mipi->display_id >= 0)
+-			dev_info(panel->dev, "MIPI Display ID: %06x\n",
+-				 mipi->display_id);
+-		else
+-			dev_warn(panel->dev, "MIPI Display ID: Unknown\n");
+-
+ 		/* Write the init-sequence */
+ 		err = panel_mipi_write_commands(mipi, mipi->commands.data,
+ 						mipi->commands.size);
+@@ -590,15 +582,6 @@ static int panel_mipi_prepare(struct drm_panel *panel)
+ 		if (err)
+ 			break;
+ 		msleep(mipi->sleep_delay);
+-
+-		/*
+-		 * Read the Display ID again,
+-		 * because the init-sequence might have changed the ID.
+-		 */
+-		display_id = panel_mipi_read_display_id(mipi);
+-		if (display_id >= 0 && display_id != mipi->display_id)
+-			dev_info(panel->dev, "MIPI Display ID changed: %06x\n",
+-				 display_id);
+ 	});
+ 
+ 	if (err) {
+@@ -1076,6 +1059,32 @@ static int panel_mipi_dsi_probe(struct mipi_dsi_device *dsi)
+ 	return 0;
+ }
+ 
++/*
++ * birdOS: the unit's panel is settled once, when a card is set up, so a start
++ * no longer asks the panel who it is. Setup reads this file instead.
++ */
++static ssize_t panel_id_show(struct device *dev, struct device_attribute *attr,
++			     char *buf)
++{
++	struct panel_mipi *mipi = dev_get_drvdata(dev);
++	int id;
++
++	if (!mipi->panel.prepared)
++		return -EAGAIN;
++	PANEL_MIPI_TRANSACTION(mipi, {
++		id = panel_mipi_read_display_id(mipi);
++	});
++
++	return id < 0 ? id : sysfs_emit(buf, "%06x\n", id);
++}
++static DEVICE_ATTR_RO(panel_id);
++
++static struct attribute *panel_mipi_attrs[] = {
++	&dev_attr_panel_id.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(panel_mipi);
++
+ static int panel_mipi_spi_probe(struct spi_device *spi)
+ {
+ 	struct panel_mipi *mipi;
+@@ -1140,6 +1149,7 @@ static struct spi_driver panel_mipi_spi_driver = {
+ 	.driver = {
+ 		.name		= "panel-mipi",
+ 		.of_match_table	= panel_mipi_spi_of_match,
++		.dev_groups	= panel_mipi_groups,
+ 	},
+ };
+ 

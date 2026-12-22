@@ -253,3 +253,256 @@ separately, reached player IPC, exited with status 0 and returned to
 the same entry. The test file was removed and the catalog regenerated.
 No audible output, battery or video timing claim follows from this test.
 Standalone, wireless and firmware separation remain open.
+
+## Load map
+
+Every process, library and data folder of SYSTEM: who starts or opens it, when, and
+a first verdict. It is the input to roadmap phase 5. The verdicts are proposals. None
+of them has changed the recipe or a default.
+
+| Verdict | Meaning |
+| --- | --- |
+| ours | Already birdOS's own code |
+| own | Replace with our own code, or fold into a program we already run |
+| keep | Upstream code that earns its place, with the reason |
+| part | Not everyone needs it: an optional part in the configurator |
+| remove | Nothing in birdOS needs it, or one named change ends the need |
+
+**State: source and host.** The package list is resolved from the pinned Buildroot with
+our patch. Who loads what is read from the recipe, our scripts and the upstream sources.
+The files of a real start on C ([boot order](../tools/system/system-boot-order.txt)) all
+have a row. No built SYSTEM was at hand, so sizes marked ≈ come from the same projects
+in Ubuntu 24.04 for ARM or from an earlier reference image, and ? has no size yet.
+A run on a real SYSTEM replaces them all ([check](HANDHELD_CHECKS.md#1-build-mac)).
+
+The rules are in [load-map.tsv](../tools/system/load-map.tsv), and the first path that
+matches wins. Edit the rules, never the table.
+
+```sh
+python3 tools/system/load-map.py                  # check the rules, write the table
+python3 tools/system/load-map.py --system SYSTEM  # a built image or its folder: real sizes
+```
+
+The second form stops on a file that no row claims. It also lists what still links
+to each library marked remove (`blocked`), libraries with no loader found, and how much
+each program opens at start. A new package stops the first form until it has a row.
+
+### First cuts
+
+In the order of the priorities. Host results are from ARM builds of the pinned
+sources (kmod and HarfBuzz: the nearest release) against Ubuntu's libraries, run in
+an emulator. They show which files open and how much the loader relocates, not time.
+**They overstate the gain.** Ubuntu links more into each program than our base does: on
+[build 12](BASELINE.md#program-starts) RetroArch already opens 35 files and not 66, `true` and `bash`
+6, and `kmod` 7. Judge the cuts against those numbers and the times beside them.
+[start-cost](../tools/a53/README.md#start-cost-isolated-lab-only) measures time on a unit.
+
+| | Cut | State | Host result |
+| ---: | --- | --- | --- |
+| 1 | PipeWire without GSettings: no GLib, GIO, GObject or PCRE2 in the sound process | With the PipeWire 1.6 update, on the Mac ([how](HANDHELD_CHECKS.md#1-build-mac)) | |
+| 2 | coreutils without OpenSSL, GMP and libcap | In the recipe | `true`: 22,164 to 4,108 relative relocations, 17 to 7 mappings, only the C library left. Checksums match |
+| 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries and 6,299 to 3,589 symbol lookups against Ubuntu's. The gain on a unit is unknown until the cut build is compared with build 12's 35 files. A config that names ALSA falls back to PipeWire |
+| 4 | wlroots without XWayland | Waits for portmaster-runtime to have its own kiosk ([ports](#ports-that-open-an-x-display)) | |
+| 5 | The volume and brightness message from bird-fixed-controls, without a shell and socat | On main | One datagram and no new program for each step. The volume message now follows the change, where it could show the level before |
+| 6 | Bash with its own line editor; kmod without OpenSSL and decompressors; HarfBuzz without GLib | In the recipe | `bash -c :`: 15 to 7 mappings, only the C library left. kmod: only the C library |
+| 7 | `usr/lib/compat` (47 libraries, 40.6 MB) into portmaster-runtime | Waits for task 44 | |
+| 8 | Tools nobody calls: keymaps, test tools for Bluetooth, PipeWire and traffic, bsdtar, iw, socat | In the recipe | |
+| 9 | RetroArch's other menus and its bezels as a part | Waits for task 44 | |
+
+What the work decided:
+
+- **Hashing.** The published rates for a Cortex-A53 are 2.4 cycles a byte with its SHA
+  instructions and about 33 for compiled C ([OpenSSL's table](https://github.com/openssl/openssl/blob/master/crypto/sha/asm/sha512-armv8.pl)).
+  At 1.4 GHz that C is about 42 MB/s, so checking a pack would take more than half as
+  long again as reading it. So `sha256sum` asks the kernel, as bird-sha256 does, and no
+  caller changes.
+- **Line editor.** Bash without any editor would be smaller still, but it loses
+  `compgen`, which PortMaster's control.txt calls.
+- **Wayland in RetroArch.** run-content.sh joins a compositor that is still open, and
+  RetroArch must then be its client. Mesa's EGL brings libwayland-client anyway, so
+  the gain would be two very small libraries.
+- **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
+- **Tools that stay** because a published port runs them: taskset, ss, jq, sqlite3, rsync,
+  swapon, mkswap and pw-metadata. Disk repair tools stay for the owner's data. The kiosk copy and
+  the SSH client stay because check-system.py runs them.
+
+After 1, only Wi-Fi and Bluetooth need GLib, so it can leave the base with them.
+
+### Ports that open an X display
+
+From the 1605 start scripts and 1553 descriptions in PortMaster's library on
+2026-12-22 (source only, no port was run):
+
+- 94 ports use PortMaster's Weston runtime, which brings its own X server.
+- OpenMW (Morrowind) sets `SDL_VIDEODRIVER=x11` on ROCKNIX. It is the only script
+  that asks for ours.
+- Everything else gets `SDL_VIDEODRIVER=wayland` from the session. A game that carries an
+  SDL built for X alone would not show in its script, so the list can miss some.
+
+The kiosk starts XWayland only for such a client, but opens its libraries at every
+start. A kiosk without it is right for films, PSP and DS. The one with it belongs in
+portmaster-runtime, which waits for task 44.
+
+<!-- load-map: generated by tools/system/load-map.py -->
+
+| Verdict | Components | Unpacked size | Not sized yet |
+| --- | ---: | ---: | ---: |
+| ours | 10 | ≈0.0 MB | 10 |
+| own | 8 | ≈3.8 MB | 2 |
+| keep | 43 | ≈256 MB | 6 |
+| part | 29 | ≈476 MB | 3 |
+| remove | 27 | ≈53.7 MB | 5 |
+
+### Started by PID 1 and birdOS's own programs
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| bird-init | ? | Kernel, first program. Also answers systemctl and systemd-run | ours | PID 1 |
+| bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
+| bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
+| bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
+| bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
+| bird-crashlog | ? | PID 1 after the coldplug, Tools > Problem report | ours | Crash log |
+| bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
+| bird-bluetooth | ? | PID 1 once after the coldplug, Tools > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
+| Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
+| Import saves | 0.0 MB | Tools > Import saves | part | Already the save-import part |
+| Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
+
+### Games and media
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
+| RetroArch media module | ? | RetroArch, only for a film, recording or camera | keep | Keeps FFmpeg out of every game start |
+| Arcade cores | ≈111 MB | RetroArch, arcade games | part | Already the arcade part |
+| Other cores | ≈104 MB | RetroArch, one per game | keep | Each is under 5 MB packed, so a part would cost a mount and save little |
+| MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Films and music. Lua serves only MPV's own scripts: check an MPV without it |
+| PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |
+| DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | Already the ds part. DSperate is the planned replacement |
+| OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | keep | About 0.7 MB packed, too small for a part |
+| KOReader | ≈109 MB | bird-scope, Read | part | Already the koreader part. Carries its own libraries |
+| PortMaster | ≈24.1 MB | Library > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
+| Box64, Box86 | ? | x86 ports, through binfmt or the port's script | part | Already the compat32 part |
+| Old port libraries | 40.6 MB | PortMaster's control.txt offers the folder to downloaded ports. No birdOS program opens it | part | In the base today. Belongs with portmaster-runtime |
+| gptokeyb, oga_controls | ? | OpenBOR starts gptokeyb; PortMaster copies oga_controls | own | Two pad-to-key helpers for one built-in pad. OpenBOR can read the pad itself |
+| list-guid, control-gen | ? | list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody | remove | control-gen's one caller was replaced. Move list-guid to the PortMaster part |
+| SDL2 | ≈2.0 MB | PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start | keep | The kiosk games' toolkit. Drop its X11 half with XWayland |
+| SDL2 image, mixer, net | ≈0.4 MB | PortMaster's screens and ports | part | No program in the base opens them |
+| SDL2 ttf | ≈0.1 MB | PPSSPP and PortMaster | part | Two parts use it, so it can move only when a part may bring a shared file |
+| JPEG | ≈0.9 MB | SDL2 image; MPV's screenshots if its build found it | part | Goes with SDL2 image after MPV is built without it |
+| Ogg, Vorbis, VPX | ≈3.8 MB | OpenBOR music and films, ports | keep | Small. vorbisenc has no user in the base |
+
+### Sound
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| PipeWire daemon | ≈1.0 MB | PID 1, one process from start, resident | keep | All sound. Turn off its gsettings option first: the Pulse module links GLib, GIO, PCRE2 and more for settings birdOS does not have |
+| PipeWire modules in use | ≈2.1 MB | The daemon, its clients and the Bluetooth session | keep | Named in bird.conf, client-rt.conf or by the Pulse server |
+| PipeWire plugins in use | ≈1.8 MB | The daemon and each client | keep | Conversion, codec and event loop |
+| Bluetooth sound plugins | ≈1.3 MB | The Bluetooth session, with a headset | part | Goes with Bluetooth. AAC, LDAC and aptX are our builds |
+| Other PipeWire files | ≈6.0 MB | Nobody. The pw- and spa- tools, the stock configs, and network, camera, video, X11, JACK and test modules | remove | One process reads one config, and none of these are in it |
+| Pulse client library | ≈0.9 MB | bird-gain, PPSSPP, SDL2 and MPV's fallback, ports, and today every RetroArch start | keep | Ports speak Pulse |
+| pactl | ≈0.1 MB | bird-suspend.sh and the old suspend script mute with it; bird-volume.sh only without bird-gain | own | bird-gain already sets the volume and knows how to mute |
+| Other Pulse files | ≈0.4 MB | Nobody. pacat, pacmd and friends, the GLib binding, libltdl | remove | Pulse's server is not used, and libltdl served only that |
+| WirePlumber, Lua 5.4 | ≈3.3 MB | PID 1, only while Bluetooth is on | part | Goes with Bluetooth. Our session can take headsets over later |
+| ALSA library and data | ≈1.6 MB | PipeWire, aplay, SDL2 and ports | keep | The codec |
+| aplay | ≈0.1 MB | PID 1 once at start, to power the codec up | own | A few lines in bird-init's child could open and prepare the codec |
+| amixer | ≈0.1 MB | bird-volume.sh, jack and speaker checks | own | Three processes for each check; bird-gain can read the controls |
+| Other ALSA tools | ≈2.7 MB | Nobody | remove | Mixer screens, sequencer and test tools |
+| Sound file and codec libraries | ≈1.0 MB | Pulse's client library; FFmpeg, ports and Bluetooth | keep | Small |
+| SBC codec | ≈0.1 MB | Bluetooth sound | part | Goes with Bluetooth |
+| FFmpeg | ≈31.8 MB | MPV, RetroArch's media module, PPSSPP films | keep | Build only what we play: no encoders, devices, network servers or filters nobody calls |
+
+### Picture
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| Mesa | ? | Every GPU program: RetroArch, kiosk, MPV, SDL2 games | keep | Panfrost for the G31 only, already one driver file. The upgrade question is task 57 |
+| DRM library | ≈0.1 MB | Mesa, RetroArch, kiosk, MPV | keep | Small |
+| Other GPU DRM libraries | ? | Nobody | remove | Helpers for GPUs this board lacks |
+| wlroots | ≈1.2 MB | bird-kiosk: films, PSP, DS and ports | own | A general compositor for one full-screen window on one panel. Build it without XWayland first, which also drops eight X libraries from each kiosk start |
+| Kiosk's input and display helpers | ≈1.6 MB | bird-kiosk, each start; seatd is resident from start | own | One built-in pad, no touchpad or monitor list. They go when the compositor is ours |
+| Wayland | ≈0.4 MB | bird-kiosk, MPV, SDL2, and today every RetroArch start | keep | The kiosk's protocol |
+| Keyboard layouts | ≈4.8 MB | bird-kiosk and its clients, each start | keep | Only the default US layout is read. Cut the data to those files; xkbcli and xkbregistry have no user |
+| Keyboard layout tools | ≈0.9 MB | Nobody | remove | xkbregistry is why the recipe has libxml2 here |
+| XWayland and X11 libraries | ≈7.5 MB | bird-kiosk starts XWayland when a port opens an X display. wlroots, SDL2, D-Bus and PipeWire link or open pieces | part | No birdOS program is an X program. Goes with portmaster-runtime once wlroots and the rest are built without X |
+| Fonts and text | ≈12.5 MB | MPV subtitles and messages, RetroArch, SDL2 ttf | keep | HarfBuzz is built without GLib, so films don't load it. Keep DejaVu Sans; the serif, condensed and mono faces have no user |
+| PNG | ≈0.3 MB | RetroArch, SDL2 image, FreeType, PPSSPP | keep | Small |
+| RetroArch menus and bezels | 13.7 MB | RetroArch only when someone picks another menu, or a bezel or effect | part | The text menu and one icon set are the default. The rest is choice, not system |
+| RetroArch menu, pads, filters, sounds | 12.7 MB | RetroArch, each start or in its menu | keep | The rgui menu, on-screen icons, pad profiles. |
+
+### Devices and system services
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| udev | ≈11.9 MB | bird-dev starts udevd after the menu and around device events | keep | USB and Bluetooth pads, cards and sound devices still need its rules. A small birdOS handler can replace it after the accessory list is known |
+| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Tools > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
+| systemd's private library | ≈6.1 MB | udevadm, systemd-hwdb, resolved, timesyncd, rfkill and sysctl | remove | The largest system library, for six small programs. Goes when they do |
+| libsystemd | ≈1.0 MB | D-Bus, seatd's library, PipeWire, bluetoothd, NetworkManager, bird-scope | keep | 25 programs link it (Mac scan). bird-scope uses it only when systemd is PID 1, which no build has: drop that half and each launch loads one library less |
+| systemd unit files and settings | ? | Nobody. bird-init runs a fixed table. mount-storage.sh still binds over some paths | remove | A few hundred small files. End the early binds first |
+| D-Bus | ≈0.8 MB | PID 1, only for Bluetooth or the network; bird-init calls dbus-send | keep | Both daemons need it. Build without X11 |
+| Other D-Bus tools | ≈0.3 MB | Nobody | remove | Session and debugging tools |
+| Kernel module tools | ≈0.3 MB | bird-dev, bird-bluetooth and udevd, when a driver loads | keep | Links OpenSSL to print module signatures. Build without it |
+| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it |
+| Kernel modules: Bluetooth | ? | bird-bluetooth, when switched on | part | Goes with Bluetooth |
+| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, tunnels, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
+| Kernel modules: USB and the rest | ? | bird-dev, when an accessory is plugged in; crash log and zram at start | keep | USB pads, drives, sound and network adapters. Later the usb-host part |
+| Bluetooth daemon | ≈2.0 MB | PID 1, when Bluetooth is switched on | part | Goes with Bluetooth |
+| Bluetooth tools | ≈3.4 MB | Nobody. bird-bluetooth pairs by itself | remove | bluetoothctl, btmon, hcitool, obexd and test tools |
+| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Tools > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
+| Other NetworkManager files | ≈2.6 MB | Nobody, or only NetworkManager itself | remove | Phone modems, ADSL, teams, the text screen, cloud and start-up generators. libndp stays as long as NetworkManager does |
+| GnuTLS and its helpers | ≈4.8 MB | NetworkManager only, to read certificates (nettle also libarchive) | remove | A second TLS library beside OpenSSL. NetworkManager has no OpenSSL option, so it goes with NetworkManager |
+| GMP | ≈0.5 MB | nettle, for GnuTLS | remove | coreutils is built without it. It goes with GnuTLS |
+| iwd | ≈1.8 MB | PID 1 for the network; bird-network.sh asks iwctl for the radio | part | Goes with Wi-Fi |
+| iw, iwmon, netlink library | ≈2.2 MB | Nobody | remove | iw is the netlink library's only user |
+| ip | ≈0.8 MB | Wi-Fi, PortMaster and the developer link | keep | BusyBox's ip does these calls too, so this can end as one build option |
+| Other iproute2 tools | ≈2.4 MB | Nobody | remove | Traffic shaping, bridges, RDMA |
+| curl | ≈1.1 MB | PortMaster's update check, NetworkManager, the old suspend script | part | Goes with Wi-Fi and PortMaster |
+| Root certificates | ≈0.2 MB | PortMaster, curl | part | Goes with Wi-Fi |
+| OpenSSL | ≈6.7 MB | Updates and rescue check signatures with it; Python, sshd. Today also rsync | keep | Needed for signatures. rsync should stop linking it |
+| Developer link | ≈2.1 MB | PID 1's USB link job, only with an owner's key on the card | part | sshd, its session and the key maker. A developer choice, not something every card needs |
+| SSH client and agent | ≈3.1 MB | Nobody on the handheld | remove | scp from the Mac uses sftp-server |
+
+### Shells, tools and base libraries
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| ROCKNIX launch and power scripts | ? | Exceptional RetroArch games and ports, settings, old suspend | own | Planned in steps in the source handoff's import table |
+| C library | ≈4.8 MB | Everything | keep | The ABI for ports, Box64 and DraStic |
+| Compiler libraries | ≈3.1 MB | Every C++ program, OpenMP ports | keep | Runtime of the compiler |
+| Bash | ≈1.6 MB | Supervisor (resident), application set-up, volume, network and every port script | keep | Ports need Bash. The supervisor should be ours: 1.3 MB resident |
+| Readline, ncurses | ≈2.4 MB | iwctl, nmcli and bluetoothctl | keep | Bash has its own copy built in, so scripts no longer open them. iwctl and nmcli still do |
+| coreutils | ? | All scripts: supervisor, start-up, volume, network, ports | keep | Ports expect GNU behaviour. Build it without OpenSSL and GMP: one program serves every small command, so each one maps and links a crypto library that only the checksum commands and sort -R use |
+| BusyBox | ? | Early start, awk, sed, grep, find, tar, PID 1's helpers, the USB address server | keep | Already the second copy of most small commands |
+| util-linux tools in use | ≈1.7 MB | flock, ionice, mount, umount, mountpoint, dmesg, rfkill, unshare; lscpu for PortMaster | keep | BusyBox has most of them. Compare options, then keep only what differs |
+| Other util-linux tools | ≈6.0 MB | Nobody | remove | Partitioning, logins, fsck front ends and Python's libmount |
+| Disk repair tools | ≈2.7 MB | Nobody in SYSTEM. The early archive carries its own fsck.fat | remove | Repair happens before SYSTEM is mounted or on a computer |
+| com_err library | ≈0.1 MB | One old port library links to it | part | Goes with the old port libraries |
+| Python | ≈32.4 MB | Library index 8 s after the menu, Tools > Update, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
+| SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
+| libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
+| GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |
+| Compression libraries | ≈3.1 MB | Python, OpenSSL-free tools, kmod, FFmpeg, FreeType, bird-hwdb.sh (zstd) | keep | Small and shared. The bzip2 and xz commands have no user but PortMaster's xz |
+| libarchive, bsdtar | ≈1.1 MB | Nobody runs bsdtar; MPV links the library if its build found it | remove | Build MPV without it |
+| XML libraries and xmlstarlet | ≈2.9 MB | Two profile functions for EmulationStation, which nothing calls | remove | No remaining caller, but console.sh still asks for xmlstarlet. xkbregistry and libarchive are the other links |
+| jq | ≈1.1 MB | setsettings.sh, only when a game runs the script way with a bezel folder on the card | remove | The script reads back a small JSON that it wrote itself. Pass the path directly. PortMaster asks for it only on RetroDECK |
+| socat | ≈0.6 MB | Nobody since bird-fixed-controls sends the message itself | remove | Left out by prune.sh |
+| rsync | ≈0.7 MB | First start of a card, once; a ROCKNIX settings check | own | A copy that skips existing files. cp or a small helper does it |
+| evtest | ≈0.1 MB | The old suspend script, which bird-standby replaced | remove | Goes with that script |
+| Console fonts and keymaps | ≈2.0 MB | Nobody. The recipe keeps one font for a diagnostic screen | remove | BusyBox can load a font |
+| unzip | ≈0.6 MB | PortMaster and the old KOReader port | part | BusyBox has unzip for the rest |
+| USB library | ≈0.1 MB | SDL2, for USB pads | keep | Small |
+| Password and capability libraries | ≈0.6 MB | sshd, BusyBox; PipeWire, coreutils, ip | keep | Small |
+| XML parser | ≈0.4 MB | Mesa, fontconfig, D-Bus, Python | keep | Small |
+| Time zones | ≈0.7 MB | The C library, for file times and logs | keep | Every zone is there two or three times (posix, right). Keep one copy |
+| Accounts and names | ≈0.0 MB | The C library and daemons | keep | A few small files |
+
+### 32-bit copies
+
+| Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
+| --- | ---: | --- | --- | --- |
+| 32-bit libraries | ≈68.9 MB | Box86 and 32-bit ports | part | No 32-bit core is left, so it can go to the compat32 part |
+
+<!-- load-map: end -->

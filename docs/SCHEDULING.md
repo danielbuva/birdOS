@@ -1,0 +1,233 @@
+# What runs where
+
+Every thread that runs during play, what wakes it, and where it should run.
+Started 2026-12-22 for [phase 4](../DEV_PLAN.md#phases). Labels as in
+[GAMING_STACK](GAMING_STACK.md): **source** was read in our tree, a pinned
+input or Linux 7.0, **guest** ran in an emulator, **device** was measured,
+**model** and **estimate** are arithmetic. **No proposal here has run on a unit
+and none is in a build.** [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only)
+is how each one gets its answer.
+
+## Rules that follow from the chip
+
+1. **Moving a thread saves no energy by itself.** All four cores share one
+   clock and one voltage, and without a CPU idle driver an idle core only stops
+   its clock (source). A cycle costs the same on every core, and packing work
+   onto fewer cores turns nothing off. That changes only outside games if
+   [idle cores power down](IDLE_POWER.md#idle-cores-that-power-down) one day; in a
+   game no core loses power.
+2. **Only two things save CPU energy:** fewer cycles, or the same cycles at a
+   lower voltage. The lowest voltage ends at 1008 MHz on B, where a cycle
+   costs two thirds of what it costs at 1416 (model). **The busiest thread
+   decides that for all of them**, so making it shorter is worth more than
+   moving anything.
+3. **CPU 0 is the busy one.** Every device interrupt goes there (device), and
+   so do the interrupt threads of the GPU and the SD card, at real-time 50
+   (source: Linux moves an interrupt's thread to the interrupt's core). A game
+   thread on CPU 0 is stopped by all of them, one on 1 to 3 by none.
+4. **Give a thread a set of cores, never a single one.** A thread bound to one
+   core waits when that core is taken, while another sits idle.
+5. **Real-time is for short work that sleeps.** A game thread at real-time
+   priority that loops, like the [PSP hang](PPSSPP_HANG.md), would lock out
+   its core. Games stay at normal priority.
+
+Nobody chooses any placement today: nothing in birdOS sets a thread's cores
+(source). Linux puts a waking thread on an idle core, often a different one.
+
+## In every session
+
+| Thread | Class today | Woken by | Rate in play | Proposal |
+| --- | --- | --- | --- | --- |
+| Interrupts, CPU 0 | - | Pad sticks, refresh, sound DMA, GPU, card | Sticks about 290/s (device), 600 with the new driver (guest). Refresh 60 | Leave on CPU 0 |
+| `irq/…-panfros` (GPU jobs), `irq/…-sunxi-m` (card) | fifo 50, CPU 0 | Their interrupt | At least 2 per GPU-drawn picture | Leave |
+| `kworker/u…` | normal | Each page flip's commit, each GPU job handed over | 1 per flip plus 1 or more per GPU job | Leave. Fewer jobs is the only cure: [pictures without the GPU](../DEV_PLAN.md#phases) |
+| `pipewire`, main | normal, nice -11 | A stream starting, volume, a jack | Near 0 | Leave |
+| `pipewire`, data loop | fifo 88 | Its timer, once a quantum, then the client finishing | 47/s at 1024 frames, 63/s at 768 | Leave free. On CPU 0 it would hold up the GPU's interrupt thread |
+| `bird-fixed-contr` | normal | Buttons it watches (source) | 0 unless pressed | Leave |
+| `bird-powerstate`, `bird-dev`, `bird-init`, `seatd`, the launch owner | normal | Cable, 40 s timer, device events, the game's exit | Under 1/s | Leave |
+
+## RetroArch
+
+RetroArch does not name its threads, so all but the sound ones read `retroarch`.
+
+| Session | Thread | Class | Woken by | Proposal | Reject if |
+| --- | --- | --- | --- | --- | --- |
+| **Short queue** (Gambatte, Snes9x, Genesis Plus GX, Nestopia, Beetle PCE Fast, Gearsystem) | Main: input, core, drawing, flip, resampling | normal | The flip's end, 60/s. The sound ring when full, up to once a quantum | CPUs 1 to 3 | Any late picture that no placement does not have |
+| **Long queue** (mGBA, PCSX, PicoDrive, arcade, the rest) | Main: input, core, resampling | normal | The video thread taking the last picture, sound ring | CPUs 1 to 3 | Same |
+| | Video: copy, GL, waits for the flip | normal | Main, 60/s; the flip's end | CPUs 1 to 3 | Same |
+| All | `data-loop.0` of RetroArch: copies sound out | fifo 83 | PipeWire, once a quantum | CPUs 1 to 3, comes with the game | An underrun |
+| All | `audio_driver`: PipeWire's client loop | normal | Stream changes | Comes with the game | - |
+| All | Task and save threads | normal | Saves, 10 s timer for battery saves | Comes with the game | - |
+| **PlayStation** adds | Compiler thread | normal | A block of game code not yet compiled | CPUs 1 to 3 | More late pictures in the first minutes |
+| | CD read-ahead, 12 sectors | normal | A disc read | CPUs 1 to 3. Then its card waits stay off the game's core anyway | Longer loads |
+| **DOS** adds | The DOS machine; main only hands over pictures | normal | Main, once a picture | CPUs 1 to 3 | - |
+
+PCSX's threads for its GPU and sound are off by default (source).
+
+**Hardware-drawn cores** have two heavy threads, so placement matters most here:
+
+| Session | Thread | Woken by | Proposal | Reject if |
+| --- | --- | --- | --- | --- |
+| **N64** | Main: runs the queue of GL calls | Each GL call that finds the queue empty | CPUs 1 to 3 | Fewer pictures a second |
+| | Emulation: CPU, sound list, resampling. Unnamed | GL calls that need an answer; the sound ring, which paces the game | CPUs 1 to 3 | Same |
+| **Dreamcast** | Main: draws, then flips | The emulation's finished display list, up to 60/s | CPUs 1 to 3 | Fewer pictures, more late ones |
+| | Emulation: SH-4, sound. Unnamed | The sound ring, about 86/s, paces it | CPUs 1 to 3 | Sound breaks up |
+| **Saturn** | Main: both SH-2s and drawing | The flip, sound's finished frame | CPUs 1 to 2 | Fewer pictures |
+| | Sound chip, nice -20, **binds itself to CPU 3** | Main, once a frame, then [never sleeps](#work-that-spins). In batches: about 16 times a frame, and no core of its own | Batches, [P3](#the-first-placement-to-try) | Sound differs, or fewer pictures |
+
+## Under the kiosk
+
+| Session | Thread | Class | Woken by | Proposal | Reject if |
+| --- | --- | --- | --- | --- | --- |
+| All | `bird-kiosk` | normal | Each buffer, each flip's end, its commit timer: about 3 per refresh | fifo 1, any core. Its deadline is 3 ms before the refresh | More refreshes without a new frame, in [B1 step 3](FRAME_LATENCY.md#device-checks) |
+| All SDL games | `SDLAudioP…` | normal, nice -20 (source: SDL asks, and root gets it) | The sound server wanting a buffer: 12/s at 85 ms, 47/s at 21 | Comes with the game | - |
+| | `PulseMainloop`: the Pulse client | normal | Every message from the server | Comes with the game | - |
+| **PSP** | Main: runs the GL queue, swaps | normal | `EmuThread`, 60/s; the kiosk's frame-done | CPUs 1 to 3 | More late pictures |
+| | `EmuThread`: the game, builds the GL queue | normal | Its own timer at the end of a frame | CPUs 1 to 3 | Same |
+| | `SAS` sound mixer, `IO` | normal | `EmuThread` | CPUs 1 to 3 | Same |
+| | `PoolW 0` to `3`, `PoolW IO 4` to `7` | normal | Texture and vertex work, cut into four | CPUs 1 to 3. Four parts on three cores: check this one first | Longer worst frame |
+| **DS, DraStic** | Main: both ARM cores | normal | Its frame timer (`SDL_Delay`) | CPUs 1 to 3 | More skipped pictures |
+| | 2D thread, 3D thread | normal | Main, each frame | CPUs 1 to 3 | Same |
+| **DS, DSperate** ([proposal](DSPERATE.md)) | One role per core, sound on CPU 0 | fifo 5 | Itself | Keep its own plan, it already follows rule 3 | - |
+| **Ports** | Whatever the engine starts, plus `gptokeyb` | normal | Unknown per port | CPUs 1 to 3 for the whole scope. Never per port | Any port that starts slower or drops pictures |
+| **Film** | `mpv` core, `vo`, `ao`, `demux`, and FFmpeg's five decoding threads | normal | The next picture's time | No placement. It has a buffer, and five threads want four cores | - |
+| **Reader** | `luajit` | normal | Buttons | No placement | - |
+
+**Menu:** the launcher runs alone at fifo 1 and sleeps between presses. No
+change. Background work after boot (index, log pruning, save adoption) already
+runs at nice 19.
+
+The rows for DraStic come from the names in its binary, those for ports from
+[the kinds of engine](GAMING_STACK.md#how-each-source-runs). A trace replaces both.
+
+## Work that spins
+
+Found by reading, so the size is an estimate until a trace shows it.
+
+1. **Saturn's sound chip never sleeps while the game computes.** Yabasanshiro
+   gives it a thread that asks again and again whether the SH-2s have moved on
+   (`ScspAsynMainCpuTime` in `scsp.c`), without a pause. It sleeps only once it
+   has finished the frame. So it takes a second core for as long as the main
+   thread emulates, at nice -20 on a core nobody else can win. **Largest single
+   find here.** A sleep per step can't work: the SH-2s step it every 6 µs. The
+   core can now [run the chip in batches](GAMING_STACK.md#saturns-sound-chip-in-batches)
+   behind an option that is off. On the host the sound is the same and, with a
+   game slowed to 5.5 ms a frame, the thread's work fell from about 6 ms to 0.4 to
+   1.5 ms. What B saves is the time a game computes beyond what the chip itself
+   needs, so only a trace on B gives the size.
+2. **N64's GL queue spins before it sleeps**, 10,000 turns on every empty queue
+   (`atomicops.h`, a value its author tuned on a desktop Core i7). That is about
+   35 µs at 1416 MHz (estimate), close to what a sleep and a wakeup cost, so it
+   may be right by luck. Count the main thread's wakeups first.
+3. **Not spinning, checked:** RetroArch, Flycast, PPSSPP's frame timer, PCSX's
+   threads, DOSBox Pure, DraStic's timer, OpenBOR, the kiosk, the launcher and
+   the sound path all block.
+
+## Fewer wakeups
+
+- **Sticks** are most of the interrupts in play as at the menu. On B, not reading
+  them [changed no voltage anyone could see](IDLE_POWER.md#first-unplugged-run-on-b).
+  Leave them.
+- **Sound once per picture** would need a quantum of 800 frames. Press to sound
+  comes first, so the quantum should get shorter instead. Leave it to that work.
+- **The GPU chain** wakes the main thread, a worker for each job, the interrupt
+  thread and a worker for the flip, for one Game Boy picture. Drawing on the
+  display's own plane removes all but the flip. That is the one large grouping.
+
+## What the CPU costs now (model)
+
+From the [first baselines on B](GAMING_STACK.md#first-baselines-on-b). 1.00 is one
+core flat out at 1416 MHz. The last column is the baseline's busiest thread
+stretched to 1008 MHz, a one-minute average that hides slow frames.
+
+| Game | Index now | Same cycles at 1008 MHz | Busiest thread at 1008 |
+| --- | ---: | ---: | ---: |
+| GB Kirby | 0.23 | 0.15 | 13% |
+| GBA Metroid Fusion | 0.49 | 0.33 | 62% |
+| SNES Yoshi's Island | 0.51 | 0.34 | 69% |
+| MD Sonic 2 | 0.60 | 0.40 | 42% |
+| PS1 Vagrant Story | 0.52 | 0.35 | 42% |
+| N64 Mario 64 | 0.88 | 0.59 | 69%, but it [lost pictures](GAMING_STACK.md#1008-mhz-in-play-on-b) |
+| Dreamcast Crazy Taxi | 1.47 | 0.98 | 89% |
+| DS Mario Kart | 0.47 | 0.31 | 42% |
+| PSP WipEout Pulse | 0.45 | 0.30 | 34% |
+
+The index leaves out leakage, memory, GPU and panel, so it can rank two runs of
+one game and nothing else. Mario 64 shows its limit: 69% on average, and still too
+slow at 1008.
+
+## The first placement to try
+
+**P1: keep games off CPU 0.** The launch owner gives the game's first process
+the cores 1 to 3 before it starts, and everything it creates inherits that. One
+system call per launch, nothing to restore, because it ends with the game.
+
+- **Expected:** fewer late pictures and a shorter worst frame in N64 and
+  Dreamcast. Little in GB. No energy change beyond noise (rule 1).
+- **Could go wrong:** three cores for PSP's four workers, and for N64 while a
+  save is written.
+- **Kept only if** late pictures and the longest stay are no worse in all nine
+  games and better in at least one, sound has no new gaps, and the voltage
+  difference is inside the control's own spread. No gain anywhere means no
+  change: today's behavior is the simpler one.
+- **No configurator option and no setting.** Nobody would miss either answer.
+
+**The change if it passes**, for whoever owns `bird-run.h`: in `child()`, after
+`oom_score(OOM_GAME)`, call `sched_setaffinity` on itself with cores 1 to 3, for
+RetroArch, PSP, DS and ports, not for the player and the reader. The fallback in
+`run-content.sh` stays as it is.
+
+**P2: `bird-kiosk` at fifo 1**, only if B1 shows late commits under load.
+
+**P3: Saturn's sound thread in batches.** Built, off, and the same on every host
+case. It becomes the default if [B18](HANDHELD_CHECKS.md) shows less CPU time and
+no more late pictures in two games.
+
+## Trial on B
+
+Never on C while its [restart](C_RESTART.md) is open. Placement is not hotplug,
+but it changes who runs where. Build the tool as its
+[section](../tools/a53/README.md#play-trace-isolated-lab-only) says.
+
+1. **Its own cost.** `play-trace --cost` at the menu. Then in one Dreamcast game
+   compare late pictures with and without `--no-counters`. If the counters add
+   late pictures, leave them off for step 3.
+2. **Nine baseline games**, same scenes, balanced mode: `play-trace --seconds 60
+   --label GAME`. Add Saturn and one port. `play_trace.py report` prints each.
+   Compare the threads with the tables above and correct them here. Look for
+   anything it marks as never sleeping.
+3. **P1 against none**, in one running game, on battery, screen brightness fixed:
+
+   ```sh
+   for i in 1 2 3; do
+       play-trace --seconds 30 --label mario64
+       play-trace --seconds 30 --label mario64 --place 'retroarch=e'
+       play-trace --seconds 30 --label mario64 --place 'retroarch=e'
+       play-trace --seconds 30 --label mario64
+   done >>/tmp/p1.jsonl
+   ```
+
+   Then `play_trace.py compare p1.jsonl`. Mario 64 and Crazy Taxi first, then
+   Yoshi's Island as the light control, then PSP with `--place 'ppsspp=e'` and DS
+   with `--place 'drastic=e'`. A scene that repeats by itself, like an attract
+   mode, beats playing. Press to picture comes from G1 with the winner only.
+
+## Conditional wakes still worth measuring (task 76)
+
+**Analysis** of source at `13c42c0` (not a wakeup trace or chip
+measurement). The normal blocked menu path is not the same as
+exceptional recovery or one-shot background work.
+
+| Owner and condition | Nominal wake interval | Decision |
+| --- | --- | --- |
+| Supervisor library index waits while content is active | 5 s; indexer waits 1 s if a game starts mid-scan | Preserve launch priority, consider event wait on the existing markers with watch-before-recheck and timed fallback. Measure checks and resume delay. |
+| Launcher exceptional power socket / unreadable favorites | 100 ms exponential to 3.2 s; power retry bounded, favorites I/O retry remains | Keep initial recovery latency and stored paths. No event alone guarantees media recovery; only consider slower persistent-error backoff with visible error state. |
+| Fixed controls | Held-volume repeat 300 then 100 ms; resume marker 25 ms up to 10 s; missing input 250 ms only without inotify | Preserve accessibility and user repeat. Consider event-based resume-marker wake with same hard deadline, fallback and queued-press tests. |
+| bird-dev while external accessories keep udevd needed | 30 s rescan; stopped daemon blocks; stop wait 10 ms bounded 20 s | Retain external USB/input handling. Ignored battery/backlight changes still wake netlink reception, but do not start udevd or reset its timer. |
+| Standby | Event/FIFO wait; timed-shutdown default 900 s, 30 s retry if safety blocks shutdown | Keep deadlines and save/cable protections. Early audio readiness is a bounded event wait; no ordinary process-list polling. |
+
+The index and resume-marker proposals are source-only, no default
+or foreground behavior change. Count timer wakes and paired resume/input
+latency first; include missing-watch fallback, overflow, already-existing
+marker, timeout, second lid event, and accessibility. Do not equate a
+process timer count to battery savings until a hardware trace confirms it.

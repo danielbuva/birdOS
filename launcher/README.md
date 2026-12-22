@@ -15,6 +15,7 @@ owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
 - The previous view and row are kept in a volatile record under `/run`, so
   content returns to the same place and a reboot starts at Home.
 - Favorites are exact paths, replaced atomically, loaded after storage.
+- Menu opens the [recent games](../docs/RECENT_GAMES.md) and returns to the same row.
 - Storage readiness changes state without redrawing the screen.
 - The launcher runs at real-time priority 1, so background work cannot hold
   up a press. It must keep sleeping between events and start no children.

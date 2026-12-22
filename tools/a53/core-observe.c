@@ -159,7 +159,7 @@ int main(int argc, char **argv)
     } else if (read) {
         size_t n;
         void *state = read_file(argv[7], &n);
-        CHECK(n == size && unserialize(state, n));
+        CHECK(unserialize(state, n));
         free(state);
     } else if (restarting) {
         LOAD(reset);

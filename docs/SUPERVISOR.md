@@ -238,8 +238,8 @@ the job were missing.
 | `seatd` | bird-kiosk (wlroots) | Same daemon, same flags | With the menu supervisor |
 | `essway.service` (`supervisor.sh`) | The menu, games | Same program, started as soon as storage is mounted. `bird-scope recover` on its exit | After storage |
 | `input.service`, `powerstate.service`, `bird-screen-off-charge` | Controls, battery, charging | Same programs and restart rules | After storage |
-| `bird-codec`, `pipewire`, `pipewire-pulse`, `wireplumber` | Audio | Same programs. Sockets created by PID 1 and passed in (`LISTEN_FDS`), so audio clients can connect before the daemons are ready | After the codec job |
-| `bird-prepare-profiles`, `rocknix-autostart` | Application contract | Same programs in a private mount namespace (`unshare(CLONE_NEWNS)`), as today | After powerstate |
+| `pipewire` (once also `bird-codec`, `pipewire-pulse` and `wireplumber`; [now one process](AUDIO_SESSION.md)) | Audio | Same programs. Sockets created by PID 1 and passed in (`LISTEN_FDS`), so audio clients can connect before the daemons are ready | After the codec job |
+| `bird-prepare-profiles`, `rocknix-autostart` | Application contract | `bird-ready`, in a private mount namespace. It runs the original scripts when anything differs ([costs](BASELINE.md)) | After powerstate |
 | `bird-usb-sshd`, `bird-usb-dhcp` | Developer access, recovery | Same daemons and arguments, started by the USB link helper. Must come up even when storage or the menu fail | Independent of everything else |
 | Systemd scopes for games (`bird-scope.c` over sd-bus) | Crash cleanup, return to the menu | `bird-scope` creates and kills a cgroup2 directory itself (`cgroup.kill`). No IPC with PID 1. Removes the manager round trips at each launch and exit ([current costs](BOOT_TO_GAME_HANDOFF.md#gated-launch)) | Per launch |
 | `systemctl poweroff/reboot`, shutdown ordering | Saves, checkpoints | Fixed order: stop the game scope and wait for its save hold, stop the menu, stop services in reverse order, sync, unmount writable mounts, `reboot(2)` | Shutdown |
@@ -292,7 +292,8 @@ Replacement, first step (built and timed in the C trial, not installed):
   On C this takes 5 to 7 ms where the trigger took 190 to 220 ms.
 - **udevd later.** udevd is an on-demand service. `bird-coldplug` starts
   it (`bird-dev udevd` waits for its control socket) after the menu or a
-  queued game, then triggers the other devices as before.
+  queued game, then triggers the kinds of device that load a module or
+  whose record is read later ([costs](BASELINE.md)).
 - **udevd only around events.** `bird-dev watch` loads the USB host
   drivers, as the boot trigger did, and stays on kernel uevents. With udevd
   stopped, an `add` starts it and triggers that device and its children; a

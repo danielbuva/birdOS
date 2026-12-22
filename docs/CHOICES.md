@@ -56,7 +56,7 @@ leaves SYSTEM:
 | Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
 | PSP | 27,684,864 | |
 | 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
-| DS (DraStic) | 8,069,120 | Small, but separate so it can be withdrawn |
+| DS (`ds`, DraStic today) | 8,069,120 | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
 | Import saves (`save-import`) | 16,384 | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
 
 **Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is
@@ -74,10 +74,25 @@ Compare archive bytes and first and repeat launch for the same content after
 the launch and signed-install steps land. The codec does not change the part
 ID, dependencies or base link paths. Do not change the default on size alone.
 
-`usr/lib32` (68.9 MB unpacked) stays in the base for the first alpha.
-RetroArch 32 and three 32-bit cores use it. A static scan, not a run, found
-about 5.3 MB that only PortMaster's tools or Box86 reach, and 5.4 MB with no
-user found that downloaded ports may still need.
+`usr/lib32` stays in the base for the first alpha, for Box86 and 32-bit
+ports. 32-bit RetroArch, gpSP, DeSmuME and the 32-bit PCSX are no longer
+built. In the build 12 SYSTEM they and their filters were 21.5 MB unpacked,
+7.0 MB compressed (read from the image on 2026-12-22).
+
+Of the libraries that stay, some were reached by static links only from the
+removed programs, not from Box86 or the graphics, sound and PipeWire
+plugins. A downloaded port may still load any of them, so they stay. SDL2,
+EGL, GLES, GBM, Wayland, FreeType and the like are ordinary port needs. The
+ones most likely there just for the removed programs, in build 12:
+
+| Library in `usr/lib32` | Unpacked | Compressed |
+| --- | ---: | ---: |
+| libavfilter | 3.44 MB | 1.37 MB |
+| libavformat | 2.34 MB | 1.12 MB |
+| libswscale | 0.38 MB | 0.14 MB |
+| libpcap (DeSmuME) | 0.26 MB | 0.11 MB |
+| libass | 0.19 MB | 0.09 MB |
+| libavdevice | 0.09 MB | 0.04 MB |
 
 Every other core is under 5 MB. Python stays, because the game index uses it.
 Turning off a small core would save almost nothing, so its option only hides
@@ -99,13 +114,26 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   background after the menu is up, and wait only if a launch comes first.
   Check the memory each mount holds before choosing that.
 - Selecting a game whose pack is missing says so in the menu.
-- **Import saves** is the last row of Tools, and a card whose `Bird/choices.txt`
-  leaves `save-import` out doesn't show it. The menu reads that file only after
-  it has drawn Tools, so boot, drawing and starting a game do no extra work. A
-  missing or damaged file shows the row, since such a card has every part. If the part
-  was chosen but Tools > Update has not added it yet, the row shows and returns
-  to the menu. Its mount at the press is part of the launch work (step 3). Until
-  that lands, a build made with `BIRD_ALPHA_PARTS=1` can't run the tool.
+- **Tools rows follow the card.** Import saves (the last row) and PortMaster have
+  no row on a card whose `Bird/choices.txt` leaves their part out. The menu reads
+  that file only after it has drawn Tools, so boot, drawing and starting a game
+  read nothing extra. Before the first visit after a start every row is assumed.
+  The answer is kept in `/run`, so later visits are right from the first frame.
+  A missing or damaged file shows every row, since such a card has every part.
+  If a part was chosen but Tools > Update has not added it yet, its row shows
+  and returns to the menu. The mount at the press is part of the launch work
+  (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
+- **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
+  [the launcher](../launcher/bird-launcher.c)), ready for when they become the
+  parts `wifi` and `bluetooth`. No card can leave them out today, so their rows show.
+- **A part an older card never heard of is installed.** The choice file says
+  yes or no to every part of the build it was made from, so an update never drops
+  something a card had.
+- Build readback also checks the pack ID and common release header.
+  Use `python3 -B tools/system/alpha-parts.py full-tree --verify base-tree parts --release BUILD`
+  with the exact build label after extracting all generated pack archives.
+  This is a host-only identity check, not proof of an authenticated
+  runtime mount or a substitute for signed payload verification.
 
 ### In the browser
 
@@ -118,16 +146,46 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
-  then one pack name per line in sorted order, with what they need included. Spaces
-  fill the rest of the reserved 4 KiB, so ignore trailing space.
+  then one line for every part in the image, sorted by part name: its name when
+  chosen, `-name` when left out. A chosen part's needs are chosen too. An update
+  installs a part with no line. Spaces fill the rest of the reserved 4 KiB, so
+  ignore trailing space.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
 original image back byte for byte, and other sets pass `fsck.exfat` with exactly the
 right files. In Chromium on a cloud machine, joining 215 MB took 1.2 s and 493 MB took
-1.8 s, not counting the download. Not checked: a phone, Safari, Firefox,
-Raspberry Pi Imager itself (it reads gzip with libarchive, which passes the test, but
-may guess the size wrong from the last piece), or a real card.
+1.8 s, not counting the download. Not checked: a phone, Safari itself, or a
+real card.
+
+**Host, board task 48 (67c327c):** the existing offline picker test can run
+with `PLAYWRIGHT_BROWSER=chromium|firefox|webkit` (choose one value) and an
+installed engine, for example:
+
+```sh
+PLAYWRIGHT_BROWSER=webkit python3 -B configurator/test_chooser.py \
+  Chooser.test_download_a_card_made_from_choices \
+  Chooser.test_no_download_when_the_build_list_is_wrong
+```
+
+Chromium 156.0.8078.79 (Debian headless shell) and WebKit 26.5 under
+Playwright 1.62 passed both tests. Each produced a 370-byte joined gzip; all
+25,208 decompressed fixture bytes matched (SHA-256
+`6089c1367f51c0f2ce7a6a1811e3992e72a5e95f5f95dd71d99ef9887a42184a`).
+The libarchive 3.7.4 reader with every filter/format plus raw enabled returned
+the same bytes and EOF. Firefox 153 was installed, but timed out launching
+headless twice, including with a writable font cache; its SWGL framebuffer
+mapping failed before the page opened. Browser coverage is not physical Safari
+or Firefox compatibility proof.
+
+Raspberry Pi Imager [source at 5970238](https://github.com/raspberrypi/rpi-imager/blob/59702384339f6096b9b84c98935384564a705fd1/src/imagesizeparser.cpp#L84-L141)
+reads the last gzip member's ISIZE, with a bounded wrap heuristic. On the
+fixture it predicts 3,000 bytes rather than 25,208; it treats gzip size as
+unreliable for percentage progress. Extraction is byte-correct, but the
+capacity estimate is not the complete image size. Use `card.json`'s total
+raw size for the card-capacity decision. **Needs Mac:** test Imager's actual
+capacity preflight and complete write to a disposable target; no physical
+write or full Imager executable ran in the VM.
 
 ### Where the parts live
 
@@ -179,6 +237,7 @@ every point is done. Being in the build or passing a guest test is not enough.
 | PortMaster, 32-bit ports | Wi-Fi first. Then install and play one port, with the pack chosen and with it left out |
 | TV output | A picture and sound on a real TV, plugging in and out, and the panel still starts as fast with no TV. Both display trees belong to the same signed build |
 | Bluetooth | Pair, reconnect and forget a controller without a command, and off costs nothing |
+| Power down idle cores | The loader for it is approved and on the card, [B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power) shows less draw at the menu, and games and the menu answer as fast as without it. Never on C |
 
 If it is part of the base, everyone has it and it is listed under "On every card". Only
 a part that can be left out becomes a choice.

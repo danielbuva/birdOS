@@ -1,0 +1,141 @@
+{
+  "hiscore.dat": {
+    "evidence": [
+      "tools/system/console.sh: installs pinned data verbatim as usr/config/retroarch/savefiles/mame/hi/hiscore.dat",
+      "Exact locked data inspected; format/comments present but no unambiguous data-specific grant identified",
+      "Matching libretro/mame revision a90e86e100f79533f257ac2b30ccefe26a76daad: COPYING sha256:7355656d8e575144fc9a33a93183be2e3ceff16e1843b1f27fed20f1183fc7cc (whole MAME program)",
+      "Matching MAME revision docs/LICENSE, sha256:6a1ee543e5282cd9061881edf462e6fdab181f328da71fc2c9a6950a80e94d01 (documentation CC0)",
+      "Matching MAME revision plugins/hiscore/init.lua, sha256:6aa5acd398009158c990657567d44eea6ff44b36a9036e6cbb39f011c26503bf (plugin source CC0, not automatically the data file)",
+      "Matching MAME revision plugins/hiscore/plugin.json, sha256:a8bff3d9247bb90d83c7d52e1bb9290eec721ff1190a5cac9c94e2c29a7dd412",
+      "Request owner to establish separate provenance and distribution terms; data not republished"
+    ],
+    "license": "Unknown data-file terms; MAME repository whole-program GPL notice, sibling high-score Lua plugin CC0, and docs CC0 do not establish this separate database license",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "ac6625f614345118fc272781640da3f2c9a7d9ed54b6ba44ec45a25ff2c55932"
+  },
+  "providers/cheat.db": {
+    "evidence": [
+      "tools/system/install-providers.sh: copies exact input to PSP/Cheats/",
+      "Matching Saramagrean/CWCheat-Database-Plus- revision 7c9fe1ae71155626cea767aed53f968de9f4051f README.md, sha256:6bb238e0609cc3f5e8b3f2e3ccfcca0164ba7797bea07fc6553327a8988eb88b",
+      "At matching revision root LICENSE and LICENSE.md returned 404; README describes project and original/third-party sources but no clear redistribution grant; owner should resolve before inclusion",
+      "Pinned database digest verified; contents not republished"
+    ],
+    "license": "Unknown database terms; matching README credits multiple third-party cheat-code collections, no clear license grant identified",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "dccabd721d9716b8a3f506c1f453ae57faaa1914c87faac2ff8fb5a9bbfa2bec"
+  },
+  "providers/compat.tar.gz": {
+    "evidence": [
+      "Exact archive contains 50 regular files, no license/notice files; selected legacy install excludes two SDL2 files, leaving 48 (40564976 bytes); sorted member SHA-256 manifest digest 9f2bdba2229fd7684904706761fa73cb41bc4aaf3e2743b3d7f31ab31e808d3b",
+      "tools/system/install-providers.sh and tools/system/release_inputs.py: legacy providers route; native-apps return before opaque compatibility extraction",
+      "tools/system/port-libs.sh uses legacy compatibility files for ABI comparison and separately source-builds replacement libraries; do not infer opaque files are in the current selected candidate",
+      "Need exact version, per-file build recipes, source correspondence, notices and installed closure; no binaries executed or redistributed"
+    ],
+    "license": "Unknown exact binary licenses and corresponding source; prebuilt shared-object filenames are not a source/version identity",
+    "patches": [
+      "tools/system/install-providers.sh: providers-only extraction omits compat/libSDL2-2.0.so.0*"
+    ],
+    "restriction": "unknown",
+    "sha256": "4eba88bf7fef74489fc7d113005aec5b335519a8901e776f7d6203bbcc58b791"
+  },
+  "providers/koreader-fonts.tgz": {
+    "evidence": [
+      "providers/koreader-fonts.tgz:README.md, sha256:06ca01c5ac448b1ffaad87d7f93c4d63489be53d35b1d9bcb29ba693f37b3de2",
+      "providers/koreader-fonts.tgz:droid/NOTICE, sha256:38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+      "providers/koreader-fonts.tgz:freefont/COPYING, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "providers/koreader-fonts.tgz:freefont-build-tweaks.patch, sha256:218c3cbd30f08b705570775d615571373598dc9e04197c3c4d9817025c722161",
+      "providers/koreader-fonts.tgz:nerdfonts/LICENSE, sha256:f0599ba5242a349cee5aa8a621e6133dc2f0b45f610015d328c964c0b07fdd07",
+      "providers/koreader-fonts.tgz:noto/LICENSE, sha256:0dab92d0544f7b233403f14b84a663bdbfa746982eda629e7f4f9ffe1b036feb",
+      "providers/koreader-fonts.tgz:urw/COPYING, sha256:57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "providers/koreader-fonts.tgz:urw/LICENSE, sha256:772b1b47eead8722156abaed483154e1dd1137e7035290550cea6444192a2e3f",
+      "providers/koreader-fonts.tgz:droid/DroidSansMono.ttf, sha256:db19a1fdaba41cc4a2fec0330e5c15e71c6dd68a3ef074f4f28268828b45c862 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:freefont/FreeSans.ttf, sha256:3a9eb2deb8877042392a9da54310a5be7be9ec1ca991ce240f45543e587fce46 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:freefont/FreeSerif.ttf, sha256:ad3968974ad6964dfa55d3741063e60232d51123987e18ecee00c7b1695644e6 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:nerdfonts/symbols.ttf, sha256:3887de549fa590384893229e24302ebad818cedb659632978c21e26047999121 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoNaskhArabic-Bold.ttf, sha256:99922bfc33f0851f71ec6b4a9d0e445bc6be22a2c4b896cefd19c7f8df703363 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoNaskhArabic-Regular.ttf, sha256:c07c44b165c07288c8bb30b0e05f4cf68bef3f52f394c30873f0e731b0698f21 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSans-Bold.ttf, sha256:d62ff7c27ae901ae9b5c3ef0cae4a1f091e28a7ce62b9e0fed86a38185f84971 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSans-BoldItalic.ttf, sha256:4a44bc45d89669b612d00483f01233b43caaef695f1998702126154a37093180 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSans-Italic.ttf, sha256:fd0142325f12c857b3443c2390f7f4a697b5c4017fbad4cfd16218cf33c4ddba (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSans-Regular.ttf, sha256:dac8e68fe43fca59d522fa5f763322cfb4a919c28957656c58e7836d915307d0 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansArabicUI-Bold.ttf, sha256:905ffee4bbe954d3fd725ed4f2c161dd2f6d2e304d2c725c1e0b8022194de3b9 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansArabicUI-Regular.ttf, sha256:409e307217626e94a5ad3eb71b86ba19a4ef096c2e3699083a5e6b008a5ae9a3 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansBengaliUI-Bold.ttf, sha256:acf8dc7965bc0247ccb5d3499a7a3da3a697919d4ea06f802e0fc23854e95dcf (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansBengaliUI-Regular.ttf, sha256:ab224a981b3a35c3be1592e96496cea5b830e81e02d5ad0fda9946bf7dd7e10f (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansCJKsc-Regular.otf, sha256:1652500938055a232cfbfa321de6ebaadfc5635dd9f75e369bc991d14a6512dd (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansDevanagariUI-Bold.ttf, sha256:d6c94138baa8469b96a5f6c5c0f2116fccf0e7bb0c1818590fc7ce85a25f574c (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSansDevanagariUI-Regular.ttf, sha256:57762feaffa381e5534295749677e85e242ee98e0995ab16d69f8bddbe425325 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSerif-Bold.ttf, sha256:cb70f8c03df3ea688a9d3aafccf4bfa32a75adee3730505227011f98edabf59f (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSerif-BoldItalic.ttf, sha256:f65406a370754bdabd9999e022179821381f9fbd45c45fd674138e8dcd652ba6 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSerif-Italic.ttf, sha256:1a304adf60b705e29b48463ae303fc20fc7e8d041fc68e55efa5ee49137ca8bc (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:noto/NotoSerif-Regular.ttf, sha256:978a488c634f845980ea43e22a6f57c63db819d22f3275f58b1fdd0b0938c576 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/Dingbats.cff, sha256:97e0baffd4116fbf16e2a8b5a033304519884efd3f8c9e6a7ed1913b221f442a (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusMono-Bold.cff, sha256:5c80a5324bbcfe4e14113a31794058a6d3589d937a4bc3cee91f13bc158d6736 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusMono-BoldOblique.cff, sha256:7e2a8dcd84fb453f81bcb4fc278936ce5e2fee53711a8ac90dee9f64318456e0 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusMono-Oblique.cff, sha256:4a2bfaab53c10a18b425d56841f91b4a7f565a208cfcca9b3009f51eed999ea8 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusMono-Regular.cff, sha256:c5e8301fe57582c9a8e1d1543f671296cb7d6ff86eb95ab265bcdc7e5332b576 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusRomNo9L-Med.cff, sha256:42ba32ef8abbf6f3e2f51a520cf28397ba2b2e4fa5ad56ed96fe5d28afadf971 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusRomNo9L-MedIta.cff, sha256:84c94741b5ce7ede6594ea8f5a20926e61086a23389ddab3d8dd909d9a90a7d4 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusRomNo9L-Reg.cff, sha256:bd647fb1adc6d43d9ec75b740f311652b21e0e408d85ada2b22e3fea3af9d1c7 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusRomNo9L-RegIta.cff, sha256:0d5e62facceb45356c3b13b0d312da8adbfe5027c469602abc2e695d3a1ec167 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusSanL-Bol.cff, sha256:7ad3b4275b8c7809d4a7679c089d0f02c4cd75e3fff10b43f0bd34dab9ca62ef (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusSanL-BolIta.cff, sha256:ea4c3906330fa22a0cc118f29168fdacb8a95b1ad9bb9cc84ea1e697428d0374 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusSanL-Reg.cff, sha256:14fb12cd8d4c7346b1b33e2c9aced865354d84b7bd878a1d43befc78277bab0e (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/NimbusSanL-RegIta.cff, sha256:0289fe359697650894067f2d57f45597dc8ad6834e2f8566a279f9e8c929e6a4 (embedded font notice inspected)",
+      "providers/koreader-fonts.tgz:urw/StandardSymL.cff, sha256:25435cff409d50d86ec1ae2920d9380e3f8b2dd5dc3a24577b1eec81e1baf70d (embedded font notice inspected)",
+      "Archive has 43 regular files; embedded name/notice fields examined in 35 font files ({'droid': 1, 'freefont': 2, 'nerdfonts': 1, 'noto': 17, 'urw': 14}); FontTools 4.61.1, no font installed or rendered",
+      "freefont-build-tweaks.patch is present, but reader.sh unpacks prebuilt font data; corresponding editable FreeFont sources and patch/build identity still needed",
+      "Nerd Fonts license note refers to individual licenses for extra glyphs; Noto-derived font metadata alone does not cover these symbols",
+      "tools/system/reader.sh: stages resources/fonts for KOReader build, excludes original resources/fonts directory during built-output rsync; confirm actual installed font files and notices"
+    ],
+    "license": "Droid Apache-2.0; FreeFont GPL-3.0-or-later with document embedding exception in font metadata; Noto OFL-1.1; URW AGPL-3.0 with document embedding exception; Nerd Fonts individual symbol licenses and exact editable source correspondence unresolved",
+    "patches": [],
+    "restriction": "unknown",
+    "sha256": "33d5b394e92f87c123ce5c697fbd80d64619db4def7a718e8e0d185e1c0178b5"
+  },
+  "providers/oga.tgz": {
+    "evidence": [
+      "tools/system/providers.sh: only the common libevdev patch selected; platform-specific RK3326/S922X patches not selected for birdOS",
+      "patches.tgz:projects/ROCKNIX/packages/apps/oga_controls/package.mk, sha256:f905835eed8ca59674115da510f217715b58b031f50246d1456bc0c325d9c75d",
+      "patches.tgz:projects/ROCKNIX/packages/apps/oga_controls/patches/000-fix-libevdev.patch, sha256:e76023ce1a0a9a0a1a70b4daf4b9f9917342e0122e189d839d9952cbf6e4fa1b",
+      "git apply replay on exact source succeeded; no target build",
+      "providers/oga.tgz:LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "providers/oga.tgz:main.c, sha256:b41c43002107f9117e6e9393eafb92c0363bb65c738dcb4f91247a210694bd8e",
+      "providers/oga.tgz:README.md, sha256:2d41656088a962905d2232e808a899b4e8fcf4e7780ecd589d38927815f43124",
+      "providers/oga.tgz:oga_controls_settings.txt, sha256:2cd575f4c93b4e41029812d6533d8dfdc1bb92de233f8397ba91f3c30cbe85e0"
+    ],
+    "license": "GPL-2.0-or-later main.c source header and GPLv2 text",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/apps/oga_controls/patches/000-fix-libevdev.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "cdfa89581e3494220ef1d91246376179947bdd2ba1dd084249c224cc9ce0d8f4"
+  },
+  "providers/openbor.tgz": {
+    "evidence": [
+      "tools/system/providers.sh and tools/system/install-providers.sh: native engine build plus pinned master.cfg and generated launcher",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/package.mk, sha256:604b462e3d5c8f93211181db833b49a3786d50dc24c436824a1a1aa01c8be38e",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/patches/openbor-02-addplatform.patch, sha256:194ca1b6a4553ed7020046799c7fc4db9f56b91a174a719d77b2c82221d61b70",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/config/master.cfg, sha256:9c6f63cffaca7a733b7c84ba66f532954be461750e726db271254cc2d30d9c46",
+      "tools/system/openbor.patch, sha256:ecff435feabb83225d190ba5c177f5583a6b17d7b257461195e7b3f901e55609",
+      "After upstream patch and -Werror removal, intermediate engine/Makefile SHA-256 a848d2a5b5fd0970bc3d35ce62b81daa6b5f2055483a4141997423d9c442c525 matches recipe; local git apply passed; no target build or version script execution",
+      "Archive also contains separate non-Linux engine/dc/menu/menu.pak and engine/xbox/data/menu.pak and tools; no redistribution claim for these files or a corresponding complete tool source bundle",
+      "providers/openbor.tgz:LICENSE, sha256:b8f3916944f0b5aee216ef7a494820d17ae658336a4680992dc244ebedecf3ea",
+      "providers/openbor.tgz:engine/LICENSE, sha256:adfc28feba4d32bb3933b29fe55fd0a6aa746084704c3ee71fc3f732706b9aa4",
+      "providers/openbor.tgz:tools/LICENSE, sha256:36a6fc65207577c2b1b8094f777ea68c8e0038eae451381ee2455a788516d565",
+      "providers/openbor.tgz:tools/7-Zip/license.txt, sha256:ecb53b3791535a11c0acfd9f2ab0a3006d35700b7b470503ace12522630d1d40",
+      "providers/openbor.tgz:engine/source/webmlib/nestegg/LICENSE, sha256:505ee8e018326f36bb4070f69c6eb3caa6079b8fb796cd53a8d1bb168337e5ae"
+    ],
+    "license": "BSD-3-Clause-style engine/root notices; nested nestegg ISC-style, separate tools BSD and 7-Zip LGPL-2.1-or-later notices; included non-Linux menu PAK and tool source correspondence not established",
+    "patches": [
+      "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/patches/openbor-02-addplatform.patch (normal patch replay, first hunk fuzz 1 and offsets)",
+      "tools/system/providers.sh: remove -Werror from engine/Makefile; exact intermediate digest matched",
+      "tools/system/openbor.patch (git apply replay passed)",
+      "tools/system/providers.sh: copy bird-openbor.c/h, bird-save.h, bird-close.h; version generation (not run)"
+    ],
+    "restriction": "unknown",
+    "sha256": "8a21e40b31bf04fd5212d1bb86452f1843fcd0e8a54d073e474e51f4fc130973"
+  }
+}

@@ -33,7 +33,6 @@ case "${BIRD_TEST_DELAY:-}:$*" in
 		[ ! -e "$BIRD_TEST_EVENTS.blocked" ] || exit 1 ;;
 esac
 case "$*" in
-	'load-module '*) [ "${BIRD_TEST_MODULE_FAIL:-0}" = 0 ] || exit 1 ;;
 	get-default-sink)
 		count=$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")
 		case "${BIRD_TEST_ROUTE:-speaker}:$count" in
@@ -139,7 +138,7 @@ cat >"$TMP/bin/sleep" <<'EOF'
 printf 'delay %s\n' "$1" >>"$BIRD_TEST_EVENTS"
 EOF
 chmod +x "$TMP/bin/timeout" "$TMP/bin/sleep"
-# Only the connected split-boot cases below enable the background worker.
+# Only the split-boot cases below enable the background worker.
 export BIRD_TEST_ASYNC=0
 cat >"$TMP/functions" <<'EOF'
 set_setting() {
@@ -161,14 +160,13 @@ run_restore() {
 	"$TMP/volume-test.sh" restore >"$TMP/audio-result"
 }
 
-# Fixed boot retains Bluetooth and HDMI selection, keeping the saved level
-# without issuing a config write, unmuting or touching a nonexistent Master.
+# Fixed boot leaves output selection to the audio session and keeps the
+# saved level without issuing a config write, unmuting or touching a nonexistent Master.
 : >"$BIRD_TEST_EVENTS"
 BIRD_TEST_ACTIVE=0 "$TMP/volume-test.sh" boot
 cat >"$TMP/boot.expected" <<'EOF'
 systemctl is-active --quiet pipewire
 systemctl start pipewire
-pactl load-module module-switch-on-connect blocklist=DirtyWave_M8|hdmi
 pactl get-default-sink
 pactl get-default-sink
 pactl -- set-sink-volume speaker 50%
@@ -193,44 +191,27 @@ for mode in missing asleep wake; do
 	case "$mode" in
 	missing) [ "$rc" = 1 ] && [ "$(grep -c '^gain ' "$BIRD_TEST_EVENTS")" = 6 ] || exit 1 ;;
 	asleep) [ "$rc" = 0 ] && grep -qx 'Bird boot volume deferred to standby' "$TMP/result" || exit 1
-		[ "$(wc -l <"$BIRD_TEST_EVENTS")" -eq 1 ] ;;
+		[ "$(grep -vc '^systemctl ' "$BIRD_TEST_EVENTS")" -eq 1 ] ;;
 	wake) [ "$rc" = 0 ] && grep -qx 'gain 50 boot' "$BIRD_TEST_EVENTS" || exit 1 ;;
 	esac
 done
+# First setup waits for a concrete output too, for a bounded time.
+for mode in missing found; do
+	: >"$BIRD_TEST_EVENTS"
+	PATH="$TMP/bin:$PATH" MODE="$mode" DEVICE_VOLUME=75 "$TMP/volume-test.sh" boot
+	[ "$(tail -n 1 "$BIRD_TEST_EVENTS")" = 'volume 75' ]
+	[ "$(grep -c '^gain ' "$BIRD_TEST_EVENTS")" = "$([ "$mode" = missing ] && echo 5 || echo 1)" ]
+done
 rm "$TMP/bin/bird-gain"
 unset STATE
-# The split boot must produce the same sequence exactly once. The first
-# invocation must not restore volume even if the config is missing.
-: >"$BIRD_TEST_EVENTS"
-mv "$TMP/storage/.config/system/configs/system.cfg" "$TMP/config.saved"
-BIRD_TEST_ACTIVE=0 "$TMP/volume-test.sh" boot connect
-head -3 "$TMP/boot.expected" >"$TMP/connected.expected"
-cmp "$TMP/connected.expected" "$BIRD_TEST_EVENTS"
-mv "$TMP/config.saved" "$TMP/storage/.config/system/configs/system.cfg"
-"$TMP/volume-test.sh" boot connected
-cmp "$TMP/boot.expected" "$BIRD_TEST_EVENTS"
-: >"$BIRD_TEST_EVENTS"
-if BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot connect; then
-	echo 'premature module failure reported a successful connection' >&2
-	exit 1
-fi
-reject_audio_event 'set-sink-volume'
-BIRD_TEST_MODULE_FAIL=1 "$TMP/volume-test.sh" boot
-grep -Fxq 'pactl -- set-sink-volume speaker 50%' "$BIRD_TEST_EVENTS"
-# Pulse accepts the module request before the default speaker exists.
+# The server answers before the default speaker exists.
 # Bound retries and exercise the original failure without host sleeps.
 check_late_sink() {
 	failures=$1
-	shift
 	: >"$BIRD_TEST_EVENTS"
 	result=0
-	PATH="$TMP/bin:$PATH" BIRD_TEST_LATE_SINK=$failures "$TMP/volume-test.sh" boot "$@" || result=$?
-	if [ "${1:-}" = connected ]; then
-		reject_audio_event 'load-module|systemctl'
-	else
-		[ "$(grep -c 'load-module' "$BIRD_TEST_EVENTS")" -eq 1 ]
-	fi
-	reject_audio_event 'set-sink-mute|^volume '
+	PATH="$TMP/bin:$PATH" BIRD_TEST_LATE_SINK=$failures "$TMP/volume-test.sh" boot || result=$?
+	reject_audio_event 'load-module|set-sink-mute|^volume '
 	if [ "$failures" = 2 ]; then
 		[ "$result" -eq 0 ]
 		[ "$(grep -c 'set-sink-volume' "$BIRD_TEST_EVENTS")" -eq 3 ]
@@ -243,22 +224,21 @@ check_late_sink() {
 }
 for failures in 2 99; do
 	check_late_sink "$failures"
-	check_late_sink "$failures" connected
 done
-# Boot starts the worker only after joining the connector. Verify that a
+# Boot starts the worker without waiting for the server. Verify that a
 # placeholder and a missing default never absorb the saved volume. Changing
 # volume while waiting must supersede the value at dispatch.
 export BIRD_TEST_ASYNC=1
 for route in late missing; do
 	: >"$BIRD_TEST_EVENTS"
-	PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=$route "$TMP/volume-test.sh" boot connected \
+	PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=$route "$TMP/volume-test.sh" boot \
 		>"$TMP/route.log"
 	for i in $(seq 1 200); do
 		[ -e "$TMP/run/bird/boot-volume-pending" ] || break
 		sleep 0.01
 	done
 	[ ! -e "$TMP/run/bird/boot-volume-pending" ]
-	reject_audio_event 'load-module|systemctl|set-sink-mute|^volume |set-sink-volume (auto_null|@DEFAULT_SINK@)'
+	reject_audio_event 'load-module|set-sink-mute|^volume |set-sink-volume (auto_null|@DEFAULT_SINK@)'
 	if [ "$route" = late ]; then
 		[ "$(grep -c '^pactl get-default-sink' "$BIRD_TEST_EVENTS")" = 5 ]
 		grep -Fxq 'pactl -- set-sink-volume headphones 35%' "$BIRD_TEST_EVENTS"
@@ -274,7 +254,7 @@ done
 # The first app joins the existing worker before checking volume and mute.
 printf '%s\n' 'system.audio.volume=50' >"$BIRD_TEST_CONFIG"
 : >"$BIRD_TEST_EVENTS"
-PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=queued "$TMP/volume-test.sh" boot connected \
+PATH="$TMP/bin:$PATH" BIRD_TEST_ROUTE=queued "$TMP/volume-test.sh" boot \
 	>"$TMP/route.log"
 PATH="$TMP/bin:$PATH" BIRD_TEST_JACK=off BIRD_TEST_SPEAKER=on \
 	"$TMP/volume-test.sh" restore >"$TMP/restore.log"
@@ -300,9 +280,8 @@ reject_audio_event 'list short sinks'
 grep -Fxq 'volume 75' "$BIRD_TEST_EVENTS"
 reject_audio_event 'systemctl start'
 : >"$BIRD_TEST_EVENTS"
-DEVICE_VOLUME=75 sh "$TMP/volume-test.sh" boot connect
-reject_audio_event '^volume '
-DEVICE_VOLUME=75 sh "$TMP/volume-test.sh" boot connected
+BIRD_TEST_ACTIVE=0 DEVICE_VOLUME=75 sh "$TMP/volume-test.sh" boot
+[ "$(sed -n 2p "$BIRD_TEST_EVENTS")" = 'systemctl start pipewire' ]
 [ "$(tail -n 1 "$BIRD_TEST_EVENTS")" = 'volume 75' ]
 : >"$TMP/storage/.config/system/configs/system.cfg"
 "$TMP/volume-test.sh" boot

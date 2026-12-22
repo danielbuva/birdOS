@@ -1,6 +1,6 @@
 /* LD_PRELOAD for test-bird-bluetooth.py: Tools > Bluetooth on a host. The
  * panel is the file $FAKE_FB and the built-in pad is the FIFO $FAKE_PAD,
- * which answers the device contract's name and IDs as event4. */
+ * opened as event4. Any question to the pad, or another node, fails. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -8,7 +8,6 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include "bird-device-contract.h"
 
 static int pad = -1;
@@ -27,7 +26,7 @@ int open(const char *path, int flags, ...)
     if (!strcmp(path, "/dev/input/event4"))
         return pad = real(getenv("FAKE_PAD"), O_RDONLY | O_NONBLOCK);
     if (!strncmp(path, "/dev/input/event", 16))
-        return -1;
+        abort();
     return real(path, flags, mode);
 }
 
@@ -40,15 +39,7 @@ int ioctl(int fd, unsigned long request, ...)
     va_end(ap);
     if (!real)
         real = (int (*)(int, unsigned long, ...))dlsym(RTLD_NEXT, "ioctl");
-    if (fd == pad && _IOC_TYPE(request) == 'E' && _IOC_NR(request) == 0x06) {
-        strcpy(arg, BIRD_DEVICE_INPUT_NAME);
-        return (int)strlen(BIRD_DEVICE_INPUT_NAME);
-    }
-    if (fd == pad && request == EVIOCGID) {
-        struct input_id id = { BIRD_DEVICE_INPUT_BUS, BIRD_DEVICE_INPUT_VENDOR,
-                               BIRD_DEVICE_INPUT_PRODUCT, BIRD_DEVICE_INPUT_VERSION };
-        memcpy(arg, &id, sizeof(id));
-        return 0;
-    }
+    if (fd == pad)
+        abort(); /* the pad's node is fixed, nothing asks what it is */
     return real(fd, request, arg);
 }

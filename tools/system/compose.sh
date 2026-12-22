@@ -71,24 +71,15 @@ case $1 in
     apps-armhf) exec bash /recipe/armhf.sh ;;
     apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
-    saves|saves-armhf)
+    saves)
         # The built frontend and core, stopped before every file change.
         lib=/work/root/target/usr/lib
-        if [[ $1 = saves-armhf ]]; then
-            cc=arm-birdos-linux-gnueabihf-gcc ld=ld-linux-armhf.so.3 exe=retroarch32
-        else
-            cc=aarch64-birdos-linux-gnu-gcc ld=ld-linux-aarch64.so.1 exe=retroarch
-        fi
-        build=("/work/root/host/bin/$cc" -shared -fPIC -O1 -Wall -Werror)
-        run=("$lib/$ld" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib"
-            --preload /tmp/stop.so "/work/apps/root/usr/bin/$exe")
+        build=(/work/root/host/bin/aarch64-birdos-linux-gnu-gcc -shared -fPIC -O1 -Wall -Werror)
+        run=("$lib/ld-linux-aarch64.so.1" --library-path "/work/apps/root/usr/lib:$lib:$lib/pulseaudio:/work/apps/sdk/usr/lib"
+            --preload /tmp/stop.so /work/apps/root/usr/bin/retroarch)
         "${build[@]}" /recipe/check-stop.c -o /tmp/stop.so -ldl
-        if [[ $1 = saves-armhf ]]; then
-            python3 -B /recipe/check-ds.py /work/cores/core-desmume/usr/lib32/libretro/desmume_libretro.so "${run[@]}"
-        else
-            python3 -B /recipe/check-handover.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
-            python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
-        fi
+        python3 -B /recipe/check-handover.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
+        python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
         # Link the same objects with four menu actions on test hotkeys.
         # Leave the production frontend, bindings and core API unchanged.
         PATH=/work/root/host/bin:$PATH make -s -C /work/apps/retroarch -f Makefile -f - \
@@ -113,7 +104,6 @@ MAKE
                 savestate_features deterministic >"/tmp/${core}_libretro.info"
         done
         python3 -B /recipe/check-files.py /tmp/early_libretro.so /tmp/late_libretro.so /tmp/deep_libretro.so /tmp/card_libretro.so "${run[@]}"
-        if [[ $1 = saves-armhf ]]; then exit 0; fi
         exec python3 -B /recipe/check-refuse.py /work/cores "${run[@]}" ;;
     base|armhf)
         make

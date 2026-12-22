@@ -118,7 +118,8 @@ shutdown, SSH and L2+R2 all pass on C. Follow the
 Then install the same bundle on B.
 
 **Data must work with both builds until acceptance.** Switching back changes
-the system, never saves or settings. A build that needs a new STORAGE or save
+the system, never saves or settings. Both builds use the same
+[save folders](DATA_V1.md#managed-core-ownership). A build that needs a new STORAGE or save
 format converts a verified copy after acceptance, as in
 [DATA_V1](DATA_V1.md#trial-writes-and-automatic-recovery-experiment-only).
 
@@ -276,7 +277,8 @@ change from cold on C before publishing it, with a reader at hand.
 
 ### Rescue tool
 
-*Built 2026-12-21, tested on a host and in a guest, installed nowhere.*
+*Built 2026-12-21 and in every build since build 4. Card mode and going back worked
+on A. Repairing a damaged build ran only on a host and in a guest.*
 [bird-rescue.c](../launcher/bird-rescue.c) reads the same signed description
 as `offline.py` with the public key and contract compiled in. It repairs the
 installed build and switches back. It never installs a newer build, accepts
@@ -401,7 +403,10 @@ The design above works with every option. No recommendation is made here.
 
 The one-use trial also changes step 5: the selector would switch only after
 the new build has started once. An automatic return is a separate yes or no
-for dani, because it reverses the current no-automatic-rollback rule. A
+for dani, because it reverses the current no-automatic-rollback rule. Another
+H700 system, Unslot, is reported to go back by itself when a new version never
+starts (its code was not read). The one-use trial is birdOS's way to the same
+result. A
 loader change is never part of a build bundle and needs its own recovery plan.
 
 ### BIRD size

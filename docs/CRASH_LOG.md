@@ -3,8 +3,8 @@
 State: **the RAM log is installed since build 4. It works on A and B and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
-on every console. It is installed on A and C since v0.1.0-alpha.1-i4e5879b and
-[named every ending tried so far](#device-trial). B has it too.
+on every console. It is installed on A, B and C since v0.1.0-alpha.1-i4e5879b and
+[named every ending tried so far](#device-trial).
 
 C restarted once during standby trials and left nothing behind
 ([reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence)). After the next
@@ -28,9 +28,18 @@ The collector names one kind per boot:
 | `kernel-oops` | A dmesg record without a panic line, or `kernel-oops.txt` on the card | All records |
 | `clean-restart` | The console ring ends with `reboot: Restarting system` or `reboot: Power down`, or the card note says `clean` | Summary only |
 | `sysrq-reset` | The console ring ends with `sysrq: Resetting` (bird-reset-origin, emergency resets) | All records |
-| `reset-without-notice` | A console ring with no ending notice: watchdog, hang, reset line or supply glitch that kept RAM | All records |
-| `ended-without-shutdown` | No RAM records and the card note still says `running`: a crash, a freeze, a held power key or lost power | Summary |
+| `reset-without-notice` | A readable console ring with no ending notice and no `clean` note: watchdog, hang, reset line or supply glitch that kept RAM | All records |
+| `ended-without-shutdown` | No readable RAM records and the card note still says `running`: a crash, a freeze, a held power key or lost power | Summary |
+| `unknown` | Only unreadable RAM records and no note | Summary only |
 | `no-record` | No records and no note, as on a card's first start | Summary only |
+
+**An unreadable RAM record is no evidence.** RAM that lost part of its charge can
+still come back as a record. One is unreadable when it is empty, can't be
+unpacked, has blocks the parity can't repair or isn't text, unless it still holds
+a known last line such as `Kernel panic - not syncing`. The summary names it with
+`(unreadable)` and it isn't copied to the card. Only a readable panic, oops or
+`sysrq: Resetting` outranks a `clean` note. B once named a normal shutdown
+`reset-without-notice` for this reason. Fixed in source, host-tested only.
 
 Every boot rewrites `Bird/log/last-restart.txt` with the running build, the kind, boot ID,
 the note the previous boot left (`before`, with its build), pstore backend, the PMIC line and the record names. Unexpected endings
@@ -51,8 +60,8 @@ bird-init has not.
 
 ## The note on the card
 
-`Bird/log/session.txt` is one 128-byte line: state, boot ID, build. RAM records
-win over it when they survive.
+`Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
+in RAM win over it.
 
 | When | Who | What |
 | --- | --- | --- |
@@ -70,7 +79,7 @@ win over it when they survive.
   collector ran leaves the earlier note for the next start to report.
 - The note cannot say what went wrong. It also misses an ending before the
   collector runs, and reads `clean` when the system hangs in the last step,
-  while unmounting.
+  while unmounting, even if the console ring survived without an ending.
 - After an oops that ends in a freeze or a held power key the messages are
   lost. A reader that saved them at once would need another process or a wakeup
   of bird-init for every kernel message, so there is none.
@@ -98,7 +107,7 @@ What the file holds, in this order:
 - **Logs:** `last-restart.txt`; the summary of each crash directory, newest
   first; the newest one's records (24 KiB each at most); the last 32 KiB of
   this start's kernel messages; the last 16 KiB of the menu's log
-  (`/run/bird/log/essway`).
+  (`Bird/log/stock-root-supervisor.log`).
 
 Nothing private, because testers post it in public. Settings and console lines
 are built from known fields, so they can't carry a name. Every log line passes
@@ -108,16 +117,18 @@ are built from known fields, so they can't carry a name. Every log line passes
 | --- | --- |
 | Everything after the first folder of the user's own things (ROMS, MEDIA, Saves, States, screenshots, ports, remappings, home and the rest in the header). The ROMS system folder and the file extension stay | `/storage/roms/gba/My Game (USA).gba` becomes `/storage/roms/gba/<private>.gba` |
 | The value after SSID, PSK, password, passphrase, secret, token, host, user or nick name, to the end of the line | `SSID "<private>` |
-| Serial numbers and UUIDs, one word | `SerialNumber: <private>`, `root=PARTUUID=<private>` |
+| Serial numbers and UUIDs, one word. A boot ID stays: it names no device | `SerialNumber: <private>`, `root=PARTUUID=<private>` |
+| The name of a Bluetooth device | `input: <private> as /devices/virtual/...`, `pairing <private>` |
 | Wi-Fi and Bluetooth addresses, BlueZ `dev_` paths, IPv4 and IPv6 addresses | `XX:XX:XX:XX:XX:XX`, `<ip>` |
 | A line over 2 KiB, whole, so no path is split where its second half no longer looks like a path | `<long line left out>` |
 
 Never read: the card's serial number or CID, system.cfg apart from the
 Bluetooth switch, favorites, recents, the library, the network and Bluetooth
-stores, and the other files in `Bird/log`. Names have spaces, so only a quote,
-a tab or a following `key=` ends a private path; the rest of that line goes
-with it. A Bluetooth or USB device's own name can still appear in a kernel
-line (`input: 8BitDo Ultimate 2 as ...`); pads report their product name.
+stores, and the other files in `Bird/log`. Names have spaces and quotes
+("Link's Awakening"), so only the quote that opened a private path, a tab or a
+following `key=` ends it; the rest of that line goes with it. A Bluetooth
+device's own name goes too, because people name them after themselves. A USB
+device's product name can still appear in a kernel line.
 
 Costs: nothing at start or in the menu, and nothing runs until the row is
 pressed. Launcher text grows 16 bytes (final 62,364 -> 62,380, early 58,868

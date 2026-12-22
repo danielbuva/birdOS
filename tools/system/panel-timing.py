@@ -3,14 +3,15 @@
 
     panel-timing.py show FILE.panel
     panel-timing.py solve FILE.panel HZ [--index N]
-    panel-timing.py trial FILE.panel HZ OUT.panel [--index N]
+    panel-timing.py trial FILE.panel HZ OUT.panel [--index N] [--times N]
 
 `show` decodes the timing records of a panel description (the format of
 ROCKNIX's generic panel patch 0110: big-endian, 16-byte header, 48-byte
 configuration, 32-byte timing records, then commands). `solve` finds the
 record closest to a target refresh that the pinned 7.0.11 clock code can
-produce exactly. `trial` appends the record `pick` chooses, never preferred;
-kernel.sh runs it for each console rate birdOS matches
+produce exactly. `trial` appends the record `pick` chooses (same clock,
+front porches only, so the switch needs no modeset), never preferred;
+kernel.sh runs it for each console rate birdOS matches when panel_rates=1
 (docs/DISPLAY_REFRESH_PROPOSAL.md).
 
 The clock model follows Linux 7.0.11: sun4i_tcon_dclk.c walks TCON dividers
@@ -141,28 +142,31 @@ def solve(stock, target, khz=(24_000, 27_000), extra=(16, 32), min_div=1, limit=
     return out
 
 
-def vco(name, parent):
-    """The video PLL's own rate behind a tcon-lcd0 parent."""
-    return parent if name.endswith("-4x") else parent * 4
-
-
-def pick(stock, target, within=50):
+def pick(stock, target, within=50, shrink=8, grow=(32, 160)):
     """The record birdOS builds for a target refresh.
 
-    Among exact-clock records within `within` ppm, take the lowest PLL rate
-    (it relocks on every switch and is the one cost that grows with it), then
-    the fewest added pixels. Original crystals drift more than 50 ppm, so the
-    last few ppm buy nothing a player can see. Targets below the panel's own
-    rate may lengthen the vertical blank as far as they need (50 Hz needs
-    about 100 lines); horizontal timing stays within 16 pixels."""
+    It keeps the panel's own pixel clock, sync widths and back porches and
+    moves only the front porches, so h700-retime.patch can switch to it
+    with new totals and the panel on: no PLL relock, no modeset. Among
+    records within `within` ppm it takes the smallest porch change, then
+    the smallest error. Original crystals drift more than 50 ppm, so the
+    last few ppm buy nothing a player can see. Porches may shrink by up to
+    `shrink` and grow by up to `grow` (horizontal, vertical); 50 Hz needs
+    about 100 more lines."""
     ht0, vt0 = totals(stock)
-    need = max(0, int(vt0 * (refresh(stock) / target - 1)))
-    found = solve(stock, target, extra=(16, max(32, need + 64)), limit=400)
-    close = [f for f in found if f[0] <= within]
-    if not close:
-        return found[0]
-    return min(close, key=lambda f: (vco(f[2], f[3]),
-                                     f[1]["hfp"] - stock["hfp"] + f[1]["vfp"] - stock["vfp"], f[0]))
+    hz = stock["khz"] * 1000
+    best = None
+    for dh in range(-min(shrink, stock["hfp"] - 1), grow[0] + 1):
+        for dv in range(-min(shrink, stock["vfp"] - 1), grow[1] + 1):
+            err = abs(Fraction(hz, (ht0 + dh) * (vt0 + dv)) - target) / target
+            key = (err > Fraction(within, 10**6), abs(dh) + abs(dv) if err <= Fraction(within, 10**6) else 0,
+                   err)
+            if best is None or key < best[0]:
+                best = (key, dh, dv)
+    _, dh, dv = best
+    t = dict(stock, hfp=stock["hfp"] + dh, vfp=stock["vfp"] + dv)
+    got, name, parent, div = dot_clock(hz)
+    return float(best[0][2]) * 1e6, t, name, parent, div
 
 
 def append(blob, record):
@@ -191,6 +195,11 @@ def main(argv):
         at = argv.index("--index")
         index = int(argv[at + 1])
         del argv[at:at + 2]
+    times = 1
+    if "--times" in argv:       # each picture shown N times: N * HZ
+        at = argv.index("--times")
+        times = int(argv[at + 1])
+        del argv[at:at + 2]
     blob = open(argv[1], "rb").read()
     preferred, timings = decode(blob)
     if argv[0] == "show":
@@ -199,7 +208,7 @@ def main(argv):
             mark = "*" if i == preferred else " "
             print(f"{mark}{i}: {describe(t)}; clock {got} Hz from {name} {parent} / {div}")
         return 0
-    target = Fraction(argv[2])
+    target = Fraction(argv[2]) * times
     if argv[0] == "solve":
         found = solve(timings[index], target)
         for ppm, t, name, parent, div in found:

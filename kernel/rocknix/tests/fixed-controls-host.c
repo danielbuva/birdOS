@@ -1,6 +1,7 @@
 /* Host behavioral harness for the exact production exec handshake and poll
  * recovery code. Linux syscall numbers are mapped to host libc only here. */
 
+#define _DEFAULT_SOURCE
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,9 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+/* The program below brings Linux flag values. This is the host's own. */
+enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND };
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
@@ -32,7 +36,9 @@ static unsigned fake_close_calls;
 static unsigned fake_sleep_calls;
 static u64 fake_sleep_ns;
 static int fake_discovery;
-static const char *fake_event_names[EVENT_SCAN_COUNT];
+#define FAKE_EVENTS 32
+static int fake_event_present[FAKE_EVENTS];
+static int fake_foreign_open;
 static unsigned fake_discovery_open_calls;
 static unsigned fake_discovery_ioctl_calls;
 static unsigned fake_discovery_close_calls;
@@ -46,11 +52,13 @@ static int fake_watch_fd;
 static const void *fake_watch_payload;
 static u64 fake_watch_payload_bytes;
 static int fake_watch_consumed;
-static int fake_input_contract_mismatch;
 static int fake_trace_snapshot;
 static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
+static int fake_sway;
+static int fake_family;
+static int fake_worker; /* 1: cannot start, else its exit status */
 static char fake_panel[64]; /* a directory with the panel and the record */
 
 static const char *panel_path(const char *path, char *buffer, size_t size) {
@@ -74,6 +82,36 @@ static int get_level(const char *name) {
     return level;
 }
 
+static void put_text(const char *name, const char *text) {
+    char path[128];
+    FILE *file = fopen(panel_path(name, path, sizeof(path)), "w");
+    if (!file || fputs(text, file) < 0 || fclose(file)) abort();
+}
+
+static void forget(const char *name) {
+    char path[128];
+    unlink(panel_path(name, path, sizeof(path)));
+}
+
+/* What was shown since the last call. A detached process gets two seconds. */
+static int shown(const char *want) {
+    char path[128], text[256] = "";
+    int wait;
+    for (wait = 0; wait < 200; wait++) {
+        FILE *file = fopen(panel_path("/sent", path, sizeof(path)), "r");
+        if (file) {
+            text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+            fclose(file);
+        }
+        if (*want ? !strcmp(text, want) : wait == 40) break;
+        usleep(10000);
+    }
+    forget("/sent");
+    if (!strcmp(text, want)) return 1;
+    fprintf(stderr, "wanted \"%s\", shown \"%s\"\n", want, text);
+    return 0;
+}
+
 static int check(int condition, const char *message) {
     if (condition) return 1;
     fprintf(stderr, "fixed-controls C test failure: %s\n", message);
@@ -81,7 +119,8 @@ static int check(int condition, const char *message) {
 }
 
 static void reset_discovery_fixture(void) {
-    memset(fake_event_names, 0, sizeof(fake_event_names));
+    memset(fake_event_present, 0, sizeof(fake_event_present));
+    fake_foreign_open = 0;
     fake_discovery = 1;
     fake_discovery_open_calls = 0;
     fake_discovery_ioctl_calls = 0;
@@ -96,7 +135,6 @@ static void reset_discovery_fixture(void) {
     fake_watch_payload = 0;
     fake_watch_payload_bytes = 0;
     fake_watch_consumed = 0;
-    fake_input_contract_mismatch = 0;
 }
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
@@ -120,6 +158,42 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                       (int)a2 & O_ACCMODE);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
+    if (number == 48) return fake_sway ? 0 : -ENOENT_LINUX;
+    if (number == 198) {
+        if ((int)a1 != (SOCK_DGRAM | O_CLOEXEC)) return -EBADF_LINUX;
+        fake_family = (int)a0;
+        return open("/dev/null", O_RDONLY);
+    }
+    if (number == 206) {
+        /* One line per datagram, also from a detached process. */
+        static const unsigned char udp[16] = {2, 0, 55355 >> 8, 55355 & 255, 127, 0, 0, 1};
+        static const char name[] = "\1\0\0bird-kiosk-osd";
+        char path[128], line[64];
+        int length, fd;
+        int known = fake_family == 2 ? a5 == 16 && !memcmp((void *)a4, udp, 16)
+                                     : a5 == 17 && !memcmp((void *)a4, name, 17);
+        if (!known || a3 != MSG_DONTWAIT) return -EBADF_LINUX;
+        length = snprintf(line, sizeof(line), "%d<%.*s>", fake_family, (int)a2, (char *)a1);
+        fd = open(panel_path("/sent", path, sizeof(path)), HOST_APPEND, 0600);
+        if (fd < 0 || write(fd, line, (size_t)length) != length || close(fd)) abort();
+        return a2;
+    }
+    if (number == 221 && fake_panel[0]) {
+        /* The volume worker saves late. The message must follow it. */
+        char command[300];
+        char *const *args = (char *const *)a1;
+        char *const shell[] = {"sh", "-c", command, 0};
+        if (!strcmp((const char *)a0, VOLUME_PROGRAM)) {
+            if (fake_worker == 1) return -ENOENT_LINUX;
+            snprintf(command, sizeof(command),
+                     "sleep .1; printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
+                     !strcmp(args[1], "up") ? "45" : "35", fake_panel, fake_worker);
+        } else if (!strcmp((const char *)a0, OSD_PROGRAM))
+            snprintf(command, sizeof(command), "printf '[%s]' >>%s/sent", args[1], fake_panel);
+        else
+            return -ENOENT_LINUX;
+        return (long)execv("/bin/sh", shell);
+    }
     if (number == 35 && fake_panel[0]) {
         char path[128];
         return unlink(panel_path((const char *)a1, path, sizeof(path)))
@@ -129,8 +203,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int index = -1;
         fake_discovery_open_calls++;
         if (sscanf((const char *)a1, "/dev/input/event%d", &index) != 1 ||
-            index < 0 || index >= EVENT_SCAN_COUNT || !fake_event_names[index])
+            index < 0 || index >= FAKE_EVENTS)
             return -ENOENT_LINUX;
+        if (index > 4 || index == 1) fake_foreign_open = 1;
+        if (!fake_event_present[index]) return -ENOENT_LINUX;
         return 1000 + index;
     }
     if (number == 56 && fake_trace_snapshot) {
@@ -188,19 +264,12 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return (long)read((int)a0, (void *)a1, (size_t)a2);
     }
     if (number == 29 && fake_discovery && a0 >= 1000) {
-        static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-        static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
         int index = (int)a0 - 1000;
         if ((u64)a1 == EVIOCSMASK) {
             const struct input_mask *mask = (const struct input_mask *)a2;
             const u64 *bits = (const u64 *)mask->codes;
             unsigned set = 0;
-            if (index < 0 || index >= EVENT_SCAN_COUNT ||
-                !fake_event_names[index] ||
-                strcmp(fake_event_names[index], GAMEPAD_NAME))
-                return -EBADF_LINUX;
+            if (index != 4) return -EBADF_LINUX;
             for (u32 word = 0; word < mask->codes_size / 8U; word++)
                 set += (unsigned)__builtin_popcountll(bits[word]);
             if (mask->type == EV_KEY) {
@@ -216,28 +285,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             return fake_mask_refused ? -EBADF_LINUX : 0;
         }
         fake_discovery_ioctl_calls++;
-        if (index < 0 || index >= EVENT_SCAN_COUNT || !fake_event_names[index])
-            return -EBADF_LINUX;
-        if ((u64)a1 == EVIOCGNAME_128)
-            snprintf((char *)a2, 128U, "%s", fake_event_names[index]);
-        else if ((u64)a1 == EVIOCGID) {
-            struct input_id *id = (struct input_id *)a2;
-            id->bus = BIRD_DEVICE_INPUT_BUS;
-            id->vendor = BIRD_DEVICE_INPUT_VENDOR;
-            id->product = BIRD_DEVICE_INPUT_PRODUCT;
-            id->version = BIRD_DEVICE_INPUT_VERSION;
-        } else if ((u64)a1 == EVIOCGBIT_EV)
-            *(u64 *)a2 = BIRD_DEVICE_INPUT_EV_BITMAP;
-        else if ((u64)a1 == EVIOCGBIT_KEY)
-            memcpy((void *)a2, expected_key, sizeof(expected_key));
-        else if ((u64)a1 == EVIOCGBIT_ABS)
-            *(u64 *)a2 = BIRD_DEVICE_INPUT_ABS_BITMAP;
-        else if ((u64)a1 == EVIOCGBIT_FF) {
-            memcpy((void *)a2, expected_ff, sizeof(expected_ff));
-            if (fake_input_contract_mismatch) ((u64 *)a2)[1] ^= 1U;
-        } else
-            return -EBADF_LINUX;
-        return 0;
+        return -EBADF_LINUX;
     }
     if (number == 64) {
         if ((int)a0 == 1) return a2; /* discard diagnostics */
@@ -298,24 +346,24 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
 
 int main(int argc, char **argv) {
     struct input_source sources[SOURCE_COUNT] = {
-        {100, GAMEPAD_NAME},
-        {101, VOLUME_NAME},
-        {102, POWER_NAME},
-        {103, LID_NAME},
+        {100, GAMEPAD_NODE},
+        {101, VOLUME_NODE},
+        {102, POWER_NODE},
+        {103, LID_NODE},
     };
     struct control_state state = {0};
     struct suspend_state suspend = {0, 0, 0};
-    struct input_source read_source = {100, GAMEPAD_NAME};
+    struct input_source read_source = {100, GAMEPAD_NODE};
     u64 delay;
     unsigned step;
     int ok = 1;
     struct input_event key = {0};
     struct control_state discovery_state = {0};
     struct input_source discovery_sources[SOURCE_COUNT] = {
-        {-1, GAMEPAD_NAME},
-        {-1, VOLUME_NAME},
-        {-1, POWER_NAME},
-        {-1, LID_NAME},
+        {-1, GAMEPAD_NODE},
+        {-1, VOLUME_NODE},
+        {-1, POWER_NODE},
+        {-1, LID_NODE},
     };
     struct {
         s32 wd;
@@ -556,33 +604,30 @@ int main(int argc, char **argv) {
     suspend.resume_in_flight = 0;
 
     reset_discovery_fixture();
-    fake_event_names[0] = POWER_NAME;
-    fake_event_names[1] = "H616 Audio Codec Headphone Jack";
-    fake_event_names[2] = VOLUME_NAME;
-    fake_event_names[3] = LID_NAME;
-    fake_event_names[4] = GAMEPAD_NAME;
+    for (step = 0; step < 8U; step++) fake_event_present[step] = 1;
     discover_inputs(discovery_sources);
     ok &= check(discovery_sources[SOURCE_GAMEPAD].fd == 1004 &&
                     discovery_sources[SOURCE_VOLUME].fd == 1002 &&
                     discovery_sources[SOURCE_POWER].fd == 1000 &&
                     discovery_sources[SOURCE_LID].fd == 1003 &&
-                    fake_discovery_open_calls == 5U &&
-                    fake_discovery_ioctl_calls == 10U &&
+                    fake_discovery_open_calls == 4U && !fake_foreign_open &&
+                    fake_discovery_ioctl_calls == 0U &&
                     fake_mask_calls == 2U &&
-                    fake_discovery_close_calls == 1U,
-                "initial control discovery did not stop after the four sources");
+                    fake_discovery_close_calls == 0U,
+                "the four sources took more than one open each");
+    discover_inputs(discovery_sources);
+    ok &= check(fake_discovery_open_calls == 4U,
+                "open sources were opened again");
 
+    /* A foreign pad on another number is never opened, nor taken as ours. */
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
     reset_discovery_fixture();
-    fake_event_names[7] = GAMEPAD_NAME;
-    fake_input_contract_mismatch = 1;
-    try_input_event(discovery_sources, 7);
+    fake_event_present[7] = 1;
+    discover_inputs(discovery_sources);
     ok &= check(discovery_sources[SOURCE_GAMEPAD].fd < 0 &&
-                    fake_discovery_open_calls == 1U &&
-                    fake_discovery_ioctl_calls == 6U && !fake_mask_calls &&
-                    fake_discovery_close_calls == 1U,
-                "fixed controls accepted a mismatched H700 capability set");
-    fake_input_contract_mismatch = 0;
+                    fake_discovery_open_calls == 1U && !fake_foreign_open &&
+                    !fake_discovery_ioctl_calls && !fake_mask_calls,
+                "fixed controls searched other nodes for the gamepad");
 
     reset_discovery_fixture();
     fake_inotify_init_result = 90;
@@ -594,19 +639,24 @@ int main(int argc, char **argv) {
                 "control input watch did not initialize exactly once");
 
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
-    fake_event_names[7] = GAMEPAD_NAME;
+    fake_event_present[4] = 1;
+    fake_event_present[7] = 1;
     fake_mask_refused = 1;
     creation_event.wd = 1;
     creation_event.mask = IN_CREATE;
     creation_event.len = sizeof(creation_event.name);
-    snprintf(creation_event.name, sizeof(creation_event.name), "event7");
+    snprintf(creation_event.name, sizeof(creation_event.name), "event4");
     fake_watch_payload = &creation_event;
     fake_watch_payload_bytes = sizeof(creation_event);
     ok &= check(process_input_watch(90, discovery_sources) == 1 &&
-                    discovery_sources[SOURCE_GAMEPAD].fd == 1007 &&
-                    fake_discovery_open_calls == 1U &&
-                    fake_discovery_ioctl_calls == 6U && fake_mask_calls == 2U,
-                "control creation edge rescanned unrelated event nodes");
+                    discovery_sources[SOURCE_GAMEPAD].fd == 1004 &&
+                    fake_discovery_open_calls == 1U && !fake_foreign_open &&
+                    fake_discovery_ioctl_calls == 0U && fake_mask_calls == 2U,
+                "control creation edge opened unrelated event nodes");
+    fake_watch_consumed = 0;
+    ok &= check(process_input_watch(90, discovery_sources) == 1 &&
+                    fake_discovery_open_calls == 1U,
+                "a later hotplug reopened a control source");
 
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
     ok &= check(poll_timeout(discovery_sources, &discovery_state, &suspend, 0,
@@ -617,12 +667,6 @@ int main(int argc, char **argv) {
                     discovery_timeout.sec == 0 &&
                     discovery_timeout.nsec == DISCOVERY_RETRY_NS,
                 "inotify failure lost bounded polling fallback");
-    ok &= check(input_event_index("event4", 7U) == 4 &&
-                    input_event_index("event31", 8U) == 31 &&
-                    input_event_index("event32", 8U) < 0 &&
-                    input_event_index("mouse0", 7U) < 0,
-                "control creation event accepted an ambiguous node");
-
     /* A dimmed menu: the first press starts from the user's own level. */
     {
         struct control_state keys = {0};
@@ -652,12 +696,68 @@ int main(int argc, char **argv) {
         handle_volume(&press, &keys);
         ok &= check(get_level("/brightness") == 125,
                     "a volume key moved an undimmed panel");
+        ok &= check(shown(""), "a key at the menu started a message");
+
+        /* The program that owns the screen gets the level that now holds. */
+        fake_worker = 0;
+        put_text(OSD_TARGET, "kiosk\n");
+        run_volume(1);
+        ok &= check(shown("1<Volume 45\n>"), "kiosk volume message");
+        put_text(OSD_TARGET, "retroarch\n");
+        run_volume(-1);
+        ok &= check(shown("2<SHOW_MSG Volume: 35%>"), "RetroArch volume message");
+        fake_worker = 3;
+        run_volume(1);
+        ok &= check(shown("2<SHOW_MSG Volume: 45%>"), "a failed worker hid the level");
+        fake_worker = 1;
+        run_volume(1);
+        ok &= check(shown(""), "a missing worker showed a level");
+        fake_worker = 0;
+        run_brightness(1);
+        ok &= check(shown("2<SHOW_MSG Brightness: 10%>"), "RetroArch brightness message");
+        put_text(OSD_TARGET, "kiosk\n");
+        put_level("/brightness", 2499);
+        run_brightness(1);
+        ok &= check(shown("1<Brightness 100\n>"), "kiosk brightness message");
+        put_level("/brightness", 25);
+        run_brightness(-1);
+        ok &= check(shown("1<Brightness 1\n>"), "lowest brightness message");
+        put_text(OSD_TARGET, "kiosk2\n");
+        fake_sway = 1;
+        run_brightness(-1);
+        ok &= check(shown("[brightness]"), "Sway brightness helper");
+        run_volume(1);
+        ok &= check(shown("[volume]"), "Sway volume helper");
+        fake_sway = 0;
         {
-            char path[128];
-            unlink(panel_path("/brightness", path, sizeof(path)));
-            unlink(panel_path("/max_brightness", path, sizeof(path)));
-            rmdir(fake_panel);
+            static const struct { const char *text; u64 level; } saved[] = {
+                {"", 50}, {"audio.volume=0\n", 0}, {"audio.volume=7", 7},
+                {"audio.volume=100\naudio.volume=30\n", 30},
+                {"audio.volume=30\nsystem.audio.volume=60\nglobal.audio.volume=9\n", 60},
+                {"global.audio.volume=9\nsystem.audio.volume=\n", 9},
+                {"audio.volume=101\n", 50}, {"audio.volume=1000\n", 50},
+                {"audio.volume=4x\n", 50}, {"my.audio.volume=4\naudio.volumes=4\n#audio.volume=4\n", 50},
+            };
+            static char big[3000];
+            for (step = 0; step < sizeof(saved) / sizeof(*saved); step++) {
+                put_text(SETTINGS, saved[step].text);
+                ok &= check(saved_volume() == saved[step].level, saved[step].text);
+            }
+            /* The line can cross the edge of a read at any place. */
+            for (step = 480; step < 520; step++) {
+                memset(big, 'k', sizeof(big));
+                big[step] = '\n';
+                strcpy(big + step + 1, "audio.volume=65\nother=1\n");
+                put_text(SETTINGS, big);
+                ok &= check(saved_volume() == 65, "a level across two reads");
+            }
+            forget(SETTINGS);
+            ok &= check(saved_volume() == 50, "a missing settings file");
         }
+        forget(OSD_TARGET);
+        forget("/brightness");
+        forget("/max_brightness");
+        ok &= check(rmdir(fake_panel) == 0, "leftover files");
         fake_panel[0] = 0;
     }
     if (!ok) return 1;

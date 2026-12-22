@@ -39,15 +39,21 @@ console = (SYSTEM / "console.sh").read_text()
 assert "/recipe/bird-audio.c" in console and "/recipe/bird-pipewire.conf" in console
 assert "usr/share/pipewire/bird.conf" in console
 
-# One audio process. bird-init starts the daemon with this config, after
-# the codec job, and calls it ready at the Pulse socket, which the module
-# order above makes appear after the speaker.
+# One audio process. bird-init starts the daemon with this config beside the
+# job that powers the codec up, and calls it ready at the Pulse socket. The
+# module waits for that job before it probes the card; nothing else does.
 table = (SYSTEM / "bird-init.h").read_text()
 services = {m[1]: m[2] for m in re.finditer(r'\{ \.name = "([^"]+)"(.*?)\},?\n(?=\s*(?:\{|/\*|#|\}))', table, re.S)}
 assert len(services) == table.count('{ .name = "'), sorted(services)
 pipewire = services["pipewire"]
 assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
-assert re.search(r'\.after = "[^"]*\bbird-codec\b', pipewire), pipewire
+assert '.after = "bird-mounts bird-dev"' in pipewire, pipewire
+command = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', pipewire[pipewire.index("ARGV("):pipewire.index(".restart")]))
+assert re.search(r"/dev/null & export BIRD_CODEC_JOB=\$!; .*exec /usr/bin/pipewire", command), command
+assert 'getenv("BIRD_CODEC_JOB")' in (SYSTEM / "bird-audio.c").read_text()
+assert "bird-codec" not in services
+# Applications are ready without sound.
+assert "pipewire" not in re.search(r'\.after = "([^"]*)"', services["rocknix-autostart"])[1].split()
 assert '.ready_path = "/var/run/0-runtime-dir/pulse/native"' in pipewire, pipewire
 assert "wireplumber" not in services and "pipewire-pulse" not in services, sorted(services)
 # Headset audio keeps its own WirePlumber, started with bluetoothd.
@@ -74,4 +80,44 @@ order = (SYSTEM / "system-boot-order.txt").read_text().split()
 for name in ("usr/share/pipewire/bird.conf", "usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so"):
     assert name in order, name
 assert not [n for n in order if "wireplumber" in n or n in ("usr/share/pipewire/pipewire.conf", "usr/share/pipewire/pipewire-pulse.conf")]
+# RetroArch's own buffer (bird-pipewire.patch): the sizes as built, taken from
+# the patch. From 64 ms up nothing may differ from a quarter and the whole.
+# Below, one graph cycle and one missed 60 Hz refresh fit in what rate control
+# keeps, down to 40 ms, and a 50 Hz picture always finds room.
+added = "\n".join(line[1:] for line in (SYSTEM / "bird-pipewire.patch").read_text().splitlines()
+                  if line.startswith("+") and not line.startswith("+++"))
+sizes = re.search(r"^static void pwire_sizes\(.*?^\}", added, re.M | re.S)[0]
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "sizes.c"
+    source.write_text("""#include <assert.h>
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+""" + sizes + """
+int main(void)
+{
+    static const unsigned rates[] = {48000, 44100, 96000};
+    for (unsigned i = 0; i < 3; i++)
+        for (unsigned ms = 1; ms <= 512; ms++) {
+            unsigned rate = rates[i], take, room, power = 1, half = ms * rate / 2000;
+            pwire_sizes(ms, rate, &take, &room);
+            while (power * 2 <= take)
+                power *= 2;
+            if (ms >= 64) {
+                assert(take == ms * rate / 1000 / 4 && room == ms * rate / 1000);
+                continue;
+            }
+            assert(take >= rate * 128 / 48000);
+            assert(room >= half + rate / 50 + take && room >= ms * rate / 1000);
+            if (ms >= 40)
+                assert(half >= power + rate / 60);
+            if (rate == 48000)
+                assert(ms != 48 || power == 256), assert(ms != 40 || power == 128);
+        }
+    return 0;
+}
+""")
+    probe = Path(tmp) / "sizes"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=undefined", "-fno-sanitize-recover=all", "-o", probe, source], check=True)
+    subprocess.run([probe], check=True)
 print("PASS bird-audio")

@@ -1,0 +1,16 @@
+Put the FIT's three images behind its header, each on its own card sector.
+SPL then reads BL31 and U-Boot proper straight to their final address. With
+the images inside the header it read everything into a buffer first and copied
+it out with the caches off, one byte at a time since they sat 4 bytes off.
+Only the FIT changes, not SPL.
+--- a/arch/arm/dts/sunxi-u-boot.dtsi
++++ b/arch/arm/dts/sunxi-u-boot.dtsi
+@@ -44,6 +44,8 @@
+ 		fit {
+ 			description = "Configuration to load U-Boot and firmware";
+ 			#address-cells = <1>;
++			fit,external-offset = <0>;
++			fit,align = <512>;
+ 			fit,fdt-list = "of-list";
+ 
+ 			images {

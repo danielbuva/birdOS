@@ -34,7 +34,7 @@ class Graph(unittest.TestCase):
         public = json.loads((ROOT/"site/catalog.json").read_bytes())
         eligible = public["source"]["options"]
         self.assertEqual(len(eligible), 25)
-        self.assertEqual(len(public["options"]), 64)
+        self.assertEqual(len(public["options"]), 65)
         catalog_paths = {row["id"]:(row["folder"]+":"+row["core"], row["packs"][0])
                          for row in public["options"] if row["id"] in eligible and row.get("core")}
         catalog_paths.update(music=("LISTEN:mpv","mpv"), movies=("WATCH:mpv","mpv"))
@@ -248,10 +248,9 @@ class Graph(unittest.TestCase):
         self.assertNotIn("drastic",{o["id"] for o in g[0]["optional_outputs"]})
         self.assertIn("drastic",{o["id"] for o in g[1]["optional_outputs"]})
         a32={x["id"] for x in g[2]["optional_outputs"] if x.get("abi")==r.ABI32}
-        self.assertEqual(a32,{"box86","retroarch32","gpsp","desmume","pcsx_rearmed32"})
+        self.assertEqual(a32,{"box86"})
         a32_entries = {x["id"]: x["entry"] for x in g[2]["optional_outputs"] if x.get("abi") == r.ABI32}
         self.assertEqual(a32_entries["box86"], "usr/bin/box86")
-        self.assertEqual(a32_entries["pcsx_rearmed32"], "usr/lib/libretro/pcsx_rearmed32_libretro.so")
         all_lang = r.compile_plan(choice(profile="native"))
         self.assertTrue(r.languages.LEGACY_READER <= set(all_lang["languages"]["reader"]["catalog_ids"]))
 

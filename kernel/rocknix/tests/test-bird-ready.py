@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""bird-ready against the scripts it stands in for: same card, same result.
+
+The scripts run on an empty made-up card, with every absolute path moved into
+it. bird-ready must then find nothing to do, write the same values to the same
+controls and publish the same contracts. Any single difference must hand over."""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+SCRIPTS = REPO/"kernel/rocknix/stock-root"
+CC = os.environ.get("CC") or shutil.which("clang") or shutil.which("cc")
+FIRST = ("bird-fixed-platform.sh", "090-ui_service", "bird-fixed-gpu-overclock.sh", "bird-fixed-controller.sh",
+         "bird-fixed-setup.sh", "bird-fixed-logging.sh")
+SECOND = (("bird-fixed-performance.sh", "prepare"), ("bird-restore-suspend-policy.sh",), ("bird-fixed-pico8.sh",),
+          ("bird-fixed-rumble.sh",), ("bird-fixed-turbo.sh",), ("bird-fixed-sway.sh",), ("999-export",),
+          ("bird-fixed-performance.sh", "governor"))
+SETTINGS = "\n".join(("audio.volume=30", "clouddrive.mounted=0", "enable.turbo-mode=1", "rumble.enabled=0",
+                      "system.gpuperf=performance", "system.hostname=H700", "system.suspendmode=off")) + "\n"
+CPU = "sys/devices/system/cpu/"
+GPU = "sys/devices/platform/soc/1800000.gpu/"
+CONTROLS = {CPU+"cpufreq/policy0/scaling_governor": "x", CPU+"cpufreq/boost": "x",
+            CPU+"cpu1/online": "1", CPU+"cpu2/online": "1", CPU+"cpu3/online": "1",
+            GPU+"power/control": "auto", GPU+"devfreq/1800000.gpu/max_freq": "x",
+            GPU+"devfreq/1800000.gpu/governor": "x",
+            "sys/devices/platform/rocknix-singleadc-joypad/rumble_enable": "x"}
+CONFIG = "storage/.config/"
+SYSTEM_CFG = CONFIG+"system/configs/system.cfg"
+
+
+class Ready(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.top = Path(tempfile.mkdtemp()).resolve()
+        cls.tool = cls.top/"bird-ready"
+        flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", *flags,
+                        "-DBIRD_READY_TEST", "-o", cls.tool, REPO/"tools/system/bird-ready.c"], check=True)
+        # Probe an independent clean binary, never the tested startup helper.
+        # Keep ASan/UBSan and every assertion even when leak checks cannot run.
+        control = cls.top/"sanitizer-control"
+        subprocess.run([CC, *flags, "-x", "c", "-", "-o", control],
+                       input="int main(void) { return 0; }\n", text=True, check=True)
+        cls.sanitizer_env = dict(os.environ)
+        cls.leak_unavailable = False
+        probe = subprocess.run([control], env=cls.sanitizer_env, capture_output=True, text=True)
+        if probe.returncode:
+            if (probe.returncode == 1
+                    and "LeakSanitizer has encountered a fatal error" in probe.stderr
+                    and "LeakSanitizer does not work under ptrace" in probe.stderr
+                    and "ERROR: AddressSanitizer" not in probe.stderr
+                    and "runtime error:" not in probe.stderr):
+                cls.leak_unavailable = True
+                cls.sanitizer_env["ASAN_OPTIONS"] = (
+                    cls.sanitizer_env.get("ASAN_OPTIONS", "") + ":detect_leaks=0").lstrip(":")
+            else:
+                sys.stderr.write(probe.stderr)
+                probe.check_returncode()
+        cls.made = cls.top/"made"
+        cls.make(cls.made)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.top)
+
+    @classmethod
+    def make(cls, root):
+        """A card as the scripts leave it on its first start."""
+        def put(name, text, mode=0o644):
+            path = root/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            path.chmod(mode)
+        def moved(text):
+            return re.sub(r"(?<![\w./}])/(storage|run|sys|flash|etc|var|tmp|proc|usr/bin/busybox)(?=[/\s\"'};)]|$)",
+                          lambda m: f"{root}/{m[1]}", text)
+        for name, value in CONTROLS.items():
+            put(name, value+"\n")
+        put("proc/uptime", "1.50 2.00\n")
+        put("etc/profile.d/999-export", "export X\n")
+        put("etc/profile.d/001-functions", f"J_CONF={root}/{SYSTEM_CFG}\nget_setting() {{ sed -n \"s/^$1=//p\" "
+            "\"$J_CONF\"; }\n")
+        put("usr/bin/busybox", '#!/bin/sh\nexec "$@"\n', 0o755)
+        put("chksysconfig", "#!/bin/sh\nexit 0\n", 0o755)
+        put(SYSTEM_CFG, SETTINGS)
+        put(CONFIG+"retroarch/retroarch.cfg", "a\n")
+        put(CONFIG+"retroarch/retroarch-core-options.cfg", "a\n")
+        for folder in ("run/bird", "var/log", "var/run", "tmp", "storage/bird-data/Bird/log", CONFIG+"sleep.conf.d"):
+            (root/folder).mkdir(parents=True, exist_ok=True)
+        for source in SCRIPTS.iterdir():
+            if source.name.startswith(("bird-fixed-", "bird-restore", "bird-controller-profile")) or \
+                    source.name in ("090-ui_service", "999-export"):
+                # The constants name real device paths and must stay as they are.
+                text = source.read_text()
+                kept = re.split(r"('[^'\n]*(?:/sys/|/dev/)[^'\n]*')", text)
+                put("flash/bird/"+source.name, "".join(p if i % 2 else moved(p) for i, p in enumerate(kept)), 0o755)
+        put("flash/bird/bird-controller-profile", 'DEVICE_BTN_SOUTH="0"\n')
+        put("flash/bird/bird-sleep.conf", "[Sleep]\nAllowSuspend=no\n")
+        put("flash/bird/bird-suspend-policy.generated.sh", "BIRD_SUSPEND_PROVIDER_MODE=off\n")
+        put("suspendmode", "#!/bin/sh\nexit 1\n", 0o755)
+        env = {**os.environ, "BIRD_CHKSYSCONFIG": str(root/"chksysconfig"),
+               "BIRD_SUSPENDMODE_PROGRAM": str(root/"suspendmode")}
+        for name, *args in [(n,) for n in FIRST] + list(SECOND):
+            done = subprocess.run(["bash", root/"flash/bird"/name, *args], env=env, capture_output=True, text=True)
+            if done.returncode:
+                raise AssertionError(f"{name}: {done.stdout}{done.stderr}")
+        put("run/bird/profiles-prepared", "bird-fixed-autostart-v2\n")
+
+    def setUp(self):
+        self.root = self.top/"card"
+        shutil.copytree(self.made, self.root, symlinks=True)
+        # Links the scripts made point into the made-up card. On a unit they are the plain names.
+        for name in (CONFIG+"profile.d/999-export", CONFIG+"retroarch/logs", "storage/cache/.cores"):
+            link = self.root/name
+            target = "/"+str(Path(os.readlink(link)).relative_to(self.made))
+            link.unlink()
+            link.symlink_to(target)
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def run_tool(self, half):
+        return subprocess.run([self.tool, half], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
+                              capture_output=True, text=True, timeout=20)
+
+    def controls(self, root):
+        return {name: (root/name).read_text() for name in CONTROLS}
+
+    def test_same_result_as_the_scripts(self):
+        want = self.controls(self.made)
+        for name, value in CONTROLS.items():
+            (self.root/name).write_text(value+"\n")
+        before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
+        (self.root/"run/bird/application-contract-ready").unlink()
+        for half in ("prepare", "finish"):
+            done = self.run_tool(half)
+            self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
+        self.assertEqual(self.controls(self.root), want)
+        self.assertEqual((self.root/"run/bird/application-contract-ready").read_text(),
+                         (self.made/"run/bird/application-contract-ready").read_text())
+        self.assertEqual((self.root/"run/bird/profile-contract-ready").read_text(),
+                         "contract_revision=bird-profiles-v1\npublished_uptime=1.50\n")
+        self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
+        self.assertEqual(before, {p.relative_to(self.root): p.read_bytes()
+                                  for p in (self.root/"storage").rglob("*") if p.is_file()})
+        for _ in range(100):
+            if not (self.root/"run/bird/boot-volume-pending").exists():
+                break
+            time.sleep(.02)
+        else:
+            self.fail("the volume worker kept its lock file")
+
+    def handed_over(self, half):
+        for name in ("profile-contract-ready", "application-contract-ready"):
+            (self.root/"run/bird"/name).unlink(missing_ok=True)
+        done = self.run_tool(half)
+        self.assertEqual(done.returncode, 42, done.stderr)
+        # Nothing published, and the scripts start from the beginning.
+        self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
+        self.assertFalse((self.root/"run/bird/profile-contract-ready").exists())
+        self.assertFalse((self.root/"run/bird/application-contract-ready").exists())
+
+    def test_any_changed_file_goes_to_the_scripts(self):
+        files = sorted(p for p in (self.root/CONFIG/"profile.d").iterdir() if not p.is_symlink())
+        files += [self.root/CONFIG/"sway/config", self.root/CONFIG/"sleep.conf.d/sleep.conf"]
+        self.assertEqual(len(files), 13)
+        for path in files:
+            text = path.read_text()
+            for bad in (text+"\n", text[:-1], text.replace("e", "f", 1) + "x", None):
+                with self.subTest(path=path.name, bad=bad):
+                    path.unlink() if bad is None else path.write_text(bad)
+                    for half in ("prepare", "finish"):
+                        (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
+                        self.handed_over(half)
+                    path.write_text(text)
+
+    def test_settings_the_scripts_would_change_go_to_them(self):
+        cases = (SETTINGS.replace("suspendmode=off", "suspendmode=mem"), SETTINGS + "system.suspendmode=off\n",
+                 SETTINGS.replace("audio.volume=30\n", ""), SETTINGS.replace("=30", "="), SETTINGS.replace("=30", "=3x"),
+                 "a=1\n"+SETTINGS+"system.audio.volume=5\n", "z=1\n"+SETTINGS, "\n"+SETTINGS, "# x\n"+SETTINGS,
+                 SETTINGS[:-1], "", SETTINGS.replace("mounted=0", "mounted=1"), SETTINGS.replace("hostname", "hostnam"),
+                 SETTINGS.replace("H700", "H\0"), SETTINGS.replace("H700", "Hé"))
+        for text in cases:
+            with self.subTest(text=text):
+                (self.root/SYSTEM_CFG).write_text(text)
+                self.handed_over("prepare")
+
+    def test_rare_cases_go_to_the_scripts(self):
+        def made(name, text="x"):
+            path = self.root/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            return path
+        for name in ("run/bird/hwdb.pending", "storage/bird-data/Bird/dev/prewarm-retroarch", "storage/roms/pico-8/a",
+                     "storage/bird-data/Bird/dev/trace-autostart", CONFIG+"autostart/hook", CONFIG+"profile.d/zz"):
+            with self.subTest(name=name):
+                (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
+                path = made(name)
+                self.handed_over("finish")
+                path.unlink()
+                if "pico-8" in name:
+                    path.parent.rmdir()
+        for name in list(CONTROLS)[:1] + [GPU+"devfreq/1800000.gpu/max_freq"]:
+            with self.subTest(missing=name):
+                (self.root/name).unlink()
+                self.handed_over("prepare" if "max_freq" in name else "finish")
+        self.handed_over("finish")  # the first half never ran
+
+    def test_a_running_game_keeps_full_speed(self):
+        (self.root/"run/bird/content-runner-1.state").write_text("x")
+        self.assertEqual([self.run_tool(h).returncode for h in ("prepare", "finish")], [0, 0])
+        self.assertEqual((self.root/CPU/"cpufreq/policy0/scaling_governor").read_text(), "performance\n")
+
+    def test_core_and_gpu_choices(self):
+        for text, code in (("system.threads=4", 0), ("system.threads=all", 0), ("system.threads=2", 42)):
+            with self.subTest(text=text):
+                (self.root/SYSTEM_CFG).write_text(SETTINGS+text+"\n")
+                (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
+                self.assertEqual(self.run_tool("finish").returncode, code)
+        (self.root/GPU/"power/control").write_text("on\n")
+        (self.root/SYSTEM_CFG).write_text(SETTINGS)
+        self.assertEqual(self.run_tool("prepare").returncode, 0)
+        self.assertEqual((self.root/GPU/"power/control").read_text(), "on\n")
+
+
+if __name__ == "__main__":
+    result = unittest.main(exit=False).result
+    if not result.wasSuccessful():
+        sys.exit(1)
+    if Ready.leak_unavailable:
+        print("SKIP: LeakSanitizer control cannot inspect processes on this host")
+        sys.exit(77)

@@ -34,12 +34,16 @@ until_ok() { local i; for ((i = 0; i < $1; i++)); do "${@:2}" >/dev/null 2>&1 &&
 running() { grep -q RUNNING /proc/asound/card0/pcm0p/sub0/status; }
 advancing() { local v; v=$(awk '/hw_ptr/{print $3}' /proc/asound/card0/pcm0p/sub0/status); [ "${v:-0}" -gt 0 ]; }
 sink_is() { [ "$(pactl get-default-sink 2>/dev/null)" = "$1" ]; }
-pids=()
+pids=() job=
 start() {
     pids=()
     rm -f /run/pipewire/pipewire-0 "$XDG_RUNTIME_DIR/pulse/native"
     if [ "$arm" = bird ]; then
-        PIPEWIRE_CONFIG_DIR=$here pipewire 2>>/run/audio.log & pids+=($!)
+        # As bird-init: the shell starts the codec's job and becomes the daemon.
+        (
+            if [ -n "$job" ]; then $job & export BIRD_CODEC_JOB=$!; fi
+            PIPEWIRE_CONFIG_DIR=$here exec pipewire 2>>/run/audio.log
+        ) & pids+=($!)
     else
         # bird-init's order and its two readiness paths.
         pipewire 2>>/run/audio.log & pids+=($!)
@@ -179,6 +183,38 @@ ok "with the saved volume, not the last one" equal "$(volume)" 70%
 aplay -q -D pipewire -t raw -r 44100 -c 2 -f S16_LE /dev/zero & client=$!
 ok "an ALSA client plays" until_ok 200 running
 kill $client; wait $client 2>/dev/null
+
+if [ "$arm" = bird ]; then
+    # Something holds the card's PCM while the daemon starts. A client that
+    # comes first plays on the dummy output, then moves to the speaker.
+    kill "${pids[@]}"; wait 2>/dev/null
+    hold="aplay -q -N -D hw:Codec,0 -t raw -r 48000 -c 2 -f S16_LE"
+    job="$hold -d 4 /dev/zero"
+    start
+    ok "the server answers while the codec is busy" until_ok 100 sink_is auto_null
+    play early & client=$!
+    ok "an early client plays without the card" until_ok 100 stream_on early auto_null
+    ok "the card waits for the codec's job" eval 'running && ! sink_is "$codec"'
+    # The loudest the codec can be, and a volume key pressed meanwhile.
+    "$control" set 'Line Out Playback Volume' 31
+    echo audio.volume=30 >"$settings"
+    until idle; do :; done
+    until running; do :; done
+    level=$(get 'Line Out Playback Volume')
+    ok "its first sample is not louder than the saved volume" test "$level" -lt 25
+    ok "then the speaker takes over" until_ok 400 sink_is "$codec"
+    ok "with the early client" until_ok 100 stream_on early "$codec"
+    ok "at the volume saved last" equal "$(volume)" 30%
+    ok "the level did not change after the first sample" equal "$(get 'Line Out Playback Volume')" "$level"
+    echo audio.volume=70 >"$settings"
+    ok "the job is reaped" equal "$(grep -l "^PPid:.${pids[0]}$" /proc/[0-9]*/status 2>/dev/null)" ""
+    kill $client; wait $client 2>/dev/null
+    kill "${pids[@]}"; wait 2>/dev/null
+    job="$hold /missing"
+    start 2>/dev/null
+    ok "a failed job does not cost the speaker" until_ok 300 sink_is "$codec"
+    job=
+fi
 
 before=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
 for ((n = 0; n < 40; n++)); do timeout .2 aplay -q -D pipewire -t raw -r 48000 -c 2 -f S16_LE /dev/zero; done 2>/dev/null

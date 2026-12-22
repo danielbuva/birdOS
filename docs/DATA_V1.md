@@ -15,7 +15,8 @@ configuration parser is involved.
 | States/<owner or legacy core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
 | ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
 | Bird/state/save-profile | The bird-saves-v1 line on new media opts RetroArch into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
-| Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is one entry. Match the full path. Preserve unavailable Favorites when editing. |
+| Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is a [log of launches](RECENT_GAMES.md#the-log), newest last, with blank lines. Match the full path. Preserve unavailable paths when editing. |
+| Bird/state/recent-games | How many [recent games](RECENT_GAMES.md#the-setting) show, 0 to 36 in plain text. Absent means 9. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
 | Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
 | Bird/runtime/<release>/ | Immutable per release. Signed components.json, when present, records the installed option closure. Replace SYSTEM and packs as a set; retire only verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
@@ -58,14 +59,70 @@ sizes. It does not interpret other versions or external NAND.
 
 ### Managed core ownership
 
-Managed v1 sessions use the same directory component under Saves and
-States, `<core>_p1_<binary-sha256>_<info-sha256>`. Both digests are
-lowercase hex over the exact files in the verified provider. A changed
-pair gets a separate namespace even if the basename stays the same.
-Keep both old trees across removal, repair and rollback. No automatic
-copy, relink, deletion or fallback to a different provider. A battery
-file is useful by itself. A snapshot has additional compatibility
-requirements, including the actual frontend and core settings.
+One folder per core, whatever binary is installed. An update, another
+update and going back all find the same files:
+
+| Progress | Folder | Changes when |
+| --- | --- | --- |
+| Battery files | `Saves/<core>_p2/<title>/` | Never, for the same core |
+| States and the resume point | `States/<core>_p2_s<N>/<title>/` | N goes up when a new build of the core can misread older states |
+
+Until 2026-12-22 the component was `<core>_p1_<binary-sha256>_<info-sha256>`
+in both. The digests kept a state from ever meeting another serializer, but
+every rebuilt core also hid the person's saves. The digests now only name the
+writer inside each state. The frontend already uses that name:
+
+- It checks a state from another writer against the battery file on the card.
+  A newer battery wins, and the state moves to a numbered slot.
+- A state the core refuses also moves to a slot. The core starts again from
+  the battery file ([mixed generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations)).
+- The first new resume point after an update or going back leaves the other
+  build's one in a slot.
+
+The remaining risk is a core that accepts an incompatible state without
+noticing. [state-formats.tsv](../tools/system/state-formats.tsv) lists each
+core's N beside a digest of its pinned sources and our patches.
+`test-state-formats.py` fails when those change, until someone decides
+whether old and new builds can each load or refuse the other's states. If
+not, raise N there and in `retroarch_save_profile`. The old resume points
+then stay on the card for the old build, and the game starts from its battery
+file. N = 1 is only the starting point, not a tested result.
+`content-tuples.sh` copies both folder names into `bird-scope` at build time,
+so a launch works out nothing.
+
+**Cards with the older folders.** [bird-adopt.h](../tools/system/bird-adopt.h)
+copies them, and only reads the originals. `supervisor.sh` starts it once in
+the idle menu at idle priority. It steps aside for a game or an unfinished
+save, then leaves `Bird/state/saves-p2`. For each game:
+
+- The build whose battery files changed last wins. All-00 or all-FF files and
+  a clock alone don't count, because opening a game once without its save
+  leaves those behind.
+- The resume point comes from that same build. Numbered slots and games
+  without a battery take the newest of each name.
+- A different file already in place is kept as `.bird-N`. One that is newer
+  than every older folder stays.
+- Each copy is synced under a scratch name, renamed, and keeps its time. A
+  cut leaves nothing half-written under a save's name, and a repeat finishes.
+- `Bird/state/saves-brought` records what each game's older folders held. Until
+  an older build changes them, the game is never compared again, so a clock that
+  was wrong and then corrected can't put the old save back over newer play.
+- Games no longer in the library are brought over too.
+
+A game chosen before that pass ends first brings over its own files. After
+it, a launch pays one name lookup beside the save profile. If the copy fails,
+for example on a full card, the game does not start without its save. The log
+says why. `offline.py` removes the marker at every switch of build, so
+progress made in an older folder after going back is found again.
+
+"Newest" is the file time, not the amount of play. A new game started on a
+newer older build without its save counts as newest once it has saved. The
+others stay in their `_p1_` folders, where no menu shows them. Don't offer
+their resume points as numbered slots: with automatic slot numbers RetroArch
+selects the highest one, so a quick load would open the older session in every
+game played on two builds. A save made with the shared folders does not
+appear in a build from before them. That affects only cards A, B and C, when
+they go back to a build older than this change.
 
 Legacy v1 paths stay in place. A fixed image without a save-profile keeps
 the legacy launch. A split selection requires v1. Use an explicit reviewed
@@ -84,13 +141,12 @@ no longer replaces the newer `.flash` file until the game writes again, an
 automatic state older than that file is refused, and damaged states report
 failure. mGBA delivers a save the game just made before a quit or another
 load, and a state from another game no longer replaces the battery. The
-rebuilt cores use a new managed-save namespace.
-[check-migrate.py](../tools/system/check-migrate.py) moved authored saves and
-states there with the import helper below, from two older builds each of
-these cores, PokeMini and Handy. It resumed them and kept every original.
-Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. The installed
-system still has the old cores, and no real save has been tested on a
-handheld. Unpatched, the pinned Beetle NGP
+[check-migrate.py](../tools/system/check-migrate.py) gave rebuilt cores
+authored saves and states from two older builds each of these cores,
+PokeMini and Handy. They resumed, and every original was kept.
+Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. Build 12
+has the new cores, and made-up saves [came over on C and B](HANDHELD_CHECKS.md#2-on-c-first-install-safety-and-sound).
+No real in-game save has been tested there. Unpatched, the pinned Beetle NGP
 [commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
 Its [`.flash` writer](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/system.c#L35-L51)
 ignores short writes and close errors. Frontend SRAM checks alone miss
@@ -102,13 +158,9 @@ again without calling any state API. Verify the last page survives.
 A checked rename cannot repair an incomplete encoded range.
 Keep unknown sidecars out of automatic conversion.
 
-The independent armhf DeSmuME build keeps a live cartridge in memory.
-Restoring a snapshot changes the cartridge the program sees. It cannot
-publish an older `.dsv` over an existing file. A subsequent write by the
-program can. A successful automatic restore can regenerate a missing
-backup. An invalid file stays in place and publication fails visibly.
-The format and name stay unchanged. See the [DS
-checks](BOOT_TO_GAME_HANDOFF.md#ds-cartridge-saves).
+birdOS no longer builds DeSmuME, gpSP or the 32-bit PCSX-ReARMed. No menu
+entry started them. Any `.dsv`, save or state files they wrote stay where
+they are: nothing copies, converts or deletes them.
 
 ## Removal, restore and migration boundaries
 
@@ -279,7 +331,7 @@ The helper takes .srm and .rtc files, the private .flash (Beetle NGP),
 .eep (PokeMini), .eeprom (Handy) and .dsv (DeSmuME) files, and states.
 For an unmanaged .srm or .rtc omit the core arguments. For a **managed**
 destination give both core arguments and `--info-sha "$INFO_SHA"` for
-the reviewed sibling .info. Supply the regular pair from verified storage.
+the reviewed sibling .info, plus `--state-format` if the core's N is not 1. Supply the regular pair from verified storage.
 For battery files explicitly establish format compatibility first. The
 hashes choose a destination and cannot prove the game can use the data.
 Import numbered, manual or automatic
@@ -312,8 +364,8 @@ keeps them:
 | Knulli | `saves/<system>/` on the SHARE partition | `<system>.core=` or `<system>["file"].core=` in `system/batocera.conf`, when set | same folder, `.state<N>` and `.state.auto` |
 | ROCKNIX | beside the game, `roms/<system>/` | `<system>.core=` in STORAGE `.config/system/configs/system.cfg`, when given | `roms/savestates/<system>/` |
 
-A file goes to `Saves/<core>_p1_<provider>/<title>/` from the installed
-release's `bird/core-routes.tsv`, renamed after the birdOS game. It is
+A file goes to `Saves/<core>_p2/<title>/` from the installed
+release's launch table, renamed after the birdOS game. It is
 copied only when all of these hold:
 
 - It is a battery file (`.srm`, `.rtc`, `.flash`, `.eep`, `.eeprom`) and not empty.
@@ -358,13 +410,15 @@ mounted (read BIRD only) and the old card mounted:
 
 ```sh
 python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
-  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD"
+  "$BIRD/bird-releases/$RELEASE/bird/run-content.sh" "$OLD_CARD"
 # check the list, then
 python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
-  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD" --apply
+  "$BIRD/bird-releases/$RELEASE/bird/run-content.sh" "$OLD_CARD" --apply
 ```
 
-On the handheld the routes are `/flash/bird/core-routes.tsv`.
+The launch table is `rocknix_tuple` in `/flash/bird/run-content.sh`, or
+`core-routes.tsv` beside it in a split build. Up to build 12 the tool knew only the
+second, so it stopped with "ERRNO 2" on every one-piece build (seen on C).
 It exits 3 when something is left for review. `--json` gives the same
 list for a program. Run `./run-host-tests.sh import` for the host
 checks: per-system layouts, matching, conflicts across core builds and two

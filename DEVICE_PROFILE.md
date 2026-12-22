@@ -106,6 +106,9 @@ Favorites is an exact-path cache, not a scan. Y adds or removes the selected
 title, an atomic text file persists the selection across boots and catalogue
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
+Menu opens the [recent games](docs/RECENT_GAMES.md) from any page, unless Tools >
+RECENT GAMES hides them. Menu with a volume key stays the brightness chord.
+
 Ready titles use their compiled launch mappings, including RetroArch cores,
 standalone PPSSPP, DraStic, OpenBOR and Port scripts. The custom launcher
 releases display and input ownership while content runs, then returns to the

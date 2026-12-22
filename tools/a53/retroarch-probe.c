@@ -34,6 +34,8 @@ static int (*flip)(int, uint32_t, uint32_t, uint32_t, void *);
 static int (*handle)(int, void *);
 static long (*pcm)(void *, const void *, unsigned long);
 static int (*pulse)(void *, const void *, size_t, void (*)(void *), int64_t, int);
+static int (*atomic)(int, void *, uint32_t, void *);
+static int (*queue)(void *, void *);
 static ssize_t (*original_read)(int, void *, size_t);
 
 __attribute__((constructor)) static void begin(void)
@@ -44,7 +46,10 @@ __attribute__((constructor)) static void begin(void)
     handle = dlsym(RTLD_NEXT, "drmHandleEvent");
     pcm = dlsym(RTLD_NEXT, "snd_pcm_writei");
     pulse = dlsym(RTLD_NEXT, "pa_stream_write");
-    if (!flip || !handle || !pcm || !pulse || !original_read)
+    atomic = dlsym(RTLD_NEXT, "drmModeAtomicCommit");
+    queue = dlsym(RTLD_NEXT, "pw_stream_queue_buffer");
+    /* birdOS plays through PipeWire. The others stay for older builds. */
+    if (!flip || !handle || !(queue || pcm || pulse) || !original_read)
         _exit(125);
     output = open("/run/bird/ra-trace", O_CREAT | O_EXCL | O_CLOEXEC | O_WRONLY, 0600);
     mark('S');
@@ -69,6 +74,43 @@ int drmModePageFlip(int fd, uint32_t crtc, uint32_t fb, uint32_t flags, void *co
 {
     int rc = flip(fd, crtc, fb, flags, cookie);
     mark(rc ? 'F' : 'Q');
+    return rc;
+}
+
+/* The plane driver flips with commits. Tests and mode sets ask for no event. */
+int drmModeAtomicCommit(int fd, void *request, uint32_t flags, void *cookie)
+{
+    int rc = atomic(fd, request, flags, cookie);
+    if (flags & 1 /* DRM_MODE_PAGE_FLIP_EVENT */)
+        mark(rc ? 'F' : 'Q');
+    return rc;
+}
+
+/* The start of PipeWire's buffers (pw_buffer, spa_buffer, spa_data and
+ * spa_chunk), which its ABI fixes. */
+struct pw_piece {
+    uint32_t type, flags;
+    int64_t fd;
+    uint32_t offset, size;
+    void *data;
+    struct { uint32_t offset, size; } *chunk;
+};
+struct pw_block { uint32_t metas, pieces; void *meta; struct pw_piece *piece; };
+
+/* Its thread hands over a buffer every cycle, silence too. Only sound counts,
+ * so W says when the game was first heard by the server. */
+int pw_stream_queue_buffer(void *stream, void *buffer)
+{
+    const struct pw_block *b = *(struct pw_block **)buffer;
+    int sound = 0;
+    if (b && b->pieces && b->piece->data && b->piece->chunk) {
+        const char *p = (const char *)b->piece->data + b->piece->chunk->offset;
+        for (uint32_t i = 0; !sound && i < b->piece->chunk->size; i++)
+            sound = p[i];
+    }
+    int rc = queue(stream, buffer);
+    if (!rc && sound)
+        mark('W');
     return rc;
 }
 

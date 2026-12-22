@@ -181,19 +181,17 @@ if [ -e /check-storage ]; then
         echo test=keep >/storage/.config/system/configs/system.cfg
         for pass in first configured; do
             . /check-storage
-            [ -s /storage/.config/swap.conf ]
             [ -s /storage/.config/sleep.conf.d/sleep.conf ]
             [ -s /storage/.config/retroarch/retroarch.cfg ]
             "$B" grep -qx 'system.suspendmode=off' /storage/.config/system/configs/system.cfg
             [ -z "${LD_LIBRARY_PATH:-}" ]
             if [ -x /flash/bird/bird-policy-check ]; then
                 /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /storage/.config/sleep.conf.d/sleep.conf
-                /flash/bird/bird-policy-check /flash/bird/bird-swap.conf /storage/.config/swap.conf
                 if [ "$pass" = first ]; then
                     # A configured boot must work without loading the SYSTEM
                     # executable or its libraries. Check the target ABI too.
-                    "$B" ln -s /storage/.config/swap.conf /tmp/swap-link
-                    if /flash/bird/bird-policy-check /flash/bird/bird-swap.conf /tmp/swap-link; then exit 1; fi
+                    "$B" ln -s /storage/.config/sleep.conf.d/sleep.conf /tmp/sleep-link
+                    if /flash/bird/bird-policy-check /flash/bird/bird-sleep.conf /tmp/sleep-link; then exit 1; fi
                     "$B" rm /sysroot/usr/bin/busybox
                 fi
             fi
@@ -263,15 +261,14 @@ def make_overlay(root, *, zstd=False, system_root=None, handoff=None):
     overlay = card / "bird-initramfs.cpio.gz"
     # Run the packaged PID 1 code through command-line parsing. Stop before
     # recovery and disk operations that require the physical SD controller.
-    # QEMU lacks the panel and gamepad. Substitute their sysfs paths only.
+    # QEMU lacks the panel. Substitute its sysfs path only.
     prefix, _ = extract(overlay, "init").split(b"# main boot sequence\n")
     # Keep older releases testable, but fail if a new release silently
     # takes the slower fstab fallback under normal guest conditions.
     prefix = prefix.replace(b"\nunset BIRD_FRESH_FIFO\n",
                             b'\n[ "$BIRD_FRESH_FIFO" = yes ] || exit 1\nunset BIRD_FRESH_FIFO\n')
     early = extract(overlay, "bird-early.sh").replace(
-        b"/sys/class/backlight/backlight", b"/test-panel").replace(
-        b"/sys/bus/platform/drivers/rocknix-singleadc-joypad", b"/test-pad")
+        b"/sys/class/backlight/backlight", b"/test-panel")
     launcher = b"""#!/usr/bin/sh
 [ -p /run/bird/bird-storage-ready ] || exit 1
 [ -s /run/bird/boot-watchdog.pid ] || exit 1
@@ -297,8 +294,6 @@ echo "$$" >/run/bird/started
     data.extend(record("test.img", fat32_prefix(b"BIRD")))
     data.extend(record("other.img", fat32_prefix(b"OTHER")))
     data.extend(record("test-panel", mode=0o040755))
-    data.extend(record("test-pad", mode=0o040755))
-    data.extend(record("test-panel/max_brightness", b"2499\n"))
     data.extend(record("test-panel/brightness", b"0\n"))
     data.extend(record("test-panel/bl_power", b"4\n"))
     if handoff is not None:

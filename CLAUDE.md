@@ -9,6 +9,10 @@ replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
 
+We are building one system, not improving a set of parts: read
+[the vision](DEV_PLAN.md#the-vision) first. Any part may be completely reimagined, because
+we control the whole stack.
+
 Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read
 only what the task needs:
 
@@ -21,8 +25,11 @@ only what the task needs:
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [LPDDR3 units](docs/LPDDR3.md) |
+| The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
+| Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
+| Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
@@ -33,11 +40,18 @@ only what the task needs:
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
+| Recent games on the Menu button, and their setting | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Tools > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
+| How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
+| Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
+| From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
+| Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
+| Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
+| Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
@@ -114,11 +128,13 @@ security fixes for every component.
 - Native ports: never do per-port work. Ports run under the bird-kiosk
   compositor. Only first-class apps like RetroArch get the direct
   no-compositor path.
-- Hardware that varies between units (like RAM) is probed once and cached,
-  never hardcoded to one unit. The loader still detects RAM geometry live on
-  every boot. Never cache electrical RAM timing with it. Fixed RG34XX-SP
-  facts (display, input names, paths) stay fixed and are not portability
-  problems.
+- Hardware discovery happens once, in initial setup. Its answer is then fixed
+  on the card, so no start or launch pays for a check (dani, 2026-12-22,
+  [rule and open cases](docs/PROVISIONING.md#per-unit-initialization)). What is
+  the same on every RG34XX-SP (input names, paths, screen size) is hardcoded
+  with no check and is not a portability problem. One exception for now: the
+  loader still detects RAM geometry live on every boot. Never cache electrical
+  RAM timing.
 - Verify every change on the device with before and after timings
   (`bird-bench.py`). Don't trust or claim untested results. Say whether a
   result is host, guest, isolated on a device or installed.
@@ -244,5 +260,7 @@ and tests must work without it.
 
 For H700 tuning inspect the linked binary before blaming the source, keep
 analysis offline and advisory, and extend `tools/a53` only for a repeatable
-gap with a test. Record reviewed choices in `tools/a53/profiles.json`. A
+gap with a test. A feature that changes drawing, sound, input, scheduling or
+start-up lands with [the reader that measures it](tools/a53/README.md#which-reader-covers-what).
+Record reviewed choices in `tools/a53/profiles.json`. A
 timing flag prompts investigation and never decides by itself.

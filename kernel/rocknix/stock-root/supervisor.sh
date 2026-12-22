@@ -818,7 +818,7 @@ stop_and_reap_launcher() {
 
 # Keep the card's library catalogue current without touching boot or menu
 # latency: once per boot, well after first frame, only while no game or app is
-# running, at idle CPU and I/O priority. An unchanged library costs one stat
+# running, at the lowest CPU priority. An unchanged library costs one stat
 # per folder; changes reach the menu at the next launcher start (after content,
 # a B reload on the main page, or the next boot).
 LIBRARY_INDEX=${BIRD_LIBRARY_INDEX_PROGRAM:-/flash/bird/bird-library-index.py}
@@ -834,6 +834,18 @@ library_index_content_running() {
 	return 1
 }
 
+# After an update, bring over saves that an older build kept under the name of
+# its core files (docs/DATA_V1.md). It steps aside for a game, and a finished
+# card costs one name lookup.
+start_save_adoption() {
+	[ ! -e /storage/bird-data/Bird/state/saves-p2 ] || return 0
+	(
+		trap - TERM HUP INT
+		sleep "$LIBRARY_INDEX_DELAY"
+		exec nice -n 19 "$CONTENT_CLIENT" adopt
+	) >"$LOG_DIR/save-adoption.log" 2>&1 </dev/null &
+}
+
 start_library_index() {
 	[ -r "$LIBRARY_INDEX" ] || return 0
 	[ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
@@ -841,22 +853,21 @@ start_library_index() {
 		trap - TERM HUP INT
 		sleep "$LIBRARY_INDEX_DELAY"
 		while library_index_content_running; do sleep 5; done
-		set --
-		command -v ionice >/dev/null 2>&1 && set -- ionice -c 3
-		"$@" nice -n 19 python3 "$LIBRARY_INDEX" \
+		nice -n 19 python3 "$LIBRARY_INDEX" \
 			--pause-while "$CONTENT_STATE_DIR/content-runner-*.state" \
 			/storage/bird-data
 		# One attempt only. Leave a busy or late boot for the next pass.
 		[ -f "$CONTENT_STATE_DIR/application-contract-ready" ] || exit 0
 		library_index_content_running && exit 0
-		[ "$#" -gt 0 ] || exit 0  # require idle I/O via ionice
-		exec "$@" nice -n 19 python3 /flash/bird/bird-log-prune.py
+		# It runs as SCHED_IDLE, which also makes its card access idle.
+		exec nice -n 19 python3 /flash/bird/bird-log-prune.py
 	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
 }
 
 # A restarted supervisor must honor an armed crash guard from its predecessor
 # before adopting or starting any launcher process.
 wait_content_cleanup
+start_save_adoption
 start_library_index
 
 if load_early_launcher; then

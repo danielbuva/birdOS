@@ -66,6 +66,10 @@ directory reads and early panel orientation.
   a size reference: USB-C host mode (external pads, drives, USB audio through an
   OTG adapter), Bluetooth and its firmware, and the ALSA MIDI sequencer.
   USB-C device mode (NCM networking, mass storage, charging) stays.
+- [`bird-va39.config`](bird-va39.config) is not a trim: it takes one level out of
+  the page tables, after either tier. Off by default
+  ([why](../../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)).
+  [`expected/va39.tsv`](expected/va39.tsv) lists all it may change.
 - [`prune-embedded-initramfs.py`](prune-embedded-initramfs.py) drops the
   six `.bdf` console fonts (setfont reads `.psfu`), avfsd + libfuse (ROCKNIX
   tar-update path) and rocknix-splash (Bird's init stubs `load_splash`). Kept

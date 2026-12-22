@@ -127,10 +127,6 @@ static const struct service services[] = {
       .argv = ARGV(BIRD_DEV, "watch"), .restart = ON_FAILURE, .restart_ms = 1000 },
     { .name = "systemd-udevd", .kind = SIMPLE, .on_demand = true,
       .argv = ARGV("/usr/lib/systemd/systemd-udevd"), .restart = ALWAYS, .restart_ms = 0 },
-    { .name = "bird-codec", .kind = ONESHOT, .after = "bird-dev", .ignore_failure = true,
-      .if_exists = "/dev/snd/pcmC0D0p",
-      .argv = ARGV("/usr/bin/aplay", "-N", "-q", "-D", "hw:Codec,0", "-t", "raw", "-c", "2",
-                   "-f", "S16_LE", "-r", "48000", "-B", "20000", "-F", "5000", "/dev/null") },
     /* Only Bluetooth and the network stack use the system bus; they pull
      * it in. Audio runs without it. */
     { .name = "dbus", .kind = SIMPLE, .on_demand = true,
@@ -138,12 +134,16 @@ static const struct service services[] = {
       .restart = ON_FAILURE, .restart_ms = 1000, .ready_path = "/run/dbus/system_bus_socket" },
     /* All audio is one process (docs/AUDIO_SESSION.md): the PipeWire daemon
      * with birdOS's session module and the Pulse server loaded into it, in
-     * place of WirePlumber and pipewire-pulse. It follows the codec job,
-     * whose open PCM would collide with the module probing the card. The
-     * Pulse socket appears after the speaker exists, so a start waits for
-     * it and the first client of either protocol finds the speaker. */
-    { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-codec",
+     * place of WirePlumber and pipewire-pulse. Powering the codec up takes
+     * 0.27 s, so aplay does it with empty input while the daemon loads. The
+     * shell becomes the daemon, whose module waits for that child before it
+     * probes the card (bird-audio.c). The Pulse socket does not wait: a
+     * client that comes first plays on a dummy output until the speaker
+     * appears. */
+    { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
       .argv = ARGV("/bin/sh", "-c",
+                   "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & "
+                   "export BIRD_CODEC_JOB=$!; "
                    "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
@@ -167,14 +167,16 @@ static const struct service services[] = {
       .argv = ARGV("/flash/bird/supervisor.sh"),
       .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
+    /* bird-ready compares what the start-up scripts would write and hands
+     * over to them (/flash/bird/bird-autostart) at the first difference. */
     { .name = "bird-prepare-profiles", .kind = ONESHOT, .after = "userconfig powerstate",
-      .binds = ARGV("/dev/null /dev/console"), .argv = ARGV("/flash/bird/bird-autostart", "--prepare") },
-    /* graphical.target ordered it after every boot service. The codec job is
-     * always in this table, so the early audio connection is always safe. */
+      .binds = ARGV("/dev/null /dev/console"), .argv = ARGV("/usr/bin/bird-ready", "prepare") },
+    /* Applications are ready without sound: a launch starts and waits for
+     * audio itself (bird-run.h), and so does the volume worker. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
-      .after = "bird-prepare-profiles pipewire seatd powerstate essway",
-      .env = ENV("BIRD_CODEC_UNIT=/sbin/bird-init"), .binds = ARGV("/dev/null /dev/console"),
-      .argv = ARGV("/bin/bash", "-a", "-c", "source /etc/profile && exec /flash/bird/bird-autostart") },
+      .after = "bird-prepare-profiles seatd powerstate essway",
+      .binds = ARGV("/dev/null /dev/console"),
+      .argv = ARGV("/usr/bin/bird-ready", "finish") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
@@ -184,15 +186,19 @@ static const struct service services[] = {
       .argv = ARGV("/bin/sh", "-c",
                    "for f in /storage/.config/hwdb.d/*.hwdb; do [ -s \"$f\" ] || continue; "
                    "ln -sfn /storage/.config/hwdb.d /run/hwdb.d && exec systemd-hwdb update; done") },
-    /* The rest of the 830 devices, when nobody is waiting. */
+    /* When nobody is waiting: the kinds of device whose driver is a module
+     * (Wi-Fi, Bluetooth, the crash log's memory) or whose record a later
+     * reader opens. The built-in ones a game needs are in bird-dev's table,
+     * and no rule does anything for the other three quarters. */
     { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb", .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
-                   "exec udevadm trigger --settle --type=all --action=add "
-                   "--prioritized-subsystem=module,block,tpmrm,net,tty --subsystem-nomatch=input "
-                   "--subsystem-nomatch=drm --subsystem-nomatch=sound --subsystem-nomatch=graphics "
-                   "--subsystem-nomatch=power_supply") },
+                   "exec udevadm trigger --settle --type=devices --action=add "
+                   "--subsystem-match=block --subsystem-match=net --subsystem-match=sdio "
+                   "--subsystem-match=platform --subsystem-match=i2c --subsystem-match=serial "
+                   "--subsystem-match=bluetooth --subsystem-match=rfkill --subsystem-match=rtc "
+                   "--subsystem-match=misc --subsystem-match=usb") },
     /* The image's first files are the boot's and the first game's
      * (system-boot-order.txt). Have them in memory before a game is chosen.
      * Without idle_io every other card read waits behind it. */

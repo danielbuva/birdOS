@@ -1,0 +1,154 @@
+diff --git a/drivers/gpu/drm/vkms/Kconfig b/drivers/gpu/drm/vkms/Kconfig
+index 3977bbb99..30fa30b10 100644
+--- a/drivers/gpu/drm/vkms/Kconfig
++++ b/drivers/gpu/drm/vkms/Kconfig
+@@ -6,6 +6,7 @@ config DRM_VKMS
+ 	select DRM_CLIENT_SELECTION
+ 	select DRM_KMS_HELPER
+ 	select DRM_GEM_SHMEM_HELPER
++	select DRM_GEM_DMA_HELPER
+ 	select CRC32
+ 	select CONFIGFS_FS
+ 	default n
+diff --git a/drivers/gpu/drm/vkms/Makefile b/drivers/gpu/drm/vkms/Makefile
+index 9bb264091..ca0e2797b 100644
+--- a/drivers/gpu/drm/vkms/Makefile
++++ b/drivers/gpu/drm/vkms/Makefile
+@@ -13,5 +13,6 @@ vkms-y := \
+ 	vkms_colorop.o \
+ 	vkms_luts.o
+ 
++obj-$(CONFIG_DRM_VKMS) += panfrost-stub.o
+ obj-$(CONFIG_DRM_VKMS) += vkms.o
+ obj-$(CONFIG_DRM_VKMS_KUNIT_TEST) += tests/
+diff --git a/drivers/gpu/drm/vkms/vkms_connector.c b/drivers/gpu/drm/vkms/vkms_connector.c
+index b0a6b212d..13df1d1de 100644
+--- a/drivers/gpu/drm/vkms/vkms_connector.c
++++ b/drivers/gpu/drm/vkms/vkms_connector.c
+@@ -47,8 +47,14 @@ static int vkms_conn_get_modes(struct drm_connector *connector)
+ 	int count;
+ 
+ 	/* Use the default modes list from DRM */
+-	count = drm_add_modes_noedid(connector, XRES_MAX, YRES_MAX);
+-	drm_set_preferred_mode(connector, XRES_DEF, YRES_DEF);
++	struct drm_display_mode *mode = drm_cvt_mode(connector->dev, 720, 480, 60,
++						     false, false, false);
++
++	if (!mode)
++		return 0;
++	mode->type |= DRM_MODE_TYPE_PREFERRED;
++	drm_mode_probed_add(connector, mode);
++	count = 1;
+ 
+ 	return count;
+ }
+diff --git a/drivers/gpu/drm/vkms/vkms_drv.c b/drivers/gpu/drm/vkms/vkms_drv.c
+index 434c295f4..1f6ef2f9f 100644
+--- a/drivers/gpu/drm/vkms/vkms_drv.c
++++ b/drivers/gpu/drm/vkms/vkms_drv.c
+@@ -19,21 +19,20 @@
+ #include <drm/drm_atomic_helper.h>
+ #include <drm/drm_colorop.h>
+ #include <drm/drm_drv.h>
+-#include <drm/drm_fbdev_shmem.h>
+ #include <drm/drm_file.h>
+ #include <drm/drm_gem_framebuffer_helper.h>
+ #include <drm/drm_ioctl.h>
+ #include <drm/drm_managed.h>
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
+-#include <drm/drm_gem_shmem_helper.h>
++#include <drm/drm_gem_dma_helper.h>
+ #include <drm/drm_vblank.h>
+ 
+ #include "vkms_config.h"
+ #include "vkms_configfs.h"
+ #include "vkms_drv.h"
+ 
+-#define DRIVER_NAME	"vkms"
++#define DRIVER_NAME	"sun4i-drm"
+ #define DRIVER_DESC	"Virtual Kernel Mode Setting"
+ #define DRIVER_MAJOR	1
+ #define DRIVER_MINOR	0
+@@ -60,7 +59,7 @@ static bool create_default_dev = true;
+ module_param_named(create_default_dev, create_default_dev, bool, 0444);
+ MODULE_PARM_DESC(create_default_dev, "Create or not the default VKMS device");
+ 
+-DEFINE_DRM_GEM_FOPS(vkms_driver_fops);
++DEFINE_DRM_GEM_DMA_FOPS(vkms_driver_fops);
+ 
+ static void vkms_atomic_commit_tail(struct drm_atomic_state *old_state)
+ {
+@@ -93,8 +92,8 @@ static void vkms_atomic_commit_tail(struct drm_atomic_state *old_state)
+ static const struct drm_driver vkms_driver = {
+ 	.driver_features	= DRIVER_MODESET | DRIVER_ATOMIC | DRIVER_GEM,
+ 	.fops			= &vkms_driver_fops,
+-	DRM_GEM_SHMEM_DRIVER_OPS,
+-	DRM_FBDEV_SHMEM_DRIVER_OPS,
++	/* sun4i-drm: contiguous memory only, no IOMMU */
++	DRM_GEM_DMA_DRIVER_OPS_VMAP,
+ 
+ 	.name			= DRIVER_NAME,
+ 	.desc			= DRIVER_DESC,
+@@ -209,7 +208,6 @@ int vkms_create(struct vkms_config *config)
+ 	if (ret)
+ 		goto out_devres;
+ 
+-	drm_client_setup(&vkms_device->drm, NULL);
+ 
+ 	return 0;
+ 
+diff --git a/drivers/gpu/drm/vkms/vkms_plane.c b/drivers/gpu/drm/vkms/vkms_plane.c
+index ca7aee101..058c65ce1 100644
+--- a/drivers/gpu/drm/vkms/vkms_plane.c
++++ b/drivers/gpu/drm/vkms/vkms_plane.c
+@@ -14,6 +14,7 @@
+ #include "vkms_drv.h"
+ #include "vkms_formats.h"
+ 
++/* The RGB formats of sun8i_vi_layer_de33_formats that vkms can compose. */
+ static const u32 vkms_formats[] = {
+ 	DRM_FORMAT_ARGB8888,
+ 	DRM_FORMAT_ABGR8888,
+@@ -23,31 +24,8 @@ static const u32 vkms_formats[] = {
+ 	DRM_FORMAT_XBGR8888,
+ 	DRM_FORMAT_RGB888,
+ 	DRM_FORMAT_BGR888,
+-	DRM_FORMAT_XRGB16161616,
+-	DRM_FORMAT_XBGR16161616,
+-	DRM_FORMAT_ARGB16161616,
+-	DRM_FORMAT_ABGR16161616,
+ 	DRM_FORMAT_RGB565,
+ 	DRM_FORMAT_BGR565,
+-	DRM_FORMAT_NV12,
+-	DRM_FORMAT_NV16,
+-	DRM_FORMAT_NV24,
+-	DRM_FORMAT_NV21,
+-	DRM_FORMAT_NV61,
+-	DRM_FORMAT_NV42,
+-	DRM_FORMAT_YUV420,
+-	DRM_FORMAT_YUV422,
+-	DRM_FORMAT_YUV444,
+-	DRM_FORMAT_YVU420,
+-	DRM_FORMAT_YVU422,
+-	DRM_FORMAT_YVU444,
+-	DRM_FORMAT_P010,
+-	DRM_FORMAT_P012,
+-	DRM_FORMAT_P016,
+-	DRM_FORMAT_R1,
+-	DRM_FORMAT_R2,
+-	DRM_FORMAT_R4,
+-	DRM_FORMAT_R8,
+ };
+ 
+ static struct drm_plane_state *
+@@ -136,6 +114,9 @@ static void vkms_plane_atomic_update(struct drm_plane *plane,
+ 		return;
+ 
+ 	fmt = fb->format->format;
++	if (fb != drm_atomic_get_old_plane_state(state, plane)->fb)
++		trace_printk("BIRD panel %p4cc modifier=%llx %s\n", &fmt, fb->modifier,
++			     drm_gem_is_imported(fb->obj[0]) ? "imported" : "own");
+ 	vkms_plane_state = to_vkms_plane_state(new_state);
+ 	shadow_plane_state = &vkms_plane_state->base;
+ 

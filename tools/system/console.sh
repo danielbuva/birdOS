@@ -315,6 +315,10 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-dim /recipe/bird-dim.c
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -o usr/bin/bird-ready /recipe/bird-ready.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
@@ -422,19 +426,6 @@ if [[ $2 == console-packs ]]; then
 fi
 if [[ $2 == console-multilib ]]; then
     cp -a --no-preserve=ownership /armhf/compat/root/. .
-    check_session usr/bin/retroarch32
-    # Both frontends and runemu use the same provider directory.
-    # Keep PCSX's normal name for AArch64 and its existing 32-bit alias.
-    for core in gpsp desmume pcsx_rearmed; do
-        name=$core
-        if [[ $core == pcsx_rearmed ]]; then name=pcsx_rearmed32; fi
-        for ext in so info; do
-            dest=usr/lib/libretro/${name}_libretro.$ext
-            [[ ! -e $dest && ! -L $dest ]]
-            mv "usr/lib32/libretro/${core}_libretro.$ext" "$dest"
-        done
-    done
-    rmdir usr/lib32/libretro
     # One offline cache. The loader selects the matching ELF class.
     printf '%s\n' /usr/lib32 /usr/lib32/pulseaudio >etc/ld.so.conf
     "$sdk/sbin/ldconfig" -r "$PWD" -X

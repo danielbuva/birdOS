@@ -76,16 +76,40 @@ static ssize_t read_tail(const char *path, char *buf, size_t size)
         total += n;
     close(fd);
     buf[total] = 0;
-    for (ssize_t i = 0; i < total; i++)
-        if (!buf[i])
-            buf[i] = ' ';
     return total;
 }
 
 static int has(const char *path, const char *needle)
 {
     char buf[TAIL];
-    return read_tail(path, buf, sizeof buf) > 0 && strstr(buf, needle);
+    ssize_t n = read_tail(path, buf, sizeof buf);
+    return n > 0 && memmem(buf, n, needle, strlen(needle));
+}
+
+/* RAM that lost its charge can still pass for a record. One that can't be
+ * read, that pstore couldn't unpack or repair, or that isn't text says
+ * nothing about how the boot ended. */
+static int readable(const char *path)
+{
+    static const char ecc[] = "\nECC: ";
+    char buf[TAIL];
+    size_t len = strlen(path);
+    ssize_t n = read_tail(path, buf, sizeof buf);
+    if (n <= 0 || (len > 6 && !strcmp(path + len - 6, ".enc.z")))
+        return 0;
+    ssize_t junk = 0;
+    for (ssize_t i = 0; i < n; i++) {
+        unsigned char c = buf[i];
+        junk += c == 127 || (c < ' ' && c != '\n' && c != '\t' && c != '\r' && c != 27);
+    }
+    if (junk * 100 > n)
+        return 0;
+    /* ramoops ends a record with its repairs. */
+    int fixed, lost;
+    char *line = memrchr(buf, 'E', n);
+    while (line && (line == buf || memcmp(line - 1, ecc, sizeof ecc - 1)))
+        line = line == buf ? NULL : memrchr(buf, 'E', line - buf);
+    return !line || sscanf(line, "ECC: %d Corrected bytes, %d unrecoverable", &fixed, &lost) != 2 || !lost;
 }
 
 /* From the start: sysfs calls every attribute 4096 bytes, so a tail is empty. */
@@ -238,8 +262,9 @@ static void pmic_reason(char *out, size_t size)
 #define REPORTS DATA "/Bird/reports"
 #define STATE DATA "/Bird/state"
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
-/* The menu's own log under bird-init (bird-init.h, unit "essway"). */
-#define MENU_LOG "/run/bird/log/essway"
+/* The menu's own log: supervisor.sh sends its output there from its start,
+ * so the unit's log in /run/bird/log stays empty. */
+#define MENU_LOG LOG "/stock-root-supervisor.log"
 /* How much of each log a report carries, newest last. */
 #define KERNEL_TAIL (32 * 1024)
 #define MENU_TAIL (16 * 1024)
@@ -283,6 +308,9 @@ static void put_file_tail(const char *path, size_t tail)
     if (!buf)
         return;
     ssize_t n = read_tail(path, buf, tail + 1);
+    for (ssize_t i = 0; i < n; i++)
+        if (!buf[i])
+            buf[i] = ' ';
     if (n < 0)
         fprintf(report, "(none)\n");
     else
@@ -676,7 +704,8 @@ int main(int argc, char **argv)
 
     /* Records the previous boot left. */
     char names[MAX_RECORDS][64];
-    int records = 0, dmesg = 0, panic = 0, console = 0, notice = 0;
+    int damaged[MAX_RECORDS] = {0};
+    int records = 0, dmesg = 0, panic = 0, console = 0, notice = 0, lost = 0;
     DIR *d = opendir(pstore);
     struct dirent *e;
     while (d && (e = readdir(d)) && records < MAX_RECORDS) {
@@ -685,16 +714,22 @@ int main(int argc, char **argv)
         strcpy(names[records++], e->d_name);
         if (!FMT(path, "%s/%s", pstore, e->d_name))
             continue;
+        /* A known last line is evidence even in a record with damage. */
+        int intact = readable(path), known = 0;
         if (!strncmp(e->d_name, "dmesg-", 6)) {
-            dmesg++;
-            panic |= has(path, "Kernel panic - not syncing");
+            int panicked = has(path, "Kernel panic - not syncing");
+            panic |= panicked;
+            known = panicked || has(path, "Internal error: ");
+            dmesg += known || intact;
         } else if (!strncmp(e->d_name, "console-", 8)) {
-            console++;
             if (has(path, "reboot: Restarting system") || has(path, "reboot: Power down"))
-                notice = 1;
+                notice = known = 1;
             else if (has(path, "sysrq: Resetting"))
-                notice = 2;
+                notice = 2, known = 1;
+            console += known || intact;
         }
+        if (!known && !intact)
+            damaged[records - 1] = ++lost;
     }
     if (d)
         closedir(d);
@@ -731,7 +766,8 @@ int main(int argc, char **argv)
     }
     int oops = !stat(oopspath, &st);
 
-    /* RAM says more than the card when it survived. */
+    /* RAM says more than the card when it survived, but a console without an
+     * ending does not outrank a clean note: its last lines can be missing. */
     const char *kind;
     if (dmesg)
         kind = panic ? "kernel-panic" : "kernel-oops";
@@ -741,12 +777,14 @@ int main(int argc, char **argv)
         kind = "clean-restart";
     else if (notice == 2)
         kind = "sysrq-reset";
+    else if (clean)
+        kind = "clean-restart";
     else if (console)
         kind = "reset-without-notice";
     else if (running)
         kind = "ended-without-shutdown";
-    else if (clean)
-        kind = "clean-restart";
+    else if (lost)
+        kind = "unknown";
     else
         kind = "no-record";
 
@@ -755,7 +793,8 @@ int main(int argc, char **argv)
                        "birdOS %.64s\nkind %s\nboot %s\nbefore %s\nbackend %s\npmic %s\nrecords",
                        release, kind, boot, running || clean ? note : "unknown", backend, pmic);
     for (int i = 0; i < records && len < (int)sizeof summary; i++)
-        len += snprintf(summary + len, sizeof summary - len, " %s", names[i]);
+        len += snprintf(summary + len, sizeof summary - len, " %s%s", names[i],
+                        damaged[i] ? " (unreadable)" : "");
     if (len < (int)sizeof summary)
         snprintf(summary + len, sizeof summary - len, "\n");
 
@@ -764,7 +803,8 @@ int main(int argc, char **argv)
         perror("bird-crashlog: log");
         return 1;
     }
-    /* An unexpected ending keeps every record, fsynced, before RAM is freed. */
+    /* An unexpected ending keeps every readable record, fsynced, before RAM is
+     * freed. */
     int keep = dmesg || oops || !strcmp(kind, "ended-without-shutdown") ||
                !strcmp(kind, "reset-without-notice") || !strcmp(kind, "sysrq-reset");
     if (keep) {
@@ -776,6 +816,8 @@ int main(int argc, char **argv)
         }
         for (int i = 0; i < records; i++) {
             char from[512], to[640];
+            if (damaged[i])
+                continue;
             if (!FMT(from, "%s/%s", pstore, names[i]) || !FMT(to, "%s/%s", dir, names[i]) ||
                 copy(from, to)) {
                 perror(to);

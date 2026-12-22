@@ -94,6 +94,7 @@ The linked reader fetches
 [one header sector](https://github.com/u-boot/u-boot/blob/v2026.01/include/spl_load.h#L17-L27)
 and then [the whole FIT](https://github.com/u-boot/u-boot/blob/v2026.01/common/spl/spl_fit.c#L703-L739)
 including the first sector again. All three components are embedded.
+A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
 
 | Loader | FIT bytes | Requests at LBA 96 | Temporary FIT bytes |
 |---|---:|---:|---:|
@@ -156,14 +157,15 @@ still leaves 69 ms of one earlier restart unexplained under the
 | 4a000000 | Initial U-Boot proper image |
 | 4fa00000, 4fc00000–4ff00000 | DTB plus 0x3000 bytes, script, PXE file, overlay, ramdisk |
 | top 96 MiB of RAM | U-Boot relocation, malloc, stack, tables |
-| 58000000–58020000 | [Crash log](CRASH_LOG.md) window, reserved by the final DTB (integrated development build, not installed). The loader must leave it alone |
+| 58000000–58020000 | [Crash log](CRASH_LOG.md) window, reserved by the final DTB, installed on A, B and C. The loader must leave it alone |
 
 ### RAM geometry and RAM timing (Verified, Owner review)
 
 These are two different facts and must never share a cache entry.
 
 * **Geometry** is ranks, bus width, columns and rows. SPL detects it live
-  on every boot because units differ. Keep that.
+  on every boot because units differ. Keep that until the loader review. It is
+  the one exception to [hardware discovery only in setup](PROVISIONING.md#per-unit-initialization).
 * **Timing** is the electrical delay of each data lane. It depends on the
   unit. birdOS stores no timing and must not start to without per-unit
   training and a check on every cache hit.
@@ -633,8 +635,8 @@ starts. No 1 GB chip marking was published. Our loaders would show nothing
 on these units. Nothing later in the chain can recover, because no code
 runs from DRAM.
 
-**Prepared, not installed:** [one loader for both types](LPDDR3.md) covers
-items 1 to 3 below in source, with emulator results. Items 4 to 6 are open.
+**Installed on A, B and C, all LPDDR4:** [one loader for both types](LPDDR3.md)
+covers items 1 to 3 below. The LPDDR3 path has emulator results only. Items 4 to 6 are open.
 
 What one image for both would need, in order:
 

@@ -25,21 +25,14 @@ def ordered_settings(script):
     return script
 
 
-def binary_selector(runner):
-    body, = re.findall(r"^retroarch_binary\(\) \{\n.*?^\}", runner, re.M | re.S)
-    return body
-
-
-def filter_selector(script, runner):
-    # AArch64 PCSX and its armhf alias need opposite plugin trees.
+def filter_selector(script):
+    # Only the 64-bit frontend ships, with one plugin tree.
     start = script.index("declare -a IS_32BIT=(")
     end = script.index("\n)", start) + 2
-    script = script[:start] + binary_selector(runner) + script[end:]
+    script = script[:start] + script[end:]
     start = script.index("            local CHECK_BITNESS=")
     end = script.index('                add_setting "none" "video_filter"', start)
-    return script[:start] + '''            local RAD_BINARY BITS=64
-            retroarch_binary "$CORE"
-            if [[ $RAD_BINARY == retroarch32 ]]; then BITS=32; fi
+    return script[:start] + '''            local BITS=64
 ''' + script[end:]
 
 
@@ -59,7 +52,7 @@ def specialize(vendor, runner):
         script = script[:a] + replacement + script[b:]
 
     replace("    ### Assume we're running 64bit Retroarch", "    ### Configure specific emulator requirements",
-            binary_selector(runner) + '\n    retroarch_binary "$CORE"\n    export RABIN=$RAD_BINARY\n\n')
+            '    export RABIN=retroarch\n\n')
 
     # The vendor writes a path for a separate guide reader. Do that here
     # without another shell, login profile or rm error on every miss.
@@ -132,7 +125,7 @@ if __name__ == "__main__":
     # Emit a complete argument per line for the wrapper. The direct path
     # still expects the original one-line cache format.
     source = runner.read_text()
-    generator = filter_selector(ordered_settings(settings.read_text()), source)
+    generator = filter_selector(ordered_settings(settings.read_text()))
     for flag, value, count in (("host", "", 4), ("connect", "${NETPLAY_HOST_IP}", 2),
                                ("set-shader", "/tmp/shaders/${SHADER}", 1)):
         original = f'echo -n " --{flag}' + (f' {value}' if value else '') + '"'

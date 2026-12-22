@@ -110,14 +110,16 @@ def image(fit, nodes, ext, name):
         raise Problem(f"image {name!r} is compressed and sunxi-fel only loads uncompressed images")
     if "data-offset" in props and "data-size" in props:
         start = ext + cell(props, "data-offset")
+        outside = start
         data = fit[start:start + cell(props, "data-size")]
         if len(data) != cell(props, "data-size"):
             raise Problem(f"image {name!r} runs past the end of the file")
     elif "data" in props:
+        outside = None
         data = props["data"]
     else:
         raise Problem(f"image {name!r} has no data")
-    return {"name": name, "data": data, "load": cell(props, "load"),
+    return {"name": name, "data": data, "outside": outside, "load": cell(props, "load"),
             "entry": cell(props, "entry"), "os": text(props, "os"), "arch": text(props, "arch")}
 
 
@@ -187,6 +189,21 @@ def check(raw):
         if start < FEL_SRAM_END and end > SPL_ADDR:
             raise Problem(f"{name!r} loads to SRAM at {start:#x}, where the SPL and FEL live")
 
+    # From a card, SPL reads an image outside the FIT header to its address
+    # rounded up to 64 bytes, and one inside it to a buffer. It then copies
+    # what is not in place, uncached: 8 bytes at a time if both ends are
+    # aligned, otherwise single bytes (jump/patches/fit-direct.patch).
+    copied, step = 0, 8
+    for item, address in [(i, i["load"]) for i in loaded] + [(dtb, uboot["load"] + size)]:
+        if item["outside"] is None:
+            source = fit.index(item["data"])
+        else:
+            source = -(-address // 64) * 64 + item["outside"] % 512
+            if source == address:
+                continue
+        copied += len(item["data"])
+        if source % 8 or address % 8:
+            step = 1
     payload = uboot["data"] + dtb["data"]
     return {
         "loader_sha256": hashlib.sha256(raw).hexdigest(),
@@ -198,6 +215,8 @@ def check(raw):
                     "entry": None if i["entry"] is None else hex(i["entry"])} for i in loaded],
         "entry": hex(entry["entry"]),
         "dtb_at": hex(uboot["load"] + size),
+        "spl_copied_bytes": copied,
+        "spl_copy_step": step,
         # Same bytes as jump/fit-payload.py writes for this loader, so a FEL
         # boot runs exactly the proper that birdjump and the card run.
         "proper_payload_sha256": hashlib.sha256(payload).hexdigest(),
@@ -224,6 +243,8 @@ def main(argv):
             print(f"  {item['name']}: {item['bytes']} bytes at {item['load']}"
                   + (f", entry {item['entry']}" if item["entry"] else ""))
         print(f"entry {result['entry']}, control DTB at {result['dtb_at']}")
+        print(f"from a card, SPL copies {result['spl_copied_bytes']} bytes, "
+              f"{result['spl_copy_step']} at a time")
         print(f"proper payload {result['proper_payload_sha256']}")
         print("ok: sunxi-fel places what SPL places")
     return 0

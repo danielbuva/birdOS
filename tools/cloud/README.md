@@ -75,6 +75,80 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## Page-table guest
+
+`check-va39-guest.sh IMAGE48 IMAGE39` boots two kernels that differ only in
+[bird-va39.config](../../kernel/rocknix/trim/bird-va39.config), both with the PL011
+console. It maps memory the way each emulator does, compares page-table memory and
+times fork, exec and page faults, in under a minute. A third argument adds a folder
+of programs. [Results](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
+
+## ARM64 growable-card guest
+
+`check-grow-guest.py` runs the layout-A growable image assembler, the
+production AArch64 `bird-grow` and the existing early card-mode grow
+entrypoint, with a disposable SD card in QEMU. The image contains fixture
+data and a placeholder prefix, not a bootable hardware release. Use the
+pinned Linux version and a guest-only config (no production kernel change).
+For an isolated filesystem/kernel experiment, verify the Linux archive
+against `tools/system/boot.sources`, unpack it, apply
+`kernel/rocknix/trim/exfat-dir-plug.patch`, then in the kernel source tree:
+
+```sh
+make ARCH=arm64 LLVM=1 KCONFIG_ALLCONFIG=/absolute/birdOS/tools/cloud/grow-guest.config allnoconfig
+make -j6 ARCH=arm64 LLVM=1 Image
+```
+
+With an AArch64 static BusyBox and the host tools listed above, run from
+birdOS (the kernel and BusyBox paths are inputs, not production artifacts):
+
+```sh
+python3 tools/cloud/check-grow-guest.py /path/to/Image /path/to/busybox
+```
+
+For a bounded partial replay use `--sizes 8 256 --max-cuts 2`. The
+full default uses six card sizes (8 through 256 GiB) and every before/after
+`pwrite` boundary. A scratch-only traced binary stops at the selected
+boundary; QEMU is killed on the serial marker and the next guest runs the
+unmodified card-mode grow helper. The runner checks the resized partition,
+all staged file digests and an independent `fsck.exfat -n`.
+Card and check images are sparse regular files, always deleted by the
+temporary-directory owner. Choose `--work-parent` on a local sparse
+filesystem; use `QEMU_DATA` for an unpacked distro QEMU resource directory.
+
+These are process/kernel write-boundary cuts, not an SD controller cache
+model, physical torn-sector test, complete production kernel boot or
+measurement of handheld latency. The direct kernel boot does not execute
+a loader or change any real card.
+
+**Verified guest, 2026-12-22:** locked Linux 7.0.11 archive SHA-256
+`e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304`,
+with the birdOS exFAT directory plug patch and this guest-only config.
+Clang 19.1.7, QEMU 10.0.13 TCG, AArch64 Debian BusyBox 1.37.0,
+exfatprogs 1.2.9. Resolved config SHA-256
+`9aef02cb881cf8b6feb131bd44903d953ce0f6120e5cc0b9fbd4285f5e293b08`;
+6,344,712-byte Image SHA-256
+`c6794469e85958ec2e3b2984ee5da4598aa3efbed1ab1f45e3b354892ec0add4`.
+The same layout-A fixture had seven files and 66 directories.
+
+| Virtual card (GiB) | Successful before/after write cuts |
+| --- | ---: |
+| 8 | 10/10 |
+| 16 | 10/10 |
+| 32 | 10/10 |
+| 64 | 10/10 |
+| 128 | 10/10 |
+| 256 | 12/12 |
+
+All 62 interrupted first starts recovered on the next guest boot; all
+136 guest starts (normal, traced and cut/recovery) used the actual SD
+block device; each complete recovery had the resized partition, the
+seven matching file digests and clean exFAT. The production card-mode
+entrypoint removed the one-shot tool after successful recovery. This
+checks kernel-managed partition resizing and real filesystem reads,
+separately from host torn-write simulation. Full production kernel and
+physical-card power loss remain outside this evidence.
+
 ## Pinned test inputs
 
 Some host tests read two trees that used to exist only on the Mac:
@@ -118,6 +192,35 @@ its `nls_iso8859-1`, `nls_utf8`, `exfat`, `cqhci`, `sdhci` and `sdhci-pci`
 modules, decompressed and passed in that order. It takes about two minutes on
 four cores.
 
+## Play trace guest
+
+[check-play-trace-guest.sh](check-play-trace-guest.sh) runs
+[play-trace](../a53/README.md#play-trace-isolated-lab-only) on four emulated A53
+cores against a load with known answers: a spinning thread, a 200 Hz one, a pair
+that wake each other, and pictures with every tenth held too long. It needs an
+AArch64 `Image` with `PERF_EVENTS`, `ARM_PMUV3`, `DRM_VKMS`, PL011 and devtmpfs
+built in, and takes about 40 s:
+
+```sh
+bash tools/cloud/check-play-trace-guest.sh IMAGE
+```
+
+QEMU counts cycles while a core sleeps, so its counters and costs mean nothing.
+
+## Idle cores guest
+
+[check-cpu-idle-guest.sh](check-cpu-idle-guest.sh) checks who uses the
+[idle power-down state](../../docs/IDLE_POWER.md#idle-cores-that-power-down) and
+counts what a sleep and a wake cost. It needs the default kernel with
+[h700-cpu-idle.patch](../system/h700-cpu-idle.patch) and
+`SERIAL_AMBA_PL011_CONSOLE`, `dtc` and `fdtoverlay`, and takes a few seconds:
+
+```sh
+bash tools/cloud/check-cpu-idle-guest.sh IMAGE
+```
+
+No core loses power there, so it says nothing about energy or time.
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
@@ -143,6 +246,14 @@ a dummy sound card, without root or Docker. It compares the
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
 `kernel/work/audio-guest`. Remove that directory afterwards.
 
+## Press to sound guest
+
+[press_guest.py](press_guest.py) runs the pinned RetroArch and SDL in the audio
+guest, presses a button and times the change at the card
+([results](../../docs/AUDIO_SESSION.md#what-the-guest-shows)). It also needs `cmake`,
+`make` and `pkg-config`. QEMU counts instructions as time there, so guests can
+share a busy host. All cases take about 15 minutes on four cores; name some to run fewer.
+
 ## Bluetooth guest
 
 [bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
@@ -154,8 +265,48 @@ archive keyring; on a rootless host set `BIRD_GUEST_UBUNTU_KEYRING` to a
 trusted, readable copy if it is not installed in `/usr/share/keyrings`.
 APT signature verification remains enabled. No guest network device is needed.
 
+## Frame path guest
+
+[check-frame-path-guest.sh](check-frame-path-guest.sh) shows what becomes of a
+program's pictures under a bird-kiosk: which GPU jobs the kiosk adds, and why a
+buffer could not go to the panel. The results are in
+[FRAME_PATH](../../docs/FRAME_PATH.md). `mesa-cost` in place of a game counts
+the instructions one Mesa needs ([MESA](../../docs/MESA.md)). Its pieces are in
+[frame-path](frame-path):
+
+| File | What it is |
+| --- | --- |
+| `vkms-sun4i.patch` | Linux 7.0: a display with our planes' formats, linear and contiguous only, called sun4i-drm |
+| `panfrost-stub.c` | A pretend Mali-G31 that takes jobs and draws nothing. Copy it into `drivers/gpu/drm/vkms` |
+| `guest.config` | The kernel's defconfig |
+| `game.c`, `mesa-cost.c` | The programs it runs |
+| `kiosk-scanout.patch` | The proposed kiosk change. Not in the build |
+| `mesa-builtins-26.3.3.patch` | Our start-up patch for a newer Mesa. Not in the build |
+
+ROOT is an unpacked arm64 Ubuntu with wlroots 0.19, seatd, Xwayland, xkb-data,
+SDL2, Mesa, MPV and busybox-static. Unpack another Mesa's packages under
+`opt/m24` in it and set `MESA=/opt/m24` to use that one. The kiosk is
+[build-bird-kiosk.sh](../../kernel/rocknix/build-bird-kiosk.sh)'s output. A run
+takes about 10 s.
+
+```sh
+export INCLUDE=headers MESA=/opt/m24   # EGL, GLES2, KHR, SDL2 and gbm.h
+bash tools/cloud/check-frame-path-guest.sh IMAGE ROOT KIOSK game 60
+FILM=film.mkv bash tools/cloud/check-frame-path-guest.sh IMAGE ROOT KIOSK \
+    mpv --vo=gpu --ao=null --hwdec=no --frames=60 /run/x/film
+```
+
+The pretend GPU's times mean nothing. Only the path and the counts do.
+
 ## Storage
 
 Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
+
+## exFAT rename check
+
+`check-exfat-rename.sh LINUX` publishes files on a scratch exFAT image under a
+User-mode Linux built from the kernel source under test, kills it after the directory
+sync and runs `fsck.exfat -n`. It takes seconds and no QEMU. See
+[the cause](../../docs/CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22).
