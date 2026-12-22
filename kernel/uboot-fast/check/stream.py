@@ -67,7 +67,12 @@ def link(work, folder, controller=False):
             mmc["headers"](compiled)
         trace = "memset fdt_setprop_placeholder bird_ticks_fdt fdt_initrd fdt_shrink_to_minimum".split()
         options = mmc["guest_options"](mock / "drivers/mmc")
-    for name in SYMBOLS + (trace if timed else []) + (["bird_stream_note"] if controller else []):
+    # The loader as installed has no stream-size.patch. stream-card.py names it.
+    installed = BUILDS[key][0] == "installed"
+    names = [n for n in SYMBOLS if n not in ("bird_stream_expect", "bird_stream_take")] + ["bird_stream_ready"]
+    if installed:
+        options = options + ["-DINSTALLED=1"]
+    for name in (names if installed else SYMBOLS) + (trace if timed else []) + (["bird_stream_note"] if controller else []):
         address, = [int(s.split()[0], 16) for s in lines if s.split()[-1] == name]
         script += f"{name} = {address:#x};\n"
     (work / "entry.ld").write_text(script + """

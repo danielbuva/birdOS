@@ -17,9 +17,12 @@ IMAGE   the uncompressed kernel every KERNEL must decode to
 import argparse
 import hashlib
 from pathlib import Path
+import re
 import runpy
+import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -29,13 +32,43 @@ STREAM = runpy.run_path(str(HERE / "stream.py"))
 RAMDISK = 0x4ff00000
 
 
+def run(work, ram, extra, image_bytes):
+    """stream.py's guest, stopped at the handoff. The stub prints that line only
+    after it compared the Image, selector, archive and device tree in place and
+    booti accepted the Image. A real build's kernel then starts on a machine
+    that is not a handheld, so there is nothing more to wait for."""
+    cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+           "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-icount", "shift=0",
+           "-serial", "stdio", "-nic", "none", "-kernel", "entry"]
+    for name, addr in (("extra", extra), ("payload", 0x4a000000), ("disk", 0x58000000), ("ref", 0x56000000)):
+        cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on"]
+    fields = {}
+    with subprocess.Popen(cmd, cwd=work, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as guest:
+        timer = threading.Timer(120, guest.kill)
+        timer.start()
+        try:
+            for line in guest.stdout:
+                found = re.fullmatch(r"(\w+) ([0-9a-f]{16})\n", line)
+                if "failure" in line or not found:
+                    raise ValueError(line)
+                fields[found[1]] = int(found[2], 16)
+                if found[1] == "handoff":
+                    break
+        finally:
+            timer.cancel()
+            guest.kill()
+    if fields.get("handoff") != image_bytes:
+        raise ValueError(f"no handoff: {fields}")
+    return {k: fields[k] for k in ("reads", "sectors", "during", "after", "mbr")}
+
+
 def check(loader, build, card, image, kernels, sizes, label):
     blob = loader.read_bytes()
     proper = headroom.parse_fit(blob[headroom.SLOT:])["/images/uboot"]["data"]
     payload = (build / "payload.bin").read_bytes()
     # The guest runs payload.bin. It proves something about this loader only
     # if the loader carries the same U-Boot proper.
-    if proper not in payload and payload not in proper:
+    if not payload.startswith(proper):
         raise ValueError("payload.bin is not this loader's U-Boot proper")
     env = headroom.parse_environment(proper)
     if env["ramdisk_addr_r"] != RAMDISK:
@@ -70,8 +103,7 @@ def check(loader, build, card, image, kernels, sizes, label):
                     fields = (len(frame), len(reference_image), len(cfg), len(raw), len(dtb), mode, 0)
                     (work / "ref").write_bytes(STREAM["HEADER"].pack(*fields, 0) + reference)
                     for ram in sizes:
-                        stats = STREAM["run"](work, ram, RAMDISK + len(raw) + (-len(raw) % 512),
-                                              ("handoff", len(reference_image)))
+                        stats = run(work, ram, RAMDISK + len(raw) + (-len(raw) % 512), len(reference_image))
                         summary = " ".join(f"{k}={v}" for k, v in stats.items())
                         print(f"PASS {name} {kernel.name} {codec} {len(frame)} B {layout} {path} "
                               f"{ram} MiB {summary}", flush=True)
@@ -85,7 +117,7 @@ if __name__ == "__main__":
     parser.add_argument("image", type=Path)
     parser.add_argument("kernels", type=Path, nargs="+")
     parser.add_argument("--ram", type=int, choices=(512, 1024, 2048))
-    parser.add_argument("--label", default="exact", help="which reviewed stub layout the build shares")
+    parser.add_argument("--label", default="installed", help="installed: a loader without stream-size.patch")
     args = parser.parse_args()
     check(args.loader, args.build, args.card, args.image, args.kernels,
           [args.ram] if args.ram else [512, 1024, 2048], args.label)
