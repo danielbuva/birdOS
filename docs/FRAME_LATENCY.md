@@ -427,10 +427,15 @@ button, as the RetroArch trials injected it.
 | 15 ms | 18.0 ms | 2.9 and 18.3 ms | 0, 0 / 1, 1 | 14, 10 / 363, 273 |
 
 The model holds: one refresh sooner for every game that draws in time. Under
-load the new timing repeats pictures the old one did not, because the kiosk at
-normal priority wakes too late. Next: once with real-time priority 1. If the
-repeats are gone it becomes the default, otherwise the lead goes back to 0.
-Steps 4 to 6 are open.
+load the new timing repeats pictures the old one did not. Real-time priority 1
+for the kiosk did not cure it (same day, repeats plus discards under load, old /
+new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 15
+/ 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
+time and sometimes not, and each change repeats or drops a picture.
+
+Being tried on B: a kiosk that waits only while pictures make it, and goes back
+to committing at once when one lands a refresh late. If it does not pass, the
+lead goes back to 0. Steps 4 to 6 are open.
 
 ## What is left, in order
 

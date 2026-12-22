@@ -177,7 +177,12 @@ recovery afterwards. The data partition's exFAT reports "not properly
 unmounted" at every boot under both managers, but that flag is sticky:
 Linux keeps a dirty flag found at mount until `fsck.exfat` clears it, and
 nothing on the card runs it. A clean shutdown cannot be read from that
-message; clearing it needs the card in a reader.
+message; clearing it needs the card in a reader. Shutdown itself leaves the
+volume clean: in a guest with build 13's kernel source and the root image on
+the exFAT volume, as on a card, the flag was off after a restart, a forced
+restart and a power-off, and on after a power cut and a sysrq reset
+([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py),
+2026-12-22, three runs).
 
 Random seed and audio start (C, 2026-12-21). The kernel's random pool
 was ready only at 2.1 s (`crng init done`), under systemd too, since the

@@ -135,7 +135,7 @@ not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
 [check-runahead.py](check-runahead.py) asks seven cores the harder question: whether a state
 restored on every frame changes anything ([results](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)).
-No build runs it yet.
+The core build runs it on each core that [bird-exact.patch](bird-exact.patch) lets run ahead.
 
 After the frontend, Gambatte and PUAE are built, run `tools/system/build.sh saves`.
 It stops Gambatte during save publication and feeds Gambatte and PUAE

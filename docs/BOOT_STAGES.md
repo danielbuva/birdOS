@@ -192,7 +192,7 @@ install risk.
 | G1 | **bird-ready and the short device replay** | about 0.45 s | Measured isolated on C | Low. On main already | Yes | Final build |
 | G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 73 checks. On a branch, not in a build | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
 | G3 | **Release check beside the mounts, not before them** | small | The check already runs beside the DATA mount, and its hashing mostly reads `bird/` files that are used straight after. Little is left to overlap | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
-| G4 | **Release check's set-up in native code**, with the image mount and names beside it | 30 to 50 ms | Measured cost on C | Low | Guest yes | Early `/init` |
+| G4 | **Release check in one native process** ([bird-release-verify.c](../kernel/rocknix/stock-root/bird-release-verify.c)) in front of the shell checks, which still decide every failure | about 45 ms | Estimate from the 51 ms of shell, awk and stat measured on C. Host test: 867 damaged releases, never accepts what the shell refuses. On a branch | Low | Guest yes | Early `/init` |
 | G5 | **Storage set-up**, 102 ms | the supervisor thread's | Measured split | | Yes | bird-init |
 
 If 1 and 2 held their estimates, the menu in memory would come at about

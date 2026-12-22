@@ -221,7 +221,9 @@ through eight starts, ended by a restart, forced restart, power-off, power cut,
 sysrq reset, a restart before the note was written and a kernel fault. Each
 start named the ending before it, and exFAT was clean after every orderly one.
 The fault was a kernel taint flag set by hand, not a real oops, because that
-kernel has no lkdtm.
+kernel has no lkdtm. It passed again that day with our 7.0.11 kernel plus the
+guest's disk and serial drivers, with the root image on the exFAT volume and
+the volume's dirty flag checked after each ending.
 
 ```sh
 python3 tools/system/check-session-note-qemu.py IMAGE [exfat.ko]

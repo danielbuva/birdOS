@@ -44,6 +44,26 @@ find_interface() {
 	return 1
 }
 
+# The link is the only way in without a person, so a USB controller that is
+# late or still busy costs a wait, never the link.
+find_controller() {
+	for _ in $(seq 1 100); do
+		for UDC in "$UDC_ROOT"/*; do
+			[ ! -e "$UDC" ] || { UDC=${UDC##*/}; return 0; }
+		done
+		sleep 0.1
+	done
+	return 1
+}
+
+bind_gadget() {
+	for _ in $(seq 1 100); do
+		{ printf '%s\n' "$UDC" >"$GADGET/UDC"; } 2>/dev/null && return 0
+		sleep 0.1
+	done
+	return 1
+}
+
 link_up() {
 	umask 077
 	mkdir -p "$STATE" "$RUN" "$NM_POLICY_DIR" || step_fail state
@@ -57,11 +77,7 @@ link_up() {
 
 	[ -d "$CONFIGFS/usb_gadget" ] || \
 		mount -t configfs configfs "$CONFIGFS" || step_fail configfs
-	UDC=
-	for FOUND in "$UDC_ROOT"/*; do
-		[ -e "$FOUND" ] && UDC=${FOUND##*/} && break
-	done
-	[ -n "$UDC" ] || step_fail no-usb-controller
+	find_controller || step_fail no-usb-controller
 	[ ! -d "$GADGET" ] || step_fail already-configured
 	mkdir -p "$GADGET/strings/0x409" "$GADGET/configs/c.1/strings/0x409" \
 		"$GADGET/functions/ncm.usb0" || step_fail gadget
@@ -79,9 +95,9 @@ link_up() {
 		printf '%s\n' 500 >"$GADGET/configs/c.1/MaxPower" &&
 		printf '%s\n' "$MAC:b1" >"$GADGET/functions/ncm.usb0/dev_addr" &&
 		printf '%s\n' "$MAC:b2" >"$GADGET/functions/ncm.usb0/host_addr" &&
-		ln -s "$GADGET/functions/ncm.usb0" "$GADGET/configs/c.1/ncm.usb0" &&
-		printf '%s\n' "$UDC" >"$GADGET/UDC"
+		ln -s "$GADGET/functions/ncm.usb0" "$GADGET/configs/c.1/ncm.usb0"
 	} || step_fail gadget-attributes
+	bind_gadget || step_fail gadget-bind
 
 	find_interface || step_fail interface
 	"$IP_PROGRAM" address replace "$DEVICE_IP/30" dev "$INTERFACE" || step_fail address

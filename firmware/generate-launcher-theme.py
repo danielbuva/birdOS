@@ -27,7 +27,7 @@ def main() -> int:
     # List themes compile into the launcher; cartridge shelf themes are packs
     # (firmware/cart_theme.py) and only listed here for the configurator.
     ids = [i for i, t in all_themes.items() if t.get("kind", "list") == "list"]
-    shelves = [{"id": i, "name": t["name"], "licence": t.get("licence", "MIT")}
+    shelves = [{"id": i, "name": t["name"], "licence": t.get("licence", "GPL-2.0-or-later")}
                for i, t in all_themes.items() if t.get("kind") == "cart-shelf"]
     outputs = {
         HEADER: launcher_theme.header(theme),

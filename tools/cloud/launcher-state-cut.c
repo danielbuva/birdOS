@@ -51,6 +51,73 @@ long bird_test_syscall6(long number, long a0, long a1, long a2,
     return result;
 }
 
+/* Ordinary Tools actions draw before publishing. Use only a private BSS
+ * framebuffer as in the host menu test, never a device framebuffer. */
+static u32 control_pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
+
+static void controls_screen(void) {
+    fb_var.xres = fb_var.xres_virtual = RG34XX_FB_WIDTH;
+    fb_var.yres = fb_var.yres_virtual = RG34XX_FB_HEIGHT;
+    fb_var.bits_per_pixel = 32;
+    fb_var.red.offset = 16;
+    fb_var.red.length = fb_var.green.length = fb_var.blue.length = 8;
+    fb_var.green.offset = 8;
+    fb_fix.type = FB_TYPE_PACKED_PIXELS;
+    fb_fix.visual = FB_VISUAL_TRUECOLOR;
+    fb_fix.line_length = RG34XX_FB_STRIDE;
+    fb_fix.smem_len = sizeof(control_pixels);
+    fb = (volatile u8 *)control_pixels;
+    configure_framebuffer_path();
+    view = VIEW_TOOLS;
+    refresh_tool_settings();
+}
+
+static void press_control(u32 index) {
+    selection = index;
+    change_tool_setting(index);
+    if (string_equal(selected_status, "SETTING NOT SAVED")) sys_exit(5);
+}
+
+static void ordinary_controls(const char *mode) {
+    if (stop_at >= 0) sys_exit(2);
+    storage_ready = 1;
+    if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) sys_exit(3);
+    load_favorites();
+    if (!favorites_loaded || !catalog.entry_count) sys_exit(4);
+    if (string_equal(mode, "controls-set")) {
+        if (favorite_count || !menu_dim_allowed() || read_power_mode()) sys_exit(5);
+        set_favorite(0, 1);
+        if (save_favorites()) sys_exit(5);
+        controls_screen();
+        press_control(TOOL_MENU_DIM);
+        press_control(TOOL_POWER_MODE);
+    } else if (string_equal(mode, "controls-clear")) {
+        if (favorite_count != 1 || !is_favorite(0) || menu_dim_allowed() ||
+            read_power_mode() != 1U) sys_exit(5);
+        set_favorite(0, 0);
+        if (save_favorites()) sys_exit(5);
+        controls_screen();
+        press_control(TOOL_MENU_DIM);
+        press_control(TOOL_POWER_MODE); /* performance -> saver */
+        if (read_power_mode() != 2U) sys_exit(5);
+        press_control(TOOL_POWER_MODE); /* saver -> balanced: real unlink */
+    } else if (string_equal(mode, "controls-balanced")) {
+        /* Already balanced: acknowledge the desired state without cycling
+         * to performance. This is a read-only test-driver no-op, not a
+         * second press in the actual menu. */
+        if (read_power_mode() != 0U) sys_exit(5);
+    }
+    log_text("CONTROL_VIEW ");
+    log_number(favorite_count);
+    log_text(" ");
+    log_number(is_favorite(0) != 0);
+    log_text(" ");
+    log_number(menu_dim_allowed() != 0);
+    log_text(" ");
+    log_number(read_power_mode());
+    log_text("\n");
+}
+
 static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
 static void start_c(const long *stack) {
     int result = 2;
@@ -81,6 +148,30 @@ static void start_c(const long *stack) {
                 tracing = 1;
                 result = save_favorites();
             }
+        } else if (string_equal(mode, "recent") || string_equal(mode, "recent-read")) {
+            /* Ordinary launch and separate read-only reopen. Unlike the
+             * strict state publishers, recent history is not durable on
+             * launch; do not make it sync or count cut boundaries. */
+            if (stop_at >= 0) sys_exit(2);
+            storage_ready = 1;
+            if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED)
+                sys_exit(3);
+            load_recent();
+            if (!recent_loaded || !catalog.entry_count) sys_exit(4);
+            if (string_equal(mode, "recent")) save_recent(0);
+            log_text("RECENT_VIEW");
+            for (u32 i = 0; i < recent_shown(); i++) {
+                log_text(" ");
+                log_number(recent_games[i]);
+            }
+            log_text("\n");
+            result = 0;
+        } else if (string_equal(mode, "controls-read") ||
+                   string_equal(mode, "controls-set") ||
+                   string_equal(mode, "controls-clear") ||
+                   string_equal(mode, "controls-balanced")) {
+            ordinary_controls(mode);
+            result = 0;
         } else if (string_equal(mode, "menu-dim")) {
             tracing = 1;
             result = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING, "D11");
@@ -88,8 +179,8 @@ static void start_c(const long *stack) {
             tracing = 1;
             result = store_setting(POWER_MODE_TEMP, POWER_MODE_PATH, "saver");
         }
-        /* Balanced's unlink is not this shared publisher. Cover that
-         * separately in the actual menu action test. */
+        /* Balanced's ordinary unlink is checked by controls-clear above;
+         * it is still not part of the seeded strict cut publishers. */
     }
     tracing = 0;
     if (result == 0) {

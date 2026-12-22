@@ -22,7 +22,7 @@ for m in $(cat /usr/lib/modules/order); do insmod "/usr/lib/modules/$m.ko"; done
 dbus-daemon --config-file=/etc/dbus-check.conf --fork --nopidfile
 "$here/check-headset-radio" & sleep 1
 /usr/libexec/bluetooth/bluetoothd -n >/run/bluetoothd.log 2>&1 & sleep 1
-pipewire -c "$here/pipewire.conf" >/run/audio.log 2>&1 & sleep 1
+pipewire -c "$here/pipewire.conf" >/run/audio.log 2>&1 & pw=$!; sleep 1
 # birdOS's own instance, which here also has to be the headset.
 echo 'monitor.bluez.properties = { bluez5.roles = [ a2dp_sink a2dp_source ] bluez5.codecs = [ sbc ] }' \
     >/storage/.config/wireplumber/wireplumber.conf.d/99-check.conf
@@ -48,8 +48,12 @@ ok "at the first sound too" volume_is "$headset" 70
 # What the headset end hears goes to the dummy card, and is recorded there.
 ear=$(pactl list sink-inputs | awk '/^Sink Input/{id = substr($3, 2)} /node.name = "bluez_input/{print id; exit}')
 pactl move-sink-input "$ear" "$speaker"; sleep 1
+busy() { cat /proc/"$1"/task/*/schedstat | awk '{n += $1} END{print int(n / 1000)}'; }     # microseconds
+for p in "$pw" "$bt"; do busy "$p"; done >/run/before
 heard=$("$here/check-tone" record "$speaker.monitor" 8)
+mapfile -t used < <(for p in "$pw" "$bt"; do busy "$p"; done | paste /run/before - | awk '{print int(($2 - $1) / 8000) / 10}')
 echo "     $heard"
+echo "     percent of a core, both ends: pipewire ${used[0]}, its Bluetooth part ${used[1]}"
 ok "the tone arrives whole" grep -Eq 'gaps=0 jumps=0 hz=44[0-3]$' <<<"$heard"
 peak=${heard%% *} peak=${peak#peak=}
 ok "and at that volume" test "$peak" -gt 3900 -a "$peak" -lt 4300      # 12000 * .7^3
@@ -60,4 +64,4 @@ ok "it connects again" connect
 ok "and is the output again" until_ok 100 default_is bluez_output
 ok "WirePlumber is still up" kill -0 $bt
 if [ $failed = 0 ]; then echo "PASS headset"; else
-    echo "$failed failed"; tail -20 /run/bluetooth.log /run/audio.log /run/bluetoothd.log; fi
+    echo "$failed failed"; for f in bluetooth audio bluetoothd; do tail -n 20 /run/$f.log; done; fi

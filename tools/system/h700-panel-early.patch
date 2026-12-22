@@ -1,0 +1,158 @@
+--- a/drivers/gpu/drm/panel/panel-mipi.c
++++ b/drivers/gpu/drm/panel/panel-mipi.c
+@@ -185,8 +185,26 @@
+ 	u8 recvbuf[1024];
+ 	size_t recvlen;
+ 	int display_id;
++
++	/* birdOS: the panel is woken at probe, see panel_mipi_wake_work() */
++	struct work_struct wake_work;
++	struct delayed_work status_work;
++	ktime_t woke;	/* EXIT_SLEEP_MODE was sent */
++	ktime_t lit;	/* SET_DISPLAY_ON was sent */
++	bool early;	/* awake since probe and not yet claimed by prepare */
++	bool reported;
+ };
+ 
++/*
++ * birdOS: the controller needs sleep_delay after it wakes before its picture
++ * is clean. Nothing else has to wait for that, so send the wake when the
++ * driver binds, beside the other drivers, and let the first prepare wait only
++ * for what is left. No delay is shortened. panel_mipi.early_wake=0 keeps the
++ * wake in prepare, for comparing the two on one kernel.
++ */
++static bool early_wake = true;
++module_param(early_wake, bool, 0444);
++
+ static inline struct panel_mipi *to_panel_mipi(struct drm_panel *panel)
+ {
+ 	return container_of(panel, struct panel_mipi, panel);
+@@ -532,6 +550,12 @@
+ 	if (err)
+ 		return err;
+ 
++	if (!mipi->reported) {
++		mipi->reported = true;
++		mipi->lit = ktime_get();
++		schedule_delayed_work(&mipi->status_work, msecs_to_jiffies(500));
++	}
++
+ 	if (panel->backlight) {
+ 		/* Wait for the picture to be ready before enabling backlight */
+ 		msleep(mipi->backlight_delay);
+@@ -552,9 +576,9 @@
+ 	return err;
+ }
+ 
+-static int panel_mipi_prepare(struct drm_panel *panel)
++/* Power, reset, set-up and wake. The caller waits sleep_delay from mipi->woke. */
++static int panel_mipi_wake(struct panel_mipi *mipi)
+ {
+-	struct panel_mipi *mipi = to_panel_mipi(panel);
+ 	int err;
+ 
+ 	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
+@@ -581,16 +605,66 @@
+ 		err = panel_mipi_write(mipi, MIPI_DCS_EXIT_SLEEP_MODE);
+ 		if (err)
+ 			break;
+-		msleep(mipi->sleep_delay);
++		mipi->woke = ktime_get();
+ 	});
+ 
+-	if (err) {
+-		dev_err(panel->dev, "Failed to prepare the panel\n");
++	if (err)
+ 		regulator_bulk_disable(ARRAY_SIZE(mipi->supplies),
+ 				       mipi->supplies);
++
++	return err;
++}
++
++static void panel_mipi_wake_work(struct work_struct *work)
++{
++	struct panel_mipi *mipi = container_of(work, struct panel_mipi, wake_work);
++
++	/* A failure here is not final: prepare then runs the whole sequence. */
++	if (!panel_mipi_wake(mipi))
++		mipi->early = true;
++}
++
++/*
++ * What the panel itself says, read after the picture is up and off the path
++ * to it: power mode (0x10 awake, 0x04 picture on) and its self-test.
++ */
++static void panel_mipi_status_work(struct work_struct *work)
++{
++	struct panel_mipi *mipi = container_of(to_delayed_work(work),
++					       struct panel_mipi, status_work);
++	u8 mode = 0, test = 0;
++	int err_mode, err_test;
++
++	PANEL_MIPI_TRANSACTION(mipi, {
++		err_mode = panel_mipi_read(mipi, MIPI_DCS_GET_POWER_MODE, &mode, 1);
++		err_test = panel_mipi_read(mipi, MIPI_DCS_GET_DIAGNOSTIC_RESULT, &test, 1);
++	});
++	dev_info(mipi->panel.dev,
++		 "woke %lld ms, picture on %lld ms, power mode %02x (%d), self-test %02x (%d)\n",
++		 ktime_to_ms(mipi->woke), ktime_to_ms(mipi->lit),
++		 mode, err_mode, test, err_test);
++}
++
++static int panel_mipi_prepare(struct drm_panel *panel)
++{
++	struct panel_mipi *mipi = to_panel_mipi(panel);
++	s64 since;
++	int err = 0;
++
++	flush_work(&mipi->wake_work);
++	if (mipi->early)
++		mipi->early = false;
++	else
++		err = panel_mipi_wake(mipi);
++	if (err) {
++		dev_err(panel->dev, "Failed to prepare the panel\n");
+ 		return err;
+ 	}
+ 
++	since = ktime_ms_delta(ktime_get(), mipi->woke);
++	if (since < mipi->sleep_delay)
++		msleep(mipi->sleep_delay - since);
++
+ 	return 0;
+ }
+ 
+@@ -885,6 +959,14 @@
+ 
+ 	panel_mipi_debugfs_remove(mipi);
+ 
++	cancel_work_sync(&mipi->wake_work);
++	cancel_delayed_work_sync(&mipi->status_work);
++	if (mipi->early) {
++		mipi->early = false;
++		regulator_bulk_disable(ARRAY_SIZE(mipi->supplies),
++				       mipi->supplies);
++	}
++
+ 	drm_panel_remove(&mipi->panel);
+ 
+ 	if (mipi->panel.enabled)
+@@ -961,6 +1043,8 @@
+ 		return PTR_ERR(mipi);
+ 
+ 	mutex_init(&mipi->lock);
++	INIT_WORK(&mipi->wake_work, panel_mipi_wake_work);
++	INIT_DELAYED_WORK(&mipi->status_work, panel_mipi_status_work);
+ 
+ 	mipi->display_id = -1;
+ 
+@@ -1106,6 +1190,9 @@
+ 	if (err)
+ 		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
+ 
++	if (early_wake)
++		queue_work(system_unbound_wq, &mipi->wake_work);
++
+ 	return 0;
+ }
+ 

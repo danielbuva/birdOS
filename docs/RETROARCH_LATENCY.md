@@ -126,6 +126,8 @@ with run-ahead and preemptive frames. The files stay out of the repository.
   in 26. The games are every 17th in the public homebrew database. One more doesn't load in either core.
 - Genesis Plus GX before its patch: RAM goes wrong in all 10, the picture in 7. Not repeated since.
 - Gearsystem before its patch: 9 of 10 loaded, picture and RAM exact, sound wrong in all.
+- Beetle PCE Fast: no homebrew tried, and none on Gearsystem since its patch. In Gambatte real games
+  showed faults that the authored one didn't, so try some before either one gets a setting.
 - mGBA: 10 games, picture and RAM exact, sound differs in 2, battery in 2. One refused
   its own state ("CPU cycles are negative") on 7 of 900 frames of run-ahead. It
   never did in 15,561 states taken in plain play over 39 games.
@@ -168,9 +170,9 @@ exactly when somebody presses.
 
 1. Try one preemptive frame on B with Nestopia, then Snes9x. It takes a whole refresh
    out of any game that reacts one frame late (**model**, 16.7 ms).
-2. If that holds, patch Beetle PCE Fast and Gambatte to append what is missing to the
-   state, as the Stella and Fuse patches do, and run this check in
-   [cores.sh](../tools/system/cores.sh) for every core that uses the feature.
+2. Done: the states of Beetle PCE Fast and Gambatte, so both may try it next.
+   [cores.sh](../tools/system/cores.sh) runs this check on every core that may use the
+   feature and stops if one isn't exact.
 3. Done: Gearsystem's state.
 4. Done: no core that isn't exact accepts either feature.
    [bird-exact.patch](../tools/system/bird-exact.patch) lists the exact ones by name

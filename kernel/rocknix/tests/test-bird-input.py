@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[3]
 SYSTEM = ROOT/"tools/system"
 patch = (SYSTEM/"bird-input.patch").read_text()
 apps = (SYSTEM/"apps.sh").read_text()
-assert apps.index("bird-pace.patch") < apps.index("git apply /recipe/bird-input.patch")
-assert "/recipe/bird-input.h" in apps
+assert apps.index("bird-pace.patch") < apps.index('recipe_git_apply "$recipe/bird-input.patch"')
+assert '"$recipe/bird-input.h"' in apps
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {
     "+++ b/input/input_driver.c", "+++ b/input/input_driver.h",
     "+++ b/input/drivers/udev_input.c", "+++ b/input/drivers_joypad/udev_joypad.c"}

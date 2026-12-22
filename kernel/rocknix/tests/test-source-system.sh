@@ -705,7 +705,7 @@ cc -std=gnu11 -O2 -Wall -Werror -Ilauncher -I"$BIRD_SOURCE_DIR" "$dir/check-game
 grep -Fq 'input_ff_create_memless(input, NULL, play_effect)' "$dir/h700-gamepad.c"
 grep -Fq 'input_set_poll_interval(pad->input, 3);' "$dir/h700-gamepad.c"
 grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
-grep -Fq 'cp /recipe/h700-gamepad.c "$driver"' "$dir/kernel.sh"
+grep -Fq 'cp "$recipe/h700-gamepad.c" "$driver"' "$dir/kernel.sh"
 # console.sh rechecks the final DTB that kernel.sh pins. A stale copy stops
 # every SYSTEM build.
 dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")

@@ -103,7 +103,10 @@ main on 22 December 2026 and in no build yet:
 `python3 tools/cloud/headset_guest.py` pairs two emulated adapters and plays a tone from one
 to the other through both SBC ends ([check-headset.sh](../tools/system/check-headset.sh)). It
 arrives whole and at the saved volume, the speaker takes over when the headset leaves, and a
-reconnect brings it back. Same result on PipeWire 1.2.7 and 1.6.12 (n=1 each).
+reconnect brings it back. Same result on PipeWire 1.2.7 and 1.6.12 (n=4 each). Both ends
+together took 14% of an emulated core on 1.2.7 and 13.5% on 1.6.12 in the Bluetooth process,
+and 4 to 5% in `pipewire` on both.
+The guest's clock counts instructions: on the host's clock some runs broke up, more of them on 1.6.12.
 Nothing here covers the radio, delay, AAC, aptX, LDAC, a headset's own volume or
 its buttons.
 
@@ -309,6 +312,9 @@ The code waits in [sound-48ms.patch](../tools/system/sound-48ms.patch), which no
 reads: `git apply tools/system/sound-48ms.patch` once it has passed on a unit. [bird-ready](../tools/system/bird-ready.c)
 needs no change: it compares files on the card, and the SDL value is in SYSTEM's own profile.
 
+Bluetooth and USB headsets keep 64 ms until they are tested at 48. The patch does not do
+that yet: it changes the default for every output, so it can't land as it is on a speaker result alone.
+
 **Proposed, not shipped:**
 
 | | Today | Proposed | Why not lower |
@@ -334,6 +340,9 @@ The tool writes the button into the pad's own event node, listens at the
 speaker's monitor, finds the monitor's lag with a mark of its own, and prints one JSON line.
 It opens no stream that asks for a size, so it does not change what it measures.
 
+The unit needs a RetroArch with today's `bird-pipewire.patch` (smaller blocks and a real-time
+sound thread, both after build 13). Rebuild only the 64-bit one and start it from a test folder.
+
 Build all three with the SDK of the build under test:
 
 ```sh
@@ -343,7 +352,7 @@ $cc -DPRESS_CORE -shared -fPIC -I RETROARCH/libretro-common/include tools/a53/pr
 $cc -DPRESS_SDL tools/a53/press-sound.c $(pkg-config --cflags --libs sdl2) -o press-sdl
 ```
 
-On C, menu stopped as for a RetroArch trial, a disposable config, volume low:
+On the unit, menu stopped as for a RetroArch trial, a disposable config, volume low:
 
 1. RetroArch: `retroarch -c COPY -L press_sound_libretro.so` with a copy of the
    managed config that has `audio_driver = "pipewire"` and `audio_out_rate =
@@ -353,7 +362,10 @@ On C, menu stopped as for a RetroArch trial, a disposable config, volume low:
 3. Repeat 48 and 1024 with four busy loops and a 200 MB copy to BIRD running, then with
    headphones in.
 4. Pass: `gaps` 0, `card_xrun_ms` 0, `least_left_ms` above 1, and a lower median.
-   `quantum` is 256. Reject a setting at the first gap that 64 or the default does not have.
+   Use games that hold full speed: a game that runs too slowly can count 0 and still sound
+   broken (Super Mario 64 on build 12). `quantum` is 256. Reject a setting at the first gap that 64 or the default does not have.
+   Without a person, stop here and take the CPU and battery numbers of step 7: that decides the
+   speaker. Steps 5 and 6 and headphones need ears.
 5. Then a real game for ten minutes each: Gambatte, Snes9x and one Dreamcast or N64 game that
    misses pictures, with `audiolatency=48` (or `gb.audiolatency=48`) in the system
    settings. That line is the per-run switch, no rebuild. Listen in the menu, after

@@ -12,11 +12,16 @@
  * digest, a layout it does not know, a read error) runs fsck.fat exactly as
  * before, and a clean result is sealed.
  *
- * So the full check still runs after an update, after card mode, after any
- * write by a computer and after a power cut during one of those, because
- * each changes a byte under the digest. It does not see a change that is
- * only in the second file table, which Linux never reads; the next full
- * check repairs that copy.
+ * So the full check still runs after an update, after card mode and after a
+ * power cut during one of those, because each changes a name, size, date,
+ * folder or cluster chain, all under the digest. Two things it does not see:
+ * a file's contents rewritten in place with the same size and date, which
+ * fsck.fat never reads either, and a change only in the second file table,
+ * which Linux never reads; the next full check repairs that copy.
+ *
+ * The device stays open while fsck.fat runs. Linux drops a block device's
+ * cached pages at its last close, so this way fsck.fat finds the first table
+ * already read, and the digest for the new seal costs no second pass.
  *
  * Only "-p -a DEVICE" is gated, the one call /init makes on a normal start.
  * Every other argument list goes to fsck.fat untouched.
@@ -238,22 +243,26 @@ static int fatseal(int argc, char **argv, char **envp) {
     fd = sys_open(argv[3], 0);
     if (fd >= 0) {
         sector = measure(fd, &d);
-        status = sector ? sealed(fd, sector, &d) : -1;
-        sys_close(fd);
-        if (status == 1) {
+        if (sector && sealed(fd, sector, &d) == 1) {
+            sys_close(fd);
             sys_write(note, sizeof(note) - 1);
             return 0;
         }
     }
     status = run(argv, envp);
-    if (status) return status;
+    if (status || fd < 0) {
+        if (fd >= 0) sys_close(fd);
+        return status;
+    }
     /* Clean. Seal what is on the card now, which a repair-free check left as it was. */
-    fd = sys_open(argv[3], 2);
-    if (fd < 0) return 0;
     sector = measure(fd, &d);
     if (sector && sealed(fd, sector, &d) == 0) {
+        long out = sys_open(argv[3], 2);
         make_seal(seal, &d);
-        if (sys_pwrite(fd, seal, SECTOR, (u64)sector * SECTOR) == SECTOR) sys_fsync(fd);
+        if (out >= 0) {
+            if (sys_pwrite(out, seal, SECTOR, (u64)sector * SECTOR) == SECTOR) sys_fsync(out);
+            sys_close(out);
+        }
     }
     sys_close(fd);
     return 0;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Fetch cartridge shelf labels on the host with the card in card mode.
 
     python3 tools/fetch-cart-labels.py --data /Volumes/BIRD-DATA

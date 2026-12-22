@@ -40,9 +40,9 @@ def main():
     libs = WORK / "libs"
     shutil.copy((root / LIB / "libpulse-simple.so.0").resolve(), libs / "libpulse-simple.so")
     guest.cc("-isystem", libs, "-o", check / "check-tone", SYSTEM / "check-tone.c",
-             "-L", libs, "-Wl,--allow-shlib-undefined", "-lpulse-simple", "-lpulse", "-lm")
+             "-L", libs, "-Wl,--allow-shlib-undefined", "-lpulse-simple", "-lpulse")
     shutil.copy(SYSTEM / "check-headset.sh", check)
-    out = guest.boot(image, check)
+    out = guest.boot(image, check, counted=True)
     print(out)
     raise SystemExit("PASS headset" not in out)
 

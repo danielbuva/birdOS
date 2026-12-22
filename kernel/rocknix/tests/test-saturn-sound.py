@@ -21,7 +21,9 @@ new = "\n".join(l[1:] for l in patch.splitlines() if l[:1] == "+" and l[:3] != "
 # Today's thread is the default until B has shown the other one.
 assert '"Sound Chip Thread (restart); follow|batch"' in new
 assert "static int g_sound_thread = 0;" in new
-assert recipe.index("/recipe/saturn-sound.patch") < recipe.index("/recipe/check-saturn.py")
+prep = (SYSTEM / "cores.sh").read_text()
+assert prep.index('$recipe/saturn-sound.patch') < prep.index('$recipe/saturn-state.patch')
+assert recipe.index('cores_prepare_source /inputs /recipe') < recipe.index("/recipe/check-saturn.py")
 
 # Whatever the SH-2s, the CD block or a reset touch first catches up.
 for way in ("SoundRamReadByte", "SoundRamReadWord", "SoundRamReadLong", "SoundRamWriteByte",

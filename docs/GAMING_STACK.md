@@ -156,8 +156,12 @@ nothing was attached to them: B had CPU and GPU cooling devices, but none
 was bound to a zone, so the first action was the critical shutdown at 110 °C
 (read on B) and a long game at a fixed 1416 MHz had no soft limit. Since
 build 12 the device tree binds the CPU to both trips
-([cooling maps](GAMING_THERMAL_PROPOSAL.md)): one step down (1320 MHz) at
-60 °C, as far as needed at 70 °C. Not yet checked under load.
+([cooling maps](GAMING_THERMAL_PROPOSAL.md)). Checked on B, build 12: both bind,
+but the 60 °C step slows nothing. The kernel counts steps from 1512 MHz, which
+is switched off, so one step down is the usual 1416 MHz (state 1 at 65 °C under
+four busy loops). Slowing starts at 70 °C, as far as needed, and has not been
+seen yet. Left like this on purpose: 60 °C is far from harmful, and a real
+slowdown there is untested.
 
 ## Where each optimization belongs
 
@@ -459,7 +463,7 @@ threaded with three images against unthreaded with two:
 The four switched cores had no extra late frames in play on either game. NeoCD,
 FBNeo and MAME are not measured.
 
-**Decision, in source.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
+**Decision, installed since build 12.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
 GX, Nestopia, Beetle PCE Fast and Gearsystem an unthreaded driver and two
 images. Every other core keeps the thread and three images until it passes the
 same test. Core and game overrides still
@@ -529,8 +533,16 @@ read 0.4 ms against 15.0, and the GPU 98.8% busy at 600 MHz. Every picture read
 back was compared with the old path: 0 differed in F-Zero X (525), Super Mario
 64 (400) and Mario Kart 64's demo races (1,325; its trackside screen was not
 seen). Super Mario 64 goes from 15.0 to 20.0 game frames a second, 50% to 67% of
-full speed. Left: repeat timing without the tracer, sound, saves, and what still
-limits Super Mario 64.
+full speed. Left: repeat timing without the tracer, sound and saves.
+
+**What still holds Super Mario 64 at 67%.** The game makes a picture for every
+second refresh. The core draws the unchanged picture again in between, and
+RetroArch queues it like a new one (trace on B). The GPU needs 27 to 30 ms a
+picture and full speed allows 33.3, so the work fits, but the repeat waits for
+it, takes a place in the queue and rounds two refreshes up to three. With screen
+sync off, as a diagnosis, it reached 89%. Being built: a repeat that draws and
+queues nothing, and holds the next flip back so that each picture still gets its
+two refreshes.
 
 With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
 scene gives 34.4 a second. The copy now costs less than one picture a second, so
@@ -825,18 +837,15 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    heavier scenes.
 2. Thermal limit in the device tree. A 30-minute Crazy Taxi run on B at
    1416 MHz (USB power, room temperature not measured) peaked at 57.4 °C,
-   still rising about half a degree every five minutes. A 60 °C trip would
-   not have acted, with 2.6 °C to spare. The clock never dropped. CPU cooling
-   maps are in the development build; B's CPU-only comparison is next.
-   Reviewed against that run: at 60 °C they take only one step (1320 MHz),
-   and each core's busiest thread used at most 63% of a core at 1416 MHz in
-   the [baselines](#first-baselines-on-b), so lost frames are not expected.
-   That is an inference. The 70 °C map can go to 480 MHz and would cost
-   frames, but is 12 °C above anything measured. Check on B that both maps
-   bind, and log the clock through a hot, heavy game.
-3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
-   other cores next. The widest reach for the least code.
-4. One sound path with a measured buffer.
+   still rising about half a degree every five minutes. The clock never
+   dropped. The CPU cooling maps are installed since build 12.
+   At 60 °C [they slow nothing](#hardware-facts-that-shape-policy). The 70 °C
+   map can go to 480 MHz and would cost frames, but is 12 °C above any game
+   measured. Next: log the clock through a hot, heavy game.
+3. RetroArch frame latency defaults: [six cores have the short queue](#retroarch-frame-queue-on-b).
+   Next [late reading](FRAME_LATENCY.md#late-reading), built and off (check B6).
+4. One sound path: [installed](AUDIO_SESSION.md). Its smaller buffers wait for a
+   measurement on C.
 5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
    now commits just before the refresh, one refresh sooner in the model
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.

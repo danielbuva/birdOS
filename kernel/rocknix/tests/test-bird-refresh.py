@@ -13,8 +13,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 patch = (ROOT/"tools/system/bird-refresh.patch").read_text()
+assert "apps_patch_frontend /recipe /contract" in (ROOT/"tools/system/apps.sh").read_text()
 apps = (ROOT/"tools/system/apps.sh").read_text()
-assert "git apply /recipe/bird-refresh.patch" in apps
+assert 'recipe_git_apply "$recipe/bird-refresh.patch"' in apps
 assert apps.index("bird-load-box.patch") < apps.index("bird-refresh.patch")
 assert set(l[:3] for l in patch.splitlines() if l.startswith(("--- ", "+++ "))) == {"---", "+++"}
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {"+++ b/gfx/drivers_context/drm_ctx.c"}

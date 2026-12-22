@@ -2,7 +2,6 @@
  *   check-tone play SINK SECONDS       440 Hz, peak 12000
  *   check-tone record SOURCE SECONDS   prints peak=, gaps=, jumps= and hz=
  * A gap is over 1 ms of near silence. A jump is a step no such tone makes. */
-#include <math.h>
 #include <pulse/error.h>
 #include <pulse/simple.h>
 #include <stdio.h>
@@ -11,12 +10,15 @@
 
 #define RATE 48000
 #define BLOCK 480
+/* Each sample of a sine follows from the last two: 2 cos(2 pi 440 / 48000). */
+#define TURN 1.996683633228057
 
 int main(int argc, char **argv)
 {
     static const pa_sample_spec spec = { PA_SAMPLE_S16LE, RATE, 2 };
     static short b[BLOCK * 2];
     int e = 0, x, last = 0, step = 0;
+    double now = 0, before = -690.7683235148, next;
     long t = 0, first = -1, quiet = 0, gaps = 0, jumps = 0, peak = 0, cycles = 0;
     if (argc != 4)
         return 2;
@@ -26,8 +28,12 @@ int main(int argc, char **argv)
     if (!p)
         return printf("%s: %s\n", argv[1], pa_strerror(e)), 1;
     while (blocks--) {
-        for (int i = 0; play && i < BLOCK; i++, t++)
-            b[2 * i] = b[2 * i + 1] = (short)(12000 * sin(2 * M_PI * 440 * (double)t / RATE));
+        for (int i = 0; play && i < BLOCK; i++) {
+            b[2 * i] = b[2 * i + 1] = (short)now;
+            next = TURN * now - before;
+            before = now;
+            now = next;
+        }
         if ((play ? pa_simple_write(p, b, sizeof(b), &e) : pa_simple_read(p, b, sizeof(b), &e)) < 0)
             return printf("%s: %s\n", argv[1], pa_strerror(e)), 1;
         for (int i = 0; !play && i < BLOCK; i++, t++) {

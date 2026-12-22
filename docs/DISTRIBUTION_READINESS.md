@@ -28,6 +28,27 @@ this handoff adds Linux host evidence only.
 - BIRD size for the public release stays deferred until the pre-release
   architecture pass. The alpha uses loader `fe50103b` and 128 MiB.
 
+## Licence duties once images are published
+
+birdOS's own code is GPL-2.0-or-later ([LICENSING.md](../LICENSING.md)).
+This is not legal advice.
+
+- Offer the complete source matching each published image next to the
+  download: birdOS at the exact commit, every upstream source and patch, and
+  the build scripts and configs. A link to `main` is not enough.
+  [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md) holds the plan.
+- Ship the licence texts and copyright notices with the image and configurator
+  downloads, including for packs and themes.
+- Put a licence line on new files copied from elsewhere, and keep theirs.
+
+A lawyer should confirm:
+
+- `libdrastouch.so` loads GPL code (`drastic-save.c`, `bird-save.h`) into the
+  closed DraStic. Whether that needs a linking exception or a separate design.
+- RetroArch (GPL-3.0-or-later) loading cores with non-commercial terms.
+- How far copyright covers code written with AI tools, which limits what the
+  GPL can enforce against a copier.
+
 ## Verified — current component and selection evidence
 
 At the baseline above, the source-input projection accepted native, full and

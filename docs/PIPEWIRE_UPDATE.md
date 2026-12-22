@@ -19,8 +19,51 @@ Two copies of the work, so neither depends on the other:
 Delete these files and this one when the update lands. Its findings then belong in
 [AUDIO_SESSION](AUDIO_SESSION.md).
 
-`tools/system/pipewire-trial.sh` tries the update on B without a full build. It works in
-the guest; its build on the Mac has not been run.
+The update first has to pass the trial on B below. If it doesn't, keep these files unused and
+write down why.
+
+## Trial on B, without a full build or a person
+
+[pipewire-trial.sh](../tools/system/pipewire-trial.sh) mounts PipeWire 1.6.12, WirePlumber
+0.5.14 and bird-audio.c over the installed ones, in memory. A restart undoes it. Switching on,
+sound, Bluetooth and switching back work in the guest. The Mac build and the device run are owed.
+
+```sh
+tools/system/pipewire-trial.sh build bird-source-rc4 OUT    # Mac, the SDK volume of B's build
+sh /storage/pw/pipewire-trial.sh on                         # B, at the menu, OUT copied to /storage/pw
+sh /storage/pw/pipewire-trial.sh off
+```
+
+Compare installed (I) and trial (T) in the order I T T I, menu idle, stable power. After each
+switch wait ten seconds and check `pipewire --version`.
+
+| Measure, each time | Pass |
+| --- | --- |
+| `pactl info` finds the speaker at the saved volume | Within three seconds of the switch, every time |
+| Launch to first sound of one Game Boy game, 5 starts | T's median within I's range |
+| PSS of `pipewire` at the menu, 30 s after the switch | At most 250 KiB more |
+| CPU time of `pipewire` over a minute of that game | At most 10% more |
+| A heavy game for ten minutes with four busy loops for the last two: errors and xruns in the log, gaps in a recording of the speaker's monitor | None that I does not have |
+| MPV, a port, PPSSPP and DraStic each open a stream | All do |
+| `off`, then sound again | Works |
+
+**Bluetooth over the real radio.** [headset-trial.sh](../tools/system/headset-trial.sh) makes a
+second unit (A, never C) the headset. Copy OUT there too. Both ends switch Bluetooth back and remove
+the bond by themselves:
+
+```sh
+sh /storage/pw/headset-trial.sh ear              # A: prints its address and waits
+sh /storage/pw/headset-trial.sh play ADDRESS     # B, once installed and once in the trial
+```
+
+A prints `peak= gaps= jumps= hz=` for a minute whose second half has every core of B busy. Builds up
+to 13 can't play at all ([why](AUDIO_SESSION.md#bluetooth-headsets)), so the installed run needs a
+build with that fix. Pass: B's default output becomes the headset at the speaker's volume and
+returns to the speaker afterwards, hz is 439 to 441, and gaps and jumps are no more than the installed
+run has, or 0 without one. The two units have not run this script yet.
+
+**Left for a person**, once, with real headphones: pairing from Tools > Bluetooth, sound on AAC (the
+trial has SBC only; a full build has the rest), their volume and play buttons, and the delay in a game.
 
 ## 1. Compute the two archive locks
 
@@ -73,7 +116,7 @@ first sound as fast as before.
 For [two security faults](UPSTREAM_SECURITY_REVIEW.md) PipeWire goes from 1.2.8
 to 1.6.12 with three patches, and WirePlumber, which only serves Bluetooth
 headsets, from 0.5.5 to 0.5.14: 0.5.5 does not compile against it with GCC 14.
-bird-audio.c is unchanged. What
+bird-audio.c is the same for both. What
 else has to move:
 
 - `pulse.min.req`, `.frag` and `.quantum` went from 128 to 256 frames upstream.
