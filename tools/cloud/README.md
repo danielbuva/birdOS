@@ -245,6 +245,8 @@ a dummy sound card, without root or Docker. It compares the
 [birdOS audio session](../../docs/AUDIO_SESSION.md) with WirePlumber. It needs
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
 `kernel/work/audio-guest`. Remove that directory afterwards.
+[pipewire_build.sh](pipewire_build.sh) builds a PipeWire version from source for
+its `compare` mode and for `BIRD_PIPEWIRE=TREE audio_guest.py check`.
 
 ## Press to sound guest
 
