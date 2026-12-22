@@ -48,6 +48,10 @@ kept out. The HDMI display tree stays a separate choice.
   3. Time launch and return against the default build with `bird-bench.py`. The switch waits for one screen refresh, so expect up to about 17 ms and no 250 ms gap.
   4. Back at 60 Hz (813 x 533) after a normal exit, the exit chord, a killed RetroArch, and the lid closed and opened during the game and at the menu.
   5. Then SNES (824 x 525) and a 50 Hz game (828 x 628), the largest changes. Ten minutes each: steady refresh, no crackle, no edge artefacts. Our kernel has no debugfs, so there is no `clk_summary`: check the pixel clock from the measured refresh and the totals.
+- **B5b 120 Hz first look, needs dani watching:** one minute, then back to 60 Hz. B already advertises the 52 MHz mode, so this needs no trial build, only a small program that owns the screen, picks that mode by its clock (never by its index) and always sets the 26 MHz mode again: after 60 seconds, on a signal and on any error. That program doesn't exist yet. Use only the first panel version. Read the active mode at 60 Hz first, then show a moving numbered pattern.
+  1. dani watches for flicker, lines, wrong colors, a shifted picture, and how long the screen is dark at each switch. Any of these: stop at once.
+  2. Vblank intervals are about 8.33 ms during the minute and 16.67 ms after it. The menu comes back and takes buttons.
+  3. It is a look, not a change of default. The rest is the [physical screen gate](DISPLAY_REFRESH_PROPOSAL.md#needs-mac-physical-screen-gate).
 - **B6 RetroArch frame delay:** delay 0 against automatic with caps 10 and 12 on Gambatte, Nestopia and Gearsystem, two launches each, 40 presses each ([FRAME_LATENCY](FRAME_LATENCY.md)).
 - **B7 Core parking (21d896c):** `suspend.core_parking_required` reads 0, all cores are online with the lid closed, waking is no slower than before.
 - **B8 RAM set:** the strap reads set 15, LPDDR4, 1100000 uV ([LPDDR3](LPDDR3.md)).
