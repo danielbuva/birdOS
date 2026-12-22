@@ -233,8 +233,9 @@ sooner. None of this is measured on a unit yet.
   kiosk runs at normal priority (source, [bird-run.h](../tools/system/bird-run.h)).
   The device checks below look for exactly this.
 - The 3 ms lead covers the timer's rounding to whole milliseconds, the
-  wakeup, a GPU composite when the volume or brightness bar is up, and the
-  atomic commit. It is provisional until measured.
+  wakeup, a GPU composite and the atomic commit. Today the kiosk composites
+  every picture, not only while a bar is up. [FRAME_PATH](FRAME_PATH.md) has a
+  change that ends that. The lead is provisional until measured.
 
 This is not an option in the configurator: no user loses anything by it. For
 the device comparison only, `BIRD_KIOSK_COMMIT_LEAD_MS` set on a kiosk
@@ -279,7 +280,8 @@ button, as the RetroArch trials injected it.
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
    leaves room for a longer delay. It is an experiment that waits for B.
-3. Kiosk priority, if step 3 above shows late commits.
+3. The program's own picture on the panel ([check B14](HANDHELD_CHECKS.md)), then
+   kiosk priority, if step 3 above shows late commits.
 4. SDL under the kiosk: re-measure the [double-buffer trial](KIOSK_SDL.md)
    against the new kiosk. SDL's default order (wait for frame-done, then hand
    over) is the case this change helps most.

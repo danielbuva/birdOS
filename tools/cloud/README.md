@@ -235,6 +235,39 @@ archive keyring; on a rootless host set `BIRD_GUEST_UBUNTU_KEYRING` to a
 trusted, readable copy if it is not installed in `/usr/share/keyrings`.
 APT signature verification remains enabled. No guest network device is needed.
 
+## Frame path guest
+
+[check-frame-path-guest.sh](check-frame-path-guest.sh) shows what becomes of a
+program's pictures under a bird-kiosk: which GPU jobs the kiosk adds, and why a
+buffer could not go to the panel. The results are in
+[FRAME_PATH](../../docs/FRAME_PATH.md). `mesa-cost` in place of a game counts
+the instructions one Mesa needs ([MESA](../../docs/MESA.md)). Its pieces are in
+[frame-path](frame-path):
+
+| File | What it is |
+| --- | --- |
+| `vkms-sun4i.patch` | Linux 7.0: a display with our planes' formats, linear and contiguous only, called sun4i-drm |
+| `panfrost-stub.c` | A pretend Mali-G31 that takes jobs and draws nothing. Copy it into `drivers/gpu/drm/vkms` |
+| `guest.config` | The kernel's defconfig |
+| `game.c`, `mesa-cost.c` | The programs it runs |
+| `kiosk-scanout.patch` | The proposed kiosk change. Not in the build |
+| `mesa-builtins-26.3.3.patch` | Our start-up patch for a newer Mesa. Not in the build |
+
+ROOT is an unpacked arm64 Ubuntu with wlroots 0.19, seatd, Xwayland, xkb-data,
+SDL2, Mesa, MPV and busybox-static. Unpack another Mesa's packages under
+`opt/m24` in it and set `MESA=/opt/m24` to use that one. The kiosk is
+[build-bird-kiosk.sh](../../kernel/rocknix/build-bird-kiosk.sh)'s output. A run
+takes about 10 s.
+
+```sh
+export INCLUDE=headers MESA=/opt/m24   # EGL, GLES2, KHR, SDL2 and gbm.h
+bash tools/cloud/check-frame-path-guest.sh IMAGE ROOT KIOSK game 60
+FILM=film.mkv bash tools/cloud/check-frame-path-guest.sh IMAGE ROOT KIOSK \
+    mpv --vo=gpu --ao=null --hwdec=no --frames=60 /run/x/film
+```
+
+The pretend GPU's times mean nothing. Only the path and the counts do.
+
 ## Storage
 
 Keep sources in one verified cache and builds in `kernel/work` or a
