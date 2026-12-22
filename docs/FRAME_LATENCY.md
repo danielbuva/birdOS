@@ -298,6 +298,37 @@ This does not attribute effects in other games, nor explain the prior
 changes. Matched full frontend, remaining cores and broader ordinary
 scenes still open; no production or hardware change.
 
+**Further matched slice:** exact independently prepared Gearsystem/PCE
+Fast roots differ by just the nine files of their respective state
+patches. The rebuilt current ELF hashes match the earlier builds in
+[the core continuity evidence](RETROARCH_LATENCY.md#task-90-multiple-ordinary-inputstarting-scene-controls-qemu-user).
+Pre-continuity Gearsystem SHA-256
+`62b7e72798413558149b5d6be970e07548a1154e4a797bba925c40d90a572fab`;
+pre-continuity PCE Fast
+`6071338626c536d66d5c9546f1633516c9c5c423fbd073b540ff43adf40d700c`.
+Same rootless compiler, original Sega SMS/GG and PCE diagnostics,
+ordinary play 120 warm + 240 observed calls. All three current versus
+old ordinary picture/audio/full-row comparisons are 240/240.
+
+| Core diagnostic / frame index | Pre-continuity | Current | Delta |
+| --- | ---: | ---: | ---: |
+| PCE 120 | 3,057,155 | 3,057,155 | 0 |
+| PCE 135 | 3,050,351 | 3,050,351 | 0 |
+| Gearsystem SMS/GG | not accepted | not accepted | — |
+
+The first Gearsystem marked SMS run returned an invalid dispatch
+report; the counter refused it. The cause (single-vCPU/interval/count
+requirement) is not isolated. No retry around the marked scope, no
+raised limit or partial count. GG's independently completed ordinary
+output comparison remains valid, but no dispatch number inferred.
+Gearsystem's patch adds state-size counting and audio/PSG/filter-tail
+restore methods; PCE adds PSG/CD/ADPCM/blip-tail continuity and keeps
+the state-layout allocation after a size query. Neither patch changes
+the ordinary frame execution bodies. The exact paired PCE counts
+therefore add a useful normal-work control, distinct from a measured
+save/query cost or any device timing. Snes9x/Yabasanshiro and full
+frontend comparison remain unmeasured.
+
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
