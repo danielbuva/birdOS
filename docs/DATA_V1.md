@@ -103,6 +103,10 @@ save, then leaves `Bird/state/saves-p2`. For each game:
   than every older folder stays.
 - Each copy is synced under a scratch name, renamed, and keeps its time. A
   cut leaves nothing half-written under a save's name, and a repeat finishes.
+- `Bird/state/saves-brought` records what each game's older folders held. Until
+  an older build changes them, the game is never compared again, so a clock that
+  was wrong and then corrected can't put the old save back over newer play.
+- Games no longer in the library are brought over too.
 
 A game chosen before that pass ends first brings over its own files. After
 it, a launch pays one name lookup beside the save profile. If the copy fails,
@@ -110,8 +114,9 @@ for example on a full card, the game does not start without its save. The log
 says why. `offline.py` removes the marker at every switch of build, so
 progress made in an older folder after going back is found again.
 
-"Newest" is the file time. A clock that was reset can pick the wrong one. The
-others stay in their folders. A save made with the shared folders does not
+"Newest" is the file time, not the amount of play. A new game started on a
+newer older build without its save counts as newest once it has saved. The
+others stay in their `_p1_` folders, where no menu shows them. A save made with the shared folders does not
 appear in a build from before them. That affects only cards A, B and C, when
 they go back to a build older than this change.
 
