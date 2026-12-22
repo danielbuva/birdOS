@@ -475,6 +475,44 @@ int main(void) {
                            input=test, text=True, check=True)
             subprocess.run([exe], check=True)
 
+    def test_core_memory_observer(self):
+        trace = (ROOT / "tools/a53/core-observe.c").read_text()
+        source = """\
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+""" + trace[trace.index("static const char *const memory_keys"):
+            trace.index("static void observe_session_memory")] + r"""
+int main(void) {
+    uint64_t values[MEMORY_KEYS] = {0};
+    bool found[MEMORY_KEYS] = {0};
+    memory_values(NULL, values, found);
+    for (size_t i = 0; i < MEMORY_KEYS; ++i) assert(!found[i]);
+    FILE *file = tmpfile();
+    assert(file);
+    fputs("Rss: 512 kB\nPss: 64 kB\nPss_Anon: 0 kB\n"
+          "Pss_File: 48 kB\nPrivate_Dirty: 8 kB\nSwap: 16 kB\n", file);
+    rewind(file);
+    memory_values(file, values, found);
+    fclose(file);
+    assert(found[0] && values[0] == 512);
+    assert(found[1] && values[1] == 64);
+    assert(found[2] && values[2] == 0);
+    assert(found[3] && values[3] == 48);
+    assert(!found[4] && !found[5]);
+    assert(found[6] && values[6] == 8);
+    assert(found[7] && values[7] == 16);
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "memory"
+            subprocess.run(["cc", "-std=c11", "-Werror", "-x", "c", "-", "-o", exe],
+                           input=source, text=True, check=True)
+            subprocess.run([exe], check=True)
+
     def test_core_observer(self):
         lab = ROOT / "tools/a53"
         trace = (lab / "core-observe.c").read_text()
