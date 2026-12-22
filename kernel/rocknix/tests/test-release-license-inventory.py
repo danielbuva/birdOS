@@ -33,6 +33,18 @@ audit = ns["audit"]
 report = audit()
 assert {r["file"]:r["sha256"] for r in report["locked_inputs"]} == expected
 assert report["can_publish"] is False
+
+# The port review is a recipe-level record, not proof of the selected image.
+port_review = json.loads((RECIPE/"port-source-review.json").read_text())
+assert set(port_review) == {key for key in expected if key.startswith("ports/")}
+buildroot = expected["buildroot.tar.xz"]
+port_rows = [r for r in audit(port_review)["locked_inputs"] if r["file"] in port_review]
+for row in port_rows:
+    assert row["status"] == "review-recorded"
+    assert row["origin"] == "https://sources.buildroot.net/" + row["file"].removeprefix("ports/")
+    assert any(item.startswith(f"buildroot-{buildroot}:package/") for item in row["evidence"])
+    assert any(", sha256:" in item for item in row["evidence"])
+    assert all(p.startswith(f"buildroot-{buildroot}:package/") for p in row["patches"])
 drastic = next(r for r in report["locked_inputs"] if r["file"] == "providers/drastic.tar.gz")
 assert drastic["credit"] == "Exophase, author of DraStic"
 assert drastic["restriction"] == "redistribution-unconfirmed"

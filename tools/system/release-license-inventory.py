@@ -28,8 +28,8 @@ def locked_sources():
         id_ = f"ports/{name}"
         if id_ in all_rows:
             raise ValueError("duplicate port source lock")
-        all_rows[id_] = dict(file=id_, sha256=sha, origin=None, lock=PORT_LOCK, kind="source-archive",
-                             recipe="tools/system/port-libs.sh")
+        all_rows[id_] = dict(file=id_, sha256=sha, origin=f"https://sources.buildroot.net/{name}",
+                             lock=PORT_LOCK, kind="source-archive", recipe="tools/system/port-libs.sh")
     return all_rows
 
 

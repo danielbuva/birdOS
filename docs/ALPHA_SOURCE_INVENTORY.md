@@ -39,3 +39,26 @@ corresponding source, build scripts/configuration and notices required by
 each reviewed component; a Buildroot source tree or a metadata-only list
 does not cover separately staged files. See
 [DISTRIBUTION_READINESS.md](DISTRIBUTION_READINESS.md) for owner decisions.
+
+## Verified host: legacy port source archives
+
+Include the checked-in recipe-level rows with
+`--review tools/system/port-source-review.json`. All 13 archives retrieved
+from the Buildroot mirror match `ports.sha256` and the Buildroot package hashes
+from the locked Buildroot 2025.02.20 archive. All 17 named notice files in them
+match Buildroot's notice hashes. The review lists the eight package patches
+in the pinned Buildroot tree in apply order. birdOS does not add patches to
+these 13 package directories or set a global patch directory in the base
+recipe. This was source inspection (no compiler), not a build or a ruling on
+what may be distributed. “None recorded” means no separate noncommercial or
+redistribution exception was identified for these rows; still carry the
+license terms and notices, including Theora's separate `LICENSE`.
+
+For the actual candidate, match the rows to its port legal-info, exact
+preparation and staging settings, and published files. Include the pinned
+archives and notices, listed Buildroot patches, birdOS build scripts and
+configuration. For `libgomp.so.1`, include the matching GCC sources, COPYING3
+and COPYING.RUNTIME and the GCC/runtime build inputs; it is built separately
+and isn't one of the 13 port locks. The alias libraries reused from the base
+need their own base inventory and corresponding source. The remaining
+source inputs and candidate-specific evidence are still open.
