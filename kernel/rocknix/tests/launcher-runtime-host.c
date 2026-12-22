@@ -4185,6 +4185,95 @@ static int run_user_reload_handoff_tests(void) {
     return ok;
 }
 
+/* Menu dimming and the power mode change in place: the menu stays open,
+ * the file is replaced whole, and nothing happens before the card is up. */
+static int tool_setting_press(u32 row, const char *stored) {
+    int action;
+    view = VIEW_TOOLS;
+    selection = row;
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    reset_fake_file(FAKE_FD, stored, 0);
+    begin_fake_file_write_capture();
+    action = select_current();
+    end_fake_file_write_capture();
+    return action;
+}
+
+/* The setting is the first file written; the menu's return checkpoint
+ * follows it. */
+static int captured(const char *text) {
+    return fake_write_capture_bytes >= strlen(text) &&
+           memcmp(fake_write_capture, text, strlen(text)) == 0 &&
+           (fake_write_capture_bytes == strlen(text) ||
+            fake_write_capture[strlen(text)] != '\n');
+}
+
+static int run_tool_setting_tests(void) {
+    int ok = 1;
+    int action;
+
+    storage_ready = 1;
+    action = tool_setting_press(TOOL_MENU_DIM, "");
+    ok &= check(action == ACTION_NONE && view == VIEW_TOOLS && captured("D10") &&
+                    fake_rename_calls == 1 &&
+                    strstr(fake_rename_new_path, "menu-dim") != 0 &&
+                    strstr(fake_rename_old_path, "menu-dim.new") != 0 &&
+                    strcmp(selected_status, "MENU STAYS LIT") == 0,
+                "Menu dimming did not turn off in place");
+    action = tool_setting_press(TOOL_MENU_DIM, "D10");
+    ok &= check(action == ACTION_NONE && captured("D11") &&
+                    strcmp(selected_status, "MENU DIMS AFTER A MINUTE") == 0,
+                "Menu dimming did not turn back on");
+
+    action = tool_setting_press(TOOL_POWER_MODE, "");
+    ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
+                    captured("performance") &&
+                    strstr(fake_rename_new_path, "power-mode") != 0 &&
+                    strstr(fake_rename_old_path, "power-mode.new") != 0,
+                "Power mode did not move from balanced to performance");
+    action = tool_setting_press(TOOL_POWER_MODE, "performance\n");
+    ok &= check(captured("saver") &&
+                    strcmp(selected_status, "LONGER BATTERY FROM THE NEXT GAME") == 0,
+                "Power mode did not move from performance to saver");
+    action = tool_setting_press(TOOL_POWER_MODE, "saver");
+    ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
+                    !captured("saver") && !captured("performance") &&
+                    strcmp(selected_status, "BALANCED FROM THE NEXT GAME") == 0,
+                "Power mode did not go back to balanced by removing its file");
+    action = tool_setting_press(TOOL_POWER_MODE, "turbo");
+    ok &= check(captured("performance"),
+                "An unknown power mode was not read as balanced");
+
+    /* A setting never queues behind a pending launch or replaces one. */
+    view = VIEW_TOOLS;
+    selection = TOOL_POWER_MODE;
+    pending_launch.kind = PENDING_LAUNCH_TOOL;
+    pending_launch.index = 1U;
+    ok &= check(!current_selection_would_replace_pending(),
+                "A setting row asked to replace a pending tool");
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+
+    storage_ready = 0;
+    action = tool_setting_press(TOOL_MENU_DIM, "");
+    ok &= check(action == ACTION_NONE && fake_rename_calls == 0 &&
+                    fake_unlink_calls == 0 && !captured("D1") &&
+                    strcmp(selected_status, "SETTINGS WAIT FOR THE CARD") == 0,
+                "A setting changed before the card was ready");
+    storage_ready = 1;
+
+    /* Opening Tools reads both values for the labels. */
+    view = VIEW_MAIN;
+    selection = 4U;
+    reset_fake_file(FAKE_FD, "D10", 0);
+    action = select_current();
+    ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
+                    strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING: OFF") == 0 &&
+                    strcmp(tools_item[TOOL_POWER_MODE], "POWER: BALANCED") == 0,
+                "Opening Tools did not show the saved settings");
+    (void)handle_back();
+    return ok;
+}
+
 static int run_phase9_menu_hierarchy_tests(void) {
     struct navigation_batch batch;
     int action;
@@ -4208,13 +4297,15 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 5U &&
+                    current_count() == 7U &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
                     strcmp(tools_item[3], "UPDATE") == 0 &&
-                    strcmp(tools_item[4], "BLUETOOTH") == 0,
-                "Tools did not expose Battery, Update and Bluetooth after the existing tools");
+                    strcmp(tools_item[4], "BLUETOOTH") == 0 &&
+                    strncmp(tools_item[5], "MENU DIMMING", 12) == 0 &&
+                    strncmp(tools_item[6], "POWER", 5) == 0,
+                "Tools did not expose Battery, Update, Bluetooth and the settings after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4257,6 +4348,8 @@ static int run_phase9_menu_hierarchy_tests(void) {
                     memcmp(fake_write_capture, "16\n", 3U) == 0,
                 "Battery action was not published across early handoff");
     (void)handle_back();
+
+    ok &= run_tool_setting_tests();
 
     selection = 5U;
     action = select_current();

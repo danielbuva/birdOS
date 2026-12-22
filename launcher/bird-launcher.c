@@ -585,8 +585,14 @@ static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-static const char *tools_item[5] = {"INPUT TESTER", "PORTMASTER", "BATTERY",
-                                    "UPDATE", "BLUETOOTH"};
+/* The first five leave the menu. The last two are settings that change in
+ * place; their labels show the value once the card has been read. */
+#define TOOLS_COUNT 7U
+#define TOOL_MENU_DIM 5U
+#define TOOL_POWER_MODE 6U
+static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
+                                              "BATTERY", "UPDATE", "BLUETOOTH",
+                                              "MENU DIMMING", "POWER MODE"};
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2943,7 +2949,7 @@ static int load_ui_resume(void) {
     } else if (state.view == VIEW_PLAY) {
         if (state.selection >= 2U) goto invalid;
     } else if (state.view == VIEW_TOOLS) {
-        if (state.selection >= 5U) goto invalid;
+        if (state.selection >= TOOLS_COUNT) goto invalid;
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3752,7 +3758,7 @@ static const char *empty_media_text(void) {
 static u32 current_count(void) {
     if (view == VIEW_MAIN) return 6U;
     if (view == VIEW_PLAY) return 2U;
-    if (view == VIEW_TOOLS) return 5U;
+    if (view == VIEW_TOOLS) return TOOLS_COUNT;
     if (view == VIEW_QUIT) return 3U;
     if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
@@ -5024,6 +5030,98 @@ static int pending_launch_dispatch_ready(void) {
            pending_replacement == PENDING_REPLACEMENT_NONE;
 }
 
+/* Power modes are applied by the launch owner at the next game
+ * (tools/system/bird-perf.h). Absent means balanced, so balanced removes it. */
+#define POWER_MODE_PATH "/storage/bird-data/Bird/state/power-mode"
+#define POWER_MODE_TEMP POWER_MODE_PATH ".new"
+#define MENU_DIM_TEMP MENU_DIM_SETTING ".new"
+static const char *const power_mode_word[3] = {"", "performance", "saver"};
+static const char *const power_mode_label[3] = {
+    "POWER: BALANCED", "POWER: PERFORMANCE", "POWER: SAVER"};
+
+static u32 read_power_mode(void) {
+    char text[16];
+    long count;
+    int fd = (int)fixed_open(POWER_MODE_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0U;
+    count = sys_read(fd, text, sizeof(text) - 1U);
+    sys_close(fd);
+    if (count <= 0) return 0U;
+    if (text[count - 1] == '\n') count--;
+    text[count] = 0;
+    for (u32 mode = 1U; mode < 3U; mode++)
+        if ((u64)count == string_length(power_mode_word[mode]) &&
+            string_starts_with(text, power_mode_word[mode]))
+            return mode;
+    return 0U;
+}
+
+/* Read when Tools opens, so a change made over SSH shows too. Two small
+ * reads on a press that already redraws the whole screen. */
+static void refresh_tool_settings(void) {
+    if (!storage_ready) return;
+    tools_item[TOOL_MENU_DIM] =
+        menu_dim_allowed() ? "MENU DIMMING: ON" : "MENU DIMMING: OFF";
+    tools_item[TOOL_POWER_MODE] = power_mode_label[read_power_mode()];
+}
+
+/* Whole file, then rename, then the directory, as favorites are saved. */
+static int store_setting(const char *temp, const char *path,
+                         const char *text) {
+    long fd = fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                           0644);
+    long dir;
+    int failed;
+    if (fd < 0) return -1;
+    failed = write_exact((int)fd, text, string_length(text)) < 0 ||
+             sys_fsync((int)fd) < 0;
+    if (sys_close((int)fd) < 0 || failed || fixed_rename(temp, path) < 0) {
+        fixed_unlink(temp);
+        return -1;
+    }
+    dir = fixed_open(MENU_DIM_SETTING_DIRECTORY, O_RDONLY | O_CLOEXEC);
+    if (dir < 0) return 0;
+    sys_fsync((int)dir);
+    sys_close((int)dir);
+    return 0;
+}
+
+/* A press on a setting row changes it in place; the menu stays open. */
+static void change_tool_setting(u32 index) {
+    int failed;
+    if (!storage_ready) {
+        selected_status = "SETTINGS WAIT FOR THE CARD";
+        return;
+    }
+    if (index == TOOL_MENU_DIM) {
+        int on = !menu_dim_allowed();
+        failed = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING,
+                               on ? "D11" : "D10");
+        selected_status = failed ? "MENU DIMMING NOT SAVED"
+                          : on   ? "MENU DIMS AFTER A MINUTE"
+                                 : "MENU STAYS LIT";
+        log_text(on ? "setting menu_dim=on result=" : "setting menu_dim=off result=");
+    } else {
+        u32 mode = (read_power_mode() + 1U) % 3U;
+        if (mode == 0U) {
+            failed = fixed_unlink(POWER_MODE_PATH) < 0 &&
+                     read_power_mode() != 0U;
+        } else {
+            failed = store_setting(POWER_MODE_TEMP, POWER_MODE_PATH,
+                                   power_mode_word[mode]);
+        }
+        selected_status = failed     ? "POWER MODE NOT SAVED"
+                          : mode == 1U ? "FASTEST GRAPHICS FROM THE NEXT GAME"
+                          : mode == 2U ? "LONGER BATTERY FROM THE NEXT GAME"
+                                       : "BALANCED FROM THE NEXT GAME";
+        log_text("setting power_mode=");
+        log_text(mode ? power_mode_word[mode] : "balanced");
+        log_text(" result=");
+    }
+    log_text(failed ? "failed\n" : "ready\n");
+    refresh_tool_settings();
+}
+
 static int launch_tool(u32 index) {
     if (save_ui_resume() != 0) {
         selected_status = "RETURN STATE SAVE FAILED";
@@ -5098,7 +5196,8 @@ static int current_selection_would_replace_pending(void) {
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
                                              selection);
-    return view == VIEW_TOOLS && !current_selection_matches_pending();
+    return view == VIEW_TOOLS && selection < TOOL_MENU_DIM &&
+           !current_selection_matches_pending();
 }
 
 static void begin_pending_replacement(void) {
@@ -5238,6 +5337,7 @@ static int select_current(void) {
             view = VIEW_TOOLS;
             selection = 0U;
             selected_status = "TOOLS READY";
+            refresh_tool_settings();
         } else {
             view = VIEW_QUIT;
             selection = 0U;
@@ -5256,7 +5356,12 @@ static int select_current(void) {
     } else if (view == VIEW_TOOLS) {
         /* Only this launcher can acknowledge the moved storage mounts.
          * Keep it alive and accepting input until that handoff completes. */
-        if (current_selection_matches_pending()) {
+        if (selection >= TOOL_MENU_DIM) {
+            change_tool_setting(selection);
+            BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
+            draw_interactive_screen();
+            rendered = 1;
+        } else if (current_selection_matches_pending()) {
             visibly_cancel_pending_launch("user-cancel");
             BIRD_PROFILE_CANCEL_SELECTION();
             rendered = 1;

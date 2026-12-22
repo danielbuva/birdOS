@@ -89,7 +89,7 @@ assert "-I/contract \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -
 # Tools > Bluetooth: the launcher's handoff reaches the screen, which is the
 # same program, so nothing new is resident or started at boot.
 launcher = (REPO / "launcher/bird-launcher.c").read_text()
-assert "#define ACTION_BLUETOOTH 18" in launcher and '"UPDATE", "BLUETOOTH"}' in launcher
+assert "#define ACTION_BLUETOOTH 18" in launcher and '"UPDATE", "BLUETOOTH",' in launcher
 supervisor = (REPO / "kernel/rocknix/stock-root/supervisor.sh").read_text()
 assert "BLUETOOTH=/usr/bin/bird-bluetooth" in supervisor and '"$BLUETOOTH" screen' in supervisor
 source = (SYSTEM / "bird-bluetooth.c").read_text()

@@ -278,10 +278,11 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
   changes. The CPU ceiling goes back to `cpuinfo_max_freq`, never to what
   `scaling_max_freq` read at launch, because that reading includes heat.
 - **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
-  absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming). It needs
-  a Settings entry. Until then, over SSH:
-  `echo saver >/storage/bird-data/Bird/state/power-mode`. It applies from the
-  next launch.
+  absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming).
+  **Tools > POWER** cycles balanced, performance and saver in place; the
+  menu stays open, balanced removes the file, and the choice applies from the
+  next launch (development build, host only). Over SSH:
+  `echo saver >/storage/bird-data/Bird/state/power-mode`.
 - **Not in the configurator.** Every card carries all three modes for a few
   hundred bytes, and picking one is an everyday preference, so it belongs on
   the device ([feature policy](../DEV_PLAN.md#feature-policy)).
@@ -463,7 +464,7 @@ its rhythm. Total CPU is not what limits them. **The gaming thread has this**
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.
 6. Profile table in the launch owner with CPU and GPU limits: the three
    [modes are in source](#modes-in-the-launch-owner), balanced unchanged.
-   Next their B checks, then a Settings entry.
+   Tools > POWER chooses one. Next their B checks.
 7. Refresh modes, if the panel supports them.
 8. Frame skipping and resolution for PSP and DS.
 9. Compiler work on cores that still miss frames.

@@ -76,8 +76,11 @@ default, a user option later.
 
 The choice is three bytes in `Bird/state/menu-dim` on BIRD-DATA, absent by
 default. The launcher reads it only when a minute has passed, so it costs
-boot nothing. A menu entry can write the same file later. The slot launcher
-does not dim yet.
+boot nothing. **Tools > MENU DIMMING** writes the same file (development
+build, host only): a press turns it off or on and the menu stays open. The
+row shows the value read when Tools opens, so a change over SSH shows too.
+Before the card is ready the press only says so. The slot launcher does not
+dim yet.
 
 **For the supervisor, before installing:** `bird-dev watch` starts udevd for a
 `change` event on any device with a udev record. If the backlight has one,
