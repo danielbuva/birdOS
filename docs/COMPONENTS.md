@@ -310,7 +310,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 9 | ≈0.0 MB | 9 |
+| ours | 10 | ≈0.0 MB | 10 |
 | own | 9 | ≈4.4 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 29 | ≈476 MB | 3 |
@@ -326,6 +326,7 @@ After 1 and 6, only Wi-Fi and Bluetooth need GLib, so it can leave the base with
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-crashlog | ? | PID 1 after the coldplug, Tools > Problem report | ours | Crash log |
+| bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
 | bird-bluetooth | ? | PID 1 once after the coldplug, Tools > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |

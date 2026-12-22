@@ -315,6 +315,10 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-dim /recipe/bird-dim.c
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -o usr/bin/bird-ready /recipe/bird-ready.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.

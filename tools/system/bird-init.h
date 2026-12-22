@@ -167,14 +167,16 @@ static const struct service services[] = {
       .argv = ARGV("/flash/bird/supervisor.sh"),
       .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
+    /* bird-ready compares what the start-up scripts would write and hands
+     * over to them (/flash/bird/bird-autostart) at the first difference. */
     { .name = "bird-prepare-profiles", .kind = ONESHOT, .after = "userconfig powerstate",
-      .binds = ARGV("/dev/null /dev/console"), .argv = ARGV("/flash/bird/bird-autostart", "--prepare") },
+      .binds = ARGV("/dev/null /dev/console"), .argv = ARGV("/usr/bin/bird-ready", "prepare") },
     /* Applications are ready without sound: a launch starts and waits for
      * audio itself (bird-run.h), and so does the volume worker. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
       .after = "bird-prepare-profiles seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
-      .argv = ARGV("/bin/bash", "-a", "-c", "source /etc/profile && exec /flash/bird/bird-autostart") },
+      .argv = ARGV("/usr/bin/bird-ready", "finish") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev

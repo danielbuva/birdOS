@@ -80,6 +80,15 @@ can start.
 | File check of BIRD | Not hardware: a full FAT check at every start | 123 ms before storage | Look at separately |
 | Release check | Not hardware: hashes of the boot files | 83 ms before storage | Keep, it is the verification |
 
-The autostart rows add up to about 0.5 s of the 1.56 s. Most of that is probably
-starting shells and reading small files, not hardware access, so one native
-step should replace the group rather than each script losing a test.
+The autostart rows add up to about 0.5 s of the 1.56 s. Most of that was
+starting shells and reading small files, not hardware access. One program,
+[bird-ready](../tools/system/bird-ready.c), now replaces the group. It compares
+what the scripts would write, sets the fixed controls without looking for them
+and publishes the same two contracts. At the first difference it runs the
+scripts from the start, so repairs and rare settings behave as before.
+
+Isolated on C (build 12, idle menu, private `/run/bird`, USB step left out,
+n=6 alternating pairs): scripts 172-177 ms prepare and 327-330 ms finish,
+bird-ready 11-12 ms and 12-13 ms. It is in source, not in build 13 and not
+installed. How much sooner a game can start after power-on still has to be
+measured on an installed build, where other start-up work runs beside it.
