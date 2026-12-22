@@ -111,10 +111,14 @@ No cut may end the process before its saves are safe or handed over.
 
 ## Saving behind the menu
 
+<<<<<<< HEAD
 **Installed on A, B and C as v6.23-ic1f945a.** On B, installed, two exits each of
 Crazy Taxi, Mario 64 and Vagrant Story resumed at the same spot, three from the
 card and three from the copy still in RAM. The states read back from the card
 matched byte for byte. The timings below were taken in isolation. dani, 2026-12-21: a person never waits for work that
+=======
+**Both halves integrated and timed in isolation on B, not installed.** dani, 2026-12-21: a person never waits for work that
+>>>>>>> 2d421595b8b78acb4c241ae4d47f83567cfbad12
 can run in the background. Leaving a game should need only what the next
 screen needs: a copy of the state, and the display.
 
@@ -196,6 +200,7 @@ those states. A relaunch while the save was still in RAM resumed on GB, N64
 and Dreamcast. States cross-load between levels 1, 3 and 6. Level 3 was no
 faster than level 1 on the build host and at most 3% smaller, so it was not
 timed on B.
+<<<<<<< HEAD
 
 **The box that stayed.** A load finished without its title, so the "Loading
 state" box never heard of it. It stayed until the game closed and held one of
@@ -207,6 +212,8 @@ With the [fix](../tools/system/bird-load-box.patch) it was gone in every one of
 these cases (resumes 3 of 3). A resume no longer draws progress. It still
 reports success or failure. `check-load.py` fails without the fix. Not
 installed yet.
+=======
+>>>>>>> 2d421595b8b78acb4c241ae4d47f83567cfbad12
 
 **Checked so far**, on the host: order, one retry, failure, a second waiter,
 and both shutdown requests with a finished and a failed save. In a real
