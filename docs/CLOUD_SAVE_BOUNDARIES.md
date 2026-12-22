@@ -180,3 +180,21 @@ recovery of the preceding committed generation. Investigate
 accessibility, storage compatibility and user recovery before any
 layout/migration/default change. No production change follows from
 this result, and task 39 remains open.
+
+### Follow-up: classify the read-only filesystem diagnostics (guest)
+
+Review of the retained transcript, not another experiment:
+
+| Initial recovery classification | exFAT cases |
+| --- | ---: |
+| Clean check | 13 |
+| Directory-entry type and checksum inconsistencies | 19 |
+| Failure attributable solely to an allocation leak or dirty flag | 0 |
+
+No duplicate cluster-ownership diagnostic appears in the retained
+transcript. That is not proof that the entire volume is healthy.
+These are metadata-integrity failures and remain hard failures even
+though subsequent complete publication passed the fixture's byte
+checks. A second mount/unmount without writing and a matched
+unpatched-driver comparison have not been measured. No repair or
+production change follows from the classification.
