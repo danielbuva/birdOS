@@ -1,0 +1,17 @@
+diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
+index 46f9bff..7d8da8e 100644
+--- a/audio/drivers/pipewire.c
++++ b/audio/drivers/pipewire.c
+@@ -636,7 +636,11 @@ static void *pwire_init(const char *device, unsigned rate,
+    if (device)
+       pw_properties_set(props, PW_KEY_TARGET_OBJECT, device);
+ 
+-   buf_samples = latency * rate / 1000;
++   /* birdOS: node.latency is how much the graph takes at a time, and latency
++    * is the whole buffer below. Ask for a quarter, the four periods the ALSA
++    * driver uses. Asking for all of it lets one graph cycle drain most of
++    * the buffer, so a frame's samples wait for the next cycle. */
++   buf_samples = latency * rate / 1000 / 4;
+    pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%" PRIu64 "/%u", buf_samples, rate);
+    pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", rate);
+    audio->stream = pw_stream_new(audio->pw->core, PW_RARCH_APPNAME, props);

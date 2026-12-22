@@ -76,6 +76,10 @@ apps.
    codec are confirmed at 48 kHz. Compare request-to-first-sound, input
    to sound, negotiated formats, xruns and route changes. Reject any
    lost speaker/headphone/Bluetooth/USB route, drift or extra xruns.
+   The pinned driver asks the graph to take the whole buffer at once: 64 ms
+   becomes a 2048-frame quantum (42.7 ms), against 1024 measured on B.
+   [bird-pipewire.patch](../tools/system/bird-pipewire.patch) asks for a
+   quarter, as the ALSA driver does, which gives 512 (source, not measured).
    Only then trial `audio_latency = "48"` (match `audiolatency=48` where
    managed settings override); keep 64 or the current override if the
    backend or a tested core cannot sustain that buffer.
