@@ -4,6 +4,18 @@
 #define BIRD_CORE_CALLBACKS
 #include "core-probe.c"
 
+#ifdef BIRD_CORE_FRAME_DISPATCH
+/* Opt-in only, for the authored ordinary PGO fixture at one observed frame.
+ * Marker entry PCs are obtained from the non-PIE executable, never from a
+ * core or runtime discovery. The guest dispatch counter excludes entries.
+ */
+#ifdef BIRD_CORE_SESSION_MEMORY
+#error frame dispatch and session memory observers must remain separate
+#endif
+__attribute__((noinline,used)) void measure_begin(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline,used)) void measure_end(void) { __asm__ volatile("" ::: "memory"); }
+#endif
+
 #define SEED UINT64_C(14695981039346656037)
 static unsigned step, mask, queries, down;
 static bool pulse, stopped;
@@ -144,6 +156,11 @@ int main(int argc, char **argv)
 #ifdef BIRD_CORE_SESSION_MEMORY
     CHECK(argc == 7 && !strcmp(argv[3], "play") && number(argv[4], 1000000) == 0);
 #endif
+#ifdef BIRD_CORE_FRAME_DISPATCH
+    /* Reject all other modes before loading the core. Warm-up remains outside
+     * the interval, in the same ordinary play path as a normal replay. */
+    CHECK(argc == 7 && !strcmp(argv[3], "play") && number(argv[5], 1000000) == 1);
+#endif
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
 #define LOAD(fn) __typeof__(&retro_##fn) fn = dlsym(lib, "retro_" #fn); CHECK(fn)
@@ -262,7 +279,13 @@ int main(int argc, char **argv)
         queries = down = 0;
         pixels = samples = nonzero = 0;
         video = audio = left_head = left_tail = right = SEED;
+#ifdef BIRD_CORE_FRAME_DISPATCH
+        measure_begin();
+#endif
         run_frame(run);
+#ifdef BIRD_CORE_FRAME_DISPATCH
+        measure_end();
+#endif
         CHECK(!stopped);
         printf("bird-frame %u %u %u %" PRIu64 " %016" PRIx64 " %" PRIu64
                " %" PRIu64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64,

@@ -181,6 +181,10 @@ class Runahead(unittest.TestCase):
                         "-o", cls.folder / "probe", "-ldl"], check=True)
         subprocess.run([*build, ROOT / "tools/a53/core-observe.c",
                         "-o", cls.folder / "observer", "-ldl"], check=True)
+        marker_flags = ["-fno-pie", "-no-pie"] if sys.platform == "linux" else []
+        subprocess.run([*build, "-DBIRD_CORE_FRAME_DISPATCH", *marker_flags,
+                        ROOT / "tools/a53/core-observe.c",
+                        "-o", cls.folder / "observer-dispatch", "-ldl"], check=True)
         for broken in range(4):
             subprocess.run([*build, "-shared", "-fPIC", f"-DBROKEN={broken}", cls.folder / "core.c",
                             "-o", cls.folder / f"fake{broken}.so"], check=True)
@@ -227,6 +231,40 @@ class Runahead(unittest.TestCase):
         self.assertNotEqual(pulse_b[0][5], idle[0][5])
         self.assertEqual(pulse_b[:8], held_b[:8])
         self.assertNotEqual(pulse_b[8][5], held_b[8][5])
+
+    def test_observer_one_marked_frame(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def run(exe, mode, count):
+                return subprocess.run([self.folder / exe, self.folder / "fake0.so",
+                                       self.folder / "game.bin", mode, "120",
+                                       str(count), "pulse"],
+                                      cwd=folder, capture_output=True, text=True)
+            ordinary = run("observer", "play", 1)
+            marked = run("observer-dispatch", "play", 1)
+            self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+            self.assertEqual(marked.returncode, 0, marked.stderr)
+            self.assertEqual(marked.stdout, ordinary.stdout)
+            self.assertEqual(marked.stderr, ordinary.stderr)
+            self.assertEqual(marked.stdout.count("bird-frame 120 "), 1)
+            self.assertEqual(marked.stdout.count("bird-closed"), 1)
+            longer = run("observer", "play", 2)
+            self.assertEqual(longer.returncode, 0, longer.stderr)
+            self.assertEqual(longer.stdout.count("bird-frame "), 2)
+            self.assertEqual(next(x for x in longer.stdout.splitlines()
+                                  if x.startswith("bird-frame 120 ")),
+                             next(x for x in marked.stdout.splitlines()
+                                  if x.startswith("bird-frame 120 ")))
+            for mode, count in (("reset", 1), ("reload", 1), ("play", 0), ("play", 2)):
+                refused = run("observer-dispatch", mode, count)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertNotIn("bird-bound", refused.stdout)
+            # Static symbol addresses only; no dynamic instruction claim here.
+            symbols = subprocess.run(["nm", "-n", self.folder / "observer-dispatch"],
+                                     capture_output=True, text=True, check=True).stdout
+            marks = [line.split()[0] for line in symbols.splitlines() if
+                     line.split() and line.split()[-1].lstrip("_") in
+                     ("measure_begin", "measure_end")]
+            self.assertEqual(len(set(marks)), 2)
 
     def test_observer_requeries_only_when_requested(self):
         with tempfile.TemporaryDirectory() as folder:

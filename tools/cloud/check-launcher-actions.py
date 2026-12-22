@@ -108,12 +108,13 @@ def dispatch_count(source, marks, barrier=None):
 
 def stream_trace(command, marks, barrier=None, *, timeout=TRACE_TIMEOUT,
                  max_bytes=MAX_TRACE_BYTES, max_records=MAX_TRACE_RECORDS,
-                 parser=trace_count):
+                 parser=trace_count, cwd=None, env=None):
     """Read QEMU stderr incrementally; require complete output and child exit."""
     deadline = time.monotonic() + timeout
     stdout = bytearray()
     stderr_tail = bytearray()
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          cwd=cwd, env=env) as child:
         try:
             with selectors.DefaultSelector() as selector:
                 selector.register(child.stdout, selectors.EVENT_READ, "stdout")

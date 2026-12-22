@@ -3,7 +3,8 @@
 
 Supply a trusted clean source prepared by the selected pinned recipe and explicit
 target compiler, observer and QEMU-user environment. Never run on user content.
-No device, release, or exact instruction counts.
+No device or release. Optional marked observer reports guest dispatch counts
+for two fixed normal held-out frame calls, never retired instructions.
 """
 import argparse
 import concurrent.futures
@@ -265,6 +266,61 @@ def clock_matched_state(arm, name, reference):
     raise AssertionError(('no complete matching clock bracket; state comparison inconclusive', arm, name))
 
 
+def dispatch_tools():
+    spec = importlib.util.spec_from_file_location(
+        'launcher_actions', ROOT/'tools/cloud/check-launcher-actions.py')
+    actions = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(actions)
+    return actions
+
+
+def dispatch_fixture_checks(arms, reference):
+    """Measure only the same authored held-out play rows already validated."""
+    actions = dispatch_tools()
+    marks = actions.marker_addresses(NM, MARKED_OBSERVE)
+    options = (f'{DISPATCH_PLUGIN},begin={marks["measure_begin"]:#x},'
+               f'end={marks["measure_end"]:#x}')
+    results = {}
+    for arm in arms:
+        assert arm in ('baseline', 'use', 'lto')
+        for name in SPEC['held']:
+            fixture = FIX/name
+            assert digest(fixture) == SPEC['hashes'][name]
+            ordinary = reference[(name, 'play')]
+            assert len(ordinary) == 241
+            for index in (120, 135):
+                cwd = OUT/'dispatch'/arm/name/str(index)
+                cwd.mkdir(parents=True)
+                env = build_env()
+                env.update(HOME=str(cwd), BIRD_CORE_PAD='1', BIRD_CORE_PRIME='0',
+                           BIRD_CORE_RAM='0', BIRD_CORE_SAVE='0')
+                args = [QEMU, '-L', SYSROOT, '-E', f'LD_LIBRARY_PATH={LIBRARY_PATH}',
+                        '-plugin', options, MARKED_OBSERVE, OUT/f'{arm}.so',
+                        fixture, 'play', str(index), '1', 'pulse']
+                (count, barrier), output = actions.stream_trace(
+                    args, marks, parser=actions.dispatch_count,
+                    max_bytes=actions.MAX_STDOUT_BYTES, max_records=32,
+                    cwd=cwd, env=env)
+                assert barrier is None
+                assert 0 < count < actions.MAX_TRACE_RECORDS
+                lines = output.decode().splitlines()
+                selected = [line for line in lines if line.startswith('bird-loaded ') or
+                            line.startswith('bird-frame ')]
+                assert lines.count('bird-closed') == 1 and lines[-1] == 'bird-closed', (arm, name, index)
+                assert selected == [ordinary[0], ordinary[1+index-120]], (
+                    'marked frame differs from validated ordinary replay', arm, name, index)
+                results[(arm, name, index)] = count
+                print('GUEST-user dispatch', arm, name, index, count,
+                      'ordinary row matched', flush=True)
+    for name in SPEC['held']:
+        for index in (120, 135):
+            print('GUEST-user matched ordinary rows', name, index,
+                  ' '.join(f'{arm}={results[(arm, name, index)]}' for arm in arms),
+                  flush=True)
+    print('GUEST-user matched dispatch cases', len(results), flush=True)
+    return results
+
+
 def main():
     # Do not reuse a partially completed run or clobber existing profiles.
     assert not OUT.exists() and not P.exists()
@@ -310,14 +366,19 @@ def main():
             else:
                 outputs.append(sorted(line.split()[-1] for line in p.stdout.splitlines() if line.split() and line.split()[-1].startswith('retro_')))
         assert outputs[0] and all(outputs[0] == output for output in outputs[1:]), ('ABI/dependency mismatch', tool.name)
+    if MARKED_OBSERVE is not None:
+        dispatch_fixture_checks(arms, baseline)
     print('HOST/GUEST-user feasibility: profile-use consumed, exact matching normal callbacks', len(baseline), 'pairs; elapsed lab seconds', round(time.monotonic()-started,1), flush=True)
     if COMPARE_LTO: print('LTO also exact across the same normal callback pairs and ABI/dependencies.', flush=True)
-    print('No exact instruction counts, physical latency, or hardware power result.', flush=True)
+    if MARKED_OBSERVE is None:
+        print('No exact instruction counts, physical latency, or hardware power result.', flush=True)
+    else:
+        print('No hardware-retired instruction, physical latency, or hardware power result.', flush=True)
 
 
 def cli():
     global W, SRC, P, OUT, FIX, CORE, QEMU, OBSERVE, DUMP, CC, CXX, AR, RANLIB, READELF, NM, SYSROOT, LIBRARY_PATH
-    global CORE_NAME, SPEC, COMPARE_LTO
+    global CORE_NAME, SPEC, COMPARE_LTO, MARKED_OBSERVE, DISPATCH_PLUGIN
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--core', choices=SPECS, default='genesis_plus_gx')
     parser.add_argument('--compare-lto', action='store_true', help='also build and validate a separate +LTO arm')
@@ -327,7 +388,20 @@ def cli():
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--library-path', required=True, help='explicit target libraries for QEMU')
     parser.add_argument('--source-sha256', help='expected prepared source manifest digest (required for Gambatte; reviewed default for Genesis)')
+    parser.add_argument('--marked-observer', type=Path,
+                        help='separate non-PIE core-observe built with BIRD_CORE_FRAME_DISPATCH')
+    parser.add_argument('--dispatch-plugin', type=Path,
+                        help='matching local launcher-action-dispatch QEMU plugin')
     a = parser.parse_args()
+    if bool(a.marked_observer) != bool(a.dispatch_plugin):
+        parser.error('--marked-observer and --dispatch-plugin must be supplied together')
+    MARKED_OBSERVE = a.marked_observer.resolve() if a.marked_observer else None
+    DISPATCH_PLUGIN = a.dispatch_plugin.resolve() if a.dispatch_plugin else None
+    if MARKED_OBSERVE is not None:
+        if not MARKED_OBSERVE.is_file() or not DISPATCH_PLUGIN.is_file() or ',' in str(DISPATCH_PLUGIN):
+            parser.error('marked observer/plugin must exist; plugin path cannot contain commas')
+        if MARKED_OBSERVE == a.observer.resolve():
+            parser.error('marked observer must be separate from ordinary observer')
     CORE_NAME, SPEC, COMPARE_LTO = a.core, SPECS[a.core], a.compare_lto
     expected = a.source_sha256 or SPEC['source_sha']
     if not expected or not re.fullmatch('[0-9a-f]{64}', expected):
@@ -351,7 +425,10 @@ def cli():
     shutil.copytree(prepared, SRC, symlinks=True)
     assert manifest == source_manifest(SRC)
     (W/'source.sha256').write_bytes(manifest)
-    (W/'tools.sha256').write_text(''.join(f'{digest(p)} {p.name}\n' for p in (QEMU, OBSERVE, DUMP, CC, CXX, AR, RANLIB, READELF, NM)))
+    tools = (QEMU, OBSERVE, DUMP, CC, CXX, AR, RANLIB, READELF, NM)
+    if MARKED_OBSERVE is not None:
+        tools += (MARKED_OBSERVE, DISPATCH_PLUGIN)
+    (W/'tools.sha256').write_text(''.join(f'{digest(p)} {p.name}\n' for p in tools))
     # Existing original generators. No arbitrary content accepted.
     fixtures = fixture_bytes(CORE_NAME)
     assert fixtures.keys() == SPEC['hashes'].keys()

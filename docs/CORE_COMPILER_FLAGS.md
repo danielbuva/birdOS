@@ -165,6 +165,75 @@ measurements, broader independent held-out games and canonical/device
 checks. Keep both alternatives off; the cloud size comparison alone
 does not choose between them. Task 41 remains open.
 
+### Matched normal core dispatch, not full frontend timing (task 41)
+
+**Verified QEMU-user**, source at `7406b1d` plus the optional test-only
+single-frame observer. The [source-built QEMU10.0.13 plugin facility](../tools/cloud/launcher-action-measurement.md#verified-per-instruction-plugin-dispatch-counts-task-54)
+counts guest instruction dispatches, not retired instructions. Use the
+same PGO command with paired `--marked-observer` and `--dispatch-plugin`
+options. Build the separately marked observer from the same pinned
+frontend header and target compiler, with `-DBIRD_CORE_FRAME_DISPATCH
+-fno-pie -no-pie` and the normal dynamic `-ldl` link. Its two distinct
+symbol PCs bracket exactly one observed `run_frame` call, including
+frame-time and input/audio/video callbacks and their digest work, not
+warm-up, loader, row formatting or state/memory observation. The
+unmodified ordinary observer still drives the existing PGO training
+and 240-call validation. Require the marked result to equal its already
+verified ordinary row, followed by normal close; no count on a missed
+marker, exceeded limit, nonzero exit or output mismatch. These are
+core-plus-observer dispatch costs, not the frontend's whole real frame.
+
+Gambatte fresh rerun reproduced the prior baseline, PGO and LTO ELF
+hashes, all 43 profiles, ten ordinary exact callback pairs per
+alternative and both exact clock-matched genuine held-out states.
+For each of the two existing held-out fixtures, compare the single
+normal call at index 120 (pulse pressed) and 135 (idle within the same
+sequence), each in a fresh process. All 12 measured rows matched their
+ordinary references:
+
+| Gambatte held-out frame | Current flags | PGO use | Separate LTO |
+| --- | ---: | ---: | ---: |
+| Color 120 | 1,534,991 | 1,203,052 (-21.62%) | 1,455,696 (-5.17%) |
+| Color 135 | 3,844,149 | 2,077,030 (-45.97%) | 3,739,520 (-2.72%) |
+| Pair 120 | 1,582,333 | 1,358,233 (-14.16%) | 1,505,050 (-4.88%) |
+| Pair 135 | 1,581,932 | 1,357,928 (-14.16%) | 1,504,668 (-4.88%) |
+
+These bounded normal guest dispatch measurements favor PGO over LTO
+for this small sample, despite LTO's smaller ELF. A more substantial
+held-out title set (including independent visual programs), matched
+SDK/whole frontend, first launch, frame tails, memory and physical
+latency/power measurements are needed before selecting a flag. The
+tool does not change ordinary fixtures, save checks or production
+flags. Whole lab time 65.8 s is not a speed measurement.
+
+Genesis Plus GX fresh prepared rerun also reproduced the established
+baseline and PGO-use hashes, 111 cumulative profiles and exact
+ordinary callback/ABI/dependency controls for both alternatives.
+Separate LTO ELF 6,866,448 B (110,800 B larger than baseline), SHA-256
+`ec47bbf06495f08e6213ecf251ceae83dd0908a927932476abba7ae4220e2866`.
+All 12 marked rows matched their already validated ordinary reference:
+
+| Genesis Plus GX held-out frame | Current flags | PGO use | Separate LTO |
+| --- | ---: | ---: | ---: |
+| SMS 120 | 2,809,918 | 2,658,011 (-5.41%) | 2,825,879 (+0.57%) |
+| SMS 135 | 2,811,157 | 2,659,282 (-5.40%) | 2,826,894 (+0.56%) |
+| GG 120 | 1,439,403 | 1,275,213 (-11.41%) | 1,455,696 (+1.13%) |
+| GG 135 | 1,439,958 | 1,275,800 (-11.40%) | 1,456,023 (+1.12%) |
+
+Do not choose LTO for this core merely because it helped another
+core: dispatch increased in these matched normal samples, as did ELF
+size. PGO merits further matched tests, not selection; the two held-out
+fixtures are SMS and GG, still no independently authored held-out
+Mega Drive scene. The 151.3 s complete lab time is not latency. No
+physical or full frontend measurements, and neither option is enabled.
+
+All 24 marked measurements (12 per provider) were then independently
+repeated in new disposable process directories using the same verified
+binary outputs and ordinary reference rows: every count matched its
+first measurement. No output digest or integrity requirement was
+relaxed. This closes the small, explicitly defined guest dispatch
+comparison, not the wider task 41/device decision.
+
 ## Gambatte AArch64 ELF pair (verified host)
 
 One provider measured; this is not the Buildroot SDK output or a gameplay

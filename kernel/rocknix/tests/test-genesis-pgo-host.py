@@ -2,7 +2,7 @@
 """Host checks for the disposable PGO harness; no compiler or guest."""
 import hashlib
 import importlib.util
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory() as folder:
         pgo.cli()
         stub.assert_called_once_with()
     assert pgo.CORE_NAME == 'genesis_plus_gx' and not pgo.COMPARE_LTO
+    assert pgo.MARKED_OBSERVE is None and pgo.DISPATCH_PLUGIN is None
     assert pgo.core_make_args(pgo.CORE_NAME) == []
     assert pgo.source_manifest(prepared) == pgo.source_manifest(work/'src')
     assert {p.name:pgo.digest(p) for p in (work/'fixtures').iterdir()} == pgo.ROM_SHA
@@ -69,10 +70,28 @@ with tempfile.TemporaryDirectory() as folder:
         stub.assert_not_called()
     assert not work.exists()
     args.extend(('--source-sha256', hashlib.sha256(pgo.source_manifest(prepared)).hexdigest()))
+    marked = root/'marker'
+    plugin = root/'plugin.so'
+    marked.write_text('separate marked observer; never executed')
+    plugin.write_text('fixture plugin; never executed')
+    with patch.object(sys, 'argv', args + ['--marked-observer', str(marked)]), \
+         patch.object(pgo, 'main') as stub, redirect_stderr(StringIO()):
+        try:
+            pgo.cli()
+        except SystemExit as e:
+            assert e.code == 2
+        else:
+            raise AssertionError('unpaired marked observer passed')
+        stub.assert_not_called()
+    assert not work.exists()
+    args.extend(('--marked-observer', str(marked), '--dispatch-plugin', str(plugin)))
     with patch.object(sys, 'argv', args), patch.object(pgo, 'main') as stub:
         pgo.cli()
         stub.assert_called_once_with()
     assert pgo.CORE.name == 'gambatte_libretro.so' and pgo.COMPARE_LTO
+    assert pgo.MARKED_OBSERVE == marked and pgo.DISPATCH_PLUGIN == plugin
+    assert f'{pgo.digest(marked)} {marked.name}' in (work/'tools.sha256').read_text()
+    assert f'{pgo.digest(plugin)} {plugin.name}' in (work/'tools.sha256').read_text()
     assert pgo.source_manifest(prepared) == pgo.source_manifest(work/'src')
     assert {p.name:pgo.digest(p) for p in (work/'fixtures').iterdir()} == pgo.GAMBATTE_SHA
     assert set(pgo.SPEC['train']).isdisjoint(pgo.SPEC['held'])
@@ -104,6 +123,49 @@ with tempfile.TemporaryDirectory() as folder:
             pass
         else:
             raise AssertionError(f'no meaningful progress for {workload} passed')
+
+    # Mock only QEMU transport, not the existing authored fixtures, marker
+    # lookup plumbing, selected row validation, or disposal path construction.
+    rows = { (name, 'play'): [loaded.rstrip()] + [
+        f'bird-frame {i} 1 {int(i%60<8)} 1 {i:x} 1 1 a a a a - -'
+        for i in range(120,360)] for name in pgo.SPEC['held'] }
+    tools = pgo.dispatch_tools()
+    marks = dict(measure_begin=0x1000, measure_end=0x1008)
+    def counted(argv, got_marks, **kwargs):
+        assert got_marks == marks and kwargs['parser'] == tools.dispatch_count
+        assert kwargs['max_bytes'] == tools.MAX_STDOUT_BYTES and kwargs['max_records'] == 32
+        assert argv[-4] == 'play' and argv[-2:] == ['1', 'pulse']
+        name, index = argv[-5].name, int(argv[-3])
+        arm = argv[-6].stem
+        assert name in pgo.SPEC['held'] and index in (120,135)
+        assert kwargs['cwd'] == pgo.OUT/'dispatch'/arm/name/str(index)
+        assert kwargs['env']['HOME'] == str(kwargs['cwd'])
+        assert kwargs['env']['BIRD_CORE_PAD'] == '1'
+        assert kwargs['env']['BIRD_CORE_RAM'] == kwargs['env']['BIRD_CORE_SAVE'] == '0'
+        reference = rows[(name, 'play')]
+        return (123, None), ('\n'.join([reference[0], reference[1+index-120],
+                                       'bird-closed'])+'\n').encode()
+    with patch.object(pgo, 'dispatch_tools', return_value=tools), \
+         patch.object(tools, 'marker_addresses', return_value=marks), \
+         patch.object(tools, 'stream_trace', side_effect=counted) as traced, redirect_stdout(StringIO()):
+        measured = pgo.dispatch_fixture_checks(('baseline','use','lto'), rows)
+        assert traced.call_count == len(measured) == 12
+        assert set(measured.values()) == {123}
+    # Every subsequent test owns a separate scratch run inside the host fixture.
+    for label, response in (
+            ('wrong-row', ((123,None), (loaded+frames.splitlines()[0]+'\nbird-closed\n').encode())),
+            ('missing-close', ((123,None), (loaded+frames).encode())),
+            ('zero-count', ((0,None), b''))):
+        with patch.object(pgo, 'OUT', root/label), \
+             patch.object(pgo, 'dispatch_tools', return_value=tools), \
+             patch.object(tools, 'marker_addresses', return_value=marks), \
+             patch.object(tools, 'stream_trace', return_value=response), redirect_stdout(StringIO()):
+            try:
+                pgo.dispatch_fixture_checks(('baseline',), rows)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError(f'{label} accepted')
 
     # A matching-clock comparison never edits the emitted state or accepts a
     # different state on a successful bracket. Model ordinary output files,
