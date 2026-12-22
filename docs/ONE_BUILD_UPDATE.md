@@ -464,6 +464,26 @@ affects storage readiness, not necessarily the menu. No 2 KiB layout has been
 tested, and 128 MiB with 2 KiB clusters has too few clusters for FAT32.
 An update cannot resize BIRD, so this choice is fixed once reflashing ends.
 
+## Where this stopped
+
+Development paused on 2026-12-22 with nothing half done. Everything below is on
+`main`, and none of it is on a handheld: A and C run build 13, B build 12.
+
+- **Tested on a host and in emulated consoles:** signed optional parts, the counter
+  while unpacking, a faster keep, and the kernel's place on BIRD.
+- **The rescue tool with parts** passed all 12 cases twice: with parts only in the
+  waiting build, and in both. The five cases that an emulator stall had skipped
+  (stops at kernel writing, tree complete, selector writing, cleanup, bundle gone)
+  are included. That run used `check-rescue-guest.py` with `sign_build(packs=...)`,
+  a `choices.txt`, a missing part and a damaged one. The script is not in the
+  repository but in the project's files, under `update-guests`. `check-update-guest.py` and `check-rescue-guest.py` cover the rest.
+- **To run the emulated checks again:** an Ubuntu 24.04 arm64 kernel 6.8 `Image`, its
+  modules `cqhci`, `sdhci`, `sdhci-pci`, `nls_iso8859-1` and `exfat` in that order, a
+  static arm64 BusyBox, and for the updater an unpacked arm64 Python 3.12 with OpenSSL.
+- **Next:** sign the next build with `--packs`, install it on C through Tools > Update
+  and run the [checks owed](HANDHELD_CHECKS.md). Then the placement comparison and
+  L2+R2 on a disposable card.
+
 ## Order of work
 
 Each step is useful alone and needs neither deferred decision.
