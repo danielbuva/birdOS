@@ -19,6 +19,8 @@ spec.loader.exec_module(runahead)
 
 patch = (SYSTEM/"bird-exact.patch").read_text()
 assert "git apply /recipe/bird-exact.patch" in (SYSTEM/"apps.sh").read_text()
+recipe = (SYSTEM/"cores.sh").read_text()
+assert 'if grep -q "\\"$core\\"" /recipe/bird-exact.patch' in recipe and "/recipe/check-runahead.py" in recipe
 hunk = patch[patch.index("+/* birdOS: the cores that"):]
 code = "\n".join(line[1:] for line in hunk.splitlines() if line[:1] in "+ ") + "\n"
 

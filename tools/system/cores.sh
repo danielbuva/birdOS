@@ -278,6 +278,11 @@ one() (
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B /recipe/check-continuity.py "$core" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
     fi
+    # A core that may run ahead must play on from a state as if nothing had happened.
+    if grep -q "\"$core\"" /recipe/bird-exact.patch; then
+        "$CC" -O2 -rdynamic -I"$work" -I/tools/a53 /recipe/check-runahead.c -ldl -o "$work/check-runahead"
+        python3 -B /recipe/check-runahead.py --frames 1000 "$dest/${core}_libretro.so" -- "${loader[@]}" "$work/check-runahead"
+    fi
     sha256sum "$core"_libretro.*
     cd "$work"
     mv -T pack "$target"

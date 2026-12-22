@@ -3,7 +3,8 @@
 
     check-runahead.py [options] CORE.so... -- PROBE...
 
-PROBE is the command that runs check-runahead.c, linked with -rdynamic, for example `qemu-aarch64 ./probe`.
+cores.sh runs it on every core in bird-exact.patch. PROBE is the command that runs
+check-runahead.c, linked with -rdynamic, for example `qemu-aarch64 ./probe`.
 Each core plays its authored cartridge (tools/a53/frame_roms.py) twice, once plainly
 and once with a state saved and restored around the frames, with the same buttons. The
 bytes of every picture, sample, battery and RAM are compared, and those of a whole
@@ -25,7 +26,8 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "a53"))
+# The lab's games sit beside this recipe in the repository and in /tools in the container.
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "a53"), "/tools/a53"]
 import frame_roms
 
 KINDS = ("video", "audio", "battery", "ram", "state")

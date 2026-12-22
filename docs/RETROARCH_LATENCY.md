@@ -168,9 +168,9 @@ exactly when somebody presses.
 
 1. Try one preemptive frame on B with Nestopia, then Snes9x. It takes a whole refresh
    out of any game that reacts one frame late (**model**, 16.7 ms).
-2. If that holds, patch Beetle PCE Fast and Gambatte to append what is missing to the
-   state, as the Stella and Fuse patches do, and run this check in
-   [cores.sh](../tools/system/cores.sh) for every core that uses the feature.
+2. Done: the states of Beetle PCE Fast and Gambatte, so both may try it next.
+   [cores.sh](../tools/system/cores.sh) runs this check on every core that may use the
+   feature and stops if one isn't exact.
 3. Done: Gearsystem's state.
 4. Done: no core that isn't exact accepts either feature.
    [bird-exact.patch](../tools/system/bird-exact.patch) lists the exact ones by name

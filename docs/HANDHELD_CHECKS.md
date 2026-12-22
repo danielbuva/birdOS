@@ -106,7 +106,7 @@ load a save made on the other setting and hear whether the sound comes back.
 The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding), so every stage runs again. Watch for these:
 
 - `bird-pipewire.patch`, `bird-pace.patch` and `exfat-rename.patch` were only checked with `git apply` or outside the pinned SDK. They must apply without fuzz.
-- Cores with new patches: Gearsystem and Yabasanshiro. Their state checks run in the `cores` stage and must pass on AArch64.
+- Cores with new patches: Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte. Their state checks run in the `cores` stage and must pass on AArch64. The last four were only built with Ubuntu's GCC 13 so far. RetroArch is rebuilt for bird-exact.patch.
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
 - With the PipeWire 1.6 update: also build it without GSettings, by adding to `buildroot.patch` the change of `-Dgsettings=enabled` to `-Dgsettings=disabled` in `package/pipewire/pipewire.mk` (line 181 in 2025.02.20). Its Pulse module then no longer opens GLib in the sound process. Check with `load-map.py --system` that the module needs no libgio.
@@ -115,7 +115,7 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
 - After the next `console-multilib` build: `python3 tools/system/load-map.py --system SYSTEM > /tmp/load-map.json`, with SYSTEM the image (needs unsquashfs) or its folder. If it stops on an unclaimed file, add its path to a row of `load-map.tsv` and run it again. Commit the table and `load-map-sizes.tsv`, which then hold real sizes. In the JSON, read `missing` (a library nobody ships) and `blocked` (what still links to a library marked remove) before acting on the [first cuts](COMPONENTS.md#first-cuts).
 - `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
-- Run [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) once on the canonical Nestopia, Snes9x, Gambatte, Beetle PCE Fast, Gearsystem, mGBA and Genesis Plus GX: it exits 0.
+- The `cores` stage now runs [check-runahead.py](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) on Nestopia, Snes9x, Gambatte, Beetle PCE Fast and Gearsystem, and stops if one of them isn't exact. Run it once by hand on the canonical mGBA and Genesis Plus GX: it exits 0.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -191,12 +191,12 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
   4. **Save states, whichever path wins** ([why](GAMING_STACK.md#saturn-save-states)). Before the new core goes in, keep one resume point made by the old one. With the new core, in both games and one with CD music: play until music and effects run, quit, resume, and listen for a minute. The same tune goes on and effects still sound. Do it ten times, a few of them while the game loads from disc: no hang. Save on `batch` and load on `follow`, and the other way round.
   5. The old resume point still opens and the game plays. Its music may be wrong until the game starts a new tune, as before.
   6. Reject `batch` if either game shows more late pictures, the main thread uses more CPU, or anything sounds different. If both pass, it becomes the default in saturn-sound.patch. Steps 4 and 5 are judged apart: a hang or an old state that no longer opens rejects saturn-state.patch.
-- **B19 One preemptive frame (no rebuild, after B6):** Nestopia, then Snes9x, the two cores that [play exactly from a restored state](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames). A disposable run with `run_ahead_enabled = "false"`, `preemptive_frames_enable = "true"` and `run_ahead_frames = "1"` applied after the managed settings, which otherwise write zero. Confirm the values in the log.
+- **B19 One preemptive frame (no rebuild, after B6):** Nestopia, then Snes9x, then Gambatte. With Gearsystem and Beetle PCE Fast these are the five cores that [play exactly from a restored state](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames). A disposable run with `run_ahead_enabled = "false"`, `preemptive_frames_enable = "true"` and `run_ahead_frames = "1"` applied after the managed settings, which otherwise write zero. Confirm the values in the log.
   1. ABBA with `play-trace --arm preempt`, 40 presses and 10 minutes each: press to flip should fall by about one refresh in a game that reacts a frame late.
   2. Late flips, above all on the frames with a press, which run the core twice. Longest frame, sound underruns, battery voltage.
   3. With late reading on as well. Reject the pair if presses now miss their flip.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
-  5. Never on Genesis Plus GX, mGBA, Gearsystem, Gambatte or Beetle PCE Fast as pinned.
+  5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
 - **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `vector_sound=1` in [apps.sh](../tools/system/apps.sh). The samples are compared already, to 0.012 of a 16-bit step, except for mGBA's slightly longer filter ([numbers](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)). On B: no crackle, one GBA game sounds as before, no more underruns, and battery over ten minutes, ABBA. Expect 19,000 to 23,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
 - **B21 Recent games (default build):** [what to expect](RECENT_GAMES.md).
   1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home.
@@ -225,6 +225,10 @@ The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-befor
   2. Start a two-player game, then connect a Bluetooth or USB pad while it runs: it plays as player two, and its own hotkeys work. Pull it out with a direction held: player two stops moving and player one plays on. Connect it again.
   3. The same with the pad connected before the start. With a third pad if one is at hand.
   4. `play-trace` in one Game Boy game against the build before, ABBA, ten minutes each: `retroarch` uses no more CPU time. Expect a few tenths of a percent of a core less.
+- **B26 Resume points that keep everything (default build):** the [four state patches](RETROARCH_LATENCY.md#what-our-patches-add-to-the-state).
+  1. Before installing, on build 12: a resume point in the middle of music in one Master System, Game Gear, Mega Drive (with FM music), PC Engine, Game Boy and Game Boy Color game.
+  2. On the new build each of them opens. The sound may start over, and Master System and Game Gear music may be missing until the next tune.
+  3. Leave each game mid-music and resume it: picture and music go on as if it had never stopped. In the Mega Drive game save in the game as well, leave and start again: the save is there.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
