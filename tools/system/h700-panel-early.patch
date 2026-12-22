@@ -1,6 +1,6 @@
 --- a/drivers/gpu/drm/panel/panel-mipi.c
 +++ b/drivers/gpu/drm/panel/panel-mipi.c
-@@ -185,8 +185,26 @@
+@@ -185,8 +185,38 @@
  	u8 recvbuf[1024];
  	size_t recvlen;
  	int display_id;
@@ -24,10 +24,22 @@
 +static bool early_wake = true;
 +module_param(early_wake, bool, 0444);
 +
++/*
++ * birdOS, trials only: the wait after the wake and the wait after the picture
++ * is switched on, in ms, on the kernel command line (panel_mipi.wake_ms=,
++ * panel_mipi.light_ms=). Below zero, the default, keeps the panel file's
++ * values. What a shorter wait looks like needs eyes; the status line cannot
++ * show a flash.
++ */
++static int wake_ms = -1;
++module_param(wake_ms, int, 0444);
++static int light_ms = -1;
++module_param(light_ms, int, 0444);
++
  static inline struct panel_mipi *to_panel_mipi(struct drm_panel *panel)
  {
  	return container_of(panel, struct panel_mipi, panel);
-@@ -532,6 +550,12 @@
+@@ -532,9 +562,15 @@
  	if (err)
  		return err;
  
@@ -39,8 +51,12 @@
 +
  	if (panel->backlight) {
  		/* Wait for the picture to be ready before enabling backlight */
- 		msleep(mipi->backlight_delay);
-@@ -552,9 +576,9 @@
+-		msleep(mipi->backlight_delay);
++		msleep(light_ms < 0 ? mipi->backlight_delay : light_ms);
+ 	}
+ 
+ 	return 0;
+@@ -552,9 +588,9 @@
  	return err;
  }
  
@@ -52,7 +68,7 @@
  	int err;
  
  	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
-@@ -581,16 +605,66 @@
+@@ -581,16 +617,70 @@
  		err = panel_mipi_write(mipi, MIPI_DCS_EXIT_SLEEP_MODE);
  		if (err)
  			break;
@@ -94,15 +110,18 @@
 +		err_test = panel_mipi_read(mipi, MIPI_DCS_GET_DIAGNOSTIC_RESULT, &test, 1);
 +	});
 +	dev_info(mipi->panel.dev,
-+		 "woke %lld ms, picture on %lld ms, power mode %02x (%d), self-test %02x (%d)\n",
-+		 ktime_to_ms(mipi->woke), ktime_to_ms(mipi->lit),
++		 "woke %lld ms%s, picture on %lld ms, waits %d and %d ms, power mode %02x (%d), self-test %02x (%d)\n",
++		 ktime_to_ms(mipi->woke), early_wake ? " at probe" : "",
++		 ktime_to_ms(mipi->lit),
++		 wake_ms < 0 ? (int)mipi->sleep_delay : wake_ms,
++		 light_ms < 0 ? (int)mipi->backlight_delay : light_ms,
 +		 mode, err_mode, test, err_test);
 +}
 +
 +static int panel_mipi_prepare(struct drm_panel *panel)
 +{
 +	struct panel_mipi *mipi = to_panel_mipi(panel);
-+	s64 since;
++	s64 since, wait;
 +	int err = 0;
 +
 +	flush_work(&mipi->wake_work);
@@ -115,14 +134,15 @@
  		return err;
  	}
  
++	wait = wake_ms < 0 ? mipi->sleep_delay : wake_ms;
 +	since = ktime_ms_delta(ktime_get(), mipi->woke);
-+	if (since < mipi->sleep_delay)
-+		msleep(mipi->sleep_delay - since);
++	if (since < wait)
++		msleep(wait - since);
 +
  	return 0;
  }
  
-@@ -885,6 +959,14 @@
+@@ -885,6 +975,14 @@
  
  	panel_mipi_debugfs_remove(mipi);
  
@@ -137,7 +157,7 @@
  	drm_panel_remove(&mipi->panel);
  
  	if (mipi->panel.enabled)
-@@ -961,6 +1043,8 @@
+@@ -961,6 +1059,8 @@
  		return PTR_ERR(mipi);
  
  	mutex_init(&mipi->lock);
@@ -146,7 +166,7 @@
  
  	mipi->display_id = -1;
  
-@@ -1106,6 +1190,9 @@
+@@ -1106,6 +1206,9 @@
  	if (err)
  		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
  

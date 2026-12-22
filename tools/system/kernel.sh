@@ -26,6 +26,10 @@ work=/work
 checks=/tmp
 panel_rates=0
 panel_light=0
+# The panel's wake at driver start, on its own thread, with both waits
+# settable on the command line for trials (docs/KERNEL_SPECIALIZATION.md#first-light).
+# Off until a complete guest start and a unit have run it.
+panel_early=0
 prepare_only=0
 case $# in
     0) ;;
@@ -108,6 +112,11 @@ recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
 # watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
 # panel ships, so a build that also ships the revised one must check that too.
 [ "$panel_light" = 0 ] || recipe_patch "$recipe/h700-panel-light.patch" -p1 --fuzz=0
+if [ "$panel_early" = 1 ]; then
+    # It replaces the shorter wait: panel_mipi.wake_ms=5 is the same trial.
+    [ "$panel_light" = 0 ]
+    recipe_patch "$recipe/h700-panel-early.patch" -p1 --fuzz=0
+fi
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{

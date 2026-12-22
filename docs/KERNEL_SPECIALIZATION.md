@@ -332,30 +332,59 @@ before `/init`. On C, with the canonical build:
 
 ### First light
 
-**Source analysis and an opt-in trial. No unit has run it.** The menu draws
-into memory about 0.2 s into the kernel, but the panel needs longer to show it.
-The generic panel driver resets the panel, sends its set-up, wakes it, waits
-120 ms, turns the picture on, waits 120 ms more and only then finishes the
-mode switch. So a start, and every switch that turns the panel off and on,
-pays both waits.
+**Source analysis and two opt-in trials. No unit has run either.** The menu
+draws into memory about 0.14 s into the kernel, but the panel needs longer to
+show it. The original panel's controller is an NV3052C, set up over a GPIO
+serial bus by the generic `panel-mipi` driver with the values of its panel
+file: reset 1 ms, wait 10 ms, about 190 set-up commands, wake, wait 120 ms,
+picture on, wait 120 ms. On C the driver binds at 111 ms and the first mode
+switch, which starts all of this, comes near 130 ms.
 
-Mainline has its own driver for this controller
-(`panel-newvision-nv3052c.c`). It waits once: wake, picture on, then 120 ms
-before the backlight. The 120 ms is what the panel needs before it may sleep
-again, not before the next command, which takes 5 ms in the MIPI command set.
+The controller needs time after the wake before its picture is clean. Nothing
+else has to wait for that, so the lever is when the wake is sent. Mainline's
+driver for this controller (`panel-newvision-nv3052c.c`) waits 120 ms once,
+between picture on and backlight.
 
-[h700-panel-light.patch](../tools/system/h700-panel-light.patch) does the same:
-5 ms instead of the first 120. `panel_light=1` in
-[kernel.sh](../tools/system/kernel.sh) applies it. It compiles without warnings
-in the full tree. Expected: the picture up to 115 ms sooner at every start, and
-115 ms less for each full switch. `bird-early.sh` turns the light on by itself
-before the panel is ready, so the risk is a white flash or a picture that
-fades in. That needs eyes ([check P2](HANDHELD_CHECKS.md#3-on-b-speed-and-power)).
+[h700-panel-early.patch](../tools/system/h700-panel-early.patch), applied with
+`panel_early=1` in [kernel.sh](../tools/system/kernel.sh):
 
-If P2 passes, it becomes the default for the original panel. The revised panel
-has another controller and keeps both waits until one has been tried. Starting
-the panel in the loader, before Linux, could hide the rest, and belongs to the
-[loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+- **Early wake.** Reset, set-up and wake run on a kernel thread when the driver
+  binds. The first mode switch waits only for what is left of the 120 ms. No
+  wait is shorter. `panel_mipi.early_wake=0` on the command line puts the wake
+  back into the mode switch, so one kernel measures both.
+- **Settable waits, for trials.** `panel_mipi.wake_ms=` and
+  `panel_mipi.light_ms=` replace the two 120 ms waits. Without them the panel
+  file's values hold. `wake_ms=5` is what `panel_light=1` and its older patch
+  did, so the two switches exclude each other.
+- **What the panel says.** Half a second after the first picture the driver
+  reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test
+  and logs them with the times of the wake and of picture on. A unit can
+  report that without a person. It cannot report a flash or a wrong picture.
+
+Light on C, in kernel time (add 925 ms for the time from the loader's counter).
+Estimates from the log and the driver. The range is whether the light is
+already on when the picture comes (`bird-early.sh` switches it on by itself)
+or waits for the driver's second wait:
+
+| | Wake sent | Picture on | Light |
+| --- | ---: | ---: | ---: |
+| Today | about 160 ms | 280 | 280 to 400 |
+| Early wake | about 137 | 257 | 257 to 377 |
+| Early wake, shortest waits that could pass (5 and 0 ms) | about 137 | 142 | about 145 |
+| Wake in the loader ([proposal](BOOT_STAGES.md)) | before Linux | at the first mode switch, about 130 | about 140, with the menu |
+
+The early wake alone is worth about 23 ms: the serial bus is three GPIO lines,
+so the panel cannot bind before the pin controller (79 ms) and in fact binds at
+111 ms. What is left after it: the wake now goes out a few ms before the pixel
+clock runs, where today it follows it. Mainline's driver has the same order.
+The self-test read shows whether the panel's supply came up.
+
+It compiles without warnings on the vendor driver with
+[h700-panel-id.patch](../tools/system/h700-panel-id.patch) (GCC 13, `-Wall -Werror`). Not
+in a build. Before a unit: a complete guest start, then starts on A with the
+thread on and off, comparing `/init`, menu, storage and applications ready.
+The revised panel has another controller and keeps its file's waits unless a
+trial sets others.
 
 ## Three-level page tables
 
