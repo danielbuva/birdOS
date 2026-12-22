@@ -1,0 +1,97 @@
+# Unpacked bytes per component. No built SYSTEM was at hand, so nothing here is measured from ours:
+# stand-in: the same projects in Ubuntu 24.04 for ARM, near our versions, built with other options.
+# reference: recorded earlier (configurator/pack-sizes.tsv for ROCKNIX 20260701; usr/lib32 in docs/CHOICES.md).
+# pinned: the bytes of the pinned input.
+# "load-map.py --system SYSTEM" replaces this file with real ones.
+# component	files	bytes	source
+Import saves	3	36360	pinned
+Arcade cores	4	111498029	reference
+Other cores	66	103543444	reference
+MPV, placebo, LuaJIT	3	2053245	reference
+PPSSPP	216	57175157	reference
+DraStic	13	17483499	pinned
+OpenBOR	2	1277426	reference
+KOReader	1	108544222	reference
+PortMaster	4	24126999	reference
+Old port libraries	47	40564976	pinned
+SDL2	1	1995120	stand-in
+SDL2 image, mixer, net	3	401232	stand-in
+SDL2 ttf	1	67360	stand-in
+JPEG	2	856304	stand-in
+Ogg, Vorbis, VPX	5	3810752	stand-in
+PipeWire daemon	8	996981	stand-in
+PipeWire modules in use	12	2060128	stand-in
+PipeWire plugins in use	6	1793376	stand-in
+Bluetooth sound plugins	9	1268442	stand-in
+Other PipeWire files	74	5967654	stand-in
+Pulse client library	4	925969	stand-in
+pactl	1	133304	stand-in
+Other Pulse files	7	408725	stand-in
+WirePlumber, Lua 5.4	73	3268532	stand-in
+ALSA library and data	163	1550092	stand-in
+aplay	1	133336	stand-in
+amixer	1	67808	stand-in
+Other ALSA tools	27	2679197	stand-in
+Sound file and codec libraries	2	990152	stand-in
+SBC codec	1	67432	stand-in
+FFmpeg	8	31812056	stand-in
+DRM library	1	133616	stand-in
+wlroots	1	1184944	stand-in
+Kiosk's input and display helpers	51	1639525	stand-in
+Wayland	4	350576	stand-in
+Keyboard layouts	482	4815506	stand-in
+Keyboard layout tools	12	881032	stand-in
+XWayland and X11 libraries	29	7524413	stand-in
+Fonts and text	110	12517694	stand-in
+PNG	1	264040	stand-in
+RetroArch menus and bezels	1096	13690757	pinned
+RetroArch menu, pads, filters, sounds	1544	12743934	pinned
+udev	115	11866108	stand-in
+Network helpers from systemd	7	731332	stand-in
+systemd's private library	2	6112888	stand-in
+libsystemd	1	989464	stand-in
+D-Bus	32	798933	stand-in
+Other D-Bus tools	5	338320	stand-in
+Kernel module tools	12	337626	stand-in
+Bluetooth daemon	6	2020297	stand-in
+Bluetooth tools	18	3422128	stand-in
+NetworkManager	10	6489245	stand-in
+Other NetworkManager files	14	2625352	stand-in
+GnuTLS and its helpers	6	4801455	stand-in
+GMP	1	526632	stand-in
+iwd	4	1802243	stand-in
+iw, iwmon, netlink library	7	2155230	stand-in
+ip	2	812311	stand-in
+Other iproute2 tools	32	2423256	stand-in
+curl	2	1128000	stand-in
+Root certificates	147	224788	stand-in
+OpenSSL	15	6722637	stand-in
+Developer link	5	2137195	stand-in
+SSH client and agent	13	3052418	stand-in
+C library	47	4811149	stand-in
+Compiler libraries	4	3100344	stand-in
+Bash	4	1619967	stand-in
+Readline, ncurses	65	2434466	stand-in
+util-linux tools in use	15	1676048	stand-in
+Other util-linux tools	79	6023528	stand-in
+Disk repair tools	28	2650693	stand-in
+com_err library	1	67432	stand-in
+Python	627	32404380	stand-in
+SQLite	2	1858176	stand-in
+libffi	1	67944	stand-in
+GLib	14	5278064	stand-in
+Compression libraries	22	3082790	stand-in
+libarchive, bsdtar	5	1125232	stand-in
+XML libraries and xmlstarlet	7	2901608	stand-in
+jq	3	1080368	stand-in
+socat	6	611868	stand-in
+rsync	16	666706	stand-in
+evtest	1	55304	stand-in
+Console fonts and keymaps	28	2044487	stand-in
+unzip	5	601727	stand-in
+USB library	1	133928	stand-in
+Password and capability libraries	7	607080	stand-in
+XML parser	2	397416	stand-in
+Time zones	455	650754	stand-in
+Accounts and names	7	7901	stand-in
+32-bit libraries	202	68900000	reference

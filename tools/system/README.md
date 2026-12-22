@@ -55,6 +55,10 @@ and build order. Recheck all three locks (source archives, host and package
 inventory) on upgrades. Review security fixes, licenses, firmware rights
 and any kernel ABI change separately. See the [manual](https://buildroot.org/downloads/manual/manual.html).
 
+`load-map.py` keeps the [load map](../../docs/COMPONENTS.md#load-map). A new package, or a
+changed defconfig or Buildroot patch, needs `load-map.py --packages` with the two
+`make show-info` outputs, and a row in `load-map.tsv` for anything new.
+
 Inspect `/work/root` inside the volume. `packages.json` gives dependency,
 version, license and patch details. `archives.sha256` lists individual
 source digests. `legal-info/` covers the base. Native and compatibility

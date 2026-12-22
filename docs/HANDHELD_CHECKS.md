@@ -41,6 +41,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
 - Both RetroArch ABIs after 14e7d64, the kiosk, both launchers, then `tools/system/build.sh console-multilib` and check-system.py.
 - `bird-pipewire.patch` has only been checked with `git apply` against the pinned file: watch that it applies in the full series.
 - Run test-bird-kiosk.sh with the SYSTEM tree.
+- After the next `console-multilib` build: `python3 tools/system/load-map.py --system SYSTEM > /tmp/load-map.json`, with SYSTEM the image (needs unsquashfs) or its folder. If it stops on an unclaimed file, add its path to a row of `load-map.tsv` and run it again. Commit the table and `load-map-sizes.tsv`, which then hold real sizes. In the JSON, read `missing` (a library nobody ships) and `blocked` (what still links to a library marked remove) before acting on the [first cuts](COMPONENTS.md#first-cuts).
 - `usr/lib/bird-import` holds the three Python files and the device's python3 imports `import_screen`. With `BIRD_ALPHA_PARTS=1`, seven parts.
 - Start one game the script way (the run-content.sh fallback), after 2876618 removed six files.
 - After the default kernel build, `h700-retime.patch` applies and builds in the full patch series.
