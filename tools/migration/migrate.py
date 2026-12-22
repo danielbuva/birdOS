@@ -17,6 +17,7 @@ from saves import import_saves
 from retarget import retarget
 from settings import import_settings
 from selection import recommend_selection
+from recover import recover_original
 
 
 def result(value):
@@ -68,13 +69,14 @@ def prepare_parser():
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
-    for name in ("save-import", "favorites", "retarget-knulli", "settings-volume"):
+    for name in ("save-import", "favorites", "retarget-knulli", "settings-volume", "recover-original"):
         sub = subparsers.add_parser(name)
         sub.add_argument("backup", type=Path)
         sub.add_argument("target", type=Path, help=("prepared, quiescent birdOS STORAGE projection"
                                                    if name == "settings-volume" else
                                                    "prepared, quiescent KNULLI projection"
-                                                   if name == "retarget-knulli" else
+                                                   if name == "retarget-knulli" else "new empty original-tree recovery directory"
+                                                   if name == "recover-original" else
                                                    "prepared, quiescent birdOS DATA projection"))
         if name == "save-import":
             sub.add_argument("routes", type=Path, help="reviewed target route file; not authenticated here")
@@ -127,6 +129,8 @@ def main(argv=None):
             result(retarget(args.backup, args.target, apply=args.apply))
         elif args.command == "settings-volume":
             result(import_settings(args.backup, args.target, apply=args.apply))
+        elif args.command == "recover-original":
+            result(recover_original(args.backup, args.target, apply=args.apply))
     except (MigrationError, OSError, ValueError) as exc:
         parser.exit(1, f"migration: {exc}\n")
     return 0

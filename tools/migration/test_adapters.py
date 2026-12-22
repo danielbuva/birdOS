@@ -212,6 +212,15 @@ class Adapters(unittest.TestCase):
         self.assertTrue(self.run_cli("verify", roundtrip)["verified"])
         for name, data in paths.items():
             self.assertEqual((self.root / "unavailable-source" / name).read_bytes(), data)
+        original_tree = self.root / "recovered-original"
+        report = self.run_cli("recover-original", self.backup, original_tree)
+        self.assertFalse(report["applied"])
+        self.assertFalse(original_tree.exists())
+        report = self.run_cli("recover-original", self.backup, original_tree, "--apply")
+        self.assertTrue(report["applied"])
+        for name, data in paths.items():
+            self.assertEqual((original_tree / name).read_bytes(), data)
+        self.assertTrue(self.run_cli("verify", self.backup)["verified"])
 
     def test_unknown_backup_preserves_all_regular_data(self):
         self.write(self.source, "ROMS/GB/test.gb", b"unknown card")
