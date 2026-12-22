@@ -17,7 +17,7 @@
       {"id": "save-import", "part": "save-import", "bytes": 16384, "name": "Import saves", "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.", "covers": ["save-import"]}
     ],
     "hidden": {
-      "wifi": "No screen to join a network. A fresh card has no saved one.",
+      "wifi": "Tools > Wi-Fi joins a network, but nobody has tried it on a handheld yet (docs/WIFI.md).",
       "bluetooth": "The Tools > Bluetooth screen has not been tried on a console.",
       "hdmi": "The image carries the panel display tree, which switches HDMI off.",
       "usb-host": "The drivers are in the build. No USB pad, drive or sound device was tried on it.",

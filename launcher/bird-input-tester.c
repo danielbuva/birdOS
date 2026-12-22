@@ -1,6 +1,6 @@
 /*
- * Native RG34XX-SP input tester, on-demand battery settings screen and the
- * Tools > Problem report result screen.
+ * Native RG34XX-SP input tester, on-demand battery settings screen, the
+ * Tools > Problem report result screen and Tools > Wi-Fi (bird-wifi-screen.h).
  *
  * This is deliberately the same kind of program as the Bird launcher: one
  * freestanding static AArch64 process, direct access to the fixed framebuffer
@@ -1405,6 +1405,8 @@ static void draw_report_result(const char *name) {
 #endif
 }
 
+#include "bird-wifi-screen.h"
+
 #ifndef BIRD_HOST_TEST
 /* Shows the result until A or B, then returns to the menu. */
 static void report_application(const char *name) {
@@ -1727,6 +1729,10 @@ static void start_c(u64 *stack) {
     else if ((stack[0] == 2U || stack[0] == 3U) &&
              strings_equal((const char *)stack[2], "--problem-report"))
         report_application(stack[0] == 3U ? (const char *)stack[3] : 0);
+#ifndef BIRD_NO_WIFI
+    else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--wifi"))
+        wifi_application((char *const *)&stack[stack[0] + 2U]);
+#endif
     else if (stack[0] == 1U)
         application();
     else

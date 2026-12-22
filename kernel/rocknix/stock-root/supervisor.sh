@@ -551,6 +551,20 @@ run_problem_report() {
 	return 0
 }
 
+# Tools > Wi-Fi (docs/WIFI.md). The screen starts the network itself; the
+# radio goes off again before the menu returns. A card without Wi-Fi has no
+# NetworkManager, and the menu comes straight back.
+run_wifi() {
+	if [ ! -x /usr/sbin/NetworkManager ]; then
+		printf 'bird wifi not on this card\n'
+		return 0
+	fi
+	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
+	/flash/bird/bird-network.sh stop ||
+		printf 'bird wifi network stop unresolved status=%s\n' "$?"
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -581,6 +595,7 @@ dispatch_handoff_action() {
 		18) consume_handoff_action && run_bluetooth ;;
 		19) consume_handoff_action && run_import_saves ;;
 		20) consume_handoff_action && run_problem_report ;;
+		21) consume_handoff_action && run_wifi ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -593,7 +608,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -906,6 +921,7 @@ while :; do
 		18) run_bluetooth ;;
 		19) run_import_saves ;;
 		20) run_problem_report ;;
+		21) run_wifi ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
 				"$RESULT"

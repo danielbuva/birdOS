@@ -203,6 +203,7 @@ typedef signed long s64;
 #define ACTION_BLUETOOTH 18
 #define ACTION_IMPORT_SAVES 19
 #define ACTION_PROBLEM_REPORT 20
+#define ACTION_WIFI 21
 
 #define POLL_RESULT_READY 0
 #define POLL_RESULT_INTERRUPTED 1
@@ -590,15 +591,17 @@ static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
 /* Menu dimming and Power change in place; their labels show the value once
  * the card has been read. The other rows leave the menu. Import saves is an
  * optional part and the last row, so a card without it is one row shorter. */
-#define TOOLS_COUNT 9U
+#define TOOLS_COUNT 10U
 #define TOOL_PROBLEM_REPORT 5U
-#define TOOL_MENU_DIM 6U
-#define TOOL_POWER_MODE 7U
-#define TOOL_IMPORT_SAVES 8U
+#define TOOL_WIFI 6U
+#define TOOL_MENU_DIM 7U
+#define TOOL_POWER_MODE 8U
+#define TOOL_IMPORT_SAVES 9U
 static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
                                               "BATTERY", "UPDATE", "BLUETOOTH",
-                                              "PROBLEM REPORT", "MENU DIMMING",
-                                              "POWER MODE", "IMPORT SAVES"};
+                                              "PROBLEM REPORT", "WI-FI",
+                                              "MENU DIMMING", "POWER MODE",
+                                              "IMPORT SAVES"};
 static u32 tools_count = TOOL_IMPORT_SAVES;
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
@@ -2910,7 +2913,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_PROBLEM_REPORT) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_WIFI) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -3300,7 +3303,7 @@ static int action_preserves_frame(int action) {
            action == ACTION_RELOAD || action == ACTION_INPUT_TESTER ||
            action == ACTION_BATTERY_SETTINGS || action == ACTION_UPDATE ||
            action == ACTION_BLUETOOTH || action == ACTION_IMPORT_SAVES ||
-           action == ACTION_PROBLEM_REPORT;
+           action == ACTION_PROBLEM_REPORT || action == ACTION_WIFI;
 }
 
 static void clear_frame_resume(void) {
@@ -5214,6 +5217,10 @@ static int launch_tool(u32 index) {
     if (index == TOOL_PROBLEM_REPORT) {
         selected_status = "SAVING PROBLEM REPORT";
         return ACTION_PROBLEM_REPORT;
+    }
+    if (index == TOOL_WIFI) {
+        selected_status = "OPENING WI-FI";
+        return ACTION_WIFI;
     }
     selected_status = "OPENING IMPORT SAVES";
     return ACTION_IMPORT_SAVES;
@@ -7515,6 +7522,8 @@ service_events:
         log_text("exit reason=import-saves-request boot_ms=");
     else if (exit_action == ACTION_PROBLEM_REPORT)
         log_text("exit reason=problem-report-request boot_ms=");
+    else if (exit_action == ACTION_WIFI)
+        log_text("exit reason=wifi-request boot_ms=");
     else
         log_text("exit reason=runtime-recovery boot_ms=");
     log_number(boot_ms());
@@ -7545,7 +7554,8 @@ service_events:
         exit_action == ACTION_BATTERY_SETTINGS ||
         exit_action == ACTION_UPDATE || exit_action == ACTION_BLUETOOTH ||
         exit_action == ACTION_IMPORT_SAVES ||
-        exit_action == ACTION_PROBLEM_REPORT || exit_action == ACTION_RECOVER)
+        exit_action == ACTION_PROBLEM_REPORT || exit_action == ACTION_WIFI ||
+        exit_action == ACTION_RECOVER)
         return exit_action;
     return 0;
 }

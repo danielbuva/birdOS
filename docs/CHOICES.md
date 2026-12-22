@@ -25,7 +25,7 @@ Judged by what ends up on the card, not by what the page can export.
 | --- | --- | --- |
 | GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
-| Wi-Fi | Drivers and NetworkManager | A way to enter a network. A fresh card has none |
+| Wi-Fi | Drivers, NetworkManager and [Tools > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
 | Bluetooth | Yes, with a Tools > Bluetooth screen | A try on a console |
 | TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |

@@ -4322,13 +4322,13 @@ static int open_tools_with_choices(const char *choices) {
 static int run_import_saves_row_tests(void) {
     static char padded[4096];
     static const struct { const char *choices; u32 rows; } card[] = {
-        {"bird-choices 1\narcade\nkoreader\n", 8U},
-        {0, 9U},
-        {"bird-choices 1\n", 8U},
-        {"bird-choices 1\narcade\nsave-import\n", 9U},
-        {"bird-choices 1\nsave-import-old\n", 8U},
-        {"damaged\n", 9U},
-        {padded, 8U},
+        {"bird-choices 1\narcade\nkoreader\n", TOOL_IMPORT_SAVES},
+        {0, TOOLS_COUNT},
+        {"bird-choices 1\n", TOOL_IMPORT_SAVES},
+        {"bird-choices 1\narcade\nsave-import\n", TOOLS_COUNT},
+        {"bird-choices 1\nsave-import-old\n", TOOL_IMPORT_SAVES},
+        {"damaged\n", TOOLS_COUNT},
+        {padded, TOOL_IMPORT_SAVES},
     };
     struct ui_resume_state resume;
     int ok = 1;
@@ -4361,7 +4361,7 @@ static int run_import_saves_row_tests(void) {
     /* Nothing is read before the card is up. */
     storage_ready = 0;
     ok &= check(open_tools_with_choices(0) && fake_open_calls <= 1U &&
-                    current_count() == 8U,
+                    current_count() == TOOL_IMPORT_SAVES,
                 "Tools read the choices before storage was ready");
     storage_ready = 1;
 
@@ -4380,7 +4380,7 @@ static int run_import_saves_row_tests(void) {
     /* A choice that dropped the part moves the selection off it. */
     reset_fake_file(FAKE_FD, "bird-choices 1\n", 0);
     refresh_import_saves();
-    ok &= check(current_count() == 8U && selection == TOOL_POWER_MODE,
+    ok &= check(current_count() == TOOL_IMPORT_SAVES && selection == TOOL_POWER_MODE,
                 "a removed Import saves row stayed selected");
 
     setup_test_framebuffer(1U, fake_framebuffer);
@@ -4412,17 +4412,18 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 9U && tools_count == TOOLS_COUNT &&
+                    current_count() == 10U && tools_count == TOOLS_COUNT &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
                     strcmp(tools_item[3], "UPDATE") == 0 &&
                     strcmp(tools_item[4], "BLUETOOTH") == 0 &&
                     strcmp(tools_item[5], "PROBLEM REPORT") == 0 &&
-                    strncmp(tools_item[6], "MENU DIMMING", 12) == 0 &&
-                    strncmp(tools_item[7], "POWER", 5) == 0 &&
-                    strcmp(tools_item[8], "IMPORT SAVES") == 0,
-                "Tools did not expose Battery, Update, Bluetooth, Problem report, the settings and Import saves after the existing tools");
+                    strcmp(tools_item[6], "WI-FI") == 0 &&
+                    strncmp(tools_item[7], "MENU DIMMING", 12) == 0 &&
+                    strncmp(tools_item[8], "POWER", 5) == 0 &&
+                    strcmp(tools_item[9], "IMPORT SAVES") == 0,
+                "Tools did not expose Battery, Update, Bluetooth, Problem report, Wi-Fi, the settings and Import saves after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4482,6 +4483,18 @@ static int run_phase9_menu_hierarchy_tests(void) {
     ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
                     memcmp(fake_write_capture, "20\n", 3U) == 0,
                 "Problem report action was not published across early handoff");
+    selection = TOOL_WIFI;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_WIFI && action_preserves_frame(action),
+                "Tools Wi-Fi did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "21\n", 3U) == 0,
+                "Wi-Fi action was not published across early handoff");
     selection = 2U;
     action = ACTION_BATTERY_SETTINGS;
     reset_fake_file(FAKE_FD, 0, 0);
