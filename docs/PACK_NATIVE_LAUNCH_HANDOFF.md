@@ -105,8 +105,11 @@ the experimental SYSTEM as `base-tree`, and each birdpack as
 python3 -B tools/system/alpha-parts.py full-tree --verify base-tree parts
 ```
 
-This refuses missing/extra files, changed content or modes, and an incorrect
-mount link, without mounting anything. It compares the ownership as extracted;
+This refuses missing/extra files, changed content or modes, an incorrect
+mount link and a pack file manifest that differs from the compared source
+bytes, without mounting anything. The manifest comparison reuses the
+file digests already computed by the readback; it is not runtime pack
+authentication. It compares the ownership as extracted;
 use numeric SquashFS listings too if the extraction host could not preserve
 ownership. Report each output image's byte count separately. The fixture
 checks a hard link, but this comparison does not prove every inode identity

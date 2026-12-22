@@ -158,6 +158,19 @@ with tempfile.TemporaryDirectory() as d:
                                                    b"release\tv0.1.0-alpha.1-iother\n", 1))
         fail(verify, "wrong pack build label")
         header.write_bytes(original_header)
+        # Header IDs alone do not demonstrate a consistent generated
+        # file inventory. The extracted payload is unchanged in these
+        # cases; readback must still reject incorrect metadata.
+        header_lines = original_header.splitlines(keepends=True)
+        header.write_bytes(b"".join(header_lines[:-1]))
+        fail(verify, "wrong pack file manifest")
+        header.write_bytes(original_header + header_lines[-1])
+        fail(verify, "wrong pack file manifest")
+        path, size, digest = header_lines[-1].rstrip(b"\n").split(b"\t")
+        header.write_bytes(b"".join(header_lines[:-1]) + path + b"\t" + size + b"\t" +
+                           (b"0" * len(digest)) + b"\n")
+        fail(verify, "wrong pack file manifest")
+        header.write_bytes(original_header)
         extra = put(books, "extra")
         fail(verify, "pack file inventory differs")
         extra.unlink()

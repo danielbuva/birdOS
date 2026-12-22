@@ -169,8 +169,13 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
         if left.is_symlink():
             if os.readlink(left) != os.readlink(right):
                 raise ValueError(f"changed existing link: {name}")
-        elif stat.S_ISREG(a.st_mode) and (a.st_size != b.st_size or contents(left) != contents(right)):
-            raise ValueError(f"changed file bytes: {name}")
+        elif stat.S_ISREG(a.st_mode):
+            if a.st_size != b.st_size:
+                raise ValueError(f"changed file bytes: {name}")
+            digest = contents(left)
+            if digest != contents(right):
+                raise ValueError(f"changed file bytes: {name}")
+            return a.st_size, digest.hex()
 
     original, kept = inventory(full), inventory(base)
     required_packs = {name for name, row in layout.items() if row["packed"]}
@@ -180,6 +185,8 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
         raise ValueError("invalid build label")
     moved = {}
     links = {}
+    owners = {}
+    manifests = {}
     for name in sorted(required_packs):
         row = layout[name]
         tree = unpacked/name
@@ -215,6 +222,8 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
         if set(row["entries"]) != set(actual):
             raise ValueError(f"pack file inventory differs: {name}")
         moved.update(actual)
+        owners.update((path, name) for path in actual)
+        manifests[name] = (header, [])
         links.update(row["links"])
     if set(kept) != (set(original) - moved.keys()) | links.keys():
         raise ValueError("base file inventory differs")
@@ -223,7 +232,23 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
             if not kept[name].is_symlink() or os.readlink(kept[name]) != links[name]:
                 raise ValueError(f"wrong canonical mount link: {name}")
         right = moved[name] if name in moved else kept[name]
-        same(left, right, name)
+        regular = same(left, right, name)
+        if name in owners:
+            _, rows = manifests[owners[name]]
+            if left.is_symlink():
+                rows.append((name, f"link\t{os.readlink(left)}"))
+            elif regular is not None:
+                size, digest = regular
+                rows.append((name, f"{size}\t{digest}"))
+    # Reconstruct the exact writer inventory from the already compared
+    # source bytes, without a second payload-hashing pass. A pack header
+    # that describes different bytes must fail build-time readback as well.
+    for part, (header, rows) in manifests.items():
+        expected = f"birdpack\t1\nid\t{part}\nrelease\t{release}\n" + "".join(
+            path + "\t" + row + "\n" for path, row in sorted(rows))
+        expected = expected.encode()
+        if header.stat().st_size != len(expected) or header.read_bytes() != expected:
+            raise ValueError(f"wrong pack file manifest: {part}")
     return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs)}
 
 
