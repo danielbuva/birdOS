@@ -3,8 +3,7 @@
 Checks still owed for changes already on `main`. Remove a line once its result is
 recorded in the document that owns it.
 
-Reviewed up to main adc6640 (2026-12-22), except Wi-Fi joining (8c2534e). Keep
-the 20% battery minimum, 70% cap and C's CPU mask.
+Reviewed up to main adc6640 (2026-12-22). Keep the 20% battery minimum, 70% cap and C's CPU mask.
 
 ## Ready for the next build
 An ordinary build from main at the commit that added this line, or later. The
@@ -30,6 +29,7 @@ kept out. The HDMI display tree stays a separate choice.
 6. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
 7. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click. New Stella, Fuse and mGBA binaries use new save folders, so saves and states from the old build stay on the card but appear only after a copy (`import_save.py`).
 8. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
+9. Tools > Wi-Fi (8c2534e): time A to the list, join a WPA2 network, a wrong password leaves the working profile alone, PortMaster reconnects after a restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.
