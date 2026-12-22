@@ -96,7 +96,7 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
   If not, Bluetooth goes back to the base with one edit and the option only
   hides the screen.
 
-## HDMI (owner: HDMI work and the update work; needs dani)
+## HDMI (owner: HDMI work and the update work)
 
 The display tree is a boot file, not part of SYSTEM, and the loader reads the
 selector (`extlinux/extlinux.conf`) before Linux starts. So HDMI cannot be a
@@ -105,8 +105,9 @@ pack that is mounted later.
 - **H1. Both trees in the one signed build.** The build signs the panel tree
   and the HDMI tree. The selector names one of them. The installer, the
   rescue tool and the updater accept exactly those two selector forms and
-  nothing else. **dani decides** whether the selector may vary between two
-  signed forms, because it is part of the trust model (CLAUDE.md).
+  nothing else. **Decided by dani on 2026-12-22:** the selector may name
+  either of the two display trees signed in the same build. No other tree,
+  selector or unsigned file is accepted.
 - **H2. A fresh card.** The page already copies chosen packs into the image
   ([compose.js](../site/compose.js)). It would also pick one of two prepared
   selector blocks, both cut from the signed image, so the browser never writes
@@ -132,5 +133,5 @@ behaves.
 1. Gap 2 (`needs`) and gap 4 (quiet missing modules). Neither changes
    behaviour on today's cards.
 2. W1 to W3, then B1 to B3. Each part moves back into the base with one edit.
-3. H1 after dani's decision, then H2 to H4.
+3. H1 (decided), then H2 to H4. H4 still needs dani's answer on the sound route.
 4. Each option leaves `offer.hidden` only after its handheld checks pass.
