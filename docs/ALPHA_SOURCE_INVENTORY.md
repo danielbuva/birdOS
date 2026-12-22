@@ -357,3 +357,25 @@ closure (including the separately built TLS dependencies).
 Source evidence now covers 128 of 171 explicit lock inputs as of this
 review; the actual linked and staged reader candidate is still unverified.
 This does not authorize redistribution or release.
+
+## Verified host: six more small-system source archives
+
+The locked A5200, Beetle VB, Beetle WonderSwan, Cap32, Fuse and GW
+archives total 9,871,476 bytes; their digests, pinned ROCKNIX recipe
+entries and the local Fuse state patch were checked. The six upstream
+packages have no common/ABI patch files at this pin; the Fuse patch
+dry-run succeeded with zero fuzz. This records source provenance,
+not a core or device build.
+
+Keep the embedded assets distinct from the source notices. A5200's
+replacement ROM notice is permissive, but correspondence to the
+specific Altirra assembly revision still needs confirmation. Beetle VB
+contains SoftFloat Release 2b and LGPL Blip_Buffer, and WonderSwan
+contains LGPL Blip and V30MZ attribution. Cap32 embeds CPC BASIC,
+AMSDOS, CPC+ ROM and a CP/M snapshot; the program's GPL does not
+establish asset rights. Fuse has multiple embedded ROMs/snapshots,
+mixed GPL/Blip notices and limited Amstrad terms; GW includes separately
+derived game wrappers and test media (source-offer scope open).
+Retain the exact linked/staged inventory and the source/asset notices
+when reviewing the corresponding package. Six records now raise
+coverage to 134/171; no permission or release decision follows.

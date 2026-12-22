@@ -1,4 +1,87 @@
 {
+  "core/a5200.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/a5200.tgz:License.txt, sha256:63755afa640d0ae54e295a7290ebc28aaa3bacb8b3a87ccc15e19d17a5beb896",
+      "core/a5200.tgz:README.md, sha256:4e98ff1984a660ec0260248f12a334a2fda7c5beae82a44fbcd90fecbe4c5f9a",
+      "core/a5200.tgz:emu/atari.c, sha256:88a19fe413aeb8caec8fe8731ae3476093ee160c6ccc9cee135fc067115346c1",
+      "core/a5200.tgz:emu/altirra_5200_os.c, sha256:1f9f54adc45245af5ef19d7ae62f43551de5fa760ee55d1d52f3ad0cafe27684",
+      "core/a5200.tgz:Makefile.common, sha256:4b8e35ead46ce524bdf9115c9a96293b5a9738b020f9a8cc1898a47d8e85d58f",
+      "core/a5200.tgz:libretro/libretro.c, sha256:8b2136b90b468f592a9d78bc2ea6f2bb2830edfbb270c865fe51e7cfaccbd164",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/a5200-lr/package.mk, sha256:686161ad1ffbde35d2624c6f56c0d7eb6c37dee0b23af60f4ebed2ac808c4af1",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "emu/altirra_5200_os.c identifies replacement as generated from Altirra-3.20-test4 src/Kernel/source/SuperKernel/main.asm; Makefile.common lists the compiled replacement and libretro/libretro.c falls back to it, original assembly/source correspondence not verified"
+    ],
+    "license": "GPL-2.0-or-later Atari800 code; separate permissive Altirra 5200 OS replacement notice requires retaining copyright and notice; match corresponding assembly origin and candidate-linked notices",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "920d6072d58456a05a80e09efa8b8780a1c7d67ec29500e873c3095321fe799a"
+  },
+  "core/beetle_vb.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/beetle_vb.tgz:COPYING, sha256:a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+      "core/beetle_vb.tgz:libretro.cpp, sha256:b74cb2f8a04e78d3d8cbdb91cc96ec96f26710d067633a772014daa50ee6f19f",
+      "core/beetle_vb.tgz:Makefile.common, sha256:2c832f2c200e6b65ee85fe87355232e3a040df84d2baea74d487f878321bb29d",
+      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/v810_cpu.cpp, sha256:fc745108e379310de72b8d8cf7bb1e5530fec7a142a2835e85d3e07bc29be650",
+      "core/beetle_vb.tgz:mednafen/sound/Blip_Buffer.c, sha256:57d0544c8abf64a74e95f26593322025c0e9ef0ccdb51b0eadcaf09cea6db39c",
+      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/fpu-new/softfloat.c, sha256:c5ca16f6f139636c3f26980d39f4df5b45dfdfe66e670186671adffb7085efb0",
+      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/fpu-new/softfloat.h, sha256:30344f5a8f83443304e34b45d6442477018361467bcd47872b4ea285041cc1c9",
+      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/fpu-new/softfloat-macros.h, sha256:f53e7da0439f7dd9f39a8440fe1ac79e8e832515e060a88acfe191968517c6ec",
+      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/fpu-new/softfloat-specialize.h, sha256:ace34c36da03b9eed6e0f62a476cf4db4238ef337ab3dff28adaa854bb10492e",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/beetle-vb-lr/package.mk, sha256:2d24ded745346a7d37380ecf6f096810a1e5fa4d17f277f2ed3e3fad77c5fd6b",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "Makefile.common lists Blip_Buffer.c and SoftFloat.c as sources for the combined core; exact candidate linkage and SoftFloat terms compatibility require owner review"
+    ],
+    "license": "GPL-2.0-or-later Mednafen/V810; LGPL-2.1-or-later Blip_Buffer; SoftFloat Release 2b custom derivative notice and indemnification conditions (commercial derivatives allowed); review combined output and preserve notices",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "d2733026bde2b8049b8258f68d49954687ab43e2639d6a879c79cca68e91dea6"
+  },
+  "core/beetle_wswan.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/beetle_wswan.tgz:COPYING, sha256:a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
+      "core/beetle_wswan.tgz:readme.md, sha256:93dc1dd24e532fad3365f0fd18d7645651b1c814ef519a9da1c203ceb75f7804",
+      "core/beetle_wswan.tgz:Makefile.common, sha256:450e4f6f33f24d1ed3c150a57dac665b383964894599d0d88e89a7e87e1b39a4",
+      "core/beetle_wswan.tgz:mednafen/wswan/gfx.c, sha256:daf34742a41e7dd5eaf1dca02858a975d4df73f885904b1b990514620dfe94f2",
+      "core/beetle_wswan.tgz:mednafen/wswan/v30mz.c, sha256:604717607a3abd647a2a8f8a7d075d146d78bcfa9a729768e360afab18db89d6",
+      "core/beetle_wswan.tgz:mednafen/sound/Blip_Buffer.c, sha256:7f335d10c75c8453a305e760cd5f693bff9be8278d29176b18b90380d06a2127",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/beetle-wswan-lr/package.mk, sha256:b1372d18e222305506cd07a61790bf6c08ed454dd267690f2ce34db89018c803",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "Makefile.common lists both V30MZ and Blip_Buffer sources; exact linkage and per-file terms require candidate matching"
+    ],
+    "license": "GPL-2.0-or-later Cygne/Mednafen code; LGPL-2.1-or-later Blip_Buffer; V30MZ emulator custom commercial/noncommercial use with author credit (Bryan McPhail); review combined output and retain notices",
+    "patches": [],
+    "restriction": "redistribution-limited",
+    "sha256": "035c0ebdad6740511cc395199db134d20c29611b830cf11831d6ec8744a33d42"
+  },
+  "core/cap32.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/cap32.tgz:README.md, sha256:7780dd301da3ccfe2b66a9076eee912111d2f7922f643c8242fad957bdaa32f7",
+      "core/cap32.tgz:cap32/COPYING.txt, sha256:91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad",
+      "core/cap32.tgz:cap32/README.txt, sha256:524fbfb36fe2d229c071fdb4d2e4406903b19e5969c19963e751a9d516bcf47c",
+      "core/cap32.tgz:cap32/cap32.c, sha256:c993251fa28f933da420000ae03c30aad21ec3e4353bd261a1d37be6c589f773",
+      "core/cap32.tgz:cap32/slots.c, sha256:03d3db51f746d5f40aa7a5cee44d18a59b001abc2c2c628a22e62b506b11a435",
+      "core/cap32.tgz:Makefile.common, sha256:c2c02688e1ea1460e01b8f0b84113803080c1a0acbc58b1de0b50ed3adb75ba0",
+      "core/cap32.tgz:cap32/rom/464.h, sha256:3b788c5fdb134e96fcbcba06fb63b8a740bfd8b0c8706e01853d46bc8924ec27",
+      "core/cap32.tgz:cap32/rom/6128.h, sha256:921494939f38d5c30f357b0d95763a08a81b9fe1ef0b1c527e0d8d94cdeafb94",
+      "core/cap32.tgz:cap32/rom/6128p.h, sha256:2bf7957922b88d6f62c90f2c38a7fbda441372f2d4fde1a99fc3b185ce315cfb",
+      "core/cap32.tgz:cap32/rom/amsdos.h, sha256:665dfd19b05fe169b5d1d1a92661f46e8769f7413feeed1341a8230cbf7b6136",
+      "core/cap32.tgz:cap32/rom/cpm.h, sha256:961e43a6ef853a0c0d5fdfcc7205d00ea1f0f7618a8aa988c6f1ddd7cdb53509",
+      "core/cap32.tgz:libretro/db/entries.h, sha256:394ec3e6b5d2a7f65833d897bd46726e1087ee5987cea6ac5b0b31bfc6f5ba07",
+      "core/cap32.tgz:libretro/assets/font.c, sha256:5002c5d1c1f40dc2abd3e4f99415615246023f509a477bea54a8de7871a87ba4",
+      "core/cap32.tgz:libretro/assets/ui_keyboard_bg.c, sha256:0a46f439ffda0d7e0e5938a2a2743f2d3322b02570e7b8adb2581527b8d9bba6",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/cap32-lr/package.mk, sha256:cb242fb9ba12eb9879ff147e9518642d426ac8278dcfd977c3a51320aae95bff",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "cap32/cap32.c includes four ROM headers and copies BASIC and AMSDOS bytes or loads the CPC+ cartridge; cap32/slots.c includes cpm.h and copies CP/M snapshot data; no separate ROM-rightsholder permission found in exact archive; README identifies externally originated game database and Makefile.common builds UI assets; do not assume GPL source header licenses embedded ROMs or all assets"
+    ],
+    "license": "GPL-2.0-or-later Caprice32/PituKa code; embedded Amstrad CPC BASIC/AMSDOS/CPC+ cartridge bytes, CP/M snapshot and generated UI asset rights are not established by source-code GPL headers",
+    "patches": [],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "c9010df18c86ab98ea77c1960b17ddde381f2ac57120792c266a87b518d0b86b"
+  },
   "core/fmsx.tgz": {
     "evidence": [
       "tools/system/cores.sh",
@@ -26,6 +109,35 @@
     "restriction": "none-recorded",
     "sha256": "33f7d4f272320684372bedf1e3f79544099f053ccdd33c7960a83ca58653d313"
   },
+  "core/fuse.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/fuse.tgz:LICENSE, sha256:12ac5047f2af0522f06798b1589ffc4599bc29c91f954d7874e0320634e777c0",
+      "core/fuse.tgz:README.md, sha256:b76b6ff71eb08f6e3e1ea649f9d5c3e51e00177019af25f4b0864061911d58af",
+      "core/fuse.tgz:fuse/COPYING, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+      "core/fuse.tgz:fuse/fuse.c, sha256:5068d295a51b27e741932021b3aa3e556ec7eed38507ffae56fdafd928d447e1",
+      "core/fuse.tgz:fuse/roms/README.copyright, sha256:9eb83f17fe6c607c8facce5cece1ffddefaa86f106ed4de9bb4552148fa791e1",
+      "core/fuse.tgz:libspectrum/COPYING, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+      "core/fuse.tgz:libspectrum/libspectrum.c, sha256:e41bde9f4d78bec1bfcff922caa3ae8a555f6265ae6bfefdacb151eb9ac430be",
+      "core/fuse.tgz:libspectrum/buffer_license.txt, sha256:b8615ad99d9791029167b1fb43ca32c6f3313608a7689286977fda9658e3b725",
+      "core/fuse.tgz:fuse/sound/blipbuffer.c, sha256:54a8d2b93454b0d50349da1c522a13a1626b5fa19d2fb46176fed53947a4afcf",
+      "core/fuse.tgz:bzip2/LICENSE, sha256:4919cfb14a73cd64fcef67b107613970cf1659a09aa675dba31314f373bc7204",
+      "core/fuse.tgz:zlib/README, sha256:53a466b504371dcdda1504c90d8121d4823921f03554c3526995fb2bae7159f9",
+      "core/fuse.tgz:Makefile.libretro, sha256:808c5787c0b1c9bd218f19a69ec1c41af21fd8f3bc48ce204cd47e3ecad96f64",
+      "core/fuse.tgz:build/Makefile.common, sha256:b5a19853e803be6a2d6e96754efc7f641114ab3778aa9373e51b52531b77a4b0",
+      "core/fuse.tgz:src/compat/file.c, sha256:3eef9520e52392766aa49ed4da0be17b9822d608b62b0c895a5dedc3da59ff8f",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/fuse-lr/package.mk, sha256:28d52b29e8a703f2ddb5faedff5b5d70863028db0a8cb06626f25596cf7fe160",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "fuse/roms/README.copyright explicitly says most ROMs are not GPL and Amstrad ROMs cannot be sold separately or embedded in hardware; other listed ROMs have separate terms. build/Makefile.common lists 18 ROMs and 14 snapshots, src/compat/file.c includes their generated headers; match candidate bytes and rights, do not assume top-level GPL covers firmware or snapshot content",
+      "tools/system/fuse-state.patch: dry-run applied to exact archive with patch -p1 --fuzz=0; sha256:f315d87f7aee872c1125ee755e1c0e2d58dbe381c9334834e948bb616d09d5dc"
+    ],
+    "license": "GPL-3.0 text at repository root; GPL-2.0-or-later Fuse/libspectrum source notices, bundled LGPL Blip_Buffer, bzip2/zlib/MIT notices; separate Amstrad and derived ROM redistribution limits, Datel distribution notice, GPL SE Basic and MIT SpeccyBoot; embedded snapshot provenance requires owner review",
+    "patches": [
+      "tools/system/fuse-state.patch"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "6fda1a3ffc0d2faeebe27fae94e5b7790337dd96d1ea29922ad804a425d2852b"
+  },
   "core/gearcoleco.tgz": {
     "evidence": [
       "tools/system/cores.sh",
@@ -49,6 +161,31 @@
     "patches": [],
     "restriction": "none-recorded",
     "sha256": "825a000a7fb814cba68d651d7f7394d236735062cc653b93cd618dd979684ff1"
+  },
+  "core/gw.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/gw.tgz:LICENSE, sha256:de05dd3d34f865668f989705eb578af3cf749765bebf892c80d427f20ec05cbe",
+      "core/gw.tgz:README.md, sha256:f65cd4fcdf7da5f5544d90d5e585c1bc3917dcae9f05c139707c26213184dd3c",
+      "core/gw.tgz:gwlua/LICENSE, sha256:c4ff981499e73e176bf49673071a63e76def13667e29100ec88ad7299839892d",
+      "core/gw.tgz:gwrom/LICENSE, sha256:c4ff981499e73e176bf49673071a63e76def13667e29100ec88ad7299839892d",
+      "core/gw.tgz:retroluxury/LICENSE, sha256:de05dd3d34f865668f989705eb578af3cf749765bebf892c80d427f20ec05cbe",
+      "core/gw.tgz:lua/doc/readme.html, sha256:eda0c18183303958916b4c95b8742d885ceaf7192aec67fb8f8bbcce96ddcc5e",
+      "core/gw.tgz:bzip2/LICENSE, sha256:4919cfb14a73cd64fcef67b107613970cf1659a09aa675dba31314f373bc7204",
+      "core/gw.tgz:gwlua/stb_image.h, sha256:37c9f8d3bf2e121bcab3a55ad5f01fd380365c67bbae69dc2b7c7eed7364291d",
+      "core/gw.tgz:retroluxury/src/stb_vorbis.c, sha256:9f5d549cdbb906fcdbb4a216be4f18b63228d21d8331ab709b5a5d8ab9ac5019",
+      "core/gw.tgz:build/Makefile.common, sha256:7be3f0b633735f5864a1bcb8064201acac302c8a3a23998bc5595b7cc46d42a9",
+      "core/gw.tgz:gwlua/README.md, sha256:c72f16285eabee13fc68bb244a559e4d4f8347e94f7ce99a621b505d3172e800",
+      "core/gw.tgz:games/dkong/main.lua, sha256:f4ea5f86b9183ad38b7e8c6e3a956dcf8c573598b27b1f71e090fc1b3d50941f",
+      "core/gw.tgz:games/etc/mkmake.lua, sha256:5ecc9c644dbb73e55f6fd4788b1ad14d4be45197cbbb06504d1e200bd828fc40",
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/gw-lr/package.mk, sha256:0a5cd185120e0be2ed848135ad96e9cd46e0e5fc5037e7eb530d3e0dddaf6c53",
+      "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
+      "README describes converted MADrigal game content separately downloadable; archive has games/*/main.lua wrappers, retroluxury/test/libretro media and conversion helpers. build/Makefile.common lists code, not the game wrappers; verify actual source-offer and binary asset scope and exact permissions"
+    ],
+    "license": "Zlib (gw-libretro, gwlua, gwrom, retroluxury); MIT Lua 5.3.0; bzip2 notice; public-domain stb image/Vorbis and README-declared CC0 controller/cursor/font assets. Separate MADrigal-derived game wrappers and other source/test media rights not established",
+    "patches": [],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "610f613aedb6182b00bd4231e53d4350977b97e28f6f551cec138ef810cbb761"
   },
   "core/mgba.tgz": {
     "evidence": [
