@@ -1,0 +1,238 @@
+/* Performance modes for one game, owned by the launch owner (bird-run.h).
+ *
+ * The mode is a three-word choice in Bird/state/power-mode on BIRD-DATA:
+ * "performance", "balanced" or "saver". The file is absent by default and
+ * absent means balanced. Balanced is today's measured behaviour (CPU fixed
+ * at its top step by the frontends, GPU automatic), so the default launch
+ * opens one missing file and writes nothing. See docs/GAMING_STACK.md#modes.
+ *
+ * performance  holds the GPU at its top step (all steps share 0.90 V, so
+ *              this removes ramp time for no added voltage) from launch on.
+ * saver        caps the CPU for the cores and apps that the table below
+ *              names, after the game has started, at the fastest step of
+ *              the lowest voltage at or above 1008 MHz for this unit's bin.
+ *              Everything else keeps full speed.
+ *
+ * Launch and return always run at full speed: the cap starts a few seconds
+ * after the provider runs, and the owner lifts it before the menu returns.
+ * Heat limits stay in the kernel (cpu-cooling.dtso) and still apply on top.
+ *
+ * Nothing is changed unless a record of what to restore exists first. The
+ * record is /run/bird/perf.state, and whoever finds it restores and then
+ * removes it: the owner after a game, or recover() after a dead owner. */
+
+#ifndef BIRD_PERF_ROOT
+#define BIRD_PERF_ROOT ""
+#endif
+#define PERF_CPU BIRD_PERF_ROOT "/sys/devices/system/cpu/cpufreq/policy0/"
+#define PERF_GPU BIRD_PERF_ROOT "/sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor"
+#define PERF_MODE BIRD_PERF_ROOT "/storage/bird-data/Bird/state/power-mode"
+#define PERF_RECORD BIRD_RUN "/perf.state"
+#define PERF_SETTLE_MS 3000
+/* Vagrant Story held about 60 fps at 1008 MHz on B and drew less than at
+ * 1416 (IDLE_POWER.md, first unplugged run). No cap goes below it. */
+#define PERF_FLOOR_KHZ 1008000
+
+enum perf_mode { PERF_BALANCED, PERF_PERFORMANCE, PERF_SAVER };
+
+/* The pinned Linux 7.0.11 sun50i-h616-cpu-opp.dtsi: each step, the speed
+ * bins it exists on (opp-supported-hw) and its voltage per bin. 1512 MHz is
+ * left out: it is off by default and its owner is the turbo setting. */
+static const struct perf_step {
+    unsigned khz, bins, uv[6];
+} perf_steps[] = {
+    {  480000, 0x3f, { 900000, 900000, 900000, 900000, 900000, 900000 } },
+    {  600000, 0x12, { 900000, 900000, 900000, 900000, 900000, 900000 } },
+    {  720000, 0x2d, { 900000, 900000, 900000, 900000, 900000, 900000 } },
+    {  792000, 0x12, { 0, 900000, 0, 0, 940000, 0 } },
+    {  936000, 0x0d, { 900000, 900000, 900000, 900000, 900000, 900000 } },
+    { 1008000, 0x3f, { 950000, 940000, 950000, 950000, 1020000, 900000 } },
+    { 1032000, 0x20, { 900000, 900000, 900000, 900000, 900000, 900000 } },
+    { 1104000, 0x2d, { 1000000, 0, 1000000, 1000000, 0, 950000 } },
+    { 1200000, 0x3f, { 1050000, 1020000, 1050000, 1050000, 1100000, 1020000 } },
+    { 1320000, 0x1d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
+    { 1416000, 0x2d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
+};
+#define PERF_STEPS (sizeof(perf_steps) / sizeof(*perf_steps))
+
+/* Saver caps only what has measured headroom: the busiest thread stayed at
+ * or under 49% of one core at 1416 MHz (GAMING_STACK.md, first baselines),
+ * so about 69% at 1008. Every other core and app keeps full speed. */
+static const char *const perf_light[] = { "gambatte", "mgba", "snes9x", "genesis_plus_gx", "pcsx_rearmed" };
+
+static struct {
+    unsigned cap_khz;  /* waiting for the settle timer; 0 when none */
+} bird_perf;
+
+static int perf_read(const char *path, char *text, size_t size)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return -1;
+    ssize_t n = read(fd, text, size - 1);
+    close(fd);
+    if (n <= 0)
+        return -1;
+    text[n] = 0;
+    text[strcspn(text, "\n")] = 0;
+    return (int)strlen(text);
+}
+
+static bool perf_write(const char *path, const char *text)
+{
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    size_t n = strlen(text);
+    bool ok = write(fd, text, n) == (ssize_t)n;
+    return !close(fd) && ok;
+}
+
+static enum perf_mode perf_mode(void)
+{
+    char text[16];
+    if (perf_read(PERF_MODE, text, sizeof(text)) < 0)
+        return PERF_BALANCED;
+    if (!strcmp(text, "performance"))
+        return PERF_PERFORMANCE;
+    if (!strcmp(text, "saver"))
+        return PERF_SAVER;
+    return PERF_BALANCED;
+}
+
+/* The unit's speed bin, from the steps the kernel offers it, then the
+ * fastest step at the lowest voltage at or above floor_khz. Bins 0 and 2
+ * offer the same steps; they agree on every answer. 0 when the offered
+ * steps match no bin, or matching bins disagree: then nothing is capped. */
+static unsigned perf_step(const char *offered, unsigned floor_khz)
+{
+    unsigned have = 0, answer = 0;
+    bool any = false;
+    for (const char *p = offered; *p;) {
+        char *end;
+        unsigned long khz = strtoul(p, &end, 10);
+        if (end == p)
+            return 0;
+        size_t i = 0;
+        while (i < PERF_STEPS && perf_steps[i].khz != khz)
+            i++;
+        if (i < PERF_STEPS)
+            have |= 1u << i;
+        else if (khz <= 1416000)
+            return 0;  /* a step this table does not know */
+        p = end + strspn(end, " ");
+    }
+    for (unsigned bin = 0; bin < 6; bin++) {
+        unsigned steps = 0, best = 0, low = ~0u;
+        for (size_t i = 0; i < PERF_STEPS; i++)
+            if (perf_steps[i].bins >> bin & 1)
+                steps |= 1u << i;
+        if (steps != have)
+            continue;
+        for (size_t i = 0; i < PERF_STEPS; i++)
+            if (steps >> i & 1 && perf_steps[i].khz >= floor_khz &&
+                perf_steps[i].uv[bin] <= low) {
+                low = perf_steps[i].uv[bin];
+                best = perf_steps[i].khz;
+            }
+        if (any && best != answer)
+            return 0;
+        any = true;
+        answer = best;
+    }
+    return answer;
+}
+
+/* Put things back as the menu expects them. scaling_max_freq reads back
+ * the effective limit, heat included, so the record never stores it: the
+ * menu has no user ceiling, and the hardware maximum lifts ours. */
+static void bird_perf_end(void)
+{
+    char text[128], top[16], gpu[32] = "";
+    int n = perf_read(PERF_RECORD, text, sizeof(text));
+    bird_perf.cap_khz = 0;
+    if (n < 0 && access(PERF_RECORD, F_OK))
+        return;
+    /* A damaged record still means a game may have capped the CPU. Its GPU
+     * value is unknown, so that stays as it is. */
+    if (n < 0 || strncmp(text, "version=1 ", 10))
+        strcpy(text, "version=1 cpu=1");
+    char *g = strstr(text, "gpu=");
+    if (g) {
+        g += 4;
+        size_t length = strcspn(g, " ");
+        if (length && length < sizeof(gpu) && strspn(g, "abcdefghijklmnopqrstuvwxyz_") == length) {
+            memcpy(gpu, g, length);
+            gpu[length] = 0;
+        }
+    }
+    bool cpu = strstr(text, "cpu=1") != NULL;
+    if (cpu && perf_read(PERF_CPU "cpuinfo_max_freq", top, sizeof(top)) > 0) {
+        strcat(top, "\n");
+        if (!perf_write(PERF_CPU "scaling_max_freq", top))
+            puts("Bird power mode CPU ceiling not lifted");
+    }
+    if (*gpu) {
+        strcat(gpu, "\n");
+        if (!perf_write(PERF_GPU, gpu))
+            puts("Bird power mode GPU governor not restored");
+    }
+    unlink(PERF_RECORD);
+    puts("Bird power mode restored");
+}
+
+/* Before the provider starts. The default mode returns at once. */
+static void bird_perf_begin(const char *core, bool reader)
+{
+    char gpu[32], text[192], temp[sizeof(PERF_RECORD) + 4];
+    enum perf_mode mode = perf_mode();
+    bool hold = mode == PERF_PERFORMANCE, cap = false;
+    bird_perf.cap_khz = 0;
+    if (mode == PERF_SAVER) {
+        cap = reader;
+        for (size_t i = 0; !cap && i < sizeof(perf_light) / sizeof(*perf_light); i++)
+            cap = !strcmp(core, perf_light[i]);
+    }
+    if ((!hold && !cap) || (hold && perf_read(PERF_GPU, gpu, sizeof(gpu)) <= 0))
+        return;
+    /* Write the record whole, then link it into place. One left by an owner
+     * nobody recovered is restored first, so it cannot hide a new change. */
+    snprintf(text, sizeof(text), "version=1 cpu=%d gpu=%s\n", cap, hold ? gpu : "");
+    snprintf(temp, sizeof(temp), "%s.new", PERF_RECORD);
+    unlink(temp);
+    int fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    bool written = write(fd, text, strlen(text)) == (ssize_t)strlen(text);
+    if (!close(fd) && written && link(temp, PERF_RECORD) && errno == EEXIST) {
+        bird_perf_end();
+        written = !link(temp, PERF_RECORD);
+    } else if (written) {
+        written = !access(PERF_RECORD, F_OK);
+    }
+    unlink(temp);
+    if (!written)
+        return;
+    if (hold && !perf_write(PERF_GPU, "performance\n"))
+        puts("Bird power mode GPU hold unavailable");
+    if (cap && perf_read(PERF_CPU "scaling_available_frequencies", text, sizeof(text)) > 0)
+        bird_perf.cap_khz = perf_step(text, PERF_FLOOR_KHZ);
+    printf("Bird power mode=%s gpu_hold=%d cap_khz=%u\n",
+           hold ? "performance" : "saver", hold, bird_perf.cap_khz);
+    fflush(stdout);
+}
+
+/* How long the owner's wait may block before settle() is due. */
+static int bird_perf_wait(void)
+{
+    return bird_perf.cap_khz ? PERF_SETTLE_MS : -1;
+}
+
+static void bird_perf_settle(void)
+{
+    char text[16];
+    snprintf(text, sizeof(text), "%u\n", bird_perf.cap_khz);
+    if (bird_perf.cap_khz && !perf_write(PERF_CPU "scaling_max_freq", text))
+        puts("Bird power mode CPU cap unavailable");
+    bird_perf.cap_khz = 0;
+}

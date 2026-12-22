@@ -242,6 +242,66 @@ in the sections linked.
 - **Heat** can lower clocks under a profile once the cooling maps are
   installed, so record the running clock with every measurement.
 
+### Modes in the launch owner
+
+**Development build, host-tested only.** [bird-perf.h](../tools/system/bird-perf.h)
+is compiled into `bird-scope run` and applies a mode to every launch that
+owner takes (RetroArch direct, PSP, DS, ports, the player and the reader).
+Launches that fall back to `run-content.sh` keep today's behaviour.
+
+| | Performance | Balanced (default) | Saver |
+| --- | --- | --- | --- |
+| CPU | 1416 MHz, as the frontends set it | Same | Capped for Gambatte, mGBA, Snes9x, Genesis Plus GX, PCSX-ReARMed and the reader. Everything else 1416 |
+| GPU | Held at its top step from launch | Automatic, as today | Automatic |
+| Cost at launch | One file read, one record, one write | One missing file, nothing written | One file read, one record. The cap waits 3 s |
+
+- **Balanced is today's build.** It opens one missing file and writes nothing.
+  It changes when a measurement here says a game can lose its 1416 MHz or
+  hold its GPU for free, not before.
+- **The cap** is the fastest step of the lowest voltage at or above 1008 MHz
+  for the unit's speed bin, worked out from `scaling_available_frequencies`
+  against the pinned H616 table: 1032 MHz on bin 5, 1008 on the others. Steps
+  that match no bin cap nothing. PlayStation kept its frames at 1008
+  ([above](#1008-mhz-in-play-on-b)) with 1 to 2 ms extra delay not ruled out,
+  which saver may spend because the user chose it. GB, GBA, SNES and MD are
+  inferred from their busiest thread (at most 49% at 1416, so about 69% at
+  1008), not measured. Dreamcast and N64 lost frames at 1008 and are not
+  capped.
+- **Holding the GPU** costs no voltage, since every step is 0.90 V, and
+  panfrost still powers it off when idle. Whether it saves time in play is
+  the performance mode's check.
+- **Launch and return stay at full speed.** The cap starts 3 s after the game
+  runs. The owner lifts it and gives back the GPU governor before the menu
+  returns, and `bird-scope recover` does the same for a dead owner. Heat
+  limits stay in the kernel and still apply on top.
+- **What is restored** is in `/run/bird/perf.state`, written before anything
+  changes. The CPU ceiling goes back to `cpuinfo_max_freq`, never to what
+  `scaling_max_freq` read at launch, because that reading includes heat.
+- **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
+  absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming). It needs
+  a Settings entry. Until then, over SSH:
+  `echo saver >/storage/bird-data/Bird/state/power-mode`. It applies from the
+  next launch.
+- **Not in the configurator.** Every card carries all three modes for a few
+  hundred bytes, and picking one is an everyday preference, so it belongs on
+  the device ([feature policy](../DEV_PLAN.md#feature-policy)).
+
+`test-perf-modes.sh` checks bin detection for all six bins, the default
+writing nothing, the hold, the deferred cap, restore after heat lowered the
+limit, a dead owner's record and a damaged one, against a fake sysfs.
+
+**Needs B.** Each with battery voltage, `scaling_cur_freq` and frames logged,
+alternating modes:
+
+1. Saver on Gambatte, Snes9x, mGBA and Genesis Plus GX: frames, late frames and
+   press to picture at the cap against balanced, then the voltage difference
+   over ten minutes unplugged. Drop any core that loses a frame.
+2. Saver on the reader: page turn time and voltage over ten minutes.
+3. Performance on N64 and Dreamcast: frames and press to picture with the GPU
+   held, against balanced.
+4. Each mode: `scaling_max_freq` and the GPU governor are back at the menu
+   after a normal exit, a forced stop and a killed `bird-scope`.
+
 ## Benchmarks
 
 These extend the [development plan metrics](../DEV_PLAN.md#metrics).
@@ -396,8 +456,9 @@ its rhythm. Total CPU is not what limits them. **The gaming thread has this**
 5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
    now commits just before the refresh, one refresh sooner in the model
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.
-6. Profile table in the launch owner with CPU and GPU limits, then the three
-   modes in Settings.
+6. Profile table in the launch owner with CPU and GPU limits: the three
+   [modes are in source](#modes-in-the-launch-owner), balanced unchanged.
+   Next their B checks, then a Settings entry.
 7. Refresh modes, if the panel supports them.
 8. Frame skipping and resolution for PSP and DS.
 9. Compiler work on cores that still miss frames.

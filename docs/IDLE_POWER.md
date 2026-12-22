@@ -99,6 +99,20 @@ sooner **and** cost nothing, if an idle core really stops its clock. That last
 part is what a battery run must show. The right step depends on the unit's
 speed bin: 936 MHz on bins 0, 2 and 3, up to 1032 MHz on bin 5, 792 MHz on
 bin 1. On bin 4 it is 600 MHz. Standby keeps 480 MHz.
+[bird-perf.h](../tools/system/bird-perf.h) works this step out from the unit's
+offered steps (`perf_step(offered, 0)`, host-tested for all six bins), so an
+adopted floor needs no per-unit number.
+
+## Reading and listening at full clock
+
+The kiosk start sets the CPU governor to `performance` for every app, the
+reader and the player included (source, `bird-run.h`). A page on screen leaves
+the cores idle almost all the time, but at 1416 MHz and 1.10 V instead of
+ondemand's 480 MHz and 0.90 V. An idle core stops its clock, so what is left
+is leakage at the higher voltage (estimate, not measured). Saver mode caps the
+reader at 1008 or 1032 MHz ([modes](GAMING_STACK.md#modes-in-the-launch-owner)).
+Putting the reader on ondemand by default waits on B: page turn time at both,
+then ten minutes unplugged on one page.
 
 ## Sticks rest without a reader
 

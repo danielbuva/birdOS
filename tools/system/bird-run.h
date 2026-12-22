@@ -700,6 +700,7 @@ static pid_t spawn(char *const args[])
 }
 
 #include "bird-save-queue.h"
+#include "bird-perf.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -968,8 +969,16 @@ static int play(struct game *g, struct scope *s)
     if (early && shown)
         stage("kiosk-ready");
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
-    while (poll(p, 2, shown ? -1 : 0) < 0 && errno == EINTR)
-        ;
+    /* A power mode's CPU cap waits until the game has started. */
+    int wait = shown ? bird_perf_wait() : 0, ready_fds;
+    while ((ready_fds = poll(p, 2, wait)) <= 0) {
+        if (ready_fds < 0 && errno == EINTR)
+            continue;
+        if (ready_fds || wait <= 0)
+            break;
+        bird_perf_settle();
+        wait = -1;
+    }
     stopped = p[1].revents ? interrupted(g, 0) : 0;
     if (!shown && !stopped)
         puts("Bird compositor did not start");
@@ -1058,6 +1067,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd >= 0)
         close(fd);
+    bird_perf_begin(g->tuple->core, g->app == READER);
     stage("provider-start");
     result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");
@@ -1110,6 +1120,7 @@ static int run_game(const char *request)
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
     int result = session(&g, &s, request);
+    bird_perf_end();
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
     if (stopped) {
@@ -1215,6 +1226,7 @@ static int recover(void)
             }
             close(lock);
         }
+        bird_perf_end();
         unlink(path);
         printf("Bird content owner recovered pid=%d scope=%s\n", pid, running ? l.unit : "none");
     }
