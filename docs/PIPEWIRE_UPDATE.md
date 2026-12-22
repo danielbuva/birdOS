@@ -6,11 +6,22 @@ It has not been built with the pinned toolchain or run on a unit. It is
 [not urgent](UPSTREAM_SECURITY_REVIEW.md): neither fault crosses a boundary on birdOS. Take
 it as the only sound change of its build, so a fault can be traced to it.
 
-Two copies of the work, so neither depends on the other:
+**Paused on 22 December 2026, to pick up here:**
 
-- Branch `dani/project-thread-sp3we6`, everything in place. Keep it until the
-  update lands. The [48 ms and SDL sound defaults](AUDIO_SESSION.md#review-of-the-smaller-buffers)
-  are a separate trial with their own patch, and not in it.
+- **State.** Everything is on `main` and no build uses it. The patches apply to `main` of that day. Sound,
+  Bluetooth and the switch to 1.6.12 and back pass in the guest. No unit has run 1.6.12. The
+  trial's Mac build and `pipewire-locks.sh` have not reported a result.
+- **Next step.** Build the trial on the Mac and run it on B, with A as the headset for Bluetooth
+  ([below](#trial-on-b-without-a-full-build-or-a-person)). It needs nobody there.
+- **What decides.** If every row of the trial passes and Bluetooth is no worse than today's version, do
+  steps 1 to 3 and land it. If a row fails, find the cause and retry. Keep it unused only if it can't be
+  made to pass. Real headphones are a later check by a person, not a condition.
+- The [48 ms sound buffer](AUDIO_SESSION.md#review-of-the-smaller-buffers) is a separate trial with its own
+  patch. Never put both in one build.
+- The next build has to contain 0a39e6b4, or [Bluetooth headphones stay silent](AUDIO_SESSION.md#bluetooth-headsets).
+
+The files:
+
 - On `main`: `tools/system/pipewire-{alloca,midi,tables}.patch` (the three PipeWire
   patches), `pipewire-locks.sh`, and `pipewire-1.6.12.patch`, which wires them in:
   `git apply tools/system/pipewire-1.6.12.patch`. No build reads any of them. The

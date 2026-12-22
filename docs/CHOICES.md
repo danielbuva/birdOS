@@ -315,3 +315,22 @@ work, ordinary selected and omitted-part behavior, shared dependencies,
 failure/repair and offline recovery. Preserve verified provider identity,
 metadata and save ownership. A legitimate signed host fixture is a
 composition/verification check, not proof of an authenticated mount.
+
+### Browser choice checks (task 80, host)
+
+The normal local fixture now checks 15 deterministic valid
+composition cases (empty, all, seven singleton closures and six
+mixed sets), exact fetched part bytes and size accounting,
+allocation metadata, padded choices, and included versus omitted
+payloads. A separate public-mask test confirms All doesn't include
+held parts. Keyboard Tab/Space/Enter and accessible names/checked
+states, All/None and dependency propagation are exercised on the
+same local fixture.
+
+Verified on rootless Chromium at `f32b283` plus the test-only
+change: three browser tests passed in 7.101 s. Firefox executable
+is unavailable in this environment and explicitly skipped. Role/
+name queries exercise accessibility-tree semantics, not a real
+screen-reader session. The synthetic published-release fixture does
+not publish, authorize installation or replace signed-build checks.
+Production choices and held options unchanged.
