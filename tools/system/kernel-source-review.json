@@ -70,6 +70,8 @@
       "tools/system/small-tables.patch",
       "tools/system/rodata-blocks.patch",
       "tools/system/h700-retime.patch",
+      "tools/system/h700-panel-id.patch",
+      "tools/system/h700-panel-light.patch (conditional panel_light=1, currently disabled)",
       "kernel/rocknix/trim/exfat-dir-plug.patch",
       "kernel/rocknix/trim/sun4i-panel-orientation.patch",
       "kernel/rocknix/trim/omit-slab-sysfs.patch",

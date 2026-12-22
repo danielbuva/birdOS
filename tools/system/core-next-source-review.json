@@ -832,7 +832,10 @@
     ],
     "license": "GPL-2.0 repository plus GPL-2.0-or-later Yabause source headers; embedded libchdr BSD, FLAC library Xiph BSD, LZMA SDK public domain, zlib; separately licensed aosdk BSD and Nanogui BSD-style; iOS GoogleMobileAds binary in source archive with unverified redistribution permission.",
     "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/yabasanshiro-lr/patches/aarch64/01-optimization.patch"
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/yabasanshiro-lr/patches/aarch64/01-optimization.patch",
+      "tools/system/cores.sh: normalize CRLF in yabause/src/yabause.c",
+      "tools/system/saturn-sound.patch",
+      "tools/system/saturn-state.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "56aa4dc17f1c9e61e60274a66c71b33371786688df001ac0ca56569d94cc8b3b"

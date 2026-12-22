@@ -57,6 +57,8 @@ Landed after `e59d38d`. **Source only**, host or guest tested unless the row say
 | [Recent games](RECENT_GAMES.md) on the Menu button | New list | B21 |
 | Saturn states keep the sound chip | A resumed game sounds right | B18 |
 | [States that keep everything](RETROARCH_LATENCY.md#what-our-patches-add-to-the-state) in Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte | A resumed game goes on with the same picture and sound. Saving no longer disturbs a running Game Boy game | B26 |
+| [Snes9x that no file can end](RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program) | A bad or oddly titled SNES file no longer takes the game program down | B24 |
+| [Bluetooth headsets](AUDIO_SESSION.md#bluetooth-headsets) play again, at the saved volume | Silent on builds 11 to 13 | What needs a person, 8 and 7 |
 | Run-ahead and preemptive frames only on the five cores found exact, off by default as before | No setting can play a game wrong or write a wrong save this way | B19, step 5 |
 | [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
 | Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |

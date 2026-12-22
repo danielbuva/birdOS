@@ -103,10 +103,19 @@ load a save made on the other setting and hear whether the sound comes back.
 18. A power cut during an update, a build that doesn't start, and repair with L2 + R2.
 
 ## 1. Build (Mac)
-The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding), so every stage runs again. Watch for these:
+The next build needs an [empty volume pair](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding), so every stage runs again. This is the one list of what may not be reused from build 13:
+
+| Rebuild | Because of |
+| --- | --- |
+| Base, on a fresh Buildroot volume, and with it everything below | `buildroot.patch` (coreutils, kmod, HarfBuzz, Bash) |
+| Kernel and modules | The exFAT rename fix |
+| RetroArch | Fewer libraries, `bird-pipewire.patch`, and the new `bird-exact.patch` and `bird-input.patch` |
+| Cores Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast, Gambatte, Snes9x | Their state and loading patches. Nestopia is unchanged and only gets the new run-ahead check |
+
+Watch for these:
 
 - `bird-pipewire.patch`, `bird-pace.patch` and `exfat-rename.patch` were only checked with `git apply` or outside the pinned SDK. They must apply without fuzz.
-- Cores with new patches: Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte. Their state checks run in the `cores` stage and must pass on AArch64. The last four were only built with Ubuntu's GCC 13 so far. RetroArch is rebuilt for bird-exact.patch.
+- Cores with new patches: Yabasanshiro, Gearsystem, Genesis Plus GX, Beetle PCE Fast, Gambatte and Snes9x. Their checks run in the `cores` stage and must pass on AArch64. The committed cores.sh built the last five and Nestopia together at 842de7ce, and every check in it passed, but with Ubuntu's GCC 13 and under qemu-user (**guest**).
 - Run test-bird-kiosk.sh with the SYSTEM tree.
 - [First cuts](COMPONENTS.md#first-cuts): coreutils, kmod, HarfBuzz and Bash changed `buildroot.patch`, so the base needs a fresh Buildroot volume. The set of source archives is the same, so its lock must still match. RetroArch only needs its own rebuild. The prune step prints each tool set it dropped and stops on one that matches nothing.
 - With the PipeWire 1.6 update: also build it without GSettings, by adding to `buildroot.patch` the change of `-Dgsettings=enabled` to `-Dgsettings=disabled` in `package/pipewire/pipewire.mk` (line 181 in 2025.02.20). Its Pulse module then no longer opens GLib in the sound process. Check with `load-map.py --system` that the module needs no libgio.

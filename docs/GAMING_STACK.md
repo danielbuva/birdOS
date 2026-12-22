@@ -463,7 +463,7 @@ threaded with three images against unthreaded with two:
 The four switched cores had no extra late frames in play on either game. NeoCD,
 FBNeo and MAME are not measured.
 
-**Decision, in source.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
+**Decision, installed since build 12.** `bird-session.h` gives Gambatte, Snes9x, Genesis Plus
 GX, Nestopia, Beetle PCE Fast and Gearsystem an unthreaded driver and two
 images. Every other core keeps the thread and three images until it passes the
 same test. Core and game overrides still
@@ -834,9 +834,10 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    At 60 °C [they slow nothing](#hardware-facts-that-shape-policy). The 70 °C
    map can go to 480 MHz and would cost frames, but is 12 °C above any game
    measured. Next: log the clock through a hot, heavy game.
-3. RetroArch frame latency defaults: [GB and SNES chosen](#retroarch-frame-queue-on-b),
-   other cores next. The widest reach for the least code.
-4. One sound path with a measured buffer.
+3. RetroArch frame latency defaults: [six cores have the short queue](#retroarch-frame-queue-on-b).
+   Next [late reading](FRAME_LATENCY.md#late-reading), built and off (check B6).
+4. One sound path: [installed](AUDIO_SESSION.md). Its smaller buffers wait for a
+   measurement on C.
 5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
    now commits just before the refresh, one refresh sooner in the model
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.
