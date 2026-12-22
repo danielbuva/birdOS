@@ -183,7 +183,7 @@ shown a refresh other than 60 Hz.
 
 | Phase | Ends when |
 | --- | --- |
-| 1. Integrated baseline | One build of `main` runs on A, B and C through Tools > Update, the open [handheld checks](docs/HANDHELD_CHECKS.md) have results, and G1 to G7 are recorded on it |
+| 1. Integrated baseline | One build of `main` runs on A, B and C through Tools > Update ([build 12](docs/BASELINE.md) does), the open [handheld checks](docs/HANDHELD_CHECKS.md) have results, and G1 to G7 are recorded on it |
 | 2. Interactive responsiveness | Press to flip and press to sound are measured and cut on both display paths, and 120 Hz and matched rates are adopted or rejected per panel |
 | 3. Sustained execution | Every preferred emulator has a frame budget on B, and the slow ones a fix or a named limit |
 | 4. Whole-system efficiency | Each running thread has a known core, priority and wakeup rate, and every copy of a frame has a reason |
@@ -217,6 +217,10 @@ issue holds the current split, so check it before starting anything.
   software core's picture may not need a texture, a draw and a GPU wakeup.
   [A kernel patch and a RetroArch driver](docs/PLANE_DISPLAY.md) pass host tests.
   Not in the build, waits for a trial on B.
+
+**Waiting for dani, not started.** A list of recent games on one button, each
+resumed where it stopped, as PaperPlane has. birdOS already keeps the resume
+points, so the work is the menu. It is a new feature, not one of the seven phases.
 
 ## Active work
 

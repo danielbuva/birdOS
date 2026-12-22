@@ -69,6 +69,23 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - The built-in analog stick codes for about 70 games come from a source
   with no licence. Leave `cheat/analog_db` out.
 
+## What nuubOS's melonDS shows (elsewhere)
+
+[nuubOS](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/emulation.md) tuned
+melonDS for the same chip: 27 patches and a trained compiler profile took a Mario Kart DS race
+from 26 to about 50 pictures a second on an RG CubeXX. Its authors found full speed
+out of reach there. That supports DSperate as the base. Read on 2026-12-22, not run.
+
+Ideas to check in DSperate, none taken yet:
+
+- **Training paid most per hour of work,** 28 to 31.5 with the profile alone. Ours has to be
+  trained with our own compiler ([build notes](#build-notes)).
+- **Fast memory for the DTCM,** where most games keep their stack. melonDS missed it by a
+  bug and lost about 41,000 slow accesses a frame. Count DSperate's slow accesses in one race.
+- **One worker for each 2D screen,** and the 3D picture in balanced bands.
+- **The emulation thread at real-time priority** saved about 1 ms a frame there. Try it
+  with [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) `--place`, no build needed.
+
 ## Open risks
 
 - **Origin.** The author calls it clean-room, but the

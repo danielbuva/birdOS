@@ -92,6 +92,12 @@ The panel's mixer has three channels, bottom to top:
   took it for transparency. The patch fixes that on both kinds of plane, after
   LibreELEC's fix by Jernej Skrabec.
 
+nuubOS came to the same order on a unit (elsewhere, its patches 0032, 0034 and
+0035): address first on every change of size, line length or format, also when
+the picture shrinks, and the scaler left alone while nothing changed. Both were
+visible faults before. Its 0033 gives the small scaler the right 4 by 2 tap
+table, so the menu's plane could scale too if birdOS ever wants that.
+
 LibreELEC also has a longer series that queues all registers until the refresh.
 It is the next step if B shows a flash when the shape changes.
 

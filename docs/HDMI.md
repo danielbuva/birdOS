@@ -98,7 +98,13 @@ With the HDMI tree on one unit, a 1080p TV and the mini-HDMI cable:
    launcher's profile line shows the RG34XX path, not the diagnostic one.
 3. The panel still refreshes at 60 Hz with the TV attached. The TV TCON can
    share the video PLL with the panel
-   ([refresh notes](DISPLAY_REFRESH_PROPOSAL.md)).
+   ([refresh notes](DISPLAY_REFRESH_PROPOSAL.md)). On nuubOS a start with the TV
+   attached left the panel black until the next start: the TV's mode retuned that
+   PLL before the panel was switched on. Our `sun4i_tcon.c` has the same order. If
+   the panel is black or off 60 Hz, take their
+   [patch 0027](https://github.com/baf93/nuubOS/blob/7be237d/patches/linux/h700/0027-drm-sun4i-tcon-lock-dclk-rate-at-mode-set.patch),
+   which locks the panel's clock from the mode set on. Also start with the TV in
+   standby: it may not answer until it wakes, and nothing asks again.
 4. Sound comes from the TV after boot, `pactl get-default-sink` names a sink
    with `hdmi` in it, and the volume keys change the TV's level. If the name
    has no `hdmi`, the rule doesn't see this card: note `pactl list cards`.

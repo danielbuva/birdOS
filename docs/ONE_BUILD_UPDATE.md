@@ -402,7 +402,10 @@ The design above works with every option. No recommendation is made here.
 
 The one-use trial also changes step 5: the selector would switch only after
 the new build has started once. An automatic return is a separate yes or no
-for dani, because it reverses the current no-automatic-rollback rule. A
+for dani, because it reverses the current no-automatic-rollback rule. Another
+H700 system, Unslot, is reported to go back by itself when a new version never
+starts (its code was not read). The one-use trial is birdOS's way to the same
+result. A
 loader change is never part of a build bundle and needs its own recovery plan.
 
 ### BIRD size

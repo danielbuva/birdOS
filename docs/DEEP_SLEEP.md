@@ -182,6 +182,34 @@ candidate:
   with warnings as errors. The rest of that kernel was not built. The overlay
   changes only the second card's supply and the panel's pins.
 
+## What nuubOS measured (elsewhere)
+
+[nuubOS](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/platform.md) has
+deep sleep on other H700 handhelds (RG CubeXX, RG40XX-V). Its notes were read on
+2026-12-22. Nothing here was tried on an RG34XX-SP, and its code is not in birdOS.
+
+| What | Their result | For birdOS |
+| --- | --- | --- |
+| Sleep like ours: RAM refreshes itself, clocks off, power chip on | 3 to 4% of the battery an hour | **12 hours could cost 35 to 50%.** Measure the loss per hour on B before the 12 hour limit stays |
+| Power chip also cuts CPU, system and I/O supplies ("HyperSleep") | 0 to 0.1% an hour over 8.6 hours | The real goal for a long lid close. Only the power key wakes it, **not the lid**, and U-Boot has to bring RAM back |
+| GPU still drawing when sleep starts | Panfrost refuses with `-EBUSY`, so the unit stays awake | Freezing the game doesn't finish its last job. Their fix waits up to 1 s for it ([patch 0029](https://github.com/baf93/nuubOS/blob/7be237d/patches/linux/h700/0029-drm-panfrost-wait-for-jobs-before-system-suspend.patch)). Trial step 5 should also sleep out of a running game |
+| Battery percent changes wake the unit | About once a minute | [h700-power.patch](../tools/system/h700-power.patch) already switches that interrupt off for sleep |
+| Charge limit during sleep | Nobody reads the gauge, so they lower the charge voltage to 4.1 V, about 90% | birdOS stops the charger first, or doesn't sleep. Their way would allow charging in sleep, but not at a 70% limit |
+| Switching off the RAM controller's clock as well | It never came back | Don't try |
+| A wake that looks fine | Some supplies damaged RAM without an error | Fill memory with random data, hash it before and after. `sleep-trial.py` compares 64 MB, so use more before trusting a supply change |
+
+**If birdOS ever cuts the system supply,** the chip forgets its registers. Their
+firmware writes these back, each one found as a hang or a dead part: clocks (never
+RAM's own), pins and their voltages, the power chip's interrupt, system control,
+both timers, display clocks and routing, both display timing blocks, backlight
+PWM, the stick ADC, the sound codec, the display's address translation, then
+security, the interrupt controller and the CPU entry points. Pending button
+interrupts are cleared last, or the key that woke the unit starts a game. The
+RAM hand-over uses U-Boot's first stage. Today's plan keeps that supply on and needs none of it.
+
+So the order stays: today's plan on B first, with its loss per hour. If that is
+near 3%, the deeper sleep is worth its own proposal.
+
 ## Starting it from USB first
 
 Yes, [USB boot](FEL.md) can run this whole loader on B from RAM, by the
@@ -236,7 +264,8 @@ lid open and the battery between 20% and 60%.
    the RAM size and `dram-training.py`, and run the boot benchmark. Set
    `system.suspend.deep=0` until step 6.
 5. **Sleep by clock, with today's kernel:** `sleep-trial.py run 1 10`, then
-   `run 20 10`. It checks 64 MB of memory each time. Then check screen, sound,
+   `run 20 10`. It checks 64 MB of memory each time. Do the same out of a running
+   N64 game, which sleep may refuse ([why](#what-nuubos-measured-elsewhere)). Then check screen, sound,
    both cards, buttons, Wi-Fi and `dmesg`. If B hangs, restart it and run
    `status`: the RTC words say where it stopped. Only if a device does not come
    back, or draws power asleep, build a trial kernel with `h700-sleep.patch` and the overlay.
