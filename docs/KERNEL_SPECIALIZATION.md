@@ -482,6 +482,24 @@ from the SHA-256-verified `tools/system/cores.lock` inputs:
 | --- | --- |
 | PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
 | Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
+| PPSSPP (`afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
+
+**Additional PPSSPP analysis, `5618f80`:** exact pin in `providers.sources`,
+selected PPSSPPSDL build (`providers.sh:77–99`). The initial scratch
+backing shifts the ordinary VRAM/RAM file offset by 16 KiB (80 KiB with
+the optional null page), despite aligned virtual bases. The remaining
+31 MiB segments preserve that offset mismatch. The pinned kernel's
+`include/linux/huge_mm.h:211–236` requires congruent file/virtual
+alignment for huge file-backed mappings; `mm/shmem.c:628–667` also
+requires an eligible policy. The default resolved `shmem/tmpfs=never`
+and `/dev/shm` mount with no override do not provide this. Merely
+changing global shmem policy does not solve the alignment and would
+change unrelated users. Retain current policy and normal mapping.
+Before any provider-specific experiment, measure per-region PSS,
+`ShmemPmdMapped`, page counts and paired `play-trace --tlb` on B;
+check mirror consistency, ordinary gameplay, saved-data reopening
+and memory pressure. No resolved provider preprocessor or guest
+mapping experiment here.
 
 A completely populated, suitably aligned region has no additional rounding
 cost; promotion of a sparse 2 MiB region can instead consume up to 2 MiB
