@@ -268,6 +268,61 @@ Both runs passed those checks, QEMU-user loader readback and the pinned
 BusyBox applet-list check. This does **not** establish that the canonical
 archive matches these bytes, or that two complete SYSTEM builds agree.
 
+## Verified — local ARM64 launcher and helpers, cloud host at 083523d
+
+Board task 85, 2026-12-22. Two fresh tracked-source extractions in
+different absolute directories on one x86-64 VM, with no shared objects,
+ran the existing `kernel/rocknix/build-bird-local-binary.sh --build`
+entry point. Debian Clang and LLD 19.1.7 (3+b1), GNU readelf 2.44,
+default recipe selection (no custom theme, profile or boot-frame reuse),
+`LC_ALL=C`, `TZ=UTC`, `SOURCE_DATE_EPOCH` from the source commit.
+The rootless tool packages came from the signed Debian 2026-12-15
+snapshot; this is not a canonical Buildroot SDK claim.
+
+| Output | Bytes | SHA-256 (both builds) |
+| --- | ---: | --- |
+| `final-launcher` | 600568 | `1d83c894220b951e0c57831cd52b80f00b179ed1ad40f8aceb7f1304f06079ed` |
+| `early-launcher` | 596960 | `b16c090bfcc37c653e4d23bb206230440c90386433a25ca73576509d4937717c` |
+| `bird-pidwait` | 2520 | `3ba8dd973d7d72dd89b67fe98d7c909543a659048abce83092d53e45ccf695a9` |
+| `bird-powerstate` | 12840 | `faa878d0c84d49a3bcbf8920932e5ead751d15e28a75bed2cb39f455a7a9214e` |
+| `bird-fixed-controls` | 15016 | `d9c4affd262fae5942d6036c474d4ea2115c2f35c23faf43f5c531ea02f3c0d2` |
+| `bird-mpv-controls` | 5472 | `c44d76a29c2ae72cdaa2becd46bd6f3c66dba26bcb0e3373eceabbb8740dcad4` |
+| `bird-input-tester` | 30056 | `f181ec1f984a05baef15fe34a80aa4c5339a911b876a8e5c6f0d4439e876d3c5` |
+| `bird-policy-check` | 984 | `4c92f7df9ed75fadc5405ff531f9bcd81291b45ab314519eed1dbc5d98fd9e30` |
+| `mpv-position` | 11456 | `c398928593ba1f4c9b76950144f94e4b060d192cca9c11e5902869617da2a922` |
+
+All nine byte comparisons matched; there is no first differing byte.
+The recipe's ELF validation ran on both sets. To repeat in a clean host
+checkout at the recorded commit, select absolute `CLANG`, `LLD` and
+`READELF` paths and use one clean scratch directory for this loop:
+
+```sh
+set -eu
+export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+parts='final-launcher early-launcher bird-pidwait bird-powerstate bird-fixed-controls bird-mpv-controls bird-input-tester bird-policy-check mpv-position'
+for run in one two; do
+    mkdir -p "$tmp/$run/src" "$tmp/$run/out"
+    git archive HEAD launcher kernel/rocknix/build-bird-local-binary.sh \
+        kernel/rocknix/stock-root | tar -x -C "$tmp/$run/src"
+    (cd "$tmp/$run/src"
+     unset BIRD_LOCAL_LAUNCHER_DIR BIRD_LAUNCHER_PROFILE BIRD_CART_THEME BIRD_BACKGROUND_COLOR BIRD_REUSE_UBOOT_FRAME
+     for part in $parts; do
+         sh kernel/rocknix/build-bird-local-binary.sh --build "$part" \
+             --object "$tmp/$run/out/$part.o" --output "$tmp/$run/out/$part"
+     done)
+done
+for part in $parts; do
+    cmp "$tmp/one/out/$part" "$tmp/two/out/$part"
+    wc -c < "$tmp/one/out/$part"
+    sha256sum "$tmp/one/out/$part"
+done
+```
+
+No guest execution, device, release, installed-state or full SYSTEM
+comparison is inferred. Both scratch trees were deleted after comparison.
+
 ## Verified — standalone loader, cloud host at 13d4d6f
 
 Cloud board tasks 5 and 6 (loader portion). Two clean source extractions
