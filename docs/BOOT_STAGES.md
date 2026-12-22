@@ -81,14 +81,14 @@ row is from another unit or is an estimate, it says so.
 | 10 | Reads the device tree, patches it, jumps | 8 ms | Yes |
 | 11 | Linux before its clock starts | 27 ms | Done: it was 84 ms on B before page set-up was deferred |
 | | **Linux time 0** | **925 ms** from the counter | |
-| 12 | Linux: clock start to `/init` | 136 ms | 30 to 45 ms is drivers waiting for the power chip ([boot-order.patch](KERNEL_SPECIALIZATION.md#kernel-entry-to-init), guest). Network, pty, loop and perf set-up, about 12 ms in an [older profile](../kernel/boot-logs/initcall-report-20261212-prescan.md), serve nothing before the menu. The GPU driver starts here too |
+| 12 | Linux: clock start to `/init` | 136 ms | It was 189 ms before the [boot-order patch](KERNEL_SPECIALIZATION.md#kernel-entry-to-init), which build 13 has. Network, pty, loop and perf set-up, about 12 ms in an [older profile](../kernel/boot-logs/initcall-report-20261212-prescan.md), serve nothing before the menu. The GPU driver starts here too |
 | 13 | `/init` script, `bird-early.sh`, menu program, input, first frame in memory | 4.4 ms | Yes. A shell before the menu is not, worth 2 to 3 ms |
 | | **Usable menu in memory** | **1067 ms** from the counter (1041 to 1091). Kernel time 140 ms | |
 | 14 | Panel: reset, commands, wait 120 ms, picture on, wait 120 ms | about 250 ms from the first mode switch, so the picture near **1.3 s** from the counter. Estimate from the driver source. **Never filmed** | **One wait of 115 ms is not needed at all. The rest could run during row 8** |
-| 15 | Linux finds the card, a fourth set-up | at 155 ms of kernel time | Yes. Fixed waits of 18 ms are not (same patch as row 12) |
+| 15 | Linux finds the card, a fourth set-up | at 155 ms of kernel time. It was 231 ms before the boot-order patch | Yes |
 | 16 | Full file check of BIRD (`fsck.fat`) | 122 ms | **Not at every start.** See [after the menu](#after-the-menu-what-a-game-waits-for) |
 | 17 | Release check: 43 ms of set-up and inventory, 9 ms of sizes, 82 ms of hashes | 139 ms | The verification is needed. Its place in the queue is not |
-| 18 | Mounts SYSTEM (20 ms) and the storage volume (102 ms) | 122 ms | Yes. The 102 ms deserve a look: the volume reports "not properly unmounted" in this log |
+| 18 | Mounts SYSTEM (20 ms), then sets storage up: image mount 28, policy 29, names 10, services 25 | 122 ms | The mounts are needed. The supervisor thread is cutting the set-up. The "not properly unmounted" line in the log is an old mark on the volume, not a sign of an unclean stop |
 | | **Storage ready** | 550 ms of kernel time, 1476 ms from the counter | |
 | 19 | Start-up scripts, sound chip (270 ms beside them), device replay | 985 ms | [bird-ready](BASELINE.md#fixed-hardware-that-start-up-still-checks) replaces 0.5 s of scripts with 0.024 s, isolated on C. In source |
 | | **A game can start** | 1535 ms of kernel time, 2473 ms from the counter | |
@@ -130,10 +130,10 @@ the menu, and 261 ms of that is two checks in a row.
 
 | Step | Cost | Verdict |
 | --- | ---: | --- |
-| File check of BIRD | 122 ms | BIRD is written only by the updater and by card mode. A full check at every start repairs what nothing has touched. **Run it only when the volume is marked dirty, after card mode and after an update.** PaperPlane's site describes the same rule. Before that, decide which writers can leave damage that the dirty mark does not show: macOS can, and card mode already has [its own check](../launcher/bird-fat-check.c) |
+| File check of BIRD | 122 ms | BIRD is read-only except during updates and card mode. A full check at every start repairs what nothing has touched. **Run it only after an unclean stop, card mode or an update.** macOS can damage BIRD in a card reader without marking it, so the start must also know the card was out. If no cheap and certain sign exists, run the check beside other work instead of skipping it |
 | Release check, set-up and inventory | 43 ms | Not verification. Shell and small file work, the kind bird-ready removed elsewhere |
-| Release check, sizes and hashes | 91 ms | **Keep the check, change its place.** It verifies files that have already started this system, so it can protect the next start, not this one. It could run beside the SYSTEM and storage mounts on another CPU, with the same stop if it fails. What exactly it hashes in 82 ms should be read first: 8.9 MB from the card would take far longer |
-| Storage volume mount | 102 ms | Find out why. If every start mounts a volume that was not closed cleanly, shutdown is leaving work for the next start |
+| Release check, sizes and hashes | 91 ms | **Keep the check, change its place.** The kernel, archive and device tree it covers have already started this system. The files in the release's `bird/` folder have not: they are used after the check, and a damaged one stops the start today. So it may run beside the SYSTEM and storage mounts only if nothing from `bird/` is used before it has passed |
+| Storage set-up | 102 ms | Image mount 28 ms (mostly ext4), policy 29, names 10, services 25 (the supervisor thread's split). That thread is cutting it |
 
 ## U-Boot proper
 
@@ -179,12 +179,11 @@ install risk.
 | 3 | **One panel wait instead of two** (`panel_light=1`) | **115 ms sooner light**, at every start and every panel switch | Estimate from source. Patch exists, compiles, never run | Low for function. A white flash or a fade-in is possible | **No: it needs eyes or a camera** | Kernel patch |
 | 4 | **Start the panel in the loader, during the kernel read.** Linux takes over a running panel | up to 245 ms sooner light | Estimate | High. New loader, and a driver that must not reset the panel | No | Loader, kernel |
 | 5 | **fit-direct loader**: no byte copy in the first stage | 55 to 125 ms | Estimate. Built on the Mac, emulated | Medium. A loader write | No. Needs dani at B | Loader |
-| 6 | **boot-order patch**: power chip early, shorter first card waits | 30 to 45 ms to the menu, 18 ms more to storage | Guest: `/init` 16% earlier, n=10. Estimate for the device | Medium. Device numbers are a contract, and the guest check holds them | Guest yes. C for time | Kernel patch |
-| 7 | **Small early archive**: the menu and a native `/init`, tools fetched from the card when needed | 15 to 25 ms | Estimate from 42 ms per MB, measured | Medium. Recovery and card mode start from this archive | Guest yes. C for time | Early archive |
-| 8 | **Menu as `/init`**, with the rest as its child | 2 to 3 ms | Estimate from the 4.4 ms measured | Low to medium. Recovery keys are read in that script | Guest yes | Early archive. Do it with 7 |
-| 9 | **A fixed boot record instead of `extlinux.conf`** | 5 to 15 ms | Estimate from the 18 ms measured | Medium | No | Loader, updater |
-| 10 | **First stage with caches and the controller moving card data** | unknown until row 5 is split. It is the largest stage, so possibly the largest gain | Source only | High | No | Loader |
-| 11 | **No U-Boot proper** | 66 ms measured (rows 6 and 7), and its own loading, after 10 | Estimate | Highest | No | Loader |
+| 6 | **Small early archive**: the menu and a native `/init`, tools fetched from the card when needed | 15 to 25 ms | Estimate from 42 ms per MB, measured | Medium. Recovery and card mode start from this archive | Guest yes. C for time | Early archive |
+| 7 | **Menu as `/init`**, with the rest as its child | 2 to 3 ms | Estimate from the 4.4 ms measured | Low to medium. Recovery keys are read in that script | Guest yes | Early archive. Do it with 6 |
+| 8 | **A fixed boot record instead of `extlinux.conf`** | 5 to 15 ms | Estimate from the 18 ms measured | Medium | No | Loader, updater |
+| 9 | **First stage with caches and the controller moving card data** | unknown until row 5 is split. It is the largest stage, so possibly the largest gain | Source only | High | No | Loader |
+| 10 | **No U-Boot proper** | 66 ms measured (rows 6 and 7), and its own loading, after 9 | Estimate | Highest | No | Loader |
 
 ### To the first game after a start
 
@@ -194,10 +193,10 @@ install risk.
 | G2 | **File check of BIRD only when needed** | 122 ms | Measured cost on C. The gate is a proposal | Medium. Settle first which writers can damage BIRD without the dirty mark | Guest yes | Early `/init` |
 | G3 | **Release check beside the mounts, not before them** | up to 91 ms | Measured cost on C. The overlap is an estimate: both use the card | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
 | G4 | **Release check's set-up in native code** | up to about 40 ms | Measured cost on C | Low | Guest yes | Early `/init` |
-| G5 | **Storage volume mount**: find the 102 ms | unknown | Measured cost, cause not looked at | | Yes, read-only on C | Shutdown or mount |
+| G5 | **Storage set-up**, 102 ms | the supervisor thread's | Measured split | | Yes | bird-init |
 
-If 1, 2 and 6 all held their estimates, the menu in memory would come at about
-0.85 s after the counter on C. Adding 3 would put the first light near 0.95 s
+If 1 and 2 held their estimates, the menu in memory would come at about
+0.88 s after the counter on C. Adding 3 would put the first light near 1.0 s
 instead of 1.3 s. G1 to G4 together could bring "a game can start" from about
 2.5 s to about 1.8 s after the counter. Do not add the estimates as a promise:
 they come from different units, kernels and methods.
