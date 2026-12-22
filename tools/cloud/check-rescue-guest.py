@@ -173,11 +173,14 @@ class Guest:
         return out
 
     def boot(self, card, stage, initrd="initrd", at="", release="v1"):
-        p = subprocess.run([str(a) for a in ("timeout", "600", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
+        args = ["timeout", "600", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
                 "-nographic", "-no-reboot", "-net", "none", "-kernel", self.kernel, "-initrd", self.work/initrd,
                 "-append", f"console=ttyAMA0 quiet panic=-1 bird_release={release} stage={stage} at={at}",
                 "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
-                "-device", "sd-card,drive=card")], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                "-device", "sd-card,drive=card"]
+        if os.environ.get("QEMU_DATA"):
+            args[3:3] = ["-L", os.environ["QEMU_DATA"]]
+        p = subprocess.run([str(a) for a in args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
         text = p.stdout.replace("\r", "")
         assert p.returncode == 0, (p.returncode, stage, at, text[-3000:])
         assert "GUEST" not in text and "Kernel panic" not in text, text[-3000:]
