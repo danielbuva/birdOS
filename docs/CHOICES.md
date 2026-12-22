@@ -140,9 +140,37 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
 layout from `image.py` with made-up contents, choosing everything gives the
 original image back byte for byte, and other sets pass `fsck.exfat` with exactly the
 right files. In Chromium on a cloud machine, joining 215 MB took 1.2 s and 493 MB took
-1.8 s, not counting the download. Not checked: a phone, Safari, Firefox,
-Raspberry Pi Imager itself (it reads gzip with libarchive, which passes the test, but
-may guess the size wrong from the last piece), or a real card.
+1.8 s, not counting the download. Not checked: a phone, Safari itself, or a
+real card.
+
+**Host, board task 48 (67c327c):** the existing offline picker test can run
+with `PLAYWRIGHT_BROWSER=chromium|firefox|webkit` (choose one value) and an
+installed engine, for example:
+
+```sh
+PLAYWRIGHT_BROWSER=webkit python3 -B configurator/test_chooser.py \
+  Chooser.test_download_a_card_made_from_choices \
+  Chooser.test_no_download_when_the_build_list_is_wrong
+```
+
+Chromium 156.0.8078.79 (Debian headless shell) and WebKit 26.5 under
+Playwright 1.62 passed both tests. Each produced a 370-byte joined gzip; all
+25,208 decompressed fixture bytes matched (SHA-256
+`6089c1367f51c0f2ce7a6a1811e3992e72a5e95f5f95dd71d99ef9887a42184a`).
+The libarchive 3.7.4 reader with every filter/format plus raw enabled returned
+the same bytes and EOF. Firefox 153 was installed, but timed out launching
+headless twice, including with a writable font cache; its SWGL framebuffer
+mapping failed before the page opened. Browser coverage is not physical Safari
+or Firefox compatibility proof.
+
+Raspberry Pi Imager [source at 5970238](https://github.com/raspberrypi/rpi-imager/blob/59702384339f6096b9b84c98935384564a705fd1/src/imagesizeparser.cpp#L84-L141)
+reads the last gzip member's ISIZE, with a bounded wrap heuristic. On the
+fixture it predicts 3,000 bytes rather than 25,208; it treats gzip size as
+unreliable for percentage progress. Extraction is byte-correct, but the
+capacity estimate is not the complete image size. Use `card.json`'s total
+raw size for the card-capacity decision. **Needs Mac:** test Imager's actual
+capacity preflight and complete write to a disposable target; no physical
+write or full Imager executable ran in the VM.
 
 ### Where the parts live
 
