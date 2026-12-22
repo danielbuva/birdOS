@@ -15,6 +15,7 @@ import sys
 import threading
 
 CLI = Path(__file__).resolve().with_name("migrate.py")
+LAYOUT_PROBE = Path(__file__).resolve().with_name("layout_probe.py")
 FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
 REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply")
 
@@ -37,6 +38,17 @@ def call_cli(arguments, cli=CLI):
     if not isinstance(value, dict):
         raise DesktopError("The migration command returned an invalid report.")
     return value
+
+
+def ordinary_image_path(value):
+    """Check only path metadata; the adjacent probe does all image reads."""
+    image = Path(value)
+    if not stat.S_ISREG(image.lstat().st_mode):
+        raise DesktopError("Choose an ordinary simulated image file, not a device or symbolic link.")
+    absolute = image.resolve(strict=True)
+    if any(Path(base) == absolute or Path(base) in absolute.parents for base in ("/dev", "/proc", "/sys")):
+        raise DesktopError("Device and kernel pseudo-filesystem paths are not supported.")
+    return str(absolute)
 
 
 def separate(first, second):
@@ -83,6 +95,7 @@ class Workflow:
     save_review: tuple | None = None
     favorites_review: tuple | None = None
     pending_review: tuple | None = None
+    image: str = ""
 
     def invalidate_review(self):
         self.save_review = self.favorites_review = self.pending_review = None
@@ -93,6 +106,8 @@ class Workflow:
     def ready(self, action):
         if self.busy:
             return False
+        if action == "inspect-image":
+            return bool(self.image)
         if action == "plan":
             return bool(self.source)
         if action == "backup":
@@ -115,6 +130,8 @@ class Workflow:
     def arguments(self, action):
         if not self.ready(action):
             raise DesktopError("Complete the previous step before continuing.")
+        if action == "inspect-image":
+            return [action, ordinary_image_path(self.image)]
         if action in ("plan", "backup"):
             args = [action, self.source]
             if action == "backup":
@@ -277,7 +294,30 @@ def recommendation_report(report):
     return lines
 
 
+def layout_report(report):
+    def filesystem(row):
+        data = row or {}
+        return (f"{data.get('status') or 'not probed'}; type: {data.get('type') or 'unknown'}; "
+                f"label: {data.get('label') or '(none reported)'}")
+    lines = ["Simulated image inspection (read-only; no source or target selected)",
+             f"Firmware: {report.get('firmware') or 'unknown'} — layout alone does not establish firmware identity",
+             f"Layout status: {report.get('status') or 'unknown'}",
+             f"Image size: {report.get('size_bytes', 0):,} bytes",
+             f"Partition table: {report.get('partition_table') or 'none recognized'}",
+             ("Sector size: " + (f"{report['sector_size_bytes']} bytes" if report.get("sector_size_bytes") else "not reported")),
+             f"Whole-image filesystem: {filesystem(report.get('whole_image'))}"]
+    for row in report.get("partitions", []):
+        lines.append(f"• Partition {row.get('index')}: start sector {row.get('start_sector')}; {row.get('sectors')} sectors; {row.get('size_bytes')} bytes")
+        lines.append(f"  Partition type: {row.get('partition_type') or 'unknown'}; name: {row.get('partition_name') or '(none reported)'}")
+        lines.append(f"  Filesystem: {filesystem(row.get('filesystem'))}")
+    lines.extend(f"Note: {note}" for note in report.get("notes", []))
+    lines.append("Inspection alone cannot enable restore or flashing. Use a separately verified backup to restore.")
+    return lines
+
+
 def report_lines(action, report):
+    if action == "inspect-image":
+        return layout_report(report)
     if action == "recommend":
         return recommendation_report(report)
     if action in REVIEW_ACTIONS:
@@ -383,6 +423,13 @@ def main():
         value = filedialog.askdirectory(parent=root, mustexist=True, title=f"Choose {key} folder")
         set_folder(key, value)
 
+    def choose_image():
+        value = filedialog.askopenfilename(parent=root, title="Choose ordinary simulated image file",
+                                           filetypes=[("Image files", "*.img *.raw *.bin"), ("All files", "*")])
+        if value and not state.busy:
+            state.image = value
+            start("inspect-image")
+
     def choose_routes():
         value = filedialog.askopenfilename(parent=root, title="Choose reviewed route file from target build")
         set_folder("routes", value)
@@ -432,6 +479,9 @@ def main():
     controls["firmware"].bind("<<ComboboxSelected>>", firmware_changed)
     controls["plan"] = ttk.Button(inner, text="Preview", command=lambda: start("plan"))
     controls["plan"].pack(side="right")
+    ttk.Label(source, text="Image inspection is read-only and separate from folder selection.", wraplength=460).grid(row=2, column=0, sticky="w", pady=(5, 0))
+    controls["choose_image"] = ttk.Button(source, text="Inspect simulated image…", command=choose_image)
+    controls["choose_image"].grid(row=2, column=1, sticky="e", pady=(5, 0))
 
     backup = block("2. Keep a verified backup", 3, "backup")
     controls["new_backup"] = ttk.Button(backup, text="New backup…", command=choose_new_backup)
@@ -527,11 +577,12 @@ def main():
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
-                results.put((action, call_cli(args), None))
+                value = call_cli(args[1:], cli=LAYOUT_PROBE) if action == "inspect-image" else call_cli(args)
+                results.put((action, value, None))
             except Exception as exc:
                 results.put((action, None, str(exc)))
         threading.Thread(target=worker, daemon=False).start()
@@ -553,7 +604,7 @@ def main():
         else:
             state.completed(action, value)
             last_report = value
-            status.set({"plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)

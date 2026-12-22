@@ -41,7 +41,7 @@ class DesktopWorkflowTest(unittest.TestCase):
     def test_busy_blocks_every_operation(self):
         w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
                      ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
-        for action in ('plan', 'backup', 'verify', 'recommend', 'restore', *REVIEW_ACTIONS):
+        for action in ('plan', 'backup', 'verify', 'recommend', 'restore', 'inspect-image', *REVIEW_ACTIONS):
             with self.subTest(action=action):
                 self.assertFalse(w.ready(action))
                 with self.assertRaises(DesktopError):
@@ -195,6 +195,32 @@ class DesktopWorkflowTest(unittest.TestCase):
             self.assertIn(phrase, text)
         w.failed("recommend")
         self.assertFalse(w.ready("recommend"))
+
+    def test_image_inspection_is_independent_and_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "simulated card.img"
+            image.write_bytes(b"ordinary image fixture")
+            w = Workflow(source="/tmp/source", backup="/tmp/backup", target="/tmp/target", image=str(image))
+            self.assertTrue(w.ready("inspect-image"))
+            self.assertFalse(w.ready("restore"))
+            self.assertEqual(w.arguments("inspect-image"), ["inspect-image", str(image.resolve())])
+            report = {"firmware": "unknown", "status": "partitioned", "partition_table": "mbr", "sector_size_bytes": 512, "size_bytes": 4096,
+                      "whole_image": {"status": "unrecognized"},
+                      "partitions": [{"index": 1, "start_sector": 1, "sectors": 4, "size_bytes": 2048, "partition_type": "c", "partition_name": "fixture", "filesystem": {"status": "identified", "type": "vfat", "label": "TEST"}}],
+                      "notes": ["fixture-only note"]}
+            text = "\n".join(report_lines("inspect-image", report))
+            for phrase in ("read-only", "Firmware: unknown", "Partition table: mbr", "Sector size: 512 bytes", "start sector 1", "4 sectors", "Partition type: c", "type: vfat", "label: TEST", "fixture-only note"):
+                self.assertIn(phrase, text)
+            w.completed("inspect-image", report)
+            self.assertEqual((w.source, w.backup, w.target), ("/tmp/source", "/tmp/backup", "/tmp/target"))
+            self.assertFalse(w.ready("restore"))
+            self.assertEqual(image.read_bytes(), b"ordinary image fixture")
+            w.image = directory
+            with self.assertRaises(DesktopError):
+                w.arguments("inspect-image")
+            w.completed("verify", {"verified": True})
+            w.failed("inspect-image")
+            self.assertTrue(w.ready("restore"))
 
     def test_actual_cli_workflow(self):
         cli = Path(os.environ.get("BIRD_DESKTOP_CLI", Path(__file__).with_name("migrate.py"))).resolve()
