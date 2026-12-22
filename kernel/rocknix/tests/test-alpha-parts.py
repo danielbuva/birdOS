@@ -2,6 +2,7 @@
 """Host fixture: disjoint ownership, faithful joins and one-line embedding."""
 import filecmp
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -29,6 +30,14 @@ def fail(fn, reason):
         raise AssertionError(reason)
 
 
+# A Tools row names a part exactly when the build can leave that part out. A
+# missing name shows a dead row; an early one hides a tool the card has.
+launcher = (ROOT/"launcher/bird-launcher.c").read_text()
+named = dict(re.findall(r'\[TOOL_(\w+)\] = "([a-z0-9-]+)"', launcher.split("tool_part[TOOLS_COUNT] = {")[1].split("};")[0]))
+rows = {"PORTMASTER": "portmaster-runtime", "BLUETOOTH": "bluetooth", "WIFI": "wifi", "IMPORT_SAVES": "save-import"}
+assert named == {row: part for row, part in rows.items() if part in parts and parts[part][0]}, named
+
+
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
     full = tmp/"SYSTEM"
@@ -36,7 +45,8 @@ with tempfile.TemporaryDirectory() as d:
         for name in paths:
             directory = name in ("usr/lib/koreader", "usr/share/box86", "usr/share/box64",
                                  "usr/config/PortMaster", "usr/config/ppsspp",
-                                 "usr/share/ppsspp-defaults", "usr/config/drastic")
+                                 "usr/share/ppsspp-defaults", "usr/config/drastic",
+                                 "usr/lib/bird-import")
             put(full, name+"/payload" if directory else name, part.encode()).chmod(0o751)
     put(full, "usr/bin/retroarch32")
     put(full, "usr/lib32/libc.so.6")
@@ -49,7 +59,7 @@ with tempfile.TemporaryDirectory() as d:
     (full/"usr/lib/koreader/hardlink").hardlink_to(full/"usr/lib/koreader/payload")
 
     p = plan(full)["parts"]
-    assert len(p) == 6
+    assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
     assert len(leaves) == len(set(leaves))
@@ -88,7 +98,7 @@ with tempfile.TemporaryDirectory() as d:
         embedded = plan(full, selected)["parts"]
         assert not embedded[part]["links"] and not embedded[part]["packed"]
         assert all(part not in row["requires"] for row in embedded.values())
-        assert sum(row["packed"] for row in embedded.values()) == 5
+        assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
 
     packed, _, deps, roots = parts["ppsspp"]
     mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
@@ -134,7 +144,7 @@ with tempfile.TemporaryDirectory() as d:
         books = tmp/"readback/koreader/usr/lib/koreader"
         assert (books/"payload").samefile(books/"hardlink")
         verify = lambda: tool["verify"](full, tree, tmp/"readback")
-        assert verify()["packs"] == 6
+        assert verify()["packs"] == len(parts)
         extra = put(books, "extra")
         fail(verify, "pack file inventory differs")
         extra.unlink()

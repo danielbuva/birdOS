@@ -46,14 +46,13 @@ def defaults(tree):
                 settings[key] = value
     settings.update({"system.suspendmode": "off", "system.suspend.enable": "1",
                      "system.suspend.enable_timed_shutdown": "1",
-                     "system.suspend.park_cores": "1", "system.timezone": "UTC",
+                     "system.suspend.park_cores": "0", "system.timezone": "UTC",
                      "clouddrive.mounted": "0", "ssh.enabled": "0", "wifi.enabled": "0"})
     if not settings.get("system.hostname"):
         raise ValueError("missing hostname would trigger full stock recovery")
     files[cfg] = files[cfg + ".backup"] = "".join(
         sorted(f"{k}={v}\n" for k, v in settings.items())).encode()
     files[".config/sleep.conf.d/sleep.conf"] = (HERE / "stock-root/bird-sleep.conf").read_bytes()
-    files[".config/swap.conf"] = (HERE / "stock-root/bird-swap.conf").read_bytes()
     files[".configured"] = b""  # userconfig-setup would rsync every application.
     files[".bird-storage"] = b"bird-storage-v1\n"
     # usercache-setup imports the upstream password when this line is

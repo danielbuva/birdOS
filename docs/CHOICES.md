@@ -1,7 +1,7 @@
 # A birdOS made from your choices
 
 > **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
-> It is connected to the six packs since 2026-12-22, with the download still off.
+> It is connected to the packs since 2026-12-22, with the download still off.
 >
 > - dani decided on **one build with one signature**. A person's card is a set of its
 >   packs. The page never makes separately built or separately signed versions.
@@ -25,9 +25,9 @@ Judged by what ends up on the card, not by what the page can export.
 | --- | --- | --- |
 | GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
-| Wi-Fi | Drivers and NetworkManager | A way to enter a network. A fresh card has none |
+| Wi-Fi | Drivers, NetworkManager and [Tools > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
-| Bluetooth | Yes, as a command | A menu screen |
+| Bluetooth | Yes, with a Tools > Bluetooth screen | A try on a console |
 | TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
@@ -56,12 +56,13 @@ leaves SYSTEM:
 | Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
 | PSP | 27,684,864 | |
 | 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
-| DS (DraStic) | 8,069,120 | Small, but separate so it can be withdrawn |
+| DS (`ds`, DraStic today) | 8,069,120 | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
+| Import saves (`save-import`) | 16,384 | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
 
 **Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is
-302,567,424 bytes and the base without the six parts is 171,024,384. The split
+302,567,424 bytes and the base without the first six parts is 171,024,384. The split
 matched the full tree (11,792 entries, 2,307 of them packed), and the only
-dangling links in the base are the 15 declared mount links. Base and all six
+dangling links in the base were the 15 declared mount links (`save-import` adds one). Base and those six
 together are 348,499,968 bytes, 46 MB more than the full SYSTEM. SYSTEM uses
 zstd level 19 and the packs use LZ4 HC, which is the likely cause (inferred from
 the recipes, not tested). Step 5 should compare both on C.
@@ -98,6 +99,40 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   background after the menu is up, and wait only if a launch comes first.
   Check the memory each mount holds before choosing that.
 - Selecting a game whose pack is missing says so in the menu.
+- **Tools rows follow the card.** Import saves (the last row) and PortMaster have
+  no row on a card whose `Bird/choices.txt` leaves their part out. The menu reads
+  that file only after it has drawn Tools, so boot, drawing and starting a game
+  read nothing extra. Before the first visit after a start every row is assumed.
+  The answer is kept in `/run`, so later visits are right from the first frame.
+  A missing or damaged file shows every row, since such a card has every part.
+  If a part was chosen but Tools > Update has not added it yet, its row shows
+  and returns to the menu. The mount at the press is part of the launch work
+  (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
+- **Wi-Fi and Bluetooth** use the same table (`tool_part` in
+  [the launcher](../launcher/bird-launcher.c)). They are on every card today, so
+  their rows always show. When `wifi` or `bluetooth` becomes a row in
+  `alpha-parts.py`, name it in that table in the same commit; `test-alpha-parts.py`
+  fails until both agree.
+- **A feature can become a part after cards exist.** An update keeps every part
+  the card did not leave out ([the rule](#what-an-update-keeps)), so if Wi-Fi
+  becomes a part, an older card gets it and keeps its row.
+
+### What an update keeps
+
+`Bird/choices.txt` lists every part the card knows as `name` (on the card) or
+`-name` (left out). The updater and rescue tool read it like this:
+
+| A part of the new build that is | Gets |
+| --- | --- |
+| listed by name, or needed by one that is kept | installed |
+| listed as `-name` | left out |
+| in neither list | installed, since the card's build had that function |
+| in neither list, and marked `extra` in the signed description | left out: no older build had it |
+
+A missing or damaged file leaves nothing out. Before selecting a new build the
+updater writes down every one of its parts, so the menu's rule (a row shows
+only for a listed name) stays right. A part that is brand new, not split off
+from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### In the browser
 
@@ -110,7 +145,8 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
-  then one pack name per line in sorted order, with what they need included. Spaces
+  then one line for every part, sorted by name: the name when chosen (with what
+  it needs) or `-name` when left out. Spaces
   fill the rest of the reserved 4 KiB, so ignore trailing space.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
@@ -161,6 +197,9 @@ browser can't hold the key.
 
 ## Before an option appears on the page
 
+How Wi-Fi, Bluetooth and HDMI become parts of the build is planned in
+[OPTIONAL_HARDWARE](OPTIONAL_HARDWARE.md).
+
 Remove it from `hidden` in [options.json](../configurator/options.json) only when
 every point is done. Being in the build or passing a guest test is not enough.
 
@@ -179,15 +218,15 @@ a part that can be left out becomes a choice.
 | Step | What | Who | Needs |
 | --- | --- | --- | --- |
 | 1 | Cut and join the image | Alpha thread | Done on a host |
-| 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done on a host, not on a unit |
-| 3 | Build SYSTEM without the six packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
+| 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done in the emulated console, not on a unit |
+| 3 | Build SYSTEM without the packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
 | 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
 | 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
 | 7 | Connect the page to the parts | Alpha thread | Done with a made-up build, in Chromium. Turned on with one entry in `options.json` once step 6 exists |
 | 8 | Join Wi-Fi: a name and password typed on the page go into the card and are read once at first start. They never leave the browser. Unlocks PortMaster | Alpha thread, then Mac | - |
 | 9 | TV output as a second display tree in the same build | Dot, then Mac with a TV | - |
-| 10 | Bluetooth screen in the menu | Mac | - |
+| 10 | Bluetooth screen in the menu: written and host-tested ([BLUETOOTH](BLUETOOTH.md#the-screen)) | Mac on C | - |
 | 11 | Themes | Later | **dani** |
 
 The image of step 6 must be able to update itself: run

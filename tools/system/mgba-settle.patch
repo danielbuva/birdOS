@@ -1,8 +1,8 @@
 diff --git a/include/mgba/internal/gba/savedata.h b/include/mgba/internal/gba/savedata.h
-index 7fec242..830f655 100644
+index 6227be25e..ef52e40c0 100644
 --- a/include/mgba/internal/gba/savedata.h
 +++ b/include/mgba/internal/gba/savedata.h
-@@ -100,6 +100,7 @@ void GBASavedataDeinit(struct GBASavedata* savedata);
+@@ -99,6 +99,7 @@ void GBASavedataDeinit(struct GBASavedata* savedata);
  
  void GBASavedataMask(struct GBASavedata* savedata, struct VFile* vf, bool writeback);
  void GBASavedataUnmask(struct GBASavedata* savedata);
@@ -10,11 +10,11 @@ index 7fec242..830f655 100644
  size_t GBASavedataSize(const struct GBASavedata* savedata);
  bool GBASavedataClone(struct GBASavedata* savedata, struct VFile* out);
  bool GBASavedataLoad(struct GBASavedata* savedata, struct VFile* in);
-diff --git a/src/core/core-serialize.c b/src/core/core-serialize.c
-index 6f70d07..381294e 100644
---- a/src/core/core-serialize.c
-+++ b/src/core/core-serialize.c
-@@ -538,6 +538,11 @@ bool mCoreLoadStateNamed(struct mCore* core, struct VFile* vf, int flags) {
+diff --git a/src/core/serialize.c b/src/core/serialize.c
+index ff8a9a867..d63e0fc20 100644
+--- a/src/core/serialize.c
++++ b/src/core/serialize.c
+@@ -544,6 +544,11 @@ bool mCoreLoadStateNamed(struct mCore* core, struct VFile* vf, int flags) {
  	}
  	bool success = core->loadState(core, state);
  	mappedMemoryFree(state, core->stateSize(core));
@@ -27,7 +27,7 @@ index 6f70d07..381294e 100644
  	core->loadExtraState(core, &extdata);
  
 diff --git a/src/gba/savedata.c b/src/gba/savedata.c
-index 90ef1c0..465c03d 100644
+index 64075b309..03bf20d64 100644
 --- a/src/gba/savedata.c
 +++ b/src/gba/savedata.c
 @@ -117,7 +117,21 @@ static void _flashRestoreBank(struct GBASavedata* savedata, int bank) {
@@ -53,10 +53,10 @@ index 90ef1c0..465c03d 100644
  	int bank = _flashBank(savedata);
  	struct VFile* oldVf = savedata->vf;
 diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
-index 4b05a42..fccb822 100644
+index abed4cc7c..6bd64091c 100644
 --- a/src/platform/libretro/libretro.c
 +++ b/src/platform/libretro/libretro.c
-@@ -2284,6 +2284,12 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* i
+@@ -2253,6 +2253,12 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* i
  void* retro_get_memory_data(unsigned id) {
  	switch (id) {
  	case RETRO_MEMORY_SAVE_RAM:

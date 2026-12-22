@@ -188,9 +188,9 @@ comparison only. No test mounts a real card.
 
 By default the panel-only DTB skips HDMI probing and route discovery.
 For the alternate private fixture run `BIRD_HDMI=on tools/system/build.sh boot-test`.
-This pairs the original verified board tree with the
-[bird-hdmi](../../docs/HDMI.md) sound route and checks the installed helper
-before stubbing volume in the guest. Keep
+This pairs the original verified board tree with the same SYSTEM, whose
+audio session routes [HDMI sound](../../docs/HDMI.md) itself, before
+stubbing volume in the guest. Keep
 the configurator status untested pending physical hotplug and audio tests.
 `BIRD_PROFILE=console-multilib` boots the image with both ABIs instead of
 `console-full`, in either display mode.
@@ -500,7 +500,7 @@ The runtime binds [managed core pairs](../../docs/COMPONENTS.md) after
 application readiness. Fixed roots prepare the two digests once under
 `/usr/lib/bird/core-id`. Split roots read them from the verified pack.
 The runner exports the selected directory, basename and identity and
-prepares provider-specific save and state paths. Scope both libretro
+prepares the core's [save and state paths](../../docs/DATA_V1.md#managed-core-ownership). Scope both libretro
 paths and disable the basename cache after override loading. Never persist
 those session values. Check both overlay shadow cases through application
 launch and resume on the [actual frontend](../../docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay).
@@ -645,7 +645,7 @@ Neither has been observed on a handheld.
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
 | CPU and GPU governor | `bird-powerstate` sets a default at startup, then the saved setting, the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
-| Timed shutdown | None | `bird-standby` |
+| Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
 It restores an interrupted warning on its next battery check, up to 40 s
@@ -712,6 +712,11 @@ Release serially before CPU bring-up. The fixed controls can exec the
 existing native resume entry when a snapshot is present. A failed exec
 falls through to the wrapper. New closes still verify the provider.
 See [C controls and limits](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby).
+
+When the shutdown timer runs out, use deep sleep instead if the loader
+offers it. Today's does not, so nothing changes yet. Never on a cable, and
+only with the native charge owner. `system.suspend.deep=0` turns it off. See
+[deep sleep](../../docs/DEEP_SLEEP.md).
 
 Blank before waiting for audio and cancel stale setup on wake. Keep
 the panel, governor, LED, online CPU and mute recovery state in RAM.

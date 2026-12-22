@@ -130,10 +130,10 @@ def inspect_move(root, old, new):
     check(max(len(s.encode()) for s in (old,new)) + len("/storage/roms/") <= 4095, "path too long")
     game = game_identity(root, old, new)
     sources = [root/"Saves"]
-    # Managed RAM uses the same provider key as the state. Neither
-    # depends on the other existing, including after a failed write.
+    # Neither managed RAM nor a state depends on the other existing,
+    # including after a failed write. Older builds left _p1_ folders.
     for provider in sorted((root/"Saves").iterdir()):
-        if re.fullmatch(r"[A-Za-z0-9_]+_p1_[0-9a-f]{64}_[0-9a-f]{64}", provider.name):
+        if re.fullmatch(r"[A-Za-z0-9_]+(_p2|_p1_[0-9a-f]{64}_[0-9a-f]{64})", provider.name):
             check(not provider.is_symlink() and provider.is_dir(), "unexpected save provider")
             sources.append(provider)
     for core in sorted((root/"States").iterdir()):

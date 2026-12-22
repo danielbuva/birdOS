@@ -10,6 +10,9 @@ RUNNER=/flash/bird/run-content.sh
 CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
 CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
+BLUETOOTH=/usr/bin/bird-bluetooth
+CRASHLOG=/usr/bin/bird-crashlog
+IMPORT_SAVES=/usr/lib/bird-import/import_screen.py
 REQUEST=/run/bird/bird-launch-request
 FIRST_FRAME=/run/bird/bird-first-frame-ready
 HANDOFF_ACTION=/run/bird/bird-launch-action
@@ -511,6 +514,57 @@ run_update() {
 	return 0
 }
 
+# Tools > Bluetooth (docs/BLUETOOTH.md#the-screen). A card without Bluetooth
+# has no program, and the menu comes straight back.
+run_bluetooth() {
+	if [ ! -x "$BLUETOOTH" ]; then
+		printf 'bird bluetooth not on this card\n'
+	elif ! "$BLUETOOTH" screen; then
+		printf 'bird bluetooth screen failed; returning to launcher\n'
+	fi
+	return 0
+}
+
+# Tools > Import saves (docs/DATA_V1.md#saves-from-muos-knulli-or-rocknix).
+# A card made without that choice has no program, and the menu comes back.
+run_import_saves() {
+	if [ ! -r "$IMPORT_SAVES" ]; then
+		printf 'bird import saves not on this card\n'
+	elif ! python3 -B "$IMPORT_SAVES"; then
+		printf 'bird import saves failed; returning to launcher\n'
+	fi
+	return 0
+}
+
+# Tools > Problem report (docs/CRASH_LOG.md#problem-report). The menu's last
+# frame stays up while the report is written; the screen then says where it
+# is, or that the card could not take it, until A or B.
+run_problem_report() {
+	local name
+	if name=$("$CRASHLOG" report); then
+		printf 'bird problem report saved=%s\n' "$name"
+		"$INPUT_TESTER" --problem-report "$name" || :
+	else
+		printf 'bird problem report failed\n'
+		"$INPUT_TESTER" --problem-report || :
+	fi
+	return 0
+}
+
+# Tools > Wi-Fi (docs/WIFI.md). The screen starts the network itself; the
+# radio goes off again before the menu returns. A card without Wi-Fi has no
+# NetworkManager, and the menu comes straight back.
+run_wifi() {
+	if [ ! -x /usr/sbin/NetworkManager ]; then
+		printf 'bird wifi not on this card\n'
+		return 0
+	fi
+	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
+	/flash/bird/bird-network.sh stop ||
+		printf 'bird wifi network stop unresolved status=%s\n' "$?"
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -538,6 +592,10 @@ dispatch_handoff_action() {
 		15) consume_handoff_action && run_input_tester ;;
 		16) consume_handoff_action && run_battery_settings ;;
 		17) consume_handoff_action && run_update ;;
+		18) consume_handoff_action && run_bluetooth ;;
+		19) consume_handoff_action && run_import_saves ;;
+		20) consume_handoff_action && run_problem_report ;;
+		21) consume_handoff_action && run_wifi ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -550,7 +608,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -776,6 +834,20 @@ library_index_content_running() {
 	return 1
 }
 
+# After an update, bring over saves that an older build kept under the name of
+# its core files (docs/DATA_V1.md). It steps aside for a game, and a finished
+# card costs one name lookup.
+start_save_adoption() {
+	[ ! -e /storage/bird-data/Bird/state/saves-p2 ] || return 0
+	(
+		trap - TERM HUP INT
+		sleep "$LIBRARY_INDEX_DELAY"
+		set --
+		command -v ionice >/dev/null 2>&1 && set -- ionice -c 3
+		exec "$@" nice -n 19 "$CONTENT_CLIENT" adopt
+	) >"$LOG_DIR/save-adoption.log" 2>&1 </dev/null &
+}
+
 start_library_index() {
 	[ -r "$LIBRARY_INDEX" ] || return 0
 	[ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
@@ -799,6 +871,7 @@ start_library_index() {
 # A restarted supervisor must honor an armed crash guard from its predecessor
 # before adopting or starting any launcher process.
 wait_content_cleanup
+start_save_adoption
 start_library_index
 
 if load_early_launcher; then
@@ -860,6 +933,10 @@ while :; do
 		15) run_input_tester ;;
 		16) run_battery_settings ;;
 		17) run_update ;;
+		18) run_bluetooth ;;
+		19) run_import_saves ;;
+		20) run_problem_report ;;
+		21) run_wifi ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
 				"$RESULT"

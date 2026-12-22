@@ -105,7 +105,6 @@ RUNTIME_FILES = (
     "bird-fixed-rumble.sh",
     "bird-fixed-turbo.sh",
     "bird-controller-profile",
-    "bird-swap.conf",
     "bird-suspend-policy.generated.sh",
     "bird-sleep.conf",
     "mpv-input.conf",

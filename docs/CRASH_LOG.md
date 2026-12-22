@@ -57,13 +57,13 @@ win over it when they survive.
 | When | Who | What |
 | --- | --- | --- |
 | After the collector has saved the previous ending | bird-crashlog, nice 19, after the menu | Overwrites the line with `running` for this boot and fsyncs it |
-| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place and starts that write, so it overlaps unmounting. The `sync` already at the end waits for it |
+| In a shutdown, forced ones included, once every process is gone and the first `sync` has put saves on the card | bird-init | Changes `running` to `clean` in place. The `sync` already at the end writes it |
 | When a shutdown starts and the kernel has had an oops | bird-init | Saves the last 64 KiB of kernel messages to `kernel-oops.txt`, before anything can get stuck. The next start moves them to the crash directory as `kernel-messages` |
 
 - Nothing runs before the menu or at a game launch. Each start costs one small
   write, and each shutdown changes one sector inside a `sync` it already does.
   Without an oops the shutdown adds a handful of system calls. On C that is
-  [at most about 0.03 s](#device-trial), before the early start of the write.
+  [at most about 0.03 s](#device-trial).
 - The file is overwritten in place, so after the first start no space is
   allocated and no directory entry replaced.
 - bird-init changes only a note with its own boot ID. A shutdown before the
@@ -74,6 +74,76 @@ win over it when they survive.
 - After an oops that ends in a freeze or a held power key the messages are
   lost. A reader that saved them at once would need another process or a wakeup
   of bird-init for every kernel message, so there is none.
+
+## Problem report
+
+**Tools > PROBLEM REPORT** saves one text file a tester can post in public:
+`Bird/reports/report-NN.txt` on BIRD-DATA. State: **host-tested only, not on a
+unit.**
+
+| Step | Who | What |
+| --- | --- | --- |
+| Press | [launcher](../launcher/bird-launcher.c) | Sixth Tools row, action 20. The menu's frame stays on screen |
+| Write | `bird-crashlog report` ([bird-crashlog.c](../tools/system/bird-crashlog.c)), started by [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Builds the file as `report.tmp`, fsyncs it, renames it to the next free number without replacing anything (`RENAME_NOREPLACE`), fsyncs the folder, prints the name |
+| Show | `bird-input-tester --problem-report NAME` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED ON THE BIRD-DATA DRIVE AS BIRD/REPORTS/REPORT-NN.TXT", or "REPORT NOT SAVED". A or B returns to the Tools row |
+
+What the file holds, in this order:
+
+- **The console:** build name (`bird_release`), kernel, model, memory, each
+  card's size, maker and product name, free space on BIRD-DATA, battery,
+  CPU temperature and uptime.
+- **Settings:** birdOS's own, read the way their owners read them: charge
+  limit and USB passthrough, menu dimming, power mode, save folders, the
+  Bluetooth switch and the packs this card has.
+- **Logs:** `last-restart.txt`; the summary of each crash directory, newest
+  first; the newest one's records (24 KiB each at most); the last 32 KiB of
+  this start's kernel messages; the last 16 KiB of the menu's log
+  (`Bird/log/stock-root-supervisor.log`).
+
+Nothing private, because testers post it in public. Settings and console lines
+are built from known fields, so they can't carry a name. Every log line passes
+[bird-report.h](../tools/system/bird-report.h) first:
+
+| Removed | Example |
+| --- | --- |
+| Everything after the first folder of the user's own things (ROMS, MEDIA, Saves, States, screenshots, ports, remappings, home and the rest in the header). The ROMS system folder and the file extension stay | `/storage/roms/gba/My Game (USA).gba` becomes `/storage/roms/gba/<private>.gba` |
+| The value after SSID, PSK, password, passphrase, secret, token, host, user or nick name, to the end of the line | `SSID "<private>` |
+| Serial numbers and UUIDs, one word. A boot ID stays: it names no device | `SerialNumber: <private>`, `root=PARTUUID=<private>` |
+| The name of a Bluetooth device | `input: <private> as /devices/virtual/...`, `pairing <private>` |
+| Wi-Fi and Bluetooth addresses, BlueZ `dev_` paths, IPv4 and IPv6 addresses | `XX:XX:XX:XX:XX:XX`, `<ip>` |
+| A line over 2 KiB, whole, so no path is split where its second half no longer looks like a path | `<long line left out>` |
+
+Never read: the card's serial number or CID, system.cfg apart from the
+Bluetooth switch, favorites, recents, the library, the network and Bluetooth
+stores, and the other files in `Bird/log`. Names have spaces and quotes
+("Link's Awakening"), so only the quote that opened a private path, a tab or a
+following `key=` ends it; the rest of that line goes with it. A Bluetooth
+device's own name goes too, because people name them after themselves. A USB
+device's product name can still appear in a kernel line.
+
+Costs: nothing at start or in the menu, and nothing runs until the row is
+pressed. Launcher text grows 16 bytes (final 62,364 -> 62,380, early 58,868
+-> 58,884), the input tester's 1,240 (14,772 -> 16,012; aarch64, clang 18,
+the pinned command contract). `bird-crashlog` grows by about
+13 KiB of text on an x86-64 host build; the code its boot run uses is
+unchanged. A report is about 160 KiB at most; old reports stay until the
+tester deletes them.
+
+Not a configurator choice: it has no dependency and no background cost, and
+it is how testers report problems ([feature policy](../DEV_PLAN.md#feature-policy)).
+The slot theme's launcher has no row yet, like Update and Bluetooth.
+
+```sh
+./run-host-tests.sh crashlog-report   # redaction cases, a planted-secrets report, numbering, failures
+```
+
+Needs a unit (B): open Tools > PROBLEM REPORT twice with BIRD-DATA mounted.
+Expect the saved screen with report-01 and then report-02, both files on the
+card, A back to the Tools row, `bird problem report saved=` in the menu log,
+and no change to `bird-bench.py` menu numbers. Then read a report on the Mac:
+no game, Wi-Fi or Bluetooth name, address or serial number, and the kernel
+section filled (klogctl works under bird-init). Fill BIRD-DATA or remove it
+and expect the not-saved screen and the menu back.
 
 ## Why this placement
 
@@ -190,8 +260,9 @@ refresh. Only a loader change could help C, and none is planned.
 attribute a size of 4096 bytes, and the collector read from what it took for the
 end. It now reads from the start. The registers themselves read all zeros on C
 and `on 0x04 off 0x02` on A. After a menu power-off and the power button C reads
-`on 0x01 off 0x02`, so it does store a cause. Its zeros came from before that.
-The value stays through later restarts and describes the last power cycle.
+`on 0x01 off 0x02`, so it does store a cause. After the next `reboot` it reads
+zeros again, while A and B keep theirs. C also loses its RAM in a restart, so
+C's restart probably cuts power to more than the processor. Not measured.
 
 ## Device trial
 
@@ -216,5 +287,6 @@ minimum on stable power:
 
 1. Hold the power key on C until it goes off, then on: expect
    `ended-without-shutdown`.
-2. With the next build, time the restart again. It starts writing the note
-   earlier, which is host-tested only. Drop that if it shows no gain.
+
+Tried and dropped: starting to write the note during unmounting (build 10) gave no
+gain, 2.32 s [2.28 to 2.34], n=8, against 2.33.

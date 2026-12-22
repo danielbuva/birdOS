@@ -55,5 +55,56 @@ int main(void)
     assert(bird_bond_audio(file("[General]\nServices=00001108-0000-1000-8000-00805f9b34fb;"
                                 "0000110B-0000-1000-8000-00805f9b34fb;\n")));
     assert(!bird_bond_audio(file("Name=0000110b-\nServices=00001124-0000-1000-8000-00805f9b34fb;\n")));
+
+    /* Tools > Bluetooth: names in the face's capitals, one ? per character it lacks. */
+    char text[16];
+    bird_screen_text(text, sizeof(text), "8BitDo Pro 2");
+    assert(!strcmp(text, "8BITDO PRO 2"));
+    bird_screen_text(text, sizeof(text), "Jos\xc3\xa9's pad_1");
+    assert(!strcmp(text, "JOS?'S PAD?1"));
+    bird_screen_text(text, 6, "abcdefgh");
+    assert(!strcmp(text, "ABCDE"));
+    bird_screen_text(text, sizeof(text), "[x]{}~\x7f");
+    assert(!strcmp(text, "?X?????"));
+
+    char line[BIRD_SCREEN_COLUMNS + 1];
+    bird_screen_line(line, "BLUETOOTH", "ON");
+    assert(strlen(line) == BIRD_SCREEN_COLUMNS && !strncmp(line, "BLUETOOTH ", 10) &&
+           !strcmp(line + BIRD_SCREEN_COLUMNS - 3, " ON"));
+    bird_screen_line(line, "A VERY LONG CONTROLLER NAME THAT RUNS ON", "CONNECTED");
+    assert(!strcmp(line, "A VERY LONG CONTRO CONNECTED"));
+    bird_screen_line(line, "PAIR A CONTROLLER", "");
+    assert(!strncmp(line, "PAIR A CONTROLLER ", 18) && line[BIRD_SCREEN_COLUMNS - 1] == ' ');
+    bird_screen_line(line, "X", "A VALUE LONGER THAN THE TWENTY EIGHT COLUMNS");
+    assert(strlen(line) == BIRD_SCREEN_COLUMNS && line[0] == 'A');
+
+    /* Drawing: the A glyph's top row at three times its size, and nothing outside. */
+    static unsigned fb[40 * 30];
+    bird_screen_fill(fb, 40, 0, 0, 40, 30, 1);
+    bird_screen_draw(fb, 40, 2, 2, "A", 3, 7);
+    assert(fb[2 * 40 + 2] == 1 && fb[2 * 40 + 5] == 7 && fb[4 * 40 + 13] == 7 && fb[2 * 40 + 14] == 1);
+    assert(fb[(2 + 9) * 40 + 2] == 7 && fb[29 * 40 + 39] == 1);
+    bird_screen_draw(fb, 40, 20, 2, "a\x01", 3, 9);  /* outside the face: blank */
+    for (unsigned i = 0; i < sizeof(fb) / sizeof(*fb); i++)
+        assert(fb[i] != 9);
+
+    /* Paired devices keep their order by address whatever connects. */
+    struct bird_device list[5] = {
+        { .path = "/c", .address = "CC:00:00:00:00:03", .paired = true, .connected = true },
+        { .path = "/n", .address = "00:00:00:00:00:01" },                 /* heard, not paired */
+        { .path = "/a", .address = "aa:00:00:00:00:01", .paired = true },
+        { .address = "00:00:00:00:00:00", .paired = true },             /* an empty slot */
+        { .path = "/b", .address = "BB:00:00:00:00:02", .paired = true },
+    };
+    int order[5];
+    assert(bird_paired_order(list, 5, order, 5) == 3 && order[0] == 2 && order[1] == 4 && order[2] == 0);
+    /* Full, it keeps the first ones listed, still in address order. */
+    assert(bird_paired_order(list, 5, order, 2) == 2 && order[0] == 2 && order[1] == 0);
+
+    /* The selected row stays in the three device rows. */
+    assert(bird_first_shown(0, 0, 0) == 0 && bird_first_shown(0, 1, 5) == 0);
+    assert(bird_first_shown(0, 2 + 3, 5) == 1 && bird_first_shown(1, 2 + 6, 7) == 4);
+    assert(bird_first_shown(4, 2 + 2, 7) == 2 && bird_first_shown(4, 2 + 5, 7) == 4);
+    assert(bird_first_shown(4, 0, 4) == 1 && bird_first_shown(2, 1, 2) == 0);
     return 0;
 }

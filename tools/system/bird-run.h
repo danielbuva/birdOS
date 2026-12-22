@@ -25,7 +25,9 @@
 #include <sys/wait.h>
 
 #define DECLINED 75
+#ifndef DATA
 #define DATA "/storage/bird-data"
+#endif
 #define STATE_DIR DATA "/Bird/state"
 #define LOGS DATA "/Bird/log"
 #define RECORD BIRD_RUN "/content-session.pid"
@@ -55,7 +57,9 @@
  * context starts. None of them names these programs. */
 #define NO_WORKAROUNDS "DRIRC_CONFIGDIR=/dev/null"
 
-static const struct tuple { const char *folder, *platform, *core, *program; } tuples[] = {
+/* The last two are the core's folders under Saves and States. They name no
+ * binary, so an update keeps using them (docs/DATA_V1.md). */
+static const struct tuple { const char *folder, *platform, *core, *program, *saves, *states; } tuples[] = {
 #include "content-tuples.h"
 };
 
@@ -197,8 +201,8 @@ static bool requested(struct game *g, const char *request)
         /* Only the signed option map may authorize a packed player. */
         return false;
 #else
-        static const struct tuple player = { NULL, "mpv", "mpv", "mpv" };
-        static const struct tuple reader = { NULL, "koreader", "koreader", "luajit" };
+        static const struct tuple player = { NULL, "mpv", "mpv", "mpv", NULL, NULL };
+        static const struct tuple reader = { NULL, "koreader", "koreader", "luajit", NULL, NULL };
         const char *dot = strrchr(title, '.');
         if (g->kind == 6 && (!strncmp(title, "WATCH/", 6) || !strncmp(title, "LISTEN/", 7))) {
             g->app = PLAYER_APP;
@@ -265,11 +269,9 @@ static bool reader_available(void)
 
 static bool save_paths(struct game *g)
 {
-    const char *core = g->tuple->core, *title = g->path + sizeof(ROMS) - 1;
-    return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s_p1_%s/%s",
-                            core, g->provider, title) < 1024 &&
-           (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s_p1_%s/%s",
-                            core, g->provider, title) < 1024;
+    const char *title = g->path + sizeof(ROMS) - 1;
+    return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s/%s", g->tuple->saves, title) < 1024 &&
+           (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s/%s", g->tuple->states, title) < 1024;
 }
 
 /* Only a managed save profile with a reviewed core identity comes here.
@@ -668,6 +670,8 @@ static bool folders(char *path)
     }
 }
 
+#include "bird-adopt.h"
+
 static int session_lock(void)
 {
     int fd = open(BIRD_RUN "/content-session.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0644);
@@ -820,6 +824,7 @@ static void child(struct game *g, int gate)
     if (id[32] != 'A')
         _exit(125);
     id[32] = 0;
+    oom_score(OOM_GAME);
     snprintf(extra[0], sizeof(*extra), "INVOCATION_ID=%s", id);
     snprintf(extra[1], sizeof(*extra), "BIRD_PROVIDER_ID=%s", g->provider);
     snprintf(extra[2], sizeof(*extra), "BIRD_PROVIDER_DIR=%s", g->directory);
@@ -1069,7 +1074,8 @@ static int session(struct game *g, struct scope *s, const char *request)
         close(fd);
     bird_perf_begin(g->tuple->core, g->app == READER);
     stage("provider-start");
-    result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    result = g->app || (adopted(g->tuple, g->path + sizeof(ROMS) - 1) &&
+                        folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */

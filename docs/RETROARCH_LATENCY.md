@@ -56,17 +56,30 @@ apps.
 2. `video_max_swapchain_images = "2"` on KMS. Test both software and
    hardware cores under steady and load-spike scenes. Reject increased
    dropped vblanks, frame-time tails, tearing or exit/reopen regression.
-3. `video_frame_delay = "1"` and `video_frame_delay_auto = "true"`
+3. (Tried on B with a 1 ms cap: 1 to 2 ms gained, as a 1 ms cap allows. The
+   next trial uses a 10 to 12 ms cap on light cores, see
+   [frame latency](FRAME_LATENCY.md#proposed-trial-a-real-frame-delay-on-light-cores).)
+   `video_frame_delay = "1"` and `video_frame_delay_auto = "true"`
    on a light, unthreaded core after step 2, never auto-zero as the
    first trial. Use identical input events plus an induced workload
    spike. Reject if it fails to recover pacing or worsens input latency
    tails or audio. Keep delay 0/auto off globally until that holds
    through hot scenes.
-4. `audio_driver = "pipewire"` at the same requested rate and delay,
+4. **In the development build (host only):** managed sessions write
+   `audio_driver = "pipewire"`, an empty `audio_device` and
+   `audio_out_rate = "48000"` together, since the graph and codec already
+   run at 48 kHz on B ([bird-session.h](../tools/system/bird-session.h)).
+   A run with a null audio driver keeps it. The device checks below still
+   decide whether it stays:
+   `audio_driver = "pipewire"` at the same requested rate and delay,
    then independently `audio_out_rate = "48000"` if the graph and
    codec are confirmed at 48 kHz. Compare request-to-first-sound, input
    to sound, negotiated formats, xruns and route changes. Reject any
    lost speaker/headphone/Bluetooth/USB route, drift or extra xruns.
+   The pinned driver asks the graph to take the whole buffer at once: 64 ms
+   becomes a 2048-frame quantum (42.7 ms), against 1024 measured on B.
+   [bird-pipewire.patch](../tools/system/bird-pipewire.patch) asks for a
+   quarter, as the ALSA driver does, which gives 512 (source, not measured).
    Only then trial `audio_latency = "48"` (match `audiolatency=48` where
    managed settings override); keep 64 or the current override if the
    backend or a tested core cannot sustain that buffer.

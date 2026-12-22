@@ -51,6 +51,10 @@ python3 -B kernel/uboot-fast/check/fel-image.py kernel/work/loader/loader.bin
 [tools/system/firmware.sh](../../tools/system/firmware.sh) separately builds
 the plain decoder from source for the [guest check](test-direct.sh).
 
+[sleep/build.sh](sleep/build.sh) builds a BL31 that offers
+[deep sleep](../../docs/DEEP_SLEEP.md). The item `sleep` of `jump/build.sh`
+puts it into a loader. That is a proposal: the build above does not use it.
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.

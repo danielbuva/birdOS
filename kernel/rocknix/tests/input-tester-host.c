@@ -434,6 +434,28 @@ int main(void) {
         ok &= check(!read_battery_settings(&settings), "battery tool accepted a malformed charge limit");
     }
 
+    {
+        char path[32];
+        ok &= check(report_name_text("Bird/reports/report-07.txt", path, sizeof(path)) &&
+                        strcmp(path, "BIRD/REPORTS/REPORT-07.TXT") == 0,
+                    "problem report name was not shown in the font's capitals");
+        ok &= check(report_name_text("Bird/reports/report-9998.txt", path, sizeof(path)),
+                    "a four-digit report number did not fit");
+        ok &= check(!report_name_text(0, path, sizeof(path)) &&
+                        !report_name_text("", path, sizeof(path)) &&
+                        !report_name_text("Bird/reports/report-01.tx", path, sizeof(path)) &&
+                        !report_name_text("Bird/reports/report-01.txt\nX", path, sizeof(path)) &&
+                        !report_name_text("Bird/reports/report-01 a.txt", path, sizeof(path)) &&
+                        !report_name_text("/etc/report-01.txt", path, sizeof(path)) &&
+                        !report_name_text("Bird/reports/report-0123456789012.txt", path, 16),
+                    "problem report screen accepted a name it should not show");
+        draw_report_result("Bird/reports/report-01.txt");
+        ok &= check(framebuffer[60U * BIRD_DEVICE_FB_WIDTH + 90U] == 0x00efe2d9U &&
+                        framebuffer[140U * BIRD_DEVICE_FB_WIDTH + 90U] == 0x00240a12U,
+                    "problem report screen did not draw its title and panel");
+        draw_report_result(0);
+    }
+
     if (!ok) return 1;
     printf("input-tester C tests: PASS\n");
     return 0;

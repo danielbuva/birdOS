@@ -75,61 +75,131 @@ panel timing limits and a physical cadence check. Do not infer more
 modes from the fact that the DRM mode list accepted the two currently
 described modelines.
 
-## 59.7275 Hz for GBA (proposal, host only)
+## Console refresh records (opt-in, host only)
 
-**Analysis and host test; nothing in the build changed.** dani, 2026-12-22:
-the panel is a nominal 60 Hz panel; the question is whether it can run at
-the GBA's 59.7275 Hz (16,777,216 / 280,896) for even frame pacing.
-[panel-timing.py](../tools/system/panel-timing.py) decodes the panel records,
-models the 7.0.11 dot-clock walk above (first exact divider, else the nearest
-rate below, which is what the kernel picks for the 59.73 and 50 Hz examples:
-25.882352 and 21.662337 MHz, not the table's), and searches records that
-only lengthen the front porches. [test-panel-timing.py](../kernel/rocknix/tests/test-panel-timing.py)
-pins the result and reproduces both advertised modes (78 MHz / 3, 156 MHz / 3).
+**State: experiment, off by default.** `panel_rates=0` in
+[kernel.sh](../tools/system/kernel.sh) keeps both panel descriptions exactly as
+pinned (their stock hashes are checked). `panel_rates=1` appends the records
+below and checks those hashes instead. No unit has shown any of them.
+[bird-refresh.patch](../tools/system/bird-refresh.patch) (RetroArch) and
+[h700-retime.patch](../tools/system/h700-retime.patch) (kernel) are in the
+build either way and do nothing without a record. Every record keeps today's
+26 MHz clock and moves only the front porches, so the switch is a retime with
+the panel on, not the full modeset (panel off and on, about 0.25 s each way by
+dani's estimate) the first records needed. No record becomes a default until
+launch and return are measured on B against `panel_rates=0` (dani,
+2026-12-22).
 
-| Record | Clock | Totals | Refresh | Off by | Clock source |
-| --- | ---: | --- | ---: | ---: | --- |
-| Today, preferred | 26,000 kHz | 813 × 533 | 60.000600 Hz | +4,572 ppm | pll-video0 78 MHz / 3 |
-| **Proposed** | **26,200 kHz** | **823 × 533** | **59.727488 Hz** | **−0.2 ppm** | pll-video0 393 MHz / 15 (24 MHz × 131 / 2 = 1,572 MHz) |
-| Fallback | 26,400 kHz | 814 × 543 | 59.728237 Hz | +12 ppm | pll-video0 132 MHz / 5 (528 MHz) |
+### What the cores report
 
-The proposed record is H **720/57/4/42**, V **480/33/4/16**, flags 0x0a: ten
-more clocks of horizontal front porch, same syncs and back porches, so the
-picture keeps its place. At −0.2 ppm the panel drifts one frame against the
-GBA every 21 hours; today's 60 Hz mode drifts one every 3.7 s. The clock is
-0.8% above today's and inside what other systems already drive on this
-panel: the stock timing BaseOS models is 820 × 536 at 26.18 MHz
-(59.569 Hz), and BaseOS's own 59.7275 Hz setting runs 26.25 MHz using the
-PLL's fractional mode. Mainline doesn't model that mode for the video PLLs
-(`pll_video0_clk` has no SDM), so here only integer N, M and dividers exist,
-and the line length is the free variable instead of the PLL fraction. The
-PLL runs much higher than for 60 Hz (1,572 vs 312 MHz, both inside the
-288–2,400 MHz the clock driver allows), so every switch relocks it. The
-fallback keeps it at 528 MHz if that misbehaves, or if G5 shows the faster
-PLL costs battery (unmeasured). HDMI shares pll-video0, so
-the TV tree (board task 45) must not use this mode while HDMI is on.
+RetroArch can only match the rate a core reports, so the records follow the
+pinned cores, not the consoles' published rates.
 
-**How birdOS would switch.** `panel-timing.py trial PANEL 16777216/280896 OUT`
-writes a copy of a panel description with this record added after the
-others, never preferred, so mode 0 and bird-kiosk stay at 60 Hz. RetroArch
-can pick it only in its explicit branch: it compares
-`clock / (htotal × vtotal)` as a float with `video_refresh_rate`, so it can
-tell 59.7275 from 60.0006, but birdOS's config pins
-`video_fullscreen_x/y = 0` ([bird-run.h][ra-config]) and that falls back to
-mode 0. A GBA launch would need 720 × 480 and `video_refresh_rate =
-59.727500` for that launch only, which is the gaming thread's and launch
-owner's call. Each switch is a full modeset (relock, panel disable and
-enable), on entering and on leaving the game.
+| System, core | Reports | Source |
+| --- | ---: | --- |
+| GB, GBC (Gambatte) | 59.727501 | `libretro.cpp:103`, 4,194,304 / 70,224 |
+| GBA (mGBA) | 59.727501 | `libretro.c:1367`, 16,777,216 / 280,896 |
+| SNES (snes9x) | 60.098812, PAL 50.006979 | `libretro.cpp:883` |
+| Mega Drive, Sega CD (Genesis Plus GX) | 59.922743, PAL 49.701459 | `libretro.c:3167`, `system.h:62–66` |
+| PC Engine (Beetle PCE Fast) | 59.82 | `libretro.cpp:43` |
+| NES (Nestopia) | 60.0, PAL 50.0 | `libretro.cpp:429` |
+| PlayStation (PCSX ReARMed) | 60.0, PAL 50.0; 59.817 / 49.751 with its fractional framerate option | `psxcounters.c:80–106` |
+| DS (DraStic, standalone under bird-kiosk) | not reported; the DS runs 33,513,982 / 560,190 = 59.826, DraStic runs it at 60.00 | [emulated](DSPERATE.md#the-screens-rate) |
 
-**What a person must check, per panel version** (both descriptions carry the
-same 26 MHz record; v2 is a different controller and must be tried on its
-own): the mode list shows the third mode; a GBA launch reports 59.7275 Hz and
-the clock reads 26.2 MHz with pll-video0 at 393 MHz (debugfs
-`clk/clk_summary`, where mounted); no tearing, rolling, colour shift or
-artefacts along the right edge; vblank intervals of 16.743 ms with no repeats over ten minutes of a
-moving test pattern; the blank on entry and exit, and that the menu returns at
-60 Hz every time, including after suspend and a failed commit. If the panel
-rejects the longer line, try the fallback record.
+So NES and PlayStation already match mode 0 (60.0006 Hz, 10 ppm), and a
+60.0988 Hz NES record would never be used: Nestopia runs the NES at 60.0.
+
+### The records
+
+`panel-timing.py pick` keeps the panel's 26 MHz clock, sync widths and back
+porches, moves only the front porches (shrinking by at most 8, growing as far
+as needed), and among records within 50 ppm takes the smallest change.
+Original consoles' crystals drift more than 50 ppm, so the last few ppm buy
+nothing. RetroArch accepts a record within 500 ppm of the core, so one record
+serves several cores.
+
+| Target | Front porches H, V (totals) | Refresh | Off by | Serves |
+| --- | --- | ---: | ---: | --- |
+| today, mode 0 | 47, 33 (813 × 533) | 60.000600 | | menu, kiosk, everything else |
+| 59.727501 | 60, 27 (826 × 527) | 59.728648 | 19 ppm | GB, GBC, GBA |
+| 60.098812 | 58, 25 (824 × 525) | 60.101711 | 48 ppm | SNES |
+| 59.922743 | 45, 35 (811 × 535) | 59.923713 | 16 ppm | Mega Drive, Sega CD |
+| 59.826 | 54, 30 (820 × 530) | 59.825127 | 16 ppm | DS; PC Engine (86 ppm); PCSX fractional (130 ppm) |
+| 50.0 | 62, 128 (828 × 628) | 50.001539 | 31 ppm | Nestopia, PCSX, snes9x PAL (109 ppm) |
+| 49.701459 | 63, 131 (829 × 631) | 49.703785 | 47 ppm | PAL Mega Drive |
+
+The PLL stays at today's 312 MHz for all of them. The rates near 60 Hz
+shorten one porch by up to 8 (SNES's vertical front porch goes from 33 to
+25 lines); the 50 Hz records add about 100 blank lines. A panel that minds
+either shows it on those rows first. `solve` still lists records at other
+clocks (the first GBA record, 26.2 MHz at a 1,572 MHz PLL, 0.2 ppm), which
+would need the full modeset.
+
+**How a game takes one.** With birdOS's automatic size, RetroArch's KMS
+context used to take mode 0. The patch takes a copy of mode 0 (same size and
+flags, refresh from 80% of mode 0 up to 1% above, so never the 120 Hz record)
+when it is within 500 ppm of the core and nearer than mode 0, and sets
+`video_refresh_rate` to it quietly so sound sync follows. Black frame
+insertion, an explicit size, custom timings and a second connector that isn't
+reported disconnected (HDMI with a TV) keep mode 0. RetroArch already syncs mismatched games by running them at 60.0006
+and stretching sound (`audio_max_timing_skew` 0.05), so today GBA runs 0.46%
+fast rather than dropping frames; a record makes speed and pitch true. On exit
+RetroArch restores the CRTC it found; if it dies, the fbdev client restores
+mode 0 when the last DRM master closes.
+[test-bird-refresh.py](../kernel/rocknix/tests/test-bird-refresh.py) builds the
+patched function and checks every row above.
+
+**DS: not for DraStic.** The idea was a `BIRD_KIOSK_REFRESH=33513982/560190`
+line from `kiosk_start` in [bird-run.h](../tools/system/bird-run.h). DraStic holds
+60.00 frames a second by its own clock and doesn't wait for the screen, so a
+59.83 Hz panel would drop a picture about every 5.7 s
+([measured in emulation](DSPERATE.md#the-screens-rate)). DSperate, its proposed
+replacement, drives the panel itself and would pick a mode without the kiosk.
+The DS record stays for that and for PC Engine.
+
+### Switching with the panel on (h700-retime.patch)
+
+Built, host-tested only. In the CRTC's atomic check, when the new mode has
+the running mode's clock, size, flags, sync widths and back porches and
+only the front porches differ, on TCON0's RGB output with the same
+connectors, the patch clears `mode_changed` (as i915 does for its fastset).
+DRM then skips the CRTC disable, mode set and enable, so the panel driver's
+unprepare and prepare (its setup waits) never run and the PLL is never
+touched. `atomic_flush` waits for vertical blank, waits for the next one if it
+woke more than 0.3 ms late (at most four), because the line counter could
+already be past a shorter total, and writes TCON0's horizontal
+and vertical totals (`BASIC1`, `BASIC2`; their "back porch" fields hold sync
+plus back porch, which stay) and the clock delay. Everything else, HDMI and
+the 120 Hz record included, keeps the full modeset. Returning to mode 0 is
+the same retime, from RetroArch's CRTC restore or the fbdev client's.
+[test-h700-retime.py](../kernel/rocknix/tests/test-h700-retime.py) builds the
+check from the patch: every record above qualifies both ways, and a clock,
+sync, back porch, size, flag or output change does not. The patch compiles
+cleanly with `W=1` against the patched 7.0.11 tree (clang 18, arm64).
+
+What only a unit can show: whether H700's TCON0 takes new totals at the next
+frame without a torn or rolled frame (mainline never writes them while
+running, and I could not check whether these registers are double-buffered),
+and how long the retime takes against `panel_rates=0`.
+
+**Exact pacing, later.** One mode could serve every rate: keep the totals
+and alternate the vertical total between two neighbouring values each frame
+from a phase counter in the vblank interrupt (GBA averages 535.44 lines,
+50 Hz 639.61), with a CRTC property for the target rate that the driver
+resets when the DRM master drops. It needs the same register writes, so it
+waits for the retime result.
+
+**What a person must check on B, with `panel_rates=1`, per panel version:**
+the mode list shows the extra 720 × 480 modes; launch and return time against
+`panel_rates=0` (`bird-bench.py`), which decides whether any record ships;
+`drm.debug=0x02` shows "Retiming to" and no CRTC disable when a matched game starts
+and ends; the panel never goes dark; the pixel clock, worked out
+from the measured refresh and the totals, stays 26 MHz (our kernel has no debugfs
+for `clk_summary`); no torn or rolled frame at the switch, and no tearing,
+rolling, colour shift or edge artefacts after it; vblank intervals steady over
+ten minutes; the 50 Hz records light at all; the menu back at 60 Hz every
+time, also after the exit chord, a killed RetroArch and standby; sound with no
+crackle; battery draw against today.
 
 ## Who requests the switch?
 

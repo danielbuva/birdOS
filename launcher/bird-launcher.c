@@ -158,7 +158,7 @@ typedef signed long s64;
 #endif
 #define UI_RESUME_MAGIC 0x42495245U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 6U
+#define FRAME_RESUME_VERSION 7U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -200,6 +200,10 @@ typedef signed long s64;
 #define ACTION_INPUT_TESTER 15
 #define ACTION_BATTERY_SETTINGS 16
 #define ACTION_UPDATE 17
+#define ACTION_BLUETOOTH 18
+#define ACTION_IMPORT_SAVES 19
+#define ACTION_PROBLEM_REPORT 20
+#define ACTION_WIFI 21
 
 #define POLL_RESULT_READY 0
 #define POLL_RESULT_INTERRUPTED 1
@@ -458,6 +462,8 @@ struct ui_resume_state {
     u32 selection;
     /* Low bits of the catalogue identity the indexes refer to. */
     u32 catalog_tag;
+    /* Tools rows this card has no part for, so they never flash. */
+    u32 tools_hidden;
 };
 
 struct frame_resume_state {
@@ -584,8 +590,32 @@ static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"
 };
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
-static const char *tools_item[4] = {"INPUT TESTER", "PORTMASTER", "BATTERY",
-                                    "UPDATE"};
+/* Menu dimming and Power change in place; their labels show the value once
+ * the card has been read. The other rows leave the menu. */
+#define TOOLS_COUNT 10U
+#define TOOL_PORTMASTER 1U
+#define TOOL_BLUETOOTH 4U
+#define TOOL_PROBLEM_REPORT 5U
+#define TOOL_WIFI 6U
+#define TOOL_MENU_DIM 7U
+#define TOOL_POWER_MODE 8U
+#define TOOL_IMPORT_SAVES 9U
+static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
+                                              "BATTERY", "UPDATE", "BLUETOOTH",
+                                              "PROBLEM REPORT", "WI-FI",
+                                              "MENU DIMMING", "POWER MODE",
+                                              "IMPORT SAVES"};
+/* The optional part a row needs (docs/CHOICES.md). A card made without it has
+ * no such row. Wi-Fi and Bluetooth are on every card today; name their parts
+ * here in the commit that adds them to alpha-parts.py, which its test checks. */
+static const char *const tool_part[TOOLS_COUNT] = {
+    [TOOL_PORTMASTER] = "portmaster-runtime",
+    [TOOL_IMPORT_SAVES] = "save-import",
+};
+/* The tool on each visible row. Every row shows until the card says less. */
+static u8 tool_row[TOOLS_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+static u32 tools_count = TOOLS_COUNT;
+static u32 tools_hidden;
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
@@ -2851,6 +2881,7 @@ static void load_favorites(void) {
 static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
     state->catalog_tag = (u32)catalog.id_a;
+    state->tools_hidden = tools_hidden;
     state->view = view;
     if (view == VIEW_MEDIA_ENTRIES)
         state->active_index = active_media_category;
@@ -2896,7 +2927,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_UPDATE) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_WIFI) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -2922,6 +2953,19 @@ static int write_handoff_action(int action) {
 
 static u32 media_category_count(void);
 
+/* Returns the row that keeps the given tool selected, or the nearest one. */
+static u32 set_tools_hidden(u32 hidden, u32 tool) {
+    u32 selected = 0U;
+    tools_hidden = hidden;
+    tools_count = 0U;
+    for (u32 item = 0U; item < TOOLS_COUNT; item++) {
+        if (hidden & (1U << item)) continue;
+        if (item <= tool) selected = tools_count;
+        tool_row[tools_count++] = (u8)item;
+    }
+    return selected;
+}
+
 static int load_ui_resume(void) {
     struct ui_resume_state state;
     long fd = fixed_open(UI_RESUME_PATH, O_RDONLY);
@@ -2937,12 +2981,16 @@ static int load_ui_resume(void) {
         state.view != VIEW_MAIN && state.view != VIEW_PLAY &&
         state.view != VIEW_TOOLS && state.view != VIEW_QUIT)
         goto invalid;
+    for (u32 tool = 0U; tool < 32U; tool++)
+        if ((state.tools_hidden & (1U << tool)) &&
+            (tool >= TOOLS_COUNT || !tool_part[tool])) goto invalid;
+    (void)set_tools_hidden(state.tools_hidden, 0U);
     if (state.view == VIEW_MAIN) {
         if (state.selection >= 6U) goto invalid;
     } else if (state.view == VIEW_PLAY) {
         if (state.selection >= 2U) goto invalid;
     } else if (state.view == VIEW_TOOLS) {
-        if (state.selection >= 4U) goto invalid;
+        if (state.selection >= tools_count) goto invalid;
     } else if (state.view == VIEW_QUIT) {
         if (state.selection >= 3U) goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3282,7 +3330,9 @@ static int publish_frame_resume(void) {
 static int action_preserves_frame(int action) {
     return action == ACTION_LAUNCH || action == ACTION_PORTMASTER ||
            action == ACTION_RELOAD || action == ACTION_INPUT_TESTER ||
-           action == ACTION_BATTERY_SETTINGS || action == ACTION_UPDATE;
+           action == ACTION_BATTERY_SETTINGS || action == ACTION_UPDATE ||
+           action == ACTION_BLUETOOTH || action == ACTION_IMPORT_SAVES ||
+           action == ACTION_PROBLEM_REPORT || action == ACTION_WIFI;
 }
 
 static void clear_frame_resume(void) {
@@ -3747,10 +3797,14 @@ static const char *empty_media_text(void) {
     return "NOTHING TO WATCH YET";
 }
 
+static int tool_is_setting(u32 tool) {
+    return tool == TOOL_MENU_DIM || tool == TOOL_POWER_MODE;
+}
+
 static u32 current_count(void) {
     if (view == VIEW_MAIN) return 6U;
     if (view == VIEW_PLAY) return 2U;
-    if (view == VIEW_TOOLS) return 4U;
+    if (view == VIEW_TOOLS) return tools_count;
     if (view == VIEW_QUIT) return 3U;
     if (view == VIEW_SYSTEMS) return catalog.system_count;
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
@@ -4187,7 +4241,7 @@ static const char *current_selected_text(void) {
     if (selection >= current_count()) return 0;
     if (view == VIEW_MAIN) return menu_item[selection];
     if (view == VIEW_PLAY) return play_item[selection];
-    if (view == VIEW_TOOLS) return tools_item[selection];
+    if (view == VIEW_TOOLS) return tools_item[tool_row[selection]];
     if (view == VIEW_QUIT) return quit_item[selection];
     if (view == VIEW_SYSTEMS) return catalog_system_name(selection);
     if (view == VIEW_GAMES)
@@ -4248,14 +4302,16 @@ static void draw_main_row(u32 item_index,
     int top = MENU_MAIN_ROW_START_Y +
               (int)item_index * MENU_MAIN_ROW_SPACING;
     int y = top + MENU_MAIN_TEXT_Y_OFFSET;
+    const char *text = items[view == VIEW_TOOLS ? tool_row[item_index]
+                                                : item_index];
     if (item_index == selection) {
-        bind_selected_text_scroll(items[item_index]);
+        bind_selected_text_scroll(text);
         rectangle(MENU_ROW_LEFT, top, MENU_ROW_WIDTH, MENU_MAIN_ROW_H,
                   palette->selected);
-        draw_item_text_limited(MENU_TEXT_X, y, items[item_index],
+        draw_item_text_limited(MENU_TEXT_X, y, text,
                                palette->ink, MENU_LIST_TEXT_LIMIT);
     } else {
-        draw_item_text(MENU_TEXT_X, y, items[item_index], palette->primary);
+        draw_item_text(MENU_TEXT_X, y, text, palette->primary);
     }
 }
 
@@ -4397,7 +4453,7 @@ static int pending_launch_matches_media(u32 category_index, u32 item_index) {
 static __attribute__((noinline)) int current_selection_matches_pending(void) {
     if (view == VIEW_TOOLS)
         return pending_launch.kind == PENDING_LAUNCH_TOOL &&
-               pending_launch.index == selection;
+               pending_launch.index == tool_row[selection];
     if (view == VIEW_GAMES || view == VIEW_FAVORITES)
         return pending_launch_matches_game(current_catalog_index());
     if (view == VIEW_MEDIA_ENTRIES)
@@ -5022,6 +5078,155 @@ static int pending_launch_dispatch_ready(void) {
            pending_replacement == PENDING_REPLACEMENT_NONE;
 }
 
+/* Power modes are applied by the launch owner at the next game
+ * (tools/system/bird-perf.h). Absent means balanced, so balanced removes it. */
+#define POWER_MODE_PATH "/storage/bird-data/Bird/state/power-mode"
+#define POWER_MODE_TEMP POWER_MODE_PATH ".new"
+#define MENU_DIM_TEMP MENU_DIM_SETTING ".new"
+static const char *const power_mode_word[3] = {"", "performance", "saver"};
+static const char *const power_mode_label[3] = {
+    "POWER: BALANCED", "POWER: PERFORMANCE", "POWER: SAVER"};
+
+static u32 read_power_mode(void) {
+    char text[16];
+    long count;
+    int fd = (int)fixed_open(POWER_MODE_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0U;
+    count = sys_read(fd, text, sizeof(text) - 1U);
+    sys_close(fd);
+    if (count <= 0) return 0U;
+    if (text[count - 1] == '\n') count--;
+    text[count] = 0;
+    for (u32 mode = 1U; mode < 3U; mode++)
+        if ((u64)count == string_length(power_mode_word[mode]) &&
+            string_starts_with(text, power_mode_word[mode]))
+            return mode;
+    return 0U;
+}
+
+/* Read when Tools opens, so a change made over SSH shows too. Two small
+ * reads on a press that already redraws the whole screen. */
+static void refresh_tool_settings(void) {
+    if (!storage_ready) return;
+    tools_item[TOOL_MENU_DIM] =
+        menu_dim_allowed() ? "MENU DIMMING: ON" : "MENU DIMMING: OFF";
+    tools_item[TOOL_POWER_MODE] = power_mode_label[read_power_mode()];
+}
+
+/* The parts this card was made with (docs/CHOICES.md): a header, then one
+ * name a line, padded with spaces. A card that never chose has every part. */
+#define CARD_CHOICES_PATH "/storage/bird-data/Bird/choices.txt"
+static int choices_name(const char *text, const char *part) {
+    u64 length = string_length(part);
+    for (; *text; text++)
+        if (*text == '\n' && string_starts_with(text + 1, part) &&
+            (u8)text[length + 1U] <= ' ')
+            return 1;
+    return 0;
+}
+
+static __attribute__((noinline)) u32 read_tools_hidden(void) {
+    char text[1024];
+    long count;
+    u32 hidden = 0U;
+    int fd = (int)fixed_open(CARD_CHOICES_PATH, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0U;
+    count = sys_read(fd, text, sizeof(text) - 1U);
+    sys_close(fd);
+    if (count <= 0) return 0U;
+    text[count] = 0;
+    if (!string_starts_with(text, "bird-choices 1\n")) return 0U;
+    for (u32 tool = 0U; tool < TOOLS_COUNT; tool++)
+        if (tool_part[tool] && !choices_name(text, tool_part[tool]))
+            hidden |= 1U << tool;
+    return hidden;
+}
+
+/* After Tools is on screen, so the read delays neither boot nor the press.
+ * The answer travels with the return state: only the first visit after a
+ * start can change the rows. */
+static void refresh_tool_rows(void) {
+    u32 hidden;
+    if (!storage_ready) return;
+    hidden = read_tools_hidden();
+    if (hidden == tools_hidden) return;
+    selection = set_tools_hidden(hidden, tool_row[selection]);
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
+}
+
+/* Whole file, then rename, then the directory, as favorites are saved. */
+static int store_setting(const char *temp, const char *path,
+                         const char *text) {
+    long fd = fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                           0644);
+    long dir;
+    int failed;
+    if (fd < 0) return -1;
+    failed = write_exact((int)fd, text, string_length(text)) < 0 ||
+             sys_fsync((int)fd) < 0;
+    if (sys_close((int)fd) < 0 || failed || fixed_rename(temp, path) < 0) {
+        fixed_unlink(temp);
+        return -1;
+    }
+    dir = fixed_open(MENU_DIM_SETTING_DIRECTORY, O_RDONLY | O_CLOEXEC);
+    if (dir < 0) return 0;
+    sys_fsync((int)dir);
+    sys_close((int)dir);
+    return 0;
+}
+
+static void draw_tool_setting(void) {
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
+}
+
+/* A press on a setting row changes it in place; the menu stays open. The new
+ * value shows first and the card is written after, as with favorites. A
+ * failed write puts the saved value back. */
+static void change_tool_setting(u32 index) {
+    int failed;
+    if (!storage_ready) {
+        selected_status = "SETTINGS WAIT FOR THE CARD";
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        draw_status_update();
+        return;
+    }
+    if (index == TOOL_MENU_DIM) {
+        int on = !menu_dim_allowed();
+        tools_item[TOOL_MENU_DIM] =
+            on ? "MENU DIMMING: ON" : "MENU DIMMING: OFF";
+        selected_status = on ? "MENU DIMS AFTER A MINUTE" : "MENU STAYS LIT";
+        draw_tool_setting();
+        failed = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING,
+                               on ? "D11" : "D10");
+        log_text(on ? "setting menu_dim=on result=" : "setting menu_dim=off result=");
+    } else {
+        u32 mode = (read_power_mode() + 1U) % 3U;
+        tools_item[TOOL_POWER_MODE] = power_mode_label[mode];
+        selected_status = mode == 1U ? "FASTEST GRAPHICS FROM THE NEXT GAME"
+                          : mode == 2U ? "LONGER BATTERY FROM THE NEXT GAME"
+                                       : "BALANCED FROM THE NEXT GAME";
+        draw_tool_setting();
+        if (mode == 0U) {
+            failed = fixed_unlink(POWER_MODE_PATH) < 0 &&
+                     read_power_mode() != 0U;
+        } else {
+            failed = store_setting(POWER_MODE_TEMP, POWER_MODE_PATH,
+                                   power_mode_word[mode]);
+        }
+        log_text("setting power_mode=");
+        log_text(mode ? power_mode_word[mode] : "balanced");
+        log_text(" result=");
+    }
+    log_text(failed ? "failed\n" : "ready\n");
+    if (failed) {
+        selected_status = "SETTING NOT SAVED";
+        refresh_tool_settings();
+        draw_tool_setting();
+    }
+}
+
 static int launch_tool(u32 index) {
     if (save_ui_resume() != 0) {
         selected_status = "RETURN STATE SAVE FAILED";
@@ -5031,7 +5236,7 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING INPUT TESTER";
         return ACTION_INPUT_TESTER;
     }
-    if (index == 1U) {
+    if (index == TOOL_PORTMASTER) {
         selected_status = "CONNECTING PORTMASTER";
         return ACTION_PORTMASTER;
     }
@@ -5039,8 +5244,24 @@ static int launch_tool(u32 index) {
         selected_status = "OPENING BATTERY SETTINGS";
         return ACTION_BATTERY_SETTINGS;
     }
-    selected_status = "OPENING UPDATE";
-    return ACTION_UPDATE;
+    if (index == 3U) {
+        selected_status = "OPENING UPDATE";
+        return ACTION_UPDATE;
+    }
+    if (index == TOOL_BLUETOOTH) {
+        selected_status = "OPENING BLUETOOTH";
+        return ACTION_BLUETOOTH;
+    }
+    if (index == TOOL_PROBLEM_REPORT) {
+        selected_status = "SAVING PROBLEM REPORT";
+        return ACTION_PROBLEM_REPORT;
+    }
+    if (index == TOOL_WIFI) {
+        selected_status = "OPENING WI-FI";
+        return ACTION_WIFI;
+    }
+    selected_status = "OPENING IMPORT SAVES";
+    return ACTION_IMPORT_SAVES;
 }
 
 static int dispatch_pending_launch(void) {
@@ -5092,7 +5313,8 @@ static int current_selection_would_replace_pending(void) {
                                active_media_category) &&
                !pending_launch_matches_media(active_media_category,
                                              selection);
-    return view == VIEW_TOOLS && !current_selection_matches_pending();
+    return view == VIEW_TOOLS && !tool_is_setting(tool_row[selection]) &&
+           !current_selection_matches_pending();
 }
 
 static void begin_pending_replacement(void) {
@@ -5232,6 +5454,7 @@ static int select_current(void) {
             view = VIEW_TOOLS;
             selection = 0U;
             selected_status = "TOOLS READY";
+            refresh_tool_settings();
         } else {
             view = VIEW_QUIT;
             selection = 0U;
@@ -5250,20 +5473,24 @@ static int select_current(void) {
     } else if (view == VIEW_TOOLS) {
         /* Only this launcher can acknowledge the moved storage mounts.
          * Keep it alive and accepting input until that handoff completes. */
-        if (current_selection_matches_pending()) {
+        if (tool_is_setting(tool_row[selection])) {
+            change_tool_setting(tool_row[selection]);
+            rendered = 1;
+        } else if (current_selection_matches_pending()) {
             visibly_cancel_pending_launch("user-cancel");
             BIRD_PROFILE_CANCEL_SELECTION();
             rendered = 1;
         } else if (STORAGE_ANCHOR_MARKER[0] && !storage_ready) {
             if (replacement_confirmed) replaced = pending_launch;
-            queue_pending_launch(PENDING_LAUNCH_TOOL, selection, 0U);
+            queue_pending_launch(PENDING_LAUNCH_TOOL,
+                                 tool_row[selection], 0U);
             queued = 1;
         } else {
             if (pending_launch.kind != PENDING_LAUNCH_NONE) {
                 visibly_cancel_pending_launch("replacement-confirmed");
                 rendered = 1;
             }
-            action = launch_tool(selection);
+            action = launch_tool(tool_row[selection]);
         }
     } else if (view == VIEW_QUIT) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -5349,9 +5576,10 @@ static int select_current(void) {
         BIRD_PROFILE_RENDER(view != original_view
                                 ? PROFILE_RENDER_VIEW_CHANGE
                                 : PROFILE_RENDER_STATUS);
-        if (view != original_view)
+        if (view != original_view) {
             draw_interactive_screen();
-        else
+            if (view == VIEW_TOOLS) refresh_tool_rows();
+        } else
             draw_status_update();
     }
     if (replaced.kind != PENDING_LAUNCH_NONE)
@@ -6282,6 +6510,11 @@ static void load_favorites_and_update_view(void) {
             selection = favorite_count - 1U;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
         draw_content_and_status_update();
+    } else if (view == VIEW_TOOLS) {
+        /* Back from a tool, the menu opens here before the card is read. */
+        refresh_tool_settings();
+        draw_tool_setting();
+        refresh_tool_rows();
     }
 }
 
@@ -7322,6 +7555,14 @@ service_events:
         log_text("exit reason=battery-settings-request boot_ms=");
     else if (exit_action == ACTION_UPDATE)
         log_text("exit reason=update-request boot_ms=");
+    else if (exit_action == ACTION_BLUETOOTH)
+        log_text("exit reason=bluetooth-request boot_ms=");
+    else if (exit_action == ACTION_IMPORT_SAVES)
+        log_text("exit reason=import-saves-request boot_ms=");
+    else if (exit_action == ACTION_PROBLEM_REPORT)
+        log_text("exit reason=problem-report-request boot_ms=");
+    else if (exit_action == ACTION_WIFI)
+        log_text("exit reason=wifi-request boot_ms=");
     else
         log_text("exit reason=runtime-recovery boot_ms=");
     log_number(boot_ms());
@@ -7350,7 +7591,10 @@ service_events:
         exit_action == ACTION_PORTMASTER || exit_action == ACTION_RELOAD ||
         exit_action == ACTION_REBOOT || exit_action == ACTION_INPUT_TESTER ||
         exit_action == ACTION_BATTERY_SETTINGS ||
-        exit_action == ACTION_UPDATE || exit_action == ACTION_RECOVER)
+        exit_action == ACTION_UPDATE || exit_action == ACTION_BLUETOOTH ||
+        exit_action == ACTION_IMPORT_SAVES ||
+        exit_action == ACTION_PROBLEM_REPORT || exit_action == ACTION_WIFI ||
+        exit_action == ACTION_RECOVER)
         return exit_action;
     return 0;
 }

@@ -1,9 +1,9 @@
 # One audio process
 
-State: **integrated development build**, host and emulated guest only.
-bird-init's table starts it in place of WirePlumber and pipewire-pulse
-([the switch](#the-switch-in-bird-init)). Installed units still run all three
-until a build with it is installed; the [C checks](#needs-c) decide that.
+State: **installed on C** in build 11, where it replaced WirePlumber and
+pipewire-pulse ([results](#on-c)). The [start-up](#start-up) change since then
+is in the integrated development build, tested on the host and in an emulated
+guest only.
 
 birdOS keeps PipeWire's daemon, mixer and Pulse protocol. It replaces the
 two processes around them. [bird-audio.c](../tools/system/bird-audio.c) is a
@@ -27,6 +27,7 @@ build time.
 | Follow the jack | PipeWire's ACP switches between `bird-speaker` and `bird-headphones` |
 | Volume | The saved `audio.volume`, set when a card appears and kept across routes |
 | Default output and input | Highest priority, or the client's choice while that device exists |
+| Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound-the-audio-session)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
 
@@ -91,11 +92,11 @@ python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
 
 1. `pipewire` runs
    `/bin/sh -c "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"`
-   with `.after = "bird-mounts bird-codec"` and `.ready_path =
-   "/var/run/0-runtime-dir/pulse/native"`. It follows the codec job,
-   because probing the card collides with the PCM that job holds open.
-2. `wireplumber` and `pipewire-pulse` are gone. `rocknix-autostart` and
-   `bird-check` wait for `pipewire`.
+   with the codec's job in front of it ([start-up](#start-up)), `.after =
+   "bird-mounts bird-dev"` and `.ready_path =
+   "/var/run/0-runtime-dir/pulse/native"`.
+2. `wireplumber`, `pipewire-pulse` and `bird-codec` are gone. `bird-check`
+   waits for `pipewire`. `rocknix-autostart` does not.
 3. `wireplumber-bluetooth` follows `bluetooth pipewire`. Bluetooth cards keep
    the profile their device picks; the module picks profiles only for ALSA
    cards, so a headset's profile is a [C check](#needs-c).
@@ -117,15 +118,93 @@ stops with Bluetooth, so it follows Bluetooth's configurator choice.
 Play-time buffer sizes are not set here. PipeWire's defaults apply as before;
 drop-ins for this daemon go in `bird.conf.d`.
 
+## Start-up
+
+Powering the codec up takes 0.27 s on C and holds its PCM, which the probe
+needs. Until build 11 the whole daemon waited for that job, and applications
+waited for the daemon. Now only the probe waits:
+
+1. The service's shell starts `aplay` with empty input, exports its pid as
+   `BIRD_CODEC_JOB` and becomes the daemon, so the job is the daemon's child.
+2. The daemon loads and opens its sockets. bird-audio watches the child
+   through a pidfd and probes the card when it ends, whether it worked or not.
+   Without the variable it probes at once.
+3. A client that comes first plays on the Pulse server's dummy output, so it
+   never blocks. It moves to the speaker when the card appears.
+4. `application-contract-ready` no longer waits for sound at all. A launch
+   starts and waits for `pipewire` itself (`bird-run.h`), and the boot volume
+   worker waits for the server and then the speaker.
+
+The boot no longer loads Pulse's `module-switch-on-connect`. With the server up
+before the card, it would record the speaker as the chosen output, and a TV
+could then never take over. The session already prefers a headset, then a TV,
+then the speaker. One difference: with two headsets, the higher priority wins
+instead of the last one connected.
+
+Emulated guest, December 22, 2026, 1.2.7, the job holding the PCM for 0.27 s,
+n=5 each, alternating, median and range. Direction only:
+
+| From start to | Daemon after the job | Beside it |
+| --- | ---: | ---: |
+| Pulse socket | 1790 ms (1784–2256) | 687 ms (493–1001) |
+| Speaker is the default output | 2296 ms (2102–2621) | 1969 ms (1530–2664) |
+
+`audio_guest.py check` holds the PCM for four seconds and passes: the server
+answers, an early client plays on the dummy output and moves to the speaker at
+the saved volume, the child is reaped, and a job that fails costs nothing.
+
+## If the sound process dies in a game
+
+The daemon returns in 1.1 s on C, but clients do not reconnect by themselves.
+**Proposal, not built:** RetroArch's PipeWire driver already skips every write
+while its stream is not running. When that state is "unconnected", let the write
+retry the connection at most twice a second, inside the driver. That is about 30
+lines beside our existing RetroArch patches, no work while sound runs, and one
+short hitch when it reconnects. The ALSA plugin, Pulse and SDL clients have no
+such place: each application would have to reopen its device, so they stay
+silent until left.
+
+## On C
+
+2026-12-22, build 11 (v0.1.0-alpha.1-i7b90e03) against build 10 (-i394ff33),
+which has WirePlumber. Sound was judged from recordings of the speaker's
+monitor, not by ear.
+
+| | Build 10 | Build 11 |
+| --- | ---: | ---: |
+| PSS at the menu, all audio processes | 15,554 KiB | 8,548 KiB |
+| CPU since boot, all audio processes | 0.76 s | 0.18 s |
+| RetroArch stream, graph and codec rate | 44.1 to 48 kHz | 48 kHz throughout |
+| Request a stream makes, 64 ms setting | 705 frames at 44.1 kHz | 768 frames at 48 kHz |
+| Launcher handoff to sound, Game Boy | 0.28 to 0.31 s, n=6 | 0.24 to 0.28 s, n=5 warm |
+| Counter to usable menu | 1071 ms (1036–1087), n=6 | 1052 ms (1034–1060), n=6 |
+| Application contract ready, kernel time | 1560 ms (1560–1580), n=6 | **1750 ms (1740–1760), n=6** |
+
+- **A game can start about 0.19 s later after power-on.** The daemon
+  waited for the codec job (0.27 s) and the contract for its socket
+  (0.64 s). Before, PipeWire started at 0.06 s beside the codec job. Changed
+  in source since ([start-up](#start-up)), not yet measured on C.
+- Clean recordings: Crazy Taxi (40 s, three times), a 32-bit Pulse client,
+  ALSA, MPV, `paplay`, the player app and a port under the kiosk. PPSSPP opened
+  its stream on a dummy file, without real game sound.
+- Volume starts at the saved level. The real volume keys were pressed by a
+  person during a test and worked.
+- Daemon killed at the menu: back in 1.1 s at the saved volume. Killed during a
+  game: the game runs on, silent until it is left, because RetroArch does not
+  reconnect. Build 10 was worse: WirePlumber did not come back and there was no
+  output at all until a restart.
+- The log has one "node 20: ports: Input/output error" per daemon start, when a
+  recording first opens the monitor. No effect seen.
+
 ## Needs C
 
-- SYSTEM build with the pinned SDK (needs Docker, so not run in the cloud).
-- Boot timing, CPU and PSS against the present build, cold, with ranges. Check
-  the application contract, since it waits for the Pulse socket.
-- Speaker audible at the saved volume, volume buttons, first game sound with a
-  game queued before boot.
+- After the [start-up](#start-up) change, n=6 boots against build 11: kernel
+  time of the application contract (1750 ms, 1560 before it), the Pulse socket,
+  the `boot volume applied` line and the usable menu. One `pipewire` process,
+  no leftover `aplay`, no `boot-volume` failure in the boot log.
+- First game sound with a game queued before boot.
 - Headphones in and out, during play and with the lid closed.
 - Lid close and wake: muted while closed, back at the same level.
-- RetroArch, MPV, one kiosk port and a 32-bit Pulse client.
+- Pause, fast-forward and rewind in RetroArch, and button to sound.
 - USB headset plugged in and removed after the idle udevd stop.
 - Bluetooth headset, and an HDMI build with a TV.

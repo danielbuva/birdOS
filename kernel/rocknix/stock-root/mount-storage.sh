@@ -219,13 +219,7 @@ mount --bind /storage/bird-data/MEDIA /storage/media || {
 printf 'bird-init step=storage_services\n' >/dev/kmsg || :
 # The selected release is verified before /flash/bird is published and remains
 # mounted for the complete final-root session. Immutable Bird executables and
-# provider data run directly from that release. Keep only ROCKNIX's writable
-# memory-manager policy in its established storage namespace.
-ensure_policy /flash/bird/bird-swap.conf /storage/.config/swap.conf || return 1
-
-# Verify the remaining mutable capability after the mode transaction.
-[ -f /storage/.config/swap.conf ] && \
-	[ -r /storage/.config/swap.conf ] || return 1
+# provider data run directly from that release.
 
 # The manifest-bound hermetic SYSTEM now contains the fourteen accepted fixed
 # service/config replacements byte-for-byte. They preserve the existing

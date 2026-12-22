@@ -61,7 +61,7 @@
    {
     "requires": [],
     "id": "nds",
-    "part": "drastic",
+    "part": "ds",
     "bytes": 8069120,
     "name": "Nintendo DS",
     "desc": "DraStic, by Exophase.",
@@ -92,6 +92,17 @@
     "covers": [
      "port-compat"
     ]
+   },
+   {
+    "requires": [],
+    "id": "save-import",
+    "part": "save-import",
+    "bytes": 16384,
+    "name": "Import saves",
+    "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.",
+    "covers": [
+     "save-import"
+    ]
    }
   ],
   "hidden": [
@@ -103,6 +114,7 @@
    "port-compat",
    "portmaster",
    "rom-folders",
+   "save-import",
    "usb-host",
    "wifi"
   ],
@@ -150,6 +162,10 @@
   {
    "id": "media",
    "name": "Music, movies and books"
+  },
+  {
+   "id": "tools",
+   "name": "Tools"
   },
   {
    "id": "preload",
@@ -858,7 +874,7 @@
    "id": "bluetooth",
    "group": "hardware",
    "name": "Bluetooth",
-   "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
+   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Tools > Bluetooth.",
    "packs": [
     "bluetooth"
    ],
@@ -911,7 +927,7 @@
    "name": "Nintendo DS (DraStic)",
    "desc": "Standalone DraStic.",
    "packs": [
-    "drastic"
+    "ds"
    ],
    "status": "supported",
    "folder": "NDS",
@@ -996,6 +1012,18 @@
     "python"
    ],
    "status": "supported",
+   "requires": [],
+   "bios": []
+  },
+  {
+   "id": "save-import",
+   "group": "tools",
+   "name": "Import saves",
+   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Tools > Import saves. It never replaces a save, and save states stay on the old card.",
+   "packs": [
+    "save-import"
+   ],
+   "status": "untested",
    "requires": [],
    "bios": []
   },
@@ -1191,7 +1219,7 @@
    "bytes": 1570640,
    "download_bytes": 688128
   },
-  "drastic": {
+  "ds": {
    "bytes": 20201185,
    "download_bytes": 8048640
   },
@@ -1222,6 +1250,9 @@
   "python": {
    "bytes": 18170628,
    "download_bytes": 8171520
+  },
+  "save-import": {
+   "bytes": 36369
   },
   "usb-host": {
    "bytes": 1565624,
@@ -1323,6 +1354,7 @@
     "music",
     "movies",
     "books",
+    "save-import",
     "rom-folders",
     "bios-guide"
    ]
@@ -1391,6 +1423,7 @@
     "music",
     "movies",
     "books",
+    "save-import",
     "rom-folders",
     "bios-guide"
    ]

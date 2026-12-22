@@ -1,0 +1,13 @@
+birdOS: keep the system counter at the wake in RTC + 0x114 (it held the RAM
+shape, which BL31 already has). bird-standby logs the counter once Linux is
+back, so the difference is the time from the interrupt to userspace.
+--- a/src/main.c
++++ b/src/main.c
+@@ -62,6 +62,7 @@
+ 	/* Route IRQ/FIQ to EL3 so a pending interrupt ends WFI (still masked) */
+ 	write_scr_el3(scr | SCR_IRQ_BIT | SCR_FIQ_BIT);
+ 	cpu_wfi();
++	writel((u32)read_cntpct(), STUB_RTC_CFG_REG);
+ 	write_scr_el3(scr);
+ }
+ 

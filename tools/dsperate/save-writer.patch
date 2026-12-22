@@ -1,0 +1,277 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 4066edd9..56fa1f87 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -69,6 +69,7 @@ using ds::i18n::trf;
+ #include "cpu_gov.h"
+ #include "host_hold.h"
+ #include "rom_ahead.h"
++#include "save_writer.h"
+ #include "pacer.h"
+ #include "present_thread.h"
+ #include "rt_budget.h"
+@@ -475,18 +476,43 @@ bool load_save(NDS& nds, const std::string& path) {
+ std::string prestate_bak(const std::string& path) { return path + ".prestate.bak"; }
+ 
+ // Dirty stays set on a failure, so the next flush tries again.
++std::vector<u8> save_image(const NDS& nds) {
++  const std::vector<u8>& sram = nds.cart->sram();
++  std::vector<u8> out;
++  out.reserve(sram.size() + g_dsv_footer.size());
++  out.assign(sram.begin(), sram.end());
++  out.insert(out.end(), g_dsv_footer.begin(), g_dsv_footer.end());
++  return out;
++}
++
++// What the background write did (save_writer.h). After a failure the flags are
++// as they were, so the next flush tries again; a write the game made meanwhile
++// has set the dirty one already.
++void take_save(NDS& nds, ds::sdl::SaveWriter& writer) {
++  ds::sdl::SaveWriter::Result r;
++  if (!writer.take(r) || r.ok) return;
++  std::fprintf(stderr, "save: %s\n", r.err.c_str());
++  g_save_failed = "GAME SAVE NOT WRITTEN";
++  if (nds.cart) nds.cart->set_sram_flags(true, r.from_state || nds.cart->sram_from_state());
++}
++
++// The save written while the game plays on. False: the last one is still being
++// written, ask again next frame.
++bool write_save_behind(NDS& nds, const std::string& path, ds::sdl::SaveWriter& writer) {
++  if (!nds.cart || nds.cart->sram().empty()) return true;
++  const bool keep = nds.cart->sram_from_state();
++  if (!writer.start(path, save_image(nds), keep ? prestate_bak(path) : std::string(), keep)) return false;
++  if (keep) std::fprintf(stderr, "save: the game writes its save after a state was loaded; the file it replaces is kept as %s\n", prestate_bak(path).c_str());
++  nds.cart->clear_sram_from_state();
++  nds.cart->clear_sram_dirty();
++  return true;
++}
++
+ void write_save(NDS& nds, const std::string& path) {
+   if (!nds.cart || nds.cart->sram().empty()) return;
+   const bool keep = nds.cart->sram_from_state();
+   std::string err;
+-  const std::vector<u8>& sram = nds.cart->sram();
+-  std::vector<u8> with_footer;
+-  if (!g_dsv_footer.empty()) {
+-    with_footer.reserve(sram.size() + g_dsv_footer.size());
+-    with_footer.assign(sram.begin(), sram.end());
+-    with_footer.insert(with_footer.end(), g_dsv_footer.begin(), g_dsv_footer.end());
+-  }
+-  const std::vector<u8>& out = g_dsv_footer.empty() ? sram : with_footer;
++  const std::vector<u8> out = save_image(nds);
+   if (!ds::write_file_atomic(path, out.data(), out.size(), err, keep ? prestate_bak(path) : std::string())) {
+     std::fprintf(stderr, "save: %s\n", err.c_str());
+     g_save_failed = "GAME SAVE NOT WRITTEN";
+@@ -3582,7 +3608,10 @@ sdl_ready:
+     for (const std::string& n : r.notes) std::fprintf(stderr, "dsi sd: %s\n", n.c_str());
+   };
+   bool saves_blocked = false;   // the game's save file could not be read: nothing is written beside it, the auto state included
++  ds::sdl::SaveWriter save_writer;
+   auto flush_save = [&] {
++    save_writer.wait();   // a write already under way goes first, and its failure is seen here
++    take_save(nds, save_writer);
+     if (saves_blocked) return;
+     if (!save_readonly && nds.cart && nds.cart->sram_dirty()) write_save(nds, session.sav);
+     if (!save_readonly) write_gba_save(nds, session.gba_sav);
+@@ -6152,8 +6181,9 @@ sdl_ready:
+     if (static const char* la = std::getenv("DS_LAUNCH_AT"); la && std::strchr(la, ':') && frames == std::strtoull(la, nullptr, 10)) launch_game(std::strchr(la, ':') + 1);
+     if (nds.cart && nds.cart->sram_dirty()) {
+       if (nds.cart->sram_writes() != sram_writes_seen) { sram_writes_seen = nds.cart->sram_writes(); sram_quiet_since = frames; }
+-      else if (frames - sram_quiet_since >= 60) flush_save();
++      else if (frames - sram_quiet_since >= 60 && !saves_blocked && !save_readonly) write_save_behind(nds, session.sav, save_writer);
+     }
++    take_save(nds, save_writer);
+     if (const ds::slot2::GameCart* g = nds.gba_cart(); g && g->save_dirty()) {
+       if (g->save_writes() != gba_writes_seen) { gba_writes_seen = g->save_writes(); gba_quiet_since = frames; }
+       else if (frames - gba_quiet_since >= 60) flush_save();
+diff --git a/src/frontend/sdl/save_writer.h b/src/frontend/sdl/save_writer.h
+new file mode 100644
+index 00000000..8c3df9cd
+--- /dev/null
++++ b/src/frontend/sdl/save_writer.h
+@@ -0,0 +1,111 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++//
++// Writes the battery save off the emulation thread. During play a save used to
++// be written, synced and renamed between two frames, so the game stood still for
++// as long as the card took. The caller hands over a copy and plays on.
++//
++// One write at a time. The caller keeps the dirty flags: it clears them when it
++// hands a copy over and sets them again when take() reports a failure. Anything
++// that needs the file on disk (leaving, a state, a restart) calls wait() first.
++#pragma once
++
++#include "core/safe_file.h"
++#include "core/types.h"
++
++#include <condition_variable>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <utility>
++#include <vector>
++
++#if defined(__linux__)
++#include <pthread.h>
++#include <sched.h>
++#endif
++
++#include "core/host_cores.h"
++
++namespace ds::sdl {
++
++class SaveWriter {
++public:
++  struct Result {
++    bool ok = true;
++    bool from_state = false;   // as given to start(): the caller puts it back after a failure
++    std::string err;
++  };
++
++  ~SaveWriter() {
++    { std::lock_guard<std::mutex> lk(m_); quit_ = true; }
++    cv_.notify_all();
++    if (thread_.joinable()) thread_.join();   // a write handed over is finished first
++  }
++
++  // False while the last write is running or its result has not been taken.
++  bool start(std::string path, std::vector<u8> data, std::string keep_as, bool from_state) {
++    {
++      std::lock_guard<std::mutex> lk(m_);
++      if (state_ != Idle) return false;
++      path_ = std::move(path); data_ = std::move(data); keep_as_ = std::move(keep_as);
++      result_ = Result{true, from_state, {}};
++      state_ = Queued;
++    }
++    if (!thread_.joinable()) thread_ = std::thread([this] { loop(); });
++    cv_.notify_all();
++    return true;
++  }
++
++  // A finished write's result, once.
++  bool take(Result& out) {
++    std::lock_guard<std::mutex> lk(m_);
++    if (state_ != Done) return false;
++    out = std::move(result_);
++    state_ = Idle;
++    return true;
++  }
++
++  // Returns once nothing is being written; take() then has the result.
++  void wait() {
++    std::unique_lock<std::mutex> lk(m_);
++    cv_.wait(lk, [this] { return state_ != Queued; });
++  }
++
++private:
++  enum State { Idle, Queued, Done };
++
++  void loop() {
++#if defined(__linux__)
++    pthread_setname_np(pthread_self(), "save");
++    place_current_thread(ThreadRole::Aux);   // not the emulation thread's core, which a new thread inherits
++    sched_param sp{};
++    pthread_setschedparam(pthread_self(), SCHED_OTHER, &sp);   // nor its real-time policy
++#endif
++    std::unique_lock<std::mutex> lk(m_);
++    for (;;) {
++      cv_.wait(lk, [this] { return quit_ || state_ == Queued; });
++      if (state_ != Queued) return;
++      lk.unlock();   // path_, data_ and keep_as_ are this thread's until Done
++      std::string err;
++      const bool ok = write_file_atomic(path_, data_.data(), data_.size(), err, keep_as_);
++      std::vector<u8>().swap(data_);
++      lk.lock();
++      result_.ok = ok;
++      result_.err = std::move(err);
++      state_ = Done;
++      cv_.notify_all();
++    }
++  }
++
++  std::mutex m_;
++  std::condition_variable cv_;
++  std::thread thread_;
++  State state_ = Idle;
++  bool quit_ = false;
++  std::string path_, keep_as_;
++  std::vector<u8> data_;
++  Result result_;
++};
++
++} // namespace ds::sdl
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 4503329b..68b72543 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -113,6 +113,9 @@ add_test(NAME config COMMAND test_config)
+ add_executable(test_save_file save_file_test.cpp ../src/frontend/sdl/save_file.cpp)
+ target_link_libraries(test_save_file PRIVATE dsperate_core)
+ add_test(NAME save_file COMMAND test_save_file)
++add_executable(test_save_writer save_writer_test.cpp)
++target_link_libraries(test_save_writer PRIVATE dsperate_core)
++add_test(NAME save_writer COMMAND test_save_writer)
+ 
+ # The microphone queue, also frontend code (header only): bursty capture in,
+ # one steady frame of samples out.
+diff --git a/tests/save_writer_test.cpp b/tests/save_writer_test.cpp
+new file mode 100644
+index 00000000..c5c0d6c9
+--- /dev/null
++++ b/tests/save_writer_test.cpp
+@@ -0,0 +1,54 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// The background battery save: what reaches the card, in which order, and what a failure reports.
++#include "frontend/sdl/save_writer.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <iterator>
++
++#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
++
++namespace fs = std::filesystem;
++using ds::sdl::SaveWriter;
++
++static std::vector<ds::u8> read(const fs::path& p) {
++  std::ifstream f(p, std::ios::binary);
++  return {std::istreambuf_iterator<char>(f), {}};
++}
++
++int main() {
++  char tmpl[] = "/tmp/dsperate-save-XXXXXX";
++  const fs::path dir = mkdtemp(tmpl);
++  const std::string sav = (dir / "game.sav").string(), bak = sav + ".prestate.bak";
++  SaveWriter::Result r;
++  {
++    SaveWriter w;
++    w.wait();                       // nothing handed over: returns at once
++    CHECK(!w.take(r));
++
++    CHECK(w.start(sav, std::vector<ds::u8>(524288, 1), "", false));
++    w.wait();
++    CHECK(!w.start(sav, {9}, "", false));   // refused until the result is taken: a failure is never lost
++    CHECK(w.take(r) && r.ok && !r.from_state);
++    CHECK(!w.take(r));
++    CHECK(read(sav) == std::vector<ds::u8>(524288, 1));
++    CHECK(!fs::exists(sav + ".tmp"));
++
++    CHECK(w.start(sav, {2, 2}, bak, true));   // after a state: the replaced file is kept
++    w.wait();
++    CHECK(w.take(r) && r.ok);
++    CHECK(read(sav) == std::vector<ds::u8>({2, 2}));
++    CHECK(read(bak) == std::vector<ds::u8>(524288, 1));
++
++    CHECK(w.start((dir / "gone/game.sav").string(), {3}, "", true));
++    w.wait();
++    CHECK(w.take(r) && !r.ok && r.from_state && !r.err.empty());
++
++    CHECK(w.start(sav, {4, 4, 4}, "", false));
++  }                                 // destroyed with a write handed over: it still lands
++  CHECK(read(sav) == std::vector<ds::u8>({4, 4, 4}));
++  fs::remove_all(dir);
++  std::puts("save writer: ok");
++}

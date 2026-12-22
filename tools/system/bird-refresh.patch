@@ -1,0 +1,104 @@
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+index 78119d0..536a0c2 100644
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -830,6 +830,67 @@ error:
+    return NULL;
+ }
+ 
++/* birdOS: the RG34XX-SP panel description lists a record at the game's own
++ * refresh beside the preferred 60 Hz one (docs/DISPLAY_REFRESH_PROPOSAL.md).
++ * With an automatic size, take a copy of mode 0 (same size and flags, from
++ * 80% of its refresh up to 1% above, so 50 Hz but never the 120 Hz record)
++ * only when it is within 500 ppm of the core's frame rate and nearer than
++ * mode 0, with no black frame insertion and no second display lit. Anything
++ * else keeps mode 0, exactly as before. */
++static drmModeModeInfo *bird_content_mode(unsigned black_frame_insertion)
++{
++   int i;
++   drmModeRes *res;
++   drmModeModeInfo *first = &g_drm_connector->modes[0];
++   drmModeModeInfo *best  = first;
++   double fps             = video_state_get_ptr()->av_info.timing.fps;
++   double base            = drm_calc_refresh_rate(first);
++   double best_err;
++
++   if (fps <= 0.0 || base <= 0.0 || black_frame_insertion)
++      return first;
++   best_err = fabs(base / fps - 1.0);
++   for (i = 1; i < g_drm_connector->count_modes; i++)
++   {
++      drmModeModeInfo *mode = &g_drm_connector->modes[i];
++      double err, ratio;
++      if (   mode->hdisplay != first->hdisplay
++          || mode->vdisplay != first->vdisplay
++          || mode->flags    != first->flags)
++         continue;
++      ratio = drm_calc_refresh_rate(mode) / base;
++      if (ratio < 0.8 || ratio > 1.01)
++         continue;
++      err = fabs(drm_calc_refresh_rate(mode) / fps - 1.0);
++      if (err <= 0.0005 && err < best_err)
++      {
++         best     = mode;
++         best_err = err;
++      }
++   }
++   if (best == first)
++      return first;
++   /* The TV output can share the panel's video PLL. */
++   if (!(res = drmModeGetResources(g_drm_fd)))
++      return first;
++   for (i = 0; i < res->count_connectors && best != first; i++)
++   {
++      drmModeConnector *other;
++      if (res->connectors[i] == g_connector_id)
++         continue;
++      if (!(other = drmModeGetConnectorCurrent(g_drm_fd, res->connectors[i])))
++         best = first;
++      else
++      {
++         if (other->connection != DRM_MODE_DISCONNECTED)
++            best = first;
++         drmModeFreeConnector(other);
++      }
++   }
++   drmModeFreeResources(res);
++   return best;
++}
++
+ static bool gfx_ctx_drm_set_video_mode(void *data,
+       unsigned width, unsigned height,
+       bool fullscreen)
+@@ -866,8 +927,11 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+    }
+    if ((width == 0 && height == 0) || !fullscreen)
+    {
+-      RARCH_WARN("[KMS] Falling back to mode 0 (default).\n");
+-      g_drm_mode     = &g_drm_connector->modes[0];
++      g_drm_mode     = fullscreen
++         ? bird_content_mode(black_frame_insertion)
++         : &g_drm_connector->modes[0];
++      if (g_drm_mode == &g_drm_connector->modes[0])
++         RARCH_WARN("[KMS] Falling back to mode 0 (default).\n");
+    }
+    else
+    {
+@@ -949,6 +1013,17 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+          g_crtc_id, fb->fb_id, 0, 0, &g_connector_id, 1, g_drm_mode)) < 0)
+       goto error;
+ 
++   /* Audio sync and frame pacing follow the mode actually lit. Set it
++    * quietly: no on-screen notice, and config_save_on_exit stays off. */
++   if ((width == 0 && height == 0) && fullscreen
++         && g_drm_mode != &g_drm_connector->modes[0])
++   {
++      float hz = drm_calc_refresh_rate(g_drm_mode);
++      RARCH_LOG("[KMS] Content mode: %ux%u at %f Hz.\n",
++            g_drm_mode->hdisplay, g_drm_mode->vdisplay, hz);
++      configuration_set_float(settings, settings->floats.video_refresh_rate, hz);
++   }
++
+    return true;
+ 
+ error:

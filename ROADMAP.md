@@ -38,6 +38,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   release page with presets (ultra minimal, minimal and more) and options
   such as HDMI, Bluetooth, Wi-Fi and PortMaster.
 - **Themes** with their own look and menus, chosen as a build option.
+- **Bring your saves along** from muOS, Knulli or ROCKNIX. Put the old card
+  in the second slot and use Tools > Import saves. It never replaces a save.
 - **Smoother, quicker games.** Less delay between a button and the picture,
   and a choice of high performance, balanced or battery saver.
 - **A menu that dims when idle** and lights up on the first press, with a

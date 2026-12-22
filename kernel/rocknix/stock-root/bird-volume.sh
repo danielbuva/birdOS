@@ -139,11 +139,28 @@ boot_gain() {
 	fi
 }
 
+# Returns once the server answers. The card can still be missing.
+audio_server() {
+	systemctl is-active --quiet pipewire || systemctl start pipewire
+}
+
+# First setup writes through ROCKNIX's helper, which would settle for the
+# placeholder. Give the codec up to 0.75 s.
+audio_output() {
+	audio_server || return 1
+	[ -x /usr/bin/bird-gain ] || return 0
+	for delay in 0 0.05 0.10 0.20 0.40; do
+		[ "$delay" = 0 ] || sleep "$delay"
+		! /usr/bin/bird-gain >/dev/null || break
+	done
+}
+
 # PipeWire creates auto_null before the audio session publishes the internal
 # codec. Even a successful volume write to that sink disappears with it.
 # Address the selected output by name so a route change cannot redirect
 # the operation to the placeholder. Re-read after waiting for volume keys.
 if [ "$ACTION" = boot-route ]; then
+	audio_server || exit 1
 	for delay in 0 0.05 0.10 0.20 0.40 0.80; do
 		[ "$delay" = 0 ] || sleep "$delay"
 		[ -x /usr/bin/bird-gain ] || selected_sink || continue
@@ -176,23 +193,11 @@ start_boot_volume() {
 	) </dev/null &
 }
 
-# The boot coordinator already exports the ROCKNIX profile. Keep its
-# Bluetooth switch policy and HDMI routing. This H616 codec has no Master
-# mixer, and SYSTEM has no quantum helper. Leave mute and jack reconciliation
-# to the existing content and button paths.
+# The audio session owns the live speaker/headphone route, an attached TV's
+# (docs/HDMI.md) and a headset's, by priority. Pulse's switch-on-connect
+# would pin the speaker as the chosen output when it appears. Leave mute and
+# jack reconciliation to the existing content and button paths.
 if [ "$ACTION" = boot ]; then
-	# Only the coordinator that waited for a successful connection passes
-	# "connected". A standalone boot still tolerates an unavailable module.
-	if [ "${2:-}" != connected ]; then
-		systemctl is-active --quiet pipewire || systemctl start pipewire || exit 1
-		if ! pactl load-module module-switch-on-connect 'blocklist=DirtyWave_M8|hdmi' >/dev/null; then
-			[ "${2:-}" != connect ] || exit 1
-		fi
-		[ "${2:-}" != connect ] || exit 0
-	fi
-	# The panel-only DTB has one codec. The audio session owns the live
-	# speaker/headphone route. HDMI cards route sound on the next line (docs/HDMI.md).
-	# BIRD_HDMI_ROUTE
 	if [ -n "${DEVICE_PLAYBACK_PATH_SPK:-}" ]; then
 		/usr/bin/amixer -c "${ALSA_PRIMARY_CARD:-0}" cset \
 			"name=${DEVICE_PLAYBACK_PATH:-Playback Path}" "$DEVICE_PLAYBACK_PATH_SPK" || exit 1
@@ -209,18 +214,19 @@ DESIRED_VOLUME=$(saved_volume 2>/dev/null || printf '%s\n' 50)
 # also forced setup to sort and rewrite system.cfg on the following boot.
 if [ "$ACTION" = boot ]; then
 	if [ -z "$DESIRED_VOLUME" ]; then
+		audio_output || exit 1
 		exec /usr/bin/volume 60
 	elif [ -n "${DEVICE_VOLUME:-}" ] && [ "$DEVICE_VOLUME" != "$DESIRED_VOLUME" ]; then
+		audio_output || exit 1
 		exec /usr/bin/volume "$DEVICE_VOLUME"
 	fi
 fi
 normalize_volume
 
 if [ "$ACTION" = boot ]; then
-	# The prepared coordinator already joined the Pulse connection and
-	# completed routing. Only the codec can still be missing. Let profiles
-	# finish in parallel, retaining synchronous setup for defaults/overrides.
-	if [ "${2:-}" = connected ] && [ -z "${DEVICE_VOLUME:-}" ] &&
+	# Applications do not wait for sound. The worker waits for the server
+	# and the codec. Defaults and overrides retain synchronous setup.
+	if [ -z "${DEVICE_VOLUME:-}" ] &&
 		[ -z "${DEVICE_PLAYBACK_PATH_SPK:-}" ] && [ -d /run/bird ] &&
 		start_boot_volume 7>"$PENDING"; then
 		exit 0

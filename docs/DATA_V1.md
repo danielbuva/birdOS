@@ -58,14 +58,62 @@ sizes. It does not interpret other versions or external NAND.
 
 ### Managed core ownership
 
-Managed v1 sessions use the same directory component under Saves and
-States, `<core>_p1_<binary-sha256>_<info-sha256>`. Both digests are
-lowercase hex over the exact files in the verified provider. A changed
-pair gets a separate namespace even if the basename stays the same.
-Keep both old trees across removal, repair and rollback. No automatic
-copy, relink, deletion or fallback to a different provider. A battery
-file is useful by itself. A snapshot has additional compatibility
-requirements, including the actual frontend and core settings.
+One folder per core, whatever binary is installed. An update, another
+update and going back all find the same files:
+
+| Progress | Folder | Changes when |
+| --- | --- | --- |
+| Battery files | `Saves/<core>_p2/<title>/` | Never, for the same core |
+| States and the resume point | `States/<core>_p2_s<N>/<title>/` | N goes up when a new build of the core can misread older states |
+
+Until 2026-12-22 the component was `<core>_p1_<binary-sha256>_<info-sha256>`
+in both. The digests kept a state from ever meeting another serializer, but
+every rebuilt core also hid the person's saves. The digests now only name the
+writer inside each state. The frontend already uses that name:
+
+- It checks a state from another writer against the battery file on the card.
+  A newer battery wins, and the state moves to a numbered slot.
+- A state the core refuses also moves to a slot. The core starts again from
+  the battery file ([mixed generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations)).
+- The first new resume point after an update or going back leaves the other
+  build's one in a slot.
+
+The remaining risk is a core that accepts an incompatible state without
+noticing. [state-formats.tsv](../tools/system/state-formats.tsv) lists each
+core's N beside a digest of its pinned sources and our patches.
+`test-state-formats.py` fails when those change, until someone decides
+whether old and new builds can each load or refuse the other's states. If
+not, raise N there and in `retroarch_save_profile`. The old resume points
+then stay on the card for the old build, and the game starts from its battery
+file. N = 1 is only the starting point, not a tested result.
+`content-tuples.sh` copies both folder names into `bird-scope` at build time,
+so a launch works out nothing.
+
+**Cards with the older folders.** [bird-adopt.h](../tools/system/bird-adopt.h)
+copies them, and only reads the originals. `supervisor.sh` starts it once in
+the idle menu at idle priority. It steps aside for a game or an unfinished
+save, then leaves `Bird/state/saves-p2`. For each game:
+
+- The build whose battery files changed last wins. All-00 or all-FF files and
+  a clock alone don't count, because opening a game once without its save
+  leaves those behind.
+- The resume point comes from that same build. Numbered slots and games
+  without a battery take the newest of each name.
+- A different file already in place is kept as `.bird-N`. One that is newer
+  than every older folder stays.
+- Each copy is synced under a scratch name, renamed, and keeps its time. A
+  cut leaves nothing half-written under a save's name, and a repeat finishes.
+
+A game chosen before that pass ends first brings over its own files. After
+it, a launch pays one name lookup beside the save profile. If the copy fails,
+for example on a full card, the game does not start without its save. The log
+says why. `offline.py` removes the marker at every switch of build, so
+progress made in an older folder after going back is found again.
+
+"Newest" is the file time. A clock that was reset can pick the wrong one. The
+others stay in their folders. A save made with the shared folders does not
+appear in a build from before them. That affects only cards A, B and C, when
+they go back to a build older than this change.
 
 Legacy v1 paths stay in place. A fixed image without a save-profile keeps
 the legacy launch. A split selection requires v1. Use an explicit reviewed
@@ -84,10 +132,9 @@ no longer replaces the newer `.flash` file until the game writes again, an
 automatic state older than that file is refused, and damaged states report
 failure. mGBA delivers a save the game just made before a quit or another
 load, and a state from another game no longer replaces the battery. The
-rebuilt cores use a new managed-save namespace.
-[check-migrate.py](../tools/system/check-migrate.py) moved authored saves and
-states there with the import helper below, from two older builds each of
-these cores, PokeMini and Handy. It resumed them and kept every original.
+[check-migrate.py](../tools/system/check-migrate.py) gave rebuilt cores
+authored saves and states from two older builds each of these cores,
+PokeMini and Handy. They resumed, and every original was kept.
 Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. The installed
 system still has the old cores, and no real save has been tested on a
 handheld. Unpatched, the pinned Beetle NGP
@@ -279,7 +326,7 @@ The helper takes .srm and .rtc files, the private .flash (Beetle NGP),
 .eep (PokeMini), .eeprom (Handy) and .dsv (DeSmuME) files, and states.
 For an unmanaged .srm or .rtc omit the core arguments. For a **managed**
 destination give both core arguments and `--info-sha "$INFO_SHA"` for
-the reviewed sibling .info. Supply the regular pair from verified storage.
+the reviewed sibling .info, plus `--state-format` if the core's N is not 1. Supply the regular pair from verified storage.
 For battery files explicitly establish format compatibility first. The
 hashes choose a destination and cannot prove the game can use the data.
 Import numbered, manual or automatic
@@ -298,6 +345,80 @@ An empty bezels directory then triggered the full wrapper. It loaded
 and saved the same path and used Saves/GB/Test.gb for SRAM. The empty
 directory was removed. This proves the state path for that title.
 Actual SRAM writes and other provider formats need separate coverage.
+
+### Saves from muOS, Knulli or ROCKNIX
+
+[import_os_saves.py](../kernel/rocknix/provision/import_os_saves.py)
+brings battery saves over when someone switches to birdOS. It only reads
+the old card and only adds files to the birdOS card. Where each system
+keeps them:
+
+| Old system | Battery saves | Which core wrote it | States |
+| --- | --- | --- | --- |
+| muOS | `MUOS/save/file/<core name>/` on SD1 or SD2 (its storage setting) | the folder name (RetroArch's core name, such as `Gambatte`, `mGBA`, `gpSP`) | `MUOS/save/state/<core name>/` |
+| Knulli | `saves/<system>/` on the SHARE partition | `<system>.core=` or `<system>["file"].core=` in `system/batocera.conf`, when set | same folder, `.state<N>` and `.state.auto` |
+| ROCKNIX | beside the game, `roms/<system>/` | `<system>.core=` in STORAGE `.config/system/configs/system.cfg`, when given | `roms/savestates/<system>/` |
+
+A file goes to `Saves/<core>_p2/<title>/` from the installed
+release's `bird/core-routes.tsv`, renamed after the birdOS game. It is
+copied only when all of these hold:
+
+- It is a battery file (`.srm`, `.rtc`, `.flash`, `.eep`, `.eeprom`) and not empty.
+- Exactly one game on the birdOS card has its name, in a folder birdOS runs
+  with a RetroArch core. A ROCKNIX save beside a game in a subfolder picks
+  the game in the same subfolder. Names compare after Unicode NFC.
+- The old card used the same core. muOS names it. Knulli and ROCKNIX record
+  it only when someone changed the default, so otherwise the owner states it
+  once per system (`--source-core gba=mgba`). A different core, a different
+  build of one (stella2014, puae, flycast) or an unknown one is listed for
+  review, never converted.
+- No different file is already there, in that folder, under another build
+  of the core, or at the legacy `Saves/<title>/` path. Two old cards with
+  different saves for one game are both listed as conflicts.
+
+An identical destination counts as done, so running it again resumes an
+interrupted import. Each copy is staged beside the title as
+`.bird-import-*`, synced, checked against the source hash, published and
+read back. A cut-off copy never appears as a save; its scratch file is left
+alone (do not delete by prefix). The tool checks for a new save again
+right before each publication and refuses to start without enough space.
+Save states stay on the old card: they need the exact same emulator build.
+DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
+imported yet.
+
+On the handheld, **Tools > Import saves** (launcher action 19) runs
+[import_screen.py](../kernel/rocknix/provision/import_screen.py) from the
+menu with no game running. It takes the library index lock, mounts each
+partition of the TF2 card read-only (`ro,noexec`, and `noload` for ext4
+so no journal is replayed), shows the counts and copies on A. When Knulli
+or ROCKNIX doesn't record a core, it asks once per system whether the old
+card used birdOS's core; B or no answer leaves those saves for review. The
+full list goes to `Bird/log/save-import.txt`, and both cards are unmounted
+on the way out. Put the old card in the second slot first. If muOS kept
+its saves on SD1, that is the card to insert. The configurator offers it
+as **Import saves** (pack `save-import`, `usr/lib/bird-import`). It is
+its own [optional part](CHOICES.md), so a card made without it has no
+**Import saves** row. The option stays hidden until it is tried on a console.
+
+On a computer, with the birdOS card's data volume and BIRD partition
+mounted (read BIRD only) and the old card mounted:
+
+```sh
+python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
+  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD"
+# check the list, then
+python3 kernel/rocknix/provision/import_os_saves.py "$DATA" \
+  "$BIRD/bird-releases/$RELEASE/bird/core-routes.tsv" "$OLD_CARD" --apply
+```
+
+On the handheld the routes are `/flash/bird/core-routes.tsv`.
+It exits 3 when something is left for review. `--json` gives the same
+list for a program. Run `./run-host-tests.sh import` for the host
+checks: per-system layouts, matching, conflicts across core builds and two
+old cards, a cut during copy, a source change, a save appearing after the
+preview, low space, and on the screen the core question, B, finding TF2
+and read-only mounts. Host only. No real muOS, Knulli or ROCKNIX card or
+handheld has been tried.
 
 Per-game settings can route a title through the full ROCKNIX wrapper.
 On fresh trial builds, both direct and wrapper RetroArch launches use

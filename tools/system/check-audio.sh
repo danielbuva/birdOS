@@ -15,7 +15,16 @@ echo audio.volume=70 >"$settings"
 control=$here/check-controls
 module() { insmod "/usr/lib/modules/$1.ko" "${@:2}"; }
 for m in soundcore snd snd-timer snd-pcm snd-hrtimer; do module "$m"; done
-module snd-dummy id=Codec index=0 pcm_devs=1 pcm_substreams=1 hrtimer=1
+if [ "$arm" = bird ]; then
+    # A second card stands in for the HDMI tree's sound card (docs/HDMI.md).
+    module snd-dummy id=Codec,HDMI index=0,1 enable=1,1 pcm_devs=1,1 pcm_substreams=1,1 hrtimer=1
+    printf 'E:SOUND_INITIALIZED=1\nE:ID_PATH=platform-hdmi-sound\nV:1\n' >/run/udev/data/+sound:card1
+    echo disconnected >/run/hdmi-status
+    # audio_guest.py points the session at this file instead of the connector.
+    grep -q 'bird.hdmi-status = /run/hdmi-status' "$here/pipewire.conf" || exit 1
+else
+    module snd-dummy id=Codec index=0 pcm_devs=1 pcm_substreams=1 hrtimer=1
+fi
 "$control" create || exit 1
 # What bird-dev restores on the device.
 printf 'E:SOUND_INITIALIZED=1\nE:ID_PATH=platform-5096000.codec\nV:1\n' >/run/udev/data/+sound:card0
@@ -25,12 +34,16 @@ until_ok() { local i; for ((i = 0; i < $1; i++)); do "${@:2}" >/dev/null 2>&1 &&
 running() { grep -q RUNNING /proc/asound/card0/pcm0p/sub0/status; }
 advancing() { local v; v=$(awk '/hw_ptr/{print $3}' /proc/asound/card0/pcm0p/sub0/status); [ "${v:-0}" -gt 0 ]; }
 sink_is() { [ "$(pactl get-default-sink 2>/dev/null)" = "$1" ]; }
-pids=()
+pids=() job=
 start() {
     pids=()
     rm -f /run/pipewire/pipewire-0 "$XDG_RUNTIME_DIR/pulse/native"
     if [ "$arm" = bird ]; then
-        PIPEWIRE_CONFIG_DIR=$here pipewire 2>>/run/audio.log & pids+=($!)
+        # As bird-init: the shell starts the codec's job and becomes the daemon.
+        (
+            if [ -n "$job" ]; then $job & export BIRD_CODEC_JOB=$!; fi
+            PIPEWIRE_CONFIG_DIR=$here exec pipewire 2>>/run/audio.log
+        ) & pids+=($!)
     else
         # bird-init's order and its two readiness paths.
         pipewire 2>>/run/audio.log & pids+=($!)
@@ -132,8 +145,8 @@ ok "the new route is audible" equal "$(muted)" "Mute: no"
 # A second card arrives and leaves, as a USB headset would.
 play music & second=$!
 until_ok 100 stream_on music "$codec"
-module snd-aloop id=Headset index=1 pcm_substreams=1
-headset() { pactl list short sinks | awk '$2 !~ /5096000/ && $2 != "auto_null"{print $2; exit}'; }
+module snd-aloop id=Headset index=2 pcm_substreams=1
+headset() { pactl list short sinks | awk '$2 !~ /5096000|hdmi/ && $2 != "auto_null"{print $2; exit}'; }
 ok "a new card appears" until_ok 300 eval '[ -n "$(headset)" ]'
 other=$(headset)
 ok "in an ordinary profile" equal "${other##*.}" analog-stereo
@@ -171,6 +184,29 @@ aplay -q -D pipewire -t raw -r 44100 -c 2 -f S16_LE /dev/zero & client=$!
 ok "an ALSA client plays" until_ok 200 running
 kill $client; wait $client 2>/dev/null
 
+if [ "$arm" = bird ]; then
+    # Something holds the card's PCM while the daemon starts. A client that
+    # comes first plays on the dummy output, then moves to the speaker.
+    kill "${pids[@]}"; wait 2>/dev/null
+    hold="aplay -q -N -D hw:Codec,0 -t raw -r 48000 -c 2 -f S16_LE"
+    job="$hold -d 4 /dev/zero"
+    start
+    ok "the server answers while the codec is busy" until_ok 100 sink_is auto_null
+    play early & client=$!
+    ok "an early client plays without the card" until_ok 100 stream_on early auto_null
+    ok "the card waits for the codec's job" eval 'running && ! sink_is "$codec"'
+    ok "then the speaker takes over" until_ok 400 sink_is "$codec"
+    ok "with the early client" until_ok 100 stream_on early "$codec"
+    ok "at the saved volume" equal "$(volume)" 70%
+    ok "the job is reaped" equal "$(grep -l "^PPid:.${pids[0]}$" /proc/[0-9]*/status 2>/dev/null)" ""
+    kill $client; wait $client 2>/dev/null
+    kill "${pids[@]}"; wait 2>/dev/null
+    job="$hold /missing"
+    start 2>/dev/null
+    ok "a failed job does not cost the speaker" until_ok 300 sink_is "$codec"
+    job=
+fi
+
 before=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
 for ((n = 0; n < 40; n++)); do timeout .2 aplay -q -D pipewire -t raw -r 48000 -c 2 -f S16_LE /dev/zero; done 2>/dev/null
 after=$(total smaps_rollup '/^Private_/{n+=$2} END{print n}')
@@ -185,6 +221,53 @@ if [ "$arm" = bird ]; then
     ok "it leaves the output alone" sink_is "$codec"
     ok "it leaves the volume alone" equal "$(volume)" 70%
     kill $bt; wait $bt 2>/dev/null
+
+    # HDMI: an attached TV outranks the codec, the codec returns on unplug.
+    tv_sink() { pactl list short sinks | awk '$2 ~ /hdmi/{print $2; exit}'; }
+    tv_event() { echo "$1" >/run/hdmi-status; "$here/check-uevent"; }
+    ok "the HDMI output appears" until_ok 300 eval '[ -n "$(tv_sink)" ]'
+    tv=$(tv_sink)
+    ok "it ranks between the codec and a headset" grep -q 'priority.session = "1005"' <(pactl list sinks)
+    ok "without a TV the speaker stays the default" sink_is "$codec"
+    play game & client=$!
+    until_ok 150 stream_on game "$codec"
+    tv_event connected
+    ok "plugging in a TV makes it the default" until_ok 100 sink_is "$tv"
+    ok "the stream follows to the TV" until_ok 100 stream_on game "$tv"
+    ok "the TV has the current volume" equal "$(volume "$tv")" 70%
+    ok "and is audible" equal "$(muted "$tv")" "Mute: no"
+    "$control" jack 1
+    ok "headphones still take the codec's route" until_ok 100 port_is bird-headphones
+    ok "the TV stays the default" sink_is "$tv"
+    "$control" jack 0
+    until_ok 100 port_is bird-speaker
+    pactl set-default-sink "$codec"
+    ok "a chosen output wins over the TV" until_ok 100 sink_is "$codec"
+    pactl set-default-sink "$tv"
+    until_ok 100 sink_is "$tv"
+    tv_event disconnected
+    ok "unplugging returns sound to the speaker" until_ok 100 sink_is "$codec"
+    ok "the stream comes back" until_ok 100 stream_on game "$codec"
+    "$here/check-uevent"
+    ok "another device event changes nothing" sink_is "$codec"
+    kill $client; wait $client 2>/dev/null
+
+    # Start-up with a TV attached, then without.
+    echo connected >/run/hdmi-status
+    kill "${pids[@]}"; wait 2>/dev/null
+    start
+    ok "a TV attached at start-up becomes the default" until_ok 300 sink_is "$tv"
+    ok "with the saved volume" equal "$(volume "$tv")" 70%
+    play game & client=$!
+    ok "the first stream plays on the TV" until_ok 150 stream_on game "$tv"
+    kill $client; wait $client 2>/dev/null
+    echo disconnected >/run/hdmi-status
+    kill "${pids[@]}"; wait 2>/dev/null
+    start
+    ok "without a TV at start-up the speaker is the default" until_ok 300 sink_is "$codec"
+    until_ok 300 eval '[ -n "$(tv_sink)" ]'
+    sleep 1
+    ok "and stays so once the HDMI output exists" sink_is "$codec"
 fi
 for p in "${pids[@]}"; do ok "process $p survived" kill -0 "$p"; done
 [ "$failures" = 0 ] && echo "PASS audio session ($arm)" || { echo "FAILED $failures ($arm)"; tail -30 /run/audio.log; }

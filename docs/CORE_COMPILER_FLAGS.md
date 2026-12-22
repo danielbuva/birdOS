@@ -30,6 +30,11 @@ listed below. No change to DeSmuME is proposed.
 | Gambatte | AArch64 | -mcpu=cortex-a53 -O2 -O2 | neither |
 | Genesis Plus GX | AArch64 | -mcpu=cortex-a53 -O2 -O2 | neither |
 | mGBA | AArch64 | -Ofast -Ofast -march=armv8-a+crc+fp+simd -mcpu=cortex-a53 -flto -fomit-frame-pointer -O3 (compile); link retains -Ofast and -flto | already LTO; omit explicit |
+
+The mGBA row is the c758314 make route. From 0756cfb the core builds with
+CMake only, and cores.sh passes the same flags plus `-ffast-math`, since the
+CMake target appends `-O3` after them ([GAMING_STACK](GAMING_STACK.md#mgba-version)).
+The matched pair below predates that change.
 | Snes9x | AArch64 | -mcpu=cortex-a53 -O2 -flto -O3 -fomit-frame-pointer | already LTO; omit explicit |
 | PCSX ReARMed | AArch64 / armhf | -mcpu=cortex-a53 -O2 -O3; armhf also passes -marm | neither in this H700 route |
 
@@ -202,7 +207,7 @@ Use the preceding runner with the following changes:
 | Provider | Prep applied before copying the two trees | Arguments after `make -j8` |
 | --- | --- | --- |
 | Genesis Plus GX | `bash "$P/tools/system/core-options.sh" genesis_plus_gx` | `-f Makefile.libretro` |
-| mGBA | `mgba-bank.patch`, then `mgba-settle.patch`; replace A35 with A53 only in the goadvance platform block as in cores.sh | `-f Makefile.libretro platform=goadvance` |
+| mGBA (c758314, before the CMake move) | `mgba-bank.patch`, then `mgba-settle.patch`; replace A35 with A53 only in the goadvance platform block | `-f Makefile.libretro platform=goadvance` |
 | Snes9x | Target arm64 zlib headers and library in the Debian cross sysroot | `-C libretro` |
 | PCSX ReARMed | H700 patch and exact threaded option above, with matching `aarch64` or `arm` directory | `-f Makefile.libretro platform=H700 GIT_VERSION="$revision"` |
 

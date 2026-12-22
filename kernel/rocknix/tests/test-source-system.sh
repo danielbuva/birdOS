@@ -429,15 +429,15 @@ static void check_sticks(void) {
 int main(void) {
     check_sticks();
     struct settings s = settings();
-    assert(s.enabled && s.timed && s.park && s.dpms && s.delay == 900 && s.running == 900);
+    assert(s.enabled && s.timed && s.park && s.dpms && s.deep && s.delay == 900 && s.running == 900);
     FILE *f = fopen(CONFIG, "w");
     assert(f);
     fputs("system.suspendmode=off\nsystem.suspend.enable_timed_shutdown=0\n"
           "system.suspend.park_cores=0\nsystem.suspend.dpms=0\nsystem.shutdown_delay=-1\n"
-          "system.shutdown_delay_running_game=27\nextra.key=value=more\n", f);
+          "system.suspend.deep=0\nsystem.shutdown_delay_running_game=27\nextra.key=value=more\n", f);
     assert(!fclose(f));
     s = settings();
-    assert(s.enabled && !s.timed && !s.park && !s.dpms && s.delay == 900 && s.running == 27);
+    assert(s.enabled && !s.timed && !s.park && !s.dpms && !s.deep && s.delay == 900 && s.running == 27);
     f = fopen(CONFIG, "a");
     assert(f);
     fputs("system.suspendmode=mem\nsystem.shutdown_delay=0\n", f);
@@ -967,7 +967,7 @@ with tempfile.TemporaryDirectory() as work:
                 raise AssertionError(mode)
             fixture["display"](card, dtb, mode)
             assert (card / "dtb.img").read_bytes() == (b"board" if mode == "on" else b"panel")
-            assert ("/usr/bin/bird-hdmi || exit 1" in volume.read_text()) == (mode == "on")
+            assert volume.read_bytes() == (fixture["STOCK"] / volume.name).read_bytes()
 for name in fixture["dev"]["RUNTIME_FILES"]:
     assert (fixture["STOCK"] / name).is_file(), name
 PY

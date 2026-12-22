@@ -88,9 +88,9 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `video_max_swapchain_images` | 3 | May return before the just-queued KMS flip finishes | 2 where the core meets its deadline |
 | `video_frame_delay` | 0, auto off | No added wait before the next frame | auto with a small nonzero cap |
 | `run_ahead` | off | Leaves the game's own input lag in place | Per core, only where state restore is exact |
-| `audio_out_rate` | 44100 | Requested backend/resampler output rate | 48 kHz if the graph and sink agree |
+| `audio_out_rate` | 44100 on B; managed sessions write 48000 in the development build | Requested backend/resampler output rate | Confirm the stream and sink negotiate 48 kHz on C |
 | `audio_latency` | 64 ms default | Requested latency; a core can raise it | Smallest stable measured buffer |
-| `audio_driver` | alsathread | ALSA plugin into PipeWire, with another thread | Already-built native PipeWire driver |
+| `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | 3, automatic | Hides slow frames by not showing them | Off where the game holds speed |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
 | DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
@@ -244,7 +244,11 @@ in the sections linked.
 
 ### Modes in the launch owner
 
-**Development build, host-tested only.** [bird-perf.h](../tools/system/bird-perf.h)
+**On C, build 11 (-i7b90e03), 2026-12-22:** balanced writes nothing, and
+every mode is restored after an exit, a forced stop and a killed owner. Saver
+never capped (its table did not match our kernel) and performance held the GPU
+before the launch. Both are fixed in source, not yet built. The CPU cooling device is bound to both
+trips on C, not yet seen working in heat. [bird-perf.h](../tools/system/bird-perf.h)
 is compiled into `bird-scope run` and applies a mode to every launch that
 owner takes (RetroArch direct, PSP, DS, ports, the player and the reader).
 Launches that fall back to `run-content.sh` keep today's behaviour.
@@ -252,15 +256,15 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
 | | Performance | Balanced (default) | Saver |
 | --- | --- | --- | --- |
 | CPU | 1416 MHz, as the frontends set it | Same | Capped for Gambatte, mGBA, Snes9x, Genesis Plus GX, PCSX-ReARMed and the reader. Everything else 1416 |
-| GPU | Held at its top step from launch | Automatic, as today | Automatic |
-| Cost at launch | One file read, one record, one write | One missing file, nothing written | One file read, one record. The cap waits 3 s |
+| GPU | Held at its top step from 3 s into the game | Automatic, as today | Automatic |
+| Cost at launch | One file read, one record. The hold waits 3 s | One missing file, nothing written | One file read, one record. The cap waits 3 s |
 
 - **Balanced is today's build.** It opens one missing file and writes nothing.
   It changes when a measurement here says a game can lose its 1416 MHz or
   hold its GPU for free, not before.
 - **The cap** is the fastest step of the lowest voltage at or above 1008 MHz
   for the unit's speed bin, worked out from `scaling_available_frequencies`
-  against the pinned H616 table: 1032 MHz on bin 5, 1008 on the others. Steps
+  against the CPU table we ship: 1008 MHz on every bin. Steps
   that match no bin cap nothing. PlayStation kept its frames at 1008
   ([above](#1008-mhz-in-play-on-b)) with 1 to 2 ms extra delay not ruled out,
   which saver may spend because the user chose it. GB, GBA, SNES and MD are
@@ -270,18 +274,20 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
 - **Holding the GPU** costs no voltage, since every step is 0.90 V, and
   panfrost still powers it off when idle. Whether it saves time in play is
   the performance mode's check.
-- **Launch and return stay at full speed.** The cap starts 3 s after the game
-  runs. The owner lifts it and gives back the GPU governor before the menu
+- **Launch and return stay at full speed.** The cap and the hold start 3 s after
+  the game runs. Before a game the GPU sleeps with its PLL off: on C that write
+  took 71 to 73 ms (n=16) with a kernel warning, against 0.6 ms in play (n=6). The owner lifts it and gives back the GPU governor before the menu
   returns, and `bird-scope recover` does the same for a dead owner. Heat
   limits stay in the kernel and still apply on top.
 - **What is restored** is in `/run/bird/perf.state`, written before anything
   changes. The CPU ceiling goes back to `cpuinfo_max_freq`, never to what
   `scaling_max_freq` read at launch, because that reading includes heat.
 - **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
-  absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming). It needs
-  a Settings entry. Until then, over SSH:
-  `echo saver >/storage/bird-data/Bird/state/power-mode`. It applies from the
-  next launch.
+  absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming).
+  **Tools > POWER** cycles balanced, performance and saver in place; the
+  menu stays open, balanced removes the file, and the choice applies from the
+  next launch (development build, host only). Over SSH:
+  `echo saver >/storage/bird-data/Bird/state/power-mode`.
 - **Not in the configurator.** Every card carries all three modes for a few
   hundred bytes, and picking one is an everyday preference, so it belongs on
   the device ([feature policy](../DEV_PLAN.md#feature-policy)).
@@ -440,6 +446,106 @@ second and F-Zero X 19 while the processor was 58% and 79% idle and sound kept
 its rhythm. Total CPU is not what limits them. **The gaming thread has this**
 (since 2026-12-22), so please don't start it elsewhere.
 
+## Why Soulcalibur and F-Zero X show few pictures
+
+B, v0.1.0-alpha.1-i4e5879b, 1416 MHz, 2026-12-22. The normal figures repeated
+over several launches. **Each changed setting had one launch**, so treat those
+as leads. Nothing has been changed.
+
+**F-Zero X runs at about a quarter speed.** It draws one picture per game step
+(its race clock moved 3.8 s in 15.3 s). After every picture Mupen64Plus-Next
+copies the image back into emulated memory, and Mesa 24.0.9 does that on the
+CPU: the drawing thread spends about 40% of its time waiting for the GPU and
+45% unpacking. With the copy off, 34 pictures a second and the GPU 99% busy at
+600 MHz. Dithering off as well gave 40, the scaling filter off 37, both of
+which can change the picture. Framebuffer emulation off gave 9.
+
+**Soulcalibur's drawing thread is too slow**, so Flycast drops finished
+pictures. The console clock runs at 58 to 59 of 60 (game speed not confirmed).
+21% of that thread's samples are Mesa rescanning vertex lists, about 340 draws
+a picture. The emulation thread is near one full core too. A setting that
+waits instead of dropping ships under the old name `flycast_…`, but this core
+reads only `flycast2021_…`, so **none of the Dreamcast settings reach it**.
+With that one set, 47 pictures a second instead of 39. Emulated CPU speed and
+half resolution changed little.
+
+**Option names, checked on B's cores (same build).** Of the 12 shipped
+Dreamcast lines in `retroarch-core-options.cfg`, only
+`synchronous_rendering = enabled` changes anything once renamed to
+`flycast2021_`: the rest equal the core's defaults or name nothing. That file
+only seeds a core's first run, so a card that has played a Dreamcast game
+also needs a one-time change that keeps the user's own choices. N64 names are
+all valid. PlayStation, MAME 2003-Plus and Amiga carry some dead names, which
+turn nothing off that was found to matter. Not checked: 32-bit PCSX.
+
+**To test, one at a time:** an asynchronous GPU copy for F-Zero X (the game
+still gets its copy, a picture later), and for Soulcalibur passing the vertex
+range to Mesa, then the waiting setting after measuring its button delay.
+
+## mGBA version
+
+2026-12-22. **Integrated development build** pin changed from c758314 to
+0756cfb (libretro/mgba, 8 Dec 2026). Host only: nothing ran on a unit.
+
+| Version | What it is |
+| --- | --- |
+| affc86e (Jul 2025) | The July 2025 rebase. muOS 2508.4 rolled back to it on the RG34XX SP. |
+| c758314 (Oct 2025) | The previous pin. One commit on affc86e: GBA sound is resampled inside the core with mGBA's sinc to the rate RetroArch reports (48 kHz in managed sessions). |
+| 0756cfb (Dec 2026) | Current. Sound leaves the core at a fixed 65536 Hz through exact power-of-two steps (517e518c), and RetroArch resamples once. ROCKNIX moved to e31759b, four commits earlier. |
+
+**Speed.** x86 host, all three built with birdOS's two save patches, a
+generated test ROM ([mgba-test-rom.py](../tools/system/mgba-test-rom.py)),
+3600 frames, median of three, RetroArch at 48 kHz. Core time per frame, ms:
+
+| Game's sound rate (SOUNDBIAS) | affc86e | c758314 | 0756cfb |
+| --- | --- | --- | --- |
+| 32768 Hz | 0.89 | 0.77 | **0.46** |
+| 65536 Hz | 0.46 | 0.78 | 0.47 |
+| 131072 Hz | 0.91 | 0.80 | **0.48** |
+| 262144 Hz | 0.94 | 0.83 | **0.51** |
+
+Under callgrind, c758314 spends 29% of its instructions in
+`mAudioResamplerProcess` (16 double-precision taps per output sample, each a
+function call into the ring buffer); emulation itself is the same in both.
+RetroArch's own sinc resampler (quality 2, as birdOS sets it) costs about
+0.14 ms more per second of sound at 65536 Hz input, which is small against
+0.3 ms per frame. This also explains muOS's report: c758314 resamples the
+many games that use 65536 Hz, which affc86e passed straight through.
+Host instruction and time counts are not device latency.
+
+**Sound.** 0756cfb's output correlates 0.984 (32768 Hz) and 0.997
+(131072 Hz) with affc86e's sinc output at the same rate, arrives 14 and 5
+samples earlier, and no frame came without sound. Its 2:1 and 4:1 steps
+average samples, a weak filter; c758314's sinc never narrows for those
+rates, so neither version filters them properly.
+
+**Other changes since c758314.** The prefetch stall fix (26b1d85a), which
+slowed games such as Advance Wars in emulated time (libretro/mgba #307),
+DMA latching and address fixes, FIFO DMA source width (31223bd5), and BIOS
+and ROM files opened through RetroArch's VFS. Saves still go through
+RetroArch's memory, unchanged.
+
+**Recipe.** Upstream deleted Makefile.libretro. [cores.sh](../tools/system/cores.sh)
+builds the CMake libretro target with the old goadvance flags on the A53
+plus `-ffast-math`, since the target appends `-O3`. The goadvance
+`USE_RENDER_THREAD` was never read by the source, so nothing is lost. The
+settle patch only moves to `src/core/serialize.c`, and
+[check-mgba.c](../tools/system/check-mgba.c) gives the battery code a board,
+which now owns the clock. Both save checks pass on the host for all three
+versions.
+
+**Rerun.** `python3 -B tools/system/mgba-test-rom.py DIR`, then build
+[mgba-bench.c](../tools/system/mgba-bench.c) with RetroArch's
+`libretro-common/include`, `audio/resampler/drivers/sinc_resampler.c` and
+`memmap/memalign.c`, and run `mgba-bench CORE.so DIR/test0.gba 3600 48000`.
+It builds and runs on the unit too.
+
+**Needs a unit.** On B, old and new core with the same game each: frame
+time and late frames, press to picture, and sound in a 32768 Hz and a
+65536 Hz game (crackle, underruns, A/V drift); one save, quit and resume;
+BIOS load if a BIOS is present. Keep the new pin unless it loses on any of
+these.
+
 ## Order of work
 
 1. Baselines on B: [first pass done](#first-baselines-on-b). Add ports and
@@ -463,7 +569,7 @@ its rhythm. Total CPU is not what limits them. **The gaming thread has this**
    ([frame latency](FRAME_LATENCY.md)); its device checks come next.
 6. Profile table in the launch owner with CPU and GPU limits: the three
    [modes are in source](#modes-in-the-launch-owner), balanced unchanged.
-   Next their B checks, then a Settings entry.
+   Tools > POWER chooses one. Next their B checks.
 7. Refresh modes, if the panel supports them.
 8. Frame skipping and resolution for PSP and DS.
 9. Compiler work on cores that still miss frames.

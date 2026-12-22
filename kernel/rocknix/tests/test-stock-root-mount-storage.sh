@@ -12,9 +12,9 @@ EARLY_BUILDER=$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh
 INIT_BUSYBOX=$ROOT/kernel/work/rocknix-official-initramfs-20260701/ramdisk/usr/bin/busybox
 SYSTEM_UNITS=$ROOT/kernel/work/rocknix-system-exact-20260701/usr/lib/systemd/system
 JOURNAL_POLICY=$ROOT/kernel/rocknix/stock-root/bird-journald.conf
+SLEEP_POLICY=$ROOT/kernel/rocknix/stock-root/bird-sleep.conf
 SYSTEM_MASK_POLICY=$ROOT/kernel/rocknix/hermetic-system-masks.tsv
 SYSTEM_OVERRIDE_POLICY=$ROOT/kernel/rocknix/hermetic-system-overrides.tsv
-SWAP_POLICY=$ROOT/kernel/rocknix/stock-root/bird-swap.conf
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-mount-storage.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
@@ -24,11 +24,11 @@ CHECK=$TMP/bird-policy-check
 # Refuse non-regular copies, truncation, appended data, same-size damage,
 # and stale mode even when every byte matches.
 CANDIDATE=$TMP/check.conf
-cp "$SWAP_POLICY" "$CANDIDATE"
+cp "$SLEEP_POLICY" "$CANDIDATE"
 chmod 0644 "$CANDIDATE"
-"$CHECK" "$SWAP_POLICY" "$CANDIDATE"
+"$CHECK" "$SLEEP_POLICY" "$CANDIDATE"
 reject_copy() {
-	if "$CHECK" "$SWAP_POLICY" "$1"; then
+	if "$CHECK" "$SLEEP_POLICY" "$1"; then
 		printf 'accepted invalid copy: %s\n' "$1" >&2
 		exit 1
 	fi
@@ -38,13 +38,13 @@ reject_copy "$CANDIDATE"
 chmod 0644 "$CANDIDATE"
 printf 'X' | dd of="$CANDIDATE" bs=1 count=1 conv=notrunc 2>/dev/null
 reject_copy "$CANDIDATE"
-cat "$SWAP_POLICY" "$SWAP_POLICY" >"$CANDIDATE"
+cat "$SLEEP_POLICY" "$SLEEP_POLICY" >"$CANDIDATE"
 reject_copy "$CANDIDATE"
-head -c 40 "$SWAP_POLICY" >"$CANDIDATE"
+head -c 40 "$SLEEP_POLICY" >"$CANDIDATE"
 reject_copy "$CANDIDATE"
 reject_copy "$TMP"
 reject_copy "$TMP/missing"
-ln -s "$SWAP_POLICY" "$TMP/link"
+ln -s "$SLEEP_POLICY" "$TMP/link"
 reject_copy "$TMP/link"
 mkfifo "$TMP/fifo"
 reject_copy "$TMP/fifo"
@@ -83,15 +83,19 @@ grep -Fq 'done <"$NAMESPACE_RECORD"' "$PREFIX"
 grep -Fqx 'Storage=volatile' "$JOURNAL_POLICY"
 grep -Fqx 'Compress=no' "$JOURNAL_POLICY"
 grep -Fqx 'RuntimeMaxUse=2M' "$JOURNAL_POLICY"
-grep -Fqx 'ZRAM_SIZE="0"' "$SWAP_POLICY"
-grep -Fqx 'SWAP_FILE_SIZE="0"' "$SWAP_POLICY"
-grep -Fqx 'KSM_ENABLE="disable"' "$SWAP_POLICY"
 if grep -Eq '^mount --move [^ ]+ /storage(/|[[:space:]])' "$PREFIX"; then
 	printf '%s\n' 'real data mount is still moved beneath /storage' >&2
 	exit 1
 fi
 
-# The pinned initramfs has no chmod applet. Only the mutable ROCKNIX memory
+# Nothing reads ROCKNIX's swap and memory-manager policy under bird-init, so
+# boot must not write it.
+if grep -Eq 'swap\.conf|bird-swap|/proc/sys/vm' "$MOUNT_STORAGE"; then
+	printf '%s\n' 'mount-storage writes a memory policy nothing reads' >&2
+	exit 1
+fi
+
+# The pinned initramfs has no chmod applet. Only the mutable sleep
 # policy still needs mode normalization through the pinned final-root BusyBox.
 # kernel/work holds the pinned ROCKNIX trees and only exists on the Mac.
 if [ -f "$INIT_BUSYBOX" ]; then
@@ -111,7 +115,7 @@ if grep -Fq 'chmod 0755' "$MOUNT_STORAGE"; then
 	exit 1
 fi
 grep -Fq 'system_busybox chmod 0644' "$MOUNT_STORAGE"
-grep -Fq 'ensure_policy /flash/bird/bird-swap.conf /storage/.config/swap.conf' \
+grep -Fq 'ensure_policy "$FIXED_SLEEP_CONFIG" "$SUSPEND_SLEEP_CONFIG"' \
 	"$MOUNT_STORAGE"
 if grep -Fq '"/storage/.config/bird/$FILE"' "$MOUNT_STORAGE"; then
 	printf '%s\n' 'immutable final-root publication remained' >&2
@@ -309,7 +313,7 @@ grep -Fxq 'fd3-preserved' "$FD3_SENTINEL"
 grep -Fxq 'system.suspendmode=off' "$TEST_SUSPEND_CONFIG"
 grep -Fxq 'system.suspend.enable=1' "$TEST_SUSPEND_CONFIG"
 grep -Fxq 'system.suspend.enable_timed_shutdown=1' "$TEST_SUSPEND_CONFIG"
-grep -Fxq 'system.suspend.park_cores=1' "$TEST_SUSPEND_CONFIG"
+grep -Fxq 'system.suspend.park_cores=0' "$TEST_SUSPEND_CONFIG"
 [ "$(grep -c '^system\.suspendmode=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 [ "$(grep -c '^system\.suspend\.enable=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 [ "$(grep -c '^system\.suspend\.enable_timed_shutdown=' "$TEST_SUSPEND_CONFIG")" -eq 1 ]
@@ -363,7 +367,7 @@ for SETTING in \
 	'system.suspendmode=off' \
 	'system.suspend.enable=1' \
 	'system.suspend.enable_timed_shutdown=1' \
-	'system.suspend.park_cores=1'; do
+	'system.suspend.park_cores=0'; do
 	grep -Fxq "$SETTING" "$TEST_SUSPEND_CONFIG"
 	[ "$(grep -Fxc "$SETTING" "$TEST_SUSPEND_CONFIG")" -eq 1 ]
 done
@@ -449,26 +453,27 @@ error|bird-data-bind|Could not publish the large Bird data volume
 EOF
 cmp "$TMP/expected-bind-failure" "$EVENTS"
 
-# Execute the exact remaining mutable-policy publication block against a
-# temporary ext4-like tree. Immutable programs and provider data must stay at
-# their verified release paths and never appear in the writable destination.
-# Use the same ensure_policy and system_busybox functions sourced above.
-COPY_BLOCK_RAW=$TMP/runtime-copy-raw.sh
-COPY_BLOCK=$TMP/runtime-copy.sh
+# Immutable programs and provider data stay at their verified release paths:
+# the storage-services block publishes nothing to writable storage. The one
+# mutable policy goes through ensure_policy, exercised here on a temporary
+# tree with the same functions sourced above.
+PUBLISH=$TMP/runtime-publish.sh
 awk '
 	/^# The selected release is verified before \/flash\/bird is published/ { copy=1 }
 	/^# The manifest-bound hermetic SYSTEM/ { exit }
 	copy { print }
-' "$MOUNT_STORAGE" >"$COPY_BLOCK_RAW"
-sed -e 's#>/dev/kmsg#>>"$TMP/storage-kmsg"#g' \
-	-e 's#/flash/bird#$SOURCE_BIRD#g' \
-	-e 's#/storage/\.config/bird#$DEST_BIRD#g' \
-	-e 's#/storage/\.config/swap\.conf#$DEST_SWAP#g' \
-	"$COPY_BLOCK_RAW" >"$COPY_BLOCK"
+' "$MOUNT_STORAGE" >"$PUBLISH"
+[ -s "$PUBLISH" ]
+if grep -Ev '^[[:space:]]*(#|$)' "$PUBLISH"; then
+	printf '%s\n' 'storage-services block publishes to writable storage' >&2
+	exit 1
+fi
+COPY_BLOCK=$TMP/runtime-copy.sh
+printf '%s\n' 'ensure_policy "$SOURCE_BIRD/bird-sleep.conf" "$DEST_POLICY"' >"$COPY_BLOCK"
 
 SOURCE_BIRD=$TMP/source-bird
 DEST_BIRD=$TMP/dest-bird
-DEST_SWAP=$TMP/dest-swap.conf
+DEST_POLICY=$TMP/dest-sleep.conf
 SYSTEM_BUSYBOX=$TMP/system-busybox
 MODE_EVENTS=$TMP/mode-events
 /bin/mkdir -p "$SOURCE_BIRD" "$DEST_BIRD"
@@ -476,7 +481,7 @@ IMMUTABLE_FILES='bird-pidwait bird-fixed-controls bird-powerstate bird-fixed-con
 for FILE in $IMMUTABLE_FILES; do
 	printf 'immutable fixture %s\n' "$FILE" >"$SOURCE_BIRD/$FILE"
 done
-printf '%s\n' 'fixture swap' >"$SOURCE_BIRD/bird-swap.conf"
+printf '%s\n' 'fixture policy' >"$SOURCE_BIRD/bird-sleep.conf"
 /bin/chmod 0644 "$SOURCE_BIRD"/*
 cat >"$SYSTEM_BUSYBOX" <<'EOF'
 #!/bin/bash
@@ -511,7 +516,7 @@ set -e
 [ "$STATUS" -eq 0 ]
 [ ! -e "$CHMOD_CALLED" ]
 EXPECTED_MODE_EVENTS=$TMP/expected-mode-events
-printf 'chmod 0644 %s.bird-new\n' "$DEST_SWAP" >"$EXPECTED_MODE_EVENTS"
+printf 'chmod 0644 %s.bird-new\n' "$DEST_POLICY" >"$EXPECTED_MODE_EVENTS"
 cmp "$EXPECTED_MODE_EVENTS" "$MODE_EVENTS"
 
 file_mode() {
@@ -520,18 +525,18 @@ file_mode() {
 for FILE in $IMMUTABLE_FILES; do
 	[ ! -e "$DEST_BIRD/$FILE" ]
 done
-[ -r "$DEST_SWAP" ]
-[ "$(file_mode "$DEST_SWAP")" = 644 ]
-cmp "$SOURCE_BIRD/bird-swap.conf" "$DEST_SWAP"
+[ -r "$DEST_POLICY" ]
+[ "$(file_mode "$DEST_POLICY")" = 644 ]
+cmp "$SOURCE_BIRD/bird-sleep.conf" "$DEST_POLICY"
 
-# Matching swap policy stays on the same inode with no applet invocations.
-ln "$DEST_SWAP" "$TMP/swap-original"
+# A matching policy stays on the same inode with no applet invocations.
+ln "$DEST_POLICY" "$TMP/policy-original"
 : >"$MODE_EVENTS"
 . "$COPY_BLOCK"
 [ ! -s "$MODE_EVENTS" ]
-[ "$DEST_SWAP" -ef "$TMP/swap-original" ]
+[ "$DEST_POLICY" -ef "$TMP/policy-original" ]
 # Failed chmod leaves the original file in place and no partial copy.
-printf 'stale swap\n' >"$DEST_SWAP"
+printf 'stale policy\n' >"$DEST_POLICY"
 : >"$MODE_EVENTS"
 CHMOD_BEHAVIOR=fail
 set +e
@@ -542,8 +547,8 @@ set -e
 [ "$STATUS" -eq 1 ]
 [ "$(wc -l <"$MODE_EVENTS" | tr -d ' ')" -eq 1 ]
 [ ! -e "$CHMOD_CALLED" ]
-[ ! -e "$DEST_SWAP.bird-new" ]
-grep -Fxq 'stale swap' "$DEST_SWAP"
+[ ! -e "$DEST_POLICY.bird-new" ]
+grep -Fxq 'stale policy' "$DEST_POLICY"
 
 # Exercise the exact init-rewrite AWK program against a minimal pinned-init
 # fixture. A failed storage step must enter the fatal wait before any later

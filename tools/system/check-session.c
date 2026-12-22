@@ -207,6 +207,9 @@ int main(int argc, char **argv)
    EXPECT("video_threaded", "false");
    EXPECT("video_max_swapchain_images", "2");
    EXPECT("audio_latency", "80");
+   EXPECT("audio_driver", "pipewire");
+   EXPECT("audio_device", "");
+   EXPECT("audio_out_rate", "48000");
    EXPECT("aspect_ratio_index", "22");
    EXPECT("video_filter", "");
    const char *video = sizeof(void *) == 4 ? "/usr/share/retroarch/filters/32bit/video/" :
@@ -246,6 +249,13 @@ int main(int argc, char **argv)
    EXPECT("rewind_enable", "false");
    EXPECT("input_player1_analog_dpad_mode", "0");
    assert(!config_get_entry(&cfg, "input_enable_hotkey_btn"));
+   EXPECT("audio_driver", "pipewire");
+   /* A run that asked for no sound keeps none. */
+   cfg = (config_file_t){0};
+   config_set_string(&cfg, "audio_driver", "null");
+   assert(bird_session_apply(&cfg));
+   EXPECT("audio_driver", "null");
+   assert(!config_get_entry(&cfg, "audio_out_rate"));
    assert(accepted("global.autosave=1", "pc", "dosbox_pure"));
    assert(bird_session_apply(&cfg));
    EXPECT("savestate_auto_save", "false");

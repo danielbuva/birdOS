@@ -4,13 +4,68 @@ on the host, and the build recipe it depends on. Pairing and a controller run
 in a guest: tools/cloud/bluetooth_guest.py."""
 import os
 from pathlib import Path
+import platform
 import re
+import struct
 import subprocess
 import tempfile
+import time
 
 REPO = Path(__file__).resolve().parents[3]
 SYSTEM = REPO / "tools/system"
 HERE = Path(__file__).resolve().parent
+
+
+def screen_test(tmp, dbus_flags):
+    """Tools > Bluetooth with Bluetooth off: the first frame, D-pad and B, on a
+    file for a panel and a FIFO for the pad. Linux only: it preloads a shim."""
+    if platform.system() != "Linux":
+        print("skip - Bluetooth screen: needs LD_PRELOAD on Linux")
+        return
+    cc = os.environ.get("CC", "clang")
+    program, shim = tmp / "bird-bluetooth", tmp / "shim.so"
+    subprocess.run([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", *dbus_flags,
+                    "-I", REPO / "launcher", "-o", program, SYSTEM / "bird-bluetooth.c", "-ldbus-1"], check=True)
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", "-I", REPO / "launcher",
+                    "-o", shim, HERE / "bird-bluetooth-screen-shim.c", "-ldl"], check=True)
+    fb, pad = tmp / "fb", tmp / "pad"
+    fb.write_bytes(bytes(720 * 480 * 4))
+    os.mkfifo(pad)
+    env = dict(os.environ, LD_PRELOAD=str(shim), FAKE_FB=str(fb), FAKE_PAD=str(pad))
+    child = subprocess.Popen([program, "screen"], env=env, cwd=tmp, stderr=subprocess.PIPE)
+    writer = os.open(pad, os.O_WRONLY)
+
+    def pixel(x, y):
+        data = fb.read_bytes()
+        return int.from_bytes(data[(y * 720 + x) * 4:(y * 720 + x) * 4 + 4], "little")
+
+    def settle(want, x, y):
+        for _ in range(100):
+            if pixel(x, y) == want:
+                return True
+            time.sleep(0.02)
+        return False
+
+    def press(code):
+        event = struct.Struct("@llHHi")
+        os.write(writer, event.pack(0, 0, 1, code, 1) + event.pack(0, 0, 0, 0, 0))
+
+    paper, panel = 0x00efe2d9, 0x00240a12
+    try:
+        # The switch row is selected and the Pair row is not; no settings file means off.
+        assert settle(paper, 90, 123) and pixel(90, 173) == panel, "first frame"
+        press(545)                              # D-pad down
+        assert settle(paper, 90, 173) and pixel(90, 123) == panel, "down did not move"
+        press(544)                              # D-pad up wraps over two rows
+        assert settle(paper, 90, 123), "up did not move"
+        press(304)                              # B, the printed B
+        assert child.wait(timeout=5) == 0, child.stderr.read()
+    finally:
+        os.close(writer)
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+
 
 with tempfile.TemporaryDirectory() as tmp:
     probe = Path(tmp) / "probe"
@@ -19,8 +74,30 @@ with tempfile.TemporaryDirectory() as tmp:
                     HERE / "bird-bluetooth-host.c"], check=True)
     subprocess.run([probe], cwd=tmp, check=True)
 
+    # The whole program, screen included, where the host has libdbus.
+    dbus = subprocess.run(["pkg-config", "--cflags", "dbus-1"], capture_output=True, text=True)
+    if dbus.returncode == 0:
+        subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+                        "-fsyntax-only", *dbus.stdout.split(), "-I", REPO / "launcher",
+                        SYSTEM / "bird-bluetooth.c"], check=True)
+        screen_test(Path(tmp), dbus.stdout.split())
+    else:
+        print("skip - bird-bluetooth.c compile and screen: no libdbus headers on this host")
+
 console = (SYSTEM / "console.sh").read_text()
-assert "-o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
+assert "-I/contract \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
+# Tools > Bluetooth: the launcher's handoff reaches the screen, which is the
+# same program, so nothing new is resident or started at boot.
+launcher = (REPO / "launcher/bird-launcher.c").read_text()
+assert "#define ACTION_BLUETOOTH 18" in launcher and '"UPDATE", "BLUETOOTH",' in launcher
+supervisor = (REPO / "kernel/rocknix/stock-root/supervisor.sh").read_text()
+assert "BLUETOOTH=/usr/bin/bird-bluetooth" in supervisor and '"$BLUETOOTH" screen' in supervisor
+source = (SYSTEM / "bird-bluetooth.c").read_text()
+assert re.search(r'!strcmp\(command, "screen"\) && !arg\)\s*return screen\(\);', source)
+# Idle, the screen sleeps until a press or a BlueZ signal.
+assert "poll(p, 2, -1)" in source
+# A pairing started from the screen leaves no agent behind.
+assert re.search(r"int failed = pair\(NULL, 60\);.*?unregister_agent\(\);", source, re.S)
 # Classic controllers stay on the kernel's HIDP. Low Energy ones need uhid.
 assert "grep -qx UserspaceHID=false etc/bluetooth/input.conf" in console
 trim = (REPO / "kernel/rocknix/trim/expected/tier1-none.config").read_text()

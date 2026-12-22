@@ -10,16 +10,20 @@
 #include <fcntl.h>
 #include <glob.h>
 #include <linux/gpio.h>
+#include <linux/input.h>
+#include <poll.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include "bird-bluetooth.h"
+#include "bird-device-contract.h"
 
 #define BLUEZ "org.bluez"
 #define ADAPTER "org.bluez.Adapter1"
@@ -42,6 +46,12 @@ static char adapter[64];        /* /org/bluez/hci0, or empty */
 static char allowed[128];       /* the one device being paired or removed */
 static bool live;               /* print devices as they are found */
 static volatile sig_atomic_t stop;
+/* Tools > Bluetooth: the built-in pad while the screen is open, whether
+ * BlueZ changed a device since the last draw, and why a step failed. */
+static int screen_input = -1;
+static bool changed, cancelled, agent_object;
+static const char *failure;
+static void screen_key(void);
 
 static void on_signal(int sig)
 {
@@ -158,6 +168,7 @@ static void read_device(const char *path, DBusMessageIter *dict)
             break;
         }
     }
+    changed = true;
     if (live && seen && !d->shown && d->address[0]) {
         d->shown = true;
         show(d);
@@ -202,6 +213,7 @@ static DBusHandlerResult on_message(DBusConnection *c, DBusMessage *m, void *dat
         struct bird_device *d = find(path, false);
         if (d)
             memset(d, 0, sizeof(*d));
+        changed = true;
         if (!strcmp(path, adapter))
             adapter[0] = 0;
     } else if (dbus_message_has_signature(m, "sa{sv}as") &&
@@ -220,9 +232,19 @@ static DBusHandlerResult on_message(DBusConnection *c, DBusMessage *m, void *dat
 static bool serve(long until)
 {
     long left = until - now();
+    int fd = -1;
     if (stop || left <= 0)
         return false;
-    return dbus_connection_read_write_dispatch(bus, left > 500 ? 500 : (int)left);
+    if (screen_input < 0 || !dbus_connection_get_unix_fd(bus, &fd))
+        return dbus_connection_read_write_dispatch(bus, left > 500 ? 500 : (int)left);
+    /* With the screen open, the pad is heard at once, so B cancels a step. */
+    if (dbus_connection_get_dispatch_status(bus) == DBUS_DISPATCH_DATA_REMAINS)
+        return dbus_connection_read_write_dispatch(bus, 0);
+    dbus_connection_flush(bus);
+    struct pollfd p[2] = { { .fd = fd, .events = POLLIN }, { .fd = screen_input, .events = POLLIN } };
+    if (poll(p, 2, left > 500 ? 500 : (int)left) > 0 && p[1].revents)
+        screen_key();
+    return dbus_connection_read_write_dispatch(bus, 0) && !stop;
 }
 
 static DBusMessage *call(DBusMessage *m, int ms, char *error, size_t size)
@@ -364,8 +386,9 @@ static bool register_agent(void)
     static const DBusObjectPathVTable table = { .message_function = on_agent };
     const char *path = AGENT_PATH, *io = "NoInputNoOutput";
     DBusMessage *m, *r;
-    if (!dbus_connection_register_object_path(bus, path, &table, NULL))
+    if (!agent_object && !dbus_connection_register_object_path(bus, path, &table, NULL))
         return false;
+    agent_object = true;
     m = method("/org/bluez", "org.bluez.AgentManager1", "RegisterAgent");
     dbus_message_append_args(m, DBUS_TYPE_OBJECT_PATH, &path, DBUS_TYPE_STRING, &io, DBUS_TYPE_INVALID);
     if (!(r = call(m, 5000, NULL, 0)))
@@ -377,6 +400,18 @@ static bool register_agent(void)
         return false;
     dbus_message_unref(r);
     return true;
+}
+
+/* The screen outlives a pairing. Without an agent BlueZ again refuses
+ * everyone, as when no birdOS process runs. */
+static void unregister_agent(void)
+{
+    const char *path = AGENT_PATH;
+    DBusMessage *m = method("/org/bluez", "org.bluez.AgentManager1", "UnregisterAgent");
+    allowed[0] = 0;
+    dbus_message_append_args(m, DBUS_TYPE_OBJECT_PATH, &path, DBUS_TYPE_INVALID);
+    if ((m = call(m, 5000, NULL, 0)))
+        dbus_message_unref(m);
 }
 
 /* BlueZ may answer while the link still closes and then keep the device and
@@ -412,6 +447,7 @@ static bool join(const char *path, int tries)
             ;
     }
     fprintf(stderr, "connecting failed: %s\n", error);
+    failure = "IT PAIRED BUT DID NOT CONNECT";
     return false;
 }
 
@@ -426,6 +462,7 @@ static bool pair_one(struct bird_device *d)
         if (!simple(path, DEVICE, "Pair", 40000, error, sizeof(error)) &&
             strcmp(error, "org.bluez.Error.AlreadyExists")) {
             fprintf(stderr, "pairing failed: %s\n", error);
+            failure = "PAIRING FAILED. TRY AGAIN";
             return false;
         }
     }
@@ -447,14 +484,17 @@ static int pair(const char *what, int seconds)
 {
     long until = now() + seconds * 1000L;
     char error[128];
+    failure = "BLUETOOTH IS NOT READY";
     if (!wait_adapter() || !register_agent())
         return 1;
+    failure = "PAIRING FAILED. TRY AGAIN";
     set_true(adapter, ADAPTER, "Powered");
     while (!stop && now() < until) {
         struct bird_device *d = NULL;
         if (!simple(adapter, ADAPTER, "StartDiscovery", 10000, error, sizeof(error)) &&
             strcmp(error, "org.bluez.Error.InProgress")) {
             fprintf(stderr, "searching failed: %s\n", error);
+            failure = "SEARCHING FAILED";
             return 1;
         }
         while (!d) {
@@ -494,8 +534,10 @@ static int pair(const char *what, int seconds)
             d->seen = false;
         }
     }
-    if (!stop)
+    if (!stop) {
         fprintf(stderr, "nothing to pair with was found\n");
+        failure = "NO CONTROLLER IN PAIRING MODE";
+    }
     return 1;
 }
 
@@ -567,6 +609,306 @@ static int off(void)
     return failed;
 }
 
+
+/* ---- Tools > Bluetooth (docs/BLUETOOTH.md#the-screen) ----
+ *
+ * The launcher hands the panel over and exits; this process draws on the
+ * framebuffer, reads the built-in pad and talks to BlueZ itself, then exits
+ * back to the menu. It is the same program as the command so that a device's
+ * state arrives as BlueZ's own signals, with no second process, socket or
+ * polling, and it sleeps in poll() between presses. Off, it opens no bus. */
+
+#define FB_STRIDE (BIRD_DEVICE_FB_STRIDE / 4U)
+#define PAPER 0x00efe2d9U
+#define PANEL 0x00240a12U
+#define MUTED 0x00a08f87U
+#define ROW_Y(row) (122 + 50 * (row))
+
+static unsigned *fb;
+static bool screen_on;          /* the saved switch */
+static int selected, first, paired[BIRD_DEVICES], paired_count;
+static char armed[18];          /* the device X will forget on a second press */
+static const char *status;
+
+/* The built-in pad, by the device contract. It is not grabbed: no game runs. */
+static int open_pad(void)
+{
+    for (int k = -1; k < (int)BIRD_DEVICE_INPUT_SCAN_COUNT; k++) {
+        int n = k < 0 ? (int)BIRD_DEVICE_INPUT_PREFERRED_EVENT : k;
+        char path[32], name[128] = "";
+        struct input_id id;
+        if (k == (int)BIRD_DEVICE_INPUT_PREFERRED_EVENT)
+            continue;
+        snprintf(path, sizeof(path), "/dev/input/event%d", n);
+        int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0)
+            continue;
+        if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && !ioctl(fd, EVIOCGID, &id) &&
+            !strcmp(name, BIRD_DEVICE_INPUT_NAME) && id.bustype == BIRD_DEVICE_INPUT_BUS &&
+            id.vendor == BIRD_DEVICE_INPUT_VENDOR && id.product == BIRD_DEVICE_INPUT_PRODUCT)
+            return fd;
+        close(fd);
+    }
+    return -1;
+}
+
+static void close_bus(void)
+{
+    if (bus) {
+        dbus_connection_close(bus);
+        dbus_connection_unref(bus);
+    }
+    bus = NULL;
+    memset(devices, 0, sizeof(devices));
+    adapter[0] = 0;
+    agent_object = false;
+    changed = true;
+}
+
+static const char *hint(void)
+{
+    if (selected == 0)
+        return screen_on ? "A SWITCHES BLUETOOTH OFF" : "A SWITCHES BLUETOOTH ON";
+    if (selected == 1)
+        return "PUT THE PAD IN PAIRING MODE, THEN A";
+    const struct bird_device *d = &devices[paired[selected - 2]];
+    if (!strcasecmp(armed, d->address))
+        return "PRESS X AGAIN TO FORGET IT";
+    return d->connected ? "A DISCONNECTS   X FORGETS" : "A CONNECTS   X FORGETS";
+}
+
+static void draw_row(int row, const char *label, const char *value, bool shown_selected)
+{
+    char line[BIRD_SCREEN_COLUMNS + 1];
+    unsigned ink = shown_selected ? PANEL : PAPER;
+    bird_screen_line(line, label, value);
+    bird_screen_fill(fb, FB_STRIDE, 88, ROW_Y(row), 544, 44, shown_selected ? PAPER : PANEL);
+    bird_screen_draw(fb, FB_STRIDE, 108, ROW_Y(row) + 12, line, 3, ink);
+}
+
+/* Rows only change when a press or BlueZ changes them. */
+static void draw(void)
+{
+    char name[BIRD_SCREEN_COLUMNS + 1];
+    paired_count = bird_paired_order(devices, BIRD_DEVICES, paired, BIRD_DEVICES);
+    if (selected > paired_count + 1)
+        selected = paired_count + 1;
+    first = bird_first_shown(first, selected, paired_count);
+    draw_row(0, "BLUETOOTH", screen_on ? "ON" : "OFF", selected == 0);
+    draw_row(1, "PAIR A CONTROLLER", "", selected == 1);
+    for (int r = 0; r < BIRD_SCREEN_DEVICE_ROWS; r++) {
+        int i = first + r;
+        if (i >= paired_count) {
+            bird_screen_fill(fb, FB_STRIDE, 88, ROW_Y(2 + r), 544, 44, 0x000a0e14U);
+            continue;
+        }
+        const struct bird_device *d = &devices[paired[i]];
+        bird_screen_text(name, sizeof(name), d->name[0] ? d->name : d->address);
+        draw_row(2 + r, name, d->connected ? "CONNECTED" : "PAIRED", selected == 2 + i);
+    }
+    bird_screen_fill(fb, FB_STRIDE, 88, 380, 544, 36, PANEL);
+    bird_screen_draw(fb, FB_STRIDE, 108, 391, status ? status : hint(), 2, PAPER);
+    __sync_synchronize();
+    changed = false;
+}
+
+static void say(const char *text)
+{
+    status = text;
+    draw();
+}
+
+/* A busy step hears only B, which cancels it. */
+static bool busy;
+
+static int read_key(void)
+{
+    struct input_event e;
+    while (read(screen_input, &e, sizeof(e)) == sizeof(e))
+        if (e.type == EV_KEY && e.value == 1)
+            return e.code;
+    return -1;
+}
+
+static void screen_key(void)
+{
+    int key;
+    while ((key = read_key()) >= 0)
+        if (busy && key == BTN_SOUTH) {     /* the B legend */
+            cancelled = true;
+            stop = 1;
+        }
+}
+
+/* After start() the daemon may still be taking its name. */
+static bool reopen_bus(void)
+{
+    for (int n = 0; n < 25 && !stop; n++) {
+        if (open_bus())
+            return true;
+        close_bus();
+        usleep(200000);
+    }
+    return false;
+}
+
+static void switch_on(void)
+{
+    say("SWITCHING ON");
+    screen_on = !setting("1") && !start();
+    if (!screen_on || !reopen_bus() || !wait_adapter()) {
+        screen_on = bird_enabled(BIRD_SETTINGS);
+        status = "NO BLUETOOTH ADAPTER ANSWERED";
+    } else {
+        status = NULL;
+    }
+}
+
+static void switch_off(void)
+{
+    say("SWITCHING OFF");
+    close_bus();
+    status = off() ? "SWITCHING OFF FAILED" : NULL;
+    screen_on = bird_enabled(BIRD_SETTINGS);
+}
+
+static void pair_from_screen(void)
+{
+    if (!screen_on || !bus)
+        switch_on();
+    if (!bus)
+        return;
+    say("SEARCHING. B CANCELS");
+    failure = NULL;
+    int failed = pair(NULL, 60);
+    if (cancelled) {        /* B, not a request to end */
+        stop = 0;
+        simple(adapter, ADAPTER, "StopDiscovery", 5000, NULL, 0);
+    }
+    unregister_agent();
+    status = cancelled ? "PAIRING CANCELLED" : failed ? failure : "PAIRED. IT RECONNECTS BY ITSELF";
+}
+
+static void device_from_screen(int key)
+{
+    struct bird_device *d = &devices[paired[selected - 2]];
+    char path[sizeof(d->path)];
+    if (!d->path[0])
+        return;
+    strcpy(path, d->path);
+    if (key == BTN_NORTH) {                 /* the X legend */
+        if (strcasecmp(armed, d->address)) {
+            snprintf(armed, sizeof(armed), "%s", d->address);
+            status = NULL;
+            return;
+        }
+        say("FORGETTING");
+        status = forget(strcpy(allowed, path)) ? "FORGOTTEN" : "FORGETTING FAILED";
+        allowed[0] = 0;
+    } else if (d->connected) {
+        say("DISCONNECTING");
+        status = simple(path, DEVICE, "Disconnect", 10000, NULL, 0) ? NULL : "DISCONNECTING FAILED";
+    } else {
+        say("CONNECTING. B CANCELS");
+        if (bird_device_kind(d) == BIRD_AUDIO)
+            unit("start", "wireplumber-bluetooth");
+        status = join(path, 3) ? NULL : "NOT CONNECTED. IS IT SWITCHED ON?";
+    }
+    armed[0] = 0;
+}
+
+static void press(int key)
+{
+    int rows;
+    if (changed)
+        draw();             /* rows follow BlueZ's latest signals */
+    rows = paired_count + 2;
+    status = NULL;
+    if (key != BTN_NORTH)
+        armed[0] = 0;
+    if (key == BTN_DPAD_UP || key == BTN_DPAD_DOWN) {
+        selected = (selected + (key == BTN_DPAD_UP ? rows - 1 : 1)) % rows;
+        return;
+    }
+    if (key != BTN_EAST && key != BTN_NORTH)  /* the A legend, then X */
+        return;
+    busy = true;
+    if (selected == 0 && key == BTN_EAST)
+        screen_on ? switch_off() : switch_on();
+    else if (selected == 1 && key == BTN_EAST)
+        pair_from_screen();
+    else if (selected >= 2 && bus)
+        device_from_screen(key);
+    busy = false;
+    if (cancelled) {
+        stop = 0;
+        if (selected != 1)
+            status = "CANCELLED";
+    }
+    cancelled = false;
+}
+
+static int screen(void)
+{
+    int fbfd = open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
+    screen_input = open_pad();
+    if (fbfd < 0 || screen_input < 0) {
+        fprintf(stderr, "no panel or pad\n");
+        return 1;
+    }
+    fb = mmap(NULL, BIRD_DEVICE_FB_MAPPING_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fbfd, 0);
+    close(fbfd);
+    if (fb == MAP_FAILED)
+        return 1;
+    /* The first frame needs only the saved switch. */
+    screen_on = bird_enabled(BIRD_SETTINGS);
+    bird_screen_fill(fb, FB_STRIDE, 0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+    bird_screen_fill(fb, FB_STRIDE, 88, 54, 544, 52, PAPER);
+    bird_screen_draw(fb, FB_STRIDE, 108, 70, "TOOLS / BLUETOOTH", 3, PANEL);
+    bird_screen_draw(fb, FB_STRIDE, 108, 432, "A CHOOSE   X FORGET   B BACK", 2, MUTED);
+    draw();
+    busy = true;            /* B leaves even while the bus opens */
+    if (screen_on && !open_bus())
+        close_bus();
+    busy = false;
+    draw();
+    while (!stop) {
+        struct pollfd p[2] = { { .fd = screen_input, .events = POLLIN }, { .fd = -1 } };
+        int key;
+        if (bus) {
+            if (dbus_connection_get_dispatch_status(bus) == DBUS_DISPATCH_DATA_REMAINS) {
+                dbus_connection_dispatch(bus);
+                continue;
+            }
+            dbus_connection_flush(bus);
+            dbus_connection_get_unix_fd(bus, &p[1].fd);
+            p[1].events = POLLIN;
+        }
+        if (changed)
+            draw();
+        if (poll(p, 2, -1) < 0)
+            continue;               /* a signal sets stop */
+        if (p[0].revents & (POLLERR | POLLHUP | POLLNVAL))
+            break;
+        if (bus && p[1].revents && !dbus_connection_read_write_dispatch(bus, 0)) {
+            close_bus();            /* the daemon or the bus went away */
+            screen_on = bird_enabled(BIRD_SETTINGS);
+        }
+        while (!stop && (key = read_key()) >= 0) {
+            if (key == BTN_SOUTH)   /* the B legend */
+                stop = 1;
+            else {
+                press(key);
+                draw();
+            }
+        }
+    }
+    close_bus();
+    munmap(fb, BIRD_DEVICE_FB_MAPPING_BYTES);
+    close(screen_input);
+    return 0;
+}
+
 static int usage(void)
 {
     fputs("Usage: bird-bluetooth COMMAND\n"
@@ -576,6 +918,7 @@ static int usage(void)
           "  scan [SECONDS]       print devices as they are found\n"
           "  list                 print paired devices\n"
           "  connect ADDRESS | disconnect ADDRESS | remove ADDRESS\n"
+          "  screen               the Tools > Bluetooth screen on the panel\n"
           "Lines are ADDRESS, KIND, STATE and NAME, separated by tabs.\n", stderr);
     return 2;
 }
@@ -593,6 +936,8 @@ int main(int argc, char **argv)
         return setting("1") || start();
     if (!strcmp(command, "off") && !arg)
         return off();
+    if (!strcmp(command, "screen") && !arg)
+        return screen();
     if (!strcmp(command, "start") && !arg) {
         if (bird_enabled(BIRD_SETTINGS))
             return start();

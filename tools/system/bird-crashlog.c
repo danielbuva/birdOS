@@ -12,6 +12,11 @@
  * says "running" is a crash, a freeze, a held power key or lost power.
  *
  * Usage: bird-crashlog [ROOT]. ROOT prefixes every path, for tests only.
+ *
+ * bird-crashlog report [ROOT] is Tools > Problem report: it writes one text
+ * file a tester can post, with the build, the console's state, birdOS's own
+ * settings, this log and the latest kernel messages, nothing private
+ * (bird-report.h), and prints its name on the card. It runs only when asked.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -20,16 +25,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/klog.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <sys/utsname.h>
 #include <unistd.h>
+
+#include "bird-report.h"
 
 #define PSTORE "/sys/fs/pstore"
 #define RAMOOPS "/sys/module/ramoops"
 #define PMIC "/sys/bus/i2c/devices"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
-#define LOG "/storage/bird-data/Bird/log"
+#define DATA "/storage/bird-data"
+#define LOG DATA "/Bird/log"
 /* Shared with bird-init.c: STATE BOOT_ID BUILD, states of equal length. */
 #define NOTE LOG "/session.txt"
 #define NOTE_SIZE 128
@@ -221,8 +233,427 @@ static void pmic_reason(char *out, size_t size)
     closedir(d);
 }
 
+/* ---- Tools > Problem report (docs/CRASH_LOG.md#problem-report) ---- */
+
+#define REPORTS DATA "/Bird/reports"
+#define STATE DATA "/Bird/state"
+#define SETTINGS "/storage/.config/system/configs/system.cfg"
+/* The menu's own log: supervisor.sh sends its output there from its start,
+ * so the unit's log in /run/bird/log stays empty. */
+#define MENU_LOG LOG "/stock-root-supervisor.log"
+/* How much of each log a report carries, newest last. */
+#define KERNEL_TAIL (32 * 1024)
+#define MENU_TAIL (16 * 1024)
+#define RECORD_TAIL (24 * 1024)
+#define MAX_REPORTS 9999
+
+static FILE *report;
+
+static void section(const char *title)
+{
+    fprintf(report, "\n== %s ==\n", title);
+}
+
+/* Log text, one redacted line at a time. A cut start is a partial line. */
+static void put_text(char *text, size_t len, int cut)
+{
+    static char clean[BIRD_REPORT_OUT];
+    char *line = text, *end = text + len;
+    if (cut) {
+        char *nl = memchr(text, '\n', len);
+        line = nl ? nl + 1 : end;
+    }
+    while (line < end) {
+        char *nl = memchr(line, '\n', end - line);
+        char *stop = nl ? nl : end;
+        char keep = *stop;
+        *stop = 0;
+        if (stop > line && stop[-1] == '\r')
+            stop[-1] = 0;
+        bird_redact(line, clean, sizeof clean);
+        fprintf(report, "%s\n", clean);
+        *stop = keep;
+        line = stop + 1;
+    }
+}
+
+static void put_file_tail(const char *path, size_t tail)
+{
+    char *buf = malloc(tail + 1);
+    struct stat st;
+    if (!buf)
+        return;
+    ssize_t n = read_tail(path, buf, tail + 1);
+    if (n < 0)
+        fprintf(report, "(none)\n");
+    else
+        put_text(buf, n, !stat(path, &st) && (size_t)st.st_size > tail);
+    free(buf);
+}
+
+/* One attribute, plain characters only. Empty when missing. */
+static void attribute(const char *path, char *out, size_t size)
+{
+    char raw[128];
+    first_line(path, raw, sizeof raw);
+    bird_plain(out, size, raw);
+}
+
+/* Read up to size - 1 bytes of a small file; -1 when it is missing. */
+static ssize_t small_file(const char *path, char *buf, size_t size)
+{
+    buf[0] = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return errno == ENOENT ? -1 : -2;
+    ssize_t n = read(fd, buf, size - 1);
+    close(fd);
+    buf[n > 0 ? n : 0] = 0;
+    return n < 0 ? -2 : n;
+}
+
+static void put_console(const char *release)
+{
+    char path[512], value[128], name[128];
+    struct utsname u;
+    fprintf(report, "build %s\n", release);
+    if (!uname(&u)) {
+        bird_plain(value, sizeof value, u.release);
+        fprintf(report, "kernel %s\n", value);
+    }
+    at(path, sizeof path, "/proc/device-tree/model");
+    attribute(path, value, sizeof value);
+    fprintf(report, "model %s\n", value[0] ? value : "unknown");
+
+    /* The tester's question "how much memory": 2 GB, 1 GB or 512 MB. */
+    char line[256];
+    unsigned long kib = 0;
+    at(path, sizeof path, "/proc/meminfo");
+    first_line(path, line, sizeof line);
+    if (sscanf(line, "MemTotal: %lu kB", &kib) == 1)
+        fprintf(report, "memory %lu MiB\n", kib / 1024);
+
+    /* Each card's size and maker. Never its serial number or CID. */
+    char dir[256];
+    at(dir, sizeof dir, "/sys/block");
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        /* /sys/block lists whole disks only, partitions sit below them. */
+        if (strncmp(e->d_name, "mmcblk", 6) || strstr(e->d_name + 6, "boot") ||
+            strstr(e->d_name, "rpmb"))
+            continue;
+        unsigned long long sectors = 0;
+        char maker[32], oem[32];
+        bird_plain(name, sizeof name, e->d_name);
+        if (FMT(path, "%s/%s/size", dir, e->d_name)) {
+            first_line(path, line, sizeof line);
+            sectors = strtoull(line, NULL, 10);
+        }
+        maker[0] = oem[0] = value[0] = 0;
+        if (FMT(path, "%s/%s/device/manfid", dir, e->d_name))
+            attribute(path, maker, sizeof maker);
+        if (FMT(path, "%s/%s/device/oemid", dir, e->d_name))
+            attribute(path, oem, sizeof oem);
+        if (FMT(path, "%s/%s/device/name", dir, e->d_name))
+            attribute(path, value, sizeof value);
+        fprintf(report, "card %s %.1f GB maker %s oem %s name %s\n", name,
+                sectors * 512.0 / 1e9, maker[0] ? maker : "?", oem[0] ? oem : "?",
+                value[0] ? value : "?");
+    }
+    if (d)
+        closedir(d);
+
+    struct statvfs fs;
+    at(path, sizeof path, DATA);
+    if (!statvfs(path, &fs))
+        fprintf(report, "BIRD-DATA free %llu of %llu MiB\n",
+                (unsigned long long)fs.f_bavail * fs.f_frsize / 1048576,
+                (unsigned long long)fs.f_blocks * fs.f_frsize / 1048576);
+
+    at(dir, sizeof dir, "/sys/class/power_supply");
+    d = opendir(dir);
+    while (d && (e = readdir(d))) {
+        char capacity[32], status[32];
+        if (e->d_name[0] == '.' || !FMT(path, "%s/%s/type", dir, e->d_name))
+            continue;
+        attribute(path, value, sizeof value);
+        if (strcmp(value, "Battery"))
+            continue;
+        capacity[0] = status[0] = 0;
+        if (FMT(path, "%s/%s/capacity", dir, e->d_name))
+            attribute(path, capacity, sizeof capacity);
+        if (FMT(path, "%s/%s/status", dir, e->d_name))
+            attribute(path, status, sizeof status);
+        fprintf(report, "battery %s%% %s\n", capacity[0] ? capacity : "?",
+                status[0] ? status : "?");
+        break;
+    }
+    if (d)
+        closedir(d);
+
+    at(path, sizeof path, "/sys/class/thermal/thermal_zone0/temp");
+    first_line(path, line, sizeof line);
+    if (line[0])
+        fprintf(report, "cpu %.1f C\n", strtol(line, NULL, 10) / 1000.0);
+    at(path, sizeof path, "/proc/uptime");
+    first_line(path, line, sizeof line);
+    if (line[0])
+        fprintf(report, "uptime %ld s\n", strtol(line, NULL, 10));
+}
+
+/* birdOS's own choices on the card, read the way their owners read them. */
+static void put_settings(const char *release)
+{
+    char path[512], buf[64];
+    ssize_t n;
+
+    at(path, sizeof path, STATE "/battery-policy");
+    n = small_file(path, buf, 6);
+    if (n == -1)
+        fprintf(report, "charge limit 80%% (default), USB passthrough off\n");
+    else if (n == 4 && buf[0] == 'B' && buf[1] == '1' && (unsigned char)buf[2] >= 50 &&
+             (unsigned char)buf[2] <= 100 && (unsigned char)buf[2] % 5 == 0 &&
+             (unsigned char)buf[3] <= 1)
+        fprintf(report, "charge limit %d%%, USB passthrough %s\n", (unsigned char)buf[2],
+                buf[3] ? "on" : "off");
+    else
+        fprintf(report, "battery settings unreadable\n");
+
+    /* bird-menu-dim.h: only "D10" turns it off. */
+    at(path, sizeof path, STATE "/menu-dim");
+    n = small_file(path, buf, 5);
+    fprintf(report, "menu dimming %s\n",
+            n == 3 && !memcmp(buf, "D10", 3) ? "off" : n == -1 ? "on (default)" : "on");
+
+    /* bird-perf.h: anything but these two words is balanced. */
+    at(path, sizeof path, STATE "/power-mode");
+    n = small_file(path, buf, 16);
+    buf[strcspn(buf, "\n")] = 0;
+    fprintf(report, "power mode %s\n",
+            n >= 0 && (!strcmp(buf, "performance") || !strcmp(buf, "saver")) ? buf
+            : n == -1 ? "balanced (default)" : "balanced");
+
+    at(path, sizeof path, STATE "/save-profile");
+    n = small_file(path, buf, 32);
+    buf[strcspn(buf, "\n")] = 0;
+    fprintf(report, "save folders %s\n",
+            n == -1 ? "next to the games (legacy)"
+            : !strcmp(buf, "bird-saves-v1") ? "Saves and States (bird-saves-v1)" : "unknown version");
+
+    /* Only the switch, never a device. */
+    char line[4096];
+    int bluetooth = 0;
+    at(path, sizeof path, SETTINGS);
+    FILE *f = fopen(path, "re");
+    while (f && fgets(line, sizeof line, f))
+        if (!strncmp(line, "controllers.bluetooth.enabled=", 30))
+            bluetooth = line[30] == '1' && (line[31] == '\n' || !line[31]);
+    if (f)
+        fclose(f);
+    fprintf(report, "bluetooth %s\n", bluetooth ? "on" : "off");
+
+    /* The optional parts this card has (docs/CHOICES.md). */
+    char dir[512];
+    int packs = 0;
+    fprintf(report, "packs");
+    if (FMT(dir, "%s%s/Bird/runtime/%s/packs", root, DATA, release)) {
+        DIR *d = opendir(dir);
+        struct dirent *e;
+        while (d && (e = readdir(d))) {
+            size_t len = strlen(e->d_name);
+            char name[64];
+            if (e->d_name[0] == '.' || len < 9 || len > 60 ||
+                strcmp(e->d_name + len - 9, ".birdpack"))
+                continue;
+            e->d_name[len - 9] = 0;
+            bird_plain(name, sizeof name, e->d_name);
+            fprintf(report, " %s", name);
+            packs++;
+        }
+        if (d)
+            closedir(d);
+    }
+    fprintf(report, "%s\n", packs ? "" : " none");
+}
+
+/* Newest crash directories first, by the time the collector wrote them. */
+static void put_crashes(void)
+{
+    struct entry { char name[64]; time_t when; } list[64];
+    int count = 0;
+    char crash[256], path[512];
+    struct stat st;
+    at(crash, sizeof crash, LOG "/crash");
+    DIR *d = opendir(crash);
+    struct dirent *e;
+    while (d && (e = readdir(d)) && count < 64) {
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= sizeof list[0].name ||
+            !FMT(path, "%s/%s", crash, e->d_name) || stat(path, &st) || !S_ISDIR(st.st_mode))
+            continue;
+        strcpy(list[count].name, e->d_name);
+        list[count++].when = st.st_mtime;
+    }
+    if (d)
+        closedir(d);
+    for (int i = 0; i < count; i++)
+        for (int j = i + 1; j < count; j++)
+            if (list[j].when > list[i].when ||
+                (list[j].when == list[i].when && strcmp(list[j].name, list[i].name) > 0)) {
+                struct entry t = list[i];
+                list[i] = list[j];
+                list[j] = t;
+            }
+    if (!count)
+        fprintf(report, "(none)\n");
+    for (int i = 0; i < count && i < KEEP; i++) {
+        char name[64];
+        bird_plain(name, sizeof name, list[i].name);
+        fprintf(report, "-- %s --\n", name);
+        if (FMT(path, "%s/%s/summary", crash, list[i].name))
+            put_file_tail(path, 2048);
+    }
+    if (!count)
+        return;
+    /* The newest one's records: the kernel's last words. */
+    char dir[512];
+    if (!FMT(dir, "%s/%s", crash, list[0].name) || !(d = opendir(dir)))
+        return;
+    int files = 0;
+    while ((e = readdir(d)) && files < 4) {
+        char name[64];
+        if (e->d_name[0] == '.' || !strcmp(e->d_name, "summary") ||
+            strlen(e->d_name) >= sizeof name || !FMT(path, "%s/%s", dir, e->d_name))
+            continue;
+        bird_plain(name, sizeof name, e->d_name);
+        section(name);
+        put_file_tail(path, RECORD_TAIL);
+        files++;
+    }
+    closedir(d);
+}
+
+static void put_kernel_messages(void)
+{
+    char path[512];
+    if (root[0]) {
+        /* Tests give the kernel's ring as a file. */
+        at(path, sizeof path, "/proc/kmsg-all");
+        put_file_tail(path, KERNEL_TAIL);
+        return;
+    }
+    int size = klogctl(10, NULL, 0);
+    char *buf = size > 0 ? malloc(size + 1) : NULL;
+    int n = buf ? klogctl(3, buf, size) : -1;
+    if (n < 0)
+        fprintf(report, "(unavailable)\n");
+    else if (n > KERNEL_TAIL)
+        put_text(buf + n - KERNEL_TAIL, KERNEL_TAIL, 1);
+    else
+        put_text(buf, n, 0);
+    free(buf);
+}
+
+static int report_main(void)
+{
+    char path[512], reports[256], tmp[512], line[4096], name[32], *release = NULL;
+
+    at(path, sizeof path, CMDLINE);
+    first_line(path, line, sizeof line);
+    for (char *next = line, *arg; (arg = strsep(&next, " "));)
+        if (!strncmp(arg, "bird_release=", 13))
+            release = arg + 13;
+    char build[80];
+    bird_plain(build, sizeof build, release ? release : "unknown");
+
+    at(reports, sizeof reports, REPORTS);
+    at(path, sizeof path, DATA "/Bird");
+    if ((mkdir(path, 0755) && errno != EEXIST) || (mkdir(reports, 0755) && errno != EEXIST)) {
+        perror("bird-crashlog report: folder");
+        return 1;
+    }
+    /* Never replace an earlier report: number after the highest one. */
+    unsigned next = 1;
+    DIR *d = opendir(reports);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        unsigned number;
+        char tail[8];
+        if (sscanf(e->d_name, "report-%u.tx%7s", &number, tail) == 2 && !strcmp(tail, "t") &&
+            number >= next && number < MAX_REPORTS)
+            next = number + 1;
+    }
+    if (d)
+        closedir(d);
+
+    if (!FMT(tmp, "%s/report.tmp", reports) || !(report = fopen(tmp, "we"))) {
+        perror("bird-crashlog report: create");
+        return 1;
+    }
+    fprintf(report, "birdOS problem report\n"
+                    "Game, file and network names, addresses and serial numbers are left out.\n\n");
+    put_console(build);
+    section("settings");
+    put_settings(build);
+    section("last restart");
+    at(path, sizeof path, LOG "/last-restart.txt");
+    put_file_tail(path, 4096);
+    section("crashes");
+    put_crashes();
+    section("kernel messages, this start");
+    put_kernel_messages();
+    section("menu log, this start");
+    at(path, sizeof path, MENU_LOG);
+    put_file_tail(path, MENU_TAIL);
+
+    int ok = !ferror(report) && !fflush(report) && !fsync(fileno(report));
+    if (fclose(report) || !ok) {
+        perror("bird-crashlog report: write");
+        unlink(tmp);
+        return 1;
+    }
+    /* RENAME_NOREPLACE: an existing report always stays as it was. */
+    for (;; next++) {
+        if (next >= MAX_REPORTS || !FMT(name, "report-%02u.txt", next) ||
+            !FMT(path, "%s/%s", reports, name)) {
+            unlink(tmp);
+            return 1;
+        }
+        long r = syscall(SYS_renameat2, AT_FDCWD, tmp, AT_FDCWD, path, 1 /* RENAME_NOREPLACE */);
+        if (r && (errno == EINVAL || errno == ENOSYS)) {
+            struct stat st;
+            if (!lstat(path, &st))
+                continue;
+            r = rename(tmp, path);
+        }
+        if (!r)
+            break;
+        if (errno != EEXIST) {
+            perror("bird-crashlog report: rename");
+            unlink(tmp);
+            return 1;
+        }
+    }
+    int fd = open(reports, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0) {
+        fsync(fd);
+        close(fd);
+    }
+    printf("Bird/reports/%s\n", name);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 2 && !strcmp(argv[1], "report")) {
+        if (argc > 3 || (argc == 3 && strlen(argv[2]) >= sizeof root)) {
+            fprintf(stderr, "usage: bird-crashlog report [ROOT]\n");
+            return 2;
+        }
+        if (argc == 3)
+            strcpy(root, argv[2]);
+        return report_main();
+    }
     if (argc > 2 || (argc == 2 && strlen(argv[1]) >= sizeof root)) {
         fprintf(stderr, "usage: bird-crashlog [ROOT]\n");
         return 2;

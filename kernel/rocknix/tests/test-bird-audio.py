@@ -39,15 +39,21 @@ console = (SYSTEM / "console.sh").read_text()
 assert "/recipe/bird-audio.c" in console and "/recipe/bird-pipewire.conf" in console
 assert "usr/share/pipewire/bird.conf" in console
 
-# One audio process. bird-init starts the daemon with this config, after
-# the codec job, and calls it ready at the Pulse socket, which the module
-# order above makes appear after the speaker.
+# One audio process. bird-init starts the daemon with this config beside the
+# job that powers the codec up, and calls it ready at the Pulse socket. The
+# module waits for that job before it probes the card; nothing else does.
 table = (SYSTEM / "bird-init.h").read_text()
 services = {m[1]: m[2] for m in re.finditer(r'\{ \.name = "([^"]+)"(.*?)\},?\n(?=\s*(?:\{|/\*|#|\}))', table, re.S)}
 assert len(services) == table.count('{ .name = "'), sorted(services)
 pipewire = services["pipewire"]
 assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
-assert re.search(r'\.after = "[^"]*\bbird-codec\b', pipewire), pipewire
+assert '.after = "bird-mounts bird-dev"' in pipewire, pipewire
+command = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', pipewire[pipewire.index("ARGV("):pipewire.index(".restart")]))
+assert re.search(r"/dev/null & export BIRD_CODEC_JOB=\$!; .*exec /usr/bin/pipewire", command), command
+assert 'getenv("BIRD_CODEC_JOB")' in (SYSTEM / "bird-audio.c").read_text()
+assert "bird-codec" not in services
+# Applications are ready without sound.
+assert "pipewire" not in re.search(r'\.after = "([^"]*)"', services["rocknix-autostart"])[1].split()
 assert '.ready_path = "/var/run/0-runtime-dir/pulse/native"' in pipewire, pipewire
 assert "wireplumber" not in services and "pipewire-pulse" not in services, sorted(services)
 # Headset audio keeps its own WirePlumber, started with bluetoothd.

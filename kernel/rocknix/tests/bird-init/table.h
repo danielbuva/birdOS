@@ -39,6 +39,8 @@ static const struct service services[] = {
     { .name = "needs-broken", .kind = ONESHOT, .requires = "broken", .argv = SH(MARK("ran-needs")) },
     { .name = "skip", .kind = ONESHOT, .if_exists = "/no/such", .argv = SH(MARK("ran-skip")) },
     { .name = "masked", .kind = ONESHOT, .argv = SH(MARK("ran-masked")) },
+    { .name = "stale", .kind = SIMPLE, .on_demand = true, .ready_path = "/stale-ready",
+      .argv = SH("[ ! -e " TROOT "/stale-ready ] || touch " TROOT "/saw-stale; touch " TROOT "/stale-ran; exec sleep 100") },
     { .name = "demand", .kind = SIMPLE, .on_demand = true, .argv = SH(MARK("demand") "; exec sleep 100") },
     /* A request for a service still waiting on its order starts it only
      * after that order is met. */

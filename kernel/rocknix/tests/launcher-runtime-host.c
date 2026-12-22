@@ -3997,6 +3997,7 @@ static int run_navigation_batch_tests(void) {
     setup_navigation_test(&batch, VIEW_MAIN);
     resume.magic = UI_RESUME_MAGIC;
     resume.catalog_tag = (u32)CATALOG_CONTENT_ID_A;
+    resume.tools_hidden = 0U;
     resume.view = VIEW_SYSTEMS;
     resume.active_index = 0U;
     resume.selection = SYSTEM_ROWS + 1U;
@@ -4025,6 +4026,7 @@ static int run_navigation_batch_tests(void) {
     setup_navigation_test(&batch, VIEW_MAIN);
     resume.magic = UI_RESUME_MAGIC;
     resume.catalog_tag = (u32)CATALOG_CONTENT_ID_A;
+    resume.tools_hidden = 0U;
     resume.view = VIEW_FAVORITES;
     resume.active_index = 0U;
     resume.selection = 3U;
@@ -4185,6 +4187,242 @@ static int run_user_reload_handoff_tests(void) {
     return ok;
 }
 
+/* Menu dimming and the power mode change in place: the menu stays open,
+ * the file is replaced whole, and nothing happens before the card is up. */
+static int tool_setting_press(u32 row, const char *stored) {
+    int action;
+    view = VIEW_TOOLS;
+    selection = row;
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    reset_fake_file(FAKE_FD, stored, 0);
+    begin_fake_file_write_capture();
+    action = select_current();
+    end_fake_file_write_capture();
+    return action;
+}
+
+/* The setting is the first file written; the menu's return checkpoint
+ * follows it. */
+static int captured(const char *text) {
+    return fake_write_capture_bytes >= strlen(text) &&
+           memcmp(fake_write_capture, text, strlen(text)) == 0 &&
+           (fake_write_capture_bytes == strlen(text) ||
+            fake_write_capture[strlen(text)] != '\n');
+}
+
+static int run_tool_setting_tests(void) {
+    int ok = 1;
+    int action;
+
+    storage_ready = 1;
+    action = tool_setting_press(TOOL_MENU_DIM, "");
+    ok &= check(action == ACTION_NONE && view == VIEW_TOOLS && captured("D10") &&
+                    fake_rename_calls == 1 &&
+                    strstr(fake_rename_new_path, "menu-dim") != 0 &&
+                    strstr(fake_rename_old_path, "menu-dim.new") != 0 &&
+                    strcmp(selected_status, "MENU STAYS LIT") == 0,
+                "Menu dimming did not turn off in place");
+    action = tool_setting_press(TOOL_MENU_DIM, "D10");
+    ok &= check(action == ACTION_NONE && captured("D11") &&
+                    strcmp(selected_status, "MENU DIMS AFTER A MINUTE") == 0,
+                "Menu dimming did not turn back on");
+
+    action = tool_setting_press(TOOL_POWER_MODE, "");
+    ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
+                    captured("performance") &&
+                    strstr(fake_rename_new_path, "power-mode") != 0 &&
+                    strstr(fake_rename_old_path, "power-mode.new") != 0,
+                "Power mode did not move from balanced to performance");
+    action = tool_setting_press(TOOL_POWER_MODE, "performance\n");
+    ok &= check(captured("saver") &&
+                    strcmp(selected_status, "LONGER BATTERY FROM THE NEXT GAME") == 0,
+                "Power mode did not move from performance to saver");
+    action = tool_setting_press(TOOL_POWER_MODE, "saver");
+    ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
+                    !captured("saver") && !captured("performance") &&
+                    strcmp(selected_status, "BALANCED FROM THE NEXT GAME") == 0,
+                "Power mode did not go back to balanced by removing its file");
+    action = tool_setting_press(TOOL_POWER_MODE, "turbo");
+    ok &= check(captured("performance"),
+                "An unknown power mode was not read as balanced");
+
+    /* The new value shows before the card is written, and a write that
+     * fails puts the saved value back. */
+    view = VIEW_TOOLS;
+    selection = TOOL_MENU_DIM;
+    reset_fake_file(FAKE_FD, "D11", 0);
+    fake_rename_result = -5;
+    tools_item[TOOL_MENU_DIM] = "MENU DIMMING: ON";
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer,
+           sizeof(fake_framebuffer_reference));
+    watch_favorite_create = 1;
+    change_tool_setting(TOOL_MENU_DIM);
+    watch_favorite_create = 0;
+    ok &= check(favorite_visible_at_create,
+                "A setting was written before it was drawn");
+    ok &= check(strcmp(selected_status, "SETTING NOT SAVED") == 0,
+                "A failed setting write was not noticed");
+    reset_fake_file(FAKE_FD, "D11", 0);
+    refresh_tool_settings();
+    ok &= check(strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING: ON") == 0,
+                "Reading the settings did not restore the saved label");
+
+    /* Back from a tool, Tools opens before the card is read. */
+    tools_item[TOOL_MENU_DIM] = "MENU DIMMING";
+    favorites_loaded = 0;
+    reset_fake_file(FAKE_FD, 0, -ENOENT);
+    load_favorites_and_update_view();
+    ok &= check(strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING") != 0,
+                "Returning to Tools left the settings without a value");
+
+    /* A setting never queues behind a pending launch or replaces one. */
+    view = VIEW_TOOLS;
+    selection = TOOL_POWER_MODE;
+    pending_launch.kind = PENDING_LAUNCH_TOOL;
+    pending_launch.index = 1U;
+    ok &= check(!current_selection_would_replace_pending(),
+                "A setting row asked to replace a pending tool");
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+
+    storage_ready = 0;
+    action = tool_setting_press(TOOL_MENU_DIM, "");
+    ok &= check(action == ACTION_NONE && fake_rename_calls == 0 &&
+                    fake_unlink_calls == 0 && !captured("D1") &&
+                    strcmp(selected_status, "SETTINGS WAIT FOR THE CARD") == 0,
+                "A setting changed before the card was ready");
+    storage_ready = 1;
+
+    /* Opening Tools reads both values for the labels. */
+    view = VIEW_MAIN;
+    selection = 4U;
+    reset_fake_file(FAKE_FD, "D10", 0);
+    action = select_current();
+    ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
+                    strcmp(tools_item[TOOL_MENU_DIM], "MENU DIMMING: OFF") == 0 &&
+                    strcmp(tools_item[TOOL_POWER_MODE], "POWER: BALANCED") == 0,
+                "Opening Tools did not show the saved settings");
+    (void)handle_back();
+    return ok;
+}
+
+/* A row that needs an optional part (docs/CHOICES.md) is not there on a card
+ * that left it out. A card that never chose, or whose choice is damaged, has
+ * every row. */
+static int open_tools_with_choices(const char *choices) {
+    setup_test_framebuffer(1U, fake_framebuffer);
+    view = VIEW_MAIN;
+    selection = 4U;
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
+    /* The two settings are read first and are absent. */
+    fake_open_script[0] = fake_open_script[1] = -ENOENT;
+    fake_open_script_count = 2U;
+    return select_current() == ACTION_NONE && view == VIEW_TOOLS;
+}
+
+static int run_tool_row_tests(void) {
+    enum { PORTS = 1U << TOOL_PORTMASTER, SAVES = 1U << TOOL_IMPORT_SAVES };
+    static char padded[4096];
+    static const struct { const char *choices; u32 hidden; } card[] = {
+        {"bird-choices 1\narcade\nkoreader\n", PORTS | SAVES},
+        {0, 0U},
+        {"bird-choices 1\n", PORTS | SAVES},
+        {"bird-choices 1\narcade\nsave-import\n", PORTS},
+        {"bird-choices 1\nportmaster-runtime\n", SAVES},
+        {"bird-choices 1\nportmaster-runtime\nsave-import\n", 0U},
+        {"bird-choices 1\nsave-import-old\n", PORTS | SAVES},
+        {"damaged\n", 0U},
+        {padded, PORTS | SAVES},
+    };
+    struct ui_resume_state resume;
+    int ok = 1;
+
+    memset(padded, ' ', sizeof(padded) - 2U);
+    memcpy(padded, "bird-choices 1\nds\n", 18U);
+    padded[sizeof(padded) - 2U] = '\n';
+    storage_ready = 1;
+    for (unsigned i = 0; i < sizeof(card) / sizeof(card[0]); i++) {
+        ok &= check(open_tools_with_choices(card[i].choices) &&
+                        tools_hidden == card[i].hidden && selection == 0U &&
+                        current_count() == TOOLS_COUNT -
+                            (u32)__builtin_popcount(card[i].hidden) &&
+                        fake_open_calls >= 3U &&
+                        strstr(fake_open_path[2], "Bird/choices.txt") != 0,
+                    "the Tools rows did not follow the card's choices");
+        for (u32 row = 0; row < tools_count; row++)
+            ok &= check(!(card[i].hidden & (1U << tool_row[row])) &&
+                            (!row || tool_row[row - 1U] < tool_row[row]),
+                        "a hidden Tools row is listed or the order changed");
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        ok &= dirty_framebuffer_matches_full(
+            1U, "Tools differs from a full render after reading the choices");
+    }
+
+    /* Both parts are left out. The second row is Battery and opens Battery,
+     * and up from the first row wraps to the last setting. */
+    {
+        struct navigation_batch batch;
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, 1, 1U);
+        ok &= check(!strcmp(current_selected_text(), "BATTERY"),
+                    "the row after a hidden one has the wrong label");
+        reset_fake_file(FAKE_FD, 0, 0);
+        ok &= check(select_current() == ACTION_BATTERY_SETTINGS,
+                    "the row after a hidden one opens the wrong tool");
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, -1, 2U);
+        ok &= check(tool_row[selection] == TOOL_POWER_MODE,
+                    "a card without Import saves can still select its row");
+    }
+
+    /* The rows survive a tool or game: the first frame back is right. */
+    capture_ui_resume_state(&resume);
+    (void)set_tools_hidden(0U, 0U);
+    selection = 0U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_read_script[0].result = sizeof(resume);
+    fake_read_script[0].payload = (const char *)&resume;
+    fake_read_script_count = 1U;
+    ok &= check(load_ui_resume() && tools_hidden == (PORTS | SAVES) &&
+                    tool_row[selection] == TOOL_POWER_MODE,
+                "returning to Tools lost its hidden rows");
+    /* A row that belongs to every card can't be hidden by a damaged state. */
+    resume.tools_hidden = 1U << TOOL_MENU_DIM;
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_read_script[0].result = sizeof(resume);
+    fake_read_script[0].payload = (const char *)&resume;
+    fake_read_script_count = 1U;
+    ok &= check(!load_ui_resume() && !(tools_hidden & (1U << TOOL_MENU_DIM)),
+                "a damaged return state hid a setting");
+
+    /* The selected tool stays selected when rows appear or go. */
+    view = VIEW_TOOLS;
+    reset_fake_file(-ENOENT, 0, 0);
+    refresh_tool_rows();
+    ok &= check(tools_count == TOOLS_COUNT && tool_row[selection] == TOOL_POWER_MODE,
+                "showing the rows moved the selection to another tool");
+    selection = TOOL_IMPORT_SAVES;
+    reset_fake_file(FAKE_FD, "bird-choices 1\n", 0);
+    refresh_tool_rows();
+    ok &= check(tool_row[selection] == TOOL_POWER_MODE,
+                "a removed Import saves row stayed selected");
+
+    /* Nothing is read before the card is up. */
+    storage_ready = 0;
+    (void)set_tools_hidden(0U, 0U);
+    ok &= check(open_tools_with_choices("bird-choices 1\n") &&
+                    fake_open_calls <= 1U && current_count() == TOOLS_COUNT,
+                "Tools read the choices before storage was ready");
+    storage_ready = 1;
+
+    setup_test_framebuffer(1U, fake_framebuffer);
+    reset_fake_file(FAKE_FD, 0, 0);
+    (void)handle_back();
+    return ok;
+}
+
 static int run_phase9_menu_hierarchy_tests(void) {
     struct navigation_batch batch;
     int action;
@@ -4208,12 +4446,18 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 4U &&
+                    current_count() == 10U && tools_count == TOOLS_COUNT &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
-                    strcmp(tools_item[3], "UPDATE") == 0,
-                "Tools did not expose Battery and Update after the existing tools");
+                    strcmp(tools_item[3], "UPDATE") == 0 &&
+                    strcmp(tools_item[4], "BLUETOOTH") == 0 &&
+                    strcmp(tools_item[5], "PROBLEM REPORT") == 0 &&
+                    strcmp(tools_item[6], "WI-FI") == 0 &&
+                    strncmp(tools_item[7], "MENU DIMMING", 12) == 0 &&
+                    strncmp(tools_item[8], "POWER", 5) == 0 &&
+                    strcmp(tools_item[9], "IMPORT SAVES") == 0,
+                "Tools did not expose Battery, Update, Bluetooth, Problem report, Wi-Fi, the settings and Import saves after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = select_current();
@@ -4234,6 +4478,57 @@ static int run_phase9_menu_hierarchy_tests(void) {
     action = select_current();
     ok &= check(action == ACTION_UPDATE && action_preserves_frame(action),
                 "Tools Update did not hand off");
+    selection = 4U;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_BLUETOOTH && action_preserves_frame(action),
+                "Tools Bluetooth did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "18\n", 3U) == 0,
+                "Bluetooth action was not published across early handoff");
+    selection = TOOL_IMPORT_SAVES;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_IMPORT_SAVES && action_preserves_frame(action),
+                "Tools Import saves did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "19\n", 3U) == 0,
+                "Import saves action was not published across early handoff");
+    /* Problem report: one press leaves the menu, which stays on screen
+     * while the report is written. */
+    selection = TOOL_PROBLEM_REPORT;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_PROBLEM_REPORT && action_preserves_frame(action) &&
+                    strcmp(selected_status, "SAVING PROBLEM REPORT") == 0,
+                "Tools Problem report did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "20\n", 3U) == 0,
+                "Problem report action was not published across early handoff");
+    selection = TOOL_WIFI;
+    reset_fake_file(FAKE_FD, 0, 0);
+    action = select_current();
+    ok &= check(action == ACTION_WIFI && action_preserves_frame(action),
+                "Tools Wi-Fi did not hand off");
+    reset_fake_file(FAKE_FD, 0, 0);
+    begin_fake_file_write_capture();
+    action = write_handoff_action(action);
+    end_fake_file_write_capture();
+    ok &= check(action == 0 && fake_write_capture_bytes == 3U &&
+                    memcmp(fake_write_capture, "21\n", 3U) == 0,
+                "Wi-Fi action was not published across early handoff");
     selection = 2U;
     action = ACTION_BATTERY_SETTINGS;
     reset_fake_file(FAKE_FD, 0, 0);
@@ -4244,6 +4539,9 @@ static int run_phase9_menu_hierarchy_tests(void) {
                     memcmp(fake_write_capture, "16\n", 3U) == 0,
                 "Battery action was not published across early handoff");
     (void)handle_back();
+
+    ok &= run_tool_setting_tests();
+    ok &= run_tool_row_tests();
 
     selection = 5U;
     action = select_current();

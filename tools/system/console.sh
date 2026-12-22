@@ -286,11 +286,6 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
-# The HDMI sound route (docs/HDMI.md). Only the HDMI card's volume script
-# runs it, so the panel card never starts it.
-"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
-    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -o usr/bin/bird-hdmi /recipe/bird-hdmi.c -lpulse
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -302,8 +297,12 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" \
+    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
+# Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
+# system's python3; a card made without that choice leaves the folder out.
+install -d usr/lib/bird-import
+install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

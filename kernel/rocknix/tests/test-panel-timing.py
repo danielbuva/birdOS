@@ -7,8 +7,8 @@ import struct
 
 ROOT = Path(__file__).resolve().parents[3]
 tool = runpy.run_path(str(ROOT/"tools/system/panel-timing.py"))
-decode, dot_clock, solve, append, refresh, totals = (
-    tool[n] for n in ("decode", "dot_clock", "solve", "append", "refresh", "totals"))
+decode, dot_clock, solve, append, refresh, totals, pick = (
+    tool[n] for n in ("decode", "dot_clock", "solve", "append", "refresh", "totals", "pick"))
 
 GBA = Fraction(16777216, 280896)   # 59.7275 Hz
 
@@ -67,6 +67,28 @@ assert decode(trial) == (0, timings + [best])
 assert trial[-5:] == blob[-5:] and len(trial) == len(blob) + 32
 one = panel(record(26_000), preferred=0)
 assert decode(append(one, best))[1][1]["khz"] == 26_200
+
+# The records kernel.sh builds when panel_rates=1: today's 26 MHz clock, sync
+# widths and back porches, only the front porches moved (so the switch is a
+# retime, h700-retime.patch), within 50 ppm with the smallest porch change.
+RATES = {
+    GBA: (60, 27),
+    Fraction(21477272, 357366): (58, 25),     # SNES
+    Fraction(53693175, 896040): (45, 35),     # Mega Drive
+    Fraction(33513982, 560190): (54, 30),     # DS
+    Fraction(50): (62, 128),                  # PAL
+    Fraction(53203424, 1070460): (63, 131),   # PAL Mega Drive
+}
+for target, want in RATES.items():
+    ppm, t, name, parent, div = pick(timings[0], target)
+    assert (t["hfp"], t["vfp"]) == want, (float(target), t)
+    assert ppm <= 50 and t["khz"] == 26_000 and (name, parent, div) == ("pll-video0", 78_000_000, 3)
+    assert {k: t[k] for k in ("khz", "hactive", "hslen", "hbp", "vactive", "vslen", "vbp", "flags")} == \
+        {k: timings[0][k] for k in ("khz", "hactive", "hslen", "hbp", "vactive", "vslen", "vbp", "flags")}
+    assert 39 <= t["hfp"] <= 47 + 32 and 25 <= t["vfp"] <= 33 + 160
+# Nothing within the window: the closest record instead.
+ppm, t, *_ = pick(timings[0], GBA, within=0, shrink=0, grow=(0, 4))
+assert (t["hfp"], t["vfp"]) == (47, 35) and ppm > 50
 
 for bad in (b"", blob.replace(b"PANEL", b"PANEX"), blob[:15] + b"\x02" + blob[16:], blob[:100]):
     try:

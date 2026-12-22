@@ -1,5 +1,6 @@
 /*
- * Native RG34XX-SP input tester and on-demand battery settings screen.
+ * Native RG34XX-SP input tester, on-demand battery settings screen, the
+ * Tools > Problem report result screen and Tools > Wi-Fi (bird-wifi-screen.h).
  *
  * This is deliberately the same kind of program as the Bird launcher: one
  * freestanding static AArch64 process, direct access to the fixed framebuffer
@@ -311,7 +312,7 @@ static const struct button_layout auxiliary_layouts[AUXILIARY_COUNT] = {
 static const struct glyph font[] = {
     {' ', {0, 0, 0, 0, 0, 0, 0}},       {'+', {0, 4, 4, 31, 4, 4, 0}},
     {'%', {17, 18, 4, 8, 19, 17, 0}},
-    {'-', {0, 0, 0, 31, 0, 0, 0}},
+    {'-', {0, 0, 0, 31, 0, 0, 0}},      {'.', {0, 0, 0, 0, 0, 0, 4}},
     {'/', {1, 2, 4, 8, 16, 0, 0}},      {':', {0, 4, 0, 0, 4, 0, 0}},
     {'0', {14, 17, 19, 21, 25, 17, 14}}, {'1', {4, 12, 4, 4, 4, 4, 14}},
     {'2', {14, 17, 1, 2, 4, 8, 31}},    {'3', {30, 1, 1, 14, 1, 1, 30}},
@@ -1356,7 +1357,92 @@ static int save_battery_settings(const struct battery_settings *settings) {
     return 0;
 }
 
+/* Tools > Problem report (docs/CRASH_LOG.md#problem-report). bird-crashlog
+ * prints where it saved the report; only that exact shape is shown, in the
+ * font's capitals. Returns 0 for anything else. */
+#define REPORT_NAME_PREFIX "Bird/reports/report-"
+static int report_name_text(const char *name, char *out, int limit) {
+    int length = 0;
+    const char *prefix = REPORT_NAME_PREFIX;
+    if (!name) return 0;
+    for (; *prefix; prefix++)
+        if (name[length++] != *prefix) return 0;
+    for (length = 0; name[length]; length++) {
+        char c = name[length];
+        if (length + 1 >= limit) return 0;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        else if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                   c == '/' || c == '.' || c == '-'))
+            return 0;
+        out[length] = c;
+    }
+    out[length] = 0;
+    return length > 4 && strings_equal(out + length - 4, ".TXT");
+}
+
+static void draw_report_result(const char *name) {
+    const u32 panel = 0x00240a12U;
+    const u32 paper = 0x00efe2d9U;
+    char path[32];
+    int saved = report_name_text(name, path, sizeof(path));
+    rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+    rectangle(88, 54, 544, 52, paper);
+    draw_text(108, 70, "TOOLS / PROBLEM REPORT", 3, panel);
+    rectangle(88, 130, 544, 176, panel);
+    if (saved) {
+        draw_text(108, 150, "REPORT SAVED", 3, paper);
+        draw_text(108, 196, "ON THE BIRD-DATA DRIVE AS", 2, paper);
+        draw_text(108, 226, path, 3, paper);
+        draw_text(108, 272, "NO GAME OR NETWORK NAMES IN IT", 2, paper);
+    } else {
+        draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
+        draw_text(108, 196, "THE CARD COULD NOT TAKE IT", 2, paper);
+        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS SPACE", 2, paper);
+    }
+    draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
+    __asm__ volatile("dmb ishst" ::: "memory");
+#endif
+}
+
+#include "bird-wifi-screen.h"
+
+#ifndef BIRD_HOST_TEST
+/* Shows the result until A or B, then returns to the menu. */
+static void report_application(const char *name) {
+    struct pollfd poll;
+    int input = discover_input();
+    if (input < 0) return;
+    framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
+    if (framebuffer_fd < 0) {
+        sys_close(input);
+        return;
+    }
+    framebuffer = sys_mmap(framebuffer_fd, BIRD_DEVICE_FB_MAPPING_BYTES);
+    if ((long)framebuffer >= 0) {
+        draw_report_result(name);
+        for (;;) {
+            struct input_event event;
+            long result;
+            poll.fd = input;
+            poll.events = POLLIN;
+            poll.revents = 0;
+            result = sys_ppoll(&poll, 1, 0);
+            if (result == -EINTR) continue;
+            if (result < 0 || !(poll.revents & POLLIN)) break;
+            result = sys_read(input, &event, sizeof(event));
+            if (result == -EINTR || result == -EAGAIN) continue;
+            if (result != sizeof(event)) break;
+            if (event.type == EV_KEY && event.value == 1 &&
+                (event.code == BIRD_BUTTON_A || event.code == BIRD_BUTTON_B))
+                break;
+        }
+        (void)sys_munmap((void *)framebuffer, BIRD_DEVICE_FB_MAPPING_BYTES);
+    }
+    sys_close(framebuffer_fd);
+    sys_close(input);
+}
+
 static void draw_battery_settings(const struct battery_settings *settings,
                                   int selected, int available, const char *status) {
     const u32 panel = 0x00240a12U;
@@ -1640,6 +1726,13 @@ static void start_c(u64 *stack) __attribute__((used, noinline, noreturn));
 static void start_c(u64 *stack) {
     if (stack[0] == 2U && strings_equal((const char *)stack[2], "--battery-settings"))
         battery_application();
+    else if ((stack[0] == 2U || stack[0] == 3U) &&
+             strings_equal((const char *)stack[2], "--problem-report"))
+        report_application(stack[0] == 3U ? (const char *)stack[3] : 0);
+#ifndef BIRD_NO_WIFI
+    else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--wifi"))
+        wifi_application((char *const *)&stack[stack[0] + 2U]);
+#endif
     else if (stack[0] == 1U)
         application();
     else

@@ -37,9 +37,8 @@ read-only, or reuse the verified mount for the same release/pack/hash.
 Use the exact matched core and metadata, not either user overlay.
 Leave boot, embedded lookup and MPV unchanged for the first trial.
 Pack failure must not fall through to an unverified provider. Keep the
-same save identity as the embedded route for an identical pair:
-`core_p1_<elf-sha256>_<info-sha256>`. A different pair gets its own
-namespace. Release, archive and mount path are not save identity.
+same [save folders](DATA_V1.md#managed-core-ownership) as the embedded
+route. Release, archive, binary and mount path are not save identity.
 
 **First guest check:** in the existing source packs guest, stage
 Gambatte but leave it unmounted. Submit a Game Boy request directly to
@@ -52,7 +51,7 @@ app start; no pack discovery or mounting at boot.
 
 ## Alpha choices: build-time ownership, not the old verifier
 
-**Experimental / host:** `tools/system/alpha-parts.py FULL_TREE` checks six
+**Experimental / host:** `tools/system/alpha-parts.py FULL_TREE` checks the
 named parts on an intact source-built multilib SYSTEM tree. It groups each
 directory as a unit, preserving relative links within the same mount and
 refusing undeclared cross-pack links. It reports the existing canonical
@@ -83,7 +82,7 @@ branches only the final fakeroot staging step. It writes
 `/work/console-multilib-alpha-parts/{SYSTEM,STORAGE,packs/}` in the source
 builder volume; the unchanged command still builds the ordinary SYSTEM.
 The private `packs/alpha-layout.json` records the build label, exact paths,
-archive hashes and sizes, and prerequisite pack IDs. The six LZ4 SquashFS
+archive hashes and sizes, and prerequisite pack IDs. The LZ4 SquashFS
 images use the existing writer. Files move only after all archives were
 written. This is not the signed candidate format or a card image.
 Do not install it: the launch, installer, signature and rescue work has
@@ -92,7 +91,7 @@ not been connected, and no boot or latency claim follows from the host test.
 Needs Mac: run `BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`
 on an up-to-date, prepared source volume with no existing
 `console-multilib-alpha-parts` directory. Export that output directory
-read-only; extract the built base and all six parts together with the
+read-only; extract the built base and all parts together with the
 ordinary full SYSTEM from the same revision into separate scratch paths.
 Compare logical files, links and modes, split/whole compressed sizes, and
 check for consumers of any remaining 32-bit library that could be

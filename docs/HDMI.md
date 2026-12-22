@@ -35,58 +35,57 @@ clock is 27 MHz instead of 148.5 MHz (battery), and nothing is stored.
 lacks it, Linux makes the mode from the command line and that display may
 refuse it.
 
-## Sound: bird-hdmi
+## Sound: the audio session
 
-On the HDMI tree, `card.py` puts `/usr/bin/bird-hdmi || exit 1` on the
-`BIRD_HDMI_ROUTE` line of `bird-volume.sh`, so it runs once at boot, after
-Pulse answers and before the saved volume is applied.
-[bird-hdmi.c](../tools/system/bird-hdmi.c) reads
-`/sys/class/drm/card1-HDMI-A-1/status`, opens one Pulse connection and sets
-the default sink at most once ([rule](../tools/system/bird-hdmi.h)):
+The [audio session](AUDIO_SESSION.md) inside PipeWire routes HDMI sound
+itself (dani, 2026-12-22). [bird-audio.c](../tools/system/bird-audio.c),
+rules in [bird-audio.h](../tools/system/bird-audio.h):
 
-| Connector | Default now | Result |
-| --- | --- | --- |
-| connected | not HDMI | first sink whose name contains `hdmi` |
-| connected | HDMI | unchanged |
-| connected, no HDMI sink yet | anything | unchanged, logged, no wait on the boot path |
-| disconnected | HDMI (remembered from a TV boot) | first other real sink |
-| disconnected | not HDMI or none | unchanged |
-| unknown or unreadable | anything | unchanged, no Pulse connection |
+- An output whose node or ALSA card name contains `hdmi` ranks
+  `BIRD_HDMI_PRIORITY` (1005): above the codec's single node (1000, which
+  carries both the speaker and the headphone route), below a USB headset's
+  analog output (1009) and a Bluetooth headset (1010). Headphones still move
+  the codec between its routes, and a headset still takes sound from the TV.
+- The H616 HDMI codec reports no jack, so the session takes availability
+  from the connector, `/sys/class/drm/card1-HDMI-A-1/status`. An HDMI output
+  counts only while that reads `connected`. The default is the best available
+  output, so a TV takes sound when attached and the codec gets it back when
+  it is unplugged. Streams move with the default, as for any other output.
+  An output the user chose stays chosen while it is available.
+- The session reads the connector when the first HDMI output appears and
+  again on each kernel `drm` uevent (a netlink socket that only wakes the
+  daemon for kernel device events). The panel tree has no HDMI sound card,
+  so there it opens no socket and reads nothing.
+- A TV that arrives first takes the current volume on all its routes, in the
+  same pass that moves streams to it, so it never plays at another level.
+  A TV attached at boot gets the saved volume like every card.
 
-It replaces ROCKNIX's `hdmi_sense`, which started bash, sourced
-`/etc/profile` a second time and ran up to five `pactl` processes on the
-application-readiness path. Dropped on purpose: `/run/hdmi-status.last` (read
-only by a systemd path unit; bird-init has none), pointing the default source
-at a speaker monitor (nothing records), and the card profile switch (the
-codec has one fixed profile, [audio.sh](../tools/system/audio.sh)).
-SYSTEM carries the binary for both trees, because SYSTEM is identical for
-every choice.
+This replaced bird-hdmi (57c468e), which ran once from `bird-volume.sh` and
+could not follow a plug. `bird-volume.sh` has no HDMI line, so SYSTEM and the
+volume script are the same for both trees and for every set of packs
+([CHOICES](CHOICES.md)). Without a TV, the cost on the HDMI tree is one file
+read when the HDMI sound card appears.
+
+[audio_guest.py](../tools/cloud/audio_guest.py) checks it with a second
+snd-dummy card named like the HDMI card, a status file in place of the
+connector and a stand-in uevent ([check-uevent.c](../tools/system/check-uevent.c)):
+no TV at start, plug in with a stream playing, headphones while on the TV, a
+chosen output, unplug, an unrelated device event, then start-up with and
+without a TV. Without the uevent, plugging in fails.
 
 ## Not done yet
 
-- **Plugging a TV in after boot.** The picture follows (the fbdev client
-  handles hotplug, at the named mode) but sound stays where boot put it.
-  The [audio module](AUDIO_SESSION.md) already sees HDMI cards and picks the
-  highest-priority output; the hotplug rule belongs there as "an available
-  HDMI port outranks the built-in codec", so no extra process waits for
-  events. That module belongs to the sound path work.
 - **Games and apps on the TV.** RetroArch's KMS driver and the kiosk take
   DRM master and drive the panel CRTC. The TV CRTC keeps the last menu page
   until the launcher returns. Mirroring there needs each owner to flip both
   CRTCs, or a choice of TV-only output at launch.
-- **The sound route on a card made from packs.** In the one-build model
-  ([CHOICES](CHOICES.md)) the HDMI tree is the `dtb-hdmi-on` pack and
-  SYSTEM, the selector and `bird-volume.sh` are the same signed files for
-  every card. The selector's mode already works that way. The sound route
-  does not yet: only `card.py` composition fills `BIRD_HDMI_ROUTE`. The
-  cheapest base-only trigger is one shell test for the connector at that
-  line (`[ -e /sys/class/drm/card1-HDMI-A-1 ]`, no fork, no probe, false on
-  the panel tree), but the audio policy test forbids any HDMI path in the
-  panel script, so that needs dani's decision.
+- **Volume set while on the TV.** A level set on the TV's output is not
+  carried back to the codec on unplug: the codec keeps its own last level.
 - **Switching an installed card** between trees (rewriting the selector's
-  FDT line after startup) is still the configurator's open item.
+  FDT line after startup) is still the configurator's open item
+  ([OPTIONAL_HARDWARE](OPTIONAL_HARDWARE.md)).
 - The release build's second tree is board task 45; the boot-test fixture
-  already pairs the original board tree with this route.
+  already pairs the original board tree with this SYSTEM.
 
 ## Device checks
 
@@ -100,10 +99,13 @@ With the HDMI tree on one unit, a 1080p TV and the mini-HDMI cable:
 3. The panel still refreshes at 60 Hz with the TV attached. The TV TCON can
    share the video PLL with the panel
    ([refresh notes](DISPLAY_REFRESH_PROPOSAL.md)).
-4. Sound comes from the TV after boot, the boot log has
-   `bird-hdmi: default sink ...`, and the volume keys change the TV's level.
+4. Sound comes from the TV after boot, `pactl get-default-sink` names a sink
+   with `hdmi` in it, and the volume keys change the TV's level. If the name
+   has no `hdmi`, the rule doesn't see this card: note `pactl list cards`.
 5. Boot again without the TV. Sound comes from the speaker.
-6. Attach the TV at the menu: the picture appears. Note what sound does.
+6. Attach the TV at the menu with music playing: the picture appears and the
+   sound moves to the TV at the same level. Unplug it: the sound returns to
+   the speaker.
 7. Start and leave a game with the TV attached. Note what the TV shows, and
    that the panel and input behave as without a TV.
 8. The TV shows the picture at 4:3 or 16:9. Note which.

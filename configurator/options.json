@@ -11,13 +11,14 @@
       {"id": "arcade", "part": "arcade", "bytes": 34963456, "name": "Arcade", "desc": "CPS-1, CPS-2, CPS-3, Neo Geo, MAME and more.",
        "covers": ["sys-cps1", "sys-cps2", "sys-cps3", "sys-fbneo", "sys-hbmame", "sys-mame", "sys-neogeo"]},
       {"id": "psp", "part": "ppsspp", "bytes": 27684864, "name": "PSP", "desc": "PPSSPP.", "covers": ["psp"]},
-      {"id": "nds", "part": "drastic", "bytes": 8069120, "name": "Nintendo DS", "desc": "DraStic, by Exophase.", "covers": ["nds"]},
+      {"id": "nds", "part": "ds", "bytes": 8069120, "name": "Nintendo DS", "desc": "DraStic, by Exophase.", "covers": ["nds"]},
       {"id": "portmaster", "part": "portmaster-runtime", "bytes": 41222144, "name": "PortMaster", "desc": "Download and play community ports.", "covers": ["portmaster"]},
-      {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]}
+      {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]},
+      {"id": "save-import", "part": "save-import", "bytes": 16384, "name": "Import saves", "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.", "covers": ["save-import"]}
     ],
     "hidden": {
-      "wifi": "No screen to join a network. A fresh card has no saved one.",
-      "bluetooth": "Pairing exists only as a command, not in the menu.",
+      "wifi": "Tools > Wi-Fi joins a network, but nobody has tried it on a handheld yet (docs/WIFI.md).",
+      "bluetooth": "The Tools > Bluetooth screen has not been tried on a console.",
       "hdmi": "The image carries the panel display tree, which switches HDMI off.",
       "usb-host": "The drivers are in the build. No USB pad, drive or sound device was tried on it.",
       "portmaster": "In the build, but it needs Wi-Fi to fetch ports.",
@@ -25,7 +26,8 @@
       "koreader-preinstalled": "Not built.",
       "homebrew": "Not built.",
       "rom-folders": "Every image has all the folders, picked or not.",
-      "bios-guide": "Only a file in the page's ZIP, nothing on the card."
+      "bios-guide": "Only a file in the page's ZIP, nothing on the card.",
+      "save-import": "Not tried on a console, and mounting the part when the tool opens is not done yet."
     },
     "tried": ["sys-gb", "sys-gba", "sys-snes", "sys-md", "sys-pce", "sys-ps", "sys-n64", "sys-dreamcast", "nds", "psp", "music", "movies", "books"]
   },
@@ -37,6 +39,7 @@
     {"id": "standalone", "name": "Standalone emulators"},
     {"id": "ports", "name": "Ports"},
     {"id": "media", "name": "Music, movies and books"},
+    {"id": "tools", "name": "Tools"},
     {"id": "preload", "name": "Preloaded on the card"}
   ],
   "options": [
@@ -44,7 +47,7 @@
      "desc": "Wireless networking for PortMaster downloads. Connection settings stay on the device.",
      "packs": ["wifi"], "status": "supported"},
     {"id": "bluetooth", "group": "hardware", "name": "Bluetooth",
-     "desc": "Bluetooth controllers and headphones. birdOS has no pairing screen yet.",
+     "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Tools > Bluetooth.",
      "packs": ["bluetooth"], "status": "untested"},
     {"id": "hdmi", "group": "hardware", "name": "HDMI output",
      "desc": "Mirror to a TV over mini HDMI. Leaving it out boots with a display tree that has HDMI switched off, which skips HDMI setup (estimated at about 10 ms, not measured yet).",
@@ -56,7 +59,7 @@
     {"id": "psp", "group": "standalone", "name": "PSP (PPSSPP)",
      "desc": "Standalone PPSSPP.", "packs": ["ppsspp"], "status": "supported"},
     {"id": "nds", "group": "standalone", "name": "Nintendo DS (DraStic)",
-     "desc": "Standalone DraStic.", "packs": ["drastic"], "status": "supported"},
+     "desc": "Standalone DraStic.", "packs": ["ds"], "status": "supported"},
     {"id": "openbor", "group": "standalone", "name": "OpenBOR",
      "desc": "Beat 'em up engine for .pak games.", "packs": ["openbor"], "status": "supported"},
 
@@ -74,6 +77,10 @@
     {"id": "books", "group": "media", "name": "Book reader (KOReader)",
      "desc": "EPUB and PDF.", "packs": ["koreader", "portmaster-runtime", "python"], "status": "supported"},
 
+    {"id": "save-import", "group": "tools", "name": "Import saves",
+     "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Tools > Import saves. It never replaces a save, and save states stay on the old card.",
+     "packs": ["save-import"], "status": "untested"},
+
     {"id": "rom-folders", "group": "preload", "name": "Empty game folders",
      "desc": "A folder for each system you picked, so you know where games go.", "packs": [], "status": "supported"},
     {"id": "bios-guide", "group": "preload", "name": "BIOS checklist",
@@ -88,7 +95,8 @@
     "wifi": ["usr/lib/iwd", "usr/sbin/NetworkManager", "usr/bin/nmcli", "usr/lib/NetworkManager", "etc/iwd", "etc/NetworkManager", "usr/bin/iwd_get-networks", "usr/lib/kernel-overlays/base/lib/firmware/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/net/wireless/realtek/rtw88", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/wireless", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/mac80211"],
     "bluetooth": ["usr/lib/bluetooth", "usr/bin/bluetoothctl", "usr/lib/bluez", "usr/lib/libbluetooth.so", "etc/bluetooth", "usr/bin/bird-bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/drivers/bluetooth", "usr/lib/kernel-overlays/base/lib/modules/7.0.11/kernel/net/bluetooth", "usr/lib/kernel-overlays/base/lib/firmware/rtl_bt"],
     "ppsspp": ["usr/bin/ppsspp", "usr/config/ppsspp", "usr/bin/start_ppsspp.sh"],
-    "drastic": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
+    "save-import": ["usr/lib/bird-import"],
+    "ds": ["usr/config/drastic", "usr/bin/start_drastic.sh"],
     "openbor": ["usr/bin/OpenBOR", "usr/bin/start_OpenBOR.sh"],
     "portmaster-runtime": ["usr/config/PortMaster", "usr/bin/start_portmaster.sh"],
     "python": ["usr/lib/python3.13"],
@@ -112,7 +120,7 @@
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "sys-a2600", "sys-pce", "sys-msx", "sys-gw", "sys-pico", "music", "rom-folders"]},
     {"id": "standard", "name": "Standard",
      "desc": "All consoles, arcade, PSP and DS, music, video and books.",
-     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "rom-folders", "bios-guide"]},
+     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "save-import", "rom-folders", "bios-guide"]},
     {"id": "full", "name": "Full",
      "desc": "Everything you can pick, including older computers.",
      "options": ["@all"]}

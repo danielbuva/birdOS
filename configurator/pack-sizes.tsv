@@ -39,7 +39,7 @@ core-tic80	1664177	2
 core-vecx	172012	2
 core-vice-x64	3525730	2
 core-yabasanshiro	1570640	2
-drastic	20201185	15
+ds	20201185	15
 dtb-hdmi-on	49090	0
 koreader	108544222	0
 mpv	2053245	3
@@ -47,5 +47,6 @@ openbor	1277426	2
 portmaster-runtime	24126999	4
 ppsspp	57175157	216
 python	18170628	684
+save-import	36369	3
 usb-host	1565624	16
 wifi	8707076	15

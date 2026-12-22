@@ -16,6 +16,21 @@
 #define SAVE_GROUP "bird-save.scope"
 #define SAVE_FAILED 74
 
+/* Who the kernel kills when memory runs out (docs/IDLE_MEMORY.md, "Full
+ * memory"). Inherited across fork and exec. Raising needs no privilege, and
+ * a refused write changes nothing. */
+#define OOM_GAME "500"   /* before anything else on the handheld */
+#define OOM_SAVE "-900"  /* last: it holds progress not yet on the card */
+static void oom_score(const char *value)
+{
+    int fd = open("/proc/self/oom_score_adj", O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    if (write(fd, value, strlen(value)) < 0)
+        perror("Bird OOM priority");
+    close(fd);
+}
+
 /* The claim whose game closed first, or false when none is waiting. */
 static bool next_save(char id[33])
 {
@@ -133,5 +148,6 @@ static void start_saves(void)
     /* Give way to a game, but not as idle work: a busy game must not keep a
      * save in RAM. */
     setpriority(PRIO_PROCESS, 0, 10);
+    oom_score(OOM_SAVE);
     _exit(drain_saves());
 }

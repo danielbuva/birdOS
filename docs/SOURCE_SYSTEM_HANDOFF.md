@@ -1,7 +1,11 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A, B and C run [v0.1.0-alpha.1-i4e5879b](#installed-build-v010-alpha1-i4e5879b). The
+A and B run [v0.1.0-alpha.1-i4e5879b](#installed-build-v010-alpha1-i4e5879b). C runs
+v0.1.0-alpha.1-i394ff33 (build 10), which adds the [updater on the
+handheld](ONE_BUILD_UPDATE.md#on-c) and a shorter picture queue for four more cores. Build
+11 (-i7b90e03) passed on C and waits on its card as an update file; it is
+installed nowhere. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -11,10 +15,10 @@ the [recipes and contracts](../tools/system/README.md) and the
 
 ## Installed build v0.1.0-alpha.1-i4e5879b
 
-On A, B and C since 22 December 2026, identical bytes, source `4e5879b`, build 8
+On A and B since 22 December 2026 (C had it too), identical bytes, source `4e5879b`, build 8
 of the [one-build updates](ONE_BUILD_UPDATE.md), development key. The first
 with an [alpha version](ALPHA.md). Build 7, v0.1.0-alpha.1-i5f30d59, is the
-previous build on A and C, and build 3, v6.23-i3fca818, on B.
+previous build on A. B has accepted build 8.
 
 | Component | SHA-256 |
 | --- | --- |
@@ -431,7 +435,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | --- | --- | --- |
 | A with card A | v0.1.0-alpha.1-i4e5879b (build 8), slot 1 | 2048 MiB, layout A, DATA p2, 31 GB card, written from the first [alpha](ALPHA.md) test image |
 | B with card B | v0.1.0-alpha.1-i4e5879b (build 8), slot 2 | 2048 MiB, layout A, DATA p2 |
-| C with card C | v0.1.0-alpha.1-i4e5879b (build 8), slot 0 | 2048 MiB, layout A, DATA p2 |
+| C with card C | v0.1.0-alpha.1-i394ff33 (build 10), slot 0 | 2048 MiB, layout A, DATA p2 |
 
 All have loader `fe50103b` and are ours for development. dani needs no backup
 or recovery copy of A or B.
@@ -466,6 +470,9 @@ backend. The integrated source build adds a [crash log](CRASH_LOG.md)
 restart on C), not yet installed. Preserve the
 existing recovery media. Keep C's CPU mask fixed. No hotplug or
 system sleep cycles on that unit.
+
+Ranked candidate causes and the checks that would confirm them are in
+[C's restart](C_RESTART.md) (analysis only).
 
 Separate the following checks. None identifies a cause for C's reset.
 
@@ -599,7 +606,7 @@ and any speaker pop without the 700 ms delay. Earlier pins are in Git.
 
 
 SYSTEM sizes exclude the packs and the separate 256 MiB STORAGE seed
-(`6d3953bc2eec`, 22,003,712 bytes used). Existing STORAGE and DATA are kept
+(`9df578fae375`, 21,999,616 bytes used). Existing STORAGE and DATA are kept
 on updates.
 
 The frontend is RetroArch 1.22.2 with 35 AArch64 and three armhf cores.
@@ -628,9 +635,9 @@ here changes installed state.
 | 12 RetroArch and 54 core patches | apps.sh, cores.sh | RetroArch and its cores | **Owned by the frame latency work** |
 | DraStic, the PortMaster archive, Box64 and Box86, 38 compatibility binaries, x86 shells and libraries | providers.sh, armhf.sh, port-libs.sh | DS, ports | **Optional parts** (dot, issue #5 tasks 43 and 44). Redistribution is dani's (task 42). The native profile already builds without seven of them |
 
-Found while tracing: mount-storage.sh still writes `swap.conf` for the
-memory manager, which nothing starts under bird-init. Whether birdOS wants
-swap or zram belongs to [idle memory](IDLE_MEMORY.md). Licensing,
+Found while tracing: mount-storage.sh wrote `swap.conf` for the memory
+manager, which nothing starts under bird-init. That write is gone. Swap and
+zram belong to [idle memory](IDLE_MEMORY.md#full-memory). Licensing,
 redistribution, codec notices and security review are open. The silicon
 boot ROM cannot be replaced.
 

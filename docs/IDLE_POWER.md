@@ -42,6 +42,27 @@ been measured on a battery.** Wakeups are counts, not energy.
   (source). The host controllers load at boot for accessories. Check whether
   they suspend with nothing attached.
 
+## Standby core parking
+
+**Off from the development build after `cb1bbcd` (dani, 2026-12-22), host
+only.** Standby used to take cores 1 to 3 offline while the lid was closed.
+Every boot enforces the device contract's value
+(`suspend.core_parking_required` in `bird-device-contract.tsv`, read by
+`mount-storage.sh`), so the change reaches existing cards too, and the seed
+for new cards says 0.
+
+- **Why off:** bringing cores back on wake takes milliseconds before the menu
+  answers, and CPU hotplug is the path the [C restart](C_RESTART.md) points
+  at. The CLAUDE.md rules already forbid it on C.
+- **What it gave up:** some standby battery, unmeasured. Without a CPU idle
+  driver an idle core only stops its clock, so an offline core saves its
+  leakage. Real [deep sleep](DEEP_SLEEP.md) would save far more than parking.
+- **No configurator option.** A boot-time contract value cannot differ by
+  unit, so "never on C" could not hold, and deep sleep replaces it. Revisit
+  only if deep sleep fails and a battery run shows parking is worth it.
+- Games are unaffected: standby is the only path that parked cores. The
+  `threads` setting is the user's own and stays.
+
 ## Menu dimming
 
 Installed on A, B and C since 2026-12-21. dani chose it on 2026-12-21: on by
@@ -76,8 +97,11 @@ default, a user option later.
 
 The choice is three bytes in `Bird/state/menu-dim` on BIRD-DATA, absent by
 default. The launcher reads it only when a minute has passed, so it costs
-boot nothing. A menu entry can write the same file later. The slot launcher
-does not dim yet.
+boot nothing. **Tools > MENU DIMMING** writes the same file (development
+build, host only): a press turns it off or on and the menu stays open. The
+row shows the value read when Tools opens, so a change over SSH shows too.
+Before the card is ready the press only says so. The slot launcher does not
+dim yet.
 
 **For the supervisor, before installing:** `bird-dev watch` starts udevd for a
 `change` event on any device with a udev record. If the backlight has one,
@@ -97,7 +121,7 @@ menu redraw may finish before the clock rises at all.
 Raising the floor to the fastest 0.90 V step could make every button answer
 sooner **and** cost nothing, if an idle core really stops its clock. That last
 part is what a battery run must show. The right step depends on the unit's
-speed bin: 936 MHz on bins 0, 2 and 3, up to 1032 MHz on bin 5, 792 MHz on
+speed bin: 936 MHz on bins 0, 2 and 3, 1008 MHz on bin 5, 792 MHz on
 bin 1. On bin 4 it is 600 MHz. Standby keeps 480 MHz.
 [bird-perf.h](../tools/system/bird-perf.h) works this step out from the unit's
 offered steps (`perf_step(offered, 0)`, host-tested for all six bins), so an
@@ -110,7 +134,7 @@ reader and the player included (source, `bird-run.h`). A page on screen leaves
 the cores idle almost all the time, but at 1416 MHz and 1.10 V instead of
 ondemand's 480 MHz and 0.90 V. An idle core stops its clock, so what is left
 is leakage at the higher voltage (estimate, not measured). Saver mode caps the
-reader at 1008 or 1032 MHz ([modes](GAMING_STACK.md#modes-in-the-launch-owner)).
+reader at 1008 MHz ([modes](GAMING_STACK.md#modes-in-the-launch-owner)).
 Putting the reader on ondemand by default waits on B: page turn time at both,
 then ten minutes unplugged on one page.
 

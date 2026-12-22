@@ -1,0 +1,228 @@
+#!/bin/bash
+# Tools > Wi-Fi in bird-network.sh: list nearby networks, then join one and
+# keep its profile for PortMaster (docs/WIFI.md). Host fixtures only.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
+SCRIPT=$ROOT/kernel/rocknix/stock-root/bird-network.sh
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-network-wifi.XXXXXX")
+trap '[ -n "${KEEP:-}" ] || rm -rf "$TMP"' EXIT INT TERM HUP
+TIMEOUT_PROGRAM=$(command -v timeout || command -v gtimeout)
+
+mkdir -p "$TMP/bin"
+cat >"$TMP/bin/systemctl" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/systemctl"
+case "$1" in
+	is-active)
+		shift
+		for unit; do
+			case "$unit" in --*|-q) continue ;; esac
+			if [ "$BIRD_WIFI_TEST_MODE" = nm-down ]; then echo inactive; else echo active; fi
+		done
+		[ "$BIRD_WIFI_TEST_MODE" != nm-down ]
+		;;
+	*) exit 0 ;;
+esac
+EOF
+cat >"$TMP/bin/nmcli" <<'EOF'
+#!/bin/bash
+STATE=$BIRD_WIFI_TEST_STATE
+printf '%s\n' "$*" >>"$STATE/nmcli"
+case "$*" in
+	'radio wifi on'|'device set wlan0 managed yes') exit 0 ;;
+	'-w 5 device wifi rescan ifname wlan0') exit 0 ;;
+	'-t -f IN-USE,SIGNAL,SECURITY,SSID-HEX device wifi list ifname wlan0 --rescan no')
+		cat "$STATE/scan"
+		;;
+	'connection load '*)
+		[ -f "$3" ] || exit 10
+		cp "$3" "$STATE/loaded"
+		;;
+	'-w 30 connection up uuid '*' ifname wlan0')
+		[ "$BIRD_WIFI_TEST_MODE" != join-fail ] || exit 4
+		printf '%s\n' "$6" >"$STATE/active"
+		;;
+	'-g GENERAL.STATE,GENERAL.CON-UUID device show wlan0')
+		if [ -s "$STATE/active" ]; then
+			printf '%s\n' '100 (connected)'
+			cat "$STATE/active"
+		else
+			printf '%s\n' '30 (disconnected)' ''
+		fi
+		;;
+	'connection delete uuid '*)
+		printf '%s\n' "$4" >>"$STATE/deleted"
+		;;
+	-t\ -f\ UUID,TYPE,AUTOCONNECT\ connection\ show) exit 0 ;;
+	*) exit 0 ;;
+esac
+EOF
+cat >"$TMP/bin/iwctl" <<'EOF'
+#!/bin/sh
+printf '%s\n' '  wlan0  station'
+EOF
+cat >"$TMP/bin/rfkill" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat >"$TMP/bin/sync" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/sync"
+EOF
+chmod 0755 "$TMP/bin"/*
+
+# run CASE MODE EXPECTED_STATUS ARGS... (stdin passes through)
+run() {
+	CASE=$TMP/$1
+	MODE=$2
+	EXPECTED=$3
+	shift 3
+	mkdir -p "$CASE/state" "$CASE/sys-net" "$CASE/conn"
+	[ "$MODE" = no-device ] || mkdir -p "$CASE/sys-net/wlan0"
+	printf '1.00 0.00\n' >"$CASE/uptime"
+	[ -e "$CASE/state/scan" ] || : >"$CASE/state/scan"
+	[ -e "$CASE/uuid" ] || printf '%s\n' 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e >"$CASE/uuid"
+	STATUS=0
+	"$TIMEOUT_PROGRAM" 20s env \
+		BIRD_WIFI_TEST_MODE="$MODE" BIRD_WIFI_TEST_STATE="$CASE/state" \
+		BIRD_NETWORK_FLAG="$CASE/network-request" \
+		BIRD_NETWORK_LOG="$CASE/network.log" \
+		BIRD_NM_POLICY_DIR="$CASE/nm-conf.d" \
+		BIRD_NM_CONNECTIONS_DIR="$CASE/conn" \
+		BIRD_UUID_PATH="$CASE/uuid" \
+		BIRD_UPTIME_PATH="$CASE/uptime" \
+		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
+		BIRD_SDIO_BUS="$CASE/sdio" \
+		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \
+		BIRD_SYSTEMCTL_PROGRAM="$TMP/bin/systemctl" \
+		BIRD_NMCLI_PROGRAM="$TMP/bin/nmcli" \
+		BIRD_NM_ONLINE_PROGRAM=/bin/false \
+		BIRD_IWCTL_PROGRAM="$TMP/bin/iwctl" \
+		BIRD_RFKILL_PROGRAM="$TMP/bin/rfkill" \
+		BIRD_SYNC_PROGRAM="$TMP/bin/sync" \
+		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
+		BIRD_USLEEP_PROGRAM=true \
+		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
+	if [ "$STATUS" -ne "$EXPECTED" ]; then
+		printf 'case %s: status %s, expected %s\n' "${CASE##*/}" "$STATUS" "$EXPECTED" >&2
+		cat "$CASE/network.log" >&2
+		exit 1
+	fi
+}
+
+fail() {
+	printf 'bird-network wifi: %s\n' "$1" >&2
+	exit 1
+}
+
+hex() { printf '%s' "$1" | od -An -tx1 -v | tr -d ' \n' | tr a-f A-F; }
+
+# Scan: strongest entry per name, connected one first, hidden and enterprise
+# networks handled, nothing else in the answer.
+mkdir -p "$TMP/scan/state"
+{
+	printf ' :40:WPA2:%s\n' "$(hex Home)"
+	printf ' :71:WPA2:%s\n' "$(hex Home)"
+	printf '*:52:WPA1 WPA2:%s\n' "$(hex Cafe)"
+	printf ' :90::%s\n' "$(hex 'Free Wi:Fi')"
+	printf ' :80:WPA3:%s\n' "$(hex Sae)"
+	printf ' :85:WPA2 WPA3:%s\n' "$(hex Mixed)"
+	printf ' :60:WPA2 802.1X:%s\n' "$(hex Office)"
+	printf ' :99:WPA2:\n'
+	printf ' :70:WEP:%s\n' "$(hex Old)"
+	printf ' :bad:WPA2:%s\n' "$(hex Bogus)"
+} >"$TMP/scan/state/scan"
+run scan ready 0 wifi-scan
+expected=$(printf '1\t52\tpsk\t%s\n0\t90\topen\t%s\n0\t85\tpsk\t%s\n0\t80\tsae\t%s\n0\t71\tpsk\t%s\n0\t70\tother\t%s\n0\t60\tother\t%s' \
+	"$(hex Cafe)" "$(hex 'Free Wi:Fi')" "$(hex Mixed)" "$(hex Sae)" "$(hex Home)" "$(hex Old)" "$(hex Office)")
+[ "$(cat "$TMP/scan/out")" = "$expected" ] || {
+	cat "$TMP/scan/out" >&2
+	fail 'scan answer'
+}
+[ -e "$TMP/scan/network-request" ] || fail 'scan must hold the network request'
+grep -Fq 'radio wifi on' "$TMP/scan/state/nmcli" || fail 'scan turns the radio on'
+grep -Fq 'result=listed networks=7' "$TMP/scan/network.log" || fail 'scan log'
+for name in Home Cafe Free Office; do
+	! grep -Fq "$name" "$TMP/scan/network.log" || fail 'network names stay out of the log'
+done
+
+# No NetworkManager and no radio are different answers, and print nothing.
+run scan-nm-down nm-down 1 wifi-scan
+[ ! -s "$TMP/scan-nm-down/out" ] || fail 'failed scan prints nothing'
+run scan-no-device no-device 69 wifi-scan
+[ ! -s "$TMP/scan-no-device/out" ] || fail 'no radio prints nothing'
+
+# Join with a password that needs escaping. The profile is private, loaded,
+# connected, synced and reported.
+PASSWORD=' p@ss\word;#= end '
+printf '%s\n' "$PASSWORD" | run join ready 0 wifi-join "$(hex 'Hi ;\')" psk
+PROFILE=$TMP/join/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection
+[ -f "$PROFILE" ] || fail 'profile written'
+[ "$(cat "$TMP/join/out")" = connected ] || fail 'join answer'
+[ "$(stat -c %a "$PROFILE" 2>/dev/null || stat -f %Lp "$PROFILE")" = 600 ] || fail 'profile mode 0600'
+grep -Fxq 'ssid=72;105;32;59;92;' "$PROFILE" || fail 'ssid as bytes'
+grep -Fxq 'key-mgmt=wpa-psk' "$PROFILE" || fail 'wpa-psk'
+grep -Fxq 'psk=\sp@ss\\word;#= end ' "$PROFILE" || fail 'psk escaped like NetworkManager'
+grep -Fxq 'autoconnect=true' "$PROFILE" || fail 'PortMaster reuses it automatically'
+cmp -s "$PROFILE" "$TMP/join/state/loaded" || fail 'profile loaded'
+grep -Fq "$PROFILE" "$TMP/join/state/sync" || fail 'profile synced'
+! grep -Fq 'p@ss' "$TMP/join/network.log" || fail 'password stays out of the log'
+! ls -A "$TMP/join/conn" | grep -q '^\.' || fail 'no temporary file left'
+
+# NetworkManager itself reads the profile the way we meant it.
+if command -v nmcli >/dev/null 2>&1 && nmcli --offline connection modify connection.id x \
+	<"$PROFILE" >"$TMP/nm-ours" 2>/dev/null; then
+	nmcli --offline connection modify wifi.ssid 'Hi ;\' wifi-sec.psk "$PASSWORD" \
+		connection.id x <"$PROFILE" >"$TMP/nm-theirs"
+	cmp -s "$TMP/nm-ours" "$TMP/nm-theirs" || {
+		diff "$TMP/nm-ours" "$TMP/nm-theirs" >&2 || :
+		fail 'NetworkManager reads another name or password'
+	}
+	printf '%s\n' 'ok - NetworkManager parses the profile'
+else
+	printf '%s\n' 'skip - nmcli --offline is not on this host'
+fi
+
+# A failed join removes its own profile and keeps the older one.
+mkdir -p "$TMP/join-fail/conn"
+OLD=$TMP/join-fail/conn/bird-wifi-11111111-2222-4333-8444-555555555555.nmconnection
+printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' >"$OLD"
+printf '%s\n' 'wrongpass' | run join-fail join-fail 1 wifi-join "$(hex Hi)" psk
+[ -f "$OLD" ] || fail 'failed join keeps the network that worked'
+[ ! -e "$TMP/join-fail/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" ] || \
+	fail 'failed profile removed'
+grep -Fxq 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e "$TMP/join-fail/state/deleted" || fail 'failed profile unloaded'
+[ ! -s "$TMP/join-fail/out" ] || fail 'failed join prints nothing'
+
+# A successful join replaces only older birdOS profiles for the same name.
+mkdir -p "$TMP/replace/conn"
+SAME=$TMP/replace/conn/bird-wifi-11111111-2222-4333-8444-555555555555.nmconnection
+OTHER=$TMP/replace/conn/bird-wifi-66666666-7777-4888-8999-aaaaaaaaaaaa.nmconnection
+MINE=$TMP/replace/conn/home.nmconnection
+printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' >"$SAME"
+printf '%s\n' '[connection]' 'uuid=66666666-7777-4888-8999-aaaaaaaaaaaa' '[wifi]' 'ssid=72;106;' >"$OTHER"
+printf '%s\n' '[wifi]' 'ssid=72;105;' >"$MINE"
+run replace ready 0 wifi-join "$(hex Hi)" open </dev/null
+[ ! -e "$SAME" ] || fail 'older profile for the same name replaced'
+[ -f "$OTHER" ] && [ -f "$MINE" ] || fail 'other profiles untouched'
+grep -Fxq 11111111-2222-4333-8444-555555555555 "$TMP/replace/state/deleted" || fail 'older profile unloaded'
+! grep -Fq '[wifi-security]' "$TMP/replace/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || \
+	fail 'open network has no security section'
+
+# WPA3-only networks use SAE.
+printf '%s\n' 'abc' | run sae ready 0 wifi-join "$(hex Sae)" sae
+grep -Fxq 'key-mgmt=sae' "$TMP/sae/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'sae'
+
+# Refused before anything is written.
+for input in 'short:psk' "$(printf 'tab\there!'):psk" ':sae' \
+	"$(printf '%065d' 0):psk" "$(printf '%064d' 0 | tr 0 g):psk"; do
+	printf '%s\n' "${input%:*}" | run refused ready 2 wifi-join "$(hex Hi)" "${input##*:}"
+	[ -z "$(ls -A "$TMP/refused/conn")" ] || fail "refused password wrote a profile: ${input##*:}"
+done
+printf '%s\n' "$(printf '%064d' 7)" | run hex64 ready 0 wifi-join "$(hex Hi)" psk
+run bad-ssid ready 2 wifi-join 'Z1' open </dev/null
+run bad-kind ready 2 wifi-join "$(hex Hi)" wep </dev/null
+run join-no-device no-device 69 wifi-join "$(hex Hi)" open </dev/null
+
+printf '%s\n' 'bird-network wifi: ok'

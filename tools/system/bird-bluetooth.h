@@ -97,4 +97,125 @@ static inline bool bird_bond_audio(const char *info)
     fclose(f);
     return audio;
 }
+
+/* ---- Tools > Bluetooth: what the screen shows, without a bus or a panel ----
+ * Text is the launcher's 5x7 face at three times its size, so a 544-pixel row
+ * with 20 pixels of margin each side holds 28 characters. */
+#define BIRD_SCREEN_COLUMNS 28
+#define BIRD_SCREEN_DEVICE_ROWS 3       /* paired devices shown at once */
+
+/* The launcher's glyphs, by byte from ' ' to 'Z'. Unset ones are blank. */
+static const unsigned char bird_font['Z' - ' ' + 1][7] = {
+    ['&' - ' '] = {12, 18, 20, 8, 21, 18, 13}, ['\'' - ' '] = {4, 4, 0, 0, 0, 0, 0},
+    ['(' - ' '] = {2, 4, 8, 8, 8, 4, 2},       [')' - ' '] = {8, 4, 2, 2, 2, 4, 8},
+    ['+' - ' '] = {0, 4, 4, 31, 4, 4, 0},      [',' - ' '] = {0, 0, 0, 0, 0, 4, 8},
+    ['-' - ' '] = {0, 0, 0, 31, 0, 0, 0},
+    ['.' - ' '] = {0, 0, 0, 0, 0, 0, 4},       ['/' - ' '] = {1, 2, 4, 8, 16, 0, 0},
+    ['0' - ' '] = {14, 17, 19, 21, 25, 17, 14}, ['1' - ' '] = {4, 12, 4, 4, 4, 4, 14},
+    ['2' - ' '] = {14, 17, 1, 2, 4, 8, 31},    ['3' - ' '] = {30, 1, 1, 14, 1, 1, 30},
+    ['4' - ' '] = {2, 6, 10, 18, 31, 2, 2},    ['5' - ' '] = {31, 16, 16, 30, 1, 1, 30},
+    ['6' - ' '] = {14, 16, 16, 30, 17, 17, 14}, ['7' - ' '] = {31, 1, 2, 4, 8, 8, 8},
+    ['8' - ' '] = {14, 17, 17, 14, 17, 17, 14}, ['9' - ' '] = {14, 17, 17, 15, 1, 1, 14},
+    [':' - ' '] = {0, 4, 0, 0, 4, 0, 0},       ['?' - ' '] = {14, 17, 1, 2, 4, 0, 4},
+    ['A' - ' '] = {14, 17, 17, 31, 17, 17, 17}, ['B' - ' '] = {30, 17, 17, 30, 17, 17, 30},
+    ['C' - ' '] = {14, 17, 16, 16, 16, 17, 14}, ['D' - ' '] = {30, 17, 17, 17, 17, 17, 30},
+    ['E' - ' '] = {31, 16, 16, 30, 16, 16, 31}, ['F' - ' '] = {31, 16, 16, 30, 16, 16, 16},
+    ['G' - ' '] = {14, 17, 16, 23, 17, 17, 15}, ['H' - ' '] = {17, 17, 17, 31, 17, 17, 17},
+    ['I' - ' '] = {14, 4, 4, 4, 4, 4, 14},     ['J' - ' '] = {7, 2, 2, 2, 2, 18, 12},
+    ['K' - ' '] = {17, 18, 20, 24, 20, 18, 17}, ['L' - ' '] = {16, 16, 16, 16, 16, 16, 31},
+    ['M' - ' '] = {17, 27, 21, 21, 17, 17, 17}, ['N' - ' '] = {17, 25, 21, 19, 17, 17, 17},
+    ['O' - ' '] = {14, 17, 17, 17, 17, 17, 14}, ['P' - ' '] = {30, 17, 17, 30, 16, 16, 16},
+    ['Q' - ' '] = {14, 17, 17, 17, 21, 18, 13}, ['R' - ' '] = {30, 17, 17, 30, 20, 18, 17},
+    ['S' - ' '] = {15, 16, 16, 14, 1, 1, 30},  ['T' - ' '] = {31, 4, 4, 4, 4, 4, 4},
+    ['U' - ' '] = {17, 17, 17, 17, 17, 17, 14}, ['V' - ' '] = {17, 17, 17, 17, 17, 10, 4},
+    ['W' - ' '] = {17, 17, 17, 21, 21, 21, 10}, ['X' - ' '] = {17, 17, 10, 4, 10, 17, 17},
+    ['Y' - ' '] = {17, 17, 10, 4, 4, 4, 4},    ['Z' - ' '] = {31, 1, 2, 4, 8, 16, 31},
+};
+
+/* A name heard over the air, in the face's capitals: one '?' for each
+ * character it lacks, a UTF-8 sequence counting once. */
+static inline void bird_screen_text(char *to, size_t size, const char *from)
+{
+    size_t n = 0;
+    for (const unsigned char *s = (const unsigned char *)from; *s && n + 1 < size; s++) {
+        unsigned char c = *s >= 'a' && *s <= 'z' ? *s - 32 : *s;
+        if ((c & 0xc0) == 0x80)
+            continue;
+        to[n++] = c == ' ' || (c > ' ' && c <= 'Z' && bird_font[c - ' '][0] | bird_font[c - ' '][1] |
+                               bird_font[c - ' '][2] | bird_font[c - ' '][3] | bird_font[c - ' '][4] |
+                               bird_font[c - ' '][5] | bird_font[c - ' '][6]) ? (char)c : '?';
+    }
+    to[n] = 0;
+}
+
+/* One row: the label cut so that the value fits after it with a space. */
+static inline void bird_screen_line(char *to, const char *label, const char *value)
+{
+    size_t room = BIRD_SCREEN_COLUMNS, v = strlen(value), l = strlen(label);
+    if (v > room)
+        v = room;
+    room -= v;
+    if (l + (v ? 1 : 0) > room)
+        l = room > (v ? 1 : 0) ? room - (v ? 1 : 0) : 0;
+    memset(to, ' ', BIRD_SCREEN_COLUMNS);
+    memcpy(to, label, l);
+    memcpy(to + BIRD_SCREEN_COLUMNS - v, value, v);
+    to[BIRD_SCREEN_COLUMNS] = 0;
+}
+
+/* XRGB8888 rows of `stride` pixels. Characters outside the face draw blank. */
+static inline void bird_screen_fill(unsigned *fb, unsigned stride, int x, int y, int w, int h,
+                                    unsigned color)
+{
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++)
+            fb[(unsigned)yy * stride + (unsigned)xx] = color;
+}
+
+static inline void bird_screen_draw(unsigned *fb, unsigned stride, int x, int y, const char *text,
+                                    int scale, unsigned color)
+{
+    for (; *text; text++, x += 6 * scale) {
+        unsigned char c = (unsigned char)*text;
+        if (c < ' ' || c > 'Z')
+            continue;
+        for (int row = 0; row < 7; row++)
+            for (int col = 0; col < 5; col++)
+                if (bird_font[c - ' '][row] & (16 >> col))
+                    bird_screen_fill(fb, stride, x + col * scale, y + row * scale, scale, scale, color);
+    }
+}
+
+/* Paired devices in a steady order, by address, so a row keeps its place when
+ * its device connects or leaves. Past max it keeps the first ones listed.
+ * Returns how many indexes it wrote. */
+static inline int bird_paired_order(const struct bird_device *d, int count, int *order, int max)
+{
+    int n = 0;
+    for (int i = 0; i < count; i++) {
+        int at;
+        if (!d[i].path[0] || !d[i].paired || n == max)
+            continue;
+        for (at = n; at > 0 && strcasecmp(d[order[at - 1]].address, d[i].address) > 0; at--)
+            order[at] = order[at - 1];
+        order[at] = i;
+        n++;
+    }
+    return n;
+}
+
+/* The first device row shown keeps the selected row on screen. Rows 0 and 1
+ * are the switch and Pair; a device row is 2 or more. */
+static inline int bird_first_shown(int first, int selected, int devices)
+{
+    int device = selected - 2;
+    if (device < 0)
+        return first > devices - BIRD_SCREEN_DEVICE_ROWS ? (devices > BIRD_SCREEN_DEVICE_ROWS ?
+               devices - BIRD_SCREEN_DEVICE_ROWS : 0) : first;
+    if (device < first)
+        return device;
+    if (device >= first + BIRD_SCREEN_DEVICE_ROWS)
+        return device - BIRD_SCREEN_DEVICE_ROWS + 1;
+    return first;
+}
 #endif

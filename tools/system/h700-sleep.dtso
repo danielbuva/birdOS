@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0
+// Deep sleep (docs/DEEP_SLEEP.md). Not in a normal build. From ROCKNIX 0159
+// and 0162: the second card keeps its supply, because its pulled-up pins would
+// feed it anyway, and nothing drives the panel's pins while it has no power.
+/dts-v1/;
+/plugin/;
+
+&reg_vcc3v3_mmc2 {
+	regulator-always-on;
+};
+
+&pio {
+	lcd0_suspend_pins: lcd0-suspend-pins {
+		pins = "PD0", "PD1", "PD2", "PD3", "PD4", "PD5", "PD6",
+		       "PD7", "PD8", "PD9", "PD10", "PD11", "PD12", "PD13",
+		       "PD14", "PD15", "PD16", "PD17", "PD18", "PD19", "PD20",
+		       "PD21", "PD22", "PD23", "PD24", "PD25", "PD26", "PD27";
+		function = "io_disabled";
+		bias-disable;
+	};
+};
+
+&panel {
+	pinctrl-1 = <&lcd0_suspend_pins>;
+	pinctrl-names = "default", "sleep";
+};

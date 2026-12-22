@@ -157,6 +157,99 @@ uses 2 MB blocks, as if booted with `rodata=noalias`:
 `rodata=on` on the kernel command line restores the 4 KiB map for a test.
 Play time was not measured with it.
 
+## Full memory
+
+Swap on the SD card is out. **Undecided:** no swap, zram, or zram only on 1 GB
+handhelds. zram stays off until the trial below has numbers. Everything here is
+read from source and host tested; none of it is installed.
+
+**Memory settings today.** birdOS writes no `vm.*` setting. The kernel runs on
+its defaults (swappiness 60, which does nothing without swap), except that
+transparent huge pages raise `min_free_kbytes`
+([above](#where-it-goes)). ROCKNIX's `swap.conf` (zram and swap file sizes 0,
+three VM values and KSM off) was still copied to storage at every boot for a
+memory manager that nothing starts. That copy is gone. ROCKNIX's
+`sysctl.d/rocknix.conf` (swappiness 1, laptop mode, a 15 s writeback timer) is
+not in the source-built SYSTEM, and bird-init applies only its own table.
+
+**Out of memory.** With no swap the kernel first drops file pages, the
+emulator's own code among them, and reads them back from the card. How long it
+stalls there before giving up is not measured. Then it kills the process with
+the highest score. Memory cgroups are off and there is no panic setting.
+
+| Process | Score adjustment | Effect |
+| --- | --- | --- |
+| Game, with its helpers (`bird-scope run`) | +500 | Goes first, whatever its size. The menu returns |
+| bird-init (PID 1) | none needed | The kernel never kills it |
+| Menu, controls, compositor, sound | 0 | Outlive the game |
+| Writer of saves behind the menu | -900 | Goes last. It holds a state not yet on the card |
+
+Launches that fall back to `run-content.sh` have no adjustment; the game is
+still the largest process there.
+
+**What a killed game loses.** RetroArch writes changed battery saves every 10 s
+(the seeded `autosave_interval`; a card's own setting wins), atomically. Cores
+that write their own files, PPSSPP and DraStic save when the game does. Lost:
+play since the last in-game save, and since that last write. A kill writes no
+quick-resume state, so the previous one stays; a later launch
+[keeps the newer battery save](DATA_V1.md) over an older state. No kill
+priority can save unsaved play. Only headroom can.
+
+### The trial
+
+[memory-trial.py](../tools/system/memory-trial.py) runs on the handheld and
+records one game session: peak and lowest free memory, major page faults, swap
+traffic, memory kills, pictures a second and late pictures (over 25 ms, polled
+from the display planes every 4 ms) for the first 20 s and after. `--1gb` locks
+a 2 GB handheld down to a 1 GB one's memory.
+
+With `--game` nobody is needed: it stops the menu, starts the game as the menu
+would, plays `--do` (waits, button taps written to the gamepad's event node,
+RetroArch's load-state command), leaves as the exit chord does and starts the
+menu again.
+
+**If the script dies.** A guard process holds the reservation. It frees it,
+ends the game, restores the settings and restarts the menu when the script is
+gone, even by SIGKILL, or at its time limit. A host run locked the full 1 GB
+and saw it freed after SIGKILL; that has not run on a handheld. The
+reservation is idle memory and uses no CPU once filled. So that a thrashing
+game cannot stall SSH and the USB link, the guard is locked in RAM and ends the
+game when under 30 MB stays free for 10 s (counted as a kill). Start it
+detached, so a dropped link does not end the run.
+
+Use B, on external power, at the menu. About 20 minutes, unattended.
+
+1. `bird-usb.sh ssh 'cat >/tmp/memory-trial.py' <tools/system/memory-trial.py`
+2. Start with the two heaviest games, Dreamcast and PSP
+   ([baselines](GAMING_STACK.md#first-baselines-on-b): 187 MB each; N64 is
+   189 MB, and no large port was on the card). For each game, `none` then
+   `none --1gb`:
+   `bird-usb.sh ssh 'setsid nohup python3 -B /tmp/memory-trial.py run none --1gb --game /storage/roms/FOLDER/GAME --do wait:30,state >/tmp/memory-trial.log 2>&1 &'`
+3. Each run takes about 4 minutes. Its result is the last line of
+   `/tmp/memory-trial.log`.
+4. `bird-usb.sh ssh 'python3 -B /tmp/memory-trial.py report'`, and keep
+   `/storage/memory-trial.jsonl`.
+
+`state` loads the game's current RetroArch save state, so save one in a heavy
+scene first. PSP has no such command: use `press:` taps to reach a race. Without
+either, the run measures the intro, which is not enough to clear 1 GB. The
+menu stays up if a game does not start; `/tmp/memory-trial-game.log` says why.
+A test unit only: leaving may write the game's automatic state.
+
+**Deciding.** If both games at 1 GB have no kill, never come near the floor
+(lowest free above about 150 MB), and show no more major faults or late
+pictures than at 2 GB, 1 GB does not run short: no swap, and the trial is over.
+Otherwise run `zram` and `zram --1gb` for every game that did, plus N64 and DS,
+twice each in opposite order. Then a first picture or late pictures worse with
+zram means it costs latency, and kills that zram removes are the case for it.
+`zram_ms` is what setup would cost at boot, or after the menu if done in the
+background.
+
+The first picture may be the compositor's, not the game's, and the 1 GB arm
+still has 2 GB of RAM bandwidth and a 2 GB kernel's reserves, so confirm a
+close result on a real 1 GB handheld. A 1 GB-only zram would read MemTotal at
+boot; nobody is asked.
+
 ## Tried and left out
 
 - **Stopping seatd until a compositor needs it.** It holds 275 KiB, and the

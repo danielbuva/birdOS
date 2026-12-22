@@ -203,8 +203,8 @@ if [ -n "${CHECK_PROVIDER:-}" ]; then
         export BIRD_PROVIDER_DIR=$CHECK_PROVIDER BIRD_PROVIDER_ID=$CHECK_PAIR BIRD_PROVIDER_CORE=gambatte
         launch gb
         grep -Fxq "$CHECK_PROVIDER/gambatte_libretro.so" /tmp/argv
-        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" \
-            "$data/Saves/gambatte_p1_$CHECK_PAIR/GB/A & B.gb" | cmp - /tmp/locations
+        printf '%s\n' "$CHECK_PROVIDER" "$data/States/gambatte_p2_s1/GB/A & B.gb" \
+            "$data/Saves/gambatte_p2/GB/A & B.gb" | cmp - /tmp/locations
     )
 fi
 launch gb
@@ -491,7 +491,6 @@ pactl info
 LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
-test -x /usr/bin/bird-hdmi
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
@@ -718,7 +717,6 @@ if [ -f /media-check/route.sh ]; then
     "$B" mkdir -p /storage/cores
     echo 'savestate = "false"' >/storage/cores/gambatte_libretro.info
 fi
-test -s /storage/.config/swap.conf
 test -s /storage/.config/sleep.conf.d/sleep.conf
 "$B" mkdir -p /storage/.config/hwdb.d /storage/.config/firmware /storage/.config/system.d
 echo fixture >/storage/.config/firmware/test.bin
@@ -731,11 +729,8 @@ echo uninitialized >/storage/.cache/systemd-machine-id
 prepare_sysroot
 /bird-early.sh root-ready
 test -s /run/bird/boot-watchdog-disarmed
-if "$B" grep -q '/usr/bin/bird-hdmi' /sysroot/flash/bird/bird-volume.sh; then
-    test -x /sysroot/usr/bin/bird-hdmi
-else
-    "$B" grep -q '# BIRD_HDMI_ROUTE' /sysroot/flash/bird/bird-volume.sh
-fi
+# One volume script for both display trees (docs/HDMI.md).
+! "$B" grep -q -i hdmi_sense /sysroot/flash/bird/bird-volume.sh
 for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
     "$B" mount --bind /noop "/sysroot/flash/bird/$script.sh"
 done

@@ -32,12 +32,52 @@ worth trimming before the game paths.
 | Setting | Press to the next queued flip, median | State |
 | --- | --- | --- |
 | Inherited: video thread, three images | 39 to 41 ms (measured on B) | Most cores |
+| Unthreaded only | 41.6 to 43.3 ms on GB and SNES (measured on B) | No gain, as [the source audit](RETROARCH_LATENCY.md) expected |
 | Unthreaded, two images | 24 to 26 ms (measured on B) | In source for Gambatte, Snes9x, Genesis Plus GX, Nestopia, Beetle PCE Fast, Gearsystem ([decision](GAMING_STACK.md#retroarch-frame-queue-on-b)) |
-| And frame delay | 1 to 2 ms more saved, inside the spread | Off |
+| And automatic frame delay, capped at 1 ms | 1 to 2 ms more, inside the spread | Off |
+
+The two-image saving came from the image count, not from dropping the thread:
+unthreaded with three images was no faster.
 
 mGBA, PCSX-ReARMed and PicoDrive kept the old queue after losing frames;
 the other cores are not measured yet. The slow Dreamcast and N64 pictures
-belong to the gaming thread. Nothing in RetroArch changed in this pass.
+belong to the gaming thread, and GBA's 59.7275 Hz launch to another thread.
+
+### Where the remaining 25 ms goes (model, matches B)
+
+With two images RetroArch queues a flip and waits for it. The loop then reads
+the pad at once, runs the core and queues the next flip, which shows at the
+next refresh. So a press waits for the next read (0 to 16.7 ms) and then one
+whole refresh: 16.7 to 33.4 ms plus the core's few ms. B measured 17.4 to 32.8
+ms, median 26.5, on GB. A Game Boy frame costs about 2.5 ms even at 480 MHz,
+so about 13 ms of that refresh is idle time between reading the pad and the
+flip.
+
+Frame delay moves the read into that idle time. The B trial set
+`video_frame_delay = "1"`, and below 20 the value is milliseconds, also as the
+cap of automatic mode ([source](RETROARCH_LATENCY.md)). It moved the read by at
+most 1 ms, which is the 1 to 2 ms seen. A delay of D ms should take D ms off
+every press, as long as the core still finishes before the refresh.
+
+### Proposed trial: a real frame delay on light cores
+
+Not in source: no device number backs it yet. On B, as the earlier queue test,
+with the CPU at the lowest clock any mode uses for these cores:
+
+1. Gambatte, Nestopia and Gearsystem on two images, three settings:
+   delay 0, `video_frame_delay = "10"` with `video_frame_delay_auto = "true"`
+   (automatic, capped at 10 ms), and the same with a cap of 12. Two launches
+   and 40 injected presses each.
+2. Expect the median to fall by close to the cap, about 26 to 16 ms at 10.
+3. Reject a cap if p99 frame time passes 16.7 ms, a flip is missed in normal
+   play, the 0.7 s busy burst leaves a late flip that delay 0 does not, or
+   sound underruns. Check that automatic mode settles at the cap in normal
+   play and backs off under the burst.
+4. If it passes, the managed session sets it for those three cores the way it
+   sets the queue: `bird-session.h` writes both keys for every core, the cap
+   for the listed ones and 0 and off for the rest, and `check-session.c` checks
+   both. Then Snes9x, Genesis Plus GX and Beetle PCE Fast with their heavy
+   scenes, whose frame cost is not measured.
 
 ## Kiosk: games under bird-kiosk
 
@@ -129,8 +169,8 @@ button, as the RetroArch trials injected it.
 ## What is left, in order
 
 1. Install this kiosk and run the checks above.
-2. RetroArch: the same queue test for the cores not yet measured, then frame
-   delay only if it beats the spread ([trial order](RETROARCH_LATENCY.md)).
+2. RetroArch: the [frame delay trial](#proposed-trial-a-real-frame-delay-on-light-cores),
+   then the same queue test for the cores not yet measured.
 3. Kiosk priority, if step 3 above shows late commits.
 4. SDL under the kiosk: re-measure the [double-buffer trial](KIOSK_SDL.md)
    against the new kiosk. SDL's default order (wait for frame-done, then hand

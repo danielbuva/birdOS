@@ -381,8 +381,8 @@ if __name__ == "__main__":
         key = "_".join(hashlib.sha256(p.read_bytes()).hexdigest()
                        for p in (core, core.with_suffix(".info")))
         assert provider["BIRD_PROVIDER_ID"] == key and provider["BIRD_PROVIDER_CORE"] == core_name
-        assert provider["BIRD_PROVIDER_STATES"].endswith(f"/States/{core_name}_p1_{key}/{title}")
-        assert provider["BIRD_PROVIDER_SAVES"].endswith(f"/Saves/{core_name}_p1_{key}/{title}")
+        assert provider["BIRD_PROVIDER_STATES"].endswith(f"/States/{core_name}_p2_s1/{title}")
+        assert provider["BIRD_PROVIDER_SAVES"].endswith(f"/Saves/{core_name}_p2/{title}")
         check(frontend, core, provider, pce=pce)
     else:
         check(frontend, Path(f"/tmp/cores/{core_name}_libretro.so"), pce=pce)

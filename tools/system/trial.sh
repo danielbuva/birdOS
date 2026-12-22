@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stock = Path(tmp) / "STORAGE"
     subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root / "SYSTEM", "usr/config"], check=True)
     storage_seed.build(stock, tree)
-    if storage_seed.digest(stock) != "6d3953bc2eecb859a550129cd797e7b8ba9144f949375742631ffe8d1a093d6e":
+    if storage_seed.digest(stock) != "9df578fae375290dbca3110e32517652ed476348782a004357f1ca5ffaa3c2b4":
         raise SystemExit("unexpected stock STORAGE seed")
     subprocess.run(["zstd", "-q", stock, "-o", out / "installed.zst"], check=True)
 PYTHON

@@ -10,6 +10,9 @@
 # 0110 (docs/LPDDR3.md), alone or with 0103, also needs a new SPL. It is built
 # from the plain tree with only those patches, after that tree has reproduced
 # the control's SPL, and loader.bin then starts with it.
+# `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead of
+# the control. It needs `package`. Its loader is a candidate, never the
+# current loader, until dani approves its digest.
 # Outputs payload.bin, the linked ELF and nm map per variant. No raw area,
 # selector or installer is produced. Every other variant gets
 # harness-watchdog.patch, which run.py requires.
@@ -32,6 +35,13 @@ for spec in "$@"; do [ ! -e "$OUT/${spec%%=*}" ] || fail "variant exists: $OUT/$
 [ "$(sha "$ONE_COPY")" = e739931c5f1e17724c46da492ae0a33fefc1347c01695aa09ccffbd4ec1775f7 ] || fail 'one-copy control'
 [ "$(sha "$SOURCE")" = 03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654 ] || fail 'u-boot source'
 [ "$(sha "$TOOLCHAIN/bin/aarch64-rocknix-linux-gnu-gcc-15.2.0")" = 088e5129e588d3491ee72d26c57e10637c6ebaeae083b6c4c50004401bd9996a ] || fail toolchain
+case ",$(echo "$*" | tr ' =' ',,')," in
+*,sleep,*) [ -f "${SLEEP_BL31:-}" ] || fail 'sleep needs SLEEP_BL31=FILE from sleep/build.sh' ;;
+*) SLEEP_BL31= ;;
+esac
+for spec in "$@"; do
+    case ",${spec#*=}," in *,sleep,*) case ",${spec#*=}," in *,package,*) ;; *) fail 'sleep needs package' ;; esac ;; esac
+done
 mkdir -p "$OUT"
 # A long build must not pick up patches edited meanwhile.
 rm -rf "$OUT/.patches"; cp -R "$HERE/patches" "$OUT/.patches"
@@ -41,6 +51,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
     -v "$ROOT/kernel/rocknix/patch-fit-root-timestamp.py:/input/time.py:ro" \
     -v "$ROOT/kernel/rocknix/transform-uboot-fixed-xor-kernel.py:/input/bound.py:ro" \
     -v "$TOOLCHAIN:/work/build.ROCKNIX-H700.aarch64/toolchain:ro" \
+    ${SLEEP_BL31:+-v "$SLEEP_BL31:/input/sleep-bl31.bin:ro"} \
     -v "$OUT:/result:rw" "$CONTAINER" sh -eu -c '
     TOOLCHAIN=/work/build.ROCKNIX-H700.aarch64/toolchain
     export TOOLCHAIN PATH=$TOOLCHAIN/bin:$PATH
@@ -96,6 +107,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         for item in $(echo "$items" | tr , " "); do
             case $item in
             clean|package) ;;
+            sleep) cat /input/sleep-bl31.bin >/tmp/bl31.bin ;;
             ticks)
                 sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
                     /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch | patch -p1 --fuzz=0 -s

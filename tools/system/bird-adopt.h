@@ -1,0 +1,437 @@
+/* Bring progress over from builds that kept it in one folder per core binary
+ * (docs/DATA_V1.md, "Managed core ownership").
+ *
+ * Those folders are only read. For each game the build with the newest battery
+ * file wins. A different file already in place is kept beside the new one as
+ * .bird-N. Every copy is synced before it gets its name, and repeating the
+ * work after a cut finds the same answer, so nothing records progress until
+ * the whole card is done. The supervisor runs that in the idle menu. A game
+ * chosen first brings over its own files and nothing else. */
+#include <ftw.h>
+
+#define ADOPTED STATE_DIR "/saves-p2"
+#define STAGED DATA "/Saves/.bird-adopt"
+#define ADOPT_DEPTH 16
+#define ADOPT_SLACK (2 * 1000000000LL)
+
+static struct {
+    const char *from, *to;      /* folders of one game */
+    bool replace, failed;
+    int64_t newest;
+} adopting;
+
+static int64_t changed(const struct stat *st)
+{
+    return st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
+}
+
+/* Unused cartridge memory is all 00 or all FF. A game opened once without its
+ * save leaves such a file, and it must not count as the newest progress. */
+static bool blank(const char *path)
+{
+    char data[16384];
+    int first = -1;
+    ssize_t n;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    while ((n = read(fd, data, sizeof(data))) > 0) {
+        if (first < 0)
+            first = (unsigned char)*data;
+        if ((first && first != 255) || (unsigned char)*data != first || memcmp(data, data + 1, n - 1))
+            break;
+    }
+    close(fd);
+    return !n;
+}
+
+static bool progress_name(const char *name)
+{
+    return *name != '.' && !strstr(name, ".bird-");
+}
+
+static int look(const char *path, const struct stat *st, int type, struct FTW *at)
+{
+    const char *name = path + at->base, *dot = strrchr(name, '.');
+    /* A clock alone is not progress. */
+    if (type == FTW_F && S_ISREG(st->st_mode) && st->st_size && progress_name(name) &&
+        !(dot && !strcmp(dot, ".rtc")) && changed(st) > adopting.newest && !blank(path))
+        adopting.newest = changed(st);
+    if (type == FTW_DNR || type == FTW_NS)
+        adopting.failed = true;
+    return 0;
+}
+
+/* When this game's battery files last changed, or 0 without any. */
+static int64_t newest(const char *folder)
+{
+    adopting.newest = 0;
+    if (nftw(folder, look, ADOPT_DEPTH, FTW_PHYS) && errno != ENOENT)
+        adopting.failed = true;
+    return adopting.newest;
+}
+
+static bool sync_parent(const char *path)
+{
+    char dir[4096];
+    snprintf(dir, sizeof(dir), "%s", path);
+    *strrchr(dir, '/') = 0;
+    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool ok = fd >= 0 && !fsync(fd);
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+
+static bool same_bytes(int a, const char *path)
+{
+    char x[16384], y[16384];
+    off_t at = 0;
+    ssize_t n;
+    int b = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (b < 0)
+        return false;
+    while ((n = pread(a, x, sizeof(x), at)) > 0 && pread(b, y, sizeof(y), at) == n && !memcmp(x, y, n))
+        at += n;
+    close(b);
+    return !n;
+}
+
+static bool set_aside(const char *path)
+{
+    char name[4096];
+    struct stat st;
+    for (int i = 1; i < 1000; i++) {
+        if ((size_t)snprintf(name, sizeof(name), "%s.bird-%d", path, i) >= sizeof(name))
+            return false;
+        if (!lstat(name, &st))
+            continue;
+        return errno == ENOENT && !rename(path, name) && sync_parent(name);
+    }
+    return false;
+}
+
+/* The copy keeps its time, so a later look still knows which is newer. The
+ * caller holds the lock, so one staging name is enough and a cut leaves
+ * nothing beside the saves. */
+static bool place(const char *from, const char *to, bool replace)
+{
+    char data[65536];
+    struct stat st, old;
+    ssize_t n = -1;
+    int in = open(from, O_RDONLY | O_CLOEXEC | O_NOFOLLOW), out = -1;
+    bool ok = in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode), there = ok && !lstat(to, &old);
+    if (there && (!S_ISREG(old.st_mode) || (old.st_size && !replace) ||
+                  (old.st_size == st.st_size && same_bytes(in, to)))) {
+        close(in);
+        return S_ISREG(old.st_mode);
+    }
+    /* A power cut can leave a name without its bytes. That is no save. */
+    ok = ok && (there || errno == ENOENT) &&
+         (out = open(STAGED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0;
+    while (ok && (n = read(in, data, sizeof(data))) > 0)
+        ok = write(out, data, n) == n;
+    ok = ok && !n && !futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out);
+    if (in >= 0)
+        close(in);
+    if (out >= 0 && close(out))
+        ok = false;
+    ok = ok && (!there || !old.st_size || blank(to) || set_aside(to)) && !rename(STAGED, to) && sync_parent(to);
+    if (ok)
+        printf("Bird save brought over from=%s\n", from);
+    else
+        unlink(STAGED);
+    return ok;
+}
+
+static int bring(const char *path, const struct stat *st, int type, struct FTW *at)
+{
+    char to[4096], *leaf;
+    if (type != FTW_F || !S_ISREG(st->st_mode) || !st->st_size || !progress_name(path + at->base))
+        return 0;
+    if ((size_t)snprintf(to, sizeof(to), "%s%s", adopting.to, path + strlen(adopting.from)) >= sizeof(to)) {
+        adopting.failed = true;
+        return 0;
+    }
+    leaf = strrchr(to, '/');
+    *leaf = 0;
+    bool ok = folders(to);
+    *leaf = '/';
+    if (!ok || !place(path, to, adopting.replace && !blank(path)))
+        adopting.failed = true;
+    return 0;
+}
+
+/* CORE_p1_<binary>_<info>, the folder of one older build. */
+static bool older_build(const char *name, const char *core)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t n = strlen(core);
+    return !strncmp(name, core, n) && !strncmp(name + n, "_p1_", 4) && strspn(name + n + 4, hex) == 64 &&
+           name[n + 68] == '_' && strspn(name + n + 69, hex) == 64 && !name[n + 133];
+}
+
+/* The newest file of this name among the older builds, preferring one. */
+static bool newest_state(const struct tuple *t, const char *title, const char *leaf, const char *prefer,
+                         char *found, size_t size, int64_t *when)
+{
+    char path[4096];
+    struct stat st;
+    struct dirent *e;
+    DIR *dir = opendir(DATA "/States");
+    *when = 0;
+    while (dir && (e = readdir(dir))) {
+        if (!older_build(e->d_name, t->core) ||
+            (size_t)snprintf(path, sizeof(path), DATA "/States/%s/%s/%s", e->d_name, title, leaf) >= size ||
+            lstat(path, &st) || !S_ISREG(st.st_mode) || !st.st_size)
+            continue;
+        bool first = prefer && !strcmp(prefer, e->d_name);
+        if (first || changed(&st) > *when) {
+            strcpy(found, path);
+            *when = changed(&st);
+        }
+        if (first)
+            break;
+    }
+    if (dir)
+        closedir(dir);
+    return *when;
+}
+
+/* A state brings its picture along. Losing that one loses no progress. */
+static void place_state(const char *from, const char *to, bool replace)
+{
+    char image[4100], copy[4100];
+    struct stat st;
+    if (!place(from, to, replace)) {
+        adopting.failed = true;
+        return;
+    }
+    snprintf(image, sizeof(image), "%s.png", from);
+    snprintf(copy, sizeof(copy), "%s.png", to);
+    if (!lstat(image, &st) && lstat(copy, &st))
+        place(image, copy, false);
+}
+
+/* One game. `lead` is the build its battery files came from, if any. */
+static void adopt_states(const struct tuple *t, const char *title, const char *lead, bool ours)
+{
+    char folder[4096], from[4096], to[4096], path[4096];
+    struct dirent *e, *f;
+    struct stat st;
+    int64_t when;
+    DIR *dir = opendir(DATA "/States");
+    if ((size_t)snprintf(folder, sizeof(folder), DATA "/States/%s/%s", t->states, title) >= sizeof(folder))
+        adopting.failed = true;
+    while (dir && !adopting.failed && (e = readdir(dir))) {
+        if (!older_build(e->d_name, t->core) ||
+            (size_t)snprintf(path, sizeof(path), DATA "/States/%s/%s", e->d_name, title) >= sizeof(path))
+            continue;
+        DIR *game = opendir(path);
+        if (!game && errno != ENOENT)
+            adopting.failed = true;
+        while (game && (f = readdir(game))) {
+            const char *dot = strrchr(f->d_name, '.');
+            bool automatic = dot && !strcmp(dot, ".auto");
+            if (!progress_name(f->d_name) || !dot || !strcmp(dot, ".png") ||
+                (size_t)snprintf(to, sizeof(to), "%s/%s", folder, f->d_name) >= sizeof(to))
+                continue;
+            /* A resume point belongs with its battery files. If this build
+             * has newer ones, an older point has nothing to offer. */
+            if ((automatic && ours) ||
+                !newest_state(t, title, f->d_name, automatic ? lead : NULL, from, sizeof(from), &when))
+                continue;
+            bool there = !lstat(to, &st) && st.st_size;
+            if (!folders(folder))
+                adopting.failed = true;
+            else
+                place_state(from, to, there && ((automatic && lead && adopting.replace) ||
+                                                when > changed(&st) + ADOPT_SLACK));
+        }
+        if (game)
+            closedir(game);
+    }
+    if (dir)
+        closedir(dir);
+}
+
+static bool adopt_title(const struct tuple *t, const char *title)
+{
+    char from[4096], to[4096], lead[160] = "";
+    struct dirent *e;
+    int64_t best = 0, when, own;
+    adopting.failed = adopting.replace = false;
+    if ((size_t)snprintf(to, sizeof(to), DATA "/Saves/%s/%s", t->saves, title) >= 1024)
+        return false;
+    DIR *dir = opendir(DATA "/Saves");
+    if (!dir)
+        return errno == ENOENT;
+    while ((e = readdir(dir))) {
+        if (!older_build(e->d_name, t->core))
+            continue;
+        snprintf(from, sizeof(from), DATA "/Saves/%s/%s", e->d_name, title);
+        when = newest(from);
+        if (when > best || (when && when == best && strcmp(e->d_name, lead) > 0)) {
+            best = when;
+            snprintf(lead, sizeof(lead), "%s", e->d_name);
+        }
+    }
+    closedir(dir);
+    own = newest(to);
+    bool ours = own > best + ADOPT_SLACK;
+    if (best && !ours && !adopting.failed) {
+        snprintf(from, sizeof(from), DATA "/Saves/%s/%s", lead, title);
+        adopting.from = from;
+        adopting.to = to;
+        adopting.replace = best > own + ADOPT_SLACK;
+        if (nftw(from, bring, ADOPT_DEPTH, FTW_PHYS))
+            adopting.failed = true;
+    }
+    /* Battery first. A resume point without it would be refused or, in an
+     * unfinished copy, trusted. */
+    if (!adopting.failed)
+        adopt_states(t, title, *lead ? lead : NULL, ours);
+    if (adopting.failed)
+        printf("Bird save could not be brought over core=%s\n", t->core);
+    return !adopting.failed;
+}
+
+static int adopt_lock(void)
+{
+    mkdir(BIRD_RUN, 0755);
+    int fd = open(BIRD_RUN "/save-adopt.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    while (fd >= 0 && flock(fd, LOCK_EX))
+        if (errno != EINTR) {
+            close(fd);
+            return -1;
+        }
+    return fd;
+}
+
+/* Before a game starts. Once the card is done this is one failed or
+ * successful name lookup beside the save profile just read. */
+static bool adopted(const struct tuple *t, const char *title)
+{
+    if (!access(ADOPTED, F_OK))
+        return true;
+    int lock = adopt_lock();
+    bool ok = lock >= 0 && adopt_title(t, title);
+    if (lock >= 0)
+        close(lock);
+    fflush(stdout);
+    return ok;
+}
+
+/* A game is open, or its save is still on the way to the card. */
+static bool playing(void)
+{
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    char path[320];
+    bool busy = false;
+    while (dir && !busy && (e = readdir(dir))) {
+        snprintf(path, sizeof(path), BIRD_RUN "/%s/job", e->d_name);
+        busy = !strncmp(e->d_name, "content-runner-", 15) ||
+               (!strncmp(e->d_name, "unsaved-", 8) && !access(path, F_OK));
+    }
+    if (dir)
+        closedir(dir);
+    return busy;
+}
+
+static bool adopt_idle(const struct tuple *t, const char *title)
+{
+    for (;;) {
+        int lock = adopt_lock();
+        if (lock < 0)
+            return false;
+        bool wait = playing(), ok = wait || adopt_title(t, title);
+        close(lock);
+        if (!wait)
+            return ok;
+        sleep(2);
+    }
+}
+
+/* Find each game below an older build's folder. A game is a path that is no
+ * folder in the library, or a folder with files directly in it. */
+static bool adopt_below(const struct tuple *t, char *path, size_t title, int depth)
+{
+    struct stat st;
+    struct dirent *e;
+    char game[4096];
+    size_t n = strlen(path);
+    bool ok = true;
+    if (depth > ADOPT_DEPTH)
+        return false;
+    if (n > title) {
+        snprintf(game, sizeof(game), DATA "/ROMS/%s", path + title);
+        if (stat(game, &st) || !S_ISDIR(st.st_mode))
+            return adopt_idle(t, path + title);
+    }
+    DIR *dir = opendir(path);
+    if (!dir)
+        return false;
+    while (ok && (e = readdir(dir))) {
+        if (*e->d_name == '.')
+            continue;
+        if (n + strlen(e->d_name) + 2 > sizeof(game)) {
+            ok = false;
+            break;
+        }
+        path[n] = '/';
+        strcpy(path + n + 1, e->d_name);
+        if (lstat(path, &st))
+            ok = false;
+        else if (S_ISDIR(st.st_mode))
+            ok = adopt_below(t, path, title, depth + 1);
+        else if (n > title) {
+            path[n] = 0;
+            ok = adopt_idle(t, path + title);
+            break;
+        }
+        path[n] = 0;
+    }
+    path[n] = 0;
+    closedir(dir);
+    return ok;
+}
+
+static int adopt_all(void)
+{
+    static const char *const roots[] = { DATA "/Saves", DATA "/States" };
+    char path[4096];
+    bool ok = true;
+    if (!access(ADOPTED, F_OK))
+        return 0;
+    if (load(SAVE_PROFILE, path, sizeof(path)) < 0 || strcmp(path, "bird-saves-v1\n"))
+        return 0;
+    for (size_t r = 0; r < 2; r++) {
+        DIR *dir = opendir(roots[r]);
+        struct dirent *e;
+        if (!dir)
+            return 1;
+        while ((e = readdir(dir)))
+            for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
+                if (*tuples[i].saves && older_build(e->d_name, tuples[i].core)) {
+                    int n = snprintf(path, sizeof(path), "%s/%s", roots[r], e->d_name);
+                    /* One bad game must not hold up the others. */
+                    ok &= adopt_below(&tuples[i], path, n + 1, 0);
+                    break;
+                }
+        closedir(dir);
+    }
+    if (!ok)
+        return 1;
+    /* The marker must not reach the card before the copies. */
+    int fd = open(DATA, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    ok = fd >= 0 && !syncfs(fd);
+    if (fd >= 0)
+        close(fd);
+    fd = ok ? open(ADOPTED, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
+    if (fd < 0)
+        return 1;
+    ok = !fsync(fd);
+    close(fd);
+    return ok && sync_parent(ADOPTED) ? 0 : 1;
+}

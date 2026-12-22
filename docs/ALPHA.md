@@ -13,8 +13,8 @@ Nothing is published until dani says so. To install it, see
 - **Few memory cards have been tested.** If yours does not start, tell us the
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
-  most often newer Low Energy ones such as the 8BitDo Ultimate 2. There is no
-  Bluetooth screen in the menu yet, so pairing needs a command.
+  most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
+  Tools > Bluetooth, which no console has tried yet.
 - **There is no way to join a Wi-Fi network yet**, so PortMaster can't download games.
 - **The console may restart by itself.** We saw it once and do not know why.
 - **There is no TV output yet.**
@@ -35,9 +35,11 @@ Tell us in the Discord, or open a
 3. How much memory your console has, and your card's brand and size.
 4. A photo or video, if it helps.
 
-If the console restarted or froze, turn it on again, wait a minute, shut it
-down and put the card in your computer. Then send `Bird/log/last-restart.txt`
-from the BIRD-DATA drive.
+Then open **Tools > Problem report** on the console. It saves one file,
+`Bird/reports/report-01.txt` on the BIRD-DATA drive, with your birdOS version,
+settings and recent logs. Put the card in your computer and attach that file.
+It leaves out the names of your games and files, Wi-Fi networks, addresses and
+serial numbers. If the console restarted or froze, turn it on again first.
 
 **Do not post the whole `Bird/log` folder in public.** It can contain the names
 of your games and of nearby Wi-Fi networks. If we need more, we will ask for a
@@ -75,11 +77,11 @@ The rest of this page is for the people building birdOS.
 | Item | State | Owner |
 | --- | --- | --- |
 | One image for every card size | `bird-grow` filled card A. Other card sizes pass host tests | Alpha thread |
-| Image assembled from one clean `main` commit | A test image with the development key was written to card A and started. The alpha image waits for the updater check on C, the split into packs and the release keys | Mac thread |
+| Image assembled from one clean `main` commit | A test image with the development key was written to card A and started. A signed test image of build 10 is assembled, verified and passes the privacy check, and waits for a try with Raspberry Pi Imager. The alpha image waits for the split into packs and the release keys | Mac thread |
 | Check that the image has no key, log, game, Wi-Fi name or developer login | Board task 36 | Dot |
 | License list and source offer | Board task 42 | Dot |
 | Rescue tool and updater accept the release key and the spare | Done, host and guest. The image adds the tool with `image.py --rescue-key`; no image has been built with it. [Limits](ONE_BUILD_UPDATE.md#signing-keys) | Update thread |
-| Updater on the console, checked on C | Built, host and guest. Needs the image assembled with `--signed` from a bundle made with the trust file, then the [C checks](ONE_BUILD_UPDATE.md#updating-on-the-handheld) | Update thread, then Mac thread |
+| Updater on the console, checked on C | [Works on C](ONE_BUILD_UPDATE.md#on-c) (2026-12-22): install, keep, go back, a wrong key and six interrupted installs. Left: a short check by hand, and a first image with the trust file | Mac thread |
 | Configurator that makes a card from your choices | [Design and order](CHOICES.md). The public page offers the real choices with its download off, and joining an image works with a made-up build. Open: launching from packs, their timings on C, and the updater | Alpha thread, with Dot and the Mac thread |
 | A few themes | Not started, on purpose. dani: later | dani says when |
 | Release keys created | Ready to do: [commands](ONE_BUILD_UPDATE.md#signing-keys). dani creates both on their Mac before the image is signed | dani |

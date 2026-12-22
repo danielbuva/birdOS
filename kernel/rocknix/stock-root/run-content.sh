@@ -93,15 +93,19 @@ retroarch_save_profile() {
 	RAD_SAVE=$RAD_DATA/Saves/$RAD_TITLE
 	RAD_STATE=$RAD_DATA/States/$RAD_CORE/$RAD_TITLE
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ]; then
-		# A standalone .info override can change state support. Keep this
-		# pair together even after loading settings and per-game overrides.
+		# Require the verified pair, even after loading settings and
+		# per-game overrides. It names the writer inside each state.
 		[[ $RAD_CORE == "${BIRD_PROVIDER_CORE:-}" &&
 			${BIRD_PROVIDER_ID:-} =~ ^[0-9a-f]{64}_[0-9a-f]{64}$ ]] || return 1
-		local LC_ALL=C owner=${RAD_CORE}_p1_$BIRD_PROVIDER_ID parent
-		# Battery saves stay useful without states. Sharing their format
-		# between different providers still needs explicit review.
-		RAD_SAVE=$RAD_DATA/Saves/$owner/$RAD_TITLE
-		RAD_STATE=$RAD_DATA/States/$owner/$RAD_TITLE
+		# Neither folder names the binary, so an update or going back
+		# finds the same files. Give a core a new state format here when
+		# its new build can misread older states (state-formats.tsv).
+		local LC_ALL=C format=1 parent
+		case $RAD_CORE in
+			*) ;;
+		esac
+		RAD_SAVE=$RAD_DATA/Saves/${RAD_CORE}_p2/$RAD_TITLE
+		RAD_STATE=$RAD_DATA/States/${RAD_CORE}_p2_s$format/$RAD_TITLE
 		# Reject truncation and directory aliases into another provider.
 		[ "${#RAD_STATE}" -lt 1024 ] || return 1
 		for parent in "$RAD_STATE" "$RAD_SAVE"; do
@@ -110,6 +114,9 @@ retroarch_save_profile() {
 				parent=${parent%/*}
 			done
 		done
+		# Only until the idle menu has brought every older folder over.
+		[ -e "$RAD_DATA/Bird/state/saves-p2" ] || [ ! -x /usr/bin/bird-scope ] ||
+			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return 1
 		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
 		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
 	fi
