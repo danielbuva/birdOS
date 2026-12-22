@@ -35,7 +35,8 @@ It runs completely from the memory card. Nothing on your console is changed.
    - Storage: your memory card
 
    Press **Next**, then **Write**. If it offers to change settings, say no.
-4. **Wait** until it says it is finished, then take the card out.
+4. **Wait** until it says it is finished, then take the card out. It also checks
+   the card, so this can take a few minutes.
 5. **Turn your console off.** Take out the card it came with and keep it safe.
 6. **Put the birdOS card in slot TF1.** Leave the other slot empty.
 7. **Turn it on.** You should see the birdOS menu. The first start takes a
@@ -95,6 +96,10 @@ That is all.
 
 ## Something wrong?
 
+- **"Verification failed" after writing:** write the card again with Raspberry Pi
+  Imager. Other apps can show this on a Mac even when the card is fine, because
+  the Mac adds its own files to it. If Raspberry Pi Imager shows it too, try
+  another card.
 - **Black screen:** check the card is in slot TF1. If it is, install again.
 - **Anything else:** look at the [known problems](ALPHA.md#known-problems), then
   [tell us](ALPHA.md#report-a-problem).

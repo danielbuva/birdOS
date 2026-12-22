@@ -116,6 +116,65 @@ runs one QEMU process through power-on, orderly restart, panic, sysrq
 reset and a monitor reset after a hang, and finally a new process for a
 power loss.
 
+## Why it may be empty
+
+Source review on 2026-12-22. Nothing below has been tried on a device.
+
+**What the error says.** An empty window would not give it: all zeros pass the
+error correction and fail one step later without that message. The 28 header
+and parity bytes of all four records came back with too many wrong bytes to
+repair, so the window held unrelated or strongly changed data.
+
+**Unlikely from the source**
+
+| Suspect | Why not |
+| --- | --- |
+| Loader files or decode buffers | Every address our loader patches name lies below `0x50000000`, and U-Boot moves itself to the top 96 MiB |
+| DRAM sizing | It changes 64 bytes at the start of RAM and puts them back. Which row those reach differs between its trial layouts, but it cannot hit four headers 32 KiB apart |
+| Write training | `TPR10` leaves it off |
+| A slow fade without refresh | The first stage needs well under a second. That flips a few bits, which the parity repairs |
+
+**Still possible, most likely first**
+
+1. **The restart cuts power to RAM.** The restart is a watchdog reset of the
+   chip. If the board ties that reset to the power chip, the power chip may
+   restart its rails too. The loader's restart counter sits in the clock block
+   and survives either way, so it does not show this.
+2. **RAM initialization loses the contents.** The first stage resets the LPDDR4
+   chip up to seven times while it looks for ranks and size. LPDDR4 does not
+   promise to keep data through a reset.
+3. **The contents move**, because the layout or data lines end up different.
+4. **It was the first start with this build.** The start before it had no
+   records to leave. Two restarts in a row settle this.
+
+**What C should check**, on the installed build, CPU mask fixed. Save
+`Bird/log/crash` first.
+
+1. `dmesg | grep -i ramoops` and `last-restart.txt` after each of two restarts
+   in a row. If the second is clean, stop: it was cause 4.
+2. `check-ram-retention.py write`, then `sync` and `reboot`, then
+   `check-ram-retention.py read`
+   ([tool](../tools/system/check-ram-retention.py)). Do it three times. It
+   touches only the reserved window and prints one verdict and the power
+   chip's reason:
+
+   | Verdict | Next |
+   | --- | --- |
+   | kept | The fault is in ramoops or the headers, not RAM |
+   | moved | Compare the loader's layout with the previous start |
+   | decayed | More parity, or a shorter gap |
+   | overwritten | Find the writer, or move the window |
+   | lost | Cause 1 or 2. RAM cannot carry the log with this loader |
+
+3. If it says lost, compare the `pmic` line before and after the restart. A
+   changed line points to cause 1. An unchanged one does not rule it out.
+
+**If RAM is lost**, use the card for the part testers need. `bird-init` writes
+a small "running" note next to `last-restart.txt` once storage is up and
+replaces it with "clean" in an orderly shutdown. The next start then tells a
+normal ending from a crash, freeze or power cut without any RAM. It cannot hold
+the kernel's last words. This is a proposal for the `bird-init` owner.
+
 ## Device trial
 
 Check which thread has the unit first. One unit,

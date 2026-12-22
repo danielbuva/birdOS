@@ -74,8 +74,8 @@ The rest of this page is for the people building birdOS.
 | First start on a real card, bigger than the image | Not started. Card A, which dani allowed us to erase | Mac thread |
 | L2 + R2 card mode and rescue checked on a console | Not started | Mac thread |
 | Copied games appear in the menu on this build | Not checked on a device | Mac thread |
-| Crash log in the build and seen working | In the build, but [finds nothing after a restart](CRASH_LOG.md) on C. Needs a fix before the [device trial](CRASH_LOG.md#device-trial) | Mac thread |
-| What Windows and macOS do with the visible BIRD drive | macOS opens the card by itself after writing it and adds its Spotlight index to both drives. Checked on a real card (2026-12-21): both file systems stay clean, no birdOS file or short name changes, and the grow step still works on a copy. A writing tool that reads the card back may report a mismatch. Copying files to BIRD by hand and Windows are not checked | Mac thread |
+| **Must fix:** the crash log tells a crash from a normal restart | In the build, but finds nothing after a restart on C. [Likely causes and checks](CRASH_LOG.md#why-it-may-be-empty). Then the [device trial](CRASH_LOG.md#device-trial). Until then a tester's report says little about a restart | Mac thread |
+| What Windows and macOS do with the visible BIRD drive | macOS opens the card by itself after writing it and adds its Spotlight index to both drives. Checked on a real card (2026-12-21): both file systems stay clean, no birdOS file or short name changes, and the grow step still works on a copy. A writing tool that reads the card back may report a mismatch. Raspberry Pi Imager should not: it checks the card before it writes the partition table, so macOS cannot open it yet ([source](https://github.com/raspberrypi/rpi-imager/blob/main/src/downloadthread.cpp), not tried with our image). Copying files to BIRD by hand and Windows are not checked | Mac thread |
 
 ## Updating an alpha
 
