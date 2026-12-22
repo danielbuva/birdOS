@@ -338,7 +338,7 @@ EOF
 #define CONFIG "./system.cfg"
 #define POWER "/mock"
 #define SYSTEMCTL "systemctl"
-static const char *status;
+static const char *status, *tv;
 static int online, service;
 static bool native;
 static bool exists(const char *path) {
@@ -350,6 +350,8 @@ static int value(const char *path) {
     return online;
 }
 static bool get(const char *path, char *out, size_t size) {
+    if (!strcmp(path, "/sys/class/drm/card1-HDMI-A-1/status"))
+        return tv && (size_t)snprintf(out, size, "%s", tv) < size;
     assert(!strcmp(path, "/mock/battery/status"));
     return status && (size_t)snprintf(out, size, "%s", status) < size;
 }
@@ -360,7 +362,7 @@ EOF
     sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
         -e '/^struct snapshot {/,/^};/p' -e '/^static bool wake_input(/,/^}/p' \
         -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
-        "$worker" >>standby.c
+        -e '/^static bool hdmi(/,/^}/p' "$worker" >>standby.c
     cat >>standby.c <<'EOF'
 static struct snapshot saved, disk;
 static int pad_index = -1, grabs[64], retries;
@@ -428,6 +430,11 @@ static void check_sticks(void) {
 }
 int main(void) {
     check_sticks();
+    assert(!hdmi()); /* the panel's display tree has no connector */
+    tv = "disconnected";
+    assert(!hdmi());
+    tv = "connected";
+    assert(hdmi());
     struct settings s = settings();
     assert(s.enabled && s.timed && s.park && s.dpms && s.deep && s.delay == 900 && s.running == 900);
     FILE *f = fopen(CONFIG, "w");

@@ -32,7 +32,9 @@ static unsigned fake_close_calls;
 static unsigned fake_sleep_calls;
 static u64 fake_sleep_ns;
 static int fake_discovery;
-static const char *fake_event_names[EVENT_SCAN_COUNT];
+#define FAKE_EVENTS 32
+static int fake_event_present[FAKE_EVENTS];
+static int fake_foreign_open;
 static unsigned fake_discovery_open_calls;
 static unsigned fake_discovery_ioctl_calls;
 static unsigned fake_discovery_close_calls;
@@ -46,7 +48,6 @@ static int fake_watch_fd;
 static const void *fake_watch_payload;
 static u64 fake_watch_payload_bytes;
 static int fake_watch_consumed;
-static int fake_input_contract_mismatch;
 static int fake_trace_snapshot;
 static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
@@ -81,7 +82,8 @@ static int check(int condition, const char *message) {
 }
 
 static void reset_discovery_fixture(void) {
-    memset(fake_event_names, 0, sizeof(fake_event_names));
+    memset(fake_event_present, 0, sizeof(fake_event_present));
+    fake_foreign_open = 0;
     fake_discovery = 1;
     fake_discovery_open_calls = 0;
     fake_discovery_ioctl_calls = 0;
@@ -96,7 +98,6 @@ static void reset_discovery_fixture(void) {
     fake_watch_payload = 0;
     fake_watch_payload_bytes = 0;
     fake_watch_consumed = 0;
-    fake_input_contract_mismatch = 0;
 }
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
@@ -129,8 +130,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int index = -1;
         fake_discovery_open_calls++;
         if (sscanf((const char *)a1, "/dev/input/event%d", &index) != 1 ||
-            index < 0 || index >= EVENT_SCAN_COUNT || !fake_event_names[index])
+            index < 0 || index >= FAKE_EVENTS)
             return -ENOENT_LINUX;
+        if (index > 4 || index == 1) fake_foreign_open = 1;
+        if (!fake_event_present[index]) return -ENOENT_LINUX;
         return 1000 + index;
     }
     if (number == 56 && fake_trace_snapshot) {
@@ -188,19 +191,12 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return (long)read((int)a0, (void *)a1, (size_t)a2);
     }
     if (number == 29 && fake_discovery && a0 >= 1000) {
-        static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-        static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
         int index = (int)a0 - 1000;
         if ((u64)a1 == EVIOCSMASK) {
             const struct input_mask *mask = (const struct input_mask *)a2;
             const u64 *bits = (const u64 *)mask->codes;
             unsigned set = 0;
-            if (index < 0 || index >= EVENT_SCAN_COUNT ||
-                !fake_event_names[index] ||
-                strcmp(fake_event_names[index], GAMEPAD_NAME))
-                return -EBADF_LINUX;
+            if (index != 4) return -EBADF_LINUX;
             for (u32 word = 0; word < mask->codes_size / 8U; word++)
                 set += (unsigned)__builtin_popcountll(bits[word]);
             if (mask->type == EV_KEY) {
@@ -216,28 +212,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             return fake_mask_refused ? -EBADF_LINUX : 0;
         }
         fake_discovery_ioctl_calls++;
-        if (index < 0 || index >= EVENT_SCAN_COUNT || !fake_event_names[index])
-            return -EBADF_LINUX;
-        if ((u64)a1 == EVIOCGNAME_128)
-            snprintf((char *)a2, 128U, "%s", fake_event_names[index]);
-        else if ((u64)a1 == EVIOCGID) {
-            struct input_id *id = (struct input_id *)a2;
-            id->bus = BIRD_DEVICE_INPUT_BUS;
-            id->vendor = BIRD_DEVICE_INPUT_VENDOR;
-            id->product = BIRD_DEVICE_INPUT_PRODUCT;
-            id->version = BIRD_DEVICE_INPUT_VERSION;
-        } else if ((u64)a1 == EVIOCGBIT_EV)
-            *(u64 *)a2 = BIRD_DEVICE_INPUT_EV_BITMAP;
-        else if ((u64)a1 == EVIOCGBIT_KEY)
-            memcpy((void *)a2, expected_key, sizeof(expected_key));
-        else if ((u64)a1 == EVIOCGBIT_ABS)
-            *(u64 *)a2 = BIRD_DEVICE_INPUT_ABS_BITMAP;
-        else if ((u64)a1 == EVIOCGBIT_FF) {
-            memcpy((void *)a2, expected_ff, sizeof(expected_ff));
-            if (fake_input_contract_mismatch) ((u64 *)a2)[1] ^= 1U;
-        } else
-            return -EBADF_LINUX;
-        return 0;
+        return -EBADF_LINUX;
     }
     if (number == 64) {
         if ((int)a0 == 1) return a2; /* discard diagnostics */
@@ -298,24 +273,24 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
 
 int main(int argc, char **argv) {
     struct input_source sources[SOURCE_COUNT] = {
-        {100, GAMEPAD_NAME},
-        {101, VOLUME_NAME},
-        {102, POWER_NAME},
-        {103, LID_NAME},
+        {100, GAMEPAD_NODE},
+        {101, VOLUME_NODE},
+        {102, POWER_NODE},
+        {103, LID_NODE},
     };
     struct control_state state = {0};
     struct suspend_state suspend = {0, 0, 0};
-    struct input_source read_source = {100, GAMEPAD_NAME};
+    struct input_source read_source = {100, GAMEPAD_NODE};
     u64 delay;
     unsigned step;
     int ok = 1;
     struct input_event key = {0};
     struct control_state discovery_state = {0};
     struct input_source discovery_sources[SOURCE_COUNT] = {
-        {-1, GAMEPAD_NAME},
-        {-1, VOLUME_NAME},
-        {-1, POWER_NAME},
-        {-1, LID_NAME},
+        {-1, GAMEPAD_NODE},
+        {-1, VOLUME_NODE},
+        {-1, POWER_NODE},
+        {-1, LID_NODE},
     };
     struct {
         s32 wd;
@@ -556,33 +531,30 @@ int main(int argc, char **argv) {
     suspend.resume_in_flight = 0;
 
     reset_discovery_fixture();
-    fake_event_names[0] = POWER_NAME;
-    fake_event_names[1] = "H616 Audio Codec Headphone Jack";
-    fake_event_names[2] = VOLUME_NAME;
-    fake_event_names[3] = LID_NAME;
-    fake_event_names[4] = GAMEPAD_NAME;
+    for (step = 0; step < 8U; step++) fake_event_present[step] = 1;
     discover_inputs(discovery_sources);
     ok &= check(discovery_sources[SOURCE_GAMEPAD].fd == 1004 &&
                     discovery_sources[SOURCE_VOLUME].fd == 1002 &&
                     discovery_sources[SOURCE_POWER].fd == 1000 &&
                     discovery_sources[SOURCE_LID].fd == 1003 &&
-                    fake_discovery_open_calls == 5U &&
-                    fake_discovery_ioctl_calls == 10U &&
+                    fake_discovery_open_calls == 4U && !fake_foreign_open &&
+                    fake_discovery_ioctl_calls == 0U &&
                     fake_mask_calls == 2U &&
-                    fake_discovery_close_calls == 1U,
-                "initial control discovery did not stop after the four sources");
+                    fake_discovery_close_calls == 0U,
+                "the four sources took more than one open each");
+    discover_inputs(discovery_sources);
+    ok &= check(fake_discovery_open_calls == 4U,
+                "open sources were opened again");
 
+    /* A foreign pad on another number is never opened, nor taken as ours. */
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
     reset_discovery_fixture();
-    fake_event_names[7] = GAMEPAD_NAME;
-    fake_input_contract_mismatch = 1;
-    try_input_event(discovery_sources, 7);
+    fake_event_present[7] = 1;
+    discover_inputs(discovery_sources);
     ok &= check(discovery_sources[SOURCE_GAMEPAD].fd < 0 &&
-                    fake_discovery_open_calls == 1U &&
-                    fake_discovery_ioctl_calls == 6U && !fake_mask_calls &&
-                    fake_discovery_close_calls == 1U,
-                "fixed controls accepted a mismatched H700 capability set");
-    fake_input_contract_mismatch = 0;
+                    fake_discovery_open_calls == 1U && !fake_foreign_open &&
+                    !fake_discovery_ioctl_calls && !fake_mask_calls,
+                "fixed controls searched other nodes for the gamepad");
 
     reset_discovery_fixture();
     fake_inotify_init_result = 90;
@@ -594,19 +566,24 @@ int main(int argc, char **argv) {
                 "control input watch did not initialize exactly once");
 
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
-    fake_event_names[7] = GAMEPAD_NAME;
+    fake_event_present[4] = 1;
+    fake_event_present[7] = 1;
     fake_mask_refused = 1;
     creation_event.wd = 1;
     creation_event.mask = IN_CREATE;
     creation_event.len = sizeof(creation_event.name);
-    snprintf(creation_event.name, sizeof(creation_event.name), "event7");
+    snprintf(creation_event.name, sizeof(creation_event.name), "event4");
     fake_watch_payload = &creation_event;
     fake_watch_payload_bytes = sizeof(creation_event);
     ok &= check(process_input_watch(90, discovery_sources) == 1 &&
-                    discovery_sources[SOURCE_GAMEPAD].fd == 1007 &&
-                    fake_discovery_open_calls == 1U &&
-                    fake_discovery_ioctl_calls == 6U && fake_mask_calls == 2U,
-                "control creation edge rescanned unrelated event nodes");
+                    discovery_sources[SOURCE_GAMEPAD].fd == 1004 &&
+                    fake_discovery_open_calls == 1U && !fake_foreign_open &&
+                    fake_discovery_ioctl_calls == 0U && fake_mask_calls == 2U,
+                "control creation edge opened unrelated event nodes");
+    fake_watch_consumed = 0;
+    ok &= check(process_input_watch(90, discovery_sources) == 1 &&
+                    fake_discovery_open_calls == 1U,
+                "a later hotplug reopened a control source");
 
     discovery_sources[SOURCE_GAMEPAD].fd = -1;
     ok &= check(poll_timeout(discovery_sources, &discovery_state, &suspend, 0,
@@ -617,12 +594,6 @@ int main(int argc, char **argv) {
                     discovery_timeout.sec == 0 &&
                     discovery_timeout.nsec == DISCOVERY_RETRY_NS,
                 "inotify failure lost bounded polling fallback");
-    ok &= check(input_event_index("event4", 7U) == 4 &&
-                    input_event_index("event31", 8U) == 31 &&
-                    input_event_index("event32", 8U) < 0 &&
-                    input_event_index("mouse0", 7U) < 0,
-                "control creation event accepted an ambiguous node");
-
     /* A dimmed menu: the first press starts from the user's own level. */
     {
         struct control_state keys = {0};

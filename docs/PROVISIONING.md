@@ -61,14 +61,24 @@ gives, and that PE6 means what the vendor's loader takes it to mean.
 | Check | When | Fix |
 | --- | --- | --- |
 | [bird-perf.h](../tools/system/bird-perf.h) works out the CPU speed bin from the offered steps | Every launch in saver mode | Store the step in setup |
-| [bird-launcher.c](../launcher/bird-launcher.c) compares the built-in pad's whole button map and falls back to `muOS-Keys` | Every menu start | Keep one name check, so a USB pad on that number is never taken for ours. Drop the rest |
-| [bird-launcher.c](../launcher/bird-launcher.c) tries a second battery path | When the first read fails | Drop it. Our kernel has one name |
 | [bird-deep.h](../tools/system/bird-deep.h) searches for the clock that can wake us | Every deep sleep, off by default | Fixed path |
-| [bird-standby.c](../tools/system/bird-standby.c) searches for the HDMI connector | Each standby step | Fixed path. Reading whether a TV is there stays |
+| [bird-standby.c](../tools/system/bird-standby.c) reads every input's name, and the built-in pad's name and IDs, before it takes the buttons | Lid closed | Left: it decides which inputs can still wake the unit. Use the fixed numbers, with a lid trial of its own |
+| The early `/init` ([builder](../kernel/rocknix/build-stock-root-early-initramfs.sh)) reads the volume keys' name before it samples them | Every start | Left: it is the way into recovery. Drop the name with the next `/init` change |
+| [bird-rescue.c](../launcher/bird-rescue.c), [handheld.py](../kernel/rocknix/provision/handheld.py) and [import_screen.py](../kernel/rocknix/provision/import_screen.py) search for the built-in pad | Opening rescue, Tools > Update or Import saves | Left: no game or menu start runs them, and the guest tests give them a pad on another number. Open `BIRD_DEVICE_INPUT_NODE` |
 
 Not breaking it: the 500 ms limit on the backlight in `bird-early.sh` waits for a
 driver to finish, and the crash report reads the model and RAM size only after
-a crash.
+a crash. The input tester still checks what each device says it is, because
+that is its job.
+
+The kernel gives the built-in inputs their numbers before `/init` runs, and
+[check-boot-order.py](../tools/cloud/check-boot-order.py) holds each kernel to
+[dev-table.txt](../tools/system/dev-table.txt): power key 0, headphone jack 1,
+volume keys 2, lid 3, gamepad 4. Anything plugged in or paired comes later and
+gets a higher number. So the menus, [button service](../kernel/rocknix/stock-root/bird-fixed-controls.c),
+[video controls](../kernel/rocknix/stock-root/bird-mpv-controls.c), L2 and R2
+check and the Tools screens open the fixed node and ask it nothing. If the node
+is not there yet, the menus and both services wait for that one node only.
 
 ### Other unit data
 

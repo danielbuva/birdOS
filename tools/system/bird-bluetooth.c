@@ -630,26 +630,10 @@ static int selected, first, paired[BIRD_DEVICES], paired_count;
 static char armed[18];          /* the device X will forget on a second press */
 static const char *status;
 
-/* The built-in pad, by the device contract. It is not grabbed: no game runs. */
+/* The built-in pad. It is not grabbed: no game runs. */
 static int open_pad(void)
 {
-    for (int k = -1; k < (int)BIRD_DEVICE_INPUT_SCAN_COUNT; k++) {
-        int n = k < 0 ? (int)BIRD_DEVICE_INPUT_PREFERRED_EVENT : k;
-        char path[32], name[128] = "";
-        struct input_id id;
-        if (k == (int)BIRD_DEVICE_INPUT_PREFERRED_EVENT)
-            continue;
-        snprintf(path, sizeof(path), "/dev/input/event%d", n);
-        int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-        if (fd < 0)
-            continue;
-        if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && !ioctl(fd, EVIOCGID, &id) &&
-            !strcmp(name, BIRD_DEVICE_INPUT_NAME) && id.bustype == BIRD_DEVICE_INPUT_BUS &&
-            id.vendor == BIRD_DEVICE_INPUT_VENDOR && id.product == BIRD_DEVICE_INPUT_PRODUCT)
-            return fd;
-        close(fd);
-    }
-    return -1;
+    return open(BIRD_DEVICE_INPUT_NODE, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 }
 
 static void close_bus(void)

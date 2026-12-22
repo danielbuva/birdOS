@@ -70,33 +70,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         const char *path = (const char *)a1;
         if (strings_equal(path, BIRD_DEVICE_FRAMEBUFFER_NODE)) return FD_FRAMEBUFFER;
         if (strings_equal(path, "/dev/null")) return FD_NULL;
-        if (!strncmp(path, "/dev/input/event", 16)) return FD_INPUT;
+        if (strings_equal(path, "/dev/input/event4")) return FD_INPUT;
         return -ENOENT;
-    }
-    if (number == 29 && a0 == FD_INPUT) {
-        static const u64 expected_key[BIRD_DEVICE_INPUT_KEY_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-        static const u64 expected_ff[BIRD_DEVICE_INPUT_FF_BITMAP_WORD_COUNT] =
-            BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
-        if ((u64)a1 == EVIOCGNAME_128)
-            snprintf((char *)a2, 128U, "%s", BIRD_DEVICE_INPUT_NAME);
-        else if ((u64)a1 == EVIOCGID) {
-            struct input_id *id = (struct input_id *)a2;
-            id->bus = BIRD_DEVICE_INPUT_BUS;
-            id->vendor = BIRD_DEVICE_INPUT_VENDOR;
-            id->product = BIRD_DEVICE_INPUT_PRODUCT;
-            id->version = BIRD_DEVICE_INPUT_VERSION;
-        } else if ((u64)a1 == EVIOCGBIT_EV)
-            *(u64 *)a2 = BIRD_DEVICE_INPUT_EV_BITMAP;
-        else if ((u64)a1 == EVIOCGBIT_KEY)
-            memcpy((void *)a2, expected_key, sizeof(expected_key));
-        else if ((u64)a1 == EVIOCGBIT_ABS)
-            *(u64 *)a2 = BIRD_DEVICE_INPUT_ABS_BITMAP;
-        else if ((u64)a1 == EVIOCGBIT_FF)
-            memcpy((void *)a2, expected_ff, sizeof(expected_ff));
-        else
-            return -22;
-        return 0;
     }
     if (number == 222) return (long)host_frame;
     if (number == 215 || number == 57 || number == 134 || number == 24) return 0;

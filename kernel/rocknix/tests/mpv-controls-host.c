@@ -14,6 +14,8 @@ static long send_results[4];
 static u32 send_result_count;
 static u32 send_result_index;
 static long send_flags;
+static int pad_present, creations;
+static u32 pad_opens, foreign_opens, pad_ioctls;
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
@@ -26,6 +28,16 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         send_flags = a3;
         return send_results[send_result_index++];
     }
+    if (number == 56) {
+        if (strcmp((const char *)a1, "/dev/input/event4")) foreign_opens++;
+        pad_opens++;
+        return pad_present ? 70 : -2;
+    }
+    if (number == 29) {
+        pad_ioctls++;
+        return (u64)a1 == EVIOCGKEY_768 ? 96 : -38;
+    }
+    if (number == 63 && a0 == 90) return creations-- > 0 ? 32 : -EAGAIN;
     return -38;
 }
 
@@ -405,6 +417,33 @@ int main(void) {
         disconnect_ipc(&ipc_fd, &queue);
         ok &= check(ipc_fd == -1 && queue.count == 0U,
                     "IPC reconnect retained stale commands");
+    }
+
+    /* The pad is one open of its fixed node. The one ioctl is the held-key
+     * snapshot. Missing, it waits for a creation and tries only that node. */
+    {
+        int input_fd = -1;
+        reset_fixture(&state, &queue);
+        pad_present = 1;
+        ok &= check(open_synchronized_input(&state) == 70 && pad_opens == 1U &&
+                        pad_ioctls == 1U && !foreign_opens,
+                    "the gamepad took more than one open and one snapshot");
+        pad_present = 0;
+        ok &= check(open_synchronized_input(&state) < 0 && pad_opens == 2U &&
+                        !foreign_opens,
+                    "a missing gamepad fell back to another node");
+        creations = 1;
+        ok &= check(process_input_watch(90, &input_fd) == 1 && input_fd < 0 &&
+                        pad_opens == 3U && !foreign_opens,
+                    "another device's node was taken for the gamepad");
+        pad_present = 1;
+        creations = 2;
+        ok &= check(process_input_watch(90, &input_fd) == 1 && input_fd == 70 &&
+                        pad_opens == 4U && !foreign_opens,
+                    "gamepad creation was lost");
+        creations = 1;
+        ok &= check(process_input_watch(90, &input_fd) == 1 && pad_opens == 4U,
+                    "a later hotplug reopened the gamepad");
     }
 
     if (!ok) return 1;

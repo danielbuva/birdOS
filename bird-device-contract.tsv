@@ -12,6 +12,7 @@ framebuffer.bytes_per_pixel	u32	4
 framebuffer.stride	u32	2880
 framebuffer.mapping_bytes	u32	1382400
 framebuffer.pixel_format	string	XRGB8888
+input.node	string	/dev/input/event4
 input.preferred_event	u32	4
 input.scan_count	u32	32
 input.name	string	H700 Gamepad

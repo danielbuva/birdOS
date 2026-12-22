@@ -76,8 +76,6 @@ static long wait_for_event(struct pollfd *polls, u64 count, const struct timespe
 }
 
 long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, long a5) {
-    static const u64 keys[] = BIRD_DEVICE_INPUT_KEY_BITMAP_WORDS;
-    static const u64 forces[] = BIRD_DEVICE_INPUT_FF_BITMAP_WORDS;
     const char *path = (const char *)a1;
     (void)a3; (void)a4; (void)a5;
     if (n == 56) {
@@ -103,13 +101,6 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         switch ((u64)a1) {
         case FBIOGET_VSCREENINFO: *(struct fb_var_screeninfo *)a2 = fb_var; return 0;
         case FBIOGET_FSCREENINFO: *(struct fb_fix_screeninfo *)a2 = fb_fix; return 0;
-        case EVIOCGNAME_128: strcpy((char *)a2, BIRD_DEVICE_INPUT_NAME); return 64;
-        case EVIOCGID: *(struct input_id *)a2 = (struct input_id){ BIRD_DEVICE_INPUT_BUS,
-            BIRD_DEVICE_INPUT_VENDOR, BIRD_DEVICE_INPUT_PRODUCT, BIRD_DEVICE_INPUT_VERSION }; return 0;
-        case EVIOCGBIT_EV: *(u64 *)a2 = BIRD_DEVICE_INPUT_EV_BITMAP; return 0;
-        case EVIOCGBIT_KEY: memcpy((void *)a2, keys, sizeof(keys)); return 0;
-        case EVIOCGBIT_ABS: *(u64 *)a2 = BIRD_DEVICE_INPUT_ABS_BITMAP; return 0;
-        case EVIOCGBIT_FF: memcpy((void *)a2, forces, sizeof(forces)); return 0;
         }
         return -22;
     }
@@ -175,7 +166,7 @@ static void quiet(void) { expect(wakeups == 0, "woke up while dimmed"); }
 static void press_down(void) { event(EV_KEY, BTN_DPAD_DOWN, 1); event(0, 0, 0); }
 static void press_ignored(void) { event(EV_KEY, 0x13d, 1); event(0, 0, 0); }
 static void release(void) { event(EV_KEY, BTN_DPAD_DOWN, 0); event(0, 0, 0); }
-static void stick(void) { event(EV_ABS, 3, 7); event(0, 0, 0); }
+static void stick(void) { event(3 /* EV_ABS */, 3, 7); event(0, 0, 0); }
 static void moved(void) {
     lit();
     expect(selection == 1U, "the press that woke the screen was swallowed");

@@ -60,6 +60,9 @@ repair|A|B|cut)
 	lun=/run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file
 	keys=-; case $stage in A|B) keys=$stage ;; esac
 	/press "$keys" & usleep 500000
+	# On the device the gamepad is always event4. Here it is the last one made.
+	for pad in /dev/input/event*; do :; done
+	[ "$pad" = /dev/input/event4 ] || ln -sf "$pad" /dev/input/event4
 	# The computer ejects, except for "B": that one only looks and unplugs. A
 	# card handed back after a failed repair is unplugged too.
 	(

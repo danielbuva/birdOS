@@ -64,8 +64,7 @@ for TOKEN in \
 	'command_contrast_up' \
 	'command_saturation_down' \
 	'command_saturation_up' \
-	'BIRD_DEVICE_INPUT_PREFERRED_EVENT' \
-	'h700_input_contract_matches' \
+	'BIRD_DEVICE_INPUT_NODE' \
 	'EVIOCGKEY_768' \
 	'discard_until_syn_report' \
 	'open_synchronized_input' \
