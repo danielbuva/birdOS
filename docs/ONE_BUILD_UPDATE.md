@@ -514,6 +514,12 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
 If a unit does not come up, stop there and don't touch the next one. Holding L2+R2 at
 power-on and pressing A goes back, and needs a person.
 
+**PortMaster.** Ports open only when the marker in `ROMS/Ports/PortMaster` holds the digest of
+the build's `portmaster-provider.manifest.tsv`. Any other marker makes `prepare-ports.sh`
+stop and keep the folder, so a build that changes this file locks PortMaster and every
+port on cards that have it. Build 13 and 607a8df have the same file. Before it ever
+changes, accept the older digests as well.
+
 ### What waits, and why
 
 - **Optional parts.** Installing them works, and [the launch path](CHOICES.md) that loads
