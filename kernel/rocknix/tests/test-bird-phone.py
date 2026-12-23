@@ -55,7 +55,8 @@ exit 0
         program = temporary / "bird-phone"
         subprocess.run([sys.executable, ROOT / "tools/phone/make-ask.py", temporary / "ask.generated.h"], check=True, stdout=subprocess.DEVNULL)
         paths = {"BIRD_PHONE": program, "PHONE_RUN": temporary / "run", "PHONE_NETWORK": network,
-                 "PHONE_MANAGER": temporary / "manager", "PHONE_NMCLI": nmcli, "PHONE_PROFILES": profiles, "PHONE_DEVICE": "lo"}
+                 "PHONE_MANAGER": temporary / "manager", "PHONE_NMCLI": nmcli, "PHONE_PROFILES": profiles, "PHONE_DEVICE": "lo",
+                 "PHONE_SCOPE": temporary / "scope"}
         built = subprocess.run([CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{temporary}", f"-I{ROOT}/tools/phone",
                                 f"-I{ROOT}/apps/kit", *(f'-D{k}="{v}"' for k, v in paths.items()), "-DPHONE_PORT=0",
                                 ROOT / "tools/phone/bird-phone.c", ROOT / "apps/kit/bird-kit.c", ROOT / "apps/kit/qrcodegen.c",
@@ -121,6 +122,23 @@ exit 0
         kept = job()
         kept.stdout.readline()
         check("off leaves a running job alone", subprocess.run([program, "off"]).returncode == 0 and words() == ["start"])
+        kept.stdin.close()
+        kept.wait()
+        until(lambda: words() == ["start", "stop"])
+
+        (temporary / "scope").write_text(f"#!/bin/sh\necho $1-$2 >>{log}\nsleep 0.5\necho done >>{log}\n")
+        (temporary / "scope").chmod(0o755)
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
+        kept.stdin.close()
+        kept.wait()
+        check("waiting apps get their turn before Wi-Fi goes", until(lambda: words() == ["start", "hook-online", "done", "stop"]))
+        (temporary / "scope").unlink()
+
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
         pids = subprocess.run(["pgrep", "-f", str(program)], capture_output=True, text=True).stdout.split()
         for pid in pids:
             os.kill(int(pid), signal.SIGKILL)
