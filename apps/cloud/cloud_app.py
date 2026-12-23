@@ -9,6 +9,9 @@ class Cloud(App):
     ALONE = "TWO GAMES, ONE NAME"
     HINT = "cloud.example.org"
 
+    def server(self):
+        return self.state.get("token") and self.state["base"]
+
     def store(self):
         import sync_dav
         return sync_dav.Dav(self.state["base"], self.state["user"], self.state["token"], self.home)
