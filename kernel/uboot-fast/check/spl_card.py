@@ -6,6 +6,7 @@ including the clock, FIFO, command completion and error cleanup. All limits,
 clock divisors and memory windows here are specific to the H700 build.
 """
 from collections import defaultdict
+import hashlib
 from importlib import import_module
 import struct
 
@@ -32,7 +33,9 @@ class Boot(dram.TwsiBoard):
         for name, _ in sd.DIRECT:
             data, sector = self.images[name]
             if sector is None:
-                raise ValueError("register replay expects fit-direct")
+                if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
+                    raise ValueError("embedded replay needs the accepted loader")
+                break
             self.expected.append((96 + sector, (len(data) + 511) // 512))
         self.caps, self.fail, self.busy = caps, fail, busy
         self.app = False
@@ -191,7 +194,7 @@ class Boot(dram.TwsiBoard):
             return
         assert self.polls == self.busy + 1
         assert self.refusals == list(sd.MODES[self.caps][2])
-        assert self.transfers == self.expected[:self.fail or 5] and not self.fifo
+        assert self.transfers == self.expected[:self.fail or None] and not self.fifo
         if 1 <= self.fail <= 4:
             assert self.pc == self.sym["hang"], hex(self.pc)
             return
@@ -220,8 +223,9 @@ def check_linked(folder, linux_dtb=None):
     for low in (False, True):
         Boot(pkg, sd.BOTH, low=low, fel=True).check()
     Boot(pkg, sd.BOTH, low=True).check()
+    cases = 6 if sd.layout(pkg.fit)[0]["atf"][1] is not None else 3
     for caps in sd.MODES:
-        for fail in range(6):
+        for fail in range(cases):
             boot = Boot(pkg, caps, fail, low=bool(fail % 2))
             boot.check()
             if cache and caps == sd.BOTH and not fail:
@@ -236,5 +240,5 @@ def check_linked(folder, linux_dtb=None):
                     spl_marks.handoff(folder, boot, tree)
     if cache:
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
-    print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {6 * len(sd.MODES)} register replays. "
+    print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "
           "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")

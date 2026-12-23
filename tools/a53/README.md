@@ -202,7 +202,20 @@ also includes read-only data, initialized data and trailing padding.
 python3 -B tools/a53/layout.py spl-fe50103b "$REFERENCE/spl.elf" --detail
 python3 -B tools/a53/layout.py spl-first-stage-1 "$CANDIDATE/spl.elf" --detail
 python3 -B tools/a53/layout.py proper-stage-marks "$CANDIDATE/u-boot.elf" --detail
+python3 -B tools/a53/first_stage.py "$CANDIDATE" --against "$REFERENCE"
 ```
+
+The last command uses the [linked SPL replay](../../kernel/uboot-fast/check/spl_card.py)
+with the same LPDDR4 model and a four-bit high-speed SDHC card on both
+sides. It accepts the exact `fe50103b` package or a direct FIT. It checks
+the ELF against the packaged bytes and verifies the loaded data. It counts
+visits to instruction addresses in the SPL after `board_init_f` returns
+until BL31, including loops. `hottest` groups these by linked function.
+This omits work replaced by model hooks, including timer loops.
+`requested_delays_us` sums the `udelay` arguments in that interval.
+`fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
+excluding the short data replies during card setup. None of these counts
+model a cache miss, the time waiting for the card or device latency.
 
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only

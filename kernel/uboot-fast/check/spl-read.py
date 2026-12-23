@@ -189,7 +189,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--linux-dtb", type=Path, help="Linux tree for the linked /chosen check")
     parser.add_argument("--linked", action="store_true",
-                        help="use fit-direct build directories containing loader.bin and spl.elf")
+                        help="use accepted or fit-direct package directories containing loader.bin and spl.elf")
     parser.add_argument("loader", type=Path, nargs="+",
                         help="offline loader files, SPL followed by FIT: the pinned one, then "
                              "candidates with its first stage")

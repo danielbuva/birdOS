@@ -83,7 +83,8 @@ python3 -B kernel/uboot-fast/check/spl-dram.py --compare "$REFERENCE" "$CANDIDAT
 ```
 
 To run all the way from `_main` through the linked Sunxi MMC driver in
-a `fit-direct` package, use the same tools. This checks the command and
+the accepted package or a `fit-direct` package, use the same tools.
+This checks the command and
 register traffic, simulated faults and firmware placement. Packages with
 `spl:card-icache` also run the linked wrapper in a Cortex-A53 EL3 guest
 using clang, ld.lld and qemu-system-aarch64. The ordinary QEMU check
@@ -92,6 +93,9 @@ above still requires the accepted SPL.
 ```sh
 python3 -B kernel/uboot-fast/check/spl-read.py --linked "$CANDIDATE"
 ```
+
+For the [A53 work comparison](../../tools/a53/README.md#split-u-boot-text)
+keep both package directories until the report has run.
 
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the

@@ -27,6 +27,7 @@ placement and error paths. It cannot measure latency.
 | Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
 | Counted | Loader 1 with marks, first build | 37,800 bytes through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
 | Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
+| Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
 | Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
@@ -216,6 +217,16 @@ keeps its length. Both versions of proper also agree with LLVM.
 `ft_board_setup` grows from 72 to 200 bytes within existing link
 alignment. [Profiles](../tools/a53/profiles.json) refer to whole ELFs.
 An ELF match is a byte check only.
+
+The [new first-stage reader](../tools/a53/first_stage.py) shows which
+work remains after `fit-direct`. With the same synthetic four-bit card,
+`memcpy` accounts for 2,587,670 instruction visits in the accepted build
+and 27,295 in Loader 1. The legacy Sunxi command function now accounts
+for 715,988 visits, about 90% of the observed path. All five builds
+request 6,310 µs in post-RAM delays. The timer functions are modeled.
+There is no measurement of bus time or instruction fetch latency.
+I also ran the newly supported embedded layout through 21 SD register
+cases using the exact accepted bytes and the matching direct-build ELF.
 
 The optimizer now ranks the first proper marker and reports its change
 between clocked boot groups. It can compare individual intervals when

@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
+import first_stage
 import layout
 import journey
 import tune
@@ -866,6 +867,18 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    def test_spl_hot_path_counts_ranges_once_and_bounds_fifo(self):
+        hits = {0x100: 6, 0x104: 1, 0x108: 99, 0x10c: 1, 0x110: 5}
+        symbols = {"outer": (0x100, 16), "inner": (0x108, 4), "same": (0x108, 4)}
+        report = first_stage.summarize(hits, symbols, 3, 384, [1000, 2000])
+        self.assertEqual(report["pc_visits"], 112)
+        self.assertEqual(report["distinct_pcs"], 5)
+        self.assertEqual(report["hottest"], {"outer": 8, "inner": 99, "other": 5})
+        self.assertEqual(report["fit_fifo_words"], 384)
+        self.assertEqual(report["requested_delays_us"], 3000)
+        with self.assertRaisesRegex(ValueError, "FIFO"):
+            first_stage.summarize(hits, symbols, 3, 385, [])
+
     @staticmethod
     def boots(prefix, first, read):
         def cells(*values):
