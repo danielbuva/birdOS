@@ -19,6 +19,7 @@ from collections_knulli import retarget_collections
 from settings import import_settings
 from selection import recommend_selection
 from metadata_preview import preview_metadata
+from pickles_preview import preview_pickles
 from recover import recover_original
 
 
@@ -69,6 +70,10 @@ def prepare_parser():
     subparsers.add_parser("verify").add_argument("backup", type=Path)
     subparsers.add_parser("recommend").add_argument("backup", type=Path)
     subparsers.add_parser("metadata").add_argument("backup", type=Path)
+    pickles = subparsers.add_parser("pickles-preview")
+    pickles.add_argument("backup", type=Path)
+    pickles.add_argument("target", type=Path)
+    pickles.add_argument("routes", type=Path)
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
@@ -108,6 +113,8 @@ def main(argv=None):
             result(recommend_selection(args.backup))
         elif args.command == "metadata":
             result(preview_metadata(args.backup))
+        elif args.command == "pickles-preview":
+            result(preview_pickles(args.backup, args.target, args.routes))
         elif args.command == "restore":
             if detect(args.target)["firmware"] != "birdos":
                 raise MigrationError("target needs a recognized birdOS data layout marker")

@@ -300,6 +300,32 @@ scraped artwork, display names or the birdOS runtime. Enable the new
 collections in KNULLI if needed. This is host-only target projection
 evidence, not a physical firmware interoperability test.
 
+For current MustardOS Pickles progress, review the raw persistent-memory
+identities before any import:
+```sh
+python3 tools/migration/migrate.py pickles-preview scratch/verified-backup scratch/birdos-target scratch/core-routes.tsv
+```
+This read-only review requires one selected verified muOS projection.
+It matches a live `.srm` or `.rtc` to its exact original ROM parent and
+stem, verified raw save length and CRC sidecar, exact restored ROM
+bytes, and the existing target route's core identity. It uses the
+existing save importer's route grammar and provider aliases rather than
+a second provider resolver. Missing or changed checksums, ambiguous
+ROMs, differing target bytes and providers are held. Other state files,
+rotated backups, legacy saves, core-owned files and Pickles metadata
+remain in the original backup. A reviewable record is not an automatic
+import, a core-build compatibility decision, or release authentication.
+
+Source-backed at [Pickles paths](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/core/paths.h#L6-L10),
+[core and exact content parent](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/core/core.c#L210-L248),
+[raw memory regions and path construction](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/state/persistent.c#L550-L605),
+and [CRC/length sidecar format](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/state/persistent.c#L153-L181).
+The sidecar's source inode and time are not portable to a projected
+backup; only its content CRC and length are used alongside the
+verified SHA-256. [MustardOS storage binding](https://github.com/MustardOS/internal/blob/0cab6b2dd8c062b678bc1f99b4556668c58bebd6/script/device/bind.sh#L245-L277)
+may use SD2 rather than SD1. This command does not infer last active
+storage or combine stale copies. No physical device operation.
+
 To preview original organization and artwork relationships:
 ```sh
 python3 tools/migration/migrate.py metadata scratch/verified-backup
