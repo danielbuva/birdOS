@@ -263,7 +263,7 @@ if [[ $cmd = system*-test ]]; then
                 sed -n "/I18n.cpp.o:/,+4p" build.ninja |
                     grep -E "^  (FLAGS|DEFINES|INCLUDES) =" | cut -d= -f2- >/tmp/flags
                 /work/root/host/bin/aarch64-linux-g++ @/tmp/flags /recipe/check-ppsspp.cpp \
-                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lnative -lcityhash \
+                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lcityhash \
                     -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
                 cat /tmp/probe' >"$guest/check-ppsspp"
     fi
