@@ -69,6 +69,10 @@ struct radio_player {
 void radio_player_init(struct radio_player *p, const char *mpv, const char *ipc, const char *lease);
 /* Starts mpv on the first call, then only swaps the stream. */
 bool radio_play(struct radio_player *p, const char *url);
+/* Starts mpv ahead of the first station, so A has nothing left to start. */
+void radio_warm(struct radio_player *p);
+/* The network just came up: don't sit out the wait. */
+void radio_retry_now(struct radio_player *p);
 void radio_pause(struct radio_player *p, bool pause);
 void radio_sleep_after(struct radio_player *p, int minutes);
 void radio_stop(struct radio_player *p);

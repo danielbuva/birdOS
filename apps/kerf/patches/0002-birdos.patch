@@ -1,0 +1,455 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 10:46:09 +0000
+Subject: [PATCH] Packaged install: folders from the environment, start in the
+ library, export the song to WAV, open a damaged project from its backup
+
+---
+ handheld/CMakeLists.txt                       |  11 +
+ handheld/src/app.cpp                          |  32 ++-
+ handheld/src/app.h                            |   2 +
+ handheld/src/app_export.cpp                   | 212 ++++++++++++++++++
+ handheld/src/main.cpp                         |  20 +-
+ handheld/tests/scripts/export_song.txt        |  30 +++
+ .../tests/scripts/pages_and_sequencer.txt     |   1 +
+ 7 files changed, 302 insertions(+), 6 deletions(-)
+ create mode 100644 handheld/src/app_export.cpp
+ create mode 100644 handheld/tests/scripts/export_song.txt
+
+diff --git a/handheld/CMakeLists.txt b/handheld/CMakeLists.txt
+index 59af58b..975ac3c 100644
+--- a/handheld/CMakeLists.txt
++++ b/handheld/CMakeLists.txt
+@@ -44,6 +44,7 @@ add_library(kerf_ui STATIC
+     src/app_editor.cpp
+     src/app_draw.cpp
+     src/app_sequencer.cpp
++    src/app_export.cpp
+     src/canvas.cpp
+     src/png_writer.cpp
+     src/waveform_cache.cpp
+@@ -331,6 +332,16 @@ if(KERF_BUILD_TESTS)
+                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/run_in_empty_folder.cmake"
+         WORKING_DIRECTORY "${KERF_REPO_ROOT}")
+ 
++    add_test(NAME script_export_song_clean
++        COMMAND ${CMAKE_COMMAND} -E rm -rf "${CMAKE_CURRENT_BINARY_DIR}/script-folders/export_song")
++    set_tests_properties(script_export_song_clean PROPERTIES FIXTURES_SETUP export_song)
++
++    add_test(NAME script_export_song
++        COMMAND ${CMAKE_COMMAND} -E env "KERF_EXPORT=${CMAKE_CURRENT_BINARY_DIR}/script-folders/export_song"
++                $<TARGET_FILE:kerf_headless> --script "${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/export_song.txt"
++        WORKING_DIRECTORY "${KERF_REPO_ROOT}")
++    set_tests_properties(script_export_song PROPERTIES FIXTURES_REQUIRED export_song)
++
+     # The checks of the runner itself: a wrong check must fail the run, and say so (FAILS_WITH).
+     foreach(_case
+             "wrong_project_check|the project is 'none', wanted saved"
+diff --git a/handheld/src/app.cpp b/handheld/src/app.cpp
+index 3d5795a..ee2c19a 100644
+--- a/handheld/src/app.cpp
++++ b/handheld/src/app.cpp
+@@ -39,7 +39,11 @@ namespace kerf::ui
+         // page behind it, one tap of Select away, and is ready for that.
+         prepareBrowser();
+         prepareProjects();
+-        setScreen (Screen::record);
++
++        // KERF_START=load (a handheld without a microphone): start in the library, and B at its top leaves.
++        const char* start = std::getenv ("KERF_START");
++        startsInLibrary_ = start != nullptr && std::string (start) == "load";
++        setScreen (startsInLibrary_ ? Screen::browser : Screen::record);
+     }
+ 
+     App::~App()
+@@ -480,7 +484,13 @@ namespace kerf::ui
+         {
+             const auto cameFrom = pathToUtf8 (browser_.directory().filename());
+ 
+-            if (browser_.goUp())
++            // Opened as an app: B in the samples folder, with nothing loaded yet, goes back to the menu.
++            if (startsInLibrary_ && ! haveSample && browser_.directory() == startDir_)
++            {
++                saveSettings();
++                quit_ = true;
++            }
++            else if (browser_.goUp())
+             {
+                 cfg_.lastDir = browser_.directoryUtf8();
+                 browserSel_ = std::max (0, browser_.indexOfName (cameFrom));
+@@ -734,7 +744,19 @@ namespace kerf::ui
+         if (isLoading())
+             return;
+ 
+-        const auto read = ProjectStore::read (file);
++        auto read = ProjectStore::read (file);
++        bool fromBackup = false;
++
++        if (read.kind == ProjectStore::Read::Kind::damaged)
++        {
++            auto older = ProjectStore::read (ProjectStore::backupPath (file));
++
++            if (older.kind == ProjectStore::Read::Kind::ok)
++            {
++                read = std::move (older);
++                fromBackup = true;
++            }
++        }
+         const std::string name = elide (pathToUtf8 (file.filename()), 22);
+ 
+         if (read.kind != ProjectStore::Read::Kind::ok)
+@@ -784,6 +806,9 @@ namespace kerf::ui
+         pendingProjectFile_ = file;
+         pendingProjectSet_ = true;
+         loadFile (audio);
++
++        if (fromBackup)
++            showToast ("Project damaged: opened the save before it", 4.0f);
+     }
+ 
+     void App::checkEdited()
+@@ -987,6 +1012,7 @@ namespace kerf::ui
+         menu_.items.push_back ({ "Save as new project", nullptr, nullptr, [this] { saveProject (true); setScreen (Screen::sequencer); } });
+         menu_.items.push_back ({ "Load project...", nullptr, nullptr, [this] { openProjects(); } });
+         menu_.items.push_back ({ "Go to slicer", nullptr, nullptr, [this] { cyclePage (+1); } });
++        menu_.items.push_back ({ "Export song to WAV", nullptr, nullptr, [this] { setScreen (Screen::sequencer); exportAudio(); } });
+         menu_.items.push_back ({ "Settings...", nullptr, nullptr, [this] { openSettings(); } });
+         menu_.items.push_back ({ "Controls / help", nullptr, nullptr, [this] { openHelp(); } });
+         menu_.items.push_back ({ "Quit", nullptr, nullptr, [this] { if (confirmDiscard()) { saveSettings(); quit_ = true; } } });
+diff --git a/handheld/src/app.h b/handheld/src/app.h
+index 2170746..f586d3d 100644
+--- a/handheld/src/app.h
++++ b/handheld/src/app.h
+@@ -204,6 +204,7 @@ namespace kerf::ui
+         void checkEdited();          // does the work differ from what was saved?
+         std::string projectMenuValue() const;
+         void openRecord();
++        void exportAudio();          // the sequencer's scenes, rendered to a new WAV file
+         void buildMenu();
+         void buildSliceMenu();
+         void addSoundItems();        // "Gain" and "Limiter", in both page menus
+@@ -317,6 +318,7 @@ namespace kerf::ui
+ 
+         Screen screen_ = Screen::editor;
+         Screen mainScreen_ = Screen::editor; // the work page last shown (editor or sequencer)
++        bool startsInLibrary_ = false;
+         Screen page_ = Screen::editor;       // the page last shown (record, browser, editor or sequencer): where menus lead back to
+         bool quit_ = false;
+         bool restart_ = false;
+diff --git a/handheld/src/app_export.cpp b/handheld/src/app_export.cpp
+new file mode 100644
+index 0000000..301ee83
+--- /dev/null
++++ b/handheld/src/app_export.cpp
+@@ -0,0 +1,212 @@
++// "Export song to WAV": every scene that has steps, once each and in order, then what still rings.
++// A second engine renders it, so what is playing is not touched and the file is the same every time.
++
++#include "app.h"
++
++#include "project.h"
++#include "path_util.h"
++#include "project_store.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include <vector>
++
++#if ! defined(_WIN32)
++  #include <unistd.h>
++#endif
++
++namespace kerf::ui
++{
++    namespace fs = std::filesystem;
++
++    namespace
++    {
++        std::vector<int16_t> renderSong (kerf::Engine& source, double rate, bool limiter)
++        {
++            std::vector<int16_t> pcm;
++            const auto work = kerf::captureProject (source);
++            auto engine = std::make_unique<kerf::Engine>();
++            engine->prepare (rate);
++
++            if (! engine->loadSample (source.sample()) || ! kerf::applyProject (*engine, work))
++                return pcm;
++
++            engine->setMasterVolume (1.0f);
++            engine->setLimiter (limiter);
++
++            auto& seq = engine->sequencer();
++            std::vector<int> scenes;
++
++            for (int s = 0; s < kerf::StepSequencer::kScenes; ++s)
++                if (seq.cellCount (s, (int) work.slices.size()) > 0)
++                    scenes.push_back (s);
++
++            if (scenes.empty())
++                return pcm;
++
++            constexpr int kBlock = 256;
++            float block[kBlock * 2];
++            float peak = 0.0f;
++
++            const auto render = [&] (int frames)
++            {
++                engine->render (block, frames);
++                peak = 0.0f;
++
++                for (int i = 0; i < frames * 2; ++i)
++                {
++                    const float v = std::clamp (block[i], -1.0f, 1.0f);
++                    peak = std::max (peak, std::fabs (v));
++                    pcm.push_back ((int16_t) std::lround (v * 32767.0f));
++                }
++            };
++
++            render (kBlock);                       // the engine takes the sample in
++            pcm.clear();
++
++            seq.setScene (scenes.front());
++            seq.play();
++            double end = 0.0;                      // where the current scene ends, in frames
++            long long done = 0;
++
++            for (size_t k = 0; k < scenes.size(); ++k)
++            {
++                for (int step = 0; step < seq.length(); ++step)
++                    end += seq.framesUntilFollowingStep (step, rate);
++
++                // Short of the next scene's first step by half a frame or more, so rounding cannot fire it early.
++                const long long until = (long long) std::floor (end - 0.5);
++                bool queued = false;
++
++                while (done < until)
++                {
++                    const int frames = (int) std::min<long long> (kBlock, until - done);
++                    render (frames);
++                    done += frames;
++
++                    if (! queued && k + 1 < scenes.size())
++                    {
++                        seq.setScene (scenes[k + 1]);   // lands when the pattern wraps
++                        queued = true;
++                    }
++                }
++            }
++
++            seq.stop();
++
++            // What still rings, up to ten seconds.
++            for (long long tail = 0; tail < (long long) (rate * 10.0); tail += kBlock)
++            {
++                render (kBlock);
++
++                if (peak < 0.0005f)
++                    break;
++            }
++
++            return pcm;
++        }
++
++        bool writeWav (const fs::path& file, const std::vector<int16_t>& pcm, int rate)
++        {
++            const uint32_t bytes = (uint32_t) (pcm.size() * 2);
++            unsigned char header[44];
++            const auto put = [&header] (int at, uint32_t v, int n)
++            {
++                for (int i = 0; i < n; ++i)
++                    header[at + i] = (unsigned char) (v >> (8 * i));
++            };
++
++            std::memcpy (header, "RIFF", 4);
++            put (4, 36u + bytes, 4);
++            std::memcpy (header + 8, "WAVEfmt ", 8);
++            put (16, 16u, 4);
++            put (20, 1u, 2);
++            put (22, 2u, 2);
++            put (24, (uint32_t) rate, 4);
++            put (28, (uint32_t) rate * 4u, 4);
++            put (32, 4u, 2);
++            put (34, 16u, 2);
++            std::memcpy (header + 36, "data", 4);
++            put (40, bytes, 4);
++
++            fs::path part = file;
++            part += ".part";
++            std::FILE* out = std::fopen (part.string().c_str(), "wb");
++
++            if (out == nullptr)
++                return false;
++
++            // The target is little-endian, like the file.
++            bool ok = std::fwrite (header, 1, sizeof (header), out) == sizeof (header);
++            ok = std::fwrite (pcm.data(), 2, pcm.size(), out) == pcm.size() && ok;
++            ok = std::fflush (out) == 0 && ok;
++           #if ! defined(_WIN32)
++            ok = ::fsync (::fileno (out)) == 0 && ok;
++           #endif
++            ok = std::fclose (out) == 0 && ok;
++
++            std::error_code ec;
++
++            if (ok)
++                fs::rename (part, file, ec);
++
++            if (! ok || ec)
++            {
++                fs::remove (part, ec);
++                return false;
++            }
++
++            ProjectStore::syncFolder (file);
++            return true;
++        }
++    }
++
++    void App::exportAudio()
++    {
++        if (! wave_.valid() || samplePath_.empty())
++        {
++            showToast ("Load a sample first");
++            return;
++        }
++
++        const int rate = cfg_.audioRate;
++        const auto pcm = renderSong (engine_, (double) rate, cfg_.limiter);
++
++        if (pcm.empty())
++        {
++            showToast ("Nothing in the sequencer yet", 3.0f);
++            return;
++        }
++
++        const char* env = std::getenv ("KERF_EXPORT");
++        const fs::path dir = env != nullptr && *env != 0 ? pathFromUtf8 (env) : samplePath_.parent_path();
++        const fs::path& named = projectFile_.empty() ? samplePath_ : projectFile_;
++        const std::string stem = pathToUtf8 (named.stem());
++        std::error_code ec;
++        fs::create_directories (dir, ec);
++
++        // A new name every time: an export never replaces a file.
++        for (int n = 1; n <= 999; ++n)
++        {
++            const std::string name = n == 1 ? stem + ".wav" : stem + " " + std::to_string (n) + ".wav";
++            const fs::path file = dir / pathFromUtf8 (name);
++
++            if (fs::exists (file, ec))
++                continue;
++
++            const bool ok = writeWav (file, pcm, rate);
++            showToast (ok ? "Exported " + name : std::string ("Could not export (is the card full?)"), 4.0f);
++
++            if (log_)
++                log_ (std::string (ok ? "exported " : "export failed: ") + pathToUtf8 (file));
++
++            return;
++        }
++
++        showToast ("Could not export: too many files with that name", 4.0f);
++    }
++}
+diff --git a/handheld/src/main.cpp b/handheld/src/main.cpp
+index 36b7b30..20943b2 100644
+--- a/handheld/src/main.cpp
++++ b/handheld/src/main.cpp
+@@ -465,9 +465,21 @@ namespace
+         return false;
+     }
+ 
++    // A packaged install is read-only: KERF_DATA holds the settings and the log, KERF_SAMPLES the
++    // person's samples and projects. Unset, everything stays next to the program as before.
++    fs::path folderFromEnv (const char* name, const fs::path& fallback)
++    {
++        const char* value = std::getenv (name);
++        return value != nullptr && *value != 0 ? pathFromUtf8 (value) : fallback;
++    }
++
+     fs::path startFolder (const fs::path& baseDir)
+     {
+         std::error_code ec;
++        const fs::path samples = folderFromEnv ("KERF_SAMPLES", {});
++
++        if (! samples.empty() && fs::is_directory (samples, ec))
++            return samples;
+ 
+         if (fs::is_directory (baseDir / "samples", ec))
+             return baseDir / "samples";
+@@ -805,11 +817,13 @@ int main (int argc, char** argv)
+         SDL_free (base);
+     }
+ 
++    const fs::path dataDir = folderFromEnv ("KERF_DATA", baseDir);
++
+     // fs::path::c_str() is wide characters on Windows, so a folder name with accents is fine.
+ #if defined(_WIN32)
+-    gLog = _wfopen ((baseDir / "kerf-log.txt").c_str(), L"w");
++    gLog = _wfopen ((dataDir / "kerf-log.txt").c_str(), L"w");
+ #else
+-    gLog = std::fopen ((baseDir / "kerf-log.txt").c_str(), "w");
++    gLog = std::fopen ((dataDir / "kerf-log.txt").c_str(), "w");
+ #endif
+     SDL_version linked;
+     SDL_GetVersion (&linked);
+@@ -833,7 +847,7 @@ int main (int argc, char** argv)
+         scriptText = ss.str();
+     }
+ 
+-    const fs::path configFile = opt.configPath.empty() ? baseDir / "kerf.cfg" : pathFromUtf8 (opt.configPath);
++    const fs::path configFile = opt.configPath.empty() ? dataDir / "kerf.cfg" : pathFromUtf8 (opt.configPath);
+     Config cfg = Config::load (configFile);
+ 
+     if (opt.fullscreen >= 0) cfg.fullscreen = opt.fullscreen == 1;
+diff --git a/handheld/tests/scripts/export_song.txt b/handheld/tests/scripts/export_song.txt
+new file mode 100644
+index 0000000..667c0f0
+--- /dev/null
++++ b/handheld/tests/scripts/export_song.txt
+@@ -0,0 +1,30 @@
++# "Export song to WAV": the scenes with steps, one after the other, in a new file that replaces nothing.
++load handheld/samples/demo_beat.wav
++detect 0.5
++frames 2
++press Select
++frames 2
++expect screen sequencer
++press A
++frames 2
++press R1
++frames 2
++press A
++frames 2
++press Start
++press Up
++press Up
++press Up
++press Up
++press A
++frames 2
++expect screen sequencer
++expect toast Exported demo_beat.wav
++press Start
++press Up
++press Up
++press Up
++press Up
++press A
++frames 2
++expect toast Exported demo_beat 2.wav
+diff --git a/handheld/tests/scripts/pages_and_sequencer.txt b/handheld/tests/scripts/pages_and_sequencer.txt
+index 9f344d6..24ddb88 100644
+--- a/handheld/tests/scripts/pages_and_sequencer.txt
++++ b/handheld/tests/scripts/pages_and_sequencer.txt
+@@ -253,6 +253,7 @@ press Down
+ press Down
+ press Down
+ press Down
++press Down
+ press A
+ expect screen settings
+ press B

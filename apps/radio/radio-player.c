@@ -196,6 +196,23 @@ bool radio_play(struct radio_player *p, const char *url)
     return true;
 }
 
+void radio_warm(struct radio_player *p)
+{
+    if (p->fd < 0) {
+        quit_player(p);
+        (void)start_player(p);
+    }
+}
+
+void radio_retry_now(struct radio_player *p)
+{
+    if (p->state == RADIO_RECONNECTING) {
+        p->attempt = 0;
+        p->retry_at = now_ms();
+        p->stall_at = 0;
+    }
+}
+
 /* A live stream can't be paused and resumed: stop it, and open it again. */
 void radio_pause(struct radio_player *p, bool pause)
 {

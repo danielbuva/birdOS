@@ -45,6 +45,10 @@ class Format(unittest.TestCase):
     def test_reads(self):
         app = A.parse(TEXT)
         self.assertEqual([A.address(app, r[2:]) for r in app["row"]], ["clock", "clock/timer"])
+        for event in ("online", "waiting"):
+            A.parse(TEXT.replace("on\tstart", "on\t" + event))
+        A.parse(TEXT + "folder\tPHOTOS\n")
+        A.parse(TEXT + "opens\tCREATE/Clock\n")
 
     def test_refuses(self):
         for old, new in (("birdapp\t1", "birdapp\t2"), ("id\tclock", "id\tstore"), ("id\tclock", "id\t../x"),
@@ -53,6 +57,8 @@ class Format(unittest.TestCase):
                          ("\ttimer\n", "\n"), ("needs\tsound", "needs\tapp\tx"), ("needs\tsound", "wants\tsound"),
                          ("CREATE/Clock", "CREATE/../../Bird"), ("CREATE/Clock", "Bird/state"),
                          ("needs\tsound", "needs\tsound\nneeds\tsound"), ("alarm-set", "a/b"),
+                         ("on\tstart", "on\tboot"), ("needs\tsound", "opens\tLISTEN/Radio"),
+                         ("on\tstart", "on\twaiting\ta\tbin/clock\non\twaiting"),
                          ("start\tscreen\tbin/clock\n", ""), ("version\t1.1", "version\t1.1\nversion\t1.2"),
                          ("needs\tsound", "job\tradio"), ("needs\tsound", "sha256\t" + "0"*64)):
             with self.subTest(new=new), self.assertRaises(A.Bad):
