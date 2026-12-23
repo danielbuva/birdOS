@@ -644,15 +644,15 @@ Ten presses in one launch can't tell 74 from 82 ms.
 - **Other systems with the new driver and RetroArch:** Vagrant Story and V-Rally 3 at 100%
   speed with the same pictures at 12 points. V-Rally 3 had two sound breaks in a minute
   (19 ms) against none.
-- **Open:** Soulcalibur's pictures with the new driver, by eye. It never draws the same
-  picture twice, even shipped against shipped.
+- **Soulcalibur with the new driver:** four pairs of pictures by eye, no fault seen. It never
+  draws the same picture twice, even shipped against shipped, so no exact comparison exists.
 
 ROCKNIX hides the copy-image extensions from every program on the H700
 ([pull request 3363](https://github.com/ROCKNIX/distribution/pull/3363)), for the same reason
 as `mupen-blit.patch`. In place of that patch it gives the same speed: 55.9% against 56.2%
 in F-Zero X, 66.7% both in Super Mario 64 (without the repeat patches). Alone, without
-our driver patch, F-Zero X stays at 33.9%. The core patch touches one program, so it stays
-until the setting shows a gain elsewhere.
+our driver patch, F-Zero X stays at 33.9%. The core patch touches one program, so it stays.
+The setting gained nothing in [WipEout Pulse](#wipeout-pulse-on-psp) either.
 
 ### Soulcalibur
 
@@ -694,6 +694,27 @@ A, one 60 s run each, 2026-12-23. dani heard it choppy from power-on, shipped, a
 - Both Dreamcast patches stay out until it is known why the fight sounds worse with them.
 - 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 
+### WipEout Pulse on PSP
+
+A, build 13, same race with the accelerator held, 40 presses a launch, 2026-12-23. Speed is
+the race clock against real time.
+
+| Launch | Speed | Pictures in 30 s | Press, median | Slowest tenth from | Worst |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FrameSkip 3, as shipped | **97%, 96%** | 448, 434 | 136, 137 ms | 168, 172 ms | 207, 178 ms |
+| FrameSkip 0 | **25%, 25%** | 484, 490 | 125, 131 ms | 153, 158 ms | 170, 194 ms |
+| FrameSkip 0, ROCKNIX's copy setting | 25% | 491 | 136 ms | 161 ms | 166 ms |
+| FrameSkip 3, `mesa-readpixels.patch` | not measured | 445 | 144 ms | 178 ms | 392 ms |
+
+- **Keep FrameSkip 3.** The unit draws about 15 pictures a second whatever the setting. Skipping
+  is what keeps the race at full speed. Sound was steady in every launch.
+- With FrameSkip 0 the clock was still in the countdown at the first picture, so 25% may be a
+  few points low.
+- The CPU is about 60% idle, so the graphics side is the suspect, not proven.
+  [PaperPlane](PAPERPLANE_GAMES.md) shows 31 to 58 pictures in this game.
+- **Next:** the three GPU waits [nuubOS removed](UPSTREAM_FIXES.md) from PPSSPP on the same GPU,
+  the index range first. It is the cause found in Soulcalibur.
+
 ### Resume here
 
 Work continues since 2026-12-23. The runs are on A, because B's card carries
@@ -724,7 +745,7 @@ taking back, is new and has not run on a unit.
 | [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
 | **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
-| WipEout Pulse | About 15 pictures a second in a race on A | Dot reads PPSSPP on branch `dot/psp-rate`. Captures on a handheld come from this work |
+| WipEout Pulse | [About 15 pictures a second](#wipeout-pulse-on-psp) on A, frame skip is not the cause | Index ranges for every draw, then the other two waits. Dot reads PPSSPP on branch `dot/psp-rate`, captures on a handheld come from this work |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. |
 
