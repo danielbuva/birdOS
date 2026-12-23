@@ -5,7 +5,7 @@
 # no curl or certificates to share, and one that has them may change them.
 #
 # PICTURE_INDEX takes a ready picture-index.bin. Without it the file list of
-# today's collections is fetched, names only.
+# today's collections is fetched, names only, and Wikidata is asked for details.
 set -eu
 out=$1
 here=$(cd "$(dirname "$0")" && pwd)
@@ -100,8 +100,8 @@ cat >"$out/LICENSES/DATA" <<'TXT'
 picture-index.bin: made from the name lists of libretro-database,
 https://github.com/libretro/libretro-database, CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/ and the file names of
-https://github.com/libretro-thumbnails. Changed: matched to picture names and
-packed. picture-index.bin is under CC BY-SA 4.0 as well.
+https://github.com/libretro-thumbnails, with facts from https://www.wikidata.org
+(CC0). Changed: matched to picture names, joined, shortened and packed. picture-index.bin is under CC BY-SA 4.0 as well.
 
 cacert.pem: Mozilla's certificate list as packaged by certifi,
 https://github.com/certifi/python-certifi, MPL-2.0,
