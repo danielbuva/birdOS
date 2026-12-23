@@ -271,6 +271,7 @@
     ],
     "license": "GPL-3.0-or-later; bundled notice scope requires candidate matching",
     "patches": [
+      "tools/system/gearsystem-start.patch",
       "tools/system/gearsystem-state.patch"
     ],
     "restriction": "none-recorded",

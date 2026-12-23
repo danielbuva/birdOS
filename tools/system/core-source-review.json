@@ -28,7 +28,8 @@
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
       "tools/system/cores.sh: normalize CRLF in the header that pce-fast-state.patch changes",
       "tools/system/pce-fast-state.patch",
-      "tools/system/pce-pixels.patch"
+      "tools/system/pce-pixels.patch",
+      "tools/system/pce-start.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "8a82f29a13c53fec049c8aeef2ddccba90830d4a6a341ce8c94772a643bac19f"

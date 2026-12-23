@@ -91,7 +91,8 @@ cores_prepare_source() {
         beetle_pce_fast)
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
@@ -121,7 +122,9 @@ cores_prepare_source() {
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
-        stella|fuse|gearsystem) recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0 ;;
+        stella|fuse|gearsystem)
+            recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0
+            if [[ $core = gearsystem ]]; then recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0; fi ;;
         # A sound thread that can sleep, off by default.
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c

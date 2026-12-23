@@ -4,7 +4,7 @@
 # 1 is the starting point of 2026-12-22, not the result of a test.
 a5200	1	-	20b8a29e140a6610942d1e6adcbed8ddec3f4738859df53da7e910bb30d01fe7
 beetle_ngp	1	ngp-flash.patch,ngp-lineage.patch	3bb0d392a95b5e1aac252504d41ae9df328f1fecfe78b8853794895fbf917e04
-beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch	08de3bf73173295b7d9b96a87729c49b5318544b3bdf09ea606229cbf919343f
+beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch,pce-start.patch	5e6f7dfb49ca9b5714d385298e525a6f39e7854eab56f4cf1678abd4bfc1368b
 beetle_vb	1	-	0c3d2836e7d2993b5a8580ee144dc44b5975645f913974d44347cb2942fb3417
 beetle_wswan	1	-	9d431dbc6694732a299a27de02ad9d0f937237a90b7b5d0e3920e0fa3bdad2d0
 cap32	1	-	6582e2805dea3f14672e182e7c177b16b986a365dca5c7a1cb78801802cde471
@@ -17,7 +17,7 @@ freeintv	1	-	f2b432ee3509b979b1e74b3ffbc8c27eb9b3e0845fbdd583ce8a19e9f42d7ee3
 fuse	1	fuse-state.patch	aab00267c614ca5864bbf41236f823729a463d3e74aaed44bb0b0db19df6b0c5
 gambatte	1	gambatte-refuse.patch,gambatte-state.patch	cd656985655015cdb16fe3cecea5b7ea00b5a9bbdfeba68ba2ba18a93374b639
 gearcoleco	1	-	8e95290ee15e4551137c300a95e6eea52aa3a9122dadc33ca6b5614d17624d3d
-gearsystem	1	gearsystem-state.patch	8345cddb200ee798439eb635a82c49aef7b5e7d4c5fd8f438bb87ffa728e46fd
+gearsystem	1	gearsystem-start.patch,gearsystem-state.patch	dd2845c3e7ee5cfa6e306092ed37d5729cbe6a37d6ab3c24a6886aefefe04b55
 genesis_plus_gx	1	genesis-state.patch,genesis-pixels.patch,genesis-start.patch	d4730ebb35636c3dec1e6c51dd026be9a74192fd617edba3722b4e1edf7164d1
 gw	1	-	51a0484a6bcf8a8163b7a441bcddbd3ca580c97a25e9e82034db52f730dde477
 handy	1	handy-battery.patch	70253ef6b957d8a24e26a29d6b097087d8a7960665ed7eec62acaed227a9e038

@@ -539,6 +539,14 @@ The tables and the header are the same byte for byte for six made-up games from 
 4 MB, on x86 and built for the A53 in QEMU. Pictures, sound and saved positions are the same,
 played, reset and loaded twice, for the Master System too. Not run on a unit.
 
+### Master System, Game Gear and PC Engine: the sum in one instruction
+
+Gearsystem names a game by its CRC and made it twice a start, Beetle PCE Fast once, a byte at a time. With the
+processor's CRC instruction ([gearsystem-start.patch](../tools/system/gearsystem-start.patch),
+[pce-start.patch](../tools/system/pce-start.patch)) eight bytes cost what one did. Estimated at six cycles a
+byte, 512 KB start 4 ms sooner on a Game Gear and 2 ms on a PC Engine, not measured on a unit. 3,000 random pieces give the same sums as
+the plain definition, on ARM in QEMU, with the instruction and without. RetroArch's own sum has used it already.
+
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
 Rootless current prepared Gearsystem and Beetle PCE Fast binaries
