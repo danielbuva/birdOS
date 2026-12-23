@@ -18,6 +18,7 @@ class Romm(App):
     TITLE = "ROMM"
     SERVER = "ROMM"
     ALONE = "GAME NOT ON ROMM"
+    LEAVES = ("DREAMCAST",)
     HINT = "192.168.1.20:8080"
 
     def server(self):

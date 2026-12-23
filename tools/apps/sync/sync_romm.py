@@ -12,7 +12,8 @@ import shutil
 from urllib.parse import quote
 
 import import_os_saves as ios
-from sync_engine import KEEP, LARGEST, MAIN, Moved, There, md5, read_state, sync_dir, write_new, write_state
+from sync_engine import (KEEP, LARGEST, Moved, There, digest, md5, read_state, suffixes, sync_dir, write_new,
+                         write_state)
 from sync_web import Http, Offline, ServerError, exposed, file_name, reach, stamp  # noqa: F401 (the app asks exposed)
 
 SLOT = "autosave"           # what Grout and Argosy use for a game's own save
@@ -21,6 +22,8 @@ SCOPES = ["me.read", "platforms.read", "roms.read", "assets.read", "assets.write
           "devices.read", "devices.write"]
 PAGE = 250
 ROOM = 64 << 20             # left free on the card after a download
+SHARED_CARD = ("Dreamcast games share one memory card, and RomM keeps every save with one game. "
+               "Own cloud and Syncthing take these saves.")
 PACKED = (".zip", ".7z", ".rar", ".tar", ".gz", ".bz2")
 DISCS = (".cue", ".chd", ".gdi", ".cdi", ".iso", ".pbp", ".cso")
 # RomM's and IGDB's names for a system, where bird-library-index has no alias.
@@ -155,7 +158,10 @@ class Romm:
             for folder in self.known["platforms"].get(str(platform), ()):
                 title = folder in card.routes and self.on_card(card, folder, stem)
                 if title:
-                    out[title] = int(number)
+                    if folder == "PSP":     # its saves go by the disc's code
+                        title = "PSP/" + card.psp_games().get(title, "")
+                    if folder != "DREAMCAST" and title != "PSP/":
+                        out[title] = int(number)
                     break
         return out
 
@@ -257,8 +263,8 @@ class Romm:
         return title
 
     # -- saves
-    def newest(self, saves):
-        """{suffix: There} of one game."""
+    def newest(self, saves, folder):
+        """{suffix: There} of one game of a system."""
         out, clocks = {}, []
         for save in sorted(saves, key=lambda s: (stamp(s["updated_at"]), s["id"])):
             suffix = "." + (save["file_extension"] or "").lower()
@@ -266,12 +272,12 @@ class Romm:
                 continue
             if suffix == ".rtc":
                 clocks.append(save)
-            elif suffix in MAIN and (save.get("slot") or SLOT) == SLOT:
+            elif suffix in suffixes(folder) and (save.get("slot") or SLOT) == SLOT:
                 out[suffix] = There(str(save["id"]), save.get("content_hash"), stamp(save["updated_at"]),
                                     core=save.get("emulator") or "", size=save["file_size_bytes"])
-        for there in out.values():
+        for suffix, there in out.items():
             if there.digest is None:
-                there.digest = md5(self.get(there))
+                there.digest = digest(suffix, self.get(there))
             there.clock = next((c for c in reversed(clocks) if there.digest[:12] in c["file_name"]), None)
         return out
 
@@ -288,19 +294,22 @@ class Romm:
         for save in saves:
             found.setdefault(save["rom_id"], []).append(save)
         for title, number in ids.items():
-            if titles is not None and title not in titles:
+            if (titles is not None and title not in titles) or title in card.trouble or card.shut(title.split("/")[0]):
                 continue
-            for suffix, there in self.newest(found.get(number, ())).items():
+            for suffix, there in self.newest(found.get(number, ()), title.split("/")[0]).items():
                 if (title, suffix) not in items:
                     items[title, suffix] = card.look(card.item(title, suffix))
                 items[title, suffix].there = there
         for (title, _), item in sorted(items.items()):
             item.remote = ids.get(title)
+            if item.system == "DREAMCAST":
+                item.label = item.label or item.name
+                item.note = SHARED_CARD
         return [item for _, item in sorted(items.items())]
 
     def refresh(self, item):
         saves = self.web.json("GET", "/api/saves", {"rom_id": item.remote})
-        item.there = self.newest(saves).get(item.suffix)
+        item.there = self.newest(saves, item.system).get(item.suffix)
 
     def describe(self, item):
         """Who sent the save there. Asked only for a save the person looks at."""
@@ -336,7 +345,7 @@ class Romm:
         body = (f'--{edge}\r\nContent-Disposition: form-data; name="saveFile"; filename="{name}"\r\n'
                 "Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{edge}--\r\n".encode()
         query = {"rom_id": item.remote, "emulator": item.core, "core": item.core, "slot": slot,
-                 "device_id": self.device, "content_hash": md5(data), "overwrite": str(over).lower(),
+                 "device_id": self.device, "content_hash": digest(item.suffix if slot == SLOT else ".rtc", data), "overwrite": str(over).lower(),
                  "autocleanup": "true", "autocleanup_limit": keep}
         return json.loads(self.web.ask("POST", "/api/saves", query, body, f"multipart/form-data; boundary={edge}"))
 
@@ -359,7 +368,7 @@ class Romm:
             # this handheld already has. Only the second may go on.
             unmoved()
             got = self.upload(item, name, data, SLOT, True, KEEP)
-        ios.check(got.get("content_hash") in (None, md5(data)), "the save arrived damaged")
+        ios.check(got.get("content_hash") in (None, digest(item.suffix, data)), "the save arrived damaged")
         if clock:
             try:
                 self.upload(item, f"{item.name}.{md5(data)[:12]}.rtc", clock, CLOCK_SLOT, True, 5)

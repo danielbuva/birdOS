@@ -239,7 +239,9 @@ class Romm(http.server.BaseHTTPRequestHandler):
             return self.answer([{"id": 1, "slug": "gba", "fs_slug": "gba", "rom_count": 2, "display_name": "Game Boy Advance"},
                                 {"id": 2, "slug": "gb", "fs_slug": "gb", "rom_count": 1, "display_name": "Game Boy"},
                                 {"id": 3, "slug": "switch", "fs_slug": "switch", "rom_count": 9, "display_name": "Switch"},
-                                {"id": 4, "slug": "psx", "fs_slug": "psx", "rom_count": 1, "display_name": "PlayStation"}])
+                                {"id": 4, "slug": "psx", "fs_slug": "psx", "rom_count": 1, "display_name": "PlayStation"},
+                                {"id": 5, "slug": "psp", "fs_slug": "psp", "rom_count": 0, "display_name": "PSP"},
+                                {"id": 6, "slug": "dc", "fs_slug": "dc", "rom_count": 0, "display_name": "Dreamcast"}])
         if at.path == "/api/roms":
             rows = [r for r in lab.roms if "platform_ids" not in query or r["platform_id"] == int(query["platform_ids"])]
             if "updated_after" in query:
@@ -308,7 +310,7 @@ class Lab:
         number = len(self.saves) + 1
         self.saves.append({"id": number, "rom_id": rom, "slot": slot, "emulator": core, "file_name": name or f"x{suffix}",
                            "file_extension": suffix[1:], "file_size_bytes": len(data), "missing_from_fs": False,
-                           "content_hash": hashlib.md5(data).hexdigest() if digest else None,
+                           "content_hash": engine.digest(suffix, data) if digest else None,
                            "updated_at": f"2026-02-01T00:{number // 60:02}:{number % 60:02}Z"})
         self.bytes[number] = data
         self.seen[device].add(number)
