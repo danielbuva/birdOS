@@ -97,7 +97,8 @@ bird-phone off         after an app was ended by force
 `online` keeps Wi-Fi on until its input closes or its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect.
 78: no saved network. Several jobs share one connection. Each holds a file lock, and one small keeper waits for the lock alone and then
 turns Wi-Fi off. The kernel frees a lock however a program ends, so the radio can't stay on by mistake. After the connection it runs
-`bird-scope hook online` for apps [that asked for it](APPS.md#hooks), and waits for them.
+`bird-scope hook wifi` and then `bird-scope hook online` for apps [that asked for it](APPS.md#hooks). It waits for the online ones only.
+Before the network goes down, on every path, it runs `bird-scope hook stop wifi`.
 C programs use [bird-online.h](../tools/phone/bird-online.h).
 
 A form is one line for each field, tabs between:
