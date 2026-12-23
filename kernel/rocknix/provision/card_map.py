@@ -59,6 +59,7 @@ class Volume:
         self.files = {}  # path: (bytes, [(first, last)])
         self.fixed = []  # the record itself, the case table and the root folder
         self.broken = set()  # temporary files whose entry makes no sense
+        self.halves = 0  # entries written in part
         chain = self.chain(root, None)
         self.fixed.append(("", chain))
         self.walk(chain)
@@ -130,6 +131,7 @@ class Volume:
                 if len(kinds) != more or not WHOLE.fullmatch(kinds):
                     # Written in part. Linux never opens or deletes it, and gives
                     # the free places after it to the next file.
+                    self.halves += 1
                     i += 32
                     continue
                 first, = struct.unpack_from("<I", data, stream + 20)
