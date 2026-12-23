@@ -354,6 +354,8 @@ python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
 # One file each, without shared libraries.
 source /recipe/alone.sh
 alone_prepare
+# Their only library goes with them.
+install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
 alone -Os -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.

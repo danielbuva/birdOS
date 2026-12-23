@@ -248,15 +248,26 @@ class Ready(unittest.TestCase):
         log = self.root/"var/log/boot.log"
         row = "file\tbird/launcher-base.xrgb\t644\t852848\t" + hashlib.sha256(image.read_bytes()).hexdigest()
         (folder/"deploy-manifest.tsv").write_text(f"schema\tx\n{row}\nfile\tbird/z\t644\t1\t{'0'*64}\n")
+        # Not confirmed is not used, whatever the reason.
+        def hidden(why):
+            self.assertEqual(self.run_tool("picture").returncode, 1)
+            self.assertTrue(log.read_text().endswith(f"bird-ready picture: {why}, not used\n"), log.read_text())
+        for path, why in ((self.root/"proc/cmdline", "no release named"), (folder/"deploy-manifest.tsv", "not in the manifest"),
+                          (image, "not readable")):
+            path.rename(self.root/"away")
+            hidden(why)
+            path.mkdir()    # opens, and every read fails
+            hidden(why)
+            path.rmdir()
+            (self.root/"away").rename(path)
         done = self.run_tool("picture").returncode
-        if done and "not checked" in log.read_text():
+        if done and log.read_text().endswith("not readable, not used\n"):
             self.skipTest("no SHA-256 from this kernel")
         self.assertEqual(done, 0)
         with image.open("r+b") as f:
             f.seek(400000)
             f.write(b"damage")
-        self.assertEqual(self.run_tool("picture").returncode, 1)
-        self.assertIn("damaged, not used", log.read_text())
+        hidden("damaged")
 
     def test_storage(self):
         """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""

@@ -649,10 +649,11 @@ static bool digest(const char *name, char hex[65])
 
 /* post-flash.sh leaves this file's digest to us: it is half of what it would
  * have to read before storage is ready, and nothing runs from it. Reading it
- * now also has it in memory for the first way back to the menu. A damaged one
- * is hidden, and the menu then draws its plain background. */
+ * now also has it in memory for the first way back to the menu. One that is
+ * damaged, can't be read or can't be checked is hidden, and the menu then
+ * draws its plain background. */
 #define PICTURE FLASH "launcher-base.xrgb"
-static int picture(void)
+static const char *picture_fault(void)
 {
     static char manifest[512 * 1024];
     char text[4096], name[256], have[65] = "";
@@ -660,20 +661,26 @@ static int picture(void)
     text[size > 0 ? size : 0] = 0;
     char *release = strstr(text, "bird_release=");
     if (!release)
-        return 1;
+        return "no release named";
     release += strlen("bird_release=");
     release[strcspn(release, " \n")] = 0;
     snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
     size = load(name, manifest, sizeof manifest - 1);
     manifest[size > 0 ? size : 0] = 0;
     char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
-    if (!end || end - row < 65 || end[-65] != '\t' || !digest(PICTURE, have)) {
-        note("bird-ready picture: not checked\n");
-        return 1;
-    }
-    if (!memcmp(end - 64, have, 64))
+    if (!end || end - row < 65 || end[-65] != '\t')
+        return "not in the manifest";
+    if (!digest(PICTURE, have))
+        return "not readable";
+    return memcmp(end - 64, have, 64) ? "damaged" : NULL;
+}
+
+static int picture(void)
+{
+    const char *fault = picture_fault();
+    if (!fault)
         return 0;
-    note("bird-ready picture: damaged, not used\n");
+    note("bird-ready picture: %s, not used\n", fault);
 #ifndef BIRD_READY_TEST
     if (mount("/dev/null", PICTURE, NULL, MS_BIND, NULL))
         note("bird-ready picture: %s\n", strerror(errno));

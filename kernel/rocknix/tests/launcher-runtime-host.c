@@ -19,6 +19,8 @@
 #define EBADF_LINUX 9
 
 static unsigned fake_drop_calls;
+static unsigned fake_populate_calls;
+static long fake_populate_result;
 static int fake_drop_invalid;
 static long fake_now_ms;
 static long fake_now_sub_ms_ns;
@@ -134,6 +136,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (fake_syscall_trace_count < FAKE_SYSCALL_TRACE_MAX)
         fake_syscall_trace[fake_syscall_trace_count++] = number;
+    if (number == 233 && a2 == MADV_POPULATE_READ) {
+        if ((u64)a0 & 4095U) return -EIO_LINUX;
+        fake_populate_calls++;
+        return fake_populate_result;
+    }
     if (number == 233) {
         int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
@@ -2209,6 +2216,28 @@ static int run_phase5_startup_tests(void) {
                            RG34XX_FB_BYTES) == 0,
                     "a view change lost backdrop after the release");
     }
+    /* A card that can't read the artwork: the same menu as without the file,
+     * and no access to the mapping. */
+    open_test_page(MENU_NODE_HOME, 0U);
+    footer_background_captured = 0;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+    draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    fake_populate_result = -EIO_LINUX;
+    for (u32 step = 0; step < 2U; step++) {
+        footer_background_captured = 0;
+        static_base = fake_static_base;
+        static_base_read = 0U;
+        fake_populate_calls = 0U;
+        if (step) release_static_base();
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        draw_screen();
+        ok &= check(!static_base && fake_populate_calls == 1U &&
+                        memcmp(fake_framebuffer, fake_framebuffer_reference,
+                               RG34XX_FB_BYTES) == 0,
+                    "an unreadable wallpaper was used");
+    }
+    fake_populate_result = 0;
     footer_background_captured = 0;
 #endif
     reset_selected_text_scroll();

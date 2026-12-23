@@ -6,9 +6,15 @@
 alone_gcc=/work/root/host/bin/aarch64-birdos-linux-gnu-gcc
 alone_musl=/work/musl-alone
 
-# Once per volume. early.sh's musl is the early archive's shared one.
+# Once per volume and per state of what goes in: musl, its patches, the
+# compiler and this recipe. early.sh's musl is the early archive's shared one.
 alone_prepare() {
-    [[ ! -e $alone_musl/complete ]] || return 0
+    local state
+    state=$(
+        cat /inputs/boot/musl-1.2.6.tar.gz /work/fresh/package/musl/*.patch \
+            <("$alone_gcc" -v 2>&1) "${BASH_SOURCE[0]}" | sha256sum
+    )
+    [[ ! -e $alone_musl/complete || $(<"$alone_musl/complete") != "$state" ]] || return 0
     rm -rf "$alone_musl" /tmp/musl-alone
     mkdir /tmp/musl-alone
     tar xf /inputs/boot/musl-1.2.6.tar.gz -C /tmp/musl-alone --strip-components=1
@@ -23,8 +29,9 @@ alone_prepare() {
     for dir in asm asm-generic linux mtd; do
         ln -s "$("$alone_gcc" -print-sysroot)/usr/include/$dir" "$alone_musl/include/"
     done
+    install -m644 /tmp/musl-alone/COPYRIGHT "$alone_musl/"
     rm -r /tmp/musl-alone
-    touch "$alone_musl/complete"
+    echo "$state" >"$alone_musl/complete"
 }
 
 alone() {

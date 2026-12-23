@@ -73,6 +73,7 @@ typedef signed long s64;
 #define MAP_SHARED 1
 #define MAP_PRIVATE 2
 #define MADV_DONTNEED 4
+#define MADV_POPULATE_READ 22
 #define SEEK_END 2
 
 #define FBIOGET_VSCREENINFO 0x4600
@@ -540,6 +541,7 @@ static int fb_fd = -1;
 #ifdef BIRD_STATIC_BASE_PATH
 static const u8 *static_base;
 static int static_base_fd = -1;
+static u64 static_base_read; /* bytes at its end known to be in memory */
 #endif
 static u32 framebuffer_path;
 static u64 framebuffer_mismatch_mask;
@@ -1449,6 +1451,13 @@ static long sys_munmap(void *address, u64 length) {
 
 static void discard_pages(const void *address, u64 length) {
     (void)syscall6(233, (long)address, (long)length, MADV_DONTNEED, 0, 0, 0);
+}
+
+/* Read a file mapping now. A card that can't deliver it is an error here and
+ * would be a SIGBUS at the first access. */
+static long populate_pages(const void *address, u64 length) {
+    return syscall6(233, (long)address, (long)length, MADV_POPULATE_READ,
+                    0, 0, 0);
 }
 
 static long sys_clock_gettime(struct timespec *value) {
@@ -4561,10 +4570,27 @@ static void close_static_base(void) {
         sys_munmap((void *)static_base, STATIC_BASE_BYTES);
         static_base = 0;
     }
+    static_base_read = 0U;
     if (static_base_fd >= 0) {
         sys_close(static_base_fd);
         static_base_fd = -1;
     }
+}
+
+/* The start leaves this file's digest to `bird-ready picture`, so a bad card
+ * block can still be met here. Then the menu goes on with its plain
+ * background. */
+static int static_base_readable(u64 offset) {
+    u64 first = offset & ~4095UL;
+    if (!static_base) return 0;
+    if (static_base_read >= STATIC_BASE_BYTES - first) return 1;
+    if (populate_pages(static_base + first, STATIC_BASE_BYTES - first) < 0) {
+        log_text("menu background unreadable\n");
+        close_static_base();
+        return 0;
+    }
+    static_base_read = STATIC_BASE_BYTES - first;
+    return 1;
 }
 #else
 #define open_static_base() ((void)0)
@@ -4573,7 +4599,7 @@ static void close_static_base(void) {
 
 static int static_base_is_available(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    return static_base != 0;
+    return static_base_readable(THEME_RESTORE_FOOTER_OFFSET);
 #else
     return 0;
 #endif
@@ -4634,7 +4660,8 @@ static __attribute__((noinline)) void copy_static_base_region(
 
 static int copy_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    if (!static_base || framebuffer_path == FRAMEBUFFER_PATH_DIAGNOSTIC)
+    if (framebuffer_path == FRAMEBUFFER_PATH_DIAGNOSTIC ||
+        !static_base_readable(0U))
         return 0;
     BIRD_THEME_COPY_STATIC_BASE(copy_static_base_region);
     return 1;
@@ -5445,7 +5472,7 @@ static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
     static const u8 strips[] = {MENU_STATUS_Y - MENU_FOOTER_Y,
                                 MENU_HELP_Y - MENU_FOOTER_Y};
-    if (!static_base) return;
+    if (!static_base_is_available()) return;
     for (u32 i = 0; i < sizeof(strips); i++) {
         for (u32 row = strips[i]; row < strips[i] + MENU_STATUS_H; row++) {
             const u64 *source = (const u64 *)(static_base +
