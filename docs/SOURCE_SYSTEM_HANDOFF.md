@@ -199,6 +199,10 @@ These steps passed in the emulated console, power cuts included, with
 [stand-ins for both loaders](ONE_BUILD_UPDATE.md#supported-loaders) and small test builds, not with build 16. After a power
 loss, start with step 1 again if A still runs build 15. If it runs the new build, go to step 3.
 
+**For the build after 17:** its kernel works out the screen's clock setting directly instead of searching for it. A start
+from memory finds the clock already set and can't prove that. So read the screen's clock settings over USB before the install and
+after an ordinary restart with the new build, and compare them.
+
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator.
 
