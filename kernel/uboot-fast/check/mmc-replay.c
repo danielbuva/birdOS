@@ -63,6 +63,11 @@ static void bird_mmc_dma_progress(ulong buf, ulong seen, ulong closed, ulong byt
 	else if (seen)
 		part++;
 }
+#if PANEL_US
+/* panel-wake: a step inside the wait for the transfer, at its longest. */
+static unsigned long panel_calls;
+static void bird_panel_poll(void) { panel_calls++; us += PANEL_US; }
+#endif
 #include "driver.h"
 
 enum fault {
@@ -410,6 +415,10 @@ int main(int argc, char **argv)
 #if TRACE_PHASES
 	assert(argc == 2);
 	phases(argv[1]);
+#endif
+#if PANEL_US
+	assert(panel_calls > 100);
+	printf("panel-wake, %u us at every poll: ", PANEL_US);
 #endif
 	printf("%s: %u scripted controller and read cases\n",
 	       REFERENCE ? "reference behavior reproduced" :
