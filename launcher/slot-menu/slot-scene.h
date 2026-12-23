@@ -167,6 +167,16 @@ static void ground(struct scene *s)
 	if (s->tint)
 		black(s, tints[s->tint]);
 }
+/* Where a cartridge's front and its lid are opaque, checked against every baked picture. */
+static void cart_core(const struct cart_rec *c, int kind, struct tex *t)
+{
+	static const uint16_t solid[3][4] = { { 16, 0, 344, 212 }, { 12, 16, 299, 333 }, { 13, 12, 299, 337 } };
+	static const uint16_t paper[4] = { 48, 52, 312, 184 };	/* a clear shell hides only behind its label */
+	const uint16_t *k = c->clear ? paper : solid[c->shell];
+	if (kind == WANT_GUTS || (c->clear && c->shell))
+		return;
+	for (int i = 0; i < 4; i++) t->core[i] = k[i];
+}
 static void cart_picture(struct scene *s, int c, int kind, float x, float y, float w, float h, float alpha)
 {
 	const struct tex *t = s->face(s->ctx, c, kind);
@@ -203,9 +213,11 @@ static void row_draw(struct scene *s, int hidden, float shake, float recede, flo
 			continue;
 		x += shake;
 		y = foot_of(ch) - h;
-		if (alpha < 1)
+		if (alpha < 1 && s->carts[c].clear)
 			inked(put(s, &s->ui[P_SHADOW_GBA + s->carts[c].shell], x, y, w, h, alpha), 0);
 		cart_picture(s, c, WANT_FACE, x, y, w, h, alpha * dim);
+		if (alpha < 1 && !s->carts[c].clear)
+			s->list.d[s->list.n - 1].under = alpha;	/* its shadow, in the same pass */
 		if (s->hearted[c] && s->ui[P_HEART].px) {
 			/* top right corner of the paper label */
 			const float *r = label_at[s->carts[c].shell];

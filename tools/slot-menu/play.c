@@ -78,6 +78,7 @@ int main(int argc, char **argv)
 			for (int k = 0; k < 3; k++) {
 				uint32_t at = k == 0 ? c[i].face : k == 1 ? c[i].lid : c[i].guts;
 				faces[i][k] = (struct tex){ .px = cards + at, .w = c[i].shell ? 312 : 360, .h = c[i].shell ? 337 : 212 };
+				cart_core(&c[i], k, &faces[i][k]);
 			}
 		s.face = face;
 		scene_carts(&s, c, count);

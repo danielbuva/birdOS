@@ -24,6 +24,7 @@ struct tex {
 	uint8_t fmt;
 	int16_t bear;		/* glyphs: left bearing and advance in 1/256 px */
 	uint16_t adv;
+	uint16_t core[4];	/* left, top, right, bottom of a part known to be opaque, or zeros */
 };
 
 enum { OP_RECT, OP_TEX, OP_TURN };
@@ -32,6 +33,7 @@ struct draw {
 	float x, y, w, h, alpha, turn;
 	uint32_t ink;		/* 0xRRGGBB for rectangles and coverage */
 	uint32_t op;
+	float under;		/* black already below the picture, in its own shape */
 	uint32_t serial;	/* changes when the pixels behind tex do */
 };
 struct list {
@@ -74,24 +76,30 @@ static inline uint32_t mul255(uint32_t a, uint32_t b)
 	return (t + (t >> 8)) >> 8;
 }
 
-/* dst = src * alpha over dst */
-static void row_over(uint8_t *d, const uint8_t *s, int n, uint32_t al)
+/* dst = src * alpha over dst. cover is how much of dst the picture hides: alpha, or more when a
+ * shadow of the same shape lies between them. */
+static void row_over(uint8_t *d, const uint8_t *s, int n, uint32_t al, uint32_t cover)
 {
 	int i = 0;
 #if defined(__aarch64__)
-	uint8x8_t va = vdup_n_u8((uint8_t)al);
+	uint8x8_t va = vdup_n_u8((uint8_t)al), vc = vdup_n_u8((uint8_t)cover);
 	for (; i + 8 <= n; i += 8, d += 32, s += 32) {
 		uint8x8x4_t p = vld4_u8(s), q;
+		uint8x8_t hide = p.val[3];
+		if (cover != 255) {
+			uint16x8_t t = vmull_u8(hide, vc);
+			hide = vraddhn_u16(t, vrshrq_n_u16(t, 8));
+		}
 		if (al != 255)
 			for (int k = 0; k < 4; k++) {
 				uint16x8_t t = vmull_u8(p.val[k], va);
 				p.val[k] = vraddhn_u16(t, vrshrq_n_u16(t, 8));
 			}
-		uint64_t a = vget_lane_u64(vreinterpret_u64_u8(p.val[3]), 0);
+		uint64_t a = vget_lane_u64(vreinterpret_u64_u8(hide), 0);
 		if (!a)
 			continue;
 		if (a != ~0ull) {
-			uint8x8_t inv = vmvn_u8(p.val[3]);
+			uint8x8_t inv = vmvn_u8(hide);
 			q = vld4_u8(d);
 			for (int k = 0; k < 4; k++) {
 				uint16x8_t t = vmull_u8(q.val[k], inv);
@@ -102,7 +110,7 @@ static void row_over(uint8_t *d, const uint8_t *s, int n, uint32_t al)
 	}
 #endif
 	for (; i < n; i++, d += 4, s += 4) {
-		uint32_t a = mul255(s[3], al);
+		uint32_t a = mul255(s[3], cover);
 		if (!a)
 			continue;
 		for (int k = 0; k < 4; k++) {
@@ -292,14 +300,14 @@ static void turn_row(struct raster *r, const struct draw *d, int y, int x0, int 
 			o[k] = (uint8_t)((q[k] + 8192) >> 14);
 	}
 	if (first < last)
-		row_over(r->line + first * 4, r->a + (first - x0) * 4, last - first, al);
+		row_over(r->line + first * 4, r->a + (first - x0) * 4, last - first, al, al);
 }
 
 static int same_draw(const struct draw *a, const struct draw *b)
 {
 	return a->tex == b->tex && a->x == b->x && a->y == b->y && a->w == b->w && a->h == b->h &&
 	       a->alpha == b->alpha && a->turn == b->turn && a->ink == b->ink && a->op == b->op &&
-	       a->serial == b->serial;
+	       a->serial == b->serial && a->under == b->under;
 }
 
 static void mark(struct raster *r, const struct draw *d)
@@ -316,6 +324,82 @@ static void mark(struct raster *r, const struct draw *d)
 
 /* Draws the list into buffer `which`, whose earlier contents this raster drew itself.
  * Returns the number of rows written; 0 means the buffer already shows this list. */
+/* The part of a draw that hides everything below it, if it has a sizeable one. */
+static int core_of(const struct draw *d, const int *box, int *k, int index)
+{
+	if (d->alpha < 1)
+		return 0;
+	k[4] = index;
+	if (d->op == OP_RECT || d->tex->fmt == 1) {
+		for (int i = 0; i < 4; i++) k[i] = box[i];
+	} else {
+		const uint16_t *c = d->tex->core;
+		float kx = d->w / d->tex->w, ky = d->h / d->tex->h, t = __builtin_fabsf(d->turn), mx = 2, my = 2;
+		if (!c[2])
+			return 0;
+		if (d->op == OP_TURN)
+			mx += t * d->h, my += t * d->w;
+		k[0] = imax(0, (int)s_ceil(d->x + c[0] * kx + mx)), k[1] = imax(0, (int)s_ceil(d->y + c[1] * ky + my));
+		k[2] = imin(SW, (int)s_floor(d->x + c[2] * kx - mx)), k[3] = imin(SH, (int)s_floor(d->y + c[3] * ky - my));
+	}
+	return k[2] - k[0] >= 48 && k[3] - k[1] >= 16;
+}
+
+static void draw_span(struct raster *r, const struct list *l, int (*box)[4], int y, int X0, int X1, int first)
+{
+	for (int i = first; i < l->n; i++) {
+		const struct draw *d = &l->d[i];
+		int x0 = imax(X0, box[i][0]), x1 = imin(X1, box[i][2]), n = x1 - x0;
+		uint32_t al = (uint32_t)(clamp01(d->alpha) * 255 + 0.5f);
+		uint32_t cover = d->under > 0 ? (uint32_t)((1 - (1 - clamp01(d->alpha)) * (1 - clamp01(d->under))) * 255 + 0.5f) : al;
+		uint8_t *o = r->line + x0 * 4;
+		if (y < box[i][1] || y >= box[i][3] || n <= 0 || !cover)
+			continue;
+		if (d->op == OP_RECT) {
+			row_fill(o, n, d->ink, al);
+			continue;
+		}
+		if (d->op == OP_TURN) {
+			turn_row(r, d, y, x0, x1, al);
+			continue;
+		}
+		const struct tex *t = d->tex;
+		const uint8_t *s;
+		if (straight(d)) {
+			int sx = x0 - (int)d->x, sy = y - (int)d->y;
+			if (t->fmt == 2) {
+				ink_row(r->a, t->px + (size_t)sy * t->w + sx, n, d->ink);
+				s = r->a;
+			} else {
+				s = t->px + ((size_t)sy * t->w + (size_t)sx) * 4;
+			}
+		} else {
+			float v = ((float)y + 0.5f - d->y) * (t->h / d->h) - 0.5f;
+			int f = (int)(fmax_(v, 0) * 128 + 0.5f), j = f >> 7;
+			f &= 127;
+			if (j >= t->h - 1)
+				j = t->h - 1, f = 0;
+			s = tex_row(d, r->a, j);
+			if (t->w > 1) {
+				const struct hmap *m = &r->map[i];
+				int s0 = m->at[x0], s1 = m->at[x1 - 1] + 2;
+				if (f) {
+					row_mix(r->c, s + s0 * 4, tex_row(d, r->b, j + 1) + s0 * 4, (s1 - s0) * 4, (uint32_t)f);
+					s = r->c - s0 * 4;
+				}
+				row_scale(t->fmt == 1 && al == 255 ? o : r->b, s, m, x0, n);
+				s = r->b;
+			}
+		}
+		if (t->fmt == 1 && al == 255) {
+			if (s != r->b)
+				__builtin_memcpy(o, s, (size_t)n * 4);
+		} else {
+			row_over(o, s, n, al, cover);
+		}
+	}
+}
+
 #ifndef SLOT_ROW_DONE
 #define SLOT_ROW_DONE(y) ((void)0)
 #endif
@@ -339,75 +423,33 @@ static int raster_frame(struct raster *r, const struct list *l, int which, uint8
 			for (int i = a; i < l->n - b; i++) mark(r, &l->d[i]);
 		}
 	}
+	int core[8][5], cores = 0;
 	for (int i = 0; i < l->n; i++) {
 		const struct draw *d = &l->d[i];
 		draw_box(d, &box[i][0], &box[i][1], &box[i][2], &box[i][3]);
+		cores += cores < 8 && core_of(d, box[i], core[cores], i);
 		if (d->op == OP_TEX && d->tex->w > 1 && d->w != 0 && !straight(d))
 			map_row(&r->map[i], d, box[i][0], box[i][2]);
 	}
 	r->pixels = 0;
 	for (int y = 0; y < SH; y++) {
-		int X0 = r->x0[y], X1 = r->x1[y], first = 0;
+		int X0 = r->x0[y], X1 = r->x1[y];
 		if (X0 >= X1)
 			continue;
-		/* nothing under the last opaque picture that spans the whole piece is drawn */
-		for (int i = l->n - 1; i > 0; i--) {
-			const struct draw *d = &l->d[i];
-			if (y >= box[i][1] && y < box[i][3] && box[i][0] <= X0 && box[i][2] >= X1 && d->alpha >= 1 &&
-			    ((d->op == OP_TEX && d->tex->fmt == 1) || d->op == OP_RECT)) {
-				first = i;
-				break;
+		/* what lies under an opaque part is not drawn */
+		for (int x = X0, end; x < X1; x = end) {
+			int first = 0;
+			end = X1;
+			for (int c = 0; c < cores; c++) {	/* in drawing order: the last one is on top */
+				const int *k = core[c];
+				if (y < k[1] || y >= k[3] || k[2] <= x)
+					continue;
+				if (k[0] <= x)
+					first = k[4], end = imin(X1, k[2]);
+				else
+					end = imin(end, k[0]);
 			}
-		}
-		for (int i = first; i < l->n; i++) {
-			const struct draw *d = &l->d[i];
-			int x0 = imax(X0, box[i][0]), x1 = imin(X1, box[i][2]), n = x1 - x0;
-			uint32_t al = (uint32_t)(clamp01(d->alpha) * 255 + 0.5f);
-			uint8_t *o = r->line + x0 * 4;
-			if (y < box[i][1] || y >= box[i][3] || n <= 0 || !al)
-				continue;
-			if (d->op == OP_RECT) {
-				row_fill(o, n, d->ink, al);
-				continue;
-			}
-			if (d->op == OP_TURN) {
-				turn_row(r, d, y, x0, x1, al);
-				continue;
-			}
-			const struct tex *t = d->tex;
-			const uint8_t *s;
-			if (straight(d)) {
-				int sx = x0 - (int)d->x, sy = y - (int)d->y;
-				if (t->fmt == 2) {
-					ink_row(r->a, t->px + (size_t)sy * t->w + sx, n, d->ink);
-					s = r->a;
-				} else {
-					s = t->px + ((size_t)sy * t->w + (size_t)sx) * 4;
-				}
-			} else {
-				float v = ((float)y + 0.5f - d->y) * (t->h / d->h) - 0.5f;
-				int f = (int)(fmax_(v, 0) * 128 + 0.5f), j = f >> 7;
-				f &= 127;
-				if (j >= t->h - 1)
-					j = t->h - 1, f = 0;
-				s = tex_row(d, r->a, j);
-				if (t->w > 1) {
-					const struct hmap *m = &r->map[i];
-					int s0 = m->at[x0], s1 = m->at[x1 - 1] + 2;
-					if (f) {
-						row_mix(r->c, s + s0 * 4, tex_row(d, r->b, j + 1) + s0 * 4, (s1 - s0) * 4, (uint32_t)f);
-						s = r->c - s0 * 4;
-					}
-					row_scale(t->fmt == 1 && al == 255 ? o : r->b, s, m, x0, n);
-					s = r->b;
-				}
-			}
-			if (t->fmt == 1 && al == 255) {
-				if (s != r->b)
-					__builtin_memcpy(o, s, (size_t)n * 4);
-			} else {
-				row_over(o, s, n, al);
-			}
+			draw_span(r, l, box, y, x, end, first);
 		}
 		__builtin_memcpy(out + (size_t)y * stride + X0 * 4, r->line + X0 * 4, (size_t)(X1 - X0) * 4);
 		r->pixels += (uint32_t)(X1 - X0);

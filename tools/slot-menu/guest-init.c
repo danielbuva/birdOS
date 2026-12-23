@@ -124,6 +124,14 @@ static int start(const char *path, const char *log)
 	}
 	return pid;
 }
+static int place(void)
+{
+	unsigned v[7] = { 0 };
+	int fd = open("/storage/bird-data/Bird/state/slot-menu.bin", O_RDONLY);
+	if (fd < 0 || read(fd, v, sizeof v) != sizeof v) say("no saved place, WRONG");
+	close(fd);
+	return (int)v[3 + v[2]];
+}
 static long card_kb(void)
 {
 	long n = 0;
@@ -238,6 +246,17 @@ int main(void)
 	usage(pid, "idle-before");
 	nap(4000);
 	usage(pid, "idle-after-4s");
+	/* a short press after a pause is one step, not a held button */
+	int before = place();
+	tap(BTN_DPAD_RIGHT), nap(3500);
+	int moved = place() - before;
+	say("steps for one press after a pause: %d%s", moved, moved == 1 ? "" : " WRONG");
+	unsigned long still = sum();
+	key(BTN_START, 1), nap(50), key(BTN_START, 0), nap(40);
+	unsigned long early = sum();
+	nap(900);
+	say("picker after a pause %s", early != still && early != sum() ? "moves" : "jumps, WRONG");
+	tap(BTN_SOUTH), nap(900);
 	key(BTN_EAST, 1);
 	double t = now();
 	waitpid(pid, &st, 0);

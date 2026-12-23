@@ -192,6 +192,7 @@ static int face_ask(int c, int kind)
 			return 0;
 	}
 	face_tex[c][kind] = (struct tex){ .px = f->p + at, .w = w, .h = h };
+	cart_core(r, kind, &face_tex[c][kind]);
 	face_state[c][kind] = 2;
 	return 1;
 }
@@ -320,12 +321,20 @@ static void pace_say(void)
 
 /* ---- card and state ---- */
 struct saved { uint32_t magic, count, at, index[SHELVES]; uint8_t tint, recents, all, pad; uint8_t hearted[MAX_CARTS / 8], seat[MAX_CARTS / 8]; };
+static int place_sum(void)
+{
+	int v = S.at;
+	for (int i = 0; i < SHELVES; i++) v = v * 1021 + S.shelf[i].index;
+	return v;
+}
+static int saved_place;
 static void save_state(void)
 {
 	struct saved v = { .magic = 0x31534c53 };
 	int fd = opn_at(state_dir, STATE, O_WRONLY | O_CREAT);
 	if (fd < 0)
 		return;
+	saved_place = place_sum();
 	v.count = (uint32_t)S.ncarts, v.at = (uint32_t)S.at, v.tint = S.tint, v.recents = S.recents_show, v.all = S.mode_all;
 	for (int i = 0; i < SHELVES; i++) v.index[i] = (uint32_t)S.shelf[i].index;
 	for (int i = 0; i < S.ncarts; i++) {
@@ -360,6 +369,7 @@ static void load_state(void)
 	}
 	if (v.at < SHELVES && !shelf_empty(&S, (int)v.at) && S.at == 0 && S.phase == PH_SHELF && !S.pick)
 		S.at = (int)v.at;
+	saved_place = place_sum();
 }
 /* The rest of the pictures. Opened when one is needed or when the applications are up. */
 static void open_packs(void)
@@ -584,7 +594,7 @@ static int application(void)
 			if (scene_hold(&S) && hold < 1) hold = 1;
 			if (hold && (u64)hold < ms) ms = (u64)hold, why = 1;
 			if (ahead && ms > 15) ms = 15, why = 2;
-			else if (S.save && state_dir >= 0 && ms > 100) ms = 100, why = 3;	/* writing may block, so not between pictures */
+			else if ((S.save || (pressed && saved_place != place_sum())) && state_dir >= 0 && ms > 100) ms = 100, why = 3;	/* writing may block, so not between pictures */
 #ifdef SLOT_PACE
 			if (!hold) pace_say();
 			else pace.last = 0;
@@ -646,6 +656,8 @@ static int application(void)
 #ifdef SLOT_PACE
 			pace.begin = ticks_us();
 #endif
+			/* a press after a pause starts its movement and its hold now, not when the last picture was drawn */
+			if (at / 1000 > S.now) S.now = at / 1000;
 			read_keys();
 			step_to(at);
 			faces_wanted = 0;
