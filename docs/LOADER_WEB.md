@@ -18,6 +18,18 @@ Unicorn stopped before the first Linux instruction. Boot ROM internals,
 physical timing, cache behavior, recovery and real reset or shutdown
 remain unknown. No firmware changes. See [format, models and legend](loader-web/FORMAT.md).
 
+**The mapped bird-boot is older than its safety fixes.** `8da1b452` came after
+`d367b012`: it keeps the unfinished count for a Linux that says it runs, marks the last
+word of every card piece and checks the card's reply. Those parts of `boot.c`,
+`card.c` and `unpack.c` are not in this map. Rebuild it for the file that goes on a card.
+
+**Checked at the merge, 2026-12-23.** All 1,801 direct calls of the first stage, BL31 and
+bird-boot match the instructions in the linked files (one more link is a fall-through). Our own replay of the first stage
+gives the same count in 180 of 195 functions. The other 15 are delay helpers it
+answers itself and start code it skips. A rebuild of `d367b012` has the same SHA-256.
+The totals in [BOOT_AUDIT](BOOT_AUDIT.md) differ because its emulator models the card and
+its waiting differently.
+
 ## Use a clean checkout
 
 ```sh
