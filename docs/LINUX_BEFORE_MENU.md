@@ -1,0 +1,183 @@
+# What Linux has to do before the menu
+
+Study, 2026-12-23. Nothing here is built or installed. It takes the time from
+the jump into Linux to the usable menu and asks of each piece of work: does the
+first usable picture need it, can its result be made at build time or taken
+over from the loader, can it move, can it go? It leaves out what
+[BOOT_STAGES](BOOT_STAGES.md), [APPS_READY_PATH](APPS_READY_PATH.md), the
+[audit](BOOT_AUDIT.md) or the kernel recipes already do or have rejected. RAM
+training and the panel's waits stay as they are.
+
+**M** is measured on a handheld, **G** is counted in the emulator, **E** is an
+estimate. Emulated milliseconds count instructions of all cores, not time on
+A: use them to compare two variants, not as a forecast.
+
+## Ranked list
+
+| # | Change | Gain on A | Risk | Owner | What proves it |
+|---|---|---:|---|---|---|
+| 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
+| 2 | Don't wait for all page records | 10 to 15 ms (E) | High | Dot (step 6 in BOOT_STAGES) | Enough memory ready first, right totals afterwards, a large game and an unpack straight after start |
+| 3 | `fw_devlink=off` | about 8 ms (E) | Medium | Boot thread | `check-boot-order.py` as it is, HDMI, both panels, sleep order. One word on the command line, from memory |
+| 4 | Device tree without the parts this board switches off | 6 to 8 ms (E) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work |
+| 5 | Interrupts for pins only when a pin asks | about 5 ms (E) | Low to medium | Dot | Buttons, lid, card detect, power chip, wake from sleep |
+| 6 | Work without a regulator during the wait for the power chip | 4 to 5 ms (E) | Low to medium | Dot, in `boot-order.patch` | The barrier still holds for every real device driver |
+| 7 | Device-tree files in `/sys` after the menu | 2 to 4 ms after row 4 (E) | Medium | Dot | `of_node` links and every reader of `/sys/firmware/devicetree` |
+
+Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
+rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
+(E). Row 1 first: it is certain to exist, the smallest change and the lowest
+risk.
+
+**The starting point is 10 ms later than we thought.** The 129 ms from
+Linux's clock to the menu comes from starts from memory. Those never pay
+row 1, because the Linux before them left the clock set. An ordinary start
+reaches the menu at about 139 ms. With the kernel split the sum from reset is
+therefore about 335 ms (170 to the jump, 27, 139), and all rows together would
+give 285 to 300 ms (E). The panel sets its own floor at about 223 ms
+(original) or 274 ms (revised), see
+[MENU_BEFORE_LINUX](MENU_BEFORE_LINUX.md).
+
+## Where the time goes
+
+Before Linux's clock starts: 27 ms (M, on C; not measured on A). Of 16.1
+million instructions (G) about 6 million search the flat device tree, 4.2
+million write page records for the first 128 MB, 2.5 million compare
+`compatible` strings, 0.6 million sum the tree and 0.6 million sort jump
+labels. Row 4 takes about 4 of the 27 ms (E).
+
+After it, on A with build 15's kernel (M, medians of 20 starts, ranges about
+±1 ms; the driver names between two messages come from the emulator):
+
+| At, ms | Work | ms | Verdict |
+|---|---|---:|---|
+| 0 to 4.6 | Console, RCU, the other three cores | 4.6 | Needed |
+| 4.6 to 23.6 | Wait for the page records of all 2 GB | 19.0 | Row 2 |
+| 24.9 to 31.7 | Every device-tree node and property as a file | 6.8 | Rows 4 and 7 |
+| 31.7 to 35.0 | Core subsystems | 3.3 | Needed |
+| 35.0 to 51.4 | Devices from the tree, half of it the search for links between them | 16.5 | Rows 3 and 4 |
+| 51.4 to 57.6 | IOMMU, USB core, clock, sound core, power chip found | 6 | Needed or known |
+| 57.6 to 60.2 | Network core | 2.6 | Known (audit 14), stays |
+| 60.2 to 65.5 | Boot core stands still for the regulators | 5 | Row 6 |
+| 66.4 to 69.0 | squashfs, fuse, crypto | 2.7 | Fills row 6's wait |
+| 69.0 to 75.7 | Pin controller | 6.6 | Row 5 |
+| 75.7 to 83 | LED, serial ports | 7 | Known: moving serial lost `ttyS0` |
+| 83 to 88.4 | GPU | 5.4 | Known (audit 15) |
+| 88.4 to 97.7 | loop, SPI, watchdog, card controller | 9 | Known |
+| 97.7 to 102.4 | Sound codec | 4 | Known |
+| 102.4 to 105.5 | conntrack, IPv6, packet, certificates | 3 | Fills row 6's wait |
+| 105.5 to 115.8 | Panel, display, `fb0` | 10, **20 in an ordinary start** | Row 1 |
+| 115.8 to 120.5 | USB, second card slot | 4.7 | Known (audit 15) |
+| 120.5 to 123.6 | Volume, lid, gamepad, `/init` | 3 | Needed |
+| to 128 to 130 | bird-init and the launcher's first picture | 5 | Needed |
+
+## The rows
+
+**1. The display clock.** From the panel's message to the first display part
+Linux takes 14.2 to 15.9 ms in ordinary starts of A and 4.0 to 5.3 ms in starts
+from memory. No value lies in between, with the same kernel on the same day
+(M, 286 logs, some copied twice). The mixer asks for 600 MHz. The clock core tries 16 dividers,
+and for each of them `ccu_nkmp_determine_rate` walks every factor of PLL-DE:
+785 searches, 11.6 million instructions, for an answer that is always N=25.
+Writing that one factor into the PLL's register before the start takes the
+same stretch in the emulator from 18.6 to 4.2 ms and `/init` from 176.0 to
+162.6 (G). The sound start has the same kind of search on another clock
+(audit 3); its patch doesn't touch this one.
+
+The best form is a fixed setting in our kernel's H616 clock start-up, so that
+no loader has to know it. Mind the lock: today the rate change waits until the
+PLL is stable. With the rate already right, nobody waits, so the start-up must
+switch the PLL on and wait for its lock bit itself. Stopping the general
+divider search at the first exact match looks simpler but is not the same: a
+later divider may fit the parent's current rate and leave it alone.
+
+**2. Page records.** Already step 6 in BOOT_STAGES. New is the evidence that
+the menu doesn't need the memory: with `mem=128M` the emulator reaches
+`/init` and the menu with 74 MB free, 31 ms sooner in emulated time (G). On A
+the other cores would still be writing records beside the boot core, so 10 to
+15 of the 19 ms is the honest range. Memory cannot grow on demand once the
+workers have started, so a fixed first part must be complete before the boot
+core goes on, and the totals and zone sums come after the last part.
+
+**3. Links between devices.** Linux reads every reference in the device tree,
+links supplier and consumer, and searches the links for cycles. The order of
+our drivers is already fixed by `boot-order.patch` and deferred retries. With
+`fw_devlink=off`, populating the tree falls from 19.3 to 9.5 million
+instructions and `/init` comes 14 ms sooner (G). Input 0 to 4, both serial
+ports, the display minors, `fb0` and the sound card keep their numbers. One new
+line appears, `sun4i-usb-phy: Couldn't request ID GPIO`; USB then registers as
+before. What the links also give is the order of suspend and resume and the
+moment when a supplier may switch off unused parts. Both need a look before
+this leaves a trial.
+
+**4. The device tree.** 48 of 266 nodes are `disabled` and 186 of 1,607
+properties are `__symbols__`, which only overlays use. Without them the file
+is 30,448 instead of 49,524 bytes, `/init` comes 5.6 ms sooner and the part
+before the clock runs 2.3 million fewer instructions (G). All device numbers
+stay. The audit's rule still holds: remove no node without its reason, so this
+list has to be made from the final tree of each panel, after the overlays, and
+the rescue's and bird-boot's edits must not look for a removed node.
+
+**5. Pin interrupts.** The pin driver creates an interrupt for each of about
+288 possible pins, with descriptor, counters and a folder in `/sys`. About 20
+are used. This loop is 5 of the driver's 6.8 million instructions (G). An
+interrupt made when a pin first asks for it does the same work 20 times and
+saves some hundred KB (E). Linux's interrupt numbers change; our tools read
+`/proc/interrupts` by name.
+
+**6. The wait for the power chip.** The boot core waits about 5 ms on a
+400 kHz bus so that no driver starts without its regulator. squashfs, fuse,
+crypto, bsg, conntrack, IPv6, packet sockets and the certificates use no
+regulator and take about 5.7 ms later on. They can run in the wait.
+
+**7. Files for the tree.** Nothing before the menu reads
+`/sys/firmware/devicetree`. The folders have to exist early because devices
+link to them. The property files don't.
+
+**Trials together:** rows 1, 3 and 4 add up in the emulator: `/init` at 176.0
+as it is, 151.0 with rows 1 and 3, 146.6 with all three (G).
+
+## From the menu to the first game picture
+
+**Under one second from reset is not in reach with today's way of starting
+RetroArch.** About 1.2 to 1.4 s is, once the known steps are done (E).
+
+| Step | When or how long | |
+|---|---:|---|
+| Menu | 0.29 to 0.34 s | E, with the split |
+| Quickest press on a game in 256 logged starts | 0.40 s after the menu | M |
+| Applications ready | 0.56 to 0.74 s | E |
+| First launch of a Game Boy game, request to running sound | 1.0 s with the files already read ahead, 1.28 without | M, on C |
+| The same game again | 0.10 s from the hand-over to sound | M, on C |
+
+A press at 0.73 s would have to become a picture in about 0.27 s. The 500 ms
+launch used in some of our tables is an assumption, not a measurement. The
+first picture itself has never been timed on our system, only the sound.
+
+What stands in the way, largest first:
+
+1. **RetroArch's own first start, about 0.9 s more than the second, even with
+   its files in memory (M).** Nobody knows yet where it goes. Marks inside one
+   first launch on A come before any other idea. Owner: gaming thread.
+2. **The card.** RetroArch, Mesa, Gambatte and their libraries are 41 MB,
+   15 MB packed: at most 0.63 s of reading (E, whole files; what is really
+   touched is less and not measured). Reading them before the device replay is
+   already proposed in APPS_READY_PATH.
+3. **The speaker's power-up, 270 ms.** Known. It may finish after the first
+   picture as long as sound starts cleanly.
+4. **The hand-over through `supervisor.sh`.** Known.
+
+One second needs a first launch of about 0.3 s. That means a small player for
+light systems that draws without Mesa and is ready beside the menu, as
+[PLAYING_GAMES](PLAYING_GAMES.md) describes. Decide it only after the marks of
+point 1.
+
+## Repeating it
+
+The emulator runs used build 15's SYSTEM and kernel on copies of one card
+image and changed one thing at a time: the command line, the device tree or
+one register (`0x03001060 = 0x1800`) before the loader started. How to set
+that up is in the [audit](BOOT_AUDIT.md). The times of A come from the
+`dmesg` files of the trials from memory of 2026-12-23. In those folders
+`before` files are ordinary starts and `trial` files starts from memory, which
+is what shows row 1.
