@@ -63,31 +63,65 @@ def linux_tree(folder, proper, dtb, sram, first):
     src, dst, end = 0x48000000, 0x48020000, 0x48080000
     uc.mem_map(src, end - src)
     uc.mem_write(src, dtb)
-    uc.reg_write(reg.UC_ARM64_REG_SP, end - 16)
-    uc.reg_write(reg.UC_ARM64_REG_LR, 0)
-    for i, v in enumerate((src, dst, 0x10000)):
-        uc.reg_write(reg.UC_ARM64_REG_X0 + i, v)
-    uc.emu_start(sym["fdt_open_into"], 0, count=500_000)
-    assert uc.reg_read(reg.UC_ARM64_REG_PC) == 0 and uc.reg_read(reg.UC_ARM64_REG_X0) == 0
+    uc.mem_write(sym["__bss_start"], bytes(sym["__bss_end"] - sym["__bss_start"]))
     uc.mem_write(sym["bird_ticks"], struct.pack("<Q", first))
 
-    def counter(uc, pc, size, val):
-        uc.reg_write(reg.UC_ARM64_REG_X0, val)
+    def call(name, *args, stop=None):
+        uc.reg_write(reg.UC_ARM64_REG_SP, end - 16)
+        uc.reg_write(reg.UC_ARM64_REG_LR, 0)
+        for i, v in enumerate(args):
+            uc.reg_write(reg.UC_ARM64_REG_X0 + i, v)
+        last = sym[stop] if stop else 0
+        uc.emu_start(sym[name], last, count=15_000_000)
+        assert uc.reg_read(reg.UC_ARM64_REG_PC) == last, name
+        return uc.reg_read(reg.UC_ARM64_REG_X0)
+
+    def counter(uc, pc, size, op):
+        nonlocal now
+        if op & ~31 == 0xd53be000:  # CNTFRQ_EL0
+            val = 24_000_000
+        else:                      # CNTPCT_EL0
+            now += 1
+            val = now
+        uc.reg_write(reg.UC_ARM64_REG_X0 + (op & 31), val)
         uc.reg_write(reg.UC_ARM64_REG_PC, pc + 4)
 
-    for pc in range(sym["bird_ticks_fdt"], sym["bird_ticks_fdt"] + 0x60, 4):
+    now = first
+    for pc in range(PROPER, sym["__text_end"], 4):
         op = struct.unpack_from("<I", proper, pc - PROPER)[0]
-        if op in (0xd53be000, 0xd53be020):  # mrs x0, CNTFRQ_EL0 / CNTPCT_EL0
-            val = 24_000_000 if op == 0xd53be000 else first + 1000
-            uc.hook_add(unicorn.UC_HOOK_CODE, counter, user_data=val, begin=pc, end=pc)
-    uc.reg_write(reg.UC_ARM64_REG_X0, dst)
-    uc.reg_write(reg.UC_ARM64_REG_X1, 0)
-    uc.emu_start(sym["ft_board_setup"], sym["setup_environment"], count=15_000_000)
-    assert uc.reg_read(reg.UC_ARM64_REG_PC) == sym["setup_environment"], hex(uc.reg_read(reg.UC_ARM64_REG_PC))
+        if op & ~31 in (0xd53be000, 0xd53be020):
+            uc.hook_add(unicorn.UC_HOOK_CODE, counter, user_data=op, begin=pc, end=pc)
+
+    room = len(dtb) + 0x3000  # CONFIG_SYS_FDT_PAD in base.config
+    assert room <= dst - src
+    assert call("fdt_open_into", src, dst, room) == 0
+    call("ft_board_setup", dst, 0, stop="setup_environment")
+    assert call("fdt_initrd", dst, 0x4fe00000, 0x4ff00000) == 0
+    size = call("fdt_shrink_to_minimum", dst, 0)
+    assert 0 < size <= room
+
+    # Run both jump fixups and the last stores through the cached pointers.
+    # No real teardown. The CPU stops at the EL2 switch with the Linux DTB in x0.
+    def skip(cpu, *_):
+        cpu.reg_write(reg.UC_ARM64_REG_PC, cpu.reg_read(reg.UC_ARM64_REG_LR))
+
+    for name in ("board_quiesce_devices", "printf", "dm_remove_devices_active", "cleanup_before_linux",
+                 "smp_kick_all_cpus", "dcache_disable", "update_os_arch_secondary_cores", "bird_safe_done"):
+        uc.hook_add(unicorn.UC_HOOK_CODE, skip, begin=sym[name], end=sym[name])
+    images = dst + 0x20000  # pinned bootm_headers: arch, entry point and ft_addr
+    uc.mem_write(images + 0xe3, bytes([22]))
+    uc.mem_write(images + 0xe8, struct.pack("<Q", 0x40200000))
+    uc.mem_write(images + 0x100, struct.pack("<Q", dst))
+    assert call("boot_jump_linux", images, 0, stop="armv8_switch_to_el2") == dst
+    assert uc.reg_read(reg.UC_ARM64_REG_X4) == 0x40200000
     assert uc.mem_read(BASE, 4096) == sram[:4096]
-    blob = bytes(uc.mem_read(dst, 0x10000))
+    blob = bytes(uc.mem_read(dst, size))
     chosen = import_module("fel-image").fdt_nodes(blob)[0]["/chosen"]
     assert struct.unpack_from(">2Q", chosen["bird,boot-ticks"]) == (24_000_000, first)
+    assert len(chosen["bird,boot-safe"]) == 8
+    start, finish = struct.unpack(">2Q", chosen["bird,boot-jump"])
+    assert first < start < finish == now
+    assert struct.unpack(">6Q", chosen["bird,boot-jump-detail"]) == tuple(range(start + 1, finish))
     return chosen
 
 
@@ -190,5 +224,5 @@ def handoff(folder, boot, dtb):
     assert parse(raw) == {k: v for k, v in metrics.items() if not k.startswith("spl_")}
     for name, tick in zip(bench["SPL_TICK_SLOTS"], boot.marks.record):
         assert metrics["spl_" + name] == tick * 1000 / 24_000_000
-    print("PASS entry and FEL save, 6 marks through linked ft_board_setup and libfdt to "
-          "/chosen/bird,spl-ticks, old properties intact, bench decoded all 64 bits.")
+    print("PASS entry and FEL save, 6 marks in /chosen/bird,spl-ticks at the EL2 switch, "
+          "old properties intact, bench decoded all 64 bits.")

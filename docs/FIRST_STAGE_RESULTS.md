@@ -190,9 +190,14 @@ the record. Its test maps this SRAM page read-only.
 
 The [handoff check](../kernel/uboot-fast/check/spl_marks.py) matched both
 ELFs to the packaged bytes. It ran the tick part of `ft_board_setup` and
-linked libfdt on birdOS's 49,444-byte Linux DTB (`cd9d2648`). The same
-six values emerged from `/chosen/bird,spl-ticks` in the bench. Other
-properties in that node were identical with and without the record.
+linked libfdt on birdOS's 49,444-byte Linux DTB (`cd9d2648`) with
+the configured 12 KiB pad. It also ran `fdt_initrd` with sample bounds,
+`fdt_shrink_to_minimum` and the late fixups in `boot_jump_linux`, with
+device teardown and print calls stubbed out. At the EL2 switch, x0
+pointed to the fixed-up tree and x4 to `0x40200000`. The same six values
+emerged from `/chosen/bird,spl-ticks` in the bench. Other properties
+in that node, including the last writes through cached property pointers,
+were identical with and without the record.
 I checked both old and new proper with each SRAM layout, a missing
 completion word, a zero first tick and each duplicated tick. The
 `c14b54f` bench reader gave identical results on both trees. The new
