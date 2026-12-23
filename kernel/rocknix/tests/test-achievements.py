@@ -400,8 +400,14 @@ def test_power_cut():
             # A line that only lost its end of line is whole again.
             old = (cut >= first - (not tail)) + (cut == len(whole) - 1 and not tail)
             assert card.status()["waiting"] == str(old + 1), (cut, tail)
+    # The power went after the last answer, or in the only line: nothing waits, so no file does.
+    done = b"".join(f"{t}\t{zlib.crc32(t.encode()):08x}\n".encode() for t in ("S\t701\tMade_Up", "S\t702\tMade_Up"))
+    for left in (whole + done, whole[:first - 9], b""):
+        (card.home / "queue").write_bytes(left)
+        card.app("sync")
+        assert not (card.home / "queue").exists(), left
     # Killed at any moment of a hand-in: nothing is lost, nothing stays.
-    for n in range(12):
+    for n in range(int(os.environ.get("CUTS", 12))):
         site.earned.clear()
         shutil.rmtree(card.home / "done", ignore_errors=True)
         (card.home / "queue").write_bytes(whole)
@@ -413,7 +419,7 @@ def test_power_cut():
         assert left | {a for _, a in site.earned} >= {701, 702}
         card.app("sync")
         assert {a for _, a in site.earned} == {701, 702}
-        assert not card.queue()
+        assert not card.queue(), card.queue()
 
 
 def test_trouble():
