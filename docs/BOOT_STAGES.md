@@ -234,7 +234,7 @@ instructions says little here, because most of the time is the card's):
 | --- | --- | --- |
 | Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
 | RAM training | 22 ms on A | Stays, live on every start. A change is dani's |
-| Card start | about 22 ms on A with loader 1 | Loader 2 took our waits out. What is left is mostly the card's own answer |
+| Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
 | `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
 | `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |
 | Power chip's bus reset | 2 ms | Written, in the next loader file |
