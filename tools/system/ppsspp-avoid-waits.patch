@@ -1,5 +1,5 @@
 From: nuubOS Project <noreply@nuubos.invalid>
-Subject: [PATCH] GL: avoid selected Mesa Panfrost waits (birdOS trial adaptation)
+Subject: [PATCH] GL: avoid selected Mesa Panfrost waits (birdOS adaptation)
 
 Derived from nuubOS Project (GPL-2.0-or-later, PPSSPP), commit
 7be237d327576ab97c873c89740e2e602ea515cb:
@@ -8,7 +8,7 @@ Original change: d045939710bb0b382bf87b689055db137a4b36c9.
 Adapted by birdOS for PPSSPP afbc66a318b86432642b532c575241f3716642ef
 after the pinned standalone vendor and birdOS patches.
 
-Upstream-Status: Experimental, not enabled
+Upstream-Status: Pending, in the birdOS recipe
 ---
 diff --git a/Common/GPU/OpenGL/GLFeatures.h b/Common/GPU/OpenGL/GLFeatures.h
 --- a/Common/GPU/OpenGL/GLFeatures.h

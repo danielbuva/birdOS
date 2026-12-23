@@ -4,6 +4,7 @@
 # LEAD@count counts the graphics calls into gl.txt. It slows the game, so use it only for the counts.
 # The race's sound goes to snd-*.f32 and choppy.jsonl for choppy-sum.py.
 # GAMEBIN is another build of the game's program. PRESSES is 40 by default.
+# PROF=1 looks at the graphics chip and the threads during the last 30 s; profiling must be switched on around it (block.py does).
 # The lines of gameenv go into the game's environment, through the shell wrapper of the kiosk.
 # The kiosk and the game get lab wrappers by bind mount only; nothing is written to BIRD or SYSTEM.
 import glob, json, os, random, re, signal, struct, subprocess as sp, sys, time
@@ -20,6 +21,19 @@ def key(c,v): MINE.write(f'{time.monotonic():.4f} {c} {v}\n'); os.write(fd,struc
 def tap(c,d=.08): t=now(); key(c,1); time.sleep(d); key(c,0); return t
 def temps(): return {r(f'/sys/class/thermal/thermal_zone{i}/type'):int(r(f'/sys/class/thermal/thermal_zone{i}/temp','99999')) for i in range(4)}
 def gate(): t=temps(); assert max(t.values())<85000 and int(r('/sys/class/power_supply/battery/capacity','0'))>=20,'gate'; return t
+GPU='/sys/devices/platform/soc/1800000.gpu/'
+def snapshot(f,ids):   # the format psp_gpu_usage.py reads
+    t=['BIRD_DRM_SNAPSHOT '+r('/proc/uptime').split()[0]]
+    for n,p in ids:
+        for d in glob.glob(p+'/fdinfo/*'):
+            x=r(d)
+            if re.search(r'(?m)^drm-driver:\s*panfrost$',x): t+=[f'BIRD_DRM_FD {n} {p[6:]} {os.path.basename(d)}']+re.findall(r'(?m)^drm-(?:driver|client-id|(?:engine|cycles|curfreq|maxfreq)-(?:fragment|vertex-tiler)):.*$',x)
+    open(L+f,'w').write('\n'.join(t)+'\n')
+def prof(k):   # PROF=1: the last 30 s with the chip's counters and 10 s of every context switch (gpu-0, gpu-1, sched.txt)
+    g=next(p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('ppsspp','game-real')); ids=[('ppsspp',g),('bird-kiosk',f'/proc/{k}')]; clk=[]
+    snapshot('gpu-0',ids); q=time.monotonic(); sp.Popen(f'sleep 5; {L}sched {g[6:]} 10 > {L}sched.txt',shell=True)
+    while time.monotonic()-q<30: clk.append((r('/sys/class/devfreq/1800000.gpu/cur_freq'),r(POL+'scaling_cur_freq'))); time.sleep(.5)
+    snapshot('gpu-1',ids); return clk
 PRESS=int(os.environ.get('PRESS','311')); mounts=[]
 def bind(src,dst): sp.run(['mount','--bind',src,dst],check=True); mounts.append(dst)
 def wrapper(name,target,body):
@@ -69,7 +83,7 @@ def play(arm,whole):
         dry=sp.Popen([L+'dry-sound','--presses','0','--settle','0','--listen','55'],env=dict(os.environ,ANY='1',XDG_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
         c0=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]; o['window']=[now()]; random.seed(7); pr=[]
         for i in range(int(os.environ.get('PRESSES','40'))): pr.append(tap(PRESS)); time.sleep(.45+random.random()*.05)
-        key(HOLD,0); o['presses']=pr; shot(); o['quiet']=[now()]; time.sleep(30); o['quiet'].append(now()); shot()  # speed: the race clock between these two pictures
+        key(HOLD,0); o['presses']=pr; shot(); o['quiet']=[now()]; o['clocks']=prof(k) if os.environ.get('PROF') else time.sleep(30); o['quiet'].append(now()); shot()  # speed: the race clock between these two pictures
         o['window'].append(now()); c1=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
         o['idle']=1-0 and (c1[3]+c1[4]-c0[3]-c0[4])/(sum(c1)-sum(c0)); o['khz']=r(POL+'scaling_cur_freq'); o['heat']=gate(); o['dry']=dry.communicate(timeout=20)[0].strip(); rec.terminate(); rec.wait(); raw.close(); sp.run(['gzip','-1f',L+f'snd-{label}.f32']); o['label']=label; o['shot'].append(now())
         g=[p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('ppsspp','game-real','drastic')]; o['env_seen']=[re.findall(r'(?:MESA_EXT|LIBGL_DRI)[^\0]*',r(p+'/environ')) for p in g]; o['dri']=sorted({l.split()[-1] for p in g for l in r(p+'/maps').splitlines() if '_dri.so' in l or 'libgallium' in l})

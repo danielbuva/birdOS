@@ -42,7 +42,10 @@ try:
     if rom != '-': bind(rom, GAME)
     assert not os.path.exists(REC), 'a game is open'; t0 = now(); o['mono'] = [t0]
     for n, b in (('bird-launch-request', f'1\nx\nG\n{GAME}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
-    os.kill(int(r(P+'initramfs-launcher.pid')), signal.SIGTERM); wait(lambda: re.search('^control_group=/', r(REC), re.M), 20, 'no session'); t0 = wait(lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status'), 40, 'no sound'); every = 0.
+    e = r(P+'initramfs-launcher.pid')   # only the first start after a boot has one
+    if e: os.kill(int(e), signal.SIGTERM)
+    else: sp.run(['systemctl', 'restart', 'essway'], timeout=20)
+    wait(lambda: re.search('^control_group=/', r(REC), re.M), 20, 'no session'); t0 = wait(lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status'), 40, 'no sound'); every = 0.
     pid = wait(lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == os.path.basename(exe)[:15]], 5, 'no emulator') and [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == os.path.basename(exe)[:15]][0]; o['loaded'] = hashlib.sha256(open(pid+'/exe', 'rb').read()).hexdigest()[:12]
     for s in steps:
         k, _, v = s.partition(':')

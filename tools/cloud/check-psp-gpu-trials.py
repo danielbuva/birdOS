@@ -14,19 +14,18 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[2]
 SYSTEM = REPO / "tools/system"
-TRIALS = SYSTEM / "psp-gpu-trials"
 LOCKS = {
     "ppsspp": "8938e3e947292c9ff592c70b489d5b5827174065ff30a62e8587df6d8eb669ad",
     "rocknix": "2f91938caf7e431e0668d7d6f27d5a883e6cd42cb74cb9335cd09786014ca5e8",
 }
 FILES = {
-    "0002-index-range.patch": (
+    "ppsspp-index-range.patch": (
         "Common/GPU/OpenGL/GLQueueRunner.cpp", "Common/GPU/OpenGL/thin3d_gl.cpp",
         "GPU/GLES/DrawEngineGLES.cpp"),
-    "0001-avoid-waits.patch": (
+    "ppsspp-avoid-waits.patch": (
         "Common/GPU/OpenGL/GLFeatures.cpp", "Common/GPU/OpenGL/GLRenderManager.cpp",
         "Common/GPU/OpenGL/thin3d_gl.cpp"),
-    "0003-fenced-push-reuse.patch": (
+    "psp-gpu-trials/0003-fenced-push-reuse.patch": (
         "Common/GPU/OpenGL/GLFeatures.cpp", "Common/GPU/OpenGL/GLRenderManager.cpp",
         "Common/GPU/OpenGL/GLMemory.cpp"),
 }
@@ -250,7 +249,7 @@ def main():
             shutil.copy2(SYSTEM / h, prepared / h)
         checks = (index_policy, wait_policy, fence_policy)
         for (name, files), policy in zip(FILES.items(), checks):
-            patch = TRIALS / name
+            patch = SYSTEM / name
             variant, composed = work / "variant", work / "composed"
             shutil.copytree(prepared, variant)
             apply(variant, patch, "--check")

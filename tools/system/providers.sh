@@ -81,6 +81,8 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
         esac
     done
     git apply --unidiff-zero /recipe/ppsspp.patch
+    git apply --unidiff-zero /recipe/ppsspp-index-range.patch
+    git apply /recipe/ppsspp-avoid-waits.patch
     cp /recipe/bird-{save,close,psp,psp-job,psp-write,psp-resume}.h .
     git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .

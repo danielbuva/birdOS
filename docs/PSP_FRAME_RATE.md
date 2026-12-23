@@ -227,8 +227,8 @@ Original patch identities (Git blobs) and originating commits:
 
 | Order | Upstream blob / origin | Independent branch file |
 |---|---|---|
-| 0002 index bounds | `7aaa5a9549a55302b6917f20e7b80edc6a98cb91` / [313acd45](https://github.com/baf93/nuubOS/commit/313acd45c3b82f58e83eec3c82cd9c3c5092aa66) | [0002-index-range.patch](../tools/system/psp-gpu-trials/0002-index-range.patch), exact original |
-| 0001 wait avoidance | `a943f5a4d66b7c2359acfd8d1222b302099162ba` / [d0459397](https://github.com/baf93/nuubOS/commit/d045939710bb0b382bf87b689055db137a4b36c9) | [0001-avoid-waits.patch](../tools/system/psp-gpu-trials/0001-avoid-waits.patch), vendor gate and SYNC fallback adapted |
+| 0002 index bounds | `7aaa5a9549a55302b6917f20e7b80edc6a98cb91` / [313acd45](https://github.com/baf93/nuubOS/commit/313acd45c3b82f58e83eec3c82cd9c3c5092aa66) | [ppsspp-index-range.patch](../tools/system/ppsspp-index-range.patch), exact original |
+| 0001 wait avoidance | `a943f5a4d66b7c2359acfd8d1222b302099162ba` / [d0459397](https://github.com/baf93/nuubOS/commit/d045939710bb0b382bf87b689055db137a4b36c9) | [ppsspp-avoid-waits.patch](../tools/system/ppsspp-avoid-waits.patch), vendor gate and SYNC fallback adapted |
 | 0003 reuse | `2b82cbfbfc5066d64ff486523d05c45dd597af9c` / [7c2aeafb](https://github.com/baf93/nuubOS/commit/7c2aeafbc80b0e08d3a188131089c6e6753a3a72), [52d74e99 fence correction](https://github.com/baf93/nuubOS/commit/52d74e999dfa69fee16f61d0f4071eddaf9ed307) | [0003-fenced-push-reuse.patch](../tools/system/psp-gpu-trials/0003-fenced-push-reuse.patch), conservative same-context fence poll |
 
 The pinned [GLFeatures.cpp](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/Common/GPU/OpenGL/GLFeatures.cpp#L162-L201)
