@@ -1,6 +1,7 @@
 # The start's small files as one file
 
-A design of 2026-12-23. **Proposal: nothing is built.** It needs the supervisor thread's yes and is meant for a build after 18.
+A design of 2026-12-23. **Proposal: nothing is built.** The supervisor thread agrees to the design. Building waits for build 18's
+marks on A: **with less than about 30 ms to gain it is left.**
 
 **In short: `bird/` becomes one small read-only squashfs file, `bird.sqfs`.** The start reads and hashes that one file instead of
 about 70, and mounts it where the folder is today, so no path changes. The menu's background and everything rescue needs stay outside.
@@ -33,7 +34,10 @@ again, as today.
    files, they could be read again only if Linux had dropped them in between.
 4. `post-flash.sh` mounts the pack at `/flash/bird`: read-only, no device files, no set-user-ID. Then it binds the background over its
    place. A mount that fails stops the start like a wrong digest does.
-5. At power-off the mount goes before BIRD does.
+5. At power-off nothing is added. `bird-init` makes BIRD read-only, and a read-only loop file should not stop that. The guest's
+   power-off with a clean card has to prove it.
+6. **The loop device must not use direct reads** (`LO_FLAGS_DIRECT_IO`), or the mount would read the card again instead of the hashed pages. A test asks
+   `/sys/block/loopN/loop/dio` and counts the card's reads between hash and first use.
 
 **Why squashfs and not a format of our own:** SYSTEM already needs it, so the kernel, the tools and the checks are there. An unpacker of ours would have to
 refuse odd paths and sizes, and would keep every file in memory. The digest comes before the mount, so the
@@ -43,10 +47,11 @@ kernel's reader never sees bytes that we didn't make.
 
 | # | Answer |
 | --- | --- |
-| 1. An ordinary release file | **Updater:** `offline.validate()` lists allowed names and opens `supervisor.sh`, `run-content.sh`, `core-routes.tsv` and the device contract. It must learn the new form. When a build is signed it opens the pack and checks the same things. On the handheld the signed digest covers them. **Rescue:** `bird-rescue.c` works from the signed list, not from names. Only `placed()` gets the new name. **`bird-release-verify.c` and the shell check beside it:** have the folder's rules built in, and get the new ones. `build.json` gets no new key |
-| 2. Going back | Each release has its own early archive, so a start checks its own form only. The new updater must know both forms, because the build it replaces has a folder. The old form goes when no card holds such a build, not even as its previous one. The old updater and rescue never have to open a pack, they compare digests |
+| 1. An ordinary release file | **Updater:** `offline.validate()` lists allowed names and opens `supervisor.sh`, `run-content.sh`, `core-routes.tsv` and the device contract. It must learn the new form. **Signing** opens the pack and checks the same things. The `packed` rows must match its contents exactly, both ways, with size, digest and mode, and it may hold only plain files and folders. It uses `unsquashfs` for that (`-lln` for the kinds, then a full unpack into an empty folder), as `admission.py` does. Signing runs on the Mac outside Docker, so the Mac must have it. Not checked yet On the handheld the signed digest covers them. **Rescue:** `bird-rescue.c` works from the signed list, not from names. Only `placed()` gets the new name. **`bird-release-verify.c` and the shell check beside it:** have the folder's rules built in, and get the new ones. `build.json` gets no new key |
+| 2. Going back | Each release has its own early archive, so a start checks its own form only. The new updater must know both forms, because the build it replaces has a folder. The old form goes when no card holds such a build, not even as its previous one. The old rescue compares digests and needs no change. **The old updater does not cope with everything:** its `installed_build()` calls `validate()`, which refuses `bird.sqfs` and a background outside `bird/`. So on the older build a complete pack build beside it looks damaged. By reading: removing it works from names and sizes; installing it again is done by the new build's own updater; a go-back that was cut off and is repeated is refused, although the switch had already happened. All three get a test |
 | 3. Rescue | Outside stay the manifest, `.complete`, `post-flash.sh`, `mount-storage.sh`, `bird-rescue` and `update/`. L2+R2 is read before the release check and uses none of `bird/`. A bad pack stops the start with `bird-loader-failure.txt`, as a bad file does |
-| 4. One read | See 3 above. It is not a private copy in memory: that would cost the pack's size for good, against damage between two reads that today's files would suffer too. **If you want the copy anyway,** it is one step more: copy to a tmpfs, hash there, mount from there, about 0.3 MB |
+| **Repair while running** | Replacing a mounted `bird.sqfs` leaves a deleted file open, and Linux then refuses to make BIRD read-only. So the updater refuses to repair the pack of the running build and sends the person to L2+R2, where nothing is mounted from it |
+| 4. One read | See 3 above. No private copy, agreed. The loop device must not read directly, see 6 above |
 | 5. FAT seal | Nothing writes to `bird/` today. BIRD is made writable in three places, and none touches `bird/`: the loader's failure note, the watchdog's failure note, and card mode. The updater writes whole releases. One full check after an install, as now |
 | 6. Loose files and lab tools | No loose copies. `bird-usb.sh` binds single files over `/flash/bird`, which works on a pack too. `trial.sh`, `kernel_trial.py`, `profile_updates.py` and `updates.py` change files in a release folder: they get one helper that unpacks, changes, packs and writes the rows. `bird-pack.h` reads `core-routes.tsv` by the release's path and has to use `/flash/bird` |
 | 7. Numbers | Above. Owed from A: names, hashes and mount as separate marks |
@@ -67,6 +72,7 @@ Moving programs that never change with the build into SYSTEM remains possible af
 
 1. Marks of build 18 on A.
 2. The packer, both verifiers and `post-flash.sh`, with the existing test that damages every file and compares the two checks, extended to the pack.
-3. `offline.py` and `bird-rescue.c`, with their owners.
-4. The power-cut check with real builds: folder to pack, pack to pack, back again, and repair with a damaged pack.
+3. `offline.py`, `handheld.py` and `bird-rescue.c`. **The updates thread must first agree** to rows 2 and "repair while running".
+4. The power-cut check with real builds: folder to pack, pack to pack, back again, and repair with a damaged pack. Then the older
+   build's Updates screen with a pack build beside it: remove it, install it again, repeat a go-back that was cut off.
 5. The complete guest: start, a game, power off with a clean card. Then eight starts on A from memory.
