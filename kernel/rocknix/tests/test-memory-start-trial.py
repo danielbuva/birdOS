@@ -37,7 +37,7 @@ def until(what, limit=10):
 
 with tempfile.TemporaryDirectory() as name:
     tmp = Path(name)
-    for folder in ("proc/sys/kernel", "run", "dev", "sys/class"):
+    for folder in ("proc/sys/kernel", "run/bird-data/Bird/lab", "dev", "sys/class"):
         (tmp / folder).mkdir(parents=True)
     log, sysrq = tmp / "log", tmp / "proc/sysrq-trigger"
     log.write_text("")
@@ -58,14 +58,20 @@ with tempfile.TemporaryDirectory() as name:
     assert until(lambda: log.read_text().count("feed") > 5)
     assert "reboot" not in log.read_text()
     assert feeder(tmp, 130).returncode == 0 and int(lease.read_text()) == 130 + TRIAL["FEED"]
+    time.sleep(0.2)
+    lease.write_text("")        # a lease nobody can read is not one that is over
     (tmp / "proc/uptime").write_text("150.00 0.00\n")
+    time.sleep(0.2)
+    lease.unlink()
     time.sleep(0.2)
     assert "reboot" not in log.read_text(), "a renewed lease ended early"
 
+    assert feeder(tmp, 130).returncode == 0
     (tmp / "proc/uptime").write_text("176.00 0.00\n")
     assert until(sysrq.exists) and until(lambda: sysrq.read_text() == "u\n")
     lines = log.read_text().splitlines()
     at = lines.index("--no-block start reboot.target")
     assert lines[at + 1:] == ["feed"] * 10, "the shutdown needs time, then the timer has to end it"
+    assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")
