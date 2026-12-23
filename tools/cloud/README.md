@@ -287,7 +287,8 @@ an install, a go back, a keep and a repair, the same with an added
 the next update make of each card
 ([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
 to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst
-cards through our own U-Boot proper. About 25 minutes on four cores with it, 10 without:
+cards through our own U-Boot proper, or with `--bird-boot DIRECTORY` through [bird-boot](../../kernel/bird-boot/README.md)
+in front of it. About 25 minutes on four cores with it, 10 without:
 
 ```sh
 python3 -B tools/cloud/check-update-writes.py \
