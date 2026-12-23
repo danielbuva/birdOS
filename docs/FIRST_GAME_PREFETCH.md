@@ -256,3 +256,56 @@ early arms are retained only to reproduce previous rejected results.
 strict duplicate/missing/out-of-order serial rejection, expected queued
 and idle worker status, and synthetic old-arm parser cases. No new guest
 numbers yet; build and run the above before a performance conclusion.
+
+### Late cancellation result (guest, Dec 23)
+
+Actual pinned Linux 7.0.11 virt-only kernel linked with Debian GCC14.2
+(rootless, not canonical SDK), config SHA-256
+`1dbcdbfc6d1dc95ef7170f520e86a06a579e227fbc08563b7a9ae1ef3e9fb69c`,
+Image 7,677,960 bytes SHA-256
+`75e4af47ca36ed4751ac2cf2bcd70abb218b2af826fb540a9240d981a0240fc5`.
+Authenticated Debian QEMU 10.0.13 and ARM64 static BusyBox 1.37.0,
+BusyBox SHA-256 `7d93682be37cf6ed46699f6fff546b80bf133cf8ec342c2d04bc23387f78bc34`.
+Matched all arms within this run; different environment from the earlier
+TCG experiments. All 72 fresh guests passed authored file hashes and
+unchanged read-only image digest, strict endpoints/worker results.
+
+Median [minimum–maximum] ms; each row has 6 runs. `Wait observed` is
+not the background completion time, just when the guest's wait returns.
+
+| Choice / arm | Boot reads | Provider reads | Total to provider | Late wait observed |
+| --- | ---: | ---: | ---: | ---: |
+| queued / 256K dd | 450 [440–550] | 205 [180–300] | 680 [630–780] | 215 [190–310] |
+| queued / 128K dd | 440 [440–490] | 190 [170–210] | 635 [620–680] | 190 [170–210] |
+| queued / cancel | 440 [440–460] | 215 [190–340] | 665 [630–790] | 220 [190–340] |
+| immediate / 256K dd | 440 [270–470] | 190 [160–350] | 635 [630–670] | 195 [170–360] |
+| immediate / 128K dd | 440 [440–450] | 190 [170–210] | 630 [630–660] | 195 [180–220] |
+| immediate / cancel | 440 [440–510] | 190 [170–200] | 640 [630–690] | 190 [180–210] |
+| delayed / 256K dd | 440 [440–440] | 160 [140–170] | 1110 [1090–1120] | 670 [650–680] |
+| delayed / 128K dd | 440 [440–450] | 155 [140–170] | 1110 [1100–1120] | 670 [650–680] |
+| delayed / cancel | 440 [440–440] | 155 [140–180] | 1105 [1090–1140] | 665 [650–700] |
+| idle / 256K dd | 440 [440–440] | — | — | 165 [160–210] |
+| idle / 128K dd | 450 [440–460] | — | — | 150 [140–170] |
+| idle / cancel | 440 [440–450] | — | — | 170 [170–170] |
+
+All 6 queued and all 6 immediate worker arms cancelled before reading
+(0 bytes); all 6 delayed and all 6 idle completed 20 MiB. The actual
+mid-read race is not exercised by these timings; the existing host
+short-lived marker fixture remains separate. Paired groups, candidate
+minus 128 KiB control, provider intervals (ms): queued `[80, 0, 130,
+30, 30, 20]` (median +30), immediate `[-20, 0, 0, 20, -20, 0]`
+(median 0), delayed `[-10, 0, 40, 0, -30, 0]` (median 0). Against
+shipped 256 KiB dd, paired provider medians +5, 0, 0 respectively.
+Idle observed wait median delta +20 ms versus 128 KiB, +5 versus shipped.
+Raw 72-row JSONL SHA-256
+`e86211d3fce013d81185268e8aaa32b0c4b9cd2f7dbc148a36241569620ee24a`;
+summarized here, disposable binary and card fixtures not retained.
+
+**Decision: retain shipped late dd.** The zero-byte cancellation is
+functional but the queued cohort shows no provider-read benefit and
+is slower than the chunk-matched control; neither immediate nor delayed
+shows a robust win. No early work was intentionally moved, but measured
+boot-read spread is noisy. Do not choose 128 KiB dd from this synthetic
+experiment alone either. No canonical first-game, real SD controller,
+physical timing, power, or device capability is established. Collect
+the actual same-boot overlap evidence above before reconsidering.
