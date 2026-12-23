@@ -442,6 +442,23 @@ matched Loader 1. All 42 RAM pairs, 42 SD cases, 174 additional DMA
 cases, cache, FEL and handoff checks passed. The A53 SPL counts stayed
 identical. The BL31 counts changed only in the logger.
 
+### A restart that BL31 can miss
+
+**Measured on A, 2026-12-23.** The first trial from memory left the 16 s
+watchdog running and then restarted normally. A stayed dark, still powered and
+attached to USB, until the reset button was pressed. `sunxi_system_reset()`
+sets the limit to 0.5 s but never reloads the count, which Linux and U-Boot
+do. [A test start](../kernel/uboot-fast/check/restart-init.c) that mounts
+nothing repeated those writes 5 s after a feed: A was back 34 s after the
+restart, and 13 s with the reload (n=1 each). The difference is the test's own
+late reload, so the short limit was missed, and so was the old 16 s one.
+
+Normal restarts run with the timer off and are not affected. At risk is a
+kernel that crashes before Linux's watchdog driver has stopped the loader's
+timer. `restart-bl31` adds the reload in five words that held the message
+after a failed reset. Every other byte stays. It belongs in Loader 2.
+`fe50103b` and Loader 1 have the fault.
+
 ### Short card waits
 
 The A53 reader now splits work at entry to the first `h_spl_load_read`.
@@ -514,8 +531,7 @@ messages stay.
 ## Decision for dani on Loader 2
 
 **Not asked yet (2026-12-23).** `0a16e23f` below lacks `spl:quiet-spl`, so one more
-build follows, and the trial goes on A, never B. It waits for the cause of
-[A not returning from a restart](BOOT_STAGES.md). The text below is the request as
+build follows, with `restart-bl31` too, and the trial goes on A, never B. The text below is the request as
 Codex wrote it.
 
 

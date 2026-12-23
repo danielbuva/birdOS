@@ -121,8 +121,8 @@ watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
 watchdog already running, that can miss and leave the unit dark until the reset
 button is pressed. The [patch](jump/patches/restart-bl31.py) adds the reload in
 place of the message after a failed reset. [The check](check/bl31_restart.py)
-runs both versions against two models of the timer. Which model is right is
-only known once a unit has shown it.
+runs both versions against two models of the timer. A behaved
+like the one that misses ([measured](../../docs/FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss)).
 
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
