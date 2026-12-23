@@ -95,17 +95,19 @@ sources, both linked first stages and the runs above. Parts that other pages own
 | **First stage**, 203 ms | Same U-Boot code, same card loop. Ours also copies 431 KB one byte at a time, runs without the instruction cache, and BL31 prints on the serial port | [One loader](#1-one-first-stage-loader): `fit-direct`, instruction cache, and a wait both systems have | about 215 ms (estimate) | A loader write: B can stay dark until its card is in the reader | 20 restarts and 5 power-ons on B, first marker and RAM training record |
 | **Linux start**, 166 ms against C, about 90 on B (worked out) | Only the first stage. After it we are level or faster, except for the 34 ms early archive | The zstd kernel, in the next build | 90 ms, measured on A from memory | Low | `bird-bench.py boot --clock` on B |
 | **Ready for a game**, 0.75 s | [Four waits in a row](#2-ready-for-a-game). PaperPlane mounts and checks one dirty bit | Three are cut in the next build. The fourth, 0.29 s, was on no list | 0.6 s (estimate), then up to 0.29 s | Low, then medium | Kernel time of both contracts, then a game chosen before storage is ready |
-| **Memory at the menu**, about 60 MB | [44 MB is one kernel reserve](#3-memory), not use | Two memory settings | 33 MB, measured idle on C | Low. A full-memory game must not stall | The open half of [Needs C, 1](IDLE_MEMORY.md#needs-c) |
+| **Memory at the menu**, about 60 MB | [44 MB is one kernel reserve](#3-memory), not use, and it stays | Only the memory really in use: sound, the Bash supervisor, kernel objects | Part of 19 MB | Low, if sound stays running | `bird-bench.py mem` 90 s after start |
 
 ### Order of work
 
 1. **Read bird-init's own log on the first start of the new build.** `/run/bird/log/init`
    already has a time for every service. It splits the 0.29 s. No build, no risk.
-2. **The memory reserve**, game half, on a unit that is free. No build.
-3. **The first-stage loader** on B. dani approves the exact file.
-4. **The hand-over to SYSTEM**, once step 1 names its cause.
-5. **The first game's files**, read ahead from storage ready.
-6. **Past PaperPlane** in the first stage, then the panel and the small archive.
+2. **The first-stage loader** on B. dani approves the exact file.
+3. **The hand-over to SYSTEM**, once step 1 names its cause.
+4. **The first game's files**, read ahead from storage ready.
+5. **Past PaperPlane** in the first stage, then the panel and the small archive.
+
+A smaller memory reserve was step 2 here for a short time. It had already been tried on C and B and
+[rejected](#3-memory).
 
 ### 1. One first-stage loader
 
@@ -174,8 +176,9 @@ readings within 130 kB, so this split is certain:
 | Everything else not available | 39 MB | 58 MB (build 12) |
 
 Our kernel offers 2 MB pages, which raises the reserve from 5.7 to 22.5 MB. PaperPlane's does not. The values in
-[IDLE_MEMORY](IDLE_MEMORY.md#where-it-goes) (5632 and 28) gave back 33 MB on C at idle and nobody has finished the trial.
-If a full-memory game shows no more direct reclaim or late pictures, bird-init sets both at start. The remaining 19 MB is
+[IDLE_MEMORY](IDLE_MEMORY.md#where-it-goes) (5632 and 28) gave back 33 MB on C at idle, and were **[rejected on 2026-12-21](IDLE_MEMORY.md#proposed-for-bird-init)**: with a full page cache, Crazy Taxi
+stopped to free memory 7 to 27 times a run instead of 0 to 4 (n=4 each), and B agreed. Launch times matched and frame rates matched on B, but latency comes
+before memory. So PaperPlane keeps this lead in `MemAvailable` by choice of ours. The remaining 19 MB is
 real: SSH during our measurement, sound (8.5 MB) and kernel objects. **Keep sound running:** starting it at
 the first game would cost latency.
 

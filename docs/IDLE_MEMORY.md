@@ -38,11 +38,11 @@ tier-one 7.0.11 configuration and 2048 MiB:
 | `min_free_kbytes` / `watermark_scale_factor` | min | low | high | MemAvailable |
 | --- | ---: | ---: | ---: | ---: |
 | 22528 / 10 (today) | 22.5 MB | 28.2 MB | 33.8 MB | 1970828 KiB |
-| 5632 / 28 (proposed) | 5.6 MB | 11.3 MB | 17.0 MB | 1983220 KiB |
+| 5632 / 28 ([rejected](#proposed-for-bird-init)) | 5.6 MB | 11.3 MB | 17.0 MB | 1983220 KiB |
 | 5632 / 10 | 5.6 MB | 7.7 MB | 9.7 MB | 1990580 KiB |
 
 `MemAvailable` leaves out the high mark, and the low mark once more from the page cache. With more than
-about 56 MB of cache today's setting therefore hides 62 MB, and the proposed one 28 MB. PaperPlane hides 17.5
+about 56 MB of cache today's setting therefore hides 62 MB, and the rejected one 28 MB. PaperPlane hides 17.5
 ([comparison](PAPERPLANE_BOOT.md#3-memory)).
 
 ## Changed in source
@@ -311,7 +311,8 @@ low-memory fallback, OOM ordering, display timing or a zram decision.
   saved about 0.2 MB.
 - **A smaller PipeWire quantum limit.** No change at idle.
 - **Removing transparent huge pages.** It would drop the reserve too, but an
-  emulator may ask for them. The two settings below do it without that risk.
+  emulator may ask for them. Two settings
+  that only shrink the reserve were tried and [rejected](#proposed-for-bird-init).
 
 ## Proposed for bird-init
 
@@ -356,13 +357,9 @@ Owned by the supervisor work. Not changed here.
 
 One at a time, before and after, `bird-bench.py mem` 90 s after boot.
 
-1. **Huge-page reserve.** Idle half done on C: `MemAvailable` 1918332 to
-   1951860 KiB, 33 MB more. The game half is open. No build needed. Record `/proc/zoneinfo` and
-   `MemAvailable`, write the two values above, record again. Then play a
-   large PSP or Dreamcast game from a full page cache with each setting and
-   compare `allocstall_*`, `pgscan_direct` and `pgsteal_kswapd` in
-   `/proc/vmstat` and frame drops. Keep it only if direct reclaim does not
-   rise.
+1. **Huge-page reserve: done, rejected** on C and B
+   ([result](#proposed-for-bird-init)). At idle it gave 33 MB: `MemAvailable`
+   1918332 to 1951860 KiB on C.
 2. **Sound servers.** Next SYSTEM build. PSS of the three processes, time to
    the application contract and boot volume, speaker and headphone switching,
    volume keys, a game, then a USB sound device.
