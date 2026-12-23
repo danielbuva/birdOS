@@ -20,7 +20,7 @@ first gameplay picture. No cloud measurement can establish victory.
 | Profile and application readiness | [bird-ready.c](../tools/system/bird-ready.c), [bird-run.h contracts](../tools/system/bird-run.h) | Native profile prepare is already on main; RetroArch may start on profile contract. Other routes still need exact outputs or application contract. Keep owner checks for settings, profile files and audio. |
 | First provider files and game | [existing SYSTEM sort order](../tools/system/system-boot-order.txt), [SD_CARD](SD_CARD.md) | Add missing bird-ready file to prioritized order. Experiment with moving existing bounded warmup earlier, not adding unrestricted work. Existing save ownership and verification stay unchanged. |
 
-## Candidate (experimental, branch only)
+## Rejected candidate (historical experiment, not the service on this branch)
 
 The shipped warmup already reads the first 20 MiB of SYSTEM after
 coldplug with nice 19 and idle I/O. A request before coldplug finishes can
@@ -152,7 +152,20 @@ rebuilt with the correct tools).
 read completion moved earlier, the immediate press-to-provider-files
 interval regressed substantially; cancel-on-launch is not the cause alone,
 because continuing dd regressed too. The 500 ms cohort gains do not justify
-moving the immediate wait onto the player. Keep the existing late dd
-schedule for the recommended review branch; retain the guest probe and
-instrumentation as experiment evidence. The remaining bird-ready sort
+moving the immediate wait onto the player. The recommended branch restores the exact existing late dd
+schedule and removes the experimental command from bird-init. The worker
+is now a cloud-only helper for repeatable guest evidence. The original
+measured production-mode experiment is retained in the preceding commit;
+relocating it does not turn it into a production change. The remaining bird-ready sort
 placement is a proposal pending matched complete SYSTEM/device acceptance.
+
+**Final branch smoke:** relocated cloud-only helper, one pair per delay
+(four new guest starts), all hashes unchanged. Immediate provider read
+200 ms control vs 320 ms early (total 640 vs 620); delayed 170 vs 150 ms
+(total 1140 vs 940). Same direction, not a new five-pair comparison.
+The shipping service table is byte-identical to the frozen base. Only
+the timing markers and the separately reviewable sort placement affect
+the candidate build; no earlier readahead schedule is selected.
+The final branch also repeated the supervisor fixture: nine ordered boot
+marks, two readiness cycles, scope kill/cleanup, stop-post and powerdown
+all passed after the experimental command was removed.

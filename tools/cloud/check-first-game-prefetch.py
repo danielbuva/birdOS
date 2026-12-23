@@ -2,7 +2,7 @@
 """Narrow ARM64 slow-block guest comparison; NOT a complete birdOS boot.
 
 Uses authored fixture files, a disposable SquashFS inside ext4, the real
-candidate bird-init readahead mode and the current dd baseline. QEMU's
+candidate readahead worker and the current dd baseline. QEMU's
 bandwidth throttle approximates card bandwidth only, not the SD command
 model or physical latency. No device, production build or game inputs.
 """
@@ -54,7 +54,7 @@ echo "P1_SCHED $($b cat /sys/block/vda/queue/scheduler)"
 echo 128 >/sys/block/vda/queue/read_ahead_kb
 mark ready
 if [ "$variant" = early ]; then
-    /bin/idle /bin/bird-init --readahead-system >/run/readahead.log 2>&1 &
+    /bin/idle /bin/first-game-readahead >/run/readahead.log 2>&1 &
     warm=$!
 elif [ "$variant" = early-dd ]; then
     /bin/idle /bin/busybox dd if=/flash/SYSTEM of=/dev/null bs=256k count=80 status=none >/run/readahead.log 2>&1 &
@@ -132,8 +132,8 @@ def make_fixture(work, busybox, cc):
     wrapper.write_text(WRAPPER)
     flags = ["-static", "-O2", "-Wall", "-Wextra", "-Werror"]
     cmd([*cc, *flags, wrapper, "-o", initroot / "bin/idle"])
-    cmd([*cc, *flags, "-Wno-missing-field-initializers", REPO / "tools/system/bird-init.c",
-         "-o", initroot / "bin/bird-init"])
+    cmd([*cc, *flags, REPO / "tools/cloud/first-game-readahead.c",
+         "-o", initroot / "bin/first-game-readahead"])
     # Explicit root only; generated archive owns no host state.
     archive = work / "initrd"
     with archive.open("wb") as f:

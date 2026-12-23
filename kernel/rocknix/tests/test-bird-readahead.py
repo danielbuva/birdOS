@@ -17,7 +17,7 @@ if not cc:
 source = r'''
 #define _GNU_SOURCE
 #include <stdio.h>
-#include "bird-readahead.h"
+#include "first-game-readahead.h"
 int main(int argc, char **argv) {
     if (argc != 4) return 2;
     if (!strcmp(argv[1], "probe")) {
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as scratch:
         f.truncate(24 << 20)
     worker = root / "probe"
     subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-I", str(ROOT / "tools/system"), "-x", "c", "-", "-o", worker],
+                    "-I", str(ROOT / "tools/cloud"), "-x", "c", "-", "-o", worker],
                    input=source, text=True, check=True)
     probe = subprocess.run([worker, "probe", image, run]).returncode
     if probe == 77:

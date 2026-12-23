@@ -42,7 +42,6 @@
 #include <time.h>
 #include <unistd.h>
 #include <dirent.h>
-#include "bird-readahead.h"
 
 #define ARRAY(a) (sizeof(a) / sizeof((a)[0]))
 #define MS 1000000LL
@@ -1673,19 +1672,6 @@ int main(int argc, char **argv)
         return client_run(argc, argv);
     if (argc == 2 && !strcmp(argv[1], "--overlays"))
         return mount_overlays();
-    if (argc == 2 && !strcmp(argv[1], "--readahead-system")) {
-        long io = syscall(SYS_ioprio_get, 1, 0);
-        if (io < 0 || (io >> 13) != 3 || getpriority(PRIO_PROCESS, 0) != 19) {
-            puts("bird-readahead status=unavailable bytes=0 reason=priority");
-            return 0; /* Optional warming must not compete at normal priority. */
-        }
-        size_t bytes;
-        enum bird_prefetch_result result = bird_prefetch("/flash/SYSTEM", "/run/bird", &bytes);
-        printf("bird-readahead status=%s bytes=%zu\n",
-               result == PREFETCH_COMPLETE ? "complete" :
-               result == PREFETCH_CANCELLED ? "cancelled" : "unavailable", bytes);
-        return result == PREFETCH_UNAVAILABLE ? 1 : 0;
-    }
     boot_ns = now();
     pid1 = getpid() == 1;
     boot_mark("main-entry");
