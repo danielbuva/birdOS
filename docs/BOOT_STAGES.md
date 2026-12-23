@@ -43,17 +43,11 @@ power LED to menu, under 1.6 s from boot ROM start. Measured on an RG SP."
 U-Boot 2026.01, mainline Linux 7.2, no service manager, a native menu under
 1 MB, Wi-Fi and other services after the menu.
 
-**A claim we could not check.** On 2026-12-22 its source repositories and every
-image link on the site returned "not found". Only the website's repository is
-public. Its update index names a loader `ppslot` and one 163 MB update file per
-model. Its troubleshooting page says the card is checked only after an unclean
-power-off. Nothing public says how it starts without an initramfs, or whether
-"menu" means a picture on the panel.
-
-What "no initramfs" most likely means: the kernel mounts the system partition
-itself and starts the menu from it. That fits a menu that needs themes and box
-art from the card. It saves one file read in the loader and one unpack. It
-means the menu cannot draw before the kernel has found the card.
+Its source was not public on the morning of 2026-12-22 and was later that day.
+[PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) reads it: its panel lights inside the
+kernel, before `/init`, and its menu starts from the system partition. First
+light is about level with ours (estimate, nobody filmed either). A game can probably start sooner, because nothing
+runs between the card and the menu. The items worth taking are ranked there.
 
 dani allowed a run on A if an image turns up. The supervisor's notes for that
 are in the project thread: start it from memory with

@@ -33,6 +33,9 @@ hardcoded and never checked.
   must be able to run again without costing a normal start anything. [The
   proposal](UNIT_SETUP.md#a-card-moved-to-another-handheld) uses the L2 and R2 start.
 
+An outside hardware probe, and what a port to other H700 handhelds could take
+from it: [NachOS Probe](NACHOS_PROBE.md).
+
 ### Which panel (source and host only)
 
 Two panels exist: the original (NV3052C, 60 and 120 Hz) and a revised one
