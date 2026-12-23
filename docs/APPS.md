@@ -287,6 +287,19 @@ stands first in the list as "ADD FROM CARD", and the copy is removed once the ap
 **On a new card:** the configurator puts the chosen apps and their list into the image
 ([how](CHOICES.md#in-the-browser), on the same branch, switched off).
 
+## On a handheld
+Nothing here ran on a unit yet. In this order, with a test key and test packages:
+
+| | Check | Rejects it |
+| --- | --- | --- |
+| A1 | Start-up time to the menu with no app and with ten, against the same build without this | Any difference |
+| A2 | A on an app's row to its first picture, ten times, and back to the menu | Slower than a game of the same size, or the menu loses its row |
+| A3 | The store: first picture, letters, buttons, the free space it names | A press without an answer |
+| A4 | Add a small and a 100 MB app: from the drive, then over Wi-Fi. Time and what the check of the file costs | Wi-Fi stays on after closing |
+| A5 | Walk out of Wi-Fi range during a download, come back. Close the lid during another | It starts over, or never ends |
+| A6 | Hold the power button during an update. Switch on, open the store | No app, two versions, or a file system repair with loss |
+| A7 | Idle power at the menu with `on waiting` and without | A measurable difference |
+
 ## What may still change
 
 | Firm, build on it | May move, ask first |

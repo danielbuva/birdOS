@@ -851,6 +851,24 @@ static int wait_empty(const struct game *g, int events)
     return result;
 }
 
+/* An app is its first program. Others often end a moment after it. */
+static bool left_behind(int events)
+{
+    char text[128];
+    for (int i = 0; i < 2; i++) {
+        ssize_t n = pread(events, text, sizeof(text) - 1, 0);
+        if (n <= 0)
+            return false;
+        text[n] = 0;
+        if (!strstr(text, "populated 1"))
+            return false;
+        struct pollfd p = { .fd = events, .events = POLLPRI };
+        if (!i)
+            poll(&p, 1, 100);
+    }
+    return true;
+}
+
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
@@ -1056,6 +1074,8 @@ static int play(struct game *g, struct scope *s)
     clock_gettime(CLOCK_BOOTTIME, &t);
     printf("Bird managed scope return status=%d class=%s uptime=%lld.%02ld\n", result, text,
            (long long)t.tv_sec, t.tv_nsec / 10000000);
+    if (!stopped && g->app == PACKAGE && left_behind(events))
+        stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)))
         stop_scope(g->unit, hex);
     if (stopped)
