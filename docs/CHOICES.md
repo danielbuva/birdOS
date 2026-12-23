@@ -25,9 +25,9 @@ Judged by what ends up on the card, not by what the page can export.
 | --- | --- | --- |
 | GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
-| Wi-Fi | Drivers, NetworkManager and [Tools > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
+| Wi-Fi | Drivers, NetworkManager and [Manage > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
-| Bluetooth | Yes, with a Tools > Bluetooth screen | A try on a console |
+| Bluetooth | Yes, with a Manage > Network > Bluetooth screen | A try on a console |
 | TV output | No. The panel's display tree switches HDMI off | A second display tree and a test on a TV |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
@@ -114,13 +114,13 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   background after the menu is up, and wait only if a launch comes first.
   Check the memory each mount holds before choosing that.
 - Selecting a game whose pack is missing says so in the menu.
-- **Tools rows follow the card.** Import saves (the last row) and PortMaster have
-  no row on a card whose `Bird/choices.txt` leaves their part out. The menu reads
-  that file only after it has drawn Tools, so boot, drawing and starting a game
-  read nothing extra. Before the first visit after a start every row is assumed.
-  The answer is kept in `/run`, so later visits are right from the first frame.
+- **Menu rows follow the card.** [menu.tsv](../launcher/menu.tsv) names the part a row needs.
+  On a card whose `Bird/choices.txt` leaves it out, the row is not there, and a page
+  without rows goes with it. The menu reads that file once a start, behind the first
+  picture, and the answer travels in `/run`. A line such as `-menu-manage-system-benchmarks`
+  leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
-  If a part was chosen but Tools > Update has not added it yet, its row shows
+  If a part was chosen but Manage > Software > Updates has not added it yet, its row shows
   and returns to the menu. The mount at the press is part of the launch work
   (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
@@ -301,8 +301,8 @@ game or tool starts, and nothing at boot or in the menu.
 | A book | `koreader` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
-| A port, or Tools > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |
-| Tools > Import saves | `save-import` |
+| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |
+| Manage > Content > Saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,
 and launch checks only that it is a regular file of the signed size whose

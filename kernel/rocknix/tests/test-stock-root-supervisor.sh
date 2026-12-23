@@ -379,10 +379,23 @@ grep -Fq '16) run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --battery-settings' "$SUPERVISOR"
 grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
+grep -Fq '22) consume_handoff_action && run_sleep ;;' "$SUPERVISOR"
+grep -Fq '22) run_sleep ;;' "$SUPERVISOR"
+# Quit > Sleep waits for the wake and always comes back to the menu.
+awk '/^run_sleep\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/sleep.sh"
+# shellcheck source=/dev/null
+. "$TMP/sleep.sh"
+printf '#!/bin/sh\necho "$@" >"%s"\n' "$TMP/sleep.args" >"$TMP/fake-suspend"
+chmod 0755 "$TMP/fake-suspend"
+SUSPEND=$TMP/fake-suspend
+[ -z "$(run_sleep)" ]
+[ "$(cat "$TMP/sleep.args")" = power ]
+SUSPEND=$TMP/missing-suspend
+[ "$(run_sleep 2>/dev/null)" = 'bird sleep failed; returning to launcher' ]
 grep -Fq '20) consume_handoff_action && run_problem_report ;;' "$SUPERVISOR"
 grep -Fq '20) run_problem_report ;;' "$SUPERVISOR"
 grep -Fq '19) consume_handoff_action && run_import_saves ;;' "$SUPERVISOR"

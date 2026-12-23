@@ -51,7 +51,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2,
     return result;
 }
 
-/* Ordinary Tools actions draw before publishing. Use only a private BSS
+/* Ordinary setting rows draw before publishing. Use only a private BSS
  * framebuffer as in the host menu test, never a device framebuffer. */
 static u32 control_pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
 
@@ -68,15 +68,16 @@ static void controls_screen(void) {
     fb_fix.smem_len = sizeof(control_pixels);
     fb = (volatile u8 *)control_pixels;
     configure_framebuffer_path();
-    view = VIEW_TOOLS;
-    refresh_tool_settings();
 }
 
-static void press_control(u32 index) {
-    selection = index;
-    change_tool_setting(index);
-    if (string_equal(selected_status, "SETTING NOT SAVED")) sys_exit(5);
+static void press_control(u32 node) {
+    (void)go_to_menu_page(menu_node[node].parent, node);
+    if (selected_node() != node) sys_exit(5);
+    change_setting(1);
+    if (setting_failed) sys_exit(5);
 }
+
+static u32 read_power_mode(void) { return read_setting(SETTING_POWER_MODE); }
 
 static void ordinary_controls(const char *mode) {
     if (stop_at >= 0) sys_exit(2);
@@ -89,18 +90,18 @@ static void ordinary_controls(const char *mode) {
         set_favorite(0, 1);
         if (save_favorites()) sys_exit(5);
         controls_screen();
-        press_control(TOOL_MENU_DIM);
-        press_control(TOOL_POWER_MODE);
+        press_control(MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING);
+        press_control(MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER);
     } else if (string_equal(mode, "controls-clear")) {
         if (favorite_count != 1 || !is_favorite(0) || menu_dim_allowed() ||
             read_power_mode() != 1U) sys_exit(5);
         set_favorite(0, 0);
         if (save_favorites()) sys_exit(5);
         controls_screen();
-        press_control(TOOL_MENU_DIM);
-        press_control(TOOL_POWER_MODE); /* performance -> saver */
+        press_control(MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING);
+        press_control(MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER); /* performance -> saver */
         if (read_power_mode() != 2U) sys_exit(5);
-        press_control(TOOL_POWER_MODE); /* saver -> balanced: real unlink */
+        press_control(MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER); /* saver -> balanced: real unlink */
     } else if (string_equal(mode, "controls-balanced")) {
         /* Already balanced: acknowledge the desired state without cycling
          * to performance. This is a read-only test-driver no-op, not a
@@ -162,7 +163,7 @@ static void start_c(const long *stack) {
             log_text("RECENT_VIEW");
             for (u32 i = 0; i < recent_shown(); i++) {
                 log_text(" ");
-                log_number(recent_games[i]);
+                log_number(recent_items[i]);
             }
             log_text("\n");
             result = 0;
@@ -174,10 +175,12 @@ static void start_c(const long *stack) {
             result = 0;
         } else if (string_equal(mode, "menu-dim")) {
             tracing = 1;
-            result = store_setting(MENU_DIM_TEMP, MENU_DIM_SETTING, "D11");
+            result = store_setting(menu_setting[SETTING_MENU_DIM].temp,
+                                   menu_setting[SETTING_MENU_DIM].path, "D11");
         } else if (string_equal(mode, "power-mode")) {
             tracing = 1;
-            result = store_setting(POWER_MODE_TEMP, POWER_MODE_PATH, "saver");
+            result = store_setting(menu_setting[SETTING_POWER_MODE].temp,
+                                   menu_setting[SETTING_POWER_MODE].path, "saver");
         }
         /* Balanced's ordinary unlink is checked by controls-clear above;
          * it is still not part of the seeded strict cut publishers. */

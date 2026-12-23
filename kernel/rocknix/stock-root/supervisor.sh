@@ -10,6 +10,7 @@ RUNNER=/flash/bird/run-content.sh
 CONTENT_CLIENT=${BIRD_CONTENT_CLIENT:-/usr/bin/bird-scope}
 CONTENT_DECLINED=75
 INPUT_TESTER=/flash/bird/bird-input-tester
+SUSPEND=/flash/bird/bird-suspend.sh
 BLUETOOTH=/usr/bin/bird-bluetooth
 CRASHLOG=/usr/bin/bird-crashlog
 IMPORT_SAVES=/usr/lib/bird-import/import_screen.py
@@ -609,6 +610,14 @@ run_wifi() {
 	return 0
 }
 
+# Quit > Sleep: the same standby as the power button. It returns once the button
+# or the lid has woken the handheld, or at once where standby is off, and the
+# menu comes back on the same row.
+run_sleep() {
+	"$SUSPEND" power || printf 'bird sleep failed; returning to launcher\n'
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -640,6 +649,7 @@ dispatch_handoff_action() {
 		19) consume_handoff_action && run_import_saves ;;
 		20) consume_handoff_action && run_problem_report ;;
 		21) consume_handoff_action && run_wifi ;;
+		22) consume_handoff_action && run_sleep ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -652,7 +662,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1034,6 +1044,7 @@ while :; do
 		19) run_import_saves ;;
 		20) run_problem_report ;;
 		21) run_wifi ;;
+		22) run_sleep ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

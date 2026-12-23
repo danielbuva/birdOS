@@ -108,7 +108,7 @@ def message(script, started, now, notice=NOTICE, ports=PORTS, log=EXIT_LOG):
     runtime = missing_runtime(attr, source, ports)
     if runtime:
         return title, (f"This port runs on {runtime}, which is not on this card.\n\n"
-                       "Open Tools > PortMaster with Wi-Fi and install the port again. "
+                       "Open Play > Ports > PortMaster with Wi-Fi and install the port again. "
                        "That downloads what is missing.")
     if attr.get("rtr") is not False or now - started > SOON:
         return None

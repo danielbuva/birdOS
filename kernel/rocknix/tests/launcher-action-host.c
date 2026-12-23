@@ -14,19 +14,19 @@ int main(int argc, char **argv) {
     int action;
     if (argc != 3) return 2;
     if (!strcmp(argv[1],"move")) {
-        initial_view=final_view=VIEW_MAIN; final_selection=1;
+        initial_view=final_view=VIEW_MENU; final_selection=1;
         event.code=BTN_DPAD_DOWN;
     } else if (!strcmp(argv[1],"wrap")) {
-        initial_view=final_view=VIEW_MAIN; final_selection=5;
+        initial_view=final_view=VIEW_MENU; final_selection=MENU_TILES-1U;
         event.code=BTN_DPAD_UP;
     } else if (!strcmp(argv[1],"page")) {
         initial_view=final_view=VIEW_SYSTEMS; final_selection=SYSTEM_ROWS;
         event.code=H700_BTN_TR;
     } else if (!strcmp(argv[1],"select")) {
-        initial_view=VIEW_MAIN; final_view=VIEW_PLAY; final_selection=0;
+        initial_view=VIEW_MENU; final_view=TEST_PAGE(MENU_NODE_PLAY); final_selection=0;
         event.code=BTN_EAST;
     } else if (!strcmp(argv[1],"back")) {
-        initial_view=VIEW_PLAY; final_view=VIEW_MAIN; final_selection=0;
+        initial_view=TEST_PAGE(MENU_NODE_PLAY); final_view=VIEW_MENU; final_selection=0;
         event.code=BTN_SOUTH;
     } else return 2;
     setup_navigation_test(&batch,initial_view);
@@ -39,7 +39,7 @@ int main(int argc, char **argv) {
     action=handle_batched_input_event(&batch,&event);
     finish_navigation_batch(&batch);
     measure_end();
-    if (action != ACTION_NONE || view != final_view || selection != final_selection) {
+    if (action != ACTION_NONE || (view | (view == VIEW_MENU ? menu_page << 8 : 0U)) != final_view || selection != final_selection) {
         fprintf(stderr,"unexpected state: action=%d view=%u selection=%u\n", action,view,selection); return 1;
     }
 #ifdef BIRD_PROFILE

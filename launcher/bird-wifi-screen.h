@@ -284,7 +284,7 @@ static void wifi_services_wait(struct wifi_screen *screen) {
 static void wifi_clear(void) {
     rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, WIFI_COLOR_BACKGROUND);
     rectangle(50, 18, 620, 46, WIFI_COLOR_BAR);
-    label_text(66, 26, "TOOLS / WI-FI", 3, WIFI_COLOR_BAR_TEXT);
+    label_text(66, 26, "NETWORK / WI-FI", 3, WIFI_COLOR_BAR_TEXT);
 }
 
 static void wifi_line(int y, const char *text, int scale, u32 color) {

@@ -17,8 +17,8 @@
       {"id": "save-import", "part": "save-import", "bytes": 16384, "name": "Import saves", "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.", "covers": ["save-import"]}
     ],
     "hidden": {
-      "wifi": "Tools > Wi-Fi joins a network, but nobody has tried it on a handheld yet (docs/WIFI.md).",
-      "bluetooth": "The Tools > Bluetooth screen has not been tried on a console.",
+      "wifi": "Manage > Network > Wi-Fi joins a network, but nobody has tried it on a handheld yet (docs/WIFI.md).",
+      "bluetooth": "The Manage > Network > Bluetooth screen has not been tried on a console.",
       "hdmi": "The image carries the panel display tree, which switches HDMI off.",
       "usb-host": "The drivers are in the build. No USB pad, drive or sound device was tried on it.",
       "portmaster": "In the build, but it needs Wi-Fi to fetch ports.",
@@ -48,7 +48,7 @@
      "desc": "Wireless networking for PortMaster downloads. Connection settings stay on the device.",
      "packs": ["wifi"], "status": "supported"},
     {"id": "bluetooth", "group": "hardware", "name": "Bluetooth",
-     "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Tools > Bluetooth.",
+     "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Manage > Network > Bluetooth.",
      "packs": ["bluetooth"], "status": "untested"},
     {"id": "hdmi", "group": "hardware", "name": "HDMI output",
      "desc": "Mirror to a TV over mini HDMI. Leaving it out boots with a display tree that has HDMI switched off, which skips HDMI setup (estimated at about 10 ms, not measured yet).",
@@ -82,7 +82,7 @@
      "desc": "EPUB and PDF.", "packs": ["koreader", "portmaster-runtime", "python"], "status": "supported"},
 
     {"id": "save-import", "group": "tools", "name": "Import saves",
-     "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Tools > Import saves. It never replaces a save, and save states stay on the old card.",
+     "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Manage > Content > Saves. It never replaces a save, and save states stay on the old card.",
      "packs": ["save-import"], "status": "untested"},
 
     {"id": "rom-folders", "group": "preload", "name": "Empty game folders",

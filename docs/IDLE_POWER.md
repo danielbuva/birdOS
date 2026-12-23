@@ -216,9 +216,9 @@ default, a user option later.
 
 The choice is three bytes in `Bird/state/menu-dim` on BIRD-DATA, absent by
 default. The launcher reads it only when a minute has passed, so it costs
-boot nothing. **Tools > MENU DIMMING** writes the same file (development
+boot nothing. **Manage > Hardware > Display > MENU DIMMING** writes the same file (development
 build, host only): a press turns it off or on and the menu stays open. The
-row shows the value read when Tools opens, so a change over SSH shows too.
+row shows the value read when its page opens, so a change over SSH shows too.
 Before the card is ready the press only says so. The slot launcher does not
 dim yet.
 

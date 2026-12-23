@@ -875,7 +875,7 @@
    "id": "bluetooth",
    "group": "hardware",
    "name": "Bluetooth",
-   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Tools > Bluetooth.",
+   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Manage > Network > Bluetooth.",
    "packs": [
     "bluetooth"
    ],
@@ -1030,7 +1030,7 @@
    "id": "save-import",
    "group": "tools",
    "name": "Import saves",
-   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Tools > Import saves. It never replaces a save, and save states stay on the old card.",
+   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Manage > Content > Saves. It never replaces a save, and save states stay on the old card.",
    "packs": [
     "save-import"
    ],

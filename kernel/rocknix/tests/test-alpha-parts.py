@@ -30,12 +30,12 @@ def fail(fn, reason):
         raise AssertionError(reason)
 
 
-# A Tools row that needs an optional part names it, or it is a dead row on a
-# card without that part.
-launcher = (ROOT/"launcher/bird-launcher.c").read_text()
-named = dict(re.findall(r'\[TOOL_(\w+)\] = "([a-z0-9-]+)"', launcher.split("tool_part[TOOLS_COUNT] = {")[1].split("};")[0]))
-assert named == {"PORTMASTER": "portmaster-runtime", "BLUETOOTH": "bluetooth", "WIFI": "wifi",
-                 "IMPORT_SAVES": "save-import"}, named
+# A row of the menu that needs an optional part names it, or it is a dead row
+# on a card without that part.
+menu = [line.split("\t") for line in (ROOT/"launcher/menu.tsv").read_text().splitlines()]
+named = {row[3]: row[4] for row in menu if len(row) > 4 and row[2] == "open" and row[4]}
+assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "wifi": "wifi",
+                 "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
 

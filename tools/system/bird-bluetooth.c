@@ -848,7 +848,7 @@ static int screen(void)
     screen_on = bird_enabled(BIRD_SETTINGS);
     bird_screen_fill(fb, FB_STRIDE, 0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     bird_screen_fill(fb, FB_STRIDE, 88, 54, 544, 52, PAPER);
-    bird_screen_draw(fb, FB_STRIDE, 108, 70, "TOOLS / BLUETOOTH", 3, PANEL);
+    bird_screen_draw(fb, FB_STRIDE, 108, 70, "NETWORK / BLUETOOTH", 3, PANEL);
     bird_screen_draw(fb, FB_STRIDE, 108, 432, "A CHOOSE   X FORGET   B BACK", 2, MUTED);
     draw();
     busy = true;            /* B leaves even while the bus opens */
