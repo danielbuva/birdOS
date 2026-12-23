@@ -39,7 +39,15 @@ def compare(reference, candidate, log):
 
 
 def check_tree(before, after):
-    """Only the three L2 properties may change with the modeled CCSIDR."""
+    """Only the three L2 properties may change with the modeled CCSIDR.
+
+    bird-boot's own tree has no cache and gets BL31's reserved memory."""
+    if "/cpus/l2-cache" not in before:
+        new = {name: props for name, props in after.items() if name not in before}
+        assert {name: after[name] for name in before} == before and len(new) == 2
+        name, = (name for name in new if "@40000000" in name)
+        assert new[name]["reg"] == struct.pack(">QQ", BASE, 0x40000) and "no-map" in new[name]
+        return
     reserved = before["/reserved-memory/secmon@40000000"]
     assert reserved["reg"] == struct.pack(">QQ", BASE, 0x40000) and "no-map" in reserved
     cache = dict(before["/cpus/l2-cache"])
@@ -59,7 +67,7 @@ def prepare_tree(cpu, tree, proper, dtb):
     cpu.mem_protect(first, length, unicorn.UC_PROT_READ | unicorn.UC_PROT_WRITE)
     cpu.reg_write(reg.UC_ARM64_REG_SP, BASE + 0x40000)
     cpu.reg_write(reg.UC_ARM64_REG_LR, 0)
-    visits, same = Counter(), []
+    visits, same, moved = Counter(), [], []
 
     def visit(uc, pc, size, data):
         if pc == BASE + 0x7be0:
@@ -72,13 +80,15 @@ def prepare_tree(cpu, tree, proper, dtb):
         visits[pc] += 1
         if pc == BASE + 0x4c74:  # memmove
             dst, src, n = (uc.reg_read(reg.UC_ARM64_REG_X0 + i) for i in range(3))
+            if dst >= src:
+                moved.append(n)
             if dst == src and n:
                 assert tree <= dst < dst + n <= tree + 65536
                 same.append(n)
 
     cpu.hook_add(unicorn.UC_HOOK_CODE, visit)
     stop = BASE + 0x434
-    cpu.emu_start(BASE + 0x15dc, stop, count=3_000_000)
+    cpu.emu_start(BASE + 0x15dc, stop, count=50_000_000)
     assert cpu.reg_read(reg.UC_ARM64_REG_PC) == stop
     assert cpu.reg_read(reg.UC_ARM64_REG_X0) == tree
     size = cpu.reg_read(reg.UC_ARM64_REG_X1)
@@ -88,7 +98,7 @@ def prepare_tree(cpu, tree, proper, dtb):
     nodes = import_module("fel-image").fdt_nodes
     check_tree(nodes(dtb)[0], nodes(packed)[0])
     assert not visits[BASE + 0x7d40]  # no diagnostic
-    assert visits[BASE + 0x4ca0] == sum(same)  # byte stores in the backward loop
+    assert visits[BASE + 0x4ca0] == sum(moved)  # byte stores in the backward loop
     return dict(bl31_tree_visits=sum(visits.values()), bl31_tree_packed_bytes=size,
                 bl31_tree_self_moves=len(same), bl31_tree_self_bytes=sum(same)), packed
 
@@ -180,6 +190,35 @@ def serial(blob, proper, dtb, *, effects=None):
     return result, bytes(tx)
 
 
+def power_chip(blob, entry, tree):
+    """sunxi_pmic_setup() up to its first register: that address and the globals it set.
+
+    PSCI's power off needs what this finds in the tree."""
+    import unicorn
+    from unicorn import arm64_const as reg
+
+    cpu = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
+    cpu.mem_map(BASE, 0x40000)
+    cpu.mem_write(BASE, blob)
+    cpu.mem_map(PROPER, 0x20000, unicorn.UC_PROT_READ)
+    cpu.mem_write(PROPER, tree)
+    first = []
+
+    def outside(uc, access, address, size, value, data):
+        first.append(address)
+        return False
+
+    cpu.hook_add(unicorn.UC_HOOK_MEM_READ_UNMAPPED | unicorn.UC_HOOK_MEM_WRITE_UNMAPPED, outside)
+    for register, value in (("SP", BASE + 0x40000), ("LR", BASE), ("X0", 0x1823), ("X1", PROPER if tree else 0)):
+        cpu.reg_write(getattr(reg, f"UC_ARM64_REG_{register}"), value)
+    try:
+        cpu.emu_start(entry, BASE, count=50_000_000)
+        assert cpu.reg_read(reg.UC_ARM64_REG_PC) == BASE
+    except unicorn.UcError:
+        assert first
+    return first, bytes(cpu.mem_read(BASE, 0x3f000))
+
+
 def reference_elf(elf):
     prefix = os.getenv("CROSS_COMPILE", "llvm-" if shutil.which("llvm-objcopy") else "aarch64-linux-gnu-")
     with tempfile.TemporaryDirectory() as tmp:
@@ -214,6 +253,10 @@ def check(folder, images):
         lo, hi = pc - BASE, pc - BASE + size
         assert 0 <= lo < hi <= len(reference) and reference[lo:hi] == trial[lo:hi]
         print(f"{name} at {pc:#x}: {size} bytes identical")
+    small = runpy.run_path(str(Path(__file__).resolve().parents[2] / "bird-boot/tree.py"))["tree"]()
+    ours, full, none = (power_chip(trial, sym["sunxi_pmic_setup"][0], tree) for tree in (small, dtb, b""))
+    assert ours == full and ours[0] and ours[0] != none[0]
+    print(f"BL31 finds the same power chip in bird-boot's {len(small)}-byte tree, first access {ours[0][0]:#x}")
     table = sym["sunxi_native_psci_ops"][0] - BASE
     for slot, name in ((0x08, "sunxi_pwr_domain_on"), (0x50, "sunxi_system_off"),
                        (0x58, "sunxi_system_reset")):
