@@ -163,6 +163,10 @@ cost saves: in the worst case tried, `fsck.exfat -y` emptied `ROMS/GBA`, 60 of 1
 the same step, so step 1 below waits too. **If power is ever cut during a Keep, copy the saves off over USB or
 Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 
+**The L2+R2 repair in 16 and 17 can't replace a damaged system file on the games partition.** A missing one works, and
+saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
+under Linux with a card reader. The build after 17 gets the fix.
+
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
 
