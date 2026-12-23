@@ -4,6 +4,17 @@ Board [P2](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978701102
 Review branch `dot/psp-rate`; no change to the shipped emulator, settings,
 card or main. No game was obtained or executed. No Mali hardware in this VM.
 
+## Owner's A result (hardware, not cloud)
+
+The [board owner measured](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7980529470)
+the actual global FrameSkip=3, AutoFrameSkip=False with no WipEout
+title-specific INI. This confirms the config path but **rejects removing
+skip as a fix**: 3 gave 97% game speed and 448 pictures in 30 s; 0 gave
+about 25% game speed and 484 pictures. Keep the current default and user
+choices. CPU roughly 60% idle is a clue, not proof of GPU saturation.
+The reported PaperPlane libretro comparison has a different clock,
+emulator and skip policy, so is not a matched result.
+
 ## First falsifiable hypothesis
 
 The historical A trace in [FRAME_LATENCY](FRAME_LATENCY.md) counts 444 and 449
@@ -13,6 +24,10 @@ the title waits for. A [2007 interview with Studio Liverpool's Tony Buckley](htt
 describes an intended 30 fps target before release. That does not establish
 the actual released race's cadence or unique pictures, and PSP vblank
 opportunities are not necessarily unique game pictures.
+
+The original investigation below identified the real fixed-skip mechanism;
+it did not establish the bottleneck, and the owner result above rules out
+simply switching it off.
 
 The source pin is PPSSPP `afbc66a318b86432642b532c575241f3716642ef`
 (`tools/system/providers.sources`). The ROCKNIX pin is
@@ -110,16 +125,15 @@ the launcher may rewrite these settings.
   Preserve existing [title compatibility](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/assets/compat.ini#L1571-L1578)
   (light effects); do not turn off readback or effects blindly.
 
-## Proposed after evidence
+## No frame-skip change selected
 
 For fresh seed only, a zero fixed count when auto is disabled prevents
 inherited skip. An explicit auto-skip selection still needs a nonzero
 maximum and user choice must survive. Do not silently reset existing
 global or title-specific manual skips. Define that policy with the owner
 and test both launch routes before changing seed/wrapper; no automatic
-migration in this branch. If skip=0 restores cadence without harming
-speed, fidelity, save/load, heat or input, that is a high-leverage fix.
-Otherwise do not claim a rate gain; instrument the actual measured wait.
+migration in this branch. The observed skip=0 does not restore speed; no seed, wrapper or existing
+INI change. Instrument the actual measured wait instead.
 
 ### Separate Panfrost profiling run (needs owner; optional)
 
@@ -176,3 +190,95 @@ reader uses the maximum cumulative observation, without summing aliases.
 It rejects mismatched client sets and owner PIDs, and reports no
 percentage as exact GPU utilization. The owner must keep the same process
 lifetime and device in both snapshots. Driver counters not measured here.
+
+## Three independent graphics trials (source and host, Dec 23)
+
+[Owner P2 follow-on](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7980529470)
+asks for nuubOS's changes in order 0002, 0001, 0003, each against the same
+current standalone PPSSPP recipe. All are **candidate review files** under
+[psp-gpu-trials](../tools/system/psp-gpu-trials); none is automatically
+applied by providers.sh, and no save, speed, clock, renderer or settings
+default changed. Source rechecked against current main's provider locks
+and existing PPSSPP patch; those files match the frozen review base.
+
+### Credit and adaptation
+
+nuubOS Project, GPL-2.0-or-later (PPSSPP's license), package at
+[7be237d327576ab97c873c89740e2e602ea515cb](https://github.com/baf93/nuubOS/tree/7be237d327576ab97c873c89740e2e602ea515cb/package/libretro/libretro-ppsspp).
+Their package is PPSSPP v1.20.4; birdOS pins afbc66a3 v1.20.2.
+Original patch identities (Git blobs) and originating commits:
+
+| Order | Upstream blob / origin | Independent branch file |
+|---|---|---|
+| 0002 index bounds | `7aaa5a9549a55302b6917f20e7b80edc6a98cb91` / [313acd45](https://github.com/baf93/nuubOS/commit/313acd45c3b82f58e83eec3c82cd9c3c5092aa66) | [0002-index-range.patch](../tools/system/psp-gpu-trials/0002-index-range.patch), exact original |
+| 0001 wait avoidance | `a943f5a4d66b7c2359acfd8d1222b302099162ba` / [d0459397](https://github.com/baf93/nuubOS/commit/d045939710bb0b382bf87b689055db137a4b36c9) | [0001-avoid-waits.patch](../tools/system/psp-gpu-trials/0001-avoid-waits.patch), vendor gate and SYNC fallback adapted |
+| 0003 reuse | `2b82cbfbfc5066d64ff486523d05c45dd597af9c` / [7c2aeafb](https://github.com/baf93/nuubOS/commit/7c2aeafbc80b0e08d3a188131089c6e6753a3a72), [52d74e99 fence correction](https://github.com/baf93/nuubOS/commit/52d74e999dfa69fee16f61d0f4071eddaf9ed307) | [0003-fenced-push-reuse.patch](../tools/system/psp-gpu-trials/0003-fenced-push-reuse.patch), conservative same-context fence poll |
+
+The pinned [GLFeatures.cpp](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/Common/GPU/OpenGL/GLFeatures.cpp#L162-L201)
+does not classify the literal Mesa vendor as GPU_VENDOR_MESA. Upstream
+[7ea1260e](https://github.com/hrydgard/ppsspp/commit/7ea1260ef0acdd65bc0da037474e792f69f83dd6)
+added classification and a separate GLES3 fallback. Rather than importing
+global vendor behavior (which can also alter post-shader blacklist policy),
+0001/0003 set a local POD trial predicate for exact Mesa vendor and Mali
+renderer only. [Mesa 24.0.9 Panfrost source](https://github.com/chaotic-cx/mesa-mirror/blob/mesa-24.0.9/src/gallium/drivers/panfrost/pan_screen.c#L82-L98)
+supplies these identity strings; actual A app log must confirm them and
+GLES3 negotiation. No change to GLES version fallback. The existing
+[GL3 stub](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/Common/GPU/OpenGL/gl3stub.c#L145-L221)
+also checks range and fence entrypoints.
+
+### Which can reach the race?
+
+| Change | Exact reachable mechanism | Caveat / correctness decision |
+|---|---|---|
+| 0002 | Hardware and software indexed GE paths in [DrawEngineGLES](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/GPU/GLES/DrawEngineGLES.cpp#L274-L312) pass decoded-vertex-count minus one; software path uses post-expansion `numDecodedVerts_` ([lines 418–430](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/GPU/GLES/DrawEngineGLES.cpp#L418-L430)). [Mesa u_vbuf](https://github.com/chaotic-cx/mesa-mirror/blob/mesa-24.0.9/src/gallium/auxiliary/util/u_vbuf.c#L1680-L1697) can avoid index scanning when bounds are known. | Likely in a 3D race; actual count unknown. Unknown bound, GLES2, instanced and non-indexed draws retain old path. No vertex format or geometry change. |
+| 0001 image copies | [Mesa Panfrost](https://github.com/chaotic-cx/mesa-mirror/blob/mesa-24.0.9/src/gallium/drivers/panfrost/pan_resource.c#L1801-L1815) installs CPU resource copy and default buffer subdata. [PPSSPP color transfer](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/GPU/Common/FramebufferManagerCommon.cpp#L3475-L3546) already tests same size, in bounds, nonoverlap, otherwise uses nearest blit/raster. | WipEout's light-effects compatibility proves effects matter, not that this copy path occurs. Disable copy only on matching Mesa+Mali GLES3 with blit available, keeping ordinary GLES2 and depth alternatives. Capture counts and compare actual effects. |
+| 0001 partial discard | [PresentationCommon](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/GPU/Common/PresentationCommon.cpp#L847-L873) ordinarily uploads first four of twelve vertices, remaining eight explicitly unused. 96 B → 288 B upload (192 zero B extra); full postshader write already unchanged. [Mesa u_transfer](https://github.com/chaotic-cx/mesa-mirror/blob/mesa-24.0.9/src/gallium/auxiliary/util/u_transfer.c#L21-L34) allows full-range discard, but allocation or pending writes can still wait. | Directly reachable at default presentation, not a claim of whole-race dominance. Mesa+Mali only, offset zero and partial discard only; full, nonzero-offset, non-discard and other vendor writes unchanged. |
+| 0001 invalidating push map | Per-frame GL push buffers [unmap→RunSteps→map](https://github.com/hrydgard/ppsspp/blob/afbc66a318b86432642b532c575241f3716642ef/Common/GPU/OpenGL/GLRenderManager.cpp#L480-L525); invalidating map permits fresh driver allocation, not guaranteed wait-free. | SYNC can remap a live write pointer within the same frame, so variant selects ordinary synchronized FRAME_UNMAP for SYNC; invalidate only completed SUBMIT. Measure page faults and memory too. |
+| 0003 fenced reuse | Same GL buffer remapping; [vendor patch](https://github.com/baf93/nuubOS/blob/7be237d327576ab97c873c89740e2e602ea515cb/package/libretro/libretro-ppsspp/0003-gl-map-push-buffers-unsynchronized-on-mesa-panfrost.patch) notes GPU access faults before fences. | Do not use verbatim EGL wait: it ignores timeout/failure, and SYNC can remap before PRESENT's fence. This independent variant polls an actual GL fence on the GL thread immediately after RunSteps, before exposing mapped bytes, including SYNC. Unsync only on ALREADY_SIGNALED or CONDITION_SATISFIED. Null sync, missing symbols, timeout or error → existing invalidating completed-SUBMIT map or synchronized preserving SYNC map. Every valid sync deleted. With skipGLCalls, no fence or map. No extra cross-thread EGL/context dependency. May often fall back; no promise of speed, wait-free behavior or GPU correctness until actual device comparison. |
+
+### Reproduce precisely
+
+The [check script](../tools/cloud/check-psp-gpu-trials.py) verifies the exact
+locked PPSSPP archive SHA-256 `8938e3e947292c9ff592c70b489d5b5827174065ff30a62e8587df6d8eb669ad`
+and ROCKNIX patches archive `2f91938caf7e431e0668d7d6f27d5a883e6cd42cb74cb9335cd09786014ca5e8`;
+applies all existing standalone vendor patches in recipe order, then
+tests each independently after the existing birdOS patch.
+It also independently checks that the single-trial concatenated recipe
+has identical resulting touched files, including unchanged save-owner and
+movie-fix patches. Every temporary tree is disposable.
+
+```sh
+python3 -B tools/cloud/check-psp-gpu-trials.py /cache/providers/ppsspp.tgz /cache/patches.tgz \
+  --gles-headers /path/to/host/GLES-headers-root
+```
+
+Host GCC/G++ 14.2.0 on x86-64, Debian signed libgles-dev headers, GLES2
+build define matching standalone: three independent applies and combined
+recipe checks pass, nine affected GLES C++ translation units syntax
+checked. Source-extracted ordinary host policy fixtures pass: 0002
+known/unknown bounds, GLES2, instancing, vertex zero; 0001 exact Mesa
+gate, blit availability, partial/full presentation upload bytes and SYNC
+preservation; 0003 missing functions, null fence, timeout, wait error and
+both signaled responses, valid fence deletion, and RunSteps→remap→SYNC
+publication order. These are not linked PPSSPP, a GE capture, Mali
+rendering or device speed.
+
+Owner can build **one at a time** as separate disposable review build
+commits on their own machine (after the freeze), no permanent selector:
+use the same pinned `dot/psp-rate` base for every trial, append exactly one
+file to the existing `tools/system/ppsspp.patch` in that trial checkout
+(with a separating newline), and build the same provider/full recipe.
+The check script verifies that exact concatenated patch form. Do not
+stack the patches: 0001 and 0003 deliberately share some adapted mapping
+logic but neither needs the other. A separate source trial commit makes
+the source identity and selected bytes explicit. Preserve original INIs,
+game, settings, saves, clock, renderer and power policy. Compare the
+unpatched build to 0002 first, then 0001, then 0003 independently (not
+successive cumulative trials), same A and race, alternate and repeat.
+Record speed/VPS/audio, unique pictures, press-to-picture, temperature,
+PSS, GL errors and any job faults plus exact save/load and picture
+comparison. If a diagnostic run is needed, count known-range vs fallback
+draws, actual image-copy/blit, partial discard, fence signaled/timeout/error
+and fallback outcomes separately; keep instrumentation out of the
+performance comparison if it changes work. No settings change is the
+fix based on the board's current A measurements.
