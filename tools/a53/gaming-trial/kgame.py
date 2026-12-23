@@ -1,5 +1,7 @@
 # On B, detached. argv: OUT GAME ARM...   GAME is PSP or DS. ARM is LEAD[r], e.g. 0 3 3r 4r. One launch per arm, 40 presses and 30 s of play each.
 # LEAD@X picks settings for the PSP, on a copy of its SYSTEM folder: a as it is, b FrameSkip 0, c also without copy_image, d as it is with the trial driver.
+# LEAD@KEY=VALUE,KEY=VALUE sets only those lines of [Graphics], in PPSSPP's own file for this game, which the start script never rewrites.
+# LEAD@count counts the graphics calls into gl.txt. It slows the game, so use it only for the counts.
 # The race's sound goes to snd-*.f32 and choppy.jsonl for choppy-sum.py.
 # GAMEBIN is another build of the game's program. PRESSES is 40 by default.
 # The lines of gameenv go into the game's environment, through the shell wrapper of the kiosk.
@@ -22,12 +24,15 @@ PRESS=int(os.environ.get('PRESS','311')); mounts=[]
 def bind(src,dst): sp.run(['mount','--bind',src,dst],check=True); mounts.append(dst)
 def wrapper(name,target,body):
     open(L+name+'-real','a').close(); bind(target,L+name+'-real'); open(L+name+'-wrap','w').write('#!/bin/sh\n'+body+f'exec {L}{name}-real "$@"\n'); os.chmod(L+name+'-wrap',0o755); bind(L+name+'-wrap',target)
-SYS='/storage/.config/ppsspp/PSP/SYSTEM'
+SYS='/storage/.config/ppsspp/PSP/SYSTEM'; IDS=('UCUS98712','UCES00465')
 def settings(x):
     env={'c':'export MESA_EXTENSION_OVERRIDE="-GL_OES_copy_image -GL_EXT_copy_image -GL_NV_copy_image -GL_ARB_copy_image"\n','d':f'export LIBGL_DRIVERS_PATH={L}fix/drv3\n'}.get(x,''); open(L+'gameenv','w').write(env)
+    if x=='count': open(L+'gameenv','w').write(f'export LD_PRELOAD={L}glprof.so\n')
     if not x: return
     sp.run(f'rm -rf {L}sys; cp -a {SYS} {L}sys',shell=True,check=True); f=L+'sys/ppsspp.ini'
-    if x in 'bc': t,n=re.subn(r'(?m)^FrameSkip = .*$','FrameSkip = 0',open(f,encoding='utf-8-sig').read()); assert n==1; open(f,'w').write(t)
+    if '=' in x:
+        for g in IDS: open(L+f'sys/{g}_ppsspp.ini','w').write('[Graphics]\n'+''.join(f'{a} = {b}\n' for a,b in (y.split('=') for y in x.split(','))))
+    if x in ('b','c'): t,n=re.subn(r'(?m)^FrameSkip = .*$','FrameSkip = 0',open(f,encoding='utf-8-sig').read()); assert n==1; open(f,'w').write(t)
     bind(L+'sys',SYS)
 def session(whole):
     arm,_,x=whole.partition('@'); settings(x)
@@ -53,8 +58,9 @@ def play(arm,whole):
         # The same timed presses every time bring each launch to the same race. HOLD is the accelerator.
         time.sleep(11 if sys.argv[2]=='DS' else 22)
         for c,w in ([(304,2)]*3+[(305,3)]*8+[(305,12)] if sys.argv[2]=='DS' else [(304,4)]*7+[(304,3),(304,4),(304,12)]): tap(c,.1); time.sleep(w)
-        HOLD=305 if sys.argv[2]=='DS' else 304; key(HOLD,1)
-        sp.run([sys.executable,'-B',L+'grab.py',L+f'k-{sys.argv[2]}-{whole}-{len(glob.glob(L+"k-*"))}'],capture_output=True)
+        HOLD=305 if sys.argv[2]=='DS' else 304; key(HOLD,1); g0=time.monotonic()
+        for i in range(6):  # the start, one a second, at the same moments in every run
+            time.sleep(max(0,g0+i-time.monotonic())); sp.run([sys.executable,'-B',L+'grab.py',L+f'k-{sys.argv[2]}-{whole}-{len(glob.glob(L+"k-*"))}'],capture_output=True)
         o['shot']=[now()]; label=f'psp-{whole}-{int(time.time())}'; raw=open(L+f'snd-{label}.f32','wb'); rec=sp.Popen(['parec','--raw','-d','@DEFAULT_MONITOR@','--format=float32le','--rate=48000','--channels=2'],env=dict(os.environ,XDG_RUNTIME_DIR='/var/run/0-runtime-dir',PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=raw,stderr=sp.DEVNULL)
         dry=sp.Popen([L+'dry-sound','--presses','0','--settle','0','--listen','55'],env=dict(os.environ,ANY='1',XDG_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
         c0=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]; o['window']=[now()]; random.seed(7); pr=[]
@@ -72,6 +78,8 @@ def play(arm,whole):
         if unit and os.path.exists(REC): sp.run(['bird-scope','stop',unit,inv],capture_output=True,timeout=30)
         while (os.path.exists(REC) or glob.glob(P+'content-runner-*.state')) and now()-t<25e9: time.sleep(.03)
         o['leave_ms']=(now()-t)/1e6; time.sleep(3); o['menu']=[r(p+'/comm') for p in glob.glob('/proc/[0-9]*') if r(p+'/comm')=='bird-launcher']; o['left']=glob.glob(P+'content-runner-*.state')
+    # what the game itself used: it writes its own settings back when it leaves
+    o['used']={g:re.findall(r'(?m)^(?:FrameSkip|AutoFrameSkip|SkipGPUReadbackMode|BloomHack|SkipBufferEffects) = .*$',r(SYS+f'/{g}ppsspp.ini')) for g in ['']+[i+'_' for i in IDS]}
     return o
 try:
     wrapper('kiosk','/flash/bird/bird-kiosk',f'BIRD_KIOSK_COMMIT_LEAD_MS=$(cat {L}lead); export BIRD_KIOSK_COMMIT_LEAD_MS\n[ ! -s {L}gameenv ] || . {L}gameenv\n'); open(L+'game-real','a').close(); bind(os.environ.get('GAMEBIN') or exe,L+'game-real'); bind(L+'pre',exe)
