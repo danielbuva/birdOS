@@ -164,7 +164,8 @@ BIRD_USB_SLOT=1 ./bird-usb.sh ssh 'python3 -B - /dev/mmcblk0p2; ls -a /storage/b
 Build 15's own half of Tools > Update does only that deletion and unpacks the new installer into
 memory. Build 16's installer does the rest. The USB route runs nothing of build 15's. If power is
 lost during the install, look again and go on over USB. After it, no fault should be left. A
-folder `Bird/.lost-1` stays until a computer's disk check: never delete it by hand.
+folder `Bird/.lost-1` stays until a computer's disk check, for which the saves are copied off
+first: never delete it by hand.
 
 Build 16, and the checkout that installs it, need the
 [power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes). Don't go back from build 15 to 13

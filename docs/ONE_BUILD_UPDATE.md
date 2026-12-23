@@ -523,7 +523,11 @@ no block, and nothing reads or deletes them again. The updater, `bird-update.py`
 after every start all do this first. Then the update goes on. The space, at most one unpacked
 build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
 before it fills the file, on the handheld and over USB. That cut the dangerous state from 25,235
-of 51,392 cut points of an install over USB to 7 of 51,452.
+of 51,392 cut points of an install over USB to 7 of 51,452. From each of those 7, with 120 new
+saves made first, the next install finished and no save was lost.
+
+`Bird/.lost-1` can still share blocks with a save made after the cut. Before a computer's disk
+check, copy the saves off the card. Never delete that folder by hand.
 
 **Left as it is:** an old build being deleted ("keep") has the same fault for 4 of 151 cut points.
 Nothing is lost then, but the updater stops until a computer's disk check.

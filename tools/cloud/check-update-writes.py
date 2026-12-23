@@ -783,18 +783,24 @@ def main():
                     # Play on, then the same step again, by the updater on the
                     # real volumes. No save may be lost.
                     wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first"))}
-                    for number, card in cards(work, job[1], job[2], wanted, name):
-                        played = rescue_guest.files(guest.boot(card, "play"))[0]
-                        want = {**installed, **{k: v for k, v in played.items() if "/played" in k}}
-                        assert len(want) == len(installed) + 120, "saves missing before the update"
+                    def again(job):
+                        number, card = job
+                        # A leftover folder may list the same new files. They count where they belong.
+                        played = {k: v for k, v in rescue_guest.files(guest.boot(card, "play"))[0].items()
+                                  if k.startswith("d/ROMS/") and "/played" in k}
+                        want = {**installed, **played}
                         text = guest.press(card, "", "tool link=install")
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k}
                         bad = [k for k in found.keys() | want.keys() if found.get(k) != want.get(k)]
-                        good = "RESULT 0\n" in text and not bad
-                        print("ok" if good else "FAIL", f"{name}: installed again after write {number}",
-                              "" if good else (bad[:5], update_guest.told(text)), flush=True)
-                        failed |= not good
                         card.unlink()
+                        return number, len(played) == 120 and "RESULT 0\n" in text and not bad, bad[:5], text
+
+                    with ThreadPoolExecutor(3) as guests:
+                        for number, good, bad, text in guests.map(again, cards(work, job[1], job[2], wanted, name)):
+                            aside = ", leftovers moved aside" if "moved out of the way" in text else ""
+                            print("ok" if good else "FAIL", f"{name}: installed again after write {number}{aside}",
+                                  "" if good else (bad, update_guest.told(text)), flush=True)
+                            failed |= not good
                 if options.start:
                     wanted = {last} if name.startswith("repair") else set(chosen.values())
                     found = start(options, work, cards(work, job[1], job[2], wanted, name))
