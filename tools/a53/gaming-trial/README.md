@@ -87,7 +87,10 @@ cards as `vmu0/`; keep a copy on the host.
 | `psppos.py`, `schedsum.py`, `pspprof.py` | PSP pictures and saved positions; which thread is busy and what it waits in; what PPSSPP's thread runs |
 | `quiet.sh COMMAND...` | Runs a test muted, and puts mute, volume, governor and its limit back afterwards |
 | `starts.py OUT N LABEL=SYSTEM/FILE=CORE...`, then `startsum.py FILE...` on the host | How long a game takes to start: the first of its system, a new game, the same again. Session, picture, sound, and leaving it |
-| `steps.c`, built on the Mac, in one start of `starts.py` | Where a RetroArch start's time goes: files, libraries, the core's calls, the game file's reads, first picture |
+| `firsts.py`, read by `firstsum.py` | A game's start from the A button in the menu, program, core, first picture, sound: warm, speaker asleep, out of memory, only packed, right after a restart, or loaded ahead by `preload` |
+| `steps.c` | Every call of all programs behind one start, with times (three times slower while it looks). `warm-start-list.txt` is one such start |
+| `preload.c` | Unpacks chosen 128 KiB blocks of SYSTEM's files into memory, with one or more readers |
+| `start-marks.c`, built on the Mac, in one start of `starts.py` | Where a RetroArch start's time goes: files, libraries, the core's calls, the game file's reads, first picture |
 | `psppr.py OUT old\|new SECONDS COUNT [ROM]` | PR1 and PR2: starts and leaves a PSP game, with and without the resume point |
 | `midsave.sh CORE.so save`, then `load N LABEL` | Soulcalibur saved while a disc read is under way, and started again in either core |
 | `threads.py`, `keys.py` | Every thread's priority and cores. Every button of every device: `keys.py check` says which presses were a person's |

@@ -1,0 +1,607 @@
+One warm Game Boy start on A, build 15, recorded with `steps` (every call stopped twice, so times are about three times
+too long: 762 ms to the picture here, 241 without). ms since RetroArch's exec, last three digits of the thread, what it did.
+`open`/`FAIL` = file opened or not found, WAIT = one call over 2 ms, GAP = over 2 ms between two calls. 874 is RetroArch's main thread.
+LR = /usr/lib/libretro, XKB = /usr/share/X11/xkb, PNG = the menu's pictures, MESA = the shader cache, vol = bird-volume.sh.
+"device tree walk" = opens of /sys, /run/udev and /proc/self/fd by libudev, libinput and Mesa, joined.
+
+-428.0 277 supervisor.sh WAIT 402.9 wait4
+-22.9 277 supervisor.sh open /proc/uptime
+-20.5--20.5 277 [device tree walk: 1 opens]
+-19.7 277 supervisor.sh open /dev/null
+-15.7 873 bird-scope START /usr/bin/bird-scope
+-14.5 873 bird-scope open /etc/ld.so.cache
+-14.3 873 bird-scope open /lib/libsystemd.so.0
+-13.8 873 bird-scope open /lib/libc.so.6
+-13.3 873 bird-scope open /lib/libcap.so.2
+-10.8 873 bird-scope open /run/bird/bird-launch-request
+-10.1 873 bird-scope open /storage/bird-data/Bird/state/save-profile
+-9.7 873 bird-scope open /usr/lib/bird/core-id/gambatte
+-9.4 873 bird-scope open /proc/sys/kernel/random/boot_id
+-9.1 873 bird-scope open /proc/PID/stat
+-8.5 873 bird-scope open /run/bird/content-runner.state.tmp.116873
+-8.1 873 bird-scope open /dev/null
+-8.1 873 bird-scope open /storage/bird-data/Bird/log/stock-root-contentkind1.log
+-7.4 873 bird-scope open /run/bird/profile-contract-ready
+-7.1 873 bird-scope open /storage/.config/retroarch/retroarch.cfg
+-6.5 873 bird-scope open /storage/.config/profile.d
+-5.9 873 bird-scope open /run/bird/osd-target.tmp.116873
+-5.1 873 bird-scope open /var/log/exec.log
+-4.9 873 bird-scope FAIL /storage/bird-data/Bird/state/power-mode
+-3.7 873 bird-scope open /run/bird/content-session.lock
+-2.8--2.8 873 [device tree walk: 1 opens]
+-2.2 873 bird-scope open /sys/fs/cgroup/system.slice/bird-content.scope/cgroup.procs
+-1.8 873 bird-scope open /sys/fs/cgroup/system.slice/bird-content.scope/cgroup.freeze
+-1.4 873 bird-scope open /sys/fs/cgroup/system.slice/bird-content.scope/cgroup.events
+-1.3 873 bird-scope open /run/bird/content-session.pid.tmp.116873
+-0.7 874 bird-scope open /proc/self/oom_score_adj
+-0.4 874 START /usr/bin/retroarch
+-0.1 873 bird-scope WAIT 189.9 ppoll
+0.0 875 timeout START /usr/bin/timeout
+0.8 874 open /etc/ld.so.cache
+0.8 875 timeout open /etc/ld.so.cache
+1.1 874 open /lib/liblzma.so.5
+1.1 875 timeout open /lib/libc.so.6
+1.5 874 open /lib/libpipewire-0.3.so.0
+2.2 874 open /lib/libfreetype.so.6
+2.6 874 open /lib/libfontconfig.so.1
+3.1 874 open /lib/libwayland-egl.so.1
+3.6 875 timeout FAIL /usr/lib/locale/locale-archive
+3.7 874 open /lib/libwayland-client.so.0
+3.7 875 timeout FAIL /usr/share/locale/locale.alias
+3.8 875 timeout FAIL /usr/lib/locale/C.UTF-8/LC_IDENTIFICATION
+3.9 875 timeout FAIL /usr/lib/locale/C.utf8/LC_IDENTIFICATION
+3.9 875 timeout FAIL /usr/lib/locale/C/LC_IDENTIFICATION
+4.2 874 open /lib/libwayland-cursor.so.0
+4.7 874 open /lib/libxkbcommon.so.0
+5.2 874 open /lib/libudev.so.1
+5.6 875 timeout WAIT 183.4 call133
+5.6 876 vol: START /flash/bird/bird-volume.sh
+5.8 874 open /lib/libgbm.so.1
+6.3 874 open /lib/libdrm.so.2
+6.6 876 vol: open /etc/ld.so.cache
+6.8 876 vol: open /lib/libc.so.6
+6.9 874 open /lib/libGLESv2.so.2
+7.3 874 open /lib/libEGL.so.1
+7.8 874 open /lib/libz.so.1
+8.3 874 open /lib/libstdc++.so.6
+8.7 876 vol: FAIL /dev/tty
+8.9 874 open /lib/libm.so.6
+9.1 876 vol: FAIL /usr/lib/locale/locale-archive
+9.2 876 vol: FAIL /usr/share/locale/locale.alias
+9.3 876 vol: FAIL /usr/lib/locale/C.UTF-8/LC_IDENTIFICATION
+9.3 876 vol: FAIL /usr/lib/locale/C.utf8/LC_IDENTIFICATION
+9.4 874 open /lib/libmvec.so.1
+9.4 876 vol: FAIL /usr/lib/locale/C/LC_IDENTIFICATION
+10.0 874 open /lib/libgcc_s.so.1
+10.6 874 open /lib/libc.so.6
+11.2 874 open /lib/libbz2.so.1.0
+11.7 874 open /lib/libpng16.so.16
+11.7 876 vol: open /etc/nsswitch.conf
+12.1 876 vol: open /etc/passwd
+12.3 874 open /lib/libexpat.so.1
+12.8 874 open /lib/libffi.so.8
+13.2 876 vol: open /flash/bird/bird-volume.sh
+13.3 874 open /lib/libcap.so.2
+13.8 874 open /lib/libwayland-server.so.0
+14.3 874 open /lib/libglapi.so.0
+16.5 876 vol: open /run/bird/content-runner.state
+17.8 876 vol: open /proc/PID/stat
+21.8 876 vol: WAIT 11.3 read
+22.9 877 vol: open /dev/null
+23.8 874 GAP 2.3 after [mprotect] before [mprotect]
+26.1 877 vol: WAIT 7.4 wait4
+26.4 878 awk START /usr/bin/awk
+27.5 878 awk open /etc/ld.so.cache
+27.7 878 awk open /lib/libresolv.so.2
+27.8 874 open /storage/.config/system/configs/system.cfg
+28.3 878 awk open /lib/libc.so.6
+29.1-29.1 874 [device tree walk: 1 opens]
+29.5 874 open /var/log/exec.log
+30.9 878 awk open /storage/.config/system/configs/system.cfg
+34.5 874 open /storage/.config/retroarch/retroarch.cfg
+35.2 876 vol: GAP 3.4 after [call135] before [call134]
+35.2 874 WAIT 3.4 close
+39.3 876 vol: open /dev/null
+41.5 876 vol: WAIT 23.3 read
+43.3 874 open /etc/ld.so.cache
+43.7 874 FAIL /lib64/libgamemode.so.0
+43.9 879 vol: WAIT 21.4 wait4
+44.0 874 FAIL /usr/lib64/libgamemode.so.0
+44.2 880 vol: open /dev/null
+44.3 874 open /etc/ld.so.cache
+44.4 880 amixer START /usr/bin/amixer
+44.6 874 FAIL /lib64/libgamemode.so
+44.7 874 FAIL /usr/lib64/libgamemode.so
+45.5 880 amixer open /etc/ld.so.cache
+45.7 880 amixer open /lib/libasound.so.2
+45.7 874 open /etc/localtime
+46.2 880 amixer open /lib/libm.so.6
+46.6 880 amixer open /lib/libc.so.6
+46.7 874 open /proc/cpuinfo
+47.5 874 open /proc/cpuinfo
+48.0 874 open /proc/cpuinfo
+48.5 874 open /proc/cpuinfo
+49.0 874 open /proc/cpuinfo
+49.0 880 amixer open /dev/snd/controlC0
+49.6 880 amixer open /usr/share/alsa/alsa.conf
+49.7 874 open /proc/cpuinfo
+50.1 874 open /proc/cpuinfo
+50.6 874 open /proc/cpuinfo
+51.0 874 open /proc/cpuinfo
+51.9 880 amixer open /etc/alsa/conf.d
+52.4 881 WAIT 501.1 futex
+52.6 874 open /usr/lib/libretro
+52.7 880 amixer open /etc/alsa/conf.d/50-pipewire.conf
+53.2 880 amixer open /etc/alsa/conf.d/99-pipewire-default.conf
+53.2 874 open LR/a5200_libretro.info
+53.9 874 open LR/beetle_ngp_libretro.info
+54.0 880 amixer open /usr/share/alsa/cards/aliases.conf
+54.4 880 amixer open /usr/share/alsa/ctl/default.conf
+54.5 874 open LR/beetle_pce_fast_libretro.info
+54.7 880 amixer open /usr/share/alsa/pcm/default.conf
+55.2 880 amixer open /usr/share/alsa/pcm/dmix.conf
+55.2 874 open LR/beetle_vb_libretro.info
+55.7 880 amixer open /usr/share/alsa/pcm/dsnoop.conf
+55.8 874 open LR/beetle_wswan_libretro.info
+56.2 880 amixer open /usr/share/alsa/pcm/hdmi.conf
+56.5 874 open LR/cap32_libretro.info
+56.9 880 amixer open /dev/snd/controlC0
+57.1 874 open LR/dosbox_pure_libretro.info
+57.3 880 amixer open /dev/snd/controlC0
+57.4 880 amixer open /dev/snd/controlC0
+57.8 874 open LR/fake08_libretro.info
+58.0 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (5 failed opens)
+58.3 874 open LR/fbneo_libretro.info
+58.4 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (14 failed opens)
+59.3 874 open LR/flycast2021_libretro.info
+59.4 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (10 failed opens)
+60.1 874 open LR/fmsx_libretro.info
+60.1 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (10 failed opens)
+60.8 874 open LR/freeintv_libretro.info
+60.8 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (10 failed opens)
+61.4 874 open LR/fuse_libretro.info
+61.5 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (9 failed opens)
+62.2 874 open LR/gambatte_libretro.info
+62.2 880 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (4 failed opens)
+62.5 880 amixer open /dev/snd/controlC0
+62.8 880 amixer open /dev/snd/controlC0
+62.8 874 open LR/gearcoleco_libretro.info
+63.0 880 amixer open /dev/snd/controlC0
+63.4 880 amixer open /dev/snd/controlC0
+63.4 874 open LR/gearsystem_libretro.info
+63.6 880 amixer open /dev/snd/controlC0
+63.8 880 amixer open /dev/snd/controlC0
+64.1 874 open LR/genesis_plus_gx_libretro.info
+64.8 874 open LR/gw_libretro.info
+65.4 874 open LR/handy_libretro.info
+66.0 874 open LR/mame2003_plus_libretro.info
+66.7 874 open LR/mgba_libretro.info
+67.4 874 open LR/mupen64plus_next_libretro.info
+68.0 874 open LR/neocd_libretro.info
+68.4 876 vol: WAIT 23.0 read
+68.9 874 open LR/nestopia_libretro.info
+69.6 874 open LR/pcsx_rearmed_libretro.info
+70.2 874 open LR/picodrive_libretro.info
+70.9 882 vol: WAIT 21.1 wait4
+71.1 874 open LR/pokemini_libretro.info
+71.2 883 vol: open /dev/null
+71.4 883 amixer START /usr/bin/amixer
+71.7 874 open LR/prosystem_libretro.info
+72.4 874 open LR/puae2021_libretro.info
+72.6 883 amixer open /etc/ld.so.cache
+72.8 883 amixer open /lib/libasound.so.2
+73.2 874 open LR/snes9x_libretro.info
+73.3 883 amixer open /lib/libm.so.6
+73.7 883 amixer open /lib/libc.so.6
+74.0 874 open LR/stella_libretro.info
+74.6 874 open LR/tic80_libretro.info
+75.3 874 open LR/vecx_libretro.info
+75.9 874 open LR/vice_x64_libretro.info
+76.2 883 amixer open /dev/snd/controlC0
+76.6 874 open LR/yabasanshiro_libretro.info
+76.7 883 amixer open /usr/share/alsa/alsa.conf
+77.0 ######## CORE OPENED
+77.4 874 open LR/gambatte_libretro.so
+79.0 883 amixer open /etc/alsa/conf.d
+79.3 883 amixer open /etc/alsa/conf.d/50-pipewire.conf
+79.8 883 amixer open /etc/alsa/conf.d/99-pipewire-default.conf
+80.5 874 open LR/gambatte_libretro.so
+80.6 883 amixer open /usr/share/alsa/cards/aliases.conf
+81.0 883 amixer open /usr/share/alsa/ctl/default.conf
+81.4 883 amixer open /usr/share/alsa/pcm/default.conf
+81.8 883 amixer open /usr/share/alsa/pcm/dmix.conf
+82.3 883 amixer open /usr/share/alsa/pcm/dsnoop.conf
+82.4 874 open /storage/.config/retroarch/retroarch.cfg
+82.8 883 amixer open /usr/share/alsa/pcm/hdmi.conf
+83.5 883 amixer open /dev/snd/controlC0
+83.9 883 amixer open /dev/snd/controlC0
+84.1 883 amixer open /dev/snd/controlC0
+84.7 883 amixer FAIL /dev/snd/controlC1.. and /dev/aloadC1.. (62 failed opens)
+89.2 883 amixer open /dev/snd/controlC0
+89.4 883 amixer open /dev/snd/controlC0
+89.6 883 amixer open /dev/snd/controlC0
+90.0 883 amixer open /dev/snd/controlC0
+90.1 874 open /storage/.config/retroarch/config/Gambatte/Gambatte.opt
+90.2 883 amixer open /dev/snd/controlC0
+90.4 883 amixer open /dev/snd/controlC0
+93.7 874 open /storage/roms/GB/GAME.gb
+96.0 876 vol: WAIT 24.5 read
+97.6 884 bird-gain START /usr/bin/bird-gain
+97.8 874 FAIL /storage/roms/bios/gb_bios.bin
+98.0 874 GAP 2.5 after [write] before [brk]
+98.9 884 bird-gain open /etc/ld.so.cache
+99.1 884 bird-gain open /lib/libpulse.so.0
+99.6 884 bird-gain open /lib/libc.so.6
+100.1 884 bird-gain open /usr/lib/pulseaudio/libpulsecommon-17.0.so
+100.5 884 bird-gain FAIL /usr/lib/pulseaudio/libm.so.6
+100.6 884 bird-gain open /lib/libm.so.6
+101.0 884 bird-gain FAIL /usr/lib/pulseaudio/libdbus-1.so.3
+101.1 884 bird-gain open /lib/libdbus-1.so.3
+101.1 874 open /storage/bird-data/States/gambatte_p2_s1/GB/GAME.gb/
+101.6 884 bird-gain open /lib/libsndfile.so.1
+101.7 874 open /run/bird
+102.4 884 bird-gain open /lib/libsystemd.so.0
+102.8 884 bird-gain open /lib/libcap.so.2
+102.8 874 open /storage/playlists/logs/Gambatte/GAME.lrtl
+103.6 874 FAIL /tmp/database/cht/Gambatte/GAME.cht
+104.3 874 open /dev/dri
+104.6 874 open /dev/dri/card1
+106.1 874 FAIL /var/run/drmMode
+107.0 874 FAIL /usr/lib/gbm/tls/sun4i-drm_gbm.so
+107.1 874 FAIL /usr/lib/gbm/sun4i-drm_gbm.so
+107.9 884 bird-gain FAIL /storage/.pulse/client.conf
+108.0 884 bird-gain FAIL /storage/.config/pulse/client.conf
+108.0 884 bird-gain open /etc/pulse/client.conf
+108.3 884 bird-gain FAIL /usr/lib64/gconv/gconv-modules.cache
+108.3 874 FAIL /dev/null
+108.3 884 bird-gain FAIL /usr/lib64/gconv/gconv-modules
+108.4 884 bird-gain FAIL /usr/lib64/gconv/gconv-modules.d
+108.4 874 FAIL /storage/.drirc
+108.6-108.7 874 [device tree walk: 2 opens]
+108.9 884 bird-gain FAIL /etc/pulse/client.conf.d
+109.0 884 bird-gain open /dev/shm/
+109.2 874 open /dev/dri
+109.3 884 bird-gain open /dev/urandom
+109.7-110.4 874 [device tree walk: 3 opens]
+110.4 884 bird-gain open /var/run/0-runtime-dir/pulse
+111.0-112.1 874 [device tree walk: 4 opens]
+112.1 884 bird-gain open /storage/.config/pulse/cookie
+112.7-113.8 874 [device tree walk: 4 opens]
+114.5 884 bird-gain open /etc/machine-id
+115.0 874 FAIL /usr/lib/dri/tls/sun4i-drm_dri.so
+115.2 874 open /usr/lib/dri/sun4i-drm_dri.so
+115.3 884 bird-gain WAIT 2.9 ppoll
+115.8 874 open /etc/ld.so.cache
+116.1 874 open /lib/libzstd.so.1
+116.9 874 GAP 2.3 after [mprotect] before [mprotect]
+120.4 874 FAIL /dev/null
+120.5 874 FAIL /storage/.drirc
+120.7-120.9 874 [device tree walk: 2 opens]
+121.3 874 open /dev/dri
+122.0-126.3 874 [device tree walk: 11 opens]
+127.5 874 FAIL /dev/null
+127.6 874 FAIL /storage/.drirc
+127.8-127.9 874 [device tree walk: 2 opens]
+128.3 874 open /dev/dri
+128.8-132.2 874 [device tree walk: 10 opens]
+132.2 876 vol: open /run/bird/volume.lock
+132.5-133.8 874 [device tree walk: 3 opens]
+134.1 874 open /dev/dri
+134.6-134.6 874 [device tree walk: 1 opens]
+134.9 876 vol: WAIT 4.1 wait4
+135.1-135.1 874 [device tree walk: 1 opens]
+135.3 885 flock START /usr/bin/flock
+135.5-136.4 874 [device tree walk: 3 opens]
+136.4 885 flock open /etc/ld.so.cache
+136.7-136.7 874 [device tree walk: 1 opens]
+136.7 885 flock open /lib/libc.so.6
+137.0-138.6 874 [device tree walk: 5 opens]
+139.7 874 FAIL /dev/null
+139.8 874 FAIL /storage/.drirc
+139.9 876 vol: open /run/bird/content-runner.state
+139.9-140.0 874 [device tree walk: 2 opens]
+140.4 874 open /dev/dri
+140.9-141.2 874 [device tree walk: 2 opens]
+141.3 876 vol: open /proc/PID/stat
+141.6-144.1 874 [device tree walk: 7 opens]
+144.3 876 vol: WAIT 9.4 read
+144.5-144.8 874 [device tree walk: 2 opens]
+145.7 874 open /dev/dri
+146.3-146.6 874 [device tree walk: 2 opens]
+146.8 886 awk START /usr/bin/awk
+147.0-147.9 874 [device tree walk: 3 opens]
+148.0 886 awk open /etc/ld.so.cache
+148.2-148.2 874 [device tree walk: 1 opens]
+148.3 886 awk open /lib/libresolv.so.2
+148.6-148.6 874 [device tree walk: 1 opens]
+148.9 886 awk open /lib/libc.so.6
+149.2-150.2 874 [device tree walk: 4 opens]
+150.6 874 open /dev/dri/renderD128
+151.4 886 awk open /storage/.config/system/configs/system.cfg
+153.8 874 open /etc/nsswitch.conf
+154.3 874 open /etc/passwd
+154.9 876 vol: open /dev/null
+155.0 874 open MESA/index
+156.3 876 vol: open /run/bird/content-runner.state
+156.5-157.7 887 [device tree walk: 5 opens]
+157.8 876 vol: open /proc/PID/stat
+159.3 874 FAIL /dev/null
+159.3 874 FAIL /storage/.drirc
+160.9 876 vol: WAIT 25.6 wait4
+161.2 888 bird-gain START /usr/bin/bird-gain
+161.4 874 open /dev/dri
+162.1-162.1 874 [device tree walk: 1 opens]
+162.4 888 bird-gain open /etc/ld.so.cache
+162.6-162.6 874 [device tree walk: 1 opens]
+162.7 888 bird-gain open /lib/libpulse.so.0
+162.9-162.9 874 [device tree walk: 1 opens]
+163.1 888 bird-gain open /lib/libc.so.6
+163.5-163.5 874 [device tree walk: 1 opens]
+163.7 888 bird-gain open /usr/lib/pulseaudio/libpulsecommon-17.0.so
+163.9-163.9 874 [device tree walk: 1 opens]
+164.1 888 bird-gain FAIL /usr/lib/pulseaudio/libm.so.6
+164.2 888 bird-gain open /lib/libm.so.6
+164.2-164.5 874 [device tree walk: 2 opens]
+164.6 888 bird-gain FAIL /usr/lib/pulseaudio/libdbus-1.so.3
+164.7 888 bird-gain open /lib/libdbus-1.so.3
+165.1-165.1 874 [device tree walk: 1 opens]
+165.2 888 bird-gain open /lib/libsndfile.so.1
+165.5-165.5 874 [device tree walk: 1 opens]
+165.7 888 bird-gain open /lib/libsystemd.so.0
+165.8-165.8 874 [device tree walk: 1 opens]
+166.1 888 bird-gain open /lib/libcap.so.2
+166.1-166.1 874 [device tree walk: 1 opens]
+167.0 874 open /dev/dri
+167.4-170.8 874 [device tree walk: 9 opens]
+170.9 888 bird-gain FAIL /storage/.pulse/client.conf
+171.0 888 bird-gain FAIL /storage/.config/pulse/client.conf
+171.1 888 bird-gain open /etc/pulse/client.conf
+171.1-171.1 874 [device tree walk: 1 opens]
+171.3 888 bird-gain FAIL /usr/lib64/gconv/gconv-modules.cache
+171.4 888 bird-gain FAIL /usr/lib64/gconv/gconv-modules
+171.4-171.4 874 [device tree walk: 1 opens]
+171.4 888 bird-gain FAIL /usr/lib64/gconv/gconv-modules.d
+171.9 888 bird-gain FAIL /etc/pulse/client.conf.d
+172.1 888 bird-gain open /dev/shm/
+172.3-172.4 874 [device tree walk: 2 opens]
+172.4 888 bird-gain open /dev/urandom
+172.7 874 open /dev/dri
+173.2-173.2 874 [device tree walk: 1 opens]
+173.4 888 bird-gain open /var/run/0-runtime-dir/pulse
+173.6-175.0 874 [device tree walk: 4 opens]
+175.0 888 bird-gain open /storage/.config/pulse/cookie
+175.4-177.2 874 [device tree walk: 5 opens]
+177.5 888 bird-gain open /etc/machine-id
+177.5-177.5 874 [device tree walk: 1 opens]
+178.1 888 bird-gain WAIT 2.8 ppoll
+178.7 874 FAIL /dev/null
+178.8 874 FAIL /storage/.drirc
+179.0-179.1 874 [device tree walk: 2 opens]
+179.4 874 open /dev/dri
+179.8-182.6 874 [device tree walk: 8 opens]
+182.7 888 bird-gain open /run/bird/content-runner.state
+182.9-182.9 874 [device tree walk: 1 opens]
+183.0 888 bird-gain open /proc/PID/stat
+183.3-183.3 874 [device tree walk: 1 opens]
+183.3 888 bird-gain open /run/bird/content-runner.state
+183.5 888 bird-gain open /proc/PID/stat
+183.6-183.6 874 [device tree walk: 1 opens]
+184.5 874 open /dev/dri
+185.0-189.0 874 [device tree walk: 11 opens]
+189.5 874 open /dev/dri/renderD128
+190.0 874 FAIL /usr/lib/dri/tls/sun4i-drm_dri.so
+190.4 874 open /dev/dri
+190.8-194.0 874 [device tree walk: 11 opens]
+194.8 874 open /dev/dri
+195.3-200.3 874 [device tree walk: 12 opens]
+204.5 874 WAIT 2.7 ioctl d 0xb2
+209.2 874 WAIT 9.3 ioctl d 0xa2
+218.0 ######## SCREEN SET UP (first new buffer)
+218.7 874 open /etc/ld.so.cache
+219.0 874 open /lib/libGLESv2.so
+221.7 874 open XKB/rules/evdev
+223.0 874 open XKB/keycodes/evdev
+225.1 874 open XKB/keycodes/aliases
+225.9 874 open XKB/types/complete
+226.2 874 open XKB/types/basic
+226.6 874 open XKB/types/mousekeys
+227.0 874 open XKB/types/pc
+227.6 874 open XKB/types/iso9995
+227.9 874 open XKB/types/level5
+229.3 874 open XKB/types/extra
+230.2 874 open XKB/types/numpad
+230.5 874 open XKB/types/extra
+231.3 874 open XKB/compat/complete
+231.7 874 open XKB/compat/basic
+232.1 874 open XKB/compat/ledcaps
+232.5 874 open XKB/compat/lednum
+232.8 874 open XKB/compat/iso9995
+233.3 874 open XKB/compat/mousekeys
+234.3 874 open XKB/compat/accessx
+234.7 874 open XKB/compat/misc
+235.3 874 open XKB/compat/ledscroll
+235.6 874 open XKB/compat/misc
+236.2 874 open XKB/compat/xfree86
+236.7 874 open XKB/compat/level5
+237.2 874 open XKB/compat/caps
+237.5 874 open XKB/symbols/pc
+238.1 874 open XKB/symbols/srvr_ctrl
+238.6 874 open XKB/symbols/keypad
+239.0 874 open XKB/symbols/keypad
+239.9 874 open XKB/symbols/us
+240.6 874 open XKB/symbols/inet
+245.6 874 open /sys/bus
+246.0 874 open /sys/class
+246.2-331.2 874 [device tree walk: 431 opens]
+331.4 874 open /dev/input/event3
+331.6 874 open /dev/input/event3
+331.9-336.2 874 [device tree walk: 25 opens]
+336.5 874 open /dev/input/event2
+336.6 874 open /dev/input/event2
+336.9-342.6 874 [device tree walk: 33 opens]
+342.8 874 open /dev/input/event0
+343.0 874 open /dev/input/event0
+343.5 874 open /sys/bus
+343.9 874 open /sys/class
+344.2-387.4 874 [device tree walk: 217 opens]
+388.1 874 open /sys/bus
+388.4 874 open /sys/class
+388.7-431.9 874 [device tree walk: 217 opens]
+432.6 874 open /sys/bus
+432.9 874 open /sys/class
+433.2-476.4 874 [device tree walk: 217 opens]
+478.4 874 open /sys/bus
+478.7 874 open /sys/class
+478.9-544.4 874 [device tree walk: 332 opens]
+544.8 874 open /dev/input/event4
+545.6-553.0 874 [device tree walk: 43 opens]
+553.6 881 open /storage/joypads
+554.0-554.0 874 [device tree walk: 2 opens]
+554.2 881 WAIT 81.7 futex
+554.3-556.2 874 [device tree walk: 11 opens]
+556.5 874 open /dev/input/js0
+558.0 874 GAP 2.1 after [write] before [openat MESA/dd/210051976e8269059d90adaf4c3f3d752bc366]
+560.1 874 open MESA/dd/210051976e8269059d90adaf4c3f3d752bc366
+561.4 874 open MESA/85/5926103874f0edf5b7cd04a2a44da9180610bc
+562.2 874 open MESA/f1/38a46f15aadb9ce5186c8d41d1c4b68cfd2b36
+563.7 874 open MESA/94/981eef758f4ff8b7e3a3abb97c1c8376294f62
+564.7 874 open MESA/85/5926103874f0edf5b7cd04a2a44da9180610bc
+565.5 874 open MESA/ef/7e5d1253f7c6878db565eb49576dba07302dbb
+567.7 874 open MESA/bd/2be7144cd980164b3d2a617480311b244a1331
+568.6 874 open MESA/64/763462003e10a2097bbd87006b6651b104e318
+569.4 874 open MESA/65/7e3525d19b06c71d14ac98080ee993f01f25af
+571.4 874 open MESA/7e/9d445cfebc3cbea6826da7ac541d3b12759442
+572.4 874 open MESA/c0/b65680a7a8f6aa7f2ebbccb35107b59dff80f6
+573.1 874 open MESA/65/7e3525d19b06c71d14ac98080ee993f01f25af
+575.7 874 open /usr/share/retroarch-assets/xmb/monochrome/font.ttf
+576.2 874 WAIT 4.8 read
+581.9 874 GAP 6.3 after [mmap] before [ioctl d 0x42]
+589.1 874 GAP 3.6 after [mmap] before [munmap]
+594.0 874 open /usr/lib/spa-0.2/support/libspa-support.so
+595.3 874 open /proc/cpuinfo
+596.1 874 open /etc/passwd
+596.8 874 open /usr/share/pipewire/client.conf
+597.4 874 FAIL /sys/class/dmi/id/product_name
+597.5 874 FAIL /sys/class/dmi/id/sys_vendor
+597.6 874 FAIL /sys/class/dmi/id/board_vendor
+597.6 874 FAIL /sys/class/dmi/id/bios_vendor
+598.2 874 open /usr/lib/spa-0.2/support/libspa-dbus.so
+598.7 874 open /etc/ld.so.cache
+599.0 874 open /lib/libdbus-1.so.3
+599.4 874 open /lib/libsystemd.so.0
+601.5 874 open /etc/passwd
+602.0 874 open /etc/passwd
+602.7 874 open /usr/lib/pipewire-0.3/libpipewire-module-rt.so
+604.3 874 open /usr/lib/pipewire-0.3/libpipewire-module-protocol-native.so
+605.3 874 open /usr/lib/pipewire-0.3/libpipewire-module-client-node.so
+606.2 874 open /usr/lib/pipewire-0.3/libpipewire-module-client-device.so
+606.9 874 open /usr/lib/pipewire-0.3/libpipewire-module-adapter.so
+607.6 874 open /usr/lib/pipewire-0.3/libpipewire-module-metadata.so
+608.4 874 open /usr/lib/pipewire-0.3/libpipewire-module-session-manager.so
+609.8 874 open /proc/self/task/116889/comm
+612.4 889 audio_driver WAIT 3.9 epoll_pwait
+613.2 874 open /proc/self/task/116890/comm
+614.2 890 data-loop.0 WAIT 19.4 epoll_pwait
+614.3 874 open /usr/lib/spa-0.2/audioconvert/libspa-audioconvert.so
+620.0 874 open /proc/cpuinfo
+620.5 874 open /proc/cpuinfo
+621.0 874 open /proc/cpuinfo
+621.5 874 open /proc/cpuinfo
+622.1 874 GAP 3.1 after [brk] before [mmap]
+626.1 889 audio_driver GAP 2.2 after [mprotect] before [mprotect]
+626.2 874 open /etc/passwd
+626.9 874 open /usr/share/pipewire/client.conf
+627.5 874 FAIL /sys/class/dmi/id/product_name
+627.6 874 FAIL /sys/class/dmi/id/sys_vendor
+627.6 874 FAIL /sys/class/dmi/id/board_vendor
+627.7 874 FAIL /sys/class/dmi/id/bios_vendor
+628.4 874 open /etc/passwd
+629.1 874 open /etc/passwd
+629.3 889 audio_driver WAIT 5.2 epoll_pwait
+630.0 ######## SOUND CARD OPENED
+632.0 874 open /proc/self/task/116891/comm
+633.1 874 WAIT 2.2 futex
+633.9 890 data-loop.0 WAIT 10.4 epoll_pwait
+634.8 889 audio_driver WAIT 182.4 epoll_pwait
+635.4 891 microphone_dri WAIT 181.8 epoll_pwait
+636.0 881 open PNG/menu_pause.png
+636.3 874 open /usr/share/retroarch-assets/xmb/monochrome/font.ttf
+636.5 881 open PNG/menu_frameskip.png
+636.8 874 WAIT 5.3 read
+636.9 881 open PNG/menu_rewind.png
+637.3 881 open PNG/resume.png
+637.7 881 open PNG/menu_hourglass.png
+638.2 881 open PNG/menu_check.png
+638.6 881 open PNG/menu_add.png
+639.0 ######## SOUND RUNNING
+639.1 881 open PNG/menu_exit.png
+639.5 881 open PNG/menu_info.png
+639.9 881 open PNG/menu_achievements.png
+640.3 881 open PNG/menu_volume_med.png
+641.6 881 open PNG/menu_volume_max.png
+642.3 874 GAP 5.4 after [close] before [ioctl d 0x42]
+642.4 881 open PNG/menu_volume_min.png
+642.9 881 open PNG/menu_volume_mute.png
+644.3 881 WAIT 3.4 mprotect
+644.3 890 data-loop.0 WAIT 3.4 read
+647.9 890 data-loop.0 WAIT 7.1 epoll_pwait
+649.2 874 open /usr/share/retroarch-assets/xmb/monochrome/font.ttf
+650.8 874 WAIT 6.4 read
+655.3 890 data-loop.0 WAIT 10.4 epoll_pwait
+657.4 874 GAP 4.5 after [close] before [ioctl d 0x42]
+663.6 874 open /usr/share/retroarch-assets/xmb/monochrome/font.ttf
+664.1 874 WAIT 6.2 read
+666.0 890 data-loop.0 WAIT 10.3 epoll_pwait
+667.2 881 GAP 2.3 after [mprotect] before [mprotect]
+670.5 874 GAP 3.9 after [close] before [ioctl d 0x42]
+676.0 874 open /usr/lib/libretro
+676.4 890 data-loop.0 WAIT 10.4 epoll_pwait
+677.0 874 open LR/a5200_libretro.info
+677.7 874 open LR/beetle_ngp_libretro.info
+678.2 874 open LR/beetle_pce_fast_libretro.info
+678.8 874 open LR/beetle_vb_libretro.info
+679.3 874 open LR/beetle_wswan_libretro.info
+679.8 874 open LR/cap32_libretro.info
+680.3 874 open LR/dosbox_pure_libretro.info
+680.8 874 open LR/fake08_libretro.info
+681.3 874 open LR/fbneo_libretro.info
+682.2 874 open LR/flycast2021_libretro.info
+682.8 874 open LR/fmsx_libretro.info
+683.4 874 open LR/freeintv_libretro.info
+683.9 874 open LR/fuse_libretro.info
+684.5 874 open LR/gambatte_libretro.info
+685.0 874 open LR/gearcoleco_libretro.info
+685.6 874 open LR/gearsystem_libretro.info
+686.1 874 open LR/genesis_plus_gx_libretro.info
+686.7 874 open LR/gw_libretro.info
+687.0 890 data-loop.0 WAIT 10.5 epoll_pwait
+687.3 874 open LR/handy_libretro.info
+687.9 874 open LR/mame2003_plus_libretro.info
+688.4 874 open LR/mgba_libretro.info
+689.0 874 open LR/mupen64plus_next_libretro.info
+689.6 874 open LR/neocd_libretro.info
+690.2 874 open LR/nestopia_libretro.info
+690.8 874 open LR/pcsx_rearmed_libretro.info
+691.4 874 open LR/picodrive_libretro.info
+692.0 874 open LR/pokemini_libretro.info
+692.5 874 open LR/prosystem_libretro.info
+693.1 874 open LR/puae2021_libretro.info
+693.7 874 open LR/snes9x_libretro.info
+694.3 874 open LR/stella_libretro.info
+694.8 874 open LR/tic80_libretro.info
+695.4 874 open LR/vecx_libretro.info
+695.9 874 open LR/vice_x64_libretro.info
+696.5 874 open LR/yabasanshiro_libretro.info
+697.7 890 data-loop.0 WAIT 10.5 epoll_pwait
+699.2 874 open /dev
+700.1 874 open /proc/modules
+706.2 874 open /storage/playlists/builtin/content_history.lpl
+707.1 874 open /storage/playlists/builtin/content_image_history.lpl
+707.8 874 open /storage/playlists/builtin/content_music_history.lpl
+708.4 890 data-loop.0 WAIT 10.5 epoll_pwait
+708.8 874 open /storage/playlists/builtin/content_video_history.lpl
+712.8 874 WAIT 2.1 ioctl d 0xb2
+719.3 890 data-loop.0 WAIT 10.2 epoll_pwait
+719.3 874 WAIT 15.9 ppoll
+729.6 890 data-loop.0 WAIT 10.7 epoll_pwait
+735.0 ######## FIRST PICTURE
