@@ -3,10 +3,14 @@
 A dirty FAT flag is not a license to repair arbitrary filesystem damage.
 Never pass a device or an owner image. The observed source images remain
 unchanged unless the caller explicitly opts into dirty-byte normalization.
-The optional FSInfo accounting proof is observation-only.
+The optional FSInfo accounting proof is observation-only. So is allow_lost: a
+cut between a file's block mark and its name leaves a block nobody owns. That
+is the safe order, and birdOS's own check of BIRD at each start collects it.
 """
 import hashlib
+import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import stat
@@ -116,7 +120,39 @@ def accounting_only(flash, checked, checked_digest):
     return changed and expected.hexdigest() == checked_digest
 
 
-def check_cut(disks, *, normalize=False, allow_fsinfo=False):
+# All that fsck.fat may say about a volume that only lost track of a few blocks.
+LOST_SAYS = re.compile("|".join((
+    r"fsck\.fat .*",
+    r"There are differences between boot sector and its backup\.",
+    r"This is mostly harmless\. Differences: \(offset:original/backup\)",
+    r"\s*65:01/00", r"\s*Not automatically fixing this\.",
+    r"Reclaimed (\d+) unused clusters? \(\d+ bytes\)(?: in \d+ chains?)?\.",
+    r"Dirty bit is set\. Fs was not properly unmounted and some data may be corrupt\.",
+    r"\s*Automatically removing dirty bit\.",
+    r"Free cluster summary wrong \(\d+ vs\. really \d+\)", r"\s*Auto-correcting\.",
+    r"\*\*\* Filesystem was changed \*\*\*", r"Writing changes\.", r"Leaving filesystem unchanged\.",
+    r".*: \d+ files, \d+/\d+ clusters", "")))
+LOST_MOST = 64  # An ordinary cut loses one or two. More would add up over updates.
+
+
+def fat_files(image):
+    """Every file on a FAT image but what fsck.fat collected, by content."""
+    with tempfile.TemporaryDirectory(dir=image.parent) as work:
+        subprocess.run(["mcopy", "-s", "-n", "-i", image, "::/", work], check=True,
+                       env=dict(os.environ, MTOOLS_SKIP_CHECK="1"), stdout=subprocess.DEVNULL)
+        return {str(f.relative_to(work)): digest(f) for f in Path(work).rglob("*")
+                if f.is_file() and not re.fullmatch(r"FSCK\d{4}\.REC", f.name, re.I)}
+
+
+def lost_only(flash, checked, says):
+    """How many blocks were lost, if nothing else is wrong. Otherwise 0."""
+    found = [LOST_SAYS.fullmatch(line) for line in says.splitlines()]
+    lost = max((int(m[1]) for m in found if m and m[1]), default=0)
+    return lost if all(found) and lost <= LOST_MOST and fat_files(flash) == fat_files(checked) else 0
+
+
+def check_cut(disks, *, normalize=False, allow_fsinfo=False, allow_lost=False):
+    require(not (normalize and allow_lost), "lost blocks are observation-only")
     require(not (normalize and allow_fsinfo), "FSInfo accounting proof is observation-only")
     flash, data = map(Path, disks)
     regular(flash)
@@ -150,6 +186,8 @@ def check_cut(disks, *, normalize=False, allow_fsinfo=False):
         actual = digest(checked)
         if prefix[65] == 1 and actual == expected.hexdigest():
             classification = DIRTY
+        elif allow_lost and (lost := lost_only(flash, checked, status.stdout + result.stdout)):
+            classification = f"FAT dirty bit and {lost} lost cluster" + "s"*(lost > 1)
         else:
             require(allow_fsinfo and accounting_only(flash, checked, actual), diagnostic)
             classification = ACCOUNTING
