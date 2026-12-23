@@ -1086,7 +1086,7 @@ the owner kills it once nothing else is left in the scope.
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
 states the fixed device facts instead of detecting them, but only for the
-`device_info.txt` version it was written against (0.1.15). Any other version
+`device_info.txt` versions it knows (0.1.15 and 0.2.9). Any other version
 detects as before. It also looks up the built-in pad in the controller
 database. ROCKNIX reads an EmulationStation file that birdOS does not have, so
 ports got SDL's guess, with A/B and X/Y swapped. A PortMaster update ends by
