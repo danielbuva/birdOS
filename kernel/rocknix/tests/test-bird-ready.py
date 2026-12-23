@@ -4,6 +4,7 @@
 The scripts run on an empty made-up card, with every absolute path moved into
 it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
+import hashlib
 import os
 import re
 import shutil
@@ -223,6 +224,50 @@ class Ready(unittest.TestCase):
                 (self.root/SYSTEM_CFG).write_text(text)
                 self.handed_over("prepare")
                 self.handed_over("start")
+
+    def test_warm_only_reads(self):
+        """Nothing changes and nothing is judged, also on a card that needs a repair."""
+        def state():
+            return {p.relative_to(self.root): os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None
+                    for p in self.root.rglob("*")}
+        for damage in (None, "retroarch/retroarch.cfg", "profile.d/090-ui_service", "system/configs/system.cfg"):
+            with self.subTest(missing=damage):
+                if damage:
+                    (self.root/CONFIG/damage).unlink(missing_ok=True)
+                before = state()
+                self.assertEqual(self.run_tool("warm").returncode, 0)
+                self.assertEqual(state(), before)
+
+    def test_background_is_checked_after_the_start(self):
+        folder = self.root/"flash/bird-releases/v1"
+        folder.mkdir(parents=True)
+        (self.root/"proc").mkdir(exist_ok=True)
+        (self.root/"proc/cmdline").write_text("quiet bird_release=v1 rw\n")
+        image = self.root/"flash/bird/launcher-base.xrgb"
+        image.write_bytes(os.urandom(852848))
+        log = self.root/"var/log/boot.log"
+        row = "file\tbird/launcher-base.xrgb\t644\t852848\t" + hashlib.sha256(image.read_bytes()).hexdigest()
+        (folder/"deploy-manifest.tsv").write_text(f"schema\tx\n{row}\nfile\tbird/z\t644\t1\t{'0'*64}\n")
+        # Not confirmed is not used, whatever the reason.
+        def hidden(why):
+            self.assertEqual(self.run_tool("picture").returncode, 1)
+            self.assertTrue(log.read_text().endswith(f"bird-ready picture: {why}, not used\n"), log.read_text())
+        for path, why in ((self.root/"proc/cmdline", "no release named"), (folder/"deploy-manifest.tsv", "not in the manifest"),
+                          (image, "not readable")):
+            path.rename(self.root/"away")
+            hidden(why)
+            path.mkdir()    # opens, and every read fails
+            hidden(why)
+            path.rmdir()
+            (self.root/"away").rename(path)
+        done = self.run_tool("picture").returncode
+        if done and log.read_text().endswith("not readable, not used\n"):
+            self.skipTest("no SHA-256 from this kernel")
+        self.assertEqual(done, 0)
+        with image.open("r+b") as f:
+            f.seek(400000)
+            f.write(b"damage")
+        hidden("damaged")
 
     def test_storage(self):
         """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""

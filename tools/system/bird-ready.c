@@ -7,22 +7,27 @@
  * for something rare, it runs bird-autostart, which repairs as before.
  * The hardware is the same on every RG34XX-SP, so no control is looked for.
  *
+ *   bird-ready warm      read what the others will compare, so it is in memory by then
  *   bird-ready storage   the games' and media folders are where fixed-storage.sh puts them
  *   bird-ready prepare   what bird-autostart --prepare leaves behind
  *   bird-ready finish    the rest, up to application-contract-ready
  *   bird-ready start     prepare and finish in one go, as every start does
+ *   bird-ready picture   the rest of the release check: the menu's background
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/if_alg.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
@@ -591,13 +596,109 @@ static void storage(void)
     _exit(127);
 }
 
+/* About twenty small files all over /storage. PID 1 runs this beside the
+ * mounts `start` waits for. It only reads and judges nothing. */
+static void warm(void)
+{
+    static const char *const looked_at[] = {
+        CONFIG "retroarch/retroarch-core-options.cfg", CONFIG "retroarch/retroarch.cfg",
+        CONFIG "autostart", DEV "prewarm-retroarch", DEV "trace-autostart", DEV "authorized_keys",
+        "/storage/roms/pico-8", "/etc/profile.d/999-export" };
+    char text[4096];
+    struct stat st;
+    load(SETTINGS, settings, sizeof settings);
+    for (size_t i = 0; i < COUNT(fixed); i++)
+        load(fixed[i].path, text, sizeof text);
+    for (size_t i = 0; i < COUNT(copies); i++) {
+        load(copies[i].source, text, sizeof text);
+        load(copies[i].path, text, sizeof text);
+    }
+    for (size_t i = 0; i < COUNT(links); i++)
+        if (readlink(path(links[i].path), text, sizeof text) < 0)
+            continue;
+    for (size_t i = 0; i < COUNT(looked_at); i++)
+        if (stat(path(looked_at[i]), &st))
+            continue;
+    load(UNIT, text, sizeof text);
+}
+
+/* SHA-256 from the kernel, as the release check uses it. */
+static bool digest(const char *name, char hex[65])
+{
+    struct sockaddr_alg sha = { .salg_family = AF_ALG, .salg_type = "hash", .salg_name = "sha256" };
+    static unsigned char block[65536];
+    unsigned char sum[32];
+    ssize_t n = -1;
+    int file = open(path(name), O_RDONLY | O_CLOEXEC);
+    int sock = socket(AF_ALG, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    int hash = sock < 0 || bind(sock, (struct sockaddr *)&sha, sizeof sha) ? -1 : accept4(sock, NULL, NULL, SOCK_CLOEXEC);
+    while (file >= 0 && hash >= 0 && (n = read(file, block, sizeof block)) > 0)
+        if (send(hash, block, n, MSG_MORE) != n)
+            break;
+    bool done = !n && read(hash, sum, sizeof sum) == sizeof sum;
+    for (size_t i = 0; i < sizeof sum && done; i++)
+        sprintf(hex + 2 * i, "%02x", sum[i]);
+    if (hash >= 0)
+        close(hash);
+    if (sock >= 0)
+        close(sock);
+    if (file >= 0)
+        close(file);
+    return done;
+}
+
+/* post-flash.sh leaves this file's digest to us: it is half of what it would
+ * have to read before storage is ready, and nothing runs from it. Reading it
+ * now also has it in memory for the first way back to the menu. One that is
+ * damaged, can't be read or can't be checked is hidden, and the menu then
+ * draws its plain background. */
+#define PICTURE FLASH "launcher-base.xrgb"
+static const char *picture_fault(void)
+{
+    static char manifest[512 * 1024];
+    char text[4096], name[256], have[65] = "";
+    ssize_t size = load("/proc/cmdline", text, sizeof text - 1);
+    text[size > 0 ? size : 0] = 0;
+    char *release = strstr(text, "bird_release=");
+    if (!release)
+        return "no release named";
+    release += strlen("bird_release=");
+    release[strcspn(release, " \n")] = 0;
+    snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
+    size = load(name, manifest, sizeof manifest - 1);
+    manifest[size > 0 ? size : 0] = 0;
+    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
+    if (!end || end - row < 65 || end[-65] != '\t')
+        return "not in the manifest";
+    if (!digest(PICTURE, have))
+        return "not readable";
+    return memcmp(end - 64, have, 64) ? "damaged" : NULL;
+}
+
+static int picture(void)
+{
+    const char *fault = picture_fault();
+    if (!fault)
+        return 0;
+    note("bird-ready picture: %s, not used\n", fault);
+#ifndef BIRD_READY_TEST
+    if (mount("/dev/null", PICTURE, NULL, MS_BIND, NULL))
+        note("bird-ready picture: %s\n", strerror(errno));
+#endif
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
+    if (argc == 2 && !strcmp(argv[1], "warm")) {
+        warm();
+        return 0;
+    }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))
         way++;
-    if (argc != 2 || way == COUNT(ways))
+    if (argc != 2 || (way == COUNT(ways) && strcmp(argv[1], "picture")))
         return 2;
     whole = way == 3;
     prepare = way == 1 || whole;
@@ -612,6 +713,8 @@ int main(int argc, char **argv)
         dup2(bootlog, 2);
     }
 #endif
+    if (argc == 2 && !strcmp(argv[1], "picture"))
+        return picture();
     if (!way) {
         storage();
         return 0;

@@ -105,10 +105,10 @@ Nothing reads systemd unit files, nor user units in
    partially configured system.
 
    `fixed-storage.sh` still validates and repairs the ROM and media mounts.
-5. **Persistent launcher ownership:** after `prepare_sysroot` establishes the
-   final tree, init signals the early launcher. The launcher retains exact
-   storage and configuration descriptors and acknowledges them before special
-   mounts move. The same process remains the input owner across `switch_root`.
+5. **Persistent launcher ownership:** once `mount_storage` has the complete
+   tree at `/storage`, init signals the early launcher. The launcher retains exact
+   storage and configuration descriptors and acknowledges them beside init's next
+   steps, before `prepare_sysroot` moves the mount below the final root. The same process remains the input owner across `switch_root`.
 6. **Final-root supervision:** bird-init mounts `/tmp` and `/var`, writes the
    built-in devices' recorded udev records and starts the menu supervisor as
    soon as storage and seatd are up. It adopts the early launcher through the PID waiter

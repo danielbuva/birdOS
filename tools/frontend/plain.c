@@ -175,10 +175,10 @@ int main(int argc, char **argv)
 			if (errno == EINTR) continue;
 			return 1;
 		}
-		/* Everything from the card is read here, before the root moves. */
+		/* Everything from the card is read here. After the answer below /storage moves. */
 		if (wait[1].fd >= 0 && wait[1].revents) {
 			close(wait[1].fd), wait[1].fd = -1;
-			card = "/sysroot", card_known = 1, lists = 1U << MENU_LIST_SYSTEMS;
+			card_known = 1, lists = 1U << MENU_LIST_SYSTEMS;
 			read_menu_from_card();
 			publish("bird-storage-anchor-ready", "ready\n");
 			go(page, row[selected]);

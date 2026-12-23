@@ -183,7 +183,9 @@ functionality. The audit's time saving remains an estimate.
 The board's remaining 153 shell operations have no supplied per-process
 CSV in this environment. Do not infer that the current opt-in native
 initial dispatch replaced all of them. One independently testable
-follow-up is `bird-early.sh root-ready` after successful prepare_sysroot.
+follow-up is `bird-early.sh root-ready`, since 2026-12-23 started after
+mount_storage and awaited before prepare_sysroot, which init follows by
+disarming the watchdog.
 It used one external BusyBox usleep per iteration of a 500 × 1 ms
 storage acknowledgement loop. In the opt-in native archive only, the
 existing /init binary now accepts a read-only non-PID1 operation:

@@ -62,7 +62,7 @@ watchdog = source.index('/bird-early.sh watchdog >/dev/null 2>&1 &')
 launcher = source.index('"$LAUNCHER" >>"$LOG" 2>&1 &')
 assert watchdog < launcher < source.index('\nesac\n') < source.index('log_leds()')
 assert '\n\t\texit\n' in source[launcher:source.index('\nesac\n')]
-assert 'storage-anchor-ready >"$WATCHDOG_DISARM"' in source
+assert 'storage-anchor-ready >' not in source  # init does, after prepare_sysroot
 assert 'status=fatal reason=storage-readiness-timeout' in source
 assert 'launcher_exit=detected' not in source
 PY
@@ -231,6 +231,8 @@ EOF
 awk -f "$INIT_REWRITE" "$OFFICIAL_INIT_FIXTURE" >"$GENERATED_INIT_RAW"
 sed -e 's#/bird-early\.sh#"$BIRD_EARLY"#g' \
 	-e 's#>/dev/kmsg#>>"$KMSG"#g' \
+	-e 's#>/run/bird/boot-watchdog-disarmed#>"$TMP/disarmed"#' \
+	-e 's#/sysroot/storage/#"$TMP/moved"/#' \
 	-e 's#in /run/bird-data /birddata#in "$LOG_ROOT_A" "$LOG_ROOT_B"#g' \
 	"$GENERATED_INIT_RAW" >"$GENERATED_INIT"
 
@@ -242,7 +244,10 @@ BIRD_EARLY=$TMP/bird-early-mock
 /bin/mkdir -p "$LOG_ROOT_A/Bird/log"
 cat >"$BIRD_EARLY" <<'EOF'
 #!/bin/bash
+# The menu's answer comes after init's next step and before the mount moves.
+[ "$1" != root-ready ] || while ! grep -q check_update "$INIT_EVENTS"; do :; done
 printf 'bird-early:%s\n' "$1" >>"$INIT_EVENTS"
+[ "$1" != root-ready ] || exit "${ANCHOR_RESULT:-0}"
 EOF
 /bin/chmod 0755 "$BIRD_EARLY"
 export INIT_EVENTS
@@ -254,7 +259,11 @@ mount_storage() {
 	return "$MOUNT_RESULT"
 }
 check_update() { printf '%s\n' check_update >>"$INIT_EVENTS"; }
-prepare_sysroot() { printf '%s\n' prepare_sysroot >>"$INIT_EVENTS"; }
+prepare_sysroot() {
+	printf '%s\n' prepare_sysroot >>"$INIT_EVENTS"
+	[ "${MOVE_RESULT:-0}" != 0 ] || /bin/mkdir -p "$TMP/moved/bird-data/Bird"
+	return "${PREPARE_RESULT:-0}"
+}
 error() { printf 'error:%s:%s\n' "$1" "$2" >>"$INIT_EVENTS"; }
 sleep() {
 	printf 'fatal-sleep:%s\n' "$1" >>"$INIT_EVENTS"
@@ -304,12 +313,13 @@ bird-early:init-start
 load_modules
 mount_storage
 check_update
-prepare_sysroot
 bird-early:root-ready
+prepare_sysroot
 bird-early:handoff
 stock-handoff
 EOF
 cmp "$TMP/expected-init-success" "$INIT_EVENTS"
+[ "$(/bin/cat "$TMP/disarmed")" = storage-anchor-ready ]
 cat >"$TMP/expected-kmsg" <<'EOF'
 bird-init step=load_modules
 bird-init step=mount_storage
@@ -321,6 +331,23 @@ bird-handoff mark=before-moves
 EOF
 cmp "$TMP/expected-kmsg" "$KMSG"
 [ ! -e "$LOG_ROOT_A/Bird/log/mount-storage-latest.log" ]
+
+# A menu that never answers, a SYSTEM without PID 1 and a storage mount that
+# did not move: the start goes on and the watchdog stays armed.
+for FAILED in ANCHOR_RESULT PREPARE_RESULT MOVE_RESULT; do
+	: >"$INIT_EVENTS"
+	/bin/rm -rf "$TMP/disarmed" "$TMP/moved"
+	(
+		export "$FAILED=1"
+		# shellcheck source=/dev/null
+		. "$GENERATED_INIT"
+	)
+	cmp "$TMP/expected-init-success" "$INIT_EVENTS"
+	[ ! -e "$TMP/disarmed" ] || {
+		printf 'disarmed after a failed %s\n' "$FAILED" >&2
+		exit 1
+	}
+done
 
 # Execute the real watchdog case with only fixed paths and BusyBox operations
 # redirected into a private fixture. This proves the failure capture, healthy

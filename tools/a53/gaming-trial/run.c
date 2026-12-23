@@ -1,5 +1,5 @@
 // Lab only, LD_PRELOAD. Game speed: core runs, pictures and sound samples made per second (speed.txt, one line every 2 s).
-// Totals so far are in the mapped file clock (samples, runs, pictures, repeats, sample rate): samples / rate is the game's own time.
+// Totals so far are in the mapped file clock (samples, runs, pictures, repeats, first sample rate, rate now): samples / rate is the game's own time.
 // With RUNTRACE set, from 14 s a 1.5 s timeline of runs, swaps, commits and blocking waits goes to runs.txt.
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -22,7 +22,9 @@ static void *(*S(void))(void *, const char *) { if (!sym) sym = (void *(*)(void 
 static struct { W at, dur, cpu, x; const char *n; int tid; } ev[20000]; static int nev; static volatile int rec;
 static void add(const char *n, W w, W u, W x) { if (!rec) return; int i = __atomic_fetch_add(&nev, 1, __ATOMIC_RELAXED); if (i < 20000) { ev[i].at = w; ev[i].dur = ns(1) - w; ev[i].cpu = ns(3) - u; ev[i].x = x; ev[i].n = n; ev[i].tid = syscall(SYS_gettid); } }
 static volatile W runs, pics, dupes, samples, runns, runcpu, swaps, swapns, audns, commits;
-static volatile W *ck; static void tell(void) { if (ck) { ck[0] = samples; ck[1] = runs; ck[2] = pics; ck[3] = dupes; } }
+static volatile W *ck; static double rate, made; /* made: samples at the first rate, so the game's clock goes on when a core changes its rate */
+static void count(long n) { samples += n; made += ck && rate > 0 ? n * (double)ck[4] / rate : n; }
+static void tell(void) { if (ck) { ck[0] = (W)made; ck[5] = (W)rate; ck[1] = runs; ck[2] = pics; ck[3] = dupes; } }
 static void (*rrun)(void), (*s1)(int16_t, int16_t); static size_t (*sb)(const int16_t *, size_t); static void (*vr)(const void *, unsigned, unsigned, size_t);
 /* The sound's evenness, to aud.txt: B time frames (core to RetroArch), W time frames left-in-the-card zeros-at-the-end (RetroArch to ALSA). */
 static struct { W at; long n, left, zero; char k; } au[400000]; static volatile int nau;
@@ -32,10 +34,13 @@ long snd_pcm_writei(void *p, const void *d, unsigned long n) { static long (*r)(
     long f = b(p, 1), z = 0, left = -1; const char *c = d; for (; z < (long)n; z++) { long i = 0; while (i < f && !c[(n - 1 - z) * f + i]) i++; if (i < f) break; }
     dl(p, &left); long v = r(p, d, n); ad('W', v, left, z); return v; }
 static void run(void) { W w = ns(1), u = ns(3), s = samples; rrun(); runs++; runns += ns(1) - w; runcpu += ns(3) - u; tell(); ad('R', samples - s, 0, 0); add("run", w, u, samples - s); }
-static void one(int16_t l, int16_t r) { samples++; s1(l, r); }
-static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); ad('B', n, 0, 0); samples += n; tell(); audns += ns(1) - w; add(" audio", w, u, n); return v; }
+static void one(int16_t l, int16_t r) { count(1); s1(l, r); }
+static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); ad('B', n, 0, 0); count(n); tell(); audns += ns(1) - w; add(" audio", w, u, n); return v; }
 static void video(const void *d, unsigned a, unsigned b, size_t p) { W w = ns(1), u = ns(3); if (d) pics++; else dupes++; vr(d, a, b, p); add(d ? " picture" : " repeat", w, u, a << 16 | b); }
-static void (*gav)(void *); static void av(void *p) { gav(p); double d; memcpy(&d, (char *)p + 32, 8); if (ck) ck[4] = (W)d; }   /* geometry is 20 bytes, then fps and sample rate as doubles */
+static void (*gav)(void *); static void av(void *p) { gav(p); double d; memcpy(&d, (char *)p + 32, 8); if (d > 0) rate = d; if (ck && !ck[4]) ck[4] = (W)d; }   /* geometry is 20 bytes, then fps and sample rate as doubles */
+static _Bool (*en)(unsigned, void *); static void (*sete)(void *);
+static _Bool env(unsigned c, void *p) { if (c == 32 && p) { double d; memcpy(&d, (char *)p + 32, 8); if (d > 0) { rate = d; ad('A', (long)d, 0, 0); } } return en(c, p); }   /* SET_SYSTEM_AV_INFO: a new rate */
+static void hse(void *f) { en = f; sete((void *)env); }
 static void (*set1)(void *), (*setb)(void *), (*setv)(void *);
 static void hs1(void *f) { s1 = f; set1((void *)one); }
 static void hsb(void *f) { sb = f; setb((void *)batch); }
@@ -44,6 +49,7 @@ __attribute__((visibility("default"))) void *dlsym(void *h, const char *n) {
     if (n[0] == 'r' && !strncmp(n, "retro_", 6)) { void *p = S()(h, n); if (!p) return p;
         if (!strcmp(n, "retro_run")) { rrun = p; return (void *)run; }
         if (!strcmp(n, "retro_get_system_av_info")) { gav = p; return (void *)av; }
+        if (!strcmp(n, "retro_set_environment")) { sete = p; return (void *)hse; }
         if (!strcmp(n, "retro_set_audio_sample")) { set1 = p; return (void *)hs1; }
         if (!strcmp(n, "retro_set_audio_sample_batch")) { setb = p; return (void *)hsb; }
         if (!strcmp(n, "retro_set_video_refresh")) { setv = p; return (void *)hsv; }

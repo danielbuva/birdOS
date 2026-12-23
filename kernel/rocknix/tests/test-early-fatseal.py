@@ -137,31 +137,89 @@ changed("file in a deep folder", lambda: tool("mcopy", "-i", image, tmp / "c", "
 changed("unclean stop while writable", lambda: flip(image, 65), clean=False)
 
 
-def cut_update():
+def lost_chain(cluster=120000):
     """A file whose table entries were written and whose folder entry was not."""
-    at = reserved * 512 + 4 * 120000
+    at = reserved * 512 + 4 * cluster
     with image.open("r+b") as f:
         f.seek(at)
-        f.write(struct.pack("<II", 120001, 0x0fffffff))
+        f.write(struct.pack("<II", cluster + 1, 0x0fffffff))
+
+
+def cut_update():
+    """The same with the mark Linux sets before it writes to BIRD."""
+    lost_chain()
+    flip(image, 65)
 
 
 changed("power cut between table and folder", cut_update, clean=False)
 
-# Any one bit in the reserved sectors, the first table or a folder.
+# Known limit, stated in the source: the chain alone, where the table was empty.
+whole = image.read_bytes()
+lost_chain(80000)
+ok("lost chain in a free part of the table: not seen (documented)", check(image)[:2] == (0, 0))
+image.write_bytes(whole)
+
+
+def table_pages():
+    """4 KiB pages of the first table that hold an entry, from the image itself."""
+    table = image.read_bytes()[reserved * 512:(reserved + fat_sectors) * 512]
+    return [n for n in range(-(-len(table) // 4096)) if any(table[n * 4096:n * 4096 + 4096])]
+
+
+pages = table_pages()
+bits = int.from_bytes(sealed(image)[64:192], "little")
+ok("the seal maps exactly the used pages", [n for n in range(1024) if bits >> n & 1] == pages)
+
+
+def reach_out(target):
+    """Lead a file's chain into a free part of the table."""
+    def change():
+        with image.open("r+b") as f:
+            entry = reserved * 512 + 4 * 10
+            f.seek(entry)
+            f.write(struct.pack("<I", target))
+            f.seek(reserved * 512 + 4 * target)
+            f.write(struct.pack("<I", 0x0fffffff))
+    return change
+
+
+for target in (60000, 100000):
+    ok("free part of the table", target * 4 // 4096 not in table_pages())
+    reach_out(target)()
+    ok("a chain that leaves the used part runs the full check", check(image, "-n")[1] == 1 and check(image)[1] == 1)
+    image.write_bytes(whole)
+ok("restored", check(image)[:2] == (0, 0))
+
+# Files far up the partition, as after several updates.
+big = tmp / "big"
+big.write_bytes(os.urandom(9 << 20))
+changed("large file", lambda: tool("mcopy", "-i", image, big, "::bird/big.bin"))
+changed("large file replaced", lambda: tool("mcopy", "-o", "-i", image, big, "::bird/big.bin"))
+pages = table_pages()
+
+# Any one bit in the reserved sectors, the used part of the first table or a folder.
 data = (reserved + 2 * fat_sectors) * 512
-covered = [(0, (reserved - 1) * 512), (reserved * 512, fat_sectors * 512), (data, cluster)]
+covered = [lambda: (0, (reserved - 1) * 512), lambda: (reserved * 512 + 4096 * random.choice(pages[:-1]), 4096),
+           lambda: (data, cluster)]
 random.seed(20261222)
 missed = 0
 ok("sealed before the bit flips", check(image)[1] == 0)
 pristine = image.read_bytes()
 for n in range(120):
-    start, length = covered[n % 3]
+    start, length = covered[n % 3]()
     offset, bit = start + random.randrange(length), 1 << random.randrange(8)
     flip(image, offset, bit)
     missed += check(image, "-n")[1] != 1 or check(image)[1] != 1
     image.write_bytes(pristine)
 ok("120 single-bit changes each ran the full check", missed == 0)
 ok("restored volume is skipped", check(image)[:2] == (0, 0))
+
+# A seal of a build without the map, and the way back to such a build.
+with image.open("r+b") as f:
+    f.seek((reserved - 1) * 512 + 64)
+    f.write(bytes(128))
+ok("a seal without a map: full check", check(image)[:2] == (0, 1))
+ok("a seal without a map: replaced", check(image)[:2] == (0, 0))
 
 # A damaged or foreign seal is never trusted. A foreign one is never replaced.
 seal_at = (reserved - 1) * 512

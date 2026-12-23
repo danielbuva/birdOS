@@ -73,6 +73,7 @@ typedef signed long s64;
 #define MAP_SHARED 1
 #define MAP_PRIVATE 2
 #define MADV_DONTNEED 4
+#define MADV_POPULATE_READ 22
 #define SEEK_END 2
 
 #define FBIOGET_VSCREENINFO 0x4600
@@ -540,6 +541,7 @@ static int fb_fd = -1;
 #ifdef BIRD_STATIC_BASE_PATH
 static const u8 *static_base;
 static int static_base_fd = -1;
+static u64 static_base_read; /* bytes at its end known to be in memory */
 #endif
 static u32 framebuffer_path;
 static u64 framebuffer_mismatch_mask;
@@ -760,7 +762,6 @@ enum bird_profile_render_reason {
 enum bird_profile_storage_source {
     PROFILE_STORAGE_SOURCE_NONE,
     PROFILE_STORAGE_SOURCE_LIVE,
-    PROFILE_STORAGE_SOURCE_SYSROOT,
 };
 
 enum bird_profile_storage_stage {
@@ -895,10 +896,8 @@ static struct bird_profile_deep_state bird_profile_deep;
 static struct bird_profile_state bird_profile;
 static u32 bird_profile_storage_dir_source;
 static u32 bird_profile_config_dir_source;
-static long bird_profile_storage_live_result;
-static long bird_profile_storage_sysroot_result;
-static long bird_profile_config_live_result;
-static long bird_profile_config_sysroot_result;
+static long bird_profile_storage_open_result;
+static long bird_profile_config_open_result;
 static int bird_profile_storage_signal_seen;
 static u64 bird_profile_storage_after_signal_attempt;
 static u64 bird_profile_now_ns(void);
@@ -1451,6 +1450,13 @@ static void discard_pages(const void *address, u64 length) {
     (void)syscall6(233, (long)address, (long)length, MADV_DONTNEED, 0, 0, 0);
 }
 
+/* Read a file mapping now. A card that can't deliver it is an error here and
+ * would be a SIGBUS at the first access. */
+static long populate_pages(const void *address, u64 length) {
+    return syscall6(233, (long)address, (long)length, MADV_POPULATE_READ,
+                    0, 0, 0);
+}
+
 static long sys_clock_gettime(struct timespec *value) {
     return syscall6(113, CLOCK_BOOTTIME, (long)value, 0, 0, 0, 0);
 }
@@ -1537,10 +1543,8 @@ static void close_storage_anchors(void) {
 #ifdef BIRD_PROFILE
     bird_profile_storage_dir_source = PROFILE_STORAGE_SOURCE_NONE;
     bird_profile_config_dir_source = PROFILE_STORAGE_SOURCE_NONE;
-    bird_profile_storage_live_result = 0;
-    bird_profile_storage_sysroot_result = 0;
-    bird_profile_config_live_result = 0;
-    bird_profile_config_sysroot_result = 0;
+    bird_profile_storage_open_result = 0;
+    bird_profile_config_open_result = 0;
 #endif
 }
 
@@ -1553,57 +1557,32 @@ static void watch_card_catalog(void) {
     catalog_watch_fd = (int)sys_inotify_init1(O_NONBLOCK | O_CLOEXEC);
     if (catalog_watch_fd < 0) return;
     if (sys_inotify_add_watch(catalog_watch_fd,
-                              STORAGE_READY_SIGNAL[0]
-                                  ? "/sysroot/storage/bird-data/Bird/state"
-                                  : "/storage/bird-data/Bird/state",
+                              "/storage/bird-data/Bird/state",
                               IN_MOVED_TO) < 0) {
         sys_close(catalog_watch_fd);
         catalog_watch_fd = -1;
     }
 }
 
-/* The early process receives its edge only after prepare_sysroot has published
- * the completed tree below /sysroot. A final-root process has no edge and uses
- * the already-mounted live tree. Each process gets exactly one acquisition
- * attempt; failure is a readiness-contract failure, never a polling mode. */
+/* The early process receives its edge when the card's storage is complete at
+ * /storage, and init moves that mount below the final root only after the
+ * acknowledgement. The descriptors stay with the mount. A final-root process
+ * has no edge and finds the same paths. Each process gets exactly one
+ * acquisition attempt; failure is a readiness-contract failure, never a
+ * polling mode. */
 static void acquire_storage_anchors_once(void) {
+    long storage = sys_open(LIVE_STORAGE_ROOT, O_RDONLY | O_NONBLOCK);
+    long config = sys_open("/storage/bird-data/Bird/state",
+                           O_RDONLY | O_NONBLOCK);
+    storage_dir_fd = (int)storage;
+    config_dir_fd = (int)config;
 #ifdef BIRD_PROFILE
-    if (STORAGE_READY_SIGNAL[0]) {
-        bird_profile_storage_sysroot_result =
-            sys_open("/sysroot/storage", O_RDONLY | O_NONBLOCK);
-        storage_dir_fd = (int)bird_profile_storage_sysroot_result;
-        if (storage_dir_fd >= 0)
-            bird_profile_storage_dir_source = PROFILE_STORAGE_SOURCE_SYSROOT;
-        bird_profile_config_sysroot_result =
-            sys_open("/sysroot/storage/bird-data/Bird/state",
-                     O_RDONLY | O_NONBLOCK);
-        config_dir_fd = (int)bird_profile_config_sysroot_result;
-        if (config_dir_fd >= 0)
-            bird_profile_config_dir_source = PROFILE_STORAGE_SOURCE_SYSROOT;
-    } else {
-        bird_profile_storage_live_result =
-            sys_open(LIVE_STORAGE_ROOT, O_RDONLY | O_NONBLOCK);
-        storage_dir_fd = (int)bird_profile_storage_live_result;
-        if (storage_dir_fd >= 0)
-            bird_profile_storage_dir_source = PROFILE_STORAGE_SOURCE_LIVE;
-        bird_profile_config_live_result =
-            sys_open("/storage/bird-data/Bird/state", O_RDONLY | O_NONBLOCK);
-        config_dir_fd = (int)bird_profile_config_live_result;
-        if (config_dir_fd >= 0)
-            bird_profile_config_dir_source = PROFILE_STORAGE_SOURCE_LIVE;
-    }
-#else
-    if (STORAGE_READY_SIGNAL[0]) {
-        storage_dir_fd = (int)sys_open("/sysroot/storage",
-                                      O_RDONLY | O_NONBLOCK);
-        config_dir_fd = (int)sys_open("/sysroot/storage/bird-data/Bird/state",
-                                     O_RDONLY | O_NONBLOCK);
-    } else {
-        storage_dir_fd = (int)sys_open(LIVE_STORAGE_ROOT,
-                                      O_RDONLY | O_NONBLOCK);
-        config_dir_fd = (int)sys_open("/storage/bird-data/Bird/state",
-                                     O_RDONLY | O_NONBLOCK);
-    }
+    bird_profile_storage_open_result = storage;
+    bird_profile_config_open_result = config;
+    if (storage >= 0)
+        bird_profile_storage_dir_source = PROFILE_STORAGE_SOURCE_LIVE;
+    if (config >= 0)
+        bird_profile_config_dir_source = PROFILE_STORAGE_SOURCE_LIVE;
 #endif
 }
 
@@ -1949,7 +1928,6 @@ static void note_menu_input(const struct input_event *event) {
 #ifdef BIRD_PROFILE
 static const char *bird_profile_storage_source_name(u32 source) {
     if (source == PROFILE_STORAGE_SOURCE_LIVE) return "live";
-    if (source == PROFILE_STORAGE_SOURCE_SYSROOT) return "sysroot";
     return "unavailable";
 }
 
@@ -1987,19 +1965,13 @@ static void bird_profile_storage_probe_failed(u32 stage, long result, u64 now) {
     log_text(bird_profile_storage_source_name(
         bird_profile_config_dir_source));
     if (stage == PROFILE_STORAGE_STAGE_STORAGE_DIR) {
-        log_text(" live_errno=");
+        log_text(" open_errno=");
         log_number(bird_profile_storage_errno(
-            bird_profile_storage_live_result));
-        log_text(" sysroot_errno=");
-        log_number(bird_profile_storage_errno(
-            bird_profile_storage_sysroot_result));
+            bird_profile_storage_open_result));
     } else if (stage == PROFILE_STORAGE_STAGE_CONFIG_DIR) {
-        log_text(" live_errno=");
+        log_text(" open_errno=");
         log_number(bird_profile_storage_errno(
-            bird_profile_config_live_result));
-        log_text(" sysroot_errno=");
-        log_number(bird_profile_storage_errno(
-            bird_profile_config_sysroot_result));
+            bird_profile_config_open_result));
     }
     log_text("\n");
 }
@@ -4561,10 +4533,27 @@ static void close_static_base(void) {
         sys_munmap((void *)static_base, STATIC_BASE_BYTES);
         static_base = 0;
     }
+    static_base_read = 0U;
     if (static_base_fd >= 0) {
         sys_close(static_base_fd);
         static_base_fd = -1;
     }
+}
+
+/* The start leaves this file's digest to `bird-ready picture`, so a bad card
+ * block can still be met here. Then the menu goes on with its plain
+ * background. */
+static int static_base_readable(u64 offset) {
+    u64 first = offset & ~4095UL;
+    if (!static_base) return 0;
+    if (static_base_read >= STATIC_BASE_BYTES - first) return 1;
+    if (populate_pages(static_base + first, STATIC_BASE_BYTES - first) < 0) {
+        log_text("menu background unreadable\n");
+        close_static_base();
+        return 0;
+    }
+    static_base_read = STATIC_BASE_BYTES - first;
+    return 1;
 }
 #else
 #define open_static_base() ((void)0)
@@ -4573,7 +4562,7 @@ static void close_static_base(void) {
 
 static int static_base_is_available(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    return static_base != 0;
+    return static_base_readable(THEME_RESTORE_FOOTER_OFFSET);
 #else
     return 0;
 #endif
@@ -4634,7 +4623,8 @@ static __attribute__((noinline)) void copy_static_base_region(
 
 static int copy_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    if (!static_base || framebuffer_path == FRAMEBUFFER_PATH_DIAGNOSTIC)
+    if (framebuffer_path == FRAMEBUFFER_PATH_DIAGNOSTIC ||
+        !static_base_readable(0U))
         return 0;
     BIRD_THEME_COPY_STATIC_BASE(copy_static_base_region);
     return 1;
@@ -5445,7 +5435,7 @@ static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
     static const u8 strips[] = {MENU_STATUS_Y - MENU_FOOTER_Y,
                                 MENU_HELP_Y - MENU_FOOTER_Y};
-    if (!static_base) return;
+    if (!static_base_is_available()) return;
     for (u32 i = 0; i < sizeof(strips); i++) {
         for (u32 row = strips[i]; row < strips[i] + MENU_STATUS_H; row++) {
             const u64 *source = (const u64 *)(static_base +
@@ -7545,19 +7535,15 @@ static void probe_storage(void) {
      * the special-mount handoff and switch_root. The marker is the bounded
      * readiness acknowledgement consumed by bird-early.sh; it never makes the
      * already-interactive menu wait for storage. The readiness edge orders one
-     * exact /sysroot acquisition after prepare_sysroot; a normal root process
-     * makes one acquisition from the already-mounted live tree.
+     * exact acquisition of the complete storage tree; a normal root process
+     * makes the same one from the already-mounted tree.
      */
     close_storage_anchors();
     acquire_storage_anchors_once();
     watch_card_catalog();
 #ifdef BIRD_PROFILE
-    storage_result = STORAGE_READY_SIGNAL[0]
-                         ? bird_profile_storage_sysroot_result
-                         : bird_profile_storage_live_result;
-    config_result = STORAGE_READY_SIGNAL[0]
-                        ? bird_profile_config_sysroot_result
-                        : bird_profile_config_live_result;
+    storage_result = bird_profile_storage_open_result;
+    config_result = bird_profile_config_open_result;
 #endif
     if (storage_dir_fd < 0) {
 #ifdef BIRD_PROFILE

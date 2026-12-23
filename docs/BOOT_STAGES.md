@@ -320,6 +320,43 @@ Not reading its 390 KB saves about 14 ms with the controller writing to RAM and 
 | **Both memory types, both panels?** | Memory: the first stage's work, unchanged. Panel: named by the device tree on the card |
 | **What does it cost us?** | A FAT reader, a card reader and a device tree writer of our own, all reading only our own files. Bugs there mean a slower start through U-Boot, unless the fallback itself is wrong. So the fallback is built and tested first |
 
+### From the menu to storage and applications
+
+**Where the time goes on A** (2026-12-23, from memory: build 15's early archive with the kernel and start-up of the build
+after 16, medians of eight, ms after Linux starts):
+
+| Step | From | To | What it waits for |
+| --- | ---: | ---: | --- |
+| Usable menu | | 130 | |
+| Card found | | 147 | |
+| File check of BIRD, though it is skipped | 150 | 206 | Reading the whole file table and every folder: 1.3 MB |
+| BIRD mounted, release check | 210 | 351 | Lists and sizes 47, hashes 88 for about 1.7 MB in 70 files |
+| SYSTEM, data partition, `/storage`, folders | 352 | 438 | `/storage`'s ext4 25, folders 25, the menu's answer 24 |
+| Hand-over to SYSTEM's PID 1 | 438 | 619 | Not split in that run. Shell steps, the module folder's link, reading BusyBox, the loader, the C library and PID 1 from the card |
+| PID 1, its mounts | 619 | 680 | `bird-mounts` 48 |
+| `bird-ready` | 681 | 715 | About 20 small files on `/storage`, 2 ms of work |
+
+The card gives 23.8 MB/s whatever we do ([SD_CARD](SD_CARD.md#the-bus-is-at-its-limit)), so every cut below is something
+that is no longer read, or is read beside something else. **On main, installed nowhere, no time on a handheld yet:**
+
+- **File check:** the seal has a map of the file table's used pages and only those are read, 76 to 117 KB instead of 540 to
+  1,037 KB on host images made like BIRD. [What it can't see](../tools/system/early-fatseal.c) is a chain that nothing leads
+  to, which costs free space and no file. The first start with it runs the full check once.
+- **Release check:** the menu's background is half of the bytes. Its size is still checked at once, its digest by
+  `bird-ready picture` when the start is over. A damaged one no longer stops the start: it is hidden and the menu draws
+  its plain background. Every other file is checked as before, by both checks (902 damaged releases). Guest: accepted and hidden.
+- **Hand-over:** [PID 1, `bird-ready` and `bird-dev`](../tools/system/alone.sh) are one file each, linked with musl. The first
+  two no longer wait for the loader and the C library. The early archive also makes the module folder's link itself
+  (Dot's `bird-overlay-base.sh`), so nothing of SYSTEM runs before PID 1.
+- **The menu's answer:** the early menu now opens `/storage` itself while init does its next steps, and init waits for it only
+  before the mount moves. Before, init moved the mount first and then stood still. The menu needs 1 ms (guest), the rest of
+  the 24 was starting the script and asking. Also gone: the search for a ROCKNIX update file when the folder is empty, and a
+  kernel log line about removable media, together seven programs started (counted in the script). A menu that never
+  answers still leaves the watchdog armed. Our menu and `plain` pass [the frontend check](FRONTENDS.md#adding-one).
+- **`bird-ready warm`** reads the settings files beside `bird-mounts`.
+
+Next here: the marks of the hand-over from A, then the 70 files as one packed file.
+
 ### Panel 1 and 2: the panel wakes early
 
 | Part | State | Still owed |

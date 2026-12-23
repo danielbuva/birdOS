@@ -320,22 +320,21 @@ printf "bird-init step=done\n" >/dev/kmsg || :
 EOF
 diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
 
-# Exercise the exact generated handoff with mounts in either order.
+# Exercise the exact generated handoff.
 (
 cd "$PAYLOAD"
-sed -n '/^for i in /,/^done$/p; /^BACKUP_FILE=/,$p' "$PAYLOAD/init" |
+! grep -q '/proc/mounts | grep\|^for i in ' "$PAYLOAD/init"
+sed -n '/^BACKUP_FILE=/,$p' "$PAYLOAD/init" |
     sed -e '/^exec .* switch_root /d' -e '/bird-handoff mark=switch-root/d' \
-        -e 's|/proc/mounts|mounts|g' -e 's|/sysroot/|sysroot/|g' >tail.sh
+        -e 's|/sysroot/|sysroot/|g' >tail.sh
 mkdir -p sysroot/storage sysroot/dev
 touch sysroot/dev/init.log sysroot/storage/init.log
-printf '/dev/mmcblk0p1 sysroot/flash vfat ro 0 0\n/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/other sysroot/storage/sub tmpfs rw 0 0\n' >mounts
-[ "$(sh tail.sh)" = "$(printf 'mmcblk0p1\nloop1')" ]
+[ -z "$(sh tail.sh)" ]
 [ ! -e sysroot/dev/init.log ] && [ ! -e sysroot/storage/init.log ]
 first=sysroot/storage/.restore/20261211123456.tar
 mkdir sysroot/storage/.restore
 touch "$first" sysroot/storage/.restore/20261211123457.tar
-printf '/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/mmcblk0p1 sysroot/flash vfat ro 0 0\n' >mounts
-[ "$(sh tail.sh)" = "$(printf 'loop1\nmmcblk0p1\n%s' "$first")" ]
+[ "$(sh tail.sh)" = "$first" ]
 )
 
 # Run the production disk selection against a fake block device and blkid.

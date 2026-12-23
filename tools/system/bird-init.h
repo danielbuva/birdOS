@@ -118,6 +118,9 @@ static const struct service services[] = {
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/lib/systemd/systemd", "--overlays") },
+    /* Beside bird-mounts, so rocknix-autostart finds its files in memory. */
+    { .name = "bird-warm", .kind = ONESHOT, .after = "userconfig", .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-ready", "warm") },
     /* The built-in devices' udev records, checked against sysfs
      * (bird-dev.c). udevd runs only around device events: the coldplug
      * after the menu or a queued game, a USB or Bluetooth device. */
@@ -207,6 +210,9 @@ static const struct service services[] = {
     { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
       .if_exists = "/flash/SYSTEM", .ignore_failure = true,
       .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
+    /* What the release check left for later: the menu's background. */
+    { .name = "bird-picture", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },
     /* The replay loads ramoops. Save how the previous boot ended
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
