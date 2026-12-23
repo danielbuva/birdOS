@@ -736,12 +736,25 @@ static int check_layout(void) {
     return 0;
 }
 
+/* The start archive with an added theme (offline.plain_selector): the text after
+ * /bird-menu/RELEASE/ is one plain name and .cpio.gz. */
+static int theme_archive(const char *s) {
+    int n = 0, end = 0;
+    while (s[n] > ' ') n++;
+    end = n - 8;
+    if (end < 4 || end > 34 || !same_bytes(s + end, ".cpio.gz", 8)) return 0;
+    for (int i = 0; i < end; i++)
+        if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return 0;
+    return 1;
+}
 /* The release a readable selector starts. 0 when it is missing or torn. */
+static int themed; /* that selector starts it with an added theme */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
+    themed = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -757,6 +770,11 @@ static const char *selected(void) {
         int found = 0;
         join(path, "/bird-releases/", name, files[f], 0);
         for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+        if (f == 2 && !found) {
+            join(path, "/bird-menu/", name, "/", 0);
+            for (long i = 0; i < n; i++) found += starts(text + i, path) && theme_archive(text + i + length(path));
+            themed = found == 1;
+        }
         if (found != 1) return 0;
     }
     return name;
@@ -1003,6 +1021,15 @@ static int previous(void) {
     join(path, data, "/Bird/runtime/", o.name, ".");
     return !load(&target, path) && same(target.release, o.name) && target.number < number;
 }
+/* The running build started with a theme: its own description, now in `target`.
+ * Selecting it writes the start file as it was signed, with our menu. */
+static int with_theme(void) {
+    char path[PATH_BYTES];
+    const char *active = selected();
+    if (!active || !themed) return 0;
+    join(path, data, "/Bird/runtime/", active, ".");
+    return !load(&target, path) && same(target.release, active);
+}
 /* Check the previous build completely. Changes nothing. */
 static int check_previous(void) {
     char root[PATH_BYTES], path[PATH_BYTES];
@@ -1094,6 +1121,8 @@ int main(int argc, char **argv) {
     } else if (argc == 4 && same(argv[1], "revert")) {
         status = previous() ? check_previous() : 1;
         if (!status) status = select_build(&target) ? 0 : 2;
+    } else if (argc == 4 && same(argv[1], "plain")) {
+        status = !with_theme() ? 1 : check_layout() || !select_build(&target) ? 2 : 0;
     } else if (argc == 2 && same(argv[1], "choice")) {
         struct event events[8];
         long n = read(0, events, sizeof(events));
@@ -1208,13 +1237,12 @@ static long gamepad(void) {
     return -1;
 }
 /* Without an answer continue to the computer, as card mode always did. */
-static int ask(void) {
+static int ask(const char *question, const char *name, const char *keys) {
     long fd = gamepad();
     u64 start = now();
     int answer = 0;
     if (fd < 0) return 0;
-    screen("GO BACK TO THE PREVIOUS BUILD?", target.release,
-           "A  GO BACK   B  CONNECT TO A COMPUTER", "SAVES AND SETTINGS ARE KEPT");
+    screen(question, name, keys, "SAVES AND SETTINGS ARE KEPT");
     while (!answer && now() - start < 60) {
         struct { int fd; u16 events, revents; } wait = { (int)fd, 1, 0 };
         long second[2] = { 1, 0 };
@@ -1230,7 +1258,15 @@ static int ask(void) {
 static int offer(void) {
     int status = REFUSED;
     if (!card_is_free() || !attach_both(0)) return REFUSED;
-    if (previous() && ask()) {
+    if (with_theme() && ask("START WITH THE BIRDOS MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
+        note("menu of ", target.release);
+        status = check_layout();
+        if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
+            status = broken("could not write the selector", 0);
+        note(status ? "result: not switched" : "result: ok", 0);
+        publish_report(0);
+    } else if (previous() && ask("GO BACK TO THE PREVIOUS BUILD?", target.release,
+                                 "A  GO BACK   B  CONNECT TO A COMPUTER")) {
         note("switch back to ", target.release);
         screen("CHECKING THE PREVIOUS BUILD", target.release, "KEEP THE DEVICE ON", 0);
         status = check_previous();

@@ -17,7 +17,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh", "card_map.py")
+PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh", "card_map.py",
+         "themes.py")
 sys.path.append(str(ROOT/"kernel/rocknix/provision"))  # On the device they sit beside this file.
 
 
@@ -61,6 +62,7 @@ def receive(stream, into):
 def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
            disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
     import offline as u
+    import themes
     from handheld import Writable, check_files, check_loader
     loader = check_loader(disk)
     check_files(volume, data)
@@ -74,7 +76,11 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
         u.require(u.selected(flash/u.SELECTOR) == running, "restart into the new build before accepting it")
     with Writable(flash, Path("/run/bird-update/flash")) as bird:
         if action == "install":
+            theme = themes.chosen(bird)
             result = u.install_build(bird, data, incoming, public, loader=loader)
+            if theme:  # Or the new build starts with its own menu.
+                result["theme"] = themes.renew(bird, data, result["release"], Path("/run/bird-update"),
+                                               theme[0]) or "kept"
         else:
             result = {"accept": u.accept_build, "revert": u.revert_build}[action](bird, data, public)
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"

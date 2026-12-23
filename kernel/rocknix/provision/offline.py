@@ -38,6 +38,10 @@ SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
 FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: only FAT answers.
 PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz"}  # What the loader reads.
+# Start archives with an added theme's menu in place of ours (themes.py). They
+# are made on the card and stay outside the signed release folders.
+THEMES = "bird-menu"
+THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
@@ -145,8 +149,20 @@ def release_id(value):
     return value
 
 
+def plain_selector(selector):
+    """(the selector as the build signed it, the theme it starts or None). A
+    chosen theme changes one thing: which file the INITRD line names."""
+    text = regular(selector).read_bytes()
+    found = re.findall(rf"(?m)^[ ]*INITRD /{THEMES}/([^/\s]+)/{THEME_FILE}$".encode(), text)
+    if len(found) != 1 or text.count(f"/{THEMES}/".encode()) != 1:
+        return text, None
+    name, theme = found[0]
+    return text.replace(b"/%s/%s/%s.cpio.gz" % (THEMES.encode(), name, theme),
+                        b"/bird-releases/%s/bird-initramfs.cpio.gz" % name), theme.decode()
+
+
 def selected(selector):
-    text = regular(selector).read_text()
+    text = plain_selector(selector)[0].decode()
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
@@ -256,6 +272,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
             expected, {name for name in needs if pack_file(name) in managed})
         require(files == expected["boot"] and managed == listed, "altered bundle")
     release = selected(boot/SELECTOR)
+    require(plain_selector(boot/SELECTOR)[1] is None, "a build starts its own menu")
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -603,8 +620,35 @@ def tidy(flash):
     left += [p for p in flash.iterdir() if re.fullmatch(r"FSCK\d{4}\.REC", p.name, re.I)]
     for path in left:
         regular(path).unlink()
-    if left:
+    if tidy_themes(flash) or left:
         sync_volume(flash)
+
+
+def tidy_themes(flash):
+    """Drop every start archive with a theme but the one the selector names."""
+    root, keep = flash/THEMES, None
+    if not os.path.lexists(root):
+        return False
+    require(root.is_dir() and not root.is_symlink(), "unexpected theme folder")
+    try:
+        name = selected(flash/SELECTOR)
+        theme = plain_selector(flash/SELECTOR)[1]
+        keep = theme and root/name/f"{theme}.cpio.gz"
+    except (OSError, ValueError):
+        return False  # Unreadable: it may still name one of them.
+    gone = False
+    for path in sorted(root.rglob("*"), reverse=True):  # Files before their folder.
+        if path.is_dir() and not path.is_symlink():
+            if keep is None or path != keep.parent:
+                path.rmdir()
+                gone = True
+        elif path != keep:
+            path.unlink()
+            gone = True
+    if keep is None:
+        root.rmdir()
+        gone = True
+    return gone
 
 
 def ready(flash):
@@ -648,7 +692,7 @@ def publish(source, target, expected, path):
         with temp:
             with regular(source).open("rb") as f:
                 require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
-                if target.name in PLACED:
+                if target.name in PLACED or target.name.endswith(".cpio.gz"):
                     place(temp.fileno(), expected[0], path.with_name(GAP))
                 shutil.copyfileobj(f, temp)
             temp.flush()
@@ -1128,7 +1172,9 @@ def installed_build(flash, data, public, release=None):
         intact = False
     require(intact, "installed files differ from their signed description: repair the build first")
     if release is None:
-        require((boot/SELECTOR).read_bytes() == (flash/SELECTOR).read_bytes(), "damaged selector")
+        plain, theme = plain_selector(flash/SELECTOR)
+        require((boot/SELECTOR).read_bytes() == plain
+                and (theme is None or (flash/THEMES/name/f"{theme}.cpio.gz").is_file()), "damaged selector")
     return desc
 
 

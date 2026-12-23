@@ -327,6 +327,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | LittleGPTracker app | [apps/lgpt](../apps/lgpt/README.md#owed-on-a-handheld) | Built, on no unit |
 | SunVox app | [apps/sunvox](../apps/sunvox/README.md#owed-on-a-handheld) | Built, on no unit |
 | Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
+| Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH7, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

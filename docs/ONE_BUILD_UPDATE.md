@@ -343,6 +343,8 @@ one or deletes a build. Those stay in `offline.py`.
 - **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
   back and restarts, B connects to a computer. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
+- **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
+  A writes the build's own signed start file and restarts. Only the build's description and that file are checked for this.
 - **Eject after copying the exact bundle to `Bird/incoming/<id>/`.** It checks
   the signature, that the bundle is the running and selected build with the
   same options, the space, and every replacement byte. Only then does it write

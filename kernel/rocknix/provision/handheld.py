@@ -25,6 +25,7 @@ import zipfile
 
 import card_map
 import offline as u
+import themes
 
 SUFFIX = ".birdupdate"
 TRUST = "update/trust.pubs"
@@ -36,7 +37,8 @@ SPARE = 64 << 20
 def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
-    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py")
+    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
+             "themes.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
 
 
@@ -408,9 +410,18 @@ def apply(card, path, trust):
     for name in u.BUILD_MEMBERS:
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
+    theme = themes.chosen(card.flash)
     done = card.change(lambda *a: u.install_build(*a, loader=loader), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
+    if theme:  # Installed for the new build too, or its own menu starts.
+        try:
+            why = card.change(themes.renew, desc["release"], card.work, theme[0])
+        except (OSError, ValueError) as error:  # The update itself is done.
+            why = str(error)
+        print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
+        if why:
+            console.tell("THE THEME IS OFF FOR NOW", why)
     u.clear(card.incoming)
     path.unlink()
     os.sync()

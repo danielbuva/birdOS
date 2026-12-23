@@ -3,12 +3,12 @@
 dani asked on 2026-12-23 how frontends could be made
 interchangeable, the early menu included, and whether that needs `switch_root`.
 
-**State: the shared part is in the source**, on no unit: the [tree's rules in one header](#adding-one), the
-supervisor's side and a [check for any menu](#adding-one). Choosing a frontend, the archive in two pieces and a second real
-frontend are **not built**. Keeping the menu in the early start is the coordinator's choice of 2026-12-23
-after the shelf experiment (usable 5 ms later on A, device); dani has not decided it.
-**Open for dani: one build with several menus, or a build per theme**, the [standing rule](../themes/README.md). Until then
-nobody builds the choice or a second menu. No code for either exists on any branch.
+**Decided by dani on 2026-12-23:** the menu stays in the early start, and themes are downloaded or added from the
+configurator. There is no separate build for a theme.
+
+**State: in the source, on no unit.** Themes can be added, [chosen](#choosing-one-and-keeping-it), updated and removed. The
+[check for any menu](#adding-one) and a test menu exist, a second real menu does not. No build holds the
+[app store](APPS.md) yet. The start times on A are [still to be measured](#on-a-handheld).
 Labels: **device**, **guest** (emulated, order and function only), **host** and **estimate**.
 
 ## Answer
@@ -21,13 +21,12 @@ there. For those a small early menu comes first and hands over.
 
 **Recommendation:** one frontend contract with two kinds.
 
-1. **Native frontends start early.** Each is a signed part of the one build. The updater puts the
-   chosen one into the early archive, so the start never looks for a choice.
+1. **Native frontends start early.** Ours is in the build. Any other is an added package, a theme, and choosing it
+   makes a start archive with its menu in place of ours. The start itself never looks for a choice.
 2. **Big frontends start later**, from our menu. Ours stays the first screen, the rescue
    and the fallback.
 
-Build kind 1 first, with the shelf theme as its second user. Kind 2 only if someone wants
-such a frontend, because it can never match our start or return.
+Kind 1 is built. Kind 2 only if someone wants such a frontend, because it can never match our start or return.
 
 ## What a frontend must do
 
@@ -148,23 +147,44 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 
 ## Choosing one, and keeping it
 
-* **One build, one signature.** Every native frontend is a part of the build, like the
-  [other parts](CHOICES.md#updates-and-the-signature-approved). The signed description lists the finished archive for each.
-* **The choice is a line in an unsigned file** on BIRD-DATA. It can only name a signed part. Missing or damaged means ours.
-* **The updater, the rescue tool and the image maker write the archive**: the common part, padding, then the
-  chosen frontend. About 1 MB, replaced in the build's folder like any boot file. The start reads one file as today and decides nothing.
-* **A simpler way, found 2026-12-23 by reading the code (proposal, not built):** the build carries a finished, signed archive for
-  each menu, and beside it a signed `extlinux.conf` that names it. Choosing puts that file in place of the start file, with the exchange the
-  updater already uses. Nothing is assembled on the handheld and our archive keeps its exact bytes. It costs BIRD one
-  whole archive a menu. `offline.py` and `bird-rescue.c` accept only one archive name today, so both would change.
-* **An update** builds the new archive with the same choice. If the new build no longer has that frontend, it takes ours
-  and says so. Frontend and system always come from the same build, so the contract can change between builds.
-* **Changing it on the handheld** means writing that file and restarting. This is not switching while running, so it keeps
-  [the theme rule](../themes/README.md). It replaces "each theme is its own build", which would need one signature a theme.
-* **The version used after a game** lives in SYSTEM or a part, not in `bird/` on BIRD: everything there is hashed at each
-  start and would delay storage for all. The early program writes its name into the first-frame marker, so
-  the supervisor knows which one to start.
-* Someone else's program would run with full rights over the card. Not before the alpha, and never unsigned by accident.
+A theme is an [app package](APPS.md) with the line `menu 1`. The store, a file on the card or the configurator add it like
+any app. Its one row is on Manage > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
+"USE PLAIN?", or for the one in use "GO BACK TO THE BIRDOS MENU?", then writes the choice and restarts.
+
+| On BIRD | What it is |
+| --- | --- |
+| `bird-releases/RELEASE/` | The build. Never written for a theme |
+| `bird-menu/RELEASE/ID-NUMBER.cpio.gz` | The build's own start archive with the theme's menu in it. Only the chosen theme has one |
+| `extlinux/extlinux.conf` | The signed start file. With a theme the `INITRD` line names the file above, and nothing else differs |
+
+[`themes.py`](../kernel/rocknix/provision/themes.py) in the build's `update/` folder does this, in the order that a power cut can't
+hurt: check the build's archive against its signed description, make the new one, write it, read it back, then exchange
+the start file. **With our menu every byte that starts is the same as without this feature.**
+
+* **A theme can't weaken the start.** From the package come only `/opt/bird/bird-launcher` and plain files in
+  `/opt/bird/theme`. `/init`, the card checks, the rescue buttons, the keys and all tools are the build's, copied
+  from its signed archive.
+* **The apps key is not enough.** What starts early is listed in `early.tsv` with its SHA-256, and that list needs the signature
+  of a key of the build. So the first program of a start is still in the hands of the build's key only. The program itself runs as root,
+  like ours: a theme needs the same review as birdOS.
+* **An update** installs as always, with its own menu selected. Then the new build's `themes.py` makes the archive for the same theme.
+  If the theme asks for a contract the build doesn't have, or anything fails, the new build starts with our menu and says why.
+  The theme stays installed. The number after `menu` goes up whenever [the contract](#what-a-frontend-must-do) changes for a menu.
+* **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BIRDOS MENU?"
+  first. That is the way out of a theme that hangs.
+* **A theme that was updated or removed** in the store, or deleted on a computer: the next time a menu starts, the supervisor sees that its program is
+  gone and `themes.py renew` puts the start right.
+* **Room and size:** at most 8 MB unpacked and 2 MB packed more than our archive. BIRD must keep room for a whole second build.
+
+### What it costs
+
+| | Start |
+| --- | --- |
+| No theme on the card | Nothing: the same files are read, the same programs run |
+| Installed, not chosen | Three short lines more in the list of apps, read when the menu is already up |
+| Chosen | By its [size](#size-is-the-start-time), 4.2 ms per 100 KB packed. A theme smaller than our menu starts sooner |
+
+All three are estimates until [A has run them](#on-a-handheld).
 
 ## When one crashes or is missing
 
@@ -173,7 +193,8 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 | Early one missing or crashes before storage | The start waits its 0.5 s for it, then the supervisor starts the final launcher | Same, and that is always **our** menu |
 | It hangs without a frame | Stopped after 20 s, then the same | Shorter for a frontend that isn't ours |
 | Later one crashes | Ours starts again; the third crash in a row says so and switches off. **Another menu gets one crash**: a message, then ours until the next start (guest) | Nothing |
-| Broken so badly that the start stops | L2+R2, read by the early archive itself | Keep that reading outside every frontend |
+| Broken so badly that the start stops, or it hangs after its first frame | L2+R2, read by the early archive itself, goes back to our menu | Nothing |
+| Its part of the start archive is damaged on the card | The tools before it still start, the menu is missing, so ours comes after storage. Its row leads back to a whole start (guest) | Nothing |
 
 ## Adding one
 
@@ -181,8 +202,17 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
    [`menu.generated.h`](../launcher/menu.tsv) and [`bird-menu-tree.h`](../launcher/bird-menu-tree.h). The header knows which rows a page has
    on this card: left out parts, installed apps, home tiles. It draws nothing and needs seven small functions from the program.
    [`plain.c`](../tools/frontend/plain.c) is the smallest one that keeps the contract, 200 lines, for tests only.
-2. **Put the later program** at `/usr/lib/bird-frontends/NAME` in SYSTEM. The supervisor starts it if the early one wrote `NAME` and left with an action.
-   Otherwise it starts ours. With our menu this costs one look at the size of a file, once a start.
+2. **Make a package** of it, as for [an app](APPS.md#an-app-in-one-minute):
+
+   ```text
+   app.tsv                 id NAME, start screen bin/menu, row manage.appearance.themes LABEL, menu 1
+   bin/menu                the program for later
+   early/menu              the program for the early start. It writes NAME into the first-frame marker
+   early/first.xrgb        its files. The early program finds them in /opt/bird/theme
+   ```
+
+   `tools/apps/app.py pack FOLDER APPS_KEY OUT BUILD_KEY` checks and signs it. The supervisor starts `bin/menu` when the early program
+   wrote `NAME` and left with an action, otherwise ours. It mounts the package beside the first thing that was opened, so nothing waits for it.
 3. **Leave the card alone between storage ready and `application-contract-ready`.** The shelf read its pictures there, and
    games and apps were ready 65 to 300 ms later (device, A). `check.py` does not test this.
 4. **Run the check.** It starts both programs in an emulated handheld with a late pad, a late card and a moving root, and plays key presses:
@@ -216,14 +246,28 @@ For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at 
 
 `bird-boot` reads one archive of up to 32 MB, which is enough.
 
-## Order to build it
+## On a handheld
 
-| Step | What | Proof |
-| ---: | --- | --- |
-| 1 | **In the source.** Our menu as the fallback after any crash, the tree's rules shared, the check | [Guest](../tools/cloud/check-menu-crash-guest.sh): another menu that crashes or never draws once, then ours |
-| 2 | The archive in two pieces, frontend last, same bytes in memory as today | Guest start, then A from memory: 690 ms may not move |
-| 3 | The shelf as the second frontend. It lacks the [menu's work since then](../launcher/README.md#after-a-move): quick moves, wallpaper memory, recent games, new tools | Same contract test for both, then A |
-| 4 | Choice in the signed description, updater, rescue and page | Update, go back and repair with each choice |
-| 5 | Only if wanted: the hand-over and one GPU frontend as a part | Its start, memory and return on A, beside ours |
+For A, from memory where [`trial.py`](../kernel/uboot-fast/jump/README.md) can load the archive. Same build in all arms, eight starts each, mixed order.
+Read "usable menu" and "games ready" for each. Nobody has run them.
 
-Steps 1 and 2 are useful without a second frontend.
+| | Card | Expect |
+| --- | --- | --- |
+| TH1 | No theme | The build's own numbers |
+| TH2 | One theme installed, ours chosen | The same as TH1 |
+| TH3 | Four themes installed, ours chosen | The same as TH1 |
+| TH4 | The test menu chosen | Sooner than TH1 by its smaller size, games ready the same |
+| TH5 | A theme with 1 MB of random bytes as a picture | About 42 ms later for each MB, games ready later by the same at most |
+| TH6 | Choose, restart, open and close a game, go back, by hand | Each works. Time from A to the restart |
+| TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
+
+[`check-themes-guest.py`](../tools/cloud/check-themes-guest.py) runs TH2, TH4 and TH6 without their times in an emulated machine, [`check-rescue-guest.py`](../tools/cloud/check-rescue-guest.py) TH7.
+
+## What is left
+
+| What | Proof |
+| --- | --- |
+| The runs above | A |
+| Every single card write of a choice, cut | `check-update-writes.py`, by its owner |
+| A real second menu. Its look is dani's to choose. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) and the menu tree | The same checks, then A |
+| Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |
