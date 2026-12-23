@@ -64,10 +64,19 @@ def safe_relative(path: str) -> bool:
     )
 
 
+def other_cpu(path: str) -> bool:
+    """PortMaster's x86-64 programs. Its scripts pick a program by DEVICE_ARCH,
+    which is aarch64 here, so no image, pack or card carries them."""
+    return (path.endswith((".x86_64", ".x86_64.so"))
+            or path.startswith("runtimes/love_11.5/libs.x86_64/"))
+
+
 def excluded(path: str) -> bool:
     return (
         path in OUTER_EXCLUDED_FILES
         or path.startswith(EXCLUDED_PREFIXES)
+        # A copy made earlier, or by PortMaster's own update, keeps them.
+        or other_cpu(path)
     )
 
 

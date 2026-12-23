@@ -410,6 +410,8 @@ Cloud build with GCC of main's configuration, zstd 19:
 | As today | 5,929,573 | | |
 | Without KALLSYMS and BUG's file names | 5,485,515 | 444,058 | 18.6 ms |
 | The same, packed by [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file) | 5,119,523 | 810,050 | 34 ms |
+| Without names and unused exports (`nameless=1`) | 5,343,284 | 586,289 | 24.6 ms |
+| The same, packed by branch.py | 4,977,426 | 952,147 | 40 ms |
 
 The names themselves don't pack: 485 KB of text and 274 KB of tables take 404 KB.
 A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names.py) puts the names back from the
@@ -418,6 +420,28 @@ Lab kernels for initcall reports should be built with names.
 
 `TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
 memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
+
+## Overlays without a write
+
+`known_upper=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. `bird-mounts` puts six
+overlay folders over `/storage` at every start, before applications are ready. For each one stock Linux
+empties and makes a work directory again, then a temporary file, a whiteout and an attribute, only to learn what the
+file system below can do. `/storage` is ext4 in an image file on the card, so the answer is always the same.
+[overlay-known-upper.patch](../tools/system/overlay-known-upper.patch) takes ext4's abilities as known
+and keeps a work directory that is already empty. One with something left in it is cleaned as before.
+
+| Guest, ext4 on the emulated card | Sectors written per mount |
+| --- | ---: |
+| Stock 7.0.11 | 152 |
+| With the patch | 0 |
+
+[check-overlay-upper.py](../tools/cloud/check-overlay-upper.py) repeats it in about ten seconds. It also uses
+the mounted overlay, leaves its work directory dirty and checks the file system afterwards.
+
+**Why it may matter (a hypothesis, not measured on a unit with the patch).** On A `bird-mounts` takes 80 to 150 ms
+instead of about 45 in roughly one start of six, with either menu. Waiting for the journal of a file on
+the card would look like that. Still owed: the complete guest start, then alternating starts on A with the
+`bird-mounts` time of each.
 
 ## Three-level page tables
 
