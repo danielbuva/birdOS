@@ -157,3 +157,28 @@ Follow mode is intentionally scheduler-dependent; those sample counts
 are evidence of functioning sound and cross-load in this guest, not
 deterministic equivalence or a proof of real deadline safety. Retain
 the device audio/frame-pacing/power gate.
+
+## Which game scenes decide each patch (evening board item 4; proposed)
+
+The [three original nuubOS patches at 7be237d](https://github.com/baf93/nuubOS/tree/7be237d327576ab97c873c89740e2e602ea515cb/package/libretro/libretro-yabasanshiro)
+all use **Virtua Fighter 2 active combat** as their direct discriminator.
+Replicate that same scene first. The reported measurements are on another
+H700 configuration, not birdOS or a guaranteed performance improvement.
+Use legally held content, same version/region, starting state, ring,
+characters, repeated input, camera, recipe, resolution, normal clocks,
+power setting, frameskip, and frontend. Alternate control/trial/control/
+trial, one patch at a time; count unique frames, emulated speed, missed
+deadlines and audio, not merely presentation calls. Keep the already-passing
+authored diagnostics and cross-load checks as correctness gates.
+
+| Patch | Scene and reason | What would distinguish a gain |
+| --- | --- | --- |
+| 0001 atlas | **Virtua Fighter 2**, a full active fight then replay if available. Upstream 18.5→27.5 fps on RG CubeXX, memcpy 28→5% of emulation thread, buffer waits 7→<1%. Additional proposed stress: [Panzer Dragoon](https://ages.sega.jp/vol27/panzer.html) first in-engine flight (not FMV), camera turns and sprite-heavy passage, plus scene transition. | Measure upload dimensions/bytes, copy and GPU wait time, peak RSS/atlas size, unique frame times and pixels. Check retained sprites, resize stride, queued uploads, teardown/reload, real VDP1/VDP2. Reject stale imagery, memory pressure or latency regression. |
+| 0002 dirty bitmap | **Virtua Fighter 2**, same fight and input loop; upstream `setDirty` consumed 5% of emulation-thread samples, no isolated FPS result given. Optional proposed [Sega Rally Championship](https://www.sega.jp/history/hard/column/column_05.html) repeated Forest practice, same car/camera, only if a normal high-work-RAM profile actually shows frequent empty-list lookups. | Count high-RAM dirty calls vs real invalidations, empty-list fast path, emulation thread CPU and late frames. Preserve actual authored RAM instruction-change/delay-slot witness and both-direction state/first-use checks; never switch correctness for throughput. |
+| 0004 SCSP backoff | **Virtua Fighter 2**, same fight with music/effects on, **follow** sound mode only. Upstream sound thread occupancy 97→32% of one A53, 28.6→28.2 fps within observed spread; efficiency, not a proved FPS gain. Optional quiet menu or same Rally race with engine/music only if trace shows counter waiting; batch mode is a separate control. | Compare SCSP thread CPU and wakeups, frame p95/p99, actual audio underruns and 10-minute listening incl. repeated save/resume; ensure sound remains audible, complete state and first sample ordering stay correct. Requested 50 μs wait is not a scheduler bound. |
+
+Suggested second game scenes are hypotheses, not previously measured
+nuubOS results. Do not test all combinations or add a combined patch arm
+until each independent candidate passes. Owner confirmed canonical
+`rockpro64` flag effects remain unverified; keep explicit A53 source
+comparison as documented above and do not edit the production platform.
