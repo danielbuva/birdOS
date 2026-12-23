@@ -1,0 +1,63 @@
+From: birdOS
+Subject: [PATCH] Texture cache: look only at entries an invalidated range can reach
+
+A game that writes back its data cache makes PPSSPP walk every cached
+texture that starts within 1 MB of the written range, on both sides.
+WipEout Pulse with every picture drawn spent 31 % of its emulation thread
+there on a Cortex-A53. An entry can only be hit if it starts before the
+end of the range and reaches past its start, so the walk now begins the
+longest reach of any entry before the range, and ends with the range.
+The same entries are changed as before.
+
+License: GPL-2.0-or-later, as PPSSPP
+Upstream-Status: Pending, not sent
+---
+--- a/GPU/Common/TextureCacheCommon.h
++++ b/GPU/Common/TextureCacheCommon.h
+@@ -517,6 +517,8 @@
+ 
+ 	TexCache cache_;
+ 	u32 cacheSizeEstimate_ = 0;
++	// The furthest any entry in cache_ reaches in Invalidate(). Only grows, until the cache is cleared.
++	u32 longestReach_ = 0;
+ 
+ 	TexCache secondCache_;
+ 	u32 secondCacheSizeEstimate_ = 0;
+--- a/GPU/Common/TextureCacheCommon.cpp
++++ b/GPU/Common/TextureCacheCommon.cpp
+@@ -597,6 +597,7 @@
+ 			if (rehash) {
+ 				// Update in case any of these changed.
+ 				entry->bufw = bufw;
++				longestReach_ = std::max(longestReach_, entry->SizeInRAM() / 2);
+ 				entry->cluthash = cluthash;
+ 			}
+ 
+@@ -690,6 +691,7 @@
+ 	entry->status &= ~TexCacheEntry::STATUS_BGRA;
+ 
+ 	entry->bufw = bufw;
++	longestReach_ = std::max(longestReach_, entry->SizeInRAM() / 2);
+ 
+ 	entry->cluthash = cluthash;
+ 
+@@ -2560,6 +2562,7 @@
+ 	if (cache_.size() + secondCache_.size()) {
+ 		INFO_LOG(Log::G3D, "Texture cached cleared from %i textures", (int)(cache_.size() + secondCache_.size()));
+ 		cache_.clear();
++		longestReach_ = 0;
+ 		secondCache_.clear();
+ 		cacheSizeEstimate_ = 0;
+ 		secondCacheSizeEstimate_ = 0;
+@@ -2694,8 +2697,9 @@
+ 		return;
+ 	}
+ 
+-	const u64 startKey = (u64)(addr - LARGEST_TEXTURE_SIZE) << 32;
+-	u64 endKey = (u64)(addr + size + LARGEST_TEXTURE_SIZE) << 32;
++	// Only entries that start before addr_end and reach past addr can pass the check below.
++	const u64 startKey = (u64)(addr - std::min(longestReach_, (u32)LARGEST_TEXTURE_SIZE)) << 32;
++	u64 endKey = (u64)addr_end << 32;
+ 	if (endKey < startKey) {
+ 		endKey = (u64)-1;
+ 	}

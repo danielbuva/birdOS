@@ -1,5 +1,5 @@
 # On the unit, detached, lab.sh on, shadow.sh on. argv: OUT LABEL BUILD|shipped ROM|- STEP...   One PSP game through the kiosk, driven by the clock, with saved positions (R2).
-# ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   CODE press   dCODE uCODE hold, release
+# ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   +S wait S more   CODE press   dCODE uCODE hold, release
 # s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   m:S measure S seconds (pictures from probe3.so, sound)
 # Results: psppos.jsonl, q-LABEL-NAME.gz, pos-NAME, snd-LABEL.f32.gz
 import glob, gzip, hashlib, json, os, re, shutil, signal, struct, subprocess as sp, sys, time
@@ -49,7 +49,8 @@ try:
     pid = wait(lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == os.path.basename(exe)[:15]], 5, 'no emulator') and [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == os.path.basename(exe)[:15]][0]; o['loaded'] = hashlib.sha256(open(pid+'/exe', 'rb').read()).hexdigest()[:12]
     for s in steps:
         k, _, v = s.partition(':')
-        if k[0] == '@':
+        if k[0] == '+': time.sleep(float(k[1:]))
+        elif k[0] == '@':
             while now()-t0 < float(k[1:]):
                 if every: shot('%05.1f' % (now()-t0)); time.sleep(max(0, min(every, float(k[1:])-now()+t0)))
                 else: time.sleep(max(0, float(k[1:])-now()+t0))
@@ -59,9 +60,13 @@ try:
         elif k == 's': shot(v)
         elif k == 'm': measure(float(v))
         elif k == 'save':
-            a = states(); key(313, 1); time.sleep(.1); key(313, 0); q = now()
-            while now()-q < 8 and states() == a: time.sleep(.05)
-            time.sleep(1.5); f = [x for x, y in states().items() if a.get(x) != y]; o['saves'].append((v, f)); f and shutil.copyfile(f[0], L+'pos-'+v)
+            a = states()
+            for tries in range(3):   # the first press in a scene is lost now and then
+                key(313, 1); time.sleep(.3); key(313, 0); q = now()
+                while now()-q < 6 and states() == a: time.sleep(.05)
+                if states() != a: break
+            o['presses'] = o.get('presses', [])+[tries+1]
+            time.sleep(1.5); f = [x for x, y in states().items() if a.get(x) != y]; f.sort(key=lambda x: ('undo' in x, -states()[x])); o['saves'].append((v, f)); f and shutil.copyfile(f[0], L+'pos-'+v)   # the one before goes to an undo file
         elif k[0] == 'd': key(int(k[1:]), 1)
         elif k[0] == 'u': key(int(k[1:]), 0)
         else: key(int(k), 1); time.sleep(.1); key(int(k), 0)

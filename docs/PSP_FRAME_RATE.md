@@ -208,13 +208,22 @@ So settings don't explain PaperPlane's 31 to 58 pictures a second against our 15
 clock, Mesa with its buffer patch and the PPSSPP version. Not yet run on a unit: read-back 0 and 2, a
 count of real read-backs, and frame skip 1, 2 and automatic 1 with the best of the patches below.
 
+## Measured on A (Dec 23)
+
+0002 and 0001 are in the recipe, both together: WipEout goes from 86 to 100% speed
+([numbers and conditions](GAMING_STACK.md)). Positions saved by the shipped build open in the new one and the other
+way round, in WipEout and No Gravity. Paused pictures from one position are the same byte for byte, apart from
+the blinking menu line in WipEout. They are not installed yet. 0003 has not run on a unit. The
+[texture walk](../tools/system/psp-gpu-trials/0004-texture-range.patch) is measured, but in no recipe: PPSSPP 2.0
+has its own answer to it.
+
 ## Three independent graphics trials (source and host, Dec 23)
 
 [Owner P2 follow-on](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7980529470)
 asks for nuubOS's changes in order 0002, 0001, 0003, each against the same
-current standalone PPSSPP recipe. All are **candidate review files** under
-[psp-gpu-trials](../tools/system/psp-gpu-trials); none is automatically
-applied by providers.sh, and no save, speed, clock, renderer or settings
+current standalone PPSSPP recipe. All started as **candidate review files** under
+[psp-gpu-trials](../tools/system/psp-gpu-trials). providers.sh now
+applies 0002 and 0001, and no save, speed, clock, renderer or settings
 default changed. Source rechecked against current main's provider locks
 and existing PPSSPP patch; those files match the frozen review base.
 

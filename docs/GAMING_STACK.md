@@ -727,6 +727,26 @@ the race clock against real time.
 - **Next:** the three GPU waits [nuubOS removed](UPSTREAM_FIXES.md) from PPSSPP on the same GPU,
   the index range first. It is the cause found in Soulcalibur.
 
+**With the patches** (A, build 15, 1416 MHz, 2026-12-23). The same race from the same presses, 20 presses of the
+accelerator, then 30 s. Speed is the race clock over 50 s. Two runs each in the first two rows, one in the others.
+Today's shipped speed is lower than in the table above. The presses there were another button, so the ship
+was elsewhere on the track. That this explains it is not proven.
+
+| | Speed | Pictures a second | Press, median | Sound breaks a minute |
+| --- | ---: | ---: | ---: | ---: |
+| Shipped, skip 3 | 86%, 84% | 13 | 142, 134 ms | 4, 5 |
+| [Index range](../tools/system/ppsspp-index-range.patch) and [fewer waits](../tools/system/ppsspp-avoid-waits.patch), skip 3 | **100%, 100%** | 15 | 119, 134 ms | 4, 5 |
+| Both, skip 2 / 1 / automatic 1 / 0 | 97 / 74 / 81 / 48% | 19 / 23 / 27 / 28 | 93 / 89 / 90 / 75 ms | 31 / 29 / 38 / 13 |
+| Both and the [texture walk](../tools/system/psp-gpu-trials/0004-texture-range.patch), skip 2 | **100%** | **20** | 93 ms | 11 |
+| the same, skip 1 / automatic 1 / 0 | 79 / 85 / 55% | 25 / 27 / 35 | 90 / 87 / 73 ms | 5 / 5 / 15 |
+
+- Readback 0 and 2 change nothing here.
+- **The limit is the emulation thread**, 93% busy with nothing skipped and 83% with 2. The drawing thread is busy 41 and
+  26% and waits for the emulation thread, not for the GPU. Fragment work takes 34 and 25% of the time, vertex and
+  tiler work 12 and 9%, by Panfrost's counters, at 420 to 600 of 648 MHz.
+- 31% of the emulation thread was one walk through PPSSPP's texture list (skip 0). PPSSPP 2.0 has its own answer to that.
+- Read with `kgame.py` (`PROF=1`), `schedsum.py` and `pspprof.py` in [gaming-trial](../tools/a53/gaming-trial/README.md).
+
 ### Resume here
 
 Work continues since 2026-12-23. The runs are on A, because B's card carries
