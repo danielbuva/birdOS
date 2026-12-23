@@ -257,7 +257,7 @@ Standalone, wireless and firmware separation remain open.
 ## Load map
 
 Every process, library and data folder of SYSTEM: who starts or opens it, when, and
-a first verdict. It is the input to roadmap phase 5. The verdicts are proposals. None
+a first verdict. It is the input to phase 5, whose order is in [OWN_STACK](OWN_STACK.md). The verdicts are proposals. None
 of them has changed the recipe or a default.
 
 | Verdict | Meaning |

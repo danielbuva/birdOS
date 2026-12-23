@@ -261,7 +261,7 @@ shown a refresh other than 60 Hz.
 | 2. Interactive responsiveness | Press to flip and press to sound are measured and cut on both display paths, and 120 Hz and matched rates are adopted or rejected per panel |
 | 3. Sustained execution | Every preferred emulator has a frame budget on B, and the slow ones a fix or a named limit |
 | 4. Whole-system efficiency | Each running thread has a known core, priority and wakeup rate, and every copy of a frame has a reason |
-| 5. Remaining inherited architecture | Each dependency is owned, kept with a reason, or gone |
+| 5. Remaining inherited architecture | Each dependency is owned, kept with a reason, or gone. [The ranked plan](docs/OWN_STACK.md) covers the whole stack |
 | 6. Pre-release review | The [deferred decisions](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred) are made with what phases 1 to 5 taught us |
 | 7. Final qualification | Recovery, updates, cards and units pass the [alpha checklist](docs/ALPHA.md) and then the public one |
 
