@@ -1,8 +1,9 @@
 # On the unit, detached, lab.sh on, shadow.sh on. argv: OUT LABEL BUILD|shipped ROM|- STEP...   One PSP game through the kiosk, driven by the clock, with saved positions (R2).
 # ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   +S wait S more   CODE press   dCODE uCODE hold, release
-# s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   m:S measure S seconds (pictures from probe3.so, sound)
+# s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   b:N N looks at the panel in a row (alternating pictures)   m:S measure S seconds (pictures from probe3.so, sound)
+# A screen that shows two pictures by turns ends the run (flashing in the result). Not watched during and after m:
 # Results: psppos.jsonl, q-LABEL-NAME.gz, pos-NAME, snd-LABEL.f32.gz
-import glob, gzip, hashlib, json, os, re, shutil, signal, struct, subprocess as sp, sys, time
+import ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; GAME = '/storage/roms/PSP/WipeoutPulse.cso'; SAVED = '/storage/roms/savestates'
 out, label, build, rom = sys.argv[1:5]; steps = sys.argv[5:]; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1)); sys.path.insert(0, L); import grab
 def r(p, d=''):
@@ -24,12 +25,47 @@ def shot(n):
     f = L+f'q-{label}-{n}'; t = now()-t0; e = grab.grab(f)
     if os.path.exists(f): open(f+'.gz', 'wb').write(gzip.compress(open(f, 'rb').read(), 1)); os.unlink(f); o['shots'].append((n, round(t, 2)))
     else: o['shots'].append((n, str(e)))
+class Look:   # what the panel scans out: buffer and share of light pixels, from every 20th row
+    def __init__(self):
+        self.fd = os.open('/dev/dri/card1', os.O_RDWR | os.O_CLOEXEC); self.maps = {}; self.a = a = (ctypes.c_uint32*8)(); b = bytearray(64); struct.pack_into('4Q', b, 0, 0, ctypes.addressof(a), 0, 0); struct.pack_into('4I', b, 32, 0, 8, 0, 0)
+        try: fcntl.ioctl(self.fd, 0x641f)
+        except OSError: pass
+        fcntl.ioctl(self.fd, 0xc04064a0, b)
+    def __call__(self):
+        fd = self.fd; c = bytearray(104); struct.pack_into('I', c, 12, self.a[0]); fcntl.ioctl(fd, 0xc06864a1, c); fb = struct.unpack_from('I', c, 16)[0]
+        if not fb: return 0, 0
+        if fb not in self.maps:
+            g = bytearray(104); struct.pack_into('I', g, 0, fb); fcntl.ioctl(fd, 0xc06864ce, g); h, = struct.unpack_from('I', g, 8); hd, pitch, off = (struct.unpack_from('I', g, x)[0] for x in (20, 36, 52)); q = bytearray(12); struct.pack_into('IIi', q, 0, hd, 0x80000, -1); fcntl.ioctl(fd, 0xc00c642d, q); d = struct.unpack_from('i', q, 8)[0]
+            self.maps[fb] = (mmap.mmap(d, os.lseek(d, 0, 2), mmap.MAP_SHARED, mmap.PROT_READ), pitch, off, h); os.close(d); fcntl.ioctl(fd, 0x40086409, struct.pack('II', hd, 0))
+        m, pitch, off, h = self.maps[fb]; z = b''.join(m[off+y*pitch:off+y*pitch+pitch] for y in range(10, h, 20))[1::4]; return fb, round(100*sum(x > 200 for x in z)/len(z))
+    def close(self): [m[0].close() for m in self.maps.values()]; os.close(self.fd)
+def burst(n):
+    look = Look(); L0 = []
+    for i in range(n): t = now(); L0.append((round((t-t0)*1000),)+look()); time.sleep(max(0, .017-(now()-t)))
+    look.close(); o.setdefault('bursts', []).append(L0)
+quiet = [False]
+def sound(v):   # NAME,S[,watch][,shots]: only the sound for S seconds, with this script's own looks at the screen off, or on to see what they cost
+    n, t, *on = v.split(','); quiet[0] = 'watch' not in on; q = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=E, stdout=open(L+f'snd16-{label}-{n}', 'wb'), stderr=sp.DEVNULL); u = now()+float(t); i = 0
+    while now() < u:
+        if 'shots' in on: shot(f'{n}{i}'); i += 1
+        time.sleep(max(0, min(3.5, u-now())))
+    q.terminate(); q.wait(); quiet[0] = True; sp.run(['gzip', '-1f', L+f'snd16-{label}-{n}'])
+def flashing(v):   # two pictures by turns: in 2.5 s at least 8 jumps of 20 points, back and forth between the same two values
+    j = [(a, b) for a, b in zip(v, v[1:]) if abs(a-b) >= 20]; return len(j) >= 8 and max(max(x) for x in j)-min(max(x) for x in j) < 6 and max(min(x) for x in j)-min(min(x) for x in j) < 6
+def watch():   # someone may be sitting beside the unit: a flashing screen ends the run
+    look = Look(); v = []
+    while True:
+        time.sleep(.045)
+        if quiet[0]: v = []; continue
+        v = (v+[look()[1]])[-55:]
+        if flashing(v): o['flashing'] = round(now()-t0, 1); os.kill(os.getpid(), signal.SIGTERM); return
 def dump():
     for f in glob.glob(L+'trace3-*'): os.unlink(f)
     open(L+'dump3', 'w').close(); q = now()
     while not glob.glob(L+'trace3-*') and now()-q < 20: time.sleep(.1)
     time.sleep(1); T = [r(f) for f in glob.glob(L+'trace3-*')]; os.path.exists(L+'dump3') and os.unlink(L+'dump3'); return max(T, key=len).splitlines() if T else []
 def measure(s):
+    quiet[0] = True
     raw = open(L+f'snd-{label}.f32', 'wb'); q = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=float32le', '--rate=48000', '--channels=2'], env=E, stdout=raw, stderr=sp.DEVNULL); c = lambda: [int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
     shot('m0'); a, t = c(), boot(); time.sleep(s); b, u = c(), boot(); shot('m1'); q.terminate(); q.wait(); raw.close(); sp.run(['gzip', '-1f', raw.name]); v = [x.split() for x in dump()]
     shown = sorted({int(x[2]): (int(x[1]), int(x[3])) for x in v if x[0] == 'V' and x[1] != '0' and t < int(x[1]) < u}.values()); stay = {}
@@ -40,6 +76,9 @@ try:
     if build == 'shipped': open(L+'psp-orig', 'a').close(); bind(exe, L+'psp-orig'); exe = L+'psp-orig'
     open(L+'pos-wrap', 'w').write(f'#!/bin/sh\nexport LD_PRELOAD={L}probe3.so\nexec {exe} "$@"'+(f' --state={o["state"]}' if o['state'] else '')+'\n'); os.chmod(L+'pos-wrap', 0o755); bind(L+'pos-wrap', '/usr/bin/ppsspp')
     if rom != '-': bind(rom, GAME)
+    if os.environ.get('SKIP'):   # another FrameSkip, on a copy of the SYSTEM folder
+        S = '/storage/.config/ppsspp/PSP/SYSTEM'; sp.run(f'rm -rf {L}sys; cp -a {S} {L}sys', shell=True, check=True); f = L+'sys/ppsspp.ini'
+        q, n = re.subn(r'(?m)^FrameSkip = .*$', 'FrameSkip = '+os.environ['SKIP'], open(f, encoding='utf-8-sig').read()); assert n == 1; open(f, 'w').write(q); bind(L+'sys', S); o['skip'] = os.environ['SKIP']
     assert not os.path.exists(REC), 'a game is open'; t0 = now(); o['mono'] = [t0]
     for n, b in (('bird-launch-request', f'1\nx\nG\n{GAME}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
     e = r(P+'initramfs-launcher.pid')   # only the first start after a boot has one
@@ -47,6 +86,7 @@ try:
     else: sp.run(['systemctl', 'restart', 'essway'], timeout=20)
     wait(lambda: re.search('^control_group=/', r(REC), re.M), 20, 'no session'); t0 = wait(lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status'), 40, 'no sound'); every = 0.
     pid = wait(lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == os.path.basename(exe)[:15]], 5, 'no emulator') and [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == os.path.basename(exe)[:15]][0]; o['loaded'] = hashlib.sha256(open(pid+'/exe', 'rb').read()).hexdigest()[:12]
+    threading.Thread(target=watch, daemon=True).start()
     for s in steps:
         k, _, v = s.partition(':')
         if k[0] == '+': time.sleep(float(k[1:]))
@@ -58,6 +98,8 @@ try:
             every = 0.
         elif k == 'c': every = float(v)
         elif k == 's': shot(v)
+        elif k == 'x': sound(v)
+        elif k == 'b': burst(int(v))
         elif k == 'm': measure(float(v))
         elif k == 'save':
             a = states()
