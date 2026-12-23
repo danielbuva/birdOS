@@ -112,7 +112,9 @@ boot notices in a separate copy. It cannot be used with `sleep`.
 The package includes `bl31-reference.elf` so the linked check can bind
 the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
-and without a valid control DTB. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+and without a valid control DTB. With the tree present it checks that
+both runtime fixups yield identical packed trees under the same modeled
+L2 geometry. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
 
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
@@ -129,6 +131,22 @@ uses the firmware's control DTB as a fixture.
 
 ```sh
 python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" "$CANDIDATE"
+```
+
+For the compatibility check, use the accepted package from the build
+above and the last bench reader before this branch. The check verifies
+both digests, replays both SRAM layouts with both versions of proper
+and compares the two readers on the resulting `/chosen` properties.
+
+```sh
+(
+    set -eu
+    bench=$(mktemp "$PWD/kernel/work/bench.XXXXXX")
+    trap 'rm -f "$bench"' EXIT
+    git show c14b54f:bird-bench.py >"$bench"
+    python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" \
+        --compat "$PWD/kernel/work/loader/build/loader" "$bench" "$CANDIDATE"
+)
 ```
 
 ## Writing a card
@@ -166,7 +184,8 @@ Compare over several restarts and at least one power-on:
   5 of 16 starts on C with its previous loader, 1 of 16 on A with this one.
   With Loader 1 on A it was 11 of 67, always the third lane, 1 instead of 2, with no
   link to temperature, voltage or the pause before. The driver programs only the
-  highest of the four plus 2, which never changed.
+  highest of the four plus 2, which never changed. On such a start 1,148 GiB of checked RAM copies
+  under GPU load gave no mismatch (A, 20 minutes, up to 67 °C).
 * RAM size, `vdd-dram`, and `/chosen/bird,boot-safe` = `0 1`
 * `bird-bench.py boot -n 20 --clock`
 

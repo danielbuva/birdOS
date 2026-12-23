@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Verify the four H616 boot notices against the linked TF-A reference."""
+"""Verify the H616 boot notices and control tree fixups against the linked TF-A reference."""
+from collections import Counter
 import hashlib
+from importlib import import_module
 import os
 from pathlib import Path
 import runpy
@@ -36,8 +38,63 @@ def compare(reference, candidate, log):
     return changes
 
 
+def check_tree(before, after):
+    """Only the three L2 properties may change with the modeled CCSIDR."""
+    reserved = before["/reserved-memory/secmon@40000000"]
+    assert reserved["reg"] == struct.pack(">QQ", BASE, 0x40000) and "no-map" in reserved
+    cache = dict(before["/cpus/l2-cache"])
+    for name, value in (("cache-sets", 512), ("cache-line-size", 64), ("cache-size", 512 * 16 * 64)):
+        cache[name] = struct.pack(">I", value)
+    assert after == {**before, "/cpus/l2-cache": cache}
+
+
+def prepare_tree(cpu, tree, proper, dtb):
+    """Run the separate runtime DTB fixup up to the final cache clean."""
+    import unicorn
+    from unicorn import arm64_const as reg
+
+    assert len(dtb) <= 65536 and tree + 65536 <= PROPER + 0x80000
+    first = tree & -4096
+    length = ((tree + 65536 + 4095) & -4096) - first
+    cpu.mem_protect(first, length, unicorn.UC_PROT_READ | unicorn.UC_PROT_WRITE)
+    cpu.reg_write(reg.UC_ARM64_REG_SP, BASE + 0x40000)
+    cpu.reg_write(reg.UC_ARM64_REG_LR, 0)
+    visits, same = Counter(), []
+
+    def visit(uc, pc, size, data):
+        if pc == BASE + 0x7be0:
+            # Model CSSELR_EL1 and CCSIDR_EL1, forcing a visible change
+            # from the tree's defaults. No cache geometry is inferred.
+            assert uc.reg_read(reg.UC_ARM64_REG_X0) == 2
+            uc.reg_write(reg.UC_ARM64_REG_X21, (511 << 13) | (15 << 3) | 2)
+            uc.reg_write(reg.UC_ARM64_REG_PC, pc + 8)
+            return
+        visits[pc] += 1
+        if pc == BASE + 0x4c74:  # memmove
+            dst, src, n = (uc.reg_read(reg.UC_ARM64_REG_X0 + i) for i in range(3))
+            if dst == src and n:
+                assert tree <= dst < dst + n <= tree + 65536
+                same.append(n)
+
+    cpu.hook_add(unicorn.UC_HOOK_CODE, visit)
+    stop = BASE + 0x434
+    cpu.emu_start(BASE + 0x15dc, stop, count=3_000_000)
+    assert cpu.reg_read(reg.UC_ARM64_REG_PC) == stop
+    assert cpu.reg_read(reg.UC_ARM64_REG_X0) == tree
+    size = cpu.reg_read(reg.UC_ARM64_REG_X1)
+    assert 40 <= size <= 65536 and cpu.mem_read(PROPER, len(proper)) == proper
+    packed = bytes(cpu.mem_read(tree, size))
+    assert int.from_bytes(packed[4:8], "big") == size
+    nodes = import_module("fel-image").fdt_nodes
+    check_tree(nodes(dtb)[0], nodes(packed)[0])
+    assert not visits[BASE + 0x7d40]  # no diagnostic
+    assert visits[BASE + 0x4ca0] == sum(same)  # byte stores in the backward loop
+    return dict(bl31_tree_visits=sum(visits.values()), bl31_tree_packed_bytes=size,
+                bl31_tree_self_moves=len(same), bl31_tree_self_bytes=sum(same)), packed
+
+
 def serial(blob, proper, dtb, *, effects=None):
-    """Replay console registration and the boot notices up to GIC setup.
+    """Replay the boot notices up to GIC setup, then the isolated DTB fixup.
 
     The UART model accepts data immediately. A single H616 SoC ID is
     supplied through the mirrored version register. Execute the linked
@@ -84,8 +141,9 @@ def serial(blob, proper, dtb, *, effects=None):
         else:
             visits.append(pc)
 
-    cpu.hook_add(unicorn.UC_HOOK_CODE, visit)
+    hook = cpu.hook_add(unicorn.UC_HOOK_CODE, visit)
     cpu.emu_start(BASE + 0x1520, BASE + 0x16d0, count=100000)
+    cpu.hook_del(hook)
     assert cpu.reg_read(reg.UC_ARM64_REG_PC) == BASE + 0x16d0
     tree, = struct.unpack("<Q", cpu.mem_read(BASE + 0xbd68, 8))
     assert tree == (PROPER + len(proper) if dtb else 0)
@@ -111,8 +169,15 @@ def serial(blob, proper, dtb, *, effects=None):
         effects.update(path=path, uart=uart, soc=cpu.mem_read(0x03000024, 4),
                        registers=[cpu.reg_read(n) for n in preserved + [reg.UC_ARM64_REG_SP]],
                        globals=cpu.mem_read(BASE + len(blob), 0x3f000 - len(blob)))
-    return dict(bl31_notice_calls=len(callers), bl31_uart_bytes=len(tx),
-                bl31_setup_visits=len(visits)), bytes(tx)
+    result = dict(bl31_notice_calls=len(callers), bl31_uart_bytes=len(tx),
+                  bl31_setup_visits=len(visits))
+    if tree:
+        # Skip GIC and PMIC setup. Keep the DT pointer found above.
+        work, packed = prepare_tree(cpu, tree, proper, dtb)
+        result.update(work)
+        if effects is not None:
+            effects.update(tree_work=work, packed=packed)
+    return result, bytes(tx)
 
 
 def reference_elf(elf):
@@ -134,6 +199,9 @@ def check(folder, images):
     assert sym["bl31_early_platform_setup2"][0] == BASE + 0x14cc
     assert sym["bl31_main"][0] == BASE + 0x1520
     assert sym["fdt"] == (BASE + 0xbd68, 8)
+    assert sym["bl31_plat_runtime_setup"][0] == BASE + 0x15dc
+    assert sym["clean_dcache_range"][0] == BASE + 0x434
+    assert sym["memmove"] == (BASE + 0x4c74, 0x34)
     for off in compare(reference, trial, log):
         name = PATCH["CALLS"][off].split(":")[0]
         pc, size = sym[name]
@@ -161,3 +229,6 @@ def check(folder, images):
             assert original.endswith(MISSING)
         print(f"BL31 {'with' if tree else 'without'} DTB: {before['bl31_notice_calls']} -> "
               f"{after['bl31_notice_calls']} calls, {len(original)} -> {len(result)} UART bytes")
+        if tree:
+            print(f"BL31 runtime: identical {after['bl31_tree_packed_bytes']}-byte control tree, "
+                  f"{after['bl31_tree_self_bytes']} bytes moved in place.")

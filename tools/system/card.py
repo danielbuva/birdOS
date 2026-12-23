@@ -1,5 +1,6 @@
 """Private source test fixture. No signing authority, card access or deployment."""
 from pathlib import Path
+import json
 import runpy
 import shutil
 import subprocess
@@ -30,6 +31,14 @@ dev["EXPECTED_INPUTS"].clear()
 dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
 dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
+
+
+def source_input_header():
+    """Immutable C inventory from the same tracked source-build input set."""
+    return ("/* generated from card.INPUT_PATHS; do not edit */\n"
+            "static const char *const REQUIRED[] = {\n" +
+            "".join(f"    {json.dumps(name)},\n" for name in sorted(INPUT_PATHS)) +
+            "};\n")
 
 
 def bind_inputs(hook):
@@ -76,6 +85,26 @@ def native_player(path):
         raise ValueError("unexpected MPV player wrapper")
     path.write_text(script.replace(adapter, "--bird-positions"))
 
+
+def manifest_rows(work, release, profile, identity):
+    """Manifest rows after composition; also used by ordinary host fixtures."""
+    card = work / "fixture/card"
+    bird = card / "bird"
+    lines = ["schema\tbird-deploy-v1", f"release\t{release}", "target-mode-policy\tfat-capability",
+             f"source-commit\t{identity.commit}\t{identity.state}",
+             "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t" + digest(bird / "bird-device-contract.tsv"),
+             "artifact\tcatalog\tlauncher/catalog.generated.h\t" + digest(ROOT / "launcher/catalog.generated.h")]
+    for name, template in sorted(INPUT_PATHS.items()):
+        path = work / template.format(profile=profile)
+        dev["require_regular"](path, name)
+        fields = [f"{path.stat().st_mode & 0o777:o}", str(path.stat().st_size), digest(path),
+                  "source-test/" + str(path.relative_to(work))]
+        lines.append("\t".join(["input", name, *fields]))
+    for path in sorted(card.rglob("*")):
+        if path.is_file():
+            lines.append("\t".join(["file", str(path.relative_to(card)), f"{path.stat().st_mode & 0o777:o}",
+                                    str(path.stat().st_size), digest(path)]))
+    return lines
 
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
@@ -126,20 +155,7 @@ def compose(work, release, hdmi, profile="console-full"):
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()
     (card / "bird-initramfs.cpio.gz").write_bytes(base + bytes(-len(base) % 512) + overlay)
 
-    lines = ["schema\tbird-deploy-v1", f"release\t{release}", "target-mode-policy\tfat-capability",
-             f"source-commit\t{identity.commit}\t{identity.state}",
-             "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t" + digest(bird / "bird-device-contract.tsv"),
-             "artifact\tcatalog\tlauncher/catalog.generated.h\t" + digest(ROOT / "launcher/catalog.generated.h")]
-    for name, template in sorted(INPUT_PATHS.items()):
-        path = work / template.format(profile=profile)
-        dev["require_regular"](path, name)
-        fields = [f"{path.stat().st_mode & 0o777:o}", str(path.stat().st_size), digest(path),
-                  "source-test/" + str(path.relative_to(work))]
-        lines.append("\t".join(["input", name, *fields]))
-    for path in sorted(card.rglob("*")):
-        if path.is_file():
-            lines.append("\t".join(["file", str(path.relative_to(card)), f"{path.stat().st_mode & 0o777:o}",
-                                    str(path.stat().st_size), digest(path)]))
+    lines = manifest_rows(work, release, profile, identity)
     manifest = card / "deploy-manifest.tsv"
     manifest.write_text("\n".join(lines) + "\n")
     (card / ".complete").write_text(digest(manifest) + "\n")
@@ -149,4 +165,7 @@ def compose(work, release, hdmi, profile="console-full"):
 
 
 if __name__ == "__main__":
-    compose(Path(sys.argv[1]), "source-test", *sys.argv[2:])
+    if sys.argv[1:] == ["--input-header"]:
+        print(source_input_header(), end="")
+    else:
+        compose(Path(sys.argv[1]), "source-test", *sys.argv[2:])

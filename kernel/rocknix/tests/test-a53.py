@@ -867,6 +867,48 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    def test_spl_setup_command_response_and_data_clocks(self):
+        clocks = first_stage.setup_clocks
+        slow = 0x8000020e
+        self.assertEqual(clocks(0x80008000, 512, 1, slow), 48)  # CMD0, stale byte count
+        self.assertEqual(clocks(0x40 | 55, 0, 1, slow) + clocks(0x40 | 41, 0, 1, slow), 192)
+        self.assertEqual(clocks(0xc0 | 2, 0, 1, slow), 184)
+        self.assertEqual(clocks(0x240 | 51, 8, 1, slow), 178)
+        self.assertEqual(clocks(0x240 | 6, 64, 1, slow), 626)
+        self.assertEqual(clocks(0x240 | 6, 64, 4, slow), 242)
+        for width, clock in ((8, slow), (4, 0x8100000b)):
+            with self.assertRaises(ValueError):
+                clocks(0x240 | 6, 64, width, clock)
+        with self.assertRaises(ValueError):
+            clocks(0x240 | 51, 512, 1, slow)
+
+    def test_spl_image_writes_and_sd_frames(self):
+        images = {"atf": (bytes(41065), 696), "uboot": (bytes(354360), 3),
+                  "fdt-1": (bytes(35848), 777)}
+        stores = {"atf": {}, "uboot": {}, "fdt-1": {8: 4481}}
+        for mode, clocks in (("4x50", 1042), ("4x25", 1042), ("1x50", 4114), ("1x25", 4114)):
+            work = first_stage.image_work(images, stores, 849, 35848, mode)
+            self.assertEqual(work["sd_frame_clocks"], 849 * clocks)
+            self.assertEqual(work["fit_payload_bytes"], 431273)
+            self.assertEqual(work["fit_overhead_bytes"], 3415)
+            self.assertEqual(work["image_copy_stores"], 4481)
+            self.assertEqual(work["images"]["uboot"]["copy_bytes"], 0)
+            self.assertEqual(work["images"]["fdt-1"]["stores_by_width"], {8: 4481})
+            self.assertEqual([p["read_sectors"] for p in work["images"].values()], [81, 693, 71])
+        for count in (0, 4480, 4482, 8962):
+            with self.assertRaises(ValueError):
+                first_stage.image_work(images, {**stores, "fdt-1": {8: count}}, 849, 35848, "4x50")
+        with self.assertRaises(ValueError):
+            first_stage.image_work(images, stores, 842, 35848, "4x50")
+
+    def test_embedded_image_has_no_separate_request(self):
+        images = {"atf": (bytes(41065), None)}
+        work = first_stage.image_work(images, {"atf": {1: 41065}}, 82, 41065, "4x50")
+        self.assertIsNone(work["images"]["atf"]["read_sectors"])
+        self.assertEqual(work["image_copy_bytes"], 41065)
+        with self.assertRaises(ValueError):
+            first_stage.image_work(images, {"atf": {}}, 82, 0, "4x50")
+
     def test_first_read_splits_spl_visits_and_delay_arguments(self):
         waits = [2000, 1000, 10, 300, 1000, 2000, 17]
         result = first_stage.split_work(90, waits, (37, 6))

@@ -282,6 +282,7 @@ static long open_regular(const char *root, const u8 *name, u32 n, u64 *size) {
     return fd;
 }
 
+#ifndef BIRD_RELEASE_SOURCE_INPUTS
 static const char *const REQUIRED[] = {
     "KERNEL", "dtb.img", "ROCKNIX-SYSTEM", "ROCKNIX-STORAGE", "usr/bin/autostart", "initramfs/init",
     "rocknix-singleadc-joypad.ko", "initramfs/busybox", "PortMaster.zip", "PortMaster/pugwash",
@@ -293,6 +294,7 @@ static const char *const OPTIONAL[] = {
     "source-kernel-irq-buttons-no-raid6-benchmark-lz4.tsv",
     "source-kernel-irq-buttons-no-raid6-deferred-wifi-lz4.tsv", "source-kernel-fixed-xor-lz4.tsv",
     "source-kernel-trim1-lz4.tsv" };
+#endif
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
 struct manifest {
@@ -303,7 +305,10 @@ struct manifest {
  * it only the loader's three line kinds are judged, as its awk does. */
 static int parse(u64 size, const char *release, int strict, struct manifest *m) {
     u32 schema = 0, selected = 0, policy = 0, source = 0, hooks = 0, storage = 0, bird = 0;
-    u32 contract = 0, catalog = 0, contract_file = 0, optional = 0, required[COUNT(REQUIRED)] = { 0 };
+    u32 contract = 0, catalog = 0, contract_file = 0, required[COUNT(REQUIRED)] = { 0 };
+#ifndef BIRD_RELEASE_SOURCE_INPUTS
+    u32 optional = 0;
+#endif
     const u8 *contract_sha = 0, *contract_file_sha = 0;
     u64 at = 0, ignored;
     m->files = m->runtime = m->hook = 0;
@@ -367,8 +372,10 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
                 !is_sha(f[4], n[4]) || !n[5]) return 0;
             for (i = 0; i < COUNT(REQUIRED); i++)
                 if (equal(f[1], n[1], REQUIRED[i])) { if (required[i]++) return 0; known = 1; }
+#ifndef BIRD_RELEASE_SOURCE_INPUTS
             for (i = 0; i < COUNT(OPTIONAL); i++)
                 if (equal(f[1], n[1], OPTIONAL[i])) { if (optional++) return 0; known = 1; }
+#endif
             if (!known) return 0;
         } else if (equal(f[0], n[0], "dir")) {
             if (nf != 3 || !is_path(f[1], n[1]) || !is_mode(f[2], n[2])) return 0;

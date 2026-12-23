@@ -32,6 +32,7 @@ The interface exists. It is spread over the launcher, `bird-early.sh` and `super
 | Usable | Create `/run/bird/bird-first-frame-ready` after input is open and the first frame is complete | yes | yes, within 20 s |
 | Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/sysroot`, write `bird-storage-anchor-ready` within 0.5 s | yes | already mounted |
 | Library | Read `library.catalog` ([format](LIBRARY_INDEX.md)) | yes | yes, or an export of it. No scan of its own |
+| Menu structure | None shared: each launcher has its own. dani wants one, roots and breadcrumb trails, that almost all frontends inherit (2026-12-23). The menu rework holds it in one table, `menu.tsv`, with a stable name for every row, and generates C tables from it (not on `main` yet) | the generated C tables, about 5 KB | another form generated from the same table |
 | Open something | Write `bird-launch-request`, then exit with 10. Tools and power are 11 to 21. The early kind also writes `bird-launch-action` | yes | through a small helper |
 | Come back | Started again, restores its own page | yes | the same, or stays in RAM |
 | Always | Give up screen and pad on exit, no periodic wakeups, dim when idle, show the battery | yes | yes |
