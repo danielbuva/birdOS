@@ -227,6 +227,22 @@ unless it says measured.
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
+**The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
+
+1. **`bird-boot` as it is** in `next-b`, from `5939d035`: ten starts on A from memory first. Everything below builds on it.
+2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
+   `bird.unfinished=1` in the selector, so it can't come before that.
+3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
+   trace, not a plan. Every module must be there before its first user, and device numbers must stay. The set is Dot's
+   (`dot/board-kernel`), the list for more comes from the audit's trace.
+4. **BIRD's 70 files as one hashed pack**, about 50 ms to applications, none to the menu. Needs the supervisor's yes. Reading it
+   in the stream of 2 is a second step: Linux would then have to take over files it didn't read.
+5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
+   the full second attempt must stay at 400 kHz.
+6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
+
+Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
+
 **What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of
 instructions says little here, because most of the time is the card's):
 
@@ -241,6 +257,7 @@ instructions says little here, because most of the time is the card's):
 | First stage moves U-Boot's tree by eight bytes | about 1 ms (estimate) | Gone with `bird-boot` |
 | BL31 sets up the power chip's bus twice | 0.2 ms | Stays: turning off uses the same path |
 | `bird-boot` reads the kernel's first sector twice | a few tenths of a ms (estimate) | Stays: it decides about U-Boot before the panel is touched |
+| Waiting for the early archive before the jump | 35 ms on A, all of it if Linux waits instead (estimate) | **[Works on the emulated board](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)**, off. After `next-b` has run on A |
 | Everything else on the map | far below 1 ms each | Not before the next file has run on A |
 
 **What could overlap or move** beyond these steps, first of all the card running on across the jump, is studied in [LOADER_STUDY](LOADER_STUDY.md). Nothing of it is built.
