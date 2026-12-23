@@ -230,6 +230,10 @@ unless it says measured.
 **The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
 
 1. **`bird-boot` as it is** in `next-b`, from `5939d035`: ten starts on A from memory first. Everything below builds on it.
+   **In the same slot on A: the panel woken by `bird-boot`.** It does that already, but Linux only takes the panel over with
+   `panel_early=1`. Today the menu is usable at about 130 ms of kernel time and the picture comes at 263 (260 to 263, n=5), so
+   **a person waits 133 ms for a menu that is ready.** With the loader's wake the picture should come at the first mode switch,
+   near 130, with every wait kept. The panel's own status proves it is awake. It stays off until dani has watched it once.
 2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
    `bird.unfinished=1` in the selector, so it can't come before that.
 3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
