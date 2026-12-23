@@ -42,3 +42,49 @@ mounts or driver timing. Two host runs.
 Actual per-stage target object rebuild and matched normal guest
 filesystem control/candidate are separate pending checks. No malformed
 image, exploit reproduction, real card, physical fault or release.
+
+## Matched build and normal filesystem guest (verified)
+
+The per-stage target rebuild and matched guest are now complete. An
+initial scratch copy preserved timestamps so make incorrectly skipped
+source changes; that identical no-op Image and unchanged size rows were
+discarded before testing. Explicitly touched source/header files,
+asserted ten actual compile records per stage, then linked distinct
+guest Images. A missing FATtools import in the existing guest runner
+was resolved with its pinned documented 1.1.23 dependency, no runner
+change or skipped checks.
+
+GCC14.2 ARM64, same resolved tier1 config
+7433134d4582ff4830943201450336be665b1487fdd6b65182e62f0955a14e0a;
+aggregate ten separate exFAT objects (not kernel compressed size):
+
+| stage | text | data | BSS |
+|---|---:|---:|---:|
+| base | 63579 | 201 | 48 |
+| preserve-secondary | 64334 | 213 | 48 |
+| move-order | 64298 | 213 | 48 |
+| cluster-accounting | 64298 | 213 | 48 |
+| bitmap-lock | 64234 | 213 | 48 |
+| dir-zero-cleanup | 64298 | 213 | 48 |
+| entry-cleanup | 64458 | 213 | 48 |
+| remount-dirty | 64490 | 213 | 48 |
+| entry-lifetime | 64522 | 213 | 48 |
+
+Guest-only grow-guest.config resolved SHA
+ed95fe823e08f1e4a9d594ad6a7b22194c3cd1d5cfeac8af34b60f4c8eee43c6.
+Matched baseline Image SHA
+336a4bc2935e5debe0d693014746d279e9b5eb0a7cc54c78f839dfe8ba687992,
+all-eight Image
+8c659ec057d08ce602e0cff8674413fd11eb245fb1784694959a99e303efcced.
+Exact existing `check-filesystem-normal-guest.py` against each Image,
+QEMU10.0.13 TCG CPU A53, static BusyBox SHA
+7d93682be37cf6ed46699f6fff546b80bf133cf8ec342c2d04bc23387f78bc34,
+exfatprogs 1.2.9/dosfstools4.2. Both exFAT and VFAT 64 MiB scratch
+cards passed all four actual guests, unique completion, fresh and
+post-unmount strict read-only checks, create/reopen/rename/move/delete,
+valid UTF-8/multi-entry directories, bounded ENOSPC refusal and retry
+with previous/unrelated bytes preserved. No change to ordinary fixture.
+This does not yet establish the separate save-publication cut matrix,
+physical behavior, real controller errors/rail changes or canonical
+kernel compatibility. Keep review-only until those gates and
+owner acceptance.
