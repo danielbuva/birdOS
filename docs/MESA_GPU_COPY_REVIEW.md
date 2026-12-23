@@ -57,3 +57,30 @@ offsets, AFBC transitions, context loss, repeated copy and render-state
 preservation, same/aliased fallback, import/export, old/new save-state
 resume, and real matched performance counters remain mandatory.
 No production selection or device timing claim.
+
+## Native source link (verified host, no GPU)
+
+Actual Mesa24.0.9 Panfrost-only EGL/GBM/GLES build linked using
+GCC/G++14.2, Meson1.7.0, Ninja1.12.1 and verified Debian trixie
+rootless dependencies. Full build selected only the copy review;
+then exact three source files restored to baseline and linked again;
+then mapped review alone applied and linked, verifying copy files
+equal baseline. Same build configuration throughout: glx disabled,
+LLVM disabled, no Vulkan, no X11/Wayland platforms, EGL/GBM/GLES2 and
+OpenGL enabled, release optimization. Corrected two rootless Bison
+data/m4 path setup failures; complete build and both independent
+incremental relinks exited zero. These are x86-64 host binaries, not
+production ARM32/64 or canonical Buildroot artifacts.
+
+| Panfrost DRI shared object | linked bytes | stripped bytes |
+| --- | ---: | ---: |
+| control | 18329688 | 17154336 |
+| GPU-copy only | 18338088 | 17162528 |
+| mapped BO only | 18329728 | 17154336 |
+
+The actual Panfrost copy and resource callback sources recompiled;
+the unstripped copy link has local panfrost_resource_copy_region
+symbol absent from control. The actual BO library source recompiled
+and linked for the mapping trial separately. No real Panfrost GPU
+jobs, frame equivalence, device memory usage or runtime gains
+inferred from these sizes and host object linkage.
