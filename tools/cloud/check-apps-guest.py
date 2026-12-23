@@ -387,13 +387,13 @@ def cuts(work, image, initrd, pool, name, before, keys, press, states, finish, s
         return m
     whole_run = fresh("all")
     whole_run.boot(f"store:{keys}wbbb,off", seed)
-    began = [t for t, line in whole_run.at if line == f"GUEST press {press}"][-1 if name != "remove" else 0]
+    began = [t for t, line in whole_run.at if line == f"GUEST press {press}"][0]
     span = [t for t, line in whole_run.at if line == "GUEST press b"][0] - began
 
     def one(n):
         m = fresh(n)
-        # The mark is the key before the work begins, 0.7 s guest time earlier.
-        m.boot(f"store:{keys}wbbb,off", seed, cut=(MARK, (n + 0.5) * span * 1.05 / steps))
+        # The first 0.7 seconds after this key are only the next key's wait.
+        m.boot(f"store:{keys}wbbb,off", seed, cut=(mark, 0.6 + (n + 0.5) * (span - 0.6) / steps))
         m.check()
         m.boot("show,off")
         first = m.installed()
@@ -412,7 +412,7 @@ def cuts(work, image, initrd, pool, name, before, keys, press, states, finish, s
             m.says(f"GUEST app {finish[0]} plain")
         shutil.rmtree(m.folder)
         return tuple(now)
-    MARK = f"GUEST press {press}"
+    mark = f"GUEST press {press}"
     seen = list(pool.map(one, range(steps)))
     return ", ".join(f"{seen.count(s)}x {' '.join(s) or 'nothing'}" for s in dict.fromkeys(seen))
 
