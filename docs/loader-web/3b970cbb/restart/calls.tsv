@@ -1,0 +1,861 @@
+caller	site	type	callee	target	count	first	evidence	condition	inclusive	wait_us	own	outcome	own_sram_loads	own_sram_stores	own_dram_loads	own_dram_stores	own_reg_loads	own_reg_stores	own_card_bytes	inclusive_sram_loads	inclusive_sram_stores	inclusive_dram_loads	inclusive_dram_stores	inclusive_reg_loads	inclusive_reg_stores	inclusive_card_bytes	own_wait_us	inclusive_wait_us
+bl31:arm_arch_svc_smc_handler	0x400002b0	call	bl31:check_wa_cve_2017_5715	0x40000414	0		static	0x400002ac b.ne #0x40000290 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:arm_arch_svc_smc_handler	0x400002c4	call	bl31:plat_is_smccc_feature_available	0x40005494	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:arm_arch_svc_smc_handler	0x400002cc	call	bl31:check_smccc_arch_wa3_applies	0x400003f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:arm_arch_svc_smc_handler	0x400002ec	call	bl31:plat_get_soc_revision	0x400053f0	0		static	0x400002e8 b.ne #0x400002f4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:arm_arch_svc_smc_handler	0x400002f8	call	bl31:plat_get_soc_version	0x40005404	0		static	0x400002f4 cbnz x1, #0x40000300 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:asm_print_hex	0x40000320	tail	bl31:asm_print_hex_bits	0x40000324	0		static	sets the width to 64 and falls through to the bit formatter	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:asm_print_hex_bits	0x40000344	call	bl31:plat_crash_console_putc	0x40000ac8	0		static	0x40000338 b.lo #0x40000340 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:asm_print_newline	0x40000354	tail	bl31:plat_crash_console_putc	0x40000ac8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:asm_print_str	0x40000364	call	bl31:plat_crash_console_putc	0x40000ac8	0		static	0x40000360 cbz x0, #0x4000036c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_clrsetbits	0x40000f84	call	bl31:axp_read	0x40000fb8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_clrsetbits	0x40000fa4	tail	bl31:axp_write	0x40001364	0		static	0x40000f88 tbnz w0, #0x1f, #0x40000fa8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_read	0x40000fdc	call	bl31:rsb_read	0x40006db0	0		static	0x40000fd0 cbz w2, #0x40000ff4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_read	0x40001008	call	bl31:i2c_write	0x40004880	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_read	0x40001028	call	bl31:i2c_read	0x40004670	0		static	0x40001010 cbnz w0, #0x40001034 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_read	0x40001040	call	bl31:tf_log	0x40007d40	0		static	0x40001030 cbz w0, #0x40001048 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x4000107c	call	bl31:fdt_node_offset_by_compatible	0x400032f0	0		static	0x40001050 cbz x0, #0x40001360 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x4000109c	call	bl31:fdt_getprop	0x40002e70	0		static	0x40001084 tbnz w0, #0x1f, #0x40001348 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400010b4	call	bl31:fdt_node_offset_by_compatible	0x400032f0	0		static	0x400010a0 cbz x0, #0x4000110c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400010d0	call	bl31:fdt_getprop	0x40002e70	0		static	0x400010b8 tbnz w0, #0x1f, #0x4000110c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400010e4	call	bl31:strncmp	0x40007230	0		static	0x400010d4 cbz x0, #0x4000110c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400010f8	call	bl31:axp_clrsetbits	0x40000f68	0		static	0x400010e8 cbnz w0, #0x4000110c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001108	call	bl31:axp_clrsetbits	0x40000f68	0		static	0x400010e8 cbnz w0, #0x4000110c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x4000111c	call	bl31:fdt_subnode_offset	0x40003e34	0		static	0x400010e8 cbnz w0, #0x4000110c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001134	call	bl31:fdt_first_subnode	0x400028cc	0		static	0x40001120 tbnz w0, #0x1f, #0x40001348 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001180	tail	bl31:axp_clrsetbits	0x40000f68	0		static	0x4000115c b.ne #0x40001330 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001194	call	bl31:fdt_getprop	0x40002e70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400011b0	call	bl31:fdt_getprop	0x40002e70	0		static	0x40001198 cbnz x0, #0x400012f4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400011cc	call	bl31:fdt_getprop	0x40002e70	0		static	0x400011b4 cbnz x0, #0x400011d4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400011e0	call	bl31:fdt_get_name	0x40002958	0		static	0x400011d0 cbz x0, #0x4000130c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400011f4	call	bl31:strncmp	0x40007230	0		static	0x400011d0 cbz x0, #0x4000130c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x4000120c	call	bl31:strncmp	0x40007230	0		static	0x400011f8 cbz w0, #0x40001320 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x4000122c	call	bl31:strncmp	0x40007230	0		static	0x40001220 cbz x1, #0x4000130c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001248	call	bl31:fdt_getprop	0x40002e70	0		static	0x40001230 cbnz w0, #0x40001328 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001268	call	bl31:fdt_getprop	0x40002e70	0		static	0x4000124c cbz x0, #0x4000130c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400012d4	call	bl31:axp_write	0x40001364	0		static	0x400012bc b.hs #0x400012d0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x400012ec	call	bl31:axp_clrsetbits	0x40000f68	0		static	0x400012bc b.hs #0x400012d0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001304	call	bl31:strcmp	0x400071e8	0		static	0x400012fc b.ne #0x4000130c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_setup_regulators	0x40001314	call	bl31:fdt_next_subnode	0x40003100	0		static	0x40001308 cbz w0, #0x4000119c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_write	0x4000138c	call	bl31:rsb_write	0x40006f24	0		static	0x40001380 cbz w0, #0x400013a4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_write	0x400013bc	call	bl31:i2c_write	0x40004880	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:axp_write	0x400013d4	call	bl31:tf_log	0x40007d40	0		static	0x400013c4 cbz w0, #0x40001394 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bakery_lock_get	0x400013ec	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bakery_lock_release	0x400014a8	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_early_platform_setup2	0x400014f0	call	bl31:console_16550_register	0x40000538	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x4000152c	call	bl31:cm_manage_extensions_el3	0x40001a08	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001530	call	bl31:manage_extensions_nonsecure_per_world	0x40004ba4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001560	call	bl31:bl31_platform_setup	0x400015e8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001564	call	bl31:cm_init	0x400019a8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001568	call	bl31:runtime_svc_init	0x40006f64	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001574	call	bl31:console_flush	0x40001c40	0		static	0x40001570 cbz x0, #0x40001580 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x4000157c	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001580	call	bl31:bl31_prepare_next_image_entry	0x400017ac	0		static	0x40001570 cbz x0, #0x40001580 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001584	call	bl31:bl31_plat_runtime_setup	0x400015dc	0		static	0x40001570 cbz x0, #0x40001580 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001588	call	bl31:console_flush	0x40001c40	0		static	0x40001570 cbz x0, #0x40001580 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_main	0x40001598	tail	bl31:console_switch_state	0x40001d98	0		static	0x40001570 cbz x0, #0x40001580 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_plat_arch_setup	0x400015a0	tail	bl31:sunxi_configure_mmu_el3	0x40007290	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_plat_enable_mmu	0x40000370	tail	bl31:enable_mmu_direct_el3	0x4000089c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_plat_runtime_setup	0x400015e4	tail	bl31:sunxi_prepare_dtb	0x40007a10	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400015fc	call	bl31:sunxi_read_soc_id	0x40007b04	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x4000165c	call	bl31:generic_delay_timer_init	0x40004054	0		static	0x4000161c b.eq #0x4000174c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x40001680	call	bl31:fdt_check_header	0x40002684	0		static	0x40001674 b.hi #0x40001764 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400016ac	call	bl31:fdt_getprop	0x40002e70	0		static	0x40001698 cbz x0, #0x40001774 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400016d8	call	bl31:gicv2_driver_init	0x400042ec	0		static	0x400016b8 cbnz x0, #0x400016c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400016dc	call	bl31:gicv2_distif_init	0x40004294	0		static	0x400016b8 cbnz x0, #0x400016c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400016e0	call	bl31:gicv2_pcpu_distif_init	0x40004318	0		static	0x400016b8 cbnz x0, #0x400016c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400016e4	call	bl31:gicv2_cpuif_enable	0x40004274	0		static	0x400016b8 cbnz x0, #0x400016c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400016e8	call	bl31:sunxi_security_setup	0x40007b2c	0		static	0x400016b8 cbnz x0, #0x400016c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x4000177c	call	bl31:tf_log	0x40007d40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_platform_setup	0x400017a8	tail	bl31:sunxi_pmic_setup	0x40007784	0		static	0x4000178c b.eq #0x40001708 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x400017d0	call	bl31:tf_log	0x40007d40	0		static	0x400017c4 b.ne #0x400017dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x400017d4	call	bl31:console_flush	0x40001c40	0		static	0x400017c4 b.ne #0x400017dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x400017d8	call	bl31:el3_panic	0x40000868	0		static	0x400017c4 b.ne #0x400017dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x400017e8	call	bl31:bl31_plat_get_next_image_ep_info	0x400015a4	0		static	0x400017c4 b.ne #0x400017dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x400017f0	call	bl31:print_entry_point_info	0x40005654	0		static	0x400017c4 b.ne #0x400017dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x400017f8	call	bl31:cm_init_my_context	0x400019dc	0		static	0x400017c4 b.ne #0x400017dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x4000180c	tail	bl31:cm_prepare_el3_exit_ns	0x40001a60	0		static	0x40001800 b.ne #0x40001810 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_prepare_next_image_entry	0x4000181c	tail	bl31:cm_prepare_el3_exit	0x40001a0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_setup	0x40001828	call	bl31:bl31_early_platform_setup2	0x400014cc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_setup	0x40001830	tail	bl31:bl31_plat_arch_setup	0x4000159c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_warm_entrypoint	0x40000150	call	bl31:reset_handler	0x40000c9c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_warm_entrypoint	0x40000168	call	bl31:init_cpu_data_ptr	0x40000a40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_warm_entrypoint	0x400001bc	call	bl31:plat_set_my_stack	0x40000b14	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_warm_entrypoint	0x400001c4	call	bl31:bl31_plat_enable_mmu	0x40000370	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_warm_entrypoint	0x400001c8	call	bl31:psci_warmboot_entrypoint	0x40006c64	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:bl31_warm_entrypoint	0x400001cc	tail	bl31:el3_exit	0x40000798	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_erratum_cortex_a53_819472	0x40000380	tail	bl31:cpu_rev_var_ls	0x40000668	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_erratum_cortex_a53_824069	0x40000388	tail	bl31:cpu_rev_var_ls	0x40000668	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_erratum_cortex_a53_826319	0x40000390	tail	bl31:cpu_rev_var_ls	0x40000668	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_erratum_cortex_a53_827319	0x40000398	tail	bl31:cpu_rev_var_ls	0x40000668	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_erratum_cortex_a53_836870	0x400003c4	tail	bl31:cpu_rev_var_ls	0x40000668	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_erratum_cortex_a53_855873	0x400003f0	tail	bl31:cpu_rev_var_hs	0x40000654	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_smccc_arch_wa3_applies	0x40000408	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:check_wa_cve_2017_5715	0x40000428	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_el1_sysregs_context_restore	0x40001844	call	bl31:cm_get_context	0x40001964	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_el1_sysregs_context_restore	0x40001928	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_el1_sysregs_context_restore	0x40001938	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_get_context_by_index	0x40001984	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_handle_asymmetric_features	0x400019a4	tail	bl31:cm_get_context	0x40001964	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_init_context_by_index	0x400019c8	call	bl31:cm_get_context_by_index	0x40001978	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_init_context_by_index	0x400019d8	tail	bl31:cm_setup_context	0x40001ac8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_init_my_context	0x400019f8	call	bl31:cm_get_context	0x40001964	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_init_my_context	0x40001a04	tail	bl31:cm_setup_context	0x40001ac8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_manage_extensions_el3	0x40001a08	tail	bl31:pmuv3_init_el3	0x40005614	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_prepare_el3_exit	0x40001a1c	call	bl31:cm_get_context	0x40001964	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_prepare_el3_exit	0x40001a4c	call	bl31:cm_el1_sysregs_context_restore	0x40001834	0		static	0x40001a38 tbz w0, #8, #0x40001a48 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_prepare_el3_exit	0x40001a5c	tail	bl31:cm_set_next_eret_context	0x40001aa8	0		static	0x40001a38 tbz w0, #8, #0x40001a48 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_prepare_el3_exit_ns	0x40001a68	call	bl31:cm_handle_asymmetric_features	0x400019a0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_prepare_el3_exit_ns	0x40001a74	tail	bl31:cm_prepare_el3_exit	0x40001a0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_set_context_by_index	0x40001a8c	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_set_next_eret_context	0x40001ab0	call	bl31:cm_get_context	0x40001964	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001ae4	call	bl31:zeromem	0x40000e78	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001b48	call	bl31:memcpy	0x40004c54	0		static	0x40001b14 b.ne #0x40001b1c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001b6c	call	bl31:tf_log	0x40007d40	0		static	0x40001b60 b.eq #0x40001bd4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001b70	call	bl31:console_flush	0x40001c40	0		static	0x40001b60 b.eq #0x40001bd4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001b74	call	bl31:el3_panic	0x40000868	0		static	0x40001b60 b.eq #0x40001bd4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001b8c	call	bl31:get_scr_el3_from_routing_model	0x40004114	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001bd8	call	bl31:get_scr_el3_from_routing_model	0x40004114	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cm_setup_context	0x40001c3c	tail	bl31:pmuv3_enable	0x40005610	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_16550_flush	0x4000052c	tail	bl31:console_16550_core_flush	0x4000046c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_16550_putc	0x40000534	tail	bl31:console_16550_core_putc	0x400004f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_16550_register	0x4000054c	call	bl31:console_16550_core_init	0x40000480	0		static	0x40000548 cbz w1, #0x40000554 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_16550_register	0x4000057c	tail	bl31:console_register	0x40001d64	0		static	0x40000550 cbz x0, #0x40000580 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_flush	0x40001c64	return	bl31:psci_system_reset	0x40006a24	1	13	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_flush	0x40001c84	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_putc	0x40001d38	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_putc	0x40001d58	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:console_register	0x40001d70	call	bl31:console_is_registered	0x40001c94	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_cluster_pwr_dwn	0x40000588	call	bl31:cortex_a53_disable_dcache	0x400005c0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_cluster_pwr_dwn	0x40000590	call	bl31:dcsw_op_level1	0x4000067c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_cluster_pwr_dwn	0x40000594	call	bl31:plat_disable_acp	0x40000ad0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_cluster_pwr_dwn	0x4000059c	call	bl31:dcsw_op_level2	0x4000068c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_cluster_pwr_dwn	0x400005a4	tail	bl31:cortex_a53_disable_smp	0x400005d4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_core_pwr_dwn	0x400005ac	call	bl31:cortex_a53_disable_dcache	0x400005c0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_core_pwr_dwn	0x400005b4	call	bl31:dcsw_op_level1	0x4000067c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_core_pwr_dwn	0x400005bc	tail	bl31:cortex_a53_disable_smp	0x400005d4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_reset_func	0x400005f0	call	bl31:cpu_get_rev_var	0x40000644	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:cortex_a53_reset_func	0x40000624	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:create_spsr	0x40001f08	call	bl31:is_tge_enabled	0x40004b70	0		static	0x40001efc b.ne #0x40001e58 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:dcsw_op_level1	0x40000688	tail	bl31:do_dcsw_op	0x4000069c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:dcsw_op_level2	0x40000698	tail	bl31:do_dcsw_op	0x4000069c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:do_dcsw_op	0x40000718	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_exit	0x40000850	call	bl31:restore_gp_pmcr_pauth_regs	0x40000cbc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_panic	0x4000086c	call	bl31:plat_crash_console_init	0x40000ab0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_panic	0x40000878	call	bl31:asm_print_str	0x40000358	0		static	0x40000870 cbz x0, #0x40000890 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_panic	0x40000884	call	bl31:asm_print_hex	0x40000320	0		static	0x40000870 cbz x0, #0x40000890 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_panic	0x40000888	call	bl31:asm_print_newline	0x40000350	0		static	0x40000870 cbz x0, #0x40000890 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_panic	0x4000088c	call	bl31:plat_crash_console_flush	0x40000aac	0		static	0x40000870 cbz x0, #0x40000890 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_panic	0x40000894	tail	bl31:plat_panic_handler	0x40000b08	0		static	0x40000870 cbz x0, #0x40000890 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:elx_panic	0x40000898	tail	bl31:el3_panic	0x40000868	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:enable_mmu_el3	0x40001ff8	call	bl31:setup_mmu_cfg	0x40007094	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:enable_mmu_el3	0x40002004	tail	bl31:enable_mmu_direct_el3	0x4000089c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x4000002c	call	bl31:reset_handler	0x40000c9c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x40000044	call	bl31:init_cpu_data_ptr	0x40000a40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x40000094	call	bl31:platform_mem_init	0x40000b24	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x400000ac	call	bl31:inv_dcache_range	0x40000a74	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x400000c4	call	bl31:zeromem	0x40000e78	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x400000dc	call	bl31:zeromem	0x40000e78	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x400000e4	call	bl31:plat_set_my_stack	0x40000b14	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x400000f8	call	bl31:bl31_setup	0x40001820	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x400000fc	call	bl31:bl31_main	0x40001520	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x40000114	call	bl31:clean_dcache_range	0x40000434	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x4000012c	call	bl31:clean_dcache_range	0x40000434	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:entry	0x40000130	tail	bl31:el3_exit	0x40000798	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:erratum_cortex_a53_836870_wa	0x400008fc	call	bl31:check_erratum_cortex_a53_836870	0x400003c0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:erratum_cortex_a53_855873_wa	0x4000091c	call	bl31:check_erratum_cortex_a53_855873	0x400003ec	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400020b8	call	bl31:fdt_check_node_offset_	0x400027b4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400020c8	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400020c0 tbnz w21, #0x1f, #0x40002214 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400020d4	call	bl31:strlen	0x40007214	0		static	0x400020c0 tbnz w21, #0x1f, #0x40002214 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400020e0	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400020c0 tbnz w21, #0x1f, #0x40002214 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400020f0	call	bl31:fdt_find_string_	0x40002824	0		static	0x400020c0 tbnz w21, #0x1f, #0x40002214 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x40002108	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40002100 tbnz w20, #0x1f, #0x4000221c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x4000212c	call	bl31:fdt_splice_struct_	0x40003d38	0		static	0x40002100 tbnz w20, #0x1f, #0x4000221c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x40002140	call	bl31:strlen	0x40007214	0		static	0x40002138 cbz w22, #0x40002160 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x4000214c	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40002138 cbz w22, #0x40002160 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x40002158	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x40002138 cbz w22, #0x40002160 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x40002184	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x40002198	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400021b0	call	bl31:fdt_splice_	0x40003c88	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400021c0	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400021b8 cbnz w0, #0x40002160 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400021c8	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x400021b8 cbnz w0, #0x40002160 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400021e0	call	bl31:memcpy	0x40004c54	0		static	0x400021b8 cbnz w0, #0x40002160 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x400021fc	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_property_	0x40002208	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002258	call	bl31:fdt_path_offset	0x40003808	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002268	call	bl31:fdt_address_cells	0x40002588	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002278	call	bl31:fdt_size_cells	0x40003c60	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002294	call	bl31:fdt_add_subnode	0x40002428	0		static	0x40002280 tbz w19, #0x1f, #0x400022ec falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400022b4	call	bl31:fdt_setprop_u32	0x40003c30	0		static	0x4000229c tbnz w0, #0x1f, #0x40002400 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400022cc	call	bl31:fdt_setprop_u32	0x40003c30	0		static	0x4000229c tbnz w0, #0x1f, #0x40002400 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400022e8	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400022f8	call	bl31:fdt_first_subnode	0x400028cc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002318	call	bl31:cpu_to_fdt32@fdt_fixup.c	0x40001da4	0		static	0x4000230c b.le #0x40002420 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002328	call	bl31:cpu_to_fdt32@fdt_fixup.c	0x40001da4	0		static	0x4000230c b.le #0x40002420 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002344	call	bl31:cpu_to_fdt32@fdt_fixup.c	0x40001da4	0		static	0x40002338 b.le #0x40002350 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002354	call	bl31:cpu_to_fdt32@fdt_fixup.c	0x40001da4	0		static	0x40002338 b.le #0x40002350 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002368	call	bl31:fdt_add_subnode	0x40002428	0		static	0x40002338 b.le #0x40002350 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x40002388	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400023a8	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400023c4	call	bl31:fdt_get_reg_props_by_index	0x40002c58	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_reserved_memory	0x400023d4	call	bl31:fdt_next_subnode	0x40003100	0		static	0x400023c8 cbz w0, #0x400023e0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode	0x40002444	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode	0x40002460	tail	bl31:fdt_add_subnode_namelen	0x40002464	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x4000248c	call	bl31:fdt_rw_probe_	0x40003a98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x400024a4	call	bl31:fdt_subnode_offset_namelen	0x40003e70	0		static	0x40002490 cbnz w0, #0x40002560 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x400024c0	call	bl31:fdt_next_tag	0x40003150	0		static	0x400024b0 b.ne #0x40002560 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x400024dc	call	bl31:fdt_next_tag	0x40003150	0		static	0x400024c8 b.ne #0x40002578 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x400024f0	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400024e8 b.ls #0x400024cc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x4000251c	call	bl31:fdt_splice_struct_	0x40003d38	0		static	0x400024e8 b.ls #0x400024cc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x40002540	call	bl31:memset	0x40004ca8	0		static	0x40002520 cbnz w0, #0x40002560 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_add_subnode_namelen	0x40002550	call	bl31:memcpy	0x40004c54	0		static	0x40002520 cbnz w0, #0x40002560 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_address_cells	0x40002598	call	bl31:fdt_cells	0x4000263c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_blocks_misordered_	0x400025d4	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_blocks_misordered_	0x400025e8	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400025dc b.ls #0x40002634 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_blocks_misordered_	0x400025fc	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400025f0 b.lo #0x40002634 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_blocks_misordered_	0x40002610	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40002608 b.lo #0x40002634 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_blocks_misordered_	0x4000261c	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40002608 b.lo #0x40002634 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_cells	0x40002648	call	bl31:fdt_getprop	0x40002e70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x40002698	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40002688 b.ne #0x4000279c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x400026b0	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x400026a8 b.ne #0x400027a4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x400026c4	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x400026bc b.ls #0x400027ac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x400026dc	call	bl31:fdt_header_size	0x40002f18	0		static	0x400026d4 b.lo #0x400027ac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x400026e8	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x400026d4 b.lo #0x400027ac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x40002700	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x400026f8 tbnz w0, #0x1f, #0x4000272c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x4000271c	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40002718 b.hi #0x40002734 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x40002734	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x4000274c	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40002744 b.lo #0x4000272c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x40002764	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x4000275c b.lo #0x4000272c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_header	0x4000277c	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40002774 b.lo #0x4000272c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_node_offset_	0x400027d8	call	bl31:fdt_next_tag	0x40003150	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_check_prop_offset_	0x40002810	call	bl31:fdt_next_tag	0x40003150	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_find_string_	0x40002844	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_find_string_	0x40002884	call	bl31:memcmp	0x40004c20	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_first_property_offset	0x400028a4	call	bl31:fdt_check_node_offset_	0x400027b4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_first_property_offset	0x400028bc	tail	bl31:nextprop_	0x40005350	0		static	0x400028a8 tbnz w0, #0x1f, #0x400028c0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_first_subnode	0x400028dc	call	bl31:fdt_next_node	0x40003018	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_alias_namelen	0x40002920	call	bl31:fdt_path_offset	0x40003808	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_alias_namelen	0x40002944	tail	bl31:fdt_getprop_namelen	0x40002eac	0		static	0x40002924 tbnz w0, #0x1f, #0x40002948 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_name	0x40002978	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_name	0x40002984	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_name	0x40002994	call	bl31:fdt_check_node_offset_	0x400027b4	0		static	0x40002988 tbnz w0, #0x1f, #0x400029f4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_name	0x400029ac	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002998 tbnz w0, #0x1f, #0x400029f4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_name	0x400029c0	call	bl31:strrchr	0x40007268	0		static	0x400029b4 b.hi #0x400029cc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_name	0x400029d4	call	bl31:strlen	0x40007214	0		static	0x400029cc cbz x20, #0x400029dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_phandle	0x40002a28	call	bl31:fdt_getprop	0x40002e70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_phandle	0x40002a50	call	bl31:fdt_getprop	0x40002e70	0		static	0x40002a3c b.eq #0x40002a64 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_phandle	0x40002a70	tail	bl31:fdt32_ld_.isra.0	0x40002074	0		static	0x40002a60 b.ne #0x40002a74 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property	0x40002aa0	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property	0x40002abc	tail	bl31:fdt_get_property_namelen	0x40002b2c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_by_offset_	0x40002adc	call	bl31:fdt_check_prop_offset_	0x400027ec	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_by_offset_	0x40002b08	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_by_offset_	0x40002b20	call	bl31:fdt32_ld_.isra.0	0x40002074	0		static	0x40002b18 cbz x20, #0x40002af0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen	0x40002b44	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen	0x40002b7c	tail	bl31:fdt_get_property_namelen_	0x40002b80	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen_	0x40002bac	call	bl31:fdt_first_property_offset	0x40002894	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen_	0x40002bd0	call	bl31:fdt_get_property_by_offset_	0x40002ac0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen_	0x40002be4	call	bl31:fdt32_ld_.isra.0	0x40002074	0		static	0x40002bd8 cbz x0, #0x40002c48 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen_	0x40002bf0	call	bl31:fdt_get_string	0x40002d4c	0		static	0x40002bd8 cbz x0, #0x40002c48 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen_	0x40002c0c	call	bl31:fdt_next_property_offset	0x400030c8	0		static	0x40002c00 b.eq #0x40002c14 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_property_namelen_	0x40002c1c	call	bl31:memcmp	0x40004c20	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_reg_props_by_index	0x40002c84	call	bl31:fdt_parent_offset	0x400037c4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_reg_props_by_index	0x40002c98	call	bl31:fdt_address_cells	0x40002588	0		static	0x40002c88 tbnz w0, #0x1f, #0x40002d34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_reg_props_by_index	0x40002ca8	call	bl31:fdt_size_cells	0x40003c60	0		static	0x40002c88 tbnz w0, #0x1f, #0x40002d34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_reg_props_by_index	0x40002cc4	call	bl31:fdt_getprop	0x40002e70	0		static	0x40002c88 tbnz w0, #0x1f, #0x40002d34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_reg_props_by_index	0x40002cf8	call	bl31:fdt_read_prop_cells	0x4000393c	0		static	0x40002cec cbz x20, #0x40002d00 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_reg_props_by_index	0x40002d28	call	bl31:fdt_read_prop_cells	0x4000393c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002d68	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002d78	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002d70 tbnz w0, #0x1f, #0x40002e4c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002d8c	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002d84 b.ls #0x40002e58 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002db0	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002da8 tbnz w19, #0x1f, #0x40002e58 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002dc0	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002db8 b.ls #0x40002dd8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002de8	call	bl31:memchr	0x40004bf4	0		static	0x40002dc8 b.hs #0x40002e58 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_get_string	0x40002e2c	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002e20 tbz w19, #0x1f, #0x40002e58 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_getprop	0x40002e8c	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_getprop	0x40002ea8	tail	bl31:fdt_getprop_namelen	0x40002eac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_getprop_namelen	0x40002ec0	call	bl31:fdt_get_property_namelen_	0x40002b80	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_getprop_namelen	0x40002ed0	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002ec8 cbz x0, #0x40002f00 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_getprop_namelen	0x40002ef0	call	bl31:fdt32_ld_.isra.0	0x40002074	0		static	0x40002ee8 b.eq #0x40002f10 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_header_size	0x40002f24	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_header_size	0x40002f2c	tail	bl31:fdt_header_size_	0x40002f30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_mem_rsv	0x40002f78	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_mem_rsv	0x40002f90	call	bl31:fdt32_ld@fdt_ro.c	0x4000202c	0		static	0x40002f88 b.hs #0x40002fb4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_move	0x40002fd4	call	bl31:fdt_ro_probe_	0x400039f4	0		static	0x40002fbc tbnz w2, #0x1f, #0x40003008 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_move	0x40002fe0	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40002fd8 tbnz w0, #0x1f, #0x40003000 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_move	0x40002ff8	call	bl31:memmove	0x40004c74	0		static	0x40002fe8 b.hi #0x40003010 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_node	0x40003030	call	bl31:fdt_check_node_offset_	0x400027b4	0		static	0x4000302c tbnz w1, #0x1f, #0x40003040 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_node	0x40003050	call	bl31:fdt_next_tag	0x40003150	0		static	0x4000303c tbnz w0, #0x1f, #0x4000307c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_property_offset	0x400030d8	call	bl31:fdt_check_prop_offset_	0x400027ec	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_property_offset	0x400030f0	tail	bl31:nextprop_	0x40005350	0		static	0x400030dc tbnz w0, #0x1f, #0x400030f4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_subnode	0x40003124	call	bl31:fdt_next_node	0x40003018	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_tag	0x40003170	call	bl31:fdt_offset_ptr	0x40003424	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_tag	0x400031e8	call	bl31:fdt_offset_ptr	0x40003424	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_tag	0x40003208	call	bl31:fdt_offset_ptr	0x40003424	0		static	0x400031f8 cbnz w0, #0x400031dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_tag	0x4000322c	call	bl31:fdt_offset_ptr	0x40003424	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_next_tag	0x40003254	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003248 b.hi #0x400031b8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_check_compatible	0x40003298	call	bl31:fdt_getprop	0x40002e70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_check_compatible	0x400032a8	call	bl31:fdt_stringlist_contains	0x40003d9c	0		static	0x400032a0 cbz x0, #0x400032b0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_depth	0x400032d0	call	bl31:fdt_supernode_atdepth_offset	0x40003f50	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_offset_by_compatible	0x40003308	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_offset_by_compatible	0x4000331c	call	bl31:fdt_next_node	0x40003018	0		static	0x4000330c tbnz w0, #0x1f, #0x4000334c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_offset_by_compatible	0x40003334	call	bl31:fdt_node_check_compatible	0x4000327c	0		static	0x40003324 tbnz w0, #0x1f, #0x40003348 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_offset_by_phandle	0x40003380	call	bl31:fdt_ro_probe_	0x400039f4	0		static	0x40003368 b.hi #0x400033d4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_offset_by_phandle	0x40003398	call	bl31:fdt_next_node	0x40003018	0		static	0x40003388 tbnz w0, #0x1f, #0x400033a4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_node_offset_by_phandle	0x400033bc	call	bl31:fdt_get_phandle	0x40002a08	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_num_mem_rsv	0x400033f8	call	bl31:fdt_mem_rsv	0x40002f64	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_num_mem_rsv	0x40003414	call	bl31:fdt64_ld_.isra.0	0x40002084	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_offset_ptr	0x40003440	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003424 tbnz w1, #0x1f, #0x400034a8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_offset_ptr	0x40003464	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_offset_ptr	0x40003474	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x4000346c b.hi #0x40003458 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_offset_ptr	0x4000348c	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003484 b.hs #0x40003458 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x400034d4	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x400034e0	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x400034f0	call	bl31:fdt_num_mem_rsv	0x400033e0	0		static	0x400034e8 tbnz w0, #0x1f, #0x40003598 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x400034fc	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x400034e8 tbnz w0, #0x1f, #0x40003598 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x4000350c	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003504 b.ls #0x40003570 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x4000352c	call	bl31:fdt_blocks_misordered_	0x400025bc	0		static	0x40003504 b.ls #0x40003570 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003540	call	bl31:fdt_move	0x40002fbc	0		static	0x40003530 cbnz w0, #0x400035b0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003558	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x40003548 cbnz w0, #0x40003598 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003564	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x40003548 cbnz w0, #0x40003598 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003584	call	bl31:fdt_next_tag	0x40003150	0		static	0x40003570 b.ne #0x40003668 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x400035b4	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003618	call	bl31:fdt_packblocks_	0x400036fc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003628	call	bl31:memmove	0x40004c74	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003644	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x40003658	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_open_into	0x4000365c	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x40003684	call	bl31:fdt_rw_probe_	0x40003a98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x40003694	call	bl31:fdt_num_mem_rsv	0x400033e0	0		static	0x4000368c cbnz w0, #0x400036e8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x400036a0	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x4000368c cbnz w0, #0x400036e8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x400036ac	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x4000368c cbnz w0, #0x400036e8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x400036c4	call	bl31:fdt_packblocks_	0x400036fc	0		static	0x4000368c cbnz w0, #0x400036e8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x400036cc	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x4000368c cbnz w0, #0x400036e8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x400036d8	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_pack	0x400036e0	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003724	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003740	call	bl31:memmove	0x40004c74	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003750	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003760	call	bl31:memmove	0x40004c74	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003768	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003774	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003780	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003790	call	bl31:memmove	0x40004c74	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x40003798	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x400037a4	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_packblocks_	0x400037a8	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_parent_offset	0x400037d8	call	bl31:fdt_node_depth	0x400032c0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_parent_offset	0x400037f8	tail	bl31:fdt_supernode_atdepth_offset	0x40003f50	0		static	0x400037dc tbnz w0, #0x1f, #0x400037fc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset	0x40003820	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset	0x40003838	tail	bl31:fdt_path_offset_namelen	0x4000383c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset_namelen	0x4000385c	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset_namelen	0x40003884	call	bl31:memchr	0x40004bf4	0		static	0x40003878 b.eq #0x4000392c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset_namelen	0x4000389c	call	bl31:fdt_get_alias_namelen	0x40002900	0		static	0x40003878 b.eq #0x4000392c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset_namelen	0x400038b0	call	bl31:fdt_path_offset	0x40003808	0		static	0x400038a0 cbz x0, #0x40003934 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset_namelen	0x400038dc	call	bl31:memchr	0x40004bf4	0		static	0x400038cc b.eq #0x40003908 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_path_offset_namelen	0x400038f8	call	bl31:fdt_subnode_offset_namelen	0x40003e70	0		static	0x400038cc b.eq #0x40003908 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_read_prop_cells	0x4000394c	call	bl31:cpu_to_fdt32@fdt_wrappers.c	0x4000207c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_read_prop_cells	0x40003960	call	bl31:cpu_to_fdt32@fdt_wrappers.c	0x4000207c	0		static	0x40003958 b.le #0x4000396c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_read_uint32	0x40003980	tail	bl31:fdt_read_uint32_array	0x40003984	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_read_uint32_array	0x4000399c	call	bl31:fdt_getprop	0x40002e70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_read_uint32_array	0x400039d4	call	bl31:cpu_to_fdt32@fdt_wrappers.c	0x4000207c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_ro_probe_	0x40003a08	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x400039f8 b.ne #0x40003a80 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_ro_probe_	0x40003a20	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003a18 b.ne #0x40003a5c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_ro_probe_	0x40003a30	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003a28 b.ls #0x40003a88 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_ro_probe_	0x40003a40	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003a38 b.hi #0x40003a88 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_ro_probe_	0x40003a70	call	bl31:fdt32_ld@fdt.c	0x40002008	0		static	0x40003a68 b.ne #0x40003a90 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_rw_probe_	0x40003aa8	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_rw_probe_	0x40003ab4	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003aac tbnz w0, #0x1f, #0x40003af0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_rw_probe_	0x40003ac8	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003ac0 b.ls #0x40003afc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_rw_probe_	0x40003ad8	call	bl31:fdt_blocks_misordered_	0x400025bc	0		static	0x40003ac0 b.ls #0x40003afc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop	0x40003b2c	call	bl31:fdt_setprop_placeholder	0x40003b60	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop	0x40003b48	call	bl31:memcpy	0x40004c54	0		static	0x40003b38 cbz w20, #0x40003b4c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_placeholder	0x40003b88	call	bl31:fdt_rw_probe_	0x40003a98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_placeholder	0x40003ba0	call	bl31:fdt_get_property	0x40002a84	0		static	0x40003b8c cbnz w0, #0x40003bc0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_placeholder	0x40003bec	call	bl31:fdt_splice_struct_	0x40003d38	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_placeholder	0x40003bf8	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x40003bf0 cbnz w0, #0x40003bc0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_placeholder	0x40003c28	call	bl31:fdt_add_property_	0x4000208c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_u32	0x40003c40	call	bl31:cpu_to_fdt32@fdt_fixup.c	0x40001da4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_setprop_u32	0x40003c54	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_size_cells	0x40003c70	call	bl31:fdt_cells	0x4000263c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_	0x40003cb4	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003c98 b.hs #0x40003d28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_	0x40003cc0	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003c98 b.hs #0x40003d28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_	0x40003cfc	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003cec b.lo #0x40003cd4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_	0x40003d18	call	bl31:memmove	0x40004c74	0		static	0x40003d04 b.hi #0x40003d30 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_struct_	0x40003d50	call	bl31:fdt_splice_	0x40003c88	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_struct_	0x40003d68	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003d58 cbnz w0, #0x40003d8c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_struct_	0x40003d70	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x40003d58 cbnz w0, #0x40003d8c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_struct_	0x40003d7c	call	bl31:fdt32_ld@fdt_rw.c	0x40002050	0		static	0x40003d58 cbnz w0, #0x40003d8c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_splice_struct_	0x40003d84	call	bl31:cpu_to_fdt32@fdt_rw.c	0x40001dac	0		static	0x40003d58 cbnz w0, #0x40003d8c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_stringlist_contains	0x40003dc0	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_stringlist_contains	0x40003de4	call	bl31:memcmp	0x40004c20	0		static	0x40003dd4 b.lt #0x40003e00 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_stringlist_contains	0x40003df8	call	bl31:memchr	0x40004bf4	0		static	0x40003de8 cbz w0, #0x40003e2c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset	0x40003e50	call	bl31:strlen	0x40007214	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset	0x40003e6c	tail	bl31:fdt_subnode_offset_namelen	0x40003e70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset_namelen	0x40003e94	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset_namelen	0x40003ee8	call	bl31:fdt_get_name	0x40002958	0		static	0x40003ed8 b.ne #0x40003f38 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset_namelen	0x40003f08	call	bl31:memcmp	0x40004c20	0		static	0x40003efc b.gt #0x40003f38 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset_namelen	0x40003f24	call	bl31:memchr	0x40004bf4	0		static	0x40003f14 cbz w0, #0x40003ebc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_subnode_offset_namelen	0x40003f44	call	bl31:fdt_next_node	0x40003018	0		static	0x40003f34 b.eq #0x40003ebc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_supernode_atdepth_offset	0x40003f74	call	bl31:fdt_ro_probe_	0x400039f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fdt_supernode_atdepth_offset	0x40004000	call	bl31:fdt_next_node	0x40003018	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_aarch32	0x40008f08	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_aarch32	0x40008f20	call	bl31:reflect_pending_async_ea_to_lower_el	0x40000c18	0		static	0x40008f1c tbz w30, #8, #0x40008f24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_aarch32	0x40008f24	tail	bl31:handle_interrupt_exception	0x400009b4	0		static	0x40008f1c tbz w30, #8, #0x40008f24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_aarch64	0x40008d08	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_aarch64	0x40008d20	call	bl31:reflect_pending_async_ea_to_lower_el	0x40000c18	0		static	0x40008d1c tbz w30, #8, #0x40008d24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_aarch64	0x40008d24	tail	bl31:handle_interrupt_exception	0x400009b4	0		static	0x40008d1c tbz w30, #8, #0x40008d24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_sp_el0	0x40008900	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:fiq_sp_elx	0x40008b00	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:generic_delay_get_timer_value	0x40004014	watchdog	hardware:reset	unknown	1	10018	recorded	modeled watchdog expires inside the requested reset delay	0	0	0	handoff to hardware:reset	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:generic_delay_get_timer_value	0x4000401c	return	bl31:udelay	0x40007e04	1	20	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:generic_delay_get_timer_value	0x4000401c	return	bl31:udelay	0x40007e2c	4998	22	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:generic_delay_timer_init	0x4000405c	call	bl31:plat_get_syscnt_freq2	0x40005424	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:generic_delay_timer_init	0x40004094	tail	bl31:generic_delay_timer_init_args	0x40004098	0		static	0x4000408c b.ne #0x40004074 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:generic_delay_timer_init_args	0x400040c8	tail	bl31:timer_init	0x40007dd4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:get_interrupt_type_handler	0x400040e8	call	bl31:plat_ic_has_interrupt_type	0x40005488	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicd_clr_igroupr	0x40004150	call	bl31:gicd_read_igroupr	0x40004184	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicd_clr_igroupr	0x4000416c	tail	bl31:gicd_write_igroupr	0x4000421c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicd_set_icfgr	0x400041ac	call	bl31:gicd_read_icfgr	0x40004170	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicd_set_icfgr	0x400041d4	tail	bl31:gicd_write_icfgr	0x40004208	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicd_set_isenabler	0x400041f0	tail	bl31:gicd_write_isenabler	0x40004240	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_cpuif_disable	0x40004270	return	bl31:sunxi_system_reset	0x40007cb0	1	16	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_distif_init	0x400042bc	call	bl31:gicv2_spis_configure_defaults	0x400044e4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_distif_init	0x400042d0	call	bl31:gicv2_secure_spis_configure_props	0x40004444	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_pcpu_distif_init	0x40004338	call	bl31:gicv2_secure_ppi_sgi_setup_props	0x40004360	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_ppi_sgi_setup_props	0x4000438c	call	bl31:gicd_write_icenabler	0x400041f4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_ppi_sgi_setup_props	0x400043a0	call	bl31:gicd_write_ipriorityr	0x40004230	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_ppi_sgi_setup_props	0x400043cc	call	bl31:gicd_write_igroupr	0x4000421c	0		static	0x400043bc b.ne #0x400043f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_ppi_sgi_setup_props	0x400043ec	tail	bl31:gicd_write_isenabler	0x40004240	0		static	0x400043bc b.ne #0x400043f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_ppi_sgi_setup_props	0x4000441c	call	bl31:gicd_set_icfgr	0x40004198	0		static	0x40004410 b.hi #0x40004420 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_ppi_sgi_setup_props	0x40004438	call	bl31:gicd_set_ipriorityr	0x400041d8	0		static	0x40004410 b.hi #0x40004420 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_spis_configure_props	0x40004490	call	bl31:gicd_clr_igroupr	0x40004140	0		static	0x40004488 b.ls #0x400044dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_spis_configure_props	0x400044a4	call	bl31:gicd_set_ipriorityr	0x400041d8	0		static	0x40004488 b.ls #0x400044dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_spis_configure_props	0x400044c8	call	bl31:gicd_set_icfgr	0x40004198	0		static	0x40004488 b.ls #0x400044dc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_secure_spis_configure_props	0x400044d8	call	bl31:gicd_set_isenabler	0x400041e8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_spis_configure_defaults	0x4000453c	call	bl31:gicd_write_igroupr	0x4000421c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_spis_configure_defaults	0x40004558	call	bl31:gicd_write_ipriorityr	0x40004230	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:gicv2_spis_configure_defaults	0x40004574	call	bl31:gicd_write_icfgr	0x40004208	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:handle_interrupt_exception	0x400009b4	call	bl31:prepare_el3_entry	0x40000b4c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:handle_interrupt_exception	0x400009d4	call	bl31:plat_ic_get_pending_interrupt_type	0x40005458	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:handle_interrupt_exception	0x400009e0	call	bl31:get_interrupt_type_handler	0x400040d8	0		static	0x400009dc b.eq #0x40000a04 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:handle_interrupt_exception	0x40000a00	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:handle_interrupt_exception	0x40000a04	tail	bl31:el3_exit	0x40000798	0		static	0x400009e4 cbz x0, #0x40000a04 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_init	0x400045a8	call	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_init	0x40004660	tail	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400046bc	call	bl31:mentor_i2c_start_bit_set	0x40004ecc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400046dc	call	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400046f0	call	bl31:mentor_i2c_address_set	0x40004d0c	0		static	0x400046e4 cbnz w23, #0x4000471c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400046fc	call	bl31:mentor_i2c_wait_interrupt	0x40005058	0		static	0x400046f8 cbnz w0, #0x400046c8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004710	call	bl31:mentor_i2c_stop_bit_set	0x40004f8c	0		static	0x4000470c cbnz w27, #0x40004780 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004724	call	bl31:mentor_i2c_address_set	0x40004d0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004748	call	bl31:mentor_i2c_data_transmit	0x40004dc0	0		static	0x40004734 b.ne #0x40004764 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004754	call	bl31:mentor_i2c_start_bit_set	0x40004ecc	0		static	0x40004750 cbnz w0, #0x400046c8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004778	call	bl31:tf_log	0x40007d40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004798	call	bl31:mentor_i2c_interrupt_clear	0x40004e8c	0		static	0x40004784 b.ne #0x40004798 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x4000479c	call	bl31:mentor_i2c_wait_interrupt	0x40005058	0		static	0x40004784 b.ne #0x40004798 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400047a8	call	bl31:mentor_i2c_lost_arbitration	0x40004ea8	0		static	0x400047a0 cbnz w0, #0x4000476c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400047d0	call	bl31:tf_log	0x40007d40	0		static	0x400047b0 cbz w0, #0x400047d8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x400047f0	call	bl31:tf_log	0x40007d40	0		static	0x400047e4 b.eq #0x400047f8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x40004840	call	bl31:tf_log	0x40007d40	0		static	0x4000482c b.ne #0x40004844 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_read	0x4000485c	call	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x400048cc	call	bl31:mentor_i2c_start_bit_set	0x40004ecc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x400048dc	call	bl31:mentor_i2c_address_set	0x40004d0c	0		static	0x400048d0 cbnz w0, #0x40004950 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x400048f4	call	bl31:mentor_i2c_data_transmit	0x40004dc0	0		static	0x400048e8 cbnz w23, #0x4000490c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x40004900	call	bl31:mentor_i2c_stop_bit_set	0x40004f8c	0		static	0x400048fc cbnz w0, #0x40004930 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x40004924	call	bl31:mentor_i2c_data_transmit	0x40004dc0	0		static	0x40004910 b.ne #0x40004948 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x40004940	call	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x40004970	call	bl31:tf_log	0x40007d40	0		static	0x4000495c b.ne #0x40004974 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:i2c_write	0x40004978	call	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:imp_def_el3_handler	0x40000a14	call	bl31:get_cpu_ops_ptr	0x4000096c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:imp_def_el3_handler	0x40000a28	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:imp_def_el3_handler	0x40000a3c	call	bl31:report_unhandled_exception	0x40000c98	0		static	0x40000a1c cbz x0, #0x40000a2c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_cpu_data_ptr	0x40000a44	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_cpu_data_ptr	0x40000a48	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_cpu_ops	0x40000a64	call	bl31:get_cpu_ops_ptr	0x4000096c	0		static	0x40000a5c cbnz x0, #0x40000a70 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables	0x400049a4	call	bl31:xlat_arch_current_el	0x400083b4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables	0x400049cc	tail	bl31:init_xlat_tables_ctx	0x400049d8	0		static	0x400049ac b.eq #0x400049d0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables_ctx	0x400049f0	call	bl31:xlat_mmap_print	0x400084c4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables_ctx	0x40004a30	tail	bl31:xlat_tables_print	0x40008674	0		static	0x40004a18 cbnz x0, #0x40004a6c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables_ctx	0x40004a84	call	bl31:xlat_tables_map_region	0x400084c8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables_ctx	0x40004aac	call	bl31:tf_log	0x40007d40	0		static	0x40004a98 b.eq #0x40004ab8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables_ctx	0x40004ab0	call	bl31:console_flush	0x40001c40	0		static	0x40004a98 b.eq #0x40004ab8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:init_xlat_tables_ctx	0x40004ab4	call	bl31:el3_panic	0x40000868	0		static	0x40004a98 b.eq #0x40004ab8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:inject_undef64	0x40004adc	call	bl31:is_tge_enabled	0x40004b70	0		static	0x40004ad4 tbnz w2, #3, #0x40004b30 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:inject_undef64	0x40004b20	call	bl31:create_spsr	0x40001db4	0		static	0x40004aec cbz x0, #0x40004b68 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_aarch32	0x40008e88	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_aarch32	0x40008ea0	call	bl31:reflect_pending_async_ea_to_lower_el	0x40000c18	0		static	0x40008e9c tbz w30, #8, #0x40008ea4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_aarch32	0x40008ea4	tail	bl31:handle_interrupt_exception	0x400009b4	0		static	0x40008e9c tbz w30, #8, #0x40008ea4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_aarch64	0x40008c88	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_aarch64	0x40008ca0	call	bl31:reflect_pending_async_ea_to_lower_el	0x40000c18	0		static	0x40008c9c tbz w30, #8, #0x40008ca4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_aarch64	0x40008ca4	tail	bl31:handle_interrupt_exception	0x400009b4	0		static	0x40008c9c tbz w30, #8, #0x40008ca4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_sp_el0	0x40008880	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:irq_sp_elx	0x40008a80	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:is_valid_mpidr	0x40004b90	call	bl31:plat_core_pos_by_mpidr	0x400053b4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:manage_extensions_nonsecure_per_world	0x40004be0	tail	bl31:mpam_enable_per_world	0x4000533c	0		static	0x40004bd4 cbz w0, #0x40004be4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mdelay	0x40004bf0	tail	bl31:udelay	0x40007de0	1	18	recorded	requested microseconds in w0	45005	1000000	30007	handoff to hardware:reset	0	0	10003	5	0	0	0	0	0	10003	5	0	0	0	0	0
+bl31:memmove	0x40004c84	tail	bl31:memcpy	0x40004c54	0		static	0x40004c80 b.lo #0x40004c88 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_address_set	0x40004d34	call	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_address_set	0x40004d38	call	bl31:mentor_i2c_interrupt_clear	0x40004e8c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_address_set	0x40004d3c	call	bl31:mentor_i2c_wait_interrupt	0x40005058	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_address_set	0x40004d50	call	bl31:tf_log	0x40007d40	0		static	0x40004d40 cbz w0, #0x40004d64 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_address_set	0x40004d68	call	bl31:mentor_i2c_lost_arbitration	0x40004ea8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_address_set	0x40004d8c	call	bl31:tf_log	0x40007d40	0		static	0x40004d70 cbz w0, #0x40004d94 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004ddc	call	bl31:mentor_i2c_wait_interrupt	0x40005058	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004df0	call	bl31:tf_log	0x40007d40	0		static	0x40004de0 cbz w0, #0x40004e2c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004e24	call	bl31:tf_log	0x40007d40	0		static	0x40004e14 b.eq #0x40004e38 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004e4c	call	bl31:mentor_i2c_interrupt_clear	0x40004e8c	0		static	0x40004e3c b.eq #0x40004df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004e50	call	bl31:mentor_i2c_wait_interrupt	0x40005058	0		static	0x40004e3c b.eq #0x40004df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004e5c	call	bl31:mentor_i2c_lost_arbitration	0x40004ea8	0		static	0x40004e54 cbnz w0, #0x40004de4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_data_transmit	0x40004e84	call	bl31:tf_log	0x40007d40	0		static	0x40004e64 cbz w0, #0x40004e0c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_interrupt_clear	0x40004ea4	tail	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004ef4	call	bl31:mentor_i2c_interrupt_clear	0x40004e8c	0		static	0x40004ef0 tbz w2, #3, #0x40004ef8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004ef8	call	bl31:mentor_i2c_wait_interrupt	0x40005058	0		static	0x40004ef0 tbz w2, #3, #0x40004ef8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004f08	call	bl31:tf_log	0x40007d40	0		static	0x40004efc cbz w0, #0x40004f1c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004f30	call	bl31:tf_log	0x40007d40	0		static	0x40004f24 tbz w0, #5, #0x40004f3c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004f40	call	bl31:mentor_i2c_lost_arbitration	0x40004ea8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004f64	call	bl31:tf_log	0x40007d40	0		static	0x40004f48 cbz w0, #0x40004f70 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_start_bit_set	0x40004f84	call	bl31:tf_log	0x40007d40	0		static	0x40004f78 b.eq #0x40004f10 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_stop_bit_set	0x40004fac	call	bl31:mentor_i2c_interrupt_clear	0x40004e8c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_stop_bit_set	0x40004fd4	call	bl31:tf_log	0x40007d40	0		static	0x40004fc8 b.ne #0x40004fb8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_stop_bit_set	0x40005000	call	bl31:tf_log	0x40007d40	0		static	0x40004ff4 tbz w0, #4, #0x4000500c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_stop_bit_set	0x40005010	call	bl31:mentor_i2c_lost_arbitration	0x40004ea8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_stop_bit_set	0x40005034	call	bl31:tf_log	0x40007d40	0		static	0x40005018 cbz w0, #0x40005040 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mentor_i2c_stop_bit_set	0x40005050	call	bl31:tf_log	0x40007d40	0		static	0x40005044 b.eq #0x40004fdc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mmap_add	0x4000509c	tail	bl31:mmap_add_ctx	0x400050a0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mmap_add_ctx	0x400050b8	call	bl31:mmap_add_region_ctx	0x40005108	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mmap_add_region	0x400050fc	call	bl31:mmap_add_region_ctx	0x40005108	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mmap_add_region_ctx	0x40005268	tail	bl31:tf_log	0x40007d40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mmap_add_region_ctx	0x400052d8	call	bl31:memmove	0x40004c74	0		static	0x400052c8 b.lo #0x40005320 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:mmap_add_region_ctx	0x400052e8	call	bl31:memcpy	0x40004c54	0		static	0x400052c8 b.lo #0x40005320 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:nextprop_	0x4000536c	call	bl31:fdt_next_tag	0x40003150	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_crash_console_init	0x40000ac4	tail	bl31:console_16550_core_init	0x40000480	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_crash_console_putc	0x40000acc	tail	bl31:console_16550_core_putc	0x400004f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_get_my_stack	0x40000ad8	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_get_soc_version	0x4000540c	call	bl31:sunxi_read_soc_id	0x40007b04	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_handle_el3_ea	0x40000af0	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_ic_get_pending_interrupt_type	0x40005460	call	bl31:gicv2_get_pending_interrupt_type	0x40004300	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_set_my_stack	0x40000b18	call	bl31:plat_get_my_stack	0x40000ad4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_setup_psci_ops	0x4000550c	call	bl31:plat_get_soc_revision	0x400053f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:plat_setup_psci_ops	0x40005530	call	bl31:sunxi_set_native_psci_ops	0x40007b74	0		static	0x40005528 b.ne #0x4000550c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:pmic_bus_init	0x40005580	call	bl31:sunxi_init_platform_r_twi	0x40007634	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:pmic_bus_init	0x400055b0	call	bl31:rsb_init_controller	0x40006d90	0		static	0x400055ac cbz w0, #0x40005600 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:pmic_bus_init	0x400055c8	call	bl31:rsb_set_bus_speed	0x40006e0c	0		static	0x400055b4 cbnz w0, #0x400055f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:pmic_bus_init	0x400055d8	call	bl31:rsb_set_device_mode	0x40006e44	0		static	0x400055cc cbnz w0, #0x400055f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:pmic_bus_init	0x400055e8	call	bl31:rsb_assign_runtime_address	0x40006d58	0		static	0x400055dc cbnz w0, #0x400055f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:pmic_bus_init	0x40005608	call	bl31:i2c_init	0x4000458c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:prepare_cpu_pwr_dwn	0x40000b48	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:prepare_el3_entry	0x40000bcc	return	bl31:sync_exception_handler	0x40000d70	1	6	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_acquire_pwr_domain_locks	0x400056b8	call	bl31:bakery_lock_get	0x400013dc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_affinity_info	0x400056d8	call	bl31:is_valid_mpidr	0x40004b88	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_affinity_info	0x400056ec	call	bl31:plat_core_pos_by_mpidr	0x400053b4	0		static	0x400056e4 cbnz w1, #0x4000571c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_affinity_info	0x400056f4	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x400056e4 cbnz w1, #0x4000571c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_affinity_info	0x40005700	call	bl31:flush_dcache_range	0x40000934	0		static	0x400056e4 cbnz w1, #0x4000571c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_affinity_info	0x40005708	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x400056e4 cbnz w1, #0x4000571c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_arch_setup	0x4000572c	call	bl31:plat_get_syscnt_freq2	0x40005424	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_arch_setup	0x40005738	call	bl31:init_cpu_ops	0x40000a54	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_arch_setup	0x40005740	tail	bl31:print_errata_status	0x40005658	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_off	0x40005748	tail	bl31:psci_do_cpu_off	0x40005d14	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on	0x40005760	call	bl31:is_valid_mpidr	0x40004b88	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on	0x40005770	call	bl31:psci_validate_entry_point	0x40006b44	0		static	0x40005764 tbz w0, #0, #0x40005790 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on	0x40005780	call	bl31:psci_cpu_on_start	0x40005868	0		static	0x40005774 cbnz w0, #0x40005784 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x400057c0	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x400057d4	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x400057d8	call	bl31:psci_arch_setup	0x40005724	0		static	0x400057cc cbz x2, #0x400057d8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x400057f4	call	bl31:spin_lock	0x40000d40	0		static	0x400057cc cbz x2, #0x400057d8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x400057fc	call	bl31:spin_unlock	0x40000d60	0		static	0x400057cc cbz x2, #0x400057d8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x40005818	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_finish	0x40005860	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005888	call	bl31:plat_core_pos_by_mpidr	0x400053b4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400058a4	call	bl31:spin_lock	0x40000d40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400058ac	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400058b8	call	bl31:flush_dcache_range	0x40000934	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400058c0	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400058ec	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400058f8	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x400058e4 cbz x1, #0x400058f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005904	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x400058e4 cbz x1, #0x400058f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005910	call	bl31:flush_dcache_range	0x40000934	0		static	0x400058e4 cbz x1, #0x400058f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005918	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x400058e4 cbz x1, #0x400058f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x4000592c	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x40005924 b.eq #0x40005948 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005938	call	bl31:_cpu_data_by_index	0x40000308	0		static	0x40005924 b.eq #0x40005948 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005944	call	bl31:flush_dcache_range	0x40000934	0		static	0x40005924 b.eq #0x40005948 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005958	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x4000596c	call	bl31:cm_init_context_by_index	0x400019ac	0		static	0x40005960 cbnz w0, #0x40005990 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005974	call	bl31:spin_unlock	0x40000d60	0		static	0x40005960 cbnz w0, #0x40005990 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x40005994	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400059a4	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_on_start	0x400059b0	call	bl31:flush_dcache_range	0x40000934	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x400059f4	call	bl31:psci_validate_power_state	0x40006c3c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005a04	call	bl31:psci_find_target_suspend_lvl	0x40006004	0		static	0x400059fc cbnz w0, #0x40005a5c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005a1c	call	bl31:tf_log	0x40007d40	0		static	0x40005a10 b.ne #0x40005a28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005a20	call	bl31:console_flush	0x40001c40	0		static	0x40005a10 b.ne #0x40005a28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005a24	call	bl31:el3_panic	0x40000868	0		static	0x40005a10 b.ne #0x40005a28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005a50	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005a88	call	bl31:psci_cpu_suspend_start	0x40005b54	0		static	0x40005a74 cbnz w20, #0x40005a94 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend	0x40005aa0	call	bl31:psci_validate_entry_point	0x40006b44	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_finish	0x40005ad8	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_finish	0x40005adc	call	bl31:plat_get_syscnt_freq2	0x40005424	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_finish	0x40005b00	call	bl31:psci_find_max_off_lvl	0x40005fb8	0		static	0x40005af8 cbz x0, #0x40005b14 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_finish	0x40005b10	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_finish	0x40005b4c	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005b7c	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005b90	call	bl31:psci_get_parent_pwr_domain_nodes	0x40006038	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005b9c	call	bl31:psci_acquire_pwr_domain_locks	0x4000565c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005bb0	call	bl31:psci_do_state_coordination	0x40005e4c	0		static	0x40005ba4 cbnz x0, #0x40005c98 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005bbc	call	bl31:psci_set_target_local_pwr_states	0x400064ac	0		static	0x40005ba4 cbnz x0, #0x40005c98 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005bd0	call	bl31:psci_find_max_off_lvl	0x40005fb8	0		static	0x40005bc0 cbz w23, #0x40005c44 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005bfc	call	bl31:flush_dcache_range	0x40000934	0		static	0x40005be4 b.lo #0x40005c88 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c18	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c30	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c38	call	bl31:cm_init_my_context	0x400019dc	0		static	0x40005c28 cbz x1, #0x40005c34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c40	call	bl31:psci_pwrdown_cpu	0x40006388	0		static	0x40005c28 cbz x1, #0x40005c34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c58	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c64	call	bl31:psci_release_pwr_domain_locks	0x400063a0	0		static	0x40005c28 cbz x1, #0x40005c34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c84	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005c90	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005ca0	call	bl31:psci_power_down_wfi	0x40000c0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005cb8	call	bl31:psci_get_parent_pwr_domain_nodes	0x40006038	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005cc4	call	bl31:psci_acquire_pwr_domain_locks	0x4000565c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005cd0	call	bl31:psci_get_target_local_pwr_states	0x40006078	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005ce0	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005ce8	call	bl31:psci_set_pwr_domains_to_run	0x400063f8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_cpu_suspend_start	0x40005cf4	call	bl31:psci_release_pwr_domain_locks	0x400063a0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005d28	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005d58	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005d8c	call	bl31:psci_get_parent_pwr_domain_nodes	0x40006038	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005d98	call	bl31:psci_acquire_pwr_domain_locks	0x4000565c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005db4	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005dc8	call	bl31:psci_do_state_coordination	0x40005e4c	0		static	0x40005dbc cbnz w0, #0x40005df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005dd4	call	bl31:psci_set_target_local_pwr_states	0x400064ac	0		static	0x40005dbc cbnz w0, #0x40005df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005ddc	call	bl31:psci_find_max_off_lvl	0x40005fb8	0		static	0x40005dbc cbnz w0, #0x40005df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005de0	call	bl31:psci_pwrdown_cpu	0x40006388	0		static	0x40005dbc cbnz w0, #0x40005df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005df0	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005dfc	call	bl31:psci_release_pwr_domain_locks	0x400063a0	0		static	0x40005dbc cbnz w0, #0x40005df4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005e10	call	bl31:flush_dcache_range	0x40000934	0		static	0x40005e00 cbnz w19, #0x40005d68 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005e30	call	bl31:inv_dcache_range	0x40000a74	0		static	0x40005e00 cbnz w19, #0x40005d68 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005e44	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_cpu_off	0x40005e48	call	bl31:psci_power_down_wfi	0x40000c0c	0		static	0x40005e3c cbz x1, #0x40005e48 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_pwrdown_cache_maintenance	0x40000bd8	call	bl31:prepare_cpu_pwr_dwn	0x40000b28	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_pwrdown_cache_maintenance	0x40000bdc	call	bl31:plat_get_my_stack	0x40000ad4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_pwrdown_cache_maintenance	0x40000bf0	call	bl31:flush_dcache_range	0x40000934	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_pwrdown_cache_maintenance	0x40000bfc	call	bl31:inv_dcache_range	0x40000a74	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_state_coordination	0x40005e74	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_state_coordination	0x40005ed4	call	bl31:psci_set_req_local_pwr_state	0x4000647c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_state_coordination	0x40005f18	call	bl31:plat_get_target_pwr_state	0x40005430	0		static	0x40005ee0 b.hi #0x40005f34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_do_state_coordination	0x40005f50	call	bl31:psci_set_req_local_pwr_state	0x4000647c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_get_target_local_pwr_states	0x40006098	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_is_last_on_cpu	0x40006170	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_is_last_on_cpu	0x400061ac	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_mem_chk_range	0x400061fc	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_mem_protect	0x4000622c	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_mem_protect	0x40006250	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_migrate	0x40006278	call	bl31:is_valid_mpidr	0x40004b88	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_migrate	0x40006294	call	bl31:psci_spd_migrate_info	0x400069a0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_migrate	0x400062c0	call	bl31:is_valid_mpidr	0x40004b88	0		static	0x400062b8 b.ne #0x400062e4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_migrate	0x400062dc	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_migrate_info_type	0x400062f8	call	bl31:psci_spd_migrate_info	0x400069a0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_migrate_info_up_cpu	0x40006310	call	bl31:psci_spd_migrate_info	0x400069a0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_node_hw_state	0x40006340	call	bl31:is_valid_mpidr	0x40004b88	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_node_hw_state	0x40006370	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_print_power_domain_map	0x40006384	return	bl31:psci_system_reset	0x40006a08	1	11	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_pwrdown_cpu	0x40006388	tail	bl31:psci_do_pwrdown_cache_maintenance	0x40000bd0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_query_sys_suspend_pwrstate	0x4000639c	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_release_pwr_domain_locks	0x400063f0	call	bl31:bakery_lock_release	0x40001498	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_set_pwr_domains_to_run	0x40006408	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_set_pwr_domains_to_run	0x40006458	tail	bl31:flush_dcache_range	0x40000934	0		static	0x40006430 b.ls #0x4000645c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_set_pwr_domains_to_run	0x40006470	call	bl31:psci_set_req_local_pwr_state	0x4000647c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_set_target_local_pwr_states	0x400064d8	call	bl31:flush_dcache_range	0x40000934	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_set_target_local_pwr_states	0x400064dc	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006560	call	bl31:psci_arch_setup	0x40005724	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006564	call	bl31:plat_get_power_domain_tree_desc	0x400053e4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006600	call	bl31:plat_my_core_pos	0x40000af4	0		static	0x400065f8 b.lo #0x400067ec falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006620	call	bl31:psci_init_req_local_pwr_states	0x40006100	0		static	0x400065f8 b.lo #0x400067ec falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006628	call	bl31:psci_set_pwr_domains_to_run	0x400063f8	0		static	0x400065f8 b.lo #0x400067ec falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006638	call	bl31:plat_setup_psci_ops	0x400054d8	0		static	0x400065f8 b.lo #0x400067ec falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x40006644	call	bl31:flush_dcache_range	0x40000934	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x400067a0	call	bl31:_cpu_data_by_index	0x40000308	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x400067c4	call	bl31:flush_dcache_range	0x40000934	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x400067d8	call	bl31:cm_set_context_by_index	0x40001a78	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_setup	0x400067f8	call	bl31:psci_get_parent_pwr_domain_nodes	0x40006038	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x400068c0	call	bl31:psci_cpu_off	0x40005744	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x400068d4	call	bl31:psci_cpu_suspend	0x400059c8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x400068e8	call	bl31:psci_cpu_on	0x4000574c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x400068f4	call	bl31:psci_affinity_info	0x400056c4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006900	call	bl31:psci_migrate	0x40006268	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006908	call	bl31:psci_migrate_info_type	0x400062ec	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006914	tail	bl31:psci_migrate_info_up_cpu	0x40006304	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x4000691c	call	bl31:psci_node_hw_state	0x4000632c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x4000692c	call	bl31:psci_system_suspend	0x40006ad4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006934	call	bl31:psci_system_off	0x400069c4	0		static	PSCI SYSTEM_OFF selected	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006938	call	bl31:psci_system_reset	0x400069fc	1	9	recorded	PSCI SYSTEM_RESET selected	45057	0	11	handoff to hardware:reset	0	0	3	2	0	0	0	0	0	10015	12	1	4	0	0	1000000
+bl31:psci_smc_handler	0x4000693c	call	bl31:psci_features	0x40005f5c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006948	tail	bl31:psci_mem_protect	0x4000620c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006958	tail	bl31:psci_mem_chk_range	0x400061c4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x40006964	tail	bl31:psci_system_reset2	0x40006a34	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_smc_handler	0x4000698c	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_spd_migrate_info	0x400069b8	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_off	0x400069cc	call	bl31:psci_print_power_domain_map	0x40006384	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_off	0x400069e4	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_off	0x400069e8	call	bl31:console_flush	0x40001c40	0		static	0x400069e0 cbz x0, #0x400069e8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_off	0x400069f8	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset	0x40006a04	call	bl31:psci_print_power_domain_map	0x40006384	1	10	recorded	secure restart	1	0	1	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset	0x40006a1c	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset	0x40006a20	call	bl31:console_flush	0x40001c40	1	12	recorded	0x40006a18 cbz x0, #0x40006a20 falls through on straight-line approach	17	0	17	returns	0	0	7	3	0	0	0	0	0	7	3	0	0	0	0	0
+bl31:psci_system_reset	0x40006a30	indirect	bl31:sunxi_system_reset	0x40007ca4	1	14	recorded	native PSCI SYSTEM_RESET handler from the installed operations table	45028	0	12	handoff to hardware:reset	0	0	0	2	0	3	0	0	0	10005	7	1	4	0	0	1000000
+bl31:psci_system_reset2	0x40006a4c	call	bl31:psci_print_power_domain_map	0x40006384	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset2	0x40006a60	call	bl31:console_flush	0x40001c40	0		static	0x40006a5c cbnz x0, #0x40006abc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset2	0x40006a7c	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset2	0x40006aac	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_reset2	0x40006ac4	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_suspend	0x40006ae8	call	bl31:psci_is_last_on_cpu	0x40006158	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_suspend	0x40006b0c	call	bl31:psci_validate_entry_point	0x40006b44	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_suspend	0x40006b18	call	bl31:psci_query_sys_suspend_pwrstate	0x4000638c	0		static	0x40006b10 cbnz w0, #0x40006af4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_suspend	0x40006b20	call	bl31:psci_find_target_suspend_lvl	0x40006004	0		static	0x40006b10 cbnz w0, #0x40006af4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_system_suspend	0x40006b3c	call	bl31:psci_cpu_suspend_start	0x40005b54	0		static	0x40006b28 b.ls #0x40006af0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_validate_entry_point	0x40006ba8	call	bl31:zeromem	0x40000e78	0		static	0x40006b84 tbnz w0, #0x19, #0x40006c04 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_validate_entry_point	0x40006bdc	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_validate_power_state	0x40006c58	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006c70	call	bl31:plat_my_core_pos	0x40000af4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006c84	call	bl31:cm_manage_extensions_el3	0x40001a08	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006ca0	call	bl31:tf_log	0x40007d40	0		static	0x40006c94 b.ne #0x40006cac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006ca4	call	bl31:console_flush	0x40001c40	0		static	0x40006c94 b.ne #0x40006cac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006ca8	call	bl31:el3_panic	0x40000868	0		static	0x40006c94 b.ne #0x40006cac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006ccc	call	bl31:psci_get_parent_pwr_domain_nodes	0x40006038	0		static	0x40006c94 b.ne #0x40006cac falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006cd8	call	bl31:psci_acquire_pwr_domain_locks	0x4000565c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006ce4	call	bl31:psci_get_target_local_pwr_states	0x40006078	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006d00	call	bl31:psci_cpu_on_finish	0x40005798	0		static	0x40006cfc b.ne #0x40006d28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006d04	call	bl31:cm_prepare_el3_exit_ns	0x40001a60	0		static	0x40006cfc b.ne #0x40006d28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006d0c	call	bl31:psci_set_pwr_domains_to_run	0x400063f8	0		static	0x40006cfc b.ne #0x40006d28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006d18	call	bl31:psci_release_pwr_domain_locks	0x400063a0	0		static	0x40006cfc b.ne #0x40006d28 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:psci_warmboot_entrypoint	0x40006d28	call	bl31:psci_cpu_suspend_finish	0x40005ab8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:putchar	0x40006d40	call	bl31:console_putc	0x40001cc0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:reflect_pending_async_ea_to_lower_el	0x40000c48	tail	bl31:el3_panic	0x40000868	0		static	0x40000c48 b.ge #0x40000868 taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:report_unhandled_exception	0x40000c98	call	bl31:plat_panic_handler	0x40000b08	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:reset_handler	0x40000ca0	call	bl31:plat_reset_handler	0x40000b10	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:reset_handler	0x40000ca4	call	bl31:get_cpu_ops_ptr	0x4000096c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:reset_handler	0x40000cb4	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_assign_runtime_address	0x40006d8c	tail	bl31:rsb_wait_stat	0x40006ec0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_init_controller	0x40006dac	tail	bl31:rsb_wait_bit	0x40006e6c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_read	0x40006df0	call	bl31:rsb_wait_stat	0x40006ec0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_set_device_mode	0x40006e68	tail	bl31:rsb_wait_bit	0x40006e6c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_wait_bit	0x40006ea8	call	bl31:tf_log	0x40007d40	0		static	0x40006e90 b.ne #0x40006e80 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_wait_stat	0x40006ed8	call	bl31:rsb_wait_bit	0x40006e6c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_wait_stat	0x40006f04	call	bl31:tf_log	0x40007d40	0		static	0x40006ef0 b.eq #0x40006f10 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:rsb_write	0x40006f60	tail	bl31:rsb_wait_stat	0x40006ec0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:runtime_svc_init	0x40006fac	call	bl31:memset	0x40004ca8	0		static	0x40006f90 b.ls #0x40007040 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:runtime_svc_init	0x40007004	call	bl31:tf_log	0x40007d40	0		static	0x40006ff8 cbnz x0, #0x40007054 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:runtime_svc_init	0x40007008	call	bl31:console_flush	0x40001c40	0		static	0x40006ff8 cbnz x0, #0x40007054 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:runtime_svc_init	0x4000700c	call	bl31:el3_panic	0x40000868	0		static	0x40006ff8 cbnz x0, #0x40007054 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:runtime_svc_init	0x40007014	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:runtime_svc_init	0x40007028	call	bl31:tf_log	0x40007d40	0		static	0x4000701c cbz w0, #0x40007054 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:save_and_update_ptw_el1_sys_regs	0x40000d3c	return	bl31:sync_exception_aarch64	0x40008c0c	1	3	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:serror_aarch32	0x40008f80	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:serror_aarch64	0x40008d80	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:serror_sp_el0	0x40008980	call	bl31:plat_handle_el3_ea	0x40000af0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:serror_sp_elx	0x40008b80	call	bl31:plat_handle_el3_ea	0x40000af0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:setup_mmu_cfg	0x400070c8	call	bl31:tcr_physical_addr_size_bits	0x40007cf4	0		static	0x400070b8 tbnz w1, #1, #0x400070c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:std_svc_setup	0x4000711c	call	bl31:get_arm_std_svc_args	0x400040cc	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:std_svc_setup	0x40007120	call	bl31:psci_setup	0x40006528	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:std_svc_smc_handler	0x4000715c	call	bl31:psci_smc_handler	0x40006854	1	8	recorded	0x4000714c b.ne #0x40007174 falls through on straight-line approach	45082	0	25	handoff to hardware:reset	0	0	2	2	0	0	0	0	0	10017	14	1	4	0	0	1000000
+bl31:sunxi_configure_mmu_el3	0x400072b8	call	bl31:mmap_add_region	0x400050d4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_configure_mmu_el3	0x400072d4	call	bl31:mmap_add_region	0x400050d4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_configure_mmu_el3	0x400072f4	call	bl31:mmap_add_region	0x400050d4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_configure_mmu_el3	0x40007314	call	bl31:mmap_add_region	0x400050d4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_configure_mmu_el3	0x40007320	call	bl31:mmap_add	0x40005090	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_configure_mmu_el3	0x40007324	call	bl31:init_xlat_tables	0x4000499c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_configure_mmu_el3	0x40007334	tail	bl31:enable_mmu_el3	0x40001fc8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_cpu_enable_power	0x40007378	tail	bl31:udelay	0x40007de0	0		static	requested microseconds in w0	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_cpu_on	0x400073a0	call	bl31:plat_get_soc_revision	0x400053f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_cpu_on	0x40007418	call	bl31:sunxi_cpu_enable_power	0x40007338	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_cpu_on	0x400074b8	call	bl31:sunxi_cpu_enable_power	0x40007338	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_cpu_power_off_others	0x40007550	call	bl31:plat_get_soc_revision	0x400053f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x400077b0	call	bl31:fdt_node_offset_by_compatible	0x400032f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x400077dc	call	bl31:fdt_node_offset_by_compatible	0x400032f0	0		static	0x400077c8 cbnz w0, #0x400077f0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x40007828	call	bl31:fdt_node_offset_by_compatible	0x400032f0	0		static	0x40007814 cbnz w0, #0x400077c4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x40007850	call	bl31:fdt_read_uint32	0x40003978	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x40007864	call	bl31:tf_log	0x40007d40	0		static	0x40007858 cbz w0, #0x40007870 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x40007880	call	bl31:fdt_parent_offset	0x400037c4	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x40007894	call	bl31:fdt_node_check_compatible	0x4000327c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x400078c0	call	bl31:tf_log	0x40007d40	0		static	0x400078b0 b.eq #0x40007930 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x400078d4	call	bl31:pmic_bus_init	0x4000555c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x400078e4	call	bl31:axp_read	0x40000fb8	0		static	0x400078dc cbnz w0, #0x400077fc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x40007924	call	bl31:rsb_write	0x40006f24	0		static	0x40007918 cbz w0, #0x40007978 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pmic_setup	0x4000795c	call	bl31:axp_setup_regulators	0x40001050	0		static	0x40007954 b.ne #0x40007970 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_power_down	0x400079a8	call	bl31:pmic_bus_init	0x4000555c	0		static	0x40007998 cbz w0, #0x40007a04 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_power_down	0x400079e0	tail	bl31:axp_clrsetbits	0x40000f68	0		static	0x400079c8 b.ne #0x40007a04 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a24	call	bl31:fdt_check_header	0x40002684	0		static	0x40007a10 cbz x0, #0x40007ac0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a38	call	bl31:fdt_open_into	0x400034b0	0		static	0x40007a28 cbnz w0, #0x40007ab4 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a58	tail	bl31:tf_log	0x40007d40	0		static	0x40007a3c tbz w0, #0x1f, #0x40007a5c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a70	call	bl31:fdt_add_reserved_memory	0x40002224	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a78	call	bl31:sunxi_soc_fdt_fixup	0x40007b84	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a80	call	bl31:fdt_pack	0x40003670	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007a98	call	bl31:tf_log	0x40007d40	0		static	0x40007a84 tbz w0, #0x1f, #0x40007a9c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_prepare_dtb	0x40007ab0	tail	bl31:clean_dcache_range	0x40000434	0		static	0x40007a84 tbz w0, #0x1f, #0x40007a9c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pwr_domain_off	0x40007acc	call	bl31:gicv2_cpuif_disable	0x40004254	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pwr_domain_off	0x40007ad4	tail	bl31:sunxi_cpu_power_off_self	0x40007604	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pwr_domain_on	0x40007ae0	call	bl31:sunxi_cpu_on	0x40007380	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pwr_domain_on_finish	0x40007af8	call	bl31:gicv2_pcpu_distif_init	0x40004318	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_pwr_domain_on_finish	0x40007b00	tail	bl31:gicv2_cpuif_enable	0x40004274	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_soc_fdt_fixup	0x40007ba4	call	bl31:fdt_path_offset	0x40003808	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_soc_fdt_fixup	0x40007bc0	call	bl31:fdt_read_uint32	0x40003978	0		static	0x40007ba8 tbnz w0, #0x1f, #0x40007c74 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_soc_fdt_fixup	0x40007bd0	call	bl31:fdt_node_offset_by_phandle	0x40003360	0		static	0x40007bc4 cbnz w0, #0x40007c74 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_soc_fdt_fixup	0x40007c24	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_soc_fdt_fixup	0x40007c4c	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_soc_fdt_fixup	0x40007c70	call	bl31:fdt_setprop	0x40003b0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_off	0x40007c90	call	bl31:gicv2_cpuif_disable	0x40004254	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_off	0x40007c94	call	bl31:sunxi_power_down	0x40007984	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_off	0x40007c98	call	bl31:sunxi_cpu_power_off_others	0x400074f0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_off	0x40007c9c	call	bl31:sunxi_cpu_power_off_self	0x40007604	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_off	0x40007ca0	call	bl31:psci_power_down_wfi	0x40000c0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_reset	0x40007cac	call	bl31:gicv2_cpuif_disable	0x40004254	1	15	recorded	secure restart	8	0	8	returns	0	0	2	0	1	1	0	0	0	2	0	1	1	0	0	0
+bl31:sunxi_system_reset	0x40007cd0	call	bl31:mdelay	0x40004be8	1	17	recorded	requested milliseconds in w0	45008	0	3	handoff to hardware:reset	0	0	0	0	0	0	0	0	0	10003	5	0	0	0	1000000	1000000
+bl31:sunxi_system_reset	0x40007cd8	call	bl31:console_flush	0x40001c40	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sunxi_system_reset	0x40007cdc	call	bl31:el3_panic	0x40000868	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e08	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e20	call	bl31:reflect_pending_async_ea_to_lower_el	0x40000c18	0		static	0x40008e1c tbz w30, #8, #0x40008e24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e30	tail	bl31:sync_exception_handler	0x40000d68	0		static	0x40008e30 b.eq #0x40000d68 taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e38	tail	bl31:sync_exception_handler	0x40000d6c	0		static	0x40008e38 b.eq #0x40000d6c taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e40	tail	bl31:sync_exception_handler	0x40000d6c	0		static	0x40008e40 b.eq #0x40000d6c taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e48	tail	bl31:imp_def_el3_handler	0x40000a08	0		static	0x40008e48 b.eq #0x40000a08 taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch32	0x40008e4c	tail	bl31:report_unhandled_exception	0x40000c98	0		static	0x40008e48 b.eq #0x40000a08 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch64	0x40008c08	call	bl31:save_and_update_ptw_el1_sys_regs	0x40000d0c	1	2	recorded	secure restart	13	0	13	returns	0	0	0	2	0	0	0	0	0	0	2	0	0	0	0	0
+bl31:sync_exception_aarch64	0x40008c20	call	bl31:reflect_pending_async_ea_to_lower_el	0x40000c18	0		static	0x40008c1c tbz w30, #8, #0x40008c24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch64	0x40008c30	tail	bl31:sync_exception_handler	0x40000d68	0		static	0x40008c30 b.eq #0x40000d68 taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch64	0x40008c38	tail	bl31:sync_exception_handler	0x40000d6c	1	4	recorded	exception class 0x17, AArch64 secure monitor call	45160	0	34	handoff to hardware:reset	0	0	3	2	0	0	0	0	0	10020	51	1	4	0	0	1000000
+bl31:sync_exception_aarch64	0x40008c40	tail	bl31:sync_exception_handler	0x40000d6c	0		static	0x40008c40 b.eq #0x40000d6c taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch64	0x40008c48	tail	bl31:imp_def_el3_handler	0x40000a08	0		static	0x40008c48 b.eq #0x40000a08 taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_aarch64	0x40008c4c	tail	bl31:report_unhandled_exception	0x40000c98	0		static	0x40008c48 b.eq #0x40000a08 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000d6c	call	bl31:prepare_el3_entry	0x40000b4c	1	5	recorded	0x40000d68 tbnz w0, #0x1e, #0x40000e4c falls through on straight-line approach	33	0	33	returns	0	0	0	32	0	0	0	0	0	0	32	0	0	0	0	0
+bl31:sync_exception_handler	0x40000df0	indirect	bl31:std_svc_smc_handler	0x40007134	1	7	recorded	standard service selected from the initialized runtime table	45093	0	11	handoff to hardware:reset	0	0	0	3	0	0	0	0	0	10017	17	1	4	0	0	1000000
+bl31:sync_exception_handler	0x40000df4	tail	bl31:el3_exit	0x40000798	0		static	0x40000ddc tbnz w15, #7, #0x40000e40 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000e08	call	bl31:handle_sysreg_trap	0x40004584	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000e24	tail	bl31:el3_exit	0x40000798	0		static	0x40000e14 b.eq #0x40000e24 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000e30	tail	bl31:elx_panic	0x40000898	0		static	0x40000e30 b.ne #0x40000898 taken	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000e38	call	bl31:inject_undef64	0x40004ac0	0		static	0x40000e30 b.ne #0x40000898 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000e3c	tail	bl31:el3_exit	0x40000798	0		static	0x40000e30 b.ne #0x40000898 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_handler	0x40000e48	tail	bl31:el3_exit	0x40000798	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_sp_el0	0x40008800	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:sync_exception_sp_elx	0x40008a00	tail	bl31:report_unhandled_exception	0x40000c98	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:tf_log	0x40007d78	call	bl31:plat_log_get_prefix	0x400054a8	0		static	0x40007d6c b.lo #0x40007dbc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:tf_log	0x40007db8	call	bl31:vprintf	0x40007f30	0		static	0x40007d84 cbnz w0, #0x40007dc8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:tf_log	0x40007dcc	call	bl31:putchar	0x40006d30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:udelay	0x40007e00	indirect	bl31:generic_delay_get_timer_value	0x40004014	1	19	recorded	observed target during secure restart	3	0	3	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:udelay	0x40007e28	indirect	bl31:generic_delay_get_timer_value	0x40004014	4999	21	recorded	observed target during secure restart	14995	0	14995	handoff to hardware:reset, returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:unsigned_num_print.part.0	0x40007f10	call	bl31:putchar	0x40006d30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:unsigned_num_print.part.0	0x40007f28	call	bl31:putchar	0x40006d30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x40008008	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x4000801c	call	bl31:putchar	0x40006d30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x40008058	call	bl31:putchar	0x40006d30	0		static	0x4000804c tbz x26, #0x3f, #0x40008068 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x40008078	call	bl31:unsigned_num_print.part.0	0x40007e48	0		static	0x4000804c tbz x26, #0x3f, #0x40008068 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x40008100	call	bl31:putchar	0x40006d30	0		static	0x400080e8 tbnz w20, #0x1f, #0x40008110 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x40008188	call	bl31:putchar	0x40006d30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x400081b4	call	bl31:putchar	0x40006d30	0		static	0x400081a8 cbz x19, #0x400081cc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x400081c0	call	bl31:putchar	0x40006d30	0		static	0x400081a8 cbz x19, #0x400081cc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x400081dc	call	bl31:unsigned_num_print.part.0	0x40007e48	0		static	0x400081a8 cbz x19, #0x400081cc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:vprintf	0x400083ac	call	bl31:putchar	0x40006d30	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:xlat_desc	0x40008414	call	bl31:xlat_arch_get_pas	0x400083c0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:xlat_desc	0x40008450	call	bl31:xlat_arch_regime_get_xn_desc	0x400083d4	0		static	0x4000844c b.ne #0x40008470 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:xlat_desc	0x4000847c	call	bl31:xlat_arch_regime_get_xn_desc	0x400083d4	0		static	0x40008478 b.eq #0x40008484 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:xlat_tables_map_region	0x40008610	call	bl31:xlat_tables_map_region	0x400084c8	0		static	0x400085f0 b.eq #0x4000861c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:xlat_tables_map_region	0x40008668	call	bl31:xlat_desc	0x400083e8	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:zeromem	0x40000e7c	tail	bl31:zero_normalmem	0x40000f3c	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+request:smc64	0x41000000	smc	bl31:sync_exception_aarch64	0x40008c00	1	1	recorded	synthetic restart request from non-secure AArch64, exception vector modeled	45187	0	14	handoff to hardware:reset	0	0	1	2	0	0	0	0	0	10021	55	1	4	0	0	1000000

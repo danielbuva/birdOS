@@ -39,6 +39,7 @@ only what the task needs:
 | The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
+| Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
 | What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
 | What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |

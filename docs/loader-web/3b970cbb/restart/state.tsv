@@ -1,0 +1,100 @@
+type	item	writer	reader	site	count	wait_us	evidence	detail
+binary	post-link word	bl31:bl31_main	bl31:bl31_main	0x40001548	0		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:bl31_main	bl31:bl31_main	0x4000155c	0		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:bl31_platform_setup	bl31:bl31_platform_setup	0x40001658	0		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:bl31_platform_setup	bl31:bl31_platform_setup	0x400016cc	0		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cc4	1		static	mov w1, #0x14af. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cc8	1		static	stur w1, [x0, #-4]. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007ccc	1		static	mov w0, #0x3e8. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cd0	1		static	bl #0x40004be8. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cd4	0		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+branch	internal register branch	bl31:psci_smc_handler	bl31:psci_smc_handler	0x400068b0	1		recorded	Observed target 0x40006938 within the same function.
+cache	EL3 on request	bl31:sync_exception_aarch64	hardware:processor	0x40008c00	1		recorded	MMU on, data cache on, instruction cache on. SCTLR_EL3 = 0x30cd183f. Inherited from the boot replay.
+data	resident secure memory	bl31:entry	bl31:sync_exception_aarch64	0x40000000	1		recorded	Inherited 0x40000 bytes after boot. SHA-256 b8703cbdc762fea6ea810fed3f8f205f7f92faba32472f6a61bebdc30a99b848.
+delay	core supply	bl31:sunxi_cpu_enable_power	bl31:udelay	0x40007378	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_init	bl31:udelay	0x40004660	0	10	static	10 us per visit. This site did not run.
+delay	power bus	bl31:i2c_read	bl31:udelay	0x400046dc	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_read	bl31:udelay	0x4000485c	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_write	bl31:udelay	0x40004940	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_write	bl31:udelay	0x40004978	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:mentor_i2c_address_set	bl31:udelay	0x40004d34	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:mentor_i2c_interrupt_clear	bl31:udelay	0x40004ea4	0	1	static	1 us per visit. This site did not run.
+delay	power bus reset	bl31:i2c_init	bl31:udelay	0x400045a8	0	200	static	200 us per visit. This site did not run.
+delay	watchdog restart deadline	bl31:mdelay	bl31:udelay	0x40004bf0	1	1000000	recorded	1 x 1000000 us
+entry	alternate entry address	bl31:sync_exception_handler	bl31:sync_exception_handler	0x40000d6c	1		recorded	Branch enters inside the symbol. Target preserved separately.
+entry	alternate entry address	bl31:zero_normalmem	bl31:zero_normalmem	0x40000f3c	0		static	Branch enters inside the symbol. Target preserved separately.
+exception	secure monitor call	request:smc64	bl31:sync_exception_aarch64	0x41000000	1		recorded	Unicorn interrupt 13. Modeled ESR_EL3 0x5e000000 and vector 0x40008c00. Function w0 = 0x84000009. Sender excluded from totals.
+hardware	interrupt controller read	bl31:gicv2_cpuif_disable	hardware:0x3022000	0x40004260	1		recorded	4 bytes per access, first 0x1e9, last 0x1e9.
+hardware	interrupt controller write	bl31:gicv2_cpuif_disable	hardware:0x3022000	0x4000426c	1		recorded	4 bytes per access, first 0x1e8, last 0x1e8.
+hardware	watchdog write	bl31:sunxi_system_reset	hardware:0x30090b0	0x40007cc8	1		recorded	4 bytes per access, first 0x14af, last 0x14af.
+hardware	watchdog write	bl31:sunxi_system_reset	hardware:0x30090b4	0x40007cbc	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	watchdog write	bl31:sunxi_system_reset	hardware:0x30090b8	0x40007cc0	1		recorded	4 bytes per access, first 0x1, last 0x1.
+policy	watchdog fallback delay	bl31:sunxi_system_reset	bl31:mdelay	0x40007cd0	1	1000000	recorded	1000 ms. The request is charged once at the nested microsecond transfer. The watchdog can expire earlier.
+policy	watchdog limit	bl31:sunxi_system_reset	hardware:reset	0x40007cc0	1	500000	inferred	Mode 1. Model stops at the first counter sample after 12000000 ticks. No physical reset observed.
+poll	counter	bl31:generic_delay_get_timer_value	hardware:counter	0x40004014	5000		recorded	Read the system counter for the requested delays. Scripted increments of 2400 ticks. No separate fixed delay.
+poll	power bus	bl31:mentor_i2c_stop_bit_set	hardware:power bus	0x40004fb8	0		static	Wait for STOP bit 4 to clear. Counter bound 0x501 iterations. No separate fixed delay.
+poll	power bus	bl31:mentor_i2c_wait_interrupt	hardware:power bus	0x40005064	0		static	Wait for interrupt flag bit 3. Counter bound 0x501 iterations. No separate fixed delay.
+poll	processor	bl31:plat_panic_handler	hardware:processor	0x40000b08	0		static	Fatal stop, wait for interrupt. No separate fixed delay.
+poll	processor	bl31:psci_cpu_suspend_start	hardware:processor	0x40005ca4	0		static	Suspend path, wait for interrupt. No separate fixed delay.
+poll	processor	bl31:psci_power_down_wfi	hardware:processor	0x40000c10	0		static	Wait for interrupt following power-down. No separate fixed delay.
+poll	reduced serial bus	bl31:rsb_wait_bit	hardware:reduced serial bus	0x40006e80	0		static	Wait for the specified control bits to clear. Bound 100000 iterations. No separate fixed delay.
+poll	serial	bl31:console_16550_core_flush	hardware:serial	0x4000046c	0		static	Wait for transmitter empty, mask 0x60. No separate fixed delay.
+poll	serial	bl31:console_16550_core_putc	hardware:serial	0x400004f8	0		static	Wait for transmitter empty before carriage return. No separate fixed delay.
+poll	serial	bl31:console_16550_core_putc	hardware:serial	0x40000510	0		static	Wait for transmitter empty before a character. No separate fixed delay.
+poll	shared memory	bl31:bakery_lock_get	hardware:shared memory	0x40001444	0		static	Wait for a ticket number to be published. No separate fixed delay.
+poll	shared memory	bl31:bakery_lock_get	hardware:shared memory	0x40001468	0		static	Wait for an earlier ticket holder to release its lock. No separate fixed delay.
+poll	shared memory	bl31:spin_lock	hardware:shared memory	0x40000d48	0		static	Wait for an event while the spin lock is held. No separate fixed delay.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:bl31_warm_entrypoint	0x40000134	0		static	Warm core starts at the programmed reset vector.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:entry	0x40000000	0		static	Cold entry from the first stage.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:fiq_aarch32	0x40008f00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:fiq_aarch64	0x40008d00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:fiq_sp_el0	0x40008900	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:fiq_sp_elx	0x40008b00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:irq_aarch32	0x40008e80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:irq_aarch64	0x40008c80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:irq_sp_el0	0x40008880	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:irq_sp_elx	0x40008a80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:serror_aarch32	0x40008f80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:serror_aarch64	0x40008d80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:serror_sp_el0	0x40008980	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:serror_sp_elx	0x40008b80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:sync_exception_aarch32	0x40008e00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:sync_exception_aarch64	0x40008c00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:sync_exception_sp_el0	0x40008800	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:sync_exception_aarch64	bl31:sync_exception_sp_elx	0x40008a00	0		static	Exception vector selected by class and originating state.
+reference	code address	bl31:bl31_warm_entrypoint	bl31:sync_exception_sp_el0	0x40000144	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:console_16550_register	bl31:console_16550_flush	0x4000056c	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:console_16550_register	bl31:console_16550_putc	0x40000560	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:entry	bl31:sync_exception_sp_el0	0x40000020	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:generic_delay_timer_init_args	bl31:generic_delay_get_timer_value	0x400040a8	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:generic_delay_timer_init_args	bl31:generic_delay_timeout_elapsed	0x400040b4	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:generic_delay_timer_init_args	bl31:generic_delay_timeout_init_us	0x400040c0	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:sunxi_configure_mmu_el3	bl31:entry	0x40007298	0		static	Address formation alone does not establish a call.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:arm_arch_svc_smc_handler	0x40009cd0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:bl31_warm_entrypoint	0x40009008	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_1530924	0x40009408	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_819472	0x40009348	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_824069	0x40009360	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_826319	0x40009378	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_827319	0x40009390	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_835769	0x400093a8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_836870	0x400093c0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_843419	0x400093d8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:check_erratum_cortex_a53_855873	0x400093f0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:cortex_a53_cluster_pwr_dwn	0x40009d30	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:cortex_a53_core_pwr_dwn	0x40009d28	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:cortex_a53_reset_func	0x40009d00	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:entry	0x400091e8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:entry	0x40009210	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:entry	0x40009238	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:erratum_cortex_a53_836870_wa	0x400093b8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:erratum_cortex_a53_855873_wa	0x400093e8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:std_svc_setup	0x40009ce8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:std_svc_smc_handler	0x40009cf0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:sunxi_pwr_domain_off	0x40009278	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:sunxi_pwr_domain_on	0x40009270	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:sunxi_pwr_domain_on_finish	0x40009298	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:sunxi_system_off	0x400092b8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:sunxi_system_reset	0x400092c0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:sync_exception_aarch64	bl31:sunxi_validate_ns_entrypoint	0x400092d0	0		static	Stored in the linked image, dispatch unknown.
+register	watchdog reload	bl31:sunxi_system_reset	hardware:reset	0x40007cc8	1		recorded	Writes 1 to configuration, 1 to mode and 0x14af to control. Modeled short counter expires before mdelay returns.

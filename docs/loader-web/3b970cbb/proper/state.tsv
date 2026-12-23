@@ -1,0 +1,67 @@
+type	item	writer	reader	site	count	wait_us	evidence	detail
+cache	sctlr_el2	proper:_start	hardware:processor	0x4a000000	1		recorded	Visit 0. MMU off, data cache off, instruction cache off. sctlr_el2 = 0x30c50830.
+cache	sctlr_el2	proper:_start	hardware:processor	0x4a0017a8	1		recorded	Visit 25034. MMU on, data cache off, instruction cache on. sctlr_el2 = 0x30c51831.
+cache	sctlr_el2	proper:_start	hardware:processor	0x4a001844	1		recorded	Visit 4480346. MMU off, data cache off, instruction cache on. sctlr_el2 = 0x30c51830.
+cache	sctlr_el2	proper:_start	hardware:processor	0x4a0019cc	1		recorded	Visit 4551989. MMU off, data cache off, instruction cache off. sctlr_el2 = 0x30c50830.
+cache	sctlr_el2	proper:_start	hardware:processor	0x4a001a54	1		recorded	Visit 17880. MMU off, data cache off, instruction cache on. sctlr_el2 = 0x30c51830.
+cache	sctlr_el2	proper:_start	hardware:processor	0x4a001b18	1		recorded	Visit 105387. MMU on, data cache on, instruction cache on. sctlr_el2 = 0x30c51835.
+cache	sctlr_el2	proper:_start	hardware:processor	0xbff9f7a8	1		recorded	Visit 4691532. MMU on, data cache off, instruction cache on. sctlr_el2 = 0x30c51831.
+cache	sctlr_el2	proper:_start	hardware:processor	0xbff9f844	1		recorded	Visit 274461860. MMU off, data cache off, instruction cache on. sctlr_el2 = 0x30c51830.
+cache	sctlr_el2	proper:_start	hardware:processor	0xbff9f9cc	1		recorded	Visit 274613824. MMU off, data cache off, instruction cache off. sctlr_el2 = 0x30c50830.
+cache	sctlr_el2	proper:_start	hardware:processor	0xbff9fa54	1		recorded	Visit 4684377. MMU off, data cache off, instruction cache on. sctlr_el2 = 0x30c51830.
+cache	sctlr_el2	proper:_start	hardware:processor	0xbff9fb18	1		recorded	Visit 4771885. MMU on, data cache on, instruction cache on. sctlr_el2 = 0x30c51835.
+data	/reserved-memory/ramoops@58000000	proper:_start	linux:entry	0x58000000	1		recorded	Unchanged. Range 0x58000000..0x58020000.
+data	/reserved-memory/secmon@40000000	proper:_start	linux:entry	0x40000000	1		recorded	Unchanged. Range 0x40000000..0x40040000.
+data	EL2 entry	bl31:el3_exit	proper:_start	0x4000085c	1		recorded	EL3 returned to 0x4a000000 in EL2h. Saved status 0x3c9, secure control 0x30731. Initial x0 through x30 all zero in the model.
+data	EL2 system controls	proper:_start	linux:entry		1		recorded	Exit values in the model. hcr_el2 = 0x20, cptr_el2 = 0x33ff, vbar_el2 = 0xbffa0000, ttbr0_el2 = 0xbfff0000, tcr_el2 = 0x8081351c, mair_el2 = 0xff440c0400.
+data	Image	proper:_start	linux:entry	0x40200000	1		recorded	15368200 bytes match the independently decoded kernel. SHA-256 c090232489633a8620c4f1ac5d91621ea46fe17600c3c1be86d54f189d1ec754.
+data	Linux entry	proper:_start	linux:entry	0xbffa0400	1		recorded	Branch to 0x40200000 at EL2h, x0 = 0x4fa00000, x1 through x3 = 0. DAIF = 0x2c0. SCTLR_EL2 = 0x30c50830. No Linux instruction run.
+data	Linux entry scratch registers	proper:_start	linux:entry		1		recorded	Model snapshot only. No use by Linux assumed. x4 = 0x40200000, x5 = 0x1, x6 = 0x8, x7 = 0x0, x8 = 0x4fa00000, x9 = 0x2, x10 = 0x2000023, x11 = 0x2, x12 = 0x2, x13 = 0x4fa00000, x14 = 0x0, x15 = 0xbff9f7c4, x16 = 0x0, x17 = 0xdc7c350eff67d3fc, x18 = 0xbbf7de30, x19 = 0xbffecde0, x20 = 0x0, x21 = 0xbbf74bf0, x22 = 0x0, x23 = 0xbffecde0, x24 = 0xbffa0740, x25 = 0x1, x26 = 0xbbf74be0, x27 = 0x0, x28 = 0xbbf75698, x29 = 0xbbf74a30, x30 = 0xbffa03dc.
+data	RAM size word	bl31:el3_exit	proper:_start	0x20024	1		recorded	SPL header says 2048 MiB. First read at 0x4a00305c.
+data	control tree	bl31:el3_exit	proper:_start	0x4a056838	1		recorded	BL31 packed 31746 bytes at 0x4a056838, SHA-256 9d68cad5c74f06f4641525bc19edba50c10fe11a18fc380c7cc5505133705f2d. Hash at Linux entry 9d68cad5c74f06f4641525bc19edba50c10fe11a18fc380c7cc5505133705f2d. Linux gets a separate tree.
+data	device tree	proper:_start	linux:entry	0x4fa00000	1		recorded	Build 15 dtb.img with changes listed below. 53248 bytes, SHA-256 89ccd9b4d89dba2a2abea14e58e3b36184fcd3428fcf5b855a5c43e56f277839. End addresses exclusive.
+data	first-stage marks	bl31:el3_exit	proper:_start	0x20068	7		recorded	Six 64-bit samples and the completion word. Reported as /chosen/bird,spl-ticks. First read at 0xbffa11ec.
+data	initramfs	proper:_start	linux:entry	0x4ff00000	1		recorded	0x4ff00000..0x4ffc9ccc, 826572 bytes match the input. SHA-256 6797bab6502f249d0f46a2634e0ee7fbcd787cf2a629c14f76d4a1a1c54edd46.
+data	secure memory	bl31:el3_exit	bl31:entry	0x40000000	1		recorded	0x40000000..0x40040000 unchanged across EL2. SHA-256 b8703cbdc762fea6ea810fed3f8f205f7f92faba32472f6a61bebdc30a99b848. No EL2 call back into BL31.
+data	tree reservation	proper:_start	linux:entry	0x4ff00000	1		recorded	Reserve 826572 bytes, end 0x4ffc9ccc.
+delay	fixed request	proper:_start	proper:udelay	0x4a003e40	1	2	recorded	Visit 105421. Requested 2 us.
+delay	fixed request	proper:_start	proper:udelay	0x4a003fbc	1	1	recorded	Visit 2709567. Requested 1 us.
+delay	fixed request	proper:_start	proper:udelay	0x4a004044	1	20	recorded	Visit 2709672. Requested 20 us.
+delay	fixed request	proper:_start	proper:udelay	0xbffb8250	1	50	recorded	Visit 26163088. Requested 50 us.
+delay	fixed request	proper:_start	proper:udelay	0xbffb8294	1	50	recorded	Visit 26163409. Requested 50 us.
+delay	fixed request	proper:_start	proper:udelay	0xbffb9154	1	50	recorded	Visit 26162683. Requested 50 us.
+delay	fixed request	proper:_start	proper:udelay	0xbffbae74	1	1	recorded	Visit 23799349. Requested 1 us.
+delay	fixed request	proper:_start	proper:udelay	0xbffbae9c	1	10	recorded	Visit 23799433. Requested 10 us.
+delay	fixed request	proper:_start	proper:udelay	0xbffbaeb0	1	300	recorded	Visit 23799514. Requested 300 us.
+handoff	card DMA	proper:_start	linux:entry	0x4020080	9		recorded	Register 0x4020080. Entry 0x0, exit 0x0. Last write 0x0 at 0xbffbb84c.
+handoff	card clock	proper:_start	linux:entry	0x3001830	4		recorded	Register 0x3001830. Entry 0x8100000b, exit 0x8100000b. Last write 0x8100000b at 0xbffbb000.
+handoff	card clock gate	proper:_start	linux:entry	0x4020004	9		recorded	Register 0x4020004. Entry 0x10000, exit 0x10000. Last write 0x10000 at 0xbffbb334.
+handoff	card control	proper:_start	linux:entry	0x4020000	99		recorded	Register 0x4020000. Entry 0x80000000, exit 0x80000000. Last write 0x80000002 at 0xbffbbb70.
+handoff	card reader	proper:_start	linux:entry	0x4020000	22		recorded	60 card commands, 6850048 sector bytes, 105 DMA descriptors. Card identification repeated.
+handoff	card sectors	proper:_start	hardware:card	0x4020000	22		recorded	13379 sectors in 22 reads. 13315 file sectors, 2 partition or boot area, 54 allocation table, 8 directory, 0 duplicate kernel sector. Each sector is 512 bytes.
+handoff	card width	proper:_start	linux:entry	0x402000c	5		recorded	Register 0x402000c. Entry 0x1, exit 0x1. Last write 0x1 at 0xbffbb35c.
+handoff	executed copy	proper:_main	proper:board_init_r	0xbff9e000	1		recorded	U-Boot relocates to 0xbff9e000. Subtract 0x75f9e000 from relocated code addresses for the ELF.
+handoff	port I data	proper:_start	linux:entry	0x300b130	1		recorded	Register 0x300b130. Entry unknown, exit 0x800. Last write 0x800 at 0xbffb6824.
+handoff	port I mode	proper:_start	linux:entry	0x300b124	1		recorded	Register 0x300b124. Entry unknown, exit 0x1000. Last write 0x1000 at 0xbffb671c.
+handoff	processor loop	proper:_start	linux:entry	0x3001000	5		recorded	Register 0x3001000. Entry 0xb8002900, exit 0xb8003a00. Last write 0xb8003a00 at 0x4a004098.
+handoff	processor source	proper:_start	linux:entry	0x3001500	2		recorded	Register 0x3001500. Entry 0x3000301, exit 0x3000301. Last write 0x3000301 at 0x4a0040a4.
+handoff	processor supply	proper:_start	linux:entry	0x83	1		recorded	AXP717 register 0x83 from 40 to 60. Model acknowledged readback.
+handoff	unfinished count	proper:_start	linux:entry	0x7000118	2		recorded	Register 0x7000118. Entry unknown, exit 0x0. Last write 0x0 at 0xbffa224c.
+handoff	watchdog mode	proper:_start	linux:entry	0x30090b8	1		recorded	Register 0x30090b8. Entry unknown, exit 0xb1. Last write 0xb1 at 0x4a00420c.
+handoff	watchdog reload	proper:_start	linux:entry	0x30090b0	1		recorded	Register 0x30090b0. Entry unknown, exit 0x14af. Last write 0x14af at 0x4a004218.
+handoff	watchdog reset scope	proper:_start	linux:entry	0x30090b4	1		recorded	Register 0x30090b4. Entry unknown, exit 0x1. Last write 0x1 at 0x4a004200.
+tree	/chosen/bird,boot-cpu	proper:_start	linux:entry		1		recorded	Status, old and new voltage codes and loop register [0, 40, 60, 2952804864] plus four model counter samples. 48 bytes, SHA-256 9a3b68b7741564deabe422e6c89220659757f386954b4594d78b3e036714ceed.
+tree	/chosen/bird,boot-detail	proper:_start	linux:entry		1		recorded	Diagnostic vector in the model. 280 bytes, SHA-256 8e9cc43899de8f59eac349ac7e659fa4172f8cff96875602010a9cdd339cbfca.
+tree	/chosen/bird,boot-file-bytes	proper:_start	linux:entry		1		recorded	Selector, kernel, archive, tree, extra file [388, 5940049, 826572, 49524, 0] bytes. 40 bytes, SHA-256 16c08957856d95980136a17577b8710d3d2bb57494b9afef1b8215ba619fedaf.
+tree	/chosen/bird,boot-jump	proper:_start	linux:entry		1		recorded	0x9004b41aa, 0x9004b834a. 16 bytes, SHA-256 6ab25953bc37d0df01ac038fd33cd7dc5b6550b04690c0bf1e8b145ed759fb91.
+tree	/chosen/bird,boot-jump-detail	proper:_start	linux:entry		1		recorded	Diagnostic vector in the model. 48 bytes, SHA-256 ddce90aaddc5e65dcad0a61ab36462b66ab94af9e1b65238973fb3f2dad8ba93.
+tree	/chosen/bird,boot-safe	proper:_start	linux:entry		1		recorded	Safe mode and unfinished count [0, 1]. 8 bytes, SHA-256 cd2662154e6d76b2b2b92e70c0cac3ccf534f9b74eb5b89819ec509083d00a50.
+tree	/chosen/bird,boot-stream	proper:_start	linux:entry		1		recorded	Diagnostic vector in the model. 128 bytes, SHA-256 8ba739b92043d1a6fc9735b389ea9f5a7a03eb49095a1f0ad8a0105f2a3e61b0.
+tree	/chosen/bird,boot-ticks	proper:_start	linux:entry		1		recorded	Frequency 24000000 Hz plus 13 model slots. 112 bytes, SHA-256 c2fae9c5e2022279383b4ac6dfea7e47a09a78fa55d919afb0039c6e26cda15d.
+tree	/chosen/bird,spl-ticks	proper:_start	linux:entry		1		recorded	Six ordered SRAM marks at 0x20068, all before the EL2 sample. Synthetic tokens. 48 bytes, SHA-256 510d522aa2a57e8c7b29107561f58edb2c78b383cc9a587a3506b004ca18e21b.
+tree	/chosen/bootargs	proper:_start	linux:entry		1		recorded	boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i607a8df quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60 190 bytes, SHA-256 1f0468b72baa996d811b2a2af507f75e398a44177d07cfe94362d5377cfcd855.
+tree	/chosen/linux,initrd-end	proper:_start	linux:entry		1		recorded	0x4ffc9ccc. 8 bytes, SHA-256 b8dd896d948cc199f98c5d338c9712f485c4c3433c4d13f85fd003c0596d045d.
+tree	/chosen/linux,initrd-start	proper:_start	linux:entry		1		recorded	0x4ff00000. 8 bytes, SHA-256 ab9234c0b165341927070b1c1115a1935c67870bec43083bb068e9cecbc367ed.
+tree	/chosen/u-boot,version	proper:_start	linux:entry		1		recorded	2026.01 8 bytes, SHA-256 47ba56520b8209b8a0cb3c240efa5d39cafc7155470726db099eacd6a8ab30e3.
+tree	/memory/device_type	proper:_start	linux:entry		1		recorded	memory 7 bytes, SHA-256 50b66f42fabc0cd7cffca59e23c325ec987c64d580f0deb3356882e224334e81.
+tree	/memory/reg	proper:_start	linux:entry		1		recorded	0x40000000, 0x80000000. 16 bytes, SHA-256 f4973b12be23a70ac575d0aaa7e5edd07b0fa7b04e9fb596723de3f455f4526b.
