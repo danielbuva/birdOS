@@ -12,15 +12,16 @@ import stat
 import tempfile
 
 # id: (packed, compression, mount prerequisites, immutable roots).
-# Set one compression word to "zstd" to compare against the default LZ4 HC.
+# "zstd" is what SYSTEM uses, so a start from that part reads and unpacks what
+# a start from the base does. Set one word to "lz4" (LZ4 HC) to compare.
 # Change 'True' to 'False' on one row to keep that whole part in SYSTEM.
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
-    "koreader": (True, "lz4", (), ("usr/lib/koreader",)),
+    "koreader": (True, "zstd", (), ("usr/lib/koreader",)),
     "compat32": (True, "lz4", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
-    "portmaster-runtime": (True, "lz4", (), ("usr/config/PortMaster",)),
-    "ppsspp": (True, "lz4", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
-    "arcade": (True, "lz4", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
+    "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
+    "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
+    "arcade": (True, "zstd", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
     "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }

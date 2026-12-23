@@ -49,30 +49,40 @@ A pack saves download and storage, the lowest priority. It costs a mount before
 its first launch, the highest one. So a pack must be big, and nothing small
 leaves SYSTEM:
 
-| Part | LZ4 pack, bytes | Notes |
-| --- | ---: | --- |
-| Books (KOReader) | 47,534,080 | |
-| PortMaster | 41,222,144 | 111 MB more on first use. About 11 MB less of both once the [x86-64 files go](../tools/system/README.md#second-pass-measured-on-build-15) |
-| Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
-| PSP | 27,684,864 | |
-| 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
-| DS (`ds`, DraStic today) | 8,069,120 | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
-| Import saves (`save-import`) | 16,384 | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+| Part | Pack, bytes | Codec | Notes |
+| --- | ---: | --- | --- |
+| Books (KOReader) | 38,105,088 | zstd 19 | 47,534,080 with LZ4 HC |
+| PortMaster | 31,866,880 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
+| Arcade: FBNeo, MAME 2003-Plus | 22,765,568 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
+| PSP | 22,380,544 | zstd 19 | 27,684,864 with LZ4 HC |
+| 32-bit ports (Box86 and Box64 only) | 18,001,920 | LZ4 HC | Needs PortMaster |
+| DS (`ds`, DraStic today) | 8,069,120 | LZ4 HC | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
+| Import saves (`save-import`) | 16,384 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+
+**What leaving the first four out saves** (host, build 15's SYSTEM without the x86-64
+PortMaster files): SYSTEM goes from 294,731,776 to 183,242,752 bytes, 111 MB less to
+download and to keep on a card. All four packs together are 115,118,080 bytes, so a card
+with everything holds 3.6 MB more than today.
+
+**A start from a part must not be slower than from SYSTEM.** Two things make the reads
+the same: the four parts use SYSTEM's codec (zstd 19, 128 KiB blocks), and the mount
+turns read-ahead off on its loop device, as bird-init does for SYSTEM
+([bird-part.h](../tools/system/bird-part.h)). With LZ4 HC the arcade pack alone was
+12 MB more to read from the card. What is left is the one mount before the first
+launch, not yet timed on a handheld.
 
 **Built on the Mac from `5b2f174`, installed nowhere.** The full SYSTEM is
 302,567,424 bytes and the base without the first six parts is 171,024,384. The split
 matched the full tree (11,792 entries, 2,307 of them packed), and the only
 dangling links in the base were the 15 declared mount links (`save-import` adds one). Base and those six
 together are 348,499,968 bytes, 46 MB more than the full SYSTEM. SYSTEM uses
-zstd level 19 and the packs use LZ4 HC, which is the likely cause (inferred from
-the recipes, not tested). Step 5 should compare both on C.
+zstd level 19 and the packs then used LZ4 HC, which is the likely cause.
 
 To compare a part on C, change only its compression word in
-`tools/system/alpha-parts.py` from `lz4` (LZ4 HC, the default) to `zstd`
-(level 19), and rebuild with `BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`.
-Compare archive bytes and first and repeat launch for the same content after
-the launch and signed-install steps land. The codec does not change the part
-ID, dependencies or base link paths. Do not change the default on size alone.
+`tools/system/alpha-parts.py` and rebuild with
+`BIRD_ALPHA_PARTS=1 tools/system/build.sh system-multilib`.
+Compare archive bytes and first and repeat launch for the same content against the
+whole SYSTEM. The codec does not change the part ID, dependencies or base link paths.
 
 `usr/lib32` stays in the base for the first alpha, for Box86 and 32-bit
 ports. 32-bit RetroArch, gpSP, DeSmuME and the 32-bit PCSX are no longer

@@ -104,7 +104,9 @@ with tempfile.TemporaryDirectory() as d:
     packed, _, deps, roots = parts["ppsspp"]
     mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
-    assert all(row["compression"] == "lz4" for row in p.values())
+    # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
+    assert {name for name, row in p.items() if row["compression"] == "zstd"} == {
+        "koreader", "portmaster-runtime", "ppsspp", "arcade"}
     assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
     fail(lambda: plan(full, invalid), "unsupported part compression")
 
