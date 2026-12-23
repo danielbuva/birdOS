@@ -135,7 +135,9 @@ worker() {
 		parallel_safe "$name" || continue
 		# Atomic claim inside this invocation's private directory. A worker
 		# cannot execute a test already claimed by any other worker.
-		if mkdir "$state/$name.claim" 2>/dev/null; then
+		# Bash's own O_EXCL create, because the mkdir command of some hosts also
+		# succeeds when another process has just made the directory.
+		if (set -C; : >"$state/$name.claim") 2>/dev/null; then
 			run_one "$test"
 		fi
 	done

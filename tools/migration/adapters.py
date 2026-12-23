@@ -161,6 +161,14 @@ def classify(firmware, path, systems):
         return Content("settings", None, "source bookmarks/settings/history; translate only after review")
     if firmware == "muos" and lower[:2] == ("muos", "info"):
         return Content("scraped_asset", None, "source catalogue and metadata; translation pending")
+    if (firmware == "knulli" and len(parts) >= 5
+            and parts[:2] == ("system", "configs")
+            and parts[2] in {"coverplayer", "coverplayer-test"}
+            and parts[3:5] == ("CoverPlayer", "CoverPlayer")):
+        return Content("application_data", None, "CoverPlayer state; preserve separately from executable")
+    if (firmware == "knulli" and parts[0] == "audiobooks" and len(parts) > 1
+            and PurePosixPath(parts[-1]).suffix.lower() in {".mp3", ".jpg", ".jpeg", ".png"}):
+        return Content("media", "/".join(("LISTEN", *parts)), "CoverPlayer default portable audio and cover files")
     if firmware == "knulli" and lower[:4] == ("system", "configs", "emulationstation", "collections"):
         return Content("favorite_collection", None, "custom collection paths require translation")
     if firmware == "knulli" and lower[:4] == ("system", "configs", "emulationstation", "gamelists"):

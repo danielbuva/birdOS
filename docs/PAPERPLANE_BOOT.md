@@ -5,7 +5,8 @@ Its source was read on 2026-12-22: github.com/PaperPlaneOS/paperplane at
 4c6443b and paperplane-menu at 180538a. **Source only.** Nothing here was built
 or timed by us. Their numbers are their README's; ours are from
 [BOOT_STAGES](BOOT_STAGES.md) and [BASELINE](BASELINE.md), build 13 on C.
-Savings are estimates unless marked measured.
+Savings are estimates unless marked measured. None of it goes into the build of
+2026-12-23. It is input for the boot latency work that follows.
 
 ## The two starts side by side
 
@@ -79,8 +80,10 @@ isolation, in source), they could take most of it.
 - What our compositor costs a game launch. PaperPlane shows that RetroArch does
   not need one.
 - Whether BIRD-DATA (exFAT) could use the same dirty-flag trick.
-- The shipped config and dmesg disagree on deferred page set-up. Check which
-  config build 13 used.
+
+Settled 2026-12-23: deferred page set-up is on. `kernel.sh` enables it and stops the
+build if it is missing, and build 13 had the same lines. The recorded configs in
+`kernel/rocknix/trim/expected/` that say otherwise belong to the older ROCKNIX kernel.
 
 ## Licences
 
