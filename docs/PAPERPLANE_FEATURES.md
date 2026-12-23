@@ -83,7 +83,7 @@ can be faked. Small files travel many to a request, so a port with thousands of 
 - Every file goes to a hidden name, is synced and then renamed. A power cut leaves no half file under a real name. Leftovers go the next time
   the screen opens.
 - It starts only after pending save writes have finished, and no game can run beside it.
-- The index runs after each batch. Today it runs once a start, so a new game would only show after a restart.
+- The index runs after each batch, so new games are there when the screen closes. Today it runs once a start, and since `e401c41f` also after PortMaster (0.54 s on C).
 - WebDAV stays out at first. Finder leaves extra files behind and skips our questions about saves. Add it, without the save folders, only if people miss it.
 
 **Passes when**, on one handheld and in the same room as PaperPlane on B: a 700 MB file is no slower than theirs, a port of
