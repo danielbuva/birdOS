@@ -54,6 +54,57 @@ class DesktopWorkflowTest(unittest.TestCase):
         w.backup = "/tmp/different"
         self.assertFalse(w.ready("volume-inventory"))
 
+    def test_volume_recovery_requires_matching_inventory_and_preview(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            w = Workflow(backup=str(root / "backup"), target=str(root / "active"),
+                         volume_workspace=str(root / "work"))
+            w.completed("verify", {"verified": True})
+            first, second = "a" * 64, "b" * 64
+            w.completed("volume-inventory", {"schema": "bird-migration-volume-inventory-v1",
+                "simulated": True, "volumes": [
+                    {"role": "SD1", "partition_number": 3, "extent_sha256": first,
+                     "regular_files_inventoried": True, "selected_data": False},
+                    {"role": "SD2", "partition_number": 1, "extent_sha256": second,
+                     "regular_files_inventoried": True, "selected_data": True},
+                    {"role": "SD1", "partition_number": 1,
+                     "regular_files_inventoried": False, "selected_data": False}]})
+            self.assertEqual(w.volume_options, (("SD1", 3, first, False), ("SD2", 1, second, True)))
+            self.assertFalse(w.ready("volume-apply"))
+            w.volume_selection = w.volume_options[0]
+            w.volume_target = str(root / "active" / "old-save")
+            with self.assertRaises(DesktopError):
+                w.arguments("volume-preview")
+            w.volume_target = str(root / "recovered")
+            preview = w.arguments("volume-preview")
+            self.assertEqual(preview[-6:], ["--role", "SD1", "--partition", "3", "--extent-sha256", first])
+            self.assertFalse(w.ready("volume-apply"))
+            response = {"schema": "bird-migration-volume-recovery-v1", "simulated": True,
+                        "installed": False, "role": "SD1", "partition_number": 3,
+                        "extent_sha256": first, "selected_data": False,
+                        "original_recovery": {"applied": False, "files": [{"path": "save.srm", "status": "planned"}]}}
+            w.completed("volume-preview", response)
+            self.assertTrue(w.ready("volume-apply"))
+            self.assertEqual(w.arguments("volume-apply")[1:], preview[1:] + ["--apply"])
+            self.assertIn("No files are merged", "\n".join(report_lines("volume-preview", response)))
+            w.volume_selection = w.volume_options[1]
+            self.assertFalse(w.ready("volume-apply"))
+            w.arguments("volume-preview")
+            w.completed("volume-preview", response)
+            self.assertFalse(w.ready("volume-apply"))
+            w.volume_selection = w.volume_options[0]
+            w.arguments("volume-preview")
+            w.completed("volume-preview", response)
+            w.volume_target = str(root / "different")
+            self.assertFalse(w.ready("volume-apply"))
+            w.volume_target = str(root / "recovered")
+            self.assertTrue(w.ready("volume-apply"))
+            Path(w.volume_target).mkdir()
+            with self.assertRaises(DesktopError):
+                w.arguments("volume-apply")
+            w.failed("volume-apply")
+            self.assertFalse(w.ready("volume-preview"))
+
     def test_restore_requires_current_verified_backup(self):
         w = Workflow(backup='/tmp/backup', target='/tmp/target')
         self.assertFalse(w.ready('restore'))
@@ -84,7 +135,7 @@ class DesktopWorkflowTest(unittest.TestCase):
     def test_busy_blocks_every_operation(self):
         w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
                      ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
-        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'volume-inventory', 'restore', 'inspect-image', *REVIEW_ACTIONS):
+        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'volume-inventory', 'volume-preview', 'volume-apply', 'restore', 'inspect-image', *REVIEW_ACTIONS):
             with self.subTest(action=action):
                 self.assertFalse(w.ready(action))
                 with self.assertRaises(DesktopError):

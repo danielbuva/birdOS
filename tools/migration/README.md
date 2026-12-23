@@ -242,8 +242,12 @@ reference, and this inventory does not authorize a physical flash or
 inactive-save import. The optional desktop wizard's **Inspect retained
 card volumes…** button invokes the same read-only inventory on the
 currently verified backup, with a separate private workspace. Save the
-full JSON to retain the exact per-volume identities. Recovery is
-currently the explicit CLI action below.
+full JSON to retain the exact per-volume identities. **Preview volume
+recovery…** lets you select an inventoried volume and a separate new
+folder. **Recover reviewed volume** remains disabled until the
+matching preview succeeds, and the backend repeats all verification at
+apply. No files are merged into an active installation. The equivalent
+explicit CLI action follows.
 
 To retrieve one explicitly reviewed original volume into a new separate
 directory, use its role, actual partition number, and extent SHA-256

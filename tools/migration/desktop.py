@@ -17,6 +17,7 @@ import threading
 CLI = Path(__file__).resolve().with_name("migrate.py")
 LAYOUT_PROBE = Path(__file__).resolve().with_name("layout_probe.py")
 VOLUME_INVENTORY = Path(__file__).resolve().with_name("inventory_volumes.py")
+VOLUME_RECOVERY = Path(__file__).resolve().with_name("recover_volume.py")
 FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
 REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply")
 
@@ -99,9 +100,23 @@ class Workflow:
     blocked_target: str | None = None
     image: str = ""
     volume_workspace: str = ""
+    volume_inventory_key: tuple | None = None
+    volume_options: tuple = ()
+    volume_selection: tuple | None = None
+    volume_target: str = ""
+    volume_review: tuple | None = None
+    pending_volume: tuple | None = None
 
     def invalidate_review(self):
         self.save_review = self.favorites_review = self.pending_review = None
+        self.volume_review = self.pending_volume = None
+
+    def volume_inventory_current(self):
+        return bool(self.backup and self.verified == self.backup and
+                    self.volume_inventory_key == (self.backup, self.volume_workspace))
+
+    def volume_request(self):
+        return (self.backup, self.volume_workspace, self.volume_selection, self.volume_target)
 
     def target_ready(self):
         return bool(self.target and self.backup and self.verified == self.backup)
@@ -119,6 +134,11 @@ class Workflow:
             return bool(self.backup)
         if action == "volume-inventory":
             return bool(self.backup and self.verified == self.backup and self.volume_workspace)
+        if action == "volume-preview":
+            return bool(self.volume_inventory_current() and self.volume_target
+                        and self.volume_selection in self.volume_options)
+        if action == "volume-apply":
+            return bool(self.ready("volume-preview") and self.volume_review == self.volume_request())
         if action in ("recommend", "metadata"):
             return bool(self.backup and self.verified == self.backup)
         if action == "restore":
@@ -150,9 +170,24 @@ class Workflow:
                 args.extend(["--from", self.firmware])
             return args
         if action == "volume-inventory":
-            if not separate(self.backup, self.volume_workspace):
-                raise DesktopError("Choose a separate private workspace for volume projection.")
+            if not all(separate(path, self.volume_workspace)
+                       for path in (self.backup, self.source, self.target)):
+                raise DesktopError("Choose a separate private workspace outside the source, backup and target.")
             return [action, self.backup, "--workdir", self.volume_workspace]
+        if action in ("volume-preview", "volume-apply"):
+            if not all(separate(path, self.volume_target)
+                       for path in (self.backup, self.source, self.target, self.volume_workspace)):
+                raise DesktopError("Choose a new recovery folder separate from all current inputs and targets.")
+            target = Path(self.volume_target)
+            if target.exists() or target.is_symlink() or not target.parent.is_dir():
+                raise DesktopError("Choose a new recovery folder under an existing directory.")
+            role, partition, digest, _ = self.volume_selection
+            if action == "volume-preview":
+                self.volume_review = None
+                self.pending_volume = self.volume_request()
+            return [action, self.backup, self.volume_target, "--workdir", self.volume_workspace,
+                    "--role", role, "--partition", str(partition), "--extent-sha256", digest] + (
+                        ["--apply"] if action == "volume-apply" else [])
         if action in ("verify", "recommend", "metadata"):
             return [action, self.backup]
         if not separate(self.source, self.target) or not separate(self.backup, self.target):
@@ -178,6 +213,37 @@ class Workflow:
         return ["favorites", self.backup, self.target] + (["--apply"] if action.endswith("-apply") else [])
 
     def completed(self, action, result):
+        if action == "volume-inventory":
+            self.volume_inventory_key = None
+            self.volume_options = ()
+            self.volume_selection = None
+            self.volume_target = ""
+            self.volume_review = self.pending_volume = None
+            if result.get("schema") == "bird-migration-volume-inventory-v1" and result.get("simulated") is True:
+                choices = []
+                for row in result.get("volumes", []):
+                    role, partition, digest = row.get("role"), row.get("partition_number"), row.get("extent_sha256")
+                    if (row.get("regular_files_inventoried") is True and role in ("source", "SD1", "SD2")
+                            and type(partition) is int and partition > 0 and isinstance(digest, str)
+                            and len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)):
+                        choices.append((role, partition, digest, bool(row.get("selected_data"))))
+                if len({row[:2] for row in choices}) == len(choices):
+                    self.volume_options = tuple(choices)
+                    self.volume_inventory_key = (self.backup, self.volume_workspace)
+        if action == "volume-preview":
+            current = self.volume_request()
+            choice = self.volume_selection
+            if (self.volume_inventory_current() and choice in self.volume_options
+                    and current == self.pending_volume
+                    and result.get("schema") == "bird-migration-volume-recovery-v1"
+                    and result.get("installed") is False and result.get("simulated") is True
+                    and (result.get("role"), result.get("partition_number"),
+                         result.get("extent_sha256"), result.get("selected_data")) == choice
+                    and result.get("original_recovery", {}).get("applied") is False):
+                self.volume_review = current
+            self.pending_volume = None
+        if action == "volume-apply":
+            self.volume_review = self.pending_volume = None
         if action == "plan":
             self.planned = (self.source, self.firmware)
         if action in ("backup", "verify"):
@@ -205,6 +271,10 @@ class Workflow:
             self.pending_review = None
 
     def failed(self, action):
+        if action in ("volume-inventory", "volume-preview", "volume-apply"):
+            self.volume_inventory_key = None
+            self.volume_options = ()
+            self.volume_review = self.pending_volume = None
         if action == "plan":
             self.planned = None
         if action in ("backup", "verify", "recommend", "metadata", "restore", *REVIEW_ACTIONS):
@@ -373,6 +443,19 @@ def volume_report(report):
 def report_lines(action, report):
     if action == "volume-inventory":
         return volume_report(report)
+    if action in ("volume-preview", "volume-apply"):
+        recovery = report.get("original_recovery", {})
+        counts = Counter(row.get("status", "unknown") for row in recovery.get("files", []))
+        lines = [f"Original-volume {'recovery' if recovery.get('applied') else 'preview'} only — no installation.",
+                 f"{report.get('role')} partition {report.get('partition_number')}",
+                 f"Extent SHA-256: {report.get('extent_sha256')}"]
+        lines.extend(f"• {status}: {count:,}" for status, count in sorted(counts.items()))
+        lines.extend(f"• {row.get('path')}: {row.get('reason')}" for row in recovery.get("files", [])
+                     if row.get("status") in ("retained", "conflict", "failed"))
+        if report.get("review_pending"):
+            lines.append("Some data or metadata is held; review the full report and retain the original backup.")
+        lines.append("No files are merged into the active installation.")
+        return lines
     if action == "inspect-image":
         return layout_report(report)
     if action == "recommend":
@@ -569,6 +652,36 @@ def main():
     controls["volume_inventory"] = ttk.Button(backup, text="Inspect retained card volumes…",
                                                command=choose_volume_workspace)
     controls["volume_inventory"].grid(row=3, column=0, columnspan=3, sticky="w", pady=(5, 0))
+    def choose_recovery_volume():
+        if not state.volume_inventory_current() or not state.volume_options:
+            return
+        choices = "\n".join(f"{n}. {role} partition {part} ({'selected data' if active else 'other volume'})"
+                            for n, (role, part, digest, active) in enumerate(state.volume_options, 1))
+        number = simpledialog.askinteger("Recover original volume", "Choose a volume by number:\n" + choices,
+                                         minvalue=1, maxvalue=len(state.volume_options), parent=root)
+        if number is None:
+            return
+        folder = filedialog.askdirectory(parent=root, mustexist=True, title="Choose where to put recovered files")
+        if not folder:
+            return
+        name = simpledialog.askstring("New recovery folder", "New folder name:",
+                                      initialvalue="birdOS-original-volume", parent=root)
+        if name is None:
+            return
+        if not name or Path(name).name != name or name in (".", "..") or "/" in name or "\\" in name:
+            messagebox.showerror("Recovery folder", "Use a new folder name, not a path.", parent=root)
+            return
+        state.volume_selection = state.volume_options[number - 1]
+        state.volume_target = str(Path(folder) / name)
+        state.volume_review = state.pending_volume = None
+        start("volume-preview")
+
+    controls["choose_volume_recovery"] = ttk.Button(backup, text="Preview volume recovery…",
+                                                   command=choose_recovery_volume)
+    controls["choose_volume_recovery"].grid(row=4, column=0, sticky="w", pady=(5, 0))
+    controls["volume-apply"] = ttk.Button(backup, text="Recover reviewed volume",
+                                         command=lambda: start("volume-apply"))
+    controls["volume-apply"].grid(row=4, column=1, columnspan=2, sticky="e", pady=(5, 0))
     target = block("3. Restore to prepared birdOS", 4, "target")
     controls["target"] = ttk.Button(target, text="Choose target", command=lambda: choose("target"))
     controls["target"].grid(row=0, column=1)
@@ -631,6 +744,10 @@ def main():
         for key, widget in controls.items():
             if key in ("plan", "backup", "verify", "recommend", "metadata", "restore", *REVIEW_ACTIONS):
                 enabled = state.ready(key)
+            elif key == "choose_volume_recovery":
+                enabled = not state.busy and state.volume_inventory_current() and bool(state.volume_options)
+            elif key == "volume-apply":
+                enabled = state.ready(key)
             elif key == "volume_inventory":
                 enabled = not state.busy and bool(state.backup and state.verified == state.backup)
             elif key == "save":
@@ -646,7 +763,11 @@ def main():
             status.set(str(exc))
             refresh()
             return
-        if action.endswith("-apply") and not messagebox.askyesno("Apply reviewed data", "Apply the reviewed compatible data to the selected target? The verified backup remains; existing data will not be overwritten.", parent=root):
+        if action == "volume-apply" and not messagebox.askyesno(
+                "Recover original volume", f"Recover the reviewed original files into this new folder?\n"
+                f"{state.volume_target}\nThe active installation and verified backup remain unchanged.", parent=root):
+            return
+        if action != "volume-apply" and action.endswith("-apply") and not messagebox.askyesno("Apply reviewed data", "Apply the reviewed compatible data to the selected target? The verified backup remains; existing data will not be overwritten.", parent=root):
             return
         state.busy = True
         if action in ("backup", "verify"):
@@ -654,7 +775,7 @@ def main():
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
@@ -662,6 +783,8 @@ def main():
                     value = call_cli(args[1:], cli=LAYOUT_PROBE)
                 elif action == "volume-inventory":
                     value = call_cli(args[1:], cli=VOLUME_INVENTORY)
+                elif action in ("volume-preview", "volume-apply"):
+                    value = call_cli(args[1:], cli=VOLUME_RECOVERY)
                 else:
                     value = call_cli(args)
                 results.put((action, value, None))
@@ -686,7 +809,7 @@ def main():
         else:
             state.completed(action, value)
             last_report = value
-            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)
