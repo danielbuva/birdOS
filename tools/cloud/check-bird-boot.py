@@ -28,6 +28,7 @@ BOOT = HERE.parent.parent / 'kernel/bird-boot'
 shared = runpy.run_path(str(HERE / 'check-loader-start.py'))
 FIRST, UBOOT_SECTOR = 32768, runpy.run_path(str(BOOT / 'package.py'))['UBOOT_SECTOR']
 MARKS = range(1, 7)
+MARK = runpy.run_path(str(BOOT / 'branch.py'))['MARK']
 STAGE = 0x4c000000    # the stand-in for the first stage
 RELEASE = '/bird-releases/v0.0.0-check'
 SELECTOR = f'''LABEL BIRD
@@ -118,6 +119,8 @@ def main():
         listing = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\n', cwd=work,
                                  stdout=subprocess.PIPE, check=True).stdout
         run('zstd', '-q', '-19', '--check', image, '-o', work / 'zstd')
+        run(sys.executable, '-B', BOOT / 'branch.py', image, work / 'arm64')
+        run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
         run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
         sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
         struct.pack_into('<I', sram, 0x24, 2048)
@@ -142,6 +145,7 @@ def main():
             ('original panel', {}, {}, ours, 0),
             ('revised panel', {'dtb.img': Path(revised).read_bytes()}, {}, ours, 0),
             ('files in pieces', {}, {'scattered': True}, ours, 0),
+            ('a kernel packed for arm64', {'KERNEL': MARK + (work / 'arm64.zst').read_bytes()}, {'scattered': True}, ours, 0),
             ('one unfinished start', {}, {'unfinished': 1}, theirs, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
             ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),

@@ -3,8 +3,13 @@
  * Unpack the zstd kernel to where it runs while the card still delivers it.
  * The Image itself is the decoder's window, so nothing is copied. The frame's
  * checksum is tested with its last block.
+ *
+ * An Image packed by branch.py cannot be its own window, because the decoder
+ * needs the packed words. Each block then goes to its place while it is still
+ * in the cache, in time that would be spent waiting for the card.
  */
 #include "boot.h"
+#include "branch.h"
 #define ZSTD_STATIC_LINKING_ONLY
 #include <linux/zstd_lib.h>
 
@@ -17,15 +22,50 @@ static u64 work[0x30000 / 8] __attribute__((aligned(64), section(".noinit")));
 static ZSTD_DCtx *zstd;
 static const u8 *source;
 static u8 *target;
-static u64 whole, room, used, made;
+static u64 whole, room, used, made, placed;
+static u32 *image;		/* NULL: the target is the Image */
 static bool failed, finished;
 
-void unpack_begin(u64 from, u32 bytes, u64 to, u64 space)
+static const u32 mark[4] = { 0x184d2a5b, 8, 0x366d7261, 0x00312d34 };	/* branch.py */
+
+/* The first bytes of a kernel file: 0 for one that is not ours to start. */
+int unpack_kind(const void *start)
+{
+	const u32 *word = start;
+
+	if (word[0] == 0xfd2fb528)
+		return 1;
+	return !memcmp(word, mark, sizeof(mark)) && word[4] == 0xfd2fb528 ? 2 : 0;
+}
+
+/* Whole words up to what is unpacked. The end of the Image may be a part of one. */
+static void place(void)
+{
+	const u32 *from = (const u32 *)target;
+	u64 end = made >> 2;
+
+	for (; placed < end; placed++)
+		image[placed] = branch_undo(from[placed], placed << 2);
+	if (finished)
+		memcpy(image + end, from + end, made & 3);
+}
+
+void unpack_begin(u64 from, u32 bytes, u64 to, u64 space, bool marked)
 {
 	source = (const u8 *)from;
 	target = (u8 *)to;
 	whole = bytes;
 	room = space;
+	used = made = placed = 0;
+	image = NULL;
+	finished = false;
+	if (marked) {
+		image = (u32 *)to;
+		target = (u8 *)UNPACKED;
+		if (room > UNPACKED_ROOM)
+			room = UNPACKED_ROOM;
+		used = sizeof(mark);
+	}
 	zstd = ZSTD_initStaticDCtx(work, sizeof(work));
 	failed = !zstd || ZSTD_isError(ZSTD_decompressBegin(zstd));
 }
@@ -42,6 +82,8 @@ void unpack(u64 arrived, u64 to_come)
 		if (!need) {
 			finished = true;
 			failed = used != whole;
+			if (image && !failed)
+				place();
 			return;
 		}
 		if (arrived - used < need)
@@ -55,6 +97,8 @@ void unpack(u64 arrived, u64 to_come)
 		}
 		used += need;
 		made += got;
+		if (image)
+			place();
 		bird_panel_poll();
 	}
 }
