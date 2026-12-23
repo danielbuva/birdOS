@@ -20,6 +20,9 @@ class Romm(App):
     ALONE = "GAME NOT ON ROMM"
     HINT = "192.168.1.20:8080"
 
+    def server(self):
+        return self.state.get("token") and self.state["origin"]
+
     def store(self):
         import sync_romm
         return sync_romm.Romm(self.state["origin"], self.state["token"], self.state["device"], self.home)

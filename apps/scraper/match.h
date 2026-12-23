@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MATCH_MAGIC "BIRDPIX1"
+#define MATCH_MAGIC "BIRDPIX2"
 #define MATCH_TOKENS 24
 #define MATCH_KEY 160
 
@@ -239,6 +239,15 @@ struct match_set {
     uint32_t title_at, titles;  /* struct match_title, by hash */
     uint32_t crc_at, crcs;      /* struct match_ref, by CRC-32 of the game */
     uint32_t file_at, files;    /* struct match_ref, by match_hash of an arcade file name */
+    uint32_t fact_at, facts;    /* struct match_fact, by title or arcade file name */
+};
+/* What is known about a title. The texts are offsets like a picture's, without
+ * a kind letter. 0: not known. */
+struct match_fact {
+    uint32_t hash;
+    uint16_t year;
+    uint8_t players, reserved;
+    uint32_t genre, developer, publisher;
 };
 struct match_title { uint32_t hash, picture; };
 struct match_ref { uint32_t value, picture; };
@@ -285,6 +294,8 @@ static inline bool match_open(struct match_index *x, const void *data, size_t si
         for (int p = 0; p < 3; p++)
             if (part[p][0] > size || part[p][1] > (size - part[p][0]) / 8)
                 return false;
+        if (s->fact_at > size || s->facts > (size - s->fact_at) / sizeof(struct match_fact))
+            return false;
         if (!memchr(s->name, 0, sizeof(s->name)))
             return false;
     }
@@ -658,5 +669,53 @@ static inline struct match_answer match_game(struct match_index *x, const struct
         TRY('l', match_by_likeness(x, sets[i], &w, &tags, stem, &a.picture))
 #undef TRY
     return a;
+}
+
+/* ---- what is known about a game ---- */
+
+static inline const char *match_fact_text(const struct match_index *x, uint32_t at)
+{
+    return at < x->head->size - x->head->text_at ? x->text + at : "";
+}
+
+static inline const struct match_fact *match_fact(const struct match_index *x, const struct match_system *system,
+                                                  uint32_t hash)
+{
+    for (int i = 0; i < 3; i++) {
+        int set = match_set(x, system->sets[i]);
+        const unsigned char *facts = set < 0 ? NULL : x->data + x->sets[set].fact_at;
+        uint32_t low = 0, count = set < 0 ? 0 : x->sets[set].facts;
+        while (count) {
+            uint32_t half = count / 2;
+            const struct match_fact *f = (const struct match_fact *)(const void *)facts + low + half;
+            if (f->hash == hash)
+                return f;
+            if (f->hash < hash)
+                low += half + 1, count -= half + 1;
+            else
+                count = half;
+        }
+    }
+    return NULL;
+}
+
+/* By the file's own name, or else by the name of the picture it got. */
+static inline const struct match_fact *match_facts(const struct match_index *x, const struct match_system *system,
+                                                   const char *stem, const struct match_answer *a)
+{
+    const struct match_fact *f = NULL;
+    int length = (int)strlen(stem), skip = match_prefix(stem, length);
+    const char *names[3] = { stem, skip ? stem + skip : NULL, a->how ? match_name(x, a->picture) : NULL };
+    struct words w;
+    char key[MATCH_KEY];
+    if (system->arcade && length < MATCH_KEY) {
+        for (int i = 0; i < length; i++)
+            key[i] = stem[i] >= 'A' && stem[i] <= 'Z' ? stem[i] + 32 : stem[i];
+        f = match_fact(x, system, match_hash(key, length));
+    }
+    for (int i = 0; i < 3 && !f; i++)
+        if (names[i] && match_words(&w, names[i], (int)strlen(names[i]), 0))
+            f = match_fact(x, system, match_hash(key, match_key(key, &w)));
+    return f;
 }
 #endif

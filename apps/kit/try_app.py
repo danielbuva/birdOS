@@ -50,11 +50,14 @@ class App:
         self.panel.write_bytes(bytes(W * H * 4))
         self.run = self.folder / "run"
         self.run.mkdir()
+        self.light = self.folder / "light"
+        self.light.write_text("900\n")
         os.mkfifo(self.folder / "pad")
         self.pad = os.open(self.folder / "pad", os.O_RDWR)
         self.process = subprocess.Popen(command, env={
             **os.environ, "KIT_FB": str(self.panel), "KIT_PAD": str(self.folder / "pad"),
-            "KIT_RUN": str(self.run), **(env or {})}, **options)
+            "KIT_RUN": str(self.run), "KIT_LIGHT": str(self.light),
+            "KIT_DIMMING": str(self.folder / "dimming"), **(env or {})}, **options)
 
     def send(self, kind, code, value):
         os.write(self.pad, struct.pack("<qqHHi", 0, 0, kind, code, value) +
