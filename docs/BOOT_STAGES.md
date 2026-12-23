@@ -348,6 +348,11 @@ that is no longer read, or is read beside something else. **On main, installed n
 - **Hand-over:** [PID 1, `bird-ready` and `bird-dev`](../tools/system/alone.sh) are one file each, linked with musl. The first
   two no longer wait for the loader and the C library. The early archive also makes the module folder's link itself
   (Dot's `bird-overlay-base.sh`), so nothing of SYSTEM runs before PID 1.
+- **The menu's answer:** the early menu now opens `/storage` itself while init does its next steps, and init waits for it only
+  before the mount moves. Before, init moved the mount first and then stood still. The menu needs 1 ms (guest), the rest of
+  the 24 was starting the script and asking. Also gone: the search for a ROCKNIX update file when the folder is empty, and a
+  kernel log line about removable media, together seven programs started (counted in the script). A menu that never
+  answers still leaves the watchdog armed. Our menu and `plain` pass [the frontend check](FRONTENDS.md#adding-one).
 - **`bird-ready warm`** reads the settings files beside `bird-mounts`.
 
 Next here: the marks of the hand-over from A, then the 70 files as one packed file.

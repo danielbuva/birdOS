@@ -301,8 +301,9 @@ for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-rel
 done
 
 # Inject three fixed calls into the pinned upstream init. Bird starts after the
-# special filesystems exist. After prepare_sysroot moves the complete storage
-# tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
+# special filesystems exist. Once mount_storage has the complete storage tree,
+# init gives Bird a bounded opportunity to retain it, beside its next steps and
+# before prepare_sysroot moves the mount below /sysroot. The
 # same Bird process remains alive while the exact special filesystems move.
 awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
@@ -484,10 +485,16 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "      /bird-early.sh storage-failed"
 		print "      while :; do sleep 3600; done"
 		print "    fi"
+		print "    /bird-early.sh root-ready &"
+		print "    BIRD_ANCHOR_PID=$!"
+		print "  elif [ \"${BOOT_STEP}\" = \"prepare_sysroot\" ]; then"
+		print "    BIRD_ANCHORED=no"
+		print "    ! wait \"$BIRD_ANCHOR_PID\" || BIRD_ANCHORED=yes"
+		print "    prepare_sysroot"
+		print "    [ \"$BIRD_ANCHORED\" != yes ] || echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed"
 		print "  else"
 		print "    ${BOOT_STEP}"
 		print "  fi"
-		print "  [ \"${BOOT_STEP}\" != \"prepare_sysroot\" ] || /bird-early.sh root-ready"
 		next
 	}
 	$0 == "  if [ -f /flash/post-flash.sh ]; then" {
@@ -519,14 +526,21 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		in_steps = 0
 		next
 	}
-	# Keep the removable-media warning, but read the mount table once
-	# instead of running two cat | grep | awk | awk pipelines.
+	# Two pipelines over the mount table, for a kernel log line that warns
+	# about suspend on removable media. The card is always the same slot.
+	$0 == "# log if booting from usb / removable storage" { next }
 	/^(STORAGE|FLASH)=\$\(cat \/proc\/mounts / { mount_queries++; next }
 	$0 == "for i in ${STORAGE} ${FLASH} ; do" {
 		if (mount_queries != 2) exit 1
-		print "for i in $(awk \047$2 == \"/sysroot/storage\" || $2 == \"/sysroot/flash\" {"
-		print "    split($1, path, \"/\"); print path[3]"
-		print "  }\047 /proc/mounts); do"
+		removable = 1
+	}
+	removable { if ($0 == "done") removable = 0; next }
+	# Three ls | head pipelines look for an update that birdOS never leaves
+	# there. An empty or missing folder is answered by the shell itself.
+	$0 == "check_update() {" {
+		print
+		print "  set -- \"${UPDATE_DIR}\"/*"
+		print "  [ -e \"$1\" ] || return 0"
 		next
 	}
 	# Keep the BusyBox selection order when restore files may exist.
@@ -658,7 +672,8 @@ done
 	fail 'card-mode injection count changed'
 [ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow' "$PAYLOAD/init")" = 1 ] || \
 	fail 'first-start grow injection count changed'
-[ "$(grep -c '^  \[ "${BOOT_STEP}" != "prepare_sysroot" \] || /bird-early.sh root-ready$' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -c '^    /bird-early.sh root-ready &$' "$PAYLOAD/init")" = 1 ] &&
+[ "$(grep -c '^    ! wait "$BIRD_ANCHOR_PID" || BIRD_ANCHORED=yes$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'
 [ "$(grep -c '^  if \[ "${BOOT_STEP}" = "mount_storage" \]; then$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage integration failure boundary missing'
@@ -711,8 +726,8 @@ chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
 [ "$(grep -c '^[[:space:]]*/bird-early.sh watchdog >/dev/null 2>&1 &$' \
 	"$PAYLOAD/bird-early.sh")" = 1 ] || \
 	fail 'pre-launch storage watchdog count changed'
-[ "$(grep -c 'storage-anchor-ready >"$WATCHDOG_DISARM"' \
-	"$PAYLOAD/bird-early.sh")" = 1 ] || \
+[ "$(grep -c 'storage-anchor-ready >/run/bird/boot-watchdog-disarmed$' \
+	"$PAYLOAD/init")" = 1 ] || \
 	fail 'storage watchdog disarm authority changed'
 bash -n "$PAYLOAD/init" || fail 'overlaid ROCKNIX init syntax failed'
 bash -n "$PAYLOAD/bird-early.sh" || fail 'Bird early hook syntax failed'

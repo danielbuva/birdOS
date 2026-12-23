@@ -987,10 +987,8 @@ static void reset_storage_handoff_state(void) {
 #ifdef BIRD_PROFILE
     bird_profile_storage_dir_source = PROFILE_STORAGE_SOURCE_NONE;
     bird_profile_config_dir_source = PROFILE_STORAGE_SOURCE_NONE;
-    bird_profile_storage_live_result = 0;
-    bird_profile_storage_sysroot_result = 0;
-    bird_profile_config_live_result = 0;
-    bird_profile_config_sysroot_result = 0;
+    bird_profile_storage_open_result = 0;
+    bird_profile_config_open_result = 0;
     bird_profile_storage_signal_seen = 0;
     bird_profile_storage_after_signal_attempt = 0U;
 #endif
@@ -1013,7 +1011,7 @@ static int run_storage_handoff_tests(void) {
 
     /* Reproduce the original covered-directory failure defensively: even if
      * stale descriptors exist, the edge discards them and acquires only the
-     * completed /sysroot tree once. */
+     * complete storage tree once. */
     reset_storage_handoff_state();
     storage_dir_fd = 70;
     config_dir_fd = 71;
@@ -1035,12 +1033,12 @@ static int run_storage_handoff_tests(void) {
                 "post-signal storage acquisition did not close stale and validation descriptors");
     ok &= check(fake_open_path_count == 5 &&
                     strcmp(fake_open_path[0],
-                           "/sysroot/storage") == 0 &&
+                           "/storage") == 0 &&
                     strcmp(fake_open_path[4], "resume") == 0 &&
                     strcmp(fake_open_path[1],
-                           "/sysroot/storage/bird-data/Bird/state") == 0 &&
+                           "/storage/bird-data/Bird/state") == 0 &&
                     strcmp(fake_open_path[2], "roms") == 0,
-                "early handoff did not acquire the exact post-prepare_sysroot paths");
+                "early handoff did not acquire the exact storage paths");
     opens = fake_open_calls;
     closes = fake_close_calls;
     receive_storage_handoff_signal();
@@ -4911,8 +4909,8 @@ static int run_profile_tests(void) {
                     "storage_probe result=failed boot_ms=6000 "
                     "post_signal_attempt=1 stage=storage-dir errno=2") &&
                     profile_log_contains(
-                        "storage_source=unavailable config_source=sysroot "
-                        "live_errno=0 sysroot_errno=2"),
+                        "storage_source=unavailable config_source=live "
+                        "open_errno=2"),
                 "first post-signal storage-directory failure lacked errno diagnostics");
     first_storage_report_bytes = fake_profile_log_bytes;
     fake_capture_diagnostics = 1;
@@ -4935,8 +4933,8 @@ static int run_profile_tests(void) {
     ok &= check(profile_log_contains(
                     "post_signal_attempt=1 stage=config-dir errno=5") &&
                     profile_log_contains(
-                        "storage_source=sysroot config_source=unavailable "
-                        "live_errno=0 sysroot_errno=5"),
+                        "storage_source=live config_source=unavailable "
+                        "open_errno=5"),
                 "post-signal configuration-directory failure was misclassified");
 
     reset_profile_log();
@@ -4953,7 +4951,7 @@ static int run_profile_tests(void) {
     ok &= check(profile_log_contains(
                     "post_signal_attempt=1 stage=rom-root errno=5") &&
                     profile_log_contains(
-                        "storage_source=sysroot config_source=sysroot"),
+                        "storage_source=live config_source=live"),
                 "post-signal ROM-root failure was misclassified");
 
     reset_profile_log();
@@ -4971,7 +4969,7 @@ static int run_profile_tests(void) {
     ok &= check(profile_log_contains(
                     "post_signal_attempt=1 stage=marker errno=5") &&
                     profile_log_contains(
-                        "storage_source=sysroot config_source=sysroot"),
+                        "storage_source=live config_source=live"),
                 "marker failure lacked acquired anchor sources and errno");
 
     reset_profile_log();
@@ -4989,7 +4987,7 @@ static int run_profile_tests(void) {
     ok &= check(storage_ready && profile_log_contains(
                     "storage_probe result=ready boot_ms=10000 "
                     "after_signal=1 post_signal_attempt=1 "
-                    "storage_source=sysroot config_source=sysroot"),
+                    "storage_source=live config_source=live"),
                 "successful first post-signal probe lacked source diagnostics");
     reset_profile_storage_diagnostics();
 

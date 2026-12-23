@@ -739,9 +739,9 @@ echo '# keep' >/storage/.config/retroarch/retroarch.cfg
 echo '# retained' >/storage/.config/system.d/fixture.conf
 # A previous transient boot left this systemd marker underneath its bind.
 echo uninitialized >/storage/.cache/systemd-machine-id
+/bird-early.sh root-ready || error storage-anchor
 prepare_sysroot
-/bird-early.sh root-ready
-test -s /run/bird/boot-watchdog-disarmed
+echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed
 # One volume script for both display trees (docs/HDMI.md).
 ! "$B" grep -q -i hdmi_sense /sysroot/flash/bird/bird-volume.sh
 for script in bird-fixed-gpu-overclock bird-fixed-performance bird-fixed-rumble bird-fixed-turbo bird-volume; do
