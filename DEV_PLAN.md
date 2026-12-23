@@ -311,7 +311,7 @@ show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). 
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and
 favorites of any kind. Host-tested, on no unit yet ([M1](docs/HANDHELD_CHECKS.md)). The release
 page sets tiles and rows for a new card. Changed tiles in the first picture wait for [M2](docs/HANDHELD_CHECKS.md).
-Next: M1, then the first real apps for Create and Tools.
+Next: M1. [Rows that installed apps bring](docs/MENU.md#rows-of-installed-apps) are host-tested on a branch and wait for build 16 to be frozen (M3).
 
 **What PaperPlane offers and birdOS doesn't, planned 2026-12-23 (dani asked).** [The ranked list](docs/PAPERPLANE_FEATURES.md)
 starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Nothing is built. It
