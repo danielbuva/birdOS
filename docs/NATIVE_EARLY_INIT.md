@@ -411,3 +411,26 @@ an actual improvement with no failure or latency regression. Keep the
 existing shared improvements that eliminate applet processes separately.
 Neither the switch nor the normal recipe is changed here, pending owner
 selection.
+
+### Current source overlay dispatch (verified host, 2026-12-23)
+
+The evening audit's seven remaining overlay rows refer to the older
+SYSTEM shell path. At main `9754925`, the independent build and trial
+entry points already pass `--source-overlay`; the generated /init sources
+the helper in its **existing** ash process and invokes no new SYSTEM shell
+or chroot in the ordinary case. Legacy and any configured module/firmware
+overlay still go through the full existing script. Keep the digest,
+directory/ambiguity checks and no-overwrite link.
+
+The existing direct-overlay test now exercises the actual generated AWK
+dispatch, not only the helper. 20 host path cases, synthetic fixture and
+the pinned ROCKNIX script plus console insertion (exact digest above) with
+BusyBox 1.37.0. Ordinary absent optional dirs dispatch only sha256sum
+and ln; ordinary present dirs dispatch sha256sum, two ls and ln. No
+chroot or new SYSTEM shell observed on those paths. Configured modules,
+firmware, ambiguous paths, missing helper and failed link each dispatch
+exactly one original chroot command; the test records that command
+without running a privileged chroot. Existing destination is preserved.
+The two focused host wrappers pass. This is an actual generated-path
+dispatch count, not a device latency or full fallback integration
+measurement. No production path, verification or build script change.

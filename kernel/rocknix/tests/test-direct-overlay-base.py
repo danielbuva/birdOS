@@ -2,6 +2,7 @@
 """Ordinary source SYSTEM overlay fast-case guard; disposable host trees."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -11,13 +12,24 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 HELPER = ROOT / "kernel/rocknix/stock-root/bird-overlay-base.sh"
+BUILDER = ROOT / "kernel/rocknix/build-stock-root-early-initramfs.sh"
+CALL = "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup"
 EXPECTED = "b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f"
 BASE = "/usr/lib/kernel-overlays/base/lib"
 
-# Model only the three ordinary applets on hosts without the early BusyBox.
-# No real mounts, chroots or system paths are changed.
-SHIM = r'''import hashlib, os, pathlib, sys
+# Record the actual generated dispatch; chroot is observed, never executed.
+# The three ordinary applets use real BusyBox when supplied, otherwise fixtures.
+SHIM = r'''import hashlib, json, os, pathlib, sys
 kind, *args = sys.argv[1:]
+with open(os.environ['BIRD_OVERLAY_CALLS'], 'a') as f:
+    f.write(json.dumps([kind, *args]) + '\n')
+if kind == 'chroot':
+    assert args == [os.environ['BIRD_OVERLAY_ROOT'], '/usr/bin/busybox', 'sh', '/usr/sbin/kernel-overlays-setup']
+    raise SystemExit(0)
+if kind == 'ln' and os.environ.get('BIRD_OVERLAY_LN_FAIL') == '1':
+    raise SystemExit(1)
+if os.environ.get('BIRD_OVERLAY_BUSYBOX'):
+    os.execv(os.environ['BIRD_OVERLAY_BUSYBOX'], [os.environ['BIRD_OVERLAY_BUSYBOX'], kind, *args])
 if kind == "sha256sum":
     p = pathlib.Path(args[0])
     print(hashlib.sha256(p.read_bytes()).hexdigest(), " ", p)
@@ -30,6 +42,16 @@ elif kind == "ln":
 else:
     raise SystemExit("unexpected applet")
 '''
+
+
+def generated_branch():
+    # Extract exactly the production AWK rule, not a duplicate implementation.
+    text = BUILDER.read_text()
+    start = text.index(f'\t$0 == "{CALL}" {{')
+    end = text.index('\n\t$0 == "exec /usr/bin/busybox switch_root', start)
+    return subprocess.run(["awk", "-v", "source_overlay=1", text[start:end]],
+                          input=CALL + "\n", text=True, capture_output=True,
+                          check=True).stdout
 
 
 def run(upstream=None, busybox=None):
@@ -46,14 +68,13 @@ def run(upstream=None, busybox=None):
     shell = [str(busybox), "sh"] if busybox else ["sh"]
     with tempfile.TemporaryDirectory(prefix="bird-overlay-base-") as t:
         tmp = Path(t)
-        if not busybox:
-            shim = tmp / "shim"
-            shim.write_text("#!" + sys.executable + "\n" + SHIM)
-            shim.chmod(0o755)
-            busybox = shim
-        # Host fixture selects a local applet implementation only here.
+        shim = tmp / "shim"
+        shim.write_text("#!" + sys.executable + "\n" + SHIM)
+        shim.chmod(0o755)
+        # Substitute scratch paths only in a temporary generated branch/helper.
         helper = tmp / "helper.sh"
-        helper.write_text(content.replace("/usr/bin/busybox", str(busybox)))
+        helper.write_text(content.replace("/usr/bin/busybox", str(shim)))
+        branch = generated_branch().replace("/usr/bin/busybox chroot", str(shim) + " chroot")
         modes = {
             "absent": True, "empty": True, "other": True, "hidden": True,
             "module": False, "firmware": False, "module-link": False,
@@ -61,6 +82,7 @@ def run(upstream=None, busybox=None):
             "missing-base": False, "unknown-kernel": False, "changed-script": False,
             "storage-link": False, "config-link": False, "run-link": False,
             "not-dir": False, "missing-script": False,
+            "missing-helper": False, "failed-link": False,
         }
         for mode, expected in modes.items():
             root = tmp / mode
@@ -114,9 +136,20 @@ def run(upstream=None, busybox=None):
             if mode == "not-dir":
                 firmware.rmdir()
                 firmware.write_text("not a directory")
-            result = subprocess.run([*shell, "-c", '. "$1"; bird_overlay_base "$2"',
-                                     "sh", helper, root], capture_output=True)
-            assert (result.returncode == 0) == expected, (mode, result.stderr)
+            calls = root / "calls.jsonl"
+            fixture_helper = tmp / "not-present" if mode == "missing-helper" else helper
+            code = branch.replace("/bird-overlay-base.sh", str(fixture_helper)).replace("/sysroot", str(root))
+            env = dict(os.environ, BIRD_OVERLAY_CALLS=str(calls),
+                       BIRD_OVERLAY_ROOT=str(root),
+                       BIRD_OVERLAY_BUSYBOX=str(busybox) if busybox else "",
+                       BIRD_OVERLAY_LN_FAIL="1" if mode == "failed-link" else "0")
+            result = subprocess.run([*shell, "-c", code], capture_output=True, env=env)
+            assert result.returncode == 0, (mode, result.stderr)
+            actions = [json.loads(line)[0] for line in calls.read_text().splitlines()]
+            assert actions.count("chroot") == (0 if expected else 1), (mode, actions)
+            if expected:
+                assert actions == (["sha256sum", "ln"] if mode == "absent" else
+                                   ["sha256sum", "ls", "ls", "ln"]), (mode, actions)
             if expected:
                 assert runtime.is_symlink() and os.readlink(runtime) == BASE
             elif mode == "runtime":
@@ -125,7 +158,7 @@ def run(upstream=None, busybox=None):
                 assert os.readlink(runtime) == "/not-present"
             else:
                 assert not runtime.exists() and not runtime.is_symlink(), mode
-    print(f"PASS: {len(modes)} ordinary overlay path cases; "
+    print(f"PASS: {len(modes)} generated overlay dispatch cases; "
           f"{'reviewed script digest matched' if upstream else 'synthetic digest fixture'}")
 
 
