@@ -82,17 +82,23 @@ static void __attribute__((noreturn)) uboot(void)
 				(counter() / (250 * TICKS_MS) & 1) << LED_PIN);
 }
 
+/*
+ * With nothing more to come the card would stand still while we unpack. The
+ * next read starts first, and unpack_end() does whatever is left after the last.
+ */
 static void behind(u64 bytes, u64 to_come)
 {
 	(void)bytes;
 	cpu_clock();
-	unpack_behind(to_come);
+	if (to_come)
+		unpack_behind(to_come);
 }
 
 static void arriving(u64 bytes, u64 to_come)
 {
 	cpu_clock();
-	unpack(bytes, to_come);
+	if (to_come)
+		unpack(bytes, to_come);
 }
 
 /* A unit with 2 GiB has different memory 1 GiB up. */
@@ -116,7 +122,7 @@ static int load(void)
 {
 	void *tree = (void *)TREE;
 	struct file file;
-	int err;
+	int err, kind;
 
 	card_open();
 	if ((err = files_open()) || (err = file_find("/extlinux/extlinux.conf", &file)))
@@ -148,11 +154,12 @@ static int load(void)
 	/* Today's LZ4 kernels are U-Boot's. Look before the panel is touched. */
 	if ((err = card_read(kernel.at[0].sector, (u64)text, 1, NULL)))
 		return err;
-	if (*(u32 *)text != 0xfd2fb528)
+	kind = unpack_kind(text);
+	if (!kind)
 		return ODD;
 	bird_panel_start(tree);
 
-	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM);
+	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
 	ticks[T_KERNEL] = counter();
