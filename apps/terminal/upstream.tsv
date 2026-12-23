@@ -1,0 +1,3 @@
+upstream	1
+git	libvterm	https://github.com/neovim/libvterm	v0.3.3	9d6d2112335080312ef8c36667fa717ded4f7daf
+git	spleen	https://github.com/fcambus/spleen	2.2.0	0493c34e22791824767c618fed42c434b477662c

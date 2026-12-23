@@ -25,7 +25,11 @@ only what the task needs:
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
+| File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
+| Clock, alarms and timer, and the command line | [clock](apps/clock/README.md), [terminal](apps/terminal/README.md) |
 | Playtime and screen time: the journal, what is counted, limits | [PLAYTIME](docs/PLAYTIME.md) |
+| Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
+| Saves and games in step: the shared rules, RomM, what comes next | [SYNC](docs/SYNC.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |

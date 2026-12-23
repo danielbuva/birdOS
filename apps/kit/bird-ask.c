@@ -67,6 +67,7 @@ static const char *field(int count, int n)
  * when a new line or the end came first. The fields are in rows[]. */
 static int screen(int count)
 {
+    static char shown[256];     /* a count that moves doesn't draw its page again */
     const char *kind = rows[0], *title = field(count, 1);
     char number[16];
     memmove(rows, rows + 1, (size_t)(FIELDS - 1) * sizeof(*rows)); /* title is now field 0 */
@@ -101,6 +102,7 @@ static int screen(int count)
     }
     if (!strcmp(kind, "list")) {
         struct kit_list list = { .label = label, .value = value, .selected = atoi(field(count, 2)) };
+        shown[0] = 0;
         kit_page(title);
         kit_help(*field(count, 1) ? field(count, 1) : "A CHOOSE   B BACK");
         if (count < 3)
@@ -127,7 +129,6 @@ static int screen(int count)
             return e.code == KIT_B;
         }
     }
-    static char shown[256];     /* a count that moves doesn't draw its page again */
     if (!strcmp(kind, "progress")) {
         if (strcmp(shown, title)) {
             snprintf(shown, sizeof(shown), "%s", title);

@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 import import_os_saves as ios  # noqa: E402
 import sync_engine as engine  # noqa: E402
 import sync_romm as romm  # noqa: E402
+import sync_web as web  # noqa: E402
 
 GAME, OTHER, CLOCKED = "GBA/Test Quest (USA).gba", "GBA/shelf/Sky Racer.gba", "GB/Block Drop.gb"
 ROUTES = ios.read_routes(REPO/"kernel/rocknix/stock-root/run-content.sh")
@@ -225,17 +226,27 @@ class Romm(http.server.BaseHTTPRequestHandler):
             return self.answer({"SYSTEM": {"VERSION": "5.5.2"}})
         if at.path == "/moved/api/heartbeat":
             return self.answer(b"", 302, [("Location", "http://elsewhere.example/api/heartbeat")])
+        if at.path == "/api/auth/device/init":
+            return self.answer({"device_code": "d", "user_code": "ABCD2345", "interval": 0.05, "expires_in": 5,
+                                "verification_path_complete": "/pair/device?user_code=ABCD2345"})
+        if at.path == "/api/auth/device/token":
+            if not lab.allowed:
+                return self.answer({"detail": "authorization_pending"}, 400)
+            return self.answer({"access_token": "secret", "device_id": "one", "scopes": romm.SCOPES})
         if self.headers.get("Authorization") != "Bearer secret":
             return self.answer({"detail": "Forbidden"}, 403)
         if at.path == "/api/platforms":
-            return self.answer([{"id": 1, "slug": "gba", "fs_slug": "gba"}, {"id": 2, "slug": "gb", "fs_slug": "gb"},
-                                {"id": 3, "slug": "switch", "fs_slug": "switch"}])
+            return self.answer([{"id": 1, "slug": "gba", "fs_slug": "gba", "rom_count": 2, "display_name": "Game Boy Advance"},
+                                {"id": 2, "slug": "gb", "fs_slug": "gb", "rom_count": 1, "display_name": "Game Boy"},
+                                {"id": 3, "slug": "switch", "fs_slug": "switch", "rom_count": 9, "display_name": "Switch"},
+                                {"id": 4, "slug": "psx", "fs_slug": "psx", "rom_count": 1, "display_name": "PlayStation"}])
         if at.path == "/api/roms":
             rows = [r for r in lab.roms if "platform_ids" not in query or r["platform_id"] == int(query["platform_ids"])]
             if "updated_after" in query:
                 rows = [r for r in rows if r["updated_at"] > query["updated_after"]]
             start = int(query["offset"])
-            return self.answer({"items": rows[start:start + int(query["limit"])]})
+            return self.answer({"items": [{k: v for k, v in r.items() if k != "files"}
+                                          for r in rows[start:start + int(query["limit"])]]})
         if at.path == "/api/saves" and self.command == "GET":
             return self.answer([s for s in lab.saves if str(s["rom_id"]) == query.get("rom_id", str(s["rom_id"]))])
         if at.path == "/api/saves":
@@ -249,6 +260,22 @@ class Romm(http.server.BaseHTTPRequestHandler):
             if found[2]:
                 lab.seen[json.loads(body)["device_id"]].add(entry["id"])
             return self.answer(entry)
+        if found := re.fullmatch(r"/api/roms/(\d+)", at.path):
+            rom = next(r for r in lab.roms if r["id"] == int(found[1]))
+            return self.answer({**rom, "files": [{k: v for k, v in f.items() if k != "data"} for f in rom["files"]]})
+        if found := re.fullmatch(r"/api/roms/(\d+)/files/content/.+", at.path):
+            data = next(f["data"] for r in lab.roms for f in r.get("files", ()) if f["id"] == int(found[1]))
+            start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            if lab.cut:                     # the line drops after this many bytes
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data[:lab.cut])
+                self.close_connection = True
+                return
+            if start:
+                return self.answer(data[start:], 206, [("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")])
+            return self.answer(data)
         self.answer({"detail": "?"}, 404)
 
     do_GET = do_POST = do_DELETE = handle_one
@@ -260,11 +287,22 @@ class Lab:
                       "fs_name_no_ext": Path(g).stem, "updated_at": f"2026-01-01T00:00:{n:02}+00:00"}
                      for n, g in enumerate(games, 1)]
         self.saves, self.bytes, self.calls, self.drop = [], {}, [], None
+        self.allowed, self.cut = False, 0
         self.seen = {"one": set(), "two": set(), "phone": set()}
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Romm)
         self.server.lab = self
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.address = f"http://127.0.0.1:{self.server.server_port}"
+
+    def add_game(self, platform, name, files, md5=True):
+        number = len(self.roms) + 1
+        self.roms.append({
+            "id": number, "platform_id": platform, "fs_name": name, "fs_name_no_ext": Path(name).stem if "." in name else name,
+            "updated_at": f"2026-01-01T00:01:{number:02}+00:00", "fs_size_bytes": sum(map(len, files.values())),
+            "files": [{"id": number * 100 + n, "file_name": f, "file_size_bytes": len(data), "category": None, "data": data,
+                       "missing_from_fs": False, "updated_at": "2026-01-01T00:00:00Z", "last_modified": None,
+                       "md5_hash": hashlib.md5(data).hexdigest() if md5 else ""} for n, (f, data) in enumerate(files.items())]})
+        return number
 
     def add(self, rom, data, device, slot="autosave", core="mgba", suffix=".srm", name=None, digest=True):
         number = len(self.saves) + 1
@@ -433,13 +471,83 @@ class Server(Base):
         with self.assertRaises(romm.ServerError):
             self.sync(self.one, "old").run()
 
+    def test_download(self):
+        store, card = self.sync(self.one).store, self.one
+        self.assertEqual([s[1:] for s in store.shelves(card)],
+                         [("Game Boy", "GB", 1), ("Game Boy Advance", "GBA", 2), ("PlayStation", "PS", 1)])
+        number = self.lab.add_game(1, "New: One.gba", {"New: One.gba": save(5, 700000)})
+        self.lab.add(number, save(6), "phone")
+        games = {g[1]: g for g in store.games(card, "1")}
+        self.assertEqual(games[Path(GAME).stem][3], GAME)
+        self.assertEqual(games["New: One"], (number, "New: One", 700000, None))
+        # Cut in the middle, then the rest and no more.
+        self.lab.cut = 300000
+        with self.assertRaises(romm.Offline):
+            store.download(card, number, "GBA")
+        self.assertFalse(any(p.name.startswith("New") for p in (card.data/"ROMS/GBA").iterdir()))
+        self.lab.cut, seen = 0, []
+        title = store.download(card, number, "GBA", lambda *a: seen.append(a))
+        self.assertEqual(title, "GBA/New_ One.gba")
+        self.assertGreater(seen[0][1], 290)
+        self.assertEqual((card.data/"ROMS"/title).read_bytes(), save(5, 700000))
+        self.assertFalse(list((card.data/"ROMS").rglob(".bird*")))
+        # Its save comes too, although the card can't spell the name the same way.
+        self.assertEqual(self.run_(card, [title]), (0, 1, 0, 0))
+        self.assertEqual(self.path(card, title).read_bytes(), save(6))
+
+    def test_download_discs(self):
+        store, card = self.sync(self.one).store, self.one
+        store.shelves(card)
+        discs = {f"Epic (Disc {n}).chd": save(n, 5000) for n in (1, 2)}
+        number = self.lab.add_game(4, "Epic", discs)
+        for _ in range(2):          # twice is once
+            self.assertEqual(store.download(card, number, "PS"), "PS/Epic/Epic.m3u")
+        self.assertEqual((card.data/"ROMS/PS/Epic/Epic.m3u").read_text(), "Epic (Disc 1).chd\nEpic (Disc 2).chd\n")
+
+    def test_download_refusals(self):
+        store, card = self.sync(self.one).store, self.one
+        store.shelves(card)
+        with self.assertRaisesRegex(ValueError, "can't play 7z"):
+            store.download(card, self.lab.add_game(1, "A.7z", {"A.7z": b"x"}), "GBA")
+        for name in ("../../Saves/x.gba", ".hidden.gba"):
+            number = self.lab.add_game(1, "B.gba", {name: b"xx"})
+            try:
+                store.download(card, number, "GBA")
+            except ValueError:
+                pass
+        self.assertEqual([p for p in card.data.rglob("*x.gba") if p.parent.name != "GBA"], [])
+        number = self.lab.add_game(1, "C.gba", {"C.gba": save(1)})
+        self.lab.roms[-1]["files"][0]["md5_hash"] = "0" * 32
+        with self.assertRaisesRegex(ValueError, "damaged"):
+            store.download(card, number, "GBA")
+        self.assertFalse((card.data/"ROMS/GBA/C.gba").exists())
+        self.lab.roms[-1]["files"][0]["file_size_bytes"] = 1 << 60
+        with self.assertRaisesRegex(ValueError, "room"):
+            store.download(card, number, "GBA")
+
+    def test_an_older_save_comes_back(self):
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        self.run_(self.two)
+        self.put(self.two, GAME, save(2))
+        self.run_(self.two)
+        self.run_(self.one)
+        self.assertEqual(self.one.kept_titles(), [GAME])
+        (name, _, who), = self.one.copies(GAME)
+        self.assertEqual(who, "here")
+        self.one.restore(GAME, name)
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+        self.assertIn(save(2), self.kept(self.one))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+
     def test_addresses(self):
-        self.assertEqual(romm.candidates(" romm.home/ "),
+        self.assertEqual(web.candidates(" romm.home/ "),
                          ["https://romm.home", "http://romm.home", "http://romm.home:8080"])
-        self.assertEqual(romm.candidates("http://10.0.0.2:3000"), ["http://10.0.0.2:3000"])
+        self.assertEqual(web.candidates("http://10.0.0.2:3000"), ["http://10.0.0.2:3000"])
         for bad in ("", "ftp://x", "https://me:pw@x"):
             with self.assertRaises(ValueError):
-                romm.candidates(bad)
+                web.candidates(bad)
         self.assertEqual(romm.find_server(self.lab.address), (self.lab.address, (5, 5)))
         self.lab.calls.clear()
         with self.assertRaises(romm.ServerError):       # never follow to another host
