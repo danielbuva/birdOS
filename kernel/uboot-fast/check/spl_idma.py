@@ -12,7 +12,8 @@ SETUP = {"host-reset", "engine-reset"}
 SHUTDOWN = {"stop-reset", "bus-reset", "permanent"}
 CLEAN = {"early-rx", "early-auto", "early-owners", "pause"}
 NO_RETRY = {"cid", "capacity", "lost-card"}
-BAD_PIO = {"pio-empty", "pio-zero", "pio-overflow"}
+DELAYED_PIO = {"pio-slow": 1_400_000, "pio-budget": 1_650_000}
+BAD_PIO = {"pio-empty", "pio-zero", "pio-overflow", *DELAYED_PIO}
 IDST_ERRORS = {"bus": 4, "unavailable": 16, "card": 32, "abnormal": 512}
 RINT_ERRORS = {f"rint-{bit}": 1 << bit for bit in (1, 6, 8, 9, 10, 11, 12, 13, 15)}
 RINT_ERRORS["crc"] = 1 << 7
@@ -246,6 +247,8 @@ class Engine:
         if self.current == "abort-timeout" and self.aborts and self.stopping:
             return 1 << 9  # stuck DAT0 after the manual stop
         if self.retry:
+            if self.b.now - self.pio_start < DELAYED_PIO.get(self.mode, 0):
+                return 4  # one empty FIFO interval per command
             if self.mode == "pio-empty":
                 return 4
             if self.mode == "pio-zero":
@@ -257,6 +260,7 @@ class Engine:
     def pio(self):
         assert not self.may_write and self.h[0] & AHB and not self.h[0] & (ENABLE | RESET)
         assert not self.h[0x80] and not self.h[0x8c]
+        self.pio_start = self.b.now
         if self.target == len(self.b.transfers):
             self.retry += 1
             assert self.b.inits == self.b.first_inits + 1 and not self.stopping
@@ -292,7 +296,7 @@ def faults(Boot, pkg, sd):
     special = (CLEAN | SETUP | SHUTDOWN | STALL | NO_RETRY | BAD_PIO | set(IDST_ERRORS) |
                {"descriptor", "r1", "abort-timeout", "late-idst", "late-rint", "sticky-enable"})
     cases += [(mode, 4, sd.BOTH) for mode in RINT_ERRORS if mode != "crc"]
-    cases += [(mode, part, sd.BOTH) for mode in sorted(special - {"bus", "stuck", "no-owner"})
+    cases += [(mode, part, sd.BOTH) for mode in sorted(special - {"bus", "stuck", "no-owner", *DELAYED_PIO})
               for part in (3, 4, 5)]
     for i, (mode, part, caps) in enumerate(cases):
         try:
@@ -301,5 +305,16 @@ def faults(Boot, pkg, sd):
             boot.check()
         except Exception as e:
             raise AssertionError(f"IDMA {mode=}, {part=}, {caps=}") from e
-    print(f"PASS {len(cases)} IDMA replays. Descriptor bounds, completion order, errors, "
-          "timeouts, reset escalation, card identity and single CPU recovery.")
+    # Start recovery at BL31. Each individual FIFO delay fits inside the
+    # two-second command limit. Only a shared deadline can expire on the DTB.
+    for mode, fail in (("pio-slow", 0), ("pio-budget", 5)):
+        boot = Boot(pkg, sd.BOTH, fail=fail, fault=(3, mode))
+        boot.check()
+        start, = struct.unpack("<Q", boot.uc.mem_read(pkg.sym["bird_failed"], 8))
+        elapsed = boot.now // 1000 - start
+        if fail:
+            assert 5000 <= elapsed <= 5001 and boot.now - boot.dma.pio_start < DELAYED_PIO[mode]
+        else:
+            assert 4200 <= elapsed < 5000
+    print(f"PASS {len(cases) + len(DELAYED_PIO)} IDMA replays. Descriptor bounds, completion order, "
+          "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery.")

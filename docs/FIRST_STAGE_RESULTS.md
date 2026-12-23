@@ -38,7 +38,7 @@ placement and error paths. It cannot measure latency.
 | Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
 | Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
 | Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
-| Counted | Loader 2 first full build | 475,136 bytes. 42 RAM pairs, 42 SD cases, 174 extra DMA cases and 37 setup scripts passed |
+| Counted | Loader 2 first full build | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
@@ -348,6 +348,15 @@ reset failure halted inside the driver. The table test rejected all 44
 single-field corruptions of the longest chain. FEL, live RAM trace
 comparison, cache order, SRAM marks and the Linux tree handoff passed.
 
+I also checked the shared deadline across three successive CPU reads.
+After a DMA fault on BL31 the script held each FIFO empty long enough
+to make the total matter. With 1,400 ms per read all three images
+arrived. With 1,650 ms per read, the five-second budget expired during
+the tree read, before its own two-second limit. The tree header and
+completion word stayed zero. Moving the deadline forward at the last
+request in a negative control let that same tree arrive. These are
+simulated waits and checks of the linked timeout logic.
+
 **Optimizer.** `spl-card-idma` has 36,328 bytes of text. A53 and LLVM
 agree on 860 distinct branch targets, 359 backward and 195 call targets.
 The legacy command function grew from 896 to 2,172 bytes. Its visits
@@ -496,10 +505,18 @@ check in `test-uboot-fel.py` passed (13 cases). I did not run the ten
 helper cases that invoke that script. The loader image check itself
 reads a file on the Mac.
 
-Of the other suites, nine passed and three skipped on this Mac. The
-LPDDR3, CPU-idle and sleep source builds need a native cross GCC and
-SWIG. The latter two also need the sleep inputs. With Homebrew's
+With the new SPL and A53 tests included, the other 15 suites reported
+11 passes, three skips and one failure on this Mac. The fixed-XOR
+decoder suite counted as a pass but skipped the actual decoder because
+the exact old frame and kernel were unavailable. The LPDDR3, CPU-idle
+and sleep source builds need a native cross GCC and SWIG. The latter
+two also need the sleep inputs. With Homebrew's
 libfdt available, Apple Clang 21 treats the existing 16-byte panel
 magic initializer as an error under `-Werror`. The unchanged panel
 fixture passed all 68,270 checks when rerun with
 `-Wno-error=unterminated-string-initialization`.
+
+The separate MMC run with AddressSanitizer passed the 35 reference,
+35 bounded and 45 timed controller cases and the accepted SPL guest.
+All 72 bench tests passed over simulated inputs. The old and new
+readers also agreed on every shared property from Loader 2.
