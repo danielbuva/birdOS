@@ -287,6 +287,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 
 ## 5. Later
+- Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.
 - C's restart: [C_RESTART](C_RESTART.md) checks 1 to 5 on C (read-only), loops 6 and 7 on B only.
 - Save import: copies of real muOS and Knulli cards into a disposable birdOS card.
