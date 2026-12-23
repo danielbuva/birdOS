@@ -1,0 +1,67 @@
+# Made by names.py. Do not edit.
+system	A2600	.a26 .bin .zip	atari2600|atari 2600|2600
+system	A5200	.zip .a52	atari5200|atari 5200|5200
+system	A7800	.zip .a78	atari7800|atari 7800|7800
+system	AMIGA	.adf .lha .hdf .m3u	commodore amiga
+system	ATOMISWAVE	.zip	atomiswave|awave
+system	C64	.d64 .t64 .crt .prg .tap	commodore 64|commodore64
+system	COLECO	.zip .col	colecovision
+system	CPC	.dsk .cdt .sna .zip	amstradcpc|amstrad cpc|amstrad
+system	CPS1	.zip	cps-1|capcom cps1|capcom cps i
+system	CPS2	.zip	cps-2|capcom cps2|capcom cps ii
+system	CPS3	.zip	cps-3|capcom cps3|capcom cps iii
+system	DOS	.zip .dosz .cue .iso	msdos|ms-dos|dosbox
+system	DREAMCAST	.chd .cdi .gdi .cue	dc|sega dreamcast
+system	FBNEO	.zip	fba|finalburn|finalburn neo|fbalpha|fb neo
+system	FC	.zip .nes .fds	nes|famicom|fds|nintendo entertainment system
+system	GB	.zip .gb	gameboy|game boy
+system	GBA	.zip .gba	gameboy advance|game boy advance
+system	GBC	.zip .gbc	gameboy color|game boy color
+system	GG	.zip .gg	gamegear|game gear|sega game gear
+system	GW	.mgw	gameandwatch|game and watch|game & watch
+system	HBMAME	.zip	
+system	INTV	.zip .int	intellivision
+system	LYNX	.zip .lnx	atarilynx|atari lynx
+system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
+system	MD	.zip .md .bin .gen	megadrive|mega drive|genesis|sega genesis|smd
+system	32X	.zip .32x	sega32x|sega 32x|32x
+system	MS	.zip .sms	sms|mastersystem|master system|sega master system
+system	MSX	.zip .rom .dsk .cas	msx1|msx2
+system	N64	.zip .z64 .n64 .v64	nintendo 64|nintendo64
+system	NAOMI	.zip	
+system	NDS	.nds .zip	ds|nintendo ds
+system	NEOCD	.chd .cue	neogeocd|neo geo cd|neo-geo cd
+system	NEOGEO	.zip	neo geo|neo-geo
+system	NGP	.zip .ngp .ngc	ngpc|neo geo pocket|neogeo pocket|neo geo pocket color
+system	OPENBOR	.pak	
+system	PCE	.zip .pce	pcengine|pc engine|tg16|tg-16|turbografx16|turbografx-16
+system	PCECD	.chd .cue .m3u	pcenginecd|pc engine cd|tg16cd|turbografx-cd|turbografx cd
+system	PICO	.zip .p8 .png	pico8|pico-8
+system	POKEMINI	.zip .min	pokemon mini|pokémon mini
+system	PS	.chd .cue .pbp .m3u	psx|ps1|playstation|sony playstation
+system	PSP	.cso .iso .pbp	playstation portable
+system	Ports	.sh	
+system	SATURN	.chd .cue	sega saturn
+system	SEGACD	.chd .cue .m3u	sega cd|megacd|mega cd|mega-cd
+system	SG1000	.zip .sg	sg-1000|sega sg-1000
+system	SGB	.zip .gb .gbc .sgb	super game boy|supergameboy
+system	SNES	.zip .sfc .smc .fig .bs	sfc|super nintendo|super famicom|supernintendo
+system	SUPERVISION	.zip .sv .bin	supa|watara|watara supervision
+system	TIC80	.tic	tic-80
+system	VB	.zip .vb	virtualboy|virtual boy
+system	VECTREX	.zip .vec	
+system	WS	.zip .ws .wsc	wonderswan|wsc|wonderswan color|wonderswancolor
+system	ZXS	.tzx .z80 .zip	zxspectrum|zx spectrum|spectrum
+media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .wav	music|audio|songs|podcasts|audiobooks
+media	READ	.epub .pdf	books|ebooks|e-books
+media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
+core	beetlengp		beetleneopop
+core	beetlengp		mednafenngp
+core	beetlepcefast		pcefast
+core	beetlepcefast		mednafenpcefast
+core	beetlewswan		beetlewonderswan
+core	beetlewswan		mednafenwswan
+core	beetlevb		mednafenvb
+core	fbneo		finalburnneo
+core	gw		gamewatch
+core	gw		gameandwatch

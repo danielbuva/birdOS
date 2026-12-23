@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Write names.tsv, the folder names the converter knows, from the lists the
+handheld itself uses. names.py --check only compares."""
+import importlib.util
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(path):
+    sys.path.insert(0, str(path.parent))
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def table():
+    index = load(ROOT/"bird-library-index.py")
+    saves = load(ROOT/"kernel/rocknix/provision/import_os_saves.py")
+    extra = {}
+    for alias, folder in saves.SYSTEM_ALIASES.items():
+        extra.setdefault(folder, []).append(alias)
+    yield "# Made by names.py. Do not edit."
+    for system in index.CATALOG.SYSTEMS:
+        name = system.directory
+        aliases = dict.fromkeys((*index.ROM_ALIASES.get(name, ()), *extra.get(name, ())))
+        yield "\t".join(("system", name, " ".join(system.extensions), "|".join(aliases)))
+    for kind in index.CATALOG.MEDIA_KINDS:
+        yield "\t".join(("media", kind.directory, " ".join(kind.extensions),
+                         "|".join(index.MEDIA_ALIASES[kind.directory])))
+    for alias, core in saves.CORE_ALIASES.items():
+        yield "\t".join(("core", core, "", alias))
+
+
+if __name__ == "__main__":
+    text, path = "\n".join(table())+"\n", Path(__file__).with_name("names.tsv")
+    if sys.argv[1:] == ["--check"]:
+        sys.exit(path.read_text() != text and "names.tsv is out of date: run converter/names.py")
+    path.write_text(text)
