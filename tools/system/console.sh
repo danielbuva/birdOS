@@ -498,6 +498,14 @@ if [[ $2 != console-packs ]]; then
         printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
     done
 fi
+# What bird-ready has in memory before a first game: these files, and the core of the
+# game played last, by its folder ("GB /usr/lib/libretro/gambatte_libretro.so").
+mkdir -p usr/lib/bird
+{
+    cat /recipe/first-game.txt
+    sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
+} >usr/lib/bird/first-game
+grep '^/' usr/lib/bird/first-game | while read -r file; do [[ -e .$file || -L .$file ]]; done
 sh /recipe/units.sh "$units"
 # bird-init mounts these itself; its table must say what ROCKNIX's units say.
 while read -r _ where _ options _; do

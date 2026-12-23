@@ -13,6 +13,8 @@
  *   bird-ready finish    the rest, up to application-contract-ready
  *   bird-ready start     prepare and finish in one go, as every start does
  *   bird-ready picture   the rest of the release check: the menu's background
+ *   bird-ready unpack    the files of any first game, in memory before one is chosen
+ *   bird-ready last      the core and the file of the game played last
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
@@ -22,6 +24,7 @@
 #include <linux/if_alg.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +48,9 @@
 #define APPS_READY "/run/bird/application-contract-ready"
 #define VOLUME_PENDING "/run/bird/boot-volume-pending"
 #define BOOTLOG "/var/log/boot.log"
+#define FIRST_GAME "/usr/lib/bird/first-game"   /* first-game.txt and a line for each folder */
+#define RECENT DATA "Bird/state/recent.txt"
+#define GAMES "/storage/roms/"
 #define REVISION "bird-fixed-autostart-v2\n"
 #define CPU "/sys/devices/system/cpu/"
 #define GPU "/sys/devices/platform/soc/1800000.gpu/"
@@ -688,12 +694,62 @@ static int picture(void)
     return 1;
 }
 
+/* SYSTEM is packed in blocks of 128 KiB. A program that starts from it stops at every
+ * block it touches first, about 200 times for RetroArch, and waits for the card and the
+ * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
+ * page cache, so whatever needs the memory takes it back. */
+static void in_memory(const char *name, off_t limit, size_t each)
+{
+    static char block[128 << 10];
+    struct stat st;
+    int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    if (file < 0)
+        return;
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && st.st_size <= limit)
+        for (off_t at = 0; at < st.st_size && pread(file, block, each, at) > 0; at += sizeof block)
+            ;
+    close(file);
+}
+
+/* The files of any first game: the lines of the list that are only a path. Or those of the
+ * game played last: its core, on the line of its folder ("GB /usr/lib/..."), and the game
+ * itself. One above 32 MB is a disc, which a core reads as it goes. */
+static void unpack(bool last)
+{
+    static char list[16384], recent[65536];
+    char *game = NULL;
+    size_t folder = 0;
+    ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
+    list[size > 0 ? size : 0] = 0;
+    if (last) {
+        size = load(RECENT, recent, sizeof recent - 1);
+        recent[size > 0 ? size : 0] = 0;
+        for (char *rest = recent, *line; (line = strsep(&rest, "\n"));)
+            if (!strncmp(line, GAMES, strlen(GAMES)))
+                game = line;
+        if (!game)
+            return;
+        folder = strcspn(game + strlen(GAMES), "/");
+    }
+    for (char *rest = list, *line; (line = strsep(&rest, "\n"));)
+        if (!last && *line == '/')
+            in_memory(line, INT64_MAX, 1);
+        else if (last && folder && !strncmp(line, game + strlen(GAMES), folder) && line[folder] == ' ')
+            in_memory(line + folder + 1, INT64_MAX, 1);
+    if (last)
+        in_memory(game, 32 << 20, 128 << 10);
+}
+
 int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
     if (argc == 2 && !strcmp(argv[1], "warm")) {
         warm();
+        return 0;
+    }
+    if (argc == 2 && (!strcmp(argv[1], "unpack") || !strcmp(argv[1], "last"))) {
+        unpack(!strcmp(argv[1], "last"));
         return 0;
     }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))

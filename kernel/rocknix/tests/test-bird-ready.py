@@ -4,6 +4,7 @@
 The scripts run on an empty made-up card, with every absolute path moved into
 it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
+import ctypes
 import hashlib
 import os
 import re
@@ -237,6 +238,75 @@ class Ready(unittest.TestCase):
                 before = state()
                 self.assertEqual(self.run_tool("warm").returncode, 0)
                 self.assertEqual(state(), before)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux page cache")
+    def test_first_and_last_game_in_memory(self):
+        """Every 128 KiB of the listed files, then the last game and its core. A bad list does no harm."""
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.mmap.restype = ctypes.c_void_p
+        libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, *[ctypes.c_int]*3, ctypes.c_long]
+        libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p]
+        page = os.sysconf("SC_PAGESIZE")
+
+        def blocks(file):
+            size = file.stat().st_size
+            seen = ctypes.create_string_buffer(size // page + 1)
+            with file.open("rb") as f:
+                at = libc.mmap(None, size, 1, 1, f.fileno(), 0)
+                self.assertEqual(libc.mincore(at, size, seen), 0)
+                libc.munmap(ctypes.c_void_p(at), ctypes.c_size_t(size))
+            return [seen.raw[k // page] & 1 for k in range(0, size, 128 << 10)]
+
+        def cool(file):
+            with file.open("rb") as f:
+                os.fsync(f.fileno())
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+        def made(name, size):
+            file = self.root/name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with file.open("wb") as f:
+                f.write(os.urandom(min(size, 1 << 20)))
+                f.truncate(size)
+            cool(file)
+            return file
+
+        one, two = made("usr/lib/one", (1 << 20) + 5), made("usr/lib/two", 3 << 17)
+        core, other = made("usr/lib/libretro/a_libretro.so", 1 << 20), made("usr/lib/libretro/b_libretro.so", 1 << 20)
+        game = made("storage/roms/GB/Sub (E)/A game.gb", 1 << 20)
+        color, disc = made("storage/roms/GBC/A game.gbc", 1 << 20), made("storage/roms/GB/Disc.gb", (32 << 20) + 1)
+        files = [one, two, core, other, game, color, disc]
+        cold = not any(any(blocks(file)) for file in files)
+        order, recent = self.root/"usr/lib/bird/first-game", self.root/"storage/bird-data/Bird/state/recent.txt"
+
+        def check(way, *loaded):
+            for file in files:
+                cool(file)
+            self.assertEqual(self.run_tool(way).returncode, 0)
+            for file in files:
+                if file in loaded:
+                    self.assertTrue(all(blocks(file)), (way, file))
+                elif cold:
+                    self.assertFalse(any(blocks(file)), (way, file))
+
+        check("unpack")     # no list
+        order.parent.mkdir()
+        order.write_text("# /usr/lib/libretro/b_libretro.so\n\n/usr/lib/missing\nusr/lib/libretro/b_libretro.so\n/usr/lib\n"
+                         "/usr/lib/one\n/usr/lib/two\n"
+                         "GBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
+        check("unpack", one, two)
+        recent.unlink(missing_ok=True)
+        check("last")       # nothing played yet
+        recent.parent.mkdir(parents=True, exist_ok=True)
+        for text, loaded in (
+                ("", []), ("\n\napp:clock\n", []), ("/storage/roms/", []), ("/storage/roms//x\n", []),
+                ("/storage/roms/GBC/A game.gbc\n\n/storage/roms/GB/Sub (E)/A game.gb\n\napp:clock\n", [core, game]),
+                ("/storage/roms/GB/Sub (E)/A game.gb\n\n/storage/roms/GBC/A game.gbc", [other, color]),
+                ("/storage/roms/GB/Gone.gb\n", [core]), ("/storage/roms/GB/Disc.gb\n", [core]),
+                ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core])):
+            with self.subTest(text):
+                recent.write_text(text)
+                check("last", *loaded)
 
     def test_background_is_checked_after_the_start(self):
         folder = self.root/"flash/bird-releases/v1"

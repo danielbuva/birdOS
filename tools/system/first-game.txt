@@ -1,0 +1,60 @@
+# What any first game reads from SYSTEM, in the order it needs it: a recorded start on A
+# (tools/a53/gaming-trial/warm-start-list.txt on the trial branch), without what
+# bird-lean.patch leaves out. bird-ready reads these files once the menu can start a game.
+# Names a program asks for, not versions. A missing file costs nothing. The build adds a
+# line for each system's core.
+/usr/bin/bird-scope
+/usr/bin/retroarch
+/usr/bin/timeout
+/usr/lib/libc.so.6
+/usr/lib/libstdc++.so.6
+/usr/lib/libm.so.6
+/usr/lib/libmvec.so.1
+/usr/lib/libgcc_s.so.1
+/usr/lib/liblzma.so.5
+/usr/lib/libz.so.1
+/usr/lib/libbz2.so.1.0
+/usr/lib/libcap.so.2
+/usr/lib/libffi.so.8
+/usr/lib/libexpat.so.1
+/usr/lib/libpng16.so.16
+/usr/lib/libfreetype.so.6
+/usr/lib/libfontconfig.so.1
+/usr/lib/libxkbcommon.so.0
+/usr/lib/libudev.so.1
+/usr/lib/libwayland-client.so.0
+/usr/lib/libwayland-cursor.so.0
+/usr/lib/libwayland-egl.so.1
+/usr/lib/libwayland-server.so.0
+/usr/lib/libgbm.so.1
+/usr/lib/libdrm.so.2
+/usr/lib/libglapi.so.0
+/usr/lib/libEGL.so.1
+/usr/lib/libGLESv2.so.2
+/usr/lib/libpipewire-0.3.so.0
+/usr/lib/libsystemd.so.0
+/usr/lib/dri/sun4i-drm_dri.so
+/usr/lib/libzstd.so.1
+/usr/bin/awk
+/usr/lib/libresolv.so.2
+/usr/bin/amixer
+/usr/lib/libasound.so.2
+/usr/share/alsa/alsa.conf
+/usr/bin/bird-gain
+/usr/lib/libpulse.so.0
+/usr/lib/pulseaudio/libpulsecommon-17.0.so
+/usr/lib/libdbus-1.so.3
+/usr/lib/libsndfile.so.1
+/usr/bin/flock
+/usr/lib/spa-0.2/support/libspa-support.so
+/usr/lib/spa-0.2/support/libspa-dbus.so
+/usr/share/pipewire/client.conf
+/usr/lib/pipewire-0.3/libpipewire-module-rt.so
+/usr/lib/pipewire-0.3/libpipewire-module-protocol-native.so
+/usr/lib/pipewire-0.3/libpipewire-module-client-node.so
+/usr/lib/pipewire-0.3/libpipewire-module-client-device.so
+/usr/lib/pipewire-0.3/libpipewire-module-adapter.so
+/usr/lib/pipewire-0.3/libpipewire-module-metadata.so
+/usr/lib/pipewire-0.3/libpipewire-module-session-manager.so
+/usr/lib/spa-0.2/audioconvert/libspa-audioconvert.so
+/usr/share/retroarch-assets/xmb/monochrome/font.ttf

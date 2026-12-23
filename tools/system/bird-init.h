@@ -183,6 +183,15 @@ static const struct service services[] = {
       .after = "userconfig bird-mounts bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* A game may start now, and would wait at about 200 places for the card
+     * and the unpacking. Bring RetroArch, its libraries and the driver into
+     * memory first (docs/SD_CARD.md). The other devices can wait a second.
+     * Without idle_io every other card read waits behind it. */
+    { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
+    /* Then what most people start again: the game played last, and its core. */
+    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "last") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
@@ -196,7 +205,8 @@ static const struct service services[] = {
      * (Wi-Fi, Bluetooth, the crash log's memory) or whose record a later
      * reader opens. The built-in ones a game needs are in bird-dev's table,
      * and no rule does anything for the other three quarters. */
-    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb", .ignore_failure = true,
+    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb bird-readahead",
+      .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
@@ -205,12 +215,6 @@ static const struct service services[] = {
                    "--subsystem-match=platform --subsystem-match=i2c --subsystem-match=serial "
                    "--subsystem-match=bluetooth --subsystem-match=rfkill --subsystem-match=rtc "
                    "--subsystem-match=misc --subsystem-match=usb") },
-    /* The image's first files are the boot's and the first game's
-     * (system-boot-order.txt). Have them in memory before a game is chosen.
-     * Without idle_io every other card read waits behind it. */
-    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
-      .if_exists = "/flash/SYSTEM", .ignore_failure = true,
-      .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
     /* What the release check left for later: the menu's background. */
     { .name = "bird-picture", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
       .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },

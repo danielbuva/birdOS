@@ -87,6 +87,25 @@ left is reading fewer bytes, in longer runs, while something else happens.
    and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
    restart, 0.39 s at normal priority. Not measured in the boot itself, or
    before a large game.
+   **On main, in no build: by exact list, and unpacked.** That read left the unpacking to
+   the game's start, and stopped before the driver's end. `bird-ready unpack` now reads one
+   byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
+   which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).
+   It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi and Bluetooth come
+   up to a second later. `bird-ready last` then reads the core and the file of the game
+   played last, up to 32 MB. A, build 15, 1416 MHz, press to first picture in ms, with a stand-in
+   that did the same as `unpack`:
+
+   | | Nothing in memory | Files unpacked ahead | Second start |
+   | --- | ---: | ---: | ---: |
+   | Game Boy | 1087 | 288 | 242 |
+   | Game Boy, pressed as the read starts | | 779 | |
+   | SNES, 6 MB, its core and the game not ahead | 1227 | 615 | 346 |
+   | N64, 8 MB, its core and the game not ahead | 1254 | 619 | 265 |
+
+   The read takes 1.0 s, two processes are no faster, since the card is the limit, and only the
+   blocks a start really touches (42 MB) save 50 ms of it. Owed on a build: the same with the
+   service itself, the last game's part, and the time to Wi-Fi.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
 4. **Write-back limit: rejected, keep the kernel's defaults.** A copy over USB
