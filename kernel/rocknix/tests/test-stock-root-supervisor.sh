@@ -341,6 +341,24 @@ crashes '' 100 101
 crashes 'screen 60s --notice;off;' 100 101 102
 crashes 'screen 60s --notice;off;' 100 160 220
 crashes '' 100 101 162 163
+# Waiting for a menu that never draws is not a minute without a crash.
+for HEALTH_REASON in first-frame-timeout child-exit; do
+	crashes 'screen 60s --notice;off;' 100 170 240
+done
+HEALTH_REASON=
+# A normal choice between them starts the count again.
+eval "chosen() { $(grep -F 'MENU_CRASHES=0 ;; esac' "$SUPERVISOR"); }"
+for RESULT in 10 13 23; do
+	crashes '' 100 101
+	chosen
+	HEALTH_REASON=child-exit
+	menu_crashed >/dev/null
+	[ "$MENU_CRASHES" -eq 1 ] && [ ! -s "$CALLS" ]
+	HEALTH_REASON=
+done
+crashes '' 100 101
+for RESULT in 0 1 9 24 139; do chosen; done
+[ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
 for LAUNCHER_RESULT in 129 130 143; do

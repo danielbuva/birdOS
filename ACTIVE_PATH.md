@@ -353,7 +353,7 @@ selector unchanged and stop. They never increment a retry counter, reboot, or
 select another kernel or UI.
 
 A menu that crashes, or draws no first frame, is started again by the supervisor.
-The third crash, each within 60 s of the last, shows "THE MENU KEEPS STOPPING"
+The third crash in a row, without a minute of use or a normal choice between them, shows "THE MENU KEEPS STOPPING"
 for up to 60 s with the L2 and R2 way to repair, then switches off. A menu ended
 on purpose (hangup, interrupt or terminate) still stops the supervisor, and
 bird-init does not restart that supervisor. A normal start runs none of this.

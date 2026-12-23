@@ -127,6 +127,7 @@ case ${1:-} in
         expect 'another menu crashes once' crash,game,off 3 '*another 1*THE MENU STOPPED*menu 2*menu 3*' other=1
         [[ $got != *'another 2'* ]] || failed=1
         expect 'another menu never draws' undrawn,off 2 '*another 1*THE MENU STOPPED*menu 2*' other=1
+        expect 'another menu hangs' hang,off 2 '*another 1*THE MENU STOPPED*menu 2*' other=1
         [[ $failed = 0 ]] && echo ok
         ;;
     *) sed -n 2,13p "$0" >&2; exit 2 ;;

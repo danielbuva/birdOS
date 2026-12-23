@@ -1040,8 +1040,9 @@ fi
 choose_launcher
 service_handoff_action
 
-# A menu that crashed or never drew starts again. The third time within a
-# minute of the last ends in a message and a power off, never in a loop.
+# A menu that crashed or never drew starts again. The third time in a row ends
+# in a message and a power off, never in a loop. A minute of use or a normal
+# choice starts the count again.
 MENU_CRASHES=0
 MENU_CRASHED_AT=0
 menu_crashed() {
@@ -1063,7 +1064,10 @@ menu_crashed() {
 	now=$(uptime_now)
 	now=${now%%.*}
 	case "$now" in *[!0-9]*|'') now=$MENU_CRASHED_AT ;; esac
-	[ $((now - MENU_CRASHED_AT)) -le 60 ] || MENU_CRASHES=0
+	# HEALTH_REASON is empty once a menu has drawn. Waiting for one that never
+	# does is no time without a crash.
+	[ -n "$HEALTH_REASON" ] || [ $((now - MENU_CRASHED_AT)) -le 60 ] ||
+		MENU_CRASHES=0
 	MENU_CRASHED_AT=$now
 	MENU_CRASHES=$((MENU_CRASHES + 1))
 	printf 'bird menu crash=%s uptime=%s\n' "$MENU_CRASHES" "$now"
@@ -1100,6 +1104,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	case "$RESULT" in 1[0-9]|2[0-3]) MENU_CRASHES=0 ;; esac
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
 	case "$RESULT" in
