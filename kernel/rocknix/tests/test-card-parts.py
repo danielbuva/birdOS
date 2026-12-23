@@ -28,7 +28,7 @@ def skip(why):
 
 if not importlib.util.find_spec("FATtools"):
     skip("FATtools missing")
-for tool in ("node", "clang", "mformat", "fsck.fat", "fsck.exfat", "sfdisk", "bsdcat"):
+for tool in ("node", "mksquashfs", "openssl", "clang", "mformat", "fsck.fat", "fsck.exfat", "sfdisk", "bsdcat"):
     if not shutil.which(tool, path="/usr/sbin:/sbin:" + __import__("os").environ["PATH"]):
         skip(f"{tool} missing")
 
@@ -40,14 +40,17 @@ RELEASE = "v0.1.0-alpha.1-i0000000"
 PACKS = f"Bird/runtime/{RELEASE}/packs"
 CHOICES = "Bird/choices.txt"
 TILES = "Bird/state/home-tiles"
+APPS = "Bird/apps"
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
-const [dir, out, chosen, text, tiles] = process.argv.slice(2);
+const [dir, out, chosen, text, tiles, apps] = process.argv.slice(2);
 (async () => {
   const plan = JSON.parse(await readFile(dir + '/card.json'));
   const read = async f => { const b = await readFile(dir + '/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   let last = 0, sum = 0;
-  const blob = await birdCompose.compose(plan, chosen ? chosen.split(',') : [], {choices: text, tiles}, read, (n, all) => { last = n; sum = all; });
+  const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
+  if (plan.apps) texts.list = birdCompose.apps(plan, ids);
+  const blob = await birdCompose.compose(plan, (chosen ? chosen.split(',') : []).concat(ids.map(i => 'app:' + i)), texts, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
 })().catch(e => { console.error(e.message); process.exit(3); });
@@ -113,18 +116,37 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (data/CHOICES).write_bytes(b" "*4095 + b"\n")
     (data/TILES).parent.mkdir(parents=True, exist_ok=True)
     (data/TILES).write_bytes(b" "*127 + b"\n")
+    # Two apps, signed with a throwaway key.
+    spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    subprocess.run(["openssl", "genrsa", "-out", work/"key", "2048"], check=True, stderr=subprocess.DEVNULL)
+    (data/APPS).mkdir(parents=True)
+    for app in ("clock", "radio"):
+        source = work/app
+        (source/"LICENSES").mkdir(parents=True)
+        (source/"LICENSES/x").write_text("GPL\n")
+        (source/"bin").mkdir()
+        (source/"bin/x").write_text("#!/bin/sh\n")
+        (source/"bin/x").chmod(0o755)
+        (source/"noise").write_bytes(rng.randbytes(300000))
+        (source/"app.tsv").write_text(
+            f"birdapp\t1\nid\t{app}\nnumber\t3\nversion\t1.3\nname\t{app.title()}\nabout\tTest\nlicense\tMIT\n"
+            f"source\thttps://example.org/\nstart\tscreen\tbin/x\nrow\ttools\t{app.upper()}\non\tstart\tflag\tbin/x\n")
+        tool.pack(source, work/"key", data/APPS/f"{app}-3.birdapp")
+    (data/APPS/"installed.tsv").write_bytes(b" "*8191 + b"\n")
     parts = geometry("A", (144 + 2048)*2048)
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES)
-    assert set(plan["packs"]) == set(bodies)
+    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES, APPS)
+    assert set(plan["packs"]) == set(bodies) and set(plan["apps"]) == {"clock", "radio"}
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
-    def compose(chosen, text="", ok=True, tiles=""):
+    def compose(chosen, text="", ok=True, tiles="", apps=()):
         out = work/"chosen.img.gz"
-        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles],
+        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles, ",".join(apps)],
                                 capture_output=True, text=True)
         assert (result.returncode == 0) == ok, result.stderr
         if not ok:
@@ -136,21 +158,53 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         return work/"chosen.img"
 
     everything = files(work/"full.img")
-    blank = compose(bodies)
-    assert files(blank) == everything
+    blank = compose(bodies, apps=("clock", "radio"))
+    assert {k: v for k, v in files(blank).items() if k != APPS + "/installed.tsv"} == {
+        k: v for k, v in everything.items() if k != APPS + "/installed.tsv"}
+    room, length = plan["list"]
     with open(blank, "rb") as a, open(work/"full.img", "rb") as b:
+        assert a.read(room) == b.read(room), "all packs must give the original image"
+        assert a.read(length) != b.read(length), "the list of apps is written"
         while x := a.read(1 << 20):
             assert x == b.read(1 << 20), "all packs must give the original image"
     print("ok - every pack chosen gives the original image back")
 
     start = parts["DATA"].start*512
     fixed = prefix_digest(work/"full.img", start)
+    header = (ROOT/"tools/system/bird-app.h").as_posix()
+    (work/"read.c").write_text(f'''#define _GNU_SOURCE
+#include "{header}"
+int main(void) {{
+    static char list[APP_LIST_TEXT + 1];
+    unsigned long number;
+    uint64_t bytes;
+    if (!app_list(list)) return 1;
+    for (char *id = strtok((char[]){{"clock radio"}}, " "); id; id = strtok(NULL, " "))
+        if (app_find(list, id, &number, &bytes)) printf("%s %lu %llu\\n", id, number, (unsigned long long)bytes);
+    return 0;
+}}''')
+    subprocess.run(["clang", f'-DDATA="{work}/card"', "-Wno-unused-function", "-o", work/"read", work/"read.c"], check=True)
+    (work/"card/Bird/apps").mkdir(parents=True)
+
+    def handheld_reads(image):
+        """The list as the starter on the handheld reads it."""
+        with open(image, "rb") as f:
+            view = card_parts.Data(f)
+            (_, _, _, size, _), chain = view.find(APPS + "/installed.tsv")
+            (work/"card/Bird/apps/installed.tsv").write_bytes(view.read(view.at(chain[0]), size))
+        return subprocess.run([work/"read"], check=True, capture_output=True, text=True).stdout.split("\n")[:-1]
+
+    size_of = {a: (data/APPS/f"{a}-3.birdapp").stat().st_size for a in ("clock", "radio")}
     for chosen in ([], ["games"], ["books", "small"], ["a-pack-with-a-rather-long-name"]):
         text = "choices " + " ".join(chosen) + "\n"
         tiles = "quit " + " ".join(chosen) + "\n"
-        image = compose(chosen, text, tiles=tiles)
+        apps = ["radio"] if "books" in chosen else ["clock", "radio"] if "games" in chosen else []
+        image = compose(chosen, text, tiles=tiles, apps=apps)
+        assert handheld_reads(image) == [f"{a} 3 {size_of[a]}" for a in apps]
         want = {k: v for k, v in everything.items()
-                if not k.startswith(PACKS) or Path(k).stem in chosen}
+                if (not k.startswith(PACKS) or Path(k).stem in chosen) and
+                (not k.endswith(".birdapp") or Path(k).stem[:-2] in apps)}
+        want[APPS + "/installed.tsv"] = files(image)[APPS + "/installed.tsv"]
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
         assert files(image) == want, chosen
