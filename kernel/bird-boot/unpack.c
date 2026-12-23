@@ -28,14 +28,20 @@ static bool failed, finished;
 
 static const u32 mark[4] = { 0x184d2a5b, 8, 0x366d7261, 0x00312d34 };	/* branch.py */
 
+/* Only a frame that ends in a checksum: it is what notices a bad read. */
+static bool checked(const u32 *frame)
+{
+	return frame[0] == 0xfd2fb528 && frame[1] & 4;
+}
+
 /* The first bytes of a kernel file: 0 for one that is not ours to start. */
 int unpack_kind(const void *start)
 {
 	const u32 *word = start;
 
-	if (word[0] == 0xfd2fb528)
+	if (checked(word))
 		return 1;
-	return !memcmp(word, mark, sizeof(mark)) && word[4] == 0xfd2fb528 ? 2 : 0;
+	return !memcmp(word, mark, sizeof(mark)) && checked(word + 4) ? 2 : 0;
 }
 
 /* Whole words up to what is unpacked. The end of the Image may be a part of one. */

@@ -118,6 +118,9 @@ static const struct service services[] = {
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/lib/systemd/systemd", "--overlays") },
+    /* Beside bird-mounts, so rocknix-autostart finds its files in memory. */
+    { .name = "bird-warm", .kind = ONESHOT, .after = "userconfig", .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-ready", "warm") },
     /* The built-in devices' udev records, checked against sysfs
      * (bird-dev.c). udevd runs only around device events: the coldplug
      * after the menu or a queued game, a USB or Bluetooth device. */
@@ -149,8 +152,10 @@ static const struct service services[] = {
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
     { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
       .restart = ALWAYS, .restart_ms = 1000 },
-    { .name = "rocknix-automount", .kind = ONESHOT, .after = "userconfig bird-mounts",
-      .argv = ARGV("/flash/bird/fixed-storage.sh") },
+    /* The early start mounted the folders. bird-ready checks that, and runs
+     * /flash/bird/fixed-storage.sh, which repairs, only when something differs. */
+    { .name = "rocknix-automount", .kind = ONESHOT, .after = "userconfig",
+      .argv = ARGV("/usr/bin/bird-ready", "storage") },
     { .name = "input", .kind = SIMPLE, .after = "bird-dev",
       .argv = ARGV("/flash/bird/bird-fixed-controls"), .restart = ALWAYS, .restart_ms = 250,
       /* C's CPU mask stays fixed. */
@@ -168,15 +173,15 @@ static const struct service services[] = {
       .post = ARGV("/usr/bin/bird-scope", "recover"), .stop_ms = 20000,
       .env = ENV("BIRD_INLINE_PANEL=1") },
     /* bird-ready compares what the start-up scripts would write and hands
-     * over to them (/flash/bird/bird-autostart) at the first difference. */
-    { .name = "bird-prepare-profiles", .kind = ONESHOT, .after = "userconfig powerstate",
-      .binds = ARGV("/dev/null /dev/console"), .argv = ARGV("/usr/bin/bird-ready", "prepare") },
-    /* Applications are ready without sound: a launch starts and waits for
-     * audio itself (bird-run.h), and so does the volume worker. */
+     * over to them (/flash/bird/bird-autostart) at the first difference.
+     * RetroArch may start half way, on the profile contract, and needs the
+     * views bird-mounts makes. Applications are ready without sound: a launch
+     * starts and waits for audio itself (bird-run.h), and so does the volume
+     * worker. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
-      .after = "bird-prepare-profiles seatd powerstate essway",
+      .after = "userconfig bird-mounts rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
-      .argv = ARGV("/usr/bin/bird-ready", "finish") },
+      .argv = ARGV("/usr/bin/bird-ready", "start") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
      * systemd-hwdb-update: compiled only when a rule file is nonempty, with
      * /run seen as /etc/udev so it writes /run/hwdb.bin. Otherwise libudev
@@ -205,6 +210,9 @@ static const struct service services[] = {
     { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
       .if_exists = "/flash/SYSTEM", .ignore_failure = true,
       .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
+    /* What the release check left for later: the menu's background. */
+    { .name = "bird-picture", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },
     /* The replay loads ramoops. Save how the previous boot ended
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,

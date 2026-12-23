@@ -125,6 +125,7 @@ def read_dmesg():
 def systemd_timings():
     units = {"systemd-hwdb-update.service": "hwdb", "dbus.service": "dbus",
              "essway.service": "supervisor",
+             # After build 16 autostart covers both halves and prepare_profiles is gone.
              "rocknix-autostart.service": "autostart", "bird-prepare-profiles.service": "prepare_profiles"}
     # A manual restart need not increment NRestarts. Require a first activation.
     healthy = dict(LoadState="loaded", ActiveState="active", Result="success", NRestarts="0",
@@ -201,7 +202,7 @@ def bird_init_timings(log):
     # A stopped, restarted, failed, or partial service is not a clean
     # initial activation. Require exactly one start and one successful
     # exit (not merely the "active" state of a later invocation).
-    for service in ("bird-mounts", "bird-dev", "rocknix-automount", "bird-prepare-profiles",
+    for service in ("bird-mounts", "bird-warm", "bird-dev", "rocknix-automount", "bird-prepare-profiles",
                     "rocknix-autostart", "bird-usb-link", "bird-hwdb", "bird-coldplug",
                     "bird-readahead", "bird-crashlog", "bird-bluetooth"):
         name = re.escape(service)

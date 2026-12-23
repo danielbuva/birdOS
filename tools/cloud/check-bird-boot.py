@@ -44,7 +44,7 @@ def run(*command, **more):
 
 
 def card(work, files, scattered):
-    """files: name in the release, bytes. Returns the image and where KERNEL starts."""
+    """files: name in the release, bytes. Returns the image, where each file starts and KERNEL's pieces."""
     fat, image, small = work / 'fat', work / 'card', work / 'small'
     for path, size in ((fat, 100 << 20), (image, 4 << 30)):    # above 2 GiB: block addresses
         path.unlink(missing_ok=True)
@@ -68,9 +68,9 @@ def card(work, files, scattered):
         small.write_bytes(data)
         run('mcopy', '-i', fat, small, '::extlinux/extlinux.conf' if name == 'selector' else f'::{RELEASE}/{name}')
     run('sfdisk', '-q', image, input=f'{FIRST},,c,*\n'.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    clusters = subprocess.run(['mshowfat', '-i', fat, f'::{RELEASE}/KERNEL'], stdout=subprocess.PIPE, text=True,
-                              check=True).stdout
-    ranges = re.findall(r'<(\d+)(?:-\d+)?>', clusters)
+    ranges = {name: re.findall(r'<(\d+)(?:-\d+)?>', subprocess.run(
+        ['mshowfat', '-i', fat, '::extlinux/extlinux.conf' if name == 'selector' else f'::{RELEASE}/{name}'],
+        stdout=subprocess.PIPE, text=True, check=True).stdout) for name in files}
     data = fat.read_bytes()
     reserved, tables, size = struct.unpack_from('<H', data, 14)[0], data[16], struct.unpack_from('<I', data, 36)[0]
     with open(image, 'r+b') as file:
@@ -78,10 +78,11 @@ def card(work, files, scattered):
         file.write(data)
         file.seek(UBOOT_SECTOR * 512)
         file.write((work / 'uboot').read_bytes())
-    return image, FIRST + reserved + tables * size + (int(ranges[0]) - 2) * 2, len(ranges)
+    starts = {name: FIRST + reserved + tables * size + (int(at[0]) - 2) * 2 for name, at in ranges.items()}
+    return image, {**starts, 'FAT': FIRST + reserved}, len(ranges['KERNEL'])
 
 
-def boot(qemu, work, image, unfinished, fault, patience):
+def boot(qemu, work, image, unfinished, fault, lost, patience):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -93,7 +94,8 @@ def boot(qemu, work, image, unfinished, fault, patience):
          '-device', f'loader,file={work / "stage"},cpu-num=0'],
         stdin=subprocess.DEVNULL, env={
             **os.environ, 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
-            'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault)})
+            'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
+            'H700_CARD_LOST': str(lost)})
     try:
         end, text = time.monotonic() + patience, ''
         while time.monotonic() < end and guest.poll() is None and '\nEND' not in text:
@@ -113,12 +115,13 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    property("spl", T "chosen/bird,spl-ticks");\n    int n = klog')
+        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    property("spl", T "chosen/bird,spl-ticks");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         listing = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\n', cwd=work,
                                  stdout=subprocess.PIPE, check=True).stdout
         run('zstd', '-q', '-19', '--check', image, '-o', work / 'zstd')
+        run('zstd', '-q', '-19', '--no-check', image, '-o', work / 'unchecked')
         run(sys.executable, '-B', BOOT / 'branch.py', image, work / 'arm64')
         run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
         run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
@@ -146,6 +149,13 @@ def main():
             ('revised panel', {'dtb.img': Path(revised).read_bytes()}, {}, ours, 0),
             ('files in pieces', {}, {'scattered': True}, ours, 0),
             ('a kernel packed for arm64', {'KERNEL': MARK + (work / 'arm64.zst').read_bytes()}, {'scattered': True}, ours, 0),
+            ('a Linux that says when it runs', {'selector': SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 ').encode()},
+             {'count': 0x42534601}, ours, 0),
+            ('the FAT never arrives', {}, {'lost': 'FAT'}, theirs, 1),
+            ('the selector never arrives', {}, {'lost': 'selector'}, theirs, 1),
+            ('the tree never arrives', {}, {'lost': 'dtb.img'}, theirs, 1),
+            ('the early archive never arrives', {}, {'lost': 'bird-initramfs.cpio.gz'}, theirs, 1),
+            ('a kernel without a checksum', {'KERNEL': (work / 'unchecked').read_bytes()}, {}, theirs, 0),
             ('one unfinished start', {}, {'unfinished': 1}, theirs, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
             ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
@@ -155,7 +165,7 @@ def main():
             ('the card stops in the kernel', {}, {'fault': middle}, theirs, 1),
             ('a damaged kernel', {'KERNEL': bytes(damaged)}, {}, None, 2),
             ('no kernel', {'KERNEL': None}, {}, None, 2),
-            ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 3),
+            ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
         only = os.environ.get('ONLY')
         for name, change, options, who, restarts in cases:
@@ -175,10 +185,11 @@ def main():
                     file.write((work / 'fat').read_bytes())
             else:
                 image_file, start, pieces = card(work, files, options.get('scattered'))
-            fault = start + len(kernel) // 1024 if options.get('fault') else 0
-            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, 90 if who else 100)
+            fault = start['KERNEL'] + len(kernel) // 1024 if options.get('fault') else 0
+            lost = start[options['lost']] if options.get('lost') else 0
+            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, 90 if who else 100)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count')}
             bad = []
             started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -198,6 +209,8 @@ def main():
                 bad.append('hand-over')
             if who == ours and found['spl'] != struct.pack('>6Q', *MARKS):
                 bad.append('marks of the first stage')
+            if who and int.from_bytes(found['count'], 'big') != options.get('count', 0):
+                bad.append('count of unfinished starts')
             if bad:
                 sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said))
             print(f'ok {name}: ' + (f'{who} started Linux' if who else 'nothing started, as it must') +

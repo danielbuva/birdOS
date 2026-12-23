@@ -65,7 +65,7 @@ case "${1:-}" in
 		# pre-storage action can remain pending inside that launcher forever.
 		# Why change: arm one initramfs-owned deadline before Bird. It is outside
 		# launcher and systemd ownership and is disarmed only by the verified
-		# post-prepare_sysroot storage-anchor acknowledgement below.
+		# storage-anchor acknowledgement below, once prepare_sysroot is done.
 		/bird-early.sh watchdog >/dev/null 2>&1 &
 		printf '%s\n' "$!" >"$WATCHDOG_PID_FILE"
 		"$LAUNCHER" >>"$LOG" 2>&1 &
@@ -221,9 +221,10 @@ case "${1:-}" in
 		printf b >"$SYSRQ"
 		;;
 	root-ready)
-		# prepare_sysroot has moved the completed storage tree beneath /sysroot,
-		# while /run and Bird's original root are still intact. This is the one
-		# deterministic point where the persistent process can retain both.
+		# The storage tree is complete at /storage. Init runs this beside its
+		# next steps and waits for it before prepare_sysroot moves the mount,
+		# so the persistent process can open it by its final name. Init disarms
+		# the watchdog itself, after prepare_sysroot, when this succeeded.
 		if [ -p "$STORAGE_SIGNAL" ]; then
 			# Keep the read/write endpoint open through the acknowledgement
 			# wait, so the byte remains queued even if Bird opens a moment later.
@@ -252,10 +253,7 @@ case "${1:-}" in
 			$BUSYBOX usleep 1000
 			COUNT=$((COUNT + 1))
 		done
-		if [ "$READY" = yes ]; then
-			printf '%s\n' storage-anchor-ready >"$WATCHDOG_DISARM"
-			exit 0
-		fi
+		[ "$READY" != yes ] || exit 0
 		printf 'Bird final-root storage timeout wait_ms=%s uptime=' "$COUNT" >>"$LOG"
 		$BUSYBOX cut -d ' ' -f 1 /proc/uptime >>"$LOG"
 		log_leds root-timeout >>"$LOG" 2>&1
@@ -271,7 +269,7 @@ case "${1:-}" in
 			fi
 			$BUSYBOX rm -f "$PID_FILE"
 		fi
-		exit 0
+		exit 1
 		;;
 	handoff)
 		if [ -s "$PID_FILE" ]; then

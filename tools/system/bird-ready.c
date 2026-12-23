@@ -7,27 +7,37 @@
  * for something rare, it runs bird-autostart, which repairs as before.
  * The hardware is the same on every RG34XX-SP, so no control is looked for.
  *
+ *   bird-ready warm      read what the others will compare, so it is in memory by then
+ *   bird-ready storage   the games' and media folders are where fixed-storage.sh puts them
  *   bird-ready prepare   what bird-autostart --prepare leaves behind
  *   bird-ready finish    the rest, up to application-contract-ready
+ *   bird-ready start     prepare and finish in one go, as every start does
+ *   bird-ready picture   the rest of the release check: the menu's background
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/if_alg.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define FLASH "/flash/bird/"
 #define CONFIG "/storage/.config/"
 #define PROFILE CONFIG "profile.d/"
+#define DATA "/storage/bird-data/"
 #define SETTINGS CONFIG "system/configs/system.cfg"
 #define DEV "/storage/bird-data/Bird/dev/"
 #define PREPARED "/run/bird/profiles-prepared"
@@ -88,7 +98,7 @@ static const char *path(const char *p)
 #endif
 
 static int bootlog = -1;
-static bool prepare;
+static bool prepare, whole;    /* the half that runs, and whether the other one follows */
 static char settings[65536];
 
 __attribute__((format(printf, 1, 2))) static void note(const char *format, ...)
@@ -102,17 +112,45 @@ __attribute__((format(printf, 1, 2))) static void note(const char *format, ...)
         return;
 }
 
+/* How far this is, for the boot log: a tmpfs, so it costs no card access. */
+static void step(const char *name)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    note("bird-ready %s %lld.%03ld\n", name, (long long)t.tv_sec, t.tv_nsec / 1000000);
+}
+
+static int run(const char *const *argv)
+{
+    int status;
+    pid_t pid = fork();
+    if (!pid) {
+        execv(argv[0], (char *const *)argv);
+        _exit(127);
+    }
+    while (pid > 0 && waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR)
+            return -1;
+    return pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
 /* The scripts do all of it again, from the start. */
 __attribute__((noreturn)) static void scripts(const char *why)
 {
     note("bird-ready %s: %s, running the scripts\n", prepare ? "prepare" : "finish", why);
     /* They skip their first half on this mark, and need what it stages. */
     unlink(path(PREPARED));
+    const char *const first[] = { path(FLASH "bird-autostart"), "--prepare", NULL };
 #ifdef BIRD_READY_TEST
-    exit(42);
+    if (!prepare || !whole || access(first[0], X_OK))
+        exit(42);
 #endif
-    if (prepare)
-        execl(FLASH "bird-autostart", FLASH "bird-autostart", "--prepare", NULL);
+    if (prepare && whole) {
+        /* The second half reads again what they leave, or hands over too. */
+        run(first);
+        execl("/proc/self/exe", "bird-ready", "finish", NULL);
+    } else if (prepare)
+        execv(first[0], (char *const *)first);
     else
         execl("/bin/bash", "/bin/bash", "-a", "-c",
               "source /etc/profile && exec " FLASH "bird-autostart", NULL);
@@ -396,8 +434,11 @@ static void prepare_profiles(void)
     directory("/var/run/0-runtime-dir", 0700);
     if (chmod(path("/var/run/0-runtime-dir"), 0700))
         scripts("runtime folder");
+    step("files");
     gpu_cap();
-    publish(PREPARED, REVISION);
+    step("gpu");
+    if (!whole)
+        publish(PREPARED, REVISION);
     contract(PROFILES_READY, "bird-profiles-v1");
 }
 
@@ -440,20 +481,6 @@ static bool any(const char *folder, const char *prefix, const char *suffix)
     return found;
 }
 
-static int run(const char *const *argv)
-{
-    int status;
-    pid_t pid = fork();
-    if (!pid) {
-        execv(argv[0], (char *const *)argv);
-        _exit(127);
-    }
-    while (pid > 0 && waitpid(pid, &status, 0) < 0)
-        if (errno != EINTR)
-            return -1;
-    return pid > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-}
-
 /* The volume follows once the codec is there. A game that starts first waits
  * for this lock (bird-volume.sh), so it is held before anything is published. */
 static void start_volume(void)
@@ -490,8 +517,8 @@ static void finish(void)
     char mark[64];
     struct stat st;
     unlink(path(APPS_READY));
-    if (load(PREPARED, mark, sizeof mark) != (ssize_t)strlen(REVISION) ||
-        memcmp(mark, REVISION, strlen(REVISION)) || unlink(path(PREPARED)))
+    if (!whole && (load(PREPARED, mark, sizeof mark) != (ssize_t)strlen(REVISION) ||
+                   memcmp(mark, REVISION, strlen(REVISION)) || unlink(path(PREPARED))))
         scripts("profiles are not prepared");
     if (any(CONFIG "autostart", "", ""))
         scripts("a hook of the owner's");
@@ -501,15 +528,20 @@ static void finish(void)
          access(path("/storage/roms/pico-8/Splore.png"), F_OK)))
         scripts("an optional step");
     /* Again: the first half can have been the scripts' or a while ago. */
-    read_settings();
-    check_files();
+    if (!whole) {
+        read_settings();
+        check_files();
+    }
+    step("speed");
     control(GOVERNOR, "performance\n");
     online();
+    step("controls");
     control(GPU "devfreq/1800000.gpu/governor", governor("system.gpuperf", gpu, "simple_ondemand\n"));
     control("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
             is("rumble.enabled", "0") ? "0\n" : "1\n");
     turbo();
     start_volume();
+    step("volume");
     contract(APPS_READY, "bird-application-v1");
     /* Past this point a game can run. It holds full speed, and the
      * supervisor settles the governor back at the menu. */
@@ -536,11 +568,140 @@ static void finish(void)
     }
 }
 
+static bool same_place(const char *a, const char *b)
+{
+    struct stat x, y;
+    return !stat(path(a), &x) && !stat(path(b), &y) && S_ISDIR(x.st_mode) &&
+           x.st_dev == y.st_dev && x.st_ino == y.st_ino;
+}
+
+/* The early start mounts both views. Linux reports each view's own read-only
+ * and no-programs state here, as /proc/mounts does for the script. */
+static void storage(void)
+{
+    struct statvfs view;
+    struct stat st;
+    if (!stat(path(DATA "Bird/log"), &st) && S_ISDIR(st.st_mode) &&
+        !stat(path("/run/bird"), &st) && S_ISDIR(st.st_mode) &&
+        same_place("/storage/roms", DATA "ROMS") && same_place("/storage/media", DATA "MEDIA") &&
+        !statvfs(path("/storage/roms"), &view) && !(view.f_flag & (ST_RDONLY | ST_NOEXEC))) {
+        step("storage");
+        return;
+    }
+    note("bird-ready storage: not as the early start leaves it, running the script\n");
+#ifdef BIRD_READY_TEST
+    exit(42);
+#endif
+    execl(FLASH "fixed-storage.sh", FLASH "fixed-storage.sh", NULL);
+    _exit(127);
+}
+
+/* About twenty small files all over /storage. PID 1 runs this beside the
+ * mounts `start` waits for. It only reads and judges nothing. */
+static void warm(void)
+{
+    static const char *const looked_at[] = {
+        CONFIG "retroarch/retroarch-core-options.cfg", CONFIG "retroarch/retroarch.cfg",
+        CONFIG "autostart", DEV "prewarm-retroarch", DEV "trace-autostart", DEV "authorized_keys",
+        "/storage/roms/pico-8", "/etc/profile.d/999-export" };
+    char text[4096];
+    struct stat st;
+    load(SETTINGS, settings, sizeof settings);
+    for (size_t i = 0; i < COUNT(fixed); i++)
+        load(fixed[i].path, text, sizeof text);
+    for (size_t i = 0; i < COUNT(copies); i++) {
+        load(copies[i].source, text, sizeof text);
+        load(copies[i].path, text, sizeof text);
+    }
+    for (size_t i = 0; i < COUNT(links); i++)
+        if (readlink(path(links[i].path), text, sizeof text) < 0)
+            continue;
+    for (size_t i = 0; i < COUNT(looked_at); i++)
+        if (stat(path(looked_at[i]), &st))
+            continue;
+    load(UNIT, text, sizeof text);
+}
+
+/* SHA-256 from the kernel, as the release check uses it. */
+static bool digest(const char *name, char hex[65])
+{
+    struct sockaddr_alg sha = { .salg_family = AF_ALG, .salg_type = "hash", .salg_name = "sha256" };
+    static unsigned char block[65536];
+    unsigned char sum[32];
+    ssize_t n = -1;
+    int file = open(path(name), O_RDONLY | O_CLOEXEC);
+    int sock = socket(AF_ALG, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    int hash = sock < 0 || bind(sock, (struct sockaddr *)&sha, sizeof sha) ? -1 : accept4(sock, NULL, NULL, SOCK_CLOEXEC);
+    while (file >= 0 && hash >= 0 && (n = read(file, block, sizeof block)) > 0)
+        if (send(hash, block, n, MSG_MORE) != n)
+            break;
+    bool done = !n && read(hash, sum, sizeof sum) == sizeof sum;
+    for (size_t i = 0; i < sizeof sum && done; i++)
+        sprintf(hex + 2 * i, "%02x", sum[i]);
+    if (hash >= 0)
+        close(hash);
+    if (sock >= 0)
+        close(sock);
+    if (file >= 0)
+        close(file);
+    return done;
+}
+
+/* post-flash.sh leaves this file's digest to us: it is half of what it would
+ * have to read before storage is ready, and nothing runs from it. Reading it
+ * now also has it in memory for the first way back to the menu. One that is
+ * damaged, can't be read or can't be checked is hidden, and the menu then
+ * draws its plain background. */
+#define PICTURE FLASH "launcher-base.xrgb"
+static const char *picture_fault(void)
+{
+    static char manifest[512 * 1024];
+    char text[4096], name[256], have[65] = "";
+    ssize_t size = load("/proc/cmdline", text, sizeof text - 1);
+    text[size > 0 ? size : 0] = 0;
+    char *release = strstr(text, "bird_release=");
+    if (!release)
+        return "no release named";
+    release += strlen("bird_release=");
+    release[strcspn(release, " \n")] = 0;
+    snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
+    size = load(name, manifest, sizeof manifest - 1);
+    manifest[size > 0 ? size : 0] = 0;
+    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
+    if (!end || end - row < 65 || end[-65] != '\t')
+        return "not in the manifest";
+    if (!digest(PICTURE, have))
+        return "not readable";
+    return memcmp(end - 64, have, 64) ? "damaged" : NULL;
+}
+
+static int picture(void)
+{
+    const char *fault = picture_fault();
+    if (!fault)
+        return 0;
+    note("bird-ready picture: %s, not used\n", fault);
+#ifndef BIRD_READY_TEST
+    if (mount("/dev/null", PICTURE, NULL, MS_BIND, NULL))
+        note("bird-ready picture: %s\n", strerror(errno));
+#endif
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 2 || (strcmp(argv[1], "prepare") && strcmp(argv[1], "finish")))
+    static const char *const ways[] = { "storage", "prepare", "finish", "start" };
+    unsigned way = 0;
+    if (argc == 2 && !strcmp(argv[1], "warm")) {
+        warm();
+        return 0;
+    }
+    while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))
+        way++;
+    if (argc != 2 || (way == COUNT(ways) && strcmp(argv[1], "picture")))
         return 2;
-    prepare = argv[1][0] == 'p';
+    whole = way == 3;
+    prepare = way == 1 || whole;
     umask(022);
     bootlog = open(path(BOOTLOG), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 #ifndef BIRD_READY_TEST
@@ -552,12 +713,19 @@ int main(int argc, char **argv)
         dup2(bootlog, 2);
     }
 #endif
+    if (argc == 2 && !strcmp(argv[1], "picture"))
+        return picture();
+    if (!way) {
+        storage();
+        return 0;
+    }
     /* The scripts can time each of their steps. */
     if (!access(path(DEV "trace-autostart"), F_OK))
         scripts("their steps are being timed");
     if (prepare)
         prepare_profiles();
-    else
+    prepare = false;
+    if (way != 1)
         finish();
     return 0;
 }

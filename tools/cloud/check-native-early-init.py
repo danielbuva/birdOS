@@ -66,10 +66,11 @@ while :; do /usr/bin/busybox sleep 10; done
 
 ANCHOR_CHECK = b'''
 # The stand-in launcher opens the real FIFO and publishes an ordinary
-# nonempty marker after a small delay. The shell must disarm once and the
+# nonempty marker after a small delay. The shell must answer once and the
 # native wait must time out on an empty marker without changing it.
 [ ! -s /run/bird/boot-watchdog-disarmed ]
 /bird-early.sh root-ready
+echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed
 [ "$(cat /run/bird/boot-watchdog-disarmed)" = storage-anchor-ready ]
 [ "$(cat /run/bird/bird-storage-anchor-ready)" = ready ]
 [ ! -e /run/bird/boot-failed ]

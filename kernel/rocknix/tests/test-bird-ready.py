@@ -4,6 +4,7 @@
 The scripts run on an empty made-up card, with every absolute path moved into
 it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
+import hashlib
 import os
 import re
 import shutil
@@ -135,12 +136,21 @@ class Ready(unittest.TestCase):
         return {name: (root/name).read_text() for name in CONTROLS}
 
     def test_same_result_as_the_scripts(self):
+        self.same_result("prepare", "finish")
+
+    def test_both_halves_in_one_go(self):
+        self.same_result("start")
+        # The apps' contract comes last, after everything a game reads or holds.
+        steps = re.findall(r"^bird-ready (\w+) ", (self.root/"var/log/boot.log").read_text(), re.M)
+        self.assertEqual(steps, ["files", "gpu", "prepare", "speed", "controls", "volume", "finish"])
+
+    def same_result(self, *halves):
         want = self.controls(self.made)
         for name, value in CONTROLS.items():
             (self.root/name).write_text(value+"\n")
         before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
         (self.root/"run/bird/application-contract-ready").unlink()
-        for half in ("prepare", "finish"):
+        for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
         self.assertEqual(self.controls(self.root), want)
@@ -177,10 +187,29 @@ class Ready(unittest.TestCase):
             for bad in (text+"\n", text[:-1], text.replace("e", "f", 1) + "x", None):
                 with self.subTest(path=path.name, bad=bad):
                     path.unlink() if bad is None else path.write_text(bad)
-                    for half in ("prepare", "finish"):
+                    for half in ("prepare", "finish", "start"):
                         (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
                         self.handed_over(half)
                     path.write_text(text)
+
+    def test_scripts_between_the_halves(self):
+        """In one go, a difference runs the scripts' first half and then goes on here."""
+        shutil.copytree(self.root/CONFIG, self.top/"good", symlinks=True)
+        self.addCleanup(shutil.rmtree, self.top/"good")
+        config = self.root/CONFIG
+        stub = self.root/"flash/bird/bird-autostart"
+        repair = f'rm -rf "{config}" && cp -a "{self.top}/good" "{config}"\n'
+        done = f'echo bird-fixed-autostart-v2 >"{self.root}/run/bird/profiles-prepared"\n'
+        for body, code in ((repair + done, 0), (done, 42), (repair, 42), ("exit 1\n", 42)):
+            with self.subTest(body=body):
+                (config/"profile.d/020-fan_control").write_text("an older build's\n")
+                (self.root/"run/bird/application-contract-ready").unlink(missing_ok=True)
+                stub.write_text('#!/bin/sh\n[ "$*" = --prepare ] || exit 9\n' + body)
+                stub.chmod(0o755)
+                result = self.run_tool("start")
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual((self.root/"run/bird/application-contract-ready").exists(), code == 0)
+        stub.unlink()
 
     def test_settings_the_scripts_would_change_go_to_them(self):
         cases = (SETTINGS.replace("suspendmode=off", "suspendmode=mem"), SETTINGS + "system.suspendmode=off\n",
@@ -194,6 +223,101 @@ class Ready(unittest.TestCase):
             with self.subTest(text=text):
                 (self.root/SYSTEM_CFG).write_text(text)
                 self.handed_over("prepare")
+                self.handed_over("start")
+
+    def test_warm_only_reads(self):
+        """Nothing changes and nothing is judged, also on a card that needs a repair."""
+        def state():
+            return {p.relative_to(self.root): os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None
+                    for p in self.root.rglob("*")}
+        for damage in (None, "retroarch/retroarch.cfg", "profile.d/090-ui_service", "system/configs/system.cfg"):
+            with self.subTest(missing=damage):
+                if damage:
+                    (self.root/CONFIG/damage).unlink(missing_ok=True)
+                before = state()
+                self.assertEqual(self.run_tool("warm").returncode, 0)
+                self.assertEqual(state(), before)
+
+    def test_background_is_checked_after_the_start(self):
+        folder = self.root/"flash/bird-releases/v1"
+        folder.mkdir(parents=True)
+        (self.root/"proc").mkdir(exist_ok=True)
+        (self.root/"proc/cmdline").write_text("quiet bird_release=v1 rw\n")
+        image = self.root/"flash/bird/launcher-base.xrgb"
+        image.write_bytes(os.urandom(852848))
+        log = self.root/"var/log/boot.log"
+        row = "file\tbird/launcher-base.xrgb\t644\t852848\t" + hashlib.sha256(image.read_bytes()).hexdigest()
+        (folder/"deploy-manifest.tsv").write_text(f"schema\tx\n{row}\nfile\tbird/z\t644\t1\t{'0'*64}\n")
+        # Not confirmed is not used, whatever the reason.
+        def hidden(why):
+            self.assertEqual(self.run_tool("picture").returncode, 1)
+            self.assertTrue(log.read_text().endswith(f"bird-ready picture: {why}, not used\n"), log.read_text())
+        for path, why in ((self.root/"proc/cmdline", "no release named"), (folder/"deploy-manifest.tsv", "not in the manifest"),
+                          (image, "not readable")):
+            path.rename(self.root/"away")
+            hidden(why)
+            path.mkdir()    # opens, and every read fails
+            hidden(why)
+            path.rmdir()
+            (self.root/"away").rename(path)
+        done = self.run_tool("picture").returncode
+        if done and log.read_text().endswith("not readable, not used\n"):
+            self.skipTest("no SHA-256 from this kernel")
+        self.assertEqual(done, 0)
+        with image.open("r+b") as f:
+            f.seek(400000)
+            f.write(b"damage")
+        hidden("damaged")
+
+    def test_storage(self):
+        """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""
+        data = self.root/"storage/bird-data"
+        for name, target in (("roms", "ROMS"), ("media", "MEDIA")):
+            (data/target).mkdir()
+            shutil.rmtree(self.root/"storage"/name, ignore_errors=True)
+            (self.root/"storage"/name).symlink_to(data/target)
+        before = sorted(p for p in self.root.rglob("*"))
+        self.assertEqual(self.run_tool("storage").returncode, 0)
+        self.assertEqual(set(self.root.rglob("*")) - set(before), {self.root/"var/log/boot.log"} - set(before))
+        self.assertNotIn("script", (self.root/"var/log/boot.log").read_text())
+        for name in ("storage/roms", "storage/media", "storage/bird-data/ROMS", "storage/bird-data/MEDIA",
+                     "storage/bird-data/Bird/log", "run/bird"):
+            with self.subTest(missing=name):
+                path = self.root/name
+                path.rename(self.root/"away")
+                self.assertEqual(self.run_tool("storage").returncode, 42)
+                if name in ("storage/roms", "storage/media"):
+                    path.mkdir()    # there, and not the same folder
+                    self.assertEqual(self.run_tool("storage").returncode, 42)
+                    path.rmdir()
+                (self.root/"away").rename(path)
+        self.assertEqual(self.run_tool("storage").returncode, 0)
+
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs mounts")
+    def test_storage_view_flags(self):
+        """Real bind mounts, each view with its own state."""
+        script = '''set -e
+        mount --make-rprivate /
+        cd "$1/storage"
+        mkdir -p roms media bird-data/ROMS bird-data/MEDIA
+        mount --bind bird-data/ROMS roms
+        mount --bind bird-data/MEDIA media
+        try() { r=0; "$2" storage || r=$?; [ $r = "$1" ] || { echo "$3: $r"; exit 1; }; }
+        try 0 "$2" plain
+        for flag in ro noexec; do
+            mount -o remount,bind,$flag roms
+            try 42 "$2" $flag
+            mount -o remount,bind,rw,exec roms
+            try 0 "$2" back
+        done
+        mount -t tmpfs none roms
+        try 42 "$2" stacked
+        '''
+        done = subprocess.run(["unshare", "-m", "sh", "-c", script, "sh", self.root, self.tool],
+                              env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)}, capture_output=True, text=True)
+        if "unshare" in done.stderr or "make-rprivate" in done.stderr:
+            self.skipTest("no mounts here: " + done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_rare_cases_go_to_the_scripts(self):
         def made(name, text="x"):

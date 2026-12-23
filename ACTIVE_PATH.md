@@ -105,10 +105,10 @@ Nothing reads systemd unit files, nor user units in
    partially configured system.
 
    `fixed-storage.sh` still validates and repairs the ROM and media mounts.
-5. **Persistent launcher ownership:** after `prepare_sysroot` establishes the
-   final tree, init signals the early launcher. The launcher retains exact
-   storage and configuration descriptors and acknowledges them before special
-   mounts move. The same process remains the input owner across `switch_root`.
+5. **Persistent launcher ownership:** once `mount_storage` has the complete
+   tree at `/storage`, init signals the early launcher. The launcher retains exact
+   storage and configuration descriptors and acknowledges them beside init's next
+   steps, before `prepare_sysroot` moves the mount below the final root. The same process remains the input owner across `switch_root`.
 6. **Final-root supervision:** bird-init mounts `/tmp` and `/var`, writes the
    built-in devices' recorded udev records and starts the menu supervisor as
    soon as storage and seatd are up. It adopts the early launcher through the PID waiter
@@ -125,12 +125,13 @@ Nothing reads systemd unit files, nor user units in
    required profile and link is validated. A queued selection remains intact
    when that contract cannot be completed.
 
-   Both services run `bird-ready` (`tools/system/bird-ready.c`). On a card in
-   its normal state it only compares files and sets fixed controls. At any
-   difference it runs `bird-autostart`, described next.
-   The `bird-prepare-profiles` service runs the six profile producers early.
-   `rocknix-autostart` consumes one complete handoff or repeats the work
-   synchronously. It keeps audio, thread policy and final validation.
+   `rocknix-autostart` runs `bird-ready start` (`tools/system/bird-ready.c`).
+   On a card in its normal state it only compares files and sets fixed
+   controls, and publishes the profile contract half way. At any difference it
+   runs `bird-autostart`: `--prepare` for the six profile producers, then the
+   rest, or everything again when that handoff is not complete.
+   `rocknix-automount` runs `bird-ready storage`, which checks the two folders
+   the early start mounted and leaves any difference to `fixed-storage.sh`.
    One audio process ([AUDIO_SESSION](docs/AUDIO_SESSION.md)) sets the
    saved volume on each route as its card appears, and its Pulse socket,
    its readiness, appears after the speaker exists.
