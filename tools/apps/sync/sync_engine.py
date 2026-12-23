@@ -26,6 +26,7 @@ MAIN = tuple(s for s in ios.BATTERY if s != ".rtc")
 OTHERS = {"NDS": (".dsv", "drastic"), "PSP": (".zip", "ppsspp"), "DREAMCAST": (".dci", "flycast")}
 KINDS = MAIN + tuple(suffix for suffix, _ in OTHERS.values())
 VMU = "ROMS/bios/dc/vmu_save_A1.bin"
+PSP_SAVES = "ROMS/PSP/PSP/SAVEDATA"      # ms0:/PSP/SAVEDATA, its memory stick being ROMS/PSP
 DRASTIC = Path("/storage/.config/drastic/backup")
 FOOTER = b"|-DESMUME SAVE-|"        # ends the 122 bytes DraStic puts after a DS cartridge
 KEEP = 20                       # replaced saves kept for each game
@@ -292,15 +293,15 @@ class Card:
     def item(self, title, suffix):
         folder, _, name = title.partition("/")
         core, owner = self.routes[folder]
-        path = {"NDS": f"ROMS/NDS/{Path(title).stem}{suffix}", "PSP": f"ROMS/PSP/{name}", "DREAMCAST": VMU}.get(
+        path = {"NDS": f"ROMS/NDS/{Path(title).stem}{suffix}", "PSP": f"{PSP_SAVES}/{name}", "DREAMCAST": VMU}.get(
             folder, f"Saves/{owner}/{title}/{Path(title).stem}{suffix}")
         return Item(title, suffix, path, core)
 
-    # -- PSP: every folder of a game beside the games, as PPSSPP has it here
+    # -- PSP: every folder of a game
     def folders(self):
         """{disc code: [folder]}. A folder counts when it says it is a save, so
         games, homebrew and data a game installed are left out."""
-        out, top = {}, self.data/"ROMS/PSP"
+        out, top = {}, self.data/PSP_SAVES
         for path in sorted(top.iterdir()) if top.is_dir() else ():
             code = path.name[:9]
             if not cards.DISC.fullmatch(code) or path.is_symlink() or not path.is_dir():
@@ -523,14 +524,14 @@ class Card:
             for name, (content, at) in cards.unpack(data, when).items():
                 folder, _, name = name.partition("/")
                 ios.check(folder.startswith(item.name), "the save of another game")
-                ios.safe(self.data, f"ROMS/PSP/{folder}/{name}")
+                ios.safe(self.data, f"{PSP_SAVES}/{folder}/{name}")
                 if not name.startswith("."):
                     folders.setdefault(folder, {})[name] = (content, at or when)
             ios.check(folders and all("PARAM.SFO" in files for files in folders.values()), "not a PSP save")
             # A folder only this handheld has stays, and goes along next time.
             old, _ = self.tree(item.name)
             old = {f: {n.partition("/")[2]: d for n, (d, _) in old.items() if n.startswith(f + "/")} for f in folders}
-            return [(f"ROMS/PSP/{f}", files, when) for f, files in sorted(folders.items())
+            return [(f"{PSP_SAVES}/{f}", files, when) for f, files in sorted(folders.items())
                     if {n: d for n, (d, _) in files.items()} != old[f]]
         if item.system == "DREAMCAST":
             ios.check(data[4:16] == cards.vmu_raw(item.name), "the save of another game")

@@ -48,7 +48,7 @@ What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`
 | | Here | One save is | In a store | Ways |
 | --- | --- | --- | --- | --- |
 | DS | `ROMS/NDS/Game.dsv` | That file | `NDS/Game.dsv` | All |
-| PSP | Folders such as `ROMS/PSP/ULUS10064DATA00/` | All save folders with one disc code | `PSP/ULUS10064.zip` | All |
+| PSP | Folders such as `ROMS/PSP/PSP/SAVEDATA/ULUS10064DATA00/` | All save folders with one disc code | `PSP/ULUS10064.zip` | All |
 | Dreamcast | `ROMS/bios/dc/vmu_save_A1.bin`, shared by all games | One save on that card | `DREAMCAST/SONICADV_SYS.dci` | Own cloud, Syncthing |
 
 What others do, read in their sources on 2026-12-23: [Grout](https://github.com/rommapp/grout) (RomM on muOS, Knulli and
@@ -58,6 +58,9 @@ Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing,
 
 - **DS:** a `.dsv` is DraStic's and DeSmuME's format. A `.sav` from melonDS is left alone. If DraStic keeps its saves outside
   `ROMS/NDS` on an old card, the app says so and touches nothing.
+- **PSP, where:** a game writes to `ms0:/PSP/SAVEDATA`, and PPSSPP's memory stick here is `ROMS/PSP`, so `PSP` is there twice.
+  ROCKNIX's path patch names another folder, but PPSSPP doesn't write there. Seen with our PPSSPP on a PC
+  ([check](../tools/cloud/check-psp-resume.py)) and in its source. Not yet confirmed on a handheld.
 - **PSP:** the disc code is read from the game's ISO, CSO or PBP, once per file. Two saves are the same when names and contents are,
   so dates and packing don't matter. A folder is swapped whole: a cut leaves the old one, the new one or, until the app next runs, none.
   Never a mixture. A slot only one side has is never removed, so **a slot deleted inside a game can come back.** Data that a game
