@@ -837,8 +837,9 @@ struct kit_event kit_wait(int limit_ms)
                 kit_show();
             }
         }
-        if (ready || asleep || for_light)
+        if (asleep || queue_at < queued)
             continue;
+        /* A file that is ready all the time may not hold up a repeat or a time limit. */
         now = kit_now();
         if (repeat_code && now >= repeat_at && repeat_at < end) {
             repeat_at = now + REPEAT_EVERY;
