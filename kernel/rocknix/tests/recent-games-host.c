@@ -1,4 +1,4 @@
-/* The recent games list, end to end: the launcher's real event loop against a
+/* The Recent list, end to end: the launcher's real event loop against a
  * pretend card, one process for each menu, as on the handheld. The card keeps
  * its files between menus, /run is lost at a restart, and the power can go at
  * any write. Docs: docs/RECENT_GAMES.md. */
@@ -140,7 +140,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (!strcmp(path, "/storage") || !strcmp(base(path), "roms") ||
             !strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY) || !strcmp(base(path), "bird-data") ||
             !strcmp(base(path), "state")) return DIRECTORY;
-        if (strstr(path, "roms/")) return GAME;
+        if (strstr(path, "roms/") || strstr(path, "media/")) return GAME;
         return open_card(path, a2, a0 == RUN_DIRECTORY);
     case 35:
         f = find(base(path), 0);
@@ -260,11 +260,19 @@ static void list_open(void) {
     expect(view == VIEW_RECENT && selection == 0U, "the list isn't open on its first game");
     expect(recent_loaded && recent_shown() == wanted_count, "the list has the wrong length");
     for (u32 i = 0; i < wanted_count; i++)
-        expect(recent_games[i] == wanted[i], "the list has the wrong game or order");
+        expect(recent_items[i] == wanted[i], "the list has the wrong thing or order");
 }
 static void in_games(void) { expect(view == VIEW_GAMES, "not back in the game's own list"); }
-static void at_home(void) { expect(view == VIEW_MAIN && selection == 0U, "not at Home"); }
-static void on_tools(void) { expect(view == VIEW_TOOLS, "not in Tools"); }
+static void at_home(void) { expect(view == VIEW_MENU && !menu_page && selection == 0U, "not at Home"); }
+static void on_recent_tile(void) {
+    expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_RECENT, "not on the Recent tile");
+}
+static void on_page(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTENT, "not back on the page it was opened from");
+}
+static void on_hardware(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_HARDWARE, "not back on the page of the app");
+}
 static void nothing_read(void) { expect(!card->log_opens, "the log was opened, although the list came along"); }
 static void read_once(void) { expect(card->log_opens == 1 && card->log_reads == 1, "not one read of the log"); }
 static void one_append(void) {
@@ -279,14 +287,28 @@ static void compacted(void) {
     wakeups = 0;
 }
 static void stays_quiet(void) { expect(wakeups <= 1, "the idle menu woke up"); }
-static void at_recent_row(void) { view = VIEW_TOOLS; selection = TOOL_RECENT; }
+static void at_recent_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, MENU_NODE_MANAGE_CONTENT_RECENT);
+}
+static void at_tester(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+}
+static void at_wifi(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI);
+}
+static void at_song(void) {
+    view = VIEW_MEDIA_ENTRIES;
+    media_section = CATALOG_MEDIA_SECTION_LISTEN;
+    active_media_category = 0U;
+    selection = 1U;
+}
 static void one_page(void) { expect(recent_shown() == 9U && !recent_pages(), "not one screen"); }
 static void two_pages(void) { expect(recent_shown() == 18U && recent_pages(), "not two screens"); }
 static void four_pages(void) { expect(recent_shown() == 36U, "not four screens"); }
-static void label_off(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: OFF"), "wrong label"); }
-static void label_9(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: 9"), "wrong label"); }
-static void label_18(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: 18"), "wrong label"); }
-static void label_36(void) { expect(!strcmp(tools_item[TOOL_RECENT], "RECENT GAMES: 36"), "wrong label"); }
+static void label_off(void) { expect(!strcmp(current_selected_text(), "RECENT LIST: OFF"), "wrong label"); }
+static void label_9(void) { expect(!strcmp(current_selected_text(), "RECENT LIST: 9"), "wrong label"); }
+static void label_18(void) { expect(!strcmp(current_selected_text(), "RECENT LIST: 18"), "wrong label"); }
+static void label_36(void) { expect(!strcmp(current_selected_text(), "RECENT LIST: 36"), "wrong label"); }
 
 #define RUN(want, ...) run((const struct step[]){ __VA_ARGS__, { (u64)-1, done } }, want)
 
@@ -337,8 +359,8 @@ static void want(u32 count, const u32 *list) {
 static void from_play_to_resume(void) {
     scenario = "a new card";
     new_card();
-    wanted_count = 0;
-    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, press_menu}, {6003, at_home}, {6004, done});
+    /* Nothing was opened yet, so there is no list to show. */
+    RUN(0, {6000, press_menu}, {6001, at_home}, {6004, done});
 
     scenario = "playing";
     play(0);
@@ -356,19 +378,36 @@ static void from_play_to_resume(void) {
     WANT(1, 2, 0);
     RUN(ACTION_LAUNCH, {6000, press_menu}, {6001, press_down}, {6002, press_a});
     one_append();
-    RUN(0, {5000, list_open}, {6001, nothing_read}, {6002, press_b}, {6003, at_home}, {6004, done});
+    RUN(0, {5000, list_open}, {6001, nothing_read}, {6002, press_b}, {6003, on_recent_tile}, {6004, done});
 
     scenario = "after a restart";
     restart();
     RUN(0, {6000, read_once}, {6001, press_menu}, {6002, list_open}, {6003, read_once}, {6004, done});
 
-    scenario = "after a tool";
+    scenario = "an app, a song and the games in one list";
     RUN(ACTION_INPUT_TESTER, {6000, at_recent_row}, {6001, press_menu}, {6002, list_open},
-        {6003, press_menu}, {6004, on_tools}, {6005, press_down}, {6006, press_down}, {6007, press_down},
-        {6008, press_a});
+        {6003, press_menu}, {6004, on_page}, {6005, at_tester}, {6006, press_a});
+    RUN(ACTION_LAUNCH, {6000, on_hardware}, {6001, at_song}, {6002, press_a});
+    wanted_count = 5;
+    wanted[0] = ITEM_MEDIA | 1U;
+    wanted[1] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    for (u32 i = 0; i < 3U; i++) wanted[i + 2U] = games[(const u32[]){1, 2, 0}[i]];
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, nothing_read}, {6003, done});
+    restart();
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    /* Opened from the list, the app moves up and is there once. */
+    RUN(ACTION_INPUT_TESTER, {6000, list_open}, {6001, press_down}, {6002, press_a});
+    wanted[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    wanted[1] = ITEM_MEDIA | 1U;
+    RUN(0, {5000, list_open}, {6000, done});
+    /* A settings screen is not activity. */
+    RUN(ACTION_WIFI, {6000, at_wifi}, {6001, press_a});
+    restart();
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    restart();
     put("recent-games", "2\n");
-    want(2, (u32[]){1, 2});
-    RUN(0, {6000, on_tools}, {6001, press_menu}, {6002, list_open}, {6003, done});
+    wanted_count = 2;
+    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
 }
 
 static void on_the_handheld(void) {
@@ -384,8 +423,8 @@ static void on_the_handheld(void) {
     }
     RUN(0, {6000, press_menu}, {6001, one_page}, {6002, press_menu}, {6003, at_recent_row},
         {6004, press_a}, {6005, label_18}, {6006, press_menu}, {6007, two_pages}, {6008, press_menu},
-        {6009, on_tools}, {6010, press_a}, {6011, label_36}, {6012, press_menu}, {6013, four_pages},
-        {6014, press_menu}, {6015, press_a}, {6016, label_off}, {6017, press_menu}, {6018, on_tools},
+        {6009, on_page}, {6010, press_a}, {6011, label_36}, {6012, press_menu}, {6013, four_pages},
+        {6014, press_menu}, {6015, press_a}, {6016, label_off}, {6017, press_menu}, {6018, on_page},
         {6019, done});
     f = find("recent-games", 0);
     expect(f && f->size == 1 && f->data[0] == '0', "off was not saved");
@@ -414,8 +453,9 @@ static void on_the_handheld(void) {
 static void brightness_chord(void) {
     scenario = "Menu and a volume key";
     new_card();
-    put(LOG, "");
-    wanted_count = 0;
+    play(0);
+    restart();
+    WANT(0);
     RUN(0, {6000, hold_menu}, {6001, list_open}, {6100, backlight_moved}, {6101, at_home},
         {6200, backlight_moved}, {6201, at_home}, {6300, release_menu}, {6301, at_home},
         {6400, press_menu}, {6401, list_open}, {6500, backlight_moved}, {6501, list_open},

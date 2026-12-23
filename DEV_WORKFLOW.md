@@ -203,7 +203,7 @@ with `./bird-usb.sh setup-battery-settings`. On independent systems
 `powerstate.service` owns the same settings unless a local charge-limit
 unit already exists, including a mask. Check `limiter_unit` in the
 snapshot. The installer leaves an active native owner alone.
-**Tools > Battery** adjusts the charge
+**Manage > Hardware > Battery** adjusts the charge
 limit in 5% steps and can inhibit charging whenever USB power is connected.
 Switching USB passthrough off resumes the saved limit. A 100% limit leaves
 charging under the normal hardware policy. Battery assist is automatic in

@@ -391,7 +391,7 @@ Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.
 
-On the handheld, **Tools > Import saves** (launcher action 19) runs
+On the handheld, **Manage > Content > Saves** (launcher action 19) runs
 [import_screen.py](../kernel/rocknix/provision/import_screen.py) from the
 menu with no game running. It takes the library index lock, mounts each
 partition of the TF2 card read-only (`ro,noexec`, and `noload` for ext4

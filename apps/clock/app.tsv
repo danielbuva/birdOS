@@ -1,0 +1,14 @@
+birdapp	1
+id	clock
+number	1
+version	1.0
+name	Clock
+about	Clock, alarms, timer and stopwatch
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/clock
+row	tools	CLOCK	clock
+row	tools	STOPWATCH	stopwatch
+row	tools	TIMER	timer
+needs	sound
+on	waiting	waiting	bin/clock-wait

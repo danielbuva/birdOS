@@ -5,8 +5,8 @@ meant to take U-Boot proper's place at `0x4a000000`. U-Boot stays behind it
 on the card and starts whenever bird-boot meets something it does not know.
 
 **State: experiment.** It starts Linux on the
-[emulated board](../../tools/cloud/README.md#boot-order-guest). It has not run
-on a unit, no loader image contains it and nothing installs it. A loader
+[emulated board](../../tools/cloud/README.md#boot-order-guest). It started
+A from memory once, on 2026-12-23, and is in no loader. A loader
 needs dani's yes for the exact file.
 
 ## What it does

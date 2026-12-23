@@ -86,10 +86,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
 console = (SYSTEM / "console.sh").read_text()
 assert "-I/contract \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
-# Tools > Bluetooth: the launcher's handoff reaches the screen, which is the
+# Manage > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
 # same program, so nothing new is resident or started at boot.
-launcher = (REPO / "launcher/bird-launcher.c").read_text()
-assert "#define ACTION_BLUETOOTH 18" in launcher and '"UPDATE", "BLUETOOTH",' in launcher
+menu = (REPO / "launcher/menu.generated.h").read_text()
+assert "#define ACTION_BLUETOOTH 18" in menu and "MENU_KIND_OPEN, ACTION_BLUETOOTH," in menu
 supervisor = (REPO / "kernel/rocknix/stock-root/supervisor.sh").read_text()
 assert "BLUETOOTH=/usr/bin/bird-bluetooth" in supervisor and '"$BLUETOOTH" screen' in supervisor
 source = (SYSTEM / "bird-bluetooth.c").read_text()

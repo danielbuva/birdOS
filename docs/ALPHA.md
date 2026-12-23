@@ -14,9 +14,9 @@ Nothing is published until dani says so. To install it, see
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
   most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
-  Tools > Bluetooth, where nobody has paired a controller on a console yet.
+  Manage > Network > Bluetooth, where nobody has paired a controller on a console yet.
 - **Joining Wi-Fi is barely tested.** With the fixes for the next build, one
-  console joined one network from Tools > Wi-Fi. PortMaster needs it to download
+  console joined one network from Manage > Network > Wi-Fi. PortMaster needs it to download
   games.
 - **The console may restart by itself.** We saw it once and do not know why.
 - **There is no TV output yet.**
@@ -37,7 +37,7 @@ Tell us in the Discord, or open a
 3. How much memory your console has, and your card's brand and size.
 4. A photo or video, if it helps.
 
-Then open **Tools > Problem report** on the console. It saves one file,
+Then open **Manage > System > Diagnostics > Problem report** on the console. It saves one file,
 `Bird/reports/report-01.txt` on the BIRD-DATA drive, with your birdOS version,
 settings and recent logs. Put the card in your computer and attach that file.
 It leaves out the names of your games and files, Wi-Fi networks, addresses and
@@ -95,7 +95,7 @@ The rest of this page is for the people building birdOS.
 
 ## Updating an alpha
 
-Testers copy one file to BIRD-DATA and choose **Tools > Update**
+Testers copy one file to BIRD-DATA and choose **Manage > Software > Updates**
 ([how it works](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). It works on C
 and A. dani decided on 2026-12-22 that
 the alpha waits for it. This is why:

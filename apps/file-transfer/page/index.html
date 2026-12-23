@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>birdOS</title>
+<style>/*STYLE*/</style>
+<main>
+  <header><h1>birdOS</h1><span id="space"></span></header>
+  <form id="door" hidden>
+    <label for="code">Type the code from the handheld</label>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="XXXX-XXXX">
+    <button>Open</button>
+    <p id="wrong" role="alert"></p>
+  </form>
+  <div id="room" hidden>
+    <section id="drop">
+      <p class="big">Drop games, saves, ports, music, books or films here</p>
+      <div class="row">
+        <label class="button">Choose files<input id="files" type="file" multiple></label>
+        <label class="button quiet" id="folderButton">Choose a folder<input id="folder" type="file" webkitdirectory></label>
+      </div>
+      <p class="dim">ZIPs too. Everything finds its own place, and you see where before it's sent.</p>
+    </section>
+    <p id="note" role="status"></p>
+    <section id="plan" hidden></section>
+    <section id="sending" hidden>
+      <p id="now"></p>
+      <progress id="bar" max="1" value="0"></progress>
+      <p class="dim" id="rate"></p>
+      <button class="quiet" id="stop">Stop</button>
+    </section>
+    <section id="card">
+      <div class="row"><button class="quiet" id="look">See what's on the handheld</button>
+      <button class="quiet" id="saves">Copy of all saves</button></div>
+      <div id="shelf" hidden></div>
+    </section>
+  </div>
+</main>
+<script>/*SCRIPT*/</script>
+</html>

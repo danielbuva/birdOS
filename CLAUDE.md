@@ -23,6 +23,12 @@ only what the task needs:
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
 | Making the menu interchangeable, from the early start on (proposal) | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
+| Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
+| App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
+| Clock, alarms and timer, and the command line | [clock](apps/clock/README.md), [terminal](apps/terminal/README.md) |
+| Playtime and screen time: the journal, what is counted, limits | [PLAYTIME](docs/PLAYTIME.md) |
+| Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
+| Saves and games in step: the shared rules, RomM, what comes next | [SYNC](docs/SYNC.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
@@ -36,7 +42,7 @@ only what the task needs:
 | Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
-| How long the power button is held to start (source only) | [POWER_KEY](docs/POWER_KEY.md) |
+| How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
 | Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
@@ -49,9 +55,10 @@ only what the task needs:
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
-| Recent games on the Menu button, and their setting | [RECENT_GAMES](docs/RECENT_GAMES.md) |
+| The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
+| Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
-| Wi-Fi: Tools > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
+| Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
@@ -207,7 +214,8 @@ configurator live in `site/` and `configurator/`.
 ## Launcher
 
 Active path: `launcher/bird-launcher.c`, `launcher/catalog.generated.h`
-(from `generate-launcher-catalog.py`), `firmware/generate-launcher-bootlogo.py`,
+(from `generate-launcher-catalog.py`), `launcher/menu.generated.h` (from
+`generate-launcher-menu.py`), `firmware/generate-launcher-bootlogo.py`,
 the two builders in `kernel/rocknix/` and `launcher-runtime-host.c`.
 
 Architecture:
@@ -230,7 +238,9 @@ Readiness:
   are different contracts. Never infer one from another.
 
 Keep this behavior:
-- Play, Listen, Read and Watch. D-pad navigation, wrapping and paging. A
+- The nine roots and their trails from `launcher/menu.tsv`. A simple setting is a
+  row there, never an app of its own. No page that only says it is empty.
+- D-pad navigation, wrapping and paging. A
   selects. B goes back and reloads the main page.
 - Favorites persistence, cached browsing before storage, pending launch.
 - Exact page and selection after content. Game and media request handoff.

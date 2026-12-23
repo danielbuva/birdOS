@@ -261,8 +261,8 @@ barrier.
 
 The home view has a narrow vertical rail labelled `HOME`; its cream top bar is
 otherwise reserved for the vertical battery icon and percentage. Nested Play, Systems,
-Favorites and media views place their full path in the top bar as fixed
-breadcrumbs while retaining the battery at the right. The content surface is
+Favorites and media views place their path in the top bar as fixed
+breadcrumbs, without its first names when it would not fit, while retaining the battery at the right. The content surface is
 a fixed opaque burgundy panel over the backdrop. It does not use per-pixel
 alpha or runtime alpha blending. The centered 400x288 content surface keeps
 nine complete rows and the MiSTer reference's 1.39 panel aspect ratio. The
