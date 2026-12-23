@@ -18,9 +18,9 @@ grep -A1 -Fx '	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"' "$SUPERVISOR" | 
 grep -Fq 'RUNNER=/flash/bird/run-content.sh' "$SUPERVISOR"
 grep -Fq 'INPUT_TESTER=/flash/bird/bird-input-tester' "$SUPERVISOR"
 grep -Fq 'PIDWAIT=/flash/bird/bird-pidwait' "$SUPERVISOR"
-grep -Fq 'bird launcher startup failure reason=%s result=%s; stopping' \
+grep -Fq 'bird launcher startup failure reason=%s result=%s uptime=' \
 	"$SUPERVISOR"
-grep -Fq 'bird launcher unexpected post-frame exit=%s; stopping' "$SUPERVISOR"
+grep -Fq 'bird launcher unexpected post-frame exit=%s' "$SUPERVISOR"
 grep -Fqx 'Restart=no' "$SERVICE"
 
 if grep -Eq 'KERNEL\.fallback|extlinux\.fallback|ATTEMPTS|boot-attempt|reset_boot_attempts|systemctl reboot --force|startup_backoff|runtime_backoff' \
@@ -319,6 +319,36 @@ noticed ':'
 sed -i.bak 's/exit 5/exit 143/' "$RUNNER"
 noticed ''
 sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
+# A crashed menu starts again. The third crash, each within a minute of the
+# last, shows the message and switches off. check-menu-crash-guest.sh runs it.
+eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
+MENU_CRASH_TEXT=text INPUT_TESTER=screen
+timeout() { echo "screen $1 $3" >>"$CALLS"; }
+request_poweroff() { echo off >>"$CALLS"; return 74; }
+crashes() {
+	WANT=$1 MENU_CRASHES=0 MENU_CRASHED_AT=0
+	shift
+	: >"$CALLS"
+	for AT in "$@"; do
+		uptime_now() { echo "$AT.50"; }
+		menu_crashed >/dev/null
+	done
+	[ "$(tr '\n' ';' <"$CALLS")" = "$WANT" ]
+}
+HEALTH_REASON= LAUNCHER_RESULT=139
+crashes '' 100 101
+crashes 'screen 60s --notice;off;' 100 101 102
+crashes 'screen 60s --notice;off;' 100 160 220
+crashes '' 100 101 162 163
+# Refused, with a save unfinished: the menu came back and crashed again.
+crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
+for LAUNCHER_RESULT in 129 130 143; do
+	for HEALTH_REASON in '' child-exit; do ! (menu_crashed) || exit 1; done
+	HEALTH_REASON=first-frame-timeout
+	crashes '' 100
+done
+unset -f timeout
+uptime_now() { echo 1.00; }
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p' "$SUPERVISOR")"
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
