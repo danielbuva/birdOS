@@ -22,7 +22,7 @@ names = re.findall(r"^\tP_(\w+),", (src / "slot-pack.h").read_text(), re.M)
 d = (src / "ui.pack").read_bytes()
 n = struct.unpack_from("<I", d, 4)[0]
 assert n == len(names)
-first = re.compile(r"GROUND|SLOT_EMPTY|BOLT|HEART|G16_.*|T_GAME.*|T_FAV.*")
+first = re.compile(r"GROUND|SLOT_EMPTY|BOLT|HEART|G16_.*|SHADOW_.*|T_GAME.*|T_FAV.*")
 head, body = bytearray(d[:16]), bytearray()
 for i, name in enumerate(names):
     at, wh, fmt, xa = struct.unpack_from("<4I", d, 16 + 16 * i)

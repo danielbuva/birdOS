@@ -173,7 +173,14 @@ static void cart_picture(struct scene *s, int c, int kind, float x, float y, flo
 	const uint8_t *k = s->carts[c].colour;
 	if (t)
 		put(s, t, x, y, w, h, alpha);
-	else
+	else if (kind == WANT_FACE && s->ui[P_SHADOW_GBA + s->carts[c].shell].px) {
+		/* not in memory yet: a plain cartridge with a paper label in its colour */
+		static const float paper[3][4] = { { 48, 50, 264, 137 }, { 45, 95, 222, 190 }, { 44, 110, 224, 180 } };
+		static const uint32_t body[3] = { 0x39393f, 0x8f8d88, 0x6d6a78 };
+		const float *l = paper[s->carts[c].shell], u = w / (s->carts[c].shell ? 312 : 360);
+		inked(put(s, &s->ui[P_SHADOW_GBA + s->carts[c].shell], x, y, w, h, alpha), body[s->carts[c].shell]);
+		rect(s, x + l[0] * u, y + l[1] * u, l[2] * u, l[3] * u, (uint32_t)(k[2] << 16 | k[1] << 8 | k[0]), alpha);
+	} else
 		rect(s, x, y, w, h, (uint32_t)(k[2] << 16 | k[1] << 8 | k[0]), alpha);
 }
 

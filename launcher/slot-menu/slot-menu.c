@@ -146,6 +146,7 @@ static const uint8_t *map_file(int dir, const char *p, size_t *size, int *keep)
 
 /* ---- cartridge pictures ---- */
 struct cart_file { const uint8_t *p; size_t size; int fd; };
+static struct cart_file rest;			/* names, chips, settings */
 static struct cart_file from_card;		/* everything */
 static struct cart_file from_boot;		/* only the first view */
 static struct tex face_tex[MAX_CARTS][3];
@@ -212,7 +213,16 @@ static int apps_ready, pressed;
 static int look_ahead(void)
 {
 	const struct shelf *f = &S.shelf[S.at];
+	static size_t rest_at;
+	static int asked;
 	int want[64][2], n = 0, busy = 0;
+	if (apps_ready && rest_at < rest.size) {
+		/* first everything small, so no name or chip is ever read while a picture is due */
+		size_t piece = rest.size - rest_at < 262144 ? rest.size - rest_at : 262144;
+		if (!asked) sc(30, 1, 0, 3 << 13, 0, 0, 0), sc(223, rest.fd, (long)rest_at, (long)piece, 3, 0, 0), sc(30, 1, 0, 0, 0, 0, 0), asked = 1;
+		if (resident(rest.p + rest_at, piece)) rest_at += piece, asked = 0;
+		return 1;
+	}
 	if (!from_card.p || !f->n || (!apps_ready && !pressed))
 		return 0;
 	for (int d = 1; d <= (apps_ready ? 6 : 2); d++)
@@ -355,8 +365,9 @@ static void load_state(void)
 static void open_packs(void)
 {
 	size_t n;
-	const uint8_t *p = map_file(state_dir, PACK_CARD, &n, 0);
+	const uint8_t *p = map_file(state_dir, PACK_CARD, &n, &rest.fd);
 	if (p) {
+		rest.p = p, rest.size = n;
 		/* The first pictures stay where they are, the rest join them. */
 		static struct tex had[P_COUNT];
 		memcpy(had, S.ui, sizeof had);
@@ -573,6 +584,7 @@ static int application(void)
 			if (scene_hold(&S) && hold < 1) hold = 1;
 			if (hold && (u64)hold < ms) ms = (u64)hold, why = 1;
 			if (ahead && ms > 15) ms = 15, why = 2;
+			else if (S.save && state_dir >= 0 && ms > 100) ms = 100, why = 3;	/* writing may block, so not between pictures */
 #ifdef SLOT_PACE
 			if (!hold) pace_say();
 			else pace.last = 0;
@@ -581,13 +593,23 @@ static int application(void)
 			r = sc(73, (long)q, 3, (long)&t, 0, 0, 0);
 			if (r < 0)
 				continue;
+			if (r == 0 && why == 3) {
+				S.save = 0, save_state();
+				continue;
+			}
 			if (r == 0 && why == 2) {
 				ahead = look_ahead();
 				continue;
 			}
 			if (r == 0 && why == 0) {
 				read_status();
-				if (serial != (int)S.text_serial[0]) wait_blank(), show();
+				if (serial != (int)S.text_serial[0]) {
+					wait_blank();
+#ifdef SLOT_PACE
+					pace.begin = ticks_us();
+#endif
+					show();
+				}
 				continue;
 			}
 			last_us = 0;
@@ -634,8 +656,6 @@ static int application(void)
 			if (S.launch > 0)
 				launch();
 			ahead = packs && look_ahead();
-			if (S.save && S.phase == PH_SHELF)
-				S.save = 0, save_state();
 		}
 	}
 }
