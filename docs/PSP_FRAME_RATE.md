@@ -217,6 +217,20 @@ the blinking menu line in WipEout. They are not installed yet. 0003 has not run 
 [texture walk](../tools/system/psp-gpu-trials/0004-texture-range.patch) is measured, but in no recipe: PPSSPP 2.0
 has its own answer to it.
 
+**A PSP dialog flashes when 1 or 3 pictures are skipped.** The game draws its menu before the picture change and the PSP's
+own window (saving, loading) after it. With an even cycle one of the two buffers never gets the window. Pictures
+shown with it and without it, in one game's load window, one run each:
+
+| Skip | Installed (Dec 23) | With both patches |
+| --- | --- | --- |
+| 3 | 181 / 59 | 180 / 60 |
+| 2 | 180 / 0, card icon mostly missing | 240 / 0 |
+| 1 | 90 / 90 | not run |
+| 0 | 240 / 0 | not run |
+
+Skip 2 is no way out on the installed version: that game's race start then runs at 78 to 84% speed and the sound breaks
+up over 1000 times a minute, against 5 with the installed skip 3.
+
 ## Three independent graphics trials (source and host, Dec 23)
 
 [Owner P2 follow-on](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7980529470)

@@ -1,6 +1,6 @@
 # ParaLLEl N64 as a trial core
 
-**State: run on A on 2026-12-23 from memory, three games, see below.** Not in the build,
+**State: run on A on 2026-12-23 from memory, eight games, see below.** Not in the build,
 not in `cores.lock`. The question is whether it can replace Mupen64Plus-Next, for every
 game or only where that one falls below full speed (F-Zero X).
 
@@ -45,6 +45,25 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
   in ParaLLEl. No other fault seen.
 - The save file has one layout in both cores (296,960 bytes). Each leaves the other's new file as it
   was. Not tried yet: a save with progress in it, states, 320x240, more games.
+
+## On A: five more games
+
+2026-12-23, same build and conditions, gln64 at 640x480, one run each. Mostly titles, menus and openings, not play.
+
+| | speed, today's core | ParaLLEl | sound breaks a minute | ParaLLEl's picture |
+| --- | --- | --- | --- | --- |
+| Star Fox 64 | 82.5% | 100% | 688, then 0 | Too dark |
+| Super Smash Bros. | 87.4% | 100% | 916, then 0 | Fine |
+| Perfect Dark | 91% | 100% | 484, then 0 | Broken, not usable |
+| Diddy Kong Racing | 97.8% | 100% | 125, then 0 | Broken, not usable |
+| Paper Mario | 66.6% | 100% | 1299, then 0 | Right. Today's core draws the boxes wrong |
+
+- **So gln64 can't replace our core for every game.** It fits game by game, after a look at the pictures. Glide64 and
+  Rice are in the same core and come next (`glide640`, `rice640` in `n64cmp.sh`).
+- **Why Star Fox 64 is dark:** gln64 ignores the console's gamma switch (`VI_STATUS` bit 3). Today's pictures are about the
+  square root of ParaLLEl's values. A square root at the end of each frame could fix it. Not built.
+- `parallel-n64-gfxplugin-accuracy` does nothing for gln64. Only Glide64 reads it.
+- ParaLLEl writes shader files and `gles2n64.conf` into the card's bios folder. `n64cmp.sh` lays a folder in memory over it.
 
 ## What the patch does
 
