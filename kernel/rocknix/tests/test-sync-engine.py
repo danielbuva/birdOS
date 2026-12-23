@@ -99,6 +99,31 @@ class Rules(unittest.TestCase):
             self.assertEqual(engine.blank(data), want)
 
 
+class SecondCard(Base):
+    """Games on a card in the second slot go by the title their saves have."""
+    def test_titles(self):
+        card = self.card("one", (GAME,))
+        listed = [GAME, GAME.replace("/", "/.sd2/gba/", 1), "GBA/.sd2/gba/Shelf/Away.gba"]
+        path = card.data/"Bird/library/inventory.tsv"
+        path.parent.mkdir(parents=True)
+        path.write_text("head\n" + "".join(f"a\tb\tc\tROMS/{name}\te\tf\n" for name in listed))
+        self.assertEqual(card.find("GBA", Path(GAME).stem), GAME)       # once, though both cards have it
+        self.assertEqual(card.find("GBA", "Away"), "GBA/Shelf/Away.gba")
+        self.assertTrue(card.item("GBA/Shelf/Away.gba", ".srm").path.endswith("_p2/GBA/Shelf/Away.gba/Away.srm"))
+
+    def test_save_import_finds_them(self):
+        card = self.card("one", (GAME,))
+        games = self.top/"sd/Roms/gba"
+        (games/"Shelf").mkdir(parents=True)
+        for name in ("Shelf/Away.gba", "Shelf/._Away.gba", "note.txt"):
+            (games/name).write_bytes(b"game")
+        facts = self.top/"second.json"
+        facts.write_text(json.dumps({"roots": [["ROMS", "GBA", "gba", str(games), None]]}))
+        library = engine.ios.Library(card.data, INDEX)
+        library.second = facts
+        self.assertEqual(library.games("GBA"), {Path(GAME).stem: [GAME], "Away": ["GBA/Shelf/Away.gba"]})
+
+
 class Replace(Base):
     def cuts(self, exfat):
         """Run a replacement, cut before and after every change to the disk."""

@@ -5,7 +5,9 @@
  */
 #include "boot.h"
 
+#ifndef FIRST
 #define FIRST		32768u		/* the one place BIRD ever starts */
+#endif
 #define END		0x0ffffff8u
 
 static struct { u32 fat, fat_sectors, data, cluster, root, clusters; } fs;
@@ -13,7 +15,7 @@ static struct { u32 fat, fat_sectors, data, cluster, root, clusters; } fs;
 /* Directories and the FAT, eight sectors at a time. */
 #define KEPT 16
 #define KEEP 8
-static u8 kept[KEPT][KEEP * SECTOR] __attribute__((aligned(64), section(".noinit")));
+static u8 kept[KEPT][KEEP * SECTOR] NOINIT;
 static u32 kept_at[KEPT], kept_next;
 
 static u32 le16(const u8 *p) { return p[0] | p[1] << 8; }

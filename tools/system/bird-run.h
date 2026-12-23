@@ -35,7 +35,9 @@
 #define SAVE_PROFILE STATE_DIR "/save-profile"
 #define PROFILES "/storage/.config/profile.d"
 #define RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
+#ifndef ROMS
 #define ROMS "/storage/roms/"
+#endif
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
@@ -299,9 +301,12 @@ static bool request_parts(const struct game *g)
     return result == PART_READY;
 }
 
+static bool plain_title(char *title);
 static bool save_paths(struct game *g)
 {
-    const char *title = g->path + sizeof(ROMS) - 1;
+    char title[sizeof(g->path)];
+    strcpy(title, g->path + sizeof(ROMS) - 1);
+    plain_title(title);
     return (size_t)snprintf(g->saves, sizeof(g->saves), DATA "/Saves/%s/%s", g->tuple->saves, title) < 1024 &&
            (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s/%s", g->tuple->states, title) < 1024;
 }
@@ -739,6 +744,7 @@ static pid_t spawn(char *const args[])
 #include "bird-save-queue.h"
 #include "bird-perf.h"
 #include "bird-app-run.h"
+#include "bird-owner.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1142,8 +1148,9 @@ static int session(struct game *g, struct scope *s, const char *request)
         close(fd);
     bird_perf_begin(g->tuple->core, g->app == READER);
     stage("provider-start");
-    result = g->app || (adopted(g->tuple, g->path + sizeof(ROMS) - 1) &&
-                        folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    /* What follows the core's own folder is the title. */
+    result = (g->app || adopted(g->tuple, g->saves + sizeof(DATA "/Saves/") + strlen(g->tuple->saves))) &&
+             owned_saves(g) && (g->app || (folders(g->saves) && folders(g->states))) ? play(g, s) : 1;
     stage("provider-returned");
     append_log();
     /* The game is over. Its own status must not start it again. */
@@ -1185,6 +1192,10 @@ static int run_game(const char *request)
     char text[256];
     struct timespec t;
     bool wanted = requested(&g, request);
+    if (wanted && !second_ready(g.path)) {
+        unlink(request);
+        return 1;
+    }
     if (g.app == PACKAGE) {
         unlink(request);
         return run_package(package_opener, NULL, g.path);

@@ -55,6 +55,9 @@ def writable(target):
 
 
 def unmount(target):
+    # The menu may show games of this card (docs/SECOND_CARD.md) and keep it
+    # attached. Nothing may be left to write when it is pulled.
+    quiet("mount", "-o", "remount,ro", str(target))
     return quiet("umount", str(target)) or quiet("umount", "-l", str(target))
 
 

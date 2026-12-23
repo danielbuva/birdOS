@@ -199,6 +199,7 @@ class Card:
         self.stage = data/"Bird/sync/stage"
         self.journal = home/"replacing.json"
         self._titles = None
+        self.second = {}        # {title: where a game on the second card is}
 
     # -- games
     def titles(self, folder):
@@ -212,10 +213,14 @@ class Card:
             for line in lines:
                 row = line.split("\t")
                 if len(row) == 6:
-                    path = row[3].removeprefix("ROMS/")
+                    path = ios.plain_title(row[3].removeprefix("ROMS/"))
+                    if path != row[3].removeprefix("ROMS/"):
+                        self.second.setdefault(path, Path("/storage/roms", row[3].removeprefix("ROMS/")))
                     top, _, rest = path.partition("/")
                     if rest and top in self.routes:
-                        self._titles.setdefault(top, {}).setdefault(ios.nfc(Path(path).stem), []).append(path)
+                        found = self._titles.setdefault(top, {}).setdefault(ios.nfc(Path(path).stem), [])
+                        if path not in found:
+                            found.append(path)
         if folder not in self._titles:
             self._titles[folder] = self.library.games(folder)
         return self._titles[folder]
@@ -248,7 +253,8 @@ class Card:
         if self.shut(folder):
             return []
         if folder == "PSP":
-            disc = cards.disc_id(ios.safe(self.data, "ROMS/" + game))
+            self.titles(folder)
+            disc = cards.disc_id(self.second.get(game) or ios.safe(self.data, "ROMS/" + game))
             if disc and self.folders().get(disc):
                 return [f"PSP/{disc}"]
             return [f"PSP/{disc}" for disc in self.folders()] or ([f"PSP/{disc}"] if disc else [])
@@ -259,13 +265,16 @@ class Card:
         if self._games is None:
             old, new = read_state(self.home/"psp-games.json", {}), {}
             for title in (t for found in self.titles("PSP").values() for t in found):
+                known = old.get(title)
                 try:
-                    info = ios.safe(self.data, "ROMS/" + title).stat()
+                    path = self.second.get(title) or ios.safe(self.data, "ROMS/" + title)
+                    info = path.stat()
                 except (OSError, ValueError):
+                    if known and title in self.second:
+                        new[title] = known      # a backup has the card just now
                     continue
                 mark = [info.st_size, int(info.st_mtime)]
-                known = old.get(title)
-                new[title] = known if known and known[:2] == mark else mark + [cards.disc_id(self.data/"ROMS"/title)]
+                new[title] = known if known and known[:2] == mark else mark + [cards.disc_id(path)]
             if new != old:
                 write_state(self.home/"psp-games.json", new)
             self._games = {title: known[2] for title, known in new.items() if known[2]}

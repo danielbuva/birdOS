@@ -1553,6 +1553,8 @@ is mounted, so the watchdog's hard restart cannot damage a partition.
 
 It writes that image to the data partition and nothing to BIRD or the loader area.
 
+`--installed` and `--way-back` try [bird-boot](../../bird-boot/README.md#before-a-unit) in U-Boot's place.
+
 ## Safety
 
 The module never writes storage. It refuses to arm with secondary CPUs

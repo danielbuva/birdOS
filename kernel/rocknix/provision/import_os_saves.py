@@ -194,8 +194,18 @@ class Report:
             {"source": str(source), "reason": reason, **({"dest": dest} if dest else {}), **extra})
 
 
+def plain_title(path):
+    """What a game's saves go by. SNES/.sd2/sfc/Game.sfc lies on the second
+    card and is SNES/Game.sfc (docs/SECOND_CARD.md)."""
+    top, second, rest = path.partition("/.sd2/")
+    return f"{top}/{rest.partition('/')[2]}" if second else path
+
+
 class Library:
-    """Games on the birdOS card, by folder and stem, read once."""
+    """Games on the birdOS card and on one attached beside it, by folder and
+    stem, read once."""
+
+    second = Path("/run/bird/second-card.json")
 
     def __init__(self, data, index):
         self.data, self.index, self.cache = data, index, {}
@@ -216,6 +226,18 @@ class Library:
                 for path in walk(top):
                     if path.suffix.lower() in exts:
                         rel = path.relative_to(self.data/"ROMS").as_posix()
+                        table.setdefault(nfc(path.stem), []).append(rel)
+            try:
+                roots = json.loads(self.second.read_text())["roots"]
+            except (OSError, ValueError):
+                roots = []
+            for root, directory, _, place, only in roots:
+                if (root, directory) != ("ROMS", folder):
+                    continue
+                files = walk(place) if only is None else sorted(p for p in Path(place).glob("[!.]*") if p.is_file())
+                for path in files:
+                    rel = f"{folder}/{path.relative_to(place).as_posix()}"
+                    if path.suffix.lower() in (only or exts) and rel not in table.get(nfc(path.stem), ()):
                         table.setdefault(nfc(path.stem), []).append(rel)
             self.cache[folder] = table
         return self.cache[folder]
