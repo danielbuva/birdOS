@@ -16,6 +16,7 @@
 #define CMD		(MMC + 0x18)
 #define ARG		(MMC + 0x1c)
 #define RINT		(MMC + 0x38)
+#define RESPONSE	(MMC + 0x20)
 #define STATUS		(MMC + 0x3c)
 #define DMAC		(MMC + 0x80)
 #define DLBA		(MMC + 0x84)
@@ -37,6 +38,9 @@
 #define READ_ONE		(0x80002340u | 17)
 #define READ_MANY		(0x80003340u | 18)
 
+/* What the card itself calls an error, as U-Boot's MMC_STATUS_MASK has it. */
+#define CARD_ERRORS		(~0x0206bf7fu)
+
 #define IDST_ERRORS		(1u << 2 | 1u << 4 | 1u << 5 | 1u << 9)
 
 struct descriptor { u32 config, bytes, to, next; };
@@ -48,6 +52,13 @@ struct descriptor { u32 config, bytes, to, next; };
 #define D_CHAIN		(1u << 4)
 #define D_END		(1u << 5)
 #define D_OWN		(1u << 31)
+/*
+ * The controller can say it is done although the data never reached RAM. So the
+ * last word of every piece holds this before the read, as in the first stage.
+ * Nothing else would notice a FAT, a selector, a tree or an archive of the last
+ * start that is still there.
+ */
+#define MARK		0xdeadb12d
 static struct descriptor list[PIECES] __attribute__((aligned(64), section(".noinit")));
 
 /* Cards pause for about 250 ms at times. Both limits end well before the watchdog. */
@@ -76,6 +87,13 @@ static void command(u32 sector, u32 sectors)
 	writel(sectors > 1 ? READ_MANY : READ_ONE, CMD);
 }
 
+static u32 *last_word(u64 to, u64 bytes, u32 piece)
+{
+	u64 end = (piece + 1) * PIECE;
+
+	return (u32 *)(to + (end < bytes ? end : bytes)) - 1;
+}
+
 int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 {
 	u64 bytes = sectors * SECTOR, seen = 0, since;
@@ -92,6 +110,8 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 		list[i].bytes = left >= PIECE ? 0 : left;	/* 0 is 64 KiB */
 		list[i].to = (to + i * PIECE) >> 2;
 		list[i].next = i == pieces - 1 ? 0 : (u64)&list[i + 1] >> 2;
+		*last_word(to, bytes, i) = MARK;
+		cache_write((u64)last_word(to, bytes, i), (u64)last_word(to, bytes, i) + 4);
 	}
 	cache_write((u64)list, (u64)&list[pieces]);
 	cache_drop(to, to + bytes);
@@ -138,7 +158,7 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 	}
 	idst = readl(IDST);
 	writel(idst, IDST);
-	if (idst & IDST_ERRORS)
+	if (idst & IDST_ERRORS || readl(RESPONSE) & CARD_ERRORS)
 		return BROKEN;
 	writel(rint, RINT);
 	writel(0, DMAC);
@@ -149,6 +169,9 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 	clrbits_le32(GCTRL, GCTRL_DMA);
 	/* The CPU may have fetched lines ahead of the controller. */
 	cache_drop(to + seen, to + bytes);
+	for (i = 0; i < pieces; i++)
+		if (*last_word(to, bytes, i) == MARK)
+			return BROKEN;
 	if (arrived)
 		arrived(bytes, 0);
 	return OK;

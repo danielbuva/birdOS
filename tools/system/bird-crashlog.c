@@ -40,6 +40,10 @@
 #define PMIC "/sys/bus/i2c/devices"
 /* The hold in ms, from axp717-power-key.patch. */
 #define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
+/* The RTC's words that survive a restart. The loader counts unfinished starts in
+ * the seventh (kernel/uboot-fast/jump/patches/safe.patch, kernel/bird-boot/boot.c). */
+#define RTC_WORDS "/sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"
+#define UNFINISHED (6 * 4)
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
 #define DATA "/storage/bird-data"
@@ -274,6 +278,22 @@ static void power_key(void)
     int fd = open(path, O_WRONLY | O_CLOEXEC);
     if (fd < 0 || write(fd, START_HOLD, sizeof START_HOLD - 1) != sizeof START_HOLD - 1)
         perror("bird-crashlog: power key");
+    if (fd >= 0)
+        close(fd);
+}
+
+/* This start is done, so the loader need not try another way next time. U-Boot
+ * clears the count itself before Linux. bird-boot leaves it to us. */
+static void started(void)
+{
+    char path[512];
+    unsigned char word[4];
+    at(path, sizeof path, RTC_WORDS);
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    /* Little endian: "BSF" above the count. */
+    if (fd >= 0 && pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3) &&
+        pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4)
+        perror("bird-crashlog: count of unfinished starts");
     if (fd >= 0)
         close(fd);
 }
@@ -709,6 +729,7 @@ int main(int argc, char **argv)
     if (argc == 2)
         strcpy(root, argv[1]);
 
+    started();
     power_key();
 
     char pstore[256], path[512], log[256], crash[256];
