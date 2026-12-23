@@ -502,27 +502,26 @@ The fresh-read divergence therefore is not explained solely by the
 active button pulse. Do not turn off keyboard reconciliation or change
 the save format to make the cloud probe pass.
 
-### Task 92: proposed libretro-only cheat-database work elimination
+### Super Nintendo start without fingerprints
 
-The **unselected** [experimental patch](../tools/system/snes9x-cheat-db-experimental.patch)
-was dry-run checked against the exact prepared pinned Snes9x source.
-`libretro/Makefile` supplies `__LIBRETRO__`; the ROM SHA value's only
-reader is the standalone cheat database importer. Its GTK/Qt/Win32
-callers are outside that selected frontend; ordinary libretro cheat
-APIs and file loading are separate. The proposal guards both digest
-calls and the standalone-only importer with that build distinction,
-so a future accidental libretro caller fails to build rather than
-quietly using an uncomputed digest. Non-libretro import, CRC/checksum,
-content checks, and all signed distribution verification remain intact.
-There is no change to the selected recipe or installed system.
+snes9x made a SHA-256, a CRC and a sum of the whole game at every start. The SHA-256 looks
+the game up in the cheat list of the GTK, Qt and Windows programs, the CRC names it in a
+message and in recorded movies, and the sum colors a text. libretro uses none of them. It
+also cleared the 12 MB for the cartridge three times.
+[snes9x-start.patch](../tools/system/snes9x-start.patch) leaves both out. An accidental
+libretro caller of the cheat list fails to build. It takes the place of the cheat list
+patch that waited here as task 92.
 
-Needs owner/Mac: compare exact baseline and candidate using the same
-SDK, normal authored workloads (including different ordinary ROM sizes),
-metadata/CRC, picture, sound, input, save/reload and ordinary cheats;
-also check standalone cheat database import. Collect matched instruction
-counts and guest memory, not hardware latency estimates. No validation
-beyond exact-source patch application is claimed. The buffer ownership
-and initialization proposal remains separate.
+| Host, x86 | Before | After |
+| --- | --- | --- |
+| Load and first picture, 6 MB game | 574 million instructions, 49 ms | 16 million, 7 ms |
+| Load and first picture, 32 KB game | 55 million, 6 ms | 15 million, 3 ms |
+| Memory with the 6 MB game | 28.0 MB | 21.8 MB |
+
+Pictures, sound and saved positions are the same byte for byte for seven made-up cartridges
+from 32 KB to 6 MB, one with a copier header and one of an odd size, played, reset and loaded
+twice in one session. Positions load both ways. On A about 220 ms of processor time went into
+these sums for a 6 MB game. The new core has not run on a unit.
 
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
@@ -676,29 +675,6 @@ No format/default changes or rejection of malformed data claimed.
 Needs Mac: exact integrated binaries and broader ordinary title/save
 coverage, using the same supported-state controls.
 
-### Task 92: first ordinary candidate comparison (QEMU-user)
-
-The unselected cheat-database experiment now builds in a clean separate
-root with Debian AArch64 GCC/G++14.2 and the same recipe options as its
-baseline. All 845 ordinary source-file identities were checked; exactly
-the three proposal files differ. The resulting ELF is 2,436,776 bytes
-versus 2,436,920 bytes (144 bytes smaller, same build/strip treatment).
-No installed recipe changed.
-
-On the existing 32 KiB original `Frame.sfc` diagnostic, QEMU-user
-10.0.13, fresh ordinary play, write and read arms per binary all
-closed. Each arm observed 240 distinct pictures, 127,949 nonzero stereo
-frames, 3,840 input queries and 32 pressed replies. Baseline versus
-candidate matched **240/240 entire callback rows on each arm**. Both
-normal generated states were 823,407 bytes and byte-identical
-(SHA-256 `15aea29ca9ebc2dd2bb8e29563a2fde2f3e9a631b309f409be5965146cdb9560`).
-
-This is one normal authored workload, not a speed claim or coverage of
-large titles, standalone importer, cheat operations, CRC metadata or
-actual installed frontend path. Keep the candidate unselected until
-those normal comparisons and matched instruction/memory observations
-are available. No buffer-architecture change accompanies it.
-
 ### Further authentic state pairs (task 84, QEMU-user)
 
 Rootless Debian AArch64 GCC 14.2 and independent exact pre-continuity
@@ -722,17 +698,6 @@ stopped without covering the remaining scenarios. This establishes
 that the read was refused, not that a running game would be untouched.
 No synthetic/damaged state input or production state-format change.
 Needs Mac: exact integrated binaries and supported-state compatibility.
-
-### Task 92: bounded load dispatch attempt
-
-The test-only non-PIE observer and existing bounded QEMU-user trace
-reader were tried on the normal authored Snes9x workload, with the
-same original baseline and unselected candidate as above. The stream
-hit the existing record limit before producing a complete matched
-comparison. No partial count was accepted; no cap was raised, and the
-existing boot/menu/production paths remain unchanged. The ordinary
-callback/state comparison and 144-byte ELF difference remain valid;
-load instruction cost, memory and standalone/cheat checks remain open.
 
 The updated ordinary compatibility runner `65ac133` distinguishes only
 an explicit older-reader refusal from a completed continuation, leaving

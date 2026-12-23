@@ -88,10 +88,11 @@ cores_prepare_source() {
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0 ;;
-        # A game file may be refused, but never end the frontend.
+        # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
