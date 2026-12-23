@@ -16,6 +16,7 @@ import threading
 
 CLI = Path(__file__).resolve().with_name("migrate.py")
 LAYOUT_PROBE = Path(__file__).resolve().with_name("layout_probe.py")
+VOLUME_INVENTORY = Path(__file__).resolve().with_name("inventory_volumes.py")
 FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
 REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply")
 
@@ -97,6 +98,7 @@ class Workflow:
     pending_review: tuple | None = None
     blocked_target: str | None = None
     image: str = ""
+    volume_workspace: str = ""
 
     def invalidate_review(self):
         self.save_review = self.favorites_review = self.pending_review = None
@@ -115,6 +117,8 @@ class Workflow:
             return bool(self.backup and self.source and self.planned == (self.source, self.firmware))
         if action == "verify":
             return bool(self.backup)
+        if action == "volume-inventory":
+            return bool(self.backup and self.verified == self.backup and self.volume_workspace)
         if action in ("recommend", "metadata"):
             return bool(self.backup and self.verified == self.backup)
         if action == "restore":
@@ -145,6 +149,10 @@ class Workflow:
             if self.firmware != "auto":
                 args.extend(["--from", self.firmware])
             return args
+        if action == "volume-inventory":
+            if not separate(self.backup, self.volume_workspace):
+                raise DesktopError("Choose a separate private workspace for volume projection.")
+            return [action, self.backup, "--workdir", self.volume_workspace]
         if action in ("verify", "recommend", "metadata"):
             return [action, self.backup]
         if not separate(self.source, self.target) or not separate(self.backup, self.target):
@@ -343,7 +351,28 @@ def metadata_report(report):
     return lines
 
 
+def volume_report(report):
+    lines = ["Original card volume inventory — read-only; no files installed.",
+             f"Backup kind: {report.get('backup_kind', 'unknown')}"]
+    for row in report.get("volumes", []):
+        filesystem = (row.get("filesystem") or {}).get("type", "unknown")
+        selected = "selected data" if row.get("selected_data") else "other retained volume"
+        files = len(row.get("files", []))
+        status = row.get("status", "unknown")
+        lines.append(f"• {row.get('role')} partition {row.get('partition_number')} — {filesystem}; "
+                     f"{selected}; {status}; {files:,} inventoried files")
+        if row.get("extent_sha256"):
+            lines.append(f"  Extent SHA-256: {row['extent_sha256']}")
+        if not row.get("regular_files_inventoried"):
+            lines.append("  No complete file inventory; original raw extent retained.")
+    lines.append("Save the full report for exact original file identities and held metadata. "
+                 "No inactive data is merged.")
+    return lines
+
+
 def report_lines(action, report):
+    if action == "volume-inventory":
+        return volume_report(report)
     if action == "inspect-image":
         return layout_report(report)
     if action == "recommend":
@@ -530,6 +559,16 @@ def main():
     controls["recommend"].grid(row=2, column=1, columnspan=2, sticky="e", pady=(5, 0))
     controls["metadata"] = ttk.Button(backup, text="Preview organization", command=lambda: start("metadata"))
     controls["metadata"].grid(row=2, column=0, sticky="w", pady=(5, 0))
+    def choose_volume_workspace():
+        value = filedialog.askdirectory(parent=root, mustexist=True,
+                                        title="Choose a separate private volume workspace")
+        if value and not state.busy:
+            state.volume_workspace = value
+            start("volume-inventory")
+
+    controls["volume_inventory"] = ttk.Button(backup, text="Inspect retained card volumes…",
+                                               command=choose_volume_workspace)
+    controls["volume_inventory"].grid(row=3, column=0, columnspan=3, sticky="w", pady=(5, 0))
     target = block("3. Restore to prepared birdOS", 4, "target")
     controls["target"] = ttk.Button(target, text="Choose target", command=lambda: choose("target"))
     controls["target"].grid(row=0, column=1)
@@ -592,6 +631,8 @@ def main():
         for key, widget in controls.items():
             if key in ("plan", "backup", "verify", "recommend", "metadata", "restore", *REVIEW_ACTIONS):
                 enabled = state.ready(key)
+            elif key == "volume_inventory":
+                enabled = not state.busy and bool(state.backup and state.verified == state.backup)
             elif key == "save":
                 enabled = not state.busy and last_report is not None
             else:
@@ -613,11 +654,16 @@ def main():
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
-                value = call_cli(args[1:], cli=LAYOUT_PROBE) if action == "inspect-image" else call_cli(args)
+                if action == "inspect-image":
+                    value = call_cli(args[1:], cli=LAYOUT_PROBE)
+                elif action == "volume-inventory":
+                    value = call_cli(args[1:], cli=VOLUME_INVENTORY)
+                else:
+                    value = call_cli(args)
                 results.put((action, value, None))
             except Exception as exc:
                 results.put((action, None, str(exc)))
@@ -640,7 +686,7 @@ def main():
         else:
             state.completed(action, value)
             last_report = value
-            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)

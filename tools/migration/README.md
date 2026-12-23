@@ -239,7 +239,11 @@ have no complete file inventory claim. Nonregular metadata is reported,
 not recreated. Every archived source image is rechecked before returning
 the report. The verified original raw images remain the complete recovery
 reference, and this inventory does not authorize a physical flash or
-inactive-save import.
+inactive-save import. The optional desktop wizard's **Inspect retained
+card volumes…** button invokes the same read-only inventory on the
+currently verified backup, with a separate private workspace. Save the
+full JSON to retain the exact per-volume identities. Recovery is
+currently the explicit CLI action below.
 
 To retrieve one explicitly reviewed original volume into a new separate
 directory, use its role, actual partition number, and extent SHA-256

@@ -27,6 +27,33 @@ class DesktopWorkflowTest(unittest.TestCase):
         self.assertTrue(w.ready("favorites-preview"))
         self.assertTrue(w.ready("save-preview"))
 
+    def test_original_volume_inventory_is_separate_and_read_only(self):
+        w = Workflow(backup="/tmp/backup", target="/tmp/target", volume_workspace="/tmp/work")
+        self.assertFalse(w.ready("volume-inventory"))
+        w.completed("verify", {"verified": True})
+        self.assertEqual(w.arguments("volume-inventory"),
+                         ["volume-inventory", "/tmp/backup", "--workdir", "/tmp/work"])
+        w.volume_workspace = "/tmp/backup/work"
+        with self.assertRaises(DesktopError):
+            w.arguments("volume-inventory")
+        w.volume_workspace = "/tmp/work"
+        report = {"backup_kind": "knulli-pair", "volumes": [
+            {"role": "SD1", "partition_number": 3, "selected_data": False,
+             "filesystem": {"type": "ext4"}, "status": "inventoried",
+             "regular_files_inventoried": True, "files": [{"path": "saves/game.sav"}],
+             "extent_sha256": "a" * 64},
+            {"role": "SD2", "partition_number": 1, "selected_data": True,
+             "status": "unsupported_filesystem", "regular_files_inventoried": False}]}
+        lines = "\n".join(report_lines("volume-inventory", report))
+        for phrase in ("SD1 partition 3", "other retained volume", "SD2 partition 1",
+                       "selected data", "No complete file inventory", "No inactive data is merged",
+                       "a" * 64):
+            self.assertIn(phrase, lines)
+        w.completed("volume-inventory", report)
+        self.assertEqual(w.target, "/tmp/target")
+        w.backup = "/tmp/different"
+        self.assertFalse(w.ready("volume-inventory"))
+
     def test_restore_requires_current_verified_backup(self):
         w = Workflow(backup='/tmp/backup', target='/tmp/target')
         self.assertFalse(w.ready('restore'))
@@ -57,7 +84,7 @@ class DesktopWorkflowTest(unittest.TestCase):
     def test_busy_blocks_every_operation(self):
         w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
                      ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
-        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'restore', 'inspect-image', *REVIEW_ACTIONS):
+        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'volume-inventory', 'restore', 'inspect-image', *REVIEW_ACTIONS):
             with self.subTest(action=action):
                 self.assertFalse(w.ready(action))
                 with self.assertRaises(DesktopError):
