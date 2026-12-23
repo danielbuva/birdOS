@@ -104,6 +104,14 @@ placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
 reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
 
+The `quiet-bl31` package item requires the same freshly rebuilt,
+byte-verified TF-A as the accepted loader. It suppresses the four normal
+boot notices in a separate copy. It cannot be used with `sleep`.
+The package includes `bl31-reference.elf` so the linked check can bind
+the four changes to the original symbols and compare the PSCI handlers.
+The [BL31 check](check/bl31.py) also runs the linked console code with
+and without a valid control DTB. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
 check also runs the AArch32 entry in QEMU, follows the record through

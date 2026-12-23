@@ -13,6 +13,8 @@
 # from the plain tree after reproducing the reference SPL. For a package,
 # spl:NAME applies patches/NAME.patch there only, after 0110 and 0103.
 # Unprefixed patch names still apply only to the U-Boot proper tree.
+# quiet-bl31 suppresses four boot notices in a verified BL31 copy.
+# It needs package and cannot be combined with sleep's replacement BL31.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
@@ -43,8 +45,14 @@ case ",$(echo "$*" | tr ' =' ',,')," in
 esac
 for spec in "$@"; do
     case ",${spec#*=}," in
+        *,quiet-bl31,*) case ",${spec#*=}," in
+            *,sleep,*) fail 'quiet-bl31 and sleep use different BL31 images' ;;
+        esac ;;
+    esac
+    case ",${spec#*=}," in
         *,package,*) ;;
         *,sleep,*) fail 'sleep needs package' ;;
+        *,quiet-bl31,*) fail 'quiet-bl31 needs package' ;;
         *,spl:*,*) fail 'SPL patches need package' ;;
     esac
 done
@@ -98,6 +106,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         BUILD_STRING=20260601-266-g3e4ee5852e "BUILD_MESSAGE_TIMESTAMP=\"04:37:31, Jul  1 2026\"" bl31 >/tmp/atf.log 2>&1 || { tail -20 /tmp/atf.log; exit 1; }
     cp /tmp/atf/build/sun50i_h616/release/bl31.bin /tmp/reference-bl31.bin
     echo "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673  /tmp/reference-bl31.bin" | sha256sum -c - >/dev/null
+    cp /tmp/atf/build/sun50i_h616/release/bl31/bl31.elf /tmp/reference-bl31.elf
     rm -rf /tmp/atf
     prepare
     build spl/sunxi-spl.bin
@@ -136,6 +145,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             case $item in
             clean|package|spl:*) ;;
             sleep) cat /input/sleep-bl31.bin >/tmp/bl31.bin ;;
+            quiet-bl31) python3 /jump-patches/quiet-bl31.py /tmp/reference-bl31.bin >/tmp/bl31.bin ;;
             ticks)
                 sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
                     /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch | patch -p1 --fuzz=0 -s
@@ -160,6 +170,9 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         python3 /input/time.py /result/$name/u-boot.itb 1782880730 1782880744
         if [ "$package" = 1 ]; then
             cp "$spl_elf" /result/$name/spl.elf
+            case ",$items," in
+                *,quiet-bl31,*) cp /tmp/reference-bl31.elf /result/$name/bl31-reference.elf ;;
+            esac
             cat /tmp/spl.bin /result/$name/u-boot.itb >/result/$name/loader.bin
         fi
         cp u-boot /result/$name/u-boot.elf

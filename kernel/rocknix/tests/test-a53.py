@@ -867,6 +867,12 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    def test_flat_bl31_profiles_require_the_whole_digest(self):
+        reference = "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673"
+        self.assertEqual(first_stage.profile_name(reference), "bl31-rocknix")
+        self.assertEqual(first_stage.profile_name(reference[:-1]), "unreviewed")
+        self.assertEqual(first_stage.profile_name(reference[:-1] + "4"), "unreviewed")
+
     def test_spl_hot_path_counts_ranges_once_and_bounds_fifo(self):
         hits = {0x100: 6, 0x104: 1, 0x108: 99, 0x10c: 1, 0x110: 5}
         symbols = {"outer": (0x100, 16), "inner": (0x108, 4), "same": (0x108, 4)}

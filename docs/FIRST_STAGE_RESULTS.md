@@ -3,8 +3,9 @@
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
 saved for review. Loader 2's DMA reads passed on the host. Quiet BL31
-is next. The installed and
-accepted loader remains `fe50103b`. No card or handheld is involved in this run.
+passed the serial replay and PSCI symbol check. The full build is running.
+The installed and accepted loader remains `fe50103b`. No card or handheld
+is involved in this run.
 
 ## Evidence
 
@@ -31,7 +32,11 @@ placement and error paths. It cannot measure latency.
 | Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
 | Counted | Loader 1 plus SPL DMA, same scripted card | 39,440 SPL bytes used, 1,520 spare. 84,587 instruction visits, 512 FIFO words and 432,640 bytes via 15 descriptors. Still 849 sectors |
 | Counted | Linked SPL `7a2c0421` | 42 RAM trace pairs, 42 SD register cases and 174 extra DMA replays passed |
+| Counted | Quiet BL31, 41,065 bytes | Four changed instructions. Normal UART writes fell from 231 bytes to zero. With the tree missing the 30-byte diagnostic remains |
+| Counted | BL31 reference ELF | 36,864 bytes of text. LLVM and the A53 optimizer agree on 936 branch targets, 367 backward targets and 266 call targets |
+| Counted | A53 visits from `bl31_main` to GIC setup with a ready UART, excluding two extension calls | 19,839 to 5,091, same 5,091 outside the logger |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
+| Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
 | Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
@@ -345,6 +350,51 @@ fell from 715,988 to 7,106 in the successful model. That model completes
 one descriptor per poll. Real polling costs remain unknown. The largest
 remaining group is `memcpy` at 27,295 visits. The 6,310 µs of explicit
 post-RAM waits are unchanged.
+
+### Quiet BL31
+
+The [named item](../kernel/uboot-fast/jump/patches/quiet-bl31.py)
+starts from the same verified TF-A 2.12.0 as every ordinary build,
+`431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673`.
+Dropping the global logging level would also change diagnostics and
+code layout. The item replaces just four calls in a copy, producing
+`68d1d8d46f4d7bf62250fb3925ec7537156d2010a72c9b5d0e66d217d263050a`.
+LLVM disassembly differed only at these addresses. The complete files
+match outside those words, including rodata, function tables and vectors.
+
+```text
+40001548  940019fe  bl 40007d40  -> d503201f nop   build version
+4000155c  940019f9  bl 40007d40  -> d503201f nop   build date
+40001658  940019ba  bl 40007d40  -> d503201f nop   SoC
+400016cc  9400199d  bl 40007d40  -> d503201f nop   model
+```
+
+The [replay](../kernel/uboot-fast/check/bl31.py) runs early console
+registration, then `bl31_main` through the control tree search and
+notices, stopping before GIC setup. It skips the two architectural
+extension calls, supplies SoC ID `0x1823` and models a ready 16550.
+It executes TF-A's own libfdt, formatter and transmitter and counts CR
+and LF. On both sides BL31 found this proper's tree at `0x4a056838`.
+With an absent tree the call at `0x4000177c` remained live. On both
+paths the non-logger instruction sequence, callee-saved registers,
+global data, SoC register and UART configuration matched.
+
+The pinned reference ELF reproduced all 41,065 bytes. The H616 platform
+chooses native PSCI. I compared the SMC dispatcher, CPU-on and system
+entry points, platform callbacks and PMIC code. The 176-byte native
+table at `0x40009268` still points to `sunxi_pwr_domain_on` at
+`0x40007ad8`, `sunxi_system_reset` at `0x40007ca4` and
+`sunxi_system_off` at `0x40007c88`. The CPU-on call to
+`sunxi_cpu_on`, watchdog reset writes, reset failure log and power-off
+call to `sunxi_power_down` are byte-identical. This checks the code and
+dispatch table. Only the proposed trial can establish actual board behavior.
+
+For this first comparison I placed the quiet bytes in a copy of the
+DMA experiment's FIT. The 16 changed bytes gave the whole file
+`dfa5959c2aa623cd97f3de4ea5aafcc50d0c6351f4ec2673aa3db03d332040b2`.
+Replaying the linked SPL with each RAM type and feeding the resulting
+RAM contents to the console check produced zero UART bytes. The three
+unchanged native pointers above were checked from the table itself.
 
 ## Trial and recovery on B
 

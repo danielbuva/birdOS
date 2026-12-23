@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Count linked SPL work after live RAM setup. No emulator time or device access."""
+"""Count linked SPL work and BL31 notices. No emulator time or device access."""
 import argparse
 from collections import Counter
 import hashlib
@@ -12,6 +12,12 @@ import sys
 import layout
 
 CHECK = Path(__file__).resolve().parents[2] / "kernel/uboot-fast/check"
+
+
+def profile_name(digest):
+    profiles = json.loads(Path(__file__).with_name("profiles.json").read_text())
+    return next((name for name, ref in profiles.items() if ref.get("sha256") == digest),
+                "unreviewed")
 
 
 def summarize(hits, functions, sectors, fifo_words, delays, dma_bytes=0, descriptors=0):
@@ -41,6 +47,7 @@ def summarize(hits, functions, sectors, fifo_words, delays, dma_bytes=0, descrip
 def measure(folder):
     import unicorn
     sys.path.insert(0, str(CHECK))
+    import bl31
     from spl_card import Boot, MMC, sd, spl_marks
     from spl_image import BASE, SIZE, Package
 
@@ -70,10 +77,15 @@ def measure(folder):
     elf = layout.inspect(folder / "spl.elf")
     boot = Profile(pkg, sd.BOTH)
     boot.check()
+    atf, proper, dtb = (boot.images[k][0] for k in ("atf", "uboot", "fdt-1"))
+    bl31_hash = hashlib.sha256(atf).hexdigest()
+    notices, _ = bl31.serial(atf, proper, dtb)
     report = summarize(boot.hits, elf["functions"], sum(n for _, n in boot.transfers),
                        boot.words, boot.delays, boot.dma.bytes if boot.dma else 0,
                        sum(n for _, n, _, _ in boot.dma.tables) if boot.dma else 0)
     return dict(loader=hashlib.sha256(blob).hexdigest(), elf=elf["sha256"],
+                spl_profile=profile_name(elf["sha256"]), bl31=bl31_hash,
+                bl31_profile=profile_name(bl31_hash), **notices,
                 text_bytes=elf["bytes"], used_bytes=pkg.used, pad_bytes=SIZE - pkg.used,
                 **report)
 

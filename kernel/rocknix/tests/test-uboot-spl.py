@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Exercise the SPL replay's descriptor checks without an emulator or build."""
+"""Exercise loader replay checks without an emulator or build."""
+import hashlib
 from pathlib import Path
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast/check"))
+import bl31
 from spl_idma import chain
 
 
@@ -55,6 +58,31 @@ class Descriptors(unittest.TestCase):
                              (0x4a000004, 4096), (0x4a000000, 0x60200), (0x4a000000, 512)):
             with self.assertRaises(AssertionError):
                 self.decode(self.table(dest, length), dest, length)
+
+
+class Notices(unittest.TestCase):
+    def test_only_calls_to_the_logger_can_change(self):
+        reference = bytearray(0x8101)
+        trial = bytearray(len(reference))
+        sites = [0x1548, 0x155c, 0x1658, 0x16cc]
+        for i in sites:
+            struct.pack_into("<I", reference, i, 0x94000000 + (0x7d40 - i) // 4)
+            struct.pack_into("<I", trial, i, 0xd503201f)
+        with self.assertRaises(ValueError):
+            bl31.PATCH["quiet"](reference)  # unpinned input
+        log = bl31.BASE + 0x7d40
+        with patch.dict(bl31.PATCH, REFERENCE=hashlib.sha256(reference).hexdigest(),
+                        QUIET=hashlib.sha256(trial).hexdigest()):
+            self.assertEqual(bl31.compare(reference, trial, log), sites)
+            with self.assertRaises(ValueError):
+                bl31.compare(reference, trial, log + 4)
+            for i in [*sites, 0x177c, 0x7d40, -1]:
+                bad = trial.copy()
+                bad[i] ^= 1
+                with self.assertRaises(ValueError):
+                    bl31.compare(reference, bad, log)
+            with self.assertRaises(ValueError):
+                bl31.compare(reference, trial[:-1], log)
 
 
 if __name__ == "__main__":

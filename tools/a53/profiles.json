@@ -17,6 +17,24 @@
     "scope": "Legacy MMC0 IDMA, uncached data and one PIO recovery. Intermediate host review only.",
     "evidence": "docs/FIRST_STAGE_RESULTS.md#card-controller-reads"
   },
+  "bl31-reference": {
+    "sha256": "50012f7cda71d97b8a2c3c1955a778e679528de8fd3f74132e36c1af33d6fe7a",
+    "recipe": "TF-A 2.12.0, sun50i_h616, jump/build.sh, bl31-reference.elf",
+    "scope": "Reference ELF only. Layout agrees with LLVM. See the two flat BL31 profiles for the packaged bytes.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#quiet-bl31"
+  },
+  "bl31-rocknix": {
+    "sha256": "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673",
+    "recipe": "ROCKNIX 20260701, TF-A 2.12.0, sun50i_h616, jump/build.sh",
+    "scope": "Flat BL31 image in the FIT. UART control for first_stage.py.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#quiet-bl31"
+  },
+  "bl31-quiet": {
+    "sha256": "68d1d8d46f4d7bf62250fb3925ec7537156d2010a72c9b5d0e66d217d263050a",
+    "recipe": "Verified ROCKNIX 20260701 BL31 plus quiet-bl31",
+    "scope": "Flat BL31 image. Suppress four notices. Host and guest only.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#quiet-bl31"
+  },
   "proper-stage-marks": {
     "sha256": "b1ded96b313c8c0b4efccacefb7eb8f39a84a973a1d6b0b20a0bf611898cc530",
     "recipe": "U-Boot 2026.01 proper from first-stage-1 with stage-marks, pinned GCC 15.2.0",

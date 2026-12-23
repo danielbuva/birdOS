@@ -14,6 +14,7 @@ import unicorn
 from unicorn import arm64_const as reg
 
 from spl_image import Package
+import bl31
 import spl_cache
 import spl_idma
 import spl_marks
@@ -268,6 +269,11 @@ def check_linked(folder, linux_dtb=None):
     assert bool(cache) == ("spl:card-icache" in items)
     assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
     assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
+    images, _ = sd.layout(pkg.fit)
+    quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
+    assert quiet == ("quiet-bl31" in items)
+    if quiet:
+        bl31.check(folder, images)
     if "bird_spl_record" in pkg.sym:
         pkg.entry = spl_marks.entry(pkg)
     if cache:

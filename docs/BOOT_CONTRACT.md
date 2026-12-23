@@ -132,6 +132,14 @@ still leaves 69 ms of one earlier restart unexplained under the
 4096-sector pause model. Run the SPL test with
 `python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin`.
 
+For the [first-stage proposals](FIRST_STAGE_RESULTS.md), `--linked`
+instead binds the ELF to the packaged SPL and starts at `_main`. It
+models the PMIC, RAM and MMC registers, including the
+[DMA engine](FIRST_STAGE_RESULTS.md#card-controller-reads) when present.
+The [quiet BL31](FIRST_STAGE_RESULTS.md#quiet-bl31) check runs separately
+on the actual FIT payloads. The installed loader and update contract
+remain unchanged.
+
 ### Kernel representation and limits (Verified)
 
 * KERNEL is one LZ4 or zstd frame, and the loader reads both. The next build

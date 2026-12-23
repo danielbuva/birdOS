@@ -222,6 +222,18 @@ compare the `spl-card-idma` profile with `spl-first-stage-1`. The model
 advances the engine one buffer per poll. Actual poll counts depend on
 the card. None of these counts model cache misses or device latency.
 
+The same command replays the [BL31 notices](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31)
+separately for the reference and quiet images. The profile keys cover
+the complete SPL ELF and the flat BL31 in the FIT. `bl31_setup_visits`
+counts instruction visits from `bl31_main` to the first GIC setup, omitting
+two architectural extension calls. `bl31_notice_calls` counts executed
+calls to the logger and `bl31_uart_bytes` counts writes to the 16550 data
+register, including CR and LF. The UART is immediately ready in the model.
+For the symbols used to check the change, run
+`python3 -B tools/a53/layout.py bl31-reference "$CANDIDATE/bl31-reference.elf" --detail`.
+That ELF describes the original ROCKNIX image. The linked check verifies
+the four replacements separately against the actual FIT.
+
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only
 608 bytes at `0x4a000000`. The SD driver and decoders live in

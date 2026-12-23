@@ -36,6 +36,8 @@ def linked(elf, base, image):
 
 class Package:
     def __init__(self, folder):
+        if not __debug__:
+            raise RuntimeError("linked loader checks require Python assertions (remove -O)")
         raw = (folder / "loader.bin").read_bytes()
         length, _ = import_module("fel-image").spl_header(raw)
         if length != SIZE:
