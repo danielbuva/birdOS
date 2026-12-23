@@ -65,7 +65,7 @@ class Tape(c.Structure):
 
     def __init__(self, cpu, text, log):
         super().__init__()
-        self.log = log
+        self.log = log is True
         self.lib = self.library()
         self.base = text.base
         self.end = text.end
@@ -90,7 +90,7 @@ class Tape(c.Structure):
                 raise u.UcError(err)
             self.hooks.append(handle.value)
 
-        hook(u.UC_HOOK_CODE, self.lib.visit if log else self.lib.count_only)
+        hook(u.UC_HOOK_CODE, self.lib.visit if self.log else self.lib.count_only)
         if log:
             hook(u.UC_HOOK_MEM_READ | u.UC_HOOK_MEM_WRITE, self.lib.data_access)
 
@@ -115,3 +115,53 @@ class Tape(c.Structure):
                 if self.hits[(pc - self.base) // 4]
             }
             assert sum(self.histogram.values()) == self.count
+
+
+NOTIFY = c.CFUNCTYPE(None, c.c_uint64, c.c_uint64)
+
+
+class Filter(c.Structure):
+    _fields_ = [
+        *((name, c.c_uint64) for name in ("base", "end", "alias", "copy", "size")),
+        ("selected", c.POINTER(c.c_uint8)),
+        ("notify", NOTIFY),
+    ]
+
+    def __init__(self, board):
+        super().__init__()
+        tape = board.tape
+        self.base, self.end = tape.base, tape.end
+        self.alias, self.copy, self.size = board.text.copy
+        self.selected = (c.c_uint8 * ((self.end - self.base) // 4))()
+        for pc in board.ops:
+            if self.base <= pc < self.end:
+                self.selected[(pc - self.base) // 4] = 1
+        self.error = None
+
+        @NOTIFY
+        def dispatch(pc, addr):
+            try:
+                if addr < self.base or addr >= self.end or addr & 3:
+                    raise ValueError(f"unmapped PC {pc:#x}")
+                for callback, data in board.ops.get(pc, board.ops.get(addr, ())):
+                    callback(board.cpu, pc, 4, data)
+            # ctypes discards exceptions crossing a C callback boundary.
+            # Save even cancellation, stop the CPU and re-raise in Board.start.
+            except BaseException as exc:  # noqa: BLE001
+                self.error = exc
+                board.cpu.emu_stop()
+
+        self.notify = dispatch
+        handle = c.c_size_t()
+        err = uclib.uc_hook_add(
+            board.cpu._uch,
+            c.byref(handle),
+            u.UC_HOOK_CODE,
+            tape.lib.dispatch,
+            c.byref(self),
+            1,
+            0,
+        )
+        if err:
+            raise u.UcError(err)
+        tape.hooks.append(handle.value)

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from check import validate
-from query import Map, diff, expand
+from query import METRICS, Map, diff, expand, handoffs, proper_totals
 
 
 class Queries(unittest.TestCase):
@@ -36,7 +36,7 @@ class Queries(unittest.TestCase):
         self.assertIn("rows omitted", self.cli("waits", "--limit", "0").stdout)
 
     def test_slow(self):
-        result = self.cli("slow", "--json", "--limit", "5")
+        result = self.cli("slow", "--loader", "spl", "--json", "--limit", "5")
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)["rows"]
         self.assertEqual([r["rank"] for r in rows], list(range(1, 6)))
@@ -207,6 +207,168 @@ class Queries(unittest.TestCase):
                     for x in m.route(m.root, "bl31:sunxi_system_" + op)
                 )
             )
+
+    def test_bird(self):
+        m = Map("bird-boot")
+        self.assertEqual(validate(m), (236835945, 606613))
+        root = m.nodes[m.entry]
+        self.assertEqual(m.root, "bl31:el3_exit")
+        self.assertEqual(root["id"], "bird-boot:_start")
+        self.assertEqual(
+            [root["inclusive_" + k] for k in METRICS],
+            ["13", "0", "55770025", "31722937", "16980", "16633", "6854656", "939.48"],
+        )
+        self.assertEqual(
+            [r["target"] for r in m.order[-2:]], ["0x4bff0000", "0x40200000"]
+        )
+        self.assertEqual(m.order[-1]["site"], "0x4bff00f4")
+        self.assertEqual(m.order[-1]["callee"], "linux:entry")
+        self.assertEqual(m.order[-1]["type"], "handoff")
+        self.assertEqual(m.nodes["bird-boot:place"]["state"], "can run")
+        self.assertEqual(m.nodes["bird-boot:uboot"]["called"], "0")
+        self.assertEqual(m.nodes["bird-boot:ZSTD_decompressContinue"]["called"], "463")
+        self.assertFalse(
+            any(r["state"] != "boundary" and r["source"] == "unknown" for r in m.rows)
+        )
+        self.assertEqual(
+            [r["site"] for r in m.state if r["item"] == "sctlr_el2"],
+            ["0x4a000074", "0x4bff0024"],
+        )
+
+    def test_cross_stage(self):
+        result = self.cli("path", "rom:entry", "linux:entry", "--limit", "80", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = json.loads(result.stdout)["rows"]
+        self.assertEqual(path[0]["id"], "rom:entry")
+        self.assertEqual(
+            [r["id"] for r in path[-6:]],
+            [
+                "bl31:el3_exit",
+                "bird-boot:_start",
+                "bird-boot:boot",
+                "bird-boot:go",
+                "bird-boot:leave",
+                "linux:entry",
+            ],
+        )
+        self.assertEqual(path[-5]["join"], "inferred")
+        self.assertIn("separate 2 GiB", path[-5]["scenario"])
+        self.assertIn("bird-boot:memcpy", self.cli("cost", "memcpy").stderr)
+        source = json.loads(self.cli("source", "card_read", "--json").stdout)["rows"][0]
+        self.assertEqual(source["source"], "kernel/bird-boot/card.c:80")
+        self.assertEqual(source["revision"], "d367b012625fc47ea0ae6bee3beaeb2ee6a55f91")
+        rows = json.loads(self.cli("slow", "--json", "--limit", "10").stdout)["rows"]
+        self.assertEqual([r["card_bytes"] for r in rows[:2]], [6854656, 434688])
+        self.assertEqual(rows[2]["dram"], 74632268)
+        self.assertEqual(
+            next(r["wait_us"] for r in rows if r["id"] == "spl:twsi_i2c_init"), "2000"
+        )
+
+    def test_read_callbacks(self):
+        m = Map("bird-boot")
+        part = m.run("callees", ["part"], 1)
+        targets = {
+            r["callee"]: r["count"] for r in part if r["type"] == "indirect-tail"
+        }
+        self.assertEqual(targets["bird-boot:arriving"], "91")
+        self.assertEqual(targets["bird-boot:behind"], "13")
+        sources = {r["caller"]: r["count"] for r in m.run("callers", ["unpack"], 1)}
+        self.assertEqual(
+            sources,
+            {
+                "bird-boot:arriving": "90",
+                "bird-boot:unpack_behind": "12",
+                "bird-boot:unpack_end": "1",
+            },
+        )
+        self.assertEqual(m.nodes["bird-boot:unpack_end"]["inclusive"], "55")
+
+    def test_vary(self):
+        m = Map("bird-boot")
+        i = next(i for i, r in enumerate(m.order) if r["type"] == "vary")
+        rows = m.order[: i + 1]
+        r = rows[-1]
+        events = list(expand(rows))
+        start, target = int(r["first"]) - 1, int(r["target"]) - 1
+        self.assertNotEqual(events[start]["own"], events[target]["own"])
+        self.assertEqual(events[start]["own"], "955")
+        self.assertEqual(events[start]["inclusive"], "1103")
+        self.assertEqual(events[start + 1]["site"], events[target + 1]["site"])
+        for bad in ("-1=4", "1=7 1=8", "2=4 1=5", r["span"] + "=1", "0=-7"):
+            with self.assertRaisesRegex(ValueError, "invalid instruction override"):
+                list(expand([*rows[:-1], dict(r, own=bad)]))
+        with self.assertRaisesRegex(ValueError, "missing instruction overrides"):
+            list(expand([*rows[:-1], dict(r, own="", inclusive="")]))
+
+    def test_cut_by_site(self):
+        result = self.cli("without", "card_read", "--site", "0x4a0012a4", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)["rows"]
+        self.assertEqual(
+            [
+                rows[0][k]
+                for k in (
+                    "entries",
+                    "invocations",
+                    "observed_instructions",
+                    "card_bytes",
+                    "shared",
+                    "exclusive",
+                )
+            ],
+            [1, 4, 395, 512, 2, 0],
+        )
+        self.assertEqual(rows[1]["remaining_calls"], 13)
+        self.assertEqual(rows[2]["id"], "bird-boot:bird_panel_poll")
+        self.assertEqual(rows[2]["removed_calls"], 3)
+        result = self.cli("without", "spl:udelay", "--site", "0x25db0", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reset = json.loads(result.stdout)["rows"][0]
+        self.assertEqual(
+            (reset["wait_us"], reset["invocations"], reset["shared"]), ("2000", 27, 6)
+        )
+        self.assertIn(
+            "unknown site", self.cli("without", "card_read", "--site", "0x1").stderr
+        )
+
+    def test_comparison(self):
+        rows = proper_totals()
+        self.assertEqual(len(rows), 203)
+        self.assertEqual(rows[0]["instructions"], "274613943")
+        self.assertEqual(rows[0]["card_bytes"], "6850048")
+        self.assertEqual(rows[-1]["outcome"], "Linux entry")
+        entries = {r["item"]: r for r in handoffs()}
+        for field in (
+            "Image",
+            "/chosen/bootargs",
+            "/reserved-memory/secmon@40000000",
+            "processor supply",
+        ):
+            self.assertEqual(
+                entries[field]["proper"], entries[field]["bird-boot"], field
+            )
+        # The EL2 stages preserve different, already initialized BL31 memory.
+        self.assertNotEqual(
+            entries["secure memory"]["proper"], entries["secure memory"]["bird-boot"]
+        )
+        for stage in ("proper", "bird-boot"):
+            self.assertIn("unchanged across EL2", entries["secure memory"][stage])
+            self.assertIn("exit 0xb1.", entries["watchdog mode"][stage])
+        self.assertIn("13379 sectors in 22 reads", entries["card sectors"]["proper"])
+        self.assertIn("13388 sectors in 14 reads", entries["card sectors"]["bird-boot"])
+        self.assertEqual(entries["card sectors"]["bird_writer"], "bird-boot:card_read")
+        self.assertEqual(entries["Linux entry"]["bird_writer"], "bird-boot:leave")
+        for key in ("proper", "bird-boot"):
+            self.assertIn("x30 =", entries["Linux entry scratch registers"][key])
+        self.assertIn("0x2c0", entries["Linux entry"]["proper"])
+        self.assertIn("0x3c0", entries["Linux entry"]["bird-boot"])
+        self.assertIn("0x4ff00000", entries["initramfs"]["proper"])
+        self.assertIn("0x4f900000", entries["initramfs"]["bird-boot"])
+        self.assertIn("2048 MiB", entries["RAM size word"]["proper"])
+        self.assertIn("No EL2 read", entries["RAM size word"]["bird-boot"])
+        self.assertEqual(
+            entries["/chosen/bird,boot-panel"]["proper"], "unchanged from input"
+        )
 
     def test_bad_replay(self):
         m = Map("restart")

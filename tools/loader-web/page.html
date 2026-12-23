@@ -56,6 +56,20 @@ table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}
 td,th{padding:12px 7px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 th{font-size:12px;color:var(--mute);text-align:left;font-weight:600}
 td:first-child{font-size:13px}
+#handoffs table{table-layout:fixed}
+#handoffs th:first-child{width:20%}
+#handoffs td{padding:15px 10px}
+#handoffs small{display:block;margin-top:6px}
+@media(max-width:740px){
+ #handoffs thead{display:none}
+ #handoffs tr,#handoffs td,#handoffs tbody,#handoffs table{display:block}
+ #handoffs td{padding:8px 0;border:none}
+ #handoffs td:first-child{padding-top:18px;font-weight:700}
+ #handoffs td:last-child{padding-bottom:18px;border-bottom:1px solid var(--line)}
+ #handoffs td:nth-child(2)::before,#handoffs td:nth-child(3)::before{display:block;color:var(--mute);font-weight:600;font-size:12px}
+ #handoffs td:nth-child(2)::before{content:'U-Boot proper'}
+ #handoffs td:nth-child(3)::before{content:'bird-boot'}
+}
 tr:hover{background:#f0f2ed}
 td.number{text-align:right;font-variant-numeric:tabular-nums}
 .bar{background:var(--sea);height:4px;display:block;border-radius:2px;margin-top:8px}
@@ -86,6 +100,7 @@ td,th{padding:10px 4px}.wide{min-width:610px}.event{font-size:16px}.mono{font-si
 <script>
 'use strict';
 const maps=JSON.parse(document.getElementById('data').textContent);
+const comparison=maps[0].comparison;
 const view=document.getElementById('view');
 let d, nodes, functions, ran, links, rank, seq, paths, delay, waiting;
 function route(name,part){return '#'+(name===maps[0].name?'':name+'~')+part}
@@ -96,6 +111,7 @@ function locationFor(id){
 const e=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const num=n=>Number(n).toLocaleString('en-US'), label=s=>'<div class="label">'+e(s)+'</div>';
 function link(id){
+ if(comparison&&id.startsWith('proper:'))return '<a href="#proper">'+e(id)+'</a>';
  const owner=locationFor(id);
  return owner?'<a href="'+route(owner.name,'fn/'+encodeURIComponent(id))+'">'+e(id)+'</a>':e(id)
 }
@@ -113,21 +129,31 @@ function openMap(next){
  seq=[];paths=new Map();const stack=[d.root];
 for(let i=0;i<d.order.length;){
  const block=d.order[i],span=+block.span;
+ const copy=block.type==='replay'||block.type==='vary';
+ const chunk=copy?seq.slice(+block.target-1,+block.target-1+span):d.order.slice(i,i+span);
+ if(block.type==='vary')for(const key of ['own','inclusive']){
+   for(const pair of block[key].split(' ').filter(Boolean)){
+     const [k,value]=pair.split('=');chunk[k]={...chunk[k],[key]:value};
+   }
+ }
  for(let j=0;j<+block.repeat;j++)for(let k=0;k<span;k++){
-   const t=block.type==="replay"?seq[+block.target-1+k]:d.order[i+k];seq.push(t);
+   const t=chunk[k];seq.push(t);
    if(t.type!=='return'){stack.splice(+t.depth,Infinity,t.callee);if(!paths.has(t.callee))paths.set(t.callee,d.prefix.concat(stack))}
  }
- i+=block.type==="replay"?1:span
+ i+=copy?1:span
 }
 delay=d.state.filter(s=>['delay','poll','policy'].includes(s.type));
 waiting=new Set(delay.map(s=>s.writer));
- if(maps.length>1)document.getElementById('modes').innerHTML=maps.map(m=>'<a href="'+route(m.name,'stages')+'" '+(m===d?'aria-current="page"':'')+'>'+e(m.labels[0])+'</a>').join('');
+ if(maps.length>1)document.getElementById('modes').innerHTML=maps.map(m=>'<a href="'+route(m.name,'stages')+'" '+(m===d?'aria-current="page"':'')+'>'+e(m.labels[0])+'</a>').join('')+(comparison?'<a href="#compare">Compare handoffs</a><a href="#proper">U-Boot totals</a>':'');
  document.title='birdOS · '+d.labels[0]+' · '+d.digest;
 }
 function boundary(id,info){
  const m=locationFor(id), other=m&&m!==d;
- const el=other?'<a class="card" href="'+route(m.name,'stages')+'">':'<div class="card">';
- return el+label(other?'Explore stage':'Boundary')+'<strong>'+e(info[0])+(other?' ↗':'')+'</strong><p>'+e(info[1])+'</p><small>'+e(other?'Open '+m.labels[0]+' →':info[2])+'</small>'+(other?'</a>':'</div>')
+ let href=other?route(m.name,'stages'):'', action=other?'Open '+m.labels[0]+' →':info[2];
+ if(comparison&&id==='proper:entry'){href='#proper';action='Top-level totals →'}
+ if(comparison&&id==='linux:entry'){href='#compare';action='Compare handoffs →'}
+ const el=href?'<a class="card" href="'+href+'">':'<div class="card">';
+ return el+label(other?'Explore stage':'Boundary')+'<strong>'+e(info[0])+(href?' ↗':'')+'</strong><p>'+e(info[1])+'</p><small>'+e(action)+'</small>'+(href?'</a>':'</div>')
 }
 function stages(){
  const hot=d.slow.slice(0,6);
@@ -161,7 +187,7 @@ function list(mode){
  box.oninput=pick.onchange=draw;draw()
 }
 function pathTo(id){
- if(paths.has(id))return ['Recorded path',paths.get(id)];
+ if(paths.has(id))return [d.prefix.length&&d.name==='bird-boot'?'Recorded stages · separate experiment at EL2':'Recorded path',paths.get(id)];
  const refs=d.state.filter(s=>s.type==='reference').map(s=>({caller:s.writer,callee:s.reader}));
  for(const includeRefs of [false,true]){
  const queue=[[d.root]],seen=new Set(queue[0]);
@@ -173,7 +199,7 @@ function pathTo(id){
  return ['No call path found',[]]
 }
 function dependencies(ss){
- return rows(['Type / site','Item','From → to','Count','Details'],ss.map(s=>tr([e(s.type)+'<br><small>'+e(s.site)+'</small>',e(s.item),link(s.writer)+' → '+link(s.reader),num(s.count),(s.type==='delay'?e(s.wait_us)+' µs · ':'')+e(s.detail)+'<br><small>'+e(s.evidence)+'</small>'])),true)
+ return rows(['Type / site','Item','From → to','Count','Details'],ss.map(s=>tr([e(s.type)+'<br><small>'+e(s.site)+'</small>',e(s.item),link(s.writer)+' → '+link(s.reader),num(s.count),(s.wait_us&&s.wait_us!=='none'&&['delay','policy','poll'].includes(s.type)?e(s.wait_us)+' µs · ':'')+e(s.detail)+'<br><small>'+e(s.evidence)+'</small>'])),true)
 }
 function detail(id){
  const n=nodes.get(id);if(!n){view.textContent='Unknown ID';return}
@@ -193,6 +219,7 @@ function detail(id){
  label(kind)+'<div class="path">'+path.map(link).join(' → ')+'</div>'+
  (n.state==='ran'?'':'<p>'+e(n.trigger)+'</p>')+'<div class="note">Verdict · <b>'+e(n.verdict)+'</b> · '+e(n.reason)+'</div>'+
  '<div class="columns"><div><h2>Called by</h2>'+endpoints('callee')+'</div><div><h2>Calls next</h2>'+endpoints('caller')+'</div></div>'+
+ (comparison&&id==='bl31:el3_exit'?'<p>Separate EL2 experiment · '+link('bird-boot:_start')+' · <a href="#compare">Compare handoffs</a></p>':'')+
  '<h2>Waits and state</h2>'+dependencies(d.state.filter(s=>s.writer===id||s.reader===id))
 }
 function order(pos){
@@ -209,6 +236,16 @@ function order(pos){
  document.getElementById('next').onclick=()=>location.hash=route(d.name,'order/'+(pos+1));
  view.querySelector('form').onsubmit=ev=>{ev.preventDefault();location.hash=route(d.name,'order/'+view.querySelector('input').value)}
 }
+function compare(kind){
+ const totals=kind==='proper';
+ const stateCell=(value,writer)=>e(value)+(writer&&writer!=='unknown'?'<small>'+link(writer)+'</small>':'');
+ document.title='birdOS · '+(totals?'U-Boot proper':'Handoff to Linux');
+ const intro=totals?'Inclusive counts by top-level site. Scopes overlap. Read the first row for the total. Addresses follow relocation.':'Two separate 2 GiB runs on the same boot files. Changes refer to the input tree. Neither run executes Linux.';
+ view.innerHTML=label('EL2 · packaged and experimental')+'<h1>'+(totals?'U-Boot proper':'Handoff to Linux')+'</h1><p class="lead">'+intro+'</p>'+
+ '<p class="row"><a href="#bl31~stages">BL31</a><a href="#bird-boot~stages">bird-boot</a><a href="'+(totals?'#compare':'#proper')+'">'+(totals?'Compare handoffs':'U-Boot totals')+'</a></p>'+
+ (totals?rows(['Caller / site','Target','Calls','Instructions','DRAM','Registers','Card bytes','Wait (µs)','Outcome'],comparison.calls.map(r=>tr([e(r.caller)+'<br><small>'+e(r.site)+'</small>',e(r.callee),num(r.count),num(r.instructions),num(+r.dram_loads + +r.dram_stores),num(+r.reg_loads + +r.reg_stores),num(r.card_bytes),num(r.wait_us),e(r.outcome)])),true):
+ '<div id="handoffs">'+rows(['Item','U-Boot proper','bird-boot'],comparison.state.map(r=>tr([e(r.item),stateCell(r.proper,r.proper_writer),stateCell(r['bird-boot'],r.bird_writer)])))+'</div>');
+}
 function render(){
  const parts=location.hash.slice(1).split('~');
  const next=parts.length>1?maps.find(m=>m.name===parts[0]):maps[0];
@@ -216,7 +253,9 @@ function render(){
  const [key,arg]=parts.at(-1).split('/');
  document.querySelectorAll('nav a').forEach(a=>a.hash=route(d.name,a.hash.slice(1).split('~').at(-1)));
  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash.slice(1).split('~').at(-1).split('/')[0]===(key==='fn'?'functions':key||'stages')));
- if(key==='fn')detail(decodeURIComponent(arg));
+ document.querySelectorAll('#modes a').forEach((a,i)=>(key==='compare'||key==='proper'?a.hash==='#'+key:maps[i]===d)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ if(comparison&&(key==='compare'||key==='proper'))compare(key);
+ else if(key==='fn')detail(decodeURIComponent(arg));
  else if(key==='functions'){if(arg)search='';list(arg)}
  else if(key==='order')order(arg);
  else if(key==='state'){

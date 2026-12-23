@@ -79,3 +79,21 @@ void release_events(struct recorder *r) {
     r->events = NULL;
     r->length = r->capacity = 0;
 }
+
+// A fixed number of Unicorn code hooks keeps the cost independent of the
+// number of privileged register sites in an image. Keep the PC as executed
+// and also pass the corresponding linked address after relocation.
+struct filter {
+    uint64_t base, end, alias, copy, size;
+    uint8_t *selected;
+    void (*notify)(uint64_t, uint64_t);
+};
+
+void dispatch(void *cpu, uint64_t pc, uint32_t bytes, struct filter *f) {
+    uint64_t addr = pc;
+    if (f->size && pc >= f->alias && pc - f->alias < f->size)
+        addr = pc - f->alias + f->copy;
+    if (addr < f->base || addr >= f->end || (addr & 3) || bytes != 4 ||
+        f->selected[(addr - f->base) >> 2])
+        f->notify(pc, addr);
+}

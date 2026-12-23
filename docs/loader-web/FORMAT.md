@@ -43,16 +43,23 @@ A count is never elapsed time.
   256 events. Longer runs also use a `replay` row. Its target is a one-based
   **expanded event number**. Copy S earlier events there R times and
   advance one stored row. Depth, costs, sites, targets and outcomes must
-  all match. `query.expand` is the reference decoder.
+  all match. A `vary` row copies the same way, then replaces instruction
+  counts in `own` and `inclusive` using space-separated `offset=value`
+  pairs in those two columns. Offsets start at zero within the copied
+  block. Apply replacements before repeating the block. This preserves
+  the actual order even when two similar loops take different branches
+  inside a function. No other event field may vary. The longest bird-boot
+  phrase is capped at 864 events. `query.expand` is the reference decoder.
   Instructions between transfers remain in costs and the raw log.
 * **state.tsv** separates data, registers, hardware, delay requests, polls,
   cache transitions, repeated setup, terminal stops, property lookups and unread values.
   A lookup records the node offset and result pointer. Zero means absent
   or an error. The address in a data row can refer to RAM or to code. Site is a code address for an observed
   operation or the named storage location for a handoff. Poll counts are
-  register tests, including successful ones. No fixed request is `none`.
-  For an unexecuted delay the static value is per invocation. Policy rows
-  give the full-retry arguments. References identify function pointers or
+  tests, including successful ones. A blank or `none` records no fixed
+  request. A recorded delay row totals the requests at that site. An
+  unexecuted delay gives its static value per invocation. Policies and
+  polls may give deadlines or retry limits. Do not add them to delays. References identify function pointers or
   address formation, with the image header as owner of linked constants.
   Unread is scoped to this run. A later reader can still exist.
 
@@ -74,19 +81,20 @@ programmed reset address. Reset, privileged registers, exception level,
 the A53 identity, counter reads, cache controls, power bus, serial readiness,
 RAM aliasing and calibration results, card replies and transfer progress
 are modeled. Ordinary timer reads advance by 2,400 ticks at a nominal
-24 MHz. Stage samples are order tokens. A two-rank full-width LPDDR4
-model reporting 4096 MiB in the simulated header and a four-line high-speed card answer the first readiness poll.
-This capacity is a fixture, not a claim about a unit. Busy cards, recovery, faults and electrical behavior are
-outside this trace. See [RAM probe limits](../BOOT_CONTRACT.md#dram-probe-failures-source-and-host-replay).
+24 MHz. Stage samples are order tokens. The two-rank, full-width LPDDR4 model reports
+4096 MiB in the simulated header. A four-line high-speed card answers
+the first readiness poll. This capacity describes the fixture. Busy
+cards, recovery, faults and electrical behavior are outside this trace. See [RAM probe limits](../BOOT_CONTRACT.md#dram-probe-failures-source-and-host-replay).
 
 [BOOT_AUDIT](../BOOT_AUDIT.md#the-whole-start) reports a rounded 0.81 million
 for a different image moving most card data through the CPU. Here the
 controller moves 432,640 bytes and the CPU reads 512 words of firmware
 through the queue. This changes the dominant branch. The exact earlier
-trace is unavailable. For this digest the [post-RAM reader](../FIRST_STAGE_RESULTS.md#evidence)
-reproduces 84,663 visits. The summary reconciles the additional 2,251
-by function plus 25,518 through the earlier board return. Different
-counter and register models can change instruction counts.
+trace is unavailable. The [post-RAM reader](../FIRST_STAGE_RESULTS.md#evidence) reproduces
+84,663 visits on both packages. Each summary accounts for 2,251 more
+after the board return due to different timer hooks. Through that return,
+[3b970cbb](3b970cbb/SUMMARY.md) takes 23,931 visits and [0a16e23f](0a16e23f/SUMMARY.md)
+takes 25,518. The full totals are 110,845 and 112,432 respectively.
 
 ## Secure firmware
 
@@ -134,6 +142,108 @@ of every instruction. The independent pass uses a single count hook with
 no call decoding or memory counts. `TAG.json.gz` contains these snapshots,
 the peripheral trace, inputs and final handoff. Tags replace / by -.
 
+## Two EL2 runs
+
+The package goes to U-Boot proper. The separate bird-boot run uses
+[main at d367b012](https://github.com/danielbuva/birdOS/tree/d367b012625fc47ea0ae6bee3beaeb2ee6a55f91/kernel/bird-boot).
+Both start from the same verified `3b970cbb` SPL, BL31, modeled card
+settings, initial supply and four build 15 files. Both replay SPL with
+two ranks, full width, LPDDR4 geometry (10, 15, 2, 1) and 2 GiB. The
+published standalone first stage uses 4 GiB. Changing the row count
+changes that run from 110,845 to 110,833 visits. No training instructions
+were patched. The SPL mark fixture uses 64-bit order tokens to exercise
+both halves of each field. These two runs continue the counter from the
+last token when entering BL31. The six values reach `bird,spl-ticks` in
+increasing order before the first EL2 sample. They cannot measure time.
+
+The packaged run passes SPL's actual payload and control tree to BL31.
+For the experiment only, substitute the verified standalone bird-boot and
+its own 336-byte control tree in simulated RAM **after** SPL, **before**
+BL31. Record the resulting processor, peripheral and memory state at
+`bl31:el3_exit`. Check power chip address 0x34 and the secure reservation
+that BL31 added. This tests the real secure firmware with the new input.
+It does not test reading a combined image from storage. No loader image
+is made. A path that continues from the published SPL and BL31 maps to
+bird-boot joins two scenarios. The query marks the join and the page labels
+the experiment. Costs on either side describe their own run.
+
+The [source manifest](../../tools/loader-web/inputs/bird-boot.sha256)
+pins the main files. The build script extracts only the two relevant
+trees from Git into the work area. It uses an existing arm64 toolchain
+image with [tool binaries pinned by digest](../../tools/loader-web/inputs/bird-boot-tools.sha256), the v2026.01 U-Boot source archive, the final
+`payload.bin` for the fallback checksum and sector 384 per that commit.
+Both linked images, with and without debug information, must reproduce
+the same release bytes and all file digests must match. Source locations
+are the first linked instructions, sometimes a header or inlined function.
+`u-boot-2026.01/` paths refer to that archive. For the assembly routine
+`bird-boot:leave` the ID follows the executed copy. The raw histogram
+indexes the linked address, while transfers keep the actual addresses.
+
+The [sector model](../../tools/loader-web/volume.py) lays out a sparse
+100 MiB FAT32 partition starting at sector 32768. Two sectors per cluster,
+long file names, one contiguous extent per file. All bytes reside in
+host memory. The fixture digest covers the sorted nonzero sectors, each
+prefixed by its little-endian four-byte sector number. It includes only
+the selector and its three files, plus filesystem metadata. The fallback
+payload is a build input only. Card writes are rejected. Card detection,
+identification and status are synthetic. CPU reads from the card data
+register drain a ready queue. For DMA the model copies the sectors into
+the programmed destinations and clears ownership on one descriptor per
+four status reads. The regular path tests progress and overlaps decode
+with reads. The `card sectors` rows count the 13,315 input file sectors
+once each, then classify every extra sector. On this layout bird-boot
+reads eight sectors of boot records, 56 allocation-table sectors, eight
+directory sectors and the first kernel sector twice. U-Boot reads the
+partition record and one boot record, 54 allocation-table sectors and
+eight directory sectors with no duplicate kernel read. Fragmentation, stalls, damaged input and recovery were not run.
+
+The clock model acknowledges a processor lock, a power-chip voltage
+write and its readback. Panel power-mode input is 0x9c on the selected
+original panel. A counter read advances by four ticks in the short panel
+delay loop, 24 in bird-boot's voltage and clock functions and 2,400
+elsewhere. Cache maintenance and controls are observed. No timing,
+coherency, panel readiness, voltage stability, interrupt delivery or
+physical watchdog behavior is proven. The two EL2 runs share the same
+modeled board and file inputs. On reaching 0x40200000 they compare
+the complete Image against an independent zstd decode and check
+the initramfs, boot arguments, tree reservations, memory, final controls
+and preserved 256 KiB secure region. The contents of that region differ between
+runs at entry to EL2, so the check compares the range before and after
+each individual run. No Linux instruction executes.
+A reader named `linux:entry` indicates availability there. Consumption
+after that point is unknown.
+
+### U-Boot comparison
+
+[totals.tsv](3b970cbb/proper/totals.tsv) is an aggregate ledger. The
+first row is the whole interval, then one row per executed outer site
+and target in order of first visit. These are the direct calls of startup,
+`_main`, both board initializers, the main loop, `do_sysboot`, `label_boot`,
+`do_booti` and `boot_jump_linux`, plus the streaming decoder boundary
+for the audit. Calls through registers use observed destinations. Entry
+through relocation and the branch into `board_init_r` are included.
+`first_visit` is the one-based instruction ordinal of the site. Counters
+begin after the call instruction and stop before the return address,
+or include the final branch if the call reaches the Linux boundary.
+`wait_us` counts calls to `udelay`. Costs are inclusive and can overlap.
+U-Boot only has this ledger and [state.tsv](3b970cbb/proper/state.tsv).
+Its state writer `proper:_start` means that whole program. The secure
+map calls the same entry boundary `proper:entry`.
+
+In both EL2 tables `tree` lists changes from the input Linux tree.
+R and W mean read and write. BSS denotes storage cleared at startup.
+FIFO is the first-in, first-out card data queue. Hashes cover raw property
+bytes, including terminating zeros. A missing tree row means no change
+from that input. `handoff` records selected register
+values, with write count and last writer when available. `data` describes
+the files, entry controls and preserved ranges. `q handoff` lines up
+the three types by item, including an explicit unread size word when
+only one side reads it. Register snapshots at the branch include x4 to
+x30 for comparison. Only x0 through x3 are checked as arguments.
+Model-dependent vectors may have different digests despite describing
+equivalent slots. No equivalence is inferred
+from a shared name.
+
 ## Legend
 
 MMU means memory management unit, PMIC power management integrated circuit,
@@ -156,3 +266,15 @@ VBAR, ESR, ELR, SPSR and SCR are the vector base, exception syndrome,
 exception link, saved program status and secure configuration registers.
 L2 means second-level cache. ms means milliseconds, s seconds, MHz
 megahertz, and ns nanoseconds. TSV means tab-separated values.
+
+FAT32 is the 32-bit file allocation table format. KiB and GiB mean
+kibibytes and gibibytes. A sector is 512 bytes here. GPIO is a
+general-purpose input/output pin. DAIF holds masks for debug, asynchronous
+errors, ordinary interrupts and fast interrupts. HCR and CPTR control
+virtualization and instruction traps. TTBR, TCR and MAIR are the
+translation table base, translation control and memory attribute
+registers. PLL is the phase-locked loop for a clock. Image denotes the
+decoded kernel, initramfs the initial RAM filesystem and DTB a device
+tree blob. Zstd is Zstandard, FSE finite state entropy, HUF Huffman
+decoding and XXH64 the 64-bit xxHash checksum. CRC denotes a cyclic
+redundancy check.

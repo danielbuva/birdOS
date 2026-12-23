@@ -4,7 +4,7 @@
 from collections import Counter
 
 import unicorn as u
-from native import Tape
+from native import Filter, Tape
 from unicorn import arm64_const as r
 
 TWI = 0x07081400
@@ -54,22 +54,23 @@ class Board:
         self.requests = []
         self.sys_reads = Counter()
         self.tape = Tape(self.cpu, self.text, log)
-        self.ops = []
+        self.ops = {}
         for pc, (op, args) in self.text.ins.items():
             if op in ("msr", "mrs", "dc", "ic", "tlbi", "eret", "wfi", "wfe", "sevl"):
                 self.hook(pc, self.system, (op, args))
+        self.configure()
         if log:
             self.observe()
+        self.filter = Filter(self)
 
     def hook(self, pc, callback, data=None):
-        self.ops.append(
-            self.cpu.hook_add(u.UC_HOOK_CODE, callback, data, begin=pc, end=pc)
-        )
+        self.ops.setdefault(pc, []).append((callback, data))
 
     def detach(self):
         self.tape.finish(self.cpu, self.destination)
-        for h in self.ops:
-            self.cpu.hook_del(h)
+
+    def configure(self):
+        pass
 
     def observe(self):
         pass
@@ -94,6 +95,8 @@ class Board:
     def start(self, pc, limit, end=0):
         self.destination = None
         self.cpu.emu_start(pc, end, count=limit)
+        if self.filter.error:
+            raise self.filter.error
         if end and self.pc == end:
             self.destination = end
         if self.destination is None:

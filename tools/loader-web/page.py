@@ -6,8 +6,18 @@ import json
 import sys
 from pathlib import Path
 
-from check import validate
-from query import MAPS, NAMES, SCENARIOS, Map, published, slow
+from check import validate, verify_map
+from query import (
+    MAPS,
+    NAMES,
+    PROPER,
+    SCENARIOS,
+    Map,
+    handoffs,
+    proper_totals,
+    published,
+    slow,
+)
 
 WORK = Path(__file__).resolve().parents[2] / "kernel/work/loader-web"
 
@@ -26,6 +36,13 @@ LABELS = {
         "Follow exception level 3 from the first instruction at 0x40000000 to the return into non-secure EL2.",
         ("First stage", "Images loaded", "Jump at 0x23284"),
         ("U-Boot proper", "Packaged next stage", "EL2 entry at 0x4a000000"),
+    ),
+    "bird-boot": (
+        "bird-boot",
+        "From BL31 to the Linux entry",
+        "Separate 2 GiB experiment with the build 15 files. The final branch lands at 0x40200000. Linux stays outside the trace.",
+        ("BL31", "Model with bird-boot in RAM", "EL2 entry at 0x4a000000"),
+        ("Linux", "Entry registers ready", "No kernel code executed"),
     ),
     "restart": (
         "Restart",
@@ -49,6 +66,7 @@ LABELS = {
 
 
 def data(m):
+    verify_map(m)
     total, events = validate(m)
     key = str(m.folder.relative_to(MAPS))
     name = next((k for k, v in NAMES.items() if key == v), "spl")
@@ -87,6 +105,15 @@ def page(m=None, out=None):
             path = maps[i - 1].route(maps[i - 1].root, mapping.root)
             item["prefix"] = payload[-1]["prefix"] + [r["id"] for r in path[:-1]]
         payload.append(item)
+    if (
+        m is None
+        and (PROPER / "totals.tsv").exists()
+        and any(x["name"] == "bird-boot" for x in payload)
+    ):
+        from check import check_proper
+
+        check_proper()
+        payload[0]["comparison"] = {"calls": proper_totals(), "state": list(handoffs())}
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace(
         "<", r"\u003c"
     )

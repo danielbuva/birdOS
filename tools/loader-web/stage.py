@@ -13,7 +13,7 @@ from build import WORK, functions, tables
 from check import check, edge
 from graph import links
 from linked import Calls
-from order import fold
+from order import compact, fold
 from query import MAPS, Map, expand
 from replay import sha
 from traffic import us
@@ -219,7 +219,8 @@ def generate(board, hashes, notes):
     rows = functions(trace, calls, notes.describe)
     state = [*evidence(board, trace, calls), *notes.state(board, trace, calls)]
     raw = raw_log(board, hashes)
-    order = list(fold(trace.events))
+    folding = compact if board.text.stage == "bird-boot" else fold
+    order = list(folding(trace.events))
     summary = notes.summary(board, trace, hashes, sha(raw), rows, calls, order)
     files = tables(trace, rows, calls, order, state, summary)
     check_order(files["order.tsv"], trace)

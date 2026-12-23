@@ -358,19 +358,38 @@ def prepare(text, mode):
     text.condition = condition
 
 
-def execute(folder, debug, mode, log):
+def execute(folder, debug, mode, log, *, geometry=None, experiment=None):
     import bl31
     from replay import Recorder, Replay
 
     text, binary, proper, tree, hashes = inputs(folder, debug)
     prepare(text, mode)
+
     # Re-run the preceding image and transfer its outputs, never infer the
     # power-controller state or enter BL31 with a placeholder argument list.
-    spl = Replay(Package(folder), Recorder(False))
+    class WithGeometry(Replay):
+        def instrument(self):
+            if geometry:
+                self.real = geometry
+            super().instrument()
+
+    spl = WithGeometry(Package(folder), Recorder(False))
     for addr, image in ((BASE, binary), (PROPER, proper + tree)):
         assert bytes(spl.uc.mem_read(addr, len(image))) == image
     initial = [spl.x(i) for i in range(31)]
+    # A separate EL2 experiment can be staged in modeled RAM only. The
+    # packaged path above must be verified even for that experiment.
+    if experiment is not None:
+        assert mode == "boot" and not log
+        proper, tree = experiment
     s = Runtime(text, binary, proper, tree, initial)
+    s.spl_count = spl.split
+    s.geometry = spl.real
+    if geometry:
+        # The SPL test's marks are deliberately large order tokens. The
+        # two EL2 readers check that every mark precedes their first sample.
+        # Continue that sequence into BL31 without rewriting the record.
+        s.ticks = spl.marks.record[5]
     s.cpu.mem_map(0x20000, 0x40000)
     s.cpu.mem_write(0x20000, bytes(spl.uc.mem_read(0x20000, 0x40000)))
     s.cpu.reg_write(r.UC_ARM64_REG_SP, spl.uc.reg_read(r.UC_ARM64_REG_SP))
@@ -400,7 +419,24 @@ def execute(folder, debug, mode, log):
     assert 40 <= length <= 65536
     s.packed = bytes(s.cpu.mem_read(s.tree, length))
     assert not s.tx and bytes(s.cpu.mem_read(PROPER, len(proper))) == proper
-    bl31.check_tree(sd.NODES(tree)[0], sd.NODES(s.packed)[0])
+    if experiment is None:
+        bl31.check_tree(sd.NODES(tree)[0], sd.NODES(s.packed)[0])
+    else:
+        import struct
+
+        before, after = (sd.NODES(blob)[0] for blob in (tree, s.packed))
+        pmic = "/i2c@7081400/pmic@34"
+        assert before[pmic] == after[pmic]
+        assert after[pmic]["reg"] == struct.pack(">I", 0x34)
+        assert after[pmic]["compatible"] == b"x-powers,axp717\0"
+        for name, props in before.items():
+            assert after[name] == props
+        reserved = after["/reserved-memory/tf-a@40000000"]
+        assert (
+            reserved["reg"] == struct.pack(">QQ", BASE, 0x40000)
+            and "no-map" in reserved
+        )
+        s.last = ("eret", "bird-boot:_start")
     assert s.handoff == [0] * 5 and s.sys["spsr_el3"] == 0x3C9
     assert s.sys["sctlr_el2"] & 0x1005 == 0
     assert s.cpu.mem_read(text.sym["pmic"], 4) == bytes([3, 0, 0, 0])

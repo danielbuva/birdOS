@@ -1,18 +1,22 @@
 # Loader 2 call map
 
-Start with [the first stage](loader-web/3b970cbb/SUMMARY.md), then
-[BL31](loader-web/3b970cbb/bl31/SUMMARY.md). Secure firmware also handles
-[restart](loader-web/3b970cbb/restart/SUMMARY.md) and
-[power-off](loader-web/3b970cbb/power-off/SUMMARY.md). Each request begins
-after an identical cold start and has its own counts. The [earlier
-package](loader-web/0a16e23f/SUMMARY.md) keeps the first-stage banner.
+Read [the first stage](loader-web/3b970cbb/SUMMARY.md), [BL31](loader-web/3b970cbb/bl31/SUMMARY.md)
+and the [bird-boot experiment](loader-web/15dfed5c/SUMMARY.md).
+[Restart](loader-web/3b970cbb/restart/SUMMARY.md) and
+[power-off](loader-web/3b970cbb/power-off/SUMMARY.md) are separate BL31 runs.
+The [previous package](loader-web/0a16e23f/SUMMARY.md) still has the banner.
 
-Unicorn executed the linked instructions from 0x20000 through the exception
-return to 0x4a000000. The boot ROM is closed. Registers, memory geometry,
-time sources and peripheral replies are models. The traces show the order
-and work under those inputs. Device latency, electrical behavior and the
-physical outcome of a reset or shutdown remain unknown. No firmware changes.
-See the [format, models and legend](loader-web/FORMAT.md).
+**Two paths end at 0x40200000.** The supplied `3b970cbb` uses
+[U-Boot proper](loader-web/3b970cbb/proper/SUMMARY.md). For the comparison,
+we substituted [bird-boot at d367b012](https://github.com/danielbuva/birdOS/tree/d367b012625fc47ea0ae6bee3beaeb2ee6a55f91/kernel/bird-boot)
+and its 336-byte control tree in emulated RAM before BL31. Binary SHA-256
+`15dfed5c4a9226c5559d30e65b466dca1a4a045e4cb6a227b693654a6cfdb418`.
+The comparison uses 2 GiB and the same build 15 files for both paths.
+The standalone SPL run uses 4 GiB. Cross-stage paths label the join.
+
+Unicorn stopped before the first Linux instruction. Boot ROM internals,
+physical timing, cache behavior, recovery and real reset or shutdown
+remain unknown. No firmware changes. See [format, models and legend](loader-web/FORMAT.md).
 
 ## Use a clean checkout
 
@@ -23,33 +27,34 @@ python3 -B tools/loader-web/test_query.py
 python3 -B tools/loader-web/page.py
 ```
 
-The reader, checks and offline HTML generator use only Python's standard
-library. Open `kernel/work/loader-web/loader-web.html` directly. Use
-`--loader spl`, `bl31`, `restart`, `power-off`, a digest or `DIGEST/SCENARIO` for one map, `--json` for rows and the omitted
-count, and `--limit N` to change the default 20 rows. Default queries cover the cold path.
-`q cost memcpy` lists matching IDs. `q cost memcpy --loader spl` selects
-`spl:memcpy`. `q path rom:entry sunxi_pmic_setup` spans the handoff. Use
-`q path request:smc64 sunxi_system_reset --loader restart` for a runtime path.
-Trees and `without` use the root's own stage.
-`q diff PREFIX PREFIX` compares all four tables, including cost and position.
-`q diff 0a16e23f 3b970cbb --limit 12` shows 1,587 fewer instructions
-(1,585 under `spl:puts` and two at its caller), 167 fewer events, 476 fewer
-SRAM accesses and 53 fewer register reads and writes each. DRAM accesses,
-requested delays and card bytes agree. Six functions move from ran to can run.
-Callers, callees and tree include possible edges. Tree expands each ID once.
-A path prefers a single witnessed stack, then follows possible calls.
-A last resort labeled `address reference only` is not a dispatch.
+These need only Python's standard library. Open `kernel/work/loader-web/loader-web.html`
+directly. Default queries cover SPL, BL31 and the separate bird-boot experiment.
+Use `--loader spl`, `bl31`, `bird-boot`, `restart`, `power-off`, a digest or
+`DIGEST/SCENARIO` to scope a query. `--json` includes the omitted count.
+`--limit N` defaults to 20.
+
+- `q cost memcpy` lists matches. `q cost memcpy --loader spl` selects one.
+- `q path rom:entry linux:entry --limit 80` spans the experimental join.
+  `q path request:smc64 sunxi_system_reset --loader restart` follows a runtime request.
+- `q proper` gives inclusive top-level totals. The scopes overlap.
+  `q handoff --limit 100` compares entry, memory, tree edits and registers.
+  Add `--json` for writer IDs and full SHA-256 digests.
+- `q without card_read --site 0x4a0012a4` selects one branch. Omit the site
+  for the entire function. Only recorded work can be charged. Tree and
+  removal queries stay in the root's stage. Static calls and address
+  references identify possible paths. Recorded paths use a single stack.
+- `q diff 0a16e23f 3b970cbb --limit 12` compares all four tables. The final SPL
+  saves 1,587 visits (1,585 under `spl:puts`), 167 transfers, 476 SRAM accesses
+  and 53 register reads and writes each. Same DRAM, waits and sector bytes.
 
 ### Where might time go?
 
-`q slow` uses **own** counts so each operation appears once. Rank and
-reason are judgments. Card transfers, live training and command polls
-come first because the CPU depends on hardware progress. Then serial
-transmit, fixed requests of at least 1,000 µs, the uncached copy, high-traffic BL31 tree helpers, shorter
-waits, register traffic, DRAM and other work. Within a group, sort by
-the corresponding signal, then ID. This is a review order. Poll trips,
-cache misses and overlap on the device are unknown. No weighted score or
-conversion of accesses to time. Use `q cost X` for inclusive counters.
+`q slow` lists **own** counts. Ranking and reason are judgments. Review card
+traffic, overlapping decode and checksum work, live training, command polls,
+serial output, waits of at least 1,000 µs, panel bus timing, uncached copies,
+cached tree work, shorter waits and remaining traffic in that order. Within
+a group sort by its signal, then ID. No conversion to elapsed time. Use
+`q cost X` for inclusive counters.
 
 ## Ten questions answered by the checked-in map
 
@@ -83,51 +88,44 @@ Ordered within each stage by likely time on a successful boot. These are proposa
    resets. [A ran with 2 ms](BOOT_STAGES.md#next-boot-work) on a different package.
    None establishes a minimum on H700. High risk to rail setup before RAM.
    Investigate readiness before shortening. A shorter wait keeps every call.
-   Removing that site loses one scheduling check and its timer loop, no
-   exclusive functions. Keep the independent bus-error wait at 0x25b74.
+   Removing just the site covers 27 invocations of six shared functions.
+   See `q without spl:udelay --site 0x25db0`. Keep the independent bus-error wait at 0x25b74.
    Absent from BOOT_AUDIT.
 2. **Tree placement** — `spl:load_simple_fit` → `spl:memmove` at 0x2377c.
-   The tree alone costs 26,913 inclusive instructions, shifting 35,848 bytes
-   down eight bytes from 0x4a056840. Equal-address calls for the two other
-   images cost 13 each. Matching transfer and final placement could remove
-   all three moves and their three `spl:memcpy` calls. Seven unrelated
-   copies remain. High risk. The controller needs alignment, BL31 needs
-   the tree at the expected address and a failed read must leave no stale
-   header. [Placement constraints](FIRST_STAGE_RESULTS.md#card-controller-reads).
-   BOOT_AUDIT 9 covers later searches, not this move.
-3. **Duplicate header read** — `spl:spl_mmc_load` → `spl:h_spl_load_read`
-   at 0x23e18 starts with one sector. The next call at 0x2399c asks for
-   the same sector plus two more. Reuse the first sector and fetch the
-   continuation. Only one sector of transfer disappears. Both calls and
-   the shared block driver may remain. Medium risk to length checks,
-   buffer ownership and recovery. Absent from BOOT_AUDIT.
-4. **Missing absolute positions** — `spl:load_simple_fit` →
-   `spl:fit_image_get_data_position` at 0x2366c. All three calls miss,
-   then `spl:fit_image_get_data_offset` succeeds. Dropping the absolute
-   form removes the wrapper and three searches (6,792 inclusive
-   instructions). All 13 helpers below it remain shared. Medium risk.
-   Require the packager to guarantee offset-only images and retain bounds
-   checks for all three destinations. Absent from BOOT_AUDIT.
-5. **Empty schedule checks** — `spl:udelay` → `spl:schedule` at 0x250c0.
-   All 109 calls precede card callback registration on this run and
-   issue no callbacks. Removing just these checks excludes 2,180 own
-   instructions with no descendants. Medium
-   risk if delayed or retry paths need `spl:mmc_cyclic_cd_poll`.
+   The 35,848-byte tree moves down eight bytes from 0x4a056840
+   (26,913 instructions). Two equal-address moves cost 13 each.
+   Matching transfer and final placement could remove all three moves
+   and their three `spl:memcpy` calls. Seven copies remain. High risk to
+   alignment, BL31 discovery and retries after a failed read.
+   [Placement constraints](FIRST_STAGE_RESULTS.md#card-controller-reads).
+   BOOT_AUDIT 9 covers later searches only.
+3. **Duplicate header** — `spl:spl_mmc_load` → `spl:h_spl_load_read`
+   at 0x23e18 reads sector 96. The call at 0x2399c requests it again
+   plus two more. Reuse saves one sector. Both calls and the driver
+   may remain. Medium risk to bounds, ownership and recovery.
    Absent from BOOT_AUDIT.
+4. **Absolute positions** — `spl:load_simple_fit` →
+   `spl:fit_image_get_data_position` at 0x2366c. All three searches miss,
+   then `spl:fit_image_get_data_offset` succeeds. Removing the wrapper and
+   misses covers 6,792 instructions. All 13 helpers remain shared.
+   Medium risk. Require offset-only images and retain all bounds checks.
+   Absent from BOOT_AUDIT.
+5. **Schedule checks** — `spl:udelay` → `spl:schedule` at 0x250c0.
+   All 109 calls precede card callback registration and issue no callbacks.
+   Removing those checks excludes 2,180 instructions and no descendants.
+   Medium risk if retries need `spl:mmc_cyclic_cd_poll`. Absent from BOOT_AUDIT.
 6. **Empty hooks** — `spl:board_init_f` → `spl:sunxi_sram_init`,
    `spl:clock_init` → `spl:gtbus_init` and `spl:clock_init_sec`,
    `spl:mmc_get_op_cond` → `spl:board_mmc_power_init`, and
    `spl:board_init_r` → `spl:spl_perform_arch_fixups`,
    `spl:spl_perform_board_fixups` and `spl:spl_board_prepare_for_boot`.
-   Seven calls and seven immediate returns, no children or state outputs.
-   Low value and low risk only while these hooks remain empty.
-   Absent from BOOT_AUDIT.
+   Seven calls return immediately with no children or outputs. Low value
+   and low risk while empty. Absent from BOOT_AUDIT.
 
-Already gone in `3b970cbb` and ranked first on `0a16e23f` alone,
-the banner in [BOOT_AUDIT 8](BOOT_AUDIT.md#to-the-menu) accounted for
-53 serial writes. `spl:preloader_console_init` no longer calls `spl:puts`.
-Serial setup and error output remain. Training stays live.
-For any change to training, **dani decides** (BOOT_AUDIT 10).
+The banner in [BOOT_AUDIT 8](BOOT_AUDIT.md#to-the-menu) accounted for
+53 serial writes on `0a16e23f`. In `3b970cbb`, `spl:preloader_console_init`
+no longer calls `spl:puts`. Serial setup and errors remain. Training stays
+live. For any training change, **dani decides** (BOOT_AUDIT 10).
 
 ### BL31
 
@@ -145,23 +143,58 @@ For any change to training, **dani decides** (BOOT_AUDIT 10).
    the divider search and 210 µs of requests. High risk to chip access.
    The later shutdown cannot assume a preserved bus. Absent from BOOT_AUDIT.
 
+### bird-boot
+
+[The ranked sites](loader-web/15dfed5c/SUMMARY.md#bird-bootload--ranked-review-judgment-only)
+are all shared. Use `q without CALLEE --loader bird-boot --site ADDRESS`
+to list every affected ID and surviving caller.
+
+| Rank and root call | Recorded subtree | Dependents and risk | BOOT_AUDIT |
+| --- | --- | --- | --- |
+| 1. `bird-boot:load` → `bird-boot:card_read` at 0x4a0012a4 | One command before panel work, 512 duplicate bytes, three panel polls | High. Reuse the first piece only if `bird-boot:unpack_kind` still protects recovery before touching the panel. | Absent |
+| 2. `bird-boot:bird_panel_mark` → `bird-boot:fdt_node_offset_by_compatible` at 0x4a004408 | One post-read search, 29,470 calls across 15 IDs | High. Carry a validated supply reference from `bird-boot:bird_panel_which`. Preserve the check and new lookup after node edits. | Related to 9 |
+| 3. `bird-boot:boot` → `bird-boot:fdt_path_offset` at 0x4a001958 | One /chosen walk, 12,479 calls across 12 IDs | High. Share a valid result with `bird-boot:bird_panel_fdt` and retain a lookup without panel reporting. Arguments and archive bounds depend on it. | Related to 9 |
+| 4. `bird-boot:fdt_move` → `bird-boot:memmove` at 0x4a00f958 | One equal-address request for 49,524 bytes | Lower. Keep bounds checks in `bird-boot:fdt_open_into` and all moves between different addresses. | Absent |
+
+Both readers request the same 13,315 file sectors. Bird-boot uses 14 reads
+against 22 in U-Boot. Its 4,608 extra bytes are six additional boot-area
+sectors, two allocation-table sectors and the repeated kernel sector.
+The 397 decoder calls during kernel reads and 66 during archive reads
+depend on modeled card progress. No decoder call remains after these reads.
+
+**Review before claiming equivalent handoffs.** The same kernel and arguments
+arrive with x0 = 0x4fa00000 and x1 through x3 zero. The archive moves
+from 0x4ff00000 to 0x4f900000. Each tree gives the correct bounds. DAIF is 0x2c0 in
+U-Boot and 0x3c0 here. Processor controls, card control, panel state and
+diagnostic properties differ. The small tree still selects the power chip.
+Testing the actual board and later consumers remains outside this map.
+
 ## Rebuild from linked inputs
 
-Use the [pinned recipe](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-2)
-for the named digest. PACKAGE contains `loader.bin`, `spl.elf`, `u-boot.elf` and
-`bl31-reference.elf`. Use `--stage spl` with just the first pair or
-`--stage bl31` for the three secure maps. Keep LLVM nm, objcopy and
-addr2line on PATH or set CROSS_COMPILE to their common prefix.
-The long runs compile a host counter with `cc`.
+PACKAGE is the [verified package](../tools/loader-web/inputs/3b970cbb.sha256).
+Use `--stage spl` with just `loader.bin` and `spl.elf`, or `--stage bl31`
+with `u-boot.elf` and `bl31-reference.elf` too. Use the [pinned recipe](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-2).
+Install LLVM nm, objcopy and addr2line on PATH or set CROSS_COMPILE
+to their common prefix. The long traces use a host C compiler.
+
+For the full run, fetch `origin main` if the pinned commit is absent.
+Supply `PACKAGE/payload.bin`, a local arm64 `bird-source-boot:2025.02.20`
+image with [these tools](../tools/loader-web/inputs/bird-boot-tools.sha256),
+zstd, UBOOT_TGZ (v2026.01) and the read-only build 15 BOOT directory
+with `extlinux/extlinux.conf`, `KERNEL`, `dtb.img` and `bird-initramfs.cpio.gz`.
+[Input hashes](loader-web/15dfed5c/SUMMARY.md#bird-boot_start--verification)
+are checked before use.
 
 ```sh
-uv run --no-project --python 3.12 --with unicorn==2.1.4 --with capstone==5.0.9 --with pyelftools==0.33 python -B tools/loader-web/build.py PACKAGE
+uv run --no-project --python 3.12 --with unicorn==2.1.4 --with capstone==5.0.9 --with pyelftools==0.33 python -B tools/loader-web/build.py PACKAGE --boot-folder BOOT --uboot-archive UBOOT_TGZ
 ```
 
-The builder checks SHA-256, reconstructs the linked bytes before running,
-replays twice and counts independently. The [input list](../tools/loader-web/inputs/3b970cbb.sha256)
-pins this package. Both reviewed first stages are pinned. For another
-compatible build supply `--loader-sha256` and `--elf-sha256`. A changed
-secure binary, hardware interface or unrecognized handoff needs review.
-Raw JSON, compressed for long runs, and generated HTML stay under ignored
-`kernel/work/loader-web/`. The summaries record uncompressed log hashes.
+Drop the two options for SPL and BL31 alone. Add `--stage bird-boot` to
+repeat just the EL2 comparison, or `--stage proper` with only `--boot-folder`
+for U-Boot. Without `--uboot-archive` the experiment requires both pinned
+ELFs, binaries, control trees and fallback copies in `kernel/work/loader-web/bird/`.
+For another compatible first stage pass `--loader-sha256` and `--elf-sha256`.
+Changed interfaces or secure code need review. The EL2 comparison is pinned
+to `3b970cbb`. The builder matches linked bytes, repeats each run and counts
+independently. Raw JSON and generated HTML stay in ignored
+`kernel/work/loader-web/`. Each summary records the uncompressed log hash.

@@ -155,6 +155,9 @@ class Linked:
     def relocate(self, alias, copy, size):
         self.copy = (alias, copy, size)
         for pc in range(copy, copy + size, 4):
+            if pc in self.unresolved:
+                self.unresolved.discard(pc)
+                self.unresolved.add(alias + pc - copy)
             self.ins[alias + pc - copy] = self.ins[pc]
             self.owner[alias + pc - copy] = self.owner[pc]
         self.start[self.owner[copy]] = alias

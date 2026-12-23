@@ -5,6 +5,7 @@
 import argparse
 import csv
 import json
+import re
 from collections import Counter, defaultdict, deque
 from decimal import Decimal
 from pathlib import Path
@@ -25,9 +26,11 @@ MAPS = Path(__file__).resolve().parents[2] / "docs/loader-web"
 DEFAULT = "3b970cbb"
 NAMES = {
     "spl": DEFAULT,
+    "bird-boot": "15dfed5c",
     **{k: DEFAULT + "/" + k for k in ("bl31", "restart", "power-off")},
 }
-BOOT = ("spl", "bl31")
+BOOT = ("spl", "bl31", "bird-boot")
+PROPER = MAPS / DEFAULT / "proper"
 SCENARIOS = (*BOOT, "restart", "power-off")
 
 
@@ -67,7 +70,7 @@ def expand(rows):
         span, repeat = int(first["span"]), int(first["repeat"])
         if span < 1 or repeat < 1 or int(first["first"]) != len(history) + 1:
             raise ValueError("invalid order block or gap")
-        if first["type"] == "replay":
+        if first["type"] in ("replay", "vary"):
             start = int(first["target"]) - 1
             if start < 0 or start + span > len(history):
                 raise ValueError("invalid replay source")
@@ -76,6 +79,22 @@ def expand(rows):
                 first[k] != block[0][k] for k in ("caller", "site", "depth", "callee")
             ):
                 raise ValueError("replay does not match named start")
+            if first["type"] == "vary":
+                if not first["own"] and not first["inclusive"]:
+                    raise ValueError("missing instruction overrides")
+                for column in ("own", "inclusive"):
+                    previous = -1
+                    for pair in first[column].split():
+                        pos, amount = pair.split("=")
+                        offset = int(pos)
+                        if (
+                            not pos.isdecimal()
+                            or not previous < offset < span
+                            or not amount.isdecimal()
+                        ):
+                            raise ValueError("invalid instruction override")
+                        block[offset] = dict(block[offset], **{column: amount})
+                        previous = offset
             i += 1
         else:
             block = rows[i : i + span]
@@ -114,6 +133,10 @@ def path(edges, start, end=None, avoid=None):
 class Map:
     def __init__(self, loader):
         self.folder = MAPS / NAMES.get(loader, loader)
+        if loader == "proper":
+            raise ValueError(
+                "U-Boot has top-level totals and state only. Use q proper or q handoff."
+            )
         if not (self.folder / "functions.tsv").is_file():
             raise ValueError(f"unknown map {loader!r}")
         self.rows = read(self.folder, "functions")
@@ -265,7 +288,17 @@ class Map:
             if (
                 s["writer"] in (gone | {x})
                 and s["reader"] not in gone
-                and s["type"] in ("data", "hardware", "register")
+                and s["type"]
+                in (
+                    "data",
+                    "hardware",
+                    "register",
+                    "tree",
+                    "handoff",
+                    "read",
+                    "copy",
+                    "cache",
+                )
             ):
                 yield {
                     "state": s["item"],
@@ -280,6 +313,99 @@ class Map:
             yield {"still_used": key}
         for key in sorted(path(self.possible, self.root) - possible - under):
             yield {"possible_only": key}
+
+    def without_site(self, x, site):
+        """Cut only entries to x at this instruction. Include tail descendants."""
+        site = hex(int(site, 0))
+        roots = [
+            c
+            for c in self.calls
+            if c["type"] in FORWARD and c["site"] == site and c["callee"] == x
+        ]
+        if not roots:
+            raise ValueError(f"unknown site {site} for {x}")
+        removed, cost = Counter(), Counter()
+        other = defaultdict(set)
+        stack = [False]
+        inside = 0
+        total = 0
+        for e in expand(self.order):
+            if e["type"] not in FORWARD:
+                continue
+            d = int(e["depth"])
+            name = e["callee"]
+            # The next forward event replaces every frame at or below its depth.
+            # This also handles a return through an inherited tail link.
+            inner = stack[d - 1]
+            selected = e["site"] == site and name == x
+            stack[d:] = [inner or selected]
+            if selected and not inner:
+                inside += 1
+                total += int(e["inclusive"])
+            if stack[d]:
+                removed[name] += 1
+                cost[name] += int(e["own"])
+            else:
+                other[name].add(e["caller"])
+        if sum(cost.values()) != total:
+            raise ValueError("site cost does not reconcile")
+        gone = {k for k in removed if not other[k]}
+        # An edge charges out-of-line requests to the caller. Cutting
+        # that edge removes the request as well as waits inside its child.
+        non_overlapping = inside == sum(int(r["count"]) for r in roots)
+        wait = sum(
+            Decimal(r["wait_us"]) + Decimal(r["inclusive_wait_us"]) for r in roots
+        )
+        card = sum(int(r["inclusive_card_bytes"]) for r in roots)
+        yield {
+            "root": x,
+            "site": site,
+            "caller": roots[0]["caller"],
+            "entries": inside,
+            "invocations": sum(removed.values()),
+            "wait_us": str(wait) if non_overlapping else "unknown",
+            "card_bytes": card if non_overlapping else "unknown",
+            "observed_instructions": total,
+            "exclusive": len(gone),
+            "shared": len(removed) - len(gone),
+            "evidence": roots[0]["evidence"],
+            "condition": roots[0]["condition"],
+            "model": "one site, no replacement",
+        }
+        for name in sorted(removed, key=lambda k: (k != x, -cost[k], k)):
+            yield {
+                "id": name,
+                "removed_calls": removed[name],
+                "removed_own": cost[name],
+                "remaining_calls": int(self.nodes[name]["called"]) - removed[name],
+                "still_called_by": ", ".join(sorted(other[name])) or "none observed",
+            }
+        for c in self.calls:
+            if (
+                c["type"] in FORWARD
+                and c["callee"] in gone
+                and c["caller"] not in gone
+                and c["evidence"] == "static"
+            ):
+                yield {
+                    "possible_caller": c["caller"],
+                    "site": c["site"],
+                    "target": c["callee"],
+                    "condition": c["condition"],
+                }
+        for s in self.state:
+            if (
+                s["writer"] in gone
+                and s["reader"] not in gone
+                and s["type"]
+                in ("tree", "data", "handoff", "hardware", "register", "read", "copy")
+            ):
+                yield {
+                    "writer": s["writer"],
+                    "state": s["item"],
+                    "reader": s["reader"],
+                    "evidence": s["evidence"],
+                }
 
     def tree(self, x, depth):
         q = deque([(x, 0, "")])
@@ -340,7 +466,12 @@ class Map:
                 "reason",
             )
         )
-        return [{k: self.nodes[x][k] for k in fields}]
+        result = {k: self.nodes[x][k] for k in fields}
+        if cmd == "source":
+            for r in self.state:
+                if r["type"] == "binary" and r["item"] == "source revision":
+                    result["revision"] = r["detail"]
+        return [result]
 
 
 def resolve(maps, x):
@@ -380,10 +511,24 @@ def query(maps, cmd, args, depth):
                 return []
             if result and part[0]["id"] == result[-1]["id"]:
                 part = part[1:]
+            if result and current.entry == "bird-boot:_start" and part:
+                part[0] = dict(
+                    part[0],
+                    scenario="separate 2 GiB experiment after BL31",
+                    join="inferred",
+                )
             result.extend(part)
             x = target
         return result
-    return m.run(cmd, [x], depth)
+    rows = m.run(cmd, [x], depth)
+    if cmd == "callees":
+        for other in maps:
+            if other is not m and x == other.root and other.entry == "bird-boot:_start":
+                rows.extend(
+                    dict(r, scenario="separate 2 GiB experiment")
+                    for r in other.run(cmd, [x], depth)
+                )
+    return rows
 
 
 def review(r):
@@ -397,30 +542,44 @@ def review(r):
     # Use relative order inside each class only. Unknown costs are kept.
     if card:
         return 0, -card, "card transfer"
+    if x in {
+        "bird-boot:ZSTD_decompressBlock_internal.part.0",
+        "bird-boot:HUF_decompress4X1_usingDTable_internal_default",
+        "bird-boot:ZSTD_buildFSETable_body_default.isra.0",
+    }:
+        return 1, -dram, "kernel decode during reads"
+    if x == "bird-boot:xxh64_update":
+        return 2, -dram, "stream checksum during reads"
     if x == "spl:mctl_core_init":
-        return 1, -wait, "live training (dani decides)"
+        return 3, -wait, "live training (dani decides)"
     if x == "spl:sunxi_mmc_send_cmd_legacy":
-        return 2, -regs, "card commands and polls"
+        return 4, -regs, "card commands and polls"
     if x == "spl:ns16550_putc":
-        return 3, -regs, "serial transmit"
+        return 5, -regs, "serial transmit"
     if wait >= 1000:
-        return 4, -wait, "fixed wait"
+        return 6, -wait, "fixed wait"
+    if x == "bird-boot:word@bird-panel.c":
+        return 7, -wait, "panel bus during reads"
     if x in (
+        "bird-boot:fdt_offset_ptr",
+        "bird-boot:fdt_next_tag",
+        "bird-boot:memcmp",
+        "bird-boot:memmove",
         "bl31:fdt32_ld@fdt.c",
         "bl31:fdt_offset_ptr",
         "bl31:memmove",
         "bl31:fdt_next_tag",
     ):
-        return 5, -dram, "cached control tree work"
+        return 9, -dram, "cached tree and byte operations"
     if x == "spl:memcpy":
-        return 4.5, -dram, "uncached copy"
+        return 8, -dram, "uncached copy"
     if wait:
-        return 6, -wait, "fixed wait"
+        return 10, -wait, "fixed wait"
     if regs:
-        return 7, -regs, "register traffic"
+        return 11, -regs, "register traffic"
     if dram:
-        return 8, -dram, "DRAM traffic"
-    return 9, -int(r["own"]), "other work"
+        return 12, -dram, "DRAM traffic"
+    return 13, -int(r["own"]), "other work"
 
 
 def slow(rows):
@@ -512,6 +671,86 @@ def diff(a, b):
     return changes
 
 
+def proper_totals():
+    """Entry first, then inclusive calls. Scopes overlap."""
+    return read(PROPER, "totals")
+
+
+def handoffs():
+    def collect(path):
+        # The same SPL word is a data input in one run and unread in
+        # the other. Preserve its explicit negative observation.
+        result = {}
+        for r in read(path, "state"):
+            kind = r["type"]
+            if kind == "unread" and r["item"] == "RAM size word":
+                kind = "data"
+            if kind in ("handoff", "tree", "data"):
+                key = (kind, r["item"])
+                if key in result:
+                    raise ValueError("duplicate handoff item: " + r["item"])
+                result[key] = r
+        return result
+
+    packaged, experiment = collect(PROPER), collect(MAPS / NAMES["bird-boot"])
+    # Keep the entry contract and actionable differences above ancillary
+    # tree fields and scratch registers in a limited terminal view.
+    first = (
+        "EL2 entry",
+        "Linux entry",
+        "Image",
+        "initramfs",
+        "/chosen/bootargs",
+        "RAM size word",
+        "first-stage marks",
+        "control tree",
+        "secure memory",
+        "EL2 system controls",
+        "card reader",
+        "card sectors",
+        "card control",
+        "watchdog mode",
+        "unfinished count",
+        "processor supply",
+        "/chosen/bird,boot-panel",
+        "/spi/panel@0/bird,awake-ms",
+        "/regulator-gpio-lcd-vdd/regulator-boot-on",
+        "executed copy",
+    )
+    rank = {k: n for n, k in enumerate(first)}
+    for key in sorted(
+        set(packaged) | set(experiment), key=lambda k: (rank.get(k[1], len(rank)), k)
+    ):
+        a = packaged.get(key, {})
+        b = experiment.get(key, {})
+        missing = "unchanged from input" if key[0] == "tree" else "unknown"
+        yield {
+            "type": key[0],
+            "item": key[1],
+            "proper": a.get("detail", missing),
+            "bird-boot": b.get("detail", missing),
+            "proper_writer": a.get("writer", "unknown"),
+            "bird_writer": b.get("writer", "unknown"),
+        }
+
+
+def short_handoff(r):
+    """Only abbreviate SHA-256 values in human-readable terminal output."""
+
+    def brief(field):
+        return re.sub(r"\b([a-f0-9]{12})[a-f0-9]{52}\b\.?", r"\1…", r[field])
+
+    if r["proper"] == r["bird-boot"]:
+        return r["item"] + "  both=" + brief("proper")
+    return (
+        r["item"]
+        + "  proper="
+        + brief("proper")
+        + "\n    bird-boot="
+        + brief("bird-boot")
+    )
+
+
 def main():
     sizes = {
         "callers": 1,
@@ -525,6 +764,8 @@ def main():
         "repeated": 0,
         "diff": 2,
         "source": 1,
+        "proper": 0,
+        "handoff": 0,
     }
     sizes["unread-state"] = 0
     p = argparse.ArgumentParser(description=__doc__)
@@ -532,6 +773,9 @@ def main():
     p.add_argument("ids", nargs="*")
     p.add_argument(
         "--loader", help="digest, digest/scenario, or " + ", ".join(SCENARIOS)
+    )
+    p.add_argument(
+        "--site", help="limit without to one call instruction, for example 0x4a004408"
     )
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--depth", type=int, default=2)
@@ -542,8 +786,19 @@ def main():
             f"{a.command} expects {sizes[a.command]} arguments and nonnegative limits"
         )
     try:
-        if a.command == "diff":
+        if a.site is not None:
+            if a.command != "without":
+                p.error("--site applies only to without")
+            key, owner = resolve(
+                [Map(a.loader)] if a.loader else published(BOOT), a.ids[0]
+            )
+            rows = list(owner.without_site(key, a.site))
+        elif a.command == "diff":
             rows = list(changes(Map(a.ids[0]), Map(a.ids[1])))
+        elif a.command in ("proper", "handoff"):
+            if a.loader:
+                p.error(a.command + " selects the fixed EL2 comparison, omit --loader")
+            rows = proper_totals() if a.command == "proper" else list(handoffs())
         elif a.loader:
             rows = Map(a.loader).run(a.command, a.ids, a.depth)
         else:
@@ -557,8 +812,16 @@ def main():
     else:
         if not rows:
             print("No matches.")
-        if a.command == "slow" and shown:
+        if a.command == "handoff" and shown:
+            print(
+                "EL2 comparison · SHA-256 prefixes · full digests and writers with --json"
+            )
+            for row in shown:
+                print(short_handoff(row))
+        elif a.command == "slow" and shown:
             print("Likely time drivers · review order · own counts · no elapsed time")
+            if not a.loader and any(r["id"].startswith("bird-boot:") for r in rows):
+                print("Packaged SPL and BL31, separate bird-boot experiment")
             fields = list(shown[0])
             widths = [max(len(k), *(len(str(r[k])) for r in shown)) for k in fields]
             for r in [dict(zip(fields, fields)), *shown]:
@@ -571,8 +834,12 @@ def main():
                     ).rstrip()
                 )
         else:
+            if a.command == "proper" and shown:
+                print("Packaged U-Boot · inclusive calls · scopes overlap")
             for row in shown:
                 hide = COLUMNS if a.command in ("callers", "callees") else ()
+                if a.command == "proper":
+                    hide = (*METRICS[:6], "target", "first_visit")
                 print(
                     "  ".join(
                         f"{k}={v}" for k, v in row.items() if v != "" and k not in hide

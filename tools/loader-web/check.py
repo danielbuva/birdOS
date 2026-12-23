@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 from hashlib import sha256
 
-from query import FORWARD, METRICS, SCENARIOS, Map, expand, published
+from query import FORWARD, MAPS, METRICS, Map, expand
 
 
 def require(test, why):
@@ -187,7 +187,32 @@ def validate(m):
     return total, sum(counts.values())
 
 
+def verify_files(directory, expected):
+    files = {}
+    for line in (directory / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split()
+        require(
+            name in expected and name not in files, "unexpected digest entry " + name
+        )
+        files[name] = digest
+    require(set(files) == expected, "missing file digest")
+    for name, digest in files.items():
+        data = (directory / name).read_bytes()
+        require(sha256(data).hexdigest() == digest, f"digest mismatch {name}")
+        if name.endswith(".tsv"):
+            require(len(data) <= 1_000_000, f"oversized table {name}")
+        if name == "SUMMARY.md":
+            require(len(data.splitlines()) <= 200, "summary too long")
+
+
+def verify_map(m):
+    verify_files(
+        m.folder, {"SUMMARY.md", "functions.tsv", "calls.tsv", "state.tsv", "order.tsv"}
+    )
+
+
 def check(m):
+    verify_map(m)
     total, events = validate(m)
     lost = next(
         (c for c in m.calls if c["type"] == "indirect" and int(c["count"])),
@@ -203,16 +228,80 @@ def check(m):
         raise ValueError("missing link went undetected")
     finally:
         m.calls.append(lost)
-    for line in (m.folder / "SHA256SUMS").read_text().splitlines():
-        digest, name = line.split()
-        require(
-            sha256((m.folder / name).read_bytes()).hexdigest() == digest,
-            f"digest mismatch {name}",
-        )
     print(f"PASS {total} instructions, {events} events, {len(m.calls)} links")
 
 
+def check_proper():
+    from query import METRICS, PROPER, proper_totals, read
+
+    rows = proper_totals()
+    entry = rows[0]
+    require(
+        entry["callee"] == "proper:_start" and entry["first_visit"] == "1",
+        "missing comparison entry",
+    )
+    require(
+        len({(r["site"], r["callee"]) for r in rows}) == len(rows),
+        "duplicate top-level site",
+    )
+    require(
+        any(
+            r["callee"] == "proper:armv8_switch_to_el2"
+            and r["outcome"] == "Linux entry"
+            for r in rows
+        ),
+        "missing Linux branch",
+    )
+    scopes = defaultdict(Counter)
+    fields = ("instructions", *METRICS)
+    last = 0
+    for r in rows:
+        require(r["outcome"] in ("return", "Linux entry"), "open call")
+        require(
+            int(r["count"]) > 0
+            and last < int(r["first_visit"]) <= int(entry["instructions"]),
+            "bad call order",
+        )
+        last = int(r["first_visit"])
+        for f in fields:
+            require(0 <= int(r[f]) <= int(entry[f]), "invalid inclusive total")
+            scopes[r["caller"]][f] += int(r[f])
+    for caller, counts in scopes.items():
+        for f in fields:
+            require(
+                counts[f] <= int(entry[f]), "overlapping sibling calls in " + caller
+            )
+    state = read(PROPER, "state")
+    require(
+        sum(int(r["wait_us"]) for r in state if r["type"] == "delay")
+        == int(entry["wait_us"]),
+        "U-Boot delays",
+    )
+    require(any(r["item"] == "Linux entry" for r in state), "comparison handoff absent")
+    verify_files(PROPER, {"SUMMARY.md", "state.tsv", "totals.tsv"})
+    print(
+        "PASS packaged U-Boot",
+        entry["instructions"],
+        "instructions,",
+        len(rows) - 1,
+        "site totals",
+    )
+
+
 if __name__ == "__main__":
-    for m in map(Map, sys.argv[1:]) if sys.argv[1:] else published(SCENARIOS):
+    # Include historical digests in the default integrity pass.
+    names = sys.argv[1:] or [
+        str(p.parent.relative_to(MAPS))
+        for p in sorted(MAPS.rglob("SHA256SUMS"))
+        if p.parent.name != "proper"
+    ]
+    require(names, "no published maps")
+    for name in names:
+        m = Map(name)
         print(m.folder)
         check(m)
+
+    from query import PROPER
+
+    if not sys.argv[1:] and PROPER.is_dir():
+        check_proper()

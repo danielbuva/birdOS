@@ -180,13 +180,29 @@ def main():
     p.add_argument("folder", type=Path)
     p.add_argument("--loader-sha256")
     p.add_argument("--elf-sha256")
-    p.add_argument("--stage", choices=("spl", "bl31", "all"), default="all")
+    p.add_argument(
+        "--stage", choices=("spl", "bl31", "proper", "bird-boot", "all"), default="all"
+    )
     p.add_argument(
         "--bl31-debug",
         type=Path,
         help="additionally check the reference line table against a debug ELF",
     )
+    p.add_argument(
+        "--boot-folder",
+        type=Path,
+        help="read-only build 15 boot files for the EL2 comparison",
+    )
+    p.add_argument(
+        "--uboot-archive",
+        type=Path,
+        help="build bird-boot from the pinned main revision before recording",
+    )
     a = p.parse_args()
+    if a.stage in ("proper", "bird-boot") and not a.boot_folder:
+        p.error("the EL2 run requires --boot-folder")
+    if a.uboot_archive and (not a.boot_folder or a.stage not in ("bird-boot", "all")):
+        p.error("--uboot-archive needs --boot-folder and the bird-boot or all stage")
     hashes = {
         name: sha((a.folder / name).read_bytes()) for name in ("loader.bin", "spl.elf")
     }
@@ -201,10 +217,49 @@ def main():
         import secure
 
         secure.inputs(a.folder, a.bl31_debug)
-    if a.stage != "bl31":
+    compare = a.boot_folder and a.stage in ("proper", "bird-boot", "all")
+    if compare:
+        import bird
+        import secure
+        from volume import Volume
+
+        if hashes["loader.bin"] != secure.DIGEST:
+            p.error("this EL2 comparison is pinned to the final Loader 2")
+        if not secure_run:
+            secure.inputs(a.folder, a.bl31_debug)
+        Volume(a.boot_folder)
+        if a.stage != "proper":
+            if a.uboot_archive:
+                import subprocess
+
+                subprocess.run(
+                    [
+                        "sh",
+                        Path(__file__).with_name("bird-build.sh"),
+                        a.folder,
+                        a.uboot_archive,
+                    ],
+                    check=True,
+                )
+            bird.inputs(WORK / "bird")
+    if a.stage in ("spl", "all"):
         first(a, hashes)
     if secure_run:
         secure.build(a.folder, a.bl31_debug)
+    if compare:
+        import proper
+
+        proper.build(a.folder, a.boot_folder)
+        if a.stage != "proper":
+            import bird_notes
+            from stage import verify_and_publish
+
+            verify_and_publish(
+                bird.BINARY[:8],
+                lambda log: bird.execute(a.folder, WORK / "bird", a.boot_folder, log),
+                bird_notes,
+            )
+    if secure_run or compare:
         from page import page
 
         page()
