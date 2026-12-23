@@ -102,6 +102,9 @@ it lines up, costs no start of a program, and A or left and right change it whil
 stays open. The line under the list says what the value does. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
+L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
+L1 and R1 turn a page.
+
 An app is for what needs its own screen: typing a Wi-Fi password, pairing, testing buttons,
 an update. The battery app is no longer used by this menu. Its two settings moved into the tree
 and still write the same `battery-policy` record.

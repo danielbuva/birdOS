@@ -82,6 +82,9 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
     done
     git apply --unidiff-zero /recipe/ppsspp.patch
     cp /recipe/bird-{save,psp}.h .
+    git apply "$CHEEVOS/emulator/ppsspp.patch"
+    cp "$CHEEVOS/emulator/bird-cheevos.h" .
+    cp "$CHEEVOS/store.h" bird-cheevos-store.h
     sed -i 's/set(GIT_VERSION "unknown")/set(GIT_VERSION "v1.20.2")/' git-version.cmake
     # The Buildroot toolchain supplies A53 and fortify flags and ignores
     # environment CFLAGS. Normalize only __FILE__ in the native build.

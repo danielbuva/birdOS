@@ -595,6 +595,9 @@ def exchange(one, other):
 def tidy(flash):
     """Drop what a power cut left on BIRD: the old file of an exchange, and lost
     blocks that the check at start-up kept as files."""
+    # FAT also finds a file whose name differs in case. That one is not ours.
+    exact_names(flash/"extlinux", SCRATCH)
+    exact_names(flash/"bird-releases", SCRATCH, GAP)
     left = [flash/"extlinux"/SCRATCH, flash/"bird-releases"/SCRATCH, flash/"bird-releases"/GAP]
     left = [p for p in left if os.path.lexists(p)]
     left += [p for p in flash.iterdir() if re.fullmatch(r"FSCK\d{4}\.REC", p.name, re.I)]
@@ -607,6 +610,7 @@ def tidy(flash):
 def ready(flash):
     """Before the first change to BIRD: tidy it, and see on two empty files that
     a file there can be exchanged. There is no second way to replace one."""
+    require(os.access(flash/"bird-releases", os.W_OK), "boot staging directory is read-only")
     tidy(flash)
     one, other = flash/"bird-releases"/SCRATCH, flash/"bird-releases"/GAP
     try:
@@ -625,10 +629,9 @@ def clear(folder):
     shutil.rmtree(folder, ignore_errors=True)
     if not os.path.lexists(folder):
         return
-    home = next((p/"incoming" for p in folder.parents if p.name == "Bird"), None)
+    home = next((p for p in folder.parents if p.name == "Bird"), None)
     if home is None or any(not p.is_dir() for p in folder.rglob("*")):
         shutil.rmtree(folder)  # Another reason: say it.
-    home.mkdir(exist_ok=True)
     os.rename(folder, next(p for p in (home/f".lost-{n}" for n in range(1, 1000)) if not os.path.lexists(p)))
 
 
@@ -1363,7 +1366,8 @@ def main(argv=None):
         parser.add_argument(field, type=Path, nargs="?", help="required except for verify")
     for field in ("bundle", "key"):
         parser.add_argument(field, type=Path)
-    a = parser.parse_args(argv)
+    # Before 3.13, --release between the action and the paths left no FLASH and DATA.
+    a = parser.parse_intermixed_args(argv)
     if a.action == "verify":
         if a.flash or a.data:
             parser.error("verify takes only BUNDLE TRUSTED_PUBLIC")

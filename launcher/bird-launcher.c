@@ -88,6 +88,8 @@ typedef signed long s64;
 #define BTN_MODE 316
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
+#define H700_BTN_TL2 312
+#define H700_BTN_TR2 313
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
 #define BTN_DPAD_LEFT 546
@@ -1797,6 +1799,47 @@ static __attribute__((noinline)) void open_menu_dim(void) {
     light_menu();
 }
 
+/* Reads up to size - 1 bytes and ends them with a 0. Returns the length. */
+static __attribute__((noinline, minsize)) long read_small_file(const char *path, char *text, u64 size) {
+    long count;
+    int fd = (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
+    text[0] = 0;
+    if (fd < 0) return fd;
+    count = sys_read(fd, text, size - 1U);
+    sys_close(fd);
+    text[count > 0 ? count : 0] = 0;
+    return count;
+}
+
+/* The menu of a start still has the early root, where /run and /proc have
+ * moved away, so such paths go through the storage folder it holds open. */
+#define LIVE_ROOT LIVE_STORAGE_ROOT "/.."
+
+/* Hardware > Sleep > Auto sleep. A menu nobody touches sleeps, as with
+ * Quit > Sleep. The setting is read once, when the menu goes dim, and one
+ * deadline follows: an idle menu wakes no more often than before. */
+static u64 menu_sleep_ms; /* 0: not planned */
+
+static __attribute__((noinline, minsize)) void plan_menu_sleep(void) {
+    char text[4];
+    u64 minutes = 0U;
+    long count = read_small_file(menu_setting[SETTING_AUTO_SLEEP].path, text,
+                                 sizeof(text));
+    for (long i = 0; i < count && text[i] >= '0' && text[i] <= '9'; i++)
+        minutes = minutes * 10U + (u64)(text[i] - '0');
+    menu_sleep_ms = minutes ? boot_ms() + minutes * 60000U : 0U;
+}
+
+/* On a cable there is nothing to save, so look again later. */
+static __attribute__((noinline, minsize)) int menu_sleep_due(long poll_result) {
+    char online[2];
+    if (poll_result != 0 || !menu_sleep_ms || boot_ms() < menu_sleep_ms)
+        return 0;
+    plan_menu_sleep();
+    return read_small_file(LIVE_ROOT "/sys/class/power_supply/axp20x-usb/online",
+                           online, sizeof(online)) > 0 && online[0] == '0';
+}
+
 static int menu_dim_allowed(void) {
     char record[MENU_DIM_SETTING_BYTES + 1];
     long count;
@@ -1830,11 +1873,18 @@ static __attribute__((noinline)) void dim_menu(void) {
 static u64 menu_dim_poll_timeout(u64 timeout_ms) {
     u64 now;
     u64 wait;
-    if (menu_dim_level || menu_dim_deadline_ms == MENU_DIM_WAIT_FOR_INPUT)
-        return timeout_ms;
-    now = boot_ms();
-    if (!menu_dim_deadline_ms) menu_dim_deadline_ms = now + MENU_DIM_AFTER_MS;
-    wait = menu_dim_deadline_ms > now ? menu_dim_deadline_ms - now : 0U;
+    u64 deadline;
+    if (menu_dim_level || menu_dim_deadline_ms == MENU_DIM_WAIT_FOR_INPUT) {
+        if (!menu_sleep_ms) return timeout_ms;
+        now = boot_ms();
+        deadline = menu_sleep_ms;
+    } else {
+        now = boot_ms();
+        if (!menu_dim_deadline_ms)
+            menu_dim_deadline_ms = now + MENU_DIM_AFTER_MS;
+        deadline = menu_dim_deadline_ms;
+    }
+    wait = deadline > now ? deadline - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
 
@@ -1845,9 +1895,12 @@ static int service_menu_dim(long poll_result) {
         boot_ms() < menu_dim_deadline_ms)
         return 0;
     dim_menu();
+    plan_menu_sleep();
     if (recent_compact_due) compact_recent();
     return 1;
 }
+
+static int menu_button_seen;
 
 /* Any button counts, also one the menu ignores. Stick noise does not. */
 static void note_menu_input(const struct input_event *event) {
@@ -1858,6 +1911,8 @@ static void note_menu_input(const struct input_event *event) {
         return;
     }
     menu_chord = 0;
+    menu_button_seen = 1;
+    menu_sleep_ms = 0U;
     menu_press_woke = menu_dim_level != 0U;
     if (menu_dim_level) light_menu();
     menu_dim_deadline_ms = 0U;
@@ -5680,22 +5735,6 @@ static __attribute__((noinline, minsize)) int store_setting(const char *temp, co
     return store_setting_bytes(temp, path, text, string_length(text));
 }
 
-/* Reads up to size - 1 bytes and ends them with a 0. Returns the length. */
-static __attribute__((noinline, minsize)) long read_small_file(const char *path, char *text, u64 size) {
-    long count;
-    int fd = (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
-    text[0] = 0;
-    if (fd < 0) return fd;
-    count = sys_read(fd, text, size - 1U);
-    sys_close(fd);
-    text[count > 0 ? count : 0] = 0;
-    return count;
-}
-
-/* The menu of a start still has the early root, where /run and /proc have
- * moved away, so such paths go through the storage folder it holds open. */
-#define LIVE_ROOT LIVE_STORAGE_ROOT "/.."
-
 static __attribute__((noinline, minsize)) int read_battery_settings(struct battery_settings *settings) {
     char record[6];
     long count;
@@ -6530,6 +6569,27 @@ static int event_changes_setting(const struct input_event *event) {
            view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
 }
 
+/* L2 and R2 go to the first game of the last or the next letter. All that
+ * doesn't start with a letter is one group. */
+static u32 letter_on_row(u32 row) {
+    u32 letter = (u8)item_name(item_on_row(row))[0] | 32U;
+    return letter - 'a' < 26U ? letter : 0U;
+}
+
+static __attribute__((noinline, minsize)) u32 letter_steps(int direction) {
+    u32 count = current_count(), row = selection, letter;
+    if (!count) return 0U;
+    if (direction > 0) {
+        letter = letter_on_row(row);
+        while (++row < count && letter_on_row(row) == letter) {}
+        return row - selection; /* past the end is the first row */
+    }
+    if (!row) row = count;
+    letter = letter_on_row(--row);
+    while (row && letter_on_row(row - 1U) == letter) row--;
+    return (selection ? selection : count) - row;
+}
+
 static int decode_navigation_event(const struct input_event *event,
                                    int *direction, u32 *steps) {
     *direction = 0;
@@ -6550,6 +6610,12 @@ static int decode_navigation_event(const struct input_event *event,
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
             *direction = event->code == H700_BTN_TL ? -1 : 1;
             *steps = MENU_PAGE_ROWS;
+            return NAVIGATION_EVENT_MOVEMENT;
+        }
+        if ((view == VIEW_GAMES || view == VIEW_MEDIA_ENTRIES) &&
+            (event->code == H700_BTN_TL2 || event->code == H700_BTN_TR2)) {
+            *direction = event->code == H700_BTN_TL2 ? -1 : 1;
+            *steps = letter_steps(*direction);
             return NAVIGATION_EVENT_MOVEMENT;
         }
     }
@@ -7285,6 +7351,40 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
                       sizeof(catalog_runtime_storage[0]));
 }
 
+/* bird-standby saved a game, switched off and left its path (docs/
+ * RECENT_GAMES.md). Go on there, unless someone is at the buttons: any press
+ * during the start stays in the menu. The note goes first, so a game that
+ * hangs is not opened again. */
+#define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
+#define EVIOCGKEY_HELD 0x80604518UL /* EVIOCGKEY(96) */
+
+static __attribute__((noinline, minsize)) void take_resume_note(void) {
+    static char line[CATALOG_PATH_MAX_BYTES + 2U];
+    u64 held[12] = {0};
+    long count = read_small_file(RESUME_NOTE, line, sizeof(line));
+    struct pending_launch_state launch;
+    u32 item;
+    if (count < 0) return;
+    if (fixed_unlink(RESUME_NOTE) < 0) return;
+    /* No end of line: the power went while it was written. */
+    if (!count || line[count - 1] != '\n') return;
+    line[--count] = 0;
+    if (!count || menu_button_seen || pending_launch.kind != PENDING_LAUNCH_NONE)
+        return;
+    if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0)
+        for (u32 i = 0U; i < 12U; i++)
+            if (held[i]) return;
+    item = find_item(line, (u32)count);
+    if (item >= ITEM_MEDIA) return;
+    launch = launch_of_item(item);
+    active_system = catalog_entry_system(item);
+    selection = item - catalog_system_first(active_system);
+    view = VIEW_GAMES;
+    show_view();
+    queue_pending_launch(launch.kind, launch.index, launch.active_index);
+    log_text("resume_note result=queued\n");
+}
+
 static void probe_storage(void) {
     long fd;
     u64 now;
@@ -7384,6 +7484,7 @@ static void probe_storage(void) {
     log_text("\n");
     adopt_card_catalog_after_storage();
     refresh_menu();
+    if (STORAGE_READY_SIGNAL[0]) take_resume_note();
 }
 
 static void load_favorites_and_update_view(void) {
@@ -8364,6 +8465,10 @@ service_events:
         if (startup_ready && !menu_dim_level && service_pictures(poll_result))
             continue;
         if (startup_ready && service_menu_dim(poll_result)) continue;
+        if (startup_ready && menu_sleep_due(poll_result)) {
+            exit_action = ACTION_SLEEP;
+            break;
+        }
         if (startup_ready && !menu_dim_level && service_selected_text_scroll())
             continue;
         if (service_post_input_work(
@@ -8384,7 +8489,8 @@ service_events:
                 catalog_index >= 0);
     }
 
-    light_menu();
+    /* Standby keeps the level of a dimmed menu, so it need not flash first. */
+    if (!menu_sleep_ms) light_menu();
     if (action_preserves_frame(exit_action)) {
         if (publish_frame_resume() < 0) {
             clear_frame_resume();

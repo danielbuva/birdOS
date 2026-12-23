@@ -65,6 +65,10 @@ manage.hardware.battery	BATTERY	page
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
 manage.hardware.battery.power	POWER	setting	power-mode
+manage.hardware.sleep	SLEEP	page
+manage.hardware.sleep.auto	AUTO SLEEP	setting	auto-sleep
+manage.hardware.sleep.off	OFF AFTER	setting	off-after
+manage.hardware.sleep.resume	RESUME GAME	setting	resume-game
 manage.network	NETWORK	page
 manage.network.wifi	WI-FI	open	wifi	wifi
 manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
@@ -96,6 +100,17 @@ menu-dim	word	OFF	D10	THE MENU STAYS LIT
 power-mode	word	BALANCED		FROM THE NEXT GAME
 power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, NEXT GAME
 power-mode	word	SAVER	saver	LONGER BATTERY, NEXT GAME
+auto-sleep	word	OFF		THE MENU STAYS AWAKE
+auto-sleep	word	5 MIN	5	THE IDLE MENU SLEEPS, NO CABLE
+auto-sleep	word	10 MIN	10	THE IDLE MENU SLEEPS, NO CABLE
+auto-sleep	word	30 MIN	30	THE IDLE MENU SLEEPS, NO CABLE
+off-after	word	15 MIN		ASLEEP, THEN SAVES AND IS OFF
+off-after	word	30 MIN	30	ASLEEP, THEN SAVES AND IS OFF
+off-after	word	1 HOUR	60	ASLEEP, THEN SAVES AND IS OFF
+off-after	word	4 HOURS	240	ASLEEP, THEN SAVES AND IS OFF
+off-after	word	5 MIN	5	ASLEEP, THEN SAVES AND IS OFF
+resume-game	word	ON		STARTS WHERE POWER OFF LEFT IT
+resume-game	word	OFF	off	STARTS IN THE MENU
 charge-limit	battery	-	-	CHARGING STOPS HERE
 passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
 pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT

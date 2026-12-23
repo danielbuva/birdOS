@@ -36,6 +36,8 @@ put = importlib.import_module("test-offline").put
 fixture = importlib.import_module("test-offline").fixture
 MIB = 1 << 20
 FAT_AT, FAT_SIZE, DATA_SIZE = 16*MIB, 128*MIB, 480*MIB
+CARD_SIZE = 1024*MIB  # QEMU's SD card needs a power of two.
+MEMORY = 1024  # MiB
 
 INIT = r"""#!/bin/busybox sh
 b=/bin/busybox
@@ -216,7 +218,7 @@ class Guest:
         return out
 
     def boot(self, card, stage, initrd="initrd", at="", release="v1", *, label=None):
-        args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", "1024",
+        args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-m", MEMORY,
                 "-nographic", "-no-reboot", "-net", "none", "-kernel", self.kernel, "-initrd", self.work/initrd,
                 "-append", f"console=ttyAMA0 quiet panic=-1 bird_release={release} stage={stage} at={at}",
                 "-device", "sdhci-pci", "-drive", f"if=none,id=card,format=raw,file={card}",
@@ -252,7 +254,7 @@ class Guest:
         mbr[510:] = b"\x55\xaa"
         with path.open("wb") as f:
             f.write(mbr)
-            f.truncate(1024*MIB)  # QEMU's SD card needs a power of two.
+            f.truncate(CARD_SIZE)
         for part, at in ((fat, FAT_AT), (data, FAT_AT+FAT_SIZE)):
             run("dd", f"if={part}", f"of={path}", "bs=1M", f"seek={at//MIB}", "conv=notrunc,sparse", "status=none")
             part.unlink()
