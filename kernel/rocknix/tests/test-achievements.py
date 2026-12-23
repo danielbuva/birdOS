@@ -191,8 +191,11 @@ def build(url):
               *(r / "src" / f for f in ("rc_util.c", "rc_compat.c", "rc_version.c", "rc_client.c")),
               c / "unity.c"]
     shutil.copy(APP / "store.h", work / "bird-cheevos-store.h")
-    ours = [APP / "achievements.c", APP / "hash.c", APP / "disc.c", APP / "emulator" / "play.c"]
-    strict = ["-Wall", "-Wextra", "-Werror", f'-DSITE="{url}"', "-DGAP_MS=0", f"-I{work}", f"-I{APP}/emulator"]
+    kit = ROOT / "apps" / "kit"
+    ours = [kit / "bird-kit.c", kit / "qrcodegen.c", APP / "achievements.c", APP / "screen.c",
+            APP / "hash.c", APP / "disc.c", APP / "emulator" / "play.c"]
+    strict = ["-Wall", "-Wextra", "-Werror", f'-DSITE="{url}"', "-DGAP_MS=0", f"-I{work}", f"-I{APP}/emulator",
+              f"-I{kit}", f"-I{ROOT}/tools/phone", f'-DBIRD_PHONE="{work}/phone"', "-Wno-unused-function"]
 
     def one(item):
         file, extra = item
@@ -208,9 +211,9 @@ def build(url):
 
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         objects = list(pool.map(one, [(f, ["-w"]) for f in theirs] + [(f, strict) for f in ours]))
-    theirs, (main, hashes, disc, play) = objects[:-4], objects[-4:]
+    theirs, app, play = objects[:len(theirs)], objects[len(theirs):-1], objects[-1]
     link = ["cc", *flags[:5], "-Wl,--gc-sections"]
-    subprocess.run([*link, main, hashes, disc, *theirs, "-lcurl", "-lpthread", "-lm",
+    subprocess.run([*link, *app, *theirs, "-lcurl", "-lpthread", "-lm",
                     "-o", str(work / "achievements")], check=True)
     subprocess.run([*link, play, *theirs, "-lpthread", "-lm", "-o", str(work / "play")], check=True)
 
@@ -626,6 +629,91 @@ def test_together():
     card.app("sync")
     assert {a for _, a in site.earned} == {701, 702, 703, 704}
     assert len([q for q in site.log if q["r"] == "awardachievement"]) == 4
+
+
+PHONE = """#!/bin/sh
+# Stands in for bird-phone: Wi-Fi is there, or not, and somebody fills in the form.
+case $1 in
+online) [ -e "$0-off" ] && exit 75; echo "ready 192.0.2.1 locked"; exec cat >/dev/null ;;
+ask) grep -q "^secret	password" && printf 'user\\tmade_up\\npassword\\tpass&word=1\\n' ;;
+esac
+"""
+
+
+def test_screens():
+    """Sign in on the phone, look at a game, hand in, sign out. SHOTS=folder keeps pictures."""
+    sys.path.insert(0, str(ROOT / "apps" / "kit"))
+    from try_app import App
+    card = Card("screens")
+    phone = work / "phone"
+    phone.write_text(PHONE)
+    phone.chmod(0o755)
+    app = App([str(work / "achievements")], env=card.env)
+    seen = {}
+
+    def until(what, limit=15):
+        end = time.time() + limit
+        while not what():
+            assert time.time() < end, "waited too long"
+            time.sleep(0.05)
+
+    def shot(name):
+        time.sleep(0.4)
+        seen[name] = app.pixels()
+        if os.environ.get("SHOTS"):
+            app.shot(f"{os.environ['SHOTS']}/{name}.png")
+
+    time.sleep(0.5)
+    shot("first")
+    app.press("a")
+    shot("ways")
+    app.press("a")
+    until(lambda: (card.home / "games").exists() and card.status()["ready"] == "1")
+    shot("signed-in")
+    app.press("a")
+    shot("home")
+    card.play("earn", 701, "earn", 702)
+    app.press("down")
+    app.press("a")
+    shot("games")
+    app.press("a")
+    shot("game")
+    app.press("a")
+    shot("one")
+    for key in "abb":
+        app.press(key)
+    app.press("up")
+    app.press("a")
+    until(lambda: len(site.earned) == 2)
+    shot("handed-in")
+    app.press("a")
+    # No Wi-Fi: words, and nothing changes.
+    Path(f"{phone}-off").touch()
+    app.press("b")
+    assert app.end(5) == 0
+    card.play("earn", 703)
+    kept = card.queue()
+    app = App([str(work / "achievements")], env=card.env)
+    time.sleep(0.5)
+    shot("waiting")
+    app.press("a")
+    shot("no-wifi")
+    app.press("a")
+    assert card.queue() == kept
+    for key in ("down", "down", "down"):
+        app.press(key)
+    app.press("a")
+    shot("what-counts")
+    app.press("b")
+    app.press("down")
+    app.press("a")
+    shot("sign-out")
+    app.press("a")
+    until(lambda: not (card.home / "on").exists())
+    app.press("b")
+    assert app.end(5) == 0
+    assert card.queue() == kept
+    assert len(set(seen.values())) == len(seen), "two screens look the same"
 
 
 BORN = 1797984000

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* birdOS achievements: the part that talks to retroachievements.org.
  *
+ *   (nothing)        the screen, in screen.c
  *   signin           reads "user<TAB>name" and "password<TAB>word" lines
  *   signout          forgets the sign-in, keeps what waits
  *   sync [all]       hands unlocks in, then fetches lists for games
@@ -41,6 +42,8 @@
 enum { DONE = 0, FAILED = 1, OFFLINE = 75, SIGN_IN = 77, NO_ACCOUNT = 78 };
 
 struct title { char *path, hash[33]; long long size, mtime, fetched; unsigned id, count; bool now; };
+
+int screen(const char *home);
 
 static char user[64], token[256];
 static struct title *titles;
@@ -797,6 +800,8 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     if (!make_home())
         return FAILED;
+    if (!*command)
+        return screen(bc_home);
     if (!strcmp(command, "signin"))
         return sign_in();
     if (!strcmp(command, "sync"))
