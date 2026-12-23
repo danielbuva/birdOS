@@ -17,13 +17,15 @@ Two instructions start in a cycle if they need different units.
 | Rule | Measured |
 | --- | --- |
 | **Start a loop or a jump target on an 8-byte address.** After a taken branch the core fetches one aligned pair. A target in the second half of a pair wastes one start. 16, 32 or 64 bytes bring nothing more | One cycle each time round for a loop with an even number of instructions, at every length from 4 to 16. This explains the old finding that a shift of four bytes changed a copy loop by 20%: it was one cycle in five |
-| **A taken branch costs about 2.3 cycles**, 3.2 to a target off the grid. Only the branch taken last is free, so a simple loop pays nothing and a loop with a second taken branch pays for both | 16 jumps in a row, all predicted |
+| **A taken branch forward costs 2 cycles**, 3 to a target off the grid. The branch back to a loop's start is free, also when the body takes branches forward. A call and its return cost 2 each | A loop with one to three taken branches inside: always 2 for each, none for the loop |
+| A jump through a register costs 3, guessed right | `br` and `blr` in a loop |
 | A wrong guess costs about 9 cycles more | estimated from a random branch |
 | One load or store a cycle. **`ldr x` starts beside any other instruction.** GCC 14's own table says it can't | 1.0 cycle for `ldr` and `add` |
 | **`ldp x, x` takes the port for two cycles and leaves one start unused.** Two `ldr` cost the same and leave both free. `stp x, x` takes one cycle and pairs | `ldp` and `add` 2.0, `ldp` twice 4.0, `stp` and `add` 1.0 |
 | `ldr q` costs what `ldp x, x` costs. `str q` takes one cycle | 2.0 and 1.0 |
 | One multiply or shift by a register a cycle. A 64-bit multiply takes two. `stp` and a store with an index register can't start beside them: all of these read three registers | 2.0 for each such pair |
-| 128-bit vector arithmetic: one a cycle, beside an integer instruction. 64-bit vector and scalar float: two a cycle | 2.0 and 1.0 for two |
+| 128-bit vector arithmetic: one a cycle, beside an integer instruction or a load to an integer register. **It has to come first of the two.** 64-bit vector and scalar float: two a cycle, in any order | 2.0 and 1.0 for two. A vector pair and two `add` in the wrong order 3.0 instead of 2.0 |
+| **128-bit vector arithmetic can't start beside a load or store of a vector register**, nor while a two-cycle load still holds the port | `ldr d` and `add v.4s` 2.0, `ldr q` and `add v.4s` 3.0 |
 | An access that crosses 8 bytes costs one cycle more for a load. For a store it is 16 bytes | 2.0 against 1.0 |
 | A load of what was just stored waits one cycle, from two narrower stores two | |
 
@@ -32,10 +34,17 @@ How many cycles after its maker a reader can start:
 | Result of | plain ALU, compare, `csel` | shift, bit field, extended or shifted operand, multiply | address |
 | --- | --- | --- | --- |
 | `add`, `and`, `mov`, shift by register | 1 | 1 | 2 |
-| bit field, `csel`, shifted operand | 1 | 2 | 3 |
-| load, multiply, vector to integer | 2 | 3 | 3 |
+| bit field | 1 | 2 | 3 |
+| `csel`, shifted operand | 1 | 2 | 4 |
+| 64-bit load | 2 | 3 | 3 |
+| **byte, half or 32-bit load** | 2 | 3 | **4** |
+| multiply, vector to integer | 2 | 3 | 5 |
 | second register of `ldp` | 3 | 4 | 4 |
 | base register after `[x], #8` | | | 2 |
+
+So **a lookup with an index that was just loaded waits 3 cycles**. One lookup at
+a time, as pixel loops are usually written, spends most of its time there. Load
+eight indices with one instruction and let eight lookups overlap.
 
 Data to be stored is needed last: a store can follow any of these makers in the
 next cycle. Integer vector add to add 2, shift or permute 1 to 2, integer
@@ -62,6 +71,7 @@ saves 3 cycles for each step, not a wrong guess.
 | [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
 | Gambatte trained with a profile | 1,505 | 1,036 (31% fewer), and 1,508 to 1,043 on a cartridge outside the training | measured alone on A, same output. Not in a recipe |
+| The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
 | Genesis Plus GX linked with LLD | 3,338 | 3,264 (2.2% fewer) | measured alone on A, same output. Not in a recipe |
 
 ### Why the cores wait
@@ -78,7 +88,20 @@ one's result.
 | Nestopia | 13.0% | 7.6% | 2.5% | 2.4% | 0.7% | 73.5% |
 | Beetle PCE Fast | 14.6% | 8.6% | 1.3% | 2.8% | 0.2% | 72.5% |
 
-So caches cost these cores little. The order of instructions costs 17 to 26%.
+So caches cost these cores little. Waiting for results costs 17 to 26%.
+
+### Correcting GCC's rules does not pay
+
+GCC 14 has the A53 wrong in places: `ldr x` as an instruction that starts alone,
+`ldp x, x` ready after 6 cycles, most vector results after 4, no early or late
+readers for addresses. We corrected the table with the numbers above, rebuilt GCC and
+then four cores and the zstd decoder, and ran them on A. Against the normal
+compiler: Game Boy -0.1 and +0.1%, PC Engine -1.2%, NES -0.5%, Master System +0.1%,
+Mega Drive +0.8%, zstd -0.9%. Aligning every jump target to 8 bytes moved them
+by -0.3 to +2.5%, and leaving out `ldp` by -1.3 to +0.5%. Our compiler stays as it is.
+
+The waits are chains in the source, and no order shortens a chain. A different
+loop does.
 
 ## System unpacks faster
 

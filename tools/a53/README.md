@@ -38,7 +38,7 @@ phase lead keeps this table true.
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
 | Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
-| Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
+| Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -228,6 +228,33 @@ why --core 3 gambatte ./core-observe ./gambatte_libretro.so Frame.gb play 120 60
 
 It covers user time only, and a cause is not yet a cure: `interlock` can mean a
 better order of instructions, or a chain that no order can shorten.
+
+## Where a program would lose cycles
+
+`cycles.c` runs a program in QEMU's user emulator and sends every executed
+instruction through a model of the core: which two start together, when each
+result is ready for which reader, taken branches, guesses and caches. The rules
+are the ones measured on A. `cycles.py` names the functions and lines that cost
+most, with the cause. No handheld is needed.
+
+```sh
+python3 -B tools/a53/cycles.py build "$out/cycles.so" --headers "$qemu/include/qemu"
+"$qemu/build/qemu-aarch64" -plugin "$out/cycles.so,out=$out/run" ./core-observe ./x_libretro.so Frame.md play 120 600 0
+python3 -B tools/a53/cycles.py report "$out/run"
+python3 -B tools/a53/cycles.py show "$out/run" render_bg_m5
+```
+
+**It ranks causes and candidates. It never decides.** Against A's counters
+seven runs of four cores came out 4 to 7% too fast, all on the same side, and a
+change came out within 3 points: the vectorized Game Boy resampler -26% against
+-25% on A, the profile-guided core -33% against -31%. On single sequences the mean error is 0.3%
+for loops, 2% for waits, 4% for pairs. Copies with `ldp` or `ldr q` and a moving base
+come out 9 to 24% too fast. It doesn't know the prefetcher, address translation,
+the store buffer, the other three cores or the kernel. One second of A's time takes
+about half a minute, so take a few hundred frames.
+
+`test-a53-cycles.py` compares 34 sequences with A's numbers when
+`QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
 
 ## Split U-Boot text
 

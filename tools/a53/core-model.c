@@ -7,6 +7,7 @@
  *
  *     core-model [--core N] [--only WORD] >rows.jsonl
  *     core-model --dry 1        each sequence a few times without counters, for a host
+ *     core-model --marks 1      the same loops between two marks, for the model in cycles.c
  */
 #define _GNU_SOURCE
 #include <linux/perf_event.h>
@@ -135,11 +136,14 @@ static void chase(char *base)
     }
 }
 
+/* cycles.c notes its cycle at this hint. The processor ignores it. */
+#define MARK() __asm__ volatile("hint #42" ::: "memory")
+
 int main(int argc, char **argv)
 {
     int core = -1;
     const char *only = "";
-    bool dry = false;
+    bool dry = false, marks = false;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--core"))
             core = atoi(argv[i + 1]);
@@ -147,6 +151,8 @@ int main(int argc, char **argv)
             only = argv[i + 1];
         else if (!strcmp(argv[i], "--dry"))
             dry = true;
+        else if (!strcmp(argv[i], "--marks"))
+            marks = true;
     }
     if (core >= 0) {
         cpu_set_t set;
@@ -169,6 +175,21 @@ int main(int argc, char **argv)
         printf("%u sequences ran\n", bird_test_count);
         return 0;
     }
+    for (uint32_t n = 0; marks && n < bird_test_count; n++) {
+        const struct test *t = &bird_tests[n];
+        if (!strstr(t->name, only))
+            continue;
+        uint32_t loops = t->copies > 1 && t->loops > 64 ? 64 : t->loops < 2000 ? t->loops : 2000;
+        /* Twice first: then the caches and the branch guesses know this loop. */
+        t->run(loops, data + t->shift, other + t->shift_other);
+        t->run(loops, data + t->shift, other + t->shift_other);
+        MARK();
+        t->run(loops, data + t->shift, other + t->shift_other);
+        MARK();
+        printf("%s %u\n", t->name, loops);
+    }
+    if (marks)
+        return ferror(stdout) || fflush(stdout) ? 1 : 0;
     open_groups();
     uint64_t midr;
     __asm__("mrs %0, midr_el1" : "=r"(midr));
