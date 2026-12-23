@@ -345,7 +345,6 @@ struct fb_var_screeninfo {
 #define SYSTEM_ROWS MENU_PAGE_ROWS
 #define GAME_ROWS MENU_PAGE_ROWS
 /* A full page, the root without a tile and every app. */
-#define MENU_ROWS_MAX (MENU_PAGE_MAX + 1U + MENU_APPS)
 #define MENU_MAIN_ROW_START_Y MENU_CONTENT_Y
 #define MENU_MAIN_ROW_SPACING MENU_ROW_SPACING
 #define MENU_MAIN_ROW_H MENU_ROW_H
@@ -606,6 +605,8 @@ static void probe_storage(void);
 static void compact_recent(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
+#include "bird-menu-tree.h"
+
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
  * have something behind them. Home keeps all nine at their place and mutes the
  * ones without. */
@@ -614,20 +615,11 @@ static int catalog_runtime_active;
 static u8 menu_row[MENU_ROWS_MAX];
 static u32 menu_row_count;
 static u32 menu_row_muted; /* a bit a tile, on Home only */
-/* A bit a node this card leaves out. Home's bit: the card has been asked. */
-static u64 menu_hidden;
-/* Rows of installed apps are the nodes after the fixed ones. */
-static u32 menu_node_count = MENU_NODE_COUNT;
-static char app_rows_text[8193];
-static u32 app_rows_tag; /* 0: none */
-static int app_rows_read;
 /* A setting row shows its value once the card has been read. */
 static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
 static int setting_failed;
 static char reserve_text[20];
-/* The root on each home tile, in reading order. */
-static u8 home_tile[MENU_TILES] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
 #ifdef BIRD_TILE_WORD
 static int tile_word_fd = -1;
 #endif
@@ -2715,22 +2707,6 @@ static const char *const item_prefix[] = {
 #define ITEM_PREFIX_LISTEN 4U
 #define ITEM_PREFIX_COUNT 7U
 
-static __attribute__((noinline, minsize)) int line_starts(const char *line, u32 length, const char *prefix) {
-    while (*prefix) {
-        if (!length || *line != *prefix) return 0;
-        line++;
-        prefix++;
-        length--;
-    }
-    return 1;
-}
-
-static __attribute__((noinline, minsize)) int line_is(const char *line, u32 length, const char *text) {
-    for (; length && *text; length--)
-        if (*line++ != *text++) return 0;
-    return !length && !*text;
-}
-
 static __attribute__((noinline, minsize)) int item_exists(u32 item) {
     u32 index = item & ITEM_INDEX;
     switch (item >> 24) {
@@ -2782,6 +2758,7 @@ static __attribute__((noinline, minsize)) u32 item_line(
 /* What a line stands for on this card now, or ITEM_NONE. */
 static __attribute__((noinline, minsize)) u32 find_item(const char *line,
                                                         u32 length) {
+    u32 node;
     if (line_starts(line, length, "/")) {
         u32 game = catalog_find_entry_by_path(line, length);
         if (game < catalog.entry_count) return game;
@@ -2792,10 +2769,7 @@ static __attribute__((noinline, minsize)) u32 find_item(const char *line,
                     return ITEM_MEDIA | i;
         return ITEM_NONE;
     }
-    for (u32 node = 1U; node < menu_node_count; node++)
-        if (line_is(line, length, menu_node[node].app ? menu_node[node].app
-                                                      : menu_node[node].key))
-            return ITEM_NODE | node;
+    if ((node = find_menu_node(line, length))) return ITEM_NODE | node;
     if (line_starts(line, length, item_prefix[ITEM_PREFIX_SYSTEM])) {
         for (u32 i = 0U; i < catalog.system_count; i++)
             if (line_is(line + 7U, length - 7U, catalog_system_name(i)))
@@ -2870,11 +2844,6 @@ static __attribute__((noinline, minsize)) int item_can_be_recent(u32 item) {
     return item_exists(item) &&
            (item < ITEM_NODE ||
             (item < ITEM_SYSTEM && menu_node[item & ITEM_INDEX].recent));
-}
-
-/* An app that is not wanted is removed, so only fixed rows can be hidden. */
-static __attribute__((noinline, minsize)) int node_is_hidden(u32 node) {
-    return node < MENU_NODE_COUNT && (menu_hidden >> node & 1U);
 }
 
 static int match_favorite_line(const char *line, u32 length, u8 *bitmap,
@@ -3194,14 +3163,6 @@ static u32 row_of_system(u32 system) {
     return system - (system > ports_system(&catalog));
 }
 
-/* The next app on a page or in a list after the given node, or 0. */
-static __attribute__((noinline, minsize)) u32 next_app(u32 page, u32 node) {
-    if (node < MENU_NODE_COUNT) node = MENU_NODE_COUNT - 1U;
-    while (++node < menu_node_count)
-        if (menu_node[node].parent == page) return node;
-    return 0U;
-}
-
 /* Listen, Read and Watch show their apps first, before the card's albums. */
 static __attribute__((noinline, minsize)) u32 media_app_count(u32 section) {
     u32 count = 0U, node = 0U;
@@ -3234,33 +3195,6 @@ static int list_known(u32 list) {
     /* Its rows need the list itself, so it has no loading page. */
     if (list == MENU_LIST_PORTS) return 1;
     return storage_ready || catalog_runtime_active;
-}
-
-/* The root that has no tile, or 0. */
-static __attribute__((noinline, minsize)) u32 spare_root(void) {
-    for (u32 root = 1U, tile; root <= MENU_ROOTS; root++) {
-        for (tile = 0U; tile < MENU_TILES && home_tile[tile] != root; tile++) {}
-        if (tile == MENU_TILES) return root;
-    }
-    return 0U;
-}
-
-/* Every root stays in reach: one without a tile is the last row of a page. */
-static __attribute__((noinline, minsize)) u32 menu_parent(u32 node) {
-    if (menu_node[node].parent || !node || node != spare_root())
-        return menu_node[node].parent;
-    return node == MENU_NODE_FAVORITES ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
-}
-
-/* Nine different roots, Manage and Quit among them: without those nobody could
- * change the tiles back or switch the handheld off. */
-static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile) {
-    u32 seen = 0U;
-    for (u32 i = 0U; i < MENU_TILES; i++) {
-        if (!tile[i] || tile[i] > MENU_ROOTS || (seen >> tile[i] & 1U)) return 0;
-        seen |= 1U << tile[i];
-    }
-    return (seen >> MENU_NODE_MANAGE & 1U) && (seen >> MENU_NODE_QUIT & 1U);
 }
 
 #ifdef BIRD_TILE_WORD
@@ -3304,57 +3238,18 @@ static __attribute__((noinline, minsize)) void remember_home_tiles(void) {
 }
 #endif
 
-static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 index) {
-    const struct menu_node *node = &menu_node[index];
-    u32 spare;
-    if (node_is_hidden(index)) return 0;
-    if (node->kind == MENU_KIND_LIST)
-        return list_count(node->target) || !list_known(node->target);
-    if (node->kind != MENU_KIND_PAGE) return 1;
-    for (u32 child = node->first; child < node->first + node->count; child++)
-        if (menu_node_leads_somewhere(child)) return 1;
-    if (next_app(index, 0U)) return 1;
-    spare = spare_root();
-    return spare && menu_parent(spare) == index &&
-           menu_node_leads_somewhere(spare);
-}
-
-static __attribute__((noinline, minsize)) void add_menu_row(u32 node, u32 selected) {
-    if (!menu_node_leads_somewhere(node)) {
-        if (menu_page) return;
-        menu_row_muted |= 1U << menu_row_count;
-    }
-    if (menu_page ? node <= selected : node == selected)
-        selection = menu_row_count;
-    menu_row[menu_row_count++] = (u8)node;
-}
-
 /* Puts the page on, or the nearest one above that has rows, with the given
  * node selected, or the one before it. True if a setting's text changed. */
 static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node) {
-    u32 spare = spare_root();
     while (page && !menu_node_leads_somewhere(page)) {
         node = page;
         page = menu_parent(page);
     }
     view = VIEW_MENU;
     menu_page = page;
-    selection = menu_row_count = menu_row_muted = 0U;
-    if (page) {
-        for (u32 child = menu_node[page].first;
-             child < menu_node[page].first + (u32)menu_node[page].count; child++)
-            add_menu_row(child, node);
-        for (u32 app = 0U; (app = next_app(page, app));) add_menu_row(app, node);
-        if (spare && menu_parent(spare) == page) {
-            u32 row = selection;
-            add_menu_row(spare, node);
-            if (node != spare) selection = row;
-        }
-    } else {
-        for (u32 tile = 0U; tile < MENU_TILES; tile++)
-            add_menu_row(home_tile[tile], node);
-        favorite_exit = 0U;
-    }
+    menu_row_count = menu_page_rows(page, menu_row, &menu_row_muted);
+    selection = menu_row_for(page, menu_row, menu_row_count, node);
+    if (!page) favorite_exit = 0U;
     tile_base_ready = 0;
     return storage_ready && read_page_settings();
 }
@@ -5735,12 +5630,6 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     return 0U;
 }
 
-static __attribute__((noinline, minsize)) u32 append_text(char *out, u32 length, const char *text) {
-    while (*text) out[length++] = *text++;
-    out[length] = 0;
-    return length;
-}
-
 static __attribute__((noinline, minsize)) u32 append_number(char *out, u32 length, u32 value) {
     if (value >= 100U) out[length++] = (char)('0' + value / 100U % 10U);
     if (value >= 10U) out[length++] = (char)('0' + value / 10U % 10U);
@@ -5999,179 +5888,8 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
     draw_selection_update(selection, viewport_first(view, selection));
 }
 
-/* What this card says about the menu: the parts and rows it leaves out
- * (docs/CHOICES.md: a header, then one a line, -name when left out, padded with
- * spaces) and the roots on the home tiles. Read once a start behind the menu,
- * then it travels in the return record. */
-#define CARD_CHOICES_PATH "/storage/bird-data/Bird/choices.txt"
-static __attribute__((noinline, minsize)) int choices_leave_out(const char *text, const char *part) {
-    u64 length = string_length(part);
-    for (; *text; text++)
-        if (text[0] == '\n' && text[1] == '-' &&
-            string_starts_with(text + 2, part) &&
-            (u8)text[length + 2U] <= ' ')
-            return 1;
-    return 0;
-}
-
-static __attribute__((noinline, minsize)) void read_home_tiles(void) {
-    char text[16U * MENU_TILES];
-    u8 tile[MENU_TILES];
-    const char *at = text;
-    /* No list, or a damaged one, is the usual order, whatever was recalled. */
-    if (read_small_file(menu_setting[SETTING_TILE_1].path, text,
-                        sizeof(text)) <= 0)
-        text[0] = 0;
-    for (u32 i = 0U; i < MENU_TILES; i++) {
-        u32 length = 0U;
-        while (*at == ' ') at++;
-        while ((u8)at[length] > ' ') length++;
-        tile[i] = 0U;
-        for (u32 root = 1U; root <= MENU_ROOTS; root++)
-            if (line_is(at, length, menu_node[root].key + 5)) tile[i] = (u8)root;
-        at += length;
-    }
-    if (!tiles_are_valid(tile))
-        for (u32 i = 0U; i < MENU_TILES; i++) tile[i] = (u8)(i + 1U);
-    for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = tile[i];
-#ifdef BIRD_TILE_WORD
-    remember_home_tiles();
-#endif
-}
-
-/* The page an app asks for. A name this build does not have leads to the
- * nearest page above it, and to Tools if there is none. */
-static __attribute__((noinline, minsize)) u32 find_app_page(const char *name, u32 length) {
-    while (length) {
-        for (u32 node = 1U; node < MENU_NODE_COUNT; node++) {
-            const char *key = menu_node[node].key + 5; /* without menu- */
-            u32 i = 0U;
-            if (menu_node[node].kind != MENU_KIND_PAGE &&
-                (menu_node[node].kind != MENU_KIND_LIST ||
-                 menu_node[node].target < MENU_LIST_LISTEN))
-                continue;
-            while (i < length && key[i] == (name[i] == '.' ? '-' : name[i])) i++;
-            if (i == length && !key[i] && node != MENU_NODE_QUIT &&
-                node != MENU_NODE_MANAGE_APPEARANCE_TILES)
-                return node;
-        }
-        while (--length && name[length] != '.') {}
-    }
-    return MENU_NODE_TOOLS;
-}
-
-/* The list of installed apps, written whole by whatever installs and removes
- * them (docs/MENU.md, Rows of installed apps). Its row lines become nodes like
- * the fixed ones, so every list, Recent and Favorites treat them the same. The
- * text stays in memory because the nodes point into it. */
-#define APP_ROWS_PATH "/storage/bird-data/Bird/apps/installed.tsv"
-#define APP_ROWS_HEADER "bird-apps 1\n"
-#define APP_ADDRESS_MAX 40U
-
-/* The last line counts the ones before it. Without it the file is half there. */
-static __attribute__((noinline, minsize)) int app_rows_are_whole(const char *text) {
-    u32 lines = 0U, count = 0U;
-    for (; *text && !string_starts_with(text, "end\t"); lines++) {
-        while (*text && *text != '\n') text++;
-        if (*text) text++;
-    }
-    if (!*text) return 0;
-    for (text += 4; *text >= '0' && *text <= '9' && count < 10000U; text++)
-        count = count * 10U + (u32)(*text - '0');
-    return text[-1] != '\t' && text[0] == '\n' && !text[1] && count == lines;
-}
-
-/* Small letters, digits and dashes, and for one of several rows of an app a
- * slash and its name. */
-static __attribute__((noinline, minsize)) int app_address_is_valid(const char *text, u32 length) {
-    u32 part = 0U, slashes = 0U;
-    if (length > APP_ADDRESS_MAX) return 0;
-    for (u32 i = 0U; i < length; i++, part++) {
-        char c = text[i];
-        if (c == '/' && part && !slashes++) {
-            part = (u32)-1;
-            continue;
-        }
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
-            return 0;
-    }
-    return part != 0U;
-}
-
-static __attribute__((noinline, minsize)) void add_app_row(const char *line, u32 length) {
-    static char address[MENU_APPS][4U + APP_ADDRESS_MAX + 1U];
-    struct menu_node *node = &menu_node[menu_node_count];
-    char *own = address[menu_node_count - MENU_NODE_COUNT];
-    /* Where each field starts; a fifth would start after the end. */
-    u32 at[4] = {0U, length, length, length}, fields = 1U, size, root;
-    for (u32 i = 0U; i < length; i++) {
-        if (line[i] != '\t') continue;
-        if (fields == 4U) return;
-        at[fields++] = i + 1U;
-    }
-    if (fields != 4U || !line_starts(line, at[1], "row\t")) return;
-    size = at[2] - at[1] - 1U;
-    if (!app_address_is_valid(line + at[1], size) || at[3] == length ||
-        length - at[3] > MENU_TEXT_MAX)
-        return;
-    for (u32 i = at[3]; i < length; i++)
-        if (line[i] < ' ' || line[i] > 'Z') return;
-    (void)append_text(own, 0U, "app:");
-    for (u32 i = 0U; i < size; i++) own[4U + i] = line[at[1] + i];
-    own[4U + size] = 0;
-    /* A fixed row or an earlier line has that name. */
-    if (find_item(own, size + 4U) != ITEM_NONE) return;
-    node->label = line + at[3];
-    node->key = node->app = own;
-    node->kind = MENU_KIND_OPEN;
-    node->target = ACTION_OPEN_APP;
-    node->parent = (u8)find_app_page(line + at[2], at[3] - at[2] - 1U);
-    for (root = node->parent; menu_node[root].parent;)
-        root = menu_node[root].parent;
-    /* Under Manage it is a setting: no Recent, no Favorites. */
-    node->recent = root != MENU_NODE_MANAGE;
-    menu_node_count++;
-}
-
-static __attribute__((noinline, minsize)) void read_app_rows(void) {
-    char *at = app_rows_text;
-    long size;
-    if (app_rows_read) return;
-    size = read_small_file(APP_ROWS_PATH, at, sizeof(app_rows_text));
-    app_rows_read = size >= 0 || size == -ENOENT;
-    if (size <= 0 || !string_starts_with(at, APP_ROWS_HEADER)) return;
-    at += sizeof(APP_ROWS_HEADER) - 1U;
-    if (!app_rows_are_whole(at)) {
-        log_text("app_rows result=incomplete\n");
-        return;
-    }
-    app_rows_tag = 2166136261U;
-    for (const char *byte = at; *byte; byte++)
-        app_rows_tag = (app_rows_tag ^ (u8)*byte) * 16777619U;
-    app_rows_tag |= 1U;
-    while (*at && menu_node_count < MENU_NODE_COUNT + MENU_APPS) {
-        char *line = at;
-        while (*at != '\n') at++; /* the last line has one too */
-        *at++ = 0;
-        add_app_row(line, (u32)(at - line) - 1U);
-    }
-}
-
-static __attribute__((noinline, minsize)) void read_card_menu(void) {
-    char text[4097];
-    if (storage_ready) read_app_rows();
-    if (!storage_ready || (menu_hidden & 1U)) return;
-    menu_hidden = 1U;
-    read_home_tiles();
-    if (read_small_file(CARD_CHOICES_PATH, text, sizeof(text)) <= 0 ||
-        !string_starts_with(text, "bird-choices 1\n"))
-        return;
-    /* Roots stay: their tile is set in Home tiles. */
-    for (u32 node = MENU_ROOTS + 1U; node < MENU_NODE_COUNT; node++)
-        if (choices_leave_out(text, menu_node[node].key) ||
-            (menu_node[node].part &&
-             choices_leave_out(text, menu_node[node].part)))
-            menu_hidden |= 1UL << node;
+static void read_card_menu(void) {
+    if (storage_ready) read_menu_from_card();
 }
 
 static __attribute__((noinline)) void dismiss_pending_replacement(void) {
