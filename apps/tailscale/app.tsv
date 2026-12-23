@@ -1,0 +1,12 @@
+birdapp	1
+id	tailscale
+number	1
+version	1.106.8
+name	Tailscale
+about	Reach your home server from anywhere
+license	BSD-3-Clause
+source	https://github.com/tailscale/tailscale
+start	screen	bin/tailscale-app
+row	manage.network	TAILSCALE
+needs	wifi
+on	wifi	on	bin/tailscale-wifi

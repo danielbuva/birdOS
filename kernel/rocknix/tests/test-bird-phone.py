@@ -55,7 +55,8 @@ exit 0
         program = temporary / "bird-phone"
         subprocess.run([sys.executable, ROOT / "tools/phone/make-ask.py", temporary / "ask.generated.h"], check=True, stdout=subprocess.DEVNULL)
         paths = {"BIRD_PHONE": program, "PHONE_RUN": temporary / "run", "PHONE_NETWORK": network,
-                 "PHONE_MANAGER": temporary / "manager", "PHONE_NMCLI": nmcli, "PHONE_PROFILES": profiles, "PHONE_DEVICE": "lo"}
+                 "PHONE_MANAGER": temporary / "manager", "PHONE_NMCLI": nmcli, "PHONE_PROFILES": profiles, "PHONE_DEVICE": "lo",
+                 "PHONE_SCOPE": temporary / "scope"}
         built = subprocess.run([CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{temporary}", f"-I{ROOT}/tools/phone",
                                 f"-I{ROOT}/apps/kit", *(f'-D{k}="{v}"' for k, v in paths.items()), "-DPHONE_PORT=0",
                                 ROOT / "tools/phone/bird-phone.c", ROOT / "apps/kit/bird-kit.c", ROOT / "apps/kit/qrcodegen.c",
@@ -121,11 +122,33 @@ exit 0
         kept = job()
         kept.stdout.readline()
         check("off leaves a running job alone", subprocess.run([program, "off"]).returncode == 0 and words() == ["start"])
-        pids = subprocess.run(["pgrep", "-f", str(program)], capture_output=True, text=True).stdout.split()
-        for pid in pids:
-            os.kill(int(pid), signal.SIGKILL)
+        kept.stdin.close()
         kept.wait()
-        check("off cleans up after everything was killed", subprocess.run([program, "off"]).returncode == 0 and words() == ["start", "stop"])
+        until(lambda: words() == ["start", "stop"])
+
+        (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n[ $2 = online ] || exit 0\nsleep 0.5\necho done >>{log}\n")
+        (temporary / "scope").chmod(0o755)
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
+        kept.stdin.close()
+        kept.wait()
+        check("waiting apps get their turn before Wi-Fi goes", until(lambda: words() == ["start", "hook-wifi", "hook-online", "done", "hook-stop-wifi", "stop"]))
+
+        (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n")
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
+        check("both hooks ran", until(lambda: words() == ["start", "hook-wifi", "hook-online"]))
+        time.sleep(0.2)
+        pids = subprocess.run(["pgrep", "-f", str(program)], capture_output=True, text=True).stdout.split()
+        # All at the same moment, or the keeper starts to clean up when the job goes.
+        for kill in (signal.SIGSTOP, signal.SIGKILL):
+            for pid in pids:
+                os.kill(int(pid), kill)
+        kept.wait()
+        check("off cleans up after everything was killed", subprocess.run([program, "off"]).returncode == 0 and words()[3:] == ["hook-stop-wifi", "stop"])
+        (temporary / "scope").unlink()
 
         forms(temporary, program, words, log)
     print(f"bird-phone: ok ({checks} checks)")

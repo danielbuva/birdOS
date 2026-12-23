@@ -22,3 +22,4 @@ libasound.so.2
 libpulse.so.0
 libpulse-simple.so.0
 libz.so.1
+libcurl.so.4

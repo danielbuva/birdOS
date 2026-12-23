@@ -30,11 +30,9 @@ Upstream's self-updater is off because its script is not packaged. Updates come 
 
 ## Choosing between the music apps
 
-SunVox and LittleGPTracker are not packaged yet. Why Kerf came first: it builds as it is against the
-system's SDL2, saves safely, explains its controls on screen and has its own tests (37 pass with the
-patches, on x86-64). LittleGPTracker (GPL-3.0) is the classic tracker and renders to WAV itself, but
-overwrites its song file in place, which needs a patch first. SunVox is closed freeware: its terms for
-passing the app on were not found, so a wrapper would start a copy the person adds.
+Kerf chops a recording and sequences the slices. [LittleGPTracker](../lgpt/README.md) is the classic
+tracker. SunVox is not packaged: it is closed freeware, and terms for passing the app on were not
+found, so a wrapper would have to start a copy the person adds.
 
 ## Build
 

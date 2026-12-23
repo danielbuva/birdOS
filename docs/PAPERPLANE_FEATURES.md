@@ -3,12 +3,12 @@
 dani, 2026-12-23: "we should still support file transfer over wifi, we should take everything that
 PaperPlane offers and make it better."
 
-**Plan only. Nothing here is built**, unless a row says that birdOS has it today. Work starts after the
-install and the [boot work](PAPERPLANE_BOOT.md#attack-plan), which stay first. This page is about what a person
+**1 and 5 are built and tested on a computer, on no handheld and in no build: [TRANSFER](TRANSFER.md).** **2 and
+most of 6 are written too**, also in no build. The rest is a plan, unless a row says that birdOS has it today. The install and the [boot work](PAPERPLANE_BOOT.md#attack-plan) stay first. This page is about what a person
 can do. Speed is in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) and [PAPERPLANE_GAMES](PAPERPLANE_GAMES.md).
 
 **Basis:** source read on 2026-12-23, not tried on B. PaperPlane at `4c6443b` and its menu at `180538a`
-(release 0.1.0, a beta).
+(release 0.1.0, a beta). Both unchanged when looked at again later that day.
 birdOS at `8547d08c`. PaperPlane is GPL-3.0-or-later: **ideas only, no code.**
 
 ## The order
@@ -18,11 +18,11 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | # | Feature | Why here |
 | ---: | --- | --- |
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
-| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. Mostly parts we already have |
+| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, branch `dani/project-thread-1loey3` |
 | 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
 | 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
-| 6 | **Settings on the handheld** | Buttons for save state, fast forward and so on, sleep and power-off times, time zone. Already a step in [PLAYING_GAMES](PLAYING_GAMES.md#build-order) |
+| 6 | **Settings on the handheld** | **Written:** sleep and power-off times as menu rows (same branch), buttons as the [Shortcuts app](../apps/shortcuts/README.md), time zone in the [clock](../apps/clock/README.md) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
 | 8 | **Saves in step with a computer** | Theirs is Syncthing. dani asked for RomM, own cloud, Syncthing and Tailscale on 2026-12-23: [SYNC](SYNC.md). Also offer "Download all saves" and "Put saves back" on the transfer page |
 | 9 | **Achievements, languages** | Optional, when someone asks. See the table |
@@ -102,7 +102,12 @@ straight back into the game. Its power-off timer does the same.
 the menu, and [Recent games](RECENT_GAMES.md) (source only) gets back in with Menu, then A. A held power key is a hard cut:
 only the regular background save survives.
 
-**Better:**
+**Written, on the branch above, tested on a computer.** What it does is in its RECENT_GAMES page. Three differences from this plan:
+a tap still sleeps at once and holding one more second switches off, so nobody has to learn a new press;
+**any** button during the start stays in the menu; there is no picture behind it. [MinUI](https://github.com/ProClifo/MinUI-Auto) has
+used the same one-second hold and the same go-on-at-start for years, which is why we trust the gesture.
+
+**The plan it came from:**
 
 1. Hold Power: screen dark at once, then save, then off. The person never watches it save.
 2. The next start draws the menu as always, with that game already **chosen**. This is the existing
@@ -153,16 +158,16 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 | Feature | PaperPlane | birdOS | Verdict |
 | --- | --- | --- | --- |
 | File transfer | Web page and WebDAV | None. L2+R2 at power-on shows the card to a computer over USB | **1** |
-| Resume after power-off | Straight into the game | Saved, but the menu comes first | **2** |
+| Resume after power-off | Straight into the game | Saved, but the menu comes first. *Branch:* straight into the game | **2** |
 | Box art, texts, ratings | Scraper with an account | None | **3** |
 | Updates | Two systems on the card, from a file or online, falls back by itself | *Installed:* signed file, go back, repair | Theirs is ahead online. **4** |
 | File manager | Yes | None | **5** |
-| Button shortcuts | Ten, changeable in Settings | Fixed | **6** |
-| Timers for screen, sleep, power-off | In Settings | *Installed:* fixed 15 minutes, dimming on or off | **6** |
+| Button shortcuts | Ten, changeable in Settings | Fixed. *App:* eleven, changeable, with swap and reset | **6** |
+| Timers for screen, sleep, power-off | In Settings | *Installed:* fixed 15 minutes, dimming on or off. *Branch:* auto sleep, switch-off time, go on or not | **6** |
 | Clock and time zone | Yes, set over the network | None in the menu | **6**. The transfer page can set it from the phone |
 | Recent games | 20, each with its last picture | *Source:* up to 36, drawn from memory, no picture | Pictures after 3 |
 | Save sync | Syncthing, paused in games | None. *Source:* Import saves from muOS, Knulli and ROCKNIX, which they lack | **8** |
-| Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** Optional RetroArch part. Needs Wi-Fi during play |
+| Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** An app that also works [without Wi-Fi](ACHIEVEMENTS.md). Written, in no build |
 | Languages | English, Spanish, Portuguese, Chinese | English, by our own contract | **9.** Texts as one file chosen on the page. Chinese needs another font |
 | Wi-Fi | Join, forget, stays on | *Installed, fixes in source:* join only | Match: add forget and hidden networks. Ours off in games stays |
 | Bluetooth pads and headphones | Yes | *Installed*, no pad paired from the screen yet | Prove ours |
@@ -170,7 +175,7 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 | PortMaster | One press installs the newest | *Installed:* a pinned version, needs Wi-Fi | Match. [Port fixes](GAMING_STACK.md) are their own work |
 | Sleep | Real suspend | *Installed:* software standby, 262 ms to a lit screen on C | [Deep sleep](DEEP_SLEEP.md) is designed |
 | Themes | Five, a theme kit, changed on the handheld | One look. Slot theme as its own build | Later, by dani's rule: chosen on the page, no switching at run time. A theme kit is worth taking |
-| Search in long lists | L2/R2 jump a letter | Paging, no letter jump found | Add letter jump to the plan for the menu. Small |
+| Search in long lists | L2/R2 jump a letter | Paging. *Branch:* L2/R2, both ways | Level |
 | Logs | A switch and a folder | *Installed:* Problem report, one file without private names | **Ours is better** |
 | Input test | Yes | *Installed*, with sticks and rumble | Level |
 | Systems | 24, and ports | 50 folders, and ports. DS, Saturn, arcade, Neo Geo, computers | **Ours is better.** They have Super Game Boy borders and Watara Supervision |
@@ -179,6 +184,16 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 | Choosing what is on the card | One image for each device | Configurator, download still off | **Ours, once it opens** |
 | Saves after a power cut | RetroArch writes changed ones each minute | *Installed:* checked, replaced whole, older kept | **Ours goes further.** Neither was cut off mid-write side by side |
 | Power modes | None found | *Installed* | **Ours is better** |
+
+## Still open
+
+- **Save and switch off before the battery is empty.** [Onion](https://onionui.github.io/docs/4.1/features) does it below 4%. We only warn, and
+  a dead battery costs what came after the last background save. The held-button path does all of it already, so
+  `bird-powerstate` only has to call it. It needs the real end of our gauge first ([B32](HANDHELD_CHECKS.md)): a number that is wrong by a few percent would end games too soon.
+- **Languages.** The first picture is drawn before the card can be read, so a language can't be a file on BIRD-DATA. The menu's texts are
+  one generated table, so it would be a table for each language, chosen in the configurator. Our letters have no accents yet, and
+  Chinese needs a font of its own. Wait until someone asks.
+- **A resume point for PSP.** Theirs has one. It belongs to the [gaming stack](GAMING_STACK.md).
 
 ## Leave out
 

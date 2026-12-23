@@ -1,0 +1,16 @@
+birdapp	1
+id	lgpt
+number	1
+version	1.0-bacon20
+name	LittleGPTracker
+about	The classic handheld music tracker
+license	GPL-3.0
+source	https://github.com/djdiskmachine/LittleGPTracker
+start	window	bin/lgpt.sh
+row	create.music	LITTLEGPTRACKER
+needs	sound
+folder	CREATE/LittleGPTracker
+folder	LISTEN/LittleGPTracker
+library
+job	music
+pick	A TRACKER IN THE STYLE OF LSDJ

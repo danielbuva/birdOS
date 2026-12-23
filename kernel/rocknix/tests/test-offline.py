@@ -583,7 +583,12 @@ class Update(UpdateFixture):
         self.assertRaisesRegex(ValueError, "signed target", u.revert, *self.args)
         self.assertEqual(selector.read_bytes(), b"other")
         selector.write_bytes(active)
-        with self.assertRaises(InterruptedError), patch.object(u, "sync_dir", side_effect=InterruptedError):
+        replace = os.replace
+
+        def interrupted(*names):
+            replace(*names)
+            raise InterruptedError
+        with self.assertRaises(InterruptedError), patch.object(os, "replace", interrupted):
             u.revert(*self.args)
         u.revert(*self.args)
         self.assertEqual(u.current(self.flash, self.data), self.base)

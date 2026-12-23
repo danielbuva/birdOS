@@ -8,6 +8,8 @@
 #endif
 #include "bird-kit.h"
 #include "qrcodegen.h"
+#include "../../launcher/bird-device-contract.h"
+#include "../../launcher/bird-menu-dim.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -29,6 +31,16 @@
 #ifndef KIT_RUN
 #define KIT_RUN (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #endif
+#ifndef KIT_LIGHT               /* the panel's brightness */
+#define KIT_LIGHT (getenv("KIT_LIGHT") ? getenv("KIT_LIGHT") : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness")
+#endif
+#ifndef KIT_DIMMING             /* the person's choice, Manage > Hardware > Display */
+#define KIT_DIMMING (getenv("KIT_DIMMING") ? getenv("KIT_DIMMING") : MENU_DIM_SETTING)
+#endif
+#ifndef KIT_DIM_AFTER
+#define KIT_DIM_AFTER (getenv("KIT_DIM_AFTER") ? atoi(getenv("KIT_DIM_AFTER")) : (int)MENU_DIM_AFTER_MS)
+#endif
+#define QR_DIM_AFTER 5          /* times that: a phone reads it from a lit panel */
 #define PAD_NAME "H700 Gamepad"
 #define PAD_EVENT 4             /* where it is unless the kernel changes */
 #define REPEAT_DELAY 350
@@ -38,7 +50,7 @@
 static uint32_t canvas[KIT_W * KIT_H];
 static volatile uint32_t *panel;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
-static bool dirty;
+static bool dirty, qr_shown;
 
 /* ---- Drawing ---- */
 
@@ -305,7 +317,73 @@ bool kit_qr(int x, int y, int size, const char *text)
             if (qrcodegen_getModule(code, column, row))
                 paint(x + edge + column * dot, y + edge + row * dot, dot, dot, 0);
     kit_changed(x, y, size, size);
+    qr_shown = true;
     return true;
+}
+
+/* ---- Light ----
+ *
+ * After a quiet minute the panel goes to the lowest level, by the menu's own rules
+ * (bird-menu-dim.h): the record holds the level to go back to, and whoever unlinks it
+ * writes that level. So the volume keys, standby, bird-dim and the menu, when it comes
+ * back after a crash, all know what to do with a panel that an app has dimmed. */
+
+static enum { LIT, DIMMED, RESTING } light;     /* RESTING: nothing to do before a press */
+static int64_t quiet_since;
+
+static const char *dim_record(void)
+{
+    static char path[256];
+    snprintf(path, sizeof(path), "%s/" MENU_DIM_NAME, KIT_RUN);
+    return path;
+}
+
+static long read_text(const char *path, char *text, size_t size)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    long n = fd < 0 ? -1 : read(fd, text, size - 1);
+    if (fd >= 0)
+        close(fd);
+    text[n > 0 ? n : 0] = 0;
+    return n;
+}
+
+static bool write_level(const char *path, int flags, int level)
+{
+    char text[16];
+    int fd = open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | flags, 0600);
+    int n = snprintf(text, sizeof(text), "%d\n", level);
+    bool ok = fd >= 0 && write(fd, text, (size_t)n) == n;
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+
+static void dim(void)
+{
+    char text[16];
+    light = RESTING;
+    if (menu_dim_turned_off(text, read_text(KIT_DIMMING, text, sizeof(text))) ||
+        read_text(KIT_LIGHT, text, sizeof(text)) <= 0)
+        return;
+    int level = atoi(text);
+    /* The record first: a killed app must not leave a dark panel nobody can explain. */
+    if (level <= (int)MENU_DIM_RAW || !write_level(dim_record(), O_CREAT | O_EXCL, level))
+        return;
+    if (write_level(KIT_LIGHT, 0, MENU_DIM_RAW))
+        light = DIMMED;
+    else
+        unlink(dim_record());
+}
+
+void kit_light(void)
+{
+    char text[16];
+    if (light == DIMMED && read_text(dim_record(), text, sizeof(text)) > 0 &&
+        atoi(text) > 0 && !unlink(dim_record()))
+        write_level(KIT_LIGHT, 0, atoi(text));
+    light = LIT;
+    quiet_since = kit_now();
 }
 
 /* ---- Buttons ---- */
@@ -447,6 +525,8 @@ bool kit_open(int flags)
             inotify_add_watch(plugs, "/dev/input", IN_CREATE | IN_DELETE);
         open_keyboards();
     }
+    light = access(dim_record(), F_OK) ? LIT : DIMMED;
+    quiet_since = kit_now();
     quit = posted = 0;
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
@@ -459,6 +539,8 @@ bool kit_open(int flags)
 void kit_close(void)
 {
     kit_show();
+    if (panel)
+        kit_light();
     outer_wait = NULL;
     if (panel)
         munmap((void *)panel, sizeof(canvas));
@@ -495,6 +577,8 @@ void kit_watch(struct pollfd *files, int count, void (*ready)(void *), void *dat
 
 static void push(enum kit_type type, int code)
 {
+    if (type != KIT_RELEASE)
+        kit_light();
     if (pendings < (int)(sizeof(pending) / sizeof(*pending)))
         pending[pendings++] = (struct kit_event){ (int)type, code };
 }
@@ -644,6 +728,33 @@ static bool in_standby(void)
     return !access(path, F_OK);
 }
 
+/* Tells when standby ends, or when something else lit the panel. */
+static bool watch_run(void)
+{
+    if (standby_watch < 0) {
+        standby_watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        inotify_add_watch(standby_watch, KIT_RUN, IN_DELETE | IN_MOVED_FROM);
+    }
+    return standby_watch >= 0;
+}
+
+/* Milliseconds until the panel dims, or -1. Dims it when that is now. */
+static int rest_light(void)
+{
+    if (light != LIT)
+        return -1;
+    int64_t left = quiet_since + (int64_t)KIT_DIM_AFTER * (qr_shown ? QR_DIM_AFTER : 1) - kit_now();
+    if (left > 0)
+        return (int)left;
+    /* Watch first, so that nobody can light it unseen. Standby owns the light
+     * while it lasts, and its end starts a new minute. */
+    if (watch_run() && in_standby())
+        light = RESTING;
+    else
+        dim();
+    return -1;
+}
+
 struct kit_event kit_wait(int limit_ms)
 {
     int64_t end = limit_ms < 0 ? INT64_MAX : kit_now() + limit_ms;
@@ -667,12 +778,13 @@ struct kit_event kit_wait(int limit_ms)
             memmove(pending, pending + 1, (size_t)--pendings * sizeof(*pending));
             return event;
         }
+        int rest = asleep ? -1 : rest_light();
         int64_t now = kit_now();
         int64_t until = repeat_code && repeat_at < end ? repeat_at : end;
         struct pollfd files[3 + KEYBOARDS + 32];
         int n = 0, extra = watched_count > 32 ? 32 : watched_count;
         files[n++] = (struct pollfd){ .fd = pad, .events = POLLIN };
-        files[n++] = (struct pollfd){ .fd = asleep ? standby_watch : -1, .events = POLLIN };
+        files[n++] = (struct pollfd){ .fd = (asleep || light != LIT) && watch_run() ? standby_watch : -1, .events = POLLIN };
         files[n++] = (struct pollfd){ .fd = plugs, .events = POLLIN };
         for (int i = 0; i < KEYBOARDS; i++)
             files[n++] = (struct pollfd){ .fd = wants_keyboard ? keyboards[i] : -1, .events = POLLIN };
@@ -682,6 +794,9 @@ struct kit_event kit_wait(int limit_ms)
         }
         int wait = asleep || until == INT64_MAX ? -1 : until <= now ? 0 :
                    until - now > 1000000000 ? 1000000000 : (int)(until - now);
+        bool for_light = rest >= 0 && (wait < 0 || rest < wait);
+        if (for_light)
+            wait = rest;
         int ready = poll(files, (nfds_t)n, wait);
         if (ready < 0) {
             if (errno == EINTR)
@@ -693,7 +808,11 @@ struct kit_event kit_wait(int limit_ms)
         if (files[1].revents) {
             char drop[1024];
             while (read(standby_watch, drop, sizeof(drop)) > 0) {}
-            asleep = in_standby();
+            asleep = asleep && in_standby();
+            if (light != LIT && !in_standby() && access(dim_record(), F_OK)) {
+                light = LIT;
+                quiet_since = kit_now();
+            }
         }
         if (files[2].revents) {
             char drop[1024];
@@ -718,23 +837,21 @@ struct kit_event kit_wait(int limit_ms)
                 kit_show();
             }
         }
-        if (ready || asleep)
+        if (asleep || queue_at < queued)
             continue;
+        /* A file that is ready all the time may not hold up a repeat or a time limit. */
         now = kit_now();
         if (repeat_code && now >= repeat_at && repeat_at < end) {
             repeat_at = now + REPEAT_EVERY;
+            quiet_since = now;
             return (struct kit_event){ repeat_char ? KIT_CHAR : KIT_REPEAT, repeat_code };
         }
         if (now >= end) {
             /* Nobody sees a clock that ticks with the lid closed. */
             if (!in_standby())
                 return (struct kit_event){ KIT_TIME, 0 };
-            if (standby_watch < 0) {
-                standby_watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-                inotify_add_watch(standby_watch, KIT_RUN, IN_DELETE | IN_MOVED_FROM);
-            }
             /* It may have ended between the look and the watch. */
-            asleep = standby_watch >= 0 && in_standby();
+            asleep = watch_run() && in_standby();
             if (!asleep)
                 return (struct kit_event){ KIT_TIME, 0 };
         }
@@ -762,6 +879,7 @@ struct kit_event kit_wait_press(int limit_ms)
 void kit_page(const char *title)
 {
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    qr_shown = false;
     kit_fill(50, 18, 620, 46, KIT_BAR);
     kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, title);
 }
