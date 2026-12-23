@@ -275,6 +275,19 @@ case "${1:-}" in
 		;;
 	handoff)
 		if [ -s "$PID_FILE" ]; then
+			# The ordinary writer emits one positive decimal PID and
+			# newline. Use ash's own read/kill, not two applet processes.
+			# Extra data, unreadable or unusual records keep the exact
+			# old diagnostic path below.
+			PID=
+			EXTRA_PID=
+			if { IFS= read -r PID && ! IFS= read -r EXTRA_PID &&
+				[ -z "$EXTRA_PID" ]; } <"$PID_FILE"; then
+				case "$PID" in
+					*[!0-9]*|''|0*) ;;
+					*) if kill -0 "$PID" 2>/dev/null; then exit 0; fi ;;
+				esac
+			fi
 			PID=$($BUSYBOX cat "$PID_FILE")
 			case "$PID" in *[!0-9]*|'') PID= ;; esac
 			if [ -n "$PID" ] && $BUSYBOX kill -0 "$PID" 2>/dev/null; then

@@ -40,6 +40,9 @@ done
 "$B" grep -q '^sysfs /sys sysfs ' /proc/mounts
 "$B" grep -q '^tmpfs /run tmpfs rw,nosuid,nodev,' /proc/mounts
 [ "$(cat /run/bird/test-stage)" = "$EXPECT_STAGE" ]
+[ "$boot" = LABEL=BIRD ]
+[ "$disk" = FILE=BIRD-STORAGE ]
+[ -z "${BIRD_CMDLINE+x}" ] && [ -z "${BIRD_EXTRA_CMDLINE+x}" ]
 if [ "$EXPECT_STAGE" = ready ]; then
     "$B" dmesg | "$B" grep -q 'bird-early-init native-dispatch'
     [ "$(cat /test-panel/brightness)" = 0 ]
@@ -70,6 +73,9 @@ ANCHOR_CHECK = b'''
 [ "$(cat /run/bird/boot-watchdog-disarmed)" = storage-anchor-ready ]
 [ "$(cat /run/bird/bird-storage-anchor-ready)" = ready ]
 [ ! -e /run/bird/boot-failed ]
+/bird-early.sh handoff
+[ -r /run/bird/initramfs-launcher.log ]
+if "$B" grep -q 'owner missing' /run/bird/initramfs-launcher.log; then exit 1; fi
 : >/run/bird/bird-storage-anchor-ready
 status=0
 /init --bird-native-wait-storage || status=$?

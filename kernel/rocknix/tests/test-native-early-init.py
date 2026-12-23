@@ -4,7 +4,9 @@ from pathlib import Path
 import os
 import runpy
 import shutil
+import shlex
 import subprocess
+import sys
 import tempfile
 
 ROCK = Path(__file__).resolve().parents[1]
@@ -254,3 +256,72 @@ with tempfile.TemporaryDirectory(prefix="bird-native-early-") as tmp:
                 assert not disarm.exists(), name
                 assert "storage timeout wait_ms=500" in (run / "initramfs-launcher.log").read_text(), name
         print("4 real BusyBox storage-anchor shell authority cases passed")
+
+        # For handoff, the ordinary one-line PID record should need no
+        # extra processes at all. Unusual records retain the old cat/kill
+        # observation and diagnostics. Probe only our own child.
+        work = tmp / "handoff"
+        work.mkdir()
+        run = work / "run"
+        run.mkdir()
+        calls = work / "calls"
+        wrapper = work / "busybox"
+        wrapper.write_text("#!/bin/sh\nprintf '%s\\n' \"$1\" >>" +
+                           shlex.quote(str(calls)) + "\nexec " +
+                           shlex.quote(busybox) + " \"$@\"\n")
+        wrapper.chmod(0o755)
+        script = work / "bird-early.sh"
+        script.write_text(original.replace("BUSYBOX=/usr/bin/busybox", f"BUSYBOX={wrapper}")
+                          .replace("RUN=/run/bird", f"RUN={run}")
+                          .replace("/sys/class/leds/", f"{work}/leds/"))
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            record = run / "initramfs-launcher.pid"
+            log = run / "initramfs-launcher.log"
+            for data, expected, missing in (
+                    (f"{child.pid}\n", [], False),
+                    (f"{child.pid}\n\n", ["cat", "kill"], False),
+                    (str(child.pid), ["cat", "kill"], False),
+                    ("not-a-pid\n", ["cat"], True)):
+                record.write_text(data)
+                calls.write_text("")
+                log.write_text("")
+                subprocess.run([busybox, "ash", script, "handoff"], check=True, timeout=5)
+                assert calls.read_text().splitlines() == expected, data
+                assert ("owner missing" in log.read_text()) == missing, data
+        finally:
+            child.terminate()
+            child.wait(timeout=5)
+        print("4 real BusyBox handoff cases passed")
+
+        # The actual overlay AWK rewrite replaces only the proc read;
+        # tokenization and the recovery/boot parser body stay unchanged.
+        builder = (ROCK / "build-stock-root-early-initramfs.sh").read_text()
+        start = builder.index("'\n", builder.index("awk -v source_overlay=")) + 2
+        end = builder.index("' \"$OFFICIAL_INIT\" >", start)
+        rewrite = tmp / "cmdline-rewrite.awk"
+        rewrite.write_text(builder[start:end])
+        fixture = "#!/bin/sh\nfor arg in $(cat /proc/cmdline); do\n  printf '<%s>\\n' \"$arg\"\ndone\n"
+        generated = subprocess.run(["awk", "-v", "source_overlay=1", "-f", rewrite],
+                                   input=fixture, text=True, capture_output=True, check=True).stdout
+        assert "for arg in $BIRD_CMDLINE; do" in generated
+        assert "unset BIRD_CMDLINE BIRD_EXTRA_CMDLINE" in generated
+        assert "printf '<%s>\\n' \"$arg\"" in generated
+        work = tmp / "cmdline"
+        work.mkdir()
+        data = work / "cmdline"
+        scripts = []
+        for name, body in (("legacy", fixture), ("candidate", generated)):
+            script = work / name
+            script.write_text(body.replace("/proc/cmdline", str(data)))
+            scripts.append(script)
+        for raw in ("boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet\n",
+                    " boot=LABEL=BIRD\tquiet progress  \n",
+                    "boot=LABEL=BIRD\ndisk=FILE=BIRD-STORAGE quiet\n",
+                    "boot=LABEL=BIRD quiet", "\n", ""):
+            data.write_text(raw)
+            old, new = [subprocess.run([busybox, "ash", path], cwd=work,
+                                       stdout=subprocess.PIPE, check=True).stdout
+                        for path in scripts]
+            assert old == new, raw
+        print("6 real BusyBox command-line tokenization cases passed")

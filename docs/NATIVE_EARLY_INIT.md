@@ -250,3 +250,37 @@ or user-facing timing. The existing owner acceptance still applies.
 ```sh
 python3 -B tools/cloud/check-native-early-init.py KERNEL NATIVE FIFO ARM64_BUSYBOX GENERATED_SHELL --storage-anchor --qemu QEMU
 ```
+
+### Two ordinary applet-launch paths eliminated (host / guest)
+
+Rather than grow the native executable again, eliminate the work the
+existing BusyBox ash already implements:
+
+* At handoff, the canonical single positive PID line can be read by
+  ash and checked with its built-in signal-0 observation. Read a second
+  line/EOF before taking the shortcut; unreadable, dead or noncanonical
+  records follow the existing cat/kill/diagnostic path. No signal or
+  new ownership is introduced.
+* Read the ordinary single newline-terminated /proc/cmdline with ash.
+  Retain the same stock unquoted tokenization and unchanged parser body;
+  multiple lines, partial/failed reads take the original cat path.
+  Unset the temporary variables when the parser exits.
+
+**Host:** actual BusyBox ash records zero extra applet calls for an
+ordinary live handoff, verifies the original fallback for trailing blank
+line and no newline, and the original missing-owner diagnostic for
+invalid text. Six command-line tokenization cases match the old loop
+(normal parameters, whitespace, multiple lines, no newline, empty).
+Four focused early-init/markers/brightness/storage wrappers pass.
+**Guest:** the exact regenerated pinned shell passes actual ARM64
+virt native and deliberate legacy-dispatch paths with the existing
+storage-anchor fixture, plus expected boot/disk parameters and live
+handoff. The static native binary SHA remains `d03800fb…` and 5,472 B;
+these are eliminated shell applet launches, not a claimed device
+latency reduction or the entire audit's 153 replacements. The owner
+integrated findings 1–2 and independently corrected the mount-storage
+AWK extraction, so keep their precise test anchor.
+
+The next major native transfer is the storage mount batch; wait for
+the owner canonical SYSTEM/failure guest material before changing
+mount or switch-root authority. No card or verification changes.
