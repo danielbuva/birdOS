@@ -82,6 +82,9 @@ cards as `vmu0/`; keep a copy on the host.
 | `press.py FILE...` on the host | Button to the first picture queued after RetroArch read it, from any run with presses. It does not check that the picture shows the answer |
 | `pipewire.py OUT I T T I` | Installed PipeWire against the trial in `/storage/pw`: the table in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#pipewire-1612) |
 | `sched.c`, `slow.c`, `stall.sh LABEL...`, then `stallsum.py DIR LABEL [MS]` on the host | Soulcalibur from power-on: every switch between threads, a sample of the program counter each ms and card reads, beside graphics calls and reads over 5 ms. The reader takes each gap in the sound and says whether each thread ran, waited for a core or slept |
+| `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
+| `midsave.sh CORE.so save`, then `load N LABEL` | Soulcalibur saved while a disc read is under way, and started again in either core |
+| `threads.py`, `keys.py` | Every thread's priority and cores. Every button of every device: `keys.py check` says which presses were a person's |
 | `flycast-ahead.patch` | A large disc read by Flycast's built-in BIOS is unpacked on another thread and arrives at a disc's speed. For the stalls in Soulcalibur's intro, below. Syntax and thread checks passed on the Mac, **not built or run yet** |
 | `parallel-angrylion.patch` | ParaLLEl N64 without Angrylion: [build and findings](PARALLEL.md). Trial only |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |

@@ -1,10 +1,10 @@
 #!/bin/bash
 # On the unit, detached, lab.sh on. Soulcalibur from power-on, shipped: what each thread did when the sound breaks. LABEL=cold|warm ...
-# cold drops the page cache first, warm reads the whole disc image first. Results: snd-LABEL.*, slow-LABEL.txt, stall-LABEL.gz
+# cold drops the page cache first, warm reads the whole disc image first. Results: snd-LABEL.*, slow-LABEL.txt, stall-LABEL.gz, threads-LABEL.txt
+# FIX=core.so tries another core, HOW=fix starts from the saved fight, PIN=1-3 keeps the game to those cores.
 cd /run/bird-lab; ROM=/storage/roms/DREAMCAST/Soulcalibur.chd; : > env
-for x; do echo run.so:/run/bird-lab/slow.so > mode; rm -f slow.txt; sync
- case $x in st-cold*) echo 3 > /proc/sys/vm/drop_caches ;; *) cat $ROM > /dev/null ;; esac
+for x; do echo run.so:/run/bird-lab/slow.so > mode; rm -f slow.txt ahead.txt; sync; case $x in st-cold*) echo 3 > /proc/sys/vm/drop_caches ;; *) cat $ROM > /dev/null ;; esac
  [ -z "$FIX" ] || mount --bind $FIX /usr/lib/libretro/flycast2021_libretro.so
  timeout -s TERM -k 40 200 python3 -B choppy.py DC2 $x ${HOW:-power} >> choppy.jsonl 2>> choppy.err & c=$!
- for i in $(seq 300); do p=$(pidof retroarch) && break; sleep .1; done; sleep 1; ./sched $(echo $p | cut -d' ' -f1) 62 | gzip -1 > stall-$x.gz
- wait $c; [ -z "$FIX" ] || umount /usr/lib/libretro/flycast2021_libretro.so; mv slow.txt slow-$x.txt; : > mode; echo "DONE $x" >> stall.done; done
+ for i in $(seq 300); do p=$(pidof retroarch) && break; sleep .1; done; python3 -B threads.py ${TS:-60} threads-$x.txt $PIN & sleep 1; ./sched $(echo $p | cut -d' ' -f1) 62 | gzip -1 > stall-$x.gz
+ wait $c; [ -z "$FIX" ] || umount /usr/lib/libretro/flycast2021_libretro.so; mv slow.txt slow-$x.txt; [ ! -e ahead.txt ] || mv ahead.txt ahead-$x.txt; : > mode; echo "DONE $x" >> stall.done; done

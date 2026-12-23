@@ -2,7 +2,7 @@
 # On the unit, before lab.sh on and after lab.sh off. on | off   Lays memory copies over the card's saves, positions, settings and logs,
 # so a trial never writes to the card. off refuses while a game or a save is open, and lists every save and position that changed meanwhile:
 # if a person played during the trial, that list holds their game. Copy it to the card before deleting the memory copies.
-S=/run/bird-shadow; D="/storage/bird-data/States /storage/bird-data/Saves /storage/bird-data/Bird/log /storage/roms/bios/dc /storage/roms/PSP/PSP /storage/.config/retroarch /storage/.config/ppsspp /storage/.config/drastic /storage/.cache/mesa_shader_cache"
+S=/run/bird-shadow; D="/storage/bird-data/States /storage/bird-data/Saves /storage/bird-data/Bird/log /storage/roms/bios/dc /storage/roms/PSP/PSP /storage/.config/retroarch /storage/.config/ppsspp /storage/.config/drastic /storage/.cache/mesa_shader_cache /storage/roms/bios/Mupen64plus /storage/playlists/logs"
 case ${1:-} in
 on) [ ! -e $S ] || { echo "already on"; exit 1; }; mkdir $S; i=0
     for d in $D /run/bird-data/States /run/bird-data/Saves /run/bird-data/Bird/log; do [ -d "$d" ] || continue

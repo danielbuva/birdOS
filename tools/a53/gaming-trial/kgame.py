@@ -1,6 +1,7 @@
 # On B, detached. argv: OUT GAME ARM...   GAME is PSP or DS. ARM is LEAD[r], e.g. 0 3 3r 4r. One launch per arm, 40 presses and 30 s of play each.
 # LEAD@X picks settings for the PSP, on a copy of its SYSTEM folder: a as it is, b FrameSkip 0, c also without copy_image, d as it is with the trial driver.
 # The race's sound goes to snd-*.f32 and choppy.jsonl for choppy-sum.py.
+# GAMEBIN is another build of the game's program. PRESSES is 40 by default.
 # The lines of gameenv go into the game's environment, through the shell wrapper of the kiosk.
 # The kiosk and the game get lab wrappers by bind mount only; nothing is written to BIRD or SYSTEM.
 import glob, json, os, random, re, signal, struct, subprocess as sp, sys, time
@@ -12,7 +13,8 @@ def r(p,d=''):
 out=open(sys.argv[1],'a',buffering=1); now=lambda: time.clock_gettime_ns(time.CLOCK_BOOTTIME)
 signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
 pad=next(e for e in glob.glob('/sys/class/input/event*') if r(e+'/device/name')=='H700 Gamepad'); fd=os.open('/dev/input/'+os.path.basename(pad),os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC)
-def key(c,v): os.write(fd,struct.pack('=qqHHi',0,0,1,c,v)+struct.pack('=qqHHi',0,0,0,0,0))
+MINE=open(L+'mine.log','a',buffering=1)
+def key(c,v): MINE.write(f'{time.monotonic():.4f} {c} {v}\n'); os.write(fd,struct.pack('=qqHHi',0,0,1,c,v)+struct.pack('=qqHHi',0,0,0,0,0))
 def tap(c,d=.08): t=now(); key(c,1); time.sleep(d); key(c,0); return t
 def temps(): return {r(f'/sys/class/thermal/thermal_zone{i}/type'):int(r(f'/sys/class/thermal/thermal_zone{i}/temp','99999')) for i in range(4)}
 def gate(): t=temps(); assert max(t.values())<85000 and int(r('/sys/class/power_supply/battery/capacity','0'))>=20,'gate'; return t
@@ -56,7 +58,7 @@ def play(arm,whole):
         o['shot']=[now()]; label=f'psp-{whole}-{int(time.time())}'; raw=open(L+f'snd-{label}.f32','wb'); rec=sp.Popen(['parec','--raw','-d','@DEFAULT_MONITOR@','--format=float32le','--rate=48000','--channels=2'],env=dict(os.environ,XDG_RUNTIME_DIR='/var/run/0-runtime-dir',PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=raw,stderr=sp.DEVNULL)
         dry=sp.Popen([L+'dry-sound','--presses','0','--settle','0','--listen','55'],env=dict(os.environ,ANY='1',XDG_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
         c0=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]; o['window']=[now()]; random.seed(7); pr=[]
-        for i in range(40): pr.append(tap(PRESS)); time.sleep(.45+random.random()*.05)
+        for i in range(int(os.environ.get('PRESSES','40'))): pr.append(tap(PRESS)); time.sleep(.45+random.random()*.05)
         key(HOLD,0); o['presses']=pr; o['quiet']=[now()]; time.sleep(30); o['quiet'].append(now()); o['window'].append(now()); c1=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
         o['idle']=1-0 and (c1[3]+c1[4]-c0[3]-c0[4])/(sum(c1)-sum(c0)); o['khz']=r(POL+'scaling_cur_freq'); o['heat']=gate(); o['dry']=dry.communicate(timeout=20)[0].strip(); rec.terminate(); rec.wait(); raw.close(); sp.run(['gzip','-1f',L+f'snd-{label}.f32']); o['label']=label; o['shot'].append(now())
         g=[p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('ppsspp','game-real','drastic')]; o['env_seen']=[re.findall(r'(?:MESA_EXT|LIBGL_DRI)[^\0]*',r(p+'/environ')) for p in g]; o['dri']=sorted({l.split()[-1] for p in g for l in r(p+'/maps').splitlines() if '_dri.so' in l or 'libgallium' in l})
@@ -72,7 +74,7 @@ def play(arm,whole):
         o['leave_ms']=(now()-t)/1e6; time.sleep(3); o['menu']=[r(p+'/comm') for p in glob.glob('/proc/[0-9]*') if r(p+'/comm')=='bird-launcher']; o['left']=glob.glob(P+'content-runner-*.state')
     return o
 try:
-    wrapper('kiosk','/flash/bird/bird-kiosk',f'BIRD_KIOSK_COMMIT_LEAD_MS=$(cat {L}lead); export BIRD_KIOSK_COMMIT_LEAD_MS\n[ ! -s {L}gameenv ] || . {L}gameenv\n'); open(L+'game-real','a').close(); bind(exe,L+'game-real'); bind(L+'pre',exe)
+    wrapper('kiosk','/flash/bird/bird-kiosk',f'BIRD_KIOSK_COMMIT_LEAD_MS=$(cat {L}lead); export BIRD_KIOSK_COMMIT_LEAD_MS\n[ ! -s {L}gameenv ] || . {L}gameenv\n'); open(L+'game-real','a').close(); bind(os.environ.get('GAMEBIN') or exe,L+'game-real'); bind(L+'pre',exe)
     for a in sys.argv[3:]:
         try: out.write(json.dumps(session(a))+'\n')
         except Exception as x: out.write(json.dumps(dict(game=rel,arm=a,error=repr(x)))+'\n')

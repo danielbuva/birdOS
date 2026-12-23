@@ -1,4 +1,5 @@
 // Lab only, LD_PRELOAD. Game speed: core runs, pictures and sound samples made per second (speed.txt, one line every 2 s).
+// Totals so far are in the mapped file clock (samples, runs, pictures, repeats, sample rate): samples / rate is the game's own time.
 // With RUNTRACE set, from 14 s a 1.5 s timeline of runs, swaps, commits and blocking waits goes to runs.txt.
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -10,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -20,6 +22,7 @@ static void *(*S(void))(void *, const char *) { if (!sym) sym = (void *(*)(void 
 static struct { W at, dur, cpu, x; const char *n; int tid; } ev[20000]; static int nev; static volatile int rec;
 static void add(const char *n, W w, W u, W x) { if (!rec) return; int i = __atomic_fetch_add(&nev, 1, __ATOMIC_RELAXED); if (i < 20000) { ev[i].at = w; ev[i].dur = ns(1) - w; ev[i].cpu = ns(3) - u; ev[i].x = x; ev[i].n = n; ev[i].tid = syscall(SYS_gettid); } }
 static volatile W runs, pics, dupes, samples, runns, runcpu, swaps, swapns, audns, commits;
+static volatile W *ck; static void tell(void) { if (ck) { ck[0] = samples; ck[1] = runs; ck[2] = pics; ck[3] = dupes; } }
 static void (*rrun)(void), (*s1)(int16_t, int16_t); static size_t (*sb)(const int16_t *, size_t); static void (*vr)(const void *, unsigned, unsigned, size_t);
 /* The sound's evenness, to aud.txt: B time frames (core to RetroArch), W time frames left-in-the-card zeros-at-the-end (RetroArch to ALSA). */
 static struct { W at; long n, left, zero; char k; } au[400000]; static volatile int nau;
@@ -28,10 +31,11 @@ long snd_pcm_writei(void *p, const void *d, unsigned long n) { static long (*r)(
     if (!r) { dl = S()(RTLD_NEXT, "snd_pcm_delay"); b = S()(RTLD_NEXT, "snd_pcm_frames_to_bytes"); r = S()(RTLD_NEXT, "snd_pcm_writei"); }
     long f = b(p, 1), z = 0, left = -1; const char *c = d; for (; z < (long)n; z++) { long i = 0; while (i < f && !c[(n - 1 - z) * f + i]) i++; if (i < f) break; }
     dl(p, &left); long v = r(p, d, n); ad('W', v, left, z); return v; }
-static void run(void) { W w = ns(1), u = ns(3), s = samples; rrun(); runs++; runns += ns(1) - w; runcpu += ns(3) - u; ad('R', samples - s, 0, 0); add("run", w, u, samples - s); }
+static void run(void) { W w = ns(1), u = ns(3), s = samples; rrun(); runs++; runns += ns(1) - w; runcpu += ns(3) - u; tell(); ad('R', samples - s, 0, 0); add("run", w, u, samples - s); }
 static void one(int16_t l, int16_t r) { samples++; s1(l, r); }
-static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); ad('B', n, 0, 0); samples += n; audns += ns(1) - w; add(" audio", w, u, n); return v; }
+static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); ad('B', n, 0, 0); samples += n; tell(); audns += ns(1) - w; add(" audio", w, u, n); return v; }
 static void video(const void *d, unsigned a, unsigned b, size_t p) { W w = ns(1), u = ns(3); if (d) pics++; else dupes++; vr(d, a, b, p); add(d ? " picture" : " repeat", w, u, a << 16 | b); }
+static void (*gav)(void *); static void av(void *p) { gav(p); double d; memcpy(&d, (char *)p + 32, 8); if (ck) ck[4] = (W)d; }   /* geometry is 20 bytes, then fps and sample rate as doubles */
 static void (*set1)(void *), (*setb)(void *), (*setv)(void *);
 static void hs1(void *f) { s1 = f; set1((void *)one); }
 static void hsb(void *f) { sb = f; setb((void *)batch); }
@@ -39,6 +43,7 @@ static void hsv(void *f) { vr = f; setv((void *)video); }
 __attribute__((visibility("default"))) void *dlsym(void *h, const char *n) {
     if (n[0] == 'r' && !strncmp(n, "retro_", 6)) { void *p = S()(h, n); if (!p) return p;
         if (!strcmp(n, "retro_run")) { rrun = p; return (void *)run; }
+        if (!strcmp(n, "retro_get_system_av_info")) { gav = p; return (void *)av; }
         if (!strcmp(n, "retro_set_audio_sample")) { set1 = p; return (void *)hs1; }
         if (!strcmp(n, "retro_set_audio_sample_batch")) { setb = p; return (void *)hsb; }
         if (!strcmp(n, "retro_set_video_refresh")) { setv = p; return (void *)hsv; }
@@ -63,4 +68,4 @@ static void *rep(void *x) { (void)x; int f = open("/run/bird-lab/speed.txt", O_W
         for (; done < nau && done < 400000 && __atomic_load_n(&au[done].k, __ATOMIC_ACQUIRE); done++) dprintf(g, "%c %lu %ld %ld %ld\n", au[done].k, au[done].at / 1000, au[done].n, au[done].left, au[done].zero);
         if (tr && i == 7) { rec = 1; usleep(1500000); rec = 0; usleep(200000); FILE *h = fopen("/run/bird-lab/runs.txt", "w"); if (h) { int m = nev < 20000 ? nev : 20000; for (int j = 0; j < m; j++) fprintf(h, "%lu %d %s|%.3f %.3f %lx\n", ev[j].at / 1000, ev[j].tid, ev[j].n, ev[j].dur / 1e6, ev[j].cpu / 1e6, ev[j].x); fclose(h); } } }
     return 0; }
-__attribute__((constructor)) static void ini(void) { char b[64] = {0}; int f = open("/proc/self/comm", O_RDONLY); if (read(f, b, 63) < 0) {} close(f); if (strncmp(b, "retroarch", 9)) return; pthread_t p; pthread_create(&p, 0, rep, 0); }
+__attribute__((constructor)) static void ini(void) { char b[64] = {0}; int f = open("/proc/self/comm", O_RDONLY); if (read(f, b, 63) < 0) {} close(f); if (strncmp(b, "retroarch", 9)) return; f = open("/run/bird-lab/clock", O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644); if (f >= 0 && !ftruncate(f, 64)) { ck = mmap(0, 64, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); if (ck == MAP_FAILED) ck = 0; } pthread_t p; pthread_create(&p, 0, rep, 0); }

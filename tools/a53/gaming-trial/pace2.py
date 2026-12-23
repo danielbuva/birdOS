@@ -26,7 +26,8 @@ def gate():
     return dict(soc=soc, mC=t)
 pad = next(e for e in glob.glob('/sys/class/input/event*') if r(e+'/device/name') == 'H700 Gamepad')
 padfd = os.open('/dev/input/'+os.path.basename(pad), os.O_RDWR | os.O_CLOEXEC | os.O_NONBLOCK)
-def key(c, v): os.write(padfd, struct.pack('=qqHHi', 0, 0, 1, c, v) + struct.pack('=qqHHi', 0, 0, 0, 0, 0))
+MINE = open(L+'mine.log', 'a', buffering=1)
+def key(c, v): MINE.write(f'{time.monotonic():.4f} {c} {v}\n'); os.write(padfd, struct.pack('=qqHHi', 0, 0, 1, c, v) + struct.pack('=qqHHi', 0, 0, 0, 0, 0))
 def tap(c, d=0.08):
     t = now(); key(c, 1); time.sleep(d); key(c, 0); return t
 START = 315
