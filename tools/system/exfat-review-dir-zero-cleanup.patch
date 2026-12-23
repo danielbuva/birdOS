@@ -1,0 +1,26 @@
+From: Yichong Chen <chenyichong@uniontech.com>
+Subject: [PATCH] exfat: free new directory cluster if zeroing fails
+
+Source: Linux ce12a39bed483008683438962b3a605374e6f803 (GPL-2.0-only source).
+Exact source behavior, adjusted context.
+
+Signed-off-by: Yichong Chen <chenyichong@uniontech.com>
+Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
+---
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -313,7 +313,13 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	return exfat_zeroed_cluster(inode, clu->dir);
++	ret = exfat_zeroed_cluster(inode, clu->dir);
++	if (ret) {
++		exfat_free_cluster(inode, clu);
++		return ret;
++	}
++
++	return 0;
+ }
+ 
+ int exfat_calc_num_entries(struct exfat_uni_name *p_uniname)
