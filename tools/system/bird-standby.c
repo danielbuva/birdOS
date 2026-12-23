@@ -34,6 +34,7 @@
 #define WAKE RUN "/standby.wake"
 #define STATE RUN "/standby.state"
 #define SESSION RUN "/content-session.pid"
+#define AWAKE RUN "/stay-awake"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
 #define SYSTEMCTL "/usr/bin/systemctl"
@@ -73,7 +74,7 @@ static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cp
 static volatile sig_atomic_t wake = -1;
 static int events = -1, inputs = -1, sessions = -1;
 static int grabs[64], pad_index = -1;
-static bool paused;
+static bool paused, pad_only;
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
 
@@ -504,7 +505,8 @@ static void grab_inputs(void)
             continue;
         char name[256] = {0};
         if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) > 0 &&
-            !wake_input(name) && !ioctl(fd, EVIOCGRAB, 1)) {
+            !wake_input(name) && (!pad_only || !strcmp(name, BIRD_DEVICE_INPUT_NAME)) &&
+            !ioctl(fd, EVIOCGRAB, 1)) {
             grabs[index] = fd + 1;
             if (!strcmp(name, BIRD_DEVICE_INPUT_NAME) && internal_pad(fd))
                 pad_index = index;
@@ -522,10 +524,8 @@ static void watch(void)
     events = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     if (events >= 0) {
         inputs = inotify_add_watch(events, INPUT, IN_CREATE | IN_MOVED_TO | IN_ATTRIB);
-        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE);
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE | IN_CLOSE_WRITE);
     }
-    grab_inputs();
-    pause_app();
 }
 
 static void changes(void)
@@ -546,6 +546,40 @@ static void changes(void)
     }
     if (session)
         pause_app();
+}
+
+/* An app holds this lock while its sound should go on (docs/APPS.md,
+ * "Stay awake"). Without such an app the file never exists. */
+static bool stay_awake(void)
+{
+    int fd = open(AWAKE, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    bool held = flock(fd, LOCK_SH | LOCK_NB) && errno == EWOULDBLOCK;
+    close(fd);
+    return held;
+}
+
+/* Screen off and nothing else: the app keeps running, audible and at its
+ * clock speeds, and the volume keys keep working. Ends on a wake, or when
+ * the app lets go or dies, which closes its file and wakes us. */
+static void play_on(void)
+{
+    pad_only = true;
+    grab_inputs();
+    pause_sticks();
+    while (!waking() && stay_awake()) {
+        struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
+        if (poll(p, 2, events < 0 ? 5000 : -1) < 0 || p[0].revents)
+            break;
+        if (p[1].revents & POLLIN) {
+            char data[4096];
+            (void)!read(events, data, sizeof(data));
+            grab_inputs();
+            pause_sticks();
+        }
+    }
+    pad_only = false;
 }
 
 /* On early close keep the kernel randomness wait concurrent with
@@ -738,6 +772,13 @@ static bool standby(enum policy policy, struct settings s)
     watch();
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
+    if (stay_awake()) {
+        play_on();
+        if (waking())
+            return false;
+    }
+    grab_inputs();
+    pause_app();
     boot_audio();
     mute();
     if (!waking())
