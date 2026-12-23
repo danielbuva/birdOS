@@ -55,6 +55,11 @@ static long sys_open(const char *path, int flags) { return open(path, flags); }
 static long sys_pread(long fd, void *to, u64 n, u64 at) { return pread((int)fd, to, n, (off_t)at); }
 static long sys_pwrite(long fd, const void *from, u64 n, u64 at) { return pwrite((int)fd, from, n, (off_t)at); }
 static long sys_fsync(long fd) { return fsync((int)fd); }
+#ifdef __linux__
+static void no_read_ahead(long fd) { posix_fadvise((int)fd, 0, 0, POSIX_FADV_RANDOM); }
+#else
+static void no_read_ahead(long fd) { (void)fd; }
+#endif
 static void sys_close(long fd) { close((int)fd); }
 static void sys_write(const char *text, u64 n) { if (write(1, text, n)) {} }
 static int run(char **argv, char **envp) {
@@ -87,6 +92,8 @@ static long sys_open(const char *path, int flags) { return syscall6(56, -100, (l
 static long sys_pread(long fd, void *to, u64 n, u64 at) { return syscall6(67, fd, (long)to, (long)n, (long)at, 0); }
 static long sys_pwrite(long fd, const void *from, u64 n, u64 at) { return syscall6(68, fd, (long)from, (long)n, (long)at, 0); }
 static long sys_fsync(long fd) { return syscall6(82, fd, 0, 0, 0, 0); }
+/* POSIX_FADV_RANDOM */
+static void no_read_ahead(long fd) { syscall6(223, fd, 0, 0, 1, 0); }
 static void sys_close(long fd) { syscall6(57, fd, 0, 0, 0, 0); }
 static void sys_write(const char *text, u64 n) { syscall6(64, 1, (long)text, (long)n, 0, 0); }
 static int run(char **argv, char **envp) {
@@ -125,9 +132,12 @@ static void absorb(struct digest *d, const u8 *p, u64 n) {
     d->bytes += n;
 }
 
+/* In pieces of the kernel's read-ahead window. One 1 MiB request makes Linux
+ * read 2 MiB, because it also reads ahead behind each window. */
+#define PIECE (128u << 10)
 static int read_all(long fd, u8 *to, u64 size, u64 at) {
     while (size) {
-        long got = sys_pread(fd, to, size, at);
+        long got = sys_pread(fd, to, size < PIECE ? size : PIECE, at);
         if (got <= 0) return 0;
         to += got;
         at += (u64)got;
@@ -166,6 +176,8 @@ static u32 measure(long fd, struct digest *d) {
     }
     if (!read_all(fd, fat, (u64)fat_sectors * SECTOR, (u64)reserved * SECTOR)) return 0;
     absorb(d, fat, (u64)fat_sectors * SECTOR);
+    /* The folders are small and scattered, so read only them, not what follows. */
+    no_read_ahead(fd);
     clusters = fat_sectors * (SECTOR / 4);
     data = ((u64)reserved + 2ul * fat_sectors) * SECTOR;
     dirs[0] = le32(boot + 44);
@@ -190,6 +202,20 @@ static u32 measure(long fd, struct digest *d) {
         }
     }
     return seal;
+}
+
+/* fsck.fat asks for each table in one request and would make Linux read twice
+ * its size. Bring the second one in too, in small pieces, before it starts.
+ * A failure here only costs that time: fsck.fat reads the table itself. */
+static void second_table(long fd) {
+    u8 boot[SECTOR];
+    u64 at, end;
+    if (!read_all(fd, boot, SECTOR, 0)) return;
+    if (!le32(boot + 36) || le32(boot + 36) > MAX_FAT_BYTES / SECTOR) return;
+    at = ((u64)le16(boot + 14) + le32(boot + 36)) * SECTOR;
+    end = at + (u64)le32(boot + 36) * SECTOR;
+    for (; at < end; at += sizeof(block))
+        if (!read_all(fd, block, end - at < sizeof(block) ? end - at : sizeof(block), at)) return;
 }
 
 static void make_seal(u8 *s, const struct digest *d) {
@@ -249,6 +275,7 @@ static int fatseal(int argc, char **argv, char **envp) {
             return 0;
         }
     }
+    if (fd >= 0) second_table(fd);
     status = run(argv, envp);
     if (status || fd < 0) {
         if (fd >= 0) sys_close(fd);
