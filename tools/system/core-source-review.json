@@ -76,9 +76,10 @@
     "license": "Genesis Plus GX non-commercial core with component notices",
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
-      "tools/system/cores.sh: normalize CRLF in the files that genesis-state.patch changes",
+      "tools/system/cores.sh: normalize CRLF in the files that the genesis patches change",
       "tools/system/genesis-state.patch",
-      "tools/system/genesis-pixels.patch"
+      "tools/system/genesis-pixels.patch",
+      "tools/system/genesis-start.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "183f55d4784b6f38a0021cb13e8373318923bfc2e8109e0437f70b14a18372fa"

@@ -523,6 +523,22 @@ from 32 KB to 6 MB, one with a copier header and one of an odd size, played, res
 twice in one session. Positions load both ways. On A about 220 ms of processor time went into
 these sums for a 6 MB game. The new core has not run on a unit.
 
+### Mega Drive start with tables made sixteen at a time
+
+Genesis Plus GX added up a game's bytes, swapped them for its 68000 and worked out ten tables
+for layers and flags, all one entry at a time, at every start. All of it is needed, in games
+that check their own sum too. [genesis-start.patch](../tools/system/genesis-start.patch)
+writes the same work so that the compiler does sixteen at once.
+
+| Host, x86 | Before | After |
+| --- | --- | --- |
+| Load and first picture, 4 MB game | 61 million instructions | 26 million |
+| Load and first picture, small game | 32 million | 20 million |
+
+The tables and the header are the same byte for byte for six made-up games from 24 KB to
+4 MB, on x86 and built for the A53 in QEMU. Pictures, sound and saved positions are the same,
+played, reset and loaded twice, for the Master System too. Not run on a unit.
+
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
 Rootless current prepared Gearsystem and Beetle PCE Fast binaries
