@@ -5,12 +5,15 @@ D, lab = sys.argv[1:3]; lim = float((sys.argv+['30'])[3]) if len(sys.argv) > 3 e
 name = {}; ev = collections.defaultdict(list); ips = collections.defaultdict(list); sysc = collections.defaultdict(list); disk = []
 for l in gzip.open(f'{D}/stall-{lab}.gz', 'rt'):
     a = l.split()
-    if a[0] == 'N': name[int(a[1])] = a[2]
+    if a[0] == 'N': name[int(a[1])] = a[2] if len(a) > 2 else '?'
     elif a[0] == 'S': ev[int(a[3])].append((int(a[1])/1e6, a[4], int(a[2])))
     elif a[0] == 'P': ips[int(a[3])].append((int(a[1])/1e6, a[4]))
     elif a[0] == 'W': sysc[int(a[2])].append((int(a[1])/1e3, a[3]))
     elif a[0] == 'D': disk.append((int(a[1])/1e3, int(a[2]), int(a[3])))
 for v in ev.values(): v.sort()
+end = max(v[-1][0] for v in ev.values())
+for v in ev.values():   # a thread that ended has no last 'out': without one it would count as running from then on
+    if v[-1][1] == 'in' and end-v[-1][0] > 100: v.append((v[-1][0], 'out', v[-1][2]))
 def split(t, a, b):
     v = ev[t]; i = bisect.bisect(v, (a,))-1; st = v[i][1] if i >= 0 else 'out'; r = dict(run=0., ready=0., off=0.); p = a; k = dict(preempt='ready', out='off'); k['in'] = 'run'
     for x in v[max(i, -1)+1:]:

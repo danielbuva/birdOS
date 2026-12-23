@@ -160,6 +160,19 @@ that asks for its data faster than the disc gives it.
 paced reads off. So these runs say nothing about the fix, only about the range patch: 54.6 pictures a
 second against 37.6, but 36 breaks of sound a minute against 9 and 0, and 111 when kept to CPUs 1 to 3.
 
+**With the fix, at 0.4 ms a sector** (A, build 15, same saved fight, two runs each, the first 20 s left out):
+
+| | installed | fix | fix and range |
+| --- | --- | --- | --- |
+| pictures a second | 37.4 / 37.7 | 35.6 / 35.8 | 55.5 / 55.5 |
+| breaks of sound a minute | 2 / 0 | 0 / 0 | 2 / 0 |
+| emulation thread busy | 91 / 91% | 84 / 84% | 93 / 93% |
+
+So range needs the fix, and the two belong together. The fix alone shows 2 pictures a second fewer,
+not explained. 642 reads in the logged run, all of 8 sectors: one waited, 0.6 ms. The one break with
+range was 42 ms, the installed core's 26 ms. All versions break 9 to 15 times a minute in the first 20 s after the
+state is loaded.
+
 What the emulation thread does in the fight, one sample a millisecond for 60 s:
 
 | | Shipped | Range patch |
