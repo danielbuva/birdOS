@@ -300,8 +300,9 @@ before starting anything.
 
 **How birdOS plays games, proposed 2026-12-22 (dani asked for the plan).** [One design](docs/PLAYING_GAMES.md)
 for menu, game, picture, sound and saves in place of RetroArch: the menu stays alive on its own
-screen layer, and a small program draws each game just ahead of the panel's light. It starts with two
-lab programs on B, and nothing is built before dani says so.
+screen layer, and a small program draws each game just ahead of the panel's light. dani approved
+step 0 on 2026-12-23: two [lab programs](docs/PLAYING_GAMES.md#step-0-the-two-lab-programs), written and tried off the handheld. They run on A after
+the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether `bird-play` for GBA follows.
 
 **[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
 the list, each game going on where it stopped, and Tools > RECENT GAMES sets how many

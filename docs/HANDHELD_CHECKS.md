@@ -84,6 +84,9 @@ Times are guesses.
 **Watching the screen on B, about 15 minutes**
 11. 120 Hz for a minute (B5b), later the matched rates (B5), first light (P2) and how films look (B17, item 4).
 
+**Watching and listening on A, about 10 minutes**
+11b. Press a button when the bar breaks, then hear or record the tones (A1).
+
 **Listening on B, about 20 minutes**
 Two Saturn games, ten minutes each, with the new sound setting (B18, step 3), then
 load a save made on the other setting and hear whether the sound comes back.
@@ -173,6 +176,7 @@ Watch for these:
 - **Every trial above and below:** record it with `play-trace --label GAME --arm NAME`, the control without `--arm`, in ABBA order, and keep the `compare` output. [Which reader covers what](../tools/a53/README.md#which-reader-covers-what).
 - **B6 RetroArch late reading:** off against on for Gambatte, Nestopia and Gearsystem, two launches and 40 presses each, then Snes9x, Genesis Plus GX and Beetle PCE Fast. An override file switches it, no rebuild ([steps](FRAME_LATENCY.md#trial-on-b-check-b6)). Needs the first build with bird-pace.patch.
 - **B6c RetroArch at 120 Hz (after B5b, B6):** add `video_swap_interval = "0"` to Nestopia's override. The log line says "Content mode: 720x480 at 120.00" with verbose logging, flips come every 16.67 ms and vblanks every 8.33, no black frames, normal game speed and sound. Battery over ten minutes against 60 Hz, ABBA. The menu is back at 60 Hz after every kind of exit.
+- **A1 Step 0 of the game player, on A, after the start-up work (nothing installed):** build [light-race and codec-rate](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only), copy them to `/tmp`, `bird-dim off`, menu on screen. Not on C: the busy loops keep every core at full load. (1) `light-race --sweep` three times, with someone pressing when the bar breaks. (2) `light-race`, then with `--busy 4`, ten minutes each. (3) `codec-rate`, then with `--busy 4`, recorded from the headphone socket and read with `codec_rate.py`, and once through the speaker by ear. Watch heat and battery. **Pass:** at rest and with busy loops `ahead_ms.least` stays above the sweep's `spare_ms`, `late`, `early` and `lost_pictures` are 0, every tone is `clean` in `steady` and `nudge`, `gaps` is 0 and `measured_hz` within 0.01%. A click in `jump` alone is fine: a game sets its rate before it starts. Then `bird-dim` back as it was, and a game with sound to see that all is as before.
 - **B6b Games without the GPU (separate trial build):** the nine steps in [PLANE_DISPLAY](PLANE_DISPLAY.md#trial-on-b). After B6, because it raises the same delay.
 - **B7 Core parking (21d896c):** `suspend.core_parking_required` reads 0, all cores are online with the lid closed, waking is no slower than before.
 - **B8 RAM set:** the strap reads set 15, LPDDR4, 1100000 uV ([LPDDR3](LPDDR3.md)).
