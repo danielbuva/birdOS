@@ -3,9 +3,16 @@
 Internet radio, as an optional [app](../../docs/APPS.md). The RG34XX-SP has no FM receiver that
 we know of, so stations come over Wi-Fi.
 
-State: **station data, station files and the player are written and tested on a computer. The
-screen and the package recipe are not written yet (they wait for the app kit). Nothing has run on
-a handheld.**
+State: **the app is written, tested on a computer and packs as a `.birdapp`. It is in no build and
+the store does not exist yet. Nothing has run on a handheld.**
+
+## Using it
+
+Listen > Radio. The last station is on top, so A plays it at once. Otherwise pick Favorites,
+Country, Style or Search by name. A plays, L1 and R1 go to the station before or after, X stops and
+starts again, Y keeps or drops a favorite, B goes back. A sleep timer offers 15 to 90 minutes.
+Country and style lists open where you were last. Power or a closed lid darkens the screen and the
+station goes on (needs the base half below). B on the first page leaves and stops.
 
 ## What exists elsewhere
 
@@ -23,8 +30,9 @@ No code of either is used.
   Only the station list and its screen are ours. One mpv lasts the whole visit, so a station
   change is only a new stream.
 - **A favorite is a file**, `MEDIA/LISTEN/Radio/<name>.m3u`. The menu already lists it under
-  Listen, and its own Favorites and Recent work on it with no change. A playlist someone copies
-  there by hand is a station too.
+  Listen, Recent and Favorites with no change, and a playlist someone copies there by hand is a
+  station too. **Gap:** opened from the menu it goes to the plain music player, which does not turn
+  Wi-Fi on. Inside the app it works.
 - **The directory is [Radio Browser](https://api.radio-browser.info)**: free, no account or key,
   station data in the public domain. birdOS asks for CSV over HTTPS and names itself
   `birdOS-radio/1`, nothing else. The server still sees the address it is asked from.
@@ -38,16 +46,18 @@ No code of either is used.
 | --- | --- |
 | `radio-data.c` | Directory requests, CSV, station files, downloads with curl |
 | `radio-player.c` | mpv over its socket, reconnect, sleep timer, stay-awake lock |
+| `app.c` | The screen, on the [app kit](../kit/README.md) |
 | `radio-cli.c` | The same without a screen, for tests |
+| `app.tsv`, `build.sh` | The package: `CC=aarch64-birdos-linux-gnu-gcc python3 -B tools/apps/app.py build radio KEY OUT` |
 
 Real directory answers parse (2026-12-23): 234 countries, 60 styles, 200 stations for France.
 
-Test: `./run-host-tests.sh radio`. The player part needs mpv and ffmpeg.
+Test: `./run-host-tests.sh radio`. The player and screen parts need mpv and ffmpeg.
 
 ## Open
 
-- The screen, `app.tsv` and `build.sh`. Format 1 promises mpv, curl and the root certificates
-  (app store thread, 2026-12-23), so the package holds only our program.
+- Playing a station file from the menu (asked in "Build the birdOS app store").
+- The store, a signing key and the menu's app rows, all other threads' work.
 - bird-standby's half of the lock is on branch `dani/project-thread-rjk1io` until build 16 is frozen.
 - Wi-Fi through `bird-phone online`, once it exists.
 - On a handheld: time from A to sound, battery drain with the lid closed, memory of the player,

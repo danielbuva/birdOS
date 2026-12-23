@@ -7,11 +7,9 @@ person sets for themselves or a child. An optional [app](APPS.md). Nothing leave
 
 | Part | State |
 | --- | --- |
-| Totals program ([playtime.c](../apps/playtime/playtime.c)) | On main, host-tested ([test](../kernel/rocknix/tests/test-playtime.py)). In no build |
-| Recorder hooks in the base | On branch `dani/project-thread-v32bbo` until build 16 is frozen. Host-tested, on no unit |
-| Screens (times, limit settings) | Not built. They need the app kit's list and prompt |
-| Limits enforced | Not built. The program already works out the time left |
-| `app.tsv` and `build.sh` | Not yet: an app needs a screen to start |
+| The app: [counting](../apps/playtime/playtime.c), [screens](../apps/playtime/screen.c), [recipe](../apps/playtime/build.sh) | On main. Builds into an 80 KB package. Host-tested, the screens also as an ARM program in an emulator |
+| Recorder hooks and the [limit program](../tools/system/bird-playlimit.c) in the base | On branch `dani/project-thread-v32bbo` until build 16 is frozen. Host-tested |
+| On a handheld | Nothing tried |
 
 ## What others show
 
@@ -65,28 +63,40 @@ opens it, and remembers which boots it holds, so a power cut counts none twice. 
 stays in the journal. It never runs by itself. Days are kept for 400 days, a game's days for 62,
 a game's totals for good. The journal grows by a few KB a day of use.
 
+## Screens
+
+**Tools > PLAYTIME:** games, systems and days, switched with L1 and R1. X switches between all time,
+the last 7 days and today. A on a game (all time) shows how often and how long on average.
+
+**Manage > System > SCREEN LIMITS:** screen time a day, bedtime and morning, what happens at the
+limit, a code, and what is used today. Left and right change a value. With a code set, the page
+asks for it first.
+
 ## Limits
 
 `Bird/state/play-limit`, written by the app: `daily=MINUTES` (screen time), `bedtime=HHMM`,
-`morning=HHMM`. No file, no limit, one failed open.
+`morning=HHMM`, `sleep=0|1`, `code=`. No file, no limit. `bird-playlimit`, part of the base,
+runs only with that file and the app installed:
 
-The plan, not built:
+- **A running game is never closed and no save is touched.** Five minutes before and at the limit
+  RetroArch shows a message and the red light blinks. Other programs get only the light.
+- **Starting something after the limit** shows "Time is up". A gives 15 minutes more, after the
+  code if one is set. B goes back to the menu.
+- **With sleep chosen** the handheld sleeps a minute after the limit. The game is frozen in memory.
+  Every waking gives another minute to save.
 
-1. **A running game is never closed and no save is touched.** Five minutes before and at the limit
-   there is a notice (a message in RetroArch, the light elsewhere).
-2. **Starting something after the limit** shows "Time is up". For yourself: A adds 15 minutes. For
-   a child: a four-button code.
-3. **Optional, for a child:** at the limit the handheld sleeps. The game is frozen in memory, not
-   closed. Waking it gives one minute to save.
-
-The base reads the limit and sets its own timer; no program of the app runs beside a game.
-Without a believable clock the daily limit counts the running boot only and bedtime is off.
+A failure of the limit program lets the game start: it must not lock a handheld. The code is stored
+as plain text on the card and stops a child, not someone with a computer. Without a believable
+clock the daily limit counts the running boot only and bedtime is off.
 
 ## What it costs
 
 Estimates, nothing measured on a handheld. Without the app: one failed open at each game start and
 end, sleep, wake and battery step. With it: one small read and one append at those moments, with
-builtins in the supervisor, and no new process, timer or wakeup. [On a handheld](#on-a-handheld) lists what to check before it ships.
+builtins in the supervisor, and no new process, timer or wakeup.
+
+With a limit set a start also runs the gate, which reads the totals and the journal (an estimate
+of a few milliseconds), and one watcher sleeps beside the game on one timer. [On a handheld](#on-a-handheld) lists what to check before it ships.
 
 ## On a handheld
 
@@ -94,3 +104,6 @@ builtins in the supervisor, and no new process, timer or wakeup. [On a handheld]
 2. Play ten minutes with the lid closed for five of them: the game shows five.
 3. Pull the power during a game: the time is there, short by at most a battery percent.
 4. Play on the battery: `a` lines appear as the percent drops.
+5. Set 30 minutes a day: the RetroArch message and the light come, the next start asks, and with
+   sleep chosen the handheld sleeps and wakes without losing the game.
+6. Time a start with a limit set against one without.
