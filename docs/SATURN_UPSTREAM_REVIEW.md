@@ -88,3 +88,72 @@ is used before treating an independent build as recipe equivalence (board
 control and each trial with matched AArch64 flags and explicit locked
 revision, use existing `check-saturn` target-object diagnostics rather
 than duplicating whole-core testing. No core is selected by this review.
+
+## Independent target-object results (verified, ARM64 QEMU-user only)
+
+Against current recipe inputs (unchanged through main fd2a1c1), four
+fresh copies of the locked source were independently linked with
+GCC/G++ 14.2, Cortex-A53 flags, signed Debian ARM64 GLES and libc inputs,
+`FORCE_GLES=1 platform=arm64_cortex_a53_gles3 HAVE_NEON=0
+GIT_VERSION=39535a6`. This is an actual AArch64 core, not a claim
+of canonical rockpro64/SDK equivalence. One trial per patch; no
+combined-patch or selected production build.
+
+| source arm | ELF bytes | strip --strip-unneeded bytes |
+| --- | ---: | ---: |
+| control | 2165776 | 1857368 |
+| 0001 atlas | 2165360 | 1857352 |
+| 0002 dirty bitmap | 2165816 | 1857368 |
+| 0004 async idle | 2165376 | 1857368 |
+
+All four actual target-object checkers passed the existing
+`tools/system/check-saturn.py` eight authored-ROM suite under
+QEMU-user 10.0.13: 0/120 differing frames and 0/60 after resume
+per ROM, exact 5,218,436-byte state, matching marks and older-state load.
+The target checker deliberately has no frontend or picture.
+
+Additional `tools/cloud/check-saturn-upstream-state.py compare CONTROL
+CANDIDATE` probes on each patch separately: stream at save frames 30
+and 1, quiet at 30, and IRQ/request at 30. Sixty ordinary frame records
+and complete state bytes match; both directions of fresh and mid-session
+cross-load match self-load and uninterrupted suffix records exactly.
+The later fresh suffix has zero audible samples in BOTH baseline and
+candidate, not an extra confirmed audible replay. The added early
+checkpoint verifies genuinely audible fresh replay: 7,164 samples in
+each direction on each trial. Mid-session back has 9,954 samples for
+the early stream and 2,790/3,530/2,846 at the later stream/quiet/request
+checkpoints. The existing complete suite remains unchanged.
+
+For 0002, `prepare-dirty OUTPUT` adds an original SH2 high-work-RAM
+program to the existing authored sound ROM and a positive target-memory
+witness to the existing checker. Compile emitted checker C with the
+same flags/objects as check-saturn.c, then pass the emitted ROM to
+`compare --dirty-rom OUTPUT/dirty-rom.img CONTROL CANDIDATE`.
+The .text is 1,012 bytes; complete fixture SHA-256
+`fd057f88e2f53042929efc3ad184a7a0cb9ad55d73f27e358a874192719e362f`.
+Actual guest checks execute normal and delay-slot instruction changes
+through the RAM alias, read the result marker and counter every frame,
+and preserve all 60 frame records and exact full state at both early
+and late checkpoints in both fresh/back directions. Early fresh
+cross-replay has 7,122 audible samples; later fresh is silent in both.
+This is targeted generated-code evidence, not every game instruction
+path or device timing.
+
+Set `BIRD_SATURN_RUNNER` to the QEMU-user command and target library
+prefix when running cross-checks on an x86 Linux host. Generate the
+optional original ROM with SH2 binutils; do not publish generated
+ROMs, core binaries or external game data. Test only disposable profile
+and save state objects. A current full system image is still not
+established by these independent source builds.
+
+The 0004 asynchronous `follow` path also ran quiet and IRQ/request
+diagnostics separately, with `SLOW=100000` (a diagnostic delay per SH2
+step, NOT a latency measurement). Control and candidate each ran
+12 frames and saved at frame 1, then loaded the other's state in a
+fresh session for 10 frames. All eight runs completed, all emitted
+the expected number of frame records, with audible samples throughout
+(the four cross-load totals were 4,694/3,516/4,694/3,576).
+Follow mode is intentionally scheduler-dependent; those sample counts
+are evidence of functioning sound and cross-load in this guest, not
+deterministic equivalence or a proof of real deadline safety. Retain
+the device audio/frame-pacing/power gate.
