@@ -309,8 +309,9 @@ show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). 
 
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and
-favorites of any kind. Host-tested, on no unit yet ([M1](docs/HANDHELD_CHECKS.md)). Next: tiles
-and rows on the release page, then the first real apps for Create and Tools.
+favorites of any kind. Host-tested, on no unit yet ([M1](docs/HANDHELD_CHECKS.md)). The release
+page sets tiles and rows for a new card, and changed tiles are right in the first picture.
+Next: M1, then the first real apps for Create and Tools.
 
 **What PaperPlane offers and birdOS doesn't, planned 2026-12-23 (dani asked).** [The ranked list](docs/PAPERPLANE_FEATURES.md)
 starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Nothing is built. It

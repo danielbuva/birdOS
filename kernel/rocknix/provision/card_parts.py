@@ -6,9 +6,10 @@ joins the parts again. A pack nobody chose becomes zeros, and its directory
 entry and allocation bits are cleared, so its space is ordinary free space.
 Nothing moves and the browser needs no file system code (docs/CHOICES.md).
 
-Usage: card_parts.py IMAGE OUT NAME PACK_DIRECTORY CHOICES_FILE
-Paths are inside DATA, for example Bird/runtime/RELEASE/packs. Reads regular
-files only. OUT must not exist.
+Usage: card_parts.py IMAGE OUT NAME PACK_DIRECTORY CHOICES_FILE TILES_FILE
+Paths are inside DATA: Bird/runtime/RELEASE/packs, Bird/choices.txt and
+Bird/state/home-tiles. The browser fills the last two, so they must be there as
+spaces and a newline, 4096 and 128 bytes. Reads regular files only. OUT must not exist.
 """
 import gzip
 import hashlib
@@ -116,15 +117,19 @@ class Data:
         return found[name], clusters
 
 
-def split(image, out, name, pack_directory, choices):
+def split(image, out, name, pack_directory, choices, tiles):
     out.mkdir()
     with open(image, "rb") as f:
         total = f.seek(0, 2)
         data = Data(f)
         bitmap, bitmap_size = data.bitmap()
         _, folder = data.find(pack_directory)
-        (_, _, _, size, _), room = data.find(choices)
-        require(len(room) == 1 and 0 < size <= 65536, "the choices file must fit one cluster")
+        rooms, room = {}, []
+        for key, path in (("choices", choices), ("tiles", tiles)):
+            (_, _, _, size, _), clusters = data.find(path)
+            require(len(clusters) == 1 and 0 < size <= 65536, f"{path} must fit one cluster")
+            rooms[key] = [data.at(clusters[0]), size]
+            room += clusters
         # Clusters the browser edits. Everything else is copied as it is.
         edited = {data.at(c) for c in folder + room}
         edited |= {bitmap + i*data.cluster for i in range(math.ceil(bitmap_size/data.cluster))}
@@ -168,7 +173,7 @@ def split(image, out, name, pack_directory, choices):
             add(begin, end, pack, pack is None)
             at = end
         add(at, total)
-    plan = dict(schema=1, name=name, raw=total, choices=[data.at(room[0]), size], parts=parts,
+    plan = dict(schema=1, name=name, raw=total, **rooms, parts=parts,
                 packs={k: dict(bytes=p["bytes"], entries=p["entries"], bits=p["bits"])
                        for k, p in packs.items()})
     (out/"card.json").write_text(json.dumps(plan, separators=(",", ":"))+"\n")
@@ -176,7 +181,7 @@ def split(image, out, name, pack_directory, choices):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
+    if len(sys.argv) != 7:
         sys.exit(__doc__)
     result = split(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:])
     print(f"{len(result['parts'])} parts, {sum(p['bytes'] for p in result['parts'])} bytes, "

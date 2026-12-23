@@ -103,11 +103,30 @@ above and Favorites. A tile that takes a root another tile has swaps with it.
 dashes, such as `-menu-manage-system-diagnostics`. An update keeps such lines.
 
 Both files are read once a start, behind the first picture, because the first picture doesn't
-wait for the card. Changed tiles therefore appear a moment after a cold start, when the card
-is there. After a game or an app they are right from the first picture.
+wait for the card.
 
-**Open:** the release page has no controls for tiles and rows yet. It only has to write
-those two files.
+**Changed tiles are right in the first picture anyway.** The clock in the chip has eight
+32-bit registers that keep their content as long as it has power. The launcher keeps the order
+in the first one (RTC + 0x100, `/sys/bus/nvmem/devices/nvmem0/nvmem` offset 0):
+
+- It holds nine root numbers to base eleven. A single register write can't be half done, and
+  content that is not nine different roots with Manage and Quit is ignored.
+- The card's file decides. Each start writes the register again from it, so a register that
+  was lost, or that comes from another card, is wrong for one start only: Home begins with that
+  order and changes when the card is there. The same goes for the first start of a new card.
+- A start opens and reads one small kernel file more, before the first picture. There is no
+  card write, no loader change and nothing for the early archive to carry. If the register
+  can't be read, Home begins with the usual order.
+- The other registers have owners: the [sleep stub](DEEP_SLEEP.md) uses 0x10c to 0x114 and the
+  [loader](../kernel/uboot-fast/jump/README.md) 0x108, 0x118 and 0x11c. 0x104 is free.
+- Host-tested. Whether the register survives a night switched off is
+  [check M1](HANDHELD_CHECKS.md).
+
+Rejected: a line for the kernel in `extlinux.conf` or a last piece of the early archive (each
+change on the handheld would rewrite a start-up file), and reading the card before the picture
+(it is first there about 20 ms after the menu, its files much later).
+
+The [release page](../configurator/README.md#home-tiles-and-menu-rows) sets both files for a new card.
 
 ## For another frontend
 
@@ -146,5 +165,5 @@ Builds up to 15 have the old places.
 
 Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger compressed.
 One step in a list writes the same pixels with the same two system calls. Opening Home
-writes three more rows. A start reads two small files behind the first picture, and no game
+writes three more rows. A start reads two small files behind the first picture and one register before it, and no game
 start or return reads more than before.
