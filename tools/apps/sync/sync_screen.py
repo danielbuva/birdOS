@@ -41,7 +41,7 @@ class Trouble(Exception):
 def explain(error):
     """What went wrong, for a person. Never an address, a name or a token."""
     from sync_engine import Busy, Moved
-    from sync_romm import Offline, ServerError
+    from sync_web import Offline, ServerError
     if isinstance(error, Trouble):
         return str(error)
     if isinstance(error, ssl.SSLCertVerificationError):
@@ -138,6 +138,8 @@ class App:
     """One way to sync. A subclass brings its name, its sign-in and its store."""
     TITLE = "SYNC"
     SERVER = "SERVER"
+    ALONE = "GAME NOT ON SERVER"    # why some saves have no place there
+    HINT = ""
 
     def __init__(self, screen, home):
         self.screen, self.home = screen, home
@@ -346,7 +348,7 @@ class App:
                   ("ALREADY THE SAME", result.same),
                   ("YOU CHOOSE LATER", [(i.name, "") for i in result.asked]),
                   ("DIDN'T WORK", [(i.name, why) for i, why in result.failed]),
-                  ("GAME NOT ON " + self.SERVER, [(i.name, "") for i in only]),
+                  (self.ALONE, [(i.name, "") for i in only]),
                   ("DELETED ON " + self.SERVER, [(i.name, "") for i in gone])]
         groups = [g for g in groups if g[1]] or [("NO SAVES YET", 0)]
         at = 0
@@ -468,6 +470,64 @@ class App:
                 ("SYNC AFTER A GAME", "ON" if after else "OFF", lambda: self.remember(after=not after)),
                 ("OLDER SAVES", "", self.older),
                 ("SIGN OUT", "", self.leave)]
+
+    def typed(self, title, *fields):
+        """Text for each (name, label, so far, "text" or "secret"), typed here
+        or on the phone, whichever the person picked. None: back."""
+        if self.state.get("phone"):
+            return self.on_phone(self.TITLE, *((kind, name, label, *([old] if old else []))
+                                               for name, label, old, kind in fields))
+        got = {}
+        for name, label, old, kind in fields:
+            got[name] = self.screen.text(title or label.upper(), self.HINT if name == "address" else "", old, kind == "secret")
+            if got[name] is None:
+                return None
+        return got
+
+    def address(self):
+        while True:
+            pick = self.screen.list("CONNECT TO " + self.SERVER, [("TYPE THE ADDRESS HERE", ""), ("TYPE IT ON YOUR PHONE", "")],
+                                    1 if self.state.get("phone") else 0)
+            if pick is None:
+                return None
+            if pick[0] == "row":
+                self.state["phone"] = pick[1] == 1
+                got = self.typed(None, ("address", "Address of " + self.SERVER, self.state.get("origin", ""), "text"))
+                if got and got["address"].strip():
+                    return got["address"]
+
+    def safe_enough(self, exposed):
+        return not exposed or self.screen.confirm(
+            "NOT ENCRYPTED", "This address is on the internet and has no https. Others on the way could read your sign-in.",
+            "CONNECT ANYWAY", "BACK")
+
+    def by_phone(self, begin, link, code, text):
+        """Show a QR code until the phone said yes. begin() gives an object with
+        wait and ends in seconds, and poll()."""
+        def start(note):
+            note("Asking for a code")
+            sign = begin()
+            sign.web.close()
+            return sign
+        sign = self.work(start)
+
+        def until(note):
+            from sync_web import Offline, ServerError
+            end = time.monotonic() + sign.ends
+            while time.monotonic() < end:
+                time.sleep(sign.wait)
+                try:
+                    if got := sign.poll():
+                        return got
+                except Offline:
+                    pass                # a phone and a server may both nap
+                except ServerError as error:
+                    if error.status >= 500:
+                        continue
+                    raise Trouble(f"{self.SERVER} said no to this handheld." if error.detail == "access_denied" else
+                                  "That code is no longer valid. Try again.") from None
+            raise Trouble("Nobody said yes in time. Try again.")
+        return self.work(until, "qr", "SAY YES ON YOUR PHONE", link(sign), code(sign), text)
 
     def sign_in(self):
         """True once self.state holds a sign-in."""

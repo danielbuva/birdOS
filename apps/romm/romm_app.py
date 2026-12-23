@@ -2,7 +2,6 @@
 """RomM: sign in to a person's own server, keep saves in step, fetch games."""
 import os
 from pathlib import Path
-import time
 
 from sync_screen import App, Trouble, handheld, in_background, start  # noqa: F401 (bin/romm* use two)
 
@@ -18,27 +17,14 @@ def size_of(count):
 class Romm(App):
     TITLE = "ROMM"
     SERVER = "ROMM"
+    ALONE = "GAME NOT ON ROMM"
+    HINT = "192.168.1.20:8080"
 
     def store(self):
         import sync_romm
         return sync_romm.Romm(self.state["origin"], self.state["token"], self.state["device"], self.home)
 
     # -- signing in
-    def address(self):
-        old = self.state.get("origin", "")
-        while True:
-            pick = self.screen.list("CONNECT TO ROMM", [("TYPE THE ADDRESS HERE", ""), ("TYPE IT ON YOUR PHONE", "")])
-            if pick is None:
-                return None
-            if pick[0] != "row":
-                continue
-            if pick[1] == 0:
-                typed = self.screen.text("ADDRESS OF YOUR ROMM", "192.168.1.20:8080", old)
-            else:
-                typed = (self.on_phone("ROMM", ("text", "address", "Address of your RomM", old)) or {}).get("address")
-            if typed and typed.strip():
-                return typed
-
     def sign_in(self):
         typed = self.address()
         if typed is None:
@@ -51,9 +37,7 @@ class Romm(App):
             origin, version = sync_romm.find_server(typed)
             return origin, version, sync_romm.exposed(origin)
         origin, version, exposed = self.work(look)
-        if exposed and not self.screen.confirm(
-                "NOT ENCRYPTED", "This address is on the internet and has no https. Others on the way could read your sign-in.",
-                "CONNECT ANYWAY", "BACK"):
+        if not self.safe_enough(exposed):
             return self.sign_in()
         name = handheld(self.home)
         got = self.approve(origin, name) if version >= (5, 0) else self.pair(origin, name)
@@ -63,32 +47,9 @@ class Romm(App):
         return True
 
     def approve(self, origin, name):
-        def begin(note):
-            import sync_romm
-            note("Asking for a code")
-            sign = sync_romm.SignIn(origin, name)
-            sign.web.close()
-            return sign
-        sign = self.work(begin)
-
-        def until(note):
-            from sync_romm import Offline, ServerError
-            end = time.monotonic() + sign.ends
-            while time.monotonic() < end:
-                time.sleep(sign.wait)
-                try:
-                    if got := sign.poll():
-                        return got
-                except Offline:
-                    pass                # a phone and a server may both nap
-                except ServerError as error:
-                    if error.status >= 500:
-                        continue
-                    raise Trouble("RomM said no to this handheld." if error.detail == "access_denied" else
-                                  "That code is no longer valid. Try again.") from None
-            raise Trouble("Nobody said yes in time. Try again.")
-        return self.work(until, "qr", "SAY YES ON YOUR PHONE", sign.link, sign.code,
-                         "Scan this, sign in to RomM and allow this handheld. No password is typed or kept here.")
+        import sync_romm
+        return self.by_phone(lambda: sync_romm.SignIn(origin, name), lambda sign: sign.link, lambda sign: sign.code,
+                             "Scan this, sign in to RomM and allow this handheld. No password is typed or kept here.")
 
     def pair(self, origin, name):
         code = self.screen.text("PAIRING CODE", "Make one on your RomM: Client API tokens")
