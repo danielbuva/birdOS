@@ -232,6 +232,7 @@ awk -f "$INIT_REWRITE" "$OFFICIAL_INIT_FIXTURE" >"$GENERATED_INIT_RAW"
 sed -e 's#/bird-early\.sh#"$BIRD_EARLY"#g' \
 	-e 's#>/dev/kmsg#>>"$KMSG"#g' \
 	-e 's#>/run/bird/boot-watchdog-disarmed#>"$TMP/disarmed"#' \
+	-e 's#/sysroot/storage/#"$TMP/moved"/#' \
 	-e 's#in /run/bird-data /birddata#in "$LOG_ROOT_A" "$LOG_ROOT_B"#g' \
 	"$GENERATED_INIT_RAW" >"$GENERATED_INIT"
 
@@ -258,7 +259,11 @@ mount_storage() {
 	return "$MOUNT_RESULT"
 }
 check_update() { printf '%s\n' check_update >>"$INIT_EVENTS"; }
-prepare_sysroot() { printf '%s\n' prepare_sysroot >>"$INIT_EVENTS"; }
+prepare_sysroot() {
+	printf '%s\n' prepare_sysroot >>"$INIT_EVENTS"
+	[ "${MOVE_RESULT:-0}" != 0 ] || /bin/mkdir -p "$TMP/moved/bird-data/Bird"
+	return "${PREPARE_RESULT:-0}"
+}
 error() { printf 'error:%s:%s\n' "$1" "$2" >>"$INIT_EVENTS"; }
 sleep() {
 	printf 'fatal-sleep:%s\n' "$1" >>"$INIT_EVENTS"
@@ -327,16 +332,22 @@ EOF
 cmp "$TMP/expected-kmsg" "$KMSG"
 [ ! -e "$LOG_ROOT_A/Bird/log/mount-storage-latest.log" ]
 
-# A menu that never answers: the start goes on and the watchdog stays armed.
-: >"$INIT_EVENTS"
-/bin/rm "$TMP/disarmed"
-(
-	export ANCHOR_RESULT=1
-	# shellcheck source=/dev/null
-	. "$GENERATED_INIT"
-)
-cmp "$TMP/expected-init-success" "$INIT_EVENTS"
-[ ! -e "$TMP/disarmed" ]
+# A menu that never answers, a SYSTEM without PID 1 and a storage mount that
+# did not move: the start goes on and the watchdog stays armed.
+for FAILED in ANCHOR_RESULT PREPARE_RESULT MOVE_RESULT; do
+	: >"$INIT_EVENTS"
+	/bin/rm -rf "$TMP/disarmed" "$TMP/moved"
+	(
+		export "$FAILED=1"
+		# shellcheck source=/dev/null
+		. "$GENERATED_INIT"
+	)
+	cmp "$TMP/expected-init-success" "$INIT_EVENTS"
+	[ ! -e "$TMP/disarmed" ] || {
+		printf 'disarmed after a failed %s\n' "$FAILED" >&2
+		exit 1
+	}
+done
 
 # Execute the real watchdog case with only fixed paths and BusyBox operations
 # redirected into a private fixture. This proves the failure capture, healthy

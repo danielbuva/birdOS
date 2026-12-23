@@ -490,8 +490,11 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "  elif [ \"${BOOT_STEP}\" = \"prepare_sysroot\" ]; then"
 		print "    BIRD_ANCHORED=no"
 		print "    ! wait \"$BIRD_ANCHOR_PID\" || BIRD_ANCHORED=yes"
-		print "    prepare_sysroot"
-		print "    [ \"$BIRD_ANCHORED\" != yes ] || echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed"
+		# The menu answered before the move, so look that it happened.
+		print "    if prepare_sysroot && [ \"$BIRD_ANCHORED\" = yes ] &&"
+		print "       [ -d /sysroot/storage/bird-data/Bird ]; then"
+		print "      echo storage-anchor-ready >/run/bird/boot-watchdog-disarmed"
+		print "    fi"
 		print "  else"
 		print "    ${BOOT_STEP}"
 		print "  fi"
