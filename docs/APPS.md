@@ -166,8 +166,8 @@ download goes on where it stopped. For adding without Wi-Fi, the same file can l
 
 ### Wi-Fi
 
-An app never talks to NetworkManager itself. It runs `bird-phone`, which the file transfer thread builds as an idle
-file of birdOS (planned, on a branch until build 16 is frozen):
+An app never talks to NetworkManager itself. It runs [`bird-phone`](TRANSFER.md#wi-fi-for-a-job), an idle
+file of birdOS (built and host-tested, joins the base once build 16 is frozen):
 
 - `bird-phone online` joins the saved network, prints `ready ADDRESS open|locked` and keeps Wi-Fi on until its input closes or
   its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect. 78: no saved network yet.

@@ -48,6 +48,9 @@
 #ifndef PHONE_PORT
 #define PHONE_PORT 80
 #endif
+#ifndef PHONE_SCOPE
+#define PHONE_SCOPE "/usr/bin/bird-scope"
+#endif
 #define LINGER 5 /* seconds Wi-Fi stays after a form, for what the answer is for */
 
 static int run_folder = -1;
@@ -167,6 +170,21 @@ static pid_t network(const char *word, int *done)
     return pid;
 }
 
+/* Programs of installed apps that waited for a connection, such as achievements
+ * to hand in (docs/APPS.md#hooks). They hold Wi-Fi like any other job: the lock
+ * is a file of theirs, so it goes when the last of them ends. */
+static void hooks(void)
+{
+    int lock = access(PHONE_SCOPE, X_OK) ? -1 : openat(run_folder, "users", O_RDWR); /* not CLOEXEC */
+    if (lock < 0)
+        return;
+    if (!flock(lock, LOCK_SH | LOCK_NB) && !fork()) {
+        execl(PHONE_SCOPE, PHONE_SCOPE, "hook", "online", (char *)NULL);
+        _exit(127);
+    }
+    close(lock);
+}
+
 static int reap(pid_t pid)
 {
     int status;
@@ -225,9 +243,10 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
             started = -1;
             start = 0;
             on = !status;
-            if (on)
+            if (on) {
                 say_ready();
-            else
+                hooks();
+            } else
                 say_state("failed\n");
         }
         if (set[2].revents) {

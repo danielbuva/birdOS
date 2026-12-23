@@ -20,7 +20,7 @@ import sync_screen as S  # noqa: E402
 PHONE = """#!/bin/sh
 case $1 in
 online) echo x >>"$HOME/wifi"; [ ! -e "$HOME/no-wifi" ] || exit 78; echo "ready 10.0.0.2 locked"; cat >/dev/null ;;
-ask) grep -q "^text.address.Address of your RomM" "$2" && printf "address\\t%s\\n" "$LAB" ;;
+ask) grep -q "^text.address.Address of ROMM" "$2" && printf "address\\t%s\\n" "$LAB" ;;
 esac
 """
 
@@ -114,7 +114,7 @@ class Screens(T.Server):
 
         def allow():
             self.lab.allowed = True
-        who = self.person(("CONNECT TO ROMM", row(0)), ("ADDRESS OF YOUR ROMM", "back"), ("CONNECT TO ROMM", row(1)),
+        who = self.person(("CONNECT TO ROMM", row(0)), ("ADDRESS OF ROMM", "back"), ("CONNECT TO ROMM", row(1)),
                           ("ABCD-2345", allow), ("AFTER A GAME", "yes"), ("DONE", "back"), ("SYNC NOW", "back"),
                           signed_in=False)
         self.assertIn(("SENT", "1", "RECEIVED", "1"), [tuple(map(str, p[4:8])) for p in who.pages])

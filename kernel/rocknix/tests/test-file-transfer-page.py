@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The transfer page's sorting, ZIP reading and code (docs/TRANSFER.md), run by node."""
+"""Where a file goes (docs/TRANSFER.md): one set of cases for the transfer page, run by
+node with its ZIP reading and code, and for apps/files/place.py on the handheld."""
 import hashlib
 import hmac
 import json
@@ -28,10 +29,26 @@ def raw(system):
     return bytes(data)
 
 
+def compare(got, want):
+    wrong = {k: (got.get(k), want.get(k)) for k in {*got, *want} if got.get(k) != want.get(k)}
+    for name, (is_, should) in sorted(wrong.items()):
+        print(f"FAIL - {name}: {is_!r}, not {should!r}")
+    if wrong:
+        sys.exit(1)
+
+
+def on_handheld(temporary, drop, want):
+    subprocess.run([sys.executable, ROOT / "apps/file-transfer/make-page.py", "--tables", temporary / "tables.json"], check=True)
+    sys.path.insert(0, str(ROOT / "apps/files"))
+    import place
+    items = [place.Item(p.relative_to(drop).as_posix(), place.Plain(p)) for p in sorted(drop.rglob("*")) if p.is_file()]
+    sorter = place.Sorter(json.loads((temporary / "tables.json").read_text()), CARD | {"games": lambda: CARD["games"]})
+    got = {t.item.path: t.dest or ("!" if t.kind == "refused" else " ".join(["?", *t.choices])) for t in sorter.sort(items)}
+    # Its refusals speak of the handheld, the page's of sending.
+    compare(got, {k: "!" if v.startswith("!") else v for k, v in want.items()})
+
+
 def main():
-    if not shutil.which("node"):
-        print("SKIP: no node on this host")
-        sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-page.") as temporary:
         temporary = Path(temporary)
         drop = temporary / "drop"
@@ -97,6 +114,10 @@ def main():
         put("odd.xyz"); want["odd.xyz"] = "?"
         put("broken.zip", b"not a zip"); want["broken.zip"] = "! This ZIP is damaged or isn't one."
 
+        on_handheld(temporary, drop, want)
+        if not shutil.which("node"):
+            print("SKIP: no node on this host, only the handheld's half ran")
+            sys.exit(77)
         subprocess.run([sys.executable, ROOT / "apps/file-transfer/make-page.py", "--parts", temporary], check=True)
         (temporary / "run.js").write_text("""
 const fs = require("fs"), path = require("path"), page = require("./sort.js");
@@ -129,17 +150,13 @@ for (const name of fs.readdirSync(drop, { recursive: true }).sort()) {
         if done.returncode:
             sys.exit(done.stderr)
         got = json.loads(done.stdout)
-        wrong = {k: (got["out"].get(k), want.get(k)) for k in {*got["out"], *want} if got["out"].get(k) != want.get(k)}
-        for name, (is_, should) in sorted(wrong.items()):
-            print(f"FAIL - {name}: {is_!r}, not {should!r}")
-        if wrong:
-            sys.exit(1)
+        compare(got["out"], want)
         whole, late = hashlib.sha256(body).hexdigest(), hashlib.sha256(body[1500:]).hexdigest()
         assert got["read"] == [[n, len(body), whole, late] for n in ("deep/ä.bin", "plain.bin", "big64.bin")], got["read"]
         assert got["mac"] == hmac.new(b"k" * 32, b"text", hashlib.sha256).hexdigest()
         with zipfile.ZipFile(temporary / "made.zip") as made:
             assert made.testzip() is None and made.read("Saves/é/a.srm") == b"one" and made.read("b") == b""
-        print(f"transfer page: ok ({len(want)} files sorted)")
+        print(f"transfer page: ok ({len(want)} files sorted, twice)")
 
 
 if __name__ == "__main__":
