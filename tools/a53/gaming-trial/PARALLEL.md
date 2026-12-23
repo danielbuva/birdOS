@@ -50,7 +50,14 @@ From the headers of all sources and headers the compiler read.
 | **`Graphics`** | **none stated in any file** | **all** |
 | Angrylion | not compiled | |
 
-**Open before shipping:** `Graphics` (the shared RDP and RSP code) names no license. No file
+**What others concluded:** Debian packaged this core's predecessor
+([copyright file](https://metadata.ftp-master.debian.org/changelogs/main/libr/libretro-mupen64plus/stable_copyright)):
+GPL-2.0-or-later for everything not listed apart, `libretro` and `gles2n64` GPL-3.0-or-later, and
+**Angrylion taken out**, as here. libretro's own page says
+[GPLv2](https://docs.libretro.com/library/parallel_n64/). So the core as a whole would ship as
+GPL-3.0-or-later, like RetroArch, with its source and our patch.
+
+**Still thin:** `Graphics` (the shared RDP and RSP code) names no license, and Debian's file has no line for it either. No file
 read by the compiler forbids selling or commercial use. LGPL-3.0
 fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 `resample_hq.c`, which has no notice.
