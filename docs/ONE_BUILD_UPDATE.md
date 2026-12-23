@@ -521,7 +521,8 @@ deleted it before any check, the next one right after refusing. `bird-update.py 
 no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
 after every start all do this first. Then the update goes on. The space, at most one unpacked
 build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
-before it fills the file, so the mark is missing for moments and not for the whole time.
+before it fills the file, on the handheld and over USB, so the mark is missing for moments and
+not for the whole time.
 
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.
