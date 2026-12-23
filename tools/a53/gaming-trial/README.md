@@ -82,6 +82,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `press.py FILE...` on the host | Button to the first picture queued after RetroArch read it, from any run with presses. It does not check that the picture shows the answer |
 | `pipewire.py OUT I T T I` | Installed PipeWire against the trial in `/storage/pw`: the table in [PIPEWIRE_UPDATE](../../../docs/PIPEWIRE_UPDATE.md) |
 | `sched.c`, `slow.c`, `stall.sh LABEL...`, then `stallsum.py DIR LABEL [MS]` on the host | Soulcalibur from power-on: every switch between threads, a sample of the program counter each ms and card reads, beside graphics calls and reads over 5 ms. The reader takes each gap in the sound and says whether each thread ran, waited for a core or slept |
+| `flycast-ahead.patch` | A large disc read by Flycast's built-in BIOS is unpacked on another thread and arrives at a disc's speed. For the stalls in Soulcalibur's intro, below. Syntax and thread checks passed on the Mac, **not built or run yet** |
 | `parallel-angrylion.patch` | ParaLLEl N64 without Angrylion: [build and findings](PARALLEL.md). Trial only |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
 | `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
@@ -107,3 +108,23 @@ cards as `vmu0/`; keep a copy on the host.
   travel in the command queue, or it belongs to the wrong picture.
 - A trial RetroArch really ran only if its hash is in `loaded`. An old `wrap` ignored `BIN`.
 - The unit's clock starts in 1970. BusyBox `tar` has no `-z` and `chrt` has no `-R`.
+
+## Soulcalibur's intro: where the sound stops
+
+One run on A, build 15, installed core, power-on, 2026-12-23 (`stall.sh st-cold1`). After the
+first ten seconds the core made no sound for 40 ms or more in 11 stretches, 57 to 225 ms long.
+In each of them the emulation thread was **running for 93 to 99% of the stretch**, up to 3 ms
+of it waiting for a core and up to 3 ms asleep. Of its samples in those stretches 66% are in the LZMA decoder, 26%
+in the disc's error-correction codes and 5% in the block checksum. So neither the graphics thread, the
+shader cache, a shared core nor the card holds it up. The one stretch that belongs to
+texture uploads (110 ms, six of 10 ms each) is at 5 seconds, before the intro.
+
+**Cause:** without a BIOS file in `bios/dc`, Flycast's built-in BIOS answers disc requests. It
+works out when a disc would be done, about 2 MB/s, but unpacks the whole request at once on
+the thread that also makes the sound. With a BIOS file the read goes in 32-sector parts.
+Any packed Dreamcast game that loads during play is open to it.
+
+**Trial fix:** `flycast-ahead.patch`. The game sees the time it saw before, but memory now fills
+as time passes instead of at the first moment. A state finishes the read first, so its format stays.
+To check on the unit: sound breaks, load times, states saved in a load, disc change, and a game with
+music from the disc.
