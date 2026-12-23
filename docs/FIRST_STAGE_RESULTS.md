@@ -2,9 +2,8 @@
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
-saved for review. Loader 2's DMA reads passed on the host. Quiet BL31
-passed the serial replay and PSCI symbol check. Its full build is pending.
-The short card waits are at the source-test stage.
+saved for review. Loader 2's DMA reads and quiet BL31 passed the host
+checks. The full build with short card waits is in progress.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -397,6 +396,11 @@ DMA experiment's FIT. The 16 changed bytes gave the whole file
 Replaying the linked SPL with each RAM type and feeding the resulting
 RAM contents to the console check produced zero UART bytes. The three
 unchanged native pointers above were checked from the table itself.
+The complete `jump/build.sh` build matched that file, its SPL ELF, both
+other ELFs and the item list. The proper payload and configuration
+matched Loader 1. All 42 RAM pairs, 42 SD cases, 174 additional DMA
+cases, cache, FEL and handoff checks passed. The A53 SPL counts stayed
+identical. The BL31 counts changed only in the logger.
 
 ### Short card waits
 
