@@ -104,10 +104,7 @@ placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
 reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
 
-`spl:card-quick-spl` shortens the first card setup only. The linked check adds
-a card that needs the full waits, one that never answers and, after
-`spl:card-idma`, a setup after a failed read. `spl:quiet-spl` leaves out the
-first stage's banner. Error messages stay.
+`spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
 
 The `quiet-bl31` package item requires the same freshly rebuilt,
 byte-verified TF-A as the accepted loader. It suppresses the four normal
@@ -116,6 +113,12 @@ The package includes `bl31-reference.elf` so the linked check can bind
 the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+
+For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
+This leaves proper's separate `card-quick` item in place. The linked
+[card scripts](check/spl_waits.py) check the first setup and the original
+waits on retry, including re-identification during DMA recovery. See
+[short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
 
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
