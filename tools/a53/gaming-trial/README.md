@@ -85,7 +85,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
 | `midsave.sh CORE.so save`, then `load N LABEL` | Soulcalibur saved while a disc read is under way, and started again in either core |
 | `threads.py`, `keys.py` | Every thread's priority and cores. Every button of every device: `keys.py check` says which presses were a person's |
-| `flycast-ahead.patch` | A large disc read by Flycast's built-in BIOS is unpacked on another thread and arrives at a disc's speed. For the stalls in Soulcalibur's intro, below. Thread checks passed on the Mac and it builds. **Not run on a unit yet** |
+| [flycast-ahead.patch](../../system/flycast-ahead.patch) | The fix for the stalls in Soulcalibur's intro, measured below |
 | `parallel-angrylion.patch` | ParaLLEl N64 without Angrylion: [build and findings](PARALLEL.md). Trial only |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
 | `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
@@ -127,14 +127,36 @@ works out when a disc would be done, about 2 MB/s, but unpacks the whole request
 the thread that also makes the sound. With a BIOS file the read goes in 32-sector parts.
 Any packed Dreamcast game that loads during play is open to it.
 
-**Trial fix:** `flycast-ahead.patch`. The game sees the time it saw before, but memory now fills
-as time passes instead of at the first moment. A state finishes the read first, so its format stays.
-To check on the unit: sound breaks, load times, states saved in a load, disc change, and a game with
-music from the disc.
+**Correction:** in our settings nothing was paced. `gdrom_fast_loading`, "inaccurate" and on by
+default, ends every read at once, and the first version of the fix leaves that mode alone. In it the fix changed nothing.
+
+**Fix, measured on A, 2026-12-23** (build 15, 1416 MHz, no presses, breaks counted by `choppy-sum.py`):
+
+| Intro from power-on | Breaks of sound in the recording | Same moment of the intro reached after |
+| --- | ---: | ---: |
+| Installed core, fast reads (as shipped), 2 runs | 7, 7 | 42.0, 42.0 s |
+| Installed core, a disc's speed, 2 runs | 9, 9 | 42.4, 42.4 s |
+| Fix, fast reads, 2 runs | 7, 7 | 41.9, 41.9 s |
+| **Fix, a disc's speed**, 2 runs | **1, 1** | **40.9, 40.9 s** |
+
+The one that is left starts out of silence and is in every run, so it is the game's own. 78 reads, 8,240
+sectors: 0.33 ms to unpack a sector against 1 ms for the disc. The game waited for the other thread
+4 times, 6 ms in all, 2.8 ms at worst. No wait over 1 ms on the disc's lock. The new thread has normal
+priority and all four cores.
+
+A state saved while a read was open, twice, loads in the new and in the installed core and plays on for
+ten seconds, pictures compared by eye. The installed core's saved fight loads in the new one.
+
+**Open:** loading times in other games, a disc change, music from the disc, and a game that asks for
+its data faster than a disc. A state from before carries the fast setting until the game is started again.
+The recipe's build, with the option renamed, has not run: the trial set the option by hand.
+
+**The fight** got no better: with range + ahead 54.6 pictures a second against 37.6, but 36 breaks of sound a
+minute against 9 and 0. The emulation thread is then busy 98% of the time, 91% without. Kept to CPUs 1 to 3
+it is worse, 111 breaks.
 
 From the source: no thread of Flycast raises its priority, and birdOS leaves the game's
-threads at normal priority on any core, so the unpacking thread should inherit just that. Confirm
-it on the unit. The fork's libchdr has `WANT_RAW_DATA_SECTOR`, on. Turning it off
+threads at normal priority on any core, so the unpacking thread inherits just that, as seen on A. The fork's libchdr has `WANT_RAW_DATA_SECTOR`, on. Turning it off
 would skip the error-correction codes, but each block's checksum covers them, so
 `VERIFY_BLOCK_CRC` would have to go as well, and a game that asks for whole 2352-byte sectors
 would get wrong ones. That is battery only, and not worth the check: leave it.

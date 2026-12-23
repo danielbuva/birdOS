@@ -1,3 +1,12 @@
+A large disc read by the built-in BIOS is unpacked on another thread and
+arrives at a disc's speed, instead of all at once on the thread that also makes
+the sound. A state finishes the read first, so its format stays.
+
+It needs the disc's own timing. "GD-ROM Fast Loading (inaccurate)" ends every
+read at once, so it is off by default here. cores.sh first renames the option
+to flycast2021_disc_fast_loading: a card that saved the old one as "enabled"
+gets the new default, and a later choice is kept.
+
 --- a/core/imgread/ImgReader.cpp
 +++ b/core/imgread/ImgReader.cpp
 @@ -90,5 +90,6 @@
@@ -164,6 +173,17 @@
  Disc* OpenDisc(const char* fn);
  
  struct RawTrackFile : TrackFile
+--- a/core/libretro/libretro_core_options.h
++++ b/core/libretro/libretro_core_options.h
+@@ -246,7 +246,7 @@
+          { "enabled",  NULL },
+          { NULL, NULL },
+       },
+-      "enabled",
++      "disabled",
+    },
+    {/* TODO: needs explanation */
+       CORE_OPTION_NAME "_mipmapping",
 --- a/core/nullDC.cpp
 +++ b/core/nullDC.cpp
 @@ -382,6 +382,8 @@

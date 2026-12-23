@@ -686,12 +686,14 @@ A, one 60 s run each, 2026-12-23. dani heard it choppy from power-on, shipped, a
 | Fight, both patches | **58** | 404 ms | 69 ms |
 
 - From power-on the breaks come at the same seconds of the intro. One stall longer than
-  RetroArch's 64 ms of sound fits that. What stalls is not known.
+  RetroArch's 64 ms of sound fits that. The stall is the disc read: with [flycast-ahead.patch](../tools/system/flycast-ahead.patch)
+  the breaks are gone and the intro is a second earlier ([measured](../tools/a53/gaming-trial/README.md#soulcaliburs-intro-where-the-sound-stops)).
 - Threaded rendering off is the usual advice ([Flycast issue 1062](https://github.com/flyinghead/flycast/issues/1062)).
   It is much worse here.
 - The emulator's own thread sends 512 samples (11.6 ms) at a time, drawn picture or not
   (`audiostream.cpp`, 603814c9). `retro_run` hands over none in threaded mode.
 - Both Dreamcast patches stay out until it is known why the fight sounds worse with them.
+  With the range patch the emulation thread is busy 98% of the time, 91% without.
 - 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 
 ### WipEout Pulse on PSP

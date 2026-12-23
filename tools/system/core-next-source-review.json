@@ -188,8 +188,7 @@
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/01-fix-gcc14.patch",
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/flycast2021-lr/patches/aarch64/000-platform.patch",
       "tools/system/flycast-lock.patch",
-      "tools/system/flycast-range.patch",
-      "tools/system/flycast-wait.patch"
+      "tools/system/flycast-ahead.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "8aa94bdd669bab05a10ff03c8a977eccd41a30063271da3f81a7a50b1a72f4ca"

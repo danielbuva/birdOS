@@ -21,7 +21,7 @@ def save(out):
         with open(f) as h: h.seek(pos); d = h.read(); pos = h.tell()
         out['tries'].append((n, ' '.join(b[-1]), round(q*1000, 1), [l for l in d.splitlines() if l[0] in 'ER'][:3])); shot(f'mid-{n}-saved'); n += 1
 def load(out):
-    out['presses'] = []; shot(a[1]+'-0'); time.sleep(3); shot(a[1]+'-3'); time.sleep(7); shot(a[1]+'-10')
+    out['presses'] = []; time.sleep(4); shutil.copyfile(L+'mid-'+a[0], S+'970'); p.udp(b'LOAD_STATE_SLOT 970\n'); time.sleep(.7); shot(a[1]+'-0'); time.sleep(3); shot(a[1]+'-3'); time.sleep(7); shot(a[1]+'-10')
     pid = sp.run(['pidof', 'retroarch'], capture_output=True, text=True).stdout.split()[0]; k = {l.split()[5] for l in p.r(f'/proc/{pid}/maps').splitlines() if len(l.split()) > 5 and '_libretro.so' in l}; out['loaded'] = [hashlib.sha256(open(f'/proc/{pid}/root'+q, 'rb').read()).hexdigest()[:8] for q in k]
     out['speed'] = p.r(L+'speed.txt').splitlines()[-4:]
 t0 = time.monotonic()
@@ -29,5 +29,7 @@ if what == 'save':
     for f in p.find(): os.unlink(f)
     p.STATES[:] = []; real = p.r; p.r = lambda f, d='': '' if f.endswith('pcm0p/sub0/status') and not sp.run(['pidof', 'retroarch'], capture_output=True).stdout else real(f, d); p.prep = save; o = p.session('prep', save)
 else:
-    shutil.copyfile(L+'mid-'+a[0], S+'.auto'); [shutil.copyfile(c, DC+os.path.basename(c)) for c in glob.glob(L+f'mid-{a[0]}-cards/*')]; p.prep = load; o = p.session('more', load)
+    # by slot into a game started from power-on: the resume file is bound to the game's own save and would be refused
+    for f in p.find(): os.unlink(f)
+    p.STATES[:] = []; [shutil.copyfile(c, DC+os.path.basename(c)) for c in glob.glob(L+f'mid-{a[0]}-cards/*')]; real = p.r; p.r = lambda f, d='': '' if f.endswith('pcm0p/sub0/status') and not sp.run(['pidof', 'retroarch'], capture_output=True).stdout else real(f, d); p.prep = load; o = p.session('prep', load)
 print(json.dumps(dict(what=what, args=a, mono=[t0, time.monotonic()], resumed=o['resumed'], tries=o.get('tries'), loaded=o.get('loaded'), speed=o.get('speed'), log=[l for l in o['log'] if 'State' in l][-4:])), flush=True)
