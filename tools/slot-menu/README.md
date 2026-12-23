@@ -39,8 +39,9 @@ Computer and emulated handheld only. The start and the frame times on a unit are
 
 - Shelf, chip picker and settings match slot's own frames: at most 0.1% of the pixels differ
   visibly, up to 9% on see-through cartridges while they fade (they are one flat picture here).
-- Early archive: 661 KB packed for program and pictures, against about 577 KB for today's menu. Unpacked
-  2.6 MB. The program alone is 32 KB packed.
+- Early archive, the menu's part packed: 453,836 bytes with today's menu in build 15, 423,227 with this one
+  (`split.py --light`), 691,094 with the wood's colours untouched. Unpacked 1.0 against 2.6 MB. The
+  program alone is 32 KB packed.
 - In the emulated handheld it uses no processor time and does not wake in 4 s of standing still.
 
 ## Try it on a handheld, from memory
