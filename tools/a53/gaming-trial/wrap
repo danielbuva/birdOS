@@ -1,4 +1,6 @@
 #!/bin/sh
+# A PSP game's resume copy goes to PPSSPP's writer (psppr.py)
+if [ "$1" = --bird-write-save ] && [ "$(head -c 8 /run/bird/unsaved-$2/job 2>/dev/null)" = BIRDPSP1 ]; then exec /run/bird-lab/fix/psp16/ppsspp-new "$@"; fi
 m=$(cat /run/bird-lab/mode); [ -z "$m" ] || export LD_PRELOAD=/run/bird-lab/$m
 [ ! -s /run/bird-lab/env ] || . /run/bird-lab/env
 exec "${BIN:-/run/bird-lab/retroarch}" "$@"
