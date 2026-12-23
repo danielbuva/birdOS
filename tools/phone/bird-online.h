@@ -18,7 +18,7 @@
 #define ONLINE_NO_NETWORK 78
 
 #ifndef BIRD_PHONE
-#define BIRD_PHONE "/flash/bird/bird-phone"
+#define BIRD_PHONE "/usr/bin/bird-phone"
 #endif
 
 extern char **environ;

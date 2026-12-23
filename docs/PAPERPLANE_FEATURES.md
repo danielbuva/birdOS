@@ -3,8 +3,8 @@
 dani, 2026-12-23: "we should still support file transfer over wifi, we should take everything that
 PaperPlane offers and make it better."
 
-**Plan only. Nothing here is built**, unless a row says that birdOS has it today. Work starts after the
-install and the [boot work](PAPERPLANE_BOOT.md#attack-plan), which stay first. This page is about what a person
+**1 and 5 are built and tested on a computer, on no handheld and in no build: [TRANSFER](TRANSFER.md).** The rest is a
+plan, unless a row says that birdOS has it today. The install and the [boot work](PAPERPLANE_BOOT.md#attack-plan) stay first. This page is about what a person
 can do. Speed is in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) and [PAPERPLANE_GAMES](PAPERPLANE_GAMES.md).
 
 **Basis:** source read on 2026-12-23, not tried on B. PaperPlane at `4c6443b` and its menu at `180538a`
@@ -19,7 +19,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | ---: | --- | --- |
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
 | 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. Mostly parts we already have |
-| 3 | [**Box art without a scraper**](#3-box-art) | Their most visible lead. Ours can need no account and no picture decoder on the handheld |
+| 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
 | 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
 | 6 | **Settings on the handheld** | Buttons for save state, fast forward and so on, sleep and power-off times, time zone. Already a step in [PLAYING_GAMES](PLAYING_GAMES.md#build-order) |
@@ -119,13 +119,16 @@ itself, because that is the time we have. PSP, DS and ports have no resume point
 **PaperPlane's.** A scraper on the handheld fetches art, clips, ratings and texts from ScreenScraper. It needs
 an account there, and it has a daily limit. A helper with FFmpeg's decoders draws them.
 
-**Better, on top of the transfer page:** "Get box art" lets the phone fetch the pictures, shrink them to the
+**Built since, and simpler: [the scraper app](SCRAPER.md).** It needs no account and no phone, and stores finished
+pixels for the menu. In no build yet. The plan it replaced:
+
+**On top of the transfer page:** "Get box art" lets the phone fetch the pictures, shrink them to the
 exact size and send finished pixels. The handheld needs no account, no scraper and no picture decoder, which
 the launcher's rules forbid anyway. One file for each system holds all its pictures, so the menu does one
 short read after the highlight rests, never while it moves.
 
 - Source: libretro's thumbnails need no account. Their host lets a page read a file (checked with one
-  request to `raw.githubusercontent.com`). Not checked: how many of dani's games match by name.
+  request to `raw.githubusercontent.com`). 95 of 100 games on the project's own list [match](SCRAPER.md#matching).
 - Pictures are fetched by the person's own device and never shipped by us.
 - **How it looks is dani's decision.** The menu has no place for pictures today, and themes come later. The slot theme already
   uses label files made on a computer in the same way.

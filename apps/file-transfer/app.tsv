@@ -1,0 +1,12 @@
+birdapp	1
+id	file-transfer
+number	1
+version	1.0
+name	File sharing
+about	Games, music and saves to and from a phone or computer
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/transfer
+row	manage.network	FILE SHARING
+needs	wifi
+library

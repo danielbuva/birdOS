@@ -16,6 +16,7 @@
 # quiet-bl31 suppresses four boot notices in a verified BL31 copy.
 # It needs package and cannot be combined with sleep's replacement BL31.
 # restart-bl31, after it, reloads the watchdog a restart ends in.
+# spl:card-landed, after spl:card-idma, notices data that never reached RAM.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
@@ -49,6 +50,14 @@ for spec in "$@"; do
         *,quiet-bl31,*) case ",${spec#*=}," in
             *,sleep,*) fail 'quiet-bl31 and sleep use different BL31 images' ;;
         esac ;;
+    esac
+    case ",${spec#*=}," in
+        *,quiet-bl31,*restart-bl31,*) ;;
+        *,restart-bl31,*) fail 'restart-bl31 needs quiet-bl31 before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,spl:card-idma,*spl:card-landed,*) ;;
+        *,spl:card-landed,*) fail 'spl:card-landed needs spl:card-idma before it' ;;
     esac
     case ",${spec#*=}," in
         *,package,*) ;;

@@ -279,6 +279,27 @@ its `nls_iso8859-1`, `nls_utf8`, `exfat`, `cqhci`, `sdhci` and `sdhci-pci`
 modules, decompressed and passed in that order. It takes about two minutes on
 four cores.
 
+## Update writes
+
+[check-update-writes.py](check-update-writes.py) loses power after every single card write of
+an install, a go back, a keep and a repair, and checks what the loader, the check at start and
+the next update make of each card
+([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
+to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst
+cards through our own U-Boot proper. About 25 minutes on four cores with it, 10 without:
+
+```sh
+python3 -B tools/cloud/check-update-writes.py \
+    --start QEMU UBOOT_DIRECTORY BOARD_IMAGE RG35XX_SP_DTB dosfstools-4.2.tar.gz -- \
+    IMAGE PYTHON_ROOT BUSYBOX
+```
+
+IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.config) and
+[update-guest.config](update-guest.config), everything built in. It also serves the two guests
+above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
+those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
+`--keep DIR` leaves the cards and logs.
+
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs

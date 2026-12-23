@@ -177,13 +177,13 @@ def export_files(root, accepted, directory, names, files, repairs, public, dest)
         u.require(u.record(anchor)[1] == accepted["anchor"], "different exported root")
         for name in [*names, *files]:
             copy(directory/name, stage/name)
-        u.sync_dir(stage)
+        u.sync_volume(stage)
         # Re-open the detached copy without borrowing source or client history.
         _, exported = compare_current(root, stage, accepted)
         verify_files(stage, exported, repairs, public)
         u.require(not os.path.lexists(dest), "export destination changed")
         stage.rename(dest)
-        u.sync_dir(dest.parent)
+        u.sync_volume(dest.parent)
 
 
 def check_support(cache, data, old, lock):
@@ -210,7 +210,7 @@ def record_support(path, data):
             os.fsync(stream.fileno())
         u.require(load(pending) == data, "support readback changed")
         pending.replace(path)
-        u.sync_dir(path.parent)
+        u.sync_volume(path.parent)
 
 
 def review(ledger, previous, public, root, cache, directory, *, export=None):
@@ -242,7 +242,7 @@ def review(ledger, previous, public, root, cache, directory, *, export=None):
 
     if not os.path.lexists(cache):
         cache.mkdir(mode=0o700)
-        u.sync_dir(cache.parent)
+        u.sync_volume(cache.parent)
     u.require(cache.is_dir() and not cache.is_symlink() and cache.stat().st_uid == os.geteuid()
               and not cache.stat().st_mode & 0o022, "invalid private cache")
     if os.path.lexists(cache/"client.lock"):

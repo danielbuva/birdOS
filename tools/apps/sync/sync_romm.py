@@ -5,28 +5,22 @@ Talks RomM's own web API (docs.romm.app, written against 5.5.2). Nothing of
 RomM is copied: it is AGPL-3.0. The slot name and the way a handheld signs in
 follow Grout (MIT, rommapp/grout), so both see the same saves.
 """
-from datetime import datetime, timezone
 import hashlib
-import http.client
-import ipaddress
 import json
 import os
 import shutil
-import socket
-import ssl
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote
 
 import import_os_saves as ios
 from sync_engine import KEEP, LARGEST, MAIN, Moved, There, md5, read_state, sync_dir, write_new, write_state
+from sync_web import Http, Offline, ServerError, exposed, file_name, reach, stamp  # noqa: F401 (the app asks exposed)
 
 SLOT = "autosave"           # what Grout and Argosy use for a game's own save
 CLOCK_SLOT = "birdos-clock" # apart, so no other client takes a clock for a save
 SCOPES = ["me.read", "platforms.read", "roms.read", "assets.read", "assets.write",
           "devices.read", "devices.write"]
-AGENT = "birdOS-sync/1"
 PAGE = 250
 ROOM = 64 << 20             # left free on the card after a download
-CHUNK = 256 << 10
 PACKED = (".zip", ".7z", ".rar", ".tar", ".gz", ".bz2")
 DISCS = (".cue", ".chd", ".gdi", ".cdi", ".iso", ".pbp", ".cso")
 # RomM's and IGDB's names for a system, where bird-library-index has no alias.
@@ -40,154 +34,7 @@ FOLDERS = {
 ARCADE = ("FBNEO", "MAME", "CPS1", "CPS2", "CPS3", "NEOGEO")
 
 
-class ServerError(ValueError):
-    """The server answered, but not with what was asked."""
-
-    def __init__(self, status, detail=""):
-        super().__init__({401: "sign in again", 403: "the server doesn't allow this",
-                          404: "no longer on the server"}.get(status, f"the server said {status}"))
-        self.status, self.detail = status, detail
-
-
-class Offline(OSError):
-    """No answer. What was finished before stays finished."""
-
-
-def file_name(name):
-    """A name from the server as the card can hold it."""
-    out = "".join("_" if ord(c) < 32 or c in '<>:"/\\|?*' else c for c in ios.nfc(name)).rstrip(" .")
-    ios.check(out and not out.startswith(".") and len(out.encode()) <= 240, "unusable file name")
-    return out
-
-
-def stamp(text):
-    if not text:
-        return 0.0
-    when = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
-
-
-class Http:
-    """One connection, kept open. Never follows a redirect, so a token can
-    only reach the address the person entered."""
-
-    def __init__(self, origin, token=None, timeout=20):
-        self.origin, self.token, self.timeout = origin.rstrip("/"), token, timeout
-        self.at = urlsplit(self.origin)
-        self.link = None
-
-    def open(self):
-        kind = http.client.HTTPSConnection if self.at.scheme == "https" else http.client.HTTPConnection
-        extra = {"context": ssl.create_default_context()} if self.at.scheme == "https" else {}
-        self.link = kind(self.at.hostname, self.at.port, timeout=self.timeout, **extra)
-
-    def close(self):
-        if self.link:
-            self.link.close()
-        self.link = None
-
-    def stream(self, path, start=0):
-        """(where it really starts, chunks) of a big file. The rest of one when
-        the server can do that, else all of it again."""
-        self.close()
-        self.open()
-        head = {"User-Agent": AGENT, "Authorization": "Bearer " + self.token}
-        if start:
-            head["Range"] = f"bytes={start}-"
-        try:
-            self.link.request("GET", self.at.path + path, headers=head)
-            answer = self.link.getresponse()
-        except ssl.SSLCertVerificationError:
-            raise
-        except (OSError, http.client.HTTPException) as error:
-            raise Offline(type(error).__name__) from None
-        if answer.status not in (200, 206):
-            self.close()
-            raise ServerError(answer.status)
-        if answer.status == 206:
-            ios.check((answer.getheader("Content-Range") or "").startswith(f"bytes {start}-"), "the server sent another part")
-        elif start:
-            start = 0
-
-        def chunks():
-            try:
-                while data := answer.read(CHUNK):
-                    yield data
-            except (OSError, http.client.HTTPException) as error:
-                raise Offline(type(error).__name__) from None
-            finally:
-                self.close()
-        return start, chunks()
-
-    def ask(self, method, path, query=None, body=None, kind="application/json", limit=64 << 20, sign=True):
-        target = self.at.path + path + ("?" + urlencode(query, doseq=True) if query else "")
-        head = {"User-Agent": AGENT, "Accept": "*/*"}
-        if self.token and sign:
-            head["Authorization"] = "Bearer " + self.token
-        if body is not None:
-            head["Content-Type"] = kind
-        for again in (True, False):
-            fresh = self.link is None
-            try:
-                if fresh:
-                    self.open()
-                self.link.request(method, target, body, head)
-                answer = self.link.getresponse()
-                size = answer.getheader("Content-Length")
-                if size and int(size) > limit:
-                    self.close()
-                    raise ServerError(answer.status, "too big")
-                data = answer.read(limit + 1)
-                break
-            except ssl.SSLCertVerificationError:
-                self.close()
-                raise
-            except (OSError, http.client.HTTPException) as error:
-                self.close()
-                # A server may close an idle connection. Only a request that
-                # changes nothing is safe to send twice.
-                if fresh or not again or method != "GET":
-                    raise Offline(str(error) or type(error).__name__) from None
-        if len(data) > limit:
-            self.close()
-            raise ServerError(answer.status, "too big")
-        if answer.getheader("Connection", "").lower() == "close":
-            self.close()
-        if not 200 <= answer.status < 300:
-            try:
-                detail = json.loads(data).get("detail", "")
-            except (ValueError, AttributeError):
-                detail = ""
-            error = ServerError(answer.status, detail)
-            error.where = answer.getheader("Location")
-            raise error
-        return data
-
-    def json(self, method, path, query=None, value=None, **more):
-        body = None if value is None else json.dumps(value).encode()
-        try:
-            return json.loads(self.ask(method, path, query, body, **more) or b"null")
-        except UnicodeDecodeError:
-            raise ServerError(200, "not JSON") from None
-
-
 # ---- finding the server and signing in ----
-def candidates(typed):
-    """What a person types, as addresses to try. The encrypted one first."""
-    text = typed.strip().rstrip("/")
-    if "://" not in text:
-        text = "//" + text
-    parts = urlsplit(text)
-    ios.check(parts.hostname and not parts.username and parts.scheme in ("", "http", "https"), "not an address")
-    rest = parts.netloc + parts.path
-    if parts.scheme:
-        return [f"{parts.scheme}://{rest}"]
-    out = [f"https://{rest}", f"http://{rest}"]
-    if parts.port is None and not parts.path:
-        out.append(f"http://{rest}:8080")
-    return out
-
-
 def version(text):
     try:
         return tuple(int(n) for n in text.split("-")[0].split(".")[:2])
@@ -197,41 +44,8 @@ def version(text):
 
 def find_server(typed, timeout=6):
     """(address, version) of the RomM there. Raises Offline or ServerError."""
-    trouble = None
-    tries = candidates(typed)
-    for origin in tries:
-        web = Http(origin, timeout=timeout)
-        try:
-            beat = web.json("GET", "/api/heartbeat", limit=1 << 20)
-            return origin, version(beat["SYSTEM"]["VERSION"])
-        except ServerError as error:
-            # The usual one: http that sends everybody to https.
-            where = getattr(error, "where", None) or ""
-            if error.status in (301, 302, 307, 308) and where.endswith("/api/heartbeat") \
-                    and urlsplit(where).hostname == web.at.hostname and len(tries) < 8:
-                tries.append(where.removesuffix("/api/heartbeat"))
-            trouble = trouble or error
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            trouble = trouble if isinstance(trouble, ssl.SSLError) else error
-        finally:
-            web.close()
-    if isinstance(trouble, (OSError, ServerError)):
-        raise trouble
-    raise ServerError(200, "not RomM")
-
-
-def exposed(origin):
-    """True when saves and the sign-in would cross the internet unencrypted."""
-    at = urlsplit(origin)
-    if at.scheme == "https":
-        return False
-    for *_, address in socket.getaddrinfo(at.hostname, None):
-        ip = ipaddress.ip_address(address[0].split("%")[0])
-        # 100.64/10 is what Tailscale hands out, and that is encrypted.
-        if ip.is_global or not (ip.is_private or ip.is_loopback or ip.is_link_local
-                                or ip in ipaddress.ip_network("100.64.0.0/10")):
-            return True
-    return False
+    return reach(typed, "/api/heartbeat", lambda web: version(web.json(
+        "GET", "/api/heartbeat", limit=1 << 20)["SYSTEM"]["VERSION"]), "not RomM", timeout=timeout)
 
 
 class SignIn:
