@@ -28,7 +28,7 @@
   "ATOMISWAVE": "cps2", "NAOMI": "cps2", "CPS1": "cps1", "CPS2": "cps2", "CPS3": "cps2",
   "FBNEO": "cps1", "MAME": "cps1", "HBMAME": "cps1", "NEOGEO": "neogeo",
   "FC": "nes", "SNES": "snes", "N64": "snes", "VB": "vb",
-  "GB": "gb", "GBC": "gbc", "GBA": "gba", "NDS": "gba", "POKEMINI": "gb", "GW": "gb",
+  "GB": "gb", "SGB": "gb", "GBC": "gbc", "GBA": "gba", "NDS": "gba", "POKEMINI": "gb", "GW": "gb",
   "GG": "gg", "MS": "sms", "SG1000": "segacard", "MD": "genesis", "32X": "s32x",
   "SEGACD": "jewel_us", "SATURN": "jewel_us", "DREAMCAST": "jewel_us",
   "PS": "jewel_us", "PSP": "jewel_us",

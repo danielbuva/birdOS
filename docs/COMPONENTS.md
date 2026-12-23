@@ -140,7 +140,7 @@ provenance. `--check-inputs` hashes **top-level locks only**. It accepts
 multiple caches by repeating the flag, never downloads replacements and
 exits nonzero on missing or different bytes. Keep the separate Buildroot,
 provider-extension, port-library, license and rights checks. The fixed
-profiles still build all 35 cores. The current `system-packs` path also
+profiles still build all 36 cores. The current `system-packs` path also
 builds everything before splitting; the smaller projection is not an
 instruction to skip dependencies. An empty core request means skip that
 step, **not** invoke `cores` with no arguments (which builds all).

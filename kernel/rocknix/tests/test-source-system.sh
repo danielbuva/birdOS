@@ -881,7 +881,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 71 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 73 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:

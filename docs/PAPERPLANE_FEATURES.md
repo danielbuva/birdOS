@@ -179,7 +179,7 @@ package on `main`, in no build) or *none*.
 | Search in long lists | L2/R2 jump a letter | Paging. *Source:* L2/R2, both ways | Level |
 | Logs | A switch and a folder | *Installed:* Problem report, one file without private names | **Ours is better** |
 | Input test | Yes | *Installed*, with sticks and rumble | Level |
-| Systems | 24, and ports | 50 folders, and ports. DS, Saturn, arcade, Neo Geo, computers | **Ours is better.** They have Super Game Boy borders and Watara Supervision, [both left](#checked-and-left) |
+| Systems | 24, and ports | 52 folders, and ports. DS, Saturn, arcade, Neo Geo, computers. *Source:* [Super Game Boy and Supervision](#two-more-systems) | **Ours is better** |
 | Music, films, books | None | *Installed* | **Ours is better** |
 | Favorites | None found | *Installed* | **Ours is better** |
 | Choosing what is on the card | One image for each device | Configurator, download still off | **Ours, once it opens** |
@@ -225,10 +225,20 @@ saved moment from the beginning. Ours then stays in the menu.
   channel, today 2026.12.16, so nobody waits for a build. A new pin would [lock ports on cards that have the old one](ONE_BUILD_UPDATE.md).
   That update would have made every start of a port slower here: its new `device_info.txt` looks at the whole system.
   Our `control.txt` now knows its answers too, tried with the new PortMaster's own code on a computer. The handheld check is [B36](HANDHELD_CHECKS.md).
-- **Watara Supervision.** [Potator](https://github.com/libretro/potator) plays it. A new system touches the menu's tables, the recipes, the license review
-  and every theme, and its pack needs a build on the Mac. Do it when someone has games for it.
-- **Super Game Boy borders.** Gambatte, our Game Boy core, has none. mGBA does, but it writes other save states, so moving Game Boy
-  games there would lose people's states. On 480 lines a bordered picture is also a third smaller (two times instead of three).
+
+### Two more systems
+
+Written on 2026-12-23, in no build. Neither costs anything until its game starts: the menu's table only holds folders with games.
+
+- **Watara Supervision**, folder `SUPERVISION`: [Potator](https://github.com/libretro/potator), 80 KB, an optional part. A plain game could make
+  the original write past its memory, and a damaged state could hang it. [Our patch](../tools/system/potator-bounds.patch) stops both, and
+  [check-potator.c](../tools/system/check-potator.c) proves it with a game of our own in every core build. Its processor code is free for
+  non-commercial use only, like fMSX and others here.
+- **Super Game Boy borders**, folder `SGB`: put the Game Boy games there that should have them. mGBA plays that folder as a Super Game Boy.
+  Everything in `GB` and `GBC` stays with Gambatte, because mGBA can't read Gambatte's states. On a computer, the real mGBA drew 256 by 224
+  with the border for a cartridge of our own, also when the game is made for Game Boy Color too. mGBA alone shows no border for those, so
+  the first start [writes the two settings](../tools/system/bird-session.h) for this folder, and what a person changes later stays. A bordered game is
+  drawn two times its size instead of three. Games in folders inside `SGB` get mGBA's own choice.
 
 ## Leave out
 

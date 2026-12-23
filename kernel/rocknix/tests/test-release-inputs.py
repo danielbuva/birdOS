@@ -34,7 +34,7 @@ class Graph(unittest.TestCase):
         public = json.loads((ROOT/"site/catalog.json").read_bytes())
         eligible = public["source"]["options"]
         self.assertEqual(len(eligible), 25)
-        self.assertEqual(len(public["options"]), 65)
+        self.assertEqual(len(public["options"]), 67)
         catalog_paths = {row["id"]:(row["folder"]+":"+row["core"], row["packs"][0])
                          for row in public["options"] if row["id"] in eligible and row.get("core")}
         catalog_paths.update(music=("LISTEN:mpv","mpv"), movies=("WATCH:mpv","mpv"))
@@ -234,8 +234,8 @@ class Graph(unittest.TestCase):
         g = [r.compile_plan(choice(profile=p,language="be,en,es,he,tl,vi")) for p in
              ("native","full","multilib")]
         for result in g:
-            self.assertEqual(len(result["build_scope"]["requested_cores"]),35)
-            self.assertEqual(len(result["providers"]),36)
+            self.assertEqual(len(result["build_scope"]["requested_cores"]),36)
+            self.assertEqual(len(result["providers"]),37)
             self.assertEqual(result["routes"],[])
             self.assertFalse(result["build_scope"]["deferred_top_level_names"])
             lr = result["languages"]

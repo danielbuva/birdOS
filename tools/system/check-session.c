@@ -335,6 +335,27 @@ int main(int argc, char **argv)
       "global.retroachievements=1", "ai_service_enabled=1", "gb.bezel=custom"};
    for (unsigned i = 0; i < sizeof(reject) / sizeof(*reject); ++i)
       assert(!accepted(reject[i], "gb", "gambatte"));
+   {  /* Super Game Boy: written once, and never over the person's own choice. */
+      char dir[] = "/tmp/bird-border.XXXXXX", path[96], text[128] = "";
+      FILE *file;
+      assert(mkdtemp(dir));
+      snprintf(path, sizeof(path), "%s/config", dir);
+      bird_border_options(path);
+      snprintf(path, sizeof(path), "%s/config/mGBA/SGB.opt", dir);
+      assert((file = fopen(path, "r+")) && fread(text, 1, sizeof(text) - 1, file) > 0);
+      assert(!strcmp(text, "mgba_gb_model = \"Super Game Boy\"\nmgba_sgb_borders = \"ON\"\n"));
+      rewind(file);
+      assert(fputs("mgba_gb_model = \"Game Boy Color", file) >= 0 && !fclose(file));
+      snprintf(path, sizeof(path), "%s/config", dir);
+      bird_border_options(path);
+      snprintf(path, sizeof(path), "%s/config/mGBA/SGB.opt", dir);
+      assert((file = fopen(path, "r")) && fgets(text, sizeof(text), file) && !fclose(file));
+      assert(!strncmp(text, "mgba_gb_model = \"Game Boy Color", 31) && !unlink(path));
+      snprintf(path, sizeof(path), "%s/config/mGBA", dir);
+      assert(!rmdir(path));
+      snprintf(path, sizeof(path), "%s/config", dir);
+      assert(!rmdir(path) && !rmdir(dir));
+   }
    assert(!accepted("global.smooth=0", "mame", "mame2003_plus"));
    assert(!accepted("global.smooth=0", "atomiswave", "flycast2021"));
    return 0;

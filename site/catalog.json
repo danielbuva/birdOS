@@ -995,6 +995,20 @@
    "requires": []
   },
   {
+   "id": "sys-sgb",
+   "group": "consoles",
+   "name": "Super Game Boy",
+   "desc": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
+   "packs": [
+    "core-mgba"
+   ],
+   "folder": "SGB",
+   "core": "mgba",
+   "bios": [],
+   "status": "untested",
+   "requires": []
+  },
+  {
    "id": "sys-snes",
    "group": "consoles",
    "name": "SNES",
@@ -1006,6 +1020,20 @@
    "core": "snes9x",
    "bios": [],
    "status": "supported",
+   "requires": []
+  },
+  {
+   "id": "sys-supervision",
+   "group": "consoles",
+   "name": "Watara Supervision",
+   "desc": "RetroArch potator core.",
+   "packs": [
+    "core-potator"
+   ],
+   "folder": "SUPERVISION",
+   "core": "potator",
+   "bios": [],
+   "status": "untested",
    "requires": []
   },
   {
@@ -1417,6 +1445,10 @@
    "bytes": 340757,
    "download_bytes": 122880
   },
+  "core-potator": {
+   "bytes": 79465,
+   "download_bytes": 40960
+  },
   "core-prosystem": {
    "bytes": 211701,
    "download_bytes": 65536
@@ -1573,7 +1605,9 @@
     "sys-saturn",
     "sys-segacd",
     "sys-sg1000",
+    "sys-sgb",
     "sys-snes",
+    "sys-supervision",
     "sys-vb",
     "sys-vectrex",
     "sys-ws",
@@ -1635,7 +1669,9 @@
     "sys-saturn",
     "sys-segacd",
     "sys-sg1000",
+    "sys-sgb",
     "sys-snes",
+    "sys-supervision",
     "sys-tic80",
     "sys-vb",
     "sys-vectrex",

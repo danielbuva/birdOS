@@ -204,6 +204,8 @@ and exit to menu.
 | NEOGEO | Neo Geo (arcade group) | fbneo (already in base) | neogeo.zip |
 | NEOCD | Neo Geo CD | neocd | bios/neocd/ |
 | NGP, WS, LYNX, VB, POKEMINI | Neo Geo Pocket, WonderSwan, Lynx, Virtual Boy, Pokémon Mini | beetle_ngp, beetle_wswan, handy, beetle_vb, pokemini | lynxboot.img for Lynx |
+| SGB | Super Game Boy: the Game Boy games a person puts in this folder, with their border | mgba (already in base for GBA) | none |
+| SUPERVISION | Watara Supervision | potator | none |
 | A5200, A7800, COLECO, INTV, VECTREX | Atari 5200/7800, ColecoVision, Intellivision, Vectrex | a5200, prosystem, gearcoleco, freeintv, vecx | 5200.rom, colecovision.rom, exec.bin + grom.bin |
 | SATURN | Saturn | yabasanshiro (libretro) | optional; most games too slow on the H700 |
 | AMIGA, C64, ZXS, CPC, TIC80 | Amiga, C64, ZX Spectrum, Amstrad CPC, TIC-80 (computers group) | puae2021, vice_x64, fuse, cap32, tic80 | kick34005.A500 for most Amiga games |

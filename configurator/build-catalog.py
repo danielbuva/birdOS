@@ -53,7 +53,7 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "SGB", "SUPERVISION", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
     "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
@@ -61,6 +61,7 @@ NOTES = {
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
     "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
     "SEGACD": "Genesis Plus GX. Needs the Sega CD BIOS (bios_CD_U.bin, plus _E/_J for other regions).",
+    "SGB": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
     "VB": "Beetle VB, shown in red and black on the normal screen.",
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
