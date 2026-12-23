@@ -116,7 +116,7 @@ used the same one-second hold and the same go-on-at-start for years, which is wh
 4. A setting: go back into the game, or stay in the menu.
 
 A failed save must still refuse the power-off, as [Shutdown does](RETURN_PATH.md#saving-behind-the-menu). First check when the power chip cuts by
-itself, because that is the time we have. PSP, DS and ports have no resume point in birdOS yet, and PaperPlane has one for PSP.
+itself, because that is the time we have. DS and ports have no resume point in birdOS yet. PSP has one [since 2026-12-23](RECENT_GAMES.md#psp-games-go-on-too), in the source.
 [Deep sleep](DEEP_SLEEP.md) makes this rarer, not unnecessary.
 
 ## 3. Box art
@@ -214,7 +214,6 @@ saved moment from the beginning. Ours then stays in the menu.
 - **Languages.** The first picture is drawn before the card can be read, so a language can't be a file on BIRD-DATA. The menu's texts are
   one generated table, so it would be a table for each language, chosen in the configurator. Our letters have no accents yet, and
   Chinese needs a font of its own. Wait until someone asks.
-- **A resume point for PSP.** Theirs has one. It belongs to the [gaming stack](GAMING_STACK.md).
 
 ## Leave out
 

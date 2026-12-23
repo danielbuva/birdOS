@@ -81,7 +81,7 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
         esac
     done
     git apply --unidiff-zero /recipe/ppsspp.patch
-    cp /recipe/bird-{save,psp}.h .
+    cp /recipe/bird-{save,close,psp,psp-job,psp-write,psp-resume}.h .
     git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .
     cp "$CHEEVOS/store.h" bird-cheevos-store.h
@@ -104,7 +104,7 @@ cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/tool
     sed -n '/SaveState.cpp.o:/,+4p' build.ninja |
         grep -E '^  (FLAGS|DEFINES|INCLUDES) =' | cut -d= -f2- >check-flags
     "$CXX" @check-flags -UNDEBUG /recipe/check-psp.cpp -o check-psp \
-        -Wl,--wrap=link,--wrap=close,--wrap=rename lib/libCommon.a
+        -Wl,--wrap=link,--wrap=close,--wrap=rename lib/lib{Common,snappy,libzstd_static}.a
     mkdir check-tmp
     cd check-tmp
     lib=/work/root/target/usr/lib

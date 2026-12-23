@@ -920,7 +920,7 @@ static void child(struct game *g, int gate)
     for (int i = 1; !g->app && i < 7; i++)
         env[fixed + 1 + i] = extra[i];
     /* start_saves() will finish what it leaves in its claim. */
-    if (!g->app && native)
+    if ((!g->app || g->app == PSP) && native)
         env[fixed + 8] = "BIRD_SAVE_WRITER=1";
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
