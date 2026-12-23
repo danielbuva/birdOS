@@ -288,6 +288,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
+| Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 
