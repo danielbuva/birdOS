@@ -188,6 +188,30 @@ class BirdBoot(unittest.TestCase):
         self.assertEqual(len(image) % 64, 8)    # the tree is read next to its place, see link.ld
         self.assertEqual((out / 'uboot.bin').read_bytes(), uboot.read_bytes())
 
+    def test_branch(self):
+        """What branch.py packs, branch.h undoes: every kind of word, at the ends of each range."""
+        branch = runpy.run_path(str(BOOT / 'branch.py'))
+        words = [random.getrandbits(32) for _ in range(300_000)]
+        words += [0x94000000 | random.getrandbits(26) for _ in range(300_000)]
+        words += [0x90000000 | random.getrandbits(31) & 0x60ffffff for _ in range(300_000)]
+        for page in (0, 1, 0x1ffff, 0x20000, 0x1dffff, 0x1e0000, 0x1fffff):
+            words += [0x90000000 | (page & 3) << 29 | (page >> 2) << 5 | r for r in range(32)]
+        random.shuffle(words)
+        data = struct.pack(f'<{len(words)}I', *words) + b'end'
+        packed = branch['change'](data, 1)
+        self.assertNotEqual(packed, data)
+        self.assertEqual(branch['change'](packed, -1), data)
+        (self.work / 'branch.c').write_text('''#include <stdint.h>
+            #include <stdio.h>
+            typedef uint32_t u32;
+            #include "branch.h"
+            int main(void) { u32 w, at = 0; for (; fread(&w, 4, 1, stdin) == 1; at += 4) {
+                w = branch_undo(w, at); fwrite(&w, 4, 1, stdout); } return 0; }''')
+        cc = os.environ.get('CC') or shutil.which('clang') or 'cc'
+        run(cc, '-O1', '-Wall', '-Wextra', '-Werror', '-I', BOOT, self.work / 'branch.c', '-o', self.work / 'branch')
+        undone = subprocess.run([self.work / 'branch'], input=packed[:-3], stdout=subprocess.PIPE, check=True).stdout
+        self.assertEqual(undone, data[:-3])
+
     def test_package(self):
         package = runpy.run_path(str(BOOT / 'package.py'))
         tree = runpy.run_path(str(BOOT / 'tree.py'))['tree']()
