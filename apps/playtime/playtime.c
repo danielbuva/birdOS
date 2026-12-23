@@ -1,0 +1,546 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Playtime and screen time (docs/PLAYTIME.md). Runs only when someone asks:
+ * it reads the journal the base writes, keeps its own totals and exits.
+ *
+ *   bird-playtime report   totals as tab-separated lines
+ *   bird-playtime left     seconds left today; exit 10 when time is up
+ *
+ * The journal and the limit are the base's files on the card (Bird/state).
+ * The totals are this app's own, in its home on ext4 (docs/APPS.md).
+ */
+#include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#define STATE "/storage/bird-data/Bird/state"
+#define HOME_DIR "/storage/.config/bird-apps/playtime"
+#define ROMS "/storage/roms/"
+#define TIME_UP 10
+#define PLAUSIBLE 1767225600LL          /* 2026-01-01: below this the clock is wrong */
+#define KEEP_TITLE_DAYS 62
+#define KEEP_DAYS 400
+#define KEEP_BOOTS 128
+#define TRIM_BYTES (32 * 1024)
+
+#define PUSH(v, x) do { \
+    if ((v).n == (v).cap) { \
+        (v).cap = (v).cap ? (v).cap * 2 : 16; \
+        (v).at = realloc((v).at, (v).cap * sizeof(*(v).at)); \
+        if (!(v).at) exit(1); \
+    } \
+    (v).at[(v).n++] = (x); \
+} while (0)
+
+struct day { int date; long screen, play; };
+struct title { char *path; long total, sessions; long long last; };
+struct title_day { int date; long seconds; char *path; };
+struct boot { char id[9]; };
+
+static struct {
+    struct { struct day *at; size_t n, cap; } days;
+    struct { struct title *at; size_t n, cap; } titles;
+    struct { struct title_day *at; size_t n, cap; } title_days;
+    struct { struct boot *at; size_t n, cap; } folded;
+} totals;
+
+struct event { char type; char boot[9]; long up; long long epoch; char *rest; };
+static struct { struct event *at; size_t n, cap; } events;
+
+struct span { long from, to; };
+struct spans { struct span *at; size_t n, cap; };
+
+static const char *state_dir, *home_dir;
+static char current_boot[9];
+static long now_up;
+static long long now_epoch;
+
+static const char *file_path(const char *name)
+{
+    /* Only the totals and their lock are the app's own. */
+    const char *dir = !strncmp(name, "playtime", 8) ? home_dir : state_dir;
+    static char path[4][512];
+    static int i;
+    i = (i + 1) % 4;
+    snprintf(path[i], sizeof(path[i]), "%s/%s", dir, name);
+    return path[i];
+}
+
+static char *slurp(const char *path, size_t *size)
+{
+    FILE *f = fopen(path, "r");
+    char *text = NULL;
+    size_t n = 0, cap = 0, got;
+    if (!f)
+        return NULL;
+    do {
+        if (cap - n < 4096) {
+            cap = cap * 2 + 8192;
+            if (!(text = realloc(text, cap)))
+                exit(1);
+        }
+        got = fread(text + n, 1, cap - n - 1, f);
+        n += got;
+    } while (got);
+    if (ferror(f)) {
+        /* A card that cannot be read must not be taken for an empty one. */
+        perror(path);
+        exit(1);
+    }
+    fclose(f);
+    text[n] = 0;
+    *size = n;
+    return text;
+}
+
+static struct day *day_of(int date)
+{
+    for (size_t i = totals.days.n; i--;)
+        if (totals.days.at[i].date == date)
+            return &totals.days.at[i];
+    PUSH(totals.days, ((struct day){ date, 0, 0 }));
+    return &totals.days.at[totals.days.n - 1];
+}
+
+static struct title *title_of(const char *path)
+{
+    for (size_t i = 0; i < totals.titles.n; i++)
+        if (!strcmp(totals.titles.at[i].path, path))
+            return &totals.titles.at[i];
+    PUSH(totals.titles, ((struct title){ strdup(path), 0, 0, 0 }));
+    return &totals.titles.at[totals.titles.n - 1];
+}
+
+static void add_title_day(int date, const char *path, long seconds)
+{
+    for (size_t i = totals.title_days.n; i--;) {
+        struct title_day *d = &totals.title_days.at[i];
+        if (d->date == date && !strcmp(d->path, path)) {
+            d->seconds += seconds;
+            return;
+        }
+    }
+    PUSH(totals.title_days, ((struct title_day){ date, seconds, strdup(path) }));
+}
+
+static bool folded(const char *boot)
+{
+    for (size_t i = 0; i < totals.folded.n; i++)
+        if (!strcmp(totals.folded.at[i].id, boot))
+            return true;
+    return false;
+}
+
+static void load_totals(void)
+{
+    size_t size;
+    char *text = slurp(file_path("playtime-totals"), &size), *save = NULL;
+    if (!text)
+        return;
+    if (strncmp(text, "bird-playtime 1\n", 16)) {
+        fputs("bird-playtime: unknown totals file, leaving it alone\n", stderr);
+        exit(1);
+    }
+    for (char *line = strtok_r(text + 16, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        int date, at = 0;
+        long a, b;
+        long long last;
+        struct boot boot;
+        if (sscanf(line, "b %8s", boot.id) == 1)
+            PUSH(totals.folded, boot);
+        else if (sscanf(line, "d %d %ld %ld", &date, &a, &b) == 3) {
+            struct day *d = day_of(date);
+            d->screen = a;
+            d->play = b;
+        } else if (sscanf(line, "t %ld %ld %lld %n", &a, &b, &last, &at) == 3 && at && line[at]) {
+            struct title *t = title_of(line + at);
+            t->total = a;
+            t->sessions = b;
+            t->last = last;
+        } else if (sscanf(line, "p %d %ld %n", &date, &a, &at) == 2 && at && line[at])
+            add_title_day(date, line + at, a);
+    }
+    free(text);
+}
+
+/* YYYYMMDD in local time, and the first second of the next day. */
+static int date_of(long long epoch, long long *next)
+{
+    time_t t = epoch;
+    struct tm tm;
+    localtime_r(&t, &tm);
+    int date = (tm.tm_year + 1900) * 10000 + (tm.tm_mon + 1) * 100 + tm.tm_mday;
+    if (next) {
+        tm.tm_mday++;
+        tm.tm_hour = tm.tm_min = tm.tm_sec = 0;
+        tm.tm_isdst = -1;
+        *next = mktime(&tm);
+    }
+    return date;
+}
+
+static int days_before(long long epoch, int days)
+{
+    return date_of(epoch - days * 86400LL, NULL);
+}
+
+/* Spread one stretch of a boot over the days it touched. Date 0 means the
+ * clock was never believable in that boot. */
+static void account(long from, long to, bool clock, long long offset, const char *title, bool screen)
+{
+    while (from < to) {
+        int date = 0;
+        long end = to;
+        if (clock) {
+            long long next;
+            date = date_of(offset + from, &next);
+            if (next > offset + from && next - offset < to)
+                end = next - offset;
+        }
+        long seconds = end - from;
+        if (screen)
+            day_of(date)->screen += seconds;
+        else {
+            day_of(date)->play += seconds;
+            title_of(title)->total += seconds;
+            if (date)
+                add_title_day(date, title, seconds);
+        }
+        from = end;
+    }
+}
+
+/* [from, to) without the time asleep. Sleeps are in order. */
+static void awake(long from, long to, const struct spans *sleeps, bool clock, long long offset,
+                  const char *title, bool screen)
+{
+    for (size_t i = 0; i < sleeps->n && from < to; i++) {
+        const struct span *s = &sleeps->at[i];
+        if (s->to <= from)
+            continue;
+        if (s->from >= to)
+            break;
+        account(from, s->from, clock, offset, title, screen);
+        from = s->to;
+    }
+    account(from, to, clock, offset, title, screen);
+}
+
+/* One boot, from its events in the order written. `live` is the running boot:
+ * whatever is still open lasts until now. A boot that just stopped, from a
+ * crash or an empty battery, lasts until its last line. */
+static void add_boot(const char *id, bool live)
+{
+    struct spans sleeps = {0};
+    long last = 0, asleep = -1;
+    bool clock = false;
+    long long offset = 0;
+    for (size_t i = 0; i < events.n; i++) {
+        struct event *e = &events.at[i];
+        if (strcmp(e->boot, id))
+            continue;
+        if (e->up > last)
+            last = e->up;
+        /* The latest believable clock dates the whole boot, so setting a
+         * wrong clock also repairs what was recorded before. */
+        if (e->epoch >= PLAUSIBLE) {
+            clock = true;
+            offset = e->epoch - e->up;
+        }
+        if (e->type == 's' && asleep < 0)
+            asleep = e->up;
+        else if (e->type == 'w' && asleep >= 0) {
+            PUSH(sleeps, ((struct span){ asleep, e->up }));
+            asleep = -1;
+        }
+    }
+    if (live) {
+        if (now_up > last)
+            last = now_up;
+        if (now_epoch >= PLAUSIBLE) {
+            clock = true;
+            offset = now_epoch - now_up;
+        }
+    }
+    if (asleep >= 0)
+        PUSH(sleeps, ((struct span){ asleep, last }));
+
+    awake(0, last, &sleeps, clock, offset, NULL, true);
+
+    const struct event *open = NULL;
+    for (size_t i = 0; i <= events.n; i++) {
+        const struct event *e = i < events.n ? &events.at[i] : NULL;
+        if (e && (strcmp(e->boot, id) || (e->type != 'g' && e->type != 'e')))
+            continue;
+        if (open) {
+            /* A start with no end before the next one: it ended no later. */
+            long end = e ? e->up : last;
+            if (!strncmp(open->rest, ROMS, sizeof(ROMS) - 1)) {
+                struct title *t = title_of(open->rest);
+                t->sessions++;
+                if (clock && offset + open->up > t->last)
+                    t->last = offset + open->up;
+                awake(open->up, end, &sleeps, clock, offset, open->rest, false);
+            }
+            open = NULL;
+        }
+        if (e && e->type == 'g' && *e->rest)
+            open = e;
+    }
+    free(sleeps.at);
+}
+
+/* "<type> <boot> <uptime> <epoch>[ <address>]". Anything else is skipped, and
+ * so is a last line that a power cut left without its end. */
+static char *load_journal(size_t *size)
+{
+    char *text = slurp(file_path("play-log"), size);
+    if (!text)
+        return NULL;
+    char *copy = malloc(*size + 1);
+    if (!copy)
+        exit(1);
+    memcpy(copy, text, *size + 1);
+    for (char *line = copy, *end; (end = strchr(line, '\n')); line = end + 1) {
+        struct event e = {0};
+        int at = 0;
+        *end = 0;
+        if (sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 ||
+            !strchr("geswaq", e.type) || line[1] != ' ' || strlen(e.boot) != 8 ||
+            e.up < 0 || e.up > 366 * 86400L)
+            continue;
+        e.rest = line + at + (line[at] == ' ');
+        PUSH(events, e);
+    }
+    return text;
+}
+
+static bool store(const char *name, const char *text, size_t size)
+{
+    char tmp[512];
+    snprintf(tmp, sizeof(tmp), "%s.new", file_path(name));
+    FILE *f = fopen(tmp, "w");
+    if (!f)
+        return false;
+    bool ok = fwrite(text, 1, size, f) == size && !fflush(f) && !fsync(fileno(f));
+    ok = !fclose(f) && ok;
+    if (ok && !rename(tmp, file_path(name)))
+        return true;
+    unlink(tmp);
+    return false;
+}
+
+static bool save_totals(void)
+{
+    char *text = NULL;
+    size_t size = 0;
+    FILE *f = open_memstream(&text, &size);
+    if (!f)
+        return false;
+    int old_day = now_epoch >= PLAUSIBLE ? days_before(now_epoch, KEEP_DAYS) : 0;
+    int old_title = now_epoch >= PLAUSIBLE ? days_before(now_epoch, KEEP_TITLE_DAYS) : 0;
+    fputs("bird-playtime 1\n", f);
+    size_t first = totals.folded.n > KEEP_BOOTS ? totals.folded.n - KEEP_BOOTS : 0;
+    for (size_t i = first; i < totals.folded.n; i++)
+        fprintf(f, "b %s\n", totals.folded.at[i].id);
+    for (size_t i = 0; i < totals.days.n; i++) {
+        struct day *d = &totals.days.at[i];
+        if (!d->date || d->date >= old_day)
+            fprintf(f, "d %d %ld %ld\n", d->date, d->screen, d->play);
+    }
+    for (size_t i = 0; i < totals.titles.n; i++) {
+        struct title *t = &totals.titles.at[i];
+        fprintf(f, "t %ld %ld %lld %s\n", t->total, t->sessions, t->last, t->path);
+    }
+    for (size_t i = 0; i < totals.title_days.n; i++) {
+        struct title_day *d = &totals.title_days.at[i];
+        if (d->date >= old_title)
+            fprintf(f, "p %d %ld %s\n", d->date, d->seconds, d->path);
+    }
+    bool ok = !fclose(f) && store("playtime-totals", text, size);
+    free(text);
+    return ok;
+}
+
+/* Move finished boots into the totals. The totals remember which boots they
+ * hold, so a power cut between the two writes cannot count one twice. */
+static void fold(const char *journal, size_t size)
+{
+    bool added = false;
+    for (size_t i = 0; i < events.n; i++) {
+        const char *id = events.at[i].boot;
+        if (!strcmp(id, current_boot) || folded(id))
+            continue;
+        add_boot(id, false);
+        struct boot boot;
+        memcpy(boot.id, id, sizeof(boot.id));
+        PUSH(totals.folded, boot);
+        added = true;
+    }
+    if (added && !save_totals())
+        return;
+    if (size < TRIM_BYTES)
+        return;
+    char *text = NULL;
+    size_t length = 0;
+    FILE *f = open_memstream(&text, &length);
+    if (!f)
+        return;
+    for (const char *line = journal, *end; (end = strchr(line, '\n')); line = end + 1) {
+        char type, boot[9];
+        if (sscanf(line, "%c %8s", &type, boot) == 2 && !strcmp(boot, current_boot))
+            fprintf(f, "%.*s", (int)(end - line + 1), line);
+    }
+    /* A line appended during these few calls is lost. Games cannot start
+     * while this program is on screen, so it is at most a battery mark. */
+    if (!fclose(f))
+        store("play-log", text, length);
+    free(text);
+}
+
+static void read_now(void)
+{
+    const char *value;
+    char text[64] = "";
+    FILE *f;
+    state_dir = (value = getenv("BIRD_PLAYTIME_STATE")) ? value : STATE;
+    home_dir = (value = getenv("BIRD_HOME")) ? value : HOME_DIR;
+    if ((value = getenv("BIRD_PLAYTIME_BOOT")))
+        snprintf(current_boot, sizeof(current_boot), "%s", value);
+    else if ((f = fopen("/proc/sys/kernel/random/boot_id", "r"))) {
+        if (fgets(text, sizeof(text), f))
+            snprintf(current_boot, sizeof(current_boot), "%.8s", text);
+        fclose(f);
+    }
+    struct timespec up = {0};
+    clock_gettime(CLOCK_BOOTTIME, &up);
+    now_up = (value = getenv("BIRD_PLAYTIME_UPTIME")) ? atol(value) : up.tv_sec;
+    now_epoch = (value = getenv("BIRD_PLAYTIME_EPOCH")) ? atoll(value) : (long long)time(NULL);
+}
+
+static void collect(void)
+{
+    size_t size = 0;
+    /* Two readers at once would fold the same boot twice. */
+    int lock = open(file_path("playtime.lock"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX)) {
+        perror("bird-playtime: lock");
+        exit(1);
+    }
+    load_totals();
+    char *journal = load_journal(&size);
+    if (journal)
+        fold(journal, size);
+    close(lock);
+    /* The running boot is added in memory only. */
+    if (*current_boot)
+        add_boot(current_boot, true);
+    free(journal);
+}
+
+struct limits { int daily, bedtime, morning; };
+
+static int clock_value(const char *s)
+{
+    int v = atoi(s);
+    return v >= 0 && v / 100 < 24 && v % 100 < 60 ? v / 100 * 60 + v % 100 : -1;
+}
+
+/* daily=MINUTES, bedtime=HHMM, morning=HHMM. Missing or 0 minutes: off. */
+static struct limits limits(void)
+{
+    struct limits l = { 0, -1, 7 * 60 };
+    char line[64];
+    FILE *f = fopen(file_path("play-limit"), "r");
+    if (!f)
+        return l;
+    while (fgets(line, sizeof(line), f)) {
+        if (!strncmp(line, "daily=", 6))
+            l.daily = atoi(line + 6);
+        else if (!strncmp(line, "bedtime=", 8))
+            l.bedtime = clock_value(line + 8);
+        else if (!strncmp(line, "morning=", 8))
+            l.morning = clock_value(line + 8);
+    }
+    fclose(f);
+    return l;
+}
+
+/* Seconds until a limit is reached, 0 when it is, -1 without one. */
+static long seconds_left(void)
+{
+    struct limits l = limits();
+    long left = -1;
+    bool clock = now_epoch >= PLAUSIBLE;
+    if (l.daily > 0) {
+        /* Without a clock only this boot can be told apart from before. */
+        int today = clock ? date_of(now_epoch, NULL) : 0;
+        long used = clock ? day_of(today)->screen : now_up;
+        left = l.daily * 60L - used;
+        if (left < 0)
+            left = 0;
+    }
+    if (l.bedtime >= 0 && l.morning >= 0 && l.bedtime != l.morning && clock) {
+        time_t t = now_epoch;
+        struct tm tm;
+        localtime_r(&t, &tm);
+        int now = tm.tm_hour * 60 + tm.tm_min;
+        int until = (l.bedtime - now + 1440) % 1440;
+        bool night = (now - l.bedtime + 1440) % 1440 < (l.morning - l.bedtime + 1440) % 1440;
+        long bed = night ? 0 : until * 60L - tm.tm_sec;
+        if (left < 0 || bed < left)
+            left = bed;
+    }
+    return left;
+}
+
+static void report(void)
+{
+    bool clock = now_epoch >= PLAUSIBLE;
+    int today = clock ? date_of(now_epoch, NULL) : 0;
+    int week = clock ? days_before(now_epoch, 6) : 0;
+    for (size_t i = 0; i < totals.days.n; i++) {
+        struct day *d = &totals.days.at[i];
+        printf("day\t%d\t%ld\t%ld\n", d->date, d->screen, d->play);
+    }
+    for (size_t i = 0; i < totals.titles.n; i++) {
+        struct title *t = &totals.titles.at[i];
+        long day = 0, seven = 0;
+        for (size_t j = 0; clock && j < totals.title_days.n; j++) {
+            struct title_day *d = &totals.title_days.at[j];
+            if (strcmp(d->path, t->path) || d->date > today)
+                continue;
+            if (d->date == today)
+                day += d->seconds;
+            if (d->date >= week)
+                seven += d->seconds;
+        }
+        const char *system = t->path + sizeof(ROMS) - 1;
+        printf("game\t%ld\t%ld\t%ld\t%ld\t%lld\t%.*s\t%s\n", t->total, day, seven, t->sessions,
+               t->last, (int)strcspn(system, "/"), system, t->path);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 2 || (strcmp(argv[1], "report") && strcmp(argv[1], "left"))) {
+        fputs("usage: bird-playtime report|left\n", stderr);
+        return 2;
+    }
+    read_now();
+    collect();
+    if (!strcmp(argv[1], "report")) {
+        report();
+        return fflush(stdout) ? 1 : 0;
+    }
+    long left = seconds_left();
+    printf("%ld\n", left);
+    return left ? 0 : TIME_UP;
+}
