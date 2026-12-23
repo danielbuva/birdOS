@@ -72,6 +72,28 @@ same time. So the extra 120 ms birdOS also sees on a power-on
 **Battery is not compared.** The current reading stayed at 441 to 444 mA with Wi-Fi
 on, with it off and in a game. That sensor value is not a measurement.
 
+### Does a picture theme slow the start?
+
+Asked for the [SlotOS-style menu experiment](FRONTENDS.md). Measured on B on 2026-12-23 with Cart, PaperPlane's own
+cartridge theme: five restarts, beside the twelve earlier ones with Hangar Grid. Same card, same build. Median (range).
+
+| Kernel time, ms | Hangar Grid, n=12 | Cart, n=5 | Cart costs |
+| --- | ---: | ---: | ---: |
+| First frame in memory (header, "Reading the card") | 607 (604 to 608) | 607 (605 to 608) | **0** |
+| Systems known, home screen can be drawn | 693 (689 to 694) | 712 (709 to 714) | 19 |
+| Home screen drawn and on the menu's own buffer | 718.5 (709 to 726) | 743 (741 to 744) | **about 25** |
+
+On the counter that is 1366 for the first frame with either theme, and about 1477 against 1502 for the home screen. Everything
+before the menu is unchanged. In the source, pictures that are in by the first themed screen appear without a fade, so
+743 is taken as the finished screen. That was not checked on film. The menu process holds 9.2 MB (PSS) with Cart. Both numbers of
+the "full menu" row above (697 and birdOS's 140) are for plain menus.
+
+**Its movement**, from a watcher that checksums the panel's buffer after each vertical blank, at 1512 MHz. Injected press to the
+blank that shows a new picture: one step 18 (5.6 to 34.9, n=30), open a system 23 (14.5 to 29.6, n=15), back 29 (21.4 to 34.9, n=15),
+open Settings 12 (6.3 to 18.2, n=15). A step moves for 12 to 13 refreshes, opening for 19 to 20, closing for 10 to 11, and every
+refresh had a new picture, also with a held direction and with taps 130 ms apart. No late copies. The watcher itself
+missed 1 to 6 refreshes a run, so a single drop could hide there. The menu used 25% of one core over the held-direction run, pauses included.
+
 ### Their first stage, step by step
 
 The 169 ms that birdOS needs 372 for on the same unit:
