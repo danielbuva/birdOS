@@ -166,7 +166,8 @@ Compare over several restarts and at least one power-on:
   5 of 16 starts on C with its previous loader, 1 of 16 on A with this one.
   With Loader 1 on A it was 11 of 67, always the third lane, 1 instead of 2, with no
   link to temperature, voltage or the pause before. The driver programs only the
-  highest of the four plus 2, which never changed.
+  highest of the four plus 2, which never changed. On such a start 1,148 GiB of checked RAM copies
+  under GPU load gave no mismatch (A, 20 minutes, up to 67 °C).
 * RAM size, `vdd-dram`, and `/chosen/bird,boot-safe` = `0 1`
 * `bird-bench.py boot -n 20 --clock`
 
