@@ -482,7 +482,10 @@ static int hand_in(void)
         rc_api_destroy_award_achievement_response(&r);
         free(a.body.data);
     }
-    if (sent || refused)
+    /* Also what a power cut kept from being tidied: only finished or torn lines. */
+    char path[512];
+    if (sent || refused || q.lines > q.count ||
+        (!q.count && !access(bc_path(path, sizeof(path), "queue"), F_OK)))
         tidy_queue();
     if (result == DONE && !others && site_time) {
         char text[32];

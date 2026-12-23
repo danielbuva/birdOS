@@ -13,7 +13,7 @@ struct config_entry_list { char key[80], data[512], *value; };
 typedef struct {
    uint8_t flags;
    unsigned n;
-   struct config_entry_list entries[80];
+   struct config_entry_list entries[96];
 } config_file_t;
 static struct config_entry_list *config_get_entry(config_file_t *c, const char *k)
 {
@@ -29,7 +29,7 @@ static void config_set_string(config_file_t *c, const char *k, const char *v)
    if (fail_write)
       return;
    if (!e) {
-      assert(c->n < 80);
+      assert(c->n < 96);
       e = &c->entries[c->n++];
       assert(strlen(k) < sizeof(e->key));
       strcpy(e->key, k);
@@ -42,7 +42,11 @@ static void config_set_string(config_file_t *c, const char *k, const char *v)
 enum {
    RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_L2,
    RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_START,
-   RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y, RARCH_ENABLE_HOTKEY,
+   RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_L3,
+   RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_B,
+   RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_LEFT,
+   RETRO_DEVICE_ID_JOYPAD_RIGHT, RARCH_FAST_FORWARD_HOLD_KEY, RARCH_SCREENSHOT,
+   RARCH_STATE_SLOT_PLUS, RARCH_STATE_SLOT_MINUS, RARCH_ENABLE_HOTKEY,
    RARCH_SAVE_STATE_KEY, RARCH_LOAD_STATE_KEY, RARCH_QUIT_KEY, RARCH_MENU_TOGGLE,
    RARCH_FPS_TOGGLE, RARCH_FAST_FORWARD_KEY, RARCH_REWIND, BINDS
 };
@@ -55,6 +59,9 @@ struct retro_keybind {
    bool valid;
 };
 #include "bird-session.h"
+static bool cheevos;
+bool bird_cheevos_on(void) { return cheevos; }
+const char *bird_cheevos_user(void) { return "Somebody"; }
 
 static bool load(FILE *file, const char *platform, const char *core)
 {
@@ -136,6 +143,36 @@ static void check_hotkeys(void)
    pad[RETRO_DEVICE_ID_JOYPAD_L].joykey = NO_BTN;
    bird_pad_hotkeys(pad);
    assert(pad[RARCH_SAVE_STATE_KEY].joykey == NO_BTN && pad[RARCH_LOAD_STATE_KEY].joykey == NO_BTN);
+
+   /* The person's own, and files that count as none. */
+   for (int i = 0; i < BINDS; i++)
+      pad[i] = (struct retro_keybind){.joykey = i, .joyaxis = AXIS_NONE};
+   pad[RETRO_DEVICE_ID_JOYPAD_L2] = (struct retro_keybind){.joykey = NO_BTN, .joyaxis = 2};
+   FILE *f = fixture("hold l3\nsave l2\nfast-held r1\npicture up\nmenu select\n");
+   bird_read_shortcuts(f);
+   fclose(f);
+   assert(bird_automatic_button(RARCH_SCREENSHOT) && bird_automatic_button(RARCH_LOAD_STATE_KEY));
+   assert(!bird_automatic_button(RARCH_STATE_SLOT_PLUS));
+   bird_pad_hotkeys(pad);
+   assert(pad[RARCH_ENABLE_HOTKEY].joykey == RETRO_DEVICE_ID_JOYPAD_L3);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == NO_BTN && pad[RARCH_SAVE_STATE_KEY].joyaxis == 2);
+   assert(pad[RARCH_FAST_FORWARD_HOLD_KEY].joykey == RETRO_DEVICE_ID_JOYPAD_R);
+   assert(pad[RARCH_SCREENSHOT].joykey == RETRO_DEVICE_ID_JOYPAD_UP);
+   assert(pad[RARCH_MENU_TOGGLE].joykey == RETRO_DEVICE_ID_JOYPAD_SELECT);
+   assert(pad[RARCH_QUIT_KEY].joykey == RETRO_DEVICE_ID_JOYPAD_START);
+   assert(!pad[RARCH_LOAD_STATE_KEY].valid && !pad[RARCH_FAST_FORWARD_KEY].valid);
+   assert(pad[RARCH_STATE_SLOT_PLUS].joykey == RARCH_STATE_SLOT_PLUS);
+   pad[RETRO_DEVICE_ID_JOYPAD_L3].joykey = NO_BTN;
+   bird_pad_hotkeys(pad);
+   assert(!pad[RARCH_ENABLE_HOTKEY].valid && !pad[RARCH_SCREENSHOT].valid && !pad[RARCH_QUIT_KEY].valid);
+   for (const char *const *bad = (const char *const[]){"", "save r1\n", "hold select\nsave r1\nload r1\n",
+        "hold select\nhold l3\n", "hold select\nsave r9\n", "hold select\njump a\n",
+        "hold select\nsave r1 x\n", "hold select\n\n", "hold select\nsave\n", NULL}; *bad; bad++) {
+      f = fixture(*bad);
+      bird_read_shortcuts(f);
+      fclose(f);
+      assert(!bird_shortcut[0] && !bird_automatic_button(RARCH_SCREENSHOT));
+   }
    bird_game = (struct bird_session){0};
 }
 
@@ -272,6 +309,23 @@ int main(int argc, char **argv)
    cfg = (config_file_t){0};
    fail_write = true;
    assert(!bird_session_apply(&cfg));
+   fail_write = false;
+   /* Achievements: off unless the app is on, and then casual and quiet. */
+   assert(accepted("global.smooth=0", "gb", "gambatte"));
+   cfg = (config_file_t){0};
+   config_set_string(&cfg, "cheevos_enable", "true");
+   assert(bird_session_apply(&cfg));
+   EXPECT("cheevos_enable", "false");
+   assert(!config_get_entry(&cfg, "cheevos_token"));
+   cheevos = true;
+   config_set_string(&cfg, "cheevos_hardcore_mode_enable", "true");
+   assert(bird_session_apply(&cfg));
+   EXPECT("cheevos_enable", "true");
+   EXPECT("cheevos_username", "Somebody");
+   EXPECT("cheevos_token", "card");
+   EXPECT("cheevos_hardcore_mode_enable", "false");
+   EXPECT("cheevos_badges_enable", "false");
+   cheevos = false;
    /* Bluetooth has no helper to pause around a game. */
    assert(accepted("controllers.bluetooth.enabled=1", "gb", "gambatte"));
    const char *reject[] = {"", "broken", "gb[\"Test.gb\"].autosave=1", "gb.netplay=1",
