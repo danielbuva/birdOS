@@ -202,7 +202,7 @@ def bird_init_timings(log):
     # A stopped, restarted, failed, or partial service is not a clean
     # initial activation. Require exactly one start and one successful
     # exit (not merely the "active" state of a later invocation).
-    for service in ("bird-mounts", "bird-dev", "rocknix-automount", "bird-prepare-profiles",
+    for service in ("bird-mounts", "bird-warm", "bird-dev", "rocknix-automount", "bird-prepare-profiles",
                     "rocknix-autostart", "bird-usb-link", "bird-hwdb", "bird-coldplug",
                     "bird-readahead", "bird-crashlog", "bird-bluetooth"):
         name = re.escape(service)

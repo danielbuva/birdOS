@@ -224,6 +224,19 @@ class Ready(unittest.TestCase):
                 self.handed_over("prepare")
                 self.handed_over("start")
 
+    def test_warm_only_reads(self):
+        """Nothing changes and nothing is judged, also on a card that needs a repair."""
+        def state():
+            return {p.relative_to(self.root): os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None
+                    for p in self.root.rglob("*")}
+        for damage in (None, "retroarch/retroarch.cfg", "profile.d/090-ui_service", "system/configs/system.cfg"):
+            with self.subTest(missing=damage):
+                if damage:
+                    (self.root/CONFIG/damage).unlink(missing_ok=True)
+                before = state()
+                self.assertEqual(self.run_tool("warm").returncode, 0)
+                self.assertEqual(state(), before)
+
     def test_storage(self):
         """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""
         data = self.root/"storage/bird-data"

@@ -139,7 +139,8 @@ case "$cmd" in
         while read -r hash file url; do
             # Existing boot-test volumes already carry their linked archive.
             case "$file" in
-                musl-*|fortify-headers-*) [[ $cmd = fetch-boot || $cmd = early ]] || continue ;;
+                musl-*) [[ $cmd = fetch-boot || $cmd = early || $cmd = system* ]] || continue ;;
+                fortify-headers-*) [[ $cmd = fetch-boot || $cmd = early ]] || continue ;;
             esac
             archive "$hash" "boot/$file" "$url"
         done <"$here/boot.sources"
@@ -219,10 +220,8 @@ extract_guest() {
 init_check() {
     docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
         -v "$here:/recipe:ro" "$image" bash -ec '
-            /work/root/host/bin/aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -O2 -std=gnu11 \
-                -Wall -Wextra -Werror -Wno-missing-field-initializers -s -fpie -pie \
-                -Wl,-z,relro,-z,now -DBIRD_INIT_CHECK="\"/run/bird/check\"" \
-                -o /tmp/probe /recipe/bird-init.c
+            source /recipe/alone.sh
+            alone -O2 -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
             cat /tmp/probe' >"$guest/bird-init-check"
 }
 if [[ $cmd = system*-test ]]; then

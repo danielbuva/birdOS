@@ -7,6 +7,7 @@
  * for something rare, it runs bird-autostart, which repairs as before.
  * The hardware is the same on every RG34XX-SP, so no control is looked for.
  *
+ *   bird-ready warm      read what the others will compare, so it is in memory by then
  *   bird-ready storage   the games' and media folders are where fixed-storage.sh puts them
  *   bird-ready prepare   what bird-autostart --prepare leaves behind
  *   bird-ready finish    the rest, up to application-contract-ready
@@ -591,10 +592,40 @@ static void storage(void)
     _exit(127);
 }
 
+/* About twenty small files all over /storage. PID 1 runs this beside the
+ * mounts `start` waits for. It only reads and judges nothing. */
+static void warm(void)
+{
+    static const char *const looked_at[] = {
+        CONFIG "retroarch/retroarch-core-options.cfg", CONFIG "retroarch/retroarch.cfg",
+        CONFIG "autostart", DEV "prewarm-retroarch", DEV "trace-autostart", DEV "authorized_keys",
+        "/storage/roms/pico-8", "/etc/profile.d/999-export" };
+    char text[4096];
+    struct stat st;
+    load(SETTINGS, settings, sizeof settings);
+    for (size_t i = 0; i < COUNT(fixed); i++)
+        load(fixed[i].path, text, sizeof text);
+    for (size_t i = 0; i < COUNT(copies); i++) {
+        load(copies[i].source, text, sizeof text);
+        load(copies[i].path, text, sizeof text);
+    }
+    for (size_t i = 0; i < COUNT(links); i++)
+        if (readlink(path(links[i].path), text, sizeof text) < 0)
+            continue;
+    for (size_t i = 0; i < COUNT(looked_at); i++)
+        if (stat(path(looked_at[i]), &st))
+            continue;
+    load(UNIT, text, sizeof text);
+}
+
 int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
+    if (argc == 2 && !strcmp(argv[1], "warm")) {
+        warm();
+        return 0;
+    }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))
         way++;
     if (argc != 2 || way == COUNT(ways))

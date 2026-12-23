@@ -118,6 +118,9 @@ static const struct service services[] = {
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/lib/systemd/systemd", "--overlays") },
+    /* Beside bird-mounts, so rocknix-autostart finds its files in memory. */
+    { .name = "bird-warm", .kind = ONESHOT, .after = "userconfig", .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-ready", "warm") },
     /* The built-in devices' udev records, checked against sysfs
      * (bird-dev.c). udevd runs only around device events: the coldplug
      * after the menu or a queued game, a USB or Bluetooth device. */

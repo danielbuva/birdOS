@@ -351,10 +351,10 @@ python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-dim /recipe/bird-dim.c
-"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
-    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -o usr/bin/bird-ready /recipe/bird-ready.c
+# One file each, without shared libraries.
+source /recipe/alone.sh
+alone_prepare
+alone -Os -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.
 mkdir -p /tmp/phone
@@ -367,16 +367,16 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
-pid1_flags=(-mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
-    -Wno-missing-field-initializers -s -fpie -pie -Wl,-z,relro,-z,now)
-"$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
-    -o usr/lib/systemd/systemd /recipe/bird-init.c
+alone -O2 -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
     ln -s ../lib/systemd/systemd "$link"
 done
-"$host/aarch64-birdos-linux-gnu-gcc" "${pid1_flags[@]}" \
-    -o usr/bin/bird-dev /recipe/bird-dev.c
+alone -O2 -o usr/bin/bird-dev /recipe/bird-dev.c
+for file in usr/lib/systemd/systemd usr/bin/bird-ready usr/bin/bird-dev; do
+    segments=$("$host/aarch64-birdos-linux-gnu-readelf" -lW "$file")
+    if [[ $segments = *INTERP* ]]; then exit 1; fi
+done
 # Never advertise the profile shortcut with a pre-integration SDK volume.
 # Check before moving the frontend into an optional pack.
 check_session() {
