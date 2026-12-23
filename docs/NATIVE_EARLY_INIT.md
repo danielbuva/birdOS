@@ -284,3 +284,30 @@ AWK extraction, so keep their precise test anchor.
 The next major native transfer is the storage mount batch; wait for
 the owner canonical SYSTEM/failure guest material before changing
 mount or switch-root authority. No card or verification changes.
+
+### Regression and next ownership boundary (host / analysis)
+
+Full serial Linux wrapper on `282264e` using authenticated rootless
+Clang, GCC14, QEMU user 10.0.13/system 8.2.2 and FAT/exFAT/ext4,
+DTC and SquashFS tools: **157 passed, 1 failed, 29 facility skips
+in 603 seconds**. The only failure is `test-uboot-panel.sh` because
+LeakSanitizer cannot inspect processes in this cloud host; isolated
+unmodified retry reproduced it. Diagnostic retry with leak detection
+disabled passed, not a replacement for the original sanitizer run.
+No fixture was weakened. The native, stock-root storage, migration,
+FAT, release/source and documentation tests passed.
+
+Independent read-only review confirms the exact final sequence in
+the regenerated pinned init: move /dev, /proc, /sys, /run to the
+matching /sysroot paths, remove /tmp, then overlay setup, remaining
+handoff flags/logging and the original switch_root. Today the four
+moves are separate unchecked BusyBox commands. A native batch must
+not silently replay a partial move, skip later moves on interruption,
+or change this existing failure policy without owner review. A
+disposable guest can test exact MS_MOVE sequence, mountinfo, retained
+descriptors and bounded failure handling; only complete canonical
+SYSTEM then tests the actual final owner and recovery paths.
+The nominal native anchor 500 × 1 ms loop likewise needs a delayed
+real-guest/owner case near the boundary, because removal of fork
+overhead may reduce elapsed wait vs the old process-per-poll loop.
+Await the audit's 153 exact program list before claiming coverage.
