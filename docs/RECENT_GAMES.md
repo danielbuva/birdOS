@@ -71,7 +71,7 @@ by about 6 KB in both copies and 112 bytes of RAM.
 ## The log
 
 `Bird/state/recent.txt` was one path, replaced at each launch. It is now a list of
-launches, newest last, one [address](MENU.md#addresses) a line: a path, or `app:` and a name.
+launches, newest last, one [address](MENU.md#addresses) a line: a path, or `app:` and a name. [Installed apps](MENU.md#rows-of-installed-apps) are in it the same way.
 Old files are valid as they are.
 
 - **A launch only adds.** It writes a newline, the path and a newline in one write,
