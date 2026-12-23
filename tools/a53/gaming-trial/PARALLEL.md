@@ -94,13 +94,22 @@ settings, also when the file itself is not in the table, such as a translation. 
 
 ## Brightness
 
-[parallel-gamma.patch](../../system/parallel-gamma.patch), last. Star Fox 64 came out much too dark on A. It
+[parallel-gamma.patch](../../system/parallel-gamma.patch). Star Fox 64 came out much too dark on A. It
 draws a dark picture and lets the console brighten it on the way out, and no renderer here did that
 (upstream's master of 2026-12-23 doesn't either). The last copy of a finished picture is now a draw with
 the console's curve while the game asks for it, so it needs no further pass. Upstream's own test, extended by
 the patch, passes with GL and GLES 2 on software drawing:
 `make test_glsm_draw_target_gles && EGL_PLATFORM=surfaceless ./test_glsm_draw_target_gles`.
 **Owed on A:** Star Fox 64 beside the present core, and the speed.
+
+## The same picture again
+
+[parallel-repeat.patch](../../system/parallel-repeat.patch), last. Most games draw 30 or 20 pictures a
+second, but the core handed over 60: in each slice without a new one it copied the last again, and RetroArch
+drew and queued it again. It now says "the same picture", as our patch for the core before it did, and
+[bird-repeat.patch](../../system/bird-repeat.patch) leaves out the copy, the drawing and the flip. The same
+test covers it, also for a frontend that takes turns between framebuffers. **Owed on A:** speed, sound
+breaks and time from press to picture of Star Fox 64 and Mario Kart 64, with and without.
 
 ## Licenses of what is compiled
 

@@ -121,7 +121,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-angrylion.patch").write_text(diff("notes.txt", before, without))
     started = before.replace("stage=raw", "stage=start")
     (recipe / "parallel-start.patch").write_text(diff("notes.txt", without, started))
-    (recipe / "parallel-gamma.patch").write_text(diff("notes.txt", started, before.replace("stage=raw", "stage=gamma")))
+    bright = before.replace("stage=raw", "stage=gamma")
+    (recipe / "parallel-gamma.patch").write_text(diff("notes.txt", started, bright))
+    (recipe / "parallel-repeat.patch").write_text(diff("notes.txt", bright, before.replace("stage=raw", "stage=repeat")))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
 
     # The archive helper adds the distribution-test directory. Its
@@ -178,7 +180,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == before.replace("stage=raw", "stage=gamma")
+    assert (work / "notes.txt").read_text() == before.replace("stage=raw", "stage=repeat")
     assert [p.name for p in work.glob("mupen64plus-*")] == ["mupen64plus-core"]
 
     # Real CLI verifies *all* selected root/submodule archives before any

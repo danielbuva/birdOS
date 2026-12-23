@@ -25,7 +25,7 @@ index 04a2a90..5420096 100644
           return;
        }
 diff --git a/libretro/glsm/glsm.c b/libretro/glsm/glsm.c
-index 5f024a7..39881fb 100644
+index 5f024a7..89dad22 100644
 --- a/libretro/glsm/glsm.c
 +++ b/libretro/glsm/glsm.c
 @@ -294,6 +294,7 @@ static bool front_valid;
@@ -36,7 +36,16 @@ index 5f024a7..39881fb 100644
  static GLuint frontend_framebuffer;
  
  static GLenum active_texture;
-@@ -2882,6 +2883,12 @@ static void glsm_draw_target_free(void)
+@@ -2802,6 +2803,8 @@ static void glsm_state_setup(void)
+    front_fbo   = 0;
+    front_color = 0;
+    front_valid = false;
++   gamma_program = 0;
++   gamma_buffer  = 0;
+    draw_w      = 0;
+    draw_h      = 0;
+    draw_failed = false;
+@@ -2882,6 +2885,12 @@ static void glsm_draw_target_free(void)
        glDeleteTextures(1, &front_color);
     if (draw_depth)
        glDeleteRenderbuffers(1, &draw_depth);
@@ -49,7 +58,7 @@ index 5f024a7..39881fb 100644
     draw_fbo    = 0;
     draw_color  = 0;
     draw_depth  = 0;
-@@ -2901,11 +2908,62 @@ static GLuint glsm_colour_texture(unsigned w, unsigned h)
+@@ -2901,11 +2910,62 @@ static GLuint glsm_colour_texture(unsigned w, unsigned h)
     glBindTexture(GL_TEXTURE_2D, tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -112,7 +121,7 @@ index 5f024a7..39881fb 100644
  static void glsm_draw_target_alloc(void)
  {
     GLint prev_tex = 0, prev_rb = 0;
-@@ -2976,6 +3034,8 @@ static void glsm_draw_target_alloc(void)
+@@ -2976,6 +3036,8 @@ static void glsm_draw_target_alloc(void)
        glClear(GL_COLOR_BUFFER_BIT);
     }
  
@@ -121,7 +130,7 @@ index 5f024a7..39881fb 100644
     glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
     glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)prev_rb);
     glBindFramebuffer(GL_FRAMEBUFFER, frontend_framebuffer);
-@@ -3032,13 +3092,31 @@ void glsm_draw_target_present(void)
+@@ -3032,13 +3094,31 @@ void glsm_draw_target_present(void)
   * is a frame to present: the frontend gets one every slice, as from
   * GLideN64, and never has to present one again from a framebuffer it
   * has since handed out for another. */
@@ -154,7 +163,7 @@ index 5f024a7..39881fb 100644
  #ifdef GLSM_HAVE_BLIT
     glBindFramebuffer(GL_READ_FRAMEBUFFER, front_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frontend_framebuffer);
-@@ -3363,6 +3441,8 @@ static bool glsm_state_ctx_destroy(void *data)
+@@ -3363,6 +3443,8 @@ static bool glsm_state_ctx_destroy(void *data)
     front_fbo   = 0;
     front_color = 0;
     front_valid = false;
