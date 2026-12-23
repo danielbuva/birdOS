@@ -7,6 +7,8 @@ interchangeable, the early menu included, and whether that needs `switch_root`.
 supervisor's side and a [check for any menu](#adding-one). Choosing a frontend, the archive in two pieces and a second real
 frontend are **not built**. Keeping the menu in the early start is the coordinator's choice of 2026-12-23
 after the shelf experiment (usable 5 ms later on A, device); dani has not decided it.
+**Open for dani: one build with several menus, or a build per theme**, the [standing rule](../themes/README.md). Until then
+nobody builds the choice or a second menu. No code for either exists on any branch.
 Labels: **device**, **guest** (emulated, order and function only), **host** and **estimate**.
 
 ## Answer
@@ -151,6 +153,10 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 * **The choice is a line in an unsigned file** on BIRD-DATA. It can only name a signed part. Missing or damaged means ours.
 * **The updater, the rescue tool and the image maker write the archive**: the common part, padding, then the
   chosen frontend. About 1 MB, replaced in the build's folder like any boot file. The start reads one file as today and decides nothing.
+* **A simpler way, found 2026-12-23 by reading the code (proposal, not built):** the build carries a finished, signed archive for
+  each menu, and beside it a signed `extlinux.conf` that names it. Choosing puts that file in place of the start file, with the exchange the
+  updater already uses. Nothing is assembled on the handheld and our archive keeps its exact bytes. It costs BIRD one
+  whole archive a menu. `offline.py` and `bird-rescue.c` accept only one archive name today, so both would change.
 * **An update** builds the new archive with the same choice. If the new build no longer has that frontend, it takes ours
   and says so. Frontend and system always come from the same build, so the contract can change between builds.
 * **Changing it on the handheld** means writing that file and restarting. This is not switching while running, so it keeps
@@ -177,7 +183,9 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
    [`plain.c`](../tools/frontend/plain.c) is the smallest one that keeps the contract, 200 lines, for tests only.
 2. **Put the later program** at `/usr/lib/bird-frontends/NAME` in SYSTEM. The supervisor starts it if the early one wrote `NAME` and left with an action.
    Otherwise it starts ours. With our menu this costs one look at the size of a file, once a start.
-3. **Run the check.** It starts both programs in an emulated handheld with a late pad, a late card and a moving root, and plays key presses:
+3. **Leave the card alone between storage ready and `application-contract-ready`.** The shelf read its pictures there, and
+   games and apps were ready 65 to 300 ms later (device, A). `check.py` does not test this.
+4. **Run the check.** It starts both programs in an emulated handheld with a late pad, a late card and a moving root, and plays key presses:
 
 ```sh
 tools/frontend/check.py KERNEL MODULES EARLY LATER OUT aaaa=10 uaa=22 uaua=11
