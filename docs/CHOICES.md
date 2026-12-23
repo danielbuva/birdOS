@@ -171,6 +171,10 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   ignore trailing space. Lines for [hidden menu rows](MENU.md#tiles) follow the parts.
 - The nine home tiles go into `Bird/state/home-tiles`, in a reserved 128 bytes. The full
   image must hold both files as spaces and a newline before it is cut.
+- Apps ([APPS](APPS.md)) work the same way: every app the page may offer lies in the full image as
+  `Bird/apps/ID-NUMBER.birdapp`, beside an `installed.tsv` of 8192 bytes, spaces and a newline. `card_parts.py`
+  reads name, sizes and list lines from each package into `card.json`, so the page needs no other
+  source. The page writes the list for the chosen ones. Switch: `offer.parts.apps`, off.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

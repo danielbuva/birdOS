@@ -45,12 +45,15 @@ begin:
 
 	ldr	x0, =stack_end
 	mov	sp, x0
+	ldr	x0, =image_end
+	ldr	w21, [x0]			/* the tree BL31 read, before it goes */
 	ldr	x0, =bss_start
 	ldr	x1, =bss_end
 2:	stp	xzr, xzr, [x0], #16
 	cmp	x0, x1
 	b.lo	2b
 	mov	x0, x20
+	mov	w1, w21
 	bl	boot
 	b	.
 

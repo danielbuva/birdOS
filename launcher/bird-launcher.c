@@ -152,7 +152,7 @@ typedef signed long s64;
 #endif
 #define UI_RESUME_MAGIC 0x42495246U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 9U
+#define FRAME_RESUME_VERSION 10U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -344,6 +344,8 @@ struct fb_var_screeninfo {
 #define MENU_PAGE_ROWS (MENU_CONTENT_H / MENU_ROW_SPACING)
 #define SYSTEM_ROWS MENU_PAGE_ROWS
 #define GAME_ROWS MENU_PAGE_ROWS
+/* A full page, the root without a tile and every app. */
+#define MENU_ROWS_MAX (MENU_PAGE_MAX + 1U + MENU_APPS)
 #define MENU_MAIN_ROW_START_Y MENU_CONTENT_Y
 #define MENU_MAIN_ROW_SPACING MENU_ROW_SPACING
 #define MENU_MAIN_ROW_H MENU_ROW_H
@@ -443,6 +445,8 @@ struct ui_resume_state {
     /* menu_hidden in two halves, so rows this card leaves out never flash. */
     u32 hidden_low;
     u32 hidden_high;
+    /* The installed apps whose node numbers this record uses. */
+    u32 app_rows_tag;
     u32 favorite_exit;
     u8 home_tile[(MENU_TILES + 3U) & ~3U];
 };
@@ -607,11 +611,16 @@ static const char *selected_status = "DIRECT FRAMEBUFFER READY";
  * ones without. */
 static u32 menu_page;
 static int catalog_runtime_active;
-static u8 menu_row[MENU_PAGE_MAX];
+static u8 menu_row[MENU_ROWS_MAX];
 static u32 menu_row_count;
-static u32 menu_row_muted; /* a bit a row */
+static u32 menu_row_muted; /* a bit a tile, on Home only */
 /* A bit a node this card leaves out. Home's bit: the card has been asked. */
 static u64 menu_hidden;
+/* Rows of installed apps are the nodes after the fixed ones. */
+static u32 menu_node_count = MENU_NODE_COUNT;
+static char app_rows_text[8193];
+static u32 app_rows_tag; /* 0: none */
+static int app_rows_read;
 /* A setting row shows its value once the card has been read. */
 static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
@@ -2727,7 +2736,7 @@ static __attribute__((noinline, minsize)) int item_exists(u32 item) {
     switch (item >> 24) {
     case 0U: return index < catalog.entry_count;
     case ITEM_MEDIA >> 24: return index < catalog.media_entry_count;
-    case ITEM_NODE >> 24: return index && index < MENU_NODE_COUNT;
+    case ITEM_NODE >> 24: return index && index < menu_node_count;
     case ITEM_SYSTEM >> 24: return index < catalog.system_count;
     case ITEM_CATEGORY >> 24: return index < catalog.media_category_count;
     default: return 0;
@@ -2783,7 +2792,7 @@ static __attribute__((noinline, minsize)) u32 find_item(const char *line,
                     return ITEM_MEDIA | i;
         return ITEM_NONE;
     }
-    for (u32 node = 1U; node < MENU_NODE_COUNT; node++)
+    for (u32 node = 1U; node < menu_node_count; node++)
         if (line_is(line, length, menu_node[node].app ? menu_node[node].app
                                                       : menu_node[node].key))
             return ITEM_NODE | node;
@@ -2860,7 +2869,12 @@ static __attribute__((noinline, minsize)) int set_item_favorite(u32 item, int en
 static __attribute__((noinline, minsize)) int item_can_be_recent(u32 item) {
     return item_exists(item) &&
            (item < ITEM_NODE ||
-            (item < ITEM_SYSTEM && menu_node[item & ITEM_INDEX].app));
+            (item < ITEM_SYSTEM && menu_node[item & ITEM_INDEX].recent));
+}
+
+/* An app that is not wanted is removed, so only fixed rows can be hidden. */
+static __attribute__((noinline, minsize)) int node_is_hidden(u32 node) {
+    return node < MENU_NODE_COUNT && (menu_hidden >> node & 1U);
 }
 
 static int match_favorite_line(const char *line, u32 length, u8 *bitmap,
@@ -2868,7 +2882,7 @@ static int match_favorite_line(const char *line, u32 length, u8 *bitmap,
     u32 item = find_item(line, length);
     if (item == ITEM_NONE ||
         (item >= ITEM_NODE && item < ITEM_SYSTEM &&
-         (menu_hidden >> (item & ITEM_INDEX) & 1U)))
+         node_is_hidden(item & ITEM_INDEX)))
         return 0;
     if (item >= ITEM_MEDIA) return set_item_favorite(item, 1);
     if (!bitmap_is_favorite(bitmap, item)) {
@@ -3064,6 +3078,7 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->catalog_tag = (u32)catalog.id_a;
     state->hidden_low = (u32)menu_hidden;
     state->hidden_high = (u32)(menu_hidden >> 32);
+    state->app_rows_tag = app_rows_tag;
     state->favorite_exit = favorite_exit;
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
         state->home_tile[i] = i < MENU_TILES ? home_tile[i] : 0U;
@@ -3114,7 +3129,7 @@ static int write_handoff_action(int action) {
 #ifdef HANDOFF_ACTION_PATH
     char value[3];
     long fd;
-    if (action < ACTION_LAUNCH || action > ACTION_SLEEP) return 0;
+    if (action < ACTION_LAUNCH || action > ACTION_OPEN_APP) return 0;
     value[0] = (char)('0' + action / 10);
     value[1] = (char)('0' + action % 10);
     value[2] = '\n';
@@ -3157,6 +3172,12 @@ static __attribute__((noinline, minsize)) u32 media_category_count(void) {
     return catalog.watch_count;
 }
 
+static u32 media_app_count(u32 section);
+
+static __attribute__((noinline, minsize)) u32 media_row_count(void) {
+    return media_app_count(media_section) + media_category_count();
+}
+
 /* Ports have their own page, so Systems lists every other system. */
 static __attribute__((noinline, minsize)) u32 ports_system(const struct catalog_view *c) {
     u32 system = 0U;
@@ -3173,11 +3194,31 @@ static u32 row_of_system(u32 system) {
     return system - (system > ports_system(&catalog));
 }
 
+/* The next app on a page or in a list after the given node, or 0. */
+static __attribute__((noinline, minsize)) u32 next_app(u32 page, u32 node) {
+    if (node < MENU_NODE_COUNT) node = MENU_NODE_COUNT - 1U;
+    while (++node < menu_node_count)
+        if (menu_node[node].parent == page) return node;
+    return 0U;
+}
+
+/* Listen, Read and Watch show their apps first, before the card's albums. */
+static __attribute__((noinline, minsize)) u32 media_app_count(u32 section) {
+    u32 count = 0U, node = 0U;
+    u32 page = menu_list_node[MENU_LIST_LISTEN + section -
+                              CATALOG_MEDIA_SECTION_LISTEN];
+    while ((node = next_app(page, node))) count++;
+    return count;
+}
+
 static __attribute__((noinline, minsize)) u32 list_count(u32 list) {
     u32 ports;
-    if (list == MENU_LIST_LISTEN) return catalog.listen_count;
-    if (list == MENU_LIST_READ) return catalog.read_count;
-    if (list == MENU_LIST_WATCH) return catalog.watch_count;
+    if (list == MENU_LIST_LISTEN)
+        return media_app_count(CATALOG_MEDIA_SECTION_LISTEN) + catalog.listen_count;
+    if (list == MENU_LIST_READ)
+        return media_app_count(CATALOG_MEDIA_SECTION_READ) + catalog.read_count;
+    if (list == MENU_LIST_WATCH)
+        return media_app_count(CATALOG_MEDIA_SECTION_WATCH) + catalog.watch_count;
     if (list == MENU_LIST_FAVORITES) return favorite_rows();
     if (list == MENU_LIST_RECENT) return recent_shown();
     ports = ports_system(&catalog);
@@ -3266,12 +3307,13 @@ static __attribute__((noinline, minsize)) void remember_home_tiles(void) {
 static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 index) {
     const struct menu_node *node = &menu_node[index];
     u32 spare;
-    if (menu_hidden >> index & 1U) return 0;
+    if (node_is_hidden(index)) return 0;
     if (node->kind == MENU_KIND_LIST)
         return list_count(node->target) || !list_known(node->target);
     if (node->kind != MENU_KIND_PAGE) return 1;
     for (u32 child = node->first; child < node->first + node->count; child++)
         if (menu_node_leads_somewhere(child)) return 1;
+    if (next_app(index, 0U)) return 1;
     spare = spare_root();
     return spare && menu_parent(spare) == index &&
            menu_node_leads_somewhere(spare);
@@ -3302,6 +3344,7 @@ static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node
         for (u32 child = menu_node[page].first;
              child < menu_node[page].first + (u32)menu_node[page].count; child++)
             add_menu_row(child, node);
+        for (u32 app = 0U; (app = next_app(page, app));) add_menu_row(app, node);
         if (spare && menu_parent(spare) == page) {
             u32 row = selection;
             add_menu_row(spare, node);
@@ -3352,8 +3395,14 @@ static u32 item_on_row(u32 row) {
             row < catalog_system_entry_count(active_system))
             item = catalog_system_first(active_system) + row;
     } else if (view == VIEW_MEDIA_CATEGORIES) {
-        if (row < media_category_count())
-            item = ITEM_CATEGORY | (media_category_first() + row);
+        u32 apps = media_app_count(media_section), node = 0U;
+        if (row < apps) {
+            do node = next_app(view_node(), node);
+            while (row--);
+            item = ITEM_NODE | node;
+        } else if (row - apps < media_category_count()) {
+            item = ITEM_CATEGORY | (media_category_first() + row - apps);
+        }
     } else if (active_media_category < catalog.media_category_count &&
                row < catalog_media_category_entry_count(active_media_category)) {
         item = ITEM_MEDIA |
@@ -3394,10 +3443,16 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     menu_hidden = hidden;
     for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = state.home_tile[i];
     if (state.view == VIEW_MENU) {
-        if (state.active_index >= MENU_NODE_COUNT ||
-            state.selection >= MENU_NODE_COUNT || !state.selection ||
-            menu_node[state.active_index].kind != MENU_KIND_PAGE ||
-            menu_parent(state.selection) != state.active_index)
+        if (state.active_index >= MENU_NODE_COUNT || !state.selection ||
+            menu_node[state.active_index].kind != MENU_KIND_PAGE)
+            goto invalid;
+        /* After an app came or went, another one's number means nothing. Any
+         * number past the end leads to the last row before it. */
+        if (state.selection >= MENU_NODE_COUNT && state.active_index &&
+            state.app_rows_tag != app_rows_tag)
+            state.selection = MENU_NODE_COUNT + MENU_APPS;
+        else if (state.selection >= menu_node_count ||
+                 menu_parent(state.selection) != state.active_index)
             goto invalid;
         (void)go_to_menu_page(state.active_index, state.selection);
         favorite_exit = menu_page ? state.favorite_exit : 0U;
@@ -3426,7 +3481,11 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
             state.active_index > CATALOG_MEDIA_SECTION_WATCH)
             goto invalid;
         media_section = state.active_index;
-        if (state.selection >= media_category_count()) goto invalid;
+        if (state.selection >= media_row_count()) {
+            if (!media_row_count() || state.app_rows_tag == app_rows_tag)
+                goto invalid;
+            state.selection = 0U;
+        }
     } else {
         goto invalid;
     }
@@ -3697,6 +3756,7 @@ static u32 qualify_frame_resume(
     capture_ui_resume_state(&current);
     if (state->ui.magic != current.magic ||
         state->ui.catalog_tag != current.catalog_tag ||
+        state->ui.app_rows_tag != current.app_rows_tag ||
         state->ui.view != current.view ||
         state->ui.selection != current.selection)
         return FRAME_RECOVERY_MISMATCH;
@@ -3910,8 +3970,10 @@ static u32 recent_shown(void) {
     return recent_count < recent_limit ? recent_count : recent_limit;
 }
 
-static int recent_pages(void) {
-    return view == VIEW_RECENT && recent_shown() > GAME_ROWS;
+/* L1 and R1 turn pages. A page of the tree and Recent usually fit. */
+static __attribute__((noinline, minsize)) int view_has_pages(void) {
+    if (view == VIEW_MENU) return menu_row_count > MENU_PAGE_ROWS;
+    return view != VIEW_RECENT || recent_shown() > GAME_ROWS;
 }
 
 static __attribute__((minsize)) u32 read_recent_limit(void) {
@@ -4395,7 +4457,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_GAMES) return catalog_system_entry_count(active_system);
     if (view == VIEW_FAVORITES) return favorite_rows();
     if (view == VIEW_RECENT) return recent_shown();
-    if (view == VIEW_MEDIA_CATEGORIES) return media_category_count();
+    if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }
 
@@ -4405,8 +4467,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
  * two-row dirty update. Selection alone therefore reconstructs the exact page
  * after resume without adding another persisted state field. */
 static u32 viewport_first(u32 current_view, u32 current_selection) {
-    /* A page of the tree never has more than one screen. */
-    if (current_view == VIEW_MENU) return 0U;
+    (void)current_view;
     return (current_selection / MENU_PAGE_ROWS) * MENU_PAGE_ROWS;
 }
 
@@ -4816,6 +4877,10 @@ static void restore_selected_text_scroll(u32 offset) {
         selected_text_scroll.offset = 0U;
 }
 
+static __attribute__((noinline, minsize)) int row_is_muted(u32 row) {
+    return view == VIEW_MENU && !menu_page && (menu_row_muted >> row & 1U);
+}
+
 static void draw_list_row(u32 item_index, u32 screen_row,
                           const struct launcher_palette *palette) {
     u32 item = item_on_row(item_index);
@@ -4823,7 +4888,7 @@ static void draw_list_row(u32 item_index, u32 screen_row,
     int is_selected = item_index == selection;
     int top = MENU_CONTENT_Y + (int)screen_row * MENU_ROW_SPACING;
     int y = top + 5;
-    u32 tone = view == VIEW_MENU && (menu_row_muted >> item_index & 1U)
+    u32 tone = row_is_muted(item_index)
                    ? palette->inert
                    : is_selected ? palette->ink : palette->primary;
 
@@ -4948,7 +5013,7 @@ static __attribute__((noinline)) int current_selection_matches_pending(void) {
 static int item_can_be_favorite(u32 item) {
     u32 node = item & ITEM_INDEX;
     if (!item_exists(item)) return 0;
-    if (item < ITEM_NODE || item >= ITEM_SYSTEM || menu_node[node].app) return 1;
+    if (item < ITEM_NODE || item >= ITEM_SYSTEM || menu_node[node].recent) return 1;
     if (!menu_node[node].parent || (menu_node[node].kind != MENU_KIND_PAGE &&
                                     menu_node[node].kind != MENU_KIND_LIST))
         return 0;
@@ -4963,7 +5028,7 @@ static const char *selected_action(void) {
     if (current_selection_matches_pending()) return "CANCEL";
     if (view != VIEW_MENU)
         return item != ITEM_NONE && item >= ITEM_NODE ? "OPEN" : "PLAY";
-    if (kind == MENU_KIND_INFO || (menu_row_muted >> selection & 1U)) return 0;
+    if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
     return kind == MENU_KIND_SETTING ? "CHANGE" : "SELECT";
 }
 
@@ -5017,7 +5082,7 @@ static void draw_pending_status(const struct launcher_palette *palette) {
 static void draw_help(const struct launcher_palette *palette) {
     const int gap = 10;
     const char *action = selected_action();
-    int paged = view != VIEW_MENU && (view != VIEW_RECENT || recent_pages());
+    int paged = view_has_pages();
     int favorite_action = selected_can_be_favorite();
     const char *favorite_label = view == VIEW_FAVORITES ? "DEL" : "FAV";
     int show_back = view != VIEW_MENU || menu_page;
@@ -5367,7 +5432,7 @@ static int service_selected_text_scroll(void) {
 static __attribute__((noinline, minsize)) int publish_handoff_action(int action) {
     if (write_handoff_action(action) == 0) return 0;
     clear_frame_resume();
-    if (action == ACTION_LAUNCH)
+    if (action == ACTION_LAUNCH || action == ACTION_OPEN_APP)
         fixed_unlink(LAUNCH_REQUEST);
     /* The launch already moved its game to the top. */
     if (view == VIEW_RECENT) pending_render_invalid |= RENDER_INVALID_CONTENT;
@@ -5806,7 +5871,7 @@ static __attribute__((noinline, minsize)) void draw_setting(void) {
     if (setting_is_tile(menu_node[selected_node()].target))
         draw_content_and_status_update(); /* two rows read differently */
     else
-        draw_selection_update(selection, 0U);
+        draw_selection_update(selection, viewport_first(view, selection));
 }
 
 static __attribute__((noinline, minsize)) void show_setting(u32 node, u32 value) {
@@ -5931,7 +5996,7 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
                                     append_text(reserve_text, 0U, "RAM RESERVE: "),
                                     mib), " MB");
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
-    draw_selection_update(selection, 0U);
+    draw_selection_update(selection, viewport_first(view, selection));
 }
 
 /* What this card says about the menu: the parts and rows it leaves out
@@ -5974,8 +6039,127 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
 #endif
 }
 
+/* The page an app asks for. A name this build does not have leads to the
+ * nearest page above it, and to Tools if there is none. */
+static __attribute__((noinline, minsize)) u32 find_app_page(const char *name, u32 length) {
+    while (length) {
+        for (u32 node = 1U; node < MENU_NODE_COUNT; node++) {
+            const char *key = menu_node[node].key + 5; /* without menu- */
+            u32 i = 0U;
+            if (menu_node[node].kind != MENU_KIND_PAGE &&
+                (menu_node[node].kind != MENU_KIND_LIST ||
+                 menu_node[node].target < MENU_LIST_LISTEN))
+                continue;
+            while (i < length && key[i] == (name[i] == '.' ? '-' : name[i])) i++;
+            if (i == length && !key[i] && node != MENU_NODE_QUIT &&
+                node != MENU_NODE_MANAGE_APPEARANCE_TILES)
+                return node;
+        }
+        while (--length && name[length] != '.') {}
+    }
+    return MENU_NODE_TOOLS;
+}
+
+/* The list of installed apps, written whole by whatever installs and removes
+ * them (docs/MENU.md, Rows of installed apps). Its row lines become nodes like
+ * the fixed ones, so every list, Recent and Favorites treat them the same. The
+ * text stays in memory because the nodes point into it. */
+#define APP_ROWS_PATH "/storage/bird-data/Bird/apps/installed.tsv"
+#define APP_ROWS_HEADER "bird-apps 1\n"
+#define APP_ADDRESS_MAX 40U
+
+/* The last line counts the ones before it. Without it the file is half there. */
+static __attribute__((noinline, minsize)) int app_rows_are_whole(const char *text) {
+    u32 lines = 0U, count = 0U;
+    for (; *text && !string_starts_with(text, "end\t"); lines++) {
+        while (*text && *text != '\n') text++;
+        if (*text) text++;
+    }
+    if (!*text) return 0;
+    for (text += 4; *text >= '0' && *text <= '9' && count < 10000U; text++)
+        count = count * 10U + (u32)(*text - '0');
+    return text[-1] != '\t' && text[0] == '\n' && !text[1] && count == lines;
+}
+
+/* Small letters, digits and dashes, and for one of several rows of an app a
+ * slash and its name. */
+static __attribute__((noinline, minsize)) int app_address_is_valid(const char *text, u32 length) {
+    u32 part = 0U, slashes = 0U;
+    if (length > APP_ADDRESS_MAX) return 0;
+    for (u32 i = 0U; i < length; i++, part++) {
+        char c = text[i];
+        if (c == '/' && part && !slashes++) {
+            part = (u32)-1;
+            continue;
+        }
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+            return 0;
+    }
+    return part != 0U;
+}
+
+static __attribute__((noinline, minsize)) void add_app_row(const char *line, u32 length) {
+    static char address[MENU_APPS][4U + APP_ADDRESS_MAX + 1U];
+    struct menu_node *node = &menu_node[menu_node_count];
+    char *own = address[menu_node_count - MENU_NODE_COUNT];
+    /* Where each field starts; a fifth would start after the end. */
+    u32 at[4] = {0U, length, length, length}, fields = 1U, size, root;
+    for (u32 i = 0U; i < length; i++) {
+        if (line[i] != '\t') continue;
+        if (fields == 4U) return;
+        at[fields++] = i + 1U;
+    }
+    if (fields != 4U || !line_starts(line, at[1], "row\t")) return;
+    size = at[2] - at[1] - 1U;
+    if (!app_address_is_valid(line + at[1], size) || at[3] == length ||
+        length - at[3] > MENU_TEXT_MAX)
+        return;
+    for (u32 i = at[3]; i < length; i++)
+        if (line[i] < ' ' || line[i] > 'Z') return;
+    (void)append_text(own, 0U, "app:");
+    for (u32 i = 0U; i < size; i++) own[4U + i] = line[at[1] + i];
+    own[4U + size] = 0;
+    /* A fixed row or an earlier line has that name. */
+    if (find_item(own, size + 4U) != ITEM_NONE) return;
+    node->label = line + at[3];
+    node->key = node->app = own;
+    node->kind = MENU_KIND_OPEN;
+    node->target = ACTION_OPEN_APP;
+    node->parent = (u8)find_app_page(line + at[2], at[3] - at[2] - 1U);
+    for (root = node->parent; menu_node[root].parent;)
+        root = menu_node[root].parent;
+    /* Under Manage it is a setting: no Recent, no Favorites. */
+    node->recent = root != MENU_NODE_MANAGE;
+    menu_node_count++;
+}
+
+static __attribute__((noinline, minsize)) void read_app_rows(void) {
+    char *at = app_rows_text;
+    long size;
+    if (app_rows_read) return;
+    size = read_small_file(APP_ROWS_PATH, at, sizeof(app_rows_text));
+    app_rows_read = size >= 0 || size == -ENOENT;
+    if (size <= 0 || !string_starts_with(at, APP_ROWS_HEADER)) return;
+    at += sizeof(APP_ROWS_HEADER) - 1U;
+    if (!app_rows_are_whole(at)) {
+        log_text("app_rows result=incomplete\n");
+        return;
+    }
+    app_rows_tag = 2166136261U;
+    for (const char *byte = at; *byte; byte++)
+        app_rows_tag = (app_rows_tag ^ (u8)*byte) * 16777619U;
+    app_rows_tag |= 1U;
+    while (*at && menu_node_count < MENU_NODE_COUNT + MENU_APPS) {
+        char *line = at;
+        while (*at != '\n') at++; /* the last line has one too */
+        *at++ = 0;
+        add_app_row(line, (u32)(at - line) - 1U);
+    }
+}
+
 static __attribute__((noinline, minsize)) void read_card_menu(void) {
     char text[4097];
+    if (storage_ready) read_app_rows();
     if (!storage_ready || (menu_hidden & 1U)) return;
     menu_hidden = 1U;
     read_home_tiles();
@@ -6023,7 +6207,7 @@ static __attribute__((noinline, minsize)) int leave_empty_list(void) {
  * changed: usually nothing, or the tone of a row. */
 static __attribute__((noinline, minsize)) void refresh_menu(void) {
     struct launcher_palette palette;
-    u8 before[MENU_PAGE_MAX];
+    u8 before[MENU_ROWS_MAX];
     u32 page = menu_page, count = menu_row_count, muted = menu_row_muted;
     u32 selected = selection;
     int same;
@@ -6063,12 +6247,32 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
     refresh_page_info();
 }
 
+/* Which app action 23 means: its address, one line. */
+static __attribute__((noinline, minsize)) int write_app_request(u32 node) {
+    char line[42];
+    u32 length = append_text(line, 0U, menu_node[node].app + 4); /* without app: */
+    int fd = (int)fixed_create(LAUNCH_REQUEST, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int failed;
+    if (fd < 0) return -1;
+    line[length++] = '\n';
+    failed = write_exact(fd, line, length) < 0;
+    if (sys_close(fd) < 0 || failed) {
+        fixed_unlink(LAUNCH_REQUEST);
+        return -1;
+    }
+    return 0;
+}
+
 static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
+    if (menu_node[node].target == ACTION_OPEN_APP && write_app_request(node) < 0) {
+        selected_status = "APP REQUEST FAILED";
+        return ACTION_NONE;
+    }
     if (save_ui_resume() != 0) {
         selected_status = "RETURN STATE SAVE FAILED";
         return ACTION_NONE;
     }
-    if (menu_node[node].app) note_opened(ITEM_NODE | node);
+    if (menu_node[node].recent) note_opened(ITEM_NODE | node);
     selected_status = "OPENING";
     return menu_node[node].target;
 }
@@ -6291,7 +6495,7 @@ static __attribute__((noinline, minsize)) int select_current(void) {
             }
             action = start_launch(&launch);
         }
-    } else if (view == VIEW_MENU && (menu_row_muted >> selection & 1U)) {
+    } else if (row_is_muted(selection)) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
@@ -6462,7 +6666,8 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
         selection = row_of_system(active_system);
     } else if (view == VIEW_MEDIA_ENTRIES) {
         view = VIEW_MEDIA_CATEGORIES;
-        selection = active_media_category - media_category_first();
+        selection = media_app_count(media_section) + active_media_category -
+                    media_category_first();
     } else {
         (void)go_to_menu_page(menu_parent(node), node);
     }
@@ -6500,7 +6705,7 @@ static int decode_navigation_event(const struct input_event *event,
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (view != VIEW_MENU && (view != VIEW_RECENT || recent_pages()) &&
+        if (view_has_pages() &&
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
             *direction = event->code == H700_BTN_TL ? -1 : 1;
             *steps = MENU_PAGE_ROWS;
@@ -7082,19 +7287,23 @@ static __attribute__((noinline, minsize)) int remap_place(
                 place->active_system = system;
             }
         }
+    } else if (place->view == VIEW_MEDIA_CATEGORIES &&
+               place->selection < media_app_count(place->media_section)) {
+        retained = 1; /* an app, not a row of the tables */
     } else if (place->view == VIEW_MEDIA_ENTRIES || place->view == VIEW_MEDIA_CATEGORIES) {
         u32 section = place->media_section;
+        u32 apps = media_app_count(section);
         u32 first = section == CATALOG_MEDIA_SECTION_LISTEN ? c->listen_first :
                     section == CATALOG_MEDIA_SECTION_READ ? c->read_first : c->watch_first;
         u32 now_first = section == CATALOG_MEDIA_SECTION_LISTEN ? catalog.listen_first :
                         section == CATALOG_MEDIA_SECTION_READ ? catalog.read_first : catalog.watch_first;
         u32 old = place->view == VIEW_MEDIA_ENTRIES ? place->active_media_category
-                                                    : first + place->selection;
+                                                    : first + place->selection - apps;
         if (old < c->media_category_count) {
             u32 category = find_media_category_by_name(section,
                 c->pool + c->media_category_name_offsets[old]);
             if (place->view == VIEW_MEDIA_CATEGORIES) {
-                if (category < catalog.media_category_count) place->selection = category - now_first;
+                if (category < catalog.media_category_count) place->selection = apps + category - now_first;
             } else {
                 u32 match = remap_media(c, old, place->selection);
                 if (match < catalog.media_entry_count) {
@@ -8097,7 +8306,10 @@ static int application(void) {
     /* A final-root launcher (every return from content) already has storage.
      * Select the card catalogue before any saved index is interpreted. The
      * early launcher adopts it at storage readiness instead. */
-    if (!STORAGE_READY_SIGNAL[0]) catalog_load_runtime_once();
+    if (!STORAGE_READY_SIGNAL[0]) {
+        catalog_load_runtime_once();
+        read_app_rows();
+    }
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
@@ -8342,6 +8554,7 @@ service_events:
     log_text("exit reason=");
     if (exit_action == ACTION_LAUNCH) log_text("launch-request");
     else if (exit_action == ACTION_RECOVER) log_text("runtime-recovery");
+    else if (exit_action == ACTION_OPEN_APP) log_text("app");
     for (u32 node = 1U; node < MENU_NODE_COUNT; node++)
         if ((menu_node[node].kind == MENU_KIND_OPEN ||
              menu_node[node].kind == MENU_KIND_POWER) &&

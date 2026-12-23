@@ -13,6 +13,39 @@ in milliwatts yet**, and the only battery figures are voltage differences from t
 The [recorder](#measuring-it) can now give milliwatts from one 40 minute session
 that needs a hand only to unplug and plug in.
 
+## Does it reach its lowest state
+
+Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source, so
+[the session](#the-one-session-with-dani) checks it with `idle_power.py asleep`.
+
+| Part | At rest in the menu | In standby | Lowest it can go |
+| --- | --- | --- | --- |
+| Idle cores | **No.** Clock stopped, still powered | The same, at 480 MHz | Power off one by one: [written, not in a build](#idle-cores-that-power-down). Needs the loader |
+| CPU supply | 0.90 V at 480 MHz, also its lowest | The same | Off only in deep sleep of nuubOS's second kind |
+| GPU | **Yes.** 50 ms after its last job the driver stops both clocks, holds it in reset, and the power controller cuts the block's power. The menu never starts it | Yes, unless the frozen game left a job running | Its supply is shared with the rest of the chip and stays |
+| Panel, display engine | On, showing the menu | [On, dark](#on-for-nothing) | Off in deep sleep |
+| Sound | Off 5 s after the last sound | [On with a game open](#on-for-nothing) | Off |
+| SD host | Clocks off 50 ms after the last access | The same | The same |
+| Wi-Fi, radio off | Chip powered down by its driver, 3.3 V supply on | The same | Supply off, which only nuubOS does, in deep sleep |
+| Bluetooth, off | Driver not loaded, enable pin low | The same | The same |
+| USB | [Clocks on](#what-stays-powered) | The same | Off in deep sleep |
+| RAM | Full clock | Full clock | Refreshes itself in deep sleep |
+
+### With a radio on
+
+- **Wi-Fi.** The driver's power saving is on by default and nothing here turns it off.
+  The chip sleeps between beacons and also stops its own clock in between ("deep
+  LPS", on by default for this chip). Its watchdog wakes it every two seconds. The
+  card's host can't rest while the radio is on, because it waits for the card's
+  interrupt. Saving costs delay ([WIFI](WIFI.md#against-the-priorities)).
+- **Bluetooth.** The driver lists this chip as one that can't wake the console, so
+  it never rests the link: chip and serial port stay on from `on` to `off`. A
+  controller's own link can sleep between reports, which the controller asks for.
+  Nothing to switch. Off is the saving, and [off is real](BLUETOOTH.md#design).
+- **In standby** both stay as they were. muOS stops both when it sleeps. Here
+  Wi-Fi runs only behind an open screen or app, and Bluetooth has to
+  reconnect a controller afterwards, so stopping it would cost the wake.
+
 ## What still runs at the menu
 
 | Source | Rate | Verdict |
@@ -61,26 +94,44 @@ each costs is unknown.
 
 | What | Why it stays on | What it would take |
 | --- | --- | --- |
-| Codec and speaker amplifier in standby with a game open | `bird-standby` freezes the game and mutes. [bird-audio](AUDIO_SESSION.md) closes an output only after its last stream goes idle, and a frozen stream doesn't, so sound keeps running silently until the timed shutdown | `bird-audio` suspends the output on standby and opens it on wake. The wake must not get slower and the speaker must not pop, so it needs ears on a unit |
+| Codec and speaker amplifier in standby with a game open | `bird-standby` freezes the game and mutes. [bird-audio](AUDIO_SESSION.md) closes an output only after its last stream goes idle, and a frozen stream doesn't, so sound keeps running silently until the timed shutdown | The amplifier: [written, off](#speaker-amplifier-in-standby). The codec and the wakeups: `bird-audio` would have to close the output and open it again on wake, which could slow the wake. Only if the session shows that it matters |
 | Panel and display engine in standby | Standby turns off the backlight only. The panel goes on showing 60 dark pictures a second, read from RAM | Blanking costs the panel's 251 ms start on every wake, so no. Stopping only the reads from RAM might cost one picture. Unwritten |
 | USB hosts with nothing attached | See above | Stop their clocks until the port sees a device. A kernel change with hotplug at stake. Measure first |
 
 ### What others do on this chip
 
 ROCKNIX's standby is like ours, in software: it mutes, freezes the game and lowers the
-clocks, and turns the panel itself off where that is enabled. muOS and Knulli use Anbernic's
-old kernel, so their numbers don't carry over. [nuubOS](https://github.com/baf93/nuubOS)
+clocks, and turns the panel itself off where that is enabled. Its patches 0158 to 0163
+switch off display, panel pins, codec and USB clocks in deep sleep, and
+[ours take them](DEEP_SLEEP.md#what-it-is). muOS and Knulli use Anbernic's
+old 4.9 kernel, with that kernel's own deep sleep and idle cores that can lose power.
+muOS turns the panel, the speaker amplifier, both radios and their modules off when it
+sleeps, and lets Wi-Fi save power only once nobody is using the console. Mainline has no idle state for
+this chip's cores, and its device tree has none of the above. [nuubOS](https://github.com/baf93/nuubOS)
 (GPL-3.0-or-later, read at `docs/dev/platform.md`) has the deepest work:
 
 | Theirs | Here |
 | --- | --- |
 | Idle cores lose power, 74 to 78% of the time at their menu | [Written, not in a build](#idle-cores-that-power-down) |
 | Sticks read every 16 ms in menus, 100 ms with the screen off | Standby stops them. At the menu [no saving was found](#sticks-rest-without-a-reader-not-merged) |
-| Speaker amplifier off while the screen is off and nothing plays | Off 5 s after the last sound, but see above |
+| Speaker amplifier off while the screen is off and nothing plays (muOS too, in sleep) | [Written, off](#speaker-amplifier-in-standby) |
 | Wi-Fi card without power in deep sleep | Radio off whenever nothing uses it. The card's supply stays on |
 | Wi-Fi saves power except in streaming and netplay | [Always saves power](WIFI.md#against-the-priorities), which costs delay |
 | RAM alone stays on in sleep | [Compared in DEEP_SLEEP](DEEP_SLEEP.md) |
 | No figure for power: `current_now` did not move with the backlight | [Same finding](#first-unplugged-run-on-b), and [a way around it](#measuring-it) |
+
+## Speaker amplifier in standby
+
+**Host only, 2026-12-23. In the source and off.** [bird-amp.h](../tools/system/bird-amp.h)
+lets standby take the amplifier's power after it has muted a frozen game, with
+the kernel's `Speaker Switch`. The sound output stays open, so nothing has to start on
+wake. The amplifier comes back after the screen is lit and before the sound is
+unmuted. With headphones in, nothing changes. If the worker dies, the next one puts it back.
+
+It does nothing until a card has the empty file `Bird/state/standby-amp`. Without
+it, standby does one more file lookup, after the screen is off. The first 100 ms or
+so of sound after a wake may be missing while the amplifier settles (Allwinner's own
+kernel allows it that time), and only an ear can tell whether it pops: [B35](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
 
 ## Idle cores that power down
 
@@ -270,8 +321,7 @@ They stayed at full brightness for as long as they were open. Host-tested, on no
   ringing alarm lights the screen.
 - **The player** dims for music and for a paused film, never while a picture
   moves. `bird-mpv-controls` already sees every press and talks to MPV, so it
-  asks MPV which it is. This is a base file and waits on the branch
-  `dani/project-thread-ergys7` until build 16 is frozen.
+  asks MPV which it is. On `main` since build 16 was frozen, so in the build after it.
 - **The reader** doesn't dim. A minute without a press is normal on a page.
 
 **Verified source, not device (task 76):** `bird-dev watch` now ignores
