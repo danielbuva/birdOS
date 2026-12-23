@@ -394,6 +394,18 @@ Only fixed launcher content hashes and provider names are retained
 as source evidence, not upstream implementation code. These are host
 projection checks, not actual handheld or core-build compatibility.
 
+PaperPlane's nested game-local media are also reviewed from the
+verified source object store. The pinned
+[media index contract](https://github.com/PaperPlaneOS/paperplane-menu/blob/180538abfb30188631dcec55fad827ab7491290d/src/features/media_index.h#L2-L15)
+and [candidate precedence](https://github.com/PaperPlaneOS/paperplane-menu/blob/180538abfb30188631dcec55fad827ab7491290d/src/features/media_index.c#L28-L35)
+select picture, clip, label and indexed screenshot independently in
+the same ROM directory. The report records selected and alternate
+objects with exact hashes; case-equivalent winning ties and multiple
+ROMs with a matching stem are retained as ambiguous. Unassociated
+media is explicitly retained. ASCII case matching is used without
+guessing locale-specific non-ASCII equivalence. No media is decoded
+or installed, and target runtime support is not implied.
+
 To preview original organization and artwork relationships:
 ```sh
 python3 tools/migration/migrate.py metadata scratch/verified-backup

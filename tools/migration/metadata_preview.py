@@ -4,6 +4,7 @@ No files are installed, downloaded or opened through source path references.
 Original metadata and asset bytes remain in the verified object store.
 """
 import hashlib
+from collections import defaultdict
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -183,6 +184,74 @@ class Preview:
         return info
 
 
+# PaperPlane's pinned media_index.h/media_index.c define these exact
+# folder/extension precedence rules. Do not substitute other frontend rules.
+PAPERPLANE_MEDIA = {
+    "boxart": ("picture", ("png", "jpg", "jpeg"), 0),
+    ".media": ("picture", ("png",), 3),
+    "video": ("video", ("mp4",), 0),
+    ".videos": ("video", ("mp4",), 1),
+    "labels": ("label", ("png", "jpg", "jpeg"), 0),
+    "screenshots": ("screenshot", ("png", "jpg", "jpeg"), 0),
+}
+
+
+def _ascii_fold(value):
+    # C strncasecmp/FAT's ASCII behavior is verified; avoid guessing
+    # locale-specific non-ASCII equivalence in an offline projection.
+    return value.translate(str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"))
+
+
+def _paperplane_media(preview):
+    candidates, games = defaultdict(list), defaultdict(list)
+    media_records = {}
+    for path, row in preview.records.items():
+        parts = path.split("/")
+        if len(parts) < 3 or _ascii_fold(parts[0]) != "roms":
+            continue
+        media = PAPERPLANE_MEDIA.get(_ascii_fold(parts[-2]))
+        if len(parts) >= 4 and media is not None:
+            kind, extensions, base_rank = media
+            suffix = _ascii_fold(Path(parts[-1]).suffix.removeprefix("."))
+            media_records[path] = row
+            if suffix not in extensions or row["category"] != "scraped_asset":
+                continue
+            key = ("/".join(parts[:-2]), _ascii_fold(Path(parts[-1]).stem))
+            candidates[key].append({**_identity(row), "kind": kind, "rank": base_rank + extensions.index(suffix)})
+        elif row["category"] == "game":
+            key = ("/".join(parts[:-1]), _ascii_fold(Path(parts[-1]).stem))
+            games[key].append(row)
+    items, seen = [], set()
+    for key, rows in sorted(games.items()):
+        if not candidates.get(key):
+            continue
+        by_kind = defaultdict(list)
+        for candidate in candidates[key]:
+            by_kind[candidate["kind"]].append(candidate)
+            seen.add(candidate["source_path"])
+        for row in rows:
+            game = preview.game(row["path"])
+            assets = []
+            for kind, alternatives in sorted(by_kind.items()):
+                ordered = sorted(alternatives, key=lambda a: (a["rank"], a["source_path"]))
+                first = ordered[0]["rank"]
+                ties = sum(a["rank"] == first for a in ordered) != 1
+                for candidate in ordered:
+                    if len(rows) != 1 or game["status"] != "proposed":
+                        status, reason = "retained", "source game identity is ambiguous or unsupported"
+                    elif ties and candidate["rank"] == first:
+                        status, reason = "retained", "same precedence candidates collide"
+                    elif ties or candidate["rank"] != first:
+                        status, reason = "alternate", "higher precedence asset or unresolved winning tie"
+                    else:
+                        status, reason = "proposed", "source-preferred asset; target runtime mapping not implied"
+                    assets.append({**candidate, "status": status, "reason": reason})
+            items.append({**game, "assets": assets})
+    unassociated = [{**_identity(row), "reason": "unmatched or unreviewed source media; original retained"}
+                    for path, row in sorted(media_records.items()) if path not in seen]
+    return items, unassociated
+
+
 def preview_metadata(backup_dir):
     preview = Preview(backup_dir)
     collections, scraped, display, held = [], [], [], []
@@ -198,8 +267,11 @@ def preview_metadata(backup_dir):
             display.append(preview.display_names(row))
         elif row["category"] == "favorite_collection":
             held.append({**_identity(row), "reason": "unreviewed collection/favorite metadata"})
-    return {"schema": "bird-migration-metadata-preview-v1", "firmware": preview.kind,
-            "collections": collections, "gamelists": scraped, "display_maps": display,
-            "retained": held, "installed": False,
-            "notice": "Portable relationships only. Original objects retained; future destination "
-                      "adapter must verify restored game and asset identities before publication."}
+    result = {"schema": "bird-migration-metadata-preview-v1", "firmware": preview.kind,
+              "collections": collections, "gamelists": scraped, "display_maps": display,
+              "retained": held, "installed": False,
+              "notice": "Portable relationships only. Original objects retained; future destination "
+                        "adapter must verify restored game and asset identities before publication."}
+    if preview.kind == "paperplane":
+        result["paperplane_media"], result["paperplane_unassociated"] = _paperplane_media(preview)
+    return result

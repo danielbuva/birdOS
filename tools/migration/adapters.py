@@ -125,7 +125,8 @@ def _classify_rom(parts, systems, firmware):
         return Content("capture", "/".join(tail), "user capture")
     if folder in APPLICATIONS:
         return Content("application", None, "executable or app data needs compatibility review")
-    if name.casefold() in METADATA or any(x in ASSETS for x in lowered[:-1]):
+    paperplane_media = firmware == "paperplane" and any(x in {"labels", ".videos"} for x in lowered[:-1])
+    if name.casefold() in METADATA or paperplane_media or any(x in ASSETS for x in lowered[:-1]):
         return Content("scraped_asset", None, "retain artwork and source metadata; translation pending")
     if name.casefold() in {"favorites.txt", "favorites.xml", "collections.xml"}:
         return Content("favorite_collection", None, "path translation required")

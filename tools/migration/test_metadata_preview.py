@@ -9,6 +9,7 @@ import unittest
 
 from adapters import classifier
 from core import backup, inventory, verify_backup
+from desktop import report_lines
 from metadata_preview import preview_metadata
 
 CLI = Path(__file__).with_name("migrate.py")
@@ -67,6 +68,49 @@ class PortableMetadata(unittest.TestCase):
         cli = subprocess.run([sys.executable, "-B", CLI, "metadata", self.archive],
                              check=True, capture_output=True, text=True)
         self.assertEqual(json.loads(cli.stdout), report)
+        self.assertEqual(verify_backup(self.archive), manifest)
+
+    def test_paperplane_folder_media_precedence_and_ambiguity(self):
+        self.put("PaperPlane/settings.txt", b"source marker")
+        self.put("Roms/GB/A/Game.gb", b"game A")
+        self.put("Roms/GB/B/Game.gb", b"game B")
+        self.put("Roms/GB/A/boxart/game.PNG", b"preferred art")
+        self.put("Roms/GB/A/boxart/Game.jpg", b"alternate art")
+        self.put("Roms/GB/A/.media/Game.png", b"hidden fallback")
+        self.put("Roms/GB/A/video/Game.mp4", b"preferred clip")
+        self.put("Roms/GB/A/.videos/Game.mp4", b"alternate clip")
+        self.put("Roms/GB/A/labels/Game.png", b"label")
+        self.put("Roms/GB/A/screenshots/Game.png", b"scraped shot")
+        self.put("Roms/GB/B/.media/Game.png", b"other folder art")
+        self.put("Roms/GB/B/boxart/Unused.png", b"unmatched art")
+        self.put("Roms/GB/Tie.gb", b"tie game")
+        self.put("Roms/GB/boxart/Tie.png", b"candidate one")
+        self.put("Roms/GB/boxart/tie.PNG", b"candidate two")
+        self.put("Roms/GB/Twin.gb", b"twin A")
+        self.put("Roms/GB/Twin.gbc", b"twin B")
+        self.put("Roms/GB/labels/Twin.jpg", b"ambiguous association")
+        manifest = self.prepare("paperplane")
+        for row in manifest["files"]:
+            if "/labels/" in row["path"] or "/.videos/" in row["path"]:
+                self.assertEqual(row["category"], "scraped_asset")
+                self.assertIsNone(row["destination"])
+        report = preview_metadata(self.archive)
+        by_game = {row["source_path"]: row for row in report["paperplane_media"]}
+        game_a = by_game["Roms/GB/A/Game.gb"]
+        preferred = {row["kind"]: row["source_path"] for row in game_a["assets"] if row["status"] == "proposed"}
+        self.assertEqual(preferred, {"picture": "Roms/GB/A/boxart/game.PNG",
+                                     "video": "Roms/GB/A/video/Game.mp4",
+                                     "label": "Roms/GB/A/labels/Game.png",
+                                     "screenshot": "Roms/GB/A/screenshots/Game.png"})
+        self.assertEqual(sum(row["status"] == "alternate" for row in game_a["assets"]), 3)
+        self.assertEqual(by_game["Roms/GB/B/Game.gb"]["assets"][0]["source_sha256"],
+                         hashlib.sha256(b"other folder art").hexdigest())
+        self.assertTrue(all(a["status"] == "retained" for a in by_game["Roms/GB/Tie.gb"]["assets"]))
+        for name in ("Twin.gb", "Twin.gbc"):
+            self.assertTrue(all(a["status"] == "retained" for a in by_game["Roms/GB/" + name]["assets"]))
+        self.assertEqual([row["source_path"] for row in report["paperplane_unassociated"]],
+                         ["Roms/GB/B/boxart/Unused.png"])
+        self.assertIn("PaperPlane media: 5 game records", "\n".join(report_lines("metadata", report)))
         self.assertEqual(verify_backup(self.archive), manifest)
 
     def test_minui_collections_and_display_map(self):
