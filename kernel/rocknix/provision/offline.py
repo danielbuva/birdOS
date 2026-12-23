@@ -1322,8 +1322,14 @@ def revert_build(flash, data, public):
     previous = installed_build(flash, data, public, others[0])
     if previous["build"] > active["build"]:
         sync_volume(flash)  # A retry after the selector already moved back.
-        return dict(action="reverted", release=active["release"])
-    select_build(flash, data, previous, public)
+        previous = active
+    else:
+        select_build(flash, data, previous, public)
+    try:  # The older build may not know themes, so nobody would tidy theirs.
+        if tidy_themes(flash):
+            sync_volume(flash)
+    except (OSError, ValueError):
+        pass  # It went back. The next install tidies too.
     return dict(action="reverted", release=previous["release"])
 
 

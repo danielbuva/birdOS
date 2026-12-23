@@ -260,6 +260,7 @@ Read "usable menu" and "games ready" for each. Nobody has run them.
 | TH5 | A theme with 1 MB of random bytes as a picture | About 42 ms later for each MB, games ready later by the same at most |
 | TH6 | Choose, restart, open and close a game, go back, by hand | Each works. Time from A to the restart |
 | TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
+| TH8 | The test menu chosen, and the first thing opened is a quick setting | The return to the menu, against ours. It waits here until the theme's package is mounted |
 
 TH1, TH4 and TH5 need no installed theme and no key, only an archive. From `ARCHIVE`, the build's own
 `bird-initramfs.cpio.gz`:

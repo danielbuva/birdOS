@@ -308,6 +308,21 @@ class Themes(console.Handheld):
         self.press(True)
         self.assertEqual(self.press(False, True)[0], h.RESTART)
         self.assertIsNone(self.started("v1"))
+        self.assertFalse((self.flash/"bird-menu").exists())
+
+    def test_the_rescue_buttons_leave_a_file_only_until_the_next_install(self):
+        """They only write the start file. The next build finds the room again."""
+        self.theme()
+        self.use()
+        self.copy("v2", 2, 1)
+        self.press(True)
+        put(self.flash, u.SELECTOR, (self.flash/"bird-releases/v1"/u.SELECTOR).read_bytes())
+        self.assertTrue((self.flash/"bird-menu/v2/plain-1.cpio.gz").exists())
+        self.copy("v3", 3, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertIsNone(self.started("v3"))
+        self.assertFalse((self.flash/"bird-menu").exists())
 
     def test_a_new_build_the_theme_does_not_fit(self):
         self.theme()
