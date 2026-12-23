@@ -1,10 +1,9 @@
 # First loader stage on the RG34XX-SP
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
-The [baseline and direct FIT reads](FIRST_STAGE_BRIEF.md#work-in-this-order)
-passed. The SPL power bus reset change is awaiting its linked build
-and comparison. The installed and
-accepted loader remains `fe50103b`. No card or handheld is involved in this run.
+The [baseline, direct FIT reads and shorter bus reset](FIRST_STAGE_BRIEF.md#work-in-this-order)
+passed. Next is the instruction cache after DRAM setup. The installed
+and accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
 
@@ -24,7 +23,7 @@ placement and error paths. It cannot measure latency.
 | Counted | `fit-direct` in isolation | 475,136 bytes. 849 sectors in 5 reads. Only the 35,848-byte control DTB moves, 8 bytes at a time |
 | Counted | QEMU SD cases | 29 baseline and 53 direct, including each read failed separately in all 7 SD modes and a preinitialized control |
 | Counted | Register replay of rebuilt `50e09ff4` | 42 starts from `_main` to BL31 or `hang`, with each read partly corrupted in each mode |
-| Counted | Reset comparison harness | 42 pairs of simulated starts. The rehearsal changed the delay arguments in memory only |
+| Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
 | Estimate | [Direct reads alone](LOADER_START.md#the-estimate) | 55 to 125 ms saved on an ordinary start |
 | Estimate | B restart targets from the [brief](FIRST_STAGE_BRIEF.md#goal) | About 157 ms for Loader 1 and towards 100 ms for Loader 2 |
@@ -74,7 +73,7 @@ expected clock divisors and placement. Read failures reached the same
 endpoints as in the QEMU test. I checked that restoring a stale tree
 header or corrupting any one of the three images makes the test fail.
 
-### Power bus reset in SPL — build pending
+### Power bus reset in SPL
 
 The previous builder applied `twsi-reset-2ms` in proper's tree. An independent
 SPL build used only 0110 and 0103. The new `spl:twsi-reset-2ms` item targets
@@ -84,20 +83,28 @@ selected SPL's ELF next to the loader. The
 image before it uses any ELF symbol and requires the accepted SPL as
 its reference.
 
-On the saved image I found `str wzr, [x19, #24]`, `mov x0, #20000`,
-`bl 0x24fbc` at both resets. The two delay arguments are at `0x25a88`
-and `0x25cc4`. For a test of the checker I substituted 2,000 for 20,000
-in those instructions in memory. The rehearsal passed, and the checker
-rejected the unchanged arguments. **The candidate still needs a build,
-a disassembly and a comparison against the packaged SPL.**
+Adding just that item to the direct-read recipe gave
+`e8dcdf41d677e97fceb9d57cd9ca9c125e07278fb222d62e30dd1c0138491100`.
+The whole FIT is identical. Only three words differ in the SPL, the
+eGON checksum and two delay arguments. Disassembly at `0x25a88`
+(recovery) and `0x25cc4` (setup) gave the same sequence in both places.
 
-The cases include seven RAM geometries for each type, three slow strap
-responses and a refused LPDDR3 supply, with STOP idle and with its poll
-exhausted. Six more run the linked I²C driver down to the registers,
-including a bus error that forces the recovery reset and a rejected
-write to the RAM rail. Compare every register access, PMIC operation,
-RAM probe, geometry attempt, delay and final size. Only the delay
-immediately following each bus reset can differ.
+```asm
+str wzr, [x19, #24]
+mov x0, #2000          // d280fa00, previously d289c400 for 20000
+bl  0x24fbc            // udelay
+```
+
+The packaged SPL `536a6490` passed against the accepted `029319b0`.
+The comparison includes seven RAM geometries for each type, three
+slow strap responses and a refused LPDDR3 supply, with STOP idle and
+with its poll exhausted. Six more cases run the linked I²C driver down
+to the registers, including a bus error that forces the recovery reset
+and a rejected write to the RAM rail. All register accesses, PMIC
+operations, RAM probes, geometry attempts, other delays and final sizes
+matched. An unchanged delay and a stale ELF each failed their checks.
+FEL placement and the 42 SD register replays also passed. A real PMIC's
+readiness remains a question for B.
 
 ## Host checks
 
