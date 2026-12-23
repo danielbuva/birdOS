@@ -50,11 +50,11 @@ for part, what in PARTS.items():
     lines = PACE.read_text().splitlines()[before:] if PACE.exists() else []
     rows = [dict((k, int(v)) for k, v in (w.split("=") for w in line.split())) for line in lines]
     if not rows:
-        print(f"{part}: no movement seen")
+        print(f"{part}: no movement seen", flush=True)
         continue
     n, p = sum(r["frames"] for r in rows), sum(r["presses"] for r in rows)
     print(f"{part}: {n} frames, {sum(r['missed'] for r in rows)} missed, longest gap "
           f"{max(r['longest_gap_us'] for r in rows) / 1000:.1f} ms, drawing {sum(r['draw_mean_us'] * r['frames'] for r in rows) / n / 1000:.2f} ms "
           f"mean {max(r['draw_worst_us'] for r in rows) / 1000:.2f} worst, behind {max(r['behind_us'] for r in rows)} us, press to drawn "
-          f"{sum(r['answer_mean_us'] * r['presses'] for r in rows) / max(p, 1) / 1000:.1f} ms mean {max(r['answer_worst_us'] for r in rows) / 1000:.1f} worst ({p})")
+          f"{sum(r['answer_mean_us'] * r['presses'] for r in rows) / max(p, 1) / 1000:.1f} ms mean {max(r['answer_worst_us'] for r in rows) / 1000:.1f} worst ({p})", flush=True)
 os.sync()
