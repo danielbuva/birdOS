@@ -16,9 +16,13 @@ import sys
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
-# The one supported loader, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
+# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
 LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
 LOADER_BYTES = 474_169
+# Every loader a card may hold: SHA-256 and length. Nothing here writes one.
+LOADERS = {LOADER: LOADER_BYTES,
+           # Loader 1, on A since 2026-12-23 (docs/FIRST_STAGE_RESULTS.md).
+           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
@@ -954,7 +958,7 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
     body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
-                       follows=follows, loaders=[LOADER]))
+                       follows=follows, loaders=sorted(LOADERS)))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
     for name, buf in zip(BUILD_MEMBERS, (body, signature)):
         with (bundle/name).open("xb") as f:
@@ -1021,19 +1025,26 @@ def read_description(body_path, sig_path, public):
                 {SYSTEM, *map(pack_file, desc["packs"])}, "invalid pack list")
     extras = desc.get("extras", [])
     require(isinstance(extras, list) and all(name in desc.get("packs", {}) for name in extras), "invalid pack list")
-    # The operator names the installed loader; the build must admit it.
-    require(LOADER in desc["loaders"], "build not signed for this loader")
     return desc
+
+
+def admit(desc, loader):
+    """A build goes only onto a card whose loader it was signed for. Builds
+    already on the card are not asked: they started there, and going back to
+    one or deleting it must stay possible after the loader changed."""
+    require(loader in desc["loaders"], "build not signed for this card's loader")
 
 
 def tree_of(desc):
     return {k: desc[k] for k in ("release", "boot", "runtime", "options", "packs") if k in desc}
 
 
-def verify_build(bundle, public):
+def verify_build(bundle, public, loader=None):
+    """For the card's loader, or the one new cards get."""
     require({p.name for p in bundle.iterdir()} == {"boot", "runtime", *BUILD_MEMBERS},
             "unexpected bundle member")
     desc = read_description(*(bundle/n for n in BUILD_MEMBERS), public)
+    admit(desc, loader or LOADER)
     require(validate(bundle/"boot", bundle/"runtime", expected=desc, pinned=False) == tree_of(desc),
             "altered bundle")
     return desc
@@ -1088,9 +1099,9 @@ def select_build(flash, data, desc, public):
     require(installed_build(flash, data, public) == desc, "activation failed")
 
 
-def install_build(flash, data, bundle, public, *, checkpoint=lambda step: None,
+def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda step: None,
                   capacity=lambda path: shutil.disk_usage(path).free):
-    target = verify_build(bundle, public)
+    target = verify_build(bundle, public, loader)
     active = installed_build(flash, data, public)
     boot, runtime = paths(flash, data, target["release"])
     wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1])
@@ -1192,9 +1203,10 @@ def revert_build(flash, data, public):
     return dict(action="reverted", release=previous["release"])
 
 
-def repair_build(flash, data, bundle, public, *, capacity=lambda path: shutil.disk_usage(path).free):
+def repair_build(flash, data, bundle, public, *, loader=None,
+                 capacity=lambda path: shutil.disk_usage(path).free):
     """Rewrite only missing or damaged files of this exact build, then its selector."""
-    target = verify_build(bundle, public)
+    target = verify_build(bundle, public, loader)
     boot, runtime = check_restore_target(flash, data, tree_of(target))
     drop_gap(boot)
     charged = {}
@@ -1237,6 +1249,8 @@ def build_main(argv):
     parser.add_argument("--follows", type=int, help="build-sign: lowest build it may replace")
     parser.add_argument("--packs", type=Path, metavar="LAYOUT",
                         help="build-sign: alpha-layout.json, when runtime/packs holds optional parts")
+    parser.add_argument("--loader", choices=sorted(LOADERS), default=LOADER, metavar="SHA256",
+                        help="build-verify, build-install, build-repair: the loader on the card, if not "+LOADER[:8])
     parser.add_argument("paths", type=Path, nargs="+")
     a = parser.parse_args(argv)
     shapes = {"build-sign": 2, "build-verify": 2, "build-install": 4, "build-accept": 3,
@@ -1259,14 +1273,14 @@ def build_main(argv):
             sign_build(a.paths[0], a.paths[1], a.build, a.follows, needs, extras)
             return
         if a.action == "build-verify":
-            desc = verify_build(*a.paths)
+            desc = verify_build(*a.paths, a.loader)
             print(encode({k: desc[k] for k in ("release", "build", "follows", "loaders", "options")}).decode())
             return
         flash, data, *rest = a.paths
-        result = {"build-install": lambda: install_build(flash, data, *rest),
+        result = {"build-install": lambda: install_build(flash, data, *rest, loader=a.loader),
                   "build-accept": lambda: accept_build(flash, data, *rest),
                   "build-revert": lambda: revert_build(flash, data, *rest),
-                  "build-repair": lambda: repair_build(flash, data, *rest)}[a.action]()
+                  "build-repair": lambda: repair_build(flash, data, *rest, loader=a.loader)}[a.action]()
         print(encode(result).decode())
     except subprocess.CalledProcessError:
         parser.exit(1, f"offline.py: {a.action} stopped: signing failed\n")

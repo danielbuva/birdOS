@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * files.c and choice.c on the host, on cards that mkfs.vfat and mtools made.
+ *
+ *     test-files CARD PATH COPY     the file on the card is byte for byte COPY
+ *     test-files CARD PATH -        it is refused
+ *     test-files selector FILE      print what it names, or "odd"
+ *     test-files damage CARD PATH N N random damages: never a wild read, never a hang
+ */
+#include "../boot.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static u8 *disk;
+static u32 disk_sectors, reads, broken_at;
+
+int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
+{
+	if (++reads == broken_at)
+		return BROKEN;
+	if (reads > 100000) {
+		puts("reads without end");
+		exit(1);
+	}
+	/* The controller fails on a sector that the card does not have. */
+	if (sector > disk_sectors || sectors > disk_sectors - sector)
+		return BROKEN;
+	if (arrived)
+		arrived(0, sectors * SECTOR);
+	memcpy((void *)to, disk + sector * SECTOR, sectors * SECTOR);
+	if (arrived)
+		arrived(sectors * SECTOR, 0);
+	return OK;
+}
+
+static u8 *whole(const char *path, u32 *bytes)
+{
+	FILE *file = fopen(path, "rb");
+	u8 *data;
+
+	if (!file || fseek(file, 0, SEEK_END))
+		exit(2);
+	*bytes = ftell(file);
+	rewind(file);
+	data = malloc(*bytes + 1);
+	if (!data || fread(data, 1, *bytes, file) != *bytes)
+		exit(2);
+	fclose(file);
+	return data;
+}
+
+static u64 heard;
+static void hear(u64 bytes, u64 to_come)
+{
+	if (bytes < heard) {
+		puts("progress went back");
+		exit(1);
+	}
+	heard = bytes;
+	(void)to_come;
+}
+
+int main(int argc, char **argv)
+{
+	static struct file file;
+	u32 bytes, i;
+	u8 *data;
+
+	if (argc == 3 && !strcmp(argv[1], "selector")) {
+		static struct choice choice;
+		/* An exact allocation, so that a read past it is caught. */
+		u8 *text = whole(argv[2], &bytes), *exact = malloc(bytes ? bytes : 1);
+
+		memcpy(exact, text, bytes);
+		if (choice_parse((char *)exact, bytes, &choice))
+			puts("odd");
+		else
+			printf("%s\n%s\n%s\n%s\n", choice.kernel, choice.archive, choice.tree, choice.arguments);
+		free(text);
+		free(exact);
+		return 0;
+	}
+	if (argc == 5 && !strcmp(argv[1], "damage")) {
+		u32 used, done[3] = { 0 };
+
+		disk = whole(argv[2], &bytes);
+		disk_sectors = bytes / SECTOR;
+		used = bytes - 32768 * SECTOR;
+		srand(1);
+		for (i = 0; i < (u32)atoi(argv[4]); i++) {
+			u32 at[8], k;
+			u8 was[8];
+			int err;
+
+			for (k = 0; k < 8; k++) {
+				/* Half of them in the first 64 KiB: boot sector and FAT. */
+				at[k] = 32768 * SECTOR + rand() % (k % 2 ? 65536 : used);
+				was[k] = disk[at[k]];
+				disk[at[k]] = k % 4 ? rand() : was[k] ^ 1 << rand() % 8;
+			}
+			reads = 0;
+			broken_at = i % 5 ? 0 : 1 + rand() % 12;
+			err = files_open();
+			if (!err)
+				err = file_find(argv[3], &file);
+			if (!err) {
+				u64 total = 0;
+
+				for (k = 0; k < file.extents; k++)
+					total += file.at[k].sectors;
+				if (file.extents > EXTENTS || total != (file.bytes + SECTOR - 1) / SECTOR)
+					return 1;
+			}
+			done[-err]++;
+			for (k = 8; k--;)
+				disk[at[k]] = was[k];
+		}
+		printf("found %u, odd %u, broken %u\n", done[0], done[1], done[2]);
+		free(disk);
+		return 0;
+	}
+	if (argc != 4)
+		return 2;
+	disk = whole(argv[1], &bytes);
+	disk_sectors = bytes / SECTOR;
+	i = !files_open() && !file_find(argv[2], &file);
+	if (!strcmp(argv[3], "-"))
+		return i ? 1 : 0;
+	if (!i)
+		return 1;
+	data = aligned_alloc(64, (file.bytes + SECTOR + 63) & ~63UL);
+	if (file_read(&file, (u64)data, hear))
+		return 1;
+	disk = whole(argv[3], &bytes);
+	printf("%u pieces\n", file.extents);
+	return bytes != file.bytes || memcmp(disk, data, bytes) ? 1 : 0;
+}

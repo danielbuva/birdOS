@@ -67,6 +67,7 @@
       "tools/system/h700-codec.patch",
       "tools/system/h700-uart.patch",
       "tools/system/axp717-reason.patch",
+      "tools/system/axp717-power-key.patch",
       "tools/system/small-tables.patch",
       "tools/system/rodata-blocks.patch",
       "tools/system/h700-retime.patch",

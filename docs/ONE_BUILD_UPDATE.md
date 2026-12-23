@@ -142,7 +142,7 @@ unit, then `accept` and `revert` take only the key. It sends offline.py and
 the bundle over USB. BIRD becomes writable only at a private mount for that
 one command; `/flash` and the running release's binds stay read-only. The
 signature check is Python, because the handheld has no `openssl` command. It
-stops below 20% battery, on any loader but `fe50103b`, and on an `accept`
+stops below 20% battery, on a loader that is not [supported](#supported-loaders), and on an `accept`
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
@@ -219,6 +219,26 @@ and a death at every write.
 [check-update-guest.py](../tools/cloud/check-update-guest.py) runs it on an
 emulated card with real buttons and power cuts, with an Ubuntu kernel and
 Python rather than ours.
+
+### Supported loaders
+
+`LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
+a card may hold: `fe50103b`, which new cards get, and `3fa22401`
+([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), on A). A build is signed for
+all of them. An install or repair needs the exact bytes of one, and a build signed for
+that one. Nothing in the updater writes a loader.
+
+Two rules since build 15:
+
+- Builds already on the card are not asked whether they were signed for its loader. The
+  running build stays a valid base, and going back stays possible, after a loader change.
+- The new build's half checks the loader, not the installed half. Builds up to 15 check it
+  first and know only `fe50103b`, so on Loader 1 **Tools > Update** refuses there before the
+  new build's code runs. Such a card takes its next update
+  [over the developer link](#over-the-developer-link), whose tool brings its own updater.
+
+A reader install or repair with `offline.py` can't see the loader. Name it with `--loader`
+when it is not `fe50103b`.
 
 ### On C
 
