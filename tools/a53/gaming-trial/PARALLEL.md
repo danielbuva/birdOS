@@ -1,6 +1,6 @@
 # ParaLLEl N64 as a trial core
 
-**State: built on the Mac on 2026-12-23, not run on a handheld yet.** Not in the build,
+**State: run on A on 2026-12-23 from memory, three games, see below.** Not in the build,
 not in `cores.lock`. The question is whether it can replace Mupen64Plus-Next, for every
 game or only where that one falls below full speed (F-Zero X).
 
@@ -20,6 +20,29 @@ make platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0
 - **Options:** `parallel-n64-gfxplugin = "gln64"`, `parallel-n64-gfxplugin-accuracy = "veryhigh"`,
   `parallel-n64-screensize = "640x480"` (then `320x240`), `parallel-n64-rspplugin = "auto"`.
 - **Core info:** `parallel_n64_libretro.info` is in the pinned `info.tgz`.
+
+## On A: three games
+
+Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero X twice, the others once.
+
+| | speed | sound breaks a minute | press to picture, median | memory |
+| --- | --- | --- | --- | --- |
+| F-Zero X, Mupen64Plus-Next | 53 / 53% | 1726 / 1733 | 70 / 72 ms | 187 / 176 MB |
+| F-Zero X, ParaLLEl | 97 / 97% | 58 / 43 | 41 / 41 ms | 201 / 193 MB |
+| Super Mario 64, Mupen64Plus-Next | 100% | 0 | 54 ms | 146 MB |
+| Super Mario 64, ParaLLEl | 100% | 0 | 49 ms | 182 MB |
+| Mario Kart 64, Mupen64Plus-Next | 94% | 271 | 71 ms | 171 MB |
+| Mario Kart 64, ParaLLEl | 100% | 0 | 46 ms | 197 MB |
+
+- F-Zero X in ParaLLEl loses half a second when the race loads and then stays at 58 to 60 pictures a
+  second. Nobody steers, so both cores crash out at the same moment, and the presses fall in "Retire".
+- ParaLLEl always reports a sound rate of 32040. Mario Kart 64 plays at another one, so its speed from
+  sound samples reads 84%. The 100% is from pictures. `n64cmp.py` keeps time by that rate: its scenes
+  in Mario Kart 64 are 7 to 10 s apart between the cores.
+- Eight pairs of pictures: a light blue outline around the car on F-Zero X's settings screen is wrong
+  in ParaLLEl. No other fault seen.
+- The save file has one layout in both cores (296,960 bytes). Each leaves the other's new file as it
+  was. Not tried yet: a save with progress in it, states, 320x240, more games.
 
 ## What the patch does
 
