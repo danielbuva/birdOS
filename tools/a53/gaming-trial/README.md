@@ -85,6 +85,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
 | `dc.sh CORE LABEL STEP...` | A Dreamcast game from power-on with presses by the game's own clock, for loading times |
 | `psppos.py`, `schedsum.py`, `pspprof.py` | PSP pictures and saved positions; which thread is busy and what it waits in; what PPSSPP's thread runs |
+| `quiet.sh COMMAND...` | Runs a test muted, and puts mute, volume, governor and its limit back afterwards |
 | `starts.py OUT N LABEL=SYSTEM/FILE...`, then `startsum.py FILE...` on the host | How long a game takes to start, cold (its file read from the card) and warm: session, picture, sound, and leaving it |
 | `steps.c`, built on the Mac, in one start of `starts.py` | Where a RetroArch start's time goes: files, libraries, the core's calls, the game file's reads, first picture |
 | `psppr.py OUT old\|new SECONDS COUNT [ROM]` | PR1 and PR2: starts and leaves a PSP game, with and without the resume point |
