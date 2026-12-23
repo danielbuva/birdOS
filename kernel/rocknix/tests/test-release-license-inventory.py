@@ -142,7 +142,9 @@ assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")
 for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
     assert rows[arcade]["restriction"] == "non-commercial"
 assert rows["core/fbneo.tgz"]["patches"] == [
-    "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile"]
+    "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
+    "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
+    "tools/system/fbneo-start.patch"]
 assert rows["core/mame2003_plus.tgz"]["patches"] == []
 assert rows["core/handy.tgz"]["restriction"] == "unknown"
 assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]

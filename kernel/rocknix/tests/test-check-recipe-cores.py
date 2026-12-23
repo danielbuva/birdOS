@@ -112,7 +112,14 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
 
     core_archive("fbneo", "fbneo-lr", ".",
-                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n"}, revision)
+                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n",
+                  "src/dep/generated/driverlist.h": before}, revision)
+    # The real one, which numbers the names in the real list, asserts 20,000 of them.
+    (recipe / "fbneo-names.py").write_text(
+        "import sys\nfrom pathlib import Path\nlist = Path(sys.argv[1])\n"
+        "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
+    (recipe / "fbneo-start.patch").write_text(diff(
+        "src/dep/generated/driverlist.h", before, before.replace("stage=raw", "stage=patched")))
     core_archive("mupen64plus_next", "parallel-n64", ".",
                  {f"mupen64plus-{part}/part.c": "\n" for part in (
                      "core", "video-angrylion", "video-paraLLEl", "rsp-paraLLEl")}
@@ -178,6 +185,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("fbneo")
     stage_core(inputs, work, vendor, "fbneo", recipe)
     assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"
+    assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == before.replace("stage=raw", "stage=repeat")

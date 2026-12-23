@@ -41,7 +41,9 @@
     ],
     "license": "FBNeo non-commercial; no project-support donations under its notice; separate component terms",
     "patches": [
-      "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile"
+      "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
+      "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
+      "tools/system/fbneo-start.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "e98833be22af7e21822b2219c053ebb5fd97f9e023b9f000fd09ff6f069cef80"

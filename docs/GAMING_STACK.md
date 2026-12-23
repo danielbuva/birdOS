@@ -890,6 +890,34 @@ whose size is no power of two (mGBA copies it), and one pirate cartridge starts 
 what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
 instead of 752. Owed on A: cold and warm starts, memory, a Pokémon game's clock and battery, resume.
 
+### Arcade games: names, files and graphics
+
+2026-12-23, host only, **not on main and on no unit**. From loading FBNeo to its first picture, before and now,
+on a cloud machine (its processors are several times faster than the handheld's; made-up games with the real sizes):
+
+| Game | Before | Now | Memory |
+| --- | --- | --- | --- |
+| Pac-Man | 24 ms | 10 | 71 to 37 MB |
+| Street Fighter II | 50 | 18 | 81 to 46 |
+| Metal Slug | 127 | 47 | 100 to 70 |
+| Street Fighter Alpha 3 | 262 | 90 | 120 to 94 |
+| Garou: Mark of the Wolves | 600 | about 225 | 164 to 156 |
+
+[fbneo-start.patch](../tools/system/fbneo-start.patch) and [fbneo-names.py](../tools/system/fbneo-names.py):
+
+- **Names.** Every start copied the names of all 24,858 games into memory, 35 MB. The project stopped that later. We
+  take its fix.
+- **Finding the game.** It was compared with every name, which reads 5 MB of the core from the card. Now a list of
+  numbers, 100 KB, answers that.
+- **Files.** The driver asks for one file after the other and waited for each to be unpacked. Three threads now unpack
+  them ahead of it, 32 MB at most.
+- **Graphics.** CPS2's unscrambling and Neo Geo's sprites run on four cores.
+
+[check-fbneo-start.py](../tools/cloud/check-fbneo-start.py) starts the old and the new core with made-up games that
+have the right names, sizes and checksums, and compares every large block of memory, the pictures and the sound.
+400 random sets of up to 40 MB, 150 of them split from their parent, and eighteen chosen ones: none differs.
+Owed on A: cold and warm starts, memory, and a real game with a saved high score.
+
 ## PCSX-ReARMed version
 
 2026-12-22. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574

@@ -61,6 +61,11 @@ cores_prepare_source() {
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
+        # Find a game by a number instead of 24,858 names, unpack its files on three
+        # cores while the driver asks for them, and unscramble the graphics on four.
+        fbneo)
+            recipe_patch "$recipe/fbneo-start.patch" -p1 --fuzz=0
+            python3 -B "$recipe/fbneo-names.py" src/dep/generated/driverlist.h ;;
         # Say so when a state was refused. Then keep the sound still on its way and
         # what no register tells, and don't let saving move the machine.
         gambatte)
