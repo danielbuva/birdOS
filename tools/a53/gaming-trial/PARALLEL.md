@@ -1,0 +1,65 @@
+# ParaLLEl N64 as a trial core
+
+**State: built on the Mac on 2026-12-23, not run on a handheld yet.** Not in the build,
+not in `cores.lock`. The question is whether it can replace Mupen64Plus-Next, for every
+game or only where that one falls below full speed (F-Zero X).
+
+- **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
+  `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
+- **Patch:** `parallel-angrylion.patch`, `patch -p1 --fuzz=0`. After it these folders are
+  deleted before the build, so nothing in them can be compiled: `mupen64plus-video-angrylion`,
+  `mupen64plus-video-paraLLEl`, `mupen64plus-rsp-paraLLEl`.
+- **Build,** in the SDK of the installed build, with `CFLAGS` and `CXXFLAGS` `-mcpu=cortex-a53 -O2`
+  as in `cores.sh` (its Makefile adds `-Ofast`):
+
+```sh
+make platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 \
+  HAVE_THR_AL=0 "GIT_VERSION=\" 7c5fcd0\"" CC=… CXX=… AR=…
+```
+
+- **Options:** `parallel-n64-gfxplugin = "gln64"`, `parallel-n64-gfxplugin-accuracy = "veryhigh"`,
+  `parallel-n64-screensize = "640x480"` (then `320x240`), `parallel-n64-rspplugin = "auto"`.
+- **Core info:** `parallel_n64_libretro.info` is in the pinned `info.tgz`.
+
+## What the patch does
+
+Upstream's unix build always turned Angrylion on, whatever the command line said, and other
+parts leaned on it. The patch lets `HAVE_THR_AL=0` count, takes Angrylion (and GLideN64, which
+this build has not) out of the graphics option with gln64 as the default, and links the thread
+helpers gln64 and Rice need. **One line matters for speed:** without Angrylion, `auto` chose
+low-level graphics emulation for the fast renderers. The patch keeps high-level, as upstream
+does when Angrylion is built in.
+
+`mupen64plus-video-gliden64` stays in the tree: gln64 uses its `CombinerKeyJournal`.
+
+## Licenses of what is compiled
+
+From the headers of all sources and headers the compiler read.
+
+| Part | License | Files without a notice |
+| --- | --- | --- |
+| `mupen64plus-core` | GPL-2.0-or-later, few MIT, BSD, zlib | 9 |
+| `mupen64plus-rsp-hle` | GPL-2.0-or-later | 4 |
+| `mupen64plus-rsp-cxd4` | CC0 | 3 |
+| `gles2n64` (the renderer we want) | LGPL-3.0, by its `src/COPYING` | nearly all |
+| `glide2gl` | GPL-2.0-or-later | 24 of 63 |
+| `gles2rice` | GPL-2.0-or-later | 2 |
+| `libretro-common` | MIT, few public domain | 1 |
+| `libretro` | MIT, GPL | 14 of 20 |
+| `CombinerKeyJournal` | none in the file; GLideN64 is GPL-2.0-or-later | all |
+| **`Graphics`** | **none stated in any file** | **all** |
+| Angrylion | not compiled | |
+
+**Open before shipping:** `Graphics` (the shared RDP and RSP code) names no license. No file
+read by the compiler forbids selling or commercial use. LGPL-3.0
+fits with it because the GPL parts say "or later", `rsp-hle` in every source but
+`resample_hq.c`, which has no notice.
+
+## Saves, from the source
+
+- **Battery saves fit both ways:** same order and size in both cores (296,960 bytes: EEPROM
+  2 KB, four controller paks, SRAM, FlashRAM). Not tried yet, including the byte order inside.
+- **Positions don't.** Both write `M64+SAVE`, but ours is version `0x00010900` and ParaLLEl's
+  `0x00010009`. ParaLLEl refuses ours cleanly. **Ours checks only the leading 1, so it would
+  read a ParaLLEl position wrongly.** Each core has its own folder, so they meet only if files
+  are moved. Changing the core would leave everyone's N64 positions behind.

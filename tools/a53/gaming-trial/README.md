@@ -20,14 +20,15 @@ top of `pace2.py`: use your own files under those names.
    `press-sound` in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
    `play-trace` and `kiosk-latency` are in the folder above.
 2. Copy this folder, the helpers and the trial builds (`fix/`, below) to `/run/bird-lab`.
-3. `bash lab.sh on`. It puts `wrap` over `/usr/bin/retroarch` with a bind mount.
+3. `bash shadow.sh on` lays memory copies over saves, positions, settings and logs, so the trial leaves the card's alone.
+   **Tell the unit's owner first**: what they play meanwhile is kept in memory only. Then `bash lab.sh on`. It puts `wrap` over `/usr/bin/retroarch` with a bind mount.
    `wrap` preloads the helper named in `mode` and reads `env`, where a script can set
    `BIN` (another RetroArch, named `retroarch`) and `LIBGL_DRIVERS_PATH` (a folder with a driver).
 4. Trial cores are bind-mounted over `/usr/lib/libretro/NAME.so` by the scripts for one launch at a time.
 5. Run scripts detached, `(setsid bash X >/dev/null 2>&1 &)`, so they finish without the
    link. `touch /run/bird-lab/stop` ends most of them after the current launch.
    Never kill RetroArch: it is saving.
-6. Copy the results off, then `bash lab.sh off`. It unmounts everything, puts the
+6. Copy the results off and check them on the host, then `bash lab.sh off`, `bash shadow.sh off`. It unmounts everything, puts the
    Dreamcast memory cards back and prints the clocks.
    A restart undoes the mounts too, but not the cards.
 
@@ -80,7 +81,8 @@ cards as `vmu0/`; keep a copy on the host.
 | `sound.py GAME LABEL` | Sound and speed with `dry-sound` only. Its `gaps` also count quiet sound: use `choppy.py` |
 | `press.py FILE...` on the host | Button to the first picture queued after RetroArch read it, from any run with presses. It does not check that the picture shows the answer |
 | `pipewire.py OUT I T T I` | Installed PipeWire against the trial in `/storage/pw`: the table in [PIPEWIRE_UPDATE](../../../docs/PIPEWIRE_UPDATE.md) |
-| `stall.c`, `slow.c`, `stall.sh LABEL...` | Soulcalibur from power-on: every thread's state each 5 ms, and graphics calls and reads over 5 ms. Built, **not run yet** |
+| `sched.c`, `slow.c`, `stall.sh LABEL...`, then `stallsum.py DIR LABEL [MS]` on the host | Soulcalibur from power-on: every switch between threads, a sample of the program counter each ms and card reads, beside graphics calls and reads over 5 ms. The reader takes each gap in the sound and says whether each thread ran, waited for a core or slept |
+| `parallel-angrylion.patch` | ParaLLEl N64 without Angrylion: [build and findings](PARALLEL.md). Trial only |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
 | `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
 
@@ -94,6 +96,8 @@ cards as `vmu0/`; keep a copy on the host.
 
 ## Traps
 
+- Our kernel has no schedstat and no ftrace. Thread states come from perf events (`sched.c`).
+- `A.py ssh` prints a line of its own before a program's output. Cut it before unpacking, and compare checksums before deleting on the unit.
 - A saved position can be silent. Kirby's is, so its "no breaks" meant nothing. Check that the recording has sound.
 - `speed.txt` and `aud.txt` are started again by a second RetroArch when a game is left. Read them before leaving.
 - The trial RetroArch has neither ALSA nor PulseAudio. A helper that insists on their symbols ends it with code 125.
