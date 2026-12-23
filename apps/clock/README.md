@@ -48,8 +48,8 @@ rings for two minutes.
 - A timer counts on the clock that nobody can set. After a restart its end as a date is used.
 - **Asleep:** standby mutes the speaker, so ringing unmutes it and mutes it again if the lid is still closed.
 - **Staying asleep:** standby switches off after 15 minutes. While something is due within a day, `clock-wait` holds a shared lock on
-  `/run/bird/stay-on`, and standby then stays asleep, unless the battery is at 10% or less. That half is a change to `bird-standby.c`
-  on the branch `dani/project-thread-egzfad`, held until build 16 is frozen.
+  `/run/bird/stay-on`, and standby then stays asleep, unless the battery is at 10% or less. That half is `stay_on()` in
+  `bird-standby.c`, on main since build 16 was frozen, so in the build after it.
 - More than 10 minutes late counts as missed, for example after the handheld was off.
 
 **Waking a switched-off handheld:** the kernel can set the chip's alarm, and its driver has a wake setting, but nothing shows that

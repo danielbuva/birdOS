@@ -195,7 +195,7 @@ Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-s
 | ---: | --- | --- | --- |
 | 1 | **Picture for each system:** shape, whole steps, smoothing | Knulli, ROCKNIX | **Written:** the [Game picture app](../apps/picture/README.md), in no build |
 | 2 | **Save and switch off at an empty battery** | Onion | Next, after [B32](HANDHELD_CHECKS.md). See [below](#still-open) |
-| 3 | **Backup to a second card** | muOS | Worth having: saves, states and settings, checked after writing. Putting them back must follow the rule of Import saves and never replace a save silently. The row Manage > Storage > Backup is kept free. Until then the [sync apps](SYNC.md) copy saves to a server or computer |
+| 3 | **Backup to a second card** | muOS | **Written:** the [Backup app](../apps/backup/README.md), saves and states, also after each game, in no build |
 | 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
 | 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
 | 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |

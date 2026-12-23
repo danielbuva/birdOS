@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 11 | ≈0.0 MB | 11 |
+| ours | 13 | ≈0.0 MB | 13 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 30 | ≈476 MB | 4 |
@@ -423,9 +423,11 @@ portmaster-runtime, which waits for task 44.
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
+| bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
 | bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
 | bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
 | bird-bluetooth | ? | PID 1 once after the coldplug, Manage > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
 | Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |

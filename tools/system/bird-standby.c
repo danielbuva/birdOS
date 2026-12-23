@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
+#include "bird-playlog.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -33,6 +34,7 @@
 #define READY RUN "/bird-suspend-resume-ready"
 #define WAKE RUN "/standby.wake"
 #define STATE RUN "/standby.state"
+#define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
@@ -49,6 +51,7 @@
 #define GREEN "/sys/class/leds/green:power/brightness"
 #define RED "/sys/class/leds/red:status/brightness"
 #define INPUT "/dev/input"
+#define STAY_ON_AGAIN 300000    /* ms until it is asked again */
 #define VERSION 0x424c5303
 
 enum policy { STOCK, GUARD, NATIVE };
@@ -701,6 +704,18 @@ static bool saves_complete(void)
     return !closedir(dir) && ok;
 }
 
+/* An app that must ring holds a shared lock while its time is near (docs/APPS.md). The
+ * kernel drops it with the app. Below 10% a clean switch-off is worth more than an alarm. */
+static bool stay_on(void)
+{
+    int fd = open(STAY_ON, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    bool held = flock(fd, LOCK_EX | LOCK_NB) && errno == EWOULDBLOCK;
+    close(fd);
+    return held && value(POWER "/battery/capacity") > 10;
+}
+
 #include "bird-deep.h"
 
 static bool poweroff(enum policy policy)
@@ -740,6 +755,9 @@ static bool standby(enum policy policy, struct settings s)
     set_level(PANEL "/bl_power", 4);
     set_level(GREEN, 0);
     set_level(RED, 0);
+    /* An app's work after a game doesn't run while asleep. */
+    if (exists("/sys/fs/cgroup/system.slice/bird-hook-after-game.scope"))
+        run(2500, false, SCOPE, "hook", "stop", "after-game");
     watch();
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
@@ -748,11 +766,14 @@ static bool standby(enum policy policy, struct settings s)
     if (!waking())
         park();
     pause_sticks();
+    bird_playlog('s', 1);
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
     int64_t limit = 0;
     unsigned refused = 0;
     while (!waking()) {
-        if (s.timed && !remaining(end)) {
+        if (s.timed && !remaining(end) && stay_on())
+            end = now() + STAY_ON_AGAIN;
+        else if (s.timed && !remaining(end)) {
             /* Sleep deeply instead of powering off, for a while. A cable
              * starts that while over. */
             if (!limit || value(POWER "/axp20x-usb/online") == 1)
@@ -808,8 +829,10 @@ static int resume(int owner)
     clear_flags();
     if (!touch(READY))
         return 1;
-    if (recovered)
+    if (recovered) {
+        bird_playlog('w', 0);
         report();
+    }
     return 0;
 }
 
@@ -872,6 +895,7 @@ int main(int argc, char **argv)
         return 0;
     if (!restore())
         return 1;
+    bird_playlog('w', 0);
     clear_flags();
     close(owner);
     report();
