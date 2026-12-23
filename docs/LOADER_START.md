@@ -165,6 +165,12 @@ still list as waste. Source only: none of them was built or timed here.
 | 2004-no-kernel-move | `kernel_addr_r` 0x40200000, so `booti` runs the Image where it lands | Already here: `jump/build.sh` sets 0x40200000 |
 | 2005-lz4-word-copies | U-Boot's LZ4 built without strict alignment, fixed-size copies inlined | Already replaced: our stream decoder decodes while the card reads, and zstd is a choice |
 
+**Measured on B, 2026-12-22:** after a power-on PaperPlane reaches U-Boot proper
+285 ms after the counter starts (n=1), `fe50103b` 492 ms (n=5). On restarts it is 169
+against 372. Its parts are read straight to
+their address and its first stage has the instruction cache on
+([steps](PAPERPLANE_BOOT.md#their-first-stage-step-by-step)). `fit-direct` alone has not run.
+
 PaperPlane is GPL-3.0-or-later, but its THIRD_PARTY.md says its U-Boot changes
 keep their GPL-2.0 terms, the same as U-Boot. Check each patch's own header
 before copying it.

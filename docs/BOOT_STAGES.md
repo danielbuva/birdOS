@@ -208,7 +208,8 @@ a cleanup build.
    key press to the first lit menu. It gives row 0 too. This one clip decides
    whether proposals 3 and 4 are the most valuable on the page or not. It needs
    dani for a minute ([check 6b](HANDHELD_CHECKS.md#what-needs-a-person)).
-2. **Row 5 split.** One traced start with early timestamps in the first stage
+2. **Row 5 split.** Done for PaperPlane's loader on B, 169 ms against our 372
+   ([steps](PAPERPLANE_BOOT.md#their-first-stage-step-by-step)), not for ours. One traced start with early timestamps in the first stage
    (a lab loader, so with dani's approval), or the same over FEL without a card
    write once the [FEL tools](FEL.md) have had their device check.
 3. **The kernel's size by part.** A cloud build with each candidate group as
