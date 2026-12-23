@@ -100,6 +100,8 @@ recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
+# The power key hold that starts the unit (docs/POWER_KEY.md).
+recipe_patch "$recipe/axp717-power-key.patch" -p1 --fuzz=0
 recipe_patch "$recipe/small-tables.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rodata-blocks.patch" -p1 --fuzz=0
 # A mode that only moves the panel's front porches at the same clock is a
