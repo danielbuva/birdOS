@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "firmware/cart_theme.py", "themes/**", "tools/system/VERSION", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
           python3 -c '
           import json
           o = json.load(open("configurator/options.json"))["offer"]
-          for k in ("background", "styles"): print(f"{k}={str(o["parts"][k]).lower()}")
+          print(f"background={str(o["parts"]["background"]).lower()}")
           print("download=" + str(o["download"] is not None).lower())
           print("release=" + (o["download"] or {}).get("release", ""))
           ' >> "$GITHUB_OUTPUT"
@@ -43,9 +43,6 @@ jobs:
       - name: Leave out the menu background data
         if: steps.offer.outputs.background != 'true'
         run: rm site/themes.json
-      - name: Build the cartridge shelf packs and previews
-        if: steps.offer.outputs.styles == 'true'
-        run: python3 configurator/build-shelves.py site/shelves
       - name: Check the configurator catalog
         run: |
           python3 configurator/build-catalog.py --check
