@@ -311,3 +311,51 @@ The nominal native anchor 500 × 1 ms loop likewise needs a delayed
 real-guest/owner case near the boundary, because removal of fork
 overhead may reduce elapsed wait vs the old process-per-poll loop.
 Await the audit's 153 exact program list before claiming coverage.
+
+### Live kernel release comparison (experimental, host)
+
+The 153 grouped audit entries are now available on board #5 (comment
+7990558408): 131 userspace program runs and 22 CPU/kernel entries, not
+153 replaceable shell processes. In particular the `systemd` program
+name is the source system's bird-init entry, and `switch_root` retains
+its real root and archive disposal duties. The already accepted direct
+handoff removes the cold SYSTEM shell, `uname`, and symlink applets on
+its guarded ordinary path. The 57 `init` and 15 `exe` rows lack the
+arguments needed to assign each occurrence to a source command; do
+not claim they are gone. The proposed native mount batch remains held.
+The three update listing pipelines remain the updater owner's work.
+
+The remaining `prepare_sysroot` `uname -r` call can be avoided for the
+ordinary live Linux personality, without replacing the module tree
+compatibility check. Linux 7.0.11 `kernel/utsname_sysctl.c` reads the
+current UTS namespace's release; `kernel/sys.c` `newuname` obtains the
+same release but `override_release` can transform it for UNAME26.
+Only the exact ordinary personality and a complete simple release
+line use shell builtins; all other personality/failed/malformed reads
+use the original `uname -r`, including its output on failure. The
+same path comparison and warning/countdown remain; no verification,
+update, mount or storage authority changes.
+
+**Host:** Debian BusyBox 1.37.0 (exact authenticated package
+`busybox-static_1.37.0-6+b9_amd64.deb`, SHA-256
+`598a3fd92bdafc34cd81196b2952ad36e910e47a4ecf162f8ce5e8e262598e53`).
+22 new generated-shell cases cover match/mismatch, marker absent,
+UNAME26, missing/empty/multiple/unterminated/invalid proc reads and
+failed uname output. The prior 42 native and shell cases also pass.
+The live host UTS test compared 100 calls per arm over 10 alternating
+rounds, identical outputs; median total wall 20.398 to 3.878 ms and
+CPU 23.011 to 3.662 ms. This is a host microbenchmark, not handheld
+latency; one ordinary applet evaluation is avoided. The pinned
+ROCKNIX source init (`3e4ee585`, raw template SHA-256
+`d5a8231197ec84594c238a92ca5fde177686e6daa3ce506d13360231e5f7222d`)
+matched the actual AWK rule exactly once and the generated shell
+parsed in BusyBox ash. The official packed-init hash is distinct;
+its existing exact input check and a new exact generated comparison
+count must pass. No guest evidence for this revision: cloud VM
+reprovisioned before the actual official inputs could be restored.
+
+**Needs owner review:** build the actual pinned archive, exercise both
+source profiles including a mismatching kernel module tree, and run
+complete native/legacy handoff and update/recovery guests before a
+normal recipe integration. Measure actual first-app stage on the same
+hardware if choosing the change; no timing projection from cloud.
