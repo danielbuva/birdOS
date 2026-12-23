@@ -14,6 +14,7 @@ dual = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dual)
 CLI = dual.CLI.with_name("inventory_volumes.py")
 RECOVERY = CLI.with_name("recover_volume.py")
+from desktop import Workflow, call_cli
 
 
 class VolumeInventory(unittest.TestCase):
@@ -25,8 +26,12 @@ class VolumeInventory(unittest.TestCase):
         result = fixture.run_driver()
         self.assertEqual(result.returncode, 0, result.stderr)
         archive_hashes = {p.name: dual.f.digest(p) for p in fixture.backup.glob("*.img")}
-        report = json.loads(dual.f.command(sys.executable, "-B", CLI, fixture.backup,
-                                           "--workdir", fixture.root).stdout)
+        workspace = fixture.root / "private"
+        workspace.mkdir()
+        workflow = Workflow(backup=str(fixture.backup), volume_workspace=str(workspace))
+        workflow.completed("verify", call_cli(workflow.arguments("verify")))
+        report = call_cli(workflow.arguments("volume-inventory")[1:], cli=CLI)
+        workflow.completed("volume-inventory", report)
         self.assertEqual(report["backup_kind"], "knulli-pair")
         self.assertFalse(report["installed"])
         self.assertFalse(report["all_partition_regular_files_inventoried"])
@@ -60,13 +65,18 @@ class VolumeInventory(unittest.TestCase):
                                    capture_output=True, text=True)
         self.assertNotEqual(different.returncode, 0)
         self.assertFalse(target.exists())
-        preview = subprocess.run(command, capture_output=True, text=True)
-        self.assertEqual(preview.returncode, 0, preview.stderr)
+        workflow.volume_selection = next(choice for choice in workflow.volume_options
+                                         if choice[:2] == ("SD1", 3))
+        workflow.volume_target = str(target)
+        self.assertFalse(workflow.ready("volume-apply"))
+        preview = call_cli(workflow.arguments("volume-preview")[1:], cli=RECOVERY)
+        workflow.completed("volume-preview", preview)
         self.assertFalse(target.exists())
-        self.assertFalse(json.loads(preview.stdout)["selected_data"])
-        applied = subprocess.run(command + ["--apply"], capture_output=True, text=True)
-        self.assertEqual(applied.returncode, 0, applied.stderr)
-        report = json.loads(applied.stdout)
+        self.assertFalse(preview["selected_data"])
+        self.assertTrue(workflow.ready("volume-apply"))
+        report = call_cli(workflow.arguments("volume-apply")[1:], cli=RECOVERY)
+        workflow.completed("volume-apply", report)
+        self.assertFalse(workflow.ready("volume-apply"))
         self.assertFalse(report["selected_data"])
         self.assertFalse(report["installed"])
         self.assertEqual({str(p.relative_to(target)): p.read_bytes()
