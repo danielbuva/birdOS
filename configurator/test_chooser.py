@@ -629,6 +629,53 @@ class Chooser(unittest.TestCase):
                 wanted = {choices[name]["part"] for name in selected}
                 self.assert_choice_download(ids, plan, wanted)
 
+    def test_apps_reach_the_card(self):
+        """Off until apps are out. Then only what a person ticks is fetched and listed."""
+        ids = self.card()
+        plan = json.loads(self.files["card/card.json"])
+        self.assertFalse(self.offer["parts"]["apps"])
+        at, raw = plan["raw"], b"\x85\x85\xff" + b" " * 1000
+        plan.update(raw=at + len(raw), list=[at + 3, 1000], apps={})
+        self.files["card/list"] = raw
+        plan["parts"].append(dict(file="list", bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), raw=len(raw), at=at))
+        for n, (app, name, more) in enumerate((("tiny", "Tiny Web", {"pick": "FAST, BUT NO VIDEO", "later": 5_000_000}),
+                                               ("aweb", "A Web", {"pick": "OPENS EVERY PAGE"}))):
+            body = gzip.compress(app.encode() * 1000, mtime=0)
+            self.files["card/" + app] = body
+            plan["parts"].append(dict(file=app, bytes=len(body), sha256=hashlib.sha256(body).hexdigest(),
+                                      raw=len(app) * 1000, pack="app:" + app))
+            plan["raw"] += len(app) * 1000
+            plan["apps"][app] = {"bytes": len(app) * 1000, "entries": [at + n], "bits": [at + 2, n, 1], "name": name,
+                                 "about": "A browser", "needs": ["wifi"], "later": 0, "job": "web",
+                                 "lines": [f"app\t{app}\t1\t1.0\t{len(app) * 1000}\t{name.upper()}", f"row\t{app}\ttools\tWEB"], **more}
+        data = json.dumps(plan).encode()
+        self.files["card/card.json"] = data
+        self.offer["download"]["sha256"] = hashlib.sha256(data).hexdigest()
+        self.open()
+        expect(self.page.locator("#apps")).to_be_hidden()
+        self.offer["parts"] = dict(self.offer["parts"], apps=True)
+        self.page.goto("about:blank")
+        self.open("#apps=tiny,gone")
+        expect(self.page.locator("#apps")).to_be_visible()
+        boxes = self.page.locator("#app-list input")
+        self.assertEqual(boxes.evaluate_all("els => els.map(e => [e.value, e.checked])"), [["aweb", False], ["tiny", True]])
+        expect(self.page.locator("#app-list")).to_contain_text("Take this one: fast, but no video")
+        expect(self.page.locator("#app-list")).to_contain_text("Fetches another 5.0 MB on the handheld")
+        expect(self.page.locator("#sum-detail")).to_contain_text("1 app")
+        if os.environ.get("BIRD_SHOTS"):
+            self.page.locator("#apps").screenshot(path=os.environ["BIRD_SHOTS"] + "/page-apps.png")
+        self.requests.clear()
+        out = gzip.decompress(self.download(".img.gz"))
+        self.assertIn("card/tiny", self.requests)
+        self.assertNotIn("card/aweb", self.requests)
+        self.assertEqual(out[at:at + 3], b"\x85\x05\xfd")
+        text = out[at + 3:at + 1003].decode()
+        self.assertTrue(text.startswith("bird-apps 1\napp\ttiny\t1\t1.0\t4000\tTINY WEB\nrow\ttiny\ttools\tWEB\npad\t"))
+        self.assertTrue(text.endswith("  \nend\t3\n"))
+        self.assertEqual(out[at + 1003:], b"tiny" * 1000 + bytes(4000))
+        boxes.nth(1).uncheck()
+        self.assertNotIn("apps=", self.page.url)
+
     def test_menu_reaches_the_card(self):
         ids = self.choice_fixture()
         plan = json.loads(self.files["card/card.json"])

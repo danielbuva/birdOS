@@ -214,6 +214,13 @@
     <p class="meta" id="included-untried" style="margin-top:.6rem"></p>
   </section>
 
+  <section class="card" id="apps" hidden>
+    <h3>Apps</h3>
+    <p class="meta">None is on the card unless you pick it. You can add and remove them later on the handheld,
+      under Manage &gt; Software &gt; Applications &gt; App store.</p>
+    <div id="app-list"></div>
+  </section>
+
   <section class="card" id="menu-layout" hidden>
     <h3>Menu <button type="button" id="menu-usual">Usual order</button></h3>
     <p class="meta">The nine entries of the home screen, in reading order. Picking one that is already there swaps the two.
@@ -548,6 +555,41 @@
     groupRows.forEach(function (update) { update(users); });
   }
 
+  // ---------- Apps ----------
+  // They come with the image and not from the catalog, which knows no sizes.
+  var chosenApps = new Set();
+  function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
+  function renderApps() {
+    var all = appsOffered(), ids = Object.keys(all), box = $("app-list");
+    $("apps").hidden = !ids.length || view() !== "fresh";
+    if (!ids.length) return;
+    // Several for one job stand together, each with when to take it.
+    function key(id) {
+      var job = all[id].job;
+      return ids.filter(function (i) { return i === id || job && all[i].job === job; })
+        .map(function (i) { return all[i].name; }).sort()[0];
+    }
+    if (!box.childElementCount) {
+      ids.sort(function (a, b) { return key(a).localeCompare(key(b)) || all[a].name.localeCompare(all[b].name); });
+      ids.forEach(function (id) {
+        var a = all[id], row = el("label", { class: "opt" });
+        var cb = el("input", { type: "checkbox", value: id });
+        cb.addEventListener("change", function () {
+          if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
+          render();
+        });
+        var more = [a.about];
+        if (a.pick) more.push("Take this one: " + a.pick.toLowerCase());
+        if (a.needs.includes("wifi")) more.push("Needs Wi-Fi");
+        if (a.later) more.push("Fetches another " + size(a.later) + " on the handheld");
+        row.append(cb, el("span", { class: "name" }, a.name), el("span", { class: "sz" }, size(a.download)),
+          el("span", { class: "desc" }, more.join(". ") + "."));
+        box.append(row);
+      });
+    }
+    box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
+  }
+
   // ---------- Menu ----------
   function rootName(id) { return catalog.menu.roots.find(function (r) { return r.id === id; }).name; }
   function menuParts() {
@@ -642,13 +684,17 @@
     if (exact) presetId = exact.id;
     renderPresets();
     renderGroups();
+    renderApps();
     renderMenu();
-    var menu = menuParts();
+    var menu = menuParts(), all = appsOffered();
+    var apps = Array.from(chosenApps).filter(function (id) { return Object.hasOwn(all, id); }).sort();
     var t = totals(selected);
+    apps.forEach(function (id) { t.download += all[id].download; });
     var d = diffFromPreset();
     var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
     var changes = d.add.length + d.del.length;
     if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
+    if (apps.length) label += " · " + apps.length + (apps.length === 1 ? " app" : " apps");
     if (menu.tiles || menu.hide) label += " · own menu";
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
@@ -656,8 +702,9 @@
     else $("sum-detail").textContent = label + " · " + systems + " systems" +
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
     var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
-      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "");
-    history.replaceState(null, "", changes || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
+      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
+      (apps.length ? "&apps=" + apps.join(",") : "");
+    history.replaceState(null, "", changes || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     updateDownload();
   }
 
@@ -698,6 +745,8 @@
       }
       if (addMode || sourceMode) setView("fresh");
       setMenu(layout);
+      // An app that isn't offered any more is simply not there.
+      chosenApps = new Set(q.get("apps") ? q.get("apps").split(",") : []);
       presetId = p;
       selected = new Set(preset.options);
       add.forEach(function (i) { closureAdd(i); });
@@ -1355,16 +1404,20 @@
     plan.parts.forEach(function (p) { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
     catalog.sizes.base_download = sizes[""];
     Object.keys(catalog.packs).forEach(function (p) { catalog.packs[p].download_bytes = sizes[p]; });
+    Object.keys(plan.apps || {}).forEach(function (id) { plan.apps[id].download = sizes["app:" + id]; });
   }
   function downloadImage() {
     var parts = Array.from(packsFor(selected)), status = $("status");
+    var apps = Object.keys(appsOffered()).filter(function (id) { return chosenApps.has(id); });
+    var texts = {
+      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
+      tiles: tiles.join(" ") + "\n"
+    };
+    if (image.apps) texts.list = birdCompose.apps(image, apps);
     downloading = true;
     updateDownload(true);
     status.textContent = "Downloading…";
-    return birdCompose.compose(image, parts, {
-      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
-      tiles: tiles.join(" ") + "\n"
-    }, function (file) {
+    return birdCompose.compose(image, parts.concat(apps.map(function (id) { return "app:" + id; })), texts, function (file) {
       return fetch("card/" + file).then(function (r) {
         if (!r.ok) throw new Error(file + ": HTTP " + r.status);
         return r.arrayBuffer();
