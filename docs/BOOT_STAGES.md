@@ -552,7 +552,7 @@ in this cloud pass and no canonical fixture is available here.
 | Part | Proven, and how | Still owed |
 | --- | --- | --- |
 | **zstd kernel** | **On A, from memory**: menu 90 ms sooner, 5 starts each | Counter time on A |
-| **FAT gate** | **Host**: 65 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216. **A and C**: skipped on later starts | Nothing |
+| **FAT gate** | **Host**: 84 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216. **A and C**: skipped on later starts | Nothing |
 | **Release check** | **Host**: 867 damaged releases, same result as the shell. **Guest**: hashing in the kernel on arm64. **A and C**: part of the times above | Its own share |
 
 To take one out of a build: install `Image.lz4` instead of `Image.zst` in card.py, link `fsck.vfat` to `fsck.fat`

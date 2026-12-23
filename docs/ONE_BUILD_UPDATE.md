@@ -344,7 +344,9 @@ one or deletes a build. Those stay in `offline.py`.
   back and restarts, B connects to a computer. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
 - **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
-  A writes the build's own signed start file and restarts. Only the build's description and that file are checked for this.
+  A writes the build's own signed start file and restarts. The build's description, that file and the build's own start
+  archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
+  before our menu needed it. Then nothing changes, and the card is offered to a computer for a repair.
 - **Eject after copying the exact bundle to `Bird/incoming/<id>/`.** It checks
   the signature, that the bundle is the running and selected build with the
   same options, the space, and every replacement byte. Only then does it write
@@ -491,6 +493,15 @@ the card starts once, the check at that start empties the file, and the next sta
 nothing. Its install could leave the whole kernel without an owner, and nothing ever deleted that.
 
 What the check can't show: a real card may lose what it only cached, or tear a sector.
+
+**A folder without blocks on BIRD.** When Linux removes a folder on FAT, the file table reaches the
+card before the folder that named it. After a cut between the two, one pass of `fsck.fat` turns it into
+a folder without a cluster. Linux 7 reports that as damaged and makes BIRD read-only, so keeping,
+updating or choosing a theme stops with an error. It starts normally and no save or build is
+touched. The second pass deletes the folder, the third what is left of its long name, but the start ran
+one pass, so it took one or two more restarts. 73 of the 100 cuts of a small build's keep leave
+one, in builds 16 and 17 too. On `main` the check at start [repeats until it finds
+nothing](../tools/system/early-fatseal.c), and no cut leaves one. Only a start after a repair takes longer for it.
 
 **A folder Linux can't delete.** The entry of a new file on exFAT can span two sectors, and the
 second may follow much later. A cut between them leaves a file without a name: Linux neither

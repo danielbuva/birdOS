@@ -377,6 +377,15 @@ class Themes(console.Handheld):
         self.assertEqual(self.rescued("plain")[0], 1)  # Nothing to leave.
         self.theme()
         self.use()
+        # The theme's start does not need our archive, but our menu does.
+        ours = self.flash/"bird-releases/v1"/t.ARCHIVE
+        body = ours.read_bytes()
+        ours.write_bytes(body[:-1] + b"x")
+        status, why = self.rescued("plain")
+        self.assertEqual(status, 1)
+        self.assertIn("damaged: "+t.ARCHIVE, why)
+        self.assertEqual(t.chosen(self.flash), ("plain", "1"))
+        ours.write_bytes(body)
         self.assertEqual(self.rescued("plain"), (0, ""))
         self.assertIsNone(self.started())
         self.use()

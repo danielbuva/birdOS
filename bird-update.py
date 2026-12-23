@@ -79,8 +79,11 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
             theme = themes.chosen(bird)
             result = u.install_build(bird, data, incoming, public, loader=loader)
             if theme:  # Or the new build starts with its own menu.
-                result["theme"] = themes.renew(bird, data, result["release"], Path("/run/bird-update"),
-                                               theme[0]) or "kept"
+                try:
+                    why = themes.renew(bird, data, result["release"], Path("/run/bird-update"), theme[0])
+                except (OSError, ValueError) as error:  # The update itself is done.
+                    why = str(error)
+                result["theme"] = why or "kept"
         else:
             result = {"accept": u.accept_build, "revert": u.revert_build}[action](bird, data, public)
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"

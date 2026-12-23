@@ -1030,6 +1030,19 @@ static int with_theme(void) {
     join(path, data, "/Bird/runtime/", active, ".");
     return !load(&target, path) && same(target.release, active);
 }
+/* Before that: our menu starts from the build's own archive, which a start with
+ * a theme never reads. Damaged, it would take away the last start that works. */
+static int check_own(void) {
+    char path[PATH_BYTES];
+    int status = check_layout();
+    join(path, flash, "/bird-releases/", target.release, "/bird-initramfs.cpio.gz");
+    for (int i = 0; !status && i < target.count; i++) {
+        const struct file *f = &target.files[i];
+        if (f->boot && same(f->name, "bird-initramfs.cpio.gz") && !matches(path, f->size, f->digest))
+            status = refuse("damaged: ", f->name);
+    }
+    return status;
+}
 /* Check the previous build completely. Changes nothing. */
 static int check_previous(void) {
     char root[PATH_BYTES], path[PATH_BYTES];
@@ -1122,7 +1135,8 @@ int main(int argc, char **argv) {
         status = previous() ? check_previous() : 1;
         if (!status) status = select_build(&target) ? 0 : 2;
     } else if (argc == 4 && same(argv[1], "plain")) {
-        status = !with_theme() ? 1 : check_layout() || !select_build(&target) ? 2 : 0;
+        status = with_theme() ? check_own() : 1;
+        if (!status) status = select_build(&target) ? 0 : 2;
     } else if (argc == 2 && same(argv[1], "choice")) {
         struct event events[8];
         long n = read(0, events, sizeof(events));
@@ -1255,30 +1269,30 @@ static int ask(const char *question, const char *name, const char *keys) {
     sys_close(fd);
     return answer == 'A';
 }
+/* Writes the start file of `target` once `status` says it may start. */
+static int switch_to_target(int status, const char *failed) {
+    if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
+        status = broken("could not write the selector", 0);
+    note(status ? "result: not switched" : "result: ok", 0);
+    publish_report(0);
+    if (status) {
+        long seconds[2] = { 5, 0 };
+        screen(failed, "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
+        call(101, (long)seconds, 0, 0, 0, 0);
+    }
+    return status;
+}
 static int offer(void) {
     int status = REFUSED;
     if (!card_is_free() || !attach_both(0)) return REFUSED;
     if (with_theme() && ask("START WITH THE BIRDOS MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
         note("menu of ", target.release);
-        status = check_layout();
-        if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
-            status = broken("could not write the selector", 0);
-        note(status ? "result: not switched" : "result: ok", 0);
-        publish_report(0);
+        status = switch_to_target(check_own(), "COULD NOT CHANGE THE MENU");
     } else if (previous() && ask("GO BACK TO THE PREVIOUS BUILD?", target.release,
                                  "A  GO BACK   B  CONNECT TO A COMPUTER")) {
         note("switch back to ", target.release);
         screen("CHECKING THE PREVIOUS BUILD", target.release, "KEEP THE DEVICE ON", 0);
-        status = check_previous();
-        if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
-            status = broken("could not write the selector", 0);
-        note(status ? "result: not switched" : "result: ok", 0);
-        publish_report(0);
-        if (status) {
-            long seconds[2] = { 5, 0 };
-            screen("COULD NOT GO BACK", "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
-            call(101, (long)seconds, 0, 0, 0, 0);
-        }
+        status = switch_to_target(check_previous(), "COULD NOT GO BACK");
     }
     if (sync_volume(flash) < 0 || !detach(flash)) status = status ? status : BROKEN;
     detach(data);
