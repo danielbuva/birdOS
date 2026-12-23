@@ -223,6 +223,7 @@ unless it says measured.
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A for trial** since 2026-12-23 (`3b970cbb`, dani's typed OK, A only). [Result](FIRST_STAGE_RESULTS.md#loader-2-on-a) |
 | 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
 | 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init`. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
+| 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later | about 100 ms in the late starts (12 of 77 on A), the rest unknown | A, from memory | Here. All off, emulated only |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 

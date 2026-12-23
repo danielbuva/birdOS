@@ -290,13 +290,14 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
-| Playtime (needs the recorder hooks, not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
+| Playtime (not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
+| Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
 | Holding Power, going on at the next start, auto sleep (H1 to H5, branch `dani/project-thread-1loey3`, after build 16) | On that branch: docs/RECENT_GAMES.md | Host-tested, on no unit |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same branch) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |

@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -B
+"""Manage > Storage > Backup."""
+import os
+import sys
+
+app = os.environ.get("BIRD_APP") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, app + "/py")
+import backup_app
+
+sys.exit(backup_app.start(backup_app.Backup, app + "/bin/bird-ask"))

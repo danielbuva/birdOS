@@ -336,6 +336,11 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+# Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/apps/playtime -o usr/bin/bird-playlimit \
+    /recipe/bird-playlimit.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

@@ -277,6 +277,12 @@ if [ "$nameless" = 1 ]; then
     for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
     scripts/config --enable TRIM_UNUSED_KSYMS
 fi
+# Random numbers from the H700's own generator, ready before PID 1 starts. Off
+# until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
+trng=0
+if [ "$trng" = 1 ]; then
+    for option in CRYPTO_DEV_SUN8I_CE CRYPTO_DEV_SUN8I_CE_TRNG; do scripts/config --enable "$option"; done
+fi
 # Three-level page tables, one step less on a deep TLB miss and two pages less
 # for each process. Off until B has played on it
 # (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
@@ -302,6 +308,7 @@ done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
+[ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
