@@ -180,7 +180,7 @@ def refresh(root, cache, repository, lock, opener, *, offline=None):
             out.flush()
             os.fsync(out.fileno())
         os.replace(pending, floor)
-    u.sync_dir(cache)
+    u.sync_volume(cache)
     if not os.fstat(lock.fileno()).st_size:
         lock.write(b"bird-delivery-v1\n")
         lock.flush()
@@ -237,7 +237,7 @@ def pack(bundle, public, directory, *, selection=None, repair=False):
             os.link(pending, path)  # Atomic publication without replacing an existing asset.
         finally:
             pending.unlink(missing_ok=True)
-        u.sync_dir(directory)
+        u.sync_volume(directory)
     return path
 
 
@@ -295,7 +295,7 @@ def unpack(stream, public, base, dest, present, receipt=None, plan=None):
                 copy(name)
     u.require(u.verify(dest, public) == meta, "update changed during import")
     for parent in sorted(parents, reverse=True):
-        u.sync_dir(dest/parent)
+        u.sync_volume(dest/parent)
 
 
 def download(opener, url, path, length):
@@ -448,7 +448,7 @@ def _request(flash, data, public, root, cache, repository, output, *,
     name = repair_name(transition) if transition is not None else asset_name(base, plan)
     if not os.path.lexists(cache):
         cache.mkdir(mode=0o700)
-        u.sync_dir(cache.parent)
+        u.sync_volume(cache.parent)
     u.require(cache.is_dir() and not cache.is_symlink() and cache.stat().st_uid == os.geteuid()
               and not cache.stat().st_mode & 0o022, "invalid trust cache")
     if os.path.lexists(cache/"client.lock"):
@@ -500,11 +500,11 @@ def _request(flash, data, public, root, cache, repository, output, *,
         recheck()
         u.require(not os.path.lexists(output), "output already exists")
         os.rename(dest, output)
-        u.sync_dir(output.parent)
-        u.sync_dir(dest.parent)
+        u.sync_volume(output.parent)
+        u.sync_volume(dest.parent)
         partial.unlink(missing_ok=True)
         dest.parent.rmdir()
-        u.sync_dir(output.parent)
+        u.sync_volume(output.parent)
     return output
 
 

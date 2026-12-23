@@ -153,6 +153,98 @@ class Placing(BuildFixture):
         self.assertFalse((boot/u.GAP).exists())
 
 
+@unittest.skipUnless(sys.platform == "linux", "exchanging two files is Linux's")
+class Exchanging(BuildFixture):
+    """BIRD is FAT, where a rename over a file is not one step on the card. The
+    writes themselves are checked by tools/cloud/check-update-writes.py."""
+    def setUp(self):
+        super().setUp()
+        fake = patch.object(u, "on_fat", lambda path: self.flash in Path(path).parents)
+        fake.start()
+        self.addCleanup(fake.stop)
+        self.leftovers = (u.SCRATCH, u.GAP, "FSCK0000.REC")
+
+    def clean(self):
+        self.assertEqual([p for p in self.flash.rglob("*") if p.name in self.leftovers], [])
+
+    def test_nothing_is_ever_renamed_over_a_file_on_bird(self):
+        v2, replace = self.bundle("v2", 2, 1), os.replace
+
+        def checked(source, target):
+            self.assertFalse(self.flash in Path(target).parents and os.path.lexists(target), target)
+            replace(source, target)
+        with patch.object(os, "replace", checked):
+            u.install_build(self.flash, self.data, v2, self.pub)
+            self.assertEqual(self.active(), "v2")
+            u.revert_build(self.flash, self.data, self.pub)
+            self.assertEqual(self.active(), "v1")
+            u.install_build(self.flash, self.data, v2, self.pub)
+            u.accept_build(self.flash, self.data, self.pub)
+            (self.flash/"bird-releases/v2/KERNEL").write_bytes(b"rot")
+            (self.flash/u.SELECTOR).write_bytes(b"")
+            u.repair_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.active(), "v2")
+        self.clean()
+
+    def test_a_refused_exchange_stops_before_the_first_change(self):
+        v2 = self.bundle("v2", 2, 1)
+
+        def refused(*names):
+            raise ValueError("this system can not replace a file safely")
+
+        def unchanged(action, *args):
+            before = [u.inventory(root) for root in (self.flash, self.data)]
+            with patch.object(u, "exchange", refused), self.assertRaisesRegex(ValueError, "replace a file safely"):
+                action(self.flash, self.data, *args)
+            self.assertEqual([u.inventory(root) for root in (self.flash, self.data)], before)
+        unchanged(u.install_build, v2, self.pub)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        unchanged(u.revert_build, self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        (self.flash/"bird-releases/v2/KERNEL").write_bytes(b"rot")
+        unchanged(u.repair_build, v2, self.pub)
+
+    def test_what_a_cut_leaves_is_gone_after_the_next_step(self):
+        v2 = self.bundle("v2", 2, 1)
+        steps = ((u.install_build, v2, self.pub), (u.revert_build, self.pub), (u.install_build, v2, self.pub),
+                 (u.accept_build, self.pub), (u.install_build, v2, self.pub), (u.repair_build, v2, self.pub))
+        for step, *args in steps:
+            for name in ("extlinux/"+u.SCRATCH, "bird-releases/"+u.SCRATCH, "bird-releases/"+u.GAP, "FSCK0000.REC"):
+                put(self.flash, name, b"left")
+            step(self.flash, self.data, *args)
+            self.clean()
+
+    def test_a_folder_with_a_nameless_file_goes_out_of_the_way(self):
+        rmdir, home = os.rmdir, self.data/"Bird/incoming"
+
+        def held(path, *args, **kwargs):
+            if Path(path).name == "held":
+                raise OSError(39, "Directory not empty")
+            rmdir(path, *args, **kwargs)
+        for number in (1, 2):
+            put(home, "update/held/file", b"x")
+            with patch.object(os, "rmdir", held):
+                u.clear(home/"update")
+            self.assertEqual(sorted(p.name for p in home.iterdir()), [f".lost-{n}" for n in range(1, number+1)])
+        # A file that is listed and stays is another fault.
+        put(home, "update/file", b"x")
+        with patch.object(os, "unlink", side_effect=PermissionError), self.assertRaises(PermissionError):
+            u.clear(home/"update")
+        self.assertTrue((home/"update/file").exists())
+
+    def test_the_old_selector_stays_until_the_new_one_is_on_the_card(self):
+        old, synced = (self.flash/u.SELECTOR).read_bytes(), u.sync_volume
+        scratch, seen = self.flash/"extlinux"/u.SCRATCH, []
+
+        def sync(path):
+            synced(path)
+            if scratch.exists():
+                seen.append((scratch.read_bytes() == old, (self.flash/u.SELECTOR).read_bytes() == old))
+        with patch.object(u, "sync_volume", sync):
+            u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertEqual(seen, [(False, True), (True, False)])
+
+
 class Retiring(BuildFixture):
     def test_a_damaged_old_build_is_still_deleted_but_not_a_changed_length(self):
         u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
@@ -162,6 +254,8 @@ class Retiring(BuildFixture):
         with self.assertRaisesRegex(ValueError, "changed retirement candidate"):
             u.accept_build(self.flash, self.data, self.pub)
         system.write_bytes(bytes(len(body)))
+        # What the check at start-up makes of a file whose deletion was cut.
+        (u.paths(self.flash, self.data, "v1")[0]/"KERNEL").write_bytes(b"")
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(u.stored_builds(self.data), ["v2"])
 

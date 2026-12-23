@@ -1,0 +1,663 @@
+#!/usr/bin/env python3
+"""Lose power after every single card write of an update, and look what starts.
+
+usage: check-update-writes.py [--only NAME,...] [--keep DIR]
+           [--start QEMU UBOOT_DIRECTORY IMAGE DTB DOSFSTOOLS]
+           KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+
+KERNEL, PYTHON_ROOT, BUSYBOX and the modules are as for check-update-guest.py.
+Each case (install, install on a BIRD full of holes, go back, install again,
+keep, and the rescue tool's repair and go back) runs once in a guest that logs
+its card writes. The host replays the log. After every write, and every sector
+of a write to a file table or folder, it takes the card as a power cut would
+leave it and asks:
+
+  the loader  the selector names a complete build and the three files the
+              loader reads are whole, before anything checks the card
+  /init       the same after its `fsck.fat -p -a`, for every file of the build
+              on BIRD and BIRD-DATA, with no more than LOST bytes lost (while the old
+              build is deleted, more of that)
+  the owner   installing and keeping the update afterwards ends with exactly
+              the files of an undisturbed one. From the worst cards of an
+              install the guest does this too
+
+A repair is exempt from the first two until it is done: the build it repairs
+is damaged. Its selector has to stay readable all the same.
+
+--start also starts Linux from the worst of those cards, twice in a row,
+through our own U-Boot proper (build-proper.sh) on the h700-qemu.patch board,
+with the early archive's own check of BIRD. IMAGE needs the H616 card, clock and
+power-chip drivers, vfat and exfat. DTB is the RG35XX-SP's from the same tree.
+DOSFSTOOLS is the pinned source. The first stage and BL31 are not in it.
+
+A card may tear a write inside a sector or lose what it only cached. Neither is
+in the log. Needs fsck.fat and what check-update-guest.py needs.
+"""
+import argparse
+from array import array
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+import gzip
+import hashlib
+import importlib
+import json
+import mmap
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+update_guest = importlib.import_module("check-update-guest")
+rescue_guest = update_guest.rescue_guest
+u, run, MIB = rescue_guest.u, rescue_guest.run, rescue_guest.MIB
+rescue, card_map = rescue_guest.rescue, importlib.import_module("card_map")
+FAT_AT, FAT_SIZE = rescue_guest.FAT_AT, rescue_guest.FAT_SIZE
+DATA_AT = FAT_AT + FAT_SIZE
+LOST = MIB  # A lost kernel would be more.
+SHM = "/dev/shm"
+LOADED = ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz")
+
+# The /init of the builds that are really started.
+INIT = r"""#!/bin/busybox sh
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t devtmpfs dev /dev; mount -t proc proc /proc
+# The board's empty slot may be counted first.
+i=0; until [ -b /dev/mmcblk0p2 ] || [ -b /dev/mmcblk1p2 ]; do i=$((i+1)); [ $i -lt 600 ] || break; usleep 100000; done
+card=/dev/mmcblk0; [ -b ${card}p2 ] || card=/dev/mmcblk1
+fsck.vfat -p -a ${card}p1 >/fsck.txt 2>&1; echo "CHECKED $?"; cat /fsck.txt
+mkdir -p /flash /birddata
+mount -t vfat -o ro,noatime ${card}p1 /flash; mount -t exfat -o ro ${card}p2 /birddata
+for a in $(cat /proc/cmdline); do case $a in bird_release=*) release=${a#*=};; esac; done
+echo "RUNNING $release $(cat /release)"
+cd /flash/bird-releases/$release &&
+	[ "$(sha256sum deploy-manifest.tsv | cut -d' ' -f1)" = "$(cat .complete)" ] &&
+	sed -n 's/^file\t\([^\t]*\)\t[^\t]*\t[^\t]*\t\(.*\)$/\2  \1/p' deploy-manifest.tsv | sha256sum -c - >/sums.txt 2>&1 &&
+	system=$(sed -n 's/^input\tROCKNIX-SYSTEM\t[^\t]*\t[^\t]*\t\([^\t]*\)\t.*/\1/p' deploy-manifest.tsv) &&
+	echo "$system  /birddata/Bird/runtime/$release/ROCKNIX-SYSTEM" | sha256sum -c - && echo WHOLE || grep -v OK /sums.txt
+cd /; umount /flash; umount /birddata; sync
+echo END
+while :; do sleep 1; done
+"""
+
+
+def replace(boot, name, body):
+    """Give a release another version of a file, in every row that names it."""
+    (boot/name).write_bytes(body)
+    size, sha = u.record(boot/name)
+    rows = boot/"deploy-manifest.tsv"
+    lines = [line.split("\t") for line in rows.read_text().splitlines()]
+    for row in lines:
+        if row[:2] in (["file", name], ["input", name]):
+            row[3:5] = str(size), sha
+    rows.write_text("".join("\t".join(row)+"\n" for row in lines))
+    (boot/".complete").write_text(u.record(rows)[1]+"\n")
+
+
+class Dress:
+    """What the fixture's builds lack: the rescue tool, and files that start."""
+    def __init__(self, work, start, busybox):
+        self.work, self.tool, self.start = work, None, start
+        if not start:
+            return
+        self.root = work/"early"
+        for name in ("bin", "dev", "proc"):
+            (self.root/name).mkdir(parents=True)
+        shutil.copy(busybox, self.root/"bin/busybox")
+        source = work/"dosfstools"
+        source.mkdir()
+        run("tar", "-xf", start.dosfstools, "-C", source, "--strip-components=1")
+        with (work/"dosfstools.log").open("wb") as log:
+            run("./configure", "--host=aarch64-linux-gnu", "--without-iconv",
+                "CC=aarch64-linux-gnu-gcc", "LDFLAGS=-static", cwd=source, stdout=log)
+            run("make", "-C", "src", "-j4", "fsck.fat", cwd=source, stdout=log, stderr=log)
+        (self.root/"usr/sbin").mkdir(parents=True)
+        shutil.copy(source/"src/fsck.fat", self.root/"usr/sbin/fsck.fat")
+        run("aarch64-linux-gnu-gcc", "-Os", "-ffreestanding", "-fno-builtin", "-fno-stack-protector",
+            "-fno-asynchronous-unwind-tables", "-fno-pic", "-no-pie", "-static", "-nostdlib",
+            "-Wl,-z,noexecstack,-e,_start", update_guest.ROOT/"tools/system/early-fatseal.c",
+            "-o", self.root/"bin/fsck.vfat")
+        (self.root/"init").write_text(INIT)
+        for name in ("init", "bin/busybox"):
+            (self.root/name).chmod(0o755)
+
+    def __call__(self, name, boot, public):
+        if not self.tool:
+            overlay = self.work/"rescue/overlay"
+            overlay.mkdir(parents=True)
+            (self.work/"tool").mkdir()
+            shutil.copy(update_guest.ROOT/"kernel/rocknix/stock-root/bird-card-mode.sh", overlay)
+            self.rows = []
+            rescue.install(public, self.work/"rescue-build", self.work/"tool", overlay, self.rows)
+            self.tool = self.work/"tool"/rescue.NAME
+        shutil.copy(self.tool, boot)
+        rows = boot/"deploy-manifest.tsv"
+        rows.write_text(rows.read_text() + "".join("\t".join(r)+"\n" for r in self.rows))
+        if not self.start:
+            replace(boot, "dtb.img", (boot/"dtb.img").read_bytes())
+            return
+        # Both builds start the same Linux, but no byte of the file is the same.
+        packed = subprocess.run(["zstd", "-q", "-c", "--check", "-19" if name == "v1" else "-12", self.start.image],
+                                check=True, stdout=subprocess.PIPE).stdout
+        replace(boot, "KERNEL", packed)
+        replace(boot, "dtb.img", self.start.dtb.read_bytes())
+        (self.root/"release").write_text(f"BIRD_LOADER_RELEASE={name}\n")
+        names = subprocess.run(["find", ".", "-print0"], cwd=self.root, check=True, capture_output=True).stdout
+        archive = run("cpio", "-0o", "-H", "newc", "--quiet", cwd=self.root, input=names, stdout=subprocess.PIPE).stdout
+        replace(boot, "bird-initramfs.cpio.gz", gzip.compress(archive, mtime=0))
+        selector = (boot/u.SELECTOR).read_text().rstrip("\n")
+        replace(boot, u.SELECTOR, (selector+" console=ttyS0,115200 panic=5\n").encode())
+
+
+# ---- reading a card image without mounting it ----
+class Fat:
+    """BIRD's folders and file tables, as Linux and the loader follow them."""
+    def __init__(self, view):
+        self.view = view
+        sector, per, reserved, tables = struct.unpack_from("<HBHB", view, 11)
+        length, = struct.unpack_from("<I", view, 36)
+        self.table, self.length = reserved*sector, length*sector
+        self.cluster, self.heap = per*sector, (reserved + tables*length)*sector
+        self.root, = struct.unpack_from("<I", view, 44)
+        self.clusters = (len(view) - self.heap)//self.cluster
+        self.load()
+
+    def at(self, cluster):
+        return self.heap + (cluster-2)*self.cluster
+
+    def chain(self, first, need=None):
+        """Runs of a file, or None if the table ends or breaks before its size."""
+        fat, runs, last = self.fat, [], None
+        limit = self.clusters if need is None else need
+        while limit:
+            if not 2 <= first < self.clusters+2:
+                return None
+            if last is not None and first == last+1:
+                runs[-1][1] = first
+            else:
+                runs.append([first, first])
+            last, first, limit = first, fat[first] & 0x0fffffff, limit-1
+            if first >= 0x0ffffff8:
+                return runs if need is None or not limit else None
+        return runs if need is not None else None
+
+    def load(self):
+        self.fat = memoryview(bytes(self.view[self.table:self.table+self.length])).cast("I")
+        self.files, self.folders, self.used = {}, set(), set()  # path: (size, runs)
+        waiting = [("", self.root)]
+        while waiting:
+            folder, first = waiting.pop()
+            if not first:  # What fsck.fat makes of a folder whose blocks are gone. Linux finds it empty.
+                self.folders.add(folder)
+                continue
+            runs = self.chain(first)
+            if runs is None or first in self.used:
+                self.files[folder+"/?"] = 0, None
+                continue
+            self.folders.add(folder)
+            body = bytearray()
+            for a, b in runs:
+                self.used.update(range(a, b+1))
+                body += self.view[self.at(a):self.at(b+1)]
+            long = {}
+            for i in range(0, len(body), 32):
+                entry = body[i:i+32]
+                if entry[0] == 0:
+                    break
+                if entry[0] == 0xe5:
+                    long = {}
+                    continue
+                if entry[11] == 15:
+                    long[entry[0] & 31] = entry[1:11]+entry[14:26]+entry[28:32]
+                    continue
+                if long:
+                    name = b"".join(long[k] for k in sorted(long)).decode("utf-16-le", "replace").split("\0")[0]
+                else:
+                    stem, end = entry[:8].decode("cp437").rstrip(), entry[8:11].decode("cp437").rstrip()
+                    stem, end = stem.lower() if entry[12] & 8 else stem, end.lower() if entry[12] & 16 else end
+                    name = stem + ("."+end if end else "")
+                long = {}
+                if entry[11] & 8 or name in (".", ".."):
+                    continue
+                start = struct.unpack_from("<H", entry, 26)[0] | struct.unpack_from("<H", entry, 20)[0] << 16
+                size, = struct.unpack_from("<I", entry, 28)
+                path = f"{folder}/{name}"
+                if entry[11] & 16:
+                    waiting.append((path, start))
+                else:
+                    self.files[path] = size, self.chain(start, -(-size//self.cluster)) if size else []
+
+
+class Data(card_map.Volume):
+    def load(self):
+        self.listed = []  # The runs of every folder, and of the free-space record.
+        super().load()
+        known = {id(runs) for runs in self.listed}
+        self.folders = {path for path, (_, runs) in self.files.items() if id(runs) in known}
+        # A write torn between a file's entry and its name. Linux does not list it.
+        self.torn = {path for path in self.files if path.endswith("/")}
+        for path in self.folders | self.torn:
+            self.files.pop(path, None)
+
+    def read(self, at, size):
+        return super().read(at+DATA_AT, size)
+
+    def content(self, runs):
+        self.listed.append(runs)
+        return super().content(runs)
+
+
+class Card:
+    """A replayed image, and what its files hold after the writes so far."""
+    def __init__(self, image, scratch):
+        self.path = Path(tempfile.mkstemp(dir=SHM, prefix="bird-writes-")[1])
+        run("cp", "--sparse=always", image, self.path)
+        self.file = self.path.open("r+b")
+        self.map = mmap.mmap(self.file.fileno(), 0)
+        self.view = memoryview(self.map)
+        self.copy = Path(str(self.path)+"-fsck")
+        self.sums, self.written, self.now = {}, array("I", bytes(4*(len(self.map)//512))), 0
+        self.read_boot()
+        self.read_data()
+
+    def read_boot(self):
+        self.boot = Fat(self.view[FAT_AT:DATA_AT])
+
+    def read_data(self):
+        self.data = Data(self.path)
+
+    def write(self, at, body):
+        self.now += 1
+        self.view[at:at+len(body)] = body
+        for sector in range(at//512, (at+len(body)+511)//512):
+            self.written[sector] = self.now
+
+    def close(self):
+        self.path.unlink()
+        self.copy.unlink(missing_ok=True)
+
+    def spans(self, volume, base, runs):
+        return [(base+volume.at(a), base+volume.at(b+1)) for a, b in runs]
+
+    def record(self, volume, base, path):
+        """(size, sha256) of a file on the card, None if it is not all there."""
+        size, runs = volume.files[path]
+        if runs is None:
+            return None
+        spans = self.spans(volume, base, runs)
+        newest = max((max(self.written[a//512:b//512]) for a, b in spans), default=0)
+        key = base, size, tuple(spans)
+        old = self.sums.get(key)
+        if not old or old[0] < newest:
+            digest, left = hashlib.sha256(), size
+            for a, b in spans:
+                digest.update(self.view[a:min(b, a+left)])
+                left -= min(b-a, left)
+            old = self.sums[key] = newest, digest.hexdigest()
+        return size, old[1]
+
+    def checked(self):
+        """BIRD after the check that /init makes at every start."""
+        with self.copy.open("wb") as f:
+            f.truncate(FAT_SIZE)
+            for at in range(0, FAT_SIZE, MIB):
+                part = self.map[FAT_AT+at:FAT_AT+at+MIB]
+                if part != ZEROS:
+                    f.seek(at)
+                    f.write(part)
+        p = subprocess.run(["fsck.fat", "-p", "-a", str(self.copy)], capture_output=True, text=True, errors="replace")
+        assert p.returncode in (0, 1), p.stdout+p.stderr
+        with self.copy.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            with memoryview(m) as view:
+                fat = Fat(view)
+                fat.view = None
+        return fat
+
+    def extract(self, fat, root):
+        """The two volumes as folders. The settings image stays a hole."""
+        for volume, base, top in ((fat, FAT_AT, root/"boot"), (self.data, DATA_AT, root/"data")):
+            for path in volume.folders:
+                (top/path[1:]).mkdir(parents=True, exist_ok=True)
+            for path, (size, runs) in volume.files.items():
+                if path.startswith("/holes/"):
+                    continue
+                to = top/path[1:]
+                to.parent.mkdir(parents=True, exist_ok=True)
+                with to.open("wb") as f:
+                    for a, b in self.spans(volume, base, runs or []):
+                        part = self.map[a:min(b, a+size-f.tell())]
+                        f.seek(len(part), 1) if part == ZEROS[:len(part)] else f.write(part)
+                    f.truncate(size)
+
+
+ZEROS = bytes(MIB)
+
+
+def log_entries(path):
+    with path.open("rb") as log:
+        magic, _, count, sector = struct.unpack("<QQQI", log.read(28))
+        assert magic == 0x6a736677736872, "not a write log"
+        at = sector
+        for _ in range(count):
+            log.seek(at)
+            start, length, flags, _ = struct.unpack("<QQQQ", log.read(32))
+            at += sector
+            if flags & 5:  # A flush or a discard carries no data.
+                continue
+            log.seek(at)
+            yield start*sector, log.read(length*sector)
+            at += length*sector
+
+
+def states(card, log):
+    """Apply the log write by write. Yields (write, is it BIRD's, was it metadata)."""
+    for number, (at, body) in enumerate(log_entries(log)):
+        boot = FAT_AT <= at < DATA_AT
+        if not boot and at < DATA_AT:
+            raise AssertionError("a write outside both volumes")
+        if boot:
+            first = (at-FAT_AT-card.boot.heap)//card.boot.cluster+2
+            last = (at-FAT_AT+len(body)-1-card.boot.heap)//card.boot.cluster+2
+            tables = first < 2 or not card.boot.used.isdisjoint(range(first, last+1))
+        else:
+            volume = card.data
+            a, b = at-DATA_AT, at-DATA_AT+len(body)
+            tables = a < volume.heap or any(volume.at(x) < b and a < volume.at(y+1)
+                                            for runs in volume.listed for x, y in runs)
+        step = 512 if tables else len(body)
+        for i in range(0, len(body), step):
+            card.write(at+i, body[i:i+step])
+            if tables:
+                card.read_boot() if boot else card.read_data()
+            yield number, boot, tables
+
+
+# ---- what each cut has to leave ----
+def look(job):
+    """Replay one case. Returns its report and the writes worth starting from."""
+    name, image, log, work, builds, allowed, want = job
+    descriptions = {n: json.loads((work/n/"build.json").read_bytes()) for n in builds}
+    selectors = {tuple(d["boot"][u.SELECTOR]): n for n, d in descriptions.items()}
+    repairing = name.startswith("repair")
+    card = Card(image, work)
+    seen, problems, ends = set(), [], {}
+    count = most = torn = 0
+    chosen = {}  # reason: write
+    fat = card.checked()
+    previous = None
+
+    def build(volume):
+        found = "/"+u.SELECTOR in volume.files and card.record(volume, FAT_AT, "/"+u.SELECTOR)
+        return selectors.get(found or ())
+
+    def whole(volume, release, names):
+        for path in names:
+            at = f"/bird-releases/{release}/{path}"
+            if at not in volume.files or card.record(volume, FAT_AT, at) != tuple(descriptions[release]["boot"][path]):
+                return path
+
+    def whole_data(release):
+        base = "/Bird/runtime/"+release
+        for path, row in descriptions[release]["runtime"].items():
+            at = f"{base}/{path}"
+            if at not in card.data.files or card.record(card.data, DATA_AT, at) != tuple(row):
+                return path
+        for member in u.BUILD_MEMBERS:
+            at = f"{base}.{member}"
+            if at not in card.data.files or card.record(card.data, DATA_AT, at) != tuple(u.record(work/release/member)):
+                return member
+
+    def inspect(number, boot, tables):
+        nonlocal fat, most, previous
+        if boot and tables:
+            fat = card.checked()
+        before, after = build(card.boot), build(fat)
+        if before != after or after not in allowed:
+            return f"selector {before}, after the check {after}"
+        if not repairing:
+            for bad in (whole(card.boot, after, LOADED), whole(fat, after, descriptions[after]["boot"]),
+                        whole_data(after)):
+                if bad:
+                    return f"{after} lost {bad}"
+        lost = sum(size for path, (size, _) in fat.files.items() if re.fullmatch(r"/FSCK\d{4}\.REC", path))
+        if lost > LOST and name != "keep":  # There it is the deleted build, until the next step tidies.
+            return f"{lost} bytes lost"
+        if lost > most:
+            most, chosen["most lost"] = lost, number
+        if after != previous:
+            if previous:
+                chosen["last of "+previous], chosen["first of "+after] = last, number
+            previous = after
+        around = "/extlinux/"+u.SCRATCH in card.boot.files
+        if around:
+            chosen["both selectors %d" % number] = number
+        chosen.setdefault("first", number)
+        chosen["end"] = number
+
+    last = 0
+    for number, boot, tables in states(card, log):
+        count += 1
+        if card.data.torn:
+            torn += 1
+            chosen.setdefault("nameless", number)
+        problem = inspect(number, boot, tables)
+        if problem:
+            problems.append(f"write {number}: {problem}")
+            if len(problems) < 4:
+                chosen[problem] = number
+        # Every different set of whole files the owner can be left with.
+        if tables:
+            mark = hashlib.sha256(repr([sorted(
+                (p, card.record(v, base, p)) for p in v.files if not p.startswith("/holes/"))
+                for v, base in ((fat, FAT_AT), (card.data, DATA_AT))]).encode()).digest()
+            if mark not in seen:
+                seen.add(mark)
+                with tempfile.TemporaryDirectory(dir=SHM) as temp:
+                    problem = recover(card, fat, Path(temp), work, builds, repairing, want)
+                if problem:
+                    problems.append(f"write {number}, going on: {problem}")
+        if len(problems) > 20:
+            break
+        last = number
+    card.close()
+    report = f"{name}: {count} cuts, {len(seen)} different cards, at most {most} bytes lost"
+    if torn:
+        report += f", {torn} with a nameless entry on BIRD-DATA"
+    return name, report, problems, chosen, last
+
+
+def recover(card, fat, root, work, builds, repairing, want):
+    """Do what the owner would, with the updater on plain folders."""
+    card.extract(fat, root)
+    flash, data, public = root/"boot", root/"data", work/"release.pub"
+    try:
+        if repairing:
+            u.repair_build(flash, data, work/builds[0], public)
+            shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
+            shutil.rmtree(data/"Bird/log", ignore_errors=True)
+        else:
+            u.install_build(flash, data, work/builds[1], public)
+            u.accept_build(flash, data, public)
+            shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
+    except (OSError, ValueError) as error:
+        return f"{type(error).__name__}: {error}"
+    found = update_guest.expected(root)
+    wrong = sorted(k for k in found.keys() | want.keys() if found.get(k) != want.get(k)
+                   and not k.startswith("f/bird-config"))
+    return f"other files: {wrong[:5]}" if wrong else None
+
+
+# ---- really going on ----
+def cards(work, image, log, wanted, name):
+    """[(write, card)]: the card as each of these writes left it."""
+    card = work/f"cut-{name}"
+    run("cp", "--sparse=always", image, card)
+    jobs = []
+    with card.open("r+b") as f:
+        for number, (at, body) in enumerate(log_entries(log)):
+            f.seek(at)
+            f.write(body)
+            if number in wanted:
+                f.flush()
+                cut = work/f"cut-{name}-{number}"
+                run("cp", "--sparse=always", card, cut)
+                jobs.append((number, cut))
+    card.unlink()
+    return jobs
+
+
+def start(options, work, jobs):
+    """Start each card twice in a row."""
+    def twice(job):
+        number, cut = job
+        said = []
+        for _ in range(2):
+            out = cut.with_suffix(".console")
+            out.unlink(missing_ok=True)
+            guest = subprocess.Popen(
+                [options.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
+                 "-serial", f"file:{out}", "-drive", f"if=sd,index=0,format=raw,file={cut}",
+                 "-device", f"loader,file={work/'sram'},addr=0x20000,force-raw=on",
+                 "-device", f"loader,file={options.uboot/'u-boot-dtb.bin'},addr=0x4a000000,force-raw=on",
+                 "-device", "loader,addr=0x4a000000,cpu-num=0"],
+                stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env={**os.environ, "H700_PANEL": "/dev/null", "H700_CARD_SLOW": "1"})
+            text, end = "", time.monotonic()+180
+            try:
+                while "\nEND" not in text and time.monotonic() < end and guest.poll() is None:
+                    time.sleep(0.2)
+                    text = out.read_text(errors="replace").replace("\r", "") if out.exists() else ""
+            finally:
+                guest.kill()
+                guest.wait()
+            running = re.search(r"^RUNNING (\S+) BIRD_LOADER_RELEASE=(\S+)$", text, re.M)
+            whole = (running and running[1] == running[2] and "\nWHOLE\n" in text
+                     and re.search(r"^CHECKED [01]$", text, re.M))
+            said.append(f"{running[1]}{'' if whole else ' DAMAGED'}" if running else "NO START "+text[-300:])
+        cut.unlink()
+        return number, said
+
+    with ThreadPoolExecutor(3) as pool:
+        return list(pool.map(twice, jobs))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only")
+    parser.add_argument("--keep", type=Path)
+    parser.add_argument("--start", nargs=5, type=Path)
+    parser.add_argument("inputs", nargs="+", type=Path)
+    options = parser.parse_args()
+    kernel, python, busybox, *modules = options.inputs
+    if options.start:
+        options.qemu, options.uboot, options.image, options.dtb, options.dosfstools = options.start
+    with tempfile.TemporaryDirectory() as temp:
+        work = options.keep.resolve() if options.keep else Path(temp)
+        work.mkdir(exist_ok=True)
+        dress = Dress(work, options if options.start else None, busybox)
+        tree, public = update_guest.prepare(work, dress=dress)
+        flash, data = tree/"boot", tree/"data"
+        intact = update_guest.expected(tree)
+        after = work/"after"
+        shutil.copytree(tree, after)
+        os.truncate(after/"data"/u.STORAGE, update_guest.STORAGE_SIZE)
+        u.install_build(after/"boot", after/"data", work/"v2", public)
+        u.accept_build(after/"boot", after/"data", public)
+        kept = update_guest.expected(after)
+        installed = {**kept, **{k: v for k, v in intact.items() if "/v1" in k}}
+        shutil.rmtree(after)
+
+        guest = update_guest.Guest(work, kernel, python, busybox, modules, link=(work/"v2", public))
+        rescuer = rescue_guest.Guest(work/"rescue", kernel, busybox, modules, public)
+        fresh = guest.card("fresh", tree)
+        log = [None]
+        capture = rescue_guest.capture
+
+        def logged(args, **kwargs):
+            if log[0]:
+                at = next(i for i, a in enumerate(args) if str(a).startswith("if=none,id=card"))
+                log[0].write_bytes(b"")
+                node = lambda path: {"driver": "raw", "file": {"driver": "file", "filename": str(path)}}
+                args[at-1:at+1] = ["-blockdev", json.dumps({
+                    "driver": "blklogwrites", "node-name": "card", "file": node(kwargs["card"]), "log": node(log[0])})]
+            return capture(args, **kwargs)
+        rescue_guest.capture = logged
+
+        jobs = []
+
+        def case(name, source, act, builds, allowed, want):
+            """Run one step on a copy of a card, and keep the card from before it."""
+            card = work/name
+            run("cp", "--sparse=always", source, card)
+            log[0] = work/(name+".log")
+            text = act(card)
+            log[0] = None
+            assert "RESULT 0\n" in text or "LEAVE reboot\n" in text, update_guest.told(text)
+            jobs.append((name, source, work/(name+".log"), work, builds, allowed, want))
+            print(f"ran {name}", flush=True)
+            return card
+
+        def link(action):
+            return lambda card: guest.press(card, "", f"tool link={action}")
+
+        both = "v1", "v2"
+        new = case("install", fresh, link("install"), both, both, kept)
+        holed = work/"holed"
+        run("cp", "--sparse=always", fresh, holed)
+        guest.punch(holed, True)
+        case("install-holes", holed, link("install"), both, both, kept)
+        back = case("go-back", new, link("revert"), both, both, kept)
+        case("install-again", back, link("install"), both, both, kept)
+        case("keep", new, link("accept"), both, ("v2",), kept)
+        case("rescue-go-back", new, lambda card: rescuer.boot(card, "A", release="v2"), both, both, kept)
+        broken = work/"broken-tree"
+        shutil.copytree(tree, broken)
+        (broken/"boot/bird-releases/v1/KERNEL").write_bytes(b"rot")
+        (broken/"boot/bird-releases/v1/.complete").unlink()
+        (broken/"data/Bird/runtime/v1"/u.SYSTEM).unlink()
+        shutil.copytree(work/"v1", broken/"data/Bird/incoming/v1")
+        damaged = guest.card("damaged", broken)
+        case("repair", damaged, lambda card: rescuer.boot(card, "repair", release="v1"), ("v1",), ("v1",), intact)
+
+        if options.only:
+            jobs = [job for job in jobs if job[0] in options.only.split(",")]
+        failed = False
+        if options.start:
+            sram = bytearray((options.uboot/"spl/sunxi-spl.bin").read_bytes())
+            struct.pack_into("<I", sram, 0x24, 2048)
+            (work/"sram").write_bytes(sram)
+        with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+            for job, (name, report, problems, chosen, last) in zip(jobs, pool.map(look, jobs)):
+                print("FAIL" if problems else "ok", report, flush=True)
+                for problem in problems:
+                    print("  ", problem, flush=True)
+                failed |= bool(problems)
+                if name.startswith("install"):
+                    # The same step again, by the updater on the real volumes.
+                    wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first"))}
+                    for number, card in cards(work, job[1], job[2], wanted, name):
+                        text = guest.press(card, "", "tool link=install")
+                        found = {k: v for k, v in rescue_guest.files(text)[0].items()}
+                        bad = [k for k in found.keys() | installed.keys() if found.get(k) != installed.get(k)]
+                        good = "RESULT 0\n" in text and not bad
+                        print("ok" if good else "FAIL", f"{name}: installed again after write {number}",
+                              "" if good else (bad[:5], update_guest.told(text)), flush=True)
+                        failed |= not good
+                        card.unlink()
+                if options.start:
+                    wanted = {last} if name.startswith("repair") else set(chosen.values())
+                    found = start(options, work, cards(work, job[1], job[2], wanted, name))
+                    bad = [(n, said) for n, said in found if said[0] != said[1] or said[0] not in job[5]]
+                    names = [said[0] for _, said in found]
+                    print("FAIL" if bad else "ok", f"{name}: started twice from {len(found)} cuts,",
+                          ", ".join(f"{names.count(n)} times {n}" for n in job[5]), bad or "", flush=True)
+                    failed |= bool(bad)
+        sys.exit(1 if failed else print("PASS"))
+
+
+if __name__ == "__main__":
+    main()
