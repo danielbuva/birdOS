@@ -1115,8 +1115,8 @@ while :; do
 		menu_crashed
 		continue
 	fi
-	transition_settle
 	after_game_start
+	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
 	after_game_stop
