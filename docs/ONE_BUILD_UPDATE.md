@@ -516,9 +516,9 @@ power-on and pressing A goes back, and needs a person.
 
 ### What waits, and why
 
-- **Optional parts.** The format works, but nothing loads a part at launch yet
-  ([CHOICES](CHOICES.md)). Until then a build signed with `--packs` could leave out something
-  that a launch still expects.
+- **Optional parts.** Installing them works, and [the launch path](CHOICES.md) that loads
+  one is built, but no handheld has run it. Signing with `--packs` waits until launches
+  from a part are measured on one. Until then every card gets everything.
 - **Fresh against updated start-up:** no longer needed. One piece is what a fresh card has.
 - **By hand:** a real power cut, the picture the right way up, the printed buttons, and
   L2+R2 on a unit ([checks owed](HANDHELD_CHECKS.md)).
