@@ -4,8 +4,8 @@
 [Loader 1](#decision-for-dani-on-loader-1) and
 [Loader 2](#decision-for-dani-on-loader-2) have each been built twice,
 checked and saved for review. The [offline study](#remaining-work-before-proper)
-now covers card modes, copy costs, proper and the control tree. The
-ROM handoff, overlap and C's extra time are next.
+now covers card modes, copy costs, proper, the control tree and card
+setup. Next is the comparison with C's existing record and the ranking.
 Each trial on B needs a separate decision by dani.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
@@ -48,6 +48,9 @@ placement and error paths. It cannot measure latency.
 | Counted | Loader 2 payloads | 41,065 bytes of BL31, 354,360 of proper and 35,848 of control DTB. Respectively 81, 693 and 71 sectors |
 | Counted | BL31 runtime tree fixup, seven moves with identical source and destination | Accepted 158,028 bytes and 1,082,844 instruction visits in the whole fixup. Both proposals 158,340 bytes and 1,084,404 visits |
 | Counted | In-memory trial with 4,096 trailing zeros removed from the control tree | Eight fewer sectors needed. BL31 fixup 1,063,924 visits and 154,244 bytes moved in place. Same 31,746 packed bytes with either BL31 |
+| Counted | Linked card identification through speed selection, first reply ready | 14 commands at the 400 kHz setting. 2,230 frame clocks with four lines selected, 2,614 with one |
+| Counted | Inserting 54 busy ACMD41 replies in both four-line replays | 122 commands, 12,598 frame clocks. Delay requests total 60,310 µs on `fe50103b` and 3,161 µs on Loader 2 |
+| Estimate | Loader 2, ready four-line card | 5.575 ms of identification frames at 400 kHz plus 0.461 ms requested waits. Excludes idle clocks, turnaround and software costs |
 | Estimate | Four-line 50 MHz data frames alone | 14.44 ms for proper, 1.48 ms for its tree. Removing 64 KiB would save 2.67 ms of frame time. Removing 4 KiB would save 0.17 ms |
 | Estimate | Loader 2 frame time at the requested rate | 17.69 ms at four lines and 50 MHz, 35.39 ms at four and 25, 69.86 ms at one and 50, 139.71 ms at one and 25 |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
@@ -616,6 +619,55 @@ would let a partial final read place a valid-looking header right at
 the target. The loadable path in U-Boot 2026.01
 `common/spl/spl_fit.c` ignores `spl_fit_append_fdt`'s return. First
 require that failure to stop the boot if revisiting alignment.
+
+### Continuing the ROM card session
+
+**No usable state contract found.** U-Boot's `include/sunxi_image.h`
+gives the ROM a boot medium field. The linked eGON path at `0x202e0`
+reads it from `0x20028`. It gives SPL the source and, with the SPL
+length, the raw sector. It gives no RCA, CID, addressing mode, card
+state, bus width or negotiated rate. A controller register alone
+cannot establish that the card agrees. A fast path would have to
+establish all of this before using a block address and before depending
+on the same-card recovery check.
+
+In a separate register replay I seeded the clock, gate, width, block
+size, last argument and response before card setup. The empty and
+preconfigured models both reset the controller and ran the same
+commands. This tests what our code uses. Neither case claims to
+describe what a real ROM leaves. The legacy path configures PF0–PF5
+in `board_mmc_init`, writes the MMC0 gate and reset release at
+`0x289fc` and `0x28a08`, selects the module clock, sets one line and
+writes 7 to GCTRL at `0x27c68`. CMD0 returns the card to idle.
+
+For a ready four-line high-speed card the actual sequence before the
+first request was CMD0, CMD8, CMD55/ACMD41, CMD2, CMD3, CMD9, CMD7,
+CMD55/ACMD51, CMD6, CMD55/ACMD6 and CMD6. The
+[optimizer](../tools/a53/first_stage.py) uses the
+[SD token format](https://users.ece.utexas.edu/~valvano/EE345M/SD_Physical_Layer_Spec.pdf#page=19)
+and the command flags in `drivers/mmc/sunxi_mmc.h`. There are fourteen
+48-bit commands, eleven 48-bit and two 136-bit responses. The 8-byte
+SCR and two 64-byte status blocks take 82, 530 and 146 more clocks.
+Only that last block uses four lines. The divider remains at the
+identification rate until the final switch succeeds. Reusing a slower
+ROM mode could cost more on the 849 data sectors than setup saves.
+
+### Overlap with live RAM setup
+
+**Excluded by the register constraint.** Even starting ACMD41 early
+would introduce pin, clock, reset and card writes before the end of
+DRAM setup. The allowed trace difference is the PMIC bus wait alone.
+Furthermore, `mmc_start_init` drives the entire SD readiness loop in
+`mmc_get_op_cond`. The later `mmc_complete_init` cannot hide that wait.
+An earlier split would need a new SRAM-only command path and a way
+to preserve and validate its state.
+
+The linked Loader 2 calls `sunxi_dram_init` at `0x23004` and finishes
+the CPU clock setup before returning to `0x22dd4`. Only then does
+`arch/arm/lib/crt0_64.S` relocate the stack and clear BSS. I observed
+SP `0x4fdffd90` at `mmc_initialize`, the device list at `0x4ff80028`,
+`mmc_host` at `0x4ff80100` and the allocated card at `0x4fd00000`.
+All are in DRAM. The existing driver cannot run in the proposed window.
 
 ## Host checks
 

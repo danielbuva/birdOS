@@ -82,7 +82,21 @@ def image_work(images, stores, sectors, expected_copy, mode):
                 image_copy_bytes=copied, image_copy_stores=writes)
 
 
-def measure(folder, mode="4x50"):
+def setup_clocks(cmd, bytecnt, width, clock):
+    """Count the SD command, any response and one short setup data block."""
+    if width not in (1, 4) or clock != 0x8000020e:
+        raise ValueError("unexpected identification width or clock divider")
+    clocks = 48
+    if cmd & (1 << 6):  # response expected, R2 is long
+        clocks += 136 if cmd & (1 << 7) else 48
+    if cmd & (1 << 9):  # SCR or SD switch status
+        if (cmd & 63, bytecnt) not in ((51, 8), (6, 64)):
+            raise ValueError("unexpected identification data block")
+        clocks += bytecnt * 8 // width + 18
+    return clocks
+
+
+def measure(folder, mode="4x50", busy=0):
     import unicorn
     from unicorn import arm64_const as reg
     sys.path.insert(0, str(CHECK))
@@ -97,6 +111,7 @@ def measure(folder, mode="4x50"):
             self.words = 0
             self.delays = []
             self.first_request = None
+            self.setup_commands = self.setup_clocks = 0
             self.stores = {}
             for name, dest in sd.DIRECT:
                 start = dest or self.dtb
@@ -128,6 +143,12 @@ def measure(folder, mode="4x50"):
                 self.words += 1
             return super().read(uc, offset, size, data)
 
+        def command(self, cmd):
+            if not self.transfers:
+                self.setup_commands += 1
+                self.setup_clocks += setup_clocks(cmd, self.host[0x14], *self.settings)
+            super().command(cmd)
+
     pkg = Package(folder)
     blob = pkg.spl + pkg.fit
     placement = import_module("fel-image").check(blob)
@@ -136,8 +157,10 @@ def measure(folder, mode="4x50"):
     elf = layout.inspect(folder / "spl.elf")
     movers = [elf["functions"][name] for name in ("memcpy", "memmove")]
     caps = next(key for key, spec in sd.MODES.items() if spec == (*MODES[mode], ()))
-    boot = Profile(pkg, caps)
+    boot = Profile(pkg, caps, busy=busy)
     boot.check()
+    if boot.inits != 1 or boot.polls != busy + 1:
+        raise ValueError("comparison requires the same ACMD41 script in a single setup")
     atf, proper, dtb = (boot.images[k][0] for k in ("atf", "uboot", "fdt-1"))
     bl31_hash = hashlib.sha256(atf).hexdigest()
     notices, _ = bl31.serial(atf, proper, dtb)
@@ -150,6 +173,8 @@ def measure(folder, mode="4x50"):
     return dict(loader=hashlib.sha256(blob).hexdigest(), elf=elf["sha256"],
                 spl_profile=profile_name(elf["sha256"]), bl31=bl31_hash,
                 bl31_profile=profile_name(bl31_hash), **notices,
+                acmd41_busy_replies=busy, setup_commands=boot.setup_commands,
+                setup_frame_clocks=boot.setup_clocks,
                 text_bytes=elf["bytes"], used_bytes=pkg.used, pad_bytes=SIZE - pkg.used,
                 **report)
 
@@ -159,10 +184,14 @@ def main():
     p.add_argument("package", type=Path, help="jump/build.sh output with loader.bin and spl.elf")
     p.add_argument("--against", type=Path, help="reference package, same simulated LPDDR4 and SDHC")
     p.add_argument("--mode", choices=MODES, default="4x50", help="simulated SDHC lines x MHz on both sides")
+    p.add_argument("--busy-replies", type=int, default=0,
+                   help="number of busy ACMD41 replies before ready on both sides (0 to 1000)")
     args = p.parse_args()
-    result = measure(args.package, args.mode)
+    if not 0 <= args.busy_replies <= 1000:
+        p.error("--busy-replies must fit the accepted loader's 1001 attempts")
+    result = measure(args.package, args.mode, args.busy_replies)
     if args.against:
-        ref = measure(args.against, args.mode)
+        ref = measure(args.against, args.mode, args.busy_replies)
         result = dict(before=ref, after=result,
                       change={k: v - ref[k] for k, v in result.items() if isinstance(v, int)})
     print(json.dumps(result, indent=2))

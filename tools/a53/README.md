@@ -235,6 +235,17 @@ the [SD data frames](../../kernel/uboot-fast/jump/README.md#bus-time-in-ordinary
 Divide by the requested MHz for an ideal lower bound in microseconds.
 The real frequency and negotiated mode remain unknown.
 
+`setup_commands` counts the commands before the first block request.
+`setup_frame_clocks` uses the response flags, lengths of the SCR and
+switch status replies and the width at each command. The reader
+requires the 400 kHz divider and excludes initialization pulses, idle
+clocks, turnaround and busy time. Use `--busy-replies 54`, for example,
+to insert 54 busy ACMD41 replies before ready on both sides. A pair
+of commands adds 192 clocks per round. The linked delays are reported
+separately. Keeping the number of replies fixed tests sensitivity to
+that count. A physical card may need more polls with a shorter interval.
+See the [setup calculation](../../docs/FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session).
+
 `images` reports each payload's bytes, separate sectors (`null` for an
 embedded image), and the number of placement stores by width in bytes.
 These are CPU writes to each image from linked `memmove` or `memcpy`.

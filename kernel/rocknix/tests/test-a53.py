@@ -867,6 +867,21 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    def test_spl_setup_command_response_and_data_clocks(self):
+        clocks = first_stage.setup_clocks
+        slow = 0x8000020e
+        self.assertEqual(clocks(0x80008000, 512, 1, slow), 48)  # CMD0, stale byte count
+        self.assertEqual(clocks(0x40 | 55, 0, 1, slow) + clocks(0x40 | 41, 0, 1, slow), 192)
+        self.assertEqual(clocks(0xc0 | 2, 0, 1, slow), 184)
+        self.assertEqual(clocks(0x240 | 51, 8, 1, slow), 178)
+        self.assertEqual(clocks(0x240 | 6, 64, 1, slow), 626)
+        self.assertEqual(clocks(0x240 | 6, 64, 4, slow), 242)
+        for width, clock in ((8, slow), (4, 0x8100000b)):
+            with self.assertRaises(ValueError):
+                clocks(0x240 | 6, 64, width, clock)
+        with self.assertRaises(ValueError):
+            clocks(0x240 | 51, 512, 1, slow)
+
     def test_spl_image_writes_and_sd_frames(self):
         images = {"atf": (bytes(41065), 696), "uboot": (bytes(354360), 3),
                   "fdt-1": (bytes(35848), 777)}
