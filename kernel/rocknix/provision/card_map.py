@@ -26,6 +26,7 @@ HEAL_BYTES = 16 << 20
 END = 0xFFFFFFF8
 OURS = re.compile(r"/Bird/(incoming|runtime/\.[^/]+\.(?:installing|deleting)|runtime/\.bird-write)(?=/|$)")
 LOST = re.compile(r"/Bird/\.lost-\d+")
+WHOLE = re.compile(rb"\xc0\xc1+[\xe0-\xff]*")  # What follows a file's first entry.
 
 
 class Volume:
@@ -125,6 +126,12 @@ class Volume:
             elif kind == 0x85:
                 more = data[i + 1]
                 stream = i + 32
+                kinds = data[stream:stream + 32*more:32]
+                if len(kinds) != more or not WHOLE.fullmatch(kinds):
+                    # Written in part. Linux never opens or deletes it, and gives
+                    # the free places after it to the next file.
+                    i += 32
+                    continue
                 first, = struct.unpack_from("<I", data, stream + 20)
                 size, = struct.unpack_from("<Q", data, stream + 24)
                 name = b"".join(data[stream + 32*k + 2:stream + 32*k + 32] for k in range(1, more))

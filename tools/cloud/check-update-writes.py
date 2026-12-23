@@ -254,10 +254,8 @@ class Data(card_map.Volume):
                                 for _, *names in faults for name in names})
         known = {id(runs) for runs in self.listed}
         self.folders = {path for path, (_, runs) in self.files.items() if id(runs) in known}
-        # A write torn between a file's entry and its name. Linux does not list it.
-        self.torn = {path for path in self.files if path.endswith("/")}
-        for path in self.folders | self.torn:
-            self.files.pop(path, None)
+        for path in self.folders:
+            del self.files[path]
 
     def read(self, at, size):
         return super().read(at+DATA_AT, size)
@@ -619,7 +617,7 @@ def start(options, work, jobs):
         cut.unlink()
         return number, said
 
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(2 if options.new else 3) as pool:
         return list(pool.map(twice, jobs))
 
 
@@ -750,7 +748,9 @@ def main():
         updated = case("install", fresh, link("install"), both, both, kept)
         holed = work/"holed"
         run("cp", "--sparse=always", fresh, holed)
-        guest.punch(holed, True)
+        sizes = [size for size, _ in u.inventory(work/new/"boot").values()]
+        guest.punch(holed, True, (work/new/"boot/KERNEL").stat().st_size,
+                    sum(sizes) + len(sizes)*u.PER_FILE + u.MARGIN + MIB if options.new else 0)
         case("install-holes", holed, link("install"), both, both, kept)
         back = case("go-back", updated, link("revert"), both, both, kept)
         case("install-again", back, link("install"), both, both, kept)

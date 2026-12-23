@@ -261,8 +261,9 @@ class Guest:
         assert "PREPARED" in self.boot(path, "prepare", self.archive(tree, name+".initrd").name)
         return path
 
-    def punch(self, card, fits):
-        """Fill BIRD, then free 256 KiB holes, and one that takes a kernel if asked."""
+    def punch(self, card, fits, kernel=2*MIB, room=0):
+        """Fill BIRD, then free 256 KiB holes, and one that takes a kernel if asked.
+        room: how much is free then, at least."""
         image, block = f"{card}@@{FAT_AT}", 256 << 10
         free = int(re.search(r"([\d ]+) bytes free", run("mdir", "-i", image, "::", stdout=subprocess.PIPE)
                              .stdout.decode())[1].replace(" ", ""))
@@ -272,7 +273,11 @@ class Guest:
                 (Path(d)/name).write_bytes(bytes(block))
             run("mmd", "-i", image, "::/holes")
             run("mcopy", "-i", image, *(Path(d)/n for n in names), "::/holes")
-        opened = names[20:100:2] + (names[301:310] if fits else names[301:319:2])
+        whole = kernel//block + 1
+        single = max(40, -(-room//block) - whole)
+        start = max(301, 22 + 2*single)
+        assert start + 2*whole <= len(names), "BIRD is too small for this"
+        opened = names[20:20 + 2*single:2] + (names[start:start + whole] if fits else names[start:start + 2*whole:2])
         run("mdel", "-i", image, *("::/holes/"+n for n in opened))
 
     def kernel_pieces(self, card, release):
