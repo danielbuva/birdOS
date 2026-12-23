@@ -129,8 +129,14 @@ def replay(work, fit, fail, caps=None, busy=0, length_errors=0):
     header = struct.pack("<QQ4I", fail, blocks, caps is not None, caps or 0, busy, length_errors)
     (work / "fixture").write_bytes(header + fit + bytes(-len(fit) % 512))
     expected = expected_trace(images, header_blocks, dtb, fail, caps, busy, length_errors)
-    # Start every run with fresh RAM, even after a failed comparison.
     with tempfile.NamedTemporaryFile(dir=work) as ram:
+        if fail == 5:
+            # Simulate a warm reset with a valid DTB header left in DRAM.
+            # Only the last sector of proper can clear it on this failed read.
+            ram.truncate(512 << 20)
+            ram.seek(dtb - 0x40000000)
+            ram.write(tree[:8])
+            ram.flush()
         name = Path(ram.name).name
         result = subprocess.run([
             "qemu-system-aarch64", "-object", f"memory-backend-file,id=m,size=512M,mem-path={name},share=on",
@@ -167,8 +173,7 @@ def check(work, path, reviewed=None):
     (work / "spl").write_bytes(spl)
     # Compare a preinitialized block device with the linked SDHC path.
     for caps in (None, *MODES):
-        failures = range(6 if outside else 3) if caps in (None, BOTH) else (0,)
-        for fail in failures:
+        for fail in range(6 if outside else 3):
             sectors = replay(work, fit, fail, caps)
     for busy in (1, 1000, 1001):
         replay(work, fit, 0, BOTH, busy=busy)

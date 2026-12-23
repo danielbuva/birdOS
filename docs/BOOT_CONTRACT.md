@@ -102,9 +102,9 @@ A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
 
 The fixture allocates the FIT at 0x4fd00000 with an existing device.
 Creating the card first uses 512 bytes and moves that buffer to
-0x4fd00200. In 17
-cases, 11 loads placed all three components byte for byte, five failed with
-the entry unset and one stopped at card initialization. The scripted host
+0x4fd00200. The [expanded replay](FIRST_STAGE_RESULTS.md#direct-reads) now fails
+each read in every mode, including a warm reset with an old control DTB header
+when the images are external. The scripted host
 exercises these
 decisions in the linked SPL.
 
