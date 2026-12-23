@@ -120,3 +120,59 @@ and test both launch routes before changing seed/wrapper; no automatic
 migration in this branch. If skip=0 restores cadence without harming
 speed, fidelity, save/load, heat or input, that is a high-leverage fix.
 Otherwise do not claim a rate gain; instrument the actual measured wait.
+
+### Separate Panfrost profiling run (needs owner; optional)
+
+The pinned [Linux 7.0.11 Panfrost fdinfo implementation](https://github.com/gregkh/linux/blob/v7.0.11/drivers/gpu/drm/panfrost/panfrost_drv.c#L745-L787)
+exports cumulative fragment and vertex/tiler job estimates when profiling
+is enabled, alongside frequencies. The driver notes IRQ latency and
+pipelined job overlap can overestimate elapsed time and cycles. GPU
+runtime-awake time from play-trace is not GPU execution time.
+
+On the single-GPU H700 only, in an isolated diagnostic run, the owner
+can collect the same clients before and after 30 seconds of the exact
+race. Confirm the observed process names/PIDs rather than guessing; if
+ambiguous, stop. No profile changes from the cloud. With owner approval
+for the diagnostic, confirm the attribute exists
+(`/sys/devices/platform/soc/1800000.gpu/profiling`), preserve its exact
+0/1 value, install a shell exit trap restoring it before temporarily
+enabling profiling, and use the same profiling state in both arms.
+Read-only snapshots are also valid if the attribute is unavailable, but
+missing engine counters then mean **unobserved**, not zero.
+
+```sh
+snapshot() {
+    read -r uptime idle </proc/uptime
+    printf 'BIRD_DRM_SNAPSHOT %s\n' "$uptime"
+    for name in ppsspp bird-kiosk; do
+        pid=$(pidof "$name") || return 1
+        case "$pid" in *' '*) return 1;; esac
+        for f in /proc/"$pid"/fdinfo/*; do
+            grep -q '^drm-driver:[[:space:]]*panfrost$' "$f" || continue
+            printf 'BIRD_DRM_FD %s %s %s\n' "$name" "$pid" "${f##*/}"
+            grep -E '^drm-(driver|client-id|engine-(fragment|vertex-tiler)|cycles-(fragment|vertex-tiler)|curfreq-(fragment|vertex-tiler)|maxfreq-(fragment|vertex-tiler)):' "$f" || return 1
+        done
+    done
+}
+snapshot >/tmp/psp-before.txt
+# Run the existing 30-second play-trace, same scene and matched settings.
+snapshot >/tmp/psp-after.txt
+```
+
+Restore original profiling state before leaving the lab. Keep raw game
+data private; the snapshot contains only time, process/fd IDs and driver
+counter fields. Offline:
+
+```sh
+python3 -B tools/a53/psp_gpu_usage.py psp-before.txt psp-after.txt
+python3 -B kernel/rocknix/tests/test-psp-gpu-usage.py
+```
+
+Six authored host cases passed: per-client deltas, alias/shared-client
+deduplication, distinct PPSSPP/kiosk owners, frequency-only unknown,
+changed identity/regressing-counter refusal, and read-only CLI. Capture is
+not atomic, and duplicated descriptors are sampled sequentially, so the
+reader uses the maximum cumulative observation, without summing aliases.
+It rejects mismatched client sets and owner PIDs, and reports no
+percentage as exact GPU utilization. The owner must keep the same process
+lifetime and device in both snapshots. Driver counters not measured here.
