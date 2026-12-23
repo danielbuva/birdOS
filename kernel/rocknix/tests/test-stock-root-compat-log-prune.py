@@ -119,16 +119,18 @@ class LogPrune(unittest.TestCase):
         nice.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\n'
                         'if [ -n "${LATE_CONTENT_MARKER:-}" ] && [ "$4" = "$LIBRARY_INDEX" ]; then\n'
                         '    : >"$LATE_CONTENT_MARKER"\n'
-                        'fi\n')
+                        'fi\n'
+                        '[ "$4" != -B ] || exit "$FAULT"\n')
         nice.chmod(0o755)
         log = self.root / "calls"
 
-        def calls(*, late=False, missing=False):
+        def calls(*, late=False, missing=False, fault=0):
             log.unlink(missing_ok=True)
             subprocess.run(["bash", "-uc", hook + "\nstart_library_index\nwait"],
                            check=True, env=dict(
                                PATH=f"{self.root}:/usr/bin:/bin", CONTENT_STATE_DIR=str(self.run),
-                               LIBRARY_INDEX_LOG=str(log), LIBRARY_INDEX_DELAY="0",
+                               LIBRARY_INDEX_LOG=str(log), LIBRARY_INDEX_DELAY="0", CARD_MAP="/map.py",
+                               LOG_DIR=str(self.root), FAULT=str(fault),
                                LIBRARY_INDEX_DISABLE=str(self.root / "disabled"),
                                LIBRARY_INDEX=str((self.root / "missing.py") if missing
                                                  else (ROOT / "bird-library-index.py")),
@@ -138,6 +140,11 @@ class LogPrune(unittest.TestCase):
         index, prune = calls()
         self.assertIn("bird-library-index.py --pause-while", index)
         self.assertEqual(prune, "-n 19 python3 /flash/bird/bird-log-prune.py")
+        self.assertEqual((self.root / "card-check.log").read_text(),
+                         "-n 19 python3 -B /map.py /dev/mmcblk0p2 heal /storage/bird-data\n")
+        # Two files on one block, or a card that could not be read: keep every log.
+        self.assertEqual(calls(fault=1), [index])
+        self.assertEqual(calls(fault=2), [index])
         self.ready.unlink()
         self.assertEqual(calls(), [index])
         self.ready.touch()

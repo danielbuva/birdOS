@@ -74,6 +74,7 @@ sed \
 	-e "s#^CONFIG=.*#CONFIG=$CONFIG#" \
 	-e "s#^LEGACY=.*#LEGACY=$LEGACY#" \
 	-e "s#^MARKER=.*#MARKER=$MARKER#" \
+	-e "s#^NOTICE=.*#NOTICE=$TMP/run/port-notice#" \
 	-e "s#^FIXED_PORT_ROOT=.*#FIXED_PORT_ROOT=$PORT_ROOT#" \
 	-e "s#^FIXED_STORAGE=.*#FIXED_STORAGE=$FIXED_STORAGE#" \
 	-e "s#^PROVIDER_MANIFEST=.*#PROVIDER_MANIFEST=$MANIFEST#" \
@@ -161,6 +162,57 @@ EOFVERIFY
 if "$UNDER_TEST" >"$TMP/bad.out" 2>&1; then exit 1; fi
 grep -qx staged "$VERIFY_CALLED"
 [ ! -e "$STAGING" ] && [ ! -e "$MARKER" ] && [ ! -e "$PROVIDER" ] || exit 1
+
+# A PortMaster from another system. Until ours is complete it stays in place.
+NOTICE=$TMP/run/port-notice
+printf '#!/bin/sh\n[ "$2" = "$(cat "$MOUNTED" 2>/dev/null)" ]\n' >"$TMP/commands/mountpoint"
+rm "$TMP/commands/cp"
+chmod 755 "$TMP/commands/mountpoint"
+export MOUNTED=$TMP/mounted
+prepare() { PATH="$TMP/commands:$PATH" "$UNDER_TEST" >"$TMP/foreign.out" 2>&1; }
+mkdir -p "$PROVIDER/libs" "$PROVIDER/config"
+printf godot >"$PROVIDER/libs/godot.squashfs"
+printf sum >"$PROVIDER/libs/godot.squashfs.md5"
+printf theme >"$PROVIDER/config/config.json"
+printf own >"$PROVIDER/player file"
+if prepare; then exit 1; fi
+[ "$(cat "$NOTICE")" = failed ] && [ "$(cat "$PROVIDER/player file")" = own ]
+[ ! -e "$PROVIDER-old" ]
+cat >"$VERIFIER" <<EOFVERIFY
+#!/bin/sh
+printf '%s\n' '$CHECKPOINT'
+EOFVERIFY
+# A mount or a link is not ours to rename.
+printf '%s' "$PROVIDER/libs" >"$MOUNTED"
+rm "$NOTICE"
+if prepare; then exit 1; fi
+[ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ]
+rm "$MOUNTED"
+mv "$PROVIDER" "$TMP/linked"
+ln -s "$TMP/linked" "$PROVIDER"
+if prepare; then exit 1; fi
+[ "$(cat "$NOTICE")" = kept ] && [ -L "$PROVIDER" ]
+rm "$PROVIDER"
+mv "$TMP/linked" "$PROVIDER"
+# A mark of another birdOS build is kept too.
+printf 'bird-portmaster-v3:other\n' >"$PROVIDER/.bird-release-complete"
+if prepare; then exit 1; fi
+[ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ]
+rm "$PROVIDER/.bird-release-complete"
+# An earlier set-aside folder is not overwritten. The fixture has no gptokeyb,
+# so the run still ends early, after the exchange.
+mkdir "$PROVIDER-old"
+prepare || :
+[ "$(cat "$NOTICE")" = 'replaced PortMaster-old2' ]
+[ "$(cat "$PROVIDER/.bird-release-complete")" = "$CHECKPOINT" ] && [ -f "$PROVIDER/pugwash" ]
+[ "$(cat "$PROVIDER-old2/player file")" = own ]
+[ "$(cat "$PROVIDER-old2/config/config.json")" = theme ]
+[ "$(cat "$PROVIDER/libs/godot.squashfs")" = godot ] && [ -f "$PROVIDER/libs/godot.squashfs.md5" ]
+# A runtime that is already there is not replaced.
+printf other >"$PROVIDER-old2/libs/godot.squashfs"
+prepare || :
+[ "$(cat "$PROVIDER/libs/godot.squashfs")" = godot ]
+[ "$(cat "$PROVIDER-old2/libs/godot.squashfs")" = other ]
 
 # Run the shipped verifier, including spaces, dash prefixes and optional files.
 TREE="$TMP/provider with spaces"

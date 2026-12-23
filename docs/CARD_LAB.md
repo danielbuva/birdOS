@@ -401,6 +401,24 @@ python3 -B kernel/rocknix/provision/image.py A 4489216 BUNDLE - storage.ext4 out
 The exFAT upper-case table is fixed to Unicode. FATtools would otherwise take it
 from the build machine's code page and pair é with Ú.
 
+#### Putting birdOS back on B's card
+
+B keeps PaperPlane as the baseline. Nothing here has been run. PaperPlane's card
+has its own partition table and loader, so the whole card is written:
+
+1. In the Mac's reader the card must be removable and exactly 63,218,647,040 bytes
+   (123,473,920 sectors). Look up its disk number again right before writing.
+2. Make the image for that size: `image.py A 123473920 BUNDLE - storage.ext4 out.img`
+   with the options above but without `--growable`. The seed and loader are checked by
+   digest. Only the reported populated prefix has to be written.
+3. Write it as root and read it back, in one script that repeats every check after the
+   password. `kernel/work/paperplane/flash-b.sh` on the Mac did this for PaperPlane.
+   Its volume IDs and offsets are those of the old birdOS card and must be replaced.
+4. macOS may then write BIRD-DATA (exFAT), never BIRD. Put back `Bird/dev` with USB
+   slot 2 and the development key, then `ROMS`, `Saves`, `States` and `MEDIA` from
+   `kernel/work/paperplane/card-B`, the only copy. Don't copy the old `Bird/runtime`.
+5. Start B, check its saves, and only then remove the copy.
+
 ### Finished-image privacy check
 
 **Host / alpha gate:** use a Linux machine with FATtools, mtools,

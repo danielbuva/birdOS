@@ -70,9 +70,12 @@ class Handheld(built.BuildFixture):
         super().setUp()
         put(self.root, "power/capacity", b"80\n")
         put(self.root, "power/status", b"Discharging\n")
-        patcher = patch.object(h, "check_loader", lambda *a: None)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.faults = []
+        for owner, name, stand_in in ((h, "check_loader", lambda *a: None),
+                                      (h.card_map, "look", lambda device: self.faults)):
+            patcher = patch.object(owner, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def card(self, *answers, running=None):
         """The console as it would start now: it runs what the selector names."""
@@ -206,6 +209,16 @@ class Handheld(built.BuildFixture):
         (self.data/("birdos-v2"+h.SUFFIX)).unlink(missing_ok=True)
         h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
         return self.press(True)[1]
+
+    def test_a_card_whose_files_share_a_block(self):
+        """Neither keeping, going back nor installing may delete or write then."""
+        update = self.copy("v2", 2, 1)
+        before = sorted(p for p in self.data.rglob("*"))
+        self.faults = [("shared", "/Saves/a.srm", "/ROMS/b.gb")]
+        status, shown = self.press()
+        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / check the card on a computer first"]))
+        self.assertEqual(before, sorted(p for p in self.data.rglob("*")))
+        self.assertTrue(update.is_file())
 
     def test_names_that_leave_the_folder(self):
         for name in ("/etc/x", "boot/../../x", "boot//x", "boot/", "boot", "other/x", "runtime/a\\..\\x"):

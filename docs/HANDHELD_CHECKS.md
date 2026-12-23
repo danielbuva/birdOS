@@ -7,9 +7,9 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum, 70% cap and C's CPU mask.
 
-Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C ran build 13 (e59d38d) and B
-build 12. Everything that landed after e59d38d is **source only**: see
-[what the next build brings](SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). Trials
+Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C run
+[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) since 2026-12-23, so these checks can run
+on it as it is. B runs PaperPlane: checks written for B move to A. Trials
 are off by default and stay out of an ordinary build.
 
 ## Order of work
@@ -61,13 +61,15 @@ Times are guesses.
 6. Restart from off with the power key five times, for the cold start time.
    6b. Film one of them with a phone at 240 frames a second, from the key press
    to the first lit menu. It gives the time before the counter starts and the
-   time of the first light, which no log has ([boot stages](BOOT_STAGES.md#what-should-be-measured-before-building-anything)).
+   time of the first light, which no log has. **This waits for the end of the
+   [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
    loudness. The same for each headset.
    Bluetooth needs a build with the [headset fixes](AUDIO_SESSION.md#bluetooth-headsets):
    builds 11 to 13 are silent. It starts at the saved volume, on AAC and on SBC.
+   Two units can check the radio without a person ([how](AUDIO_SESSION.md#two-units)).
    After the speaker has passed at 48 ms (section 2, item 3): a heavy game on the
    headphones at 64 and 48 ms, listening for crackles.
 
@@ -82,6 +84,9 @@ Times are guesses.
 
 **Watching the screen on B, about 15 minutes**
 11. 120 Hz for a minute (B5b), later the matched rates (B5), first light (P2) and how films look (B17, item 4).
+
+**Watching and listening on A, about 10 minutes**
+11b. Press a button when the bar breaks, then hear or record the tones (A1).
 
 **Listening on B, about 20 minutes**
 Two Saturn games, ten minutes each, with the new sound setting (B18, step 3), then
@@ -140,6 +145,11 @@ Watch for these:
 8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)). Build 12 on C and B, 2026-12-22: made-up GBA and GB battery files and half-way GBA, GB, 2600 and Spectrum games came over, opened and resumed, with every old file unchanged. B's 79 new files came with no "could not". Build 13 on C, back to 12 and forward again: every file unchanged. Still owed: a real in-game save, and, with a person, a power cut on B within 10 seconds of the first menu after an install.
 9. A game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)). Needs a person: USB is up too late to queue one. The rest of build 12's start-up is [measured](BASELINE.md).
 10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes. On build 13 on C the GBA games opened with their saves and Box86 starts. C has no PlayStation or DS game and no port, so the rest needs B.
+11. PipeWire 1.6.12 ([what passed on A](AUDIO_SESSION.md#pipewire-1612)), on any unit with the first build that has it:
+    - Memory after use, against build 13: the same steps on both after a fresh restart (30 s at the menu, three Game Boy starts, five minutes of one game, MPV for a minute, 30 s at the menu), then PSS of `pipewire`, twice each. Pass: at most 250 KiB more at both menu readings.
+    - One real port has sound, and the log of `pipewire` has no error.
+    - Bluetooth, once A and C both run the build, with A playing and C as the headset: [the two-unit check](AUDIO_SESSION.md#two-units). If it fails, [undo the update](AUDIO_SESSION.md#pipewire-1612).
+12. PortMaster and ports (2026-12-23 fixes): time from A to its menu with a saved network, twice, and once without one. Leave during the connecting. Install a port, and see it in the list without a restart. The supervisor log shows one `supervisor boot_id` line for that start and `library index after=portmaster`. Copy a game over USB, restart, stay on its system page and see it appear about 9 s in with the same game still selected ([how](LIBRARY_INDEX.md#a-new-list-behind-an-open-menu)); hold the D-pad through that moment once. A fresh 6 Feet Under prepares itself and plays with sound. Then the [port messages](../ACTIVE_PATH.md#ports-that-do-not-run): start a port that needs files without them, one whose runtime was moved out of `PortMaster/libs`, and one with a plain folder in place of `PortMaster`. The text is readable over the closed game, A or B returns to the menu at the same row, and a normal port that is left shows nothing.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** done on A. [No clear gain in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), so it is off on `main`. Left for later: a port that draws a steady 60 a second.
@@ -167,6 +177,7 @@ Watch for these:
 - **Every trial above and below:** record it with `play-trace --label GAME --arm NAME`, the control without `--arm`, in ABBA order, and keep the `compare` output. [Which reader covers what](../tools/a53/README.md#which-reader-covers-what).
 - **B6 RetroArch late reading:** off against on for Gambatte, Nestopia and Gearsystem, two launches and 40 presses each, then Snes9x, Genesis Plus GX and Beetle PCE Fast. An override file switches it, no rebuild ([steps](FRAME_LATENCY.md#trial-on-b-check-b6)). Needs the first build with bird-pace.patch.
 - **B6c RetroArch at 120 Hz (after B5b, B6):** add `video_swap_interval = "0"` to Nestopia's override. The log line says "Content mode: 720x480 at 120.00" with verbose logging, flips come every 16.67 ms and vblanks every 8.33, no black frames, normal game speed and sound. Battery over ten minutes against 60 Hz, ABBA. The menu is back at 60 Hz after every kind of exit.
+- **A1 Step 0 of the game player, on A, after the start-up work (nothing installed):** build [light-race and codec-rate](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only), copy them to `/tmp`, `bird-dim off`, menu on screen. Not on C: the busy loops keep every core at full load. (1) `light-race --sweep` three times, with someone pressing when the bar breaks. (2) `light-race`, then with `--busy 4`, ten minutes each. (3) `codec-rate`, then with `--busy 4`, recorded from the headphone socket and read with `codec_rate.py`, and once through the speaker by ear. Watch heat and battery. **Pass:** at rest and with busy loops `ahead_ms.least` stays above the sweep's `spare_ms`, `late`, `early` and `lost_pictures` are 0, every tone is `clean` in `steady` and `nudge`, `gaps` is 0 and `measured_hz` within 0.01%. A click in `jump` alone is fine: a game sets its rate before it starts. Then `bird-dim` back as it was, and a game with sound to see that all is as before.
 - **B6b Games without the GPU (separate trial build):** the nine steps in [PLANE_DISPLAY](PLANE_DISPLAY.md#trial-on-b). After B6, because it raises the same delay.
 - **B7 Core parking (21d896c):** `suspend.core_parking_required` reads 0, all cores are online with the lid closed, waking is no slower than before.
 - **B8 RAM set:** the strap reads set 15, LPDDR4, 1100000 uV ([LPDDR3](LPDDR3.md)).

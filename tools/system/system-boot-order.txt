@@ -45,7 +45,7 @@ usr/lib/libm.so.6 100
 usr/lib/libmount.so.1.1.0 100
 usr/lib/libncurses.so.6.4 100
 usr/lib/libpcre2-8.so.0.16.1 100
-usr/lib/libpipewire-0.3.so.0.1208.0 100
+usr/lib/libpipewire-0.3.so.0.1612.0 100
 usr/lib/libpulse.so.0.24.3 100
 usr/lib/libreadline.so.8.2 100
 usr/lib/libresolv.so.2 100
@@ -239,7 +239,7 @@ usr/share/alsa/pcm/default.conf 50
 usr/share/alsa/pcm/dmix.conf 50
 usr/share/alsa/pcm/dsnoop.conf 50
 usr/share/alsa/pcm/hdmi.conf 50
-usr/share/pipewire/client-rt.conf 50
+usr/share/pipewire/client.conf 50
 usr/share/retroarch-assets/xmb/monochrome/font.ttf 50
 usr/share/retroarch-assets/xmb/monochrome/png/menu_achievements.png 50
 usr/share/retroarch-assets/xmb/monochrome/png/menu_add.png 50

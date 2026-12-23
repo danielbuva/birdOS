@@ -124,6 +124,8 @@ typedef signed long s64;
 #ifndef LIBRARY_CATALOG_PATH
 #define LIBRARY_CATALOG_PATH "/storage/bird-data/Bird/state/library.catalog"
 #endif
+/* A list that changed under the menu waits for this long without a press. */
+#define CATALOG_QUIET_MS 500UL
 #define AUX_RETRY_INITIAL_MS 100UL
 #define AUX_RETRY_MAX_MS 3200UL
 #define AUX_RETRY_LIMIT 8U
@@ -530,6 +532,8 @@ static int power_dir_fd = -1;
 static int storage_dir_fd = -1;
 static int config_dir_fd = -1;
 static int storage_signal_fd = -1;
+static int catalog_watch_fd = -1;
+static u64 catalog_refresh_ms; /* when to read the card's list again, 0: not due */
 static u64 next_power_event_retry;
 static u64 power_event_retry_ms = AUX_RETRY_INITIAL_MS;
 static u32 power_event_retry_count;
@@ -559,10 +563,11 @@ static u32 recent_count;
 static u32 recent_limit = RECENT_DEFAULT;
 static int recent_loaded;
 static int recent_compact_due;
-/* Where Menu was pressed, to go back there. */
-static struct {
+struct menu_place {
     u32 view, selection, active_system, active_media_category, media_section;
-} recent_origin;
+};
+/* Where Menu was pressed, to go back there. */
+static struct menu_place recent_origin;
 static int menu_press_woke; /* the last press lit a dimmed panel */
 static int menu_chord;      /* Menu is still held after opening or closing */
 static struct pending_launch_state pending_launch;
@@ -1482,6 +1487,24 @@ static void close_storage_anchors(void) {
 #endif
 }
 
+/* The library index replaces the card's list while the menu may be open. The
+ * folder is watched, not the file, because a new card has no list yet. The
+ * early menu can only name the folder before switch_root; the watch belongs to
+ * the folder itself and stays. Without it, the next menu shows the new list. */
+static void watch_card_catalog(void) {
+    if (catalog_watch_fd >= 0 || config_dir_fd < 0) return;
+    catalog_watch_fd = (int)sys_inotify_init1(O_NONBLOCK | O_CLOEXEC);
+    if (catalog_watch_fd < 0) return;
+    if (sys_inotify_add_watch(catalog_watch_fd,
+                              STORAGE_READY_SIGNAL[0]
+                                  ? "/sysroot/storage/bird-data/Bird/state"
+                                  : "/storage/bird-data/Bird/state",
+                              IN_MOVED_TO) < 0) {
+        sys_close(catalog_watch_fd);
+        catalog_watch_fd = -1;
+    }
+}
+
 /* The early process receives its edge only after prepare_sysroot has published
  * the completed tree below /sysroot. A final-root process has no edge and uses
  * the already-mounted live tree. Each process gets exactly one acquisition
@@ -1802,6 +1825,7 @@ static int service_menu_dim(long poll_result) {
 /* Any button counts, also one the menu ignores. Stick noise does not. */
 static void note_menu_input(const struct input_event *event) {
     if (event->type != EV_KEY) return;
+    if (catalog_refresh_ms) catalog_refresh_ms = boot_ms() + CATALOG_QUIET_MS;
     if (event->value != 1) {
         if (event->code == BTN_MODE && !event->value) menu_chord = 0;
         return;
@@ -5356,12 +5380,15 @@ static void refresh_tool_settings(void) {
 
 /* Free pages the kernel keeps back: every zone's low and high marks, which
  * is what MemAvailable leaves out. It follows the RAM size, so it is read from
- * the handheld rather than written here. 0 if it can't be read. */
+ * the handheld rather than written here. 0 if it can't be read. The launcher
+ * of a start still has the early root, where /proc has moved away, so the path
+ * goes through the storage folder it holds open. */
 static __attribute__((noinline)) u32 read_reserve_mib(void) {
     char text[8192];
     u32 length = 0U, pages = 0U;
     long count;
-    int fd = (int)fixed_open("/proc/zoneinfo", O_RDONLY | O_CLOEXEC);
+    int fd = (int)fixed_open(LIVE_STORAGE_ROOT "/../proc/zoneinfo",
+                             O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0U;
     while (length < sizeof(text) - 1U &&
            (count = sys_read(fd, text + length,
@@ -6352,8 +6379,11 @@ typedef char catalog_file_header_size_check
 #define CATALOG_LOAD_INVALID 3U
 
 /* Untouched bss pages cost nothing; only the card catalogue's own bytes are
- * ever faulted in, and only when it differs from the compiled catalogue. */
-static u64 catalog_runtime_storage[CATALOG_BINARY_MAX_BYTES / 8U];
+ * ever faulted in, and only when it differs from the compiled catalogue. The
+ * second half takes a newer list while the first is on the screen. */
+static _Alignas(4096) u64
+    catalog_runtime_storage[2][CATALOG_BINARY_MAX_BYTES / 8U];
+static u32 catalog_runtime_slot; /* the one in use, or the next to fill */
 static int catalog_runtime_active;
 static int catalog_load_attempted;
 static u32 catalog_load_result = CATALOG_LOAD_MISSING;
@@ -6537,49 +6567,45 @@ static __attribute__((noinline, minsize)) void log_catalog_load(const char *resu
     log_text("\n");
 }
 
-/* Read the card catalogue once per process, while the compiled tables are
- * still active (the runtime buffer is never overwritten while in use). The
- * common case, a card whose catalogue matches the compiled one, costs one
- * open and one 128-byte read. */
-static __attribute__((noinline, minsize)) u32 catalog_load_runtime_once(void) {
-    struct catalog_file_header *header =
-        (struct catalog_file_header *)catalog_runtime_storage;
-    struct catalog_view view;
-    u8 *data = (u8 *)catalog_runtime_storage;
+/* Read and check the card catalogue into a slot that isn't in use. The common
+ * case, a list whose identity is the known one, costs one open and one
+ * 128-byte read. */
+static __attribute__((noinline, minsize)) u32 catalog_read_card(
+    u64 *storage, const struct catalog_view *known, struct catalog_view *view,
+    u64 *bytes, const char **result) {
+    struct catalog_file_header *header = (struct catalog_file_header *)storage;
+    u8 *data = (u8 *)storage;
     u64 received;
     long fd;
     long count;
     u8 extra;
 
-    if (catalog_load_attempted) return catalog_load_result;
-    catalog_load_attempted = 1;
+    *bytes = 0U;
     fd = fixed_open(LIBRARY_CATALOG_PATH, O_RDONLY);
     if (fd < 0) {
-        catalog_load_result = CATALOG_LOAD_MISSING;
-        log_catalog_load("missing", 0U);
-        return catalog_load_result;
+        *result = "missing";
+        return CATALOG_LOAD_MISSING;
     }
     count = sys_read((int)fd, header, CATALOG_BINARY_HEADER_BYTES);
     if (count != (long)CATALOG_BINARY_HEADER_BYTES ||
         !catalog_header_magic_valid(header)) {
         sys_close((int)fd);
-        catalog_load_result = CATALOG_LOAD_INVALID;
-        log_catalog_load("invalid-header", (u64)(count < 0 ? 0 : count));
-        return catalog_load_result;
+        *bytes = (u64)(count < 0 ? 0 : count);
+        *result = "invalid-header";
+        return CATALOG_LOAD_INVALID;
     }
-    if (header->id_a == catalog_embedded.id_a &&
-        header->id_b == catalog_embedded.id_b) {
+    if (header->id_a == known->id_a && header->id_b == known->id_b) {
         sys_close((int)fd);
-        catalog_load_result = CATALOG_LOAD_SAME;
-        log_catalog_load("compiled", CATALOG_BINARY_HEADER_BYTES);
-        return catalog_load_result;
+        *bytes = CATALOG_BINARY_HEADER_BYTES;
+        *result = "compiled";
+        return CATALOG_LOAD_SAME;
     }
     if (header->file_bytes < CATALOG_BINARY_HEADER_BYTES ||
         header->file_bytes > CATALOG_BINARY_MAX_BYTES) {
         sys_close((int)fd);
-        catalog_load_result = CATALOG_LOAD_INVALID;
-        log_catalog_load("invalid-size", header->file_bytes);
-        return catalog_load_result;
+        *bytes = header->file_bytes;
+        *result = "invalid-size";
+        return CATALOG_LOAD_INVALID;
     }
     received = CATALOG_BINARY_HEADER_BYTES;
     while (received < header->file_bytes) {
@@ -6590,16 +6616,32 @@ static __attribute__((noinline, minsize)) u32 catalog_load_runtime_once(void) {
     /* A longer file than its header claims is a torn or foreign write. */
     count = received == header->file_bytes ? sys_read((int)fd, &extra, 1U) : 0;
     sys_close((int)fd);
+    *bytes = received;
     if (received != header->file_bytes || count != 0 ||
-        !catalog_build_runtime_view(data, received, &view)) {
-        catalog_load_result = CATALOG_LOAD_INVALID;
-        log_catalog_load("invalid", received);
-        return catalog_load_result;
+        !catalog_build_runtime_view(data, received, view)) {
+        *result = "invalid";
+        return CATALOG_LOAD_INVALID;
     }
-    catalog_set_view(&view);
-    catalog_runtime_active = 1;
-    catalog_load_result = CATALOG_LOAD_ADOPTED;
-    log_catalog_load("card", received);
+    *result = "card";
+    return CATALOG_LOAD_ADOPTED;
+}
+
+/* Once per process, while the compiled tables are still active. */
+static __attribute__((noinline, minsize)) u32 catalog_load_runtime_once(void) {
+    struct catalog_view view;
+    const char *result;
+    u64 bytes;
+
+    if (catalog_load_attempted) return catalog_load_result;
+    catalog_load_attempted = 1;
+    catalog_load_result =
+        catalog_read_card(catalog_runtime_storage[catalog_runtime_slot],
+                          &catalog_embedded, &view, &bytes, &result);
+    if (catalog_load_result == CATALOG_LOAD_ADOPTED) {
+        catalog_set_view(&view);
+        catalog_runtime_active = 1;
+    }
+    log_catalog_load(result, bytes);
     return catalog_load_result;
 }
 
@@ -6626,10 +6668,8 @@ static __attribute__((noinline, minsize)) u32 find_media_category_by_name(u32 se
     return catalog.media_category_count;
 }
 
-/* The previous tables are immutable. Only a different card needs a lookup.
- * An identical path under a different provider cannot inherit consent. */
-static u32 remap_game(u32 old) {
-    const struct catalog_view *c = &catalog_embedded;
+/* An identical path under a different provider cannot inherit consent. */
+static u32 remap_game(const struct catalog_view *c, u32 old) {
     if (old < c->entry_count) {
         const char *path = c->pool + c->entry_path_offsets[old];
         u32 match = catalog_find_entry_by_path(path, string_length(path));
@@ -6643,8 +6683,7 @@ static u32 remap_game(u32 old) {
     return catalog.entry_count;
 }
 
-static u32 remap_media(u32 category, u32 row) {
-    const struct catalog_view *c = &catalog_embedded;
+static u32 remap_media(const struct catalog_view *c, u32 category, u32 row) {
     if (category < c->media_category_count && row < c->media_category_counts[category]) {
         u32 old = c->media_category_firsts[category] + row;
         const char *path = c->pool + c->media_entry_path_offsets[old];
@@ -6661,16 +6700,98 @@ static u32 remap_media(u32 category, u32 row) {
     return catalog.media_entry_count;
 }
 
-static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(void) {
-    const struct catalog_view *c = &catalog_embedded;
+#define NO_LISTED_GAME ((u32)-1)
+
+/* The game under a place in Favorites or Recent games, while the lists still
+ * use the old tables. */
+static u32 place_listed_game(const struct menu_place *place) {
+    if (place->view == VIEW_FAVORITES && place->selection < favorite_count)
+        return favorite_indices[place->selection];
+    if (place->view == VIEW_RECENT && place->selection < recent_shown())
+        return recent_games[place->selection];
+    return NO_LISTED_GAME;
+}
+
+/* Move a place from the old tables to the new ones. True if the very same
+ * game, song or book is still under it. */
+static __attribute__((noinline, minsize)) int remap_place(
+    const struct catalog_view *c, struct menu_place *place, u32 listed_game) {
     int retained = 0;
-    if (catalog_runtime_active || catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
+    if (place->view == VIEW_GAMES || place->view == VIEW_SYSTEMS) {
+        u32 old = place->view == VIEW_GAMES ? place->active_system : place->selection;
+        if (old < c->system_count) {
+            u32 system = find_system_by_name(c->pool + c->system_name_offsets[old]);
+            if (place->view == VIEW_SYSTEMS) {
+                if (system < catalog.system_count) place->selection = system;
+            } else {
+                u32 match = place->selection < c->system_counts[old] ?
+                    remap_game(c, c->system_firsts[old] + place->selection) : catalog.entry_count;
+                if (match < catalog.entry_count) {
+                    system = catalog_entry_system(match);
+                    place->selection = match - catalog_system_first(system);
+                    retained = 1;
+                }
+                if (system >= catalog.system_count) {
+                    place->view = VIEW_SYSTEMS;
+                    place->selection = system = 0;
+                }
+                place->active_system = system;
+            }
+        }
+    } else if (place->view == VIEW_MEDIA_ENTRIES || place->view == VIEW_MEDIA_CATEGORIES) {
+        u32 section = place->media_section;
+        u32 first = section == CATALOG_MEDIA_SECTION_LISTEN ? c->listen_first :
+                    section == CATALOG_MEDIA_SECTION_READ ? c->read_first : c->watch_first;
+        u32 now_first = section == CATALOG_MEDIA_SECTION_LISTEN ? catalog.listen_first :
+                        section == CATALOG_MEDIA_SECTION_READ ? catalog.read_first : catalog.watch_first;
+        u32 old = place->view == VIEW_MEDIA_ENTRIES ? place->active_media_category
+                                                    : first + place->selection;
+        if (old < c->media_category_count) {
+            u32 category = find_media_category_by_name(section,
+                c->pool + c->media_category_name_offsets[old]);
+            if (place->view == VIEW_MEDIA_CATEGORIES) {
+                if (category < catalog.media_category_count) place->selection = category - now_first;
+            } else {
+                u32 match = remap_media(c, old, place->selection);
+                if (match < catalog.media_entry_count) {
+                    category = catalog_media_entry_category(match);
+                    place->selection = match - catalog_media_category_first(category);
+                    retained = 1;
+                }
+                if (category >= catalog.media_category_count) {
+                    place->view = VIEW_MEDIA_CATEGORIES;
+                    place->selection = category = 0;
+                }
+                place->active_media_category = category;
+            }
+        }
+    } else if (listed_game < c->entry_count) {
+        u32 match = remap_game(c, listed_game);
+        u32 count = place->view == VIEW_FAVORITES ? favorite_count : recent_shown();
+        for (u32 row = 0U; row < count; row++)
+            if ((place->view == VIEW_FAVORITES ? favorite_indices[row]
+                                               : recent_games[row]) == match) {
+                place->selection = row;
+                retained = 1;
+                break;
+            }
+    }
+    return retained;
+}
+
+/* The tables were just swapped. Everything that holds an index follows its
+ * path, so the same row stays selected even if rows came in above it. */
+static __attribute__((noinline, minsize)) void follow_catalog_change(
+    const struct catalog_view *c, u32 listed_game, u32 origin_game) {
+    struct menu_place here = { view, selection, active_system,
+                               active_media_category, media_section };
+    int retained;
 
     if (pending_launch.kind == PENDING_LAUNCH_GAME ||
         pending_launch.kind == PENDING_LAUNCH_MEDIA) {
         int game = pending_launch.kind == PENDING_LAUNCH_GAME;
-        u32 found = game ? remap_game(pending_launch.index) :
-            remap_media(pending_launch.active_index, pending_launch.index);
+        u32 found = game ? remap_game(c, pending_launch.index) :
+            remap_media(c, pending_launch.active_index, pending_launch.index);
         if (found == (game ? catalog.entry_count : catalog.media_entry_count)) {
             /* Old indexes cannot be queried against the new tables. */
             struct pending_launch_state cancelled = pending_launch;
@@ -6687,58 +6808,18 @@ static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(
         }
     }
 
-    if (view == VIEW_GAMES || view == VIEW_SYSTEMS) {
-        u32 old = view == VIEW_GAMES ? active_system : selection;
-        if (old < c->system_count) {
-            u32 system = find_system_by_name(c->pool + c->system_name_offsets[old]);
-            if (view == VIEW_SYSTEMS) {
-                if (system < catalog.system_count) selection = system;
-            } else {
-                u32 match = selection < c->system_counts[old] ?
-                    remap_game(c->system_firsts[old] + selection) : catalog.entry_count;
-                if (match < catalog.entry_count) {
-                    system = catalog_entry_system(match);
-                    selection = match - catalog_system_first(system);
-                    retained = 1;
-                }
-                if (system >= catalog.system_count) {
-                    view = VIEW_SYSTEMS;
-                    selection = system = 0;
-                }
-                active_system = system;
-            }
-        }
-    } else if (view == VIEW_MEDIA_ENTRIES || view == VIEW_MEDIA_CATEGORIES) {
-        u32 first = media_section == CATALOG_MEDIA_SECTION_LISTEN ? c->listen_first :
-                    media_section == CATALOG_MEDIA_SECTION_READ ? c->read_first : c->watch_first;
-        u32 old = view == VIEW_MEDIA_ENTRIES ? active_media_category : first + selection;
-        if (old < c->media_category_count) {
-            u32 category = find_media_category_by_name(media_section,
-                c->pool + c->media_category_name_offsets[old]);
-            if (view == VIEW_MEDIA_CATEGORIES) {
-                if (category < catalog.media_category_count) selection = category - media_category_first();
-            } else {
-                u32 match = remap_media(old, selection);
-                if (match < catalog.media_entry_count) {
-                    category = catalog_media_entry_category(match);
-                    selection = match - catalog_media_category_first(category);
-                    retained = 1;
-                }
-                if (category >= catalog.media_category_count) {
-                    view = VIEW_MEDIA_CATEGORIES;
-                    selection = category = 0;
-                }
-                active_media_category = category;
-            }
-        }
-    }
-    /* The place Menu was pressed on used the old tables. */
-    if (recent_origin.view != VIEW_PLAY && recent_origin.view != VIEW_TOOLS &&
-        recent_origin.view != VIEW_QUIT && recent_origin.view != VIEW_MAIN)
-        recent_origin.view = recent_origin.selection = 0U;
+    retained = remap_place(c, &here, listed_game);
+    (void)remap_place(c, &recent_origin, origin_game);
+    view = here.view;
+    selection = here.selection;
+    active_system = here.active_system;
+    active_media_category = here.active_media_category;
+    reset_selected_text_scroll();
     if (!retained) dismiss_pending_replacement();
     if (view == VIEW_SYSTEMS || view == VIEW_GAMES ||
-        view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES) {
+        view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES ||
+        (view == VIEW_FAVORITES && favorites_loaded) ||
+        (view == VIEW_RECENT && recent_loaded)) {
         u32 count = current_count();
         if (selection >= count) selection = count ? count - 1U : 0U;
         /* The rows on screen came from the other catalogue. The backdrop
@@ -6749,6 +6830,52 @@ static __attribute__((noinline, minsize)) void adopt_card_catalog_after_storage(
                (pending_render_invalid & RENDER_INVALID_PENDING_STATUS)) {
         draw_status_update();
     }
+}
+
+static void adopt_card_catalog_after_storage(void) {
+    if (catalog_runtime_active || catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
+    follow_catalog_change(&catalog_embedded, NO_LISTED_GAME, NO_LISTED_GAME);
+}
+
+/* The card's list was replaced behind the open menu. The one on the screen
+ * stays in use until the new one has passed every check. */
+static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
+    static struct catalog_view previous;
+    struct catalog_view next;
+    const struct menu_place here = { view, selection, 0U, 0U, 0U };
+    const u64 *from = (const u64 *)&catalog;
+    volatile u64 *to = (volatile u64 *)&previous;
+    u32 listed_game, origin_game, index;
+    u32 slot = catalog_runtime_active ? catalog_runtime_slot ^ 1U : catalog_runtime_slot;
+    u32 outcome;
+    const char *result;
+    u64 bytes;
+
+    catalog_refresh_ms = 0U;
+    outcome = catalog_read_card(catalog_runtime_storage[slot], &catalog, &next,
+                                &bytes, &result);
+    if (outcome != CATALOG_LOAD_ADOPTED) {
+        if (outcome != CATALOG_LOAD_SAME) log_catalog_load(result, bytes);
+        return;
+    }
+    listed_game = place_listed_game(&here);
+    origin_game = place_listed_game(&recent_origin);
+    for (index = 0U; index < sizeof(previous) / 8U; index++) to[index] = from[index];
+    catalog_set_view(&next);
+    catalog_runtime_active = 1;
+    catalog_runtime_slot = slot;
+    log_catalog_load("card-changed", bytes);
+    /* Both lists are kept as paths on the card. */
+    if (favorites_loaded) {
+        favorites_loaded = 0;
+        load_favorites();
+    }
+    if (recent_loaded) load_recent();
+    follow_catalog_change(&previous, listed_game, origin_game);
+    preserve_early_handoff_state();
+    if (previous.pool != catalog_embedded.pool)
+        discard_pages(catalog_runtime_storage[slot ^ 1U],
+                      sizeof(catalog_runtime_storage[0]));
 }
 
 static void probe_storage(void) {
@@ -6776,6 +6903,7 @@ static void probe_storage(void) {
      */
     close_storage_anchors();
     acquire_storage_anchors_once();
+    watch_card_catalog();
 #ifdef BIRD_PROFILE
     storage_result = STORAGE_READY_SIGNAL[0]
                          ? bird_profile_storage_sysroot_result
@@ -7341,6 +7469,38 @@ static int service_startup_work_after_input_sample(
     return 1;
 }
 
+/* True once per clean input sample at most, as with the other descriptors. */
+static int service_catalog_watch(short revents, int polled) {
+    if (polled && revents) {
+        _Alignas(8) char buffer[512];
+        const char *name = LIBRARY_CATALOG_PATH;
+        long count = poll_descriptor_failed(revents)
+                         ? -1 : sys_read(catalog_watch_fd, buffer, sizeof(buffer));
+        u64 offset = 0U;
+        for (const char *at = name; *at; at++)
+            if (*at == '/') name = at + 1;
+        while (count > 0 &&
+               offset + sizeof(struct inotify_event) <= (u64)count) {
+            const struct inotify_event *event =
+                (const struct inotify_event *)(buffer + offset);
+            u64 size = sizeof(*event) + event->len;
+            if (size > (u64)count - offset) break;
+            if ((event->mask & IN_Q_OVERFLOW) ||
+                (event->len && string_equal(event->name, name)))
+                catalog_refresh_ms = boot_ms() + CATALOG_QUIET_MS;
+            offset += size;
+        }
+        if (count <= 0 && count != -EAGAIN && count != -EINTR) {
+            sys_close(catalog_watch_fd);
+            catalog_watch_fd = -1;
+        }
+        return 1;
+    }
+    if (!catalog_refresh_ms || boot_ms() < catalog_refresh_ms) return 0;
+    refresh_card_catalog();
+    return 1;
+}
+
 static u64 idle_background_poll_timeout(int startup_ready, u64 timeout_ms) {
     u64 deadline = 0U;
     u64 now;
@@ -7357,6 +7517,8 @@ static u64 idle_background_poll_timeout(int startup_ready, u64 timeout_ms) {
     if (storage_ready && !favorites_loaded &&
         (!deadline || next_favorites_retry < deadline))
         deadline = next_favorites_retry;
+    if (catalog_refresh_ms && (!deadline || catalog_refresh_ms < deadline))
+        deadline = catalog_refresh_ms;
     if (!deadline) return timeout_ms;
     now = boot_ms();
     retry_wait = deadline > now ? deadline - now : 0U;
@@ -7650,7 +7812,7 @@ static int application(void) {
 
 service_events:
     while (exit_action == ACTION_NONE) {
-        struct pollfd polls[3];
+        struct pollfd polls[4];
         struct timespec poll_timeout;
         struct timespec *timeout = 0;
         struct input_event event;
@@ -7662,6 +7824,7 @@ service_events:
         int input_reconnect_after_drain = 0;
         int power_index = -1;
         int storage_index = -1;
+        int catalog_index = -1;
         int startup_ready = !startup_work_pending(&startup_work);
 
         reset_navigation_batch(&navigation_batch);
@@ -7672,6 +7835,13 @@ service_events:
         if (startup_ready && power_event_fd >= 0) {
             power_index = (int)poll_count;
             polls[poll_count].fd = power_event_fd;
+            polls[poll_count].events = POLLIN;
+            polls[poll_count].revents = 0;
+            poll_count++;
+        }
+        if (startup_ready && catalog_watch_fd >= 0) {
+            catalog_index = (int)poll_count;
+            polls[poll_count].fd = catalog_watch_fd;
             polls[poll_count].events = POLLIN;
             polls[poll_count].revents = 0;
             poll_count++;
@@ -7799,6 +7969,10 @@ service_events:
              * its status to a fresh input sample too. */
             continue;
         }
+        if (startup_ready && exit_action == ACTION_NONE)
+            (void)service_catalog_watch(
+                catalog_index >= 0 ? polls[catalog_index].revents : 0,
+                catalog_index >= 0);
     }
 
     light_menu();
@@ -7851,6 +8025,7 @@ service_events:
 #endif
     if (power_event_fd >= 0) sys_close(power_event_fd);
     if (storage_signal_fd >= 0) sys_close(storage_signal_fd);
+    if (catalog_watch_fd >= 0) sys_close(catalog_watch_fd);
     sys_close(input_fd);
     close_static_base();
     sys_munmap((void *)fb, fb_fix.smem_len);

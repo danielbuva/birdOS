@@ -217,7 +217,7 @@ check_frontend() (
 bluetooth_audio() (
     # These are loaded by the server even for an armhf client.
     # Do not expose codec headers to the general SDK or FFmpeg.
-    local stage=$work/codecs pw=/work/root/build/pipewire-1.2.8
+    local stage=$work/codecs pw=/work/root/build/pipewire-1.6.12
     mkdir -p "$stage"
     cd "$stage"
     unpack ldacbt ldac
@@ -261,7 +261,7 @@ find "$dest/usr/bin" "$dest/usr/lib" "$dest/usr/share/retroarch/filters" -type f
     \( -name '*.so*' -o -path "$dest/usr/bin/*" \) -exec "${prefix}strip" {} +
 check_frontend
 (cd "$dest" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
-pw=/work/root/build/pipewire-1.2.8
+pw=/work/root/build/pipewire-1.6.12
 "$cc" -std=gnu11 -mcpu=cortex-a53 -O2 -Wall -Werror -I"$pw/spa/include" -I"$pw/spa/plugins/bluez5" \
     /tools/a53/bluez-probe.c -o bluez-probe -ldl
 dir=/work/root/target/usr/lib
@@ -271,8 +271,8 @@ for codec in aac aptx ldac; do
 done >bluez-results
 # C/C reference vectors. Ignore the final wall-clock field only.
 diff -u <(cut -d" " -f1-5 bluez-results) - <<"VECTORS"
-aac 48000 32768 27690 6563a7e5
-aac 44100 32768 30105 615d6d7b
+aac 48000 32768 20673 b846e525
+aac 44100 32768 21851 fab174e0
 aptx 48000 32000 32000 d192b8e0
 aptx 44100 32000 32000 d192b8e0
 ldac 48000 12288 21536 a83623ad

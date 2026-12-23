@@ -28,20 +28,21 @@ panel_rates=0
 panel_light=0
 # The panel's wake at driver start, on its own thread, with both waits
 # settable on the command line for trials (docs/KERNEL_SPECIALIZATION.md#first-light).
-# Off until a complete guest start and a unit have run it.
+# Off until a unit has run it. The emulated board has (check-panel-wake.py).
 panel_early=0
 prepare_only=0
 case $# in
     0) ;;
-    5)
+    6)
         [[ $1 == --prepare-only && $2 == /* && $3 == /* &&
-           $4 =~ ^[01]$ && $5 =~ ^[01]$ ]] || exit 2
+           $4 =~ ^[01]$ && $5 =~ ^[01]$ && $6 =~ ^[01]$ ]] || exit 2
         # tools/cloud/check-recipe.py verifies the immutable cache first.
         prepare_only=1
         inputs=$2
         work=$3
         panel_rates=$4
         panel_light=$5
+        panel_early=$6
         recipe=$(cd "$(dirname "$0")" && pwd -P)
         integration=$recipe/../../kernel/rocknix
         contract=$recipe/../../launcher
@@ -194,7 +195,7 @@ else
 EOF
 fi
 if [ "$prepare_only" = 1 ]; then
-    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light)"
+    echo "Kernel source preparation passed (panel_rates=$panel_rates panel_light=$panel_light panel_early=$panel_early)"
     exit 0
 fi
 # Layout trial: all early userspace goes into the external archive.

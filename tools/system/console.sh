@@ -386,6 +386,12 @@ if [[ $2 != console && $2 != console-packs ]]; then
         # Only explicit legacy library users see these versions. Never add
         # compat to the global loader cache or the base SDK.
         cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
+        # A port that sets its own library path leaves out compat, so what
+        # ports expect everywhere is in the base. No birdOS program loads it.
+        for file in bin/zip lib/{libopenal.so.1,libSDL2_gfx-1.0.so.0}; do
+            test ! -e "usr/$file"
+            cp --no-preserve=ownership "/work/port-libs/base/$file" "usr/$file"
+        done
         for name in libcom_err.so.2 liblzma.so.5 libogg.so.0 libopus.so.0; do
             test "$(readlink "usr/lib/compat/$name")" = "../$name"
             test "usr/lib/compat/$name" -ef "usr/lib/$name"

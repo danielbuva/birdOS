@@ -34,7 +34,7 @@ def build(work, name):
     for module in MODULES:
         if module not in ("libEGL_mesa.so.0", "gbm/dri_gbm.so"):
             b.elf(LIB + module)
-    for item in ("alsa/alsa.conf", "pipewire/client.conf", "pipewire/client-rt.conf"):
+    for item in ("alsa/alsa.conf", "pipewire/client.conf"):
         b.add("usr/share/" + item)
     for item in ("50-pipewire.conf", "99-pipewire-default.conf"):
         b.links["etc/alsa/conf.d/" + item] = "/" + b.add("usr/share/alsa/alsa.conf.d/" + item)

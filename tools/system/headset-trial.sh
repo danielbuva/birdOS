@@ -1,7 +1,7 @@
 #!/bin/sh
 # Bluetooth sound over the real radio with nobody there: one unit plays, a second
-# one is the headset (docs/PIPEWIRE_UPDATE.md). Both run this from a copied
-# "pipewire-trial.sh build" folder. SBC only.
+# one is the headset (docs/AUDIO_SESSION.md, "Two units"). Both need the program
+# check-tone beside this file. SBC only.
 #
 #   sh headset-trial.sh ear            on the headset: prints its address, listens for
 #                                      ten minutes, then undoes everything

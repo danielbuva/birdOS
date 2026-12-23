@@ -30,6 +30,7 @@ phase lead keeps this table true.
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
+| Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | `bird-play` itself brings `--arm play` in step 1 |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
@@ -471,6 +472,62 @@ its loader. Checked on a host only.
 [press-sound.c](press-sound.c) times an injected button to the sample leaving the
 sound card and counts gaps, for RetroArch and SDL games. Build and steps:
 [AUDIO_SESSION](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
+
+### Drawing ahead of the light (isolated lab only)
+
+[light-race.c](light-race.c) is step 0 of [how birdOS plays games](../../docs/PLAYING_GAMES.md#build-order).
+It plays a core that draws 160 lines into the one buffer on the panel, `--spare` milliseconds ahead of the
+light, and never flips. It uses the game's own layer if the kernel can scale it, else the menu's, with
+each line written three times. So it needs no trial kernel. It puts the menu back like refresh-look does.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror -Wno-sign-compare -Ilauncher \
+    tools/a53/light-race.c -o "$scratch/light-race"
+```
+
+As root over SSH, menu on screen, after `bird-dim off`:
+
+```sh
+/tmp/light-race --sweep             # someone watches, about a minute
+/tmp/light-race                     # ten minutes: 1.5 ms spare, 11 ms of work
+/tmp/light-race --busy 4            # the same with four busy loops
+```
+
+In the sweep the middle third of the picture gets less and less time, 0.1 ms every two seconds, from 2 to
+-1 ms. The number on screen is that time in tenths, red below zero. Press any button when the bar breaks. `spare_ms`
+is then what the display reads ahead, which no program can see. In the long runs `late` counts lines finished after
+their light, `early` lines that replaced one not yet shown, and `ahead_ms` how close it came. A line can also
+tear with less time left than the sweep found, so compare `least` with that. `panel_line` compares the clock with
+the line counter of the panel's controller. If the two values are more than a few lines apart, don't
+trust either before finding out why.
+
+### A tone at a game's own rate (isolated lab only)
+
+[codec-rate.c](codec-rate.c) is the other half of step 0. It plays 440 Hz straight into the codec's ring at
+32,040, 32,768, 44,100, 48,000 and 65,536 Hz and moves the sound clock while it plays. The kernel offers only the usual rates,
+so the program writes the two words of the sound PLL itself through `/dev/mem`, after checking that they hold exactly what
+the kernel sets, and puts them back whatever ends it. Nothing but sound runs from that PLL.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -Wall -Wextra -Werror \
+    tools/a53/codec-rate.c -lm -o "$scratch/codec-rate"
+/tmp/codec-rate > /tmp/codec.json   # as root, menu silent for five seconds, about four minutes
+/tmp/codec-rate --busy 4            # the same with four busy loops
+```
+
+Each rate plays three times: `steady`, `nudge` (the fraction moves by one step, 0.1% and 0.5%) and `jump` (to the
+kernel's setting and back, so the PLL locks again). `measured_hz` is what the codec really used, `gaps` how often the ring ran dry
+and `least_left_ms` how close it came. No program can hear a click. Record the headphone socket with a cable, start the recording first,
+and let the reader look:
+
+```sh
+python3 tools/a53/codec_rate.py recording.wav codec.json    # pitch, clicks, slips and gaps of each tone
+```
+
+Both were run against pretend devices on a host, and their display and sound calls on a real arm64 kernel in an emulator, too
+slow there to judge any timing. Neither has run on a unit. Never put them in SYSTEM.
 
 ### RetroArch pacing probe (isolated lab only)
 

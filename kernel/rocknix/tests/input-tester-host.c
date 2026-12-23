@@ -459,6 +459,20 @@ int main(void) {
                         framebuffer[140U * BIRD_DEVICE_FB_WIDTH + 90U] == 0x00240a12U,
                     "missing part screen did not draw its title and panel");
         draw_part_result("BOOKS", 1);
+        ok &= check(!draw_notice("Port", "one\n\ntwo", 0) &&
+                        framebuffer[60U * BIRD_DEVICE_FB_WIDTH + 50U] == 0x00efe2d9U,
+                    "a short notice needs one page");
+        ok &= check(draw_notice("Port", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14", 0) &&
+                        !draw_notice("Port", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14", 1),
+                    "a long notice has a second page");
+        ok &= check(!draw_notice("Port", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13", 0),
+                    "a full page asks for no other");
+        if (getenv("NOTICE_IMAGE") && getenv("NOTICE_TEXT")) {
+            FILE *image = fopen(getenv("NOTICE_IMAGE"), "wb");
+            draw_notice("A Tower in the Forest", getenv("NOTICE_TEXT"), 0);
+            fwrite((const void *)framebuffer, 4, BIRD_DEVICE_FB_WIDTH * BIRD_DEVICE_FB_HEIGHT, image);
+            fclose(image);
+        }
     }
 
     if (!ok) return 1;

@@ -42,6 +42,12 @@ bird_device_info() {
 [[ -f "$controlfolder/device_info.txt" ]] && source $controlfolder/device_info.txt
 [[ -f "$controlfolder/funcs.txt" ]] && source $controlfolder/funcs.txt
 export ANALOG_STICKS=2
+# PortMaster's .NET stops at once without the ICU library, which nothing else
+# here would use. 54 of its 1553 ports and the tool that prepares 59 GameMaker
+# games run on it. Fixed English formats need no library, and the second
+# setting keeps a program that asks for another language from stopping.
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+export DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0
 
 # Give the port the mappings of the pads that are connected. The whole
 # database does not fit in a variable.

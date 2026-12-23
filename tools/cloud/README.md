@@ -326,6 +326,18 @@ It fails when a built-in device gets another number than
 Run it for every change to driver order, probing or the device tree. Its times
 rank two kernels. They are not device latency.
 
+The board also has the panel, an NV3052C on its GPIO bus. For any change to the
+panel driver, or to how a loader hands the panel over, build with
+`panel_early=1` and run:
+
+```sh
+python3 tools/cloud/check-panel-wake.py QEMU IMAGE DTB REVISED_PANEL_DTB
+```
+
+It fails on a broken reset or wait, on different set-up commands between two
+wakes, when a panel the loader woke is touched before its first picture, and
+when the screen does not come back after it was switched off.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with

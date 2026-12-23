@@ -118,7 +118,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (fake_syscall_trace_count < FAKE_SYSCALL_TRACE_MAX)
         fake_syscall_trace[fake_syscall_trace_count++] = number;
     if (number == 233) {
-        int safe = a0 == (long)return_strip && a1 == sizeof(return_strip);
+        int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
+                   ((a0 == (long)catalog_runtime_storage[0] ||
+                     a0 == (long)catalog_runtime_storage[1]) &&
+                    a0 != (long)catalog_runtime_storage[catalog_runtime_slot] &&
+                    a1 == sizeof(catalog_runtime_storage[0]));
         if (!safe || ((u64)a0 & (RETURN_PAGE - 1U)) || a1 <= 0 ||
             a2 != MADV_DONTNEED) fake_drop_invalid = 1;
         fake_drop_calls++;
@@ -4409,9 +4413,15 @@ static int run_tool_row_tests(void) {
         fake_read_script_count = 2U;
     }
     tools_item[TOOL_RESERVE] = "RAM RESERVE";
+    fake_open_path_count = 0U;
+    storage_dir_fd = FAKE_FD;
     refresh_tool_rows();
+    storage_dir_fd = -1;
     ok &= check(!strcmp(tools_item[TOOL_RESERVE], "RAM RESERVE: 61 MB"),
                 "the memory row did not show this handheld's reserve");
+    ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U],
+                       "../proc/zoneinfo") == 0,
+                "the first launcher of a start cannot reach the reserve");
     {
         struct navigation_batch batch;
         reset_navigation_batch(&batch);
@@ -5874,6 +5884,8 @@ static void host_reset_card_catalog(void) {
     catalog_runtime_active = 0;
     catalog_load_attempted = 0;
     catalog_load_result = CATALOG_LOAD_MISSING;
+    catalog_runtime_slot = 0U;
+    catalog_refresh_ms = 0U;
 }
 
 static u32 host_load_catalog_bytes(const char *data, u64 bytes) {
@@ -6031,6 +6043,130 @@ static int run_card_catalog_tests(void) {
     adopt_card_catalog_after_storage();
     ok &= check(view == VIEW_GAMES && active_system == 2U && selection == 1U,
                 "open games page did not follow its system into the card catalogue");
+
+    /* The index replaced the list behind the open menu. */
+    {
+        u64 grown_bytes = 0U;
+        char *grown = host_read_file(BIRD_TEST_GROWN_CATALOG, &grown_bytes);
+        static const char beta[] = "/storage/roms/SNES/Beta.smc";
+        _Alignas(8) char events[2][sizeof(struct inotify_event) + 16U];
+        struct inotify_event *event;
+        u32 old_beta, drops;
+        const char *pool;
+        ok &= check(grown != 0, "grown catalogue fixture missing");
+        if (!grown) return 0;
+        host_load_catalog_bytes(card, card_bytes);
+        old_beta = catalog_find_entry_by_path(beta, (u32)strlen(beta));
+        view = VIEW_GAMES;
+        active_system = catalog_entry_system(old_beta);
+        selection = old_beta - catalog_system_first(active_system);
+        recent_origin = (struct menu_place){ view, selection, active_system, 0U, 0U };
+        storage_ready = 1;
+        favorites_loaded = recent_loaded = 0;
+        pool = catalog.pool;
+
+        /* Another file in the folder is not the list. */
+        memset(events, 0, sizeof(events));
+        event = (struct inotify_event *)events[0];
+        event->mask = IN_MOVED_TO;
+        event->len = 16U;
+        strcpy(event->name, "recent.txt");
+        catalog_watch_fd = FAKE_FD;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = events[0];
+        fake_payload_bytes = sizeof(events[0]);
+        ok &= check(service_catalog_watch(POLLIN, 1) && !catalog_refresh_ms,
+                    "another file's rename asked for the list");
+        strcpy(event->name, "library.catalog");
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = events[0];
+        fake_payload_bytes = sizeof(events[0]);
+        ok &= check(service_catalog_watch(POLLIN, 1) && catalog_refresh_ms &&
+                        catalog.pool == pool,
+                    "a new list was missed, or read in the same turn");
+        ok &= check(!service_catalog_watch(0, 1) && catalog.pool == pool,
+                    "a new list was read before the quiet time");
+        {
+            struct input_event press = { .type = EV_KEY, .code = BTN_DPAD_DOWN, .value = 1 };
+            u64 before = catalog_refresh_ms;
+            fake_now_ms += 100;
+            note_menu_input(&press);
+            ok &= check(catalog_refresh_ms > before,
+                        "a press did not postpone the new list");
+        }
+
+        /* A torn file changes nothing on the screen. */
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = grown;
+        fake_payload_bytes = grown_bytes - 1U;
+        refresh_card_catalog();
+        ok &= check(catalog.pool == pool && selection == 1U && !catalog_refresh_ms,
+                    "a torn list replaced the one in use");
+
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = grown;
+        fake_payload_bytes = grown_bytes;
+        drops = fake_drop_calls;
+        refresh_card_catalog();
+        ok &= check(catalog.pool != pool && catalog.entry_count == 8U &&
+                        fake_drop_calls > drops && !fake_drop_invalid,
+                    "the new list was not taken, or the old one was kept in memory");
+        ok &= check(view == VIEW_GAMES && selection == 2U &&
+                        strcmp(catalog_entry_path(current_catalog_index()), beta) == 0,
+                    "the selected game changed when rows came in above it");
+        ok &= check(recent_origin.view == VIEW_GAMES &&
+                        recent_origin.selection == 2U &&
+                        recent_origin.active_system == active_system,
+                    "the place behind Recent games did not follow");
+        pool = catalog.pool;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = grown;
+        fake_payload_bytes = grown_bytes;
+        refresh_card_catalog();
+        ok &= check(catalog.pool == pool &&
+                        fake_payload_offset == CATALOG_BINARY_HEADER_BYTES,
+                    "an unchanged list was read whole");
+
+        /* Recent games and Favorites follow by path as well. */
+        host_load_catalog_bytes(card, card_bytes);
+        old_beta = catalog_find_entry_by_path(beta, (u32)strlen(beta));
+        {
+            struct menu_place place = { VIEW_FAVORITES, 1U, 0U, 0U, 0U };
+            u32 listed;
+            clear_favorites();
+            set_favorite(0U, 1);
+            set_favorite(old_beta, 1);
+            listed = place_listed_game(&place);
+            host_load_catalog_bytes(grown, grown_bytes);
+            ok &= check(listed == old_beta, "the favorite under the highlight was lost");
+            clear_favorites();
+        }
+        {
+            static u64 kept[CATALOG_BINARY_MAX_BYTES / 64U];
+            struct catalog_view old;
+            struct menu_place place = { VIEW_FAVORITES, 0U, 0U, 0U, 0U };
+            memcpy(kept, card, (size_t)card_bytes);
+            ok &= check(catalog_build_runtime_view((const u8 *)kept, card_bytes, &old),
+                        "fixture did not parse");
+            set_favorite(0U, 1);
+            set_favorite(catalog_find_entry_by_path(beta, (u32)strlen(beta)), 1);
+            ok &= check(remap_place(&old, &place, old_beta) && place.selection == 1U,
+                        "the highlight in Favorites did not follow its game");
+            recent_limit = RECENT_DEFAULT;
+            recent_count = 2U;
+            recent_games[0] = 0U;
+            recent_games[1] = (u16)catalog_find_entry_by_path(beta, (u32)strlen(beta));
+            place = (struct menu_place){ VIEW_RECENT, 0U, 0U, 0U, 0U };
+            ok &= check(remap_place(&old, &place, old_beta) && place.selection == 1U,
+                        "the highlight in Recent games did not follow its game");
+            clear_favorites();
+            recent_count = 0U;
+        }
+        catalog_watch_fd = -1;
+        storage_ready = 0;
+        recent_origin = (struct menu_place){ 0U, 0U, 0U, 0U, 0U };
+        free(grown);
+    }
 
     view = VIEW_MAIN;
     selection = 0U;

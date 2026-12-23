@@ -624,6 +624,11 @@ for path in paths:
         os._exit(0)
     assert os.waitpid(pid, 0)[1] == 0, path
 PORT_LIBS
+        # What ports expect in any system: OpenAL with sound, SDL2_gfx, zip.
+        python3 -B -c 'import ctypes
+for name in ("libopenal.so.1", "libSDL2_gfx-1.0.so.0"):
+    ctypes.CDLL(name, mode=2)'
+        (cd /tmp && echo port >zipped.txt && zip -q port.zip zipped.txt && unzip -p port.zip | grep -qx port)
     fi
     # The fresh seed omits PPSSPP until first use. The unconfigured guest
     # imports defaults during its existing rsync. Test both lifecycles.
@@ -677,6 +682,10 @@ if [ -e /flash/bird/providers ] && [ ! -e /flash/bird/native ]; then
     test -x PortMaster/gptokeyb
     /flash/bird/prepare-ports.sh | grep -F 'cached ready'
     cd PortMaster
+    # The network wait loads by itself from outside PortMaster's files.
+    echo 7 >/tmp/network-result
+    BIRD_NETWORK_RESULT=/tmp/network-result PYTHONPATH=/usr/lib/bird-portmaster python3 -B -c \
+        'import socket, sitecustomize; assert socket.getaddrinfo is sitecustomize._getaddrinfo'
     PYSDL2_DLL_PATH=/usr/lib PYTHONPATH=pylibs:exlibs python3 -B -c \
         'import ctypes, sqlite3, ssl, requests, png, sdl2.ext, sdl2.sdlimage, sdl2.sdlmixer, sdl2.sdlttf, harbourmaster
 from harbourmaster.config import HM_DEFAULT_PORTS_DIR

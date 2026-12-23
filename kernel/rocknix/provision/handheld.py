@@ -23,6 +23,7 @@ import sys
 import time
 import zipfile
 
+import card_map
 import offline as u
 
 SUFFIX = ".birdupdate"
@@ -35,7 +36,7 @@ SPARE = 64 << 20
 def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
-    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh")
+    names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
 
 
@@ -46,6 +47,16 @@ def check_loader(disk, size, digest):
         f.seek(8192)
         if hashlib.sha256(f.read(size)).hexdigest() != digest:
             raise ValueError("this card does not hold the supported loader")
+
+
+def check_files(device):
+    """Two files on one block, or a used block marked free: deleting or writing
+    anything could now damage a game or a save. Only a repair on a computer helps."""
+    faults = card_map.look(device)
+    for fault in faults:
+        print("bird update:", card_map.say(fault), flush=True)
+    if faults:
+        raise ValueError("check the card on a computer first")
 
 
 class Writable:
@@ -179,9 +190,10 @@ def label(release):
 # ---- the card ----
 class Card:
     def __init__(self, flash=Path("/flash"), data=Path("/storage/bird-data"), work=Path("/run/bird-update"),
-                 disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"),
+                 disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"),
                  power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None):
         self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
+        self.volume = volume
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
         self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
         self.incoming = data/"Bird/incoming/update"
@@ -412,6 +424,7 @@ def pack(bundle, out):
 def run(card, argv):
     try:
         check_loader(card.disk, u.LOADER_BYTES, u.LOADER)
+        check_files(card.volume)
         u.READ = card.console.working
         if not argv:
             return offer(card)

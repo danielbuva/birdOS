@@ -188,11 +188,9 @@ dani paused development on 2026-12-22 at a safe stopping point. Nothing was
 consolidated and no new build was made. Start with this section, then the note
 of the piece you pick up.
 
-**Installed:** A and C run build 13 (`e59d38d`). B keeps PaperPlane as the baseline. A's
-other build slot holds a trial that does not start. While A runs build 13, L2+R2 at
-power-on offers that trial: don't accept it. Only if A is stuck in the trial, L2+R2 and
-then A goes back to build 13. dani can't press buttons
-on the units for now, so ask before anything that needs hands.
+**Installed:** A and C run build 15 (`607a8df1`). B keeps PaperPlane as the baseline. A can
+go back to build 13. C has no older build. The next build must contain the
+[card check](docs/ONE_BUILD_UPDATE.md#two-files-on-one-block).
 
 **Before the next build:**
 
@@ -204,11 +202,11 @@ on the units for now, so ask before anything that needs hands.
 
 | Open piece | Where it stands | Resume note |
 | --- | --- | --- |
-| Faster start | The zstd kernel, FAT gate and release check are on `main` for the next build. The panel, smaller kernel and loader parts are saved and in no build | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
+| Faster start | One roadmap from the first instruction to the first game, with our own version of every part. First loader stage at Codex, panel next, the film against PaperPlane last. Build 15 brought the zstd kernel, FAT gate and release check | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
 | Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
-| N64 and Dreamcast speed | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
+| Dreamcast pictures and sound | N64 is on `main`. Two Dreamcast patches wait: the sound got worse with them | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
-| PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
+| 48 ms sound buffer | A patch on `main` that no build uses | [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | One part built, on no card. A Codex run is to finish the first stage on its own branch ([brief](docs/FIRST_STAGE_BRIEF.md)). Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
 | Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
@@ -217,7 +215,7 @@ on the units for now, so ask before anything that needs hands.
 **Branches that stay until their work lands:**
 
 - `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
-- `claude/project-thread-cjmaol`: the game fixes (e6bc0026). Don't merge it as it is.
+- `claude/project-thread-cjmaol`: the Dreamcast recipes and the measuring scripts. Don't merge it as it is.
 
 **Host tests:** all of them on 065b74f4, 2026-12-22, Linux: 151 passed, none failed,
 10 skipped for missing inputs; two of those passed later. Up to 9292b2e7 only the 24 tests its
@@ -227,8 +225,8 @@ changes touch were run again, and passed. The Mac still owes `test-bird-update.p
 
 | State | What it is |
 | --- | --- |
-| Installed | A and C run [build 13, v0.1.0-alpha.1-ie59d38d](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-ie59d38d), B still runs build 12 for the game measurements, with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's, and 13 matches it. |
-| Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 13 is [listed](docs/SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). |
+| Installed | A and C run [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
+| Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 15 is in `git log 607a8df1..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |
 
@@ -251,7 +249,7 @@ RetroArch cores with the short queue, about 40 ms on the rest, up to two
 refreshes in the installed kiosk, then a 16.7 ms scanout for all of them. Press
 to [sound](docs/AUDIO_SESSION.md#press-to-sound) is about 50 ms in RetroArch and
 130 to 150 in an SDL game that names no size (guest). The
-changes on `main` since build 13 have host, guest or isolated evidence only. Power has no
+changes since build 13 mostly have host, guest or isolated evidence only. Power has no
 milliwatt reading, only battery voltage against a paired control. No unit has
 shown a refresh other than 60 Hz.
 
@@ -261,7 +259,7 @@ shown a refresh other than 60 Hz.
 | 2. Interactive responsiveness | Press to flip and press to sound are measured and cut on both display paths, and 120 Hz and matched rates are adopted or rejected per panel |
 | 3. Sustained execution | Every preferred emulator has a frame budget on B, and the slow ones a fix or a named limit |
 | 4. Whole-system efficiency | Each running thread has a known core, priority and wakeup rate, and every copy of a frame has a reason |
-| 5. Remaining inherited architecture | Each dependency is owned, kept with a reason, or gone |
+| 5. Remaining inherited architecture | Each dependency is owned, kept with a reason, or gone. [The ranked plan](docs/OWN_STACK.md) covers the whole stack |
 | 6. Pre-release review | The [deferred decisions](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred) are made with what phases 1 to 5 taught us |
 | 7. Final qualification | Recovery, updates, cards and units pass the [alpha checklist](docs/ALPHA.md) and then the public one |
 
@@ -300,14 +298,19 @@ before starting anything.
 
 **How birdOS plays games, proposed 2026-12-22 (dani asked for the plan).** [One design](docs/PLAYING_GAMES.md)
 for menu, game, picture, sound and saves in place of RetroArch: the menu stays alive on its own
-screen layer, and a small program draws each game just ahead of the panel's light. It starts with two
-lab programs on B, and nothing is built before dani says so.
+screen layer, and a small program draws each game just ahead of the panel's light. dani approved
+step 0 on 2026-12-23: two [lab programs](docs/PLAYING_GAMES.md#step-0-the-two-lab-programs), written and tried off the handheld. They run on A after
+the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether `bird-play` for GBA follows.
 
 **[Recent games](docs/RECENT_GAMES.md), built 2026-12-22 (dani asked).** Menu opens
 the list, each game going on where it stopped, and Tools > RECENT GAMES sets how many
 show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). The
 on-device settings screen, not started, should take over that row and the other
 settings in Tools.
+
+**What PaperPlane offers and birdOS doesn't, planned 2026-12-23 (dani asked).** [The ranked list](docs/PAPERPLANE_FEATURES.md)
+starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Nothing is built. It
+follows the install and the boot work.
 
 ## Active work
 
@@ -327,7 +330,7 @@ except where the last column says otherwise.
 | 9 | **Graphics and audio as one path** | The first game sound can stall about 640 ms. The cause is a [700 ms sleep in the codec driver](docs/BOOT_TO_GAME_HANDOFF.md#first-sound), removed in the source kernel. MPV waits without display feedback. A callback does not prove a frame or sample reached the user. A [guest check](tools/system/README.md#audio-session) covers an outstanding unmute during close. [One audio process](docs/AUDIO_SESSION.md) with birdOS's own session replaces WirePlumber and pipewire-pulse in an emulated guest: about half the PSS and under a third of the start-up CPU. It runs on C in build 11: 8.5 MB instead of 15.6 MB, but applications were ready 0.19 s later. Since build 12 the daemon [starts beside the codec's job](docs/AUDIO_SESSION.md#start-up), and applications are ready at about 1.56 s again. | Run the remaining [C checks](docs/AUDIO_SESSION.md#needs-c) and refresh the boot order. Identify each frame and sample through birdArch, then the kiosk. The kiosk now offers presentation-time feedback, verified headless only. B confirmed speaker playback and [standby mute recovery](docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b). Check physical jack transitions. | Physical light and sound |
 | 10 | **Power** | Standby is fast in software. [Deep sleep](docs/DEEP_SLEEP.md) is written and host-tested only, off on today's loader. **Saved for later, waiting for dani:** after the trial of the [faster loader start](docs/LOADER_START.md), it is rebuilt on that loader, then needs dani's approval of the digest and dani's hands at B. [Idle cores that power down](docs/IDLE_POWER.md#idle-cores-that-power-down) are written for the same loader and not in any build. C reset once for an unknown reason. Source fixes stop a replug from leaving USB input at 100 mA, keep battery warnings off a sleeping device and stop stick movement from waking the controls daemon. [Simulated and guest results only](tools/system/README.md#power-owners). | Finish the [crash log trial](docs/CRASH_LOG.md#device-trial); it already tells a crash from a restart on A and C. Finish [Tools > Problem report](docs/CRASH_LOG.md#problem-report): one report passed on C. RAM [survives a restart on A, not on C](docs/CRASH_LOG.md#ram-across-a-restart); a note on the card covers the rest. B needs one round. Measure the initial USB limit before C settles to 500 mA. Repeat the 68% crossing. [Stick polling and a 1008 MHz floor showed no difference on B](docs/IDLE_POWER.md#first-unplugged-run-on-b), so the [stick pause](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged) was not merged. Check [menu dimming](docs/IDLE_POWER.md#menu-dimming), installed and on by default; Tools > MENU DIMMING turns it off and on. Keep C's CPU mask fixed. [Decisions are deferred](tools/system/README.md#power-decisions-for-the-pre-release-pass). | [B reached the 70% cutoff and resumed at 68%](docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b). Check real interrupts and any deep sleep trial physically. |
 | 11 | **Emulator architecture** | Direct linking alone did not speed play. Startup tables and unused memory did matter. [Source OpenBOR](docs/BOOT_TO_GAME_HANDOFF.md#provider-checks-before-retained-data) now preserves Paks and checks paired checkpoint publication. | Finish the [N64 ring](docs/BOOT_TO_GAME_HANDOFF.md#resident-core-pages) first-play check and FBNeo lazy names. Keep RetroArch as the control, and [easy to pull in](docs/GAMING_STACK.md#retroarch-upstream-now-and-later). Check path-keyed PSP slots with real titles, legacy ownership and cancellation. | Autonomous |
-| 12 | **Media, reading and ports** | Isolated C launches cover MPV, two original port scripts and [reading during delayed audio](docs/BOOT_TO_GAME_HANDOFF.md#opening-a-book). B confirmed a clear tone, video and a readable page. First audible sample timing remains open. | Check the prepared UTF-8 table and [displayed-page cache](tools/system/README.md#read-without-an-imported-port) in multilib. Verify real content and return. Then [films on the video decoder](docs/VIDEO_DECODE.md#trial-on-b), a separate trial build. | Autonomous, then physical |
+| 12 | **Media, reading and ports** | Isolated C launches cover MPV, two original port scripts and [reading during delayed audio](docs/BOOT_TO_GAME_HANDOFF.md#opening-a-book). B confirmed a clear tone, video and a readable page. First audible sample timing remains open. In source, not built: [the pieces ports expect](tools/system/README.md#what-ports-expect-everywhere), PortMaster without the Wi-Fi wait and new ports in the menu at once. | Check the prepared UTF-8 table and [displayed-page cache](tools/system/README.md#read-without-an-imported-port) in multilib. Verify real content and return. Then [films on the video decoder](docs/VIDEO_DECODE.md#trial-on-b), a separate trial build. | Autonomous, then physical |
 | 13 | **Configurator and distribution** | Plans, packs and repair work privately. The public page is a preview without a download. [A card made from your choices](docs/CHOICES.md) joins on a host. No public image or trust root exists. | Build SYSTEM without the optional packs and measure their launches on C. Teach the updater to accept [any signed set](docs/CHOICES.md). | dani for release, redistribution and trust |
 | 14 | **Gaming experience** (pillar set by dani on 2026-12-21, listed last only to keep the numbers stable) | Sustained play runs on inherited settings: three video buffers, a video thread, frame skipping and full CPU speed for every game. Since build 12 the CPU slows at 60 and 70 °C ([cooling maps](docs/GAMING_THERMAL_PROPOSAL.md)), not yet checked under load. | [First baselines on B](docs/GAMING_STACK.md#first-baselines-on-b) cover nine systems. A shorter frame queue saved about 15 ms from press to flip and is [installed for six cores](docs/GAMING_STACK.md#retroarch-frame-queue-on-b). Follow the [order of work](docs/GAMING_STACK.md#order-of-work): run the thermal limit's [B comparison](docs/GAMING_THERMAL_PROPOSAL.md), RetroArch frame latency, one sound path, kiosk (latest-moment commit [measured in games, no clear gain, off](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13)), then [no second drawing of each kiosk picture](docs/FRAME_PATH.md) (proposed, guest only), then profiles. Performance, balanced and saver [modes](docs/GAMING_STACK.md#modes-in-the-launch-owner) are in the launch owner and [passed on C](docs/GAMING_STACK.md) in part: Tools > POWER chooses one. Finish their B checks. The [faster pad driver](docs/INPUT_LATENCY.md#needs-c) is installed, its checks are open. Every thread in play is [mapped from source](docs/SCHEDULING.md), nothing is moved yet: trace the baseline games on B with `play-trace`, then try games on cores 1 to 3. | Autonomous on B. A person for light, sound and any new refresh mode |
 
@@ -344,7 +347,8 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
-| N64 games run slow (Super Mario 64 at half speed, F-Zero X at a quarter) and Soulcalibur shows about 38 pictures a second | B | Fixes work on B (100%, 56% and 57.5 pictures), checks left. On a branch: [resume here](docs/GAMING_STACK.md#resume-here) |
+| N64 games run slow and sound broken (Super Mario 64 at half speed, F-Zero X at a quarter) | All builds up to 13 | [Fixed on `main`](docs/GAMING_STACK.md#the-n64-fix-on-a) for Super Mario 64 and Mario Kart 64, not installed. F-Zero X reaches 56% and still sounds bad |
+| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | A and B | [Open](docs/GAMING_STACK.md#soulcaliburs-sound) |
 | Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [The wait is off on `main`](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), in the next build |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
@@ -359,9 +363,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | Files in `tools/system/` | Fix | Waits on |
 | --- | --- | --- |
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
-| `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [Speed in Crazy Taxi, sound, saves, pictures](docs/GAMING_STACK.md#resume-here) |
-| `mupen-blit.patch`, `mesa-readpixels.patch`, and on branch `claude/project-thread-cjmaol` `mupen-repeat.patch`, `bird-repeat.patch` | Super Mario 64 at full speed instead of half. All four belong together | [Save on exit, pictures, two control games](docs/GAMING_STACK.md#resume-here) |
-| `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested, Bluetooth too | The unattended trial on B, then a full build |
+| `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [The fight's sound breaks up with them](docs/GAMING_STACK.md#soulcaliburs-sound) |
 | `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | A value per system: heavy games stall longer than 64 ms already. Then a trial on a unit, headphones by a person |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no

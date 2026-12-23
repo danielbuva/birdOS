@@ -62,7 +62,7 @@ look for a bus that is not there at boot. Three modules and `libspa-dbus` are
 no longer read from the card at boot.
 
 QEMU guest, base kernel, Ubuntu's PipeWire 1.2.7 and WirePlumber 0.5.8 (the
-SYSTEM has 1.2.8 and 0.5.5), a dummy sound card whose mixer did not open, so
+SYSTEM had 1.2.8 and 0.5.5), a dummy sound card whose mixer did not open, so
 sound went to the fallback sink. PSS in KiB, n=2 per arm, both runs within 20:
 
 | | Before | After |

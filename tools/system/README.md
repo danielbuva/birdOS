@@ -1308,6 +1308,31 @@ fixed. German followed SYSTEM through the link. The custom directory
 remained independent. These are host controls with paths redirected
 into scratch space. No installed media was exercised.
 
+### What ports expect everywhere
+
+`port-libs` also builds three pieces for the base, listed in `out/base`:
+
+| File | Size | In SYSTEM (zstd-19) | Who needs it |
+| --- | ---: | ---: | --- |
+| `usr/lib/libopenal.so.1` (openal-soft 1.25.2) | 1.34 MB | 0.51 MB | 31 ports directly, 72 on the LÖVE runtime, and the setup screen of 177 |
+| `usr/bin/zip` (3.0, Buildroot's patches) | 0.22 MB | 0.09 MB | 348 start or setup scripts |
+| `usr/lib/libSDL2_gfx-1.0.so.0` (1.0.4) | 0.07 MB | 0.03 MB | 10 ports |
+
+The counts are from PortMaster's 1,553 ports on 2026-12-23, by text search, so
+approximate. They are in the base because a port that sets its own library path
+drops `compat`. No birdOS program links or opens them, so they cost no memory,
+time or battery outside a port. They are not in `system-boot-order.txt`.
+`portmaster-control.txt` sets two .NET variables instead of adding ICU.
+
+Without these, 6 Feet Under closed at once on C (build 13): its setup needs
+all three of OpenAL, zip and the .NET setting. With them from RAM it prepared
+itself, played sound and drew 60 pictures a second (2026-12-23, n=1). The three
+binaries came from a separate build with these options. The `port-libs` step
+itself has not run with them yet; they took about 75 s at three CPUs.
+
+Still missing, each for four ports or fewer: libGL, libXxf86vm, libXcursor,
+7z, rsync, bc, patch, file and perl.
+
 ### Port library ownership
 
 Legacy ports can opt into /usr/lib/compat. Do not add it to the global

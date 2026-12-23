@@ -238,6 +238,19 @@
     "restriction": "none-recorded",
     "sha256": "df378475cf29306b34427cd33080fbb5b0915e7fcb86055491801c432f888836"
   },
+  "providers/openal-soft.tgz": {
+    "evidence": [
+      "providers/openal-soft.tgz:COPYING, sha256:d808ce217e5b611854da622b57ec29fe545584c48bc5352fae72a4b6e5074a15",
+      "providers/openal-soft.tgz:LICENSE-pffft and BSD-3Clause",
+      "tools/system/port-libs.sh builds the shared library only"
+    ],
+    "license": "LGPL-2.0-or-later, with BSD-3-Clause and pffft parts",
+    "patches": [
+      "tools/system/port-libs.sh removes one add_dependencies line for the 3D headphone tables, which are not built"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "fb27e5839aa11f0e5b9d33756965291fad5d6909ab928ea1f796f4a1a6877894"
+  },
   "providers/reader-freetype2.tar": {
     "evidence": [
       "tools/system/reader.sh: pinned archive recipe",
