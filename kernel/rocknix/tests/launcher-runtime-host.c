@@ -2590,7 +2590,7 @@ static int run_full_render_golden_tests(void) {
     u32 index;
     int ok = 1;
 
-    ok &= check(MENU_FRAME_X == RG34XX_FB_WIDTH - MENU_FRAME_RIGHT &&
+    ok &= check(MENU_FRAME_X == (int)RG34XX_FB_WIDTH - MENU_FRAME_RIGHT &&
                     MENU_TOP_BAR_WIDTH == 400 &&
                     MENU_CONTENT_H == 288 &&
                     MENU_TOP_BAR_WIDTH * 100U / MENU_CONTENT_H == 138U,
