@@ -41,12 +41,14 @@ def parts():
 
 
 # ---- BIRD ----
-def check_loader(disk, size, digest):
-    """The one supported loader must sit at 8 KiB, byte for byte."""
+def check_loader(disk):
+    """The digest of the loader at 8 KiB: a supported one, byte for byte."""
     with open(disk, "rb") as f:
-        f.seek(8192)
-        if hashlib.sha256(f.read(size)).hexdigest() != digest:
-            raise ValueError("this card does not hold the supported loader")
+        for digest, size in u.LOADERS.items():
+            f.seek(8192)
+            if hashlib.sha256(f.read(size)).hexdigest() == digest:
+                return digest
+    raise ValueError("this card does not hold a supported loader")
 
 
 def check_files(device):
@@ -280,6 +282,7 @@ def settle(card):
     others = [n for n in u.stored_builds(card.data) if n != card.running]
     if not others:
         return None
+    check_loader(card.disk)
     u.require(len(others) == 1, "more than one other version is on the card")
     other = others[0]
     if not u.described(card.data, other)[0].is_file():
@@ -321,7 +324,9 @@ def missing_parts(card, desc):
 
 
 def offer(card):
-    """The installed half: signature, then the update's own installer."""
+    """The installed half: signature, then the update's own installer. Which
+    loaders are supported is the installer's to say: build 15 asked here, and
+    could take no update after its card got a newer loader."""
     u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
     shutil.rmtree(card.incoming, ignore_errors=True)  # Left by a power cut.
     status = settle(card)
@@ -363,7 +368,9 @@ def clear_strays(flash, data, keep):
 def apply(card, path, trust):
     """The new build's half. Its offline.py checks and installs everything."""
     console = card.console
+    loader = check_loader(card.disk)
     desc, archive = read_update(path, trust)
+    u.admit(desc, loader)
     adding = missing_parts(card, desc)
     u.require(adding or desc["build"] > card.number(card.running), "not a newer version")
     # Before anything is asked, unpacked or cleared away.
@@ -393,7 +400,7 @@ def apply(card, path, trust):
     for name in u.BUILD_MEMBERS:
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
-    done = card.change(u.install_build, card.incoming, trust)
+    done = card.change(lambda *a: u.install_build(*a, loader=loader), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
     shutil.rmtree(card.incoming)
@@ -423,7 +430,6 @@ def pack(bundle, out):
 
 def run(card, argv):
     try:
-        check_loader(card.disk, u.LOADER_BYTES, u.LOADER)
         check_files(card.volume)
         u.READ = card.console.working
         if not argv:

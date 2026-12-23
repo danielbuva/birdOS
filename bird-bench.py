@@ -477,7 +477,7 @@ def collect(proc):
         text=True,
     )
     uboot = {}
-    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail"):
+    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks"):
         try:
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
@@ -601,6 +601,26 @@ UBOOT_TICK_SLOTS = ("uboot_init_f", "uboot_init_f_done", "uboot_init_r", "uboot_
                     "uboot_booti", "uboot_decompressed", "uboot_kernel_placed", "uboot_fdt_fixup")
 
 
+SPL_TICK_SLOTS = ("entry", "rails", "ram", "card", "read", "jump")
+SPL_INTERVALS = ("spl_entry", *(f"spl_{start}_to_{end}" for start, end in
+                                zip(SPL_TICK_SLOTS, SPL_TICK_SLOTS[1:] + ("init_f",))))
+
+
+def parse_spl_ticks(encoded, frequency, init_f):
+    """Optional six physical-counter samples preceding proper's first tick."""
+    if (frequency != 24_000_000 or not isinstance(encoded, str)
+            or not re.fullmatch("[0-9a-fA-F]{96}", encoded)):
+        return {}
+    ticks = struct.unpack(">6Q", bytes.fromhex(encoded))
+    points = (0, *ticks, init_f)
+    if any(a >= b for a, b in zip(points, points[1:])):
+        return {}
+    metrics = {f"spl_{name}": tick * 1000 / frequency for name, tick in zip(SPL_TICK_SLOTS, ticks)}
+    for name, a, b in zip(SPL_INTERVALS[1:], ticks, points[2:]):
+        metrics[name] = (b - a) * 1000 / frequency
+    return metrics
+
+
 def parse_uboot_ticks(raw, sizes=None):
     """Return pre-kernel milestones in ms from counter zero, or {} without them."""
     encoded = raw.get("bird,boot-ticks") if raw else None
@@ -613,6 +633,7 @@ def parse_uboot_ticks(raw, sizes=None):
         return {}
     metrics = {name: tick * 1000 / frequency
                for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
+    metrics.update(parse_spl_ticks(raw.get("bird,spl-ticks"), frequency, ticks[0]))
     # What falcon mode (SPL straight to Linux) would skip: U-Boot proper's own
     # start-up and the extlinux/FAT step before the first payload. The README's
     # rule: under about 150 ms, falcon is not worth its risk.
@@ -1167,7 +1188,7 @@ def print_report(datasets, *, navigate_ms=None):
                     summary.pop(("boot", None, name), None)
         for key in metrics:
             optional = key[2] in ("boot_volume_applied", "profile_ready") or key[2].startswith(
-                ("init_", "release_", "autostart_", "systemd_", "counter_", "uboot_", "falcon_"))
+                ("init_", "release_", "autostart_", "systemd_", "counter_", "uboot_", "spl_", "falcon_"))
             if optional and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
@@ -1293,7 +1314,7 @@ def parse_uboot_detail(raw, stages, *, frequency=24_000_000):
 def stage_report(rows):
     """Close the inline sysboot budget on each boot before taking medians."""
     boot_stats(rows)
-    budgets, details = [], []
+    budgets, details, first_stage = [], [], []
     sizes = rows[0].get("sysboot_sizes")
     for row in rows:
         raw = row.get("uboot_ticks") or {}
@@ -1311,6 +1332,8 @@ def stage_report(rows):
         if not math.isfinite(tail) or tail < 0 or measured["uboot_kernel_load"] <= 0:
             raise ValueError("counter mismatch or empty kernel interval")
         details.append(parse_uboot_detail(raw, measured))
+        if "spl_entry" in measured:
+            first_stage.append(measured)
         m.update(measured)
         budget = dict(
             counter_to_init_f=m["uboot_init_f"],
@@ -1345,6 +1368,12 @@ def stage_report(rows):
                    for r, b in zip(rows, budgets)]
     print(f"  Proper entry to Linux clock {statistics.median(after_entry):.3f} ms "
           f"[{min(after_entry):.3f}, {max(after_entry):.3f}]")
+    if len(first_stage) == len(rows):
+        print("  Within counter_to_init_f, medians [min, max] and the same boot")
+        for name in SPL_INTERVALS:
+            values = [d[name] for d in first_stage]
+            print(f"  {name:22} {statistics.median(values):8.3f} "
+                  f"[{min(values):.3f}, {max(values):.3f}] {values[peak]:.3f}")
     if all(details):
         print("  Nested within the intervals above, medians [min, max]")
         for name in details[0]:

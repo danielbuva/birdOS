@@ -1,0 +1,41 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP SPL only, after 0110 and 0103. Bound SCTLR_EL3.I to the MMC
+loader. Leave data caching and translation off, and leave FEL alone.
+No generic cache library or translation tables in SPL.
+
+--- a/common/spl/spl_mmc.c
++++ b/common/spl/spl_mmc.c
+@@ -457,3 +457,16 @@
+ {
+-	return spl_mmc_load(spl_image, bootdev,
++	unsigned long ctl;
++	int ret;
++
++	/* Only the boot CPU is running, at EL3. DRAM training is complete. */
++	asm volatile("dsb sy\n"
++		     "ic iallu\n"
++		     "dsb sy\n"
++		     "isb\n"
++		     "mrs %0, sctlr_el3\n"
++		     "orr %0, %0, #0x1000\n"
++		     "msr sctlr_el3, %0\n"
++		     "isb" : "=r" (ctl) : : "memory");
++
++	ret = spl_mmc_load(spl_image, bootdev,
+ #ifdef CONFIG_SPL_FS_LOAD_PAYLOAD_NAME
+@@ -473,2 +486,15 @@
+ #endif
++
++	/* Complete the loads. Stop fetching cached instructions before
++	 * invalidating, even when the card or a FIT read failed.
++	 */
++	asm volatile("dsb sy\n"
++		     "mrs %0, sctlr_el3\n"
++		     "bic %0, %0, #0x1000\n"
++		     "msr sctlr_el3, %0\n"
++		     "isb\n"
++		     "ic iallu\n"
++		     "dsb sy\n"
++		     "isb" : "=r" (ctl) : : "memory");
++	return ret;
+ }

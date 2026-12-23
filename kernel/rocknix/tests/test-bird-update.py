@@ -60,15 +60,16 @@ def inside():
     key, public = work/"key", work/"key.pub"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", public)
-    # Random bytes stand in for the installed loader.
-    disk, loader = work/"disk", os.urandom(474_169)
-    disk.write_bytes(bytes(8192)+loader)
-    digest = hashlib.sha256(loader).hexdigest()
-    u.LOADER = digest
+    # Random bytes stand in for the two supported loaders. The card holds the
+    # second, for which the build it runs was not signed.
+    disk, loaders = work/"disk", [os.urandom(n) for n in u.LOADERS.values()]
+    disk.write_bytes(bytes(8192)+loaders[1])
+    digests = {hashlib.sha256(x).hexdigest(): len(x) for x in loaders}
     import handheld
     handheld.card_map.look = lambda device: []  # There is no exFAT volume here.
     for number, name in enumerate(("v1", "v2"), 1):
         fixtures.fixture(work/name/"boot", work/name/"runtime", name, ["music"], kernel=os.urandom(3 << 20))
+        u.LOADERS = digests if number > 1 else dict([next(iter(digests.items()))])
         u.sign_build(work/name, key, number, number-1)
 
     flash, data = Path("/flash"), Path("/storage/bird-data")
@@ -150,9 +151,9 @@ def inside():
         (work/"v2/boot/KERNEL").write_bytes(b"rot")
         code, out = act("install", "v2")
         assert code == 1 and "altered bundle" in out, out
-        disk.write_bytes(bytes(8192+474_169))
+        disk.write_bytes(bytes(8192+475_136))
         code, out = act("revert", "v2")
-        assert code == 1 and "does not hold the supported loader" in out, out
+        assert code == 1 and "does not hold a supported loader" in out, out
         assert u.selected(flash/u.SELECTOR) == "v2"
     finally:
         subprocess.run(["umount", "-R", flash])

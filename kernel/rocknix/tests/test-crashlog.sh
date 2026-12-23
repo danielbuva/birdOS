@@ -106,6 +106,22 @@ if "$tmp/crashlog" "$root" >/dev/null 2>&1; then echo "expected failure" >&2; ex
 [ -f "$root/sys/fs/pstore/console-ramoops-0" ]
 echo "ok - records stay in RAM when the card cannot take them"
 
+# The hold that starts the unit: written once, then left alone.
+fresh
+key=$root/sys/bus/i2c/devices/0-0034/axp20x-pek/startup
+"$tmp/crashlog" "$root" >/dev/null
+[ ! -e "$key" ]
+mkdir "${key%/*}"
+printf '1000' >"$key"
+"$tmp/crashlog" "$root" >/dev/null
+grep -q '^128' "$key"
+echo 128 >"$key"
+chmod 0444 "$key"
+touch -d 2020-01-01 "$key"
+"$tmp/crashlog" "$root" 2>"$tmp/err" >/dev/null
+[ ! -s "$tmp/err" ] && [ "$(date -r "$key" +%Y)" = 2020 ]
+echo "ok - the power key hold is set once"
+
 # The note on the card, for units whose RAM does not survive a restart.
 old=99999999-0000-4000-8000-00000000000a
 new=0123abcd-0000-4000-8000-000000000001

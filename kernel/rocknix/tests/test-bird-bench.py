@@ -692,6 +692,10 @@ class DeviceCollectorTests(unittest.TestCase):
             boot_log = proc / "boot.log"
             failure = "Bird autostart step failed: setup status=1"
             boot_log.write_text("unrelated chatter\n" + failure + "\n")
+            chosen = proc / "device-tree/chosen"
+            chosen.mkdir(parents=True)
+            marks = struct.pack(">6Q", 12, 27, 54, 83, 106, 130)
+            (chosen / "bird,spl-ticks").write_bytes(marks)
             device = dict(KIND="boot", LOG_PATH=str(log), RELEASES_PATH=str(releases),
                           APPLICATION_PATH=str(marker), BOOT_LOG_PATH=str(boot_log),
                           SETTLE=15, EXPECTED_BOOT="new-boot")
@@ -701,6 +705,9 @@ class DeviceCollectorTests(unittest.TestCase):
                         [], 1, stdout="degraded\n")), \
                     patch("subprocess.check_output", return_value="bad.service loaded failed failed\n"):
                 sample = device["collect"](proc)
+                self.assertEqual(sample["uboot_ticks"]["bird,spl-ticks"], marks.hex())
+                (chosen / "bird,spl-ticks").unlink()
+                self.assertIsNone(device["collect"](proc)["uboot_ticks"]["bird,spl-ticks"])
                 hook = TIMINGS[-2].replace("cpu-governor", "custom:personal script")
                 applied = "Bird boot volume applied uptime=4.76\n"
                 for bad in (applied * 2, applied.rstrip(), applied.replace("4.76", "unknown")):
@@ -741,7 +748,7 @@ class TransportTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.plan = self.root / "plan.json"
-        fake = self.root / "bird-usb.sh"
+        fake = self.root / "mock-transport"
         runner = self.root / "fake-usb.py"
         runner.write_text(FAKE_USB)
         fake.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(runner))} \"$@\"\n")
@@ -767,6 +774,21 @@ class TransportTests(unittest.TestCase):
 
     def read_boots(self):
         return BENCH["read_samples"](self.root / "boot.jsonl")
+
+    def test_boot_collects_the_optional_spl_intervals(self):
+        cmd, status, data, prefix = self.collection("new", expected_boot="new", settle=15)
+        body = json.loads(data)
+        body["uboot_ticks"] = {
+            "bird,boot-ticks": struct.pack(">14Q", 24_000_000, 9_600_000, *([0] * 12)).hex(),
+            "bird,spl-ticks": struct.pack(">6Q", *(24_000 * n for n in (30, 42, 68, 79, 250, 260))).hex()}
+        plan = [(READ_BOOT_ID, 0, "old", None), (["reboot"], 0, "", None),
+                (READ_BOOT_ID, 0, "new", None), (cmd, status, json.dumps(body), prefix)]
+        status, out, err = self.run_bench(["boot", "-n", "1"], plan)
+        self.assertEqual(status, 0, err)
+        self.assertIn("spl_jump_to_init_f", out)
+        metrics = self.read_boots()[0]["metrics"]
+        self.assertEqual([metrics[name] for name in BENCH["SPL_INTERVALS"]], [30, 12, 26, 11, 171, 10, 140])
+        self.assertEqual(metrics["uboot_init_f"], 400)
 
     def test_pair_clock_with_same_boot_only(self):
         cmd, status, body, prefix = self.collection("a")
@@ -1274,6 +1296,27 @@ class UbootTickTests(unittest.TestCase):
         self.assertNotIn("uboot_file1_to_file2", metrics)
         self.assertNotIn("uboot_booti", metrics)
 
+    def test_spl_ticks_never_invalidate_or_change_earlier_metrics(self):
+        parse = BENCH["parse_uboot_ticks"]
+
+        def raw(first=500, hz=24000000):
+            return {"bird,boot-ticks": struct.pack(">14Q", hz, first, *([0] * 12)).hex()}
+
+        def marks(*points):
+            return struct.pack(">6Q", *points).hex()
+
+        valid = marks(1, 30, 40, 60, 70, 100)
+        old = parse(raw())
+        new = parse({**raw(), "bird,spl-ticks": valid})
+        self.assertEqual({k: v for k, v in new.items() if not k.startswith("spl_")}, old)
+        self.assertAlmostEqual(sum(new[k] for k in BENCH["SPL_INTERVALS"]), new["uboot_init_f"])
+        for bad in (None, 1, "", valid[:-2], valid + "00", "G" * 96,
+                    marks(0, 1, 2, 3, 4, 5), marks(1, 2, 3, 2, 5, 6),
+                    marks(1, 2, 2, 3, 4, 5), marks(1, 2, 3, 4, 5, 501)):
+            self.assertEqual(parse({**raw(), "bird,spl-ticks": bad}), old)
+        for missing in ({}, raw(0), raw(hz=1)):
+            self.assertEqual(parse({**missing, "bird,spl-ticks": valid}), parse(missing))
+
     def test_stage_intervals_ignore_unrecorded_slots(self):
         cells = [24000000, 400, 440, 450, 500, 550, 1000, 1025, 1030, 0, 1040, 1400, 1423, 1425]
         raw = {"bird,boot-ticks": f"{cells[0]:016x}" +
@@ -1524,6 +1567,16 @@ class BootReferenceTests(unittest.TestCase):
                 self.assertAlmostEqual(sum(budget.values()), 1700.00005)
                 self.assertEqual(budget["kernel"], 490+i)
                 self.assertEqual(budget["booti_decode"], 230)
+        for r in self.rows:
+            r["uboot_ticks"]["bird,spl-ticks"] = encode([n*24000 for n in (15, 32, 60, 75, 223, 231)])
+        with redirect_stdout(io.StringIO()) as output:
+            for budget in report(self.rows):
+                self.assertAlmostEqual(sum(budget.values()), 1700.00005)
+        self.assertIn("spl_jump_to_init_f", output.getvalue())
+        self.rows[-1]["uboot_ticks"].pop("bird,spl-ticks")
+        with redirect_stdout(io.StringIO()) as output:
+            report(self.rows)
+        self.assertNotIn("spl_jump_to_init_f", output.getvalue())
         row = self.rows[-1]
         for attr, value in (("uboot_ticks", None), ("sysboot_sizes", [1]*4),
                             ("boot_clock", dict(row["boot_clock"], cntfrq_hz=1000)),

@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-2.0+
+Leave out the first stage's one line on a normal start. At 115200 baud its
+51 characters take about 4.4 ms. Error messages stay.
+
+--- a/common/spl/spl.c
++++ b/common/spl/spl.c
+@@ -881,7 +881,7 @@
+ 
+ 	gd->flags |= GD_FLG_HAVE_CONSOLE;
+ 
+-#if CONFIG_IS_ENABLED(BANNER_PRINT)
++#if 0	/* birdOS: no banner */
+ 	puts("\nU-Boot " PHASE_NAME " " PLAIN_VERSION " (" U_BOOT_DATE " - "
+ 	     U_BOOT_TIME " " U_BOOT_TZ ")\n");
+ #endif
