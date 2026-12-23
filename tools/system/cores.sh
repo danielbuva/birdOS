@@ -120,6 +120,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-renderer.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-files.patch" -p1 --fuzz=0
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
+        mame2003_plus)
+            recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
         stella|fuse|gearsystem)

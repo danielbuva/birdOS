@@ -102,11 +102,13 @@
     "evidence": [
       "core/mame2003_plus.tgz:LICENSE.md, sha256:b3a631505e25262c3e0ed794195344d226c38c747e96e744b5c69e8d548a812f",
       "core/mame2003_plus.tgz:src/mame2003/core_options.c, sha256:c72d213672ab1ab74d7e1da25525dbb728d8bbbdb953f2097953ddbdc12df9b7",
-      "tools/system/cores.sh: ARCH=, NATIVE_CC=/usr/bin/gcc and LD=$CC; no source edits applied to this core",
+      "tools/system/cores.sh: ARCH=, NATIVE_CC=/usr/bin/gcc and LD=$CC",
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "license": "Classic MAME 0.78 Non-Commercial, with file-specific exceptions",
-    "patches": [],
+    "patches": [
+      "tools/system/mame-start.patch"
+    ],
     "restriction": "non-commercial",
     "sha256": "39d2fc636971fa27c06ec5e901f81edd36c893bf3286574978c4d2f328192d59"
   },

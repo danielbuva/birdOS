@@ -565,6 +565,27 @@ the same in the project's five test programs, 40 random ones and 48 that write t
 at random, and positions go both ways. The answer is the same in 140 programs that change their picture height
 midway. `check-continuity.py stella` passes built for the A53 in QEMU.
 
+### MAME 2003-Plus: graphics read bit by bit
+
+The core of the MAME folder unpacked a board's graphics one bit at a time on one processor and took a SHA-1 of every
+file it had already checked by CRC. [mame-start.patch](../tools/system/mame-start.patch) reads eight or four pixels of
+a plane, or all planes of a pixel, at once and on four processors, and trusts the CRC.
+
+| Start and first picture, board with made-up contents | Instructions on x86, millions | Seconds on x86 |
+| --- | --- | --- |
+| Galaga | 46 to 29 | 0.013 to 0.011 |
+| Street Fighter II | 1,049 to 488 | 0.14 to 0.05 |
+| TMNT | 1,317 to 320 | 0.19 to 0.03 |
+| Mortal Kombat | 1,725 to 220 | 0.11 to 0.04 |
+| Metal Slug | 824 to 350 | 0.10 to 0.07 |
+| Psikyo SH-2 (Sol Divide) | 21,386 to 3,490 | 3.0 to 0.16 |
+
+Not measured on a unit, where the CRC and the pens also take instructions x86 lacks. One board of every driver file
+(701) and a second of 322, filled with random bytes: all memory regions, characters and pens are the same, and so are
+pictures and sound for 20 frames. A made-up program runs into memory that isn't its own, so old and new must have the
+same memory layout for that comparison (`GLIBC_TUNABLES` with everything on the heap, `setarch -R`). Built for the
+A53, regions, characters and pens are the same in QEMU too.
+
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
 Rootless current prepared Gearsystem and Beetle PCE Fast binaries
