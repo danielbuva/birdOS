@@ -48,7 +48,8 @@ compared first. SPL and BL31 run earlier and are not covered.
 
 `start.S` the first and last instructions. `boot.c` the order of things.
 `card.c` the controller. `files.c` FAT32, read only. `choice.c` the selector.
-`unpack.c` zstd during the read. `cpu.c` 1416 MHz. `lib.c`, `compat.h` what
+`unpack.c` zstd during the read, and `branch.h` with `branch.py`
+for the smaller kernel file. `cpu.c` 1416 MHz. `lib.c`, `compat.h` what
 zstd, xxhash and libfdt need. Those three come from the pinned U-Boot
 archive at build time and keep their licenses. The rest is ours.
 
@@ -61,8 +62,21 @@ tools/cloud/check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_
 ```
 
 The host test reads real FAT32 cards, whole, scattered and with 4,000 random
-damages. The emulated check has twelve starts: four that bird-boot
+damages. The emulated check has thirteen starts: five that bird-boot
 finishes, five that U-Boot finishes and three where nothing can start. Emulated times say nothing about speed.
+
+## A smaller kernel file
+
+`branch.py IMAGE OUT` rewrites calls (BL) and page addresses (ADRP) from distances to
+places, so repeated calls to one function become repeated words. zstd's file of the
+same Image falls from 5,929,573 to 5,567,245 bytes, about 15 ms less reading at 23.8 MB/s
+(estimate). bird-boot undoes it block by block (`branch.h`) while it waits for the card.
+xz has the same idea as its ARM64 filter. This code is our own.
+
+Such a file starts with `MARK`, 16 bytes in front of the zstd frame. **Only bird-boot reads it.**
+U-Boot refuses it, also the one behind bird-boot, so a card would need the
+ordinary KERNEL beside it, named for U-Boot, or the same step in U-Boot. Open until
+bird-boot is in a loader. It starts Linux on the emulated board. Its time on a unit is unknown.
 
 ## Into a loader file
 
