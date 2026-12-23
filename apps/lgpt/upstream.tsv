@@ -1,0 +1,7 @@
+upstream	1
+git	lgpt	https://github.com/djdiskmachine/LittleGPTracker	1.0-bacon20	0b09128a6df92564406e7e6b5fdf3ff430df845b
+patch	lgpt	patches/0001-safe-save.patch	A power cut during a save keeps the old song
+patch	lgpt	patches/0002-pad-by-name.patch	Buttons by name, so one mapping fits
+patch	lgpt	patches/0003-keep-work-on-exit.patch	The exit chord does not lose unsaved work
+patch	lgpt	patches/0004-last-song.patch	The package is read-only, so the last song is remembered beside the songs
+patch	lgpt	patches/0005-leave-at-once.patch	Closing no longer crashes in teardown
