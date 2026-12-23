@@ -22,7 +22,7 @@ DATA = Path("/storage/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
-PHONE = "/flash/bird/bird-phone"
+PHONE = "/usr/bin/bird-phone"
 SAVING = 30                     # seconds a finished game may still be writing
 
 
