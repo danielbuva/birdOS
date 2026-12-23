@@ -341,6 +341,7 @@ Build that QEMU, then compare a kernel with its replacement:
 ```sh
 python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
 python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
+python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 ```
 
 It fails when a built-in device gets another number than

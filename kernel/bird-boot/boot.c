@@ -82,17 +82,23 @@ static void __attribute__((noreturn)) uboot(void)
 				(counter() / (250 * TICKS_MS) & 1) << LED_PIN);
 }
 
+/*
+ * With nothing more to come the card would stand still while we unpack. The
+ * next read starts first, and unpack_end() does whatever is left after the last.
+ */
 static void behind(u64 bytes, u64 to_come)
 {
 	(void)bytes;
 	cpu_clock();
-	unpack_behind(to_come);
+	if (to_come)
+		unpack_behind(to_come);
 }
 
 static void arriving(u64 bytes, u64 to_come)
 {
 	cpu_clock();
-	unpack(bytes, to_come);
+	if (to_come)
+		unpack(bytes, to_come);
 }
 
 /* A unit with 2 GiB has different memory 1 GiB up. */

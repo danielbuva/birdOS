@@ -35,8 +35,8 @@ on any computer.
 
 ## On a handheld
 
-- **S1** A new exFAT card and a FAT32 one, both with a game name that has an accent: back up, pull the card, read it on a computer.
-- **S2** Seconds for the first backup, for one with nothing to do, and after a game. A game started right after another starts as fast as without the app.
-- **S3** Pull the card in the middle, ten times. The handheld's saves are untouched, and the next backup completes it.
-- **S4** A card with its lock switch on, a card of another system, no card: the words on the screen fit.
-- **S5** The same card in a handheld with a fresh birdOS card: saves come back and load, then the states.
+- **BK1** A new exFAT card and a FAT32 one, both with a game name that has an accent: back up, pull the card, read it on a computer.
+- **BK2** Seconds for the first backup, for one with nothing to do, and after a game. A game started right after another starts as fast as without the app.
+- **BK3** Pull the card in the middle, ten times. The handheld's saves are untouched, and the next backup completes it.
+- **BK4** A card with its lock switch on, a card of another system, no card: the words on the screen fit.
+- **BK5** The same card in a handheld with a fresh birdOS card: saves come back and load, then the states.
