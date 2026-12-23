@@ -434,7 +434,7 @@ static void http_run(struct http *http, const struct pollfd set[HTTP_CONNS + 1])
 }
 
 /* %41 and friends, in place. False on a broken one or a hidden zero. */
-static bool http_unescape(char *text)
+__attribute__((unused)) static bool http_unescape(char *text)
 {
     char *out = text;
     for (; *text; text++, out++) {
