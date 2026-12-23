@@ -1,6 +1,6 @@
 # On the unit, lab.sh on, mode run.so:/run/bird-lab/probe2.so. argv: GAME LABEL STEP...   One N64 game from power-on, driven by the game's own clock (sound samples made), so
 # two cores of different speed get the same presses at the same game moments. SRM=none starts without a battery save, SRM=FILE with that one, else with srm0/ (taken by n64cmp.sh).
-# Steps: @S wait until game second S   +S wait S more   CODE press   dCODE uCODE hold, release   s:NAME picture   m:S measure S game seconds with sound   p:N N times START in play and
+# Steps: @S wait until game second S   +S wait S more   CODE press   dCODE uCODE hold, release   s:NAME picture (kept with game second and clock)   m:S measure S game seconds with sound   p:N N times START in play and
 # START in the pause, for press.py   c:S every S game seconds a picture until the next @, also during m   Results: n64cmp.jsonl, n-LABEL-NAME.gz, snd-LABEL.f32.gz, srm-LABEL (the battery save it left)
 import glob, gzip, hashlib, json, mmap, os, random, shutil, struct, subprocess as sp, sys, time
 game, label = sys.argv[1:3]; steps = sys.argv[3:]; sys.path.insert(0, '/run/bird-lab'); sys.argv = ['pace2.py', game, '1', 'f1416']
@@ -21,7 +21,7 @@ def body(out):
     rate = now()[4]; out['rate'] = rate; g = lambda: now()[0]/rate; at = 0.; out['shots'] = []; out['m'] = []; out['presses'] = []
     def shot(n):
         f = L+f'n-{label}-{n}'; t = g(); e = grab.grab(f)
-        if os.path.exists(f): open(f+'.gz', 'wb').write(gzip.compress(open(f, 'rb').read(), 1)); os.unlink(f); out['shots'].append((n, round(t, 2)))
+        if os.path.exists(f): open(f+'.gz', 'wb').write(gzip.compress(open(f, 'rb').read(), 1)); os.unlink(f); out['shots'].append((n, round(t, 2), round(time.monotonic(), 2)))
         else: out['shots'].append((n, str(e)))
     def until(x, every=0):
         k = g()+every; z = now()[0]; q = time.monotonic()

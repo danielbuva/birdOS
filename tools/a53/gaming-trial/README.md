@@ -149,12 +149,14 @@ priority and all four cores.
 A state saved while a read was open, twice, loads in the new and in the installed core and plays on for
 ten seconds, pictures compared by eye. The installed core's saved fight loads in the new one.
 
-**Now in the patch, not yet run on a unit:** a sector takes 0.4 ms instead of the 1 ms measured above
-(`SECTOR_CYCLES`), the option is renamed (the trial set it by hand), and a loaded state no longer
-brings back the disc setting it was saved with.
+**As it ships, 0.4 ms a sector with the range patch** (recipe build `fd2e2429`, A, same day): 7 breaks
+installed, then 2, 1 and 1, the last with a log. The second one of the first run is 20 ms long and did
+not come back. The same moment is reached about 1.3 s before the installed core and 0.4 s before the fix
+at 1 ms. The game waits more often: 28 times in 80 reads, 179 ms in all, 16 ms at worst.
 
-**Open:** 0.4 against 1 ms, loading times in other games, a disc change, music from the disc, and a game
-that asks for its data faster than the disc gives it.
+**After a state is loaded** every version breaks for a while. In each gap of 30 ms or more of the two installed
+fight runs the emulation thread was busy recompiling SH-4 code: decoder, optimizer, assembler, allocator. In the
+first one, 130 ms, the graphics thread unpacks textures too. No disc and no waiting for a core.
 
 **The fight was measured without the fix.** Its saved state carried the fast setting and switched the
 paced reads off. So these runs say nothing about the fix, only about the range patch: 54.6 pictures a
