@@ -661,7 +661,10 @@ static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
 #define SETTING_UNKNOWN 0xffU
 static int setting_failed;
-static char reserve_text[20];
+/* What a row about the handheld says, once its page has been open. */
+static char info_text[MENU_INFO_COUNT][MENU_TEXT_MAX + 6U];
+static u32 card_state; /* of the second card, in card_states */
+static int card_watched;
 #ifdef BIRD_TILE_WORD
 static int tile_word_fd = -1;
 #endif
@@ -3426,9 +3429,8 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     if (state.catalog_tag != (u32)catalog.id_a && state.view != VIEW_MENU)
         goto invalid;
     hidden = (u64)state.hidden_high << 32 | state.hidden_low;
-    for (u32 node = 1U; node < 64U; node++)
-        if ((hidden >> node & 1U) &&
-            (node >= MENU_NODE_COUNT || !menu_node[node].parent)) goto invalid;
+    if (MENU_NODE_COUNT - MENU_ROOTS < 64U &&
+        hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 63U)) goto invalid;
     if (!tiles_are_valid(state.home_tile)) goto invalid;
     /* English is what the program holds, so only another language is a read. */
     if (state.language < menu_setting[SETTING_LANGUAGE].count &&
@@ -6018,7 +6020,7 @@ static __attribute__((noinline, minsize)) int use_language(u32 choice) {
     language = choice;
     /* Rows that show a value are put together again from the new words. */
     for (u32 i = 0U; i < SETTING_COUNT; i++) setting_text[i][0] = 0;
-    reserve_text[0] = 0;
+    for (u32 i = 0U; i < MENU_INFO_COUNT; i++) info_text[i][0] = 0;
     reset_selected_text_scroll();
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     return 1;
@@ -6096,11 +6098,29 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     }
 }
 
+/* What bird-second-card.py and the library index write about the card in the
+ * second slot: a word, and for the last two a number. Without the file no
+ * card has been in since the start. */
+#define SECOND_CARD_STATE "second-card.txt"
+static const struct { char name[8]; u8 value, note; } card_states[] = {
+    { "none", WORD_CARD_NONE, WORD_CARD_NONE_NOTE },
+    { "reading", WORD_CARD_READING, WORD_CARD_READING_NOTE },
+    { "same", WORD_CARD_SAME, WORD_CARD_SAME_NOTE },
+    { "empty", WORD_CARD_EMPTY, WORD_CARD_EMPTY_NOTE },
+    { "format", WORD_CARD_FORMAT, WORD_CARD_FORMAT_NOTE },
+    { "damaged", WORD_CARD_DAMAGED, WORD_CARD_DAMAGED_NOTE },
+    { "full", WORD_CARD_FULL, WORD_CARD_FULL_NOTE },
+    { "files", WORD_CARD_FILES, WORD_CARD_FILES_NOTE },
+    { "some", WORD_CARD_FILES, WORD_CARD_SOME_NOTE },
+};
+
 /* The line under the list, about the selected row. */
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
     if (view != VIEW_MENU) return 0;
-    if (node->kind == MENU_KIND_INFO) return menu_word[WORD_RESERVE_NOTE];
+    if (node->kind == MENU_KIND_INFO)
+        return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE
+                                                           : card_states[card_state].note];
     if (node->kind != MENU_KIND_SETTING || !storage_ready) return 0;
     if (setting_failed) return menu_word[WORD_NOT_SAVED];
     if (!setting_text[node->target][0]) return menu_word[WORD_NO_BATTERY];
@@ -6115,7 +6135,8 @@ static const char *menu_node_label(u32 index) {
     const struct menu_node *node = &menu_node[index];
     if (node->kind == MENU_KIND_SETTING && setting_text[node->target][0])
         return setting_text[node->target];
-    if (node->kind == MENU_KIND_INFO && reserve_text[0]) return reserve_text;
+    if (node->kind == MENU_KIND_INFO && info_text[node->target][0])
+        return info_text[node->target];
     return node->label;
 }
 
@@ -6150,22 +6171,56 @@ static __attribute__((noinline, minsize)) u32 read_reserve_mib(void) {
     return (pages + 128U) / 256U; /* 4 KiB pages */
 }
 
-/* Once a launcher, after the page that shows it is on screen. */
+/* "CARD 2: 128 FILES". Read each time, because a card comes and goes. */
+static __attribute__((noinline, minsize)) void read_second_card(char *out, u32 length) {
+    char line[24];
+    const char *number = 0;
+    u32 found = 0U;
+    long count = read_small_file("/run/bird/" SECOND_CARD_STATE, line, sizeof(line));
+    for (long i = 0; i < count; i++) {
+        if (line[i] == ' ' && !number) number = line + i + 1;
+        if (line[i] == ' ' || line[i] == '\n') line[i] = 0;
+    }
+    for (u32 i = 1U; count > 0 && i < sizeof(card_states) / sizeof(card_states[0]); i++)
+        if (string_equal(line, card_states[i].name)) found = i;
+    card_state = found;
+    if (found && number && string_length(number) <= 5U)
+        length = append_text(out, append_text(out, length, number), " ");
+    (void)append_text(out, length, menu_word[card_states[found].value]);
+}
+
+/* What the page's rows about the handheld say, after the page is on screen.
+ * The memory row is read once a launcher. */
 static __attribute__((noinline, minsize)) void refresh_page_info(void) {
-    u32 mib;
-    if (!storage_ready || reserve_text[0] || selected_kind() != MENU_KIND_INFO)
-        return;
-    mib = read_reserve_mib();
-    if (!mib || mib > 999U) return;
-    (void)append_text(reserve_text,
-                      append_number(reserve_text,
-                                    append_text(reserve_text,
-                                                append_text(reserve_text, 0U,
-                                                            menu_node[selected_node()].label),
-                                                ": "),
-                                    mib), " MB");
-    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
-    draw_selection_update(selection, viewport_first(view, selection));
+    if (!storage_ready || view != VIEW_MENU) return;
+    for (u32 row = 0U; row < menu_row_count; row++) {
+        const struct menu_node *node = &menu_node[menu_row[row]];
+        char text[sizeof(info_text[0]) + 8U];
+        u32 length;
+        if (node->kind != MENU_KIND_INFO) continue;
+        length = append_text(text, append_text(text, 0U, node->label), ": ");
+        if (node->target == MENU_INFO_RESERVE) {
+            u32 mib = info_text[MENU_INFO_RESERVE][0] ? 0U : read_reserve_mib();
+            if (!mib || mib > 999U) continue;
+            (void)append_text(text, append_number(text, length, mib), " MB");
+        } else {
+            read_second_card(text, length);
+            /* Watched from the first look on: the early menu's own path to
+             * this folder is gone, so by its descriptor. Nothing else in the
+             * menu depends on the current folder. */
+            if (!card_watched && catalog_watch_fd >= 0 &&
+                syscall6(50, runtime_dir_fd, 0, 0, 0, 0, 0) >= 0) /* fchdir */
+                card_watched = sys_inotify_add_watch(catalog_watch_fd, ".", IN_MOVED_TO) >= 0;
+        }
+        text[sizeof(info_text[0]) - 1U] = 0;
+        if (string_equal(info_text[node->target], text)) continue;
+        (void)append_text(info_text[node->target], 0U, text);
+        reset_selected_text_scroll();
+        pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        if (row == selection) draw_selection_update(selection, viewport_first(view, selection));
+        else draw_content_and_status_update();
+    }
 }
 
 static void read_installed_apps(void) {
@@ -8124,6 +8179,8 @@ static int service_catalog_watch(short revents, int polled) {
             if ((event->mask & IN_Q_OVERFLOW) ||
                 (event->len && string_equal(event->name, name)))
                 catalog_refresh_ms = boot_ms() + CATALOG_QUIET_MS;
+            else if (event->len && string_equal(event->name, SECOND_CARD_STATE))
+                refresh_page_info();
             offset += size;
         }
         if (count <= 0 && count != -EAGAIN && count != -EINTR) {

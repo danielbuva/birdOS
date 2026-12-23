@@ -273,6 +273,8 @@ class SecondCard:
         self.compared = old.get("compared", {})
         self.twins: dict[str, list] = {}
         self.unlisted: list[str] = old.get("unlisted", [])
+        self.listed, self.said = 0, old.get("said")
+        self.row = source and source.with_suffix(".txt")
         self.trouble = [] if facts.get("readable", True) else [
             "everything: only exFAT, FAT32 and ext4 cards can be read"]
         self.found = []
@@ -286,8 +288,21 @@ class SecondCard:
         return {key: names for key, (_, *names) in self.scanner.new.items()}
 
     def state(self) -> dict | None:
-        return self.id and {"id": self.id, "dirs": self.names(), "unlisted": self.unlisted,
+        return self.id and {"id": self.id, "dirs": self.names(), "unlisted": self.unlisted, "said": self.said,
                             "compared": self.twins or self.compared}
+
+    def sum_up(self) -> None:
+        """What the row in Manage > Storage says."""
+        if self.unlisted and self.unlisted[0].startswith("everything"):
+            self.said = "full"
+        elif self.listed or self.unlisted:
+            self.said = f"{'some' if self.unlisted else 'files'} {self.listed}"
+        else:
+            self.said = "same" if any(files for *_, files in self.found) else "empty"
+
+    def tell(self) -> None:
+        if self.id and self.said:
+            CATALOG.write_atomic(self.row, f"{self.said}\n".encode())
 
     def same_game(self, name: str, mine: pathlib.Path, theirs: pathlib.Path) -> bool:
         a, b = os.stat(mine), os.stat(theirs)
@@ -334,6 +349,7 @@ class SecondCard:
                     self.unlisted.append(f"{label}/{rest!a} (can't be read)")
                     continue
                 second.add(name)
+                self.listed += 1
                 yield path, f".sd2/{label}/{rest}", name in first
 
 
@@ -817,7 +833,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     else:
         # Twice only when both cards together are more than a list can hold.
         first = [{name: list(files) for name, files in part.items()} for part in sources]
-        second.unlisted = []
+        second.unlisted, second.listed = [], 0
         try:
             systems, categories = build_model(paths, *first, second)
             gate.wait()
@@ -829,6 +845,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             second.unlisted = [f"everything: both cards together are too much ({error})"]
             systems, categories = build_model(paths, *first, second)
             binary = CATALOG.render_binary(systems, categories)
+        second.sum_up()
         new_id = CATALOG.catalog_binary_id(binary)
         changed = previous is None or previous[0] != new_id
         if args.force and not changed:
@@ -877,6 +894,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             ).encode("utf-8"),
         )
     write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted)
+    second.tell()
     if args.header_output:
         args.header_output.write_text(
             CATALOG.render(systems, categories), encoding="utf-8", newline="\n"

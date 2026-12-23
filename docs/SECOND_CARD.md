@@ -22,6 +22,23 @@ Step 1 below, the start-up part, and the emulator check wait for review on branc
 
 Read: exFAT, FAT32, FAT16 and ext4, on any partition or without partitions. Not NTFS, btrfs or f2fs.
 
+## The row in Manage > Storage
+
+`CARD 2: 128 FILES`, and under it why nothing shows when nothing does.
+
+| The row says | When |
+| --- | --- |
+| NONE | No card, or in the first seconds after a start not looked at yet |
+| READING | Attached, the list is not through. During a game it waits |
+| 128 FILES | That many games, songs, books and films are in the lists. The line under it says when some were left out, and `report.txt` names them |
+| SAME GAMES | The first card has them all |
+| NO GAMES | No folder we know. A card whose folder table is damaged can look like this too |
+| UNREADABLE, DAMAGED | Not a format we read, or reading failed |
+| TOO MANY | Both cards together are more than one list holds |
+
+`/run/bird/second-card.txt` holds one word and a number, written by `bird-second-card.py` and the index. The menu reads it only
+when the page opens, and from then on hears of a change. Before that it costs the start and the menu nothing.
+
 ## Saves
 
 They always go to the first card, so no pulled or full second card can harm one.
@@ -65,12 +82,11 @@ python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see it
 ## On a handheld
 
 - **C1** Start to menu and to applications ready, without a card and with one: no difference to the build before.
-- **C2** An exFAT card from a computer and a muOS card: seconds from putting it in to the rows. Start one game of each emulator.
+- **C2** An exFAT card from a computer and a muOS card: seconds from putting it in to the rows, and the row in Manage > Storage meanwhile. Start one game of each emulator.
 - **C3** Pull it in the menu, ten times. Pull it in a SNES and a PlayStation game, then load the save with the card back.
 - **C4** Backup with the card in, then choose a game from it.
 - **C5** Sleep with a card in, change the card while asleep, wake.
 
 ## Next
 
-- A row in **Manage > Storage** that says what the slot holds, or why nothing shows. Until then only the report does.
 - Backing up the saves of games that share a name.

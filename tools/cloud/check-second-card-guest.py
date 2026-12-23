@@ -94,6 +94,7 @@ until_() { what=$1; shift; i=0; until eval "$*"; do i=$((i+1)); [ $i -lt 600 ] |
 starts() { grep -c "bird-second-card start" /run/bird/log/init; }
 running() { for p in /proc/[0-9]*; do [ $p = /proc/$$ ] || ! tr '\0' ' ' 2>/dev/null <$p/cmdline | grep -q "$1" || return 0; done; return 1; }
 ask() { echo "WANT $*"; }
+says() { until_ "the row to say $1" "grep -q '^$1' /run/bird/second-card.txt"; }
 has() { grep -q "$1" $L; }
 gone() { ! grep -q "\.sd2\|/run/bird/second/" /proc/mounts; }
 # The kernel says it is there or not, then the list has caught up.
@@ -150,7 +151,7 @@ exec 5<&-
 has "Zelda.sfc" || fail "list renewed during a game"
 until_ "Python to end during a game" '! grep -qx python3 /proc/[0-9]*/comm 2>/dev/null' 
 rm /run/bird/content-runner-x.state
-until_ "a list without the card" '! has "\.sd2"'
+until_ "a list without the card" '! has "\.sd2"'; says none
 has Same.sfc || fail "the first card's list"
 [ -z "$(ls -A /storage/roms/SNES/.sd2)" ] || fail "leftovers"
 quiet
@@ -160,7 +161,7 @@ echo "ok pulled during a game"
 
 ask insert b
 until_ "card b" 'has "Tetris.gb"'
-quiet
+quiet; says "files 3"
 has "GBA/.sd2/files/Loose.gba" || fail "a loose file"
 bird-scope owner "/storage/roms/SNES/.sd2/super nintendo (sfc)/zelda.SFC" >/tmp/owner || fail "owner b"
 case "$(head -1 /tmp/owner)" in SNES/zelda.SFC@*) ;; *) fail "one save for two games: $(cat /tmp/owner)" ;; esac
@@ -176,10 +177,12 @@ echo "ok swapped for an ext4 card that was not unmounted"
 
 ask swap junk
 until_ "junk" 'grep -q "only exFAT, FAT32 and ext4" $D/Bird/library/report.txt'
+says format
 has "\.sd2" && fail "rows of an unreadable card"
 echo "ok unreadable card"
 ask swap hurt
 sleep 1; quiet
+echo "the row says $(cat /run/bird/second-card.txt)"
 has Same.sfc || fail "the first card's list beside a damaged card"
 echo "ok damaged card"
 dmesg | grep -i "oops\|BUG:\|blocked for more" && fail "kernel trouble"
