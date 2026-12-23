@@ -112,6 +112,7 @@ PAGE = """<!doctype html><style>body{margin:0;font:16px sans-serif}a,button,inpu
 <a href=#4 id=hidden style="left:10px;top:120px;width:80px">under</a>
 <div style="position:absolute;left:0;top:115px;width:120px;height:30px;background:#fff"></div>
 <form><input id=four name=q placeholder="Search games" maxlength=40 value=old style="left:10px;top:160px;width:200px"></form>
+<section tabindex=0 style="position:absolute;left:0;top:185px;width:460px;height:200px">A part to scroll</section>
 <a href=#5 id=far style="left:10px;top:700px;width:80px">far</a><div style="height:2000px"></div>"""
 DRIVE = """
 const {chromium} = require('playwright'), fs = require('fs');
@@ -146,7 +147,7 @@ class Page(unittest.TestCase):
         done = subprocess.run(["node", "-e", DRIVE, PAGE, HERE/"page.js"], capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         said = json.loads(done.stdout)
-        # Sideways and back, over the disabled button and the covered link; the far one asks for a scroll.
+        # Sideways and back, over the disabled button, the covered link and the section; the far one asks for a scroll.
         self.assertEqual(said["seen"], ["one", "two", "one", "three", "four", ""])
         self.assertEqual(said["near"], ["two", ""])
         self.assertEqual(said["field"].split("\n"), ["go", "40", "Search games", "old"])

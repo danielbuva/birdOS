@@ -27,6 +27,9 @@ for name in lib bin sbin; do
         ln -s "usr/$name" "$into/$name"
     fi
 done
+# The compiler finds C++ headers by way of lib/.., and ninja takes that to be a folder at the top. Without this
+# it thinks every file is out of date each time.
+ln -s usr/include "$into/include"
 find "$into/usr" -type l -lname '/*' | while read -r link; do
     ln -sfr "$into$(readlink "$link")" "$link"
 done

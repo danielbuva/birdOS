@@ -22,7 +22,7 @@ python3 - "$keep" "$tmp/all" >"$tmp/drop.lst" <<'PICK'
 import re, sys
 useless = re.compile(r"translit/.*|rbnf/.*|unames\.icu")
 # a language, perhaps with a script and a country, on its own or in one of the folders
-language = re.compile(r"(?:[a-z]+/)?([a-z]{2,3}(?:_[A-Za-z0-9_]*)?)\.res")
+language = re.compile(r"(?:[a-z]+/)?(?!res_)([a-z]{2,3}(?:_[A-Za-z0-9_]*)?)\.res")
 for name in open(sys.argv[2]).read().split():
     found = language.fullmatch(name)
     if useless.fullmatch(name) or found and found[1] not in sys.argv[1].split("|"):
