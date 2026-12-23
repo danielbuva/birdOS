@@ -1,6 +1,6 @@
 # What Linux has to do before the menu
 
-Study, 2026-12-23. Nothing here is built or installed. It takes the time from
+Study, 2026-12-23. **Row 1 is on main since, for build 18**, and has run on no handheld. Nothing else here is built or installed. It takes the time from
 the jump into Linux to the usable menu and asks of each piece of work: does the
 first usable picture need it, can its result be made at build time or taken
 over from the loader, can it move, can it go? It leaves out what
@@ -84,7 +84,11 @@ same stretch in the emulator from 18.6 to 4.2 ms and `/init` from 176.0 to
 162.6 (G). The sound start has the same kind of search on another clock
 (audit 3); its patch doesn't touch this one.
 
-The best form is a fixed setting in our kernel's H616 clock start-up, so that
+**Written, in another way:** [h700-pll-search.patch](../tools/system/h700-pll-search.patch) keeps the question and works
+the answer out instead of trying 980 combinations each time. A host test runs the old and the new function on 162,324 rates
+and gets the same factors each time. So nothing changes in what is written to the clock or in who waits for its lock, and no register is set early.
+In the emulator the stretch falls from 19.9 to 7.1 ms and `/init` comes at 132.5 instead of 145.6 (G, n=2 each, original panel, power chip at normal speed).
+The other possible form, for the record: a fixed setting in our kernel's H616 clock start-up, so that
 no loader has to know it. Mind the lock: today the rate change waits until the
 PLL is stable. With the rate already right, nobody waits, so the start-up must
 switch the PLL on and wait for its lock bit itself. Stopping the general

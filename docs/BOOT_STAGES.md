@@ -256,6 +256,16 @@ unless it says measured.
    the full second attempt must stay at 400 kHz.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
 
+**Linux's own work before the menu** ([study](LINUX_BEFORE_MENU.md), gains on A are estimates unless it says measured), in the order it gets done:
+
+- **The display clock's search, 10 ms in every ordinary start** (the difference is measured on A). [Written](../tools/system/h700-pll-search.patch), on main
+  for build 18. A start from memory can't show it, so it shows only once 18 is installed.
+- **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
+  starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
+- **A device tree without disabled nodes and `__symbols__`, 6 to 8 ms.** Here, after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
+- **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
+- Not waiting for all page records, 10 to 15 ms: last, it has the highest risk.
+
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 
 **What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of
