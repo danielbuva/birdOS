@@ -43,7 +43,9 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
     import offline as u
     from handheld import Writable, check_files, check_loader
     loader = check_loader(disk)
-    check_files(volume)
+    check_files(volume, data)
+    if action == "clear":
+        return u.clear(incoming)  # Left by a power cut.
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
     if action == "accept":
@@ -73,19 +75,27 @@ def host(action, *args):
     def send(folder, names, into):
         tar = subprocess.Popen(["tar", "--format", "ustar", "-cf", "-", "-C", folder, *names], stdout=subprocess.PIPE,
                                env=dict(os.environ, COPYFILE_DISABLE="1"))
-        # What a cut left without a name can't be deleted (offline.clear).
-        ssh(f"rm -rf {into}; [ ! -e {into} ] || mv {into} {into}.lost-$(date +%s); mkdir -p {into} && tar -xf - -C {into}", stdin=tar.stdout)
+        ssh(f"mkdir -p {into} && tar -xf - -C {into}", stdin=tar.stdout)
         if tar.wait():
             raise SystemExit("could not read the files to send")
 
+    def tool(action):
+        ssh(f"python3 -B {work}/tool/bird-update.py --device {action} {work}/tool/key.pub {incoming}",
+            stdin=subprocess.DEVNULL)
+
+    ssh(f"rm -rf {work}/tool", stdin=subprocess.DEVNULL)
     send(ROOT/"kernel/rocknix/provision", PARTS, work+"/tool")
     ssh(f"cat >{work}/tool/bird-update.py", stdin=Path(__file__).open("rb"))
     ssh(f"cat >{work}/tool/catalog.json", stdin=(ROOT/"site/catalog.json").open("rb"))
     ssh(f"cat >{work}/tool/key.pub", stdin=public.open("rb"))
     if action == "install":
+        # Never rm: after a power cut a save may have its blocks by now.
+        tool("clear")
         send(args[0], sorted(p.name for p in Path(args[0]).iterdir()), incoming)
-    ssh(f"python3 -B {work}/tool/bird-update.py --device {action} {work}/tool/key.pub {incoming}; "
-        f"code=$?; rm -rf {work}/tool; exit $code", stdin=subprocess.DEVNULL)
+    try:
+        tool(action)
+    finally:
+        subprocess.run([usb, "ssh", f"rm -rf {work}/tool"], stdin=subprocess.DEVNULL)
 
 
 def main(argv):

@@ -489,7 +489,7 @@ What the check can't show: a real card may lose what it only cached, or tear a s
 second may follow much later. A cut between them leaves a file without a name: Linux neither
 lists it nor deletes its folder. No build or save is touched, but every later update stopped
 with "Directory not empty". That was 3 to 368 of about 51,400 cut points, different in every run,
-all while the update was unpacked. Such a folder now goes out of the way, to `Bird/incoming/.lost-1`, where a computer's
+all while the update was unpacked. Such a folder now goes out of the way, to `Bird/.lost-1`, where a computer's
 disk check can repair it.
 
 A start file that is already empty needs a card reader, or the running build writing it again
@@ -503,7 +503,25 @@ different places. During a series of hard resets a log's name reached the card a
 mark did not, so the next file, build 13's SYSTEM, got the same block. Days later the
 routine log cleanup deleted the log, which marked the block free under SYSTEM, and an
 update file took it. Build 13 was damaged. No save or game was: 2,338 files read from the
-card matched earlier copies. How the mark got lost was not reproduced (25 tries).
+card matched earlier copies. How the mark got lost was not reproduced then (25 tries).
+
+**How it happens** (guest, Linux 7.0.11): Linux writes changed blocks out in the order they lie
+on the card. A file made while that runs can have its name written now and its mark, which lies
+earlier, only the next time around. While an update was unpacked that lasted for about 19,700 of
+51,442 cut points. The builds' own files were never affected, because each is synced before it
+gets its name.
+
+**What it did to an update** (guest, builds 15 and 16 as first cut): after such a cut and a
+restart, a new folder of saves got the blocks of `Bird/incoming/update`, which then listed the
+same files. Opening Tools > Update deleted that folder, and with it all 200 test saves. Build 15
+deleted it before any check, the next one right after refusing. `bird-update.py install` began with the same deletion.
+
+**The rule now:** an update's own temporary files with such a fault (`Bird/incoming`,
+`Bird/runtime/.*.installing`) are never deleted. They are renamed to `Bird/.lost-1`, which frees
+no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
+after every start all do this first. Then the update goes on. The space, at most one unpacked
+build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
+before it fills the file, so the mark is missing for moments and not for the whole time.
 
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.

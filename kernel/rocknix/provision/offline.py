@@ -629,10 +629,9 @@ def clear(folder):
     shutil.rmtree(folder, ignore_errors=True)
     if not os.path.lexists(folder):
         return
-    home = next((p/"incoming" for p in folder.parents if p.name == "Bird"), None)
+    home = next((p for p in folder.parents if p.name == "Bird"), None)
     if home is None or any(not p.is_dir() for p in folder.rglob("*")):
         shutil.rmtree(folder)  # Another reason: say it.
-    home.mkdir(exist_ok=True)
     os.rename(folder, next(p for p in (home/f".lost-{n}" for n in range(1, 1000)) if not os.path.lexists(p)))
 
 

@@ -230,6 +230,28 @@ class Handheld(built.BuildFixture):
         self.assertEqual(before, sorted(p for p in self.data.rglob("*")))
         self.assertTrue(update.is_file())
 
+    def test_what_a_cut_left_is_never_deleted_with_a_fault(self):
+        """Its blocks were marked free, so a save may have them by now."""
+        self.copy("v2", 2, 1)
+        left = self.data/"Bird/incoming/update/boot/KERNEL"
+        put(left.parent, left.name, b"half")
+        mine, other = ("free", "/Bird/incoming/update/boot/KERNEL"), ("shared", "/Saves/a.srm", "/ROMS/b.gb")
+
+        def look(device):
+            return ([mine] if left.exists() else []) + self.faults
+        with patch.object(h.card_map, "look", look):
+            self.faults = [other]
+            self.assertIn("check the card on a computer first", self.press()[1][-1])
+            self.assertFalse(left.exists())
+            self.assertEqual((self.data/"Bird/.lost-1/update/boot/KERNEL").read_bytes(), b"half")
+            put(left.parent, left.name, b"half")
+            with patch.object(h.card_map, "aside", side_effect=OSError("no")):
+                self.press()
+            self.assertTrue(left.exists())
+            self.faults = []
+            self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual((self.data/"Bird/.lost-2/update/boot/KERNEL").read_bytes(), b"half")
+
     def test_either_loader_and_no_other(self):
         for loader in self.loaders:
             self.put_loader(loader)
