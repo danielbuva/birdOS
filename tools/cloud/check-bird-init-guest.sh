@@ -70,6 +70,18 @@ starts() {
 }
 (
     wait_for test -S /run/bird/init.sock
+    wait_for "$b" grep -q 'boot-mark initial-schedule-done uptime_us=' "$log"
+    "$b" awk '
+        BEGIN { n=split("main-entry early-mounts-done directories-done links-done controls-done seed-dispatched machine-id-done control-setup-done initial-schedule-done", names, " ") }
+        $2=="boot-mark" {
+            if (++seen>n || $3!=names[seen] || $4!~/^uptime_us=[0-9]+$/) bad=1
+            t=$4; sub(/^uptime_us=/,"",t)
+            if (t+0<last) bad=1
+            last=t+0
+        }
+        END { exit !(seen==n && !bad) }
+    ' "$log" || fail "missing or out-of-order absolute boot marks"
+    echo BIRD_GUEST_BOOT_MARKS=ok
     [ "$("$b" cat /proc/1/comm)" = bird-init ] && [ -c /dev/null ] || fail "PID 1 or devtmpfs"
     "$ctl" --no-block start after-slow || fail "queue after-slow"
     wait_for test -e "$p/after-slow"
@@ -159,6 +171,7 @@ timeout 85s "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=3 -
 tr -d '\r' <"$tmp/serial" >"$tmp/report"
 cat "$tmp/report"
 [[ $rc = 0 ]] && ! grep -q 'BIRD_GUEST_FAIL:' "$tmp/report" &&
+    grep -Fxq BIRD_GUEST_BOOT_MARKS=ok "$tmp/report" &&
     grep -Fxq BIRD_GUEST_READY_CYCLES=2 "$tmp/report" &&
     grep -Fxq BIRD_GUEST_CONTRACT=ok "$tmp/report" &&
     grep -Fxq BIRD_GUEST_STOP_POST=ok "$tmp/report" &&
