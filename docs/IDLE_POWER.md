@@ -166,8 +166,8 @@ the menu show no difference in battery voltage: then it is only risk.
 **Off from the development build after `cb1bbcd` (dani, 2026-12-22), host
 only.** Standby used to take cores 1 to 3 offline while the lid was closed.
 Every boot enforces the device contract's value
-(`suspend.core_parking_required` in `bird-device-contract.tsv`, read by
-`mount-storage.sh`), so the change reaches existing cards too, and the seed
+(`suspend.core_parking_required` in `bird-device-contract.tsv`, compared by
+bird-ready, repaired by `bird-storage-policy.sh`), so the change reaches existing cards too, and the seed
 for new cards says 0.
 
 - **Why off:** bringing cores back on wake takes milliseconds before the menu

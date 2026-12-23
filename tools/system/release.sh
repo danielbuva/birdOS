@@ -87,6 +87,8 @@ out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3
 build = out/("b" + number)
 updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
                    image="console-multilib", rescue_key=keys/"key.pub")
+# Start the exact files about to be signed, with their real storage mount.
+updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))
 desc = updates.offline.verify_build(build, keys/"key.pub")
 print("signed", desc["release"], "build", desc["build"])

@@ -849,7 +849,7 @@ hardware, from RAM, without a restart or a card write:
 ```sh
 mkdir kernel/work/trial
 BIRD_SOURCE_VOLUME=<volume> tools/system/trial.sh compose kernel/work/trial
-python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --system kernel/work/trial --ram 512
+python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --ram 512
 python3 -B tools/system/check-system.py kernel/work/trial --handoff --multilib
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh send kernel/work/trial Replay.gb
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 'systemctl --failed'

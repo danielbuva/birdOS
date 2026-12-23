@@ -366,7 +366,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         exit 0
     fi
     for ram in 512 1024 2048; do
-        python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
+        python3 -B "$here/check-boot.py" "$guest" "$fixture" --ram "$ram"
     done
     python3 -B "$repo/kernel/rocknix/tests/test-hdmi-off-dtb.py" "$guest"
     python3 -B "$repo/kernel/rocknix/tests/test-boot-terminals.py" --guest "$guest" "$fixture"

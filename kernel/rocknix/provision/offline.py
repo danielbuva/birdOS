@@ -302,6 +302,12 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                        ("storage.root_device", "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE)):
         require([line for line in contract if line.startswith(key+"\t")] ==
                 [key+"\tstring\t"+value], "wrong device or ABI")
+    if signed is None:
+        # The early start mounts what this line names. A signed build that is
+        # already on a card keeps passing, so an update can still replace it.
+        root = "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE
+        require([x for x in (boot/"mount-storage.sh").read_text().splitlines()
+                 if x.startswith("STORAGE_IMAGE=")] == ["STORAGE_IMAGE="+root], "wrong storage image in mount-storage.sh")
     options = []
     if needs is not None:
         check_needs(needs)
