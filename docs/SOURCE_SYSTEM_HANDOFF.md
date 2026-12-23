@@ -130,8 +130,8 @@ build from memory instead is [trial.py](../kernel/uboot-fast/jump/README.md#tryi
 It has not run on a unit. The first run is a deliberate hang on A. Never use it on C,
 because birdjump parks CPUs.
 
-**The next build** is number 15 or higher and follows floor 3. It starts from an empty
-volume pair and takes only `cache` from `bird-source-rc4`. Order: A, then C. B keeps PaperPlane.
+**The next build** is number 16 or higher and follows floor 3. `bird-source-final` and its
+`-armhf` pair hold build 15's stages and the checked downloads. Order: A, then C. B keeps PaperPlane.
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator.
 
@@ -651,11 +651,10 @@ On this Mac the ignored `kernel/work/composition` holds the checked source
 archives. Docker images `bird-source` and `bird-source-boot` use tag
 2025.02.20, linux/arm64. A build uses one volume and its `-armhf` pair.
 
-Since build 13 `buildroot.patch` changed (Bash, coreutils, kmod and HarfBuzz
-link fewer libraries). `compose.sh` rejects a volume prepared before that, so
-the next build starts from an empty pair and rebuilds every stage. Only the
-`cache` folder of checked downloads carries over. After it, a stage can be
-reused while its recipe and everything below it are unchanged.
+`bird-source-final` and `bird-source-final-armhf` are the only pair kept: build 15's, all
+stages from `607a8df1`. `compose.sh` rejects a pair whose `buildroot.patch` differs, and then
+only its `cache` folder of checked downloads carries over to an empty pair. Otherwise a stage
+can be reused while its recipe and everything below it are unchanged.
 
 **No stage after the base checks the recipe an earlier output came from.**
 `system-multilib` packs whatever is there. Before building, compare the
@@ -669,9 +668,6 @@ If a base recipe changes, run `make PACKAGE-dirclean` for the changed package
 and `busybox` before the `base` or `armhf` stage, or use empty volumes.
 The serial-Image is a guest diagnostic. Never substitute it for the H700 kernel.
 
-Treat earlier clean, replay and rc2 volumes as obsolete. Use the pinned
-inputs above to reproduce this build.
-
 For the host suite put a Python with the two packages that
 [CI installs](../.github/workflows/host-tests.yml) first in PATH, unset WORK
 and run `./run-host-tests.sh`. Assembly steps refuse to overwrite finished trees. Never deploy
@@ -682,7 +678,7 @@ order, times each, and ends with a signed `.birdupdate` file. It needs a clean
 checkout of a pushed commit and an unused volume pair:
 
 ~~~sh
-BIRD_SOURCE_VOLUME=bird-source-final BIRD_CACHE_VOLUME=bird-source-rc4 \
+BIRD_SOURCE_VOLUME=bird-source-next BIRD_CACHE_VOLUME=bird-source-final \
     tools/system/release.sh OUT NUMBER FOLLOWS KEYS
 ~~~
 
