@@ -235,8 +235,9 @@ unless it says measured.
 3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
    trace, not a plan. Every module must be there before its first user, and device numbers must stay. The set is Dot's
    (`dot/board-kernel`), the list for more comes from the audit's trace.
-4. **[BIRD's 70 files as one hashed pack](BIRD_PACK.md)**, about 50 ms to applications, none to the menu. Needs the supervisor's yes. Reading it
-   in the stream of 2 is a second step: Linux would then have to take over files it didn't read.
+4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
+   ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
+   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
@@ -390,7 +391,7 @@ that is no longer read, or is read beside something else. **On main, installed n
   answers still leaves the watchdog armed. Our menu and `plain` pass [the frontend check](FRONTENDS.md#adding-one).
 - **`bird-ready warm`** reads the settings files beside `bird-mounts`.
 
-Next here: the marks of the hand-over from A, then the 70 files as one packed file. Which step needs which, and what
+Next here: the marks of the hand-over from A, with `supervisor.sh`'s log kept, then the two lines above. Which step needs which, and what
 could run side by side, is in [APPS_READY_PATH](APPS_READY_PATH.md).
 
 ### Panel 1 and 2: the panel wakes early
