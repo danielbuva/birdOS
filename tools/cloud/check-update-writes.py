@@ -20,8 +20,8 @@ leave it and asks:
               theme that is the archive made for it
   /init       the same after its `fsck.fat -p -a`, for every file of the build
               on BIRD and BIRD-DATA, with no more than LOST bytes lost (one new file
-              on its way, or the old build being deleted, can be
-              more; the owner's next step has to give that back)
+              on its way, or the old build or a theme's archive
+              being deleted, can be more; the owner's next step has to give that back)
   the owner   installing and keeping the update afterwards ends with exactly
               the files of an undisturbed one. From the worst cards of an
               install the guest does this too
@@ -551,9 +551,9 @@ def look(job):
                 if bad:
                     return f"{after} lost {bad}"
         lost = sum(size for path, (size, _) in fat.files.items() if re.fullmatch(r"/FSCK\d{4}\.REC", path))
-        # Installing or choosing it can be a file on its way to its folder, in keep the deleted
-        # build. recover() sees that the next step gives the space back.
-        if lost > LOST and not re.search("install|keep|choose|change|renew", name):
+        # Installing or choosing it can be a file on its way to its folder. Otherwise what is
+        # deleted: the old build, or a theme's archive. recover() sees that the next step gives the space back.
+        if lost > LOST and not re.search("install|keep|choose|change|renew|leave|theme-go-back", name):
             return f"{lost} bytes lost"
         if lost > most:
             most, chosen["most lost"] = lost, number
@@ -608,6 +608,7 @@ def look(job):
     if free:
         report += f", {free} with files whose blocks are marked free: " + ", ".join(
             f"{path} ({times} from write {first})" for path, (times, first) in sorted(others.items())[:8])
+        problems.append("a cut can leave a name that leads to free blocks. New saves would get the same blocks")
     return name, report, problems, chosen, last
 
 
@@ -896,7 +897,11 @@ def main():
         def damage(tree):
             (tree/"boot/bird-releases"/new/"KERNEL").write_bytes(b"rot")
             (tree/"boot/bird-releases"/new/".complete").unlink()
-            (tree/"data/Bird/runtime"/new/u.SYSTEM).unlink()
+            # One damaged file that is still there, and one that is gone.
+            with (tree/"data/Bird/runtime"/new/u.SYSTEM).open("r+b") as f:
+                f.seek(MIB)
+                f.write(b"rot")
+            (tree/"data/Bird/runtime"/new/"components.json").unlink()
             os.truncate(tree/"data"/u.STORAGE, len(update_guest.STORAGE_SEED))
             shutil.copytree(work/new, tree/"data/Bird/incoming"/new)
         damage(after)

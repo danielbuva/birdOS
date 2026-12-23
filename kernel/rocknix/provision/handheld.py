@@ -12,6 +12,7 @@ itself holds. Everything else can be fixed by the next update.
 
 It never writes saves, settings or STORAGE. Exit 10 asks for a restart.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -398,7 +399,7 @@ def apply(card, path, trust):
              for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc)))
              for name, record in listed.items()}
     total = sum(size for size, _ in files.values())
-    shutil.rmtree(card.incoming, ignore_errors=True)
+    u.clear(card.incoming)
     # One copy unpacked and one installed, beside the file itself.
     need = 2*total + SPARE
     u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
@@ -424,7 +425,7 @@ def apply(card, path, trust):
         if why:
             console.tell("THE THEME IS OFF FOR NOW", why)
     u.clear(card.incoming)
-    path.unlink()
+    u.erase([path])
     os.sync()
     if adding:
         console.tell("THE PARTS ARE ADDED")
@@ -460,7 +461,8 @@ def run(card, argv):
     except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
         print(f"bird update: {error}", flush=True)
         if checked:  # Otherwise a save may have its blocks by now.
-            shutil.rmtree(card.incoming, ignore_errors=True)
+            with contextlib.suppress(OSError):
+                u.clear(card.incoming)
         card.console.tell("THE UPDATE DID NOT HAPPEN", str(error))
         return 1
 
