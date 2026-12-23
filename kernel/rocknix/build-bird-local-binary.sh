@@ -218,7 +218,7 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			MAX_BYTES=627000
+			MAX_BYTES=632000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))

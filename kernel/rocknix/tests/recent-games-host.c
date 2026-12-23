@@ -53,7 +53,7 @@ static u32 pad_count, pad_at, wakeups;
 static char power[128];
 static u64 power_bytes;
 static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
-static int brightness;
+static int brightness, button_held;
 static u64 position[16];
 static int appending[16];
 
@@ -164,6 +164,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     case 29:
         if ((u64)a1 == FBIOGET_VSCREENINFO) *(struct fb_var_screeninfo *)a2 = fb_var;
         else if ((u64)a1 == FBIOGET_FSCREENINFO) *(struct fb_fix_screeninfo *)a2 = fb_fix;
+        else if (a0 == PAD && (u64)a1 == EVIOCGKEY_HELD) memset((void *)a2, button_held, 96);
         else return -22;
         return 0;
     case 222: return a4 == FB ? (long)pixels : -ENOENT;
@@ -592,6 +593,102 @@ static void power_cuts(void) {
     printf("ok - %u power cuts kept every earlier game\n", cuts);
 }
 
+/* The early menu does this when the card is ready, see
+ * launcher-runtime-host.c. */
+static void card_ready(void) { take_resume_note(); }
+static void card_ready_while_held(void) { button_held = 1; take_resume_note(); }
+static void note_gone(void) { expect(!find("resume", 0), "the note is still there"); }
+static void on_game(void) {
+    expect(view == VIEW_GAMES && item_on_row(selection) == games[start_row], "not on the game's row");
+}
+
+static void go_on_after_power_off(void) {
+    char note[256];
+    scenario = "a game saved at power off";
+    for (u32 i = 0; i < 8U; i++) {
+        new_card();
+        play(i ? 0 : 1);
+        restart();
+        start_row = i;
+        snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[i]));
+        put("resume", note);
+        RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+        note_gone();
+        /* Leaving it ends on its row, and it was opened like any other. */
+        want(2, (const u32[]){ i, i ? 0 : 1 });
+        RUN(0, {5000, on_game}, {6000, press_menu}, {6001, list_open}, {6002, done});
+        restart();
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    }
+    scenario = "someone is at the buttons";
+    put("resume", note);
+    RUN(0, {6000, press_a}, {6001, press_b}, {6002, card_ready}, {6003, at_home}, {6004, done});
+    note_gone();
+    put("resume", note);
+    RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
+    note_gone();
+    scenario = "a note cut short by a power cut";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    for (size_t length = strlen(note) - 1U; length; length--) {
+        note[length] = 0;
+        put("resume", note);
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+        note_gone();
+    }
+    scenario = "a note nobody can use";
+    for (u32 i = 0; i < 5; i++) {
+        put("resume", (const char *[]){ "", "\n", "/storage/roms/GB/Gone.gb\n", "system:GB\n", "menu-quit-sleep\n" }[i]);
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+        note_gone();
+    }
+}
+
+static void jump_next(void) { key(H700_BTN_TR2, 1); key(H700_BTN_TR2, 0); }
+static void jump_back(void) { key(H700_BTN_TL2, 1); key(H700_BTN_TL2, 0); }
+static u32 row_before;
+static void list_top(void) {
+    view = VIEW_GAMES;
+    selection = row_before = 0U;
+    for (u32 i = 0; i < catalog.system_count; i++)
+        if (catalog_system_entry_count(i) > catalog_system_entry_count(active_system)) active_system = i;
+}
+static int starts_group(u32 row) { return !row || letter_on_row(row) != letter_on_row(row - 1U); }
+static void jumped_next(void) {
+    expect(starts_group(selection), "not on the first game of a letter");
+    for (u32 row = row_before + 1U; row < (selection ? selection : current_count()); row++)
+        expect(!starts_group(row), "a letter was skipped");
+    row_before = selection;
+}
+static void jumped_back(void) {
+    expect(starts_group(selection), "not back on the first game of a letter");
+    for (u32 row = selection + 1U; row < (row_before ? row_before : current_count()); row++)
+        expect(!starts_group(row), "a letter was skipped on the way back");
+    row_before = selection;
+}
+static void inside_letter(void) {
+    while (starts_group(selection)) selection++;
+    row_before = selection;
+}
+static void menu_stays(void) { expect(view == VIEW_MENU && !selection, "the shoulder button moved the menu"); }
+
+static void by_letter(void) {
+    static struct step script[140];
+    u32 n = 0;
+    scenario = "by letter";
+    new_card();
+    RUN(0, {6000, jump_next}, {6001, menu_stays}, {6002, jump_back}, {6003, menu_stays}, {6004, done});
+    script[n++] = (struct step){6000, list_top};
+    for (u32 i = 0; i < 60; i++) {
+        script[n] = (struct step){6001 + n, i < 30 ? jump_next : jump_back}; n++;
+        script[n] = (struct step){6001 + n, i < 30 ? jumped_next : jumped_back}; n++;
+    }
+    script[n] = (struct step){6001 + n, inside_letter}; n++;
+    script[n] = (struct step){6001 + n, jump_back}; n++;
+    script[n] = (struct step){6001 + n, jumped_back}; n++;
+    script[n] = (struct step){6001 + n, done};
+    run(script, 0);
+}
+
 /* Rows that installed apps bring (docs/MENU.md). */
 #define APPS "installed.tsv"
 static void on_row(u32 page, const char *label) {
@@ -985,6 +1082,9 @@ int main(void) {
     installed_apps();
     game_pictures();
     power_cuts();
+    go_on_after_power_off();
+    by_letter();
+    printf("ok - goes on with the game saved at power off, and jumps by letter\n");
     printf("ok - recent games: one write at a launch, none twice, no read after a game\n");
     return 0;
 }

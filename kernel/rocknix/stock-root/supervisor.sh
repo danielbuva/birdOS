@@ -818,6 +818,21 @@ service_handoff_action() {
 	return 0
 }
 
+# Another menu than ours (docs/FRONTENDS.md) writes its name into the marker of
+# its first frame. If it left with an action, its own program for later follows.
+# After a crash, or without that program, it is ours. Ours writes no name.
+FRONTENDS=${BIRD_FRONTENDS:-/usr/lib/bird-frontends}
+OUR_LAUNCHER=$LAUNCHER
+choose_launcher() {
+	[ -s "$FIRST_FRAME" ] && read_completed_handoff_action &&
+		read_single_line_file "$FIRST_FRAME" || return 0
+	case "$SINGLE_LINE_VALUE" in *[!a-z0-9-]*) return 0 ;; esac
+	[ -f "$FRONTENDS/$SINGLE_LINE_VALUE" ] &&
+		[ -x "$FRONTENDS/$SINGLE_LINE_VALUE" ] || return 0
+	LAUNCHER=$FRONTENDS/$SINGLE_LINE_VALUE
+	printf 'bird menu=%s\n' "$SINGLE_LINE_VALUE"
+}
+
 archive_early_launcher() {
 	[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
 	rm -f "$EARLY_PID"
@@ -1120,10 +1135,12 @@ if load_early_launcher; then
 else
 	archive_early_launcher
 fi
+choose_launcher
 service_handoff_action
 
-# A menu that crashed or never drew starts again. The third time within a
-# minute of the last ends in a message and a power off, never in a loop.
+# A menu that crashed or never drew starts again. The third time in a row ends
+# in a message and a power off, never in a loop. A minute of use or a normal
+# choice starts the count again.
 MENU_CRASHES=0
 MENU_CRASHED_AT=0
 menu_crashed() {
@@ -1134,10 +1151,21 @@ menu_crashed() {
 		first-frame-timeout:*) ;;
 		*:129|*:130|*:143) exit 1 ;;
 	esac
+	# Another menu gets one crash. Ours stays until the next start.
+	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
+		printf 'bird menu=%s stopped, back to ours\n' "${LAUNCHER##*/}"
+		LAUNCHER=$OUR_LAUNCHER
+		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
+			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+		return 0
+	fi
 	now=$(uptime_now)
 	now=${now%%.*}
 	case "$now" in *[!0-9]*|'') now=$MENU_CRASHED_AT ;; esac
-	[ $((now - MENU_CRASHED_AT)) -le 60 ] || MENU_CRASHES=0
+	# HEALTH_REASON is empty once a menu has drawn. Waiting for one that never
+	# does is no time without a crash.
+	[ -n "$HEALTH_REASON" ] || [ $((now - MENU_CRASHED_AT)) -le 60 ] ||
+		MENU_CRASHES=0
 	MENU_CRASHED_AT=$now
 	MENU_CRASHES=$((MENU_CRASHES + 1))
 	printf 'bird menu crash=%s uptime=%s\n' "$MENU_CRASHES" "$now"
@@ -1175,6 +1203,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	case "$RESULT" in 1[0-9]|2[0-3]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now

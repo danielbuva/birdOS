@@ -114,6 +114,9 @@ it lines up, costs no start of a program, and A or left and right change it whil
 stays open. The line under the list says what the value does. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
+L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
+L1 and R1 turn a page.
+
 An app is for what needs its own screen: typing a Wi-Fi password, pairing, testing buttons,
 an update. The battery app is no longer used by this menu. Its two settings moved into the tree
 and still write the same `battery-policy` record.
@@ -203,7 +206,9 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## For another frontend
 
-Include the generated header, or read the `.tsv` when it isn't C. Keep these the same:
+Include the generated header and [bird-menu-tree.h](../launcher/bird-menu-tree.h), which works out the rows of
+a page on this card and holds the rules of point 1. Read the `.tsv` when it isn't C. How to add a frontend and check it:
+[FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
 
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
 2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.

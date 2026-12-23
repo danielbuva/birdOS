@@ -18,12 +18,13 @@
 
 _Static_assert(BIRD_DEVICE_INPUT_PREFERRED_EVENT == 4U, "the pad below is event4");
 
-enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER, STORE, STATE, WATCH, LIST };
+enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER, STORE, STATE, WATCH, LIST, SLEEP_SETTING, USB };
 struct step { u64 at; void (*act)(void); };
 
 static u64 clock_ms = 5000;
 static int brightness = 250;
-static char record[16], setting[16], power[128];
+static char record[16], setting[16], power[128], auto_sleep[4], usb[4] = "0\n";
+static u64 sleeps_at;
 static u64 power_bytes;
 static struct input_event pad[8];
 static u32 pad_count, pad_at;
@@ -126,6 +127,8 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (!strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY)) return PANEL;
         if (a0 == PANEL && !strcmp(path, "brightness")) return LIGHT;
         if (ends(path, "bird-data/Bird/state/menu-dim")) return setting[0] ? SETTING : -ENOENT;
+        if (ends(path, "bird-data/Bird/state/auto-sleep")) return auto_sleep[0] ? SLEEP_SETTING : -ENOENT;
+        if (ends(path, "axp20x-usb/online")) return USB;
         if (a0 == RUN && !strcmp(path, MENU_DIM_NAME)) {
             if (a2 & O_CREAT) strcpy(record, "?");
             return record[0] ? RECORD : -ENOENT;
@@ -166,6 +169,8 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         return count;
     }
     if ((n == 63 || n == 67) && a0 == RECORD) return give(record, (char *)a1, (u64)a2);
+    if (n == 63 && a0 == SLEEP_SETTING) return give(auto_sleep, (char *)a1, (u64)a2);
+    if (n == 63 && a0 == USB) return give(usb, (char *)a1, (u64)a2);
     if (n == 63 && a0 == SETTING) return give(setting, (char *)a1, (u64)a2);
     if (n == 67 && a0 == LIGHT) {
         char text[16];
@@ -196,7 +201,7 @@ static void event(u16 type, u16 code, s32 value) {
     if (pad_at == pad_count) pad_at = pad_count = 0;
     pad[pad_count++] = (struct input_event){ .type = type, .code = code, .value = value };
 }
-static void done(void) { _exit(0); }
+static void done(void) { expect(!sleeps_at, "never slept"); _exit(0); }
 static void lit(void) { expect(brightness == 250 && !record[0], "not lit"); }
 static void dimmed(void) {
     expect(brightness == (int)MENU_DIM_RAW && !strcmp(record, "250\n"), "not dimmed");
@@ -232,6 +237,11 @@ static void long_title(void) {
     expect(string_length(current_selected_text()) > MENU_LIST_TEXT_LIMIT, "fixture title is short");
     stick();
 }
+static void sleep_after_5(void) { strcpy(auto_sleep, "5"); sleeps_at = 65000 + 5 * 60000; }
+static void later(void) { sleeps_at = clock_ms + 6 * 60000; press_down(); }
+static void on_cable(void) { strcpy(usb, "1\n"); sleeps_at = 0; }
+static void off_cable(void) { strcpy(usb, "0\n"); sleeps_at = 65000 + 15 * 60000; }
+static void looked_twice(void) { expect(wakeups <= 2, "a cable keeps the menu busy"); }
 static void break_waiting(void) { broken = 1; stick(); }
 
 #ifdef BIRD_TEST_LIST
@@ -266,6 +276,11 @@ static const struct { const char *name; const struct step *steps; } cases[] = {
     CASE("a new list on the card", {10000, new_list}, {10400, press_down}, {10899, old_list},
          {11000, took_list}, {60000, quiet}, {60001, done}),
 #endif
+    CASE("auto sleep", {6000, sleep_after_5}, {66000, dimmed}, {364000, quiet}),
+    CASE("auto sleep starts over with a press", {6000, sleep_after_5}, {300000, later}, {370000, dimmed}),
+    CASE("auto sleep without dimming", {6000, sleep_after_5}, {6001, turn_off}, {364000, lit}),
+    CASE("auto sleep waits for the cable to go", {6000, sleep_after_5}, {6001, on_cable},
+         {66000, dimmed}, {800000, looked_twice}, {800001, off_cable}),
     CASE("a menu that has to give up", {66000, dimmed}, {70000, break_waiting}),
 };
 
@@ -288,7 +303,12 @@ int main(void) {
                 .red = { 16, 8, 0 }, .green = { 8, 8, 0 }, .blue = { 0, 8, 0 } };
             fb_fix = (struct fb_fix_screeninfo){ .smem_len = sizeof(pixels), .type = FB_TYPE_PACKED_PIXELS,
                 .visual = FB_VISUAL_TRUECOLOR, .line_length = RG34XX_FB_WIDTH * 4 };
-            (void)application();
+            if (application() == ACTION_SLEEP) {
+                /* bird-standby turns the light off and knows the level. */
+                expect(clock_ms == sleeps_at, "slept at the wrong time");
+                expect(setting[0] ? !light_writes : brightness == (int)MENU_DIM_RAW, "the light flashed before sleep");
+                _exit(0);
+            }
             expect(broken, "the menu ended early");
             lit(); /* whatever comes next needs the light */
             _exit(0);

@@ -1,7 +1,12 @@
 # Interchangeable frontends
 
-**Proposal, nothing built.** dani asked on 2026-12-23 how frontends could be made
+dani asked on 2026-12-23 how frontends could be made
 interchangeable, the early menu included, and whether that needs `switch_root`.
+
+**State: the shared part is in the source**, on no unit: the [tree's rules in one header](#adding-one), the
+supervisor's side and a [check for any menu](#adding-one). Choosing a frontend, the archive in two pieces and a second real
+frontend are **not built**. Keeping the menu in the early start is the coordinator's choice of 2026-12-23
+after the shelf experiment (usable 5 ms later on A, device); dani has not decided it.
 Labels: **device**, **guest** (emulated, order and function only), **host** and **estimate**.
 
 ## Answer
@@ -29,12 +34,12 @@ The interface exists. It is spread over the launcher, `bird-early.sh` and `super
 | Moment | Contract today | Early kind | Later kind |
 | --- | --- | --- | --- |
 | Start | No arguments. `/dev/fb0` (720x480 XRGB8888) and the pad's event node exist | Static, no libraries, GPU, sound, network or card | Runs from SYSTEM or a part |
-| Usable | Create `/run/bird/bird-first-frame-ready` after input is open and the first frame is complete | yes | yes, within 20 s |
-| Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/sysroot`, write `bird-storage-anchor-ready` within 0.5 s | yes | already mounted |
+| Usable | Create `/run/bird/bird-first-frame-ready` after input is open and the first frame is complete. A menu that isn't ours writes its name into it, one line of `a-z`, `0-9` and `-` | yes | yes, within 20 s |
+| Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/sysroot`, write `bird-storage-anchor-ready` within 0.5 s. **Then the root moves and every path stops working for this process.** Only folders it holds open stay good, `/run/bird` too | yes | already mounted |
 | Library | Read `library.catalog` ([format](LIBRARY_INDEX.md)) | yes | yes, or an export of it. No scan of its own |
 | Menu structure | One tree that almost all frontends inherit (dani, 2026-12-23): [`menu.tsv`](../launcher/menu.tsv) and the C tables generated from it. Our menu uses it, the slot menu does not yet. What another frontend must keep: [MENU](MENU.md#for-another-frontend) | the generated C tables | the same tables, or the `.tsv` when it isn't C |
 | Open something | Write `bird-launch-request`, then exit with 10. Tools and power are 11 to 21. The early kind also writes `bird-launch-action` | yes | through a small helper |
-| Come back | Started again, restores its own page | yes | the same, or stays in RAM |
+| Come back | Started again, restores its own page from a file of its own in `/run/bird` | yes | the same, or stays in RAM |
 | Always | Give up screen and pad on exit, no periodic wakeups, dim when idle, show the battery | yes | yes |
 
 ## The three ways compared
@@ -161,10 +166,33 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 | --- | --- | --- |
 | Early one missing or crashes before storage | The start waits its 0.5 s for it, then the supervisor starts the final launcher | Same, and that is always **our** menu |
 | It hangs without a frame | Stopped after 20 s, then the same | Shorter for a frontend that isn't ours |
-| Later one crashes | **The supervisor stops, and nothing restarts it.** The last picture stays until the power button is held | Start our menu, say so on its status line, and stay with ours until the next start |
+| Later one crashes | Ours starts again; the third crash in a row says so and switches off. **Another menu gets one crash**: a message, then ours until the next start (guest) | Nothing |
 | Broken so badly that the start stops | L2+R2, read by the early archive itself | Keep that reading outside every frontend |
 
-The third row is worth fixing even with one frontend.
+## Adding one
+
+1. **Write it** as one static program, compiled twice: for the early start and for later. Include
+   [`menu.generated.h`](../launcher/menu.tsv) and [`bird-menu-tree.h`](../launcher/bird-menu-tree.h). The header knows which rows a page has
+   on this card: left out parts, installed apps, home tiles. It draws nothing and needs seven small functions from the program.
+   [`plain.c`](../tools/frontend/plain.c) is the smallest one that keeps the contract, 200 lines, for tests only.
+2. **Put the later program** at `/usr/lib/bird-frontends/NAME` in SYSTEM. The supervisor starts it if the early one wrote `NAME` and left with an action.
+   Otherwise it starts ours. With our menu this costs one look at the size of a file, once a start.
+3. **Run the check.** It starts both programs in an emulated handheld with a late pad, a late card and a moving root, and plays key presses:
+
+```sh
+tools/frontend/check.py KERNEL MODULES EARLY LATER OUT aaaa=10 uaa=22 uaua=11
+```
+
+It fails if the menu says ready before the buttons work, holds the card too late, wakes up while nothing happens, asks for
+the wrong thing, loses its place after a game or does not end when told to. Times in it mean nothing for a handheld.
+
+| Checked 2026-12-23 (guest, one run) | Result |
+| --- | --- |
+| Our menu: a game, Sleep, an installed app, Shut down | passes |
+| `plain.c`: the same without the game | passes. Its first version used paths after the root had moved, and the check caught it |
+| Shelf theme (`slot-launcher.c`): a game | Fails one thing: 26 wake-ups in 4 s while it waits for the card, none after. Its menu is still the old one, not the tree |
+
+Our own menu now uses the header too. Its programs grew by 64 and 102 bytes compressed, before the rows for pictures came in (host).
 
 ## What must stay open in the boot work
 
@@ -184,7 +212,7 @@ For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at 
 
 | Step | What | Proof |
 | ---: | --- | --- |
-| 1 | Our menu as the fallback after any crash | Kill a frontend 20 times in the guest, always our menu |
+| 1 | **In the source.** Our menu as the fallback after any crash, the tree's rules shared, the check | [Guest](../tools/cloud/check-menu-crash-guest.sh): another menu that crashes or never draws once, then ours |
 | 2 | The archive in two pieces, frontend last, same bytes in memory as today | Guest start, then A from memory: 690 ms may not move |
 | 3 | The shelf as the second frontend. It lacks the [menu's work since then](../launcher/README.md#after-a-move): quick moves, wallpaper memory, recent games, new tools | Same contract test for both, then A |
 | 4 | Choice in the signed description, updater, rescue and page | Update, go back and repair with each choice |
