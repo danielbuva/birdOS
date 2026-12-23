@@ -11,4 +11,5 @@ row	listen	RADIO
 needs	sound
 needs	wifi
 folder	LISTEN/Radio
+opens	LISTEN/Radio
 library
