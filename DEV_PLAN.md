@@ -209,7 +209,7 @@ on the units for now, so ask before anything that needs hands.
 | N64 and Dreamcast speed | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
-| Faster loader start | Loader 1 is ready for review on `codex/first-stage`. Loader 2 is next. No card changed. Each B trial needs dani's approval of the exact file and dani's hands | [First-stage results](docs/FIRST_STAGE_RESULTS.md) |
+| Faster loader start | Loaders 1 and 2 are ready for review on `codex/first-stage`. No card changed. Each B trial needs dani's approval of the exact file and dani's hands | [First-stage results](docs/FIRST_STAGE_RESULTS.md) |
 | Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
 | Checks on the units | One list | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |

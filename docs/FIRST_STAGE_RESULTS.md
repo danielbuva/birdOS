@@ -1,9 +1,10 @@
 # First loader stage on the RG34XX-SP
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
-[Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
-saved for review. The first Loader 2 build passed the host and guest
-checks. The independent repeat build is in progress.
+[Loader 1](#decision-for-dani-on-loader-1) and
+[Loader 2](#decision-for-dani-on-loader-2) have each been built twice,
+checked and saved for review. Next is the offline study of the remaining
+work before proper. Each trial on B needs a separate decision by dani.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -38,7 +39,7 @@ placement and error paths. It cannot measure latency.
 | Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
 | Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
 | Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
-| Counted | Loader 2 first full build | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
+| Counted | Loader 2, two identical full builds | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
@@ -463,6 +464,48 @@ matched the early SPL joined to the previous step's FIT, including
 all three ELFs used for that check. Proper and the FIT stayed unchanged.
 FEL placement, EL3 cache behavior, A32 entry, control tree placement,
 BL31 and the marks in the Linux tree at the EL2 switch passed again.
+
+The independent full build reproduced the whole file, FIT, payload,
+configuration, item list, both U-Boot ELFs and reference BL31 ELF. Its
+own replays passed against the accepted SPL and the 49,010-byte Linux
+DTB. The A53 optimizer reproduced both profiles' instruction and
+transfer counts. LLVM agreed on all the branch targets in the three
+ELFs. The copy for review matched both builds and passed FEL placement.
+The saved `fe50103b` still matches. The builds inherited two warnings
+in proper's separate Sunxi driver, an unsigned conversion in
+`bird_manual_stop` and an unused `dma`. The two proposals have the
+same proper ELF and payload.
+
+## Decision for dani on Loader 2
+
+**Pending.** Approve or decline a separate trial of this exact file on
+B alone. Declining leaves `fe50103b` in place. An approval for Loader 1
+does not extend to this file or to adoption.
+
+- `~/birdOS/kernel/work/loader/first-stage-2/loader.bin`, 475,136 bytes
+- SHA-256 `0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4`
+- Use the same [pinned inputs](../kernel/uboot-fast/README.md#build)
+  from this branch and a fresh output directory for each build.
+
+```sh
+OUT=$PWD/kernel/work/loader/two-a sh kernel/uboot-fast/jump/build.sh \
+    first-stage-2=harness-watchdog,ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe,package,fit-direct,0110,0103,spl:twsi-reset-2ms,spl:card-icache,spl:stage-marks,stage-marks,spl:card-idma,quiet-bl31,spl:card-waits
+shasum -a 256 kernel/work/loader/two-a/first-stage-2/loader.bin
+```
+
+**Reason to try it.** Keep Loader 1's changes and marks. Have MMC0 move
+the three large images, silence four BL31 notices and shorten only the
+first card setup. The 100 ms restart target remains an estimate. The
+linked and guest checks cover live RAM setup, faults and bounded
+recovery, cache order, FEL, PSCI code identity and the Linux handoff.
+
+**Risks.** In addition to [Loader 1's risks](#decision-for-dani-on-loader-1),
+real MMC0 transfer, reset or completion behavior could differ from
+the model. A second setup or a CPU retry may take longer. A card that
+changes identity, DMA that cannot be stopped or corrupt firmware can
+leave B dark before safe mode. Four normal serial messages will be
+absent. Require the [B trial and return to the verified prefix](#trial-and-recovery-on-b)
+below, including the extra restarts for the shorter PMIC bus wait.
 
 ## Trial and recovery on B
 
