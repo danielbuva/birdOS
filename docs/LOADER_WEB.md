@@ -21,7 +21,9 @@ remain unknown. No firmware changes. See [format, models and legend](loader-web/
 **The mapped bird-boot is older than its safety fixes.** `8da1b452` came after
 `d367b012`: it keeps the unfinished count for a Linux that says it runs, marks the last
 word of every card piece and checks the card's reply. Those parts of `boot.c`,
-`card.c` and `unpack.c` are not in this map. Rebuild it for the file that goes on a card.
+`card.c` and `unpack.c` are not in this map. `5939d035` then moved the device
+tree's searches and edits beside the kernel's read, so ranks 2 and 3 of bird-boot below
+no longer cost time after the last read. Rebuild it for the file that goes on a card.
 
 **Checked at the merge, 2026-12-23.** All 1,801 direct calls of the first stage, BL31 and
 bird-boot match the instructions in the linked files (one more link is a fall-through). Our own replay of the first stage
