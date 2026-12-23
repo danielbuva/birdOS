@@ -124,6 +124,14 @@ static int start(const char *path, const char *log)
 	}
 	return pid;
 }
+static long card_kb(void)
+{
+	long n = 0;
+	FILE *f = fopen("/sys/block/vda/stat", "r");
+	if (!f || fscanf(f, "%*d %*d %ld", &n) != 1) say("no card numbers");
+	if (f) fclose(f);
+	return n / 2;
+}
 static int wait_for(const char *p, int ms) { while (access(p, F_OK) && ms-- > 0) nap(1); return !access(p, F_OK); }
 static void module(const char *p)
 {
@@ -186,9 +194,12 @@ int main(void)
 	usage(pid, "idle-before");
 	nap(4000);
 	usage(pid, "idle-after-4s");
-	say("press to picture before the card: %.1f ms", answer(BTN_DPAD_RIGHT));
-	nap(500), shot("moved before the card");
-	tap(BTN_DPAD_RIGHT), nap(500), shot("moved further before the card");
+	if (!getenv("still")) {
+		say("press to picture before the card: %.1f ms", answer(BTN_DPAD_RIGHT));
+		nap(500), shot("moved before the card");
+		tap(BTN_DPAD_RIGHT), nap(500), shot("moved further before the card");
+	}
+
 
 	if (mount("/dev/vda", "/sysroot/storage", "ext4", 0, 0)) say("card: %s", strerror(errno));
 	ready = open("/run/bird/bird-storage-ready", O_RDWR | O_NONBLOCK);
@@ -205,7 +216,12 @@ int main(void)
 	}
 	unlink("/opt/bird/bird-launcher"), unlink("/opt/bird/slot-first.pack"), unlink("/opt/bird/slot-carts.pack");
 	if (chdir("/sysroot") || mount(".", "/", 0, MS_MOVE, 0) || chroot(".") || chdir("/")) say("root did not move, WRONG");
-	nap(1000), shot("card arrived");
+	nap(1000);
+	say("read from the card before the applications are up: %ld KB", card_kb());
+	close(open("/run/bird/application-contract-ready", O_WRONLY | O_CREAT, 0600));
+	nap(1500);
+	say("read after: %ld KB", card_kb());
+	shot("card arrived");
 	for (int i = 0; i < 6; i++) tap(BTN_DPAD_RIGHT), nap(30);
 	nap(600), shot("six quick steps");
 	/* a press in the middle of a movement */

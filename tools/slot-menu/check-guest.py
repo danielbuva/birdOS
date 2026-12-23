@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run the shelf menu in an emulated handheld: 720x480 panel, H700 pad, card that arrives late.
 
-usage: check-guest.py KERNEL MODULE_DIR BIN_DIR FIRST_DIR PACK_DIR OUT_DIR
+usage: check-guest.py KERNEL MODULE_DIR BIN_DIR FIRST_DIR PACK_DIR OUT_DIR [still]
+still        nobody presses anything before the card and the applications are there
 KERNEL       an arm64 kernel with virtio-blk, ext4, uinput (Ubuntu's 6.8 generic works)
 MODULE_DIR   virtio_dma_buf.ko and virtio-gpu.ko, unpacked
 BIN_DIR      from build.sh, FIRST_DIR from split.py, PACK_DIR from bake.rs
@@ -43,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run(
         ["timeout", "90", "qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1G",
          "-display", "none", "-serial", "stdio", "-monitor", "none", "-no-reboot", "-kernel", kernel, "-initrd", t / "initrd",
-         "-append", "console=ttyAMA0 quiet rdinit=/init", "-device", "virtio-gpu-pci,xres=720,yres=480",
+         "-append", "console=ttyAMA0 quiet rdinit=/init" + (" still=1" if "still" in sys.argv[7:] else ""), "-device", "virtio-gpu-pci,xres=720,yres=480",
          "-drive", f"file={t}/shots,if=none,id=s,format=raw", "-device", "virtio-blk-pci,drive=s,addr=6",
          "-drive", f"file={t}/card.img,if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c,addr=5"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)

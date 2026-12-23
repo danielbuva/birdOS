@@ -30,10 +30,12 @@ typedef int64_t s64;
 #endif
 #define PACK_FIRST SLOT_ROOT "/opt/bird/slot-first.pack"
 #define CARTS_FIRST SLOT_ROOT "/opt/bird/slot-carts.pack"
-#define PACK_CARD SLOT_ROOT SYSROOT "/storage/bird-data/Bird/themes/slot-ui.pack"
-#define CARTS_CARD SLOT_ROOT SYSROOT "/storage/bird-data/Bird/themes/slot-carts.pack"
+/* from the state directory, which stays reachable */
+#define PACK_CARD "../themes/slot-ui.pack"
+#define CARTS_CARD "../themes/slot-carts.pack"
 #define STATE_DIR SLOT_ROOT SYSROOT "/storage/bird-data/Bird/state"
 #define STATE "slot-menu.bin"
+#define BATTERY SLOT_ROOT "/sys/class/power_supply/battery"
 #ifndef INPUT_NODE
 #define INPUT_NODE "/dev/input/event4"
 #endif
@@ -110,6 +112,10 @@ static size_t stride = SW * 4;
  * reached through directories opened while their paths were good. */
 static int run_dir = -1, state_dir = -1, battery_dir = -1;
 
+static int there(const char *p)
+{
+	return sc(48, run_dir, (long)p, 0, 0, 0, 0) == 0;
+}
 static int create(const char *p, const char *text)
 {
 	int fd = opn_at(run_dir, p, O_WRONLY | O_CREAT | O_TRUNC);
@@ -121,9 +127,9 @@ static int create(const char *p, const char *text)
 	cls(fd);
 	return n < 0 ? -1 : 0;
 }
-static const uint8_t *map_file(const char *p, size_t *size, int *keep)
+static const uint8_t *map_file(int dir, const char *p, size_t *size, int *keep)
 {
-	int fd = opn(p, 0);
+	int fd = opn_at(dir, p, 0);
 	s64 n;
 	long a;
 	if (fd < 0)
@@ -144,7 +150,7 @@ static struct cart_file from_card;		/* everything */
 static struct cart_file from_boot;		/* only the first view */
 static struct tex face_tex[MAX_CARTS][3];
 static uint8_t face_state[MAX_CARTS][3];	/* 0 unknown, 1 asked for, 2 in memory */
-static int faces_wanted;
+static int faces_wanted, packs_wanted;
 
 static int resident(const uint8_t *p, size_t n)
 {
@@ -196,26 +202,35 @@ static const struct tex *face_get(void *ctx, int c, int kind)
 	/* keep looking only for a picture the card is really bringing */
 	if (face_state[c][kind] == 1)
 		faces_wanted = 1;
+	packs_wanted = 1;
 	return 0;
 }
-/* Ask for what a next press could show, nearest first. */
-static void look_ahead(void)
+/* Read ahead what a next press could show, nearest first and one picture at a time.
+ * Until the applications are up the card is theirs: then only the next two on each side, and only
+ * once somebody uses the menu. Returns 1 while a picture is on its way. */
+static int apps_ready, pressed;
+static int look_ahead(void)
 {
 	const struct shelf *f = &S.shelf[S.at];
-	if (!from_card.p || !f->n)
-		return;
-	for (int d = 1; d <= 6; d++)
-		for (int side = -1; side <= 1; side += 2) {
-			int c = cart_at(f, d * side);
-			if (c >= 0) face_ask(c, WANT_FACE);
-		}
-	face_ask(selected(&S), WANT_GUTS);
-	face_ask(selected(&S), WANT_LID);
-	for (int i = 0; i < SHELVES; i++)
-		for (int d = -1; d <= 1; d++) {
-			int c = cart_at(&S.shelf[i], d);
-			if (c >= 0) face_ask(c, WANT_FACE);
-		}
+	int want[64][2], n = 0, busy = 0;
+	if (!from_card.p || !f->n || (!apps_ready && !pressed))
+		return 0;
+	for (int d = 1; d <= (apps_ready ? 6 : 2); d++)
+		for (int side = -1; side <= 1; side += 2)
+			want[n][0] = cart_at(f, d * side), want[n++][1] = WANT_FACE;
+	if (apps_ready) {
+		want[n][0] = selected(&S), want[n++][1] = WANT_GUTS;
+		want[n][0] = selected(&S), want[n++][1] = WANT_LID;
+		for (int i = 0; i < SHELVES; i++)
+			for (int d = -1; d <= 1; d++)
+				want[n][0] = cart_at(&S.shelf[i], d), want[n++][1] = WANT_FACE;
+	}
+	sc(30, 1, 0, 3 << 13, 0, 0, 0);		/* ioprio: idle, anyone else goes first */
+	for (int i = 0; i < n && !busy; i++)
+		if (want[i][0] >= 0 && !face_ask(want[i][0], want[i][1]))
+			busy = face_state[want[i][0]][want[i][1]] == 1;
+	sc(30, 1, 0, 0, 0, 0, 0);
+	return busy;
 }
 
 /* ---- display ---- */
@@ -336,11 +351,11 @@ static void load_state(void)
 	if (v.at < SHELVES && !shelf_empty(&S, (int)v.at) && S.at == 0 && S.phase == PH_SHELF && !S.pick)
 		S.at = (int)v.at;
 }
-static void open_card(void)
+/* The rest of the pictures. Opened when one is needed or when the applications are up. */
+static void open_packs(void)
 {
 	size_t n;
-	const uint8_t *p = map_file(PACK_CARD, &n, 0);
-	state_dir = opn(STATE_DIR, 0);
+	const uint8_t *p = map_file(state_dir, PACK_CARD, &n, 0);
 	if (p) {
 		/* The first pictures stay where they are, the rest join them. */
 		static struct tex had[P_COUNT];
@@ -349,7 +364,7 @@ static void open_card(void)
 			for (int i = 0; i < P_COUNT; i++)
 				if (had[i].px) S.ui[i] = had[i];
 	}
-	p = map_file(CARTS_CARD, &n, &from_card.fd);
+	p = map_file(state_dir, CARTS_CARD, &n, &from_card.fd);
 	if (p && *(const uint32_t *)p == 0x31434c53) {
 		from_card.p = p, from_card.size = n;
 		sc(223, from_card.fd, 0, 0, 1, 0, 0);	/* no read-ahead beyond what is asked */
@@ -360,7 +375,6 @@ static void open_card(void)
 			S.carts = (const struct cart_rec *)(p + 16);
 		}
 	}
-	load_state();
 }
 
 static int read_small(int dir, const char *p, char *b, size_t n)
@@ -379,7 +393,7 @@ static void read_status(void)
 	char b[32];
 	int pct = -1, charging = 0;
 	if (battery_dir < 0)	/* its driver may load after the first picture */
-		battery_dir = opn(SLOT_ROOT "/sys/class/power_supply/battery", 0);
+		battery_dir = opn(BATTERY, 0);
 	if (!read_small(battery_dir, "capacity", b, sizeof b)) {
 		pct = 0;
 		for (char *p = b; *p >= '0' && *p <= '9'; p++) pct = pct * 10 + *p - '0';
@@ -414,6 +428,7 @@ static int read_keys(void)
 			if (e[i].value && !pace.press) pace.press = (u64)e[i].s * 1000000 + (u64)e[i].us;
 #endif
 			scene_key(&S, k, e[i].value);
+			pressed = packs_wanted = 1;
 			any = 1;
 		}
 	return any;
@@ -474,25 +489,27 @@ static int application(void)
 	size_t n;
 	const uint8_t *p;
 #endif
-	int card_fd = -1, carded = 0, waited;
+	int card_fd = -1, watch_fd, packs = 0, ahead = 0, waited;
 	u64 start = clock_us(BOOT) / 1000, ready;
 
 	scene_init(&S);
 	S.face = face_get;
 	run_dir = opn(SLOT_ROOT "/run/bird", 0);
 #ifdef SLOT_EARLY
-	p = map_file(PACK_FIRST, &n, 0);
+	p = map_file(-100, PACK_FIRST, &n, 0);
 	if (!p || pack_open(&S, p, n))
 		return 2;
-	p = map_file(CARTS_FIRST, &n, 0);
+	p = map_file(-100, CARTS_FIRST, &n, 0);
 	if (p && *(const uint32_t *)p == 0x31434c53) {
 		from_boot.p = p, from_boot.size = n;
 		scene_carts(&S, (const struct cart_rec *)(p + 16), *(const int *)(p + 4));
 		for (int i = 0; i < S.ncarts; i++) S.seat[i] = S.carts[i].seat;
 	}
 #else
-	open_card();
-	carded = 1;
+	state_dir = opn(STATE_DIR, 0);
+	open_packs();
+	load_state();
+	packs = 1;
 	if (!S.ui[P_GROUND].px)
 		return 2;
 #endif
@@ -540,38 +557,66 @@ static int application(void)
 #endif
 	name_row(&S, rack_title[S.at]);
 
+	watch_fd = (int)sc(26, 02004000, 0, 0, 0, 0, 0);		/* inotify: when are the applications up? */
+	sc(27, watch_fd, (long)(SLOT_ROOT "/run/bird"), 0x180, 0, 0, 0);
+	apps_ready = there("application-contract-ready");
+
 	for (;;) {
-		struct pfd q[2] = { { in_fd, POLLIN, 0 }, { card_fd, POLLIN, 0 } };
-		int moving = scene_moving(&S) || faces_wanted;
-		if (!moving) {
-#ifdef SLOT_PACE
-			pace_say();
-#endif
-			/* asleep until a button, the card, or the next minute */
+		struct pfd q[3] = { { in_fd, POLLIN, 0 }, { card_fd, POLLIN, 0 }, { watch_fd, POLLIN, 0 } };
+		if (!scene_moving(&S) && !faces_wanted && !(packs_wanted && !packs && state_dir >= 0)) {
+			/* asleep until a button, the card, the applications, or the next minute */
 			u64 ms = 60000 - clock_us(REAL) / 1000 % 60000 + 20;
-			struct ts t = { (s64)(ms / 1000), (s64)(ms % 1000) * 1000000 };
-			int serial = (int)S.text_serial[0];
-			long r = sc(73, (long)q, carded || card_fd < 0 ? 1 : 2, (long)&t, 0, 0, 0);
-			if (r == 0) {
+			int hold = scene_hold(&S), why = 0, serial = (int)S.text_serial[0];
+			struct ts t;
+			long r;
+			if (hold) hold -= (int)(clock_us(MONO) / 1000 - clock_ms_scene);
+			if (scene_hold(&S) && hold < 1) hold = 1;
+			if (hold && (u64)hold < ms) ms = (u64)hold, why = 1;
+			if (ahead && ms > 15) ms = 15, why = 2;
+#ifdef SLOT_PACE
+			if (!hold) pace_say();
+			else pace.last = 0;
+#endif
+			t = (struct ts){ (s64)(ms / 1000), (s64)(ms % 1000) * 1000000 };
+			r = sc(73, (long)q, 3, (long)&t, 0, 0, 0);
+			if (r < 0)
+				continue;
+			if (r == 0 && why == 2) {
+				ahead = look_ahead();
+				continue;
+			}
+			if (r == 0 && why == 0) {
 				read_status();
 				if (serial != (int)S.text_serial[0]) wait_blank(), show();
 				continue;
 			}
-			if (r < 0)
-				continue;
 			last_us = 0;
+		} else if (card_fd >= 0) {
+			/* moving: still answer the card at once, not at the next picture */
+			s64 left = (s64)(blank_us + 13000) - (s64)clock_us(MONO);
+			struct ts t = { 0, left > 0 && left < 13000 ? left * 1000 : 0 };
+			sc(73, (long)(q + 1), 1, (long)&t, 0, 0, 0);
 		}
-		if (!carded && card_fd >= 0) {
-			char b[32];
-			if (rd(card_fd, b, sizeof b) > 0) {
-				open_card();
-				read_status();
-				carded = 1;
+		{
+			static char b[1024] __attribute__((aligned(8)));
+			if (card_fd >= 0 && rd(card_fd, b, sizeof b) > 0) {
+				/* The start waits for this answer, so nothing else comes before it. */
+				u64 at = clock_us(BOOT) / 1000;
+				state_dir = opn(STATE_DIR, 0);
+				if (battery_dir < 0) battery_dir = opn(BATTERY, 0);
 				create("bird-storage-anchor-ready", "ready\n");
-				say_s("storage_anchor_ready boot_ms="), say_u(clock_us(BOOT) / 1000);
-				say_s("\nstorage_ready boot_ms="), say_u(clock_us(BOOT) / 1000), say_s("\n");
+				cls(card_fd), card_fd = -1;
+				say_s("storage_anchor_ready boot_ms="), say_u(at), say_s("\nstorage_ready boot_ms="), say_u(at), say_s("\n");
 				flush_log();
+				read_status();
+				load_state();
 			}
+			if (watch_fd >= 0) {
+				while (rd(watch_fd, b, sizeof b) > 0) apps_ready |= there("application-contract-ready");
+				if (apps_ready) cls(watch_fd), watch_fd = -1;
+			}
+			if (!packs && state_dir >= 0 && (packs_wanted || apps_ready))
+				open_packs(), packs = 1;
 		}
 		{
 			/* Buttons are read right after the blank, so a press shows in the refresh that starts now. */
@@ -588,8 +633,7 @@ static int application(void)
 #endif
 			if (S.launch > 0)
 				launch();
-			if (carded)
-				look_ahead();
+			ahead = packs && look_ahead();
 			if (S.save && S.phase == PH_SHELF)
 				S.save = 0, save_state();
 		}

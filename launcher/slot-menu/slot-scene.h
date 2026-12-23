@@ -919,6 +919,12 @@ static void scene_step(struct scene *s, uint64_t now, float dt)
 }
 
 /* Whether the next frame can differ without input; if not the program sleeps. */
+/* A name stands still between fading in and out: how long until it moves again, in ms. */
+static int scene_hold(const struct scene *s)
+{
+	uint64_t t = s->now - s->title_at;
+	return s->title_at && t >= 200 && t < 1400 ? (int)(1400 - t) : 0;
+}
 static int scene_moving(const struct scene *s)
 {
 	const struct shelf *f = &s->shelf[s->at];
@@ -929,7 +935,7 @@ static int scene_moving(const struct scene *s)
 	if (s->pick)
 		return s->pick_close || openness(s) < 1 || (s->pick_hopping && s->now - s->hop_at < 200) || shake_of(s->pick_refused, s->now) != 0;
 	return __builtin_fabsf(f->scroll - target_of(f)) > 0.0005f || __builtin_fabsf(f->vel) > 0.005f ||
-	       (s->title_at && s->now - s->title_at < 2200) || shake_of(s->refused, s->now) != 0;
+	       (s->title_at && !scene_hold(s) && s->now - s->title_at < 2200) || shake_of(s->refused, s->now) != 0;
 }
 
 /* ---- set-up ---- */
