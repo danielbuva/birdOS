@@ -47,7 +47,7 @@ __attribute__((constructor)) static void begin(void)
     handle = dlsym(RTLD_NEXT, "drmHandleEvent");
     pcm = dlsym(RTLD_NEXT, "snd_pcm_writei");
     pulse = dlsym(RTLD_NEXT, "pa_stream_write");
-    if (!flip || !handle || !pcm || !pulse || !original_read)
+    if (!flip || !handle || !original_read)   /* some builds have neither ALSA nor PulseAudio */
         _exit(125);
     output = open("/run/bird-lab/trace", O_CREAT | O_EXCL | O_CLOEXEC | O_WRONLY, 0600);
     mark('S');

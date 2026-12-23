@@ -21,9 +21,16 @@ static struct { W at, dur, cpu, x; const char *n; int tid; } ev[20000]; static i
 static void add(const char *n, W w, W u, W x) { if (!rec) return; int i = __atomic_fetch_add(&nev, 1, __ATOMIC_RELAXED); if (i < 20000) { ev[i].at = w; ev[i].dur = ns(1) - w; ev[i].cpu = ns(3) - u; ev[i].x = x; ev[i].n = n; ev[i].tid = syscall(SYS_gettid); } }
 static volatile W runs, pics, dupes, samples, runns, runcpu, swaps, swapns, audns, commits;
 static void (*rrun)(void), (*s1)(int16_t, int16_t); static size_t (*sb)(const int16_t *, size_t); static void (*vr)(const void *, unsigned, unsigned, size_t);
-static void run(void) { W w = ns(1), u = ns(3), s = samples; rrun(); runs++; runns += ns(1) - w; runcpu += ns(3) - u; add("run", w, u, samples - s); }
+/* The sound's evenness, to aud.txt: B time frames (core to RetroArch), W time frames left-in-the-card zeros-at-the-end (RetroArch to ALSA). */
+static struct { W at; long n, left, zero; char k; } au[400000]; static volatile int nau;
+static void ad(char k, long n, long left, long zero) { int i = __atomic_fetch_add(&nau, 1, __ATOMIC_RELAXED); if (i < 400000) { au[i].at = ns(1); au[i].n = n; au[i].left = left; au[i].zero = zero; __atomic_store_n(&au[i].k, k, __ATOMIC_RELEASE); } }
+long snd_pcm_writei(void *p, const void *d, unsigned long n) { static long (*r)(void *, const void *, unsigned long), (*b)(void *, long); static int (*dl)(void *, long *);
+    if (!r) { dl = S()(RTLD_NEXT, "snd_pcm_delay"); b = S()(RTLD_NEXT, "snd_pcm_frames_to_bytes"); r = S()(RTLD_NEXT, "snd_pcm_writei"); }
+    long f = b(p, 1), z = 0, left = -1; const char *c = d; for (; z < (long)n; z++) { long i = 0; while (i < f && !c[(n - 1 - z) * f + i]) i++; if (i < f) break; }
+    dl(p, &left); long v = r(p, d, n); ad('W', v, left, z); return v; }
+static void run(void) { W w = ns(1), u = ns(3), s = samples; rrun(); runs++; runns += ns(1) - w; runcpu += ns(3) - u; ad('R', samples - s, 0, 0); add("run", w, u, samples - s); }
 static void one(int16_t l, int16_t r) { samples++; s1(l, r); }
-static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); samples += n; audns += ns(1) - w; add(" audio", w, u, n); return v; }
+static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); ad('B', n, 0, 0); samples += n; audns += ns(1) - w; add(" audio", w, u, n); return v; }
 static void video(const void *d, unsigned a, unsigned b, size_t p) { W w = ns(1), u = ns(3); if (d) pics++; else dupes++; vr(d, a, b, p); add(d ? " picture" : " repeat", w, u, a << 16 | b); }
 static void (*set1)(void *), (*setb)(void *), (*setv)(void *);
 static void hs1(void *f) { s1 = f; set1((void *)one); }
@@ -49,10 +56,11 @@ ssize_t read(int fd, void *b, size_t n) { static ssize_t (*r)(int, void *, size_
     if (n == 1024 || n == 4096) for (ssize_t i = 0; i + 32 <= v;) { uint32_t *e = (uint32_t *)((char *)b + i); if (e[0] != 2 || e[1] != 32) break; uint32_t k = e[6] - last; last = e[6]; stay[k < 7 ? k : 7]++; add("   shown", ns(1), ns(3), e[4] * 1000000ul + e[5]); i += 32; }
     return v; }
 int poll(struct pollfd *f, nfds_t n, int ms) { static int (*r)(struct pollfd *, nfds_t, int); if (!r) r = S()(RTLD_NEXT, "poll"); W w = ns(1), u = ns(3); int q = r(f, n, ms); if (rec && ns(1) - w > 100000) add("   poll", w, u, n); return q; }
-static void *rep(void *x) { (void)x; int f = open("/run/bird-lab/speed.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644), tr = getenv("RUNTRACE") != 0; char s[600]; W t = ns(1), o[10] = {0}, z[8] = {0};
+static void *rep(void *x) { (void)x; int f = open("/run/bird-lab/speed.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644), tr = getenv("RUNTRACE") != 0; char s[600]; int g = open("/run/bird-lab/aud.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644), done = 0; W t = ns(1), o[10] = {0}, z[8] = {0};
     for (int i = 1;; i++) { sleep(2); W q = ns(1), c[10] = {runs, pics, dupes, samples, swaps, commits, runns, runcpu, swapns, audns}; double d = (q - t) / 1e9; t = q;
         int k = snprintf(s, sizeof s, "%lu runs/s %.2f pictures/s %.2f repeats/s %.2f samples/s %.0f swaps/s %.2f flips/s %.2f run_ms/s %.1f run_cpu %.1f swap %.1f audio %.1f stay %lu %lu %lu %lu %lu %lu %lu\n", q / 1000000, (c[0]-o[0])/d, (c[1]-o[1])/d, (c[2]-o[2])/d, (c[3]-o[3])/d, (c[4]-o[4])/d, (c[5]-o[5])/d, (c[6]-o[6])/d/1e6, (c[7]-o[7])/d/1e6, (c[8]-o[8])/d/1e6, (c[9]-o[9])/d/1e6, stay[1]-z[1], stay[2]-z[2], stay[3]-z[3], stay[4]-z[4], stay[5]-z[5], stay[6]-z[6], stay[7]-z[7]); for (int j = 0; j < 8; j++) z[j] = stay[j];
         memcpy(o, c, sizeof c); if (write(f, s, k) < 0) {}
+        for (; done < nau && done < 400000 && __atomic_load_n(&au[done].k, __ATOMIC_ACQUIRE); done++) dprintf(g, "%c %lu %ld %ld %ld\n", au[done].k, au[done].at / 1000, au[done].n, au[done].left, au[done].zero);
         if (tr && i == 7) { rec = 1; usleep(1500000); rec = 0; usleep(200000); FILE *h = fopen("/run/bird-lab/runs.txt", "w"); if (h) { int m = nev < 20000 ? nev : 20000; for (int j = 0; j < m; j++) fprintf(h, "%lu %d %s|%.3f %.3f %lx\n", ev[j].at / 1000, ev[j].tid, ev[j].n, ev[j].dur / 1e6, ev[j].cpu / 1e6, ev[j].x); fclose(h); } } }
     return 0; }
 __attribute__((constructor)) static void ini(void) { char b[64] = {0}; int f = open("/proc/self/comm", O_RDONLY); if (read(f, b, 63) < 0) {} close(f); if (strncmp(b, "retroarch", 9)) return; pthread_t p; pthread_create(&p, 0, rep, 0); }

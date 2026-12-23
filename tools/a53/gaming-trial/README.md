@@ -61,7 +61,7 @@ cards as `vmu0/`; keep a copy on the host.
 | --- | --- |
 | `speed.py GAME LABEL` with `run.so` | **Game speed**: sound samples made per second against the core's rate. Also new pictures and repeats a second, and how many refreshes each picture stayed. `CFGADD` adds RetroArch lines |
 | `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
-| `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture by checksum of the panel's buffer |
+| `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture. The checksum of the panel's buffer is off in `pace2.py` (its `Watch` is never started), so use `press.py` |
 | `scene2.py`, `gsum.py` on the host | One matched scene at several CPU speeds: pictures, late ones, CPU time a picture, memory, sound. `clocks.sh` runs all games |
 | `proof.py GAME LABEL` with `proof.so` | Compares every picture the core calls a repeat with the one before, over a minute of play |
 | `check.py GAME LABEL SECONDS` with `glwait.so` | Byte check of pictures read back on the GPU against the CPU path |
@@ -76,15 +76,28 @@ cards as `vmu0/`; keep a copy on the host.
 | `unplugged.py` | Battery comparison without the cable. Needs a person to pull it |
 | `ds-run.sh GAME...` | DSperate against DraStic with [ds-bench.sh](../../dsperate/ds-bench.sh), log synced to the card for each line |
 | `grab.py OUT` | The panel's current buffer |
+| `choppy.py GAME LABEL fix\|power`, then `choppy-sum.py DIR` on the host | **Sound breaks**: records the speaker's monitor for a minute, counts stretches of 2 ms or more that don't change, with speed, batch times and the card's counter beside them. `PAIRS=10` adds presses in the same launch |
+| `sound.py GAME LABEL` | Sound and speed with `dry-sound` only. Its `gaps` also count quiet sound: use `choppy.py` |
+| `press.py FILE...` on the host | Button to the first picture queued after RetroArch read it, from any run with presses. It does not check that the picture shows the answer |
+| `pipewire.py OUT I T T I` | Installed PipeWire against the trial in `/storage/pw`: the table in [PIPEWIRE_UPDATE](../../../docs/PIPEWIRE_UPDATE.md) |
+| `stall.c`, `slow.c`, `stall.sh LABEL...` | Soulcalibur from power-on: every thread's state each 5 ms, and graphics calls and reads over 5 ms. Built, **not run yet** |
+| `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
+| `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
 
 | Script | Runs |
 | --- | --- |
 | `dreamcast.sh` | Soulcalibur and Crazy Taxi: shipped, range, wait, both. Then sound, pictures, saves |
 | `n64-proof.sh`, `n64-speed.sh`, `n64.sh` | The N64 fix: the premise, speed, then behaviour, press to picture and saves |
+| `step2.sh PART...` | December's short list by part: speed and sound per set, saves, controls, ROCKNIX's copy setting |
+| `kiosk-games.sh` | DS and PSP in a race with both kiosk timings |
 | `kiosk.sh` | The adaptive kiosk. `GAMES=1` adds the two games |
 
 ## Traps
 
+- A saved position can be silent. Kirby's is, so its "no breaks" meant nothing. Check that the recording has sound.
+- `speed.txt` and `aud.txt` are started again by a second RetroArch when a game is left. Read them before leaving.
+- The trial RetroArch has neither ALSA nor PulseAudio. A helper that insists on their symbols ends it with code 125.
+- A PSP game's race clock is its speed. Pictures a second stay the same while `FrameSkip = 0` slows the race to a quarter.
 - Pictures a second is not game speed. Super Mario 64 showed 30 at half speed.
 - `ThreadedRenderer` is on, so the N64 emulator runs ahead of the GL thread. A mark must
   travel in the command queue, or it belongs to the wrong picture.
