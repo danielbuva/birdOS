@@ -70,7 +70,7 @@ USES = {
     "NetworkManager": "dbus iwd",
 }
 # Nobody waits for these, and they read the card. A game comes first.
-AFTER_A_GAME_CAN_START = "bird-hwdb bird-coldplug bird-readahead bird-picture bird-crashlog bird-bluetooth".split()
+AFTER_A_GAME_CAN_START = "bird-hwdb bird-coldplug bird-readahead bird-picture bird-crashlog bird-second-card bird-bluetooth".split()
 # Not ordered today, only early enough in practice. An entry goes when its order is in the table.
 KNOWN_GAPS = {"rocknix-autostart before seatd"}
 
@@ -148,7 +148,7 @@ def check_order(cc, tmp):
     try:
         for late, root, binary, env, _ in starts:
             made = root / "made"
-            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-bluetooth", "powerstate", "pipewire"):
+            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-second-card", "bird-bluetooth", "powerstate", "pipewire"):
                 wait_for(lambda: (made / name).exists(), f"{name} with {late} late")
             client = root / "systemctl"
             client.symlink_to(binary)
@@ -282,6 +282,10 @@ def main():
             assert systemctl("is-active", "--quiet", "broken").returncode == 3
             assert systemctl("start", "c.service").returncode == 0
             assert systemctl("start", "broken").returncode == 1
+            # A running service ends first and then starts again, once.
+            old = ask("state b").split()[2]
+            assert systemctl("restart", "b").returncode == 0
+            assert ask("state b").startswith("running") and ask("state b").split()[2] != old, ask("state b")
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-jobs").returncode == 1
 

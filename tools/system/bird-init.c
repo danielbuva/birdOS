@@ -898,11 +898,13 @@ static void control(void)
         run[i].start_after_stop = false;
         stop(i);
     } else if (!strcmp(buf, "restart")) {
-        if (run[i].state == RUNNING)
-            stop(i);
-        run[i].state = WAITING;
-        if (!run[i].pid)
+        stop(i);
+        if (run[i].state == STOPPING) {
+            run[i].start_after_stop = true;
+        } else {
+            run[i].state = WAITING;
             start(i);
+        }
     } else if (!strcmp(buf, "state")) {
         /* A SIMPLE service not yet ready is "starting", as systemd's
          * activating: start waits through it and is-active is false. */

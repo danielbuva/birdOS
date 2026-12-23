@@ -11,6 +11,7 @@
  *   bird-dev watch     load the USB host drivers, then start udevd for
  *                      a device event and stop it again once devices are
  *                      quiet and only built-in ones remain
+ *                      A card in the second slot has its own service
  *   bird-dev udevd     start udevd and return once it answers
  *
  * BIRD_DEV_ROOT prefixes /sys, /dev and /run for tests.
@@ -390,6 +391,21 @@ static bool wake_udevd(const char *why)
 }
 
 
+/* A card went in or out of the second slot (docs/SECOND_CARD.md). The first
+ * run of its service makes the file. Until then "start" lets it wait for its
+ * turn behind the boot's own work. */
+#ifndef SECOND_SLOT
+#define SECOND_SLOT "/4022000.mmc/"
+#endif
+static void second_card(void)
+{
+    char path[512];
+    at(path, sizeof path, "/run/bird/second-card.lock", NULL);
+    char *const settle[] = { "systemctl", "--no-block", access(path, F_OK) ? "start" : "restart",
+                             "bird-second-card", NULL };
+    run(settle);
+}
+
 /* Quiet time, not counting battery reports, before udevd stops. */
 #ifndef QUIET_MS
 #define QUIET_MS 30000
@@ -459,6 +475,12 @@ static int watch(void)
         /* The menu dims and wakes the panel; each is a backlight change
          * that no rule acts on. */
         if (!strcmp(subsystem, "backlight") && !strncmp(buf, "change@", 7)) continue;
+        /* No rule does anything for a card. Its driver is built in. */
+        if (!strcmp(subsystem, "bdi")) continue;
+        if (strstr(buf, SECOND_SLOT)) {
+            if (!strcmp(uevent_value(buf, (size_t)n, "DEVTYPE"), "disk") && strncmp(buf, "change@", 7)) second_card();
+            continue;
+        }
         if (up) {
             last = monotonic_ms();
             continue;
