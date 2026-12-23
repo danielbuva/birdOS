@@ -179,3 +179,55 @@ chroot and switch_root calls still in order. Success-path storage fixture
 now explicitly expects the two pre-move markers; its existing failure and
 success topology assertions remain unchanged. This is not an early archive
 or canonical SYSTEM boot.
+
+## A4: attribute overlap before changing the replay (experimental, host)
+
+Current main already limits `bird-coldplug` to eleven subsystems;
+`bird-dev` restores verified device records and owns live USB/hotplug
+fallback. The actual pinned systemd 256.17 enumerator filters at the
+subsystem directory before scanning its entries and includes matching
+parents ([source](https://github.com/systemd/systemd/blob/v256.17/src/libsystemd/sd-device/device-enumerator.c#L743-L789)).
+A fixed sysfs list is therefore not an equivalent shortcut. Bluetooth
+restoration and crashlog also depend on the completed replay. Keep
+these, the existing module/recovery/USB/RTC pathways and the user
+hardware database. The existing coldplug check sees a lease only once;
+a pending launch action without a lease is a possible gap but does
+not prove that a four-second delay is safe for that application.
+
+**Measurement first.** The existing bird-bench parser already retains
+successful `bird-coldplug` and `bird-readahead` start/exit relative to
+native PID 1. It now bounds PID 1's clock origin from the absolute
+buffered boot marks and their millisecond-floor print offsets, rather
+than adding main-entry as an exact offset. A diagnostic clock sample
+bounds accumulated suspend by reading CLOCK_BOOTTIME around
+CLOCK_MONOTONIC. No boot worker or service changes. `tune.py journey`
+uses the existing same-boot first observed selection and buffer
+observation, only if the diagnostic sample is afterward, suspend gap
+is bounded to 1 ms, and the service has a unique successful start and
+exit. It reports conservative lower/upper possible overlap of each
+**logged service lifetime**, not actual CPU/IO contention, not first
+photon/PCM. No row for old, suspended, partial, malformed, or failed
+samples; a zero lower bound with positive upper is inconclusive. An
+actual zero upper only says the logged interval did not overlap.
+
+**Host:** 76 bird-bench tests passed; focused journey overlap and join
+fixtures passed (edge/uncertain, no overlap, missing/suspended/early
+capture and legacy behavior). Full A53 test file had 37 passes, two
+facility skips and one existing clang-not-installed error in the fresh
+managed VM. No target latency result or selection.
+
+**Next owner capture:** copy a new `bird-bench` clocked boot sample
+*after* the first observed game buffer, same boot/release and matching
+launch record, alongside exactly the current subsystem-filtered
+`udevadm trigger --dry-run --verbose` list from a separate diagnostic
+boot; dry-run only, no real trigger added by this measurement. Compare
+immediate queued and deliberately delayed choices, at least five
+alternating starts per arm with identical card/game/settings. Measure
+service-event counts, daemon/trigger CPU separately, menu/app/profile
+readiness and request→first picture/audio; verify USB/BT input and
+recovery, save/resume, removal/return. A distinct unexplored IO arm
+keeps the current late position after coldplug and compares the already
+bounded cancel worker with the late `dd` control, not an early scan.
+Include a matched 128 KiB `dd` control to isolate cancellation from
+chunk size; current shipped 256 KiB `dd` remains the baseline. Reject
+if any earlier gate or immediate/delayed provider interval regresses.
