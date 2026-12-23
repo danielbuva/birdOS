@@ -140,7 +140,7 @@ def inventory(info, system=None, build=None, readelf="readelf"):
     for id_, kind, abi, entry, lock, label, file, exec_, recipe in (
         ("retroarch", "frontend", ABI64, "usr/bin/retroarch", "source.tgz",
          "GPLv3 (upstream COPYING)", "COPYING", "KMS and PipeWire built; video threading conditional", APPS),
-        ("ppsspp", "standalone emulator", ABI64, "usr/bin/ppsspp", "providers/ppsspp.tgz",
+        ("ppsspp", "standalone emulator", ABI64, "usr/bin/ppsspp", "providers/ppsspp-2.0.2.tar.xz",
          "GPLv2 + bundled notices", "LICENSE.TXT", "PPSSPPSDL target; patched OpenGL launch", INSTALL),
         ("openbor", "standalone engine", ABI64, "usr/bin/OpenBOR", "providers/openbor.tgz",
          "OpenBOR license", "LICENSE", "native engine; worker model not audited", INSTALL),

@@ -1,57 +1,91 @@
-diff --git a/Common/Serialize/Serializer.cpp b/Common/Serialize/Serializer.cpp
-index 868231d..34fab93 100644
+birdOS in PPSSPP 2.0.2. The fixed folders, the hidden mouse and the sound of a
+second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
+Saves, the resume point and the end of a dry movie queue are ours. SDL has
+read the list of controllers already.
+
 --- a/Common/Serialize/Serializer.cpp
 +++ b/Common/Serialize/Serializer.cpp
-@@ -17,0 +18 @@
+@@ -15,6 +15,7 @@
+ // Official SVN repository and contact information can be found at
+ // http://code.google.com/p/dolphin-emu/
+ 
 +#include "bird-psp.h"
-@@ -417 +418 @@ CChunkFileReader::Error CChunkFileReader::LoadFile(const Path &filename, std::st
+ #include <algorithm>
+ #include <cstdlib>
+ #include <cstring>
+@@ -576,7 +577,7 @@ CChunkFileReader::Error CChunkFileReader::LoadFile(const Path &filename, std::st
+ }
+ 
+ // Takes ownership of buffer.
 -CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz) {
 +CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo) {
-@@ -420 +421 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	INFO_LOG(Log::SaveState, "ChunkReader: Writing %s", filename.c_str());
+ 
+ 	// Compress before opening the file, which truncates it.
+@@ -597,7 +598,7 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 		usedType = SerializeCompressType::NONE;
+ 	}
+ 
 -	File::IOFile pFile(filename, "wb");
 +	auto pFile = bird_save_begin(filename.c_str(), false);
-@@ -501,19 +502,3 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	if (!pFile) {
+ 		ERROR_LOG(Log::SaveState, "ChunkReader: Error opening file for write");
+ 		free(buffer);
+@@ -616,26 +617,11 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	char titleFixed[128]{};
+ 	truncate_cpy(titleFixed, title.c_str());
+ 
 -	// Now let's start writing out the file...
+-	bool success = true;
 -	if (!pFile.WriteArray(&header, 1)) {
 -		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing header");
--		free(write_buffer);
--		return ERROR_BAD_FILE;
--	}
--	if (!pFile.WriteArray(titleFixed, sizeof(titleFixed))) {
+-		success = false;
+-	} else if (!pFile.WriteArray(titleFixed, sizeof(titleFixed))) {
 -		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing title");
--		free(write_buffer);
--		return ERROR_BAD_FILE;
--	}
--
--	if (!pFile.WriteBytes(write_buffer, write_len)) {
+-		success = false;
+-	} else if (!pFile.WriteBytes(writeData, writeLen)) {
 -		ERROR_LOG(Log::SaveState, "ChunkReader: Failed writing compressed data");
--		free(write_buffer);
--		return ERROR_BAD_FILE;
--	} else if (sz != write_len) {
--		INFO_LOG(Log::SaveState, "Savestate: Compressed %i bytes into %i", (int)sz, (int)write_len);
+-		success = false;
+-	} else if (sz != writeLen) {
+-		INFO_LOG(Log::SaveState, "Savestate: Compressed %i bytes into %i", (int)sz, (int)writeLen);
 -	}
-+	bool complete = bird_save_chunk(pFile, &header, sizeof(header)) &&
++	bool success = bird_save_chunk(pFile, &header, sizeof(header)) &&
 +		bird_save_chunk(pFile, titleFixed, sizeof(titleFixed)) &&
-+		bird_save_chunk(pFile, write_buffer, write_len);
-@@ -520,0 +506,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
-+	if (!BirdPublishState(pFile, complete, undo))
-+		return ERROR_BAD_FILE;
-@@ -524,0 +512,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
++		bird_save_chunk(pFile, writeData, writeLen);
+ 	free(buffer);
+-	// Buffered writes can still fail here (a full disk.)
+-	if (!pFile.Close() && success) {
+-		ERROR_LOG(Log::SaveState, "ChunkReader: Failed closing file");
+-		success = false;
+-	}
++	success = BirdPublishState(pFile, success, undo);
+ 	if (!success) {
+ 		return ERROR_BAD_FILE;
+ 	}
+@@ -643,3 +629,5 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
+ 	INFO_LOG(Log::SaveState, "ChunkReader: Done writing %s", filename.c_str());
+ 	return ERROR_NONE;
+ }
 +
 +#include "bird-psp-write.h"
-diff --git a/Common/Serialize/Serializer.h b/Common/Serialize/Serializer.h
-index e15ffd9..1f94099 100644
 --- a/Common/Serialize/Serializer.h
 +++ b/Common/Serialize/Serializer.h
-@@ -35,0 +36 @@
+@@ -29,6 +29,7 @@
+ // + Sections can be versioned for backwards/forwards compatibility
+ // - Serialization code for anything complex has to be manually written.
+ 
 +#include <cstdint>
-@@ -281 +282 @@ class CChunkFileReader
--	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class)
-+	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class, const char *undo = nullptr)
-@@ -289 +290 @@ class CChunkFileReader
--			error = SaveFile(filename, title, gitVersion, buffer, sz);
-+			error = SaveFile(filename, title, gitVersion, buffer, sz, undo);
-@@ -318,0 +320,18 @@ class CChunkFileReader
+ #include <string>
+ #include <cstring>
+ #include <vector>
+@@ -369,7 +370,26 @@ public:
+ 	// Reads only the first size bytes of the state, decompressing no more than that. Not for snappy
+ 	// compressed (old) states.
+ 	static Error LoadFileStart(const Path &filename, u8 *out, size_t size);
+-	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz);
++	// Complete on the card or not there at all. The state it replaces goes to undo, if there is one.
++	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo = nullptr);
++
 +	// A complete state file, not compressed, straight into RAM (bird-psp-write.h).
 +	template<class T>
 +	static bool BirdSave(const std::string &file, const std::string &title, const char *gitVersion, T &_class, uint64_t *total)
@@ -69,193 +103,358 @@ index e15ffd9..1f94099 100644
 +		return BirdUnmap(data, *total) && ok;
 +	}
 +	static int BirdWriteSave(const char *id);
-+
-@@ -336 +355 @@ class CChunkFileReader
--	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz);
-+	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo);
-@@ -337,0 +357,3 @@ class CChunkFileReader
+ 
+ private:
+ 	struct SChunkHeader
+@@ -388,4 +408,7 @@ private:
+ 	};
+ 
+ 	static Error LoadFileHeader(File::IOFile &pFile, SChunkHeader &header, std::string *title);
 +	static u8 *BirdMap(const std::string &file, const std::string &title, const char *gitVersion, size_t size, uint64_t *total);
 +	static bool BirdUnmap(u8 *data, uint64_t total);
 +	static bool BirdWritePoint(const std::string &claim);
-diff --git a/Core/HW/MediaEngine.cpp b/Core/HW/MediaEngine.cpp
-index f5bf6a0..0f91123 100644
+ };
+--- a/Core/Config.cpp
++++ b/Core/Config.cpp
+@@ -2253,12 +2253,6 @@ void Config::PostLoadCleanup() {
+ 		bSkipBufferEffects = false;
+ 	}
+ 
+-	// Automatically silence secondary instances. Could be an option I guess, but meh.
+-	if (PPSSPP_ID > 1) {
+-		NOTICE_LOG(Log::Audio, "Secondary instance %d - silencing audio", (int)PPSSPP_ID);
+-		iGameVolume = 0;
+-	}
+-
+ 	// Automatically switch away from deprecated setting value.
+ 	if (iTexScalingLevel <= 0) {
+ 		iTexScalingLevel = 1;
+--- a/Core/EmuThread.cpp
++++ b/Core/EmuThread.cpp
+@@ -19,6 +19,7 @@
+ #include "Common/VR/PPSSPPVR.h"
+ 
+ #include "Core/EmuThread.h"
++#include "Core/SaveState.h"
+ #include "Core/Core.h"
+ #include "Core/System.h"
+ #include "Core/Config.h"
+@@ -65,6 +66,8 @@ static void EmuThreadFunc(GraphicsContext *graphicsContext, Application *applica
+ 		}
+ 	}
+ 
++	SaveState::BirdLeave();
++
+ 	INFO_LOG(Log::System, "emuThreadState was set to QUIT_REQUESTED, left EmuThreadFunc loop. Setting state to STOPPED.");
+ 
+ 	// This normally calls NativeShutdownGraphics()
 --- a/Core/HW/MediaEngine.cpp
 +++ b/Core/HW/MediaEngine.cpp
-@@ -233,0 +234,6 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
+@@ -246,6 +246,12 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
+ 		mpeg->m_mpegheaderReadPos += size;
+ 	} else {
+ 		size = mpeg->m_pdata->pop_front(buf, buf_size);
 +#ifdef USE_FFMPEG
 +		// FFmpeg's bundled 3.0 read 0 as the end. Newer ones ask again at
 +		// once, forever. The next read clears this after a refill.
 +		if (size <= 0)
 +			return AVERROR_EOF;
 +#endif
-diff --git a/Core/SaveState.cpp b/Core/SaveState.cpp
-index 37c12ca..285c445 100644
+ 		if (size > 0)
+ 			mpeg->m_decodingsize = size;
+ 	}
 --- a/Core/SaveState.cpp
 +++ b/Core/SaveState.cpp
-@@ -17,0 +18 @@
+@@ -40,6 +40,7 @@
+ #include "Common/StringUtils.h"
+ #include "Common/TimeUtil.h"
+ 
 +#include "bird-psp.h"
-@@ -336 +337 @@ int g_screenshotFailures;
--		return PSP_CoreParameter().fileToStart.WithReplacedExtension("").GetFilename();
+ #include "Core/SaveState.h"
+ #include "Core/Config.h"
+ #include "Core/Core.h"
+@@ -189,6 +190,8 @@ static std::vector<std::function<void(bool)>> g_completions;
+ 
+ int g_screenshotFailures;
+ 
++static std::atomic<bool> birdLoading;   // until then the game is not where it was left
++
+ 	CChunkFileReader::Error SaveToRam(std::vector<u8> &data) {
+ 		SaveStart state;
+ 		state.countsAsSave = false;
+@@ -691,7 +694,7 @@ int g_screenshotFailures;
+ 	}
+ 
+ 	std::string GetGamePrefix(const ParamSFOData &paramSFO) {
+-		return GenerateFullDiscId(paramSFO);
 +		return BirdSlotPrefix(PSP_CoreParameter().fileToStart.ToString());
-@@ -346 +347 @@ int g_screenshotFailures;
--		return GetSysDirectory(DIRECTORY_SAVESTATE) / filename;
-+		return (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / filename;
-@@ -414 +415 @@ int g_screenshotFailures;
--				Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
-+				Path backup = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
-@@ -417 +418 @@ int g_screenshotFailures;
--				auto saveCallback = [prefix, fn, backup, slot, callback](Status status, std::string_view message) {
-+				auto saveCallback = [prefix, fn, slot, callback](Status status, std::string_view message) {
-@@ -419,2 +419,0 @@ int g_screenshotFailures;
--						DeleteIfExists(backup);
--						File::Rename(backup.WithExtraExtension(".tmp"), backup);
-@@ -424,0 +424,2 @@ int g_screenshotFailures;
-+						if (callback) callback(status, message);
-+						return;
-@@ -429,6 +430 @@ int g_screenshotFailures;
--				if (!backup.empty()) {
--					Save(backup.WithExtraExtension(".tmp"), LOAD_UNDO_SLOT, saveCallback);
--				} else {
--					ERROR_LOG(Log::SaveState, "Saving load undo state failed. Error in the file system.");
--					Load(fn, slot, callback);
--				}
-+				Save(backup, LOAD_UNDO_SLOT, saveCallback);
-@@ -459 +455 @@ int g_screenshotFailures;
+ 	}
+ 
+ 	// The prefix is always based on GenerateFullDiscId. So we can find these by scanning, too.
+@@ -805,7 +808,7 @@ int g_screenshotFailures;
+ 			return false;
+ 		}
+ 
 -		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
-+		Path fn = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
-@@ -478 +473,0 @@ int g_screenshotFailures;
--		Path fnUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_STATE_EXTENSION);
-@@ -480,2 +474,0 @@ int g_screenshotFailures;
--			Path shot = GenerateSaveSlotPath(gamePrefix, slot, SCREENSHOT_EXTENSION);
--
-@@ -483 +476 @@ int g_screenshotFailures;
--			auto renameCallback = [fn, fnUndo, prefix, slot, callback](Status status, std::string_view message) {
-+			Save(fn, slot, [prefix, slot, callback](Status status, std::string_view message) {
-@@ -484,0 +478 @@ int g_screenshotFailures;
-+					Path shot = GenerateSaveSlotPath(prefix, slot, SCREENSHOT_EXTENSION);
-@@ -486,2 +480,3 @@ int g_screenshotFailures;
--						DeleteIfExists(fnUndo);
--						RenameIfExists(fn, fnUndo);
-+						Path shotUndo = GenerateSaveSlotPath(prefix, slot, UNDO_SCREENSHOT_EXTENSION);
-+						DeleteIfExists(shotUndo);
-+						RenameIfExists(shot, shotUndo);
-@@ -491,2 +485,0 @@ int g_screenshotFailures;
--					} else {
--						DeleteIfExists(fn);
-@@ -494 +487,3 @@ int g_screenshotFailures;
--					File::Rename(fn.WithExtraExtension(".tmp"), fn);
-+					DeleteIfExists(shot);
-+					ScheduleSaveScreenshot(shot);
-+					Rescan(prefix);
-@@ -496 +491 @@ int g_screenshotFailures;
--				if (callback) {
-+				if (callback)
-@@ -498,10 +493 @@ int g_screenshotFailures;
--				}
--			};
--			// Let's also create a screenshot.
--			if (g_Config.bEnableStateUndo) {
--				Path shotUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_SCREENSHOT_EXTENSION);
--				DeleteIfExists(shotUndo);
--				RenameIfExists(shot, shotUndo);
--			}
--			ScheduleSaveScreenshot(shot);
--			Save(fn.WithExtraExtension(".tmp"), slot, renameCallback);
-+			});
-@@ -514 +499,0 @@ int g_screenshotFailures;
--		Rescan(gamePrefix);
-@@ -530,2 +515,7 @@ int g_screenshotFailures;
--			SwapIfExists(shotUndo, shot);
--			SwapIfExists(fnUndo, fn);
++		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+ 		if (!fn.empty()) {
+ 			Load(fn, LOAD_UNDO_SLOT, callback);
+ 			return true;
+@@ -863,11 +866,15 @@ int g_screenshotFailures;
+ 		// Do nothing if there's no undo.
+ 		if (File::Exists(fnUndo)) {
+ 			Path fn = GenerateSaveSlotPath(gamePrefix, slot, STATE_EXTENSION);
 +			if (!BirdUndoState(fn.c_str(), fnUndo.c_str()))
 +				return false;
+ 			Path shot = GenerateSaveSlotPath(gamePrefix, slot, SCREENSHOT_EXTENSION);
+ 			Path shotUndo = GenerateSaveSlotPath(gamePrefix, slot, UNDO_SCREENSHOT_EXTENSION);
+ 			// Swap them so they can undo again to redo.  Mistakes happen.
+-			SwapIfExists(shotUndo, shot);
+-			SwapIfExists(fnUndo, fn);
 +			if (File::Exists(shotUndo))
 +				SwapIfExists(shotUndo, shot);
 +			else
 +				RenameIfExists(shot, shotUndo);
-+			Rescan(gamePrefix);
-@@ -558,3 +548 @@ int g_screenshotFailures;
--		bool retval = UndoSaveSlot(gamePrefix, g_Config.iStateUndoLastSaveSlot);
--		Rescan(gamePrefix);
--		return retval;
-+		return UndoSaveSlot(gamePrefix, g_Config.iStateUndoLastSaveSlot);
-@@ -571 +559,2 @@ int g_screenshotFailures;
--		if (!File::GetFilesInDir(GetSysDirectory(DIRECTORY_SAVESTATE), &file, nullptr, 0, prefix)) {
-+		g_files.clear();
-+		if (!File::GetFilesInDir((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"), &file, nullptr, 0, prefix)) {
-@@ -576 +564,0 @@ int g_screenshotFailures;
--		g_files.clear();
-@@ -608 +596 @@ int g_screenshotFailures;
+ 			Rescan(gamePrefix);
+ 			return true;
+ 		}
+@@ -960,7 +967,7 @@ int g_screenshotFailures;
+ 	}
+ 
+ 	bool HasUndoLoad(std::string_view gamePrefix) {
 -		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
-+		Path fn = (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
-@@ -711,2 +699,2 @@ int g_screenshotFailures;
--		std::vector<Operation> copy = g_pendingOperations;
--		g_pendingOperations.clear();
-+		std::vector<Operation> copy;
-+		copy.swap(g_pendingOperations);
-@@ -871 +859,2 @@ int g_screenshotFailures;
--				result = CChunkFileReader::Save(op.filename, title, PPSSPP_GIT_VERSION, state);
-+				result = CChunkFileReader::Save(op.filename, title, PPSSPP_GIT_VERSION, state,
-+					op.slot >= 0 && g_Config.bEnableStateUndo ? op.filename.WithReplacedExtension(".undo.ppst").c_str() : nullptr);
-@@ -967 +956 @@ int g_screenshotFailures;
--		File::CreateFullPath(GetSysDirectory(DIRECTORY_SAVESTATE));
-+		File::CreateFullPath((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"));
-@@ -994,0 +984,2 @@ int g_screenshotFailures;
++		Path fn = GetSysDirectory(DIRECTORY_SAVESTATE) / (std::string(gamePrefix) + "_" + LOAD_UNDO_NAME);
+ 		return File::Exists(fn) && g_Config.sStateLoadUndoGame == gamePrefix;
+ 	}
+ 
+@@ -1235,8 +1242,6 @@ int g_screenshotFailures;
+ 	// What a save's worker job needs, and its completion after.
+ 	struct SaveJob {
+ 		Path path;
+-		// Where the file is written: path, or for a slot save, a temporary file moved into place after.
+-		Path writePath;
+ 		std::string slotGamePrefix;
+ 		int slot;
+ 		// For a slot save: whether the old state was kept as the slot's undo, and where.
+@@ -1292,7 +1297,6 @@ int g_screenshotFailures;
+ 		INFO_LOG(Log::SaveState, "Saving state to '%s'", op.path.c_str());
+ 		SaveJob job;
+ 		job.path = op.path;
+-		job.writePath = op.slotGamePrefix.empty() ? op.path : op.path.WithExtraExtension(".tmp");
+ 		job.slotGamePrefix = op.slotGamePrefix;
+ 		job.slot = op.slot;
+ 		job.callback = op.callback;
+@@ -1322,20 +1326,10 @@ int g_screenshotFailures;
+ 
+ 		g_saveSnapshots++;
+ 		RunOnWorker([job, title, buffer, size]() {
+-			CChunkFileReader::Error result = CChunkFileReader::SaveFile(job.writePath, title, PPSSPP_GIT_VERSION, buffer, size);
++			// Moves into place complete, and the old state to its undo name in the same step.
++			CChunkFileReader::Error result = CChunkFileReader::SaveFile(job.path, title, PPSSPP_GIT_VERSION, buffer, size,
++				job.keepUndo ? job.undoPath.c_str() : nullptr);
+ 			g_saveSnapshots--;
+-			if (result == CChunkFileReader::ERROR_NONE && !job.slotGamePrefix.empty()) {
+-				if (job.keepUndo) {
+-					DeleteIfExists(job.undoPath);
+-					RenameIfExists(job.path, job.undoPath);
+-				} else {
+-					DeleteIfExists(job.path);
+-				}
+-				if (!File::Rename(job.writePath, job.path)) {
+-					ERROR_LOG(Log::SaveState, "Failed to move '%s' into place", job.writePath.c_str());
+-					result = CChunkFileReader::ERROR_BAD_FILE;
+-				}
+-			}
+ 			PostCompletion([job, result](bool callCallbacks) {
+ 				FinishSave(job, result, callCallbacks);
+ 			});
+@@ -1346,7 +1340,7 @@ int g_screenshotFailures;
+ 	// Keeps the state a slot load replaced, as load undo: the snapshot RunLoad took before loading (which
+ 	// this takes ownership of), compressed and written on the worker.
+ 	static void SaveLoadUndo(const std::string &gamePrefix, u8 *buffer, size_t size) {
+-		Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / LOAD_UNDO_NAME;
++		Path backup = GetSysDirectory(DIRECTORY_SAVESTATE) / (gamePrefix + "_" + LOAD_UNDO_NAME);
+ 		if (backup.empty()) {
+ 			ERROR_LOG(Log::SaveState, "Saving load undo state failed. Error in the file system.");
+ 			free(buffer);
+@@ -1356,16 +1350,8 @@ int g_screenshotFailures;
+ 		std::string title = g_paramSFO.GetValueString("TITLE");
+ 		g_saveSnapshots++;
+ 		RunOnWorker([backup, title, buffer, size, gamePrefix]() {
+-			Path temp = backup.WithExtraExtension(".tmp");
+-			CChunkFileReader::Error result = CChunkFileReader::SaveFile(temp, title, PPSSPP_GIT_VERSION, buffer, size);
++			CChunkFileReader::Error result = CChunkFileReader::SaveFile(backup, title, PPSSPP_GIT_VERSION, buffer, size);
+ 			g_saveSnapshots--;
+-			if (result == CChunkFileReader::ERROR_NONE) {
+-				DeleteIfExists(backup);
+-				if (!File::Rename(temp, backup)) {
+-					// The undo would load whatever was there before, maybe another game's state.
+-					result = CChunkFileReader::ERROR_BAD_FILE;
+-				}
+-			}
+ 			// Not a callback, so it runs at shutdown too.
+ 			PostCompletion([result, gamePrefix](bool) {
+ 				if (result == CChunkFileReader::ERROR_NONE) {
+@@ -1429,7 +1415,8 @@ int g_screenshotFailures;
+ 		const bool keepUndo = !op.slotGamePrefix.empty() && g_Config.bEnableStateUndo;
+ 		u8 *snapshot = nullptr;
+ 		size_t snapshotSize = 0;
+-		{
++		// A resume point loads into a game that has just started, so a reset is as good.
++		if (!birdLoading) {
+ 			SaveStart current;
+ 			current.countsAsSave = keepUndo;
+ 			if (CChunkFileReader::MeasureAndSavePtr(current, &snapshot, &snapshotSize) != CChunkFileReader::ERROR_NONE) {
+@@ -1723,3 +1710,5 @@ int g_screenshotFailures;
+ 	}
+ 
+ }  // namespace SaveState
 +
 +#include "bird-psp-resume.h"
-diff --git a/Core/SaveState.h b/Core/SaveState.h
-index c8400ba..2cbadc6 100644
 --- a/Core/SaveState.h
 +++ b/Core/SaveState.h
-@@ -43,0 +44,4 @@ namespace SaveState {
+@@ -48,6 +48,10 @@ namespace SaveState {
+ 	void Init();
+ 	void Shutdown();
+ 
 +	// Go on where the game was left (bird-psp-resume.h).
 +	bool BirdResume();
 +	void BirdLeave();
 +
-diff --git a/Core/Util/PortManager.cpp b/Core/Util/PortManager.cpp
-index 0b963a9..761fe7c 100644
---- a/Core/Util/PortManager.cpp
-+++ b/Core/Util/PortManager.cpp
-@@ -43,0 +44,2 @@
-+#include <chrono>
-+#include <condition_variable>
-@@ -47,0 +50,2 @@ std::thread upnpServiceThread;
-+static std::mutex upnpWakeLock;
-+static std::condition_variable upnpWake;
-@@ -480 +484,5 @@ int upnpService(const unsigned int timeout) {
--		sleep_ms(g_Config.bEnableUPnP ? 1 : 500, "upnp-poll");
-+		// Closing the emulator waits for this thread, so it must not sleep through that.
-+		{
-+			std::unique_lock<std::mutex> wait(upnpWakeLock);
-+			upnpWake.wait_for(wait, std::chrono::milliseconds(g_Config.bEnableUPnP ? 1 : 500), [] { return !upnpServiceRunning; });
-+		}
-@@ -536 +544,5 @@ void __UPnPShutdown() {
--		upnpServiceRunning = false;
-+		{
-+			std::lock_guard<std::mutex> guard(upnpWakeLock);
-+			upnpServiceRunning = false;
-+		}
-+		upnpWake.notify_all();
-diff --git a/SDL/SDLMain.cpp b/SDL/SDLMain.cpp
-index 7c138de..fb3aaf7 100644
+ 	// Cycle through the 5 savestate slots
+ 	void PrevSlot();
+ 	void NextSlot();
+--- a/Core/Util/PathUtil.cpp
++++ b/Core/Util/PathUtil.cpp
+@@ -103,8 +103,9 @@ Path GetPSPFolderOf(const Path &memStickDirectory) {
+ }
+ 
+ Path GetSysDirectory(PSPDirectories directoryType) {
+-	const Path &memStickDirectory = g_Config.memStickDirectory;
+-	const Path pspDirectory = GetPSPFolderOf(memStickDirectory);
++	// birdOS: settings live with the system's, games, saves and states on the card.
++	const Path memStickDirectory("/storage/roms/psp");
++	const Path pspDirectory("/storage/.config/ppsspp/PSP");
+ 
+ 	switch (directoryType) {
+ 	case DIRECTORY_PSP:
+@@ -114,9 +115,9 @@ Path GetSysDirectory(PSPDirectories directoryType) {
+ 	case DIRECTORY_GAME:
+ 		return pspDirectory / "GAME";
+ 	case DIRECTORY_SAVEDATA:
+-		return pspDirectory / "SAVEDATA";
++		return memStickDirectory / "PSP/SAVEDATA";
+ 	case DIRECTORY_SCREENSHOT:
+-		return pspDirectory / "SCREENSHOT";
++		return Path("/storage/roms/screenshots");
+ 	case DIRECTORY_SYSTEM:
+ 		return pspDirectory / "SYSTEM";
+ 	case DIRECTORY_PAUTH:
+@@ -126,7 +127,7 @@ Path GetSysDirectory(PSPDirectories directoryType) {
+ 	case DIRECTORY_DUMP:
+ 		return pspDirectory / "SYSTEM/DUMP";
+ 	case DIRECTORY_SAVESTATE:
+-		return pspDirectory / "PPSSPP_STATE";
++		return Path("/storage/roms/savestates/psp/ppsspp-sa/bird");
+ 	case DIRECTORY_CACHE:
+ 		return pspDirectory / "SYSTEM/CACHE";
+ 	case DIRECTORY_TEXTURES:
+@@ -152,11 +153,11 @@ Path GetSysDirectory(PSPDirectories directoryType) {
+ 		return pspDirectory / "NAND";
+ 
+ 	case DIRECTORY_MEMSTICK_ROOT:
+-		return g_Config.memStickDirectory;
++		return memStickDirectory;
+ 		// Just return the memory stick root if we run into some sort of problem.
+ 	default:
+ 		ERROR_LOG(Log::FileSystem, "Unknown directory type.");
+-		return g_Config.memStickDirectory;
++		return pspDirectory;
+ 	}
+ }
+ 
+--- a/SDL/SDLJoystick.cpp
++++ b/SDL/SDLJoystick.cpp
+@@ -23,19 +23,7 @@ SDLJoystick::SDLJoystick(bool init_SDL ) : registeredAsEventHandler(false) {
+ 		SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+ 	}
+ 
+-	const char *dbPath = "gamecontrollerdb.txt";
+-	size_t size;
+-	u8 *mappingData = g_VFS.ReadFile(dbPath, &size);
+-	if (mappingData) {
+-		DEBUG_LOG(Log::System, "loading control pad mappings from '%s'", dbPath);
+-		SDL_IOStream *io = SDL_IOFromConstMem(mappingData, size);
+-		if (SDL_AddGamepadMappingsFromIO(io, true) == -1) {
+-			ERROR_LOG(Log::System, "Failed to read mapping data - corrupt?");
+-		}
+-		delete[] mappingData;
+-	} else {
+-		WARN_LOG(Log::System, "gamecontrollerdb.txt missing?");
+-	}
++	// SDL has read birdOS's list of controllers, which SDL_GAMECONTROLLERCONFIG_FILE names.
+ 	setUpControllers();
+ }
+ 
 --- a/SDL/SDLMain.cpp
 +++ b/SDL/SDLMain.cpp
-@@ -67,0 +68 @@ SDLJoystick *joystick = NULL;
+@@ -38,6 +38,7 @@ SDLJoystick *joystick = NULL;
+ #include "Common/GPU/thin3d.h"
+ #include "Common/Audio/AudioBackend.h"
+ #include "Core/CmdLine.h"
 +#include "Common/Serialize/Serializer.h"
-@@ -854,0 +856,2 @@ static std::atomic<int> emuThreadState((int)EmuThreadState::DISABLED);
-+namespace SaveState { void BirdLeave(); }  // X11 has other plans for the names in its header
+ #include "Core/EmuThread.h"
+ #include "ext/glslang/glslang/Public/ShaderLang.h"
+ #include "Common/Data/Format/PNGLoad.h"
+@@ -2057,9 +2058,7 @@ void UpdateSDLCursor() {
+ 	// In fullscreen while in-game, the cursor auto-hides once the mouse has been still for a
+ 	// moment, and comes back as soon as it's moved again. Same idea as the Windows version.
+ 	// While a button is held the user is interacting, so keep it visible.
+-	const bool buttonDown = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+-	const bool autoHide = g_Config.bFullScreen && lastUIState == UISTATE_INGAME && !buttonDown;
+-	const bool visible = !autoHide || time_now_d() - g_lastCursorMoveTime < CURSOR_HIDE_DELAY;
++	const bool visible = false;  // birdOS: no mouse
+ 
+ 	static bool cursorVisible = true;
+ 	if (visible != cursorVisible) {
+@@ -2077,6 +2076,9 @@ void UpdateSDLCursor() {
+ #undef main
+ #endif
+ int main(int argc, char *argv[]) {
++	if (argc == 3 && !strcmp(argv[1], "--bird-write-save"))
++		return CChunkFileReader::BirdWriteSave(argv[2]);
 +
-@@ -866,0 +870 @@ static void EmuThreadFunc(GraphicsContext *graphicsContext) {
-+	SaveState::BirdLeave();
-@@ -1405 +1409,2 @@ int main(int argc, char *argv[]) {
--		}
-+		} else if (!strcmp(argv[i], "--bird-write-save") && i + 1 < argc)
-+			return CChunkFileReader::BirdWriteSave(argv[i + 1]);
-diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
-index 8b987cd..4c587e1 100644
+ 	TimeInit();
+ 
+ 	CommandLineOptions cmdLineOptions;
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
-@@ -395 +395,2 @@ void EmuScreen::bootComplete() {
--		AutoLoadSaveState();
-+		if (!SaveState::BirdResume())
-+			AutoLoadSaveState();
+@@ -492,7 +492,7 @@ void EmuScreen::bootComplete() {
+ 		});
+ 	} else if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
+ 		// Don't auto-load savestates in hardcore mode.
+-		stateLoadStarted = AutoLoadSaveState();
++		stateLoadStarted = SaveState::BirdResume() || AutoLoadSaveState();
+ 	}
+ 	if (!stateLoadStarted) {
+ 		SetAutomationReady();
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -700,7 +700,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ #if !defined(MOBILE_DEVICE) && !defined(_WIN32) && !PPSSPP_PLATFORM(SWITCH)
+ 	g_VFS.Register("", new DirectoryReader(File::GetExeDirectory() / "assets"));
+ 	g_VFS.Register("", new DirectoryReader(File::GetExeDirectory()));
+-	g_VFS.Register("", new DirectoryReader(Path("/usr/local/share/ppsspp/assets")));
++	g_VFS.Register("", new DirectoryReader(Path("/storage/.config/ppsspp/assets")));
+ 	g_VFS.Register("", new DirectoryReader(Path("/usr/local/share/games/ppsspp/assets")));
+ 	g_VFS.Register("", new DirectoryReader(Path("/usr/share/ppsspp/assets")));
+ 	g_VFS.Register("", new DirectoryReader(Path("/usr/share/games/ppsspp/assets")));
+@@ -804,7 +804,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ #elif PPSSPP_PLATFORM(WINDOWS)
+ 	// ...
+ #else
+-	g_Config.memStickDirectory = GetDefaultDesktopMemStickDirectory();
++	g_Config.memStickDirectory = Path("/storage/roms/psp/");
+ 	if (getenv("HOME") != nullptr) {
+ 		g_Config.defaultCurrentDirectory = Path(getenv("HOME"));
+ 	} else {

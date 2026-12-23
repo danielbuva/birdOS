@@ -786,7 +786,7 @@ root = Path("tools/system")
 langs = runpy.run_path(str(root / "languages.py"))
 assert langs["selection"]("all") is None
 assert langs["selection"]("en") == ({"C"}, {"en_US"})
-assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es_LA", "he_IL", "he_IL_invert"})
+assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es_LA", "he_IL"})
 assert langs["selection"]("lt,el,gl,nb,bg") == (
     {"C","lt_LT","el","gl","nb_NO","bg_BG"}, {"en_US","lt-LT","gr_EL","gl_ES","no_NO","bg_BG"})
 assert langs["selection"]("eo,az,da,ro-MD") == ({"C","eo","da","ro_MD"}, {"en_US","az_AZ","da_DK","ro_RO"})
@@ -1147,12 +1147,11 @@ if bash "$BIRD_SOURCE_DIR/seed" 2>/dev/null; then exit 1; fi
 test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
 if command -v rsync >/dev/null; then
     mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
-    lang=ppsspp/assets/lang
-    mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
-    mkdir -p "$BIRD_SOURCE_DIR/defaults/drastic/config"
+    mkdir -p "$BIRD_SOURCE_DIR/defaults/"{drastic/config,ppsspp/{assets/lang,PSP}}
     echo program >"$BIRD_SOURCE_DIR/defaults/drastic/drastic"
     echo controls >"$BIRD_SOURCE_DIR/defaults/drastic/config/drastic.cfg"
-    echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/$lang/de_DE.ini"
+    echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/ppsspp/assets/lang/de_DE.ini"
+    echo psp >"$BIRD_SOURCE_DIR/defaults/ppsspp/PSP/ppsspp.ini"
     echo data >"$BIRD_SOURCE_DIR/defaults/PortMaster/release/PortMaster.zip"
     echo stock >"$BIRD_SOURCE_DIR/defaults/settings"
     echo new >"$BIRD_SOURCE_DIR/defaults/missing"
@@ -1166,33 +1165,23 @@ if command -v rsync >/dev/null; then
     test -L "$cfg/drastic/drastic"
     grep -qx program "$cfg/drastic/drastic"
     grep -qx controls "$cfg/drastic/config/drastic.cfg"
-    test -L "$cfg/$lang"
-    grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
+    # PPSSPP finds its assets in SYSTEM, so no copy can fall behind.
+    grep -qx psp "$cfg/ppsspp/PSP/ppsspp.ini"
+    test ! -e "$cfg/ppsspp/assets"
     echo de_DE >"$cfg/ppsspp/language"
     echo saved >"$cfg/PortMaster/user-setting"
-    mv "$BIRD_SOURCE_DIR/defaults" "$BIRD_SOURCE_DIR/all"
-    mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
-    echo Settings >"$BIRD_SOURCE_DIR/defaults/$lang/en_US.ini"
-    bash "$BIRD_SOURCE_DIR/seed"
-    test ! -e "$cfg/$lang/de_DE.ini"
-    grep -qx Settings "$cfg/$lang/en_US.ini"
-    mv "$BIRD_SOURCE_DIR/defaults" "$BIRD_SOURCE_DIR/limited"
-    mv "$BIRD_SOURCE_DIR/all" "$BIRD_SOURCE_DIR/defaults"
     echo later >"$BIRD_SOURCE_DIR/defaults/later"
     bash "$BIRD_SOURCE_DIR/seed"
-    grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
     grep -qx de_DE "$cfg/ppsspp/language"
     grep -qx saved "$cfg/PortMaster/user-setting"
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
     mv "$BIRD_SOURCE_DIR/storage" "$BIRD_SOURCE_DIR/linked"
-    mkdir -p "$cfg/$lang"
-    mkdir -p "$cfg/drastic"
+    mkdir -p "$cfg"/{drastic,ppsspp/assets/lang}
     echo prior >"$cfg/drastic/drastic"
-    echo custom >"$cfg/$lang/de_DE.ini"
+    echo custom >"$cfg/ppsspp/assets/lang/de_DE.ini"
     bash "$BIRD_SOURCE_DIR/seed"
     grep -qx prior "$cfg/drastic/drastic"
-    test ! -L "$cfg/$lang"
-    grep -qx custom "$cfg/$lang/de_DE.ini"
+    grep -qx custom "$cfg/ppsspp/assets/lang/de_DE.ini"
 fi
 for option in arm ARM_EABIHF cortex_a53 PACKAGE_LIBPCAP PACKAGE_PIPEWIRE PACKAGE_SDL2_KMSDRM PACKAGE_LIBXKBCOMMON DOWNLOAD_FORCE_CHECK_HASHES; do
     grep -qx "BR2_$option=y" "$dir/armhf_defconfig"
@@ -1200,7 +1189,7 @@ done
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
-    END { if (!seen["ppsspp.tgz"] || !seen["psp-OpenXR-SDK.tgz"] || !seen["drastic.tar.gz"] ||
+    END { if (!seen["ppsspp-2.0.2.tar.xz"] || !seen["ppsspp-sdl3-3.4.18.tar.gz"] || !seen["drastic.tar.gz"] ||
               !seen["koreader.zip"] || !seen["PortMaster.zip"] || !seen["compat.tar.gz"]) exit 1 }
 ' "$dir/providers.sources"
 archive=$(awk '$1=="archive"{print $3}' kernel/rocknix/stock-root/portmaster-provider.manifest.tsv)

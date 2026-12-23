@@ -1202,8 +1202,8 @@ tools/system/build.sh system-full-test
 ```
 
 This adds seven locked codec and SDL packages after the base so optional
-headers cannot change the baseline compile. It stages PPSSPP with the
-source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
+headers cannot change the baseline compile. It stages PPSSPP with SDL3 and
+SDL3_ttf linked in and the source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
 oga_controls and the DraStic touch shim. Buildroot must finalize SDL before
 checking each executable with the target loader. OpenBOR must omit the
 SDK RPATH. Check /work/providers/manifest.sha256 and /work/console-full.
@@ -1284,7 +1284,7 @@ tools/system/build.sh system-native
 tools/system/build.sh system-native-test
 ```
 
-The native stage selects 21 of the 28 provider inputs before download
+The native stage selects 6 of the 14 provider inputs before download
 and builds the same seven SDL and codec extensions. It skips the Box
 trees, x86 guests, legacy library bundle, proprietary DraStic, PortMaster
 archive and GUI source, and old KOReader import. Keep the native reader,
@@ -1456,11 +1456,11 @@ tools/system/build.sh system-full-test
 The list selects **availability**. English remains the offline fallback.
 It never sets a player's preferred UI or game language. Use en for
 English alone. Use all for the original multilingual repertoire, including
-languages unique to one provider. languages.py maps 52 private choices to
+languages unique to one provider. languages.py maps 54 private choices to
 the pinned identifiers. Each active reader menu choice and each PPSSPP INI
 has a route. A choice may have only one provider. Preserve an untranslated
 provider's English fallback. Use the internal key duri for the PPSSPP entry
-dr_ID. Spanish keeps both PPSSPP variants and Hebrew keeps both directions.
+dr_ID. Spanish keeps both PPSSPP variants.
 Keep Belarusian, Danish, Indonesian and Malay catalogs for saved reader
 preferences without activating hidden menu items. Eight more reader
 catalogs without menu entries or a corresponding PPSSPP resource remain
@@ -1491,14 +1491,11 @@ on boot, new processes at idle or changes to installed trust.
   Vietnamese menus offer the primary ID. The full menu stays unchanged.
   The full manifest gained one path, the same 185008-byte file, with
   no change in compressed size or the ext4 seed.
-* PPSSPP enumerates its available INI files. Preserve the existing path in
-  /usr/config. Generate a first-use template with hard-linked file bodies
-  and a link for assets/lang. The existing cp now installs that link. The
-  empty-profile rsync also links missing dictionaries. Older real language
-  directories, user overrides and game-language settings stay untouched.
-  Those directories can still contain the old set. Re-enabling a language
-  in SYSTEM restores its availability for linked profiles. Do not replace
-  arbitrary user-managed directories on upgrade.
+* PPSSPP enumerates its available INI files in /usr/config/ppsspp/assets,
+  so the languages in SYSTEM are the ones it offers. First use copies only
+  the settings and cheats. Cards from before build 18 hold a copy of the old
+  assets, which PPSSPP asks only for a file that SYSTEM lacks. Do not delete
+  it on upgrade. It can hold the owner's own translations.
 * RetroArch and the cores retain their compiled languages, including
   option fallback independent of catalog selection. The launcher still
   uses its own embedded labels. Preserve C.UTF-8, numeric locale, keyboard
@@ -1518,7 +1515,7 @@ on boot, new processes at idle or changes to installed trust.
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
 
 Optional offline host reproduction, with the four existing SHA-pinned
-archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp.tgz,reader-luajit.tar}`
+archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp-2.0.2.tar.xz,reader-luajit.tar}`
 under the local source directory (no automatic fetch):
 
 ```sh
@@ -1692,7 +1689,7 @@ headers can affect feature detection. The subsequent **image** order
 is independent. Buildroot keeps optional packages installed in its
 target, so the fakeroot hook now chooses which runtime libraries go
 with each provider set. The base and packs roots need none of the
-seven extra packages. Native keeps SDL2_ttf for PPSSPP and the Ogg,
+seven extra packages. Native keeps SDL2_ttf and the Ogg,
 Vorbis decoder and VPX libraries for OpenBOR. Full and multilib keep
 every extension for ports, including dynamic lookup. Check literal
 library references before splitting the packs. Revisit the choices on

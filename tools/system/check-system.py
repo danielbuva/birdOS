@@ -637,9 +637,10 @@ for name in ("libopenal.so.1", "libSDL2_gfx-1.0.so.0"):
     if [ ! -d /storage/.config/ppsspp ]; then
         cp -rf /usr/share/ppsspp-defaults /storage/.config/ppsspp
     fi
-    lang=/storage/.config/ppsspp/assets/lang
+    # PPSSPP reads its assets from SYSTEM, so an update replaces both.
+    test ! -e /storage/.config/ppsspp/assets
+    lang=/usr/config/ppsspp/assets/lang
     test -s "$lang/en_US.ini"
-    test "$lang" -ef /usr/config/ppsspp/assets/lang
     # Each startup gets an empty translation repository. A failed load
     # inside a running process would preserve its previous translation.
     probe=/flash/bird/check-ppsspp

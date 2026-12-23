@@ -436,11 +436,10 @@ if [[ $2 != console && $2 != console-packs ]]; then
     for file in usr/bin/{ppsspp,OpenBOR,oga_controls}; do test -s "$file"; done
     test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
     python3 -B /recipe/languages.py "$(<"$vendor/languages")"
-    # First use still takes one cp. Hard links share file bodies in
-    # SquashFS. Point only translations at their existing immutable path.
-    cp -al usr/config/ppsspp usr/share/ppsspp-defaults
-    rm -r usr/share/ppsspp-defaults/assets/lang
-    ln -s /usr/config/ppsspp/assets/lang usr/share/ppsspp-defaults/assets/lang
+    # First use copies the settings. PPSSPP reads its assets from SYSTEM.
+    # Hard links share file bodies in SquashFS.
+    mkdir usr/share/ppsspp-defaults
+    cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
 fi

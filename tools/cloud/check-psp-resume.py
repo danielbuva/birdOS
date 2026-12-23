@@ -4,9 +4,9 @@
     unshare -m python3 tools/cloud/check-psp-resume.py BUILD/PPSSPPSDL
 
 BUILD is a build of the sources that tools/system/providers.sh prepares, with
-its options but USING_FBDEV and the Wayland ones off. Needs root for the
-private mounts, Mesa's software renderer, libsdl2-dev and a C compiler. The
-disc is our own: it adds one to the word at 0x08900000 at every vblank.
+its options, and SDL3 with SDL_OFFSCREEN on. Needs root for the private
+mounts and Mesa's software renderer. The disc is our own: it adds one to the
+word at 0x08900000 at every vblank.
 """
 import os
 import random
@@ -18,16 +18,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-
-# SDL's offscreen screen reports 0 Hz, and PPSSPP then waits forever.
-HZ = r"""
-#define _GNU_SOURCE
-#include <dlfcn.h>
-#include <SDL2/SDL.h>
-#define W(name, T) int name(T a, SDL_DisplayMode *m) { static int (*f)(T, SDL_DisplayMode *); \
-    if (!f) f = dlsym(RTLD_NEXT, #name); int r = f(a, m); if (!r && m) m->refresh_rate = 60; return r; }
-W(SDL_GetCurrentDisplayMode, int) W(SDL_GetDesktopDisplayMode, int) W(SDL_GetWindowDisplayMode, SDL_Window *)
-"""
 
 
 def iso_entry(name, where, size, folder=0):
@@ -99,13 +89,13 @@ def play(seconds=4, writer=True):
     global games
     games += 1
     env = dict(os.environ, HOME="/storage", SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy",
-               LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="1", LD_PRELOAD=f"{TMP}/hz.so", INVOCATION_ID=f"{games:032x}")
+               LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="1", INVOCATION_ID=f"{games:032x}")
     if writer:
         env["BIRD_SAVE_WRITER"] = "1"
     with open(TMP / "log", "w") as log:
         p = subprocess.Popen([EXE, "-d", "--pause-menu-exit", GAME], env=env, stdout=log, stderr=log)
         time.sleep(seconds)
-        assert p.poll() is None, "it ended by itself"
+        assert p.poll() is None, (TMP / "log").read_text(errors="replace")[-3000:]
         p.terminate()
         assert p.wait(30) == 0
     assert not list(RUN.glob("saving-*"))
@@ -221,7 +211,6 @@ if __name__ == "__main__":
                    "mount -t tmpfs t /run/bird", shell=True, check=True)
     with tempfile.TemporaryDirectory() as directory:
         TMP = Path(directory)
-        subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-xc", "-", "-o", TMP / "hz.so"], input=HZ, text=True, check=True)
         SAVED.parent.mkdir(parents=True)
         CARD.mkdir(parents=True)
         GAME.write_bytes(DISC)

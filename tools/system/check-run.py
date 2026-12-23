@@ -1054,7 +1054,7 @@ def prepare_port():
 def prepare_psp():
     """What the script's first PSP launch leaves behind."""
     if not Path("/storage/.config/ppsspp").is_dir():
-        # Match start_ppsspp.sh, including the immutable translation link.
+        # Match start_ppsspp.sh.
         # Creating just the INI directory suppresses real first-use setup.
         subprocess.run(["cp", "-rf", "/usr/share/ppsspp-defaults", "/storage/.config/ppsspp"], check=True)
     text = PSP_INI.read_text()

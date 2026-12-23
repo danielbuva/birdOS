@@ -53,7 +53,10 @@ unpack() {
     mkdir -p "$2"
     tar -xf "$1" -C "$2" --strip-components=1
 }
-for name in ppsspp openbor oga; do unpack "$inputs/$name.tgz" "$name"; done
+for name in openbor oga; do unpack "$inputs/$name.tgz" "$name"; done
+unpack "$inputs/ppsspp-2.0.2.tar.xz" ppsspp
+unpack "$inputs/ppsspp-sdl3-3.4.18.tar.gz" sdl3
+unpack "$inputs/ppsspp-sdl3-ttf-3.2.2.tar.gz" sdl3-ttf
 if [[ $1 == providers ]]; then
     unpack "$inputs/box64.tgz" box64
     unpack "$inputs/drastic.tar.gz" drastic
@@ -61,43 +64,47 @@ fi
 unpack /inputs/hotkey.tgz hotkey
 cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+# The Buildroot toolchain supplies A53 and fortify flags and ignores
+# environment CFLAGS. Normalize only __FILE__ in the native build.
+if [[ $1 == native-apps ]]; then
+    sed -i '1iadd_compile_options(-ffile-prefix-map=/work/native-apps=/work/providers)' {sdl3,sdl3-ttf,ppsspp}/CMakeLists.txt
+fi
+# Only PPSSPP uses SDL3, so it is linked in. A kiosk client needs Wayland,
+# OpenGL ES and PulseAudio, and evdev reads every controller.
+patch -d sdl3 -p1 --fuzz=0 </recipe/sdl3-mappings.patch
+cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+    -DSDL_TEST_LIBRARY=OFF -DSDL_X11=OFF -DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_OPENGL=OFF -DSDL_GPU=OFF \
+    -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_HIDAPI=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_DBUS=OFF \
+    -DSDL_ALSA=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_OSS=OFF -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=ON
+# SDL leaves out what it doesn't find without failing.
+for have in VIDEO_DRIVER_WAYLAND VIDEO_OPENGL_EGL VIDEO_OPENGL_ES2 AUDIO_DRIVER_PULSEAUDIO INPUT_LINUXEV; do
+    grep -rqE "^#define SDL_$have 1" sdl3/build/include-config-release
+done
+ninja -C sdl3/build -j3 install
+cmake -S sdl3-ttf -B sdl3-ttf/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" \
+    -DSDL3_DIR="$PWD/sdl/lib/cmake/SDL3" -DBUILD_SHARED_LIBS=OFF -DSDLTTF_SAMPLES=OFF \
+    -DSDLTTF_HARFBUZZ=OFF -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_VENDORED=OFF
+ninja -C sdl3-ttf/build -j3 install
 (
     cd ppsspp
-    while read -r _ lib _; do
-        [[ $lib = psp-*.tgz ]] || continue
-        name=$(basename "$lib" .tgz)
-        path=ext/${name#psp-}
-        case $path in
-            ext/debugger) path=assets/debugger ;;
-            ext/filesystem) path=ext/armips/ext/filesystem ;;
-        esac
-        test -d "$path"
-        unpack "$inputs/$name.tgz" "$path"
-    done </recipe/providers.sources
-    for diff in "$board"/ppsspp-sa/patches/*.patch; do
-        case $diff in
-            */002-fullscreen-drm.patch) git apply --recount "$diff" ;;
-            *) git apply "$diff" ;;
-        esac
-    done
-    git apply --unidiff-zero /recipe/ppsspp.patch
+    git apply /recipe/ppsspp.patch
     cp /recipe/bird-{save,close,psp,psp-job,psp-write,psp-resume}.h .
     git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .
     cp "$CHEEVOS/store.h" bird-cheevos-store.h
-    sed -i 's/set(GIT_VERSION "unknown")/set(GIT_VERSION "v1.20.2")/' git-version.cmake
-    # The Buildroot toolchain supplies A53 and fortify flags and ignores
-    # environment CFLAGS. Normalize only __FILE__ in the native build.
-    if [[ $1 == native-apps ]]; then
-        sed -i '1iadd_compile_options(-ffile-prefix-map=/work/native-apps/ppsspp=/work/providers/ppsspp)' CMakeLists.txt
-    fi
-    # The autotools SDL_ttf CMake file resolves /usr on the builder. Select the cross pkg-config fallback.
-    cmake -S . -B build "${cmake_opts[@]}" -DCMAKE_DISABLE_FIND_PACKAGE_SDL2_ttf=ON -DUSE_SYSTEM_FFMPEG=ON -DBUILD_SHARED_LIBS=OFF \
-        -DUSING_QT_UI=OFF -DUNITTEST=OFF -DSIMULATOR=OFF -DHEADLESS=OFF -DUSE_DISCORD=OFF \
+    # Its assets come from SYSTEM. They must match the program, and a copy on
+    # the card would stay behind at an update. birdOS's one font has nothing
+    # to add to PPSSPP's own, so it doesn't ask Fontconfig at every start.
+    cmake -S . -B build "${cmake_opts[@]}" -DCMAKE_INSTALL_DATADIR=/usr/config \
+        -DSDL3_DIR="$PWD/../sdl/lib/cmake/SDL3" -DSDL3_ttf_DIR="$PWD/../sdl/lib/cmake/SDL3_ttf" \
+        -DCMAKE_DISABLE_FIND_PACKAGE_Fontconfig=ON -DUSE_SYSTEM_FFMPEG=ON -DBUILD_SHARED_LIBS=OFF \
+        -DUNITTEST=OFF -DSIMULATOR=OFF -DHEADLESS=OFF -DUSE_DISCORD=OFF -DUSE_CCACHE=OFF \
         -DUSING_FBDEV=ON -DUSING_EGL=OFF -DUSING_GLES2=ON -DARM_NO_VULKAN=ON -DVULKAN=OFF \
-        -DUSE_VULKAN_DISPLAY_KHR=OFF -DUSING_X11_VULKAN=OFF -DUSE_WAYLAND_WSI=ON -DUSE_SYSTEM_LIBPNG=ON
+        -DUSE_VULKAN_DISPLAY_KHR=OFF -DUSING_X11_VULKAN=OFF -DUSE_WAYLAND_WSI=ON -DPPSSPP_NO_X11=ON \
+        -DUSE_SYSTEM_LIBPNG=ON
+    grep -qF 'ASSETS_DIR=\"/usr/config/ppsspp/assets/\"' build/build.ninja
     if [[ $1 == native-apps ]]; then
-        grep -qF -- '-ffile-prefix-map=/work/native-apps/ppsspp=/work/providers/ppsspp' build/build.ninja
+        grep -qF -- '-ffile-prefix-map=/work/native-apps=/work/providers' build/build.ninja
     fi
     ninja -C build -j3 PPSSPPSDL
     cd build

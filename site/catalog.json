@@ -1849,6 +1849,10 @@
     "reader": "menu",
     "psp": false
    },
+   "km": {
+    "reader": "",
+    "psp": true
+   },
    "ko": {
     "reader": "menu",
     "psp": true
@@ -1879,6 +1883,10 @@
    },
    "nl": {
     "reader": "menu",
+    "psp": true
+   },
+   "nn": {
+    "reader": "",
     "psp": true
    },
    "pl": {

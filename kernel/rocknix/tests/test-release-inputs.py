@@ -244,7 +244,7 @@ class Graph(unittest.TestCase):
             self.assertEqual(lr["reader"]["saved_aliases"],{"vi_VN":"vi"})
             self.assertTrue({"be","vi","vi_VN"} <= set(lr["reader"]["catalog_ids"]))
             self.assertNotIn("be",lr["reader"]["menu_ids"])
-            self.assertTrue({"es_ES","es_LA","he_IL","he_IL_invert","tg_PH"} <= set(lr["ppsspp"]["ini_ids"]))
+            self.assertTrue({"es_ES","es_LA","he_IL","tg_PH"} <= set(lr["ppsspp"]["ini_ids"]))
         self.assertNotIn("drastic",{o["id"] for o in g[0]["optional_outputs"]})
         self.assertIn("drastic",{o["id"] for o in g[1]["optional_outputs"]})
         a32={x["id"] for x in g[2]["optional_outputs"] if x.get("abi")==r.ABI32}
