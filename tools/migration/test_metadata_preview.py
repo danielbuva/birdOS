@@ -113,6 +113,62 @@ class PortableMetadata(unittest.TestCase):
         self.assertIn("PaperPlane media: 5 game records", "\n".join(report_lines("metadata", report)))
         self.assertEqual(verify_backup(self.archive), manifest)
 
+    def test_coverplayer_separate_profiles_and_exact_audio(self):
+        self.put("system/knulli.conf", b"# source")
+        self.put("roms/ports/CoverPlayer/CoverPlayer", b"application bytes, not runnable")
+        self.put("audiobooks/Book One/chapter.mp3", b"original audio fixture")
+        self.put("audiobooks/Book One/cover.jpg", b"original cover fixture")
+        state = "system/configs/coverplayer/CoverPlayer/CoverPlayer/"
+        test = "system/configs/coverplayer-test/CoverPlayer/CoverPlayer/"
+        audio = "/userdata/audiobooks/Book One/chapter.mp3"
+        self.put(state + "progress-v1.txt", (
+            f'COVERPLAYER_PROGRESS 3\nLAST "{audio}"\nROOT "/userdata/audiobooks"\n'
+            f'"{audio}" 123.125 0\n"/userdata/audiobooks/Missing.mp3" 8 1\n'
+            '"/mnt/external/track.mp3" 2 0\n').encode())
+        self.put(state + "bookmarks-v1.txt", f'"{audio}" 5.5\n"{audio}" 123.125\n'.encode())
+        self.put(state + "collections-v1.txt", b'"/userdata/audiobooks/Old"\n')
+        self.put(state + "collections-v2.txt", b'"Book One" "/userdata/audiobooks/Book One" "audiobook"\n')
+        self.put(state + "language-v1.txt", b"en\n")
+        self.put(test + "progress-v1.txt", f'COVERPLAYER_PROGRESS 2\nLAST "{audio}"\n"{audio}" 9 1\n'.encode())
+        manifest = self.prepare("knulli")
+        records = {row["path"]: row for row in manifest["files"]}
+        self.assertEqual(records[state + "progress-v1.txt"]["category"], "application_data")
+        self.assertIsNone(records[state + "progress-v1.txt"]["destination"])
+        self.assertEqual(records[audio.removeprefix("/userdata/")]["destination"],
+                         "MEDIA/LISTEN/audiobooks/Book One/chapter.mp3")
+        report = preview_metadata(self.archive)
+        primary, experimental = report["coverplayer"]
+        self.assertEqual((primary["profile"], experimental["profile"]), ("coverplayer", "coverplayer-test"))
+        files = {row["name"]: row for row in primary["files"]}
+        progress = files["progress-v1.txt"]
+        self.assertEqual(progress["version"], 3)
+        self.assertEqual(progress["last"]["source_sha256"], hashlib.sha256(b"original audio fixture").hexdigest())
+        self.assertEqual([row["status"] for row in progress["entries"]], ["proposed", "unresolved", "retained"])
+        self.assertEqual(progress["entries"][0]["position_seconds"], "123.125")
+        self.assertFalse(progress["entries"][0]["completed"])
+        self.assertEqual([row["position_seconds"] for row in files["bookmarks-v1.txt"]["entries"]], ["5.5", "123.125"])
+        self.assertEqual(files["collections-v2.txt"]["entries"][0]["source_file_count"], 2)
+        self.assertIn("prefers existing v2", files["collections-v1.txt"]["reason"])
+        self.assertEqual(files["language-v1.txt"]["language"], "en")
+        self.assertEqual(experimental["files"][0]["entries"][0]["position_seconds"], "9")
+        self.assertTrue(experimental["files"][0]["entries"][0]["completed"])
+        self.assertFalse(primary["installed"])
+        self.assertIn("CoverPlayer (coverplayer): 5 state files", "\n".join(report_lines("metadata", report)))
+        self.assertEqual(verify_backup(self.archive), manifest)
+
+    def test_coverplayer_legacy_and_empty_named_collection_precedence(self):
+        state = "system/configs/coverplayer/CoverPlayer/CoverPlayer/"
+        self.put("system/knulli.conf", b"# source")
+        self.put("audiobooks/B/part.mp3", b"audio fixture")
+        self.put(state + "progress-v1.txt", b'COVERPLAYER_PROGRESS 1\n"/userdata/audiobooks/B/part.mp3" 1e+02 0\n')
+        self.put(state + "collections-v1.txt", b'"/userdata/audiobooks/B"\n')
+        self.put(state + "collections-v2.txt", b"")
+        self.prepare("knulli")
+        files = {row["name"]: row for row in preview_metadata(self.archive)["coverplayer"][0]["files"]}
+        self.assertEqual(files["progress-v1.txt"]["entries"][0]["position_seconds"], "1e+02")
+        self.assertFalse(files["collections-v1.txt"]["entries"])
+        self.assertFalse(files["collections-v2.txt"]["entries"])
+
     def test_minui_collections_and_display_map(self):
         self.put("Roms/Game Boy (GB)/A.gb", b"game A")
         self.put("Roms/Game Boy (GB)/B.gb", b"game B")
