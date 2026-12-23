@@ -1,0 +1,110 @@
+# Native early entry — experimental, unselected
+
+Board item 1 / boot roadmap step 7. Review branch only; no loader, installed
+image, trust policy, card write or production release changed. The current
+experiment owns only Linux's initial mounts, FIFO, display setup, watchdog
+and early menu dispatch. It is **not** yet a smaller archive or a complete
+native implementation of the card-to-SYSTEM path.
+
+The source overlay builder may explicitly select
+`BIRD_NATIVE_EARLY_INIT=1`; no environment setting selects it for the normal
+production path. The pinned shell rewrite is still generated and checked
+first, then a four-anchor transformation makes it the immutable
+`/bird-init-shell`. No change after startup dispatch: existing FAT gate,
+release verification, L2+R2 rescue, storage repair/failure screens and
+switch-root sequence remain shell-owned. The original BusyBox and fsck.fat
+remain in the early archive. Moving the latter to BIRD would be circular:
+it must work even when BIRD itself cannot be mounted or needs repair.
+
+The native code checks the fixed platform hook shape, reuses the same
+four-mount/FIFO table, unwinds a failed mount pass, and hands alternate
+platforms back to the full shell path. When already mounted, a failed
+native dispatch returns to the shell without mounting a second time.
+Child publication uses a pipe: the owner writes the PID record before
+allowing each child to execute. An exec-status pipe closes on successful
+exec and reports failure before fallback. In a failure path the parent
+retires its own child before starting any replacement. An incomplete mount
+unwind or failure to enter the trusted continuation stops without accessing
+the card. Existing watchdog/failure screen behavior remains in the shell;
+full physical display and failure parity still require the integration
+guest and A. The native child status checks add work; only a measured
+comparison can select this candidate.
+
+## Evidence (host / guest only)
+
+- Exact input init template SHA-256
+  `3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48`.
+  Production rewrite followed by native continuation transformation,
+  syntax checked. The complete remainder from `bird_console()` through
+  FAT, verification, recovery and handover is byte-identical.
+- Host GCC 14.2.0: 19 modeled ordinary dispatch/fallback cases (no host
+  mounts or device writes); existing marker, source-system and doc-link
+  suites pass. Debian Clang/LLD 19.1.7 exact existing arm64 worker recipe
+  produces a stripped static 5,088-byte native executable (SHA-256
+  `b234392b0de2082d1fcc972943acf82b1d1291cff373b76b741887912dc8fe2b`).
+  The old/new shared FIFO helper is 1,432/1,480 bytes. Debian archive
+  signatures and selected package hashes verified; not canonical SDK.
+- Guest: QEMU 10.0.13 TCG Cortex-A53, Debian arm64 Linux 6.12.117
+  (`0c57da85c644612106cba32d3528151c73b752ad72eb0f20b898f677406e5e65`),
+  static BusyBox 1.37.0
+  (`7d93682be37cf6ed46699f6fff546b80bf133cf8ec342c2d04bc23387f78bc34`).
+  Two independent real PID1 starts passed: normal native and a nonempty
+  device hook forcing legacy startup. Actual generated prefix, original
+  watchdog, native /init and real mounts/FIFO/PID records used. An
+  independent stand-in launcher checks PID ownership; no card or SYSTEM
+  attached, no FAT mount, release, physical display or final handover.
+  The existing full guest oracle can use the native ELF plus its
+  continuation; it requires native dispatch rather than silent fallback.
+
+| Isolated changed-file subset | Prior shell | Native candidate |
+| --- | ---: | ---: |
+| Regular file bytes | 44,604 | 50,102 |
+| newc padded bytes | 45,056 | 50,688 |
+| gzip -9 equivalent (zero time) | 13,366 | 15,359 |
+
+This is not the full archive, not a compression prediction, and not a
+latency improvement. It costs 1,993 compressed bytes in this subset.
+The candidate aims to move the first menu earlier by avoiding shell parse
+and a helper exec before dispatch. Removing unused BusyBox functionality
+only after measuring actual normal/rescue paths is a later step. Retain
+the repair tool and shell until dependency/recovery coverage proves a
+smaller self-contained trusted archive.
+
+## Reproduce and accept
+
+Host from the review checkout:
+
+```sh
+./run-host-tests.sh native-early-init early-initramfs-markers source-system doc-links
+```
+
+The disposable guest harness uses the pinned generated **unmodified shell**
+as input (it performs the native transformation itself); compile both
+workers with the existing binary builder and run:
+
+```sh
+sh kernel/rocknix/build-bird-local-binary.sh --build bird-early-init --object /tmp/native-init.o --output /tmp/native-init
+sh kernel/rocknix/build-bird-local-binary.sh --build bird-early-fifo --object /tmp/native-fifo.o --output /tmp/native-fifo
+python3 -B tools/cloud/check-native-early-init.py KERNEL /tmp/native-init /tmp/native-fifo ARM64_BUSYBOX GENERATED_SHELL
+```
+
+The full existing source-built guest, once each profile's volumes exist on
+the owner Mac, should compare shell/native with **four fresh directories**:
+
+```sh
+BIRD_NATIVE_EARLY_INIT=0 BIRD_PROFILE=console-full BIRD_GUEST_DIR=/tmp/bird-early-full-shell tools/system/build.sh boot-test
+BIRD_NATIVE_EARLY_INIT=1 BIRD_PROFILE=console-full BIRD_GUEST_DIR=/tmp/bird-early-full-native tools/system/build.sh boot-test
+BIRD_NATIVE_EARLY_INIT=0 BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=/tmp/bird-early-multi-shell tools/system/build.sh boot-test
+BIRD_NATIVE_EARLY_INIT=1 BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=/tmp/bird-early-multi-native tools/system/build.sh boot-test
+```
+
+Verify each source fixture's normal start through real SYSTEM, final
+bird-init, storage and USB; compare the overlay and joined archive bytes
+with `wc -c` (do not raise the current budget to hide an overrun). Run the
+existing handoff and update/recovery oracles on the candidate, including
+2048 MiB, damaged FAT, wrong/failed release, L2+R2, FIFO/watchdog and
+rescue. The physical acceptance is alternating from-memory tests on A:
+light with picture, usable menu, storage readiness, first-game and failure
+screen correctness, including poweroff/restart. No new installed loader
+or card state is required. Reject if slower or any repair/rescue path
+regresses. The complete native migration and archive reduction remain open.

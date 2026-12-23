@@ -243,7 +243,15 @@ def make_overlay(root, *, zstd=False, handoff=None):
     # Run the packaged PID 1 code through command-line parsing. Stop before
     # recovery and disk operations that require the physical SD controller.
     # QEMU lacks the panel. Substitute its sysfs path only.
-    prefix, _ = extract(overlay, "init").split(b"# main boot sequence\n")
+    entry = extract(overlay, "init")
+    native = entry.startswith(b"\x7fELF")
+    shell = extract(overlay, "bird-init-shell") if native else entry
+    prefix, _ = shell.split(b"# main boot sequence\n")
+    if native:
+        anchor = b"\nunset BIRD_NATIVE_STAGE\n"
+        if prefix.count(anchor) != 1:
+            raise ValueError("missing native startup sentinel")
+        prefix = prefix.replace(anchor, b'\n[ "$BIRD_NATIVE_STAGE" = ready ] || exit 1\nunset BIRD_NATIVE_STAGE\n')
     # Keep older releases testable, but fail if a new release silently
     # takes the slower fstab fallback under normal guest conditions.
     prefix = prefix.replace(b"\nunset BIRD_FRESH_FIFO\n",
@@ -303,7 +311,19 @@ echo ready >/run/bird/bird-storage-anchor-ready
         check = check[:start] + prepare + check[end:finish] + enter
     if b"storage.content_device\tstring\t/dev/mmcblk0p2" in contract:
         check = check.replace(b"/dev/mmcblk0p6", b"/dev/mmcblk0p2")
-    data.extend(record("bird-check", prefix + fixed + check, 0o100755))
+    if native:
+        # Run the real packaged executable, with our usual disposable
+        # synthetic storage/launcher oracle as its shell continuation.
+        # Hardware backlight does not exist in QEMU: the synthetic panel
+        # must stay unchanged if the native dispatch really ran.
+        check = check.replace(b'[ "$(cat /test-panel/brightness)" = 250 ]',
+                              b'[ "$(cat /test-panel/brightness)" = 0 ]')
+        check = check.replace(b'[ "$(cat /test-panel/bl_power)" = 0 ]',
+                              b'[ "$(cat /test-panel/bl_power)" = 4 ]')
+        data.extend(record("bird-check", entry, 0o100755))
+        data.extend(record("bird-init-shell", prefix + fixed + check, 0o100755))
+    else:
+        data.extend(record("bird-check", prefix + fixed + check, 0o100755))
     data.extend(record("TRAILER!!!"))
     data.extend(bytes(-len(data) % 512))
     return release, data
