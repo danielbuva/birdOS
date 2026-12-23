@@ -229,11 +229,17 @@ unless it says measured.
 
 **The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
 
-1. **`bird-boot` as it is** in `next-b`, from `5939d035`: ten starts on A from memory first. Everything below builds on it.
+1. **`bird-boot` as it is** in `next-b` (`1c9d2aa6`, from `5939d035`). Everything below builds on it. **Run on A from memory, 2026-12-23: 11 of 11 starts
+   clean, 292.2 ms (292.2 to 292.4, n=10) from its first mark to Linux** against 363.2 for Loader 2's U-Boot, so 71 ms. Nothing changed in Linux: menu 129, storage 427.5,
+   applications 790. Told that the last start did not finish, it handed over to U-Boot, which started the card's build (n=1). That start took 963 ms
+   to Linux, probably U-Boot's safe mode. **Next: the loader file on A, with dani's typed words and dani beside it.** Only that shows what BL31 saves, a start from
+   power-off, and turning off with the small tree.
    **In the same slot on A: the panel woken by `bird-boot`.** It does that already, but Linux only takes the panel over with
    `panel_early=1`. Today the menu is usable at about 130 ms of kernel time and the picture comes at 263 (260 to 263, n=5), so
    **a person waits 133 ms for a menu that is ready.** With the loader's wake the picture should come at the first mode switch,
    near 130, with every wait kept. The panel's own status proves it is awake. It stays off until dani has watched it once.
+   **Run on A from memory: the picture comes at 114 ms of kernel time (113 to 118) instead of 260 (256 to 266), n=5 each**, the backlight at about 234 instead of 380
+   (sums), menu and applications as before. The panel answered awake and on in all ten. Nobody was watching the screen.
    The film must also show whether the light flashes: `bird-early.sh` turns the backlight on by itself, before the panel
    driver's second 120 ms wait is over.
 2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word

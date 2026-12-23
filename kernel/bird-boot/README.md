@@ -156,7 +156,7 @@ card. Add `,bird-boot` to the `items` file next to the new loader, then run
   reviewed. [birdjump](../uboot-fast/jump/README.md) starts it from RAM on A,
   which needs no loader write. Linux switches the card off before it, so the
   payload sets the card up first, as the first stage would. Two forms, both
-  started by [trial.py](../uboot-fast/jump/trial.py), neither run on a unit yet:
+  started by [trial.py](../uboot-fast/jump/trial.py), both [run on A](../../docs/BOOT_STAGES.md) without a fault on 2026-12-23:
   - **The exact one:** `check/jump-payload.sh - DIRECTORY` takes the bird-boot that
     was built for a loader file. `trial.py --installed --times 10` starts the
     card's own build with it. Sector 384 holds no U-Boot there, so every stop
