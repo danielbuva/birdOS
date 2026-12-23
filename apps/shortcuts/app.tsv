@@ -1,0 +1,10 @@
+birdapp	1
+id	shortcuts
+number	1
+version	1.0
+name	Shortcuts
+about	Choose the button shortcuts used in games
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/shortcuts
+row	manage.hardware	SHORTCUTS
