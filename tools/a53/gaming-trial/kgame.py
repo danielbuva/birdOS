@@ -1,6 +1,7 @@
 # On B, detached. argv: OUT GAME ARM...   GAME is PSP or DS. ARM is LEAD[r], e.g. 0 3 3r 4r. One launch per arm, 40 presses and 30 s of play each.
 # LEAD@X picks settings for the PSP, on a copy of its SYSTEM folder: a as it is, b FrameSkip 0, c also without copy_image, d as it is with the trial driver.
 # LEAD@KEY=VALUE,KEY=VALUE sets those lines in a file for this game, a copy of the main one, which the start script never rewrites.
+# SECTION/KEY=VALUE also works where the file has no such line yet. ASSETS is another folder of PPSSPP's own files.
 # LEAD@count counts the graphics calls into gl.txt. It slows the game, so use it only for the counts.
 # The race's sound goes to snd-*.f32 and choppy.jsonl for choppy-sum.py.
 # GAMEBIN is another build of the game's program. PRESSES is 40 by default.
@@ -47,7 +48,10 @@ def settings(x):
     if '=' in x:
         # PPSSPP takes everything from the game's file, the buttons too: what is missing there is its default, not the main file's value
         t=open(f,encoding='utf-8-sig').read()
-        for a,b in (y.split('=') for y in x.split(',')): t,n=re.subn(rf'(?m)^{a} = .*$',f'{a} = {b}',t); assert n==1,(a,n)
+        for a,b in (y.split('=') for y in x.split(',')):
+            z,a=a.split('/') if '/' in a else ('',a); t,n=re.subn(rf'(?m)^{a} = .*$',f'{a} = {b}',t)
+            if z and not n: t,n=re.subn(rf'(?m)^\[{z}\]$',f'[{z}]\n{a} = {b}',t)
+            assert n==1,(a,n)
         for g in IDS: open(L+f'sys/{g}_ppsspp.ini','w').write(t+'\n'+open(L+'sys/controls.ini',encoding='utf-8-sig').read())
     if x in ('b','c'): t,n=re.subn(r'(?m)^FrameSkip = .*$','FrameSkip = 0',open(f,encoding='utf-8-sig').read()); assert n==1; open(f,'w').write(t)
     bind(L+'sys',SYS)
@@ -100,7 +104,7 @@ def play(arm,whole):
     o['used']={g:re.findall(r'(?m)^(?:FrameSkip|AutoFrameSkip|SkipGPUReadbackMode|BloomHack|SkipBufferEffects) = .*$',r(SYS+f'/{g}ppsspp.ini')) for g in ['']+[i+'_' for i in IDS]}
     return o
 try:
-    wrapper('kiosk','/flash/bird/bird-kiosk',f'BIRD_KIOSK_COMMIT_LEAD_MS=$(cat {L}lead); export BIRD_KIOSK_COMMIT_LEAD_MS\n[ ! -s {L}gameenv ] || . {L}gameenv\n'); open(L+'game-real','a').close(); bind(os.environ.get('GAMEBIN') or exe,L+'game-real'); bind(L+'pre',exe)
+    wrapper('kiosk','/flash/bird/bird-kiosk',f'BIRD_KIOSK_COMMIT_LEAD_MS=$(cat {L}lead); export BIRD_KIOSK_COMMIT_LEAD_MS\n[ ! -s {L}gameenv ] || . {L}gameenv\n'); os.environ.get('ASSETS') and bind(os.environ['ASSETS'],'/storage/.config/ppsspp/assets'); open(L+'game-real','a').close(); bind(os.environ.get('GAMEBIN') or exe,L+'game-real'); bind(L+'pre',exe)
     for a in sys.argv[3:]:
         try: out.write(json.dumps(session(a))+'\n')
         except Exception as x: out.write(json.dumps(dict(game=rel,arm=a,error=repr(x)))+'\n')

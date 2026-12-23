@@ -73,6 +73,7 @@ def measure(s):
     o['m'].append(dict(seconds=round((u-t)/1e9, 2), pictures=round(len(shown)/(u-t)*1e9, 1), stay=dict(sorted(stay.items())), idle=round((b[3]+b[4]-a[3]-a[4])/(sum(b)-sum(a))*100)))
 try:
     exe = '/usr/bin/ppsspp' if build == 'shipped' else build
+    if os.environ.get('ASSETS') and build != 'shipped': bind(os.environ['ASSETS'], '/storage/.config/ppsspp/assets')
     if build == 'shipped': open(L+'psp-orig', 'a').close(); bind(exe, L+'psp-orig'); exe = L+'psp-orig'
     open(L+'pos-wrap', 'w').write(f'#!/bin/sh\nexport LD_PRELOAD={L}probe3.so\nexec {exe} "$@"'+(f' --state={o["state"]}' if o['state'] else '')+'\n'); os.chmod(L+'pos-wrap', 0o755); bind(L+'pos-wrap', '/usr/bin/ppsspp')
     if rom != '-': bind(rom, GAME)

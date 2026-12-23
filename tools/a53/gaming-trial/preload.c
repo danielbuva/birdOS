@@ -1,5 +1,5 @@
-// Lab only. preload LIST READERS   Brings unpacked pages of SYSTEM's files into memory: reads one byte of each 128 KiB block, squashfs then unpacks the whole block.
-// A line of LIST: a path, then the numbers of the blocks, or nothing for all of them. READERS threads take the lines' blocks by turns. Prints ms and blocks.
+// Lab only. preload LIST READERS [idle]   Brings unpacked pages of SYSTEM's files into memory: reads one byte of each 128 KiB block, squashfs then unpacks the whole block.
+// A line of LIST: a path, then the numbers of the blocks, or nothing for all of them. READERS threads take the lines' blocks by turns. With idle: nice 19, idle card priority. Prints ms and blocks.
 // clang --target=aarch64-linux-gnu --sysroot=SYSROOT -fuse-ld=lld -mcpu=cortex-a53 -O2 -static preload.c -o preload
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 enum { MOST = 65536, BLOCK = 131072 };
@@ -22,8 +24,9 @@ static void *reader(void *unused) {
     return unused;
 }
 int main(int count, char **words) {
-    FILE *list = count == 3 ? fopen(words[1], "r") : NULL;
-    if (!list) { fputs("use: preload LIST READERS\n", stderr); return 2; }
+    FILE *list = count >= 3 ? fopen(words[1], "r") : NULL;
+    if (!list) { fputs("use: preload LIST READERS [idle]\n", stderr); return 2; }
+    if (count > 3) { setpriority(PRIO_PROCESS, 0, 19); syscall(SYS_ioprio_set, 1, 0, 3 << 13); }
     double start = now();
     static char line[65536];
     while (fgets(line, sizeof line, list)) {

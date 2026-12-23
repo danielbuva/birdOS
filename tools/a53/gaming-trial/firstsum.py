@@ -13,14 +13,14 @@ for d in rows:
         m = re.match(r'(-?[\d.]+) (\d+) (.*?) (\w+)((?: ".*")?.*) = (-?\d+) took ([\d.]+)(.*)', l)
         if not m: continue
         t, id_, who, call, arg, res, took, cost = float(m[1])+off, m[2], m[3], m[4], m[5], m[6], float(m[7]), m[8]
-        if t > d['picture']+30 or t > UNTIL: continue
+        if t > (d['picture'] or d['sound'])+30 or t > UNTIL: continue
         names[id_] = who; what = f'{call}{arg[:90]} = {res}'
         if id_ in last and t-last[id_][0] >= OVER: out.append((last[id_][0], t-last[id_][0], id_, 'RUNS after '+last[id_][1]+'   before '+what))
         if call == 'execve' and res == '0': out.append((t, took, id_, 'STARTS'+arg+cost))
         elif took >= OVER: out.append((t, took, id_, ('~ ' if call in WAIT else '')+what+cost))
         elif cost and ('libretro.so' in arg or 'd 0xb' in arg): out.append((t, took, id_, 'MARK '+what+cost))
         last[id_] = (t+took, what)
-    for k in K: out.append((d[k], 0, '', '-------- '+k))
+    for k in K: d[k] is None or out.append((d[k], 0, '', '-------- '+k))
     marks = 0
     for t, n, i, w in sorted(out):
         if w.startswith('MARK ioctl'): marks += 1
