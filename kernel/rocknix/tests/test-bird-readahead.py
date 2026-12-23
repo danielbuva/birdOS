@@ -7,6 +7,44 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+# Existing guest fixture's new late three-arm scenario is tested on the
+# host without launching QEMU or touching any block device.
+import runpy
+harness = runpy.run_path(str(ROOT / "tools/cloud/check-first-game-prefetch.py"))
+cohorts, parse = harness["cohorts"], harness["parse_serial"]
+rows = list(cohorts("late-cancel", 6))
+assert len(rows) == 72
+for delay in ("queued", "0", "0.5", "none"):
+    arms = [variant for d, variant in rows if d == delay]
+    assert all(arms.count(x) == 6 for x in ("late", "late-dd128", "late-cancel"))
+    assert all(set(arms[i:i+3]) == {"late", "late-dd128", "late-cancel"} for i in range(0, 18, 3))
+    assert all(arms[i::3].count(x) == 2 for i in range(3) for x in ("late", "late-dd128", "late-cancel"))
+assert list(cohorts("early", 1)) == [("0", "late"), ("0", "early"), ("0.5", "late"), ("0.5", "early")]
+selected = "P1 ready 0.10\nP1 boot_files 0.30\nP1 request 0.30\nP1 provider_files 0.50\nP1 warm_done 0.60\n"
+idle = "P1 ready 0.10\nP1 boot_files 0.30\nP1 warm_done 0.90\n"
+queued = selected + "bird-readahead status=cancelled bytes=0\n"
+complete = idle + f"bird-readahead status=complete bytes={20 << 20}\n"
+assert parse(queued, "late-cancel", "queued")["provider_read_ms"] == 200
+assert parse(complete, "late-cancel", "none")["total_ms"] is None
+assert parse(complete, "late-cancel", "none")["late_wait_observed_ms"] == 600
+assert parse(selected, "late-dd128", "0")["provider_read_ms"] == 200
+assert parse(selected, "late", "0")["warming"] == "baseline-dd"
+assert parse(selected + "bird-readahead status=cancelled bytes=131072\n", "early", "0")["warm_bytes"] == 131072
+for bad, variant, delay in ((queued.replace("bytes=0", "bytes=1"), "late-cancel", "queued"),
+                            (complete.replace("complete", "cancelled"), "late-cancel", "none"),
+                            (complete.replace(str(20 << 20), str((20 << 20)+1)), "late-cancel", "none"),
+                            (queued + "P1 ready 0.10\n", "late-cancel", "queued"),
+                            (selected.replace("0.50", "0.20"), "late", "0"),
+                            (selected, "late-cancel", "0"),
+                            (queued, "late", "0")):
+    try:
+        parse(bad, variant, delay)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError((bad, variant, delay))
+subprocess.run(["sh", "-n"], input=harness["INIT"], text=True, check=True)
+print("ok - late guest cohort balance and strict synthetic serial acceptance")
 if not sys.platform.startswith("linux"):
     print("SKIP: requires Linux inotify")
     raise SystemExit(77)
