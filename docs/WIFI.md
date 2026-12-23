@@ -92,7 +92,12 @@ WPA2/WPA3 transition networks use WPA-PSK.
 - **Memory.** No resident process. The screen is part of the on-demand
   input tester: 16,752 bytes more on disk, nothing resident when closed.
 - **Battery.** The radio and the network stack run only while the screen is
-  open, as they already do around PortMaster.
+  open, as they already do around PortMaster. While on, the radio sleeps between
+  the router's beacons: that is the driver's default (source) and nothing here changes it.
+  It costs delay. nuubOS measured 65 to 95 ms of ping with it and 3.7 ms without
+  on the same radio, so streaming and netplay should switch it off while they run.
+  Its driver patch `0108` also wakes the radio for small transfers, which it saw
+  crawl at 6 KB/s. Not tried here ([row 4](UPSTREAM_FIXES.md#take-next-in-this-order), [B29](HANDHELD_CHECKS.md#3-on-b-speed-and-power)).
 - **Storage.** 16,752 bytes in `bird-input-tester` and about 14 KB of shell.
   A build with `-DBIRD_NO_WIFI` is byte for byte the input tester without
   this work (checked by `test-wifi-screen-c.sh`).

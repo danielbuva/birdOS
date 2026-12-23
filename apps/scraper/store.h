@@ -87,6 +87,7 @@ static bool store_open(struct store *s, const char *folder, const char *system)
             free(table);
     }
     s->end = ((art_u64)st.st_size + ART_UNIT - 1) / ART_UNIT;
+    s->end += !s->end;                  /* nothing is at 0, which means "none" */
     unsigned count = best ? ((struct art_head *)best)->count : 0;
     s->room = count + 256;
     s->entry = malloc(s->room * sizeof(*s->entry));
@@ -98,7 +99,9 @@ static bool store_open(struct store *s, const char *folder, const char *system)
     for (unsigned i = 0; i < count; i++) {
         struct art_entry e = ((struct art_entry *)((struct art_head *)best + 1))[i];
         art_u64 last = art_offset(&e, 1) + art_bytes(art_small(e.width), art_small(e.height));
-        if (e.width > ART_SIDE || e.height > ART_SIDE || (e.width && last > (art_u64)st.st_size))
+        if (e.about && (e.about + 1ULL) * ART_UNIT > (art_u64)st.st_size)
+            e.about = 0;
+        if (e.width > ART_WIDTH || e.height > ART_HEIGHT || (e.width && last > (art_u64)st.st_size))
             continue;           /* its pixels are gone: fetch it again */
         if (e.width) {
             s->by_picture[s->pictures].picture = e.picture;
@@ -124,10 +127,12 @@ static const struct art_entry *store_find_picture(struct store *s, art_u64 pictu
     return found ? &s->entry[((__typeof__(s->by_picture))found)->entry] : NULL;
 }
 
-/* With the lock held. */
-static bool store_set(struct store *s, const struct art_entry *e)
+/* With the lock held. *place is where the game's entry is, or -1 for a game
+ * not set in this run. Its details stay unless e brings some. */
+static bool store_set(struct store *s, const struct art_entry *e, int *place)
 {
-    struct art_entry *old = store_find(s, e->game);
+    struct art_entry *old = *place >= 0 ? &s->entry[*place] : store_find(s, e->game);
+    struct art_entry new = *e;
     if (!old) {
         if (s->count == s->room) {
             struct art_entry *more = realloc(s->entry, (s->room + 1024) * sizeof(*more));
@@ -136,8 +141,14 @@ static bool store_set(struct store *s, const struct art_entry *e)
             s->entry = more, s->room += 1024;
         }
         old = &s->entry[s->count++];
+        memset(old, 0, sizeof(*old));
     }
-    *old = *e;
+    if (!new.about) {
+        new.about = old->about;
+        memcpy(new.about_sum, old->about_sum, sizeof(new.about_sum));
+    }
+    *old = new;
+    *place = (int)(old - s->entry);
     return s->dirty = true;
 }
 
