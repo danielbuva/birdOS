@@ -191,6 +191,23 @@ It rejects mismatched client sets and owner PIDs, and reports no
 percentage as exact GPU utilization. The owner must keep the same process
 lifetime and device in both snapshots. Driver counters not measured here.
 
+## PaperPlane's settings against our seed (source, Dec 23)
+
+Read in the pinned source (`afbc66a`). PaperPlane's own program is newer (`ad7d299`), so its unset
+values were not compared.
+
+| Setting | Ours | PaperPlane | Can it matter for WipEout Pulse here? |
+| --- | --- | --- | --- |
+| `SkipGPUReadbackMode` | 1, skip | 1, skip | Same already. 0 reads back and is the accurate one, 2 copies to a texture |
+| `BloomHack` | 2 | 3 | No. `compat.ini` forces 3 for this game, and at internal resolution 1 the value changes nothing in any game (`FramebufferManagerCommon.cpp`, `force1x`) |
+| `AnisotropyLevel` | 4 | 0 | No. The OpenGL texture cache always passes 0 |
+| `RenderDuplicateFrames` | True | False | No. It only counts when `FrameSkip` is 0 |
+| `FrameSkip`, automatic | 3, fixed | 1, automatic | **Yes**, the only one |
+
+So settings don't explain PaperPlane's 31 to 58 pictures a second against our 15. Left are the GPU
+clock, Mesa with its buffer patch and the PPSSPP version. Not yet run on a unit: read-back 0 and 2, a
+count of real read-backs, and frame skip 1, 2 and automatic 1 with the best of the patches below.
+
 ## Three independent graphics trials (source and host, Dec 23)
 
 [Owner P2 follow-on](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7980529470)

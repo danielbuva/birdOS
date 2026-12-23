@@ -80,8 +80,15 @@ cores_prepare_source() {
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend.
         snes9x) recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0 ;;
-        # Load a state right after saving one, as undo does.
-        flycast2021) recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0 ;;
+        # Load a state right after saving one, as undo does. Tell the driver each
+        # draw's vertex range. Unpack large disc reads beside the game, at a steady
+        # pace, which pays for the pictures the range adds: they belong together. The
+        # new name of the option keeps old saved settings from turning that off.
+        flycast2021)
+            recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
+            sed -i 's/"_gdrom_fast_loading"/"_disc_fast_loading"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
+            recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0 ;;
         # Copy pictures on the GPU, and don't draw the same one again.
         mupen64plus_next)
             recipe_patch "$recipe/mupen-blit.patch" -p1 --fuzz=0

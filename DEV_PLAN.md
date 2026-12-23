@@ -204,7 +204,7 @@ go back to build 13. C has no older build. The next build must contain the
 | --- | --- | --- |
 | Faster start | One roadmap from the first instruction to the first game, with our own version of every part. First loader stage at Codex, panel next, the film against PaperPlane last. Build 15 brought the zstd kernel, FAT gate and release check | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
 | Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
-| Dreamcast pictures and sound | N64 is on `main`. Two Dreamcast patches wait: the sound got worse with them | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
+| Heavy games | N64 and Dreamcast fixes are on `main`. ParaLLEl N64 runs F-Zero X at 97% on A and is being checked in more games. PSP is next | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | 48 ms sound buffer | A patch on `main` that no build uses | [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | Loader 1 (`3fa22401`) stays on A by dani's decision of 2026-12-23: menu at 690 ms after a restart, 900 before. B, C and new cards keep `fe50103b`. Loader 2 is written and built, on no card. | [First-stage results](docs/FIRST_STAGE_RESULTS.md) |
@@ -215,7 +215,6 @@ go back to build 13. C has no older build. The next build must contain the
 **Branches that stay until their work lands:**
 
 - `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
-- `claude/project-thread-cjmaol`: the Dreamcast recipes and the measuring scripts. Don't merge it as it is.
 
 **Host tests:** all of them on 065b74f4, 2026-12-22, Linux: 151 passed, none failed,
 10 skipped for missing inputs; two of those passed later. Up to 9292b2e7 only the 24 tests its
@@ -356,7 +355,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
 | N64 games run slow and sound broken (Super Mario 64 at half speed, F-Zero X at a quarter) | All builds up to 13 | [Fixed on `main`](docs/GAMING_STACK.md#the-n64-fix-on-a) for Super Mario 64 and Mario Kart 64, not installed. F-Zero X reaches 56% and still sounds bad |
-| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | A and B | [Open](docs/GAMING_STACK.md#soulcaliburs-sound) |
+| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | All builds up to 16 | [Fixed on `main`](docs/GAMING_STACK.md#soulcaliburs-sound), measured on A, not installed |
 | Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [The wait is off on `main`](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), in the next build |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
@@ -371,7 +370,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | Files in `tools/system/` | Fix | Waits on |
 | --- | --- | --- |
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
-| `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [The fight's sound breaks up with them](docs/GAMING_STACK.md#soulcaliburs-sound) |
+| `flycast-wait.patch` | Waits for a Dreamcast picture instead of dropping it | [A reason](docs/GAMING_STACK.md#soulcaliburs-sound): it adds nothing beside the range patch |
 | `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | A value per system: heavy games stall longer than 64 ms already. Then a trial on a unit, headphones by a person |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no

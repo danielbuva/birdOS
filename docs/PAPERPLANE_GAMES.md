@@ -7,12 +7,12 @@ The start and menu are in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md); what we do abou
 
 ## Where birdOS is behind
 
-| Game | PaperPlane | birdOS on B, build 12 | Our unlanded fixes | Likely reason |
+| Game | PaperPlane | birdOS on B, build 12 | Our fixes on `main` | Likely reason |
 | --- | --- | --- | --- | --- |
 | N64 F-Zero X, race | **99.7 to 99.9% speed** | 26% | 56 to 57% | Another emulator: ParaLLEl N64 with the gln64 plugin |
 | N64 Super Mario 64, castle grounds | **99.9%** | 50% | 100% | The same. Press to picture 65 against 93 ms |
 | N64 Mario Kart 64, race | **100%** by the race clock | not measured | 99% | The same |
-| Dreamcast Soulcalibur, fight | **57.4 pictures a second** | 38.25 | 57.5 | Exact index ranges (`idxrange`), the idea of our `flycast-range` patch |
+| Dreamcast Soulcalibur, fight | **57.4 pictures a second**, 55.6 at our clocks | 38.25 | 55.5 | Exact index ranges (`idxrange`), the idea of our `flycast-range` patch |
 | GBA V-Rally 3 | 14 to 20% of a core | about 40% (6.7 ms a picture) | | gpSP's recompiler against mGBA. Both hold full speed, so this is battery, and gpSP is less accurate |
 
 **Ahead or level.** Press to picture is far quicker on birdOS in the Mega Drive game (23 against
