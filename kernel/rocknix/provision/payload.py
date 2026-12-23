@@ -266,8 +266,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
     for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
-                 "bird-battery-policy.h", "menu.generated.h", "bird-menu-tree.h"):
+                 "bird-battery-policy.h", "menu.generated.h", "bird-menu-tree.h",
+                 "bird-pictures.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
+    shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
     run(sys.executable, ROOT/"generate-device-contract.py", contract, private/"bird-device-contract.h")
     empty = work/"empty"
     empty.mkdir()

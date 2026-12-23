@@ -35,6 +35,15 @@ typedef signed long s64;
 #include "menu.generated.h"
 #include "catalog.generated.h"
 #include "theme.generated.h"
+/* A build from a private launcher folder has a copy there. */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wshift-op-parentheses"
+#if __has_include("bird-art.h")
+#include "bird-art.h"
+#else
+#include "../apps/scraper/bird-art.h"
+#endif
+#pragma clang diagnostic pop
 
 /* A solid-color background (configurator "solid color" / "no background",
  * BIRD_BACKGROUND_COLOR at build time) needs no static base: the launcher
@@ -152,7 +161,7 @@ typedef signed long s64;
 #endif
 #define UI_RESUME_MAGIC 0x42495246U
 #define FRAME_RESUME_MAGIC 0x4246524dU
-#define FRAME_RESUME_VERSION 10U
+#define FRAME_RESUME_VERSION 11U
 #ifndef FAVORITES_PATH
 #define FAVORITES_PATH "/storage/bird-data/Bird/state/favorites.txt"
 #endif
@@ -321,11 +330,16 @@ struct fb_var_screeninfo {
     u32 reserved[4];
 };
 
-#define MENU_FRAME_X 160
-#define MENU_FRAME_RIGHT 560
+/* The top bar and the list stand at frame_x: in the middle, or at the left with
+ * a picture beside them. The footer never moves. */
+#define FRAME_HOME_X 160
+#define FRAME_ASIDE_X 8
+static int frame_x = FRAME_HOME_X;
+#define MENU_FRAME_X frame_x
+#define MENU_FRAME_RIGHT (MENU_FRAME_X + MENU_TOP_BAR_WIDTH)
 #define MENU_TOP_BAR_X MENU_FRAME_X
 #define MENU_TOP_BAR_Y 36
-#define MENU_TOP_BAR_WIDTH (MENU_FRAME_RIGHT - MENU_FRAME_X)
+#define MENU_TOP_BAR_WIDTH 400
 #define MENU_TOP_BAR_H 40
 #define SIDEBAR_X MENU_FRAME_X
 #define SIDEBAR_Y 104
@@ -333,11 +347,17 @@ struct fb_var_screeninfo {
 #define MENU_LEFT (SIDEBAR_X + SIDEBAR_WIDTH)
 #define MENU_CONTENT_Y SIDEBAR_Y
 #define MENU_CONTENT_RIGHT MENU_FRAME_RIGHT
-#define MENU_CONTENT_WIDTH (MENU_CONTENT_RIGHT - MENU_LEFT)
+#define MENU_CONTENT_WIDTH (MENU_TOP_BAR_WIDTH - SIDEBAR_WIDTH)
 #define MENU_CONTENT_H 288
+#define MENU_SHADOW_H 3
+/* The panel for a game's picture, right of the list. */
+#define BESIDE_X (FRAME_ASIDE_X + MENU_TOP_BAR_WIDTH)
+#define BESIDE_Y MENU_TOP_BAR_Y
+#define BESIDE_WIDTH 304
+#define BESIDE_H (MENU_CONTENT_Y + MENU_CONTENT_H - BESIDE_Y)
 #define MENU_DIVIDER_WIDTH 10
 #define MENU_ROW_LEFT (MENU_LEFT + MENU_DIVIDER_WIDTH)
-#define MENU_ROW_WIDTH (MENU_CONTENT_RIGHT - MENU_ROW_LEFT)
+#define MENU_ROW_WIDTH (MENU_CONTENT_WIDTH - MENU_DIVIDER_WIDTH)
 #define MENU_ROW_SPACING 32
 #define MENU_ROW_H MENU_ROW_SPACING
 #define MENU_ROW_START_Y (MENU_CONTENT_Y + 5)
@@ -359,6 +379,7 @@ struct fb_var_screeninfo {
 #define MENU_TEXT_WINDOW_WIDTH \
     (MENU_LIST_TEXT_LIMIT * 6U * MENU_ITEM_SCALE_X)
 #define MENU_TEXT_WINDOW_H (7 * MENU_ITEM_SCALE_Y)
+#define MENU_FOOTER_X FRAME_HOME_X
 #define MENU_FOOTER_Y 404
 #define MENU_FOOTER_H 60
 #define MENU_STATUS_Y 407
@@ -368,9 +389,9 @@ struct fb_var_screeninfo {
 #define BREADCRUMB_TEXT_LIMIT 23U
 #define MENU_HELP_Y 429
 #define MENU_CONTROL_TEXT_GAP 6
-#define MENU_BATTERY_ICON_MIN_X 489
+#define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
-#define MENU_BATTERY_TEXT_RIGHT 552
+#define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
 #define MENU_SCROLL_INITIAL_DELAY_MS 2500U
 #define MENU_SCROLL_STEP_MS 150U
 #define MENU_SCROLL_GAP 3U
@@ -476,6 +497,7 @@ struct frame_resume_state {
     u32 recent_items[RECENT_MAX];
     u32 favorite_place_count;
     u32 favorite_places[FAVORITE_PLACES_MAX];
+    u32 beside; /* the list stood left, with a picture */
     /* Read one extra byte to reject trailing data even for a full card. */
     u8 favorites[CATALOG_FAVORITES_BYTES + 1U];
 };
@@ -510,6 +532,7 @@ static struct fb_var_screeninfo fb_var;
 static struct fb_fix_screeninfo fb_fix;
 static volatile u8 *fb;
 static int return_y;
+static int return_rows = RETURN_ROWS;
 static int fb_fd = -1;
 #ifdef BIRD_STATIC_BASE_PATH
 static const u8 *static_base;
@@ -615,9 +638,17 @@ static int catalog_runtime_active;
 static u8 menu_row[MENU_ROWS_MAX];
 static u32 menu_row_count;
 static u32 menu_row_muted; /* a bit a tile, on Home only */
+static int pictures_installed; /* the scraper is one of the installed apps */
+#define BESIDE_CLOSED 0
+#define BESIDE_SLIDING 1
+#define BESIDE_OPEN 2
+static int beside;
 /* A setting row shows its value once the card has been read. */
 static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
+#define SETTING_UNKNOWN 0xffU
+#define PICTURES_OFF 1U /* the second choice in menu.tsv */
+static u32 pictures_mode = SETTING_UNKNOWN; /* until a list is open */
 static int setting_failed;
 static char reserve_text[20];
 #ifdef BIRD_TILE_WORD
@@ -3570,6 +3601,7 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
     state->catalog_id_b = catalog.id_b;
     state->favorites_bytes = catalog_favorites_bytes();
     state->scroll_offset = selected_text_scroll.offset;
+    state->beside = beside != BESIDE_CLOSED;
     /* Opening something leaves the list as it is, so the next menu needs no
      * read. After a row of the tree it is read again: importing saves can
      * rename games. */
@@ -3709,12 +3741,15 @@ static void restore_frame_resume_snapshot(
     frame_recovery_snapshot_restored = 1;
 }
 
+static void restore_beside(void);
+
 static u32 restore_frame_resume_candidate(
     const struct frame_resume_state *state) {
     /* read_frame_resume_candidate already checked this private snapshot.
      * Input may still be missing. Never publish an interactive row then. */
     if (input_fd < 0) return FRAME_RECOVERY_MISMATCH;
     restore_frame_resume_snapshot(state);
+    if (state->beside) restore_beside();
     return FRAME_RECOVERY_REBUILT;
 }
 
@@ -4196,7 +4231,7 @@ static void rg34xx_rectangle(int x, int y, int width, int height, u32 value) {
 static int clip_return_rows(int *y, int *height) {
     int top = *y < return_y ? return_y : *y;
     int end = *y + *height;
-    if (end > return_y + RETURN_ROWS) end = return_y + RETURN_ROWS;
+    if (end > return_y + return_rows) end = return_y + return_rows;
     *y = top - return_y;
     *height = end - top;
     return *height > 0;
@@ -4514,7 +4549,7 @@ static void capture_footer_background(void) {
         const volatile u64 *source =
             (const volatile u64 *)(fb +
                 (u64)(MENU_FOOTER_Y + row) * RG34XX_FB_STRIDE +
-                MENU_FRAME_X * 4U);
+                MENU_FOOTER_X * 4U);
         u64 *target = footer_background +
             row * (MENU_TOP_BAR_WIDTH / 2U);
         u32 pair;
@@ -4529,23 +4564,23 @@ static void restore_footer_background(int y, int height) {
     int source_y = y - MENU_FOOTER_Y;
     if (source_y < 0 || source_y + height > MENU_FOOTER_H) return;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
-        rectangle(MENU_FRAME_X, y, MENU_TOP_BAR_WIDTH, height,
+        rectangle(MENU_FOOTER_X, y, MENU_TOP_BAR_WIDTH, height,
                   BIRD_BACKGROUND_FILL);
         return;
     }
-    BIRD_PROFILE_RECTANGLE(MENU_FRAME_X, y, MENU_TOP_BAR_WIDTH, height);
+    BIRD_PROFILE_RECTANGLE(MENU_FOOTER_X, y, MENU_TOP_BAR_WIDTH, height);
     for (row = 0U; row < (u32)height; row++) {
         const u64 *source;
         volatile u64 *target = (volatile u64 *)(fb +
             (u64)(y + (int)row) * RG34XX_FB_STRIDE +
-            MENU_FRAME_X * 4U);
+            MENU_FOOTER_X * 4U);
         u32 pairs = MENU_TOP_BAR_WIDTH / 2U;
         if (static_base_is_available()) {
 #ifdef BIRD_STATIC_BASE_PATH
             source = (const u64 *)(static_base + THEME_RESTORE_FOOTER_OFFSET +
                 (u64)(y + (int)row - THEME_RESTORE_FOOTER_Y0) *
                     THEME_RESTORE_FOOTER_STRIDE +
-                (MENU_FRAME_X - THEME_RESTORE_FOOTER_X0) * 4U);
+                (MENU_FOOTER_X - THEME_RESTORE_FOOTER_X0) * 4U);
 #else
             source = 0;
 #endif
@@ -4553,7 +4588,7 @@ static void restore_footer_background(int y, int height) {
             source = footer_background +
                 (u32)(source_y + (int)row) * pairs;
         else {
-            rectangle(MENU_FRAME_X, y + (int)row,
+            rectangle(MENU_FOOTER_X, y + (int)row,
                       MENU_TOP_BAR_WIDTH, 1, BIRD_BACKGROUND_FILL);
             continue;
         }
@@ -4583,7 +4618,7 @@ static void draw_content_background(const struct launcher_palette *palette) {
 
 static void draw_static_chrome(const struct launcher_palette *palette) {
     rectangle(SIDEBAR_X + 3, SIDEBAR_Y + MENU_CONTENT_H,
-              MENU_CONTENT_RIGHT - (SIDEBAR_X + 3), 3,
+              MENU_TOP_BAR_WIDTH - 3, MENU_SHADOW_H,
               palette->menu_shadow);
     rectangle(MENU_TOP_BAR_X, MENU_TOP_BAR_Y,
               MENU_TOP_BAR_WIDTH, MENU_TOP_BAR_H,
@@ -4593,9 +4628,79 @@ static void draw_static_chrome(const struct launcher_palette *palette) {
     draw_content_background(palette);
 }
 
+/* What the open menu covers and the closed one does not: its left and right
+ * ends, and the gap below the top bar. The artwork is let go after the start,
+ * so this keeps those pixels, once a launcher and only if a picture shows. */
+static const struct { u16 x, y, width, height; } beside_cover[] = {
+    {FRAME_ASIDE_X, MENU_TOP_BAR_Y, FRAME_HOME_X - FRAME_ASIDE_X, MENU_TOP_BAR_H},
+    {FRAME_ASIDE_X, MENU_CONTENT_Y, FRAME_HOME_X - FRAME_ASIDE_X,
+     MENU_CONTENT_H + MENU_SHADOW_H},
+    {FRAME_HOME_X, MENU_CONTENT_Y + MENU_CONTENT_H, 4, MENU_SHADOW_H},
+    {BESIDE_X, MENU_TOP_BAR_Y + MENU_TOP_BAR_H,
+     FRAME_HOME_X + MENU_TOP_BAR_WIDTH - BESIDE_X,
+     MENU_CONTENT_Y - MENU_TOP_BAR_Y - MENU_TOP_BAR_H},
+    {FRAME_HOME_X + MENU_TOP_BAR_WIDTH, BESIDE_Y,
+     BESIDE_X + BESIDE_WIDTH - FRAME_HOME_X - MENU_TOP_BAR_WIDTH,
+     BESIDE_H + MENU_SHADOW_H},
+};
+#define BESIDE_COVER_PAIRS (76 * 40 + 76 * 291 + 2 * 3 + 76 * 28 + 76 * 359)
+static u64 beside_background[BESIDE_COVER_PAIRS];
+static int beside_background_captured;
+
+static __attribute__((noinline)) void move_beside_background(int restore) {
+    u64 *kept = beside_background;
+    for (u32 i = 0U; i < sizeof(beside_cover) / sizeof(beside_cover[0]); i++) {
+        u32 pairs = beside_cover[i].width / 2U;
+        for (int y = beside_cover[i].y;
+             y < beside_cover[i].y + beside_cover[i].height; y++, kept += pairs) {
+            volatile u64 *row;
+            int at = y;
+            if (framebuffer_path == FRAMEBUFFER_PATH_RETURN) {
+                at = y - return_y;
+                if (at < 0 || at >= return_rows) continue;
+            }
+            row = (volatile u64 *)(fb + (u64)(u32)at * RG34XX_FB_STRIDE +
+                                   beside_cover[i].x * 4U);
+            for (u32 pair = 0U; pair < pairs; pair++) {
+                if (restore) row[pair] = kept[pair];
+                else kept[pair] = row[pair];
+            }
+        }
+        if (restore)
+            BIRD_PROFILE_RECTANGLE(beside_cover[i].x, beside_cover[i].y,
+                                   beside_cover[i].width, beside_cover[i].height);
+    }
+}
+
+static void capture_beside_background(void) {
+    if (beside_background_captured) return;
+    move_beside_background(0);
+    beside_background_captured =
+        framebuffer_path != FRAMEBUFFER_PATH_RETURN ||
+        return_y + return_rows >= BESIDE_Y + BESIDE_H + MENU_SHADOW_H;
+}
+
+static void restore_beside_background(void) {
+    if (beside_background_captured) move_beside_background(1);
+}
+
+/* The panel without its picture. */
+static void draw_beside_background(const struct launcher_palette *palette) {
+    rectangle(BESIDE_X, BESIDE_Y, BESIDE_WIDTH, BESIDE_H, palette->menu_panel);
+    rectangle(BESIDE_X, BESIDE_Y + BESIDE_H, BESIDE_WIDTH, MENU_SHADOW_H,
+              palette->menu_shadow);
+}
+
+static void draw_open_chrome(const struct launcher_palette *palette) {
+    capture_beside_background();
+    draw_static_chrome(palette);
+    draw_beside_background(palette);
+}
+
 static void draw_static_base(const struct launcher_palette *palette) {
     if (copy_static_base()) {
-        draw_static_chrome(palette);
+        if (beside) draw_open_chrome(palette);
+        else draw_static_chrome(palette);
         return;
     }
     /* The fallback writes every visible pixel exactly once. It reproduces the
@@ -4608,12 +4713,13 @@ static void draw_static_base(const struct launcher_palette *palette) {
     rectangle(0, 76, 720, 28, palette->background);
     rectangle(0, 104, 160, 288, palette->background);
     rectangle(160, 104, 32, 288, palette->sidebar);
-    draw_content_background(palette);
+    if (!beside) draw_content_background(palette);
     rectangle(560, 104, 160, 288, palette->background);
     rectangle(0, 392, 163, 3, palette->background);
     rectangle(163, 392, 397, 3, palette->menu_shadow);
     rectangle(560, 392, 160, 3, palette->background);
     rectangle(0, 395, 720, 85, palette->background);
+    if (beside) draw_open_chrome(palette);
 }
 
 static u32 breadcrumb_push_text(char *out, u32 length, u32 limit,
@@ -4952,7 +5058,7 @@ static void draw_pending_status(const struct launcher_palette *palette) {
     if (pending_launch.kind == PENDING_LAUNCH_NONE) {
         const char *note = selected_note();
         if (note)
-            draw_text(MENU_TOP_BAR_X + 20, MENU_STATUS_Y, note,
+            draw_text(MENU_FOOTER_X + 20, MENU_STATUS_Y, note,
                       MENU_LABEL_SCALE, palette->muted);
         return;
     }
@@ -4966,7 +5072,7 @@ static void draw_pending_status(const struct launcher_palette *palette) {
         value = palette->muted;
     }
     name = pending_launch_name(&pending_launch);
-    x = MENU_TOP_BAR_X + 20;
+    x = MENU_FOOTER_X + 20;
     draw_text(x, MENU_STATUS_Y, prefix, MENU_LABEL_SCALE, value);
     draw_text_limited(
         x + (int)prefix_length * 6 * MENU_LABEL_SCALE,
@@ -4987,7 +5093,7 @@ static void draw_help(const struct launcher_palette *palette) {
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
         width = control_group_width("REPLACE") + gap +
                 control_group_width("KEEP");
-        x = MENU_FRAME_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
+        x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
             MENU_HELP_X_OFFSET;
         x = draw_control_group(x, 'A', "REPLACE", palette) + gap;
         (void)draw_control_group(x, 'B', "KEEP", palette);
@@ -4998,7 +5104,7 @@ static void draw_help(const struct launcher_palette *palette) {
     if (favorite_action)
         width += control_group_width(favorite_label) + gap;
     if (show_back) width += control_group_width("BACK") + gap;
-    x = MENU_FRAME_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
+    x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
         MENU_HELP_X_OFFSET;
     if (paged) {
         x = draw_page_control(x, palette) + gap;
@@ -5057,6 +5163,8 @@ static void redraw_battery_region(const struct launcher_palette *palette) {
     draw_battery_status(palette->charging, palette->ink, palette->panel);
 }
 
+static void show_panel(void);
+
 static void draw_screen(void) {
     struct launcher_palette palette;
     load_launcher_palette(&palette);
@@ -5067,14 +5175,19 @@ static void draw_screen(void) {
     draw_battery_status(palette.charging, palette.ink, palette.panel);
     draw_pending_status(&palette);
     draw_help(&palette);
+    if (beside) show_panel();
     pending_render_invalid = 0U;
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
 }
 
+static int view_takes_pictures(void);
+static void close_beside(void);
+
 static void draw_interactive_screen(void) {
     struct launcher_palette palette;
+    if (beside && !view_takes_pictures()) close_beside();
     load_launcher_palette(&palette);
     /* The surrounding backdrop is already authoritative while the launcher
      * owns the framebuffer. Repaint only the fixed opaque chrome and dynamic
@@ -5203,7 +5316,7 @@ static void release_static_base(void) {
                 THEME_RESTORE_FOOTER_OFFSET +
                 (u64)(MENU_FOOTER_Y + row - THEME_RESTORE_FOOTER_Y0) *
                     THEME_RESTORE_FOOTER_STRIDE +
-                (MENU_FRAME_X - THEME_RESTORE_FOOTER_X0) * 4U);
+                (MENU_FOOTER_X - THEME_RESTORE_FOOTER_X0) * 4U);
             u64 *target = footer_background + row * (MENU_TOP_BAR_WIDTH / 2U);
             for (u32 pair = 0; pair < MENU_TOP_BAR_WIDTH / 2U; pair++)
                 target[pair] = source[pair];
@@ -5541,7 +5654,6 @@ static int pending_launch_dispatch_ready(void) {
  * their own: menu.tsv names the file and the choices, and nothing here knows
  * which setting it is. Three kinds need a line of their own: the number of
  * recent items, the record both battery settings share, and the home tiles. */
-#define SETTING_UNKNOWN 0xffU
 
 static __attribute__((noinline, minsize)) int store_setting_bytes(const char *temp, const char *path,
                                const char *text, u64 length) {
@@ -5811,6 +5923,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     } else if (setting_is_tile(index)) {
         remember_home_tiles();
 #endif
+    } else if (index == SETTING_PICTURES) {
+        pictures_mode = value;
     } else if (index == SETTING_RECENT_GAMES) {
         /* A hidden list holds nothing. Read it behind the menu when it shows. */
         recent_limit = value;
@@ -5888,8 +6002,15 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
     draw_selection_update(selection, viewport_first(view, selection));
 }
 
+static void read_installed_apps(void) {
+    read_app_rows();
+    pictures_installed = find_menu_node("app:scraper", 11U) != 0U;
+}
+
 static void read_card_menu(void) {
-    if (storage_ready) read_menu_from_card();
+    if (!storage_ready) return;
+    read_installed_apps();
+    read_menu_from_card();
 }
 
 static __attribute__((noinline)) void dismiss_pending_replacement(void) {
@@ -5900,6 +6021,8 @@ static __attribute__((noinline)) void dismiss_pending_replacement(void) {
 }
 
 static void return_from_recent(void);
+
+#include "bird-pictures.h"
 
 static __attribute__((noinline, minsize)) void show_view(void) {
     BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
@@ -7153,6 +7276,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
         load_favorites();
     }
     if (recent_loaded) load_recent();
+    picture_item = picture_rest_item = PICTURE_NOT_READ;
     follow_catalog_change(&previous, listed, origin_listed);
     refresh_menu();
     preserve_early_handoff_state();
@@ -8026,7 +8150,7 @@ static int application(void) {
      * early launcher adopts it at storage readiness instead. */
     if (!STORAGE_READY_SIGNAL[0]) {
         catalog_load_runtime_once();
-        read_app_rows();
+        read_installed_apps();
     }
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
     frame_resume_snapshot_ready =
@@ -8145,6 +8269,8 @@ service_events:
             timeout_ms = idle_background_poll_timeout(startup_ready, timeout_ms);
             timeout_ms = menu_dim_poll_timeout(timeout_ms);
             if (!menu_dim_level)
+                timeout_ms = picture_poll_timeout(timeout_ms);
+            if (!menu_dim_level && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
         }
         if (timeout_ms != (u64)-1) {
@@ -8178,6 +8304,7 @@ service_events:
         }
         poll_retry_ms = POLL_RETRY_INITIAL_MS;
         poll_error_count = 0;
+        if (poll_result > 0) finish_slide();
         if (power_index >= 0 &&
             !poll_descriptor_failed(polls[power_index].revents)) {
             power_event_retry_count = 0;
@@ -8234,6 +8361,8 @@ service_events:
                 input_reconnect_after_drain)) {
             continue;
         }
+        if (startup_ready && !menu_dim_level && service_pictures(poll_result))
+            continue;
         if (startup_ready && service_menu_dim(poll_result)) continue;
         if (startup_ready && !menu_dim_level && service_selected_text_scroll())
             continue;

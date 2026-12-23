@@ -38,6 +38,7 @@ static struct card {
     struct file file[16];
     /* What the last menu did to the card, by file operation. */
     u32 log_opens, log_reads, log_writes, renames, syncs, setting_reads;
+    u32 picture_opens, picture_reads;
     int cut_at, mutations; /* lose power after this many changes */
     u32 torn;              /* and keep only this much of the last write */
     int garbage;           /* fill the lost part with old card contents */
@@ -115,6 +116,7 @@ static long open_card(const char *path, long flags, int in_run) {
     int is_log = !strcmp(name, LOG);
     if (is_log) card->log_opens++;
     if (!strcmp(name, "recent-games")) card->setting_reads += !(flags & O_CREAT);
+    if (strstr(path, "/scraper/")) card->picture_opens++;
     f = find(name, (flags & O_CREAT) != 0);
     if (!f) return -ENOENT;
     f->volatile_run = (u32)in_run;
@@ -195,6 +197,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (a0 == LIGHT) return snprintf((char *)a1, (size_t)a2, "%d\n", brightness) > 0 ? 4 : 0;
         if (!f) return 0;
         if (!strcmp(f->name, LOG)) card->log_reads++;
+        if (strstr(f->name, ".pix")) card->picture_reads++;
         left = (u64)a3 < f->size ? f->size - (u64)a3 : 0;
         if (left > (u64)a2) left = (u64)a2;
         memcpy((void *)a1, f->data + a3, left);
@@ -318,6 +321,7 @@ static void run(const struct step *script, int want) {
     pid_t pid;
     card->log_opens = card->log_reads = card->log_writes = card->renames = 0;
     card->syncs = card->setting_reads = 0;
+    card->picture_opens = card->picture_reads = 0;
     card->mutations = 0;
     fflush(stdout);
     pid = fork();
@@ -772,6 +776,155 @@ static void installed_apps(void) {
     printf("ok - installed apps bring their rows, and leave nothing in the menu when they go\n");
 }
 
+/* A game's picture beside the list (docs/MENU.md). Four games in a row: a
+ * large picture with details, none, a small one, and one that is not listed. */
+static u32 shelf;
+static u32 kept_screen[sizeof(pixels) / 4U];
+static void on_shelf(u32 row) {
+    view = VIEW_GAMES;
+    active_system = catalog_entry_system(shelf);
+    selection = shelf - catalog_system_first(active_system) + row;
+    draw_interactive_screen();
+    key(0x2ff, 1); /* no button of ours: only ends the wait */
+}
+static void at_shelf(void) { on_shelf(0U); }
+static void at_shelf_none(void) { on_shelf(1U); }
+static void keep_screen(void) { memcpy(kept_screen, pixels, sizeof(pixels)); }
+static void same_screen(void) {
+    expect(!memcmp(kept_screen, pixels, sizeof(pixels)), "the closed menu left something behind");
+}
+static void at_home_again(void) {
+    view = VIEW_MENU;
+    menu_page = 0U;
+    selection = 0U;
+    draw_interactive_screen();
+}
+static void closed(void) { expect(beside == BESIDE_CLOSED && frame_x == FRAME_HOME_X, "the list is not in the middle"); }
+static void nothing_opened(void) { expect(!card->picture_opens, "a picture file was opened"); }
+static void sliding(void) { expect(beside == BESIDE_SLIDING, "the list is not moving"); }
+static u32 at_pixel(int x, int y) { return pixels[y * (int)RG34XX_FB_WIDTH + x]; }
+static void open_large(void) {
+    expect(beside == BESIDE_OPEN && picture_width == 288U && picture_height == 272U, "the large picture is not open");
+    expect(at_pixel(BESIDE_X + 8, PICTURE_TOP) == 0xff0000U && at_pixel(BESIDE_X + 295, PICTURE_TOP + 271) == 0xff0000U,
+           "the picture is not where it belongs");
+    like_a_full_picture();
+}
+static void open_none(void) {
+    expect(beside == BESIDE_OPEN && !picture_width && picture_item == shelf + 1U, "the list did not stay at the left");
+    like_a_full_picture();
+}
+static void open_small(void) {
+    expect(beside == BESIDE_OPEN && picture_width == 100U && picture_item == shelf + 2U, "the small picture is not open");
+    like_a_full_picture();
+}
+static void still_large(void) { expect(picture_item == shelf, "a picture was read before the highlight rested"); }
+static void open_empty(void) { expect(beside == BESIDE_OPEN && picture_item != shelf, "not open from its first picture"); }
+static void cut_short(void) {
+    expect(beside == BESIDE_OPEN && selection + catalog_system_first(active_system) == shelf + 1U,
+           "a press did not end the slide and move at once");
+}
+static void one_read_each(void) { expect(card->picture_reads == 2U, "more than two reads for a picture"); }
+static void quiet(void) { wakeups = 0; }
+static void pictures_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_PICTURES);
+    expect(!strcmp(current_selected_text(), "PICTURES: BESIDE"), "no row for the pictures");
+}
+static void no_pictures_row(void) {
+    expect(node_is_hidden(MENU_NODE_MANAGE_APPEARANCE_PICTURES), "a setting without its app");
+}
+static void pictures_are_off(void) { expect(!strcmp(current_selected_text(), "PICTURES: OFF"), "not off"); }
+
+static void put_pictures(const char *system, u64 serial, int copy) {
+    static u64 table[64];
+    struct art_head *head = (struct art_head *)table;
+    struct art_entry *entry = (struct art_entry *)(head + 1);
+    struct art_about about = { .year = 2001, .players = 2, .genre = "Puzzle", .developer = "Somebody" };
+    char name[48];
+    struct file *f;
+    memset(table, 0, sizeof(table));
+    *head = (struct art_head){ .magic = ART_MAGIC, .serial = serial, .count = 3U };
+    entry[0] = (struct art_entry){ .game = art_hash(catalog_entry_path(shelf)), .at = 1U, .width = 288U,
+                                   .height = 272U, .about = 0x58U };
+    entry[1] = (struct art_entry){ .game = art_hash(catalog_entry_path(shelf + 1U)) };
+    entry[2] = (struct art_entry){ .game = art_hash(catalog_entry_path(shelf + 2U)), .at = 0x59U, .width = 100U,
+                                   .height = 60U };
+    for (u32 i = 0; i < 3U; i++)
+        for (u32 k = i + 1U; k < 3U; k++)
+            if (entry[k].game < entry[i].game) {
+                struct art_entry other = entry[i];
+                entry[i] = entry[k];
+                entry[k] = other;
+            }
+    head->sum = art_sum(head);
+    snprintf(name, sizeof(name), "%s.%c", system, copy ? 'b' : 'a');
+    f = find(name, 1);
+    f->size = f->synced = sizeof(*head) + 3U * sizeof(*entry);
+    memcpy(f->data, table, f->size);
+    snprintf(name, sizeof(name), "%s.pix", system);
+    f = find(name, 1);
+    f->size = f->synced = 60000U;
+    memset(f->data, 0, f->size);
+    for (u32 i = 512U; i < f->size; i += 8U) f->data[i + 1U] = (char)0xf8; /* red */
+    memcpy(f->data + 0x58 * 512, &about, sizeof(about));
+}
+
+static void game_pictures(void) {
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.content\tSCRAPER\nend\t1\n";
+    char system[32], name[48];
+    struct file *f;
+    for (shelf = 0U; catalog_entry_system(shelf) != catalog_entry_system(shelf + 5U); shelf++) {}
+    snprintf(system, sizeof(system), "%s", catalog_entry_path(shelf) + sizeof(CATALOG_GAME_ROOT));
+    *strchr(system, '/') = 0;
+
+    scenario = "pictures without the scraper";
+    new_card();
+    put_pictures(system, 1U, 0);
+    RUN(0, {6000, at_shelf}, {6500, closed}, {6501, no_pictures_row}, {6502, nothing_opened}, {6503, done});
+
+    scenario = "a card without pictures";
+    new_card();
+    put(APPS, scraper);
+    RUN(0, {6000, at_home_again}, {6001, nothing_opened}, {6002, at_shelf}, {6003, keep_screen}, {6900, closed},
+        {6901, same_screen}, {6902, press_down}, {8000, closed}, {8001, done});
+
+    scenario = "the list slides";
+    new_card();
+    put(APPS, scraper);
+    put_pictures(system, 1U, 0);
+    RUN(0, {6000, at_home_again}, {6001, keep_screen}, {6002, at_shelf}, {6003, press_down},
+        {6004, press_up}, {6100, nothing_opened}, {6101, closed}, {6200, sliding}, {6500, open_large},
+        {6501, one_read_each}, {6502, press_down}, {6600, still_large}, {6700, open_none}, {6701, press_down},
+        {6900, open_small}, {6901, press_down}, {7200, like_a_full_picture}, {7201, at_home_again}, {7202, closed},
+        {7203, same_screen}, {7204, at_shelf}, {7205, press_down}, {7206, press_up}, {7400, sliding},
+        {7401, press_down}, {7402, cut_short}, {7403, like_a_full_picture}, {7700, open_none}, {7701, quiet},
+        {90000, press_down}, {90010, done});
+    scenario = "back from a game with the list at the left";
+    RUN(ACTION_LAUNCH, {6000, at_shelf}, {7000, open_large}, {7001, press_a});
+    RUN(0, {5000, open_empty}, {5001, like_a_full_picture}, {6000, open_large}, {6001, at_home_again},
+        {6002, keep_screen}, {6003, redraw}, {6004, same_screen}, {6005, closed}, {6006, done});
+
+    scenario = "the newest whole table";
+    put_pictures(system, 2U, 1);
+    snprintf(name, sizeof(name), "%s.b", system);
+    f = find(name, 0);
+    f->data[60] ^= 1;
+    restart();
+    RUN(0, {6000, at_shelf}, {7000, open_large}, {7001, done});
+    f->size = 40U;
+    RUN(0, {6000, at_shelf}, {7000, open_large}, {7001, done});
+    snprintf(name, sizeof(name), "%s.a", system);
+    find(name, 0)->data[60] ^= 1;
+    RUN(0, {6000, at_shelf}, {7000, closed}, {7001, done});
+    put_pictures(system, 3U, 0);
+
+    scenario = "pictures switched off";
+    RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_are_off}, {6003, at_shelf_none},
+        {6004, press_up}, {7000, closed}, {7001, nothing_opened}, {7002, done});
+    restart();
+    RUN(0, {6000, at_shelf}, {7000, closed}, {7001, nothing_opened}, {7002, done});
+    printf("ok - a game's picture opens beside the list, and costs nothing without one\n");
+}
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
@@ -784,6 +937,7 @@ int main(void) {
     damaged_logs();
     long_log();
     installed_apps();
+    game_pictures();
     power_cuts();
     printf("ok - recent games: one write at a launch, none twice, no read after a game\n");
     return 0;

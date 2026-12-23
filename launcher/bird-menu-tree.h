@@ -64,7 +64,12 @@ static __attribute__((noinline, minsize)) u32 find_menu_node(const char *line, u
 
 /* An app that is not wanted is removed, so only fixed rows can be hidden. */
 static __attribute__((noinline, minsize)) int node_is_hidden(u32 node) {
-    return node < MENU_NODE_COUNT && (menu_hidden >> node & 1U);
+    const char *part = menu_node[node].part;
+    if (node >= MENU_NODE_COUNT) return 0;
+    if (part && string_starts_with(part, "app:") &&
+        !find_menu_node(part, (u32)string_length(part)))
+        return 1; /* a setting of an app that is not installed */
+    return (int)(menu_hidden >> node & 1U);
 }
 
 /* The next app on a page or in a list after the given node, or 0. */

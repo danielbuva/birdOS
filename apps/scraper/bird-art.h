@@ -32,8 +32,15 @@ struct art_entry {                      /* sorted by game */
     art_u32 at;                         /* in .pix, in ART_UNITs */
     art_u16 width, height;              /* 0: looked for, and there is none */
     art_u8 kind;                        /* B box, S in the game, T title screen, O the person's own */
-    art_u8 reserved[7];
+    art_u8 reserved[3];
+    art_u32 about;                      /* in .pix, in ART_UNITs: a struct art_about. 0: none */
 };
+struct art_about {                      /* plain ASCII, each ends in 0 */
+    art_u16 year;                       /* 0: unknown, and so for players */
+    art_u8 players;
+    char genre[28], developer[40], publisher[40], text[401];
+};
+typedef char art_about_is_one_unit[sizeof(struct art_about) == ART_UNIT ? 1 : -1];
 
 static inline art_u64 art_hash(const char *path)
 {
