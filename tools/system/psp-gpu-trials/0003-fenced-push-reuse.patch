@@ -1,0 +1,131 @@
+From: nuubOS Project <noreply@nuubos.invalid>
+Subject: [PATCH] GL: try fenced Panfrost push reuse without an unsafe wait
+
+Derived from nuubOS Project (GPL-2.0-or-later, PPSSPP), commit
+7be237d327576ab97c873c89740e2e602ea515cb:
+https://github.com/baf93/nuubOS/blob/7be237d327576ab97c873c89740e2e602ea515cb/package/libretro/libretro-ppsspp/0003-gl-map-push-buffers-unsynchronized-on-mesa-panfrost.patch
+Original changes: 7c2aeafbc80b0e08d3a188131089c6e6753a3a72 and
+52d74e999dfa69fee16f61d0f4071eddaf9ed307 (fence correction).
+Adapted by birdOS for PPSSPP afbc66a318b86432642b532c575241f3716642ef
+after the pinned standalone vendor and birdOS patches.
+
+Upstream-Status: Experimental, not enabled
+---
+diff --git a/Common/GPU/OpenGL/GLFeatures.h b/Common/GPU/OpenGL/GLFeatures.h
+--- a/Common/GPU/OpenGL/GLFeatures.h
++++ b/Common/GPU/OpenGL/GLFeatures.h
+@@ -39,6 +39,7 @@
+ 	int gpuVendor;
+ 	char model[128];
+ 	int modelNumber;
++	bool isMesaPanfrost;  // Scoped trial gate; do not alter global vendor policies.
+ 
+ 	bool IsGLES;
+ 	bool IsCoreContext;
+diff --git a/Common/GPU/OpenGL/GLFeatures.cpp b/Common/GPU/OpenGL/GLFeatures.cpp
+--- a/Common/GPU/OpenGL/GLFeatures.cpp
++++ b/Common/GPU/OpenGL/GLFeatures.cpp
+@@ -163,6 +163,7 @@
+ 	// TODO: move this stuff to gpu_features.cpp
+ 	if (cvendor) {
+ 		const std::string vendor(StripSpaces(cvendor));
++		gl_extensions.isMesaPanfrost = vendor == "Mesa" && strstr(renderer, "Mali") != nullptr;
+ 		if (vendor == "NVIDIA Corporation"
+ 			|| vendor == "Nouveau"
+ 			|| vendor == "nouveau") {
+diff --git a/Common/GPU/OpenGL/GLMemory.h b/Common/GPU/OpenGL/GLMemory.h
+--- a/Common/GPU/OpenGL/GLMemory.h
++++ b/Common/GPU/OpenGL/GLMemory.h
+@@ -13,6 +13,7 @@
+ 
+ 	MASK_FLUSH = 0x10,
+ 	MASK_INVALIDATE = 0x20,
++	MASK_UNSYNCHRONIZED = 0x40,
+ 
+ 	// Map/unmap the buffer each frame.
+ 	FRAME_UNMAP = 1,
+@@ -22,6 +23,7 @@
+ 	FLUSH_UNMAP = MASK_FLUSH,
+ 	// Map/unmap, invalidate on map, and explicit flush.
+ 	FLUSH_INVALIDATE_UNMAP = MASK_FLUSH | MASK_INVALIDATE,
++	FRAME_UNMAP_UNSYNCHRONIZED = FRAME_UNMAP | MASK_UNSYNCHRONIZED,
+ };
+ 
+ static inline int operator &(const GLBufferStrategy &lhs, const GLBufferStrategy &rhs) {
+diff --git a/Common/GPU/OpenGL/GLMemory.cpp b/Common/GPU/OpenGL/GLMemory.cpp
+--- a/Common/GPU/OpenGL/GLMemory.cpp
++++ b/Common/GPU/OpenGL/GLMemory.cpp
+@@ -21,6 +21,8 @@
+ 	if ((strategy & GLBufferStrategy::MASK_INVALIDATE) != 0) {
+ 		access |= GL_MAP_INVALIDATE_BUFFER_BIT;
+ 	}
++	if ((strategy & GLBufferStrategy::MASK_UNSYNCHRONIZED) != 0)
++		access |= GL_MAP_UNSYNCHRONIZED_BIT;
+ 
+ 	void *p = nullptr;
+ 	bool allowNativeBuffer = strategy != GLBufferStrategy::SUBDATA;
+@@ -30,7 +32,7 @@
+ 		if (gl_extensions.ARB_buffer_storage || gl_extensions.EXT_buffer_storage) {
+ #if !PPSSPP_PLATFORM(IOS)
+ 			if (!hasStorage_) {
+-				GLbitfield storageFlags = access & ~(GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_FLUSH_EXPLICIT_BIT);
++				GLbitfield storageFlags = access & ~(GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_FLUSH_EXPLICIT_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+ #ifdef USING_GLES2
+ #ifdef GL_EXT_buffer_storage
+ 				glBufferStorageEXT(target_, size_, nullptr, storageFlags);
+diff --git a/Common/GPU/OpenGL/GLRenderManager.cpp b/Common/GPU/OpenGL/GLRenderManager.cpp
+--- a/Common/GPU/OpenGL/GLRenderManager.cpp
++++ b/Common/GPU/OpenGL/GLRenderManager.cpp
+@@ -91,7 +91,10 @@
+ 		//	break;
+ 
+ 		default:
+-			bufferStrategy_ = GLBufferStrategy::SUBDATA;
++			if (gl_extensions.isMesaPanfrost && gl_extensions.IsGLES && gl_extensions.GLES3)
++				bufferStrategy_ = GLBufferStrategy::FRAME_UNMAP_UNSYNCHRONIZED;
++			else
++				bufferStrategy_ = GLBufferStrategy::SUBDATA;
+ 		}
+ 	} else {
+ 		bufferStrategy_ = GLBufferStrategy::SUBDATA;
+@@ -427,6 +430,27 @@
+ 	curFrame_ = newCurFrame;
+ 
+ 	insideFrame_ = false;
++}
++
++// Render-thread-only trial derived from nuubOS. Poll the fence for all
++// preceding GPU work before exposing a writable mapping to the emu thread.
++// Never grant unsynchronized access on a pending, failed or absent fence.
++// SYNC preserves earlier bytes within a frame; after SUBMIT the existing
++// invalidating map is a driver-managed fallback (may allocate a new BO).
++static GLBufferStrategy PanfrostPushMapStrategy(bool syncTask) {
++	GLBufferStrategy fallback = syncTask ? GLBufferStrategy::FRAME_UNMAP : GLBufferStrategy::INVALIDATE_UNMAP;
++#ifdef USING_GLES2
++	if (!glFenceSync || !glClientWaitSync || !glDeleteSync)
++		return fallback;
++#endif
++	GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++	if (!fence)
++		return fallback;
++	GLenum result = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
++	glDeleteSync(fence);
++	if (result == GL_ALREADY_SIGNALED || result == GL_CONDITION_SATISFIED)
++		return GLBufferStrategy::FRAME_UNMAP_UNSYNCHRONIZED;
++	return fallback;
+ }
+ 
+ // Render thread. Returns true if the caller should handle a swap.
+@@ -505,8 +529,11 @@
+ 	}
+ 
+ 	if (!skipGLCalls_) {
++		GLBufferStrategy strategy = bufferStrategy_;
++		if (strategy == GLBufferStrategy::FRAME_UNMAP_UNSYNCHRONIZED && !frameData.activePushBuffers.empty())
++			strategy = PanfrostPushMapStrategy(task.runType == GLRRunType::SYNC);
+ 		for (auto iter : frameData.activePushBuffers) {
+-			iter->MapDevice(bufferStrategy_);
++			iter->MapDevice(strategy);
+ 		}
+ 	}
+ 

@@ -1,6 +1,7 @@
 # Where a unit's hardware answers live
 
-**Proposal, 2026-12-22. Nothing here is built.** The rule itself, the list of
+**Proposal, 2026-12-22. Not built, except that `unit.txt` now holds the
+[CPU boost step](PROVISIONING.md#cpu-boost-step-source-only) (source only).** The rule itself, the list of
 checks that break it and the program that tells the two panels apart are in
 [PROVISIONING](PROVISIONING.md#per-unit-initialization). This is the missing
 half: where the answer is kept, how updates, going back and repair keep it, and

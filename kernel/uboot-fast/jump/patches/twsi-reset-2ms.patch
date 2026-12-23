@@ -1,3 +1,7 @@
+SPDX-License-Identifier: GPL-2.0+
+Use spl:twsi-reset-2ms on the RG34XX-SP to change the two inlined reset
+sites in SPL. Keep the strap and regulator waits, and U-Boot proper, intact.
+
 --- a/drivers/i2c/mvtwsi.c
 +++ b/drivers/i2c/mvtwsi.c
 @@ -448,8 +448,8 @@

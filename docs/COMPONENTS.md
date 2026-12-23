@@ -422,12 +422,12 @@ portmaster-runtime, which waits for task 44.
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
-| bird-crashlog | ? | PID 1 after the coldplug, Tools > Problem report | ours | Crash log |
+| bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
 | bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
-| bird-bluetooth | ? | PID 1 once after the coldplug, Tools > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-bluetooth | ? | PID 1 once after the coldplug, Manage > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
-| Import saves | 0.0 MB | Tools > Import saves | part | Already the save-import part |
+| Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 
 ### Games and media
@@ -499,7 +499,7 @@ portmaster-runtime, which waits for task 44.
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
 | udev | ≈11.9 MB | bird-dev starts udevd after the menu and around device events | keep | USB and Bluetooth pads, cards and sound devices still need its rules. A small birdOS handler can replace it after the accessory list is known |
-| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Tools > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
+| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Manage > Network > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
 | systemd's private library | ≈6.1 MB | udevadm, systemd-hwdb, resolved, timesyncd, rfkill and sysctl | remove | The largest system library, for six small programs. Goes when they do |
 | libsystemd | ≈1.0 MB | D-Bus, seatd's library, PipeWire, bluetoothd, NetworkManager, bird-scope | keep | 25 programs link it (Mac scan). bird-scope uses it only when systemd is PID 1, which no build has: drop that half and each launch loads one library less |
 | systemd unit files and settings | ? | Nobody. bird-init runs a fixed table | remove | A few hundred small files |
@@ -512,7 +512,7 @@ portmaster-runtime, which waits for task 44.
 | Kernel modules: USB and the rest | ? | bird-dev, when an accessory is plugged in; crash log and zram at start | keep | USB pads, drives, sound and network adapters. Later the usb-host part |
 | Bluetooth daemon | ≈2.0 MB | PID 1, when Bluetooth is switched on | part | Goes with Bluetooth |
 | Bluetooth tools | ≈3.4 MB | Nobody. bird-bluetooth pairs by itself | remove | bluetoothctl, btmon, hcitool, obexd and test tools |
-| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Tools > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
+| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Manage > Network > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
 | Other NetworkManager files | ≈2.6 MB | Nobody, or only NetworkManager itself | remove | Phone modems, ADSL, teams, the text screen, cloud and start-up generators. libndp stays as long as NetworkManager does |
 | GnuTLS and its helpers | ≈4.8 MB | NetworkManager only, to read certificates (nettle also libarchive) | remove | A second TLS library beside OpenSSL. NetworkManager has no OpenSSL option, so it goes with NetworkManager |
 | GMP | ≈0.5 MB | nettle, for GnuTLS | remove | coreutils is built without it. It goes with GnuTLS |
@@ -541,7 +541,7 @@ portmaster-runtime, which waits for task 44.
 | Other util-linux tools | ≈6.0 MB | Nobody | remove | Partitioning, logins, fsck front ends and Python's libmount |
 | Disk repair tools | ≈2.7 MB | Nobody in SYSTEM. The early archive carries its own fsck.fat | remove | Repair happens before SYSTEM is mounted or on a computer |
 | com_err library | ≈0.1 MB | One old port library links to it | part | Goes with the old port libraries |
-| Python | ≈32.4 MB | Library index 8 s after the menu, Tools > Update, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
+| Python | ≈32.4 MB | Library index 8 s after the menu, Manage > Software > Updates, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
 | SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
 | libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
 | GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |

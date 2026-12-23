@@ -1,9 +1,14 @@
-# Recent games
+# Recent
 
-Press **Menu** in the menu and the games played last are listed, newest first.
-A starts one where it was left. Menu or B closes the list again, on the row it was
-opened from. dani asked for it on 2026-12-22, after PaperPlane's list, with both the
-showing and the number set on the handheld.
+The root **Recent**, or **Menu** from anywhere, lists what was opened last, newest first:
+games, songs, books, films and apps such as PortMaster. A opens one, a game where it was
+left. Menu or B closes the list again, on the row it was opened from. dani asked for it on
+2026-12-22, after PaperPlane's list, with both the showing and the number set on the
+handheld, and widened it from games to everything on 2026-12-23.
+
+- Opening something again moves it to the front. It is never there twice.
+- Moving through menus and changing settings are not activity.
+- An empty list is not shown: the root is quiet and Menu does nothing.
 
 State: in the source, host-tested, on no unit. Check [B21](HANDHELD_CHECKS.md).
 
@@ -19,11 +24,13 @@ same request as any other row. Whatever plays the game decides how to resume it,
 birdOS's own player can replace RetroArch without a change to the list, its file or
 its setting.
 
-Coming back from a game started here returns to the list, with that game first.
+Songs, films and books go on where mpv and KOReader remember them.
+
+Coming back from something opened here returns to the list, with it first.
 
 ## The setting
 
-**Tools > RECENT GAMES** changes it in place: 9, 18, 36, OFF.
+**Manage > Content > RECENT LIST** changes it in place: 9, 18, 36, OFF.
 
 `Bird/state/recent-games` on BIRD-DATA holds it, as a whole number in plain text.
 
@@ -31,7 +38,7 @@ Coming back from a game started here returns to the list, with that game first.
 | --- | --- |
 | no file, or anything else | 9 |
 | `0` | Hidden. Menu does nothing |
-| `1` to `36` | How many games show |
+| `1` to `36` | How many things show |
 | above 36, two digits | 36 |
 
 - **One number, not two.** Zero games and hidden are the same thing.
@@ -64,20 +71,21 @@ by about 6 KB in both copies and 112 bytes of RAM.
 ## The log
 
 `Bird/state/recent.txt` was one path, replaced at each launch. It is now a list of
-launches, newest last, one path a line. Old files are valid as they are.
+launches, newest last, one [address](MENU.md#addresses) a line: a path, or `app:` and a name.
+Old files are valid as they are.
 
 - **A launch only adds.** It writes a newline, the path and a newline in one write,
   without a sync, so nobody waits for the card. A power cut can lose that line and
   can't touch the ones before it. The old rename without a sync could have lost the
   whole file. The first newline closes a line that a cut left open.
-- **Reading is forgiving.** Lines that aren't paths are skipped. A game that is no
+- **Reading is forgiving.** Lines that aren't addresses are skipped. A game that is no
   longer on the card isn't listed, and its line stays in case it comes back.
 - **Only the last 8 KiB are read,** about 130 launches. A longer log is tidied to its 64
   newest different games, 6,000 bytes at most, with temp, sync and rename. That
   waits for the card, so it happens only when the menu has rested a minute and dims.
 - [Renaming a game](../kernel/rocknix/provision/relocate.py) already corrects every line.
 - The cartridge menu ([slot-launcher.c](../launcher/slot-launcher.c)) adds to the same
-  log. It has no list yet: its Menu button opens Tools.
+  log. It has no list yet: its Menu button opens its settings.
 
 ## Menu is also the brightness key
 
@@ -92,7 +100,7 @@ open until the next Menu or B.
 
 [recent-games-host.c](../kernel/rocknix/tests/recent-games-host.c) runs the real menu
 loop over many starts on a pretend card: order, resume from the list, restart,
-the setting, the chord, damaged logs, and a power cut at every byte of a launch and
+an app and a song among the games, the setting, the chord, damaged logs, and a power cut at every byte of a launch and
 every step of tidying. Drawing is compared with full redraws in
 [launcher-runtime-host.c](../kernel/rocknix/tests/launcher-runtime-host.c).
 Not covered: a real exFAT card losing power, which the guest in

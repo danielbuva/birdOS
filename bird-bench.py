@@ -24,6 +24,7 @@ BOOT_ID = "/proc/sys/kernel/random/boot_id"
 LOG_PATH = "/run/bird/initramfs-launcher.log"
 APPLICATION_PATH = "/run/bird/application-contract-ready"
 BOOT_LOG_PATH = "/var/log/boot.log"
+NATIVE_INIT_LOG_PATH = "/run/bird/log/init"
 RELEASES_PATH = "/flash/bird-releases"
 LOG_SOURCE = (
     f"The boot scripts retain {LOG_PATH} across switch_root. "
@@ -167,6 +168,70 @@ def systemd_timings():
     return timings
 
 
+def bird_init_timings(log):
+    # say() timestamps are CLOCK_MONOTONIC minus final PID1's boot_ns.
+    # The buffered boot-mark payloads instead use absolute CLOCK_BOOTTIME.
+    # The print-time prefix of a mark is not the time the mark occurred.
+    stamp = r"([0-9]{1,12})\.([0-9]{3}) "
+    lines = log.splitlines()
+    banners = [i for i, line in enumerate(lines)
+               if re.match(r"^\S+\s+bird-init pid\b", line)]
+    if len(banners) != 1 or not re.fullmatch(stamp + r"bird-init pid 1", lines[banners[0]]):
+        return {}
+    banner = banners[0]
+
+    labels = ("main-entry", "early-mounts-done", "directories-done", "links-done",
+              "controls-done", "seed-dispatched", "machine-id-done",
+              "control-setup-done", "initial-schedule-done")
+    mark_indexes = [i for i, line in enumerate(lines)
+                    if re.match(r"^\S+\s+boot-mark\b", line)]
+    marks = [re.fullmatch(stamp + r"boot-mark ([a-z-]+) uptime_us=([0-9]{1,15})", lines[i])
+             for i in mark_indexes]
+    result = {}
+    # All or none: unknown, malformed, missing, and duplicate marks don't
+    # establish that the sequence belongs to one complete startup.
+    if all(marks) and tuple(m[3] for m in marks) == labels and mark_indexes[0] > banner:
+        times = [int(m[4]) for m in marks]
+        if times[0] > 0 and times == sorted(times):
+            for label, us in zip(labels, times):
+                result[label.replace("-", "_") + "_boottime"] = us / 1000
+            for label, before, after in zip(labels[1:], times, times[1:]):
+                result[label.replace("-", "_") + "_since_prior"] = (after - before) / 1000
+
+    # A stopped, restarted, failed, or partial service is not a clean
+    # initial activation. Require exactly one start and one successful
+    # exit (not merely the "active" state of a later invocation).
+    for service in ("bird-mounts", "bird-dev", "rocknix-automount", "bird-prepare-profiles",
+                    "rocknix-autostart", "bird-usb-link", "bird-hwdb", "bird-coldplug",
+                    "bird-readahead", "bird-crashlog", "bird-bluetooth"):
+        name = re.escape(service)
+        indexes = [i for i, line in enumerate(lines) if re.match(
+            r"^\S+\s+" + name + r"\s+(?:start|exit|stop|fork:|skipped:|masked|did not stop)", line)]
+        if len(indexes) != 2 or indexes[0] <= banner:
+            continue
+        start = re.fullmatch(stamp + name + r" start pid [1-9][0-9]{0,9}", lines[indexes[0]])
+        end = re.fullmatch(stamp + name + r" exit code 0 after ([0-9]{1,12}) ms", lines[indexes[1]])
+        if not start or not end:
+            continue
+        a = int(start[1]) * 1000 + int(start[2])
+        b = int(end[1]) * 1000 + int(end[2])
+        if a <= b:
+            key = service.replace("-", "_")
+            result[key + "_start_pid1_relative"] = a
+            result[key + "_exit_pid1_relative"] = b
+            # This duration comes from run[i].started, not from subtracting
+            # two rounded log lines (which include the logging overhead).
+            result[key + "_duration"] = int(end[3])
+    return result
+
+
+def read_bird_init_timings(path):
+    try:
+        return bird_init_timings(Path(path).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return {}
+
+
 def init_boundaries(log, steps):
     # Existing kernel messages bracket work around and within init steps.
     # Never pair a second systemd invocation or a partial trace by guess.
@@ -224,6 +289,14 @@ def init_boundaries(log, steps):
         done = timestamp("bird-init step=done")
         banner = timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?")
         interval("done_to_systemd_banner", done, banner)
+        marks = [timestamp("bird-handoff mark=" + label) for label in
+                 ("before-handoff", "before-moves", "overlays-enter", "overlays-exit", "switch-root")]
+        if done is not None and all(mark is not None for mark in marks) and [done, *marks] == sorted([done, *marks]):
+            for name, start, end in zip(("done_to_handoff", "handoff", "mount_moves",
+                                          "overlays_call", "overlays_to_switch_root"),
+                                         [done, *marks[:-1]], marks):
+                interval(name, start, end)
+            intervals["switch_root_mark"] = marks[-1] / 1000
         setup = timestamp("kernel-overlays-setup: setup base modules")
         ready = timestamp("kernel-overlays-setup: done")
         if None not in (done, setup, ready, banner) and done <= setup <= ready <= banner:
@@ -418,6 +491,11 @@ def collect(proc):
                 "ascii", errors="replace")
         except FileNotFoundError:
             sample["application_contract"] = None
+        try:
+            sample["profile_contract"] = Path(APPLICATION_PATH).with_name("profile-contract-ready").read_bytes().decode(
+                "ascii", errors="replace")
+        except FileNotFoundError:
+            sample["profile_contract"] = None
         # The coordinator continues past failed steps. systemctl --failed
         # alone cannot distinguish those boots from clean ones.
         try:
@@ -457,6 +535,7 @@ def collect(proc):
         if "release_loader" in sample["init_steps_ms"]:
             sample["release_steps_ms"] = release_steps(kernel_log)
         sample["systemd_ms"] = systemd_timings()
+        sample["native_init_ms"] = read_bird_init_timings(NATIVE_INIT_LOG_PATH)
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
@@ -464,7 +543,7 @@ def collect(proc):
         text=True,
     )
     uboot = {}
-    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail"):
+    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks"):
         try:
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
@@ -543,7 +622,7 @@ def collect_boot_clock(proc):
 '''
 
 
-def parse_boot(log, application_contract=None):
+def parse_boot(log, application_contract=None, profile_contract=None):
     # Remember the first line of each kind even when its fields are invalid.
     patterns = {
         "launcher_start": (r"^direct launcher start\b", r"^direct launcher start boot_ms=([0-9]+)$"),
@@ -573,6 +652,11 @@ def parse_boot(log, application_contract=None):
         application_contract or "")
     if contract:
         metrics["application_ready"] = int(contract[1]) * 1000 + int(contract[2]) * 10
+    profile = re.fullmatch(
+        r"contract_revision=bird-profiles-v1\npublished_uptime=([0-9]+)\.([0-9]{2})\n",
+        profile_contract or "")
+    if profile:
+        metrics["profile_ready"] = int(profile[1]) * 1000 + int(profile[2]) * 10
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
@@ -581,6 +665,26 @@ def parse_boot(log, application_contract=None):
 UBOOT_TICK_SLOTS = ("uboot_init_f", "uboot_init_f_done", "uboot_init_r", "uboot_main_loop",
                     "uboot_file0", "uboot_file1", "uboot_file2", "uboot_file3", "uboot_file4",
                     "uboot_booti", "uboot_decompressed", "uboot_kernel_placed", "uboot_fdt_fixup")
+
+
+SPL_TICK_SLOTS = ("entry", "rails", "ram", "card", "read", "jump")
+SPL_INTERVALS = ("spl_entry", *(f"spl_{start}_to_{end}" for start, end in
+                                zip(SPL_TICK_SLOTS, SPL_TICK_SLOTS[1:] + ("init_f",))))
+
+
+def parse_spl_ticks(encoded, frequency, init_f):
+    """Optional six physical-counter samples preceding proper's first tick."""
+    if (frequency != 24_000_000 or not isinstance(encoded, str)
+            or not re.fullmatch("[0-9a-fA-F]{96}", encoded)):
+        return {}
+    ticks = struct.unpack(">6Q", bytes.fromhex(encoded))
+    points = (0, *ticks, init_f)
+    if any(a >= b for a, b in zip(points, points[1:])):
+        return {}
+    metrics = {f"spl_{name}": tick * 1000 / frequency for name, tick in zip(SPL_TICK_SLOTS, ticks)}
+    for name, a, b in zip(SPL_INTERVALS[1:], ticks, points[2:]):
+        metrics[name] = (b - a) * 1000 / frequency
+    return metrics
 
 
 def parse_uboot_ticks(raw, sizes=None):
@@ -595,6 +699,7 @@ def parse_uboot_ticks(raw, sizes=None):
         return {}
     metrics = {name: tick * 1000 / frequency
                for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
+    metrics.update(parse_spl_ticks(raw.get("bird,spl-ticks"), frequency, ticks[0]))
     # What falcon mode (SPL straight to Linux) would skip: U-Boot proper's own
     # start-up and the extlinux/FAT step before the first payload. The README's
     # rule: under about 150 ms, falcon is not worth its risk.
@@ -658,7 +763,8 @@ def wait_for_boot(previous, timeout):
 def collect_sample(kind, expected_boot=None, settle=0, label=None):
     settings = dict(KIND=kind, EXPECTED_BOOT=expected_boot, SETTLE=settle,
                     MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, APPLICATION_PATH=APPLICATION_PATH,
-                    BOOT_LOG_PATH=BOOT_LOG_PATH, RELEASES_PATH=RELEASES_PATH)
+                    BOOT_LOG_PATH=BOOT_LOG_PATH, NATIVE_INIT_LOG_PATH=NATIVE_INIT_LOG_PATH,
+                    RELEASES_PATH=RELEASES_PATH)
     script = "".join(f"{name} = {value!r}\n" for name, value in settings.items())
     script += DEVICE_COLLECTOR + '\nprint(json.dumps(collect(Path("/proc"))))\n'
     output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script,
@@ -666,7 +772,8 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     sample = json.loads(output)
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
-        sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract")))
+        sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract"),
+                                 sample.get("profile_contract")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks"), sample.get("sysboot_sizes")))
         if "boot_volume_applied_ms" in sample:
             sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
@@ -675,7 +782,7 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
             times = [*sd, sd[-1] - sd[0]]
             sample["metrics"].update(zip(SD_METRICS, (us / 1000 for us in times)))
         for prefix, field in (("init_", "init_steps_ms"), ("release_", "release_steps_ms"),
-                              ("systemd_", "systemd_ms")):
+                              ("systemd_", "systemd_ms"), ("native_init_", "native_init_ms")):
             for name, ms in sample.get(field, {}).items():
                 sample["metrics"][prefix + name] = ms
         for name, (start, end) in sample.get("autostart_steps_ms", {}).items():
@@ -1033,12 +1140,32 @@ def pid1_menu_intervals(values):
     return {"init_pid1_to_" + name: round(values[name] - pid1, 3) for name in menu}
 
 
+def boot_readiness_intervals(values):
+    # Every interval is calculated inside one row, before aggregating boots.
+    # The switch-root printk and native-main CLOCK_BOOTTIME boundary are
+    # comparable only during unsuspended startup (see the measurement plan).
+    pairs = (("readiness_menu_to_storage", "usable", "storage_ready"),
+             ("readiness_storage_to_application", "storage_ready", "application_ready"),
+             ("native_init_switch_root_to_main_entry", "init_switch_root_mark",
+              "native_init_main_entry_boottime"))
+    return {name: round(values[end] - values[start], 3)
+            for name, start, end in pairs
+            if start in values and end in values
+            and math.isfinite(values[start]) and math.isfinite(values[end])
+            and 0 <= values[start] <= values[end]}
+
+
 def print_report(datasets, *, navigate_ms=None):
     kinds = {sample["kind"] for _, rows in datasets for sample in rows}
     if kinds != {"shutdown"}:
         print(LOG_SOURCE)
     if any("boot_clock" in row for _, rows in datasets for row in rows):
         print("Counter times use the ARM counter origin. Physical power-on time is unverified.")
+    if any(name.startswith("native_init_") for _, rows in datasets for row in rows
+           for name in row.get("metrics", {})):
+        print("Native boot-mark payloads are CLOCK_BOOTTIME. Service *_pid1_relative "
+              "offsets start at final PID1's monotonic origin, not kernel entry. "
+              "Switch-root-to-main-entry spans printk and BOOTTIME; use unsuspended startup only.")
     if "shutdown" in kinds:
         print("shutdown measures SSH acknowledgement to last USB ping reply on the host. "
               "Physical power loss requires a separate observation.")
@@ -1106,12 +1233,12 @@ def print_report(datasets, *, navigate_ms=None):
         for sample in valid:
             values = sample["metrics"]
             if sample["kind"] == "boot":
-                values = dict(values, **pid1_menu_intervals(values))
+                values = dict(values, **pid1_menu_intervals(values), **boot_readiness_intervals(values))
             if sample["kind"] == "boot" and "counter_minus_boottime" in values:
                 # Pair each readiness event with its own offset before
                 # summarizing. This also works for earlier --clock captures.
                 offset = values["counter_minus_boottime"]
-                for gate in ("storage_ready", "application_ready"):
+                for gate in ("storage_ready", "profile_ready", "application_ready"):
                     if gate in values:
                         values["counter_to_" + gate] = offset + values[gate]
             for name, value in values.items():
@@ -1147,8 +1274,9 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            optional = key[2] == "boot_volume_applied" or key[2].startswith(
-                ("init_", "release_", "autostart_", "systemd_", "counter_", "uboot_", "falcon_"))
+            optional = key[2] in ("boot_volume_applied", "profile_ready") or key[2].startswith(
+                ("init_", "release_", "autostart_", "systemd_", "native_init_", "readiness_",
+                 "counter_", "uboot_", "spl_", "falcon_"))
             if optional and len(metrics[key]) != len(valid):
                 summary.pop(key)
         summaries.append(summary)
@@ -1274,7 +1402,7 @@ def parse_uboot_detail(raw, stages, *, frequency=24_000_000):
 def stage_report(rows):
     """Close the inline sysboot budget on each boot before taking medians."""
     boot_stats(rows)
-    budgets, details = [], []
+    budgets, details, first_stage = [], [], []
     sizes = rows[0].get("sysboot_sizes")
     for row in rows:
         raw = row.get("uboot_ticks") or {}
@@ -1292,6 +1420,8 @@ def stage_report(rows):
         if not math.isfinite(tail) or tail < 0 or measured["uboot_kernel_load"] <= 0:
             raise ValueError("counter mismatch or empty kernel interval")
         details.append(parse_uboot_detail(raw, measured))
+        if "spl_entry" in measured:
+            first_stage.append(measured)
         m.update(measured)
         budget = dict(
             counter_to_init_f=m["uboot_init_f"],
@@ -1326,6 +1456,12 @@ def stage_report(rows):
                    for r, b in zip(rows, budgets)]
     print(f"  Proper entry to Linux clock {statistics.median(after_entry):.3f} ms "
           f"[{min(after_entry):.3f}, {max(after_entry):.3f}]")
+    if len(first_stage) == len(rows):
+        print("  Within counter_to_init_f, medians [min, max] and the same boot")
+        for name in SPL_INTERVALS:
+            values = [d[name] for d in first_stage]
+            print(f"  {name:22} {statistics.median(values):8.3f} "
+                  f"[{min(values):.3f}, {max(values):.3f}] {values[peak]:.3f}")
     if all(details):
         print("  Nested within the intervals above, medians [min, max]")
         for name in details[0]:

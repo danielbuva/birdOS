@@ -113,8 +113,8 @@ list on the screen stays in use until the new one passed every check, so a torn
 or damaged file changes nothing.
 
 The selected game, song or book stays selected by its path, also in Favorites
-and Recent games, even when rows come in above it. A queued launch and the place
-behind Recent games follow the same way. If the selected file is gone, the
+and Recent, even when rows come in above it. A queued launch and the place
+behind Recent follow the same way. If the selected file is gone, the
 highlight stays at that row number or the last row. The old buffer's memory is
 given back. Pages without library rows are not redrawn.
 
@@ -138,7 +138,7 @@ PortMaster would have been skipped. `start_portmaster.sh` leaves that one call o
 ## Unavailable favorites
 
 Favorites v1 remains a newline-separated list of exact absolute catalog
-paths. Previously a save serialized only the visible bitmap, dropping
+paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping
 paths when a folder was absent. The loader now marks unresolved paths in
 the existing retained snapshot space. A toggle with unresolved paths
 streams the previous file into the same save transaction, appending

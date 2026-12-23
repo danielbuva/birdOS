@@ -2,6 +2,7 @@
 """Run Tools > Update (provision/handheld.py) on a FAT32 + exFAT card in QEMU.
 
 usage: check-update-guest.py [--chain [--chain-parts]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+       check-update-guest.py --link COMMIT KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --chain-plan [--chain-parts] [--chain-step NAME]
        check-update-guest.py --chain [--chain-parts] --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
 
@@ -20,6 +21,12 @@ still need separate guest evidence. Optional QEMU_GUEST_LOG_DIR and
 QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
 prepares a separate fresh synthetic card from the signed host oracle, not
 a continuation of a prior guest or an independently replayed full chain.
+
+--link is a card that got the second supported loader after its build, whose
+updater is COMMIT's and which was signed for the first loader only. Its own
+Tools > Update has to refuse, so bird-update.py brings the next build. Later
+ones come through Tools > Update again. Random bytes of the real lengths stand
+in for both loaders.
 """
 from concurrent.futures import ThreadPoolExecutor
 import argparse
@@ -44,10 +51,14 @@ from fat_cut_check import check_cut as check_disposable_cut
 rescue_guest = importlib.import_module("check-rescue-guest")
 put, fixture = rescue_guest.put, rescue_guest.fixture
 add_update = importlib.import_module("test-handheld").add_update
+sys.path.insert(0, str(ROOT))
+bird_update = importlib.import_module("bird-update")
 run, MIB = rescue_guest.run, rescue_guest.MIB
 
-# The real loader is not in the repository: both sides name this one instead.
-LOADER = random.Random(2).randbytes(4096)
+# The real loaders are not in the repository: both sides name these instead.
+REAL = dict(u.LOADERS)
+LOADERS = [random.Random(2+n).randbytes(size) for n, size in enumerate(REAL.values())]
+DIGESTS = [hashlib.sha256(loader).hexdigest() for loader in LOADERS]
 STORAGE_SIZE = 256*MIB
 STORAGE_SEED = bytes(1080)+b"\x53\xef"+bytes(3000)
 CHAIN_STEPS = ("skip-v2", "install-v2", "switch-back-v1", "reinstall-v2",
@@ -62,8 +73,8 @@ mkdir -p /run /flash /storage/bird-data /mnt/f /mnt/d
 mount -t tmpfs run /run
 for m in /modules/*; do [ ! -e "$m" ] || insmod "$m" || echo "GUEST insmod $m"; done
 i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
-stage= at= keys=
-for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; keys=*) keys=${a#*=};; esac; done
+stage= at= keys= link=
+for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; keys=*) keys=${a#*=};; link=*) link=${a#*=};; esac; done
 : >/dev/fb0
 mount -t tmpfs power /sys/class/power_supply; mkdir /sys/class/power_supply/battery
 echo 80 >/sys/class/power_supply/battery/capacity
@@ -94,6 +105,7 @@ release=$(sed -n 's/.*bird_release=//p' /flash/extlinux/extlinux.conf)
 echo "quiet bird_release=$release" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
 echo "RUNNING $release"
 tool="python3 -B /flash/bird-releases/$release/update/handheld.py"
+[ -z "$link" ] || tool="/bin/sh /link/run $link"
 /press "$keys" &
 # A new uinput device may appear after the child starts. Do not launch the
 # updater before its real input discovery can see that device.
@@ -119,6 +131,16 @@ echo "FLASH $(grep " /flash " /proc/1/mounts | cut -d" " -f4 | cut -d, -f1) $(gr
 umount /flash; umount /storage/bird-data
 list
 sync; poweroff -f
+"""
+
+# What bird-update.py's host half has the handheld do. The last step keeps the
+# shell's process, so that a cut can look into its private view of BIRD.
+LINK = """work=/run/bird-update incoming=/storage/bird-data/Bird/incoming/update
+rm -rf $work/tool; mkdir -p $work/tool; cp /link/tool/* $work/tool/
+if [ $1 = install ]; then
+	rm -rf $incoming && mkdir -p $incoming && tar -xf /link/bundle.tar -C $incoming || exit 1
+fi
+exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """
 
 # Answers the questions in order: a new screen moves on to the next key.
@@ -155,8 +177,9 @@ int main(int argc, char **argv) {
 
 
 class Guest(rescue_guest.Guest):
-    def __init__(self, work, kernel, python, busybox, modules):
+    def __init__(self, work, kernel, python, busybox, modules, *, loader=LOADERS[0], link=None):
         self.work = work
+        self.loader = loader
         self.kernel = work/"Image"
         raw = kernel.read_bytes()
         self.kernel.write_bytes(__import__("gzip").decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
@@ -185,7 +208,22 @@ class Guest(rescue_guest.Guest):
             run("aarch64-linux-gnu-gcc", "-O1", "-w", "-static", work/f"{name}.c", "-o", self.root/name)
         for name in ("init", "press", "cut", "bin/busybox", "usr/bin/python3"):
             (self.root/name).chmod(0o755)
+        if link:
+            self.add_link(*link)
         self.archive()
+
+    def add_link(self, bundle, public):
+        """The files bird-update.py sends, and a build to install with it."""
+        tool = self.root/"link/tool"
+        tool.mkdir(parents=True)
+        for name in bird_update.PARTS:
+            shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
+        shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")
+        shutil.copy(ROOT/"site/catalog.json", tool/"catalog.json")
+        shutil.copy(public, tool/"key.pub")
+        run("tar", "--format", "ustar", "-cf", self.root/"link/bundle.tar", "-C", bundle,
+            *sorted(p.name for p in bundle.iterdir()))
+        (self.root/"link/run").write_text(LINK)
 
     def press(self, card, keys, stage="tool", at="", *, label=None):
         return self.boot(card, f"{stage} keys={keys}", at=at, label=label)
@@ -210,14 +248,19 @@ class Guest(rescue_guest.Guest):
                 run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={at//MIB}", f"count={size//MIB}",
                     "conv=sparse", "status=none")
                 disks.append(part)
-            print(f"{card.name}: {check_disposable_cut(disks)}", flush=True)
+            print(f"{card.name}: {check_disposable_cut(disks, allow_lost=True)}", flush=True)
 
     def card(self, name, tree):
         path = super().card(name, tree)
         with path.open("r+b") as f:
             f.seek(8192)
-            f.write(LOADER)
+            f.write(self.loader)
         return path
+
+
+def told(text):
+    """What a guest said, without its list of files."""
+    return [line for line in text.splitlines() if not line.startswith("FILE ")]
 
 
 def expected(tree):
@@ -240,8 +283,32 @@ def part_payload(release, name):
     return f"test fixture {name} {release}\n".encode()
 
 
-def prepare(work, count=2, *, parts=False):
-    u.LOADER, u.LOADER_BYTES = hashlib.sha256(LOADER).hexdigest(), len(LOADER)
+def rewrite(boot, name, body):
+    """Give a release another version of a listed file, or none."""
+    path, rows = boot/name, boot/"deploy-manifest.tsv"
+    lines = rows.read_text().splitlines(keepends=True)
+    at, = [i for i, line in enumerate(lines) if line.startswith(f"file\t{name}\t")]
+    if body is None:
+        path.unlink()
+        del lines[at]
+    else:
+        path.write_bytes(body)
+        size, sha = u.record(path)
+        lines[at] = f"file\t{name}\t644\t{size}\t{sha}\n"
+    rows.write_text("".join(lines))
+    (boot/".complete").write_text(u.record(rows)[1]+"\n")
+
+
+def committed(commit, path):
+    found = subprocess.run(["git", "-C", ROOT, "show", f"{commit}:{path.relative_to(ROOT)}"], capture_output=True)
+    return found.stdout if found.returncode == 0 else None
+
+
+def prepare(work, count=2, *, parts=False, since=None):
+    """since: the commit whose updater v1 and v2 carry, signed for the first loader only."""
+    u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
+    supported = u.LOADERS = {digest: len(loader) for digest, loader in zip(DIGESTS, LOADERS)}
+    first = {u.LOADER: u.LOADER_BYTES}
     key = work/"release"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")
@@ -264,19 +331,18 @@ def prepare(work, count=2, *, parts=False):
             size, sha = u.record(boot/extra)
             rows.write_text(rows.read_text() + f"file\t{extra}\t644\t{size}\t{sha}\n")
         add_update(work/name/"boot", public)
-        # The releases carry the test's loader name.
-        source = work/name/"boot/update/offline.py"
-        text = source.read_text()
-        text = text.replace(f'LOADER = "{REAL[0]}"', f'LOADER = "{u.LOADER}"')
-        text = text.replace(f"LOADER_BYTES = {REAL[1]:_}", f"LOADER_BYTES = {u.LOADER_BYTES}")
-        assert u.LOADER in text
-        rows = work/name/"boot/deploy-manifest.tsv"
-        old = "\t".join(map(str, u.record(source)))
-        source.write_text(text)
-        listed = rows.read_text()
-        assert listed.count(old) == 1
-        rows.write_text(listed.replace(old, "\t".join(map(str, u.record(source)))))
-        (work/name/"boot/.complete").write_text(u.record(rows)[1]+"\n")
+        old = since is not None and number <= 2
+        if old:
+            for file, source in handheld.parts().items():
+                rewrite(work/name/"boot", "update/"+file, committed(since, source.resolve()))
+        # The releases carry the names of the stand-ins.
+        text = (work/name/"boot/update/offline.py").read_text()
+        assert next(iter(REAL)) in text
+        for real, digest in zip(REAL, DIGESTS):
+            text = text.replace(real, digest)
+        assert old or all(digest in text for digest in DIGESTS)
+        rewrite(work/name/"boot", "update/offline.py", text.encode())
+        u.LOADERS = first if old else supported
         if parts:
             runtime = work/name/"runtime"
             shutil.rmtree(runtime/"packs")
@@ -287,6 +353,7 @@ def prepare(work, count=2, *, parts=False):
                          CHAIN_PARTS[name], CHAIN_EXTRAS[name])
         else:
             u.sign_build(work/name, key, number, number-1)
+    u.LOADERS = supported
     put(data, "Bird/layout", b"bird-layout-v1-A\n")
     put(data, "ROMS/GB/Test.sav", b"saved")
     if count > 2:
@@ -325,13 +392,13 @@ def storage_hash():
     return digest.hexdigest()
 
 
-def check(guest, card, text, result, running, want, storage, extra=(), *, cut=False):
+def check(guest, card, text, result, running, want, storage, extra=(), *, cut=False, screen=True):
     found, _ = rescue_guest.files(text)
     for name in extra:
         found.pop(name, None)
     problem = {k for k in found.keys() | want.keys() if found.get(k) != want.get(k)}
     assert (f"RESULT {result}\n" in text and f"RUNNING {running}\n" in text and not problem
-            and "FLASH ro 1\n" in text and "FRAME 1382400\n" in text
+            and "FLASH ro 1\n" in text and f"FRAME {1382400*screen}\n" in text
             and f"STORAGE {STORAGE_SIZE} {storage}\n" in text), (
         card.name, problem, [line for line in text.splitlines() if not line.startswith("FILE ")])
     (guest.check_after_cut if cut else guest.check_volumes)(card)
@@ -427,6 +494,115 @@ def main(kernel, python, busybox, *modules):
         check(guest, jobs[-1][3], guest.press(jobs[-1][3], "A"), 10, "v1", installed, storage)
         jobs += [("holed-"+name, "+bird-releases/.v2.installing/"+at, "A", holed) for name, at in {
             "cut-gap": u.GAP, "cut-kernel-writing": u.SCRATCH, "cut-kernel-written": "KERNEL"}.items()]
+        with ThreadPoolExecutor(rescue_guest.guest_jobs()) as pool:
+            for line in pool.map(cut, jobs):
+                print(line, flush=True)
+
+
+def link(commit, kernel, python, busybox, *modules):
+    """v1 and v2 stand for the two old builds on the card, v2 running. v3 comes
+    over the developer link, v4 through v3's Tools > Update."""
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        tree, public = prepare(work, 4, since=commit)
+        flash, data = tree/"boot", tree/"data"
+        storage = storage_hash()
+
+        # What the card must hold after each step, made with the same host steps.
+        os.truncate(data/u.STORAGE, STORAGE_SIZE)
+        u.install_build(flash, data, work/"v2", public)
+        before = expected(tree)
+        after = work/"after"
+        shutil.copytree(tree, after)
+        os.truncate(data/u.STORAGE, len(STORAGE_SEED))
+        states = []
+        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=DIGESTS[1]),
+                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=DIGESTS[1])):
+            step(after/"boot", after/"data", public)
+            states.append(expected(after))
+        accepted, installed, kept, later = states
+        went_back = {**installed, "f/"+u.SELECTOR: accepted["f/"+u.SELECTOR]}
+
+        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[1], link=(work/"v3", public))
+        fresh = guest.card("fresh", tree)
+
+        def copy(name, source):
+            card = work/name
+            run("cp", "--sparse=always", source, card)
+            return card
+
+        def over_link(card, action, result, running, want, words):
+            text = guest.press(card, "", f"tool link={action}")
+            assert words in text, told(text)
+            check(guest, card, text, result, running, want, storage, screen=False)
+
+        def refuses(card, want, words):
+            text = guest.press(card, "B")
+            assert words in text, told(text)
+            check(guest, card, text, 1, "v2", want, storage)
+
+        sent = {"d/Bird/incoming/update/"+name: sha for name, (_, sha) in u.inventory(work/"v3").items()}
+        card = copy("card", fresh)
+        refuses(card, before, "this card does not hold the supported loader")
+        print("ok the old build's Tools > Update refuses, and changes nothing", flush=True)
+        over_link(card, "install", 1, "v2", {**before, **sent}, "accept or switch back the previous update first")
+        print("ok link install refuses while an older build is there", flush=True)
+        over_link(card, "accept", 0, "v2", {**accepted, **sent}, '"action":"accepted"')
+        print("ok link accept", flush=True)
+        ready = copy("ready", card)
+        over_link(card, "install", 0, "v2", installed, '"kernel_extents":1')
+        print("ok link install", flush=True)
+        back = copy("back", card)
+        check(guest, back, guest.press(back, "BA"), 10, "v3", went_back, storage)
+        refuses(back, went_back, "this card does not hold the supported loader")
+        print("ok go back from Tools > Update, where the old build refuses again", flush=True)
+        over_link(back, "install", 0, "v2", installed, '"action":"installed"')
+        over_link(back, "revert", 0, "v3", went_back, '"action":"reverted"')
+        over_link(back, "install", 0, "v2", installed, '"action":"installed"')
+        print("ok link install after going back, link revert, and again", flush=True)
+        unkept = copy("unkept", card)
+        check(guest, card, guest.press(card, "AA"), 0, "v3", kept, storage)
+        print("ok keep from Tools > Update", flush=True)
+        guest.offer(card, work/"v4")
+        check(guest, card, guest.press(card, "A"), 10, "v3", later, storage)
+        print("ok the next update from Tools > Update", flush=True)
+
+        def cut(job):
+            name, stage, at, source = job
+            text = guest.cut(lambda: copy(name, source), stage, at)
+            card = work/name
+            assert "sysrq: Resetting" in text and "RESULT" not in text, text[-3000:]
+            # The same steps again, by the build that starts, until v3 is kept.
+            for _ in range(4):
+                selector = run("mtype", "-i", f"{card}@@{rescue_guest.FAT_AT}", "::/"+u.SELECTOR,
+                               stdout=subprocess.PIPE).stdout.decode()
+                if "bird_release=v3" in selector:
+                    text = guest.press(card, "AA")
+                else:
+                    text = guest.press(card, "", "tool link=accept")
+                    assert "RESULT 0\n" in text, (name, told(text))
+                    text = guest.press(card, "", "tool link=install")
+                assert "RESULT 0\n" in text, (name, told(text))
+                found, _ = rescue_guest.files(text)
+                if found == kept:
+                    assert f"STORAGE {STORAGE_SIZE} {storage}\n" in text, text[-3000:]
+                    guest.check_after_cut(card)
+                    card.unlink()
+                    return f"ok {name}"
+            raise AssertionError((name, [k for k in found.keys() | kept.keys() if found.get(k) != kept.get(k)]))
+
+        incoming = "data/Bird/incoming/update/"
+        jobs = [("cut-accept-"+name, "cut link=accept", at, fresh) for name, at in {
+            "boot": "-bird-releases/v1/KERNEL", "system": "-data/Bird/runtime/v1/"+u.SYSTEM,
+            "description": "-data/Bird/runtime/v1."+u.BUILD_MEMBERS[0]}.items()]
+        jobs += [("cut-"+name, "cut link=install", at, ready) for name, at in {
+            "sending": "+"+incoming+"runtime/"+u.SYSTEM,
+            "system-writing": "+data/Bird/runtime/.v3.installing/.bird-write",
+            "kernel-written": "+bird-releases/.v3.installing/KERNEL",
+            "tree-complete": "+bird-releases/.v3.installing/.complete",
+            "selector-writing": "+extlinux/.bird-write",
+            "sent-files-gone": "-"+incoming+"build.json"}.items()]
+        jobs.append(("cut-keep", "cut keys=A", "-data/Bird/runtime/v2/"+u.SYSTEM, unkept))
         with ThreadPoolExecutor(rescue_guest.guest_jobs()) as pool:
             for line in pool.map(cut, jobs):
                 print(line, flush=True)
@@ -594,20 +770,21 @@ def chain(kernel=None, python=None, busybox=None, *modules, selected=None, parts
             print(f"ok {'oracle-prepared step' if selected else 'chain'} {name}: {len(want)} files, full STORAGE hash", flush=True)
 
 
-REAL = u.LOADER, u.LOADER_BYTES
-
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--chain", action="store_true", help="run the three-build guest chain")
     cli.add_argument("--chain-plan", action="store_true", help="host oracle only; no guest")
     cli.add_argument("--chain-parts", action="store_true", help="use signed optional parts in chain mode")
     cli.add_argument("--chain-step", choices=CHAIN_STEPS, help="separate oracle-prepared selected step")
+    cli.add_argument("--link", metavar="COMMIT", help="a card with the second loader, on COMMIT's updater")
     cli.add_argument("paths", type=Path, nargs="*")
     args = cli.parse_args()
     if args.chain_plan and not args.chain and not args.paths:
         chain(selected=args.chain_step, parts=args.chain_parts)
     elif len(args.paths) < 3 or args.chain_plan or ((args.chain_step or args.chain_parts) and not args.chain):
         cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step and --chain-parts require chain mode")
+    elif args.link:
+        link(args.link, *args.paths)
     elif args.chain:
         chain(*args.paths, selected=args.chain_step, parts=args.chain_parts)
     else:

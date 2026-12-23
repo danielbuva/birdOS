@@ -52,6 +52,6 @@ body:
       label: Anything else
       description: >-
         Photos of the screen, the game and system, how often it happens. Attach
-        the file Tools > Problem report saves in Bird/reports on the BIRD-DATA
+        the file Manage > System > Diagnostics > Problem report saves in Bird/reports on the BIRD-DATA
         drive; it leaves out game and network names. Do not post the whole log
         folder. It can name your games and nearby Wi-Fi networks.

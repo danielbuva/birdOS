@@ -42,7 +42,7 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
            disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
     import offline as u
     from handheld import Writable, check_files, check_loader
-    check_loader(disk, u.LOADER_BYTES, u.LOADER)
+    loader = check_loader(disk)
     check_files(volume)
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
@@ -51,7 +51,7 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
         u.require(u.selected(flash/u.SELECTOR) == running, "restart into the new build before accepting it")
     with Writable(flash, Path("/run/bird-update/flash")) as bird:
         if action == "install":
-            result = u.install_build(bird, data, incoming, public)
+            result = u.install_build(bird, data, incoming, public, loader=loader)
         else:
             result = {"accept": u.accept_build, "revert": u.revert_build}[action](bird, data, public)
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"

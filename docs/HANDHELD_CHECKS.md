@@ -50,7 +50,7 @@ One list, grouped by what has to be at hand. Everything else runs unattended.
 Times are guesses.
 
 **Any handheld, about 10 minutes**
-1. Tools > Update with an update file on the card: is the text the right way up,
+1. Manage > Software > Updates with an update file on the card: is the text the right way up,
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
@@ -74,10 +74,10 @@ Times are guesses.
    headphones at 64 and 48 ms, listening for crackles.
 
 **With the 8BitDo pad, about 5 minutes**
-8. Pair it from Tools > Bluetooth, switch it off and on, forget it (section 2, item 4).
+8. Pair it from Manage > Network > Bluetooth, switch it off and on, forget it (section 2, item 4).
 
 **With a Wi-Fi password, about 5 minutes**
-9. Tools > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
+9. Manage > Network > Wi-Fi: join, then a wrong password, then PortMaster after a restart (section 2, item 7).
 
 **With a TV and an HDMI cable, about 10 minutes**
 10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
@@ -138,10 +138,10 @@ Watch for these:
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
 2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
 3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`. First check that the patch took: in a RetroArch game `chrt -p` or `/proc/PID/task/*/sched` shows its `data-loop.0` at real-time 83 (normal on build 12). The defaults change only after this passes; the code is `tools/system/sound-48ms.patch` ([what to watch](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
-4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
+4. Manage > Network > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
 5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
-7. Tools > Wi-Fi (8c2534e): the first names appear within about 2 s and the list fills on screen (the first scan is empty in builds 12 and 13), join a WPA2 network, once picked within 2 s, a wrong password leaves the working profile alone, then restart and open PortMaster: it reconnects with the saved network without asking (Wi-Fi is off in the menu by design, so nothing connects before that). With the fixed script from RAM on C, a WPA2 join and the reconnect PortMaster uses passed (2026-12-23). Owed on the installed build: the list, a join, a wrong password (refused after about 7 s), and the reconnect after a real restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
+7. Manage > Network > Wi-Fi (8c2534e): the first names appear within about 2 s and the list fills on screen (the first scan is empty in builds 12 and 13), join a WPA2 network, once picked within 2 s, a wrong password leaves the working profile alone, then restart and open PortMaster: it reconnects with the saved network without asking (Wi-Fi is off in the menu by design, so nothing connects before that). With the fixed script from RAM on C, a WPA2 join and the reconnect PortMaster uses passed (2026-12-23). Owed on the installed build: the list, a join, a wrong password (refused after about 7 s), and the reconnect after a real restart. After leaving, the radio and stack are off and `/run/bird/network-request` is gone. No network name or password in `Bird/log`. On a card without Wi-Fi the row goes straight back to the menu. The rest is in [WIFI](WIFI.md).
 8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)). Build 12 on C and B, 2026-12-22: made-up GBA and GB battery files and half-way GBA, GB, 2600 and Spectrum games came over, opened and resumed, with every old file unchanged. B's 79 new files came with no "could not". Build 13 on C, back to 12 and forward again: every file unchanged. Still owed: a real in-game save, and, with a person, a power cut on B within 10 seconds of the first menu after an install.
 9. A game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)). Needs a person: USB is up too late to queue one. The rest of build 12's start-up is [measured](BASELINE.md).
 10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes. On build 13 on C the GBA games opened with their saves and Box86 starts. C has no PlayStation or DS game and no port, so the rest needs B.
@@ -153,8 +153,14 @@ Watch for these:
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** done on A. [No clear gain in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), so it is off on `main`. Left for later: a port that draws a steady 60 a second.
-- **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth, and RECENT GAMES and IMPORT SAVES, the last two rows, are on a second page inside the panel (build 12 on C failed both: the values were gone after Problem report and the row was drawn below the panel; fixed in build 13: seen on C, the values after a tool still to do). `bird-nav-latency.py` and boot unchanged.
-- **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool (passed on build 13 on C). With a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, it and PORTMASTER are gone, no gap is left, and the rows are still right on the first frame after a game. Opening Tools and moving in it cost the same as before.
+- **M1 The new menu (default build):** [what to expect](MENU.md). Builds up to 15 have these rows in Tools.
+  1. Boot, launch, return and `bird-nav-latency.py` against build 15: no change expected. Home draws nine rows.
+  2. Create and Tools are quiet and A does nothing. Every page opens, B returns to its row, and nothing says it is empty.
+  3. Settings with A and with left and right: MENU DIMMING agrees with `bird-dim status`, POWER writes `Bird/state/power-mode` and the next game logs `Bird power mode=`, CHARGE LIMIT and PASSTHROUGH reach the charger. All values are there after coming back from Bluetooth.
+  4. Quit > Sleep: the screen goes dark, power wakes it on the same row, and closing the lid during it is harmless.
+  5. Home tiles: swap two, put Favorites on the fifth. Create is then absent from Manage while it is empty. Restart: how long after the first picture do the tiles change?
+  6. Y on a song, an album, a system and PortMaster, then Favorites. B from each returns to Favorites. Restart: all are there.
+- **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** both trips bind on B, and the 60 °C step [slows nothing](GAMING_STACK.md#hardware-facts-that-shape-policy). Left: thirty minutes of a heavy game with the clock logged. Under 70 °C it stays at 1416 MHz; above, it drops and comes back.
 - **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
@@ -223,10 +229,10 @@ Watch for these:
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
 - **B20 Vector sound code in the 64-bit RetroArch (trial frontend, no other change):** build with `vector_sound=1` in [apps.sh](../tools/system/apps.sh). The samples are compared already, to 0.012 of a 16-bit step, except for mGBA's slightly longer filter ([numbers](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)). On B: no crackle, one GBA game sounds as before, no more underruns, and battery over ten minutes, ABBA. Expect 19,000 to 23,000 fewer instructions a frame, so a small gain or none that can be measured. Drop it then.
-- **B21 Recent games (default build):** [what to expect](RECENT_GAMES.md).
-  1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home.
+- **B21 Recent (default build):** [what to expect](RECENT_GAMES.md).
+  1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
   2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.
-  3. Tools > RECENT GAMES through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
+  3. Manage > Content > RECENT LIST through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
   4. Start a game and hold power until it is off within two seconds. The earlier games are all listed.
   5. `bird-nav-latency.py -n 40 --button menu` against the D-pad on the same build. Then `bird-bench.py` for boot, launch and return against build 12, with the list shown and hidden: no change expected, launch perhaps a little shorter.
 - **B22 Idle cores that power down (trial loader and kernel, B only, never C):** [why and how](IDLE_POWER.md#idle-cores-that-power-down). After the loader trials of `direct` and deep sleep. The loader needs dani's yes by its digest.
@@ -274,7 +280,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Left: holding the power key |
-| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
+| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

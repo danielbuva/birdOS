@@ -74,40 +74,35 @@ memory and idle energy of warm services before changing their lifetime.
 
 ## Launcher menu
 
-The permanent fixed shell starts with exactly:
-
-1. Play
-2. Listen
-3. Read
-4. Watch
-5. Tools
-6. Quit
+The permanent fixed shell starts with nine roots, in this order: Play, Listen,
+Read, Watch, Create, Tools, Recent, Manage, Quit. [MENU](docs/MENU.md) owns
+the whole tree, its settings and the home tiles a person can change.
 
 It embeds only its English bitmap glyphs, draws directly to the Linux
 framebuffer, reads evdev directly, and remains the permanent shell. B from Home
-refreshes that frame in-process and is not a UI route into the boot fallback.
+returns to the first row and is not a UI route into the boot fallback.
 
-Play contains Systems and Favorites. Systems opens the
+Play contains Systems, Ports and Favorites. Systems opens the
 embedded game catalogue. It is browsable before ROM
 storage mounts; storage readiness and individual ROM availability remain
 separate.
 
-**Input Tester** appears before PortMaster under Tools. It is a direct,
+**Input Tester** is under Manage > Hardware. It is a direct,
 event-driven visual check of all 17 gamepad controls, both analog sticks,
 L3/R3, volume, power and vibration. It remains idle without a frame loop; Menu
 gives a short rumble test and holding B exits. The first 400 ms are drained but
 not counted, and holding L1+R1 for one second clears the session and repeats
 that guard. Its 29/29 RG34XX-SP gate passed.
-Quit contains Reload, Reboot and
+Quit contains Sleep, Restart and
 Shutdown. These remain explicit launcher handoffs rather than direct power or
 process-management syscalls from the UI.
 
 Favorites is an exact-path cache, not a scan. Y adds or removes the selected
-title, an atomic text file persists the selection across boots and catalogue
+title, album, system, app or page, an atomic text file persists the selection across boots and catalogue
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
-Menu opens the [recent games](docs/RECENT_GAMES.md) from any page, unless Tools >
-RECENT GAMES hides them. Menu with a volume key stays the brightness chord.
+Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Manage > Content >
+RECENT LIST hides it or nothing was opened yet. Menu with a volume key stays the brightness chord.
 
 Ready titles use their compiled launch mappings, including RetroArch cores,
 standalone PPSSPP, DraStic, OpenBOR and Port scripts. The custom launcher

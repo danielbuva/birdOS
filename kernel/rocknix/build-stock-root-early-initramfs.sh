@@ -76,6 +76,12 @@ else
 	esac
 fi
 
+case "${BIRD_NATIVE_EARLY_INIT:-0}" in
+    0|'') NATIVE_EARLY_INIT=0 ;;
+    1) [ "$SOURCE_OVERLAY" = 1 ] || fail 'native early init requires --source-overlay'; NATIVE_EARLY_INIT=1 ;;
+    *) fail 'bad native early init mode' ;;
+esac
+
 validate_early_launcher_static_assets() {
 	EARLY_BASE=$PAYLOAD/opt/bird/launcher-base.xrgb
 	if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
@@ -284,9 +290,13 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
 for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-release-verify bird-wait-tf1; do
+	WORKER_COMPONENT=$WORKER
+	if [ "$SOURCE_OVERLAY" = 1 ] && [ "$WORKER" = bird-release-verify ]; then
+		WORKER_COMPONENT=bird-release-verify-source
+	fi
 	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
-		--build "$WORKER" --object "$WORK/$WORKER.o" \
+		--build "$WORKER_COMPONENT" --object "$WORK/$WORKER.o" \
 		--output "$PAYLOAD/opt/bird/$WORKER"
 done
 
@@ -294,7 +304,7 @@ done
 # special filesystems exist. After prepare_sysroot moves the complete storage
 # tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
 # same Bird process remains alive while the exact special filesystems move.
-awk '
+awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
 	/^# Get a serial number if present/ { next }
 	/^\/usr\/bin\/busybox mkdir -p \/(dev|proc|sys|tmp|flash|sysroot|storage|run|update)$/ { next }
@@ -511,14 +521,27 @@ awk '
 	$0 == "  rm -f /sysroot/dev/init.log" { print $0 " /sysroot/storage/init.log"; next }
 	$0 == "  rm -f /sysroot/storage/init.log" { next }
 	$0 == "# move some special filesystems" {
+		print "printf \"bird-handoff mark=before-handoff\\n\" >/dev/kmsg || :"
 		print "/bird-early.sh handoff"
+		print "printf \"bird-handoff mark=before-moves\\n\" >/dev/kmsg || :"
 		print ""
 	}
 	# SYSTEM links /bin/sh to Bash. The pinned overlay script and its
 	# BusyBox utilities can share one executable on the cold squashfs path.
 	$0 == "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup" {
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-enter\\n\" >/sysroot/dev/kmsg || :"
+		if (source_overlay == 1) {
+			print "if [ -r /bird-overlay-base.sh ] && . /bird-overlay-base.sh && bird_overlay_base /sysroot; then"
+			print "  [ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-direct\\n\" >/sysroot/dev/kmsg || :"
+			print "else"
+		}
 		print "/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup"
+		if (source_overlay == 1) print "fi"
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-exit\\n\" >/sysroot/dev/kmsg || :"
 		next
+	}
+	$0 == "exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}" {
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=switch-root\\n\" >/sysroot/dev/kmsg || :"
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
@@ -644,6 +667,10 @@ done
 
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	cp -fp "$ROOT/kernel/rocknix/stock-root/bird-overlay-base.sh" "$PAYLOAD/bird-overlay-base.sh"
+	bash -n "$PAYLOAD/bird-overlay-base.sh" || fail 'Bird direct overlay helper syntax failed'
+fi
 # bird-early.sh loads no module: the pad driver must be in the kernel.
 [ "$EMBED_JOYPAD" -eq 0 ] || fail 'this kernel has no built-in joypad driver'
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
@@ -677,6 +704,13 @@ bash -n "$PAYLOAD/bird-release-loader.sh" || fail 'release loader syntax failed'
 grep -Fq "BIRD_LOADER_RELEASE=$RELEASE_ID" \
 	"$PAYLOAD/bird-release-loader.sh" || fail 'release loader identity generation failed'
 
+if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
+    python3 "$ROOT/kernel/rocknix/native-early-shell.py" "$PAYLOAD/init" "$PAYLOAD/bird-init-shell"
+    bash -n "$PAYLOAD/bird-init-shell" || fail 'native continuation syntax'
+    CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+        sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
+        --build bird-early-init --object "$WORK/bird-early-init.o" --output "$PAYLOAD/init"
+fi
 find "$PAYLOAD" -type d -exec chmod 0755 {} +
 find "$PAYLOAD" -exec touch -t 202601010000.00 {} +
 (
@@ -699,11 +733,17 @@ for DIR in $INIT_DIRS; do
 	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
 done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
+if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
+    cmp "$PAYLOAD/bird-init-shell" "$VERIFY/bird-init-shell" || fail 'verified native continuation changed'
+fi
 cmp "$PAYLOAD/etc/fstab" "$VERIFY/etc/fstab" || fail 'verified early mounts changed'
 cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'
 cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \
 	fail 'verified release loader changed'
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	cmp "$PAYLOAD/bird-overlay-base.sh" "$VERIFY/bird-overlay-base.sh" || fail 'verified direct overlay helper changed'
+fi
 cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
 	fail 'verified card mode changed'
 cmp "$PAYLOAD/bird-card-update.sh" "$VERIFY/bird-card-update.sh" || \

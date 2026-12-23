@@ -11,6 +11,10 @@ import subprocess
 import sys
 import tempfile
 
+if sys.platform != "linux":
+    print("SKIP: needs Linux headers")
+    sys.exit(77)
+
 ROOT = Path(__file__).resolve().parents[3]
 RELEASE = "v0.1.0-alpha.1-iabc1234"
 

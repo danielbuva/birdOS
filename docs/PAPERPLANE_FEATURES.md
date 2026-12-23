@@ -20,7 +20,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
 | 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. Mostly parts we already have |
 | 3 | [**Box art without a scraper**](#3-box-art) | Their most visible lead. Ours can need no account and no picture decoder on the handheld |
-| 4 | **Update over Wi-Fi** | Tools > Update gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
+| 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
 | 6 | **Settings on the handheld** | Buttons for save state, fast forward and so on, sleep and power-off times, time zone. Already a step in [PLAYING_GAMES](PLAYING_GAMES.md#build-order) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
@@ -49,7 +49,7 @@ base to beat, and safer than most.
 | Type a user name and password | Scan, or type one code. No user name |
 | Files only | Also box art (3), a copy of all saves, and the phone's time and time zone |
 
-**What a person does.** Tools > Transfer. It joins the saved network, or offers Tools > Wi-Fi. The screen shows a QR
+**What a person does.** Manage > Network > File sharing. It joins the saved network, or offers Manage > Network > Wi-Fi. The screen shows a QR
 code, the address and an 8-character code. On the phone or computer, drop files on the page. Each shows where it will go
 before anything is sent. B ends it, the radio goes off, and the new games are in the menu.
 

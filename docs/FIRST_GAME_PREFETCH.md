@@ -1,0 +1,181 @@
+# P1: First game after power-on (analysis, host, guest-slice)
+
+[Board P1](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978701102),
+review branch `dot/first-game` based on `c14b54f`. Main's next build is
+frozen; the loader, panel and production kernel memory settings stay out
+of this experiment. [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) reports 1.535 s
+until a game could start on C (one build-13 log) vs about 0.79 s worked out
+on PaperPlane B. Those endpoints are not equivalent and neither is the
+first gameplay picture. No cloud measurement can establish victory.
+
+## Treat this as one path
+
+| Boundary | Current owner / evidence | Decision |
+|---|---|---|
+| Kernel and early archive | [BOOT_STAGES](BOOT_STAGES.md), [early overlay recipe](../kernel/rocknix/build-stock-root-early-initramfs.sh) | Build on the already-integrated zstd kernel, FAT gate and native release check; don't redo or relax them. |
+| Select, mount SYSTEM and storage, release check | Early init, [release contract](ONE_BUILD_UPDATE.md) | Unknown, foreign, interrupted and damaged releases still require existing checks, update and recovery. No speculative pack mounting or trust shortcut. |
+| Last early mark through switch-root | [pinned ROCKNIX init](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/sysutils/busybox/scripts/init#L1330-L1378) and our rewrite | `step=done` is before the removable/restore checks, early handoff, mount moves, overlay chroot and actual exec. The 0.29 s is not proven switch_root cost. Add independent kernel marks + absolute PID1 marks. |
+| PID1 setup and service start | [bird-init.c](../tools/system/bird-init.c), [service table](../tools/system/bird-init.h) | No removal of seed, machine ID, mounts or control setup. Buffer timing marks in memory; emit only after first schedule. |
+| Storage/menu/input | `rocknix-automount` needs userconfig/mounts; early menu can already accept a pending request | Do not make menu later, release it from existing dependencies only with proof. No claim that moving mount checks is safe. |
+| Profile and application readiness | [bird-ready.c](../tools/system/bird-ready.c), [bird-run.h contracts](../tools/system/bird-run.h) | Native profile prepare is already on main; RetroArch may start on profile contract. Other routes still need exact outputs or application contract. Keep owner checks for settings, profile files and audio. |
+| First provider files and game | [existing SYSTEM sort order](../tools/system/system-boot-order.txt), [SD_CARD](SD_CARD.md) | Add missing bird-ready file to prioritized order. Experiment with moving existing bounded warmup earlier, not adding unrestricted work. Existing save ownership and verification stay unchanged. |
+
+## Rejected candidate (historical experiment, not the service on this branch)
+
+The shipped warmup already reads the first 20 MiB of SYSTEM after
+coldplug with nice 19 and idle I/O. A request before coldplug finishes can
+miss it. The candidate begins at PID1's first scheduler opportunity,
+after selected SYSTEM and storage are established. Use the same byte cap
+and read-only file, refuse the optional warmup if nice 19/idle I/O cannot
+be verified, install inotify before checking pending requests and leases.
+On a matching event, stop before the next 128 KiB userspace read. This
+does not guarantee cancellation of an already-issued kernel read or
+readahead. It never publishes or gates readiness, touches saves or opens
+game paths. Failure/absence is logged; no fallback to normal-priority IO.
+No additional cache reservation and no new long-lived process.
+
+The current SYSTEM boot order prioritized bird-init's executable but
+omitted new `usr/bin/bird-ready`; add it at existing priority. A
+last-game path does not authenticate a provider/pack, so do not guess or
+warm arbitrary unselected content. The existing 20 MiB scan is not a
+claim all games live in that span. Page cache is reclaimable, I/O can
+nevertheless compete; the candidate must be rejected if matched menu or
+first-launch latency gets worse.
+
+Next **proposed, not implemented**: if the new markers show appreciable
+overlay chroot cost, compare direct guarded creation of the exact existing
+base link in early init for the ordinary no-override case, using already
+resident BusyBox. Preserve the original chroot fallback on unknown
+namespace, user firmware or module overrides and every failure. Avoid
+pre-switch orphan workers or deferring random seed/release checks. Equal
+readback of GPU effective max frequency does not prove its requested
+PM-QoS limit is installed; don't skip its write. No unproven shortcut is
+selected here.
+
+## Measurement
+
+Host GCC 14.2.0: worker fixture bounds/EOF/all launch markers and
+transient event, unavailable/nonregular source, no device writes.
+72 offline bird-bench tests pass, including exact independent profile
+contract and complete uniquely ordered early handoff markers; old captures
+are still accepted with optional profile field absent. The existing
+early-initramfs rewrite fixture and compiled bird-init pass. Focused suite
+6 passed, 0 failed, 2 facility skips (host AF_UNIX datagram refused,
+LeakSanitizer control unavailable); the latter bird-ready fixture ran
+all six assertions successfully with ASan/UBSan, reporting the leak-only skip. PID1 control
+setup marks record attempted setup, not proof the socket bound.
+
+An owner on the next complete build can collect the
+[same-boot baseline trace](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978836224),
+adding `bird-handoff mark=` to the dmesg filter on this review candidate.
+Match the boot ID and source/build hash. Kernel monotonic early marks and
+PID1 CLOCK_BOOTTIME marks have the same origin on a fresh start without
+suspend; compare only such boots. Read profile, app and storage timestamps,
+usable menu/input, plus press-to-first-distinct-picture for a fixed game.
+Use at least five starts per arm, alternating, same unit/card/game/settings
+and early queued vs fixed delayed-choice cohorts. Audio and save/load plus
+return-to-menu ownership unchanged. KMS flips are not emitted photons.
+No gain if menu gets later or latency worsens outside matched spread.
+
+### Narrow slow-block synthetic guest (measured; not full SYSTEM proof)
+
+```sh
+python3 -B tools/cloud/check-first-game-prefetch.py IMAGE AARCH64_STATIC_BUSYBOX --runs 3
+```
+
+The script constructs a disposable ext4 image containing authored sorted
+SquashFS bytes. QEMU TCG, Cortex-A53, two vCPUs, 256 MiB, read-only block
+bandwidth 23.8 MB/s. This approximates bandwidth only; it does not model
+the [SD_CARD](SD_CARD.md) sequential/nonsequential NBD command costs.
+Mount the exact image and use the current idle dd vs actual candidate
+worker with the same read priority/cap. The synthetic boot-files and
+provider-files checks are fixed group hashes. Mark mount-ready, completion
+of boot fixture reads, selection, completion of provider fixture reads.
+New QEMU boot each observation, alternate late/early and 0/500 ms choice
+delay. Input image hash stays unchanged; no source or signed release
+data. This is not the service graph, actual first game or proof of a
+full slow-card boot. The full guest remains pending the canonical
+sanitized SYSTEM/early archive/fixture plus actual NBD harness; 
+see [requested owner inputs](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978789378).
+
+**Guest results:** pinned Linux 7.0.11 archive SHA-256
+`e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304`.
+Clang 19.1.7 built the guest Image (7,366,664 bytes, SHA-256
+`562928b0c39b9d65e1f2256b7b1c05cf4fc39bccf25b5865faa8e3b8f82494c9`,
+resolved config `e8b121311e72b647a6542d765ce1f2b17c04cdf2adbdb07951f0429be7e3c938`).
+QEMU 10.0.13, AArch64 GCC 14.2.0, Debian static BusyBox 1.37.0.
+The guest configuration adds SMP, cgroups, virtio-blk, loop, ext4,
+inotify, SquashFS/zstd with direct decompression and the deadline scheduler
+to the existing grow-guest configuration. Not a production kernel.
+Replayed the [combined config fragment](../tools/cloud/first-game-guest.config)
+with `allnoconfig` and got the exact measured config SHA-256 again:
+```sh
+cat tools/cloud/grow-guest.config tools/cloud/first-game-guest.config > /tmp/p1-guest.config
+# In the source-verified Linux 7.0.11 tree, with Clang/LLVM 19 on PATH:
+make ARCH=arm64 LLVM=1 KCONFIG_ALLCONFIG=/tmp/p1-guest.config allnoconfig
+make -j6 ARCH=arm64 LLVM=1 Image
+```
+Image bytes depend on the build environment; only the resolved config was
+independently reproduced in this run. With the same guest kernel, existing
+[supervisor guest fixture](../tools/cloud/check-bird-init-guest.sh) using
+Debian static AArch64 BusyBox and glibc (not the production early archive)
+also passed: all nine ordered absolute boot marks, two readiness cycles,
+scope lifecycle/cleanup, shutdown post-hook and power down. No production
+service graph, device or latency claim.
+
+Five interleaved pairs per delay and per strategy, 40 total cold guest
+observations; all verified authored file hashes and unchanged card image.
+
+Median [min–max] ms. Boot reads start at mounted-ready; provider reads
+start at synthetic request; total is mounted-ready to provider-file
+completion (not first picture). Distinct runs have their own controls.
+
+| Delay / strategy | Boot-file reads | Provider-file reads | Total |
+|---|---:|---:|---:|
+| Immediate / late dd control | 440 [440–440] | 200 [190–200] | 640 [630–650] |
+| Immediate / early cancel | 290 [270–310] | 330 [330–350] | 620 [620–640] |
+| 500 ms / late dd control | 440 [440–440] | 160 [140–450] | 1110 [1090–1400] |
+| 500 ms / early cancel | 290 [280–290] | 160 [140–240] | 960 [940–1030] |
+| Immediate / late dd control | 440 [440–450] | 180 [170–190] | 620 [620–630] |
+| Immediate / early continuing dd | 300 [290–300] | 340 [330–500] | 640 [630–800] |
+| 500 ms / late dd control | 440 [430–450] | 160 [140–190] | 1110 [1100–1130] |
+| 500 ms / early continuing dd | 300 [290–520] | 160 [140–170] | 970 [950–1200] |
+
+`--runs 5` selects the first experiment; `--runs 5 --candidate early-dd`
+isolates placement without cancellation. In the immediate cancellation
+arm all five stopped early; in the delayed arm four hit 20 MiB and one
+cancelled. Initial setup/compilation failure was resolved before any
+measurement (LLVM binutils missing, stale empty generated VDSO header;
+rebuilt with the correct tools).
+
+**Decision: reject both earlier warming schedules.** Although boot-file
+read completion moved earlier, the immediate press-to-provider-files
+interval regressed substantially; cancel-on-launch is not the cause alone,
+because continuing dd regressed too. The 500 ms cohort gains do not justify
+moving the immediate wait onto the player. The recommended branch restores the exact existing late dd
+schedule and removes the experimental command from bird-init. The worker
+is now a cloud-only helper for repeatable guest evidence. The original
+measured production-mode experiment is retained in the preceding commit;
+relocating it does not turn it into a production change. The remaining bird-ready sort
+placement is a proposal pending matched complete SYSTEM/device acceptance.
+
+**Final branch smoke:** relocated cloud-only helper, one pair per delay
+(four new guest starts), all hashes unchanged. Immediate provider read
+200 ms control vs 320 ms early (total 640 vs 620); delayed 170 vs 150 ms
+(total 1140 vs 940). Same direction, not a new five-pair comparison.
+The shipping service table is byte-identical to the frozen base. Only
+the timing markers and the separately reviewable sort placement affect
+the candidate build; no earlier readahead schedule is selected.
+The final branch also repeated the supervisor fixture: nine ordered boot
+marks, two readiness cycles, scope kill/cleanup, stop-post and powerdown
+all passed after the experimental command was removed.
+
+**Pinned early-input replay:** after restoring the official test-input trees
+(digest `0068e64e1eef61646535f6be6fc242b55bf4a95078e5352e9a19a398aa4c66ca`),
+the production rewrite ran against the exact original init SHA-256
+`3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48`.
+Shell syntax and all five handoff marks validated, with the original
+chroot and switch_root calls still in order. Success-path storage fixture
+now explicitly expects the two pre-move markers; its existing failure and
+success topology assertions remain unchanged. This is not an early archive
+or canonical SYSTEM boot.

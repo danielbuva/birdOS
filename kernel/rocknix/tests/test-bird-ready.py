@@ -216,6 +216,50 @@ class Ready(unittest.TestCase):
                 self.handed_over("prepare" if "max_freq" in name else "finish")
         self.handed_over("finish")  # the first half never ran
 
+    def boost(self, stored, listed, wanted="1", refuses=False):
+        """One start: the stored answer before, Linux's list, the setting. Returns
+        the exit code, what boost holds and the stored answer after. A folder
+        refuses the write; the emulator showed the real refusal."""
+        boost, steps = self.root/CPU/"cpufreq/boost", self.root/CPU/"cpufreq/policy0/scaling_boost_frequencies"
+        unit = self.root/"storage/bird-data/Bird/state/unit.txt"
+        shutil.rmtree(boost) if boost.is_dir() else boost.unlink()
+        boost.mkdir() if refuses else boost.write_text("0\n")
+        for path, text in ((unit, stored), (steps, listed)):
+            path.parent.mkdir(exist_ok=True)
+            path.unlink(missing_ok=True)
+            if text is not None:
+                path.write_text(text)
+        (self.root/SYSTEM_CFG).write_text(SETTINGS.replace("turbo-mode=1", "turbo-mode="+wanted))
+        (self.root/"run/bird/application-contract-ready").unlink(missing_ok=True)
+        self.assertEqual(self.run_tool("prepare").returncode, 0)
+        code = self.run_tool("finish").returncode
+        self.assertEqual((self.root/"run/bird/application-contract-ready").exists(), code == 0)
+        return code, None if refuses else boost.read_text(), unit.read_text() if unit.exists() else None
+
+    def test_the_boost_step_is_asked_once(self):
+        yes, no = "bird-unit 1\nboost yes\n", "bird-unit 1\nboost no\n"
+        has, none = "1512000 \n", "\n"
+        # First start of a new card, or of an updated one: both kinds, both settings.
+        self.assertEqual(self.boost(None, has), (0, "1\n", yes))
+        self.assertEqual(self.boost(None, has, "0"), (0, "0\n", yes))
+        self.assertEqual(self.boost(None, none, refuses=True), (0, None, no))
+        self.assertEqual(self.boost(None, none, "0", refuses=True), (0, None, no))
+        # Later starts use the answer and never look at the list.
+        self.assertEqual(self.boost(yes, None), (0, "1\n", yes))
+        self.assertEqual(self.boost(yes, None, "0"), (0, "0\n", yes))
+        self.assertEqual(self.boost(no, None, refuses=True), (0, None, no))
+        # The card moved: refused once, then the new answer holds. The other way
+        # round the step stays off, and 1416 MHz is right on every chip.
+        self.assertEqual(self.boost(yes, none, refuses=True), (0, None, no))
+        self.assertEqual(self.boost(no, has), (0, "0\n", no))
+        # Damaged answers count as none. A list that can't be read stores nothing.
+        for bad in ("", yes[:-1], yes+"x", "boost no\n"):
+            self.assertEqual(self.boost(bad, none, refuses=True), (0, None, no))
+        self.assertEqual(self.boost(None, None, "0"), (0, "0\n", None))
+        # A chip that has the step and still refuses is a fault.
+        for stored, listed in ((None, has), (yes, has), (yes, None), (None, "")):
+            self.assertEqual(self.boost(stored, listed, refuses=True), (42, None, stored))
+
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")
         self.assertEqual([self.run_tool(h).returncode for h in ("prepare", "finish")], [0, 0])

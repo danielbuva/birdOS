@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/a53"))
+import first_stage
 import layout
 import journey
 import tune
@@ -866,6 +867,143 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    def test_spl_setup_command_response_and_data_clocks(self):
+        clocks = first_stage.setup_clocks
+        slow = 0x8000020e
+        self.assertEqual(clocks(0x80008000, 512, 1, slow), 48)  # CMD0, stale byte count
+        self.assertEqual(clocks(0x40 | 55, 0, 1, slow) + clocks(0x40 | 41, 0, 1, slow), 192)
+        self.assertEqual(clocks(0xc0 | 2, 0, 1, slow), 184)
+        self.assertEqual(clocks(0x240 | 51, 8, 1, slow), 178)
+        self.assertEqual(clocks(0x240 | 6, 64, 1, slow), 626)
+        self.assertEqual(clocks(0x240 | 6, 64, 4, slow), 242)
+        for width, clock in ((8, slow), (4, 0x8100000b)):
+            with self.assertRaises(ValueError):
+                clocks(0x240 | 6, 64, width, clock)
+        with self.assertRaises(ValueError):
+            clocks(0x240 | 51, 512, 1, slow)
+
+    def test_spl_image_writes_and_sd_frames(self):
+        images = {"atf": (bytes(41065), 696), "uboot": (bytes(354360), 3),
+                  "fdt-1": (bytes(35848), 777)}
+        stores = {"atf": {}, "uboot": {}, "fdt-1": {8: 4481}}
+        for mode, clocks in (("4x50", 1042), ("4x25", 1042), ("1x50", 4114), ("1x25", 4114)):
+            work = first_stage.image_work(images, stores, 849, 35848, mode)
+            self.assertEqual(work["sd_frame_clocks"], 849 * clocks)
+            self.assertEqual(work["fit_payload_bytes"], 431273)
+            self.assertEqual(work["fit_overhead_bytes"], 3415)
+            self.assertEqual(work["image_copy_stores"], 4481)
+            self.assertEqual(work["images"]["uboot"]["copy_bytes"], 0)
+            self.assertEqual(work["images"]["fdt-1"]["stores_by_width"], {8: 4481})
+            self.assertEqual([p["read_sectors"] for p in work["images"].values()], [81, 693, 71])
+        for count in (0, 4480, 4482, 8962):
+            with self.assertRaises(ValueError):
+                first_stage.image_work(images, {**stores, "fdt-1": {8: count}}, 849, 35848, "4x50")
+        with self.assertRaises(ValueError):
+            first_stage.image_work(images, stores, 842, 35848, "4x50")
+
+    def test_embedded_image_has_no_separate_request(self):
+        images = {"atf": (bytes(41065), None)}
+        work = first_stage.image_work(images, {"atf": {1: 41065}}, 82, 41065, "4x50")
+        self.assertIsNone(work["images"]["atf"]["read_sectors"])
+        self.assertEqual(work["image_copy_bytes"], 41065)
+        with self.assertRaises(ValueError):
+            first_stage.image_work(images, {"atf": {}}, 82, 0, "4x50")
+
+    def test_first_read_splits_spl_visits_and_delay_arguments(self):
+        waits = [2000, 1000, 10, 300, 1000, 2000, 17]
+        result = first_stage.split_work(90, waits, (37, 6))
+        self.assertEqual(result["before_read_visits"], 37)
+        self.assertEqual(result["read_to_bl31_visits"], 53)
+        self.assertEqual(result["before_read_waits_us"], waits[:6])
+        self.assertEqual(result["before_read_delay_us"], 6310)
+        self.assertEqual(result["read_to_bl31_delay_us"], 17)
+        for bad in (None, (0, 0), (91, 0), (36, -1), (80, 8)):
+            with self.assertRaisesRegex(ValueError, "first read"):
+                first_stage.split_work(90, waits, bad)
+
+    def test_flat_bl31_profiles_require_the_whole_digest(self):
+        reference = "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673"
+        self.assertEqual(first_stage.profile_name(reference), "bl31-rocknix")
+        self.assertEqual(first_stage.profile_name(reference[:-1]), "unreviewed")
+        self.assertEqual(first_stage.profile_name(reference[:-1] + "4"), "unreviewed")
+
+    def test_spl_hot_path_counts_ranges_once_and_bounds_fifo(self):
+        hits = {0x100: 6, 0x104: 1, 0x108: 99, 0x10c: 1, 0x110: 5}
+        symbols = {"outer": (0x100, 16), "inner": (0x108, 4), "same": (0x108, 4)}
+        report = first_stage.summarize(hits, symbols, 3, 384, [1000, 2000])
+        self.assertEqual(report["pc_visits"], 112)
+        self.assertEqual(report["distinct_pcs"], 5)
+        self.assertEqual(report["hottest"], {"outer": 8, "inner": 99, "other": 5})
+        self.assertEqual(report["fit_fifo_words"], 384)
+        self.assertEqual(report["requested_delays_us"], 3000)
+        mixed = first_stage.summarize(hits, symbols, 849, 512, [], 432640, 15)
+        self.assertEqual((mixed["descriptors"], mixed["fit_dma_bytes"]), (15, 432640))
+        with self.assertRaisesRegex(ValueError, "FIFO"):
+            first_stage.summarize(hits, symbols, 3, 385, [])
+        with self.assertRaisesRegex(ValueError, "FIFO"):
+            first_stage.summarize(hits, symbols, 849, 512, [], 432639, 15)
+        for invalid in (0, 1, 13, 846):
+            with self.assertRaisesRegex(ValueError, "descriptor"):
+                first_stage.summarize(hits, symbols, 849, 512, [], 432640, invalid)
+
+    @staticmethod
+    def boots(prefix, first, read):
+        def cells(*values):
+            return struct.pack(f">{len(values)}Q", *values).hex()
+
+        def ticks(*ms):
+            return cells(*(x * 24000 for x in ms))
+
+        rows = []
+        for i in range(5):
+            identity = dict(boot_id=f"{prefix}{i}", release_id="test", kernel_release="7",
+                            manifest_sha256="c" * 64)
+            clock = dict(identity, counter_minus_boottime_min_ns=1700000000,
+                         counter_minus_boottime_max_ns=1700000100, cntfrq_hz=24000000)
+            sizes = [300, 10209151, 445154, 49090]
+            raw = {"bird,boot-ticks": cells(24000000) + ticks(
+                first + i, 500, 550, 610, 640, 1130, 1160, 1168, 0, 1170, 1400, 1410, 1600),
+                   "bird,boot-file-bytes": cells(*sizes, 0)}
+            if read:
+                raw["bird,spl-ticks"] = ticks(15, 32, 60, 75, read + i, read + i + 8)
+            rows.append(dict(identity, kind="boot", valid=True, systemd_state="running",
+                             failed_units=[], failed_autostart_steps=[], boot_clock=clock,
+                             sysboot_sizes=sizes, uboot_ticks=raw,
+                             metrics=dict(launcher_start=190, usable=200, storage_ready=450,
+                                          input_ready=195, application_ready=550, boot_volume_applied=510,
+                                          spl_entry=999, spl_card_to_read=999)))
+        return rows
+
+    def test_first_stage_uses_raw_marks_only_and_compares_whole_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = Path(tmp) / "before", Path(tmp) / "after"
+
+            def compare(old, new):
+                for path, group in ((before, old), (after, new)):
+                    path.write_text("\n".join(map(json.dumps, group)))
+                with redirect_stdout(io.StringIO()) as out:
+                    order = tune.profile(before, after)
+                self.assertIn("loader", order)
+                return out.getvalue().split("Counter to proper's first marker, ms.")[-1]
+
+            old, new = self.boots("a", 400, 250), self.boots("b", 200, 140)
+            report = compare(old, new)
+            self.assertIn("-200.000  earlier", report)
+            self.assertIn("-110.000  earlier", report)
+            self.assertIn("spl_card_to_read", report)
+            self.assertIn("+0.000  overlap", report)
+            self.assertNotIn("999.000", report)
+            self.assertIn("+200.000  later", compare(new, old))
+            self.assertIn("overlap", compare(old, self.boots("slow", 396, 250)))
+            for control in (self.boots("c", 400, None), old):
+                control[0]["uboot_ticks"]["bird,spl-ticks"] = "00" * 48
+                report = compare(control, new)
+                self.assertIn("-200.000  earlier", report)
+                self.assertIn("SPL comparison unavailable", report)
+                self.assertNotIn("spl_card_to_read", report)
+            with self.assertRaisesRegex(ValueError, "reuses boot IDs"):
+                compare(old, old)
+
     def test_profile_orders_measured_intervals(self):
         bench = SimpleNamespace(read_samples=lambda _: [dict(metrics=dict(
             counter_minus_boottime=1400, launcher_start=202, usable=204,

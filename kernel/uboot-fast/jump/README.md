@@ -1544,6 +1544,13 @@ A hang before the USB link is up restarts the unit without anyone touching it.
 4. Run it without `--hang`. It feeds the timer, checks the menu, then restarts normally.
 5. Remove `Bird/lab/trial.img` from BIRD-DATA afterwards.
 
+To try another kernel on the installed build, pass `--kernel FILE`: the card is
+still compared with BOOT, and only the trial's own image carries FILE.
+`--append TEXT` adds kernel arguments, and `--sample` keeps bird-bench's boot
+sample in `OUT/sample.json`. Run the hang test as
+`--hang --append "rdinit=/none panic=0"`: the kernel then stops before anything
+is mounted, so the watchdog's hard restart cannot damage a partition.
+
 It writes that image to the data partition and nothing to BIRD or the loader area.
 
 ## Safety

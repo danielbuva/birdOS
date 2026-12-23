@@ -261,8 +261,8 @@ barrier.
 
 The home view has a narrow vertical rail labelled `HOME`; its cream top bar is
 otherwise reserved for the vertical battery icon and percentage. Nested Play, Systems,
-Favorites and media views place their full path in the top bar as fixed
-breadcrumbs while retaining the battery at the right. The content surface is
+Favorites and media views place their path in the top bar as fixed
+breadcrumbs, without its first names when it would not fit, while retaining the battery at the right. The content surface is
 a fixed opaque burgundy panel over the backdrop. It does not use per-pixel
 alpha or runtime alpha blending. The centered 400x288 content surface keeps
 nine complete rows and the MiSTer reference's 1.39 panel aspect ratio. The
@@ -350,12 +350,19 @@ The active boot contract has one selected release. The release loader and
 post-flash hook still verify the manifest, completion marker and every exposed
 runtime byte. On failure they persist `bird-loader-failure.txt`, leave the
 selector unchanged and stop. They never increment a retry counter, reboot, or
-select another kernel or UI. Final-root launcher startup and unexpected-exit
-failures likewise log once and stop; bird-init does not restart that supervisor.
+select another kernel or UI.
+
+A menu that crashes, or draws no first frame, is started again by the supervisor.
+The third crash, each within 60 s of the last, shows "THE MENU KEEPS STOPPING"
+for up to 60 s with the L2 and R2 way to repair, then switches off. A menu ended
+on purpose (hangup, interrupt or terminate) still stops the supervisor, and
+bird-init does not restart that supervisor. A normal start runs none of this.
+[check-menu-crash-guest.sh](tools/cloud/check-menu-crash-guest.sh) runs all cases
+under the real bird-init, with stand-ins for the menu, game and message screen.
 
 - No `KERNEL.fallback`, fallback extlinux selector, root fallback DTB, alternate
   UI, or release-scoped boot-attempt journal is installed.
-- A kernel, initramfs, verification, or launcher failure returns the card to the
+- A kernel, initramfs or verification failure returns the card to the
   host for evidence collection and a verified repair or redeployment.
 - B navigates back inside nested launcher views. On the main page it returns
   the selection to `PLAY` with an ordinary dirty-row update and is intentionally

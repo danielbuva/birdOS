@@ -1,0 +1,373 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Run the packaged SPL from _main to hang or BL31, with register-level SDHC.
+
+Unlike the QEMU control, this exercises the real legacy Sunxi MMC driver,
+including the clock, FIFO, command completion and error cleanup. All limits,
+clock divisors and memory windows here are specific to the H700 build.
+"""
+from collections import defaultdict
+import hashlib
+from importlib import import_module
+import struct
+
+import unicorn
+from unicorn import arm64_const as reg
+
+from spl_image import BASE, Package
+import bl31
+import bl31_restart
+import spl_cache
+import spl_idma
+import spl_marks
+import spl_waits
+
+dram = import_module("spl-dram")
+sd = import_module("spl-read")
+MMC, CLOCK = 0x04020000, 0x03001830
+ATF, PROPER = 0x40000000, 0x4a000000
+
+
+class Boot(dram.TwsiBoard):
+    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case=""):
+        self.pkg, self.fel = pkg, fel
+        self.images, blocks = sd.layout(pkg.fit)
+        self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
+        self.dtb = PROPER + len(self.images["uboot"][0])
+        self.expected = [(96, 1), (96, blocks)]
+        for name, _ in sd.DIRECT:
+            data, sector = self.images[name]
+            if sector is None:
+                if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
+                    raise ValueError("embedded replay needs the accepted loader")
+                break
+            self.expected.append((96 + sector, (len(data) + 511) // 512))
+        self.caps, self.fail, self.busy, self.fault = caps, fail, busy, fault
+        self.setup_case = setup_case
+        self.app = False
+        self.polls = 0
+        self.inits = 0
+        self.first_inits = None
+        self.fifo = []
+        self.host = defaultdict(int)
+        self.transfers = []
+        self.attempts = []
+        self.refusals = []
+        super().__init__(pkg, low=low)
+        assert self.result == "done" and self.pmic[0x85] == (70 if low else 60)
+        self.load()
+
+    def instrument(self):
+        self.cache = spl_cache.Trace(self)
+        self.dma = spl_idma.Engine(self) if "bird_des" in self.sym else None
+        self.setup = spl_waits.Setup(self, self.setup_case) if "bird_full_waits" in self.sym else None
+        self.marks = spl_marks.Marks(self) if "bird_spl_record" in self.sym else None
+        if self.fel:
+            # The ROM helper replaces eGON.BT0 so sunxi_get_boot_device()
+            # selects BOOT_DEVICE_BOARD. Stop before entering the ROM.
+            self.uc.mem_write(0x20004, b"FEL     ")
+
+    def load(self):
+        # Retain all CPU and peripheral state. Replace the training model
+        # only after board_init_f returns. Map just the firmware windows,
+        # header, relocated stack, simple allocator and SPL's BSS.
+        uc = self.uc
+        uc.hook_del(self.count_hook)
+        self.cache.events.append(f"{self.end_address:#x} board_init_f returned")
+        if self.setup_case == "inherited":
+            # Synthetic residual state. The actual ROM handoff is unknown.
+            self.regs[CLOCK], self.regs[spl_idma.BGR] = 0x8100000b, 0x10001
+            self.host.update({0xc: 1, 0x10: 512, 0x1c: 95, 0x20: 0xabcdef01})
+        uc.mem_unmap(ATF, 1 << 32)
+        uc.mem_map(ATF, 0x40000)
+        uc.mem_map(PROPER - 0x1000, 0x81000)
+        uc.mem_map(0x4fd00000, 0x100000)
+        bss = self.sym["__bss_start"]
+        uc.mem_map(bss, 0x1000)
+        # A warm reset must not inherit full waits, PIO recovery or a
+        # descriptor from a previous boot. Observe crt0's actual clear.
+        self.bss_cleared = False
+        uc.mem_write(bss, b"\xa5" * 0x1000)
+        ready = self.sym["board_init_r"]
+        uc.hook_add(unicorn.UC_HOOK_CODE, self.cleared, begin=ready, end=ready)
+        uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
+        entry = self.sym["h_spl_load_read"]
+        uc.hook_add(unicorn.UC_HOOK_CODE, self.request, begin=entry, end=entry)
+        self.calls[self.sym["get_timer"]] = self.timer
+        halt = self.sym["return_to_fel" if self.fel else "hang"]
+        uc.hook_add(unicorn.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=halt, end=halt)
+        uc.emu_start(self.end_address, ATF, count=6_000_000)
+        self.pc = uc.reg_read(reg.UC_ARM64_REG_PC)
+        assert self.bss_cleared
+        if self.dma and self.dma.unstoppable:
+            assert self.pc == self.sym["hang"] and self.dma.hard_resets == 1
+            assert not any(self.uc.mem_read(spl_marks.RECORD + 48, 8))
+            return
+        self.cache.finish(self.fel)
+        if self.marks:
+            self.marks.check()
+        self.cache.events.append(f"{self.pc:#x} stop")
+
+    def cleared(self, uc, pc, size, data):
+        base = self.sym["__bss_start"]
+        n = self.sym["__bss_end"] - base
+        assert 0 < n <= 4096
+        assert uc.mem_read(base, 4096) == bytes(n) + b"\xa5" * (4096 - n)
+        self.bss_cleared = True
+
+    def request(self, uc, pc, size, data):
+        # One call into the block layer may issue two hardware commands.
+        if not self.transfers:
+            self.first_inits = self.inits
+        lba, count = self.expected[len(self.transfers)]
+        assert (self.x(1), self.x(2)) == (lba * 512, count * 512)
+        self.transfers.append((lba, count))
+        self.destination = self.x(3)
+
+    def timer(self):
+        # Deterministic progress for polling and timeout tests only.
+        self.now += 100
+        self.leave(self.now // 1000 - self.x(0))
+
+    def udelay(self):
+        if self.setup:
+            self.setup.delay(self.x(0))
+        super().udelay()
+
+    def read(self, uc, offset, size, data):
+        r = offset + 0x01000000 - MMC
+        if not 0 <= r < 0x1000:
+            return super().read(uc, offset, size, data)
+        assert size == 4
+        self.cache.mmc()
+        if r == 0 and self.setup and self.setup.resetting():
+            return self.host[0] | 7
+        if self.dma and r == 0x38:
+            self.dma.progress()
+        if r == 0x3c:  # FIFO level in 32-bit words, or empty
+            if self.dma:
+                status = self.dma.status(len(self.fifo))
+                if status is not None:
+                    return status
+            return min(32, len(self.fifo)) << 17 if self.fifo else 4
+        if r == 0x200:
+            assert self.host[0] & (1 << 31) and self.fifo
+            return self.fifo.pop()
+        return self.host[r]
+
+    def write(self, uc, offset, size, value, data):
+        r = offset + 0x01000000 - MMC
+        if self.dma and offset + 0x01000000 == spl_idma.BGR:
+            self.dma.bus_reset(value)
+        if not 0 <= r < 0x1000:
+            return super().write(uc, offset, size, value, data)
+        assert size == 4
+        self.cache.mmc()
+        if self.setup and self.setup.write(r, value):
+            return
+        if self.dma and self.dma.write(r, value):
+            return
+        if r == 0:
+            if value & 2:
+                assert not self.fifo, "reset with unconsumed FIFO"
+            self.host[0] = value & ~7  # reset bits self-clear
+        elif r == 0x38:
+            self.host[r] &= ~value     # RINT is write-one-to-clear
+        elif r == 0x18:
+            assert value >> 31
+            self.host[r] = value & 0x7fffffff
+            if not value & (1 << 21):  # clock-only command
+                self.command(value)
+        else:
+            self.host[r] = value
+
+    @property
+    def settings(self):
+        return (1, 4, 8)[self.host[0xc]], self.regs[CLOCK]
+
+    def command(self, cmd):
+        index = cmd & 63
+        arg = self.host[0x1c]
+        size = self.host[0x14] if cmd & (1 << 9) else 0
+        assert not cmd & (1 << 10), "card write"
+        if index == 0:
+            self.app = False
+        assert self.app == (index in (41, 51) or (index == 6 and not size))
+        self.app = index == 55
+        assert not self.fifo and not self.host[0x38]
+        self.host[0x38] = 4  # command done
+        response = [0] * 4
+        buf = None
+        if index == 0:
+            self.inits += 1
+            if self.dma and self.dma.changed("lost-card"):
+                self.host[0x38] = 0  # second identification gets no response
+        if self.setup and self.setup.intercept(index):
+            return
+        if index == 2 and self.dma:
+            response = self.dma.cid()
+        elif index == 12 and self.dma:
+            self.dma.abort(cmd)
+        elif index in (0, 2, 7):
+            pass
+        elif index == 3:
+            response[0] = 1 << 16
+        elif index == 8:
+            response[0] = arg
+        elif index == 55:
+            response[0] = 0x120
+        elif index == 41:
+            assert self.settings == (1, 0x8000020e)  # 24 MHz / 4 / 15
+            ready = self.setup.ready() if self.setup else self.polls >= self.busy
+            response[0] = 0xff8000 | (0xc0000000 if ready else 0)
+            self.polls += 1
+        elif index == 9:
+            # Same synthetic SDHC as the callback control in spl-read.c.
+            blocks = 123473920 // 1024 - 1
+            response = [0x400e0032, 0x5b590000 | (blocks >> 16), (blocks << 16) & 0xffffffff, 0x02400001]
+            if self.dma and self.dma.changed("capacity"):
+                response[2] ^= 1 << 16
+        elif index == 51:
+            buf = bytes([2, 5 if self.caps & sd.WIDE else 1, 0x80]) + bytes(5)
+        elif index == 6 and not size:
+            assert arg == 0 or (arg == 2 and self.caps & sd.WIDE)
+            if arg and self.caps & sd.REFUSE_WIDTH:
+                self.refusals.append(sd.W4)
+                self.host[0x38] = 0x40  # response CRC error
+        elif index == 6:
+            buf = bytearray(64)
+            buf[13] = 1 | (self.caps & sd.HIGH_SPEED)
+            if arg >> 31 and arg & 15 == 1:
+                if self.caps & sd.REFUSE_SPEED:
+                    self.refusals.append(("refused_speed_at_width", self.settings[0]))
+                elif self.caps & sd.HIGH_SPEED:
+                    buf[16] = 1
+        elif index == 16:
+            assert arg == 512
+        elif index in (17, 18):
+            assert self.host[0x10] == 512 and size and size % 512 == 0
+            assert (index == 18) == (size > 512) == bool(cmd & (1 << 12))  # auto-stop
+            width, mhz, _ = sd.MODES[self.caps]
+            assert self.settings == (width, 0x8100000b if mhz == 50 else 0x8100010b)
+            assert (arg, size // 512) == self.transfers[-1]
+            using_dma = bool(self.host[0] & 32)
+            self.attempts.append((len(self.transfers), using_dma))
+            self.cache.events.append(f"LBA {arg}+{size // 512}")
+            start = (arg - 96) * 512
+            buf = self.fit[start:start + size]
+            if using_dma:
+                assert self.dma and index == 18
+                self.dma.issue(cmd, buf)
+                return
+            if self.dma:
+                self.dma.pio()
+            if len(self.transfers) == self.fail and not (self.dma and self.dma.mode in spl_idma.BAD_PIO):
+                # A late data CRC error, with half an image already present.
+                self.host[0x38] |= 0x80
+                buf = buf[:size // 2] + bytes(size // 2)
+        else:
+            raise ValueError(f"unexpected CMD{index}({arg:#x})")
+        if buf is not None:
+            assert size == len(buf)
+            self.host[0x38] |= 1 << (14 if cmd & (1 << 12) else 3)
+            self.fifo = list(reversed(struct.unpack(f"<{size // 4}I", buf)))
+        for i, value in enumerate(reversed(response) if cmd & 128 else response):
+            self.host[0x20 + 4 * i] = value
+
+    def check(self):
+        if self.fel:
+            assert self.pc == self.sym["return_to_fel"] and not self.host
+            return
+        refused = list(sd.MODES[self.caps][2])
+        if self.setup and not self.setup.check(refused):
+            return
+        if self.dma:
+            self.dma.check()
+            if self.dma.unstoppable:
+                return
+        else:
+            assert self.attempts == [(n, False) for n in range(1, len(self.transfers) + 1)]
+        if not self.setup:
+            setups = self.inits - int(bool(self.dma and self.dma.changed("lost-card")))
+            assert self.first_inits == 1 and self.polls == self.busy + setups
+            assert self.refusals == refused * setups
+        assert self.transfers == self.expected[:self.fail or None] and not self.fifo
+        if 1 <= self.fail <= 4:
+            assert self.pc == self.sym["hang"], hex(self.pc)
+            return
+        assert self.pc == ATF, hex(self.pc)
+        self.check_images()
+
+    def check_images(self):
+        for name, address in sd.DIRECT:
+            expected = self.images[name][0]
+            if self.fail == 5 and address is None:
+                expected = bytes(8)
+            assert self.uc.mem_read(address or self.dtb, len(expected)) == expected, name
+
+
+def previous(folder, reader):
+    """Replay fe50103b from _main to BL31 for the old SRAM and proper."""
+    pkg = Package(folder)
+    if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
+        raise ValueError("--compat requires the accepted fe50103b package")
+    parse = spl_marks.previous_reader(reader)
+    old = Boot(pkg, sd.BOTH)
+    old.check()
+    return folder, old.images["uboot"][0], bytes(old.uc.mem_read(BASE, 4096)), parse
+
+
+def check_linked(folder, linux_dtb=None, compat=None):
+    pkg = Package(folder)
+    import_module("fel-image").check(pkg.spl + pkg.fit)
+    cache = spl_cache.sites(pkg)
+    items = (folder / "items").read_text().strip().split(",")
+    assert bool(cache) == ("spl:card-icache" in items)
+    assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
+    assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
+    assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
+    assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
+    images, _ = sd.layout(pkg.fit)
+    atf = images["atf"][0]
+    assert (hashlib.sha256(atf).hexdigest() == bl31_restart.PATCH["RESTART"]) == ("restart-bl31" in items)
+    if "restart-bl31" in items:
+        images = {**images, "atf": (bl31_restart.check(atf), *images["atf"][1:])}
+    quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
+    assert quiet == ("quiet-bl31" in items)
+    if quiet:
+        bl31.check(folder, images)
+    if "bird_spl_record" in pkg.sym:
+        pkg.entry = spl_marks.entry(pkg)
+    elif compat:
+        raise ValueError("--compat needs a candidate with SPL marks")
+    if cache:
+        spl_cache.el3(pkg)
+    for low in (False, True):
+        Boot(pkg, sd.BOTH, low=low, fel=True).check()
+    Boot(pkg, sd.BOTH, low=True).check()
+    cases = 6 if sd.layout(pkg.fit)[0]["atf"][1] is not None else 3
+    for caps in sd.MODES:
+        for fail in range(cases):
+            boot = Boot(pkg, caps, fail, low=bool(fail % 2))
+            boot.check()
+            if caps == sd.BOTH and not fail:
+                print(" -> ".join(boot.cache.events))
+                if boot.dma:
+                    print("MMC0 descriptors at", hex(boot.dma.base))
+                    for part, n, dest, end in boot.dma.tables:
+                        print(f"  read {part}: {n} descriptors -> [{dest:#x}, {end:#x})")
+                if boot.marks:
+                    if linux_dtb:
+                        tree = linux_dtb.read_bytes()
+                        print("Linux DTB:", linux_dtb)
+                    else:
+                        tree = boot.images["fdt-1"][0]
+                        print("Using the control DTB as a fixture. Supply --linux-dtb for the Linux tree.")
+                    spl_marks.handoff(folder, boot, tree, compat)
+    if cache:
+        print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
+    print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "
+          "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")
+    if "bird_des" in pkg.sym:
+        spl_idma.faults(Boot, pkg, sd)
+    if "bird_full_waits" in pkg.sym:
+        spl_waits.scripts(Boot, pkg, sd)

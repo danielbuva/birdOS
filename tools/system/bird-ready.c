@@ -142,15 +142,60 @@ static void same(const char *name, const char *want, size_t size)
         scripts(name);
 }
 
-static void control(const char *name, const char *value)
+static bool put(const char *name, const char *value)
 {
     int fd = open(path(name), O_WRONLY | O_TRUNC | O_CLOEXEC);
     size_t size = strlen(value);
     bool done = fd >= 0 && write(fd, value, size) == (ssize_t)size;
     if (fd >= 0)
         close(fd);
-    if (!done)
+    return done;
+}
+
+static void control(const char *name, const char *value)
+{
+    if (!put(name, value))
         scripts(name);
+}
+
+/* H700 speed grades 0, 2 and 4 have no 1512 MHz step. That is asked once: the
+ * first start without an answer stores it here for good, on a new card and on
+ * one updated from a build that never asked (docs/PROVISIONING.md). */
+#define UNIT "/storage/bird-data/Bird/state/unit.txt"
+static const char *const answers[] = { "bird-unit 1\nboost no\n", "bird-unit 1\nboost yes\n" };
+
+static int stored_boost(void)
+{
+    char text[64];
+    ssize_t size = load(UNIT, text, sizeof text);
+    for (int i = 0; i < 2; i++)
+        if (size == (ssize_t)strlen(answers[i]) && !memcmp(text, answers[i], size))
+            return i;
+    return -1;
+}
+
+/* Linux's list of boost steps is one empty line when there are none. -1 when
+ * it can't tell. */
+static int ask_boost(void)
+{
+    char steps[64];
+    ssize_t size = load(CPU "cpufreq/policy0/scaling_boost_frequencies", steps, sizeof steps);
+    return size < 1 || steps[size - 1] != '\n' ? -1 : size > 1;
+}
+
+/* Without the file the next start asks again, so a failure only gets a note. */
+static void store_boost(int answer)
+{
+    int fd = -1;
+    bool done = false;
+    if (!mkdir(path("/storage/bird-data/Bird/state"), 0755) || errno == EEXIST)
+        fd = open(path(UNIT ".new"), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        size_t size = strlen(answers[answer]);
+        done = write(fd, answers[answer], size) == (ssize_t)size && !fsync(fd);
+        done = !close(fd) && done && !rename(path(UNIT ".new"), path(UNIT));
+    }
+    note("bird-ready boost step %s%s\n", answer ? "yes" : "no", done ? "" : ", not stored");
 }
 
 static void directory(const char *name, mode_t mode)
@@ -186,6 +231,18 @@ static bool is(const char *key, const char *want)
     unsigned times;
     const char *found = setting(key, value, sizeof value, &times);
     return found && !strcmp(found, want);
+}
+
+/* Linux starts with the step off, so only the setting that wants it writes.
+ * A refusal (EINVAL, as for a real fault) means the answer is missing or came
+ * with the card from another handheld. */
+static void turbo(void)
+{
+    if (!is("enable.turbo-mode", "1") || !stored_boost() || put(CPU "cpufreq/boost", "1\n"))
+        return;
+    if (ask_boost())
+        scripts("cpufreq/boost");
+    store_boost(0);
 }
 
 /* What `chksysconfig verify` and bird-fixed-setup.sh accept: text, sorted,
@@ -451,7 +508,7 @@ static void finish(void)
     control(GPU "devfreq/1800000.gpu/governor", governor("system.gpuperf", gpu, "simple_ondemand\n"));
     control("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
             is("rumble.enabled", "0") ? "0\n" : "1\n");
-    control(CPU "cpufreq/boost", is("enable.turbo-mode", "1") ? "1\n" : "0\n");
+    turbo();
     start_volume();
     contract(APPS_READY, "bird-application-v1");
     /* Past this point a game can run. It holds full speed, and the
@@ -472,6 +529,11 @@ static void finish(void)
             note("Bird autostart step failed: usb-link status=%d\n", status);
     }
 #endif
+    if (access(path(UNIT), F_OK)) {
+        int answer = ask_boost();
+        if (answer >= 0)
+            store_boost(answer);
+    }
 }
 
 int main(int argc, char **argv)

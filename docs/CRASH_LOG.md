@@ -86,15 +86,15 @@ in RAM win over it.
 
 ## Problem report
 
-**Tools > PROBLEM REPORT** saves one text file a tester can post in public:
+**Manage > System > Diagnostics > Problem report** saves one text file a tester can post in public:
 `Bird/reports/report-NN.txt` on BIRD-DATA. State: **host-tested only, not on a
 unit.**
 
 | Step | Who | What |
 | --- | --- | --- |
-| Press | [launcher](../launcher/bird-launcher.c) | Sixth Tools row, action 20. The menu's frame stays on screen |
+| Press | [launcher](../launcher/bird-launcher.c) | The only row of that page, action 20. The menu's frame stays on screen |
 | Write | `bird-crashlog report` ([bird-crashlog.c](../tools/system/bird-crashlog.c)), started by [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Builds the file as `report.tmp`, fsyncs it, renames it to the next free number without replacing anything (`RENAME_NOREPLACE`), fsyncs the folder, prints the name |
-| Show | `bird-input-tester --problem-report NAME` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED ON THE BIRD-DATA DRIVE AS BIRD/REPORTS/REPORT-NN.TXT", or "REPORT NOT SAVED". A or B returns to the Tools row |
+| Show | `bird-input-tester --problem-report NAME` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED ON THE BIRD-DATA DRIVE AS BIRD/REPORTS/REPORT-NN.TXT", or "REPORT NOT SAVED". A or B returns to its row |
 
 What the file holds, in this order:
 
@@ -146,9 +146,9 @@ The slot theme's launcher has no row yet, like Update and Bluetooth.
 ./run-host-tests.sh crashlog-report   # redaction cases, a planted-secrets report, numbering, failures
 ```
 
-Needs a unit (B): open Tools > PROBLEM REPORT twice with BIRD-DATA mounted.
+Needs a unit (B): open Manage > System > Diagnostics > Problem report twice with BIRD-DATA mounted.
 Expect the saved screen with report-01 and then report-02, both files on the
-card, A back to the Tools row, `bird problem report saved=` in the menu log,
+card, A back to its row, `bird problem report saved=` in the menu log,
 and no change to `bird-bench.py` menu numbers. Then read a report on the Mac:
 no game, Wi-Fi or Bluetooth name, address or serial number, and the kernel
 section filled (klogctl works under bird-init). Fill BIRD-DATA or remove it

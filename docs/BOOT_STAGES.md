@@ -63,7 +63,7 @@ row is from another unit or is an estimate, it says so.
 
 | # | Stage | Time | Needed? |
 | ---: | --- | ---: | --- |
-| 0 | Power key held until the SoC leaves reset | unknown, in no log | The power chip's key time is a setting. **Measure first** |
+| 0 | Power key held until the SoC leaves reset | unknown, in no log | The power chip's hold time is a setting: 1 s by default, 128 ms at the shortest. [Source only](POWER_KEY.md) |
 | 1 | Boot ROM: finds the card at 400 kHz, reads the 40 KiB first stage | inside row 5 | Yes. It is in the chip |
 | 2 | First stage: clocks, rails, RAM type, geometry and read calibration | inside row 5 | Yes, live at every start (dani's rule) |
 | 3 | First stage: sets the card up again, reads 433 KB with the CPU moving each word, then copies 431 KB one byte at a time, without caches | inside row 5. The copy alone 60 to 128 ms (estimate, [LOADER_START](LOADER_START.md)) | **The reading is needed, the copy is not** |
@@ -216,15 +216,17 @@ unless it says measured.
 
 | # | Step | Gain | Needs | Who, state |
 | ---: | --- | ---: | --- | --- |
-| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | Codex, `codex/first-stage` ([brief](FIRST_STAGE_BRIEF.md)) |
-| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Linux part [ready for A](#panel-1-and-2-the-panel-wakes-early), loader part next |
-| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), then source and emulator |
-| 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game` |
+| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | **A keeps it** since 2026-12-23 (`3fa22401`, dani's decision for A only): 690 ms to the usable menu after a restart (n=20, 689 to 695), 900 before (n=15). After a switch-on 710 ms (n=5, 707 to 714; no such figure for the loader before). Its parts, ms: entry 27.8, rails 35.6, RAM trained 58.0, card ready 80.0, files read 130.9, jump 132.6, U-Boot proper 160.6, so **BL31 takes 28 ms**. By count (estimate) 18 to 20 of them are its four serial lines at 115200 baud, and 4 to 8 its search of U-Boot's 36 KB control tree, which bird-boot doesn't need. SPL's own banner is another 4.4. A's one failed restart that day was not the loader's: [BL31 can miss its own reset](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss). One of 20 restarts reached storage and applications later, unexplained. The RAM record differed by one step in one lane in 2 of 7 readings, as it did in 1 of 16 with `fe50103b`. Codex ([results](FIRST_STAGE_RESULTS.md)) |
+| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Both parts [ready for A](#panel-1-and-2-the-panel-wakes-early) |
+| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), [source](../kernel/bird-boot/README.md). It starts Linux on the emulated board. Next: from memory on A |
+| 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game`. Timing marks are on main |
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | about 55 ms, everything. Less after step 3, which reads less | dani at A, one session with 3 | Codex |
-| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Here. [Modules](#modules-in-the-smaller-kernel) |
-| 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Here |
+| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
+| 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init`. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
+
+**What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
 **Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
 usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
@@ -244,7 +246,7 @@ Two numbers are always kept apart: **light with a picture** and **usable menu**.
 | --- | --- | --- | --- | ---: | --- |
 | **Boot ROM** | Finds the card, reads 40 KiB | - | Nothing. It is in the chip. About 28 ms | none | - |
 | **First stage** (U-Boot SPL) | Clocks, power chip, live RAM training, card, FIT | RAM code untouched, power chip set-up, card reading | The byte copy, uncached code, 18 ms of a 20 ms wait, the CPU moving card data | 215, then about 30 | Register trace equal for RAM. A: 20 restarts, 5 power-ons, training record |
-| **BL31** (TF-A) | Starting CPUs, power off, restart, later deep sleep | All of that. **Follow** the original | Its four serial lines | about 20. Otherwise **no time gained** | Same code but the messages. Power off and restart on A |
+| **BL31** (TF-A) | Starting CPUs, power off, restart, later deep sleep | All of that. **Follow** the original | Its four serial lines | up to 28 measured on A, how much is the messages is open. Otherwise **no time gained** | Same code but the messages. Power off and restart on A |
 | **U-Boot proper** | Reading three files from FAT, zstd, the device tree's fix-ups, safe mode, the jump | [bird-boot](#starting-linux-without-u-boot) | Its driver model, environment, command shell, console, relocation, second card set-up, and most of its 390 KB on every start | 65 to 95 | Emulated start of the linked file, every fault case, then A |
 | **Kernel core** | Memory, processes, file systems, scheduling | **Cut**: options, order and small patches on the maintained version | IPv6, connection tracking, media and network adapters move behind the menu. The start waits 18 ms while all page records are written | 28, and up to 18 | Guest with every driver number unchanged, then A |
 | **Panel driver** (vendor, generic) | Two panel files, 145 commands, two 120 ms waits | Our driver for our two panels | The generic file format, ID reads, reset and set-up once the loader has done them | about 245 of light | [Below](#panel-1-and-2-the-panel-wakes-early) |
@@ -268,14 +270,14 @@ and the panel's own 120 ms after it wakes. The kernel's bytes are the largest pa
 without a data cache, in at most 40 KiB, and BL31 has to run before Linux anyway. Unpacking a 15 MB
 kernel there would cost more than U-Boot does.
 
-**Instead: `bird-boot`, our own second stage in U-Boot's place.** The first stage loads it to the same address and
-BL31 enters it the same way, so neither changes. It is one program of an estimated 60 KB instead of 390, for one board:
+**Instead: [`bird-boot`](../kernel/bird-boot/README.md), our own second stage in U-Boot's place.** The first stage loads it to the same address and
+BL31 enters it the same way, so neither changes. It is one program of 79 KB instead of 390, for one board:
 
 1. Turn on the caches and count this start in the RTC word, as today's safe mode does.
 2. Read `extlinux.conf`, the kernel, archive and device tree from BIRD with the controller writing to RAM, and unpack the kernel meanwhile.
    Our [reader and zstd overlap](../kernel/uboot-fast/jump/README.md) already do this inside U-Boot.
 3. Wake the panel during that read, later show the picture.
-4. Fix up the device tree (memory size, command line, archive address, random seed, our reports), clear the RTC word, jump.
+4. Fix up the device tree (memory size, command line, archive address, our reports), clear the RTC word, jump.
 
 **Where the time goes:** U-Boot's own start is 48 ms and choosing the release 18 ms (measured on C), of which about 5 remain.
 Not reading its 390 KB saves about 14 ms with the controller writing to RAM and about 35 without. That is 65 to 95 in all (estimate).
@@ -294,8 +296,8 @@ Not reading its 390 KB saves about 14 ms with the controller writing to RAM and 
 
 | Part | State | Still owed |
 | --- | --- | --- |
-| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. **Emulated board**: [18 starts](../tools/cloud/README.md#boot-order-guest), both panels, the old order on the same kernel, shorter waits, a panel the loader woke, off and on again. The panel gets the same commands in each case and all 23 device numbers stay. The patch had been made against a newer ROCKNIX and did not apply to ours, which is fixed | The complete guest start. On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
-| **Panel 2**, wake in the loader | [Source](../kernel/uboot-fast/panel/README.md), in no loader. Host model of the panel's bus | Loader and kernel together on the same emulated board, then from memory on A. It moves into `bird-boot` with step 3 |
+| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. **Emulated board**: [18 starts](../tools/cloud/README.md#boot-order-guest), both panels, the old order on the same kernel, shorter waits, a panel the loader woke, off and on again. The panel gets the same commands in each case and all 23 device numbers stay. The patch had been made against a newer ROCKNIX and did not apply to ours, which is fixed | Complete guest start passed, and [first starts on A](KERNEL_SPECIALIZATION.md#first-light): picture 13 ms sooner (n=2 each). On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
+| **Panel 2**, wake in the loader | [Source](../kernel/uboot-fast/panel/README.md), in no loader. **Emulated board**: the real U-Boot proper wakes both panels while it reads the kernel, and Linux takes them over without a reset. With an old kernel or in safe mode everything runs as today | From memory on A. It moves into `bird-boot` with step 3 |
 
 Panel 2 needs no shorter wait: the kernel read alone is longer than the panel's 120 ms.
 
@@ -312,9 +314,14 @@ Installed on A and C on 2026-12-23. Warm restarts, idle menu, n=6 each, median:
 
 `fsck.fat skipped` on every start after the first, so the FAT gate works on both.
 
-**What bird-init starts, and when.** One start each, from bird-init's own log: ms after
-the kernel starts, "start–end", only the start for what keeps running. Build 15's
-columns are its first start after the update.
+**What bird-init starts, and when.** One start each, from bird-init's own log:
+ms since **final PID 1's** entry, "start–end", only the start for what keeps
+running. The installed Build 15 source sets `boot_ns = now()` in
+[bird-init.c](../tools/system/bird-init.c), and `say()` subtracts it from
+CLOCK_MONOTONIC. These are not kernel-start times. Build 15's columns are
+its first start after the update, distinct from the six warm restarts above.
+Neither this origin nor these specific sessions can be mixed with the
+warm-series menu, storage, or application medians.
 
 | | Build 13, A | Build 15, A | Build 15, C |
 | --- | ---: | ---: | ---: |
@@ -341,6 +348,84 @@ columns are its first start after the update.
 
 The wait for the start-up scripts (`rocknix-autostart`) is what went. The USB link now
 starts earlier and waits longer for its controller, beside everything else.
+
+#### Re-measure step 4 before moving any work (cloud source/host)
+
+Build 15's reported median endpoints leave 291 ms (A) / 281 ms (C) from
+menu to storage, and 354.5 / 394.5 ms from storage to application ready,
+as **differences of medians only**. These are not medians of the
+same-boot intervals and neither measures the first content frame.
+The service table supports internal spans only: preparation took 58/53 ms
+on A/C, autostart 96/48 ms, coldplug 716/756 ms. Coldplug and readahead
+are not prerequisites of the native Game Boy runner's
+[contracts](../tools/system/bird-run.h); advancing them speculatively
+would repeat the rejected competing-read warmup. The existing overlay
+fast path remains selected; no service, read-ahead, file ordering or
+runtime default was changed here.
+
+The merged instrumentation buffers nine absolute CLOCK_BOOTTIME marks
+from final PID1 entry to initial scheduling and emits them after schedule.
+The updated [bird-bench.py](../bird-bench.py) optionally reads the current
+`/run/bird/log/init` and emits only numeric timing fields, no raw log.
+`native_init_*_boottime` is the absolute mark (ms); `*_since_prior` is
+the delta between consecutive recorded payloads (ms), not their
+print-time prefixes. A single exact PID1 banner and all nine ordered
+marks are required. Native service `*_start_pid1_relative` and
+`*_exit_pid1_relative` use the service log's monotonic offset; `*_duration`
+uses the actual logged duration, not subtraction of rounded log stamps.
+Incomplete, failed, stopped or multiply started services are omitted.
+Older logs can still supply complete service timings without marks.
+The report keeps optional fields only when every valid boot in a series
+has them. It computes `readiness_menu_to_storage`,
+`readiness_storage_to_application`, and
+`native_init_switch_root_to_main_entry` within each boot, before
+summarizing. The last spans the kernel printk and BOOTTIME clocks;
+interpret it only for unsuspended startup. A missing or reversed
+boundary contributes no interval.
+
+On the Mac, after the complete source-built guest acceptance for the
+exact marked build (both profiles), collect on A in the same lid/power,
+card, loader, clock, profile, save and game conditions. Build 15 itself
+does not carry the merged nine native marks; use Build 15 as the
+comparison control, and use the marked build to locate the remaining
+step. Preserve each boot/manifest identity and use separate output
+directories. For the unsuspended idle-menu warm series:
+
+```sh
+./bird-bench.py boot -n 6 --clock --settle 15 --out kernel/work/bench/build15-warm
+./bird-bench.py report --navigate-ms 0 kernel/work/bench/build15-warm/boot.jsonl
+./bird-bench.py boot -n 6 --clock --settle 15 --out kernel/work/bench/marked-warm
+./bird-bench.py report --navigate-ms 0 kernel/work/bench/build15-warm/boot.jsonl kernel/work/bench/marked-warm/boot.jsonl
+./bird-bench.py report --navigate-ms 2000 kernel/work/bench/marked-warm/boot.jsonl
+```
+
+The two `boot` commands are separate builds, not consecutive changes
+to one running image. The navigate estimates are readiness waits, not
+launch times. Separately repeat the same legitimate Game Boy title on
+fresh restarts: first selection as soon as the usable menu arrives
+(including pending storage), then another arm with selection at a fixed
+delay after both readiness gates. Record actual selection delay, first
+picture and sound, input and save/load/exit correctness. Use the existing
+[boot-to-direct-KMS journey](../tools/a53/README.md#boot-to-direct-kms-and-back)
+observer to join each launch to a same-boot `boot-sample --clock` capture
+after the run; no repeated launch is cold. Report:
+
+```sh
+python3 -B tools/a53/tune.py journey --boots boot.jsonl --launches launches.jsonl
+```
+
+Choose a single candidate only if that interval actually dominates:
+the marked handoff split (`init_mount_moves`, `init_overlays_call`,
+`init_overlays_to_switch_root` and switch-root-to-main), profile/application
+coverage, or first-game cold reads. If the latter, inspect the current
+source-built client inventory (path, size, hash and links), then actual
+read order and block attribution in the exact SYSTEM on the Mac. Distinguish
+file aliases and reads from surviving mappings; keep profiles, udev's
+early users and the core's own configuration needed by first use.
+Compare any new sort placement on the same complete fixture and both
+first and repeat launch, including the menu, storage, application,
+recoverability and save correctness. No runtime timing was measured
+in this cloud pass and no canonical fixture is available here.
 
 | Part | Proven, and how | Still owed |
 | --- | --- | --- |

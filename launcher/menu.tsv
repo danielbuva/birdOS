@@ -1,0 +1,108 @@
+# The birdOS menu: every page, row and setting, once, for every frontend.
+# Format and rules: docs/MENU.md. After an edit: python3 -B generate-launcher-menu.py
+#
+# The first nine roots are the home tiles, in reading order. A root after them
+# has no tile until someone gives it one.
+#
+# id	label	kind	target	part	recent
+play	PLAY	page
+play.systems	SYSTEMS	list	systems
+play.ports	PORTS	page
+play.ports.installed	INSTALLED	list	ports
+play.ports.portmaster	PORTMASTER	open	portmaster	portmaster-runtime	recent
+listen	LISTEN	list	listen
+read	READ	list	read
+watch	WATCH	list	watch
+create	CREATE	page
+create.art	ART	later
+create.music	MUSIC	later
+create.writing	WRITING	later
+tools	TOOLS	page
+tools.files	FILES	later
+tools.web	WEB	later
+tools.calculator	CALCULATOR	later
+tools.clock	CLOCK	later
+tools.calendar	CALENDAR	later
+tools.stopwatch	STOPWATCH	later
+tools.timer	TIMER	later
+tools.weather	WEATHER	later
+recent	RECENT	list	recent
+manage	MANAGE	page
+manage.content	CONTENT	page
+manage.content.scraper	SCRAPER	later
+manage.content.metadata	METADATA	later
+manage.content.saves	SAVES	page
+manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
+manage.content.recent	RECENT LIST	setting	recent-games
+manage.storage	STORAGE	page
+manage.storage.cards	SD CARDS	later
+manage.storage.backup	BACKUP & RESTORE	later
+manage.software	SOFTWARE	page
+manage.software.applications	APPLICATIONS	page
+manage.software.applications.store	APP STORE	later
+manage.software.updates	UPDATES	open	update
+manage.appearance	APPEARANCE	page
+manage.appearance.tiles	HOME TILES	page
+manage.appearance.tiles.1	TILE 1	setting	tile-1
+manage.appearance.tiles.2	TILE 2	setting	tile-2
+manage.appearance.tiles.3	TILE 3	setting	tile-3
+manage.appearance.tiles.4	TILE 4	setting	tile-4
+manage.appearance.tiles.5	TILE 5	setting	tile-5
+manage.appearance.tiles.6	TILE 6	setting	tile-6
+manage.appearance.tiles.7	TILE 7	setting	tile-7
+manage.appearance.tiles.8	TILE 8	setting	tile-8
+manage.appearance.tiles.9	TILE 9	setting	tile-9
+manage.appearance.frontends	FRONTENDS	later
+manage.appearance.themes	THEMES	later
+manage.hardware	HARDWARE	page
+manage.hardware.display	DISPLAY	page
+manage.hardware.display.dimming	MENU DIMMING	setting	menu-dim
+manage.hardware.audio	AUDIO	later
+manage.hardware.controls	CONTROLS	later
+manage.hardware.tester	INPUT TESTER	open	input-tester		recent
+manage.hardware.battery	BATTERY	page
+manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
+manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
+manage.hardware.battery.power	POWER	setting	power-mode
+manage.network	NETWORK	page
+manage.network.wifi	WI-FI	open	wifi	wifi
+manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
+manage.network.sharing	FILE SHARING	later
+manage.system	SYSTEM	page
+manage.system.information	INFORMATION	page
+manage.system.information.reserve	RAM RESERVE	info	reserve
+manage.system.diagnostics	DIAGNOSTICS	page
+manage.system.diagnostics.report	PROBLEM REPORT	open	problem-report
+manage.system.benchmarks	BENCHMARKS	later
+manage.system.terminal	TERMINAL	later
+manage.system.recovery	RECOVERY	later
+quit	QUIT	page
+quit.sleep	SLEEP	open	sleep
+quit.restart	RESTART	power	reboot
+quit.shutdown	SHUTDOWN	power	shutdown
+favorites	FAVORITES	list	favorites
+#
+# setting	store	choice	value	note
+# word: one word in the file of that name. The first choice is the one without a
+# file, and an empty value removes the file. battery: the record both battery
+# settings share (bird-battery-policy.h). tiles: one line of nine root ids.
+recent-games	word	9	9	THE LAST 9 THINGS YOU OPENED
+recent-games	word	18	18	THE LAST 18 THINGS YOU OPENED
+recent-games	word	36	36	THE LAST 36 THINGS YOU OPENED
+recent-games	word	OFF	0	NO LIST, NO MENU BUTTON
+menu-dim	word	ON	D11	THE MENU DIMS AFTER A MINUTE
+menu-dim	word	OFF	D10	THE MENU STAYS LIT
+power-mode	word	BALANCED		FROM THE NEXT GAME
+power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, NEXT GAME
+power-mode	word	SAVER	saver	LONGER BATTERY, NEXT GAME
+charge-limit	battery	-	-	CHARGING STOPS HERE
+passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
+tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-4	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-5	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-6	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-7	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-8	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE

@@ -1387,7 +1387,7 @@ static void draw_report_result(const char *name) {
     int saved = report_name_text(name, path, sizeof(path));
     rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     rectangle(88, 54, 544, 52, paper);
-    draw_text(108, 70, "TOOLS / PROBLEM REPORT", 3, panel);
+    draw_text(108, 70, "SYSTEM / PROBLEM REPORT", 3, panel);
     rectangle(88, 130, 544, 176, panel);
     if (saved) {
         draw_text(108, 150, "REPORT SAVED", 3, paper);

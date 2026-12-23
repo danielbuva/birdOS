@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Start Linux from an emulated card through bird-boot, and break it in every way.
+
+    check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_DTB
+
+QEMU has h700-qemu.patch, UBOOT_DIRECTORY comes from build-proper.sh with the
+item panel-wake, UBOOT_TGZ is the archive both are made from, IMAGE a kernel
+built with panel_early=1. The card is laid out like a unit's: the release's
+long paths, 1 KiB clusters, U-Boot in the loader area. A small program stands
+in for the first stage and leaves the card selected; BL31 is not in it.
+Checks who started Linux, how often the watchdog had to help, and that the
+panel arrives awake. No time printed here is a speed.
+Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
+"""
+import gzip
+import os
+from pathlib import Path
+import re
+import runpy
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+BOOT = HERE.parent.parent / 'kernel/bird-boot'
+shared = runpy.run_path(str(HERE / 'check-loader-start.py'))
+FIRST, UBOOT_SECTOR = 32768, 640
+STAGE = 0x4c000000    # the stand-in for the first stage
+RELEASE = '/bird-releases/v0.0.0-check'
+SELECTOR = f'''LABEL BIRD
+  LINUX {RELEASE}/KERNEL
+  INITRD {RELEASE}/bird-initramfs.cpio.gz
+  FDT {RELEASE}/dtb.img
+  APPEND {shared['APPEND']}
+'''
+
+
+def run(*command, **more):
+    return subprocess.run([str(part) for part in command], check=True, **more)
+
+
+def card(work, files, scattered):
+    """files: name in the release, bytes. Returns the image and where KERNEL starts."""
+    fat, image, small = work / 'fat', work / 'card', work / 'small'
+    for path, size in ((fat, 100 << 20), (image, 4 << 30)):    # above 2 GiB: block addresses
+        path.unlink(missing_ok=True)
+        with open(path, 'wb') as file:
+            file.truncate(size)
+    run('mkfs.vfat', '-F32', '-s2', '-n', 'BIRD', fat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run('mmd', '-i', fat, '::extlinux', '::bird-releases', f'::{RELEASE}')
+    if scattered:
+        # Fill the card, then open holes of 300 KiB. What comes after is in pieces.
+        run('mmd', '-i', fat, '::hole')
+        small.write_bytes(bytes(300 << 10))
+        for i in range(60):
+            run('mcopy', '-i', fat, small, f'::hole/{i}')
+        free = re.search(r'([\d ]+) bytes free', subprocess.run(
+            ['mdir', '-i', fat, '::'], stdout=subprocess.PIPE, text=True, check=True).stdout)[1]
+        with open(small, 'wb') as file:
+            file.truncate(int(free.replace(' ', '')) - 4096)
+        run('mcopy', '-i', fat, small, '::hole/rest')
+        run('mdel', '-i', fat, *(f'::hole/{i}' for i in range(0, 60, 2)))
+    for name, data in files.items():
+        small.write_bytes(data)
+        run('mcopy', '-i', fat, small, '::extlinux/extlinux.conf' if name == 'selector' else f'::{RELEASE}/{name}')
+    run('sfdisk', '-q', image, input=f'{FIRST},,c,*\n'.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    clusters = subprocess.run(['mshowfat', '-i', fat, f'::{RELEASE}/KERNEL'], stdout=subprocess.PIPE, text=True,
+                              check=True).stdout
+    ranges = re.findall(r'<(\d+)(?:-\d+)?>', clusters)
+    data = fat.read_bytes()
+    reserved, tables, size = struct.unpack_from('<H', data, 14)[0], data[16], struct.unpack_from('<I', data, 36)[0]
+    with open(image, 'r+b') as file:
+        file.seek(FIRST * 512)
+        file.write(data)
+        file.seek(UBOOT_SECTOR * 512)
+        file.write((work / 'uboot').read_bytes())
+    return image, FIRST + reserved + tables * size + (int(ranges[0]) - 2) * 2, len(ranges)
+
+
+def boot(qemu, work, image, unfinished, fault, patience):
+    out, trace = work / 'console', work / 'panel'
+    out.unlink(missing_ok=True)
+    trace.write_text('')
+    guest = subprocess.Popen(
+        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
+         '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
+         '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
+         '-device', f'loader,file={work / "bird-boot.bin"},addr={shared["PROPER"]:#x},force-raw=on',
+         '-device', f'loader,file={work / "stage"},cpu-num=0'],
+        stdin=subprocess.DEVNULL, env={
+            **os.environ, 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
+            'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault)})
+    try:
+        end, text = time.monotonic() + patience, ''
+        while time.monotonic() < end and guest.poll() is None and '\nEND' not in text:
+            time.sleep(0.1)
+            text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
+        return text, [line.split(' ', 1)[1] for line in trace.read_text().splitlines()]
+    finally:
+        guest.kill()
+        guest.wait()
+
+
+def main():
+    if len(sys.argv) != 7:
+        sys.exit(__doc__)
+    qemu, folder, archive, image, dtb, revised = sys.argv[1:]
+    folder = Path(folder)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
+        source = shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    int n = klog')
+        (work / 'init.c').write_text(source)
+        run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
+        listing = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\n', cwd=work,
+                                 stdout=subprocess.PIPE, check=True).stdout
+        run('zstd', '-q', '-19', '--check', image, '-o', work / 'zstd')
+        run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
+        sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
+        struct.pack_into('<I', sram, 0x24, 2048)
+        (work / 'sram').write_bytes(sram)
+        proper = (folder / 'u-boot-dtb.bin').read_bytes()
+        (work / 'proper').write_bytes(proper)
+        run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        (work / 'bird-boot.bin').write_bytes((work / 'build/bird-boot.bin').read_bytes())
+        run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector',
+            '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / 'stage')
+        kernel = (work / 'zstd').read_bytes()
+        good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
+                'bird-initramfs.cpio.gz': gzip.compress(listing)}
+        damaged = bytearray(kernel)
+        damaged[len(kernel) // 2] ^= 1
+        middle = 'middle of KERNEL'
+        ours, theirs = 'bird-boot', 'U-Boot'
+        cases = (    # name, changed files, options, who starts Linux, restarts by the watchdog
+            ('original panel', {}, {}, ours, 0),
+            ('revised panel', {'dtb.img': Path(revised).read_bytes()}, {}, ours, 0),
+            ('files in pieces', {}, {'scattered': True}, ours, 0),
+            ('one unfinished start', {}, {'unfinished': 1}, theirs, 0),
+            ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
+            ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
+            ('a selector in another form', {'selector': ('# by hand\n' + SELECTOR).encode()}, {}, theirs, 0),
+            ('a tree without a panel we know', {'dtb.img': good['dtb.img'].replace(b'anbernic,rg34xx-sp-panel', b'anbernic,rg34xx-sp-other')},
+             {'strange': True}, ours, 0),
+            ('the card stops in the kernel', {}, {'fault': middle}, theirs, 1),
+            ('a damaged kernel', {'KERNEL': bytes(damaged)}, {}, None, 2),
+            ('no kernel', {'KERNEL': None}, {}, None, 2),
+            ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 3),
+        )
+        only = os.environ.get('ONLY')
+        for name, change, options, who, restarts in cases:
+            if only and not re.search(only, name):
+                continue
+            files = {key: data for key, data in {**good, **change}.items() if data is not None}
+            damage = bytearray(proper)
+            if options.get('uboot'):
+                damage[5000] ^= 1
+            (work / 'uboot').write_bytes(damage)
+            if 'KERNEL' not in files:
+                files['KERNEL-old'] = kernel
+                image_file, start, pieces = *card(work, {**files, 'KERNEL': b'x'}, False)[:2], 1
+                run('mdel', '-i', work / 'fat', f'::{RELEASE}/KERNEL')
+                with open(image_file, 'r+b') as file:
+                    file.seek(FIRST * 512)
+                    file.write((work / 'fat').read_bytes())
+            else:
+                image_file, start, pieces = card(work, files, options.get('scattered'))
+            fault = start + len(kernel) // 1024 if options.get('fault') else 0
+            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, 90 if who else 100)
+            found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
+                     for key in ('report', 'awake', 'safe', 'loader')}
+            bad = []
+            started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
+            if started != who:
+                bad.append(f'started by {started}')
+            if said.count('watchdog') != restarts:
+                bad.append(f'{said.count("watchdog")} restarts')
+            if options.get('scattered') and pieces < 3:
+                bad.append('not in pieces')
+            status = re.search(r'panel-mipi.*woke (-?\d+) ms.*power mode (\w+) \(0\), self-test (\w+)', text)
+            strange = options.get('strange')    # neither side has commands for this panel
+            if who and not strange and (not status or (status[2], status[3]) != ('9c', 'c0')):
+                bad.append('panel status')
+            if who and any(line.startswith('BAD') for line in said):
+                bad.append('panel')
+            # bird-boot wakes the panel, or leaves all of it to Linux.
+            if who == ours and (bool(found['awake']) == bool(strange) or (status and int(status[1]) >= 0)):
+                bad.append('hand-over')
+            if bad:
+                sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said))
+            print(f'ok {name}: ' + (f'{who} started Linux' if who else 'nothing started, as it must') +
+                  (f' after {restarts} restarts' if restarts else ''), flush=True)
+    print('PASS')
+
+
+if __name__ == '__main__':
+    main()

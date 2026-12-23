@@ -219,6 +219,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     rescue_key is a PEM file of the public keys (release and offline spare) a
     layout A release trusts for repairs."""
     overlay = work/"overlay"
+    init_script = overlay/"bird-init-shell" if (overlay/"bird-init-shell").is_file() else overlay/"init"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
     device = "/dev/mmcblk0p" + str(parts["DATA"].index)
     contract = card/"bird/bird-device-contract.tsv"
@@ -244,7 +245,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         change(mount, "/birddata/MUOS/runtime/ROCKNIX-STORAGE", target)
         change(mount, '"loop,rw,noatime"', '"rw,noatime"')
         # The bind target now names a block device, so skip loop setup.
-        change(overlay/"init", '"ro,loop" squashfs', '"ro" squashfs')
+        change(init_script, '"ro,loop" squashfs', '"ro" squashfs')
     elif "ROOTFS" not in parts:
         change(contract, "/dev/mmcblk0p5", "/birddata/" + STORAGE)
         change(hook, "MUOS/runtime/ROCKNIX-STORAGE", STORAGE, 2)
@@ -252,7 +253,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     private = work/"launcher"
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
-    for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h"):
+    for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
+                 "bird-battery-policy.h", "menu.generated.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     run(sys.executable, ROOT/"generate-device-contract.py", contract, private/"bird-device-contract.h")
     empty = work/"empty"
@@ -264,7 +266,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", variant+"-launcher",
             "--object", work/(variant+".o"), "--output", output,
             env=dict(ENV, BIRD_LOCAL_LAUNCHER_DIR=str(private)))
-    for path in (hook, mount, overlay/"init", overlay/"bird-card-mode.sh"):
+    for path in (hook, mount, init_script, overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"
     pack_overlay(overlay, archive)

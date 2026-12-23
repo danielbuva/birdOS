@@ -91,6 +91,23 @@ RESULT=ok run_gpu
 unset CONTROL RESULT
 BIRD_SETTINGS=$SETTINGS BIRD_TURBO_PATH=$TURBO "$FIXED/bird-fixed-turbo.sh"
 [ "$(<"$TURBO")" = 1 ]
+# A read-only file refuses the write (not for root), as Linux does on a chip
+# without the boost step.
+turbo() {
+	BIRD_SETTINGS=$SETTINGS BIRD_TURBO_PATH=$1 BIRD_BOOST_STEPS=$TMP/steps "$FIXED/bird-fixed-turbo.sh"
+}
+touch "$TMP/refusing"
+chmod 400 "$TMP/refusing"
+if ! { : >"$TMP/refusing"; } 2>/dev/null; then
+	echo >"$TMP/steps"
+	[ "$(turbo "$TMP/refusing")" = fixed_turbo=none ]
+	echo '1512000 ' >"$TMP/steps"
+	! turbo "$TMP/refusing" || exit 1
+	: >"$TMP/steps"
+	! turbo "$TMP/refusing" || exit 1
+	rm "$TMP/steps"
+	! turbo "$TMP/refusing" || exit 1
+fi
 BIRD_SETTINGS=$SETTINGS BIRD_RUMBLE_PATH=$RUMBLE "$FIXED/bird-fixed-rumble.sh"
 [ "$(<"$RUMBLE")" = 0 ]
 

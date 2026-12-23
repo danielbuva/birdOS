@@ -142,7 +142,7 @@ unit, then `accept` and `revert` take only the key. It sends offline.py and
 the bundle over USB. BIRD becomes writable only at a private mount for that
 one command; `/flash` and the running release's binds stay read-only. The
 signature check is Python, because the handheld has no `openssl` command. It
-stops below 20% battery, on any loader but `fe50103b`, and on an `accept`
+stops below 20% battery, on a loader that is not [supported](#supported-loaders), and on an `accept`
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
@@ -157,7 +157,7 @@ these units only. dani chooses another key before any public release.
 *Built 2026-12-22. Works on C the same day ([results](#on-c)). Not yet done with real hands.*
 
 A tester copies one `.birdupdate` file to the top of the games drive
-(BIRD-DATA), opens **Tools > Update** and confirms. Nothing looks for the file
+(BIRD-DATA), opens **Manage > Software > Updates** and confirms. Nothing looks for the file
 at boot or in the menu.
 
 | Step | What happens |
@@ -167,7 +167,7 @@ at boot or in the menu.
 | Ask | "Install this update?" with the version and commit. A installs, B cancels |
 | Check | Battery 30%, or 20% while charging. Free space on BIRD-DATA for two unpacked copies |
 | Install | Unpack to `Bird/incoming/update`, then [installing a build](#installing-a-build) steps 2 to 5 with `offline.py`. Remove the unpacked copy and the file. Restart |
-| Keep or go back | The next **Tools > Update** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
+| Keep or go back | The next **Manage > Software > Updates** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
 
 **What can never change after a build ships** is small: the menu entry, the
 signature check, the version comparison and the file format (a ZIP of the
@@ -195,7 +195,7 @@ file in a half-written build is now written again.
 build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
 ([the rule](CHOICES.md#what-an-update-keeps)). After choosing more, copy the
-same update file again and **Tools > Update** adds them. Builds without packs
+same update file again and **Manage > Software > Updates** adds them. Builds without packs
 work as before.
 
 Long checks show the amount read, so the screen never stands still. **Keep**
@@ -220,6 +220,36 @@ and a death at every write.
 emulated card with real buttons and power cuts, with an Ubuntu kernel and
 Python rather than ours.
 
+### Supported loaders
+
+`LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
+a card may hold: `fe50103b`, which new cards get, and `3fa22401`
+([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), on A). A build is signed for
+all of them. An install or repair needs the exact bytes of one, and a build signed for
+that one. Nothing in the updater writes a loader.
+
+Two rules since build 15:
+
+- Builds already on the card are not asked whether they were signed for its loader. The
+  running build stays a valid base, and going back stays possible, after a loader change.
+- The new build's half checks the loader, not the installed half. Builds up to 15 check it
+  first and know only `fe50103b`, so on Loader 1 **Tools > Update** refuses there before the
+  new build's code runs. Such a card takes its next update
+  [over the developer link](#over-the-developer-link), whose tool brings its own updater.
+
+Such a card is checked in the emulated console (2026-12-23) with
+`check-update-guest.py --link 607a8df1`: two old builds that carry build 15's own updater and
+are signed for the first loader only, on a card with the second. Random bytes of the real
+lengths stand in for both loaders. Build 15's **Tools > Update** refuses and changes nothing.
+Over the link, install refuses while an older build is there, accept removes that one, and
+install puts the new build beside build 15. Going back works from **Manage > Software > Updates** and over
+the link, and installing again after it. Keep and the update after that work from
+**Manage > Software > Updates**. Ten power cuts, in accept, install and keep, each end in the kept build
+after the same steps again.
+
+A reader install or repair with `offline.py` can't see the loader. Name it with `--loader`
+when it is not `fe50103b`.
+
 ### On C
 
 2026-12-22, v0.1.0-alpha.1-if526a73 (build 9) to -i394ff33 (build 10), test
@@ -229,7 +259,7 @@ framebuffer.
 
 | Check | Result |
 | --- | --- |
-| Tools > Update without a file | "No update file found". B returns to the same menu row |
+| Manage > Software > Updates without a file | "No update file found". B returns to the same menu row |
 | A file signed with another key | "This update can not be used, signature verification failed" |
 | Install from a 313 MB file | 61 s from A to the new build answering over USB, n=1. The file and the unpacked copy are gone |
 | Go back | 37 s, n=1 |
@@ -244,11 +274,11 @@ real power cut, and L2+R2 on a trial build made by this path.
 
 The full list (layout A, two test-key builds assembled with `--signed`):
 
-1. Tools shows UPDATE. With no file it says so, and A or B returns to the menu.
+1. Manage > Software shows UPDATES (Tools > UPDATE up to build 15). With no file it says so, and A or B returns to the menu.
 2. Copy the file to BIRD-DATA from a Mac, install it. The screens are readable
    and upright, A and B match the printed buttons, the console restarts into
    the new version. Time it, and note the free space used.
-3. Tools > Update: keep it. Repeat with another file and go back instead.
+3. Manage > Software > Updates: keep it. Repeat with another file and go back instead.
 4. Pull power once during "Installing", start, run it again.
 5. A file signed with another key is refused. L2+R2 on a trial build offers to
    go back.
@@ -400,6 +430,30 @@ rescue tool the new pair. Until it is accepted, the trust file given to
    One signed with the spare: repaired.
 6. Cold boot medians with and without the tool agree within variation.
 
+### Power cuts between two writes
+
+Found 2026-12-23 in the emulated console, **not fixed yet**. Every write of one install was
+logged and BIRD was checked after each one, about 4,700 states, with Ubuntu's kernel 6.8.
+Linux's FAT driver does not replace a file in one step on the card. Three moments, each only
+one to three writes long, are not safe:
+
+| Moment | What a power cut leaves |
+| --- | --- |
+| The selector is replaced (install, go back) | `extlinux.conf` still names its old block, which is already marked free. `fsck.fat -p -a`, the check at every start, then empties the file. **After that the card has no start file, and L2+R2 can't help. It needs a card reader** |
+| `.v2.installing` gets its final name | The new build's folder points nowhere. The start-up check removes it and turns its contents into `FSCK*.REC` files. The old build is untouched, installing again works |
+| A new file gets its final name | Its space belongs to nobody. For `KERNEL` that is the whole kernel, kept as `FSCK0000.REC`, which nothing deletes |
+
+The start itself was not emulated, only the check's repair of the same bytes. The
+order of writes was the same on an empty and on a nearly full BIRD. A real card may differ.
+This is older than the two-loader change, and is in the installed builds.
+
+**Proposal**, tried only on the guest's copy of `offline.py`: replace an existing file with
+`renameat2(RENAME_EXCHANGE)`, sync the volume, then delete the old one under the scratch name.
+And leave out the `sync_dir` before each `sync_volume`, which sends the unfinished entry to the
+card first. In the same log the selector was then whole after every write, and at most 127
+blocks of 512 bytes were ever unowned. A start file that is already
+empty would need the running build to write it again, before the next restart.
+
 ### Two files on one block
 
 Seen once, on C, 2026-12-23. exFAT keeps a file's name and its blocks' "used" marks in
@@ -505,7 +559,7 @@ This passed on a host and in emulated consoles, and then went to A and C as buil
 
 | Check | Result |
 | --- | --- |
-| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps pass |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps passed. With the two-loader updater 16, because one cut left [a kernel's space unowned](#power-cuts-between-two-writes) |
 | `check-rescue-guest.py`, the same | 15 of 15 |
 | The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
 | The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22. Its code has not changed since |
@@ -522,7 +576,7 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    sums of saves and settings.
 2. Copy the `.birdupdate` file to the top folder of BIRD-DATA over SSH, never through
    macOS on BIRD.
-3. Tools > Update, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
+3. Manage > Software > Updates, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
    every press, because the first question depends on the card:
    - "KEEP THIS NEW VERSION?" means an older build is still beside the running one.
      A deletes it and goes on.
@@ -540,9 +594,9 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
      Measure from the second start: the first one after an update checks all of BIRD
      ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
-6. On C only, once: Tools > Update, B, then A goes back to build 13. Check it started,
+6. On C only, once: Manage > Software > Updates, B, then A goes back to build 13. Check it started,
    copy the file again and install again.
-7. After all checks on a unit: Tools > Update, A keeps the build and deletes the old one.
+7. After all checks on a unit: Manage > Software > Updates, A keeps the build and deletes the old one.
    Time it: it no longer reads the old build. L2+R2 cannot go back after this.
 
 If a unit does not come up, stop there and don't touch the next one. Holding L2+R2 at

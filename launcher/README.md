@@ -10,12 +10,13 @@ replacement only when needed. Content runs outside it in its own session.
 and handoff. [`build-bird-local-binary.sh`](../kernel/rocknix/build-bird-local-binary.sh) owns the compile flags. [LIBRARY_INDEX.md](../docs/LIBRARY_INDEX.md)
 owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
 
-- B goes back on nested pages. On the main page it refreshes the menu in
-  place. It never opens another frontend or changes the boot selector.
+- B goes back on nested pages. On the main page it returns to the first row. It never opens another frontend or changes the boot selector.
 - The previous view and row are kept in a volatile record under `/run`, so
   content returns to the same place and a reboot starts at Home.
-- Favorites are exact paths, replaced atomically, loaded after storage.
-- Menu opens the [recent games](../docs/RECENT_GAMES.md) and returns to the same row.
+- [`menu.tsv`](menu.tsv) holds every row, setting and home tile. [MENU](../docs/MENU.md)
+  owns its format and the addresses in Favorites and Recent.
+- Favorites are such addresses, replaced atomically, loaded after storage.
+- Menu opens [Recent](../docs/RECENT_GAMES.md) and returns to the same row.
 - Storage readiness changes state without redrawing the screen.
 - The launcher runs at real-time priority 1, so background work cannot hold
   up a press. It must keep sleeping between events and start no children.

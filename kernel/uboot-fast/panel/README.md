@@ -1,7 +1,7 @@
 # The loader wakes the panel
 
-**Source and host test only, in no loader. Never run on a board, never on a
-card. Next steps: [boot work](../../../docs/BOOT_STAGES.md#next-boot-work).**
+**In no loader, never on a handheld. It passes a start of the whole U-Boot and
+Linux on the [emulated board](../../../tools/cloud/README.md#boot-order-guest). Next steps: [boot work](../../../docs/BOOT_STAGES.md#next-boot-work).**
 
 The panel needs 120 ms between its wake and a clean picture. This sends the
 wake while the loader reads the kernel, so that Linux finds the time already
@@ -32,5 +32,9 @@ than that, so the menu should not move. That is an expectation, not a
 measurement.
 
 Compiled into U-Boot 2026.01 with every item of the current loader (Ubuntu GCC,
-4.3 KB larger, first stage unchanged). Not checked: the pinned toolchain, the
-card replay (`test-uboot-mmc.py`) with this patch, any emulated or real start.
+4.3 KB larger, first stage unchanged). On the emulated board, with both
+panels, Linux takes the panel over awake and without a reset. It gets the same
+commands as from Linux. With an old kernel, the bench switch off or safe mode,
+Linux wakes it as today. The [card replay](../../rocknix/tests/test-uboot-mmc.py)
+passes all 35 cases with a 130 us step at every poll. Not checked: the pinned
+toolchain and any handheld.

@@ -38,6 +38,8 @@
 #define PSTORE "/sys/fs/pstore"
 #define RAMOOPS "/sys/module/ramoops"
 #define PMIC "/sys/bus/i2c/devices"
+/* The hold in ms, from axp717-power-key.patch. */
+#define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
 #define DATA "/storage/bird-data"
@@ -255,6 +257,25 @@ static void pmic_reason(char *out, size_t size)
         }
     }
     closedir(d);
+}
+
+/* The shortest hold the power chip offers starts the unit (docs/POWER_KEY.md).
+ * It keeps the value while it has power, so this writes only after the chip
+ * lost it: a new unit, an empty or unplugged battery, a 16 second hold. */
+#define START_HOLD "128"
+
+static void power_key(void)
+{
+    char path[512], now[16];
+    at(path, sizeof path, POWER_KEY);
+    first_line(path, now, sizeof now);
+    if (!now[0] || !strcmp(now, START_HOLD))
+        return;
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0 || write(fd, START_HOLD, sizeof START_HOLD - 1) != sizeof START_HOLD - 1)
+        perror("bird-crashlog: power key");
+    if (fd >= 0)
+        close(fd);
 }
 
 /* ---- Tools > Problem report (docs/CRASH_LOG.md#problem-report) ---- */
@@ -687,6 +708,8 @@ int main(int argc, char **argv)
     }
     if (argc == 2)
         strcpy(root, argv[1]);
+
+    power_key();
 
     char pstore[256], path[512], log[256], crash[256];
     at(pstore, sizeof pstore, PSTORE);

@@ -23,11 +23,11 @@ The timing table under Results is from an emulated guest.
 
 Output is one device a line: address, kind, state and name, separated by tabs.
 Names come over the air, so control characters become spaces. `screen` is
-[Tools > Bluetooth](#the-screen).
+[Manage > Network > Bluetooth](#the-screen).
 
 ## The screen
 
-Tools > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
+Manage > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
 `run_bluetooth` in the supervisor). Installed since build 12. **No pad
 has been paired from it on a unit.**
 
@@ -193,10 +193,10 @@ input service is not the whole cause. Next: record the radio traffic with
   found 69, with no firmware errors (n=1 each). ReduxOS saw that load fail with
   the pin low, with its U-Boot cycling the supply.
 - A full power-off with Bluetooth left on.
-- Pair a real controller from Tools > Bluetooth, play, switch it off and on
+- Pair a real controller from Manage > Network > Bluetooth, play, switch it off and on
   again, close and open the lid. On the screen: the pad's row turns connected
   and back without a press, B cancels a search, X twice forgets, and the menu
-  returns to the Tools row afterwards.
+  returns to its row afterwards.
 - The pad gets its input properties and mapping when it connects after the
   idle `udevd` stop.
 - Headphones: sound, volume, and back to the speaker when they leave.

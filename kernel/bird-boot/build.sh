@@ -1,0 +1,69 @@
+#!/bin/sh
+# Build bird-boot, birdOS's own step between BL31 and Linux.
+#
+#     build.sh UBOOT_TGZ UBOOT_BIN UBOOT_SECTOR DIRECTORY
+#
+# UBOOT_TGZ is the pinned v2026.01 archive: zstd, xxhash and libfdt come from
+# there. UBOOT_BIN is the U-Boot that takes over whatever bird-boot does not
+# know, and UBOOT_SECTOR the card's sector where it will be. Writes bird-boot.bin
+# and bird-boot.elf to DIRECTORY. CROSS_COMPILE names the compiler.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+panel=$here/../uboot-fast/panel
+[ $# = 4 ] || { sed -n '3,9p' "$0" >&2; exit 2; }
+archive=$1 uboot=$2 sector=$3 out=$4
+cc=${CROSS_COMPILE:-aarch64-linux-gnu-}gcc
+objcopy=${CROSS_COMPILE:-aarch64-linux-gnu-}objcopy
+top=u-boot-2026.01
+echo "03bb43c58d2343ee48dd191e0f181f0108425b179d84519add3a977071c3f654  $archive" | sha256sum -c - >/dev/null
+mkdir -p "$out"
+rm -rf "$out/source" "$out/headers"
+mkdir "$out/source" "$out/headers"
+tar -xzf "$archive" -C "$out/source" --strip-components=1 \
+    $top/lib/zstd $top/lib/xxhash.c $top/scripts/dtc/libfdt \
+    $top/include/linux/zstd.h $top/include/linux/zstd_lib.h $top/include/linux/zstd_errors.h $top/include/linux/xxhash.h
+# compat.h stands in for all of these.
+for name in linux/kernel linux/stddef linux/math64 linux/printk linux/types linux/compiler linux/string \
+    linux/errno linux/compat linux/module asm/unaligned asm/byteorder asm/io asm/system linux/libfdt \
+    bird_panel_hook bird_safe sunxi_gpio stdlib string; do
+    mkdir -p "$(dirname "$out/headers/$name.h")"
+    : >"$out/headers/$name.h"
+done
+echo '#include <libfdt.h>' >"$out/headers/linux/libfdt.h"
+python3 -I - "$uboot" "$sector" >"$out/headers/uboot.h" <<'PY'
+import sys, zlib
+data = open(sys.argv[1], 'rb').read()
+print(f'#define UBOOT_SECTOR {int(sys.argv[2])}u\n#define UBOOT_BYTES {len(data)}u\n#define UBOOT_CRC {zlib.crc32(data):#x}u')
+PY
+s=$out/source
+# No floating point and no NEON: Linux gets those registers as BL31 left them.
+flags="-std=gnu11 -O2 -ffreestanding -fno-builtin -fno-common -fno-pic -fno-stack-protector -fno-tree-loop-distribute-patterns
+    -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -mgeneral-regs-only -mcpu=cortex-a53 -mno-outline-atomics
+    -D__KERNEL__ -DDYNAMIC_BMI2=0 -DBIRD_PANEL_FDT
+    -I$here -I$out/headers -I$s/include -I$s/scripts/dtc/libfdt -I$panel -include $here/compat.h"
+own="$here/start.S $here/boot.c $here/card.c $here/files.c $here/choice.c $here/unpack.c $here/cpu.c $here/lib.c
+    $panel/bird-panel.c $panel/bird-panel-hook.c"
+zstd="huf_decompress zstd_ddict zstd_decompress zstd_decompress_block"
+objects=
+number=0
+build() { # FLAGS FILE
+    number=$((number + 1))
+    # shellcheck disable=SC2086
+    $cc $flags $1 -c "$2" -o "$out/$number.o"
+    objects="$objects $out/$number.o"
+}
+$cc -x assembler-with-cpp -DBASE=0x4a000000 -c "$here/start.S" -o "$out/start.o"
+objects=$out/start.o
+for file in $own; do
+    case $file in *.S) ;; *) build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file" ;; esac
+done
+for name in $zstd; do build "-Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset" "$s/lib/zstd/decompress/$name.c"; done
+for name in entropy_common error_private fse_decompress zstd_common; do build "" "$s/lib/zstd/common/$name.c"; done
+build "" "$s/lib/xxhash.c"
+for name in fdt fdt_ro fdt_rw fdt_wip fdt_strerror; do build "" "$s/scripts/dtc/libfdt/$name.c"; done
+# shellcheck disable=SC2086
+$cc -nostdlib -static -Wl,--gc-sections,--defsym=BASE=0x4a000000,-z,max-page-size=4096,--build-id=none,-Map="$out/bird-boot.map" \
+    -T "$here/link.ld" $objects -lgcc -o "$out/bird-boot.elf"
+$objcopy -O binary "$out/bird-boot.elf" "$out/bird-boot.bin"
+rm -rf "$out/source" "$out/headers" "$out"/*.o
+ls -l "$out/bird-boot.bin"

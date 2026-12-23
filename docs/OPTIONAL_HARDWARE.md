@@ -60,7 +60,7 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
    reports the SDIO Wi-Fi device. `bird-dev`'s module load for it must fail
    once without a retry or a log line per event. Owner: supervisor work.
 5. **Menu entries.** Done on a host. The launcher is the same signed file on
-   every card, and it hides the Tools row of a part the card left out
+   every card, and it hides the [menu row](MENU.md) of a part the card left out
    ([how](CHOICES.md#on-the-console)). It already knows
    `wifi` and `bluetooth`. Nothing checks at boot or on the main page.
 6. **Cards made before the part existed** keep it: an update installs a part the
@@ -89,7 +89,7 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
 - **B1. Part row.** `bluetooth` with BlueZ, `bluetoothctl`, the Bluetooth
   modules and `rtl_bt` firmware. `bird-bluetooth` itself stays in the base.
 - **B2. Mount on switch-on.** `bird-bluetooth on` and `start` mount the pack
-  before loading `hci_uart`. Without the pack, `on` and the Tools > Bluetooth
+  before loading `hci_uart`. Without the pack, `on` and the Manage > Network > Bluetooth
   screen say Bluetooth isn't on this card, and `start` exits silently. Nothing changes at boot.
 - **B3. Checks on A.** Time from `on` to `hci0` with the pack against today
   (0.7 to 0.9 s, n=3). If the difference is within the spread, keep the part.

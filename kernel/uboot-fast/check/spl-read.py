@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the pinned SPL's SD setup and firmware reads in QEMU, without a disk or a board."""
+"""Replay the pinned SD path in QEMU or the linked SPL and MMC registers in Unicorn."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -129,8 +129,14 @@ def replay(work, fit, fail, caps=None, busy=0, length_errors=0):
     header = struct.pack("<QQ4I", fail, blocks, caps is not None, caps or 0, busy, length_errors)
     (work / "fixture").write_bytes(header + fit + bytes(-len(fit) % 512))
     expected = expected_trace(images, header_blocks, dtb, fail, caps, busy, length_errors)
-    # Start every run with fresh RAM, even after a failed comparison.
     with tempfile.NamedTemporaryFile(dir=work) as ram:
+        if fail == 5:
+            # Simulate a warm reset with a valid DTB header left in DRAM.
+            # Only the last sector of proper can clear it on this failed read.
+            ram.truncate(512 << 20)
+            ram.seek(dtb - 0x40000000)
+            ram.write(tree[:8])
+            ram.flush()
         name = Path(ram.name).name
         result = subprocess.run([
             "qemu-system-aarch64", "-object", f"memory-backend-file,id=m,size=512M,mem-path={name},share=on",
@@ -167,8 +173,7 @@ def check(work, path, reviewed=None):
     (work / "spl").write_bytes(spl)
     # Compare a preinitialized block device with the linked SDHC path.
     for caps in (None, *MODES):
-        failures = range(6 if outside else 3) if caps in (None, BOTH) else (0,)
-        for fail in failures:
+        for fail in range(6 if outside else 3):
             sectors = replay(work, fit, fail, caps)
     for busy in (1, 1000, 1001):
         replay(work, fit, 0, BOTH, busy=busy)
@@ -182,10 +187,23 @@ def check(work, path, reviewed=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux-dtb", type=Path, help="Linux tree for the linked /chosen check")
+    parser.add_argument("--compat", type=Path, nargs=2, metavar=("REFERENCE", "BENCH"),
+                        help="cross-check a marked package against the fe50103b package and c14b54f reader")
+    parser.add_argument("--linked", action="store_true",
+                        help="use accepted or fit-direct package directories containing loader.bin and spl.elf")
     parser.add_argument("loader", type=Path, nargs="+",
                         help="offline loader files, SPL followed by FIT: the pinned one, then "
                              "candidates with its first stage")
     args = parser.parse_args()
+    if args.linked:
+        from spl_card import check_linked, previous
+        compat = previous(*args.compat) if args.compat else None
+        for folder in args.loader:
+            check_linked(folder, args.linux_dtb, compat)
+        sys.exit(0)
+    if args.linux_dtb or args.compat:
+        parser.error("--linux-dtb and --compat require --linked")
     with tempfile.TemporaryDirectory() as tmp:
         build(Path(tmp))
         spl = None
