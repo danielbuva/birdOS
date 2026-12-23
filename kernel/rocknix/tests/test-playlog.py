@@ -2,6 +2,7 @@
 """The C half of the playtime recorder, read back by the app (docs/PLAYTIME.md)."""
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -9,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def main():
+    if not sys.platform.startswith("linux"):
+        print("SKIP: builds against Linux's clocks and headers")
+        sys.exit(77)
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         apps, log, boot = work / "installed.tsv", work / "play-log", work / "boot"

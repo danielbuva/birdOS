@@ -16,6 +16,9 @@ NOON = 1797940800  # 2026-12-22 12:00 UTC
 
 
 def main():
+    if not sys.platform.startswith("linux"):
+        print("SKIP: builds against Linux's clocks and headers")
+        sys.exit(77)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         binary = work / "bird-playlimit"
