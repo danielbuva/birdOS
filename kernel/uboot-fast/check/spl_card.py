@@ -13,6 +13,7 @@ import unicorn
 from unicorn import arm64_const as reg
 
 from spl_image import Package
+import spl_cache
 
 dram = import_module("spl-dram")
 sd = import_module("spl-read")
@@ -21,8 +22,8 @@ ATF, PROPER = 0x40000000, 0x4a000000
 
 
 class Boot(dram.TwsiBoard):
-    def __init__(self, pkg, caps, fail=0, low=False, busy=0):
-        self.pkg = pkg
+    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False):
+        self.pkg, self.fel = pkg, fel
         self.images, blocks = sd.layout(pkg.fit)
         self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
         self.dtb = PROPER + len(self.images["uboot"][0])
@@ -43,23 +44,33 @@ class Boot(dram.TwsiBoard):
         assert self.result == "done" and self.pmic[0x85] == (70 if low else 60)
         self.load()
 
+    def instrument(self):
+        self.cache = spl_cache.Trace(self)
+        if self.fel:
+            # The ROM helper replaces eGON.BT0 so sunxi_get_boot_device()
+            # selects BOOT_DEVICE_BOARD. Stop before entering the ROM.
+            self.uc.mem_write(0x20004, b"FEL     ")
+
     def load(self):
         # Retain all CPU and peripheral state. Replace the training model
         # only after board_init_f returns. Map just the firmware windows,
         # header, relocated stack, simple allocator and SPL's BSS.
         uc = self.uc
         uc.hook_del(self.count_hook)
+        self.cache.events.append(f"{self.end_address:#x} board_init_f returned")
         uc.mem_unmap(ATF, 1 << 32)
         uc.mem_map(ATF, 0x40000)
         uc.mem_map(PROPER - 0x1000, 0x81000)
-        uc.mem_map(0x4fc00000, 0x200000)
+        uc.mem_map(0x4fd00000, 0x100000)
         uc.mem_map(0x4ff80000, 0x1000)
         uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
         self.calls[self.sym["get_timer"]] = self.timer
-        halt = self.sym["hang"]
+        halt = self.sym["return_to_fel" if self.fel else "hang"]
         uc.hook_add(unicorn.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=halt, end=halt)
         uc.emu_start(self.end_address, ATF, count=6_000_000)
         self.pc = uc.reg_read(reg.UC_ARM64_REG_PC)
+        self.cache.finish(self.fel)
+        self.cache.events.append(f"{self.pc:#x} stop")
 
     def timer(self):
         # Deterministic progress for polling and timeout tests only.
@@ -71,6 +82,7 @@ class Boot(dram.TwsiBoard):
         if not 0 <= r < 0x1000:
             return super().read(uc, offset, size, data)
         assert size == 4
+        self.cache.mmc()
         if r == 0x3c:  # FIFO level in 32-bit words, or empty
             return min(32, len(self.fifo)) << 17 if self.fifo else 4
         if r == 0x200:
@@ -83,6 +95,7 @@ class Boot(dram.TwsiBoard):
         if not 0 <= r < 0x1000:
             return super().write(uc, offset, size, value, data)
         assert size == 4
+        self.cache.mmc()
         if r == 0:
             if value & 2:
                 assert not self.fifo, "reset with unconsumed FIFO"
@@ -152,6 +165,7 @@ class Boot(dram.TwsiBoard):
             assert self.settings == (width, 0x8100000b if mhz == 50 else 0x8100010b)
             assert (arg, size // 512) == self.expected[len(self.transfers)]
             self.transfers.append((arg, size // 512))
+            self.cache.events.append(f"LBA {arg}+{size // 512}")
             start = (arg - 96) * 512
             buf = self.fit[start:start + size]
             if len(self.transfers) == self.fail:
@@ -168,6 +182,9 @@ class Boot(dram.TwsiBoard):
             self.host[0x20 + 4 * i] = value
 
     def check(self):
+        if self.fel:
+            assert self.pc == self.sym["return_to_fel"] and not self.host
+            return
         assert self.polls == self.busy + 1
         assert self.refusals == list(sd.MODES[self.caps][2])
         assert self.transfers == self.expected[:self.fail or 5] and not self.fifo
@@ -175,6 +192,9 @@ class Boot(dram.TwsiBoard):
             assert self.pc == self.sym["hang"], hex(self.pc)
             return
         assert self.pc == ATF, hex(self.pc)
+        self.check_images()
+
+    def check_images(self):
         for name, address in sd.DIRECT:
             expected = self.images[name][0]
             if self.fail == 5 and address is None:
@@ -185,8 +205,20 @@ class Boot(dram.TwsiBoard):
 def check_linked(folder):
     pkg = Package(folder)
     import_module("fel-image").check(pkg.spl + pkg.fit)
+    cache = spl_cache.sites(pkg)
+    assert bool(cache) == ("spl:card-icache" in (folder / "items").read_text().strip().split(","))
+    if cache:
+        spl_cache.el3(pkg)
+    for low in (False, True):
+        Boot(pkg, sd.BOTH, low=low, fel=True).check()
+    Boot(pkg, sd.BOTH, low=True).check()
     for caps in sd.MODES:
         for fail in range(6):
-            Boot(pkg, caps, fail, low=bool(fail % 2)).check()
+            boot = Boot(pkg, caps, fail, low=bool(fail % 2))
+            boot.check()
+            if cache and caps == sd.BOTH and not fail:
+                print(" -> ".join(boot.cache.events))
+    if cache:
+        print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {6 * len(sd.MODES)} register replays. "
-          "All modes, each partial read, stale tree and final placement.")
+          "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")

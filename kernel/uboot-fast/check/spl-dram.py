@@ -109,11 +109,15 @@ class Board:
             uc.hook_add(unicorn.UC_HOOK_CODE, self.call, begin=address, end=address)
         self.count_hook = uc.hook_add(unicorn.UC_HOOK_CODE, self.count)
         self.sym = sym
+        self.instrument()
         try:
             uc.emu_start(sym["_main"], 0, count=30_000_000)
         except unicorn.UcError as error:
             raise SystemExit(f"{error} at {uc.reg_read(reg.UC_ARM64_REG_PC):#x} {self.text!r}")
         assert self.result, f"never finished, pc {uc.reg_read(reg.UC_ARM64_REG_PC):#x}"
+
+    def instrument(self):
+        """Install extra observers before the first instruction of _main."""
 
     def x(self, n):
         return self.uc.reg_read(getattr(self.reg, f"UC_ARM64_REG_X{n}"))

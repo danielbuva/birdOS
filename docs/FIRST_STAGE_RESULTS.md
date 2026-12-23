@@ -1,8 +1,8 @@
 # First loader stage on the RG34XX-SP
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
-The [baseline, direct FIT reads and shorter bus reset](FIRST_STAGE_BRIEF.md#work-in-this-order)
-passed. Next is the instruction cache after DRAM setup. The installed
+The [baseline and first three Loader 1 changes](FIRST_STAGE_BRIEF.md#work-in-this-order)
+passed their host checks. Next are the six stage marks. The installed
 and accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
@@ -24,6 +24,8 @@ placement and error paths. It cannot measure latency.
 | Counted | QEMU SD cases | 29 baseline and 53 direct, including each read failed separately in all 7 SD modes and a preinitialized control |
 | Counted | Register replay of rebuilt `50e09ff4` | 42 starts from `_main` to BL31 or `hang`, with each read partly corrupted in each mode |
 | Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
+| Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
+| Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
 | Estimate | [Direct reads alone](LOADER_START.md#the-estimate) | 55 to 125 ms saved on an ordinary start |
 | Estimate | B restart targets from the [brief](FIRST_STAGE_BRIEF.md#goal) | About 157 ms for Loader 1 and towards 100 ms for Loader 2 |
@@ -105,6 +107,43 @@ operations, RAM probes, geometry attempts, other delays and final sizes
 matched. An unchanged delay and a stale ELF each failed their checks.
 FEL placement and the 42 SD register replays also passed. A real PMIC's
 readiness remains a question for B.
+
+### Instruction cache during card setup and reads
+
+The SPL-only build with `spl:card-icache` and the same FIT gave
+`2522a4d973c5a600cc958d530bdaf8a524a2f949d9d7f806b38584b553b2d0ee`.
+The [patch](../kernel/uboot-fast/jump/patches/card-icache.patch) brackets
+`spl_mmc_load`. Starting at the card method keeps the live DRAM and FEL
+paths outside it. A single exit restores the register even on an error.
+There are no page tables or data-cache changes.
+
+On both RAM types the [linked trace](../kernel/uboot-fast/check/spl_cache.py)
+gave this order. Addresses below belong to this intermediate SPL `c799c798`.
+
+```text
+22dcc  board_init_f returned, RAM trained
+23e50  DSB SY, IC IALLU, DSB SY, ISB
+23e60  MRS, ORR #0x1000, MSR SCTLR_EL3 at 23e68, ISB
+       LBA 96+1, 96+3, 792+81, 99+693, 873+71
+23e80  DSB SY, MRS, AND ~0x1000, MSR SCTLR_EL3 at 23e8c, ISB
+23e94  IC IALLU, DSB SY, ISB
+40000000  BL31 entry
+```
+
+The [A53 manual](https://documentation-service.arm.com/static/5e9075f9c8052b1608761519#page=68)
+describes IC IALLU. At the last invalidation the test already finds the
+final executable bytes in RAM. All MMC accesses require I set and M and
+C clear. The register replay checks the executed instructions against
+the linked sequence, modeling SCTLR_EL3 because Unicorn lacks it. An
+[independent QEMU guest](../kernel/uboot-fast/check/spl-cache.S) runs the
+same wrapper at EL3 and reads the register in place of the callee. Only
+bit 12 changes and all bits return to their initial values for success
+and error. Omitting the final invalidate or the clear failed the tests.
+
+All 42 RAM trace pairs, 42 SD register cases and FEL placement passed.
+The simulated FEL path reached `return_to_fel` at `0x22d1c` on both RAM
+types without touching MMC or cache controls. This proves the sequence.
+Stale instruction behavior still needs B.
 
 ## Host checks
 
