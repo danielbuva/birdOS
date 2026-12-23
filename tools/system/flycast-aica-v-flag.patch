@@ -1,0 +1,40 @@
+From: Joe Mattiello <git@joemattiello.com>
+Subject: arm7: preserve V across logical flag-setting ops (adapt to flycast2021)
+
+Source: flyinghead/flycast 5eb52090ad934a0b230f9a6b77ebd05a124e5698, GPL-2.0-or-later source.
+Adaptation: older arm64.cpp uses renamed w1..w4, so use dead shifter scratch w15 rather than w3; preserve existing C merge and conditional wrapper.
+---
+--- a/core/hw/arm7/arm64.cpp
++++ b/core/hw/arm7/arm64.cpp
+@@ -236,6 +236,7 @@
+ 	int op_type = (opcode >> 21) & 15;
+ 	bool logical_op = op_type == 0 || op_type == 1 || op_type == 8 || op_type == 9	// AND, EOR, TST, TEQ
+ 			|| op_type == 12 || op_type == 13 || op_type == 15 || op_type == 14;	// ORR, MOV, MVN, BIC
++	const bool logical_op_set_flags = op_type == 8 || op_type == 9 || (logical_op && set_flags);
+ 	bool set_carry_bit = false;
+ 
+ 	ARM::ConditionCode condition = (ARM::ConditionCode)(opcode >> 28);
+@@ -464,10 +465,21 @@
+ 			assembler->Tst(rd, rd);
+ 		break;
+ 	}
+-	if (set_carry_bit)
++	if (set_carry_bit || logical_op_set_flags)
+ 	{
+ 		assembler->Mrs(x0, NZCV);
+-		assembler->Bfi(x0, x14, 29, 1);		// C is bit 29 in NZCV
++		if (set_carry_bit)
++			assembler->Bfi(x0, x14, 29, 1);	// C is bit 29 in NZCV
++		if (logical_op_set_flags)
++		{
++			// ARM7 logical flag-setting operations leave V unchanged. StoreFlags
++			// runs after this operation; the saved PSR still holds its input V.
++			// w15 was the shifter scratch and is dead here. Unlike the newer
++			// recompiler, this version can use w3 for a renamed destination.
++			assembler->Ldr(w15, arm_reg_operand(RN_PSR_FLAGS));
++			assembler->Ubfx(w15, w15, 28, 1);
++			assembler->Bfi(x0, x15, 28, 1);
++		}
+ 		assembler->Msr(NZCV, x0);
+ 	}
+ 	armv_end_conditional(cond_op_label);
