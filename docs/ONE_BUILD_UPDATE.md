@@ -538,11 +538,11 @@ Linux does not notice this, and the exFAT driver keeps saying "not properly unmo
 one bad stop until a repair tool clears it, so that message is no sign either.
 
 **Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
-the new build's signature, because the entry spans two sectors. In the guest build 16's updater
-code, with 120 new saves made on that card first, installed the build and lost none of them. Linux never
-opens or deletes such an entry and gives the places after it to the next file. The card check in
-build 16 skips those places too, so it can miss a file or stop with a fault that isn't there. It
-follows Linux's rule on main, for the build after 16.
+the new build's signature, because the entry spans two sectors. In the guest main's updater, which
+installs as build 16's does, was used on that card after 120 new saves: the build is complete and
+no save was lost. Linux never opens or deletes such an entry and gives the places after it to the
+next file. The card check in build 16 skips those places too, so it can miss a file or stop with
+a fault that isn't there. It follows Linux's rule on main, for the build after 16.
 
 [card_map.py](../kernel/rocknix/provision/card_map.py) reads every file's blocks and compares
 them with the marks. It only reads, and believes a fault only if a second look agrees.
