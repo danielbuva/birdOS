@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Add to each path of a list the blocks that a start needs, for bird-ready unpack.
+
+start-blocks.py ROOT <first-game.txt. Only a program laid out by start-order.awk has a
+section .start; there the other code, the constants that wait (.later) and the exception
+tables stay on the card: "/usr/bin/retroarch 0-14 48-56 65". Every other line stays as it is.
+"""
+import pathlib
+import struct
+import sys
+
+BLOCK = 128 << 10       # SYSTEM's block size (docs/SD_CARD.md)
+WAIT = {".text", ".later", ".eh_frame"}
+
+
+def blocks(data):
+    """The first and last block of each stretch that a start needs, or nothing to say."""
+    if data[:6] != b"\x7fELF\x02\x01":
+        return []
+    table, = struct.unpack_from("<Q", data, 40)
+    size, count, names = struct.unpack_from("<3H", data, 58)
+    sections = [struct.unpack_from("<2I4Q", data, table + k*size) for k in range(count)]
+    start = sections[names][4]
+    found = {data[start + s[0]:data.index(b"\0", start + s[0])].decode(): (s[4], s[4] + s[5])
+             for s in sections if s[1] != 8}
+    if ".start" not in found:
+        return []
+    need = [True] * -(-len(data)//BLOCK)
+    for name in WAIT & found.keys():
+        first, end = found[name]
+        for block in range(-(-first//BLOCK), end//BLOCK):
+            need[block] = False
+    edges = [k for k in range(len(need) + 1) if (k and need[k - 1]) != (k < len(need) and need[k])]
+    return [(a, b - 1) for a, b in zip(edges[::2], edges[1::2])]
+
+
+if __name__ == "__main__":
+    root = pathlib.Path(sys.argv[1]).resolve()
+    for line in sys.stdin.read().splitlines():
+        if line.startswith("/"):
+            file = pathlib.Path(str(root) + line)
+            if file.is_file():
+                line += "".join(f" {a}-{b}" if b > a else f" {a}" for a, b in blocks(file.read_bytes()))
+        print(line)

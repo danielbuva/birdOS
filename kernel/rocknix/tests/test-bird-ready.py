@@ -295,6 +295,14 @@ class Ready(unittest.TestCase):
                          "/usr/lib/one\n/usr/lib/two\n"
                          "GBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
         check("unpack", one, two)
+        for parts, wanted in (("0", {0}), ("0-2 5 7-8", {0, 1, 2, 5, 7, 8}), ("8", {8}), ("3-99", set(range(3, 9))),
+                              ("9 1", {1}), ("", {0}), ("x 1", {0}), ("2-1 4", {4})):
+            with self.subTest(parts):
+                cool(one)
+                order.write_text(f"/usr/lib/one {parts}\n")
+                self.assertEqual(self.run_tool("unpack").returncode, 0)
+                self.assertEqual({k for k, there in enumerate(blocks(one)) if there}, wanted)
+        order.write_text("/usr/lib/one\n/usr/lib/two\nGBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
         recent.unlink(missing_ok=True)
         check("last")       # nothing played yet
         recent.parent.mkdir(parents=True, exist_ok=True)

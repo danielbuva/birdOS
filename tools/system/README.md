@@ -84,6 +84,9 @@ every OpenGL ES process, the kiosk and its client both. See
 [launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
+driver, after the list in [mesa-start.txt](mesa-start.txt). See
+[laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller

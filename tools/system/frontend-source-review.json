@@ -82,7 +82,8 @@
       "tools/system/bird-repeat.patch",
       "tools/system/bird-arrive.patch",
       "tools/system/bird-lean.patch",
-      "tools/system/apps.sh: add bird-session/resume/save/close/pair/handover/pace/input/arrive/udev headers",
+      "tools/system/bird-order.patch",
+      "tools/system/apps.sh: add bird-session/resume/save/close/pair/handover/pace/input/arrive/udev headers, start-order.awk and retroarch-start.txt",
       "tools/system/apps.sh: generate tasks/bird_h700.h with h700-pad.py"
     ],
     "restriction": "none-recorded",

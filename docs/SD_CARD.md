@@ -65,6 +65,47 @@ The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 pin banks H and I. No driver or device tree option changes that. What is
 left is reading fewer bytes, in longer runs, while something else happens.
 
+## Programs laid out by use
+
+**Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
+of packed blocks. RetroArch is 3.5 MB of that and Panfrost 2.6 MB, because both keep the code
+of a start in small pieces between code it never runs, and one byte of a block brings all
+128 KiB. English menu words even lay in the translations: the linker folds a word into the
+tail of a foreign sentence.
+
+[start-order.awk](../tools/system/start-order.awk) puts the functions of a start into one
+stretch, the section `.start`, by the lists [retroarch-start.txt](../tools/system/retroarch-start.txt)
+and [mesa-start.txt](../tools/system/mesa-start.txt). The translations get a section of their
+own, `.later`, and address fix-ups are packed. Nothing is left out, no function changes.
+
+| One start, x86-64 | Blocks touched | Packed | Memory for them |
+| --- | ---: | ---: | ---: |
+| RetroArch before | 63 of 133 | 3.3 MB | 7.8 MB |
+| RetroArch now | 30 of 129 | 1.5 MB | 3.7 MB |
+| Panfrost before | 73 of 109 | 3.3 MB | 9.0 MB |
+| Panfrost now, shaders cached | 35 of 105 | 1.3 MB | 4.4 MB |
+| Panfrost now, shaders new | 45 of 109 | 1.7 MB | 5.5 MB |
+
+Counted with `mincore` after a start with read-ahead off, each program alone, blocks packed
+with zlib 9. The kiosk and every other GPU program use the same driver.
+
+`bird-ready unpack` reads both programs too. [start-blocks.py](../tools/system/start-blocks.py)
+finds the blocks worth reading from those sections and the build adds them to the list, so it
+reads 3.0 instead of 10.0 MB of the two and keeps 10.5 instead of 30.1 MB of page cache.
+
+**Record a list again** when RetroArch or Mesa changes version, or when the settings pick
+another driver. A stale name costs nothing, a missing one costs a block.
+
+1. Build RetroArch on x86-64 with `-O2 -ffunction-sections`, for C and C++, and Mesa with
+   `-Dgallium-drivers=panfrost,kmsro -Dtools=drm-shim -Dplatforms=wayland`.
+2. Run a game with `--max-frames=30` in a headless Weston under
+   `valgrind --tool=callgrind --demangle=no`, on Mesa's stand-in for the GPU:
+   [no-gpu.c](../tools/cloud/no-gpu.c). Once with an empty shader cache, once with a full one.
+3. [start-list.py](../tools/cloud/start-list.py) turns each recording into names.
+
+RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
+messages, saved places. On A the page tables of a running game tell what is missing.
+
 ## Needs C
 
 1. **The new kernel.** `bird-bench.py boot` and a cold first game launch,

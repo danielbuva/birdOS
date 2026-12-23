@@ -1,0 +1,28 @@
+Read less of the driver from the card at a start.
+
+A game's start runs a fifth of the driver, but it lay in small pieces all over it, and the
+system file is packed in blocks of 128 KB. The functions a start runs (mesa-start.txt) go
+to the front of the code. compose.sh adds the list and start-order.awk to the source.
+
+--- a/src/gallium/targets/dri/meson.build
++++ b/src/gallium/targets/dri/meson.build
+@@ -39,6 +39,19 @@
+   gallium_dri_link_depends += files('../dri.dyn')
+ endif
+ 
++# What a start runs lies in one stretch, so that the card delivers that and not the rest.
++start_ld = custom_target(
++  'start.ld',
++  input : ['start-order.awk', 'mesa-start.txt'],
++  output : 'start.ld',
++  capture : true,
++  command : ['sh', '-c',
++             'order=$1 list=$2; shift 2; "$@" -shared -xc /dev/null -Wl,--verbose -o /dev/null | awk -f "$order" "$list" -',
++             'sh', '@INPUT0@', '@INPUT1@', cc.cmd_array()],
++)
++gallium_dri_ld_args += ['-Wl,-z,pack-relative-relocs', '-Wl,-T,' + join_paths(meson.current_build_dir(), 'start.ld')]
++gallium_dri_link_depends += start_ld
++
+ libgallium_dri = shared_library(
+   'gallium_dri',
+   files('target.c'),

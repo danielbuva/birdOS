@@ -697,27 +697,39 @@ static int picture(void)
  * block it touches first, about 200 times for RetroArch, and waits for the card and the
  * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
  * page cache, so whatever needs the memory takes it back. "last" stops at a game. */
-static void in_memory(const char *name, size_t each, bool last)
+static void in_memory(const char *name, size_t each, bool last, const char *parts)
 {
     static char block[128 << 10];
     struct stat st;
     int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (file < 0)
         return;
-    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || st.st_size <= 32 << 20))
-        for (off_t at = 0; at < st.st_size; at += sizeof block)
-            if ((last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
-                pread(file, block, each, at) <= 0)
-                break;
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || st.st_size <= 32 << 20)) {
+        long from = 0, to = st.st_size >> 17;
+        do {
+            if (parts) {
+                char *end;
+                from = to = strtol(parts, &end, 10);
+                if (*end == '-')
+                    to = strtol(end + 1, &end, 10);
+                parts = *end == ' ' && end > parts ? end + 1 : NULL;
+            }
+            for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
+                if ((last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                    pread(file, block, each, at) <= 0)
+                    break;
+        } while (parts);
+    }
     close(file);
 }
 
-/* The files of any first game: the lines of the list that are only a path. */
+/* The files of any first game: the lines of the list that begin with a path. The blocks a
+ * start needs may follow, "/usr/bin/retroarch 0-11 60" (start-blocks.py). */
 static void unpack(char *list)
 {
     for (char *line; (line = strsep(&list, "\n"));)
         if (*line == '/')
-            in_memory(line, 1, false);
+            in_memory(strsep(&line, " "), 1, false, line);
 }
 
 /* What the game played last needs on top: its core, on the line of its folder
@@ -742,8 +754,8 @@ static void last_game(char *list)
         return;
     for (char *line; (line = strsep(&list, "\n"));)
         if (!strncmp(line, game + strlen(GAMES), folder) && line[folder] == ' ')
-            in_memory(line + folder + 1, 1, true);
-    in_memory(game, 128 << 10, true);
+            in_memory(line + folder + 1, 1, true, NULL);
+    in_memory(game, 128 << 10, true, NULL);
 }
 
 int main(int argc, char **argv)
