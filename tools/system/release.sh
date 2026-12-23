@@ -4,14 +4,15 @@
 #   release.sh OUT NUMBER FOLLOWS KEYS [STEP]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
-# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub.
+# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
+# and apps.pub once there is a key for apps: without it the store adds none.
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
 # run: prepare fetch base boot cores apps providers system sign.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# = 4 || $# = 5 ]] || { sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -86,7 +87,8 @@ import updates
 out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
 build = out/("b" + number)
 updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
-                   image="console-multilib", rescue_key=keys/"key.pub")
+                   image="console-multilib", rescue_key=keys/"key.pub",
+                   apps_key=apps if (apps := keys/"apps.pub").is_file() else None)
 # Start the exact files about to be signed, with their real storage mount.
 updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))

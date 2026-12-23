@@ -491,3 +491,10 @@ case or repair is added. The host-only contract test
 `test-filesystem-normal-guest-host.py` exercises command sequencing with
 mocked boot/filesystem tools, marker/refusal checks and C syntax; actual
 ARM64 compilation and guest results are still pending.
+
+## Apps guest
+
+`check-apps-guest.py` adds, opens, updates and removes apps with the real bird-init, supervisor, bird-scope and
+app store on emulated drives that outlive a restart, loses connections, fills the drive and ends the power in the middle.
+Its kernel is `cat grow-guest.config apps-guest.config` through the same `allnoconfig` as [the grow guest](#arm64-growable-card-guest).
+Its programs are the distribution's, unpacked with `dpkg-deb`: see the script's head.
