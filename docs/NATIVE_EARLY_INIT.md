@@ -225,3 +225,28 @@ path is independently covered. Owner canonical guest in both profiles
 plus recovery/power-cut tests and matched A from-memory runs remain
 required. No changes to the menu program or early archive piece
 boundaries.
+
+### ARM64 disposable guest follow-up (guest)
+
+The same source-built native worker and FIFO helper now also passed
+the existing independent dispatcher guest with `--storage-anchor`.
+Use Debian ARM64 Linux 6.12.117, verified signed package metadata
+(`73805585385c78e048e63fdfba66da36bab724c2cdebd96a3055a8a4f1ae287a`
+package SHA-256) and BusyBox 1.37.0
+(`c833be48abfa16bc19c4966ec93e289ff1ce5d2f1476cad3a57bd105378cd15c`
+package SHA-256). QEMU 8.2.2 built from the signed upstream tarball and
+existing project H700 patch; this particular guest uses its **virt**
+machine, not the handheld model. The pinned ROCKNIX template matched
+the recipe's `3473415a…` hash, and both exact overlay AWK rewrites
+produced the shell consumed by the harness. Native dispatch and
+intentional legacy-dispatch fallback both passed: stand-in launcher
+opens the actual FIFO, writes an empty marker, then a nonempty
+acknowledgement after 20 ms; shell writes the exact disarm text, and
+actual ARM64 native wait returns timeout on an empty marker without
+changing it or disarm. This is a real kernel/ARM64 executable and
+ordinary readiness fixture, not complete SYSTEM, H700 display,
+or user-facing timing. The existing owner acceptance still applies.
+
+```sh
+python3 -B tools/cloud/check-native-early-init.py KERNEL NATIVE FIFO ARM64_BUSYBOX GENERATED_SHELL --storage-anchor --qemu QEMU
+```

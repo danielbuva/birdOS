@@ -61,12 +61,44 @@ while :; do /usr/bin/busybox sleep 10; done
 '''
 
 
-def archive(native, fifo, busybox, shell, fallback):
+ANCHOR_CHECK = b'''
+# The stand-in launcher opens the real FIFO and publishes an ordinary
+# nonempty marker after a small delay. The shell must disarm once and the
+# native wait must time out on an empty marker without changing it.
+[ ! -s /run/bird/boot-watchdog-disarmed ]
+/bird-early.sh root-ready
+[ "$(cat /run/bird/boot-watchdog-disarmed)" = storage-anchor-ready ]
+[ "$(cat /run/bird/bird-storage-anchor-ready)" = ready ]
+[ ! -e /run/bird/boot-failed ]
+: >/run/bird/bird-storage-anchor-ready
+status=0
+/init --bird-native-wait-storage || status=$?
+[ "$status" = 2 ]
+[ ! -s /run/bird/bird-storage-anchor-ready ]
+[ "$(cat /run/bird/boot-watchdog-disarmed)" = storage-anchor-ready ]
+printf '%s\n' 'native-storage-anchor guest PASS'
+'''
+ANCHOR_LAUNCHER = b'''
+IFS= read -r ready </run/bird/bird-storage-ready
+[ "$ready" = ready ] || exit 1
+: >/run/bird/bird-storage-anchor-ready
+/usr/bin/busybox usleep 20000
+printf '%s\n' ready >/run/bird/bird-storage-anchor-ready
+'''
+
+
+def archive(native, fifo, busybox, shell, fallback, storage_anchor=False):
     prefix, _ = convert(shell).split("# main boot sequence\n", 1)
     prefix = prefix.replace("unset BIRD_NATIVE_STAGE\n",
                             'printf "%s\\n" "$BIRD_NATIVE_STAGE" >/run/bird/test-stage\nunset BIRD_NATIVE_STAGE\n')
     stage = b"" if fallback else b"ready"
     check = b"EXPECT_STAGE=" + stage + b"\n" + CHECK
+    launcher = LAUNCHER
+    if storage_anchor:
+        marker = b"printf '%s\n' 'native-early-init guest PASS'"
+        assert check.count(marker) == 1
+        check = check.replace(marker, ANCHOR_CHECK + marker)
+        launcher = launcher.replace(b"while :; do", ANCHOR_LAUNCHER + b"while :; do")
     early = (ROCK / "stock-root/bird-early.sh").read_bytes().replace(
         b"/sys/class/backlight/backlight", b"/test-panel")
     data = b"".join(record(p, mode=0o040755) for p in
@@ -75,7 +107,7 @@ def archive(native, fifo, busybox, shell, fallback):
                      "tmp", "opt", "opt/bird", "test-panel"))
     files = {"init": native, "opt/bird/bird-early-fifo": fifo,
              "usr/bin/busybox": busybox, "bird-init-shell": prefix.encode() + check,
-             "bird-early.sh": early, "opt/bird/bird-launcher": LAUNCHER}
+             "bird-early.sh": early, "opt/bird/bird-launcher": launcher}
     data += b"".join(record(p, b, 0o100755) for p, b in files.items())
     data += record("device.init", b":\n" if fallback else b"")
     data += record("test-panel/brightness", b"0\n")
@@ -93,13 +125,15 @@ def main():
         parser.add_argument(option, type=Path)
     parser.add_argument("--qemu", default="qemu-system-aarch64")
     parser.add_argument("--bios-dir", type=Path)
+    parser.add_argument("--storage-anchor", action="store_true",
+                        help="exercise real FIFO/marker wait and timeout in the disposable guest")
     args = parser.parse_args()
     sources = [args.native.read_bytes(), args.fifo.read_bytes(), args.busybox.read_bytes(), args.shell.read_text()]
     with tempfile.TemporaryDirectory(prefix="bird-native-guest-") as d:
         d = Path(d)
         for fallback in (False, True):
             image = d / "guest.gz"
-            image.write_bytes(archive(*sources, fallback))
+            image.write_bytes(archive(*sources, fallback, args.storage_anchor))
             command = [args.qemu, "-machine", "virt", "-cpu", "cortex-a53",
                        "-accel", "tcg", "-m", "512", "-smp", "2", "-nodefaults",
                        "-display", "none", "-serial", "stdio", "-nic", "none",
@@ -114,7 +148,8 @@ def main():
             except subprocess.TimeoutExpired as e:
                 print((e.stdout or b"")[-8000:].decode(errors="replace"))
                 raise
-            if r.returncode or b"native-early-init guest PASS" not in r.stdout:
+            if (r.returncode or b"native-early-init guest PASS" not in r.stdout or
+                    (args.storage_anchor and b"native-storage-anchor guest PASS" not in r.stdout)):
                 print(r.stdout[-8000:].decode(errors="replace"))
                 raise SystemExit(f"guest failed, fallback={fallback}, rc={r.returncode}")
             print(f"guest PASS: {'legacy fallback' if fallback else 'native PID1 dispatch'}")
