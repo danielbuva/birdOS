@@ -5,14 +5,16 @@ usage: check-second-card-guest.py ROOT
 
 The real bird-dev, bird-init, bird-second-card.py, library index, bird-scope
 and the backup app's card code, on exFAT, FAT32 and ext4. The cards' bytes are
-compared afterwards: only the backup may have written. Its table of services
+compared afterwards: only the backup may have written. Then it is switched off
+with a card in, in order and at once as the menu does, and the first card has
+to be clean. Its table of services
 and the finished start are stand-ins, and so is the slot's address.
 
 ROOT is a folder with these AArch64 packages unpacked over each other:
 linux-image and its two linux-modules, busybox-static, python3.12-minimal,
 libpython3.12-stdlib, libsystemd-dev, libc6-dev and what they need. Also needs
 qemu-system-aarch64, aarch64-linux-gnu-gcc, mtools, dosfstools, exfatprogs,
-e2fsprogs, sfdisk, zstd and cpio. About two minutes.
+e2fsprogs, sfdisk, zstd and cpio. About two minutes and a half.
 """
 import hashlib
 import json
@@ -62,6 +64,18 @@ case $(cat /proc/cmdline) in
 		[ $2 = ext4 ] || umount /mnt
 	done
 	echo "GUEST prepared"; poweroff -f ;;
+esac
+case $(cat /proc/cmdline) in
+*stage=off*)
+	# As mount-storage.sh: /storage is a file on the games partition.
+	mkdir -p /run/bird-data /storage
+	mount -t exfat /dev/mmcblk0 /run/bird-data && mount -t ext4 -o loop /run/bird-data/storage.img /storage || echo "GUEST FAIL storage"
+	mkdir -p /storage/bird-data /storage/roms /storage/media
+	mount --bind /run/bird-data /storage/bird-data
+	mount --bind /storage/bird-data/ROMS /storage/roms; mount --bind /storage/bird-data/MEDIA /storage/media
+	: >/run/started
+	sh /off.sh &
+	exec bird-init ;;
 esac
 mkdir -p /storage/bird-data /storage/roms /storage/media
 mount -t exfat /dev/mmcblk0 /storage/bird-data || echo "GUEST FAIL first card"
@@ -185,6 +199,20 @@ umount /storage/roms; umount /storage/media; umount $D || fail "first card stays
 echo "PASS"
 """
 
+OFF = r"""
+i=0
+until [ -S /run/bird/init.sock ] && systemctl is-active --quiet bird-second-card; do usleep 50000; done
+echo "GUEST WANT insert a"
+until [ -e /run/bird/second-card.json ]; do
+	i=$((i+1)); [ $i -lt 600 ] || { echo "GUEST FAIL no card to switch off with"; poweroff -f; }
+	usleep 50000
+done
+exec 5</storage/roms/SNES/.sd2/sfc/Shelf/Mario.sfc
+echo "GUEST off with $(grep -c "\.sd2" /proc/mounts) folders of the second card"
+case $(cat /proc/cmdline) in *stage=off-now*) systemctl poweroff --force ;; *) systemctl poweroff ;; esac
+sleep 60; echo "GUEST FAIL still on"
+"""
+
 BACKUP = r"""
 import sys
 sys.path[:0] = ["/sync", "/provision"]
@@ -253,6 +281,7 @@ def build(work, system):
     head = re.sub(r"(\} (?:mounts|sysctls)\[\] = )\{.*?\n\};", r"\1{ { 0 } };", head, flags=re.S)
     (work/"table.h").write_text(head + 'static const struct service services[] = {\n'
         '    { .name = "bird-coldplug", .kind = ONESHOT, .argv = ARGV("/usr/bin/sh", "-c", "until [ -e /run/started ]; do usleep 50000; done") },\n'
+        '    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .argv = ARGV("/usr/bin/true") },\n'
         '    { .name = "bird-dev-watch", .kind = SIMPLE, .argv = ARGV("/usr/bin/bird-dev", "watch") },\n' + entry + "};\n")
     run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', "-o", root/"usr/bin/bird-init", ROOT/"tools/system/bird-init.c")
     for name in ("systemctl", "systemd-run"):
@@ -273,6 +302,7 @@ def build(work, system):
         shutil.copy(path, root/"provision")
     (root/"backup.py").write_text(BACKUP)
     (root/"steps.sh").write_text(STEPS)
+    (root/"off.sh").write_text(OFF)
     (root/"init").write_text(INIT)
     (root/"screen").write_text('#!/usr/bin/sh\necho "$@" >/tmp/said\n')
     (root/"request").write_text("2\nx\nZelda\n/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
@@ -281,6 +311,9 @@ def build(work, system):
     tree(root/"trees/one", {"ROMS/SNES/Same.sfc": "same", "ROMS/GB/x.gb": "x", "ROMS/PS/y.cue": "y", "ROMS/GBA/z.gba": "z",
                             "MEDIA/LISTEN/a.mp3": "a", "Bird/state/save-profile": "bird-saves-v1\n", "Bird/log/x": "",
                             "Saves/x": "", "States/x": ""})
+    with open(root/"trees/one/storage.img", "wb") as file:
+        file.truncate(8 * MIB)
+    run("mkfs.ext4", "-q", root/"trees/one/storage.img")
     for name in "ac":
         tree(root/"trees"/name, TREES[name])
     names = subprocess.run(["find", ".", "-print0"], cwd=root, check=True, capture_output=True).stdout
@@ -337,6 +370,15 @@ def boot(work, kernel, stage, drives, talk=None):
     return "\n".join(said)
 
 
+def switch_off(work, kernel, stage, drives, talk):
+    said = boot(work, kernel, stage, drives, talk)
+    assert "Power down" in said and "GUEST FAIL" not in said, f"{stage}: did not switch off"
+    first = (work/"one").read_bytes()
+    assert "bird-init-shutd".encode("utf-16le") not in first, f"{stage}: bird-init-shutdown.log on the first card"
+    # exFAT's VolumeDirty
+    assert not first[106] & 2, f"{stage}: the first card is marked as in use"
+
+
 def main(system):
     with tempfile.TemporaryDirectory(prefix="bird-second-card-") as temp:
         work = Path(temp)
@@ -386,6 +428,8 @@ def main(system):
                 file.seek(at)
                 (work/"check").write_bytes(file.read())
             run("fsck.exfat", "-n", work/"check", stdout=subprocess.DEVNULL)
+        for stage in ("off", "off-now"):
+            switch_off(work, kernel, stage, first, talk)
         print("PASS second card on ARM64: nothing written on it but the backup, and both exFAT cards are clean")
 
 

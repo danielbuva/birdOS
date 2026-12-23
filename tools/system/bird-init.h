@@ -216,10 +216,9 @@ static const struct service services[] = {
       .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },
     /* A card in the second slot (docs/SECOND_CARD.md). bird-dev asks again
      * whenever one goes in or out. Without one this is a shell that ends. */
-    { .name = "bird-second-card", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
-      .ignore_failure = true,
+    { .name = "bird-second-card", .kind = ONESHOT, .after = "bird-coldplug bird-readahead", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .stop_ms = 1000,
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
-                   ": >>/run/bird/second-card.lock; "
                    "[ -e /sys/class/block/mmcblk1 ] || [ -e /run/bird/second-card.json ] || exit 0; "
                    "exec python3 -B /flash/bird/bird-second-card.py settle") },
     /* The replay loads ramoops. Save how the previous boot ended

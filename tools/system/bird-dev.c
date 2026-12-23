@@ -391,18 +391,14 @@ static bool wake_udevd(const char *why)
 }
 
 
-/* A card went in or out of the second slot (docs/SECOND_CARD.md). The first
- * run of its service makes the file. Until then "start" lets it wait for its
- * turn behind the boot's own work. */
+/* A card went in or out of the second slot (docs/SECOND_CARD.md). While the
+ * boot's own work goes on, its service still waits for its turn. */
 #ifndef SECOND_SLOT
 #define SECOND_SLOT "/4022000.mmc/"
 #endif
 static void second_card(void)
 {
-    char path[512];
-    at(path, sizeof path, "/run/bird/second-card.lock", NULL);
-    char *const settle[] = { "systemctl", "--no-block", access(path, F_OK) ? "start" : "restart",
-                             "bird-second-card", NULL };
+    static char *const settle[] = { "systemctl", "--no-block", "restart", "bird-second-card", NULL };
     run(settle);
 }
 
@@ -454,7 +450,9 @@ static int watch(void)
         if (ready < 0) continue;
         ssize_t n = recv(fd, buf, sizeof buf - 1, 0);
         if (n < 0) {
-            if (errno == ENOBUFS && !up && wake_udevd("events lost")) {
+            if (errno != ENOBUFS) continue;
+            second_card();
+            if (!up && wake_udevd("events lost")) {
                 /* Replay what may have arrived, as the deferred coldplug does. */
                 static char *const all[] = { "udevadm", "trigger", "--action=add", "--subsystem-nomatch=input",
                                              "--subsystem-nomatch=drm", "--subsystem-nomatch=sound",
@@ -478,7 +476,10 @@ static int watch(void)
         /* No rule does anything for a card. Its driver is built in. */
         if (!strcmp(subsystem, "bdi")) continue;
         if (strstr(buf, SECOND_SLOT)) {
-            if (!strcmp(uevent_value(buf, (size_t)n, "DEVTYPE"), "disk") && strncmp(buf, "change@", 7)) second_card();
+            /* The coldplug's replay carries SYNTH_UUID and is no news. */
+            if (!strcmp(uevent_value(buf, (size_t)n, "DEVTYPE"), "disk") && strncmp(buf, "change@", 7) &&
+                !*uevent_value(buf, (size_t)n, "SYNTH_UUID"))
+                second_card();
             continue;
         }
         if (up) {

@@ -64,9 +64,9 @@ def check_second_card(binary, env, root, log):
     watcher = subprocess.Popen([binary, "watch"], env=env)
     try:
         with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as kernel:
-            def event(verb, path, subsystem, kind=""):
+            def event(verb, path, subsystem, kind="", *more):
                 kernel.sendto("\0".join([f"{verb}@{path}", f"ACTION={verb}", f"DEVPATH={path}", f"SUBSYSTEM={subsystem}",
-                                         f"DEVTYPE={kind}", ""]).encode(), (0, 1))
+                                         f"DEVTYPE={kind}", *more, ""]).encode(), (0, 1))
 
             def wait(count):
                 end = time.monotonic() + 20
@@ -78,11 +78,10 @@ def check_second_card(binary, env, root, log):
                 assert time.monotonic() < end
                 event("add", disk, "block", "disk")
                 time.sleep(0.1)
-            assert set(calls()) == {"systemctl --no-block start bird-second-card"}, calls()
+            assert set(calls()) == {"systemctl --no-block restart bird-second-card"}, calls()
             time.sleep(0.3)
             log.write_text("")
-            (root / "run/bird").mkdir(exist_ok=True)
-            (root / "run/bird/second-card.lock").touch()
+            event("add", disk, "block", "disk", "SYNTH_UUID=0")     # the coldplug's replay
             event("remove", disk + "/mmcblk1p1", "block", "partition")
             event("remove", "/devices/virtual/bdi/179:32", "bdi")
             event("remove", disk, "block", "disk")
@@ -253,8 +252,7 @@ def main():
             watcher.kill()
             watcher.wait()
 
-        # A card in the second slot, as the kernel reports it. Until its
-        # service has run once in a boot it waits for its turn.
+        # A card in the second slot, as the kernel reports it.
         if os.geteuid():
             print("skip - uevents of a second card need root")
         else:

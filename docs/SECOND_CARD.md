@@ -16,6 +16,7 @@ Step 1 below, the start-up part, and the emulator check wait for review on branc
 | Card pulled during a game | The save is safe on the first card. A game loaded whole plays on, one that reads its disc may stop. The list follows after the game |
 | Card put in | Its games appear by themselves, after the game if one is running |
 | Handheld started with the card in | The rows are there at once, from the last start. A game chosen before the card is ready waits for it. If it can't be found, the screen says so |
+| Switched off with the card in | Both cards are clean |
 | Damaged, or in a format we can't read | The first card is not affected. `Bird/library/report.txt` on the first card says why nothing shows |
 | Full | Doesn't matter, nothing is written |
 

@@ -707,6 +707,25 @@ static bool detach_free_loops(void)
     return any;
 }
 
+/* The second card's games lie below the first card's folders, read-only
+ * (docs/SECOND_CARD.md), and so keep what is above them mounted. */
+static void detach_second_card(void)
+{
+    /* The list shifts while it shrinks: read it until nothing is left. */
+    for (bool again = true; again;) {
+        again = false;
+        FILE *f = fopen("/proc/self/mounts", "re");
+        char where[256];
+        while (f && fscanf(f, "%*s %255s %*[^\n]", where) == 1) {
+            const char *name = strrchr(where, '/');
+            if ((name && !strcmp(name, "/.sd2")) || !strncmp(where, "/run/bird/second/", 17))
+                again |= !umount2(where, MNT_DETACH);
+        }
+        if (f)
+            fclose(f);
+    }
+}
+
 #define SHUTDOWN_TERM_MS 10000
 
 static void finish_shutdown(void)
@@ -732,6 +751,7 @@ static void finish_shutdown(void)
      * they freed, until nothing more comes free. The data partition holds
      * the root image, so it stays: remount it read-only, which marks it
      * clean. A refusal is written to its Bird/log for the next boot. */
+    detach_second_card();
     static struct mnt m[64];
     for (int pass = 0; pass < 4; pass++) {
         bool progress = false;
@@ -903,7 +923,8 @@ static void control(void)
             run[i].start_after_stop = true;
         } else {
             run[i].state = WAITING;
-            start(i);
+            run[i].requested = true;
+            schedule();
         }
     } else if (!strcmp(buf, "state")) {
         /* A SIMPLE service not yet ready is "starting", as systemd's
@@ -1500,9 +1521,10 @@ static int client(int argc, char **argv)
         for (int t = 0; block && t < 4500; t++) {
             if (ask(fd, "state", name, reply, sizeof reply))
                 break;
-            if (stopping ? strncmp(reply, "stopping", 8) :
+            /* A restart ends the old one first. */
+            if (strncmp(reply, "stopping", 8) && (stopping ||
                 (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
-                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15)))
+                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15))))
                 break;
             usleep(20000);
         }

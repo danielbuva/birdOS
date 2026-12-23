@@ -231,6 +231,7 @@ def main():
                 return ctl.recv(160).decode()
 
             assert ask("start after-slow") == "ok"
+            assert ask("restart after-slow") == "ok"    # still waits for its order
             assert ask("state broken").startswith("failed"), ask("state broken")
             wait_for(lambda: (root / "after-slow").exists() or ask("state after-slow").startswith("done"),
                      "requested service after its order")
