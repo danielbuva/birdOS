@@ -1,0 +1,303 @@
+# birdOS review-only profiling, GPL-2.0-or-later; not selected.
+# Keeps all cache reset, protection, mapping and state-load behavior.
+--- a/core/hw/sh4/dyna/blockmanager.cpp
++++ b/core/hw/sh4/dyna/blockmanager.cpp
+@@ -21,6 +21,11 @@
+ 
+ #if FEAT_SHREC != DYNAREC_NONE
+ 
++#ifdef BIRD_STATELOAD_PROBE
++#include <mutex>
++#include "state_load_probe.h"
++#endif
++
+ 
+ typedef std::vector<RuntimeBlockInfoPtr> bm_List;
+ typedef std::set<RuntimeBlockInfoPtr> bm_Set;
+@@ -37,6 +42,104 @@
+ u32 protected_blocks;
+ u32 unprotected_blocks;
+ 
++#ifdef BIRD_STATELOAD_PROBE
++// Only the serialization owner touches the snapshot. The emulator thread
++// contributes aggregate compile counts; the frontend counts calls, not frames.
++static StateLoadPages probe_pages;
++static std::vector<std::pair<size_t, size_t>> probe_ranges;
++static size_t probe_blocks, probe_matching, probe_page_matches;
++static uint64_t probe_snapshot_ns, probe_compare_ns;
++static std::mutex probe_metrics_mutex;
++static uint64_t probe_compile_total, probe_compile_ns;
++static bool probe_active;
++static unsigned probe_runs;
++
++void bm_ProbeCompile(uint64_t ns)
++{
++    std::lock_guard<std::mutex> lock(probe_metrics_mutex);
++    if (probe_active) {
++        ++probe_compile_total;
++        probe_compile_ns += ns;
++    }
++}
++
++void bm_ProbeStop()
++{
++    std::lock_guard<std::mutex> lock(probe_metrics_mutex);
++    probe_active = false;
++}
++
++void bm_ProbeBegin()
++{
++    bm_ProbeStop();
++    const uint64_t start = bm_ProbeNow();
++    probe_blocks = blkmap.size();
++    probe_matching = probe_page_matches = 0;
++    probe_ranges.clear();
++    // Same-process ordinary non-MMU backed RAM, protected non-temp blocks
++    // only. Equal pages are not sufficient to certify compiled code reuse.
++    probe_pages.begin(nullptr, 0, PAGE_SIZE);
++    if (!mmu_enabled() && mem_b.data && mem_b.size == RAM_SIZE) {
++        try {
++            probe_pages.begin(mem_b.data, mem_b.size, PAGE_SIZE);
++            for (const auto &item : blkmap) {
++                const auto &b = item.second;
++                if (b->read_only && !b->temp_block && IsOnRam(b->addr)) {
++                    size_t first = b->addr & RAM_MASK;
++                    if (probe_pages.capture(first, b->sh4_code_size))
++                        probe_ranges.emplace_back(first, b->sh4_code_size);
++                }
++            }
++        } catch (const std::bad_alloc &) {
++            probe_pages.begin(nullptr, 0, PAGE_SIZE);
++            probe_ranges.clear();
++        }
++    }
++    probe_snapshot_ns = bm_ProbeNow() - start;
++}
++
++void bm_ProbeCompare(bool result)
++{
++    const uint64_t start = bm_ProbeNow();
++    if (result && !mmu_enabled()) {
++        probe_page_matches = probe_pages.compare(mem_b.data, mem_b.size);
++        for (const auto &range : probe_ranges)
++            probe_matching += probe_pages.matches(range.first, range.second);
++    }
++    probe_compare_ns = bm_ProbeNow() - start;
++}
++
++void bm_ProbeEnd(bool result, uint64_t unlock_ns, uint64_t load_ns, uint64_t reset_ns)
++{
++    NOTICE_LOG(DYNAREC, "bird-state-load result=%d blocks=%zu protected_ranges=%zu copied_bytes=%zu identical_pages=%zu identical_backed_ranges=%zu snapshot_ns=%llu compare_ns=%llu unlock_ns=%llu load_ns=%llu mmu_reset_ns=%llu",
++        result, probe_blocks, probe_ranges.size(), probe_pages.capturedBytes(),
++        probe_page_matches, probe_matching, (unsigned long long)probe_snapshot_ns,
++        (unsigned long long)probe_compare_ns, (unsigned long long)unlock_ns,
++        (unsigned long long)load_ns, (unsigned long long)reset_ns);
++    probe_pages.begin(nullptr, 0, PAGE_SIZE);
++    std::vector<std::pair<size_t, size_t>>().swap(probe_ranges);
++    std::lock_guard<std::mutex> lock(probe_metrics_mutex);
++    probe_runs = 0;
++    probe_compile_total = probe_compile_ns = 0;
++    probe_active = result;
++}
++
++void bm_ProbeFrontendRun()
++{
++    uint64_t count, ns;
++    {
++        std::lock_guard<std::mutex> lock(probe_metrics_mutex);
++        if (!probe_active || ++probe_runs != 120)
++            return;
++        probe_active = false;
++        count = probe_compile_total;
++        ns = probe_compile_ns;
++    }
++    NOTICE_LOG(DYNAREC, "bird-state-load followup_calls=120 compile_attempts=%llu compile_ns=%llu",
++        (unsigned long long)count, (unsigned long long)ns);
++}
++#endif
++
+ #define FPCA(x) ((DynarecCodeEntryPtr&)sh4rcb.fpcb[(x>>1)&FPCB_MASK])
+ 
+ // addr must be a physical address
+--- a/core/hw/sh4/dyna/blockmanager.h
++++ b/core/hw/sh4/dyna/blockmanager.h
+@@ -119,3 +119,18 @@
+ 	addr &= RAM_MASK;
+ 	return !unprotected_pages[addr / PAGE_SIZE];
+ }
++
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++// Diagnostic only, never used to retain compiled blocks.
++#include <chrono>
++static inline uint64_t bm_ProbeNow() {
++    return std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++void bm_ProbeCompile(uint64_t ns);
++void bm_ProbeBegin();
++void bm_ProbeCompare(bool result);
++void bm_ProbeEnd(bool result, uint64_t unlock_ns, uint64_t load_ns, uint64_t reset_ns);
++void bm_ProbeFrontendRun();
++void bm_ProbeStop();
++#endif
+--- a/core/hw/sh4/dyna/driver.cpp
++++ b/core/hw/sh4/dyna/driver.cpp
+@@ -205,6 +205,12 @@
+ 
+ DynarecCodeEntryPtr rdv_CompilePC(u32 blockcheck_failures)
+ {
++#ifdef BIRD_STATELOAD_PROBE
++    struct CompileProbe {
++        uint64_t start = bm_ProbeNow();
++        ~CompileProbe() { bm_ProbeCompile(bm_ProbeNow() - start); }
++    } compileProbe;
++#endif
+ 	u32 pc=next_pc;
+ 	//printf("rdv_CompilePC next_pc %p\n", next_pc);
+ 
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -1274,10 +1274,16 @@
+    if (!settings.rend.ThreadedRendering)
+ #endif
+ 	   is_dupe = true;
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++   bm_ProbeFrontendRun();
++#endif
+ }
+ 
+ void retro_reset (void)
+ {
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++   bm_ProbeStop();
++#endif
+ #if !defined(TARGET_NO_THREADS)
+    mtx_serialization.lock();
+    if (settings.rend.ThreadedRendering)
+@@ -2094,6 +2100,9 @@
+ 
+ void retro_unload_game(void)
+ {
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++   bm_ProbeStop();
++#endif
+ 	INFO_LOG(COMMON, "Flycast unloading game");
+    if (game_data)
+       free(game_data);
+@@ -2224,17 +2233,36 @@
+ #ifndef NO_MMU
+     mmu_flush_table();
+ #endif
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++    bm_ProbeBegin();
++    const uint64_t unlock_start = bm_ProbeNow();
++#endif
+     bm_Reset();
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++    const uint64_t unlock_ns = bm_ProbeNow() - unlock_start;
++#endif
+     custom_texture.Terminate();
+-
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++    const uint64_t load_start = bm_ProbeNow();
++#endif
+     result = dc_unserialize(&data_ptr, &total_size, size) ;
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++    const uint64_t load_ns = bm_ProbeNow() - load_start;
++    bm_ProbeCompare(result);
++#endif
+ #if !defined(TARGET_NO_THREADS)
+     if (result)
+     	reset_requested = false; /* it was for the replaced machine */
+ #endif
+ 
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++    const uint64_t reset_start = bm_ProbeNow();
++#endif
+     mmu_set_state();
+     sh4_cpu.ResetCache();
++#if defined(BIRD_STATELOAD_PROBE) && FEAT_SHREC != DYNAREC_NONE
++    bm_ProbeEnd(result, unlock_ns, load_ns, bm_ProbeNow() - reset_start);
++#endif
+     dsp.dyndirty = true;
+     sh4_sched_ffts();
+     CalculateSync();
+--- /dev/null
++++ b/core/hw/sh4/dyna/state_load_probe.h
+@@ -0,0 +1,76 @@
++/* birdOS diagnostic only: count identical backed pages across a state load.
++ * GPL-2.0-or-later, like the Flycast block manager. No translated code is reused. */
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <map>
++#include <vector>
++
++class StateLoadPages
++{
++    struct Page {
++        std::vector<uint8_t> bytes;
++        bool same = false;
++    };
++    const uint8_t *base = nullptr;
++    size_t size = 0, pageSize = 0;
++    std::map<size_t, Page> pages;
++
++    bool range(size_t first, size_t length) const
++    {
++        return base && length && first < size && length <= size - first;
++    }
++public:
++    void begin(const uint8_t *ram, size_t bytes, size_t page)
++    {
++        pages.clear();
++        base = page && bytes % page == 0 ? ram : nullptr;
++        size = bytes;
++        pageSize = page;
++    }
++    bool capture(size_t first, size_t length)
++    {
++        if (!range(first, length))
++            return false;
++        size_t end = (first + length - 1) / pageSize;
++        for (size_t i = first / pageSize; i <= end; ++i)
++        {
++            auto it = pages.find(i);
++            if (it == pages.end())
++            {
++                Page &p = pages[i];
++                p.bytes.assign(base + i * pageSize, base + (i + 1) * pageSize);
++            }
++        }
++        return true;
++    }
++    size_t compare(const uint8_t *ram, size_t bytes)
++    {
++        size_t same = 0;
++        for (auto &entry : pages)
++        {
++            Page &p = entry.second;
++            p.same = base && ram == base && bytes == size &&
++                     p.bytes.size() == pageSize &&
++                     std::memcmp(p.bytes.data(), ram + entry.first * pageSize, pageSize) == 0;
++            same += p.same;
++        }
++        return same;
++    }
++    bool matches(size_t first, size_t length) const
++    {
++        if (!range(first, length))
++            return false;
++        size_t end = (first + length - 1) / pageSize;
++        for (size_t i = first / pageSize; i <= end; ++i)
++        {
++            auto it = pages.find(i);
++            if (it == pages.end() || !it->second.same)
++                return false;
++        }
++        return true;
++    }
++    size_t count() const { return pages.size(); }
++    size_t capturedBytes() const { return pages.size() * pageSize; }
++};
