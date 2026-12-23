@@ -1,7 +1,7 @@
 # How long the power button is held to start
 
-**State, 2026-12-23: source only, on no unit.** The first write to a unit's
-power chip waits for dani's yes. A holds the chip's defaults (read 2026-12-23,
+**State, 2026-12-23: source only, on no unit.** dani chose
+128 ms on 2026-12-23, first on A. A holds the chip's defaults (read 2026-12-23,
 nothing written): 26H = `0x16`, so **1 s to start, 6 s to cut power**. The cut
 is enabled (22H = `0x16`), and so is the 16 second chip reset (27H = `0x04`).
 
@@ -39,10 +39,9 @@ chip. The next start then needs the old, longer hold once. To be confirmed on A.
   `startup` attribute under `/sys/bus/i2c/devices/0-0034/axp20x-pek/` used the
   older chips' register 36H. It now reads and sets 26H bits 1:0, in ms.
   Nothing is read or written at probe.
-- The writer is not on `main` yet, so no build changes a unit before dani's yes.
-  It waits on branch `dani/project-thread-cswe62`: `bird-crashlog`, which
-  already runs once after the menu at the lowest priority, reads the hold and
-  writes 128 only when it differs. The boot path gains nothing.
+- [bird-crashlog](../tools/system/bird-crashlog.c), which already runs once
+  after the menu at the lowest priority, reads the hold and writes 128 only
+  when it differs. The boot path gains nothing.
 
 **Way back:** `echo 1000 > /sys/bus/i2c/devices/0-0034/axp20x-pek/startup`
 in a build without the writer, or unplugging the battery.
@@ -56,7 +55,8 @@ middle choice and saves 488 ms instead.
 
 ## Trial on A
 
-After the loader trial there has ended, and after dani's yes:
+Once A is free. Its installed build has neither part, so a small program
+writes the value over `/dev/i2c-0`:
 
 1. Film one start at 240 frames a second from the press.
 2. Write 128 ms, read it back, and check that only bits 1:0 changed.
