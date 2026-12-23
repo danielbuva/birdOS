@@ -186,7 +186,7 @@ class Marks:
         record = struct.unpack("<7Q", b.uc.mem_read(RECORD, 56))
         assert record[0] == self.samples[0]
         expected = [1, 2]
-        if not b.fel:
+        if not b.fel and b.transfers:
             expected += [3] + [4] * len(b.transfers)
             if b.pc == 0x40000000:
                 expected.append(5)

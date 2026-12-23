@@ -965,6 +965,37 @@ else
 fi
 service_handoff_action
 
+# A menu that crashed or never drew starts again. The third time within a
+# minute of the last ends in a message and a power off, never in a loop.
+MENU_CRASHES=0
+MENU_CRASHED_AT=0
+menu_crashed() {
+	local now
+	# Something ended it on purpose, such as a shutdown. A menu that never
+	# drew got its signal from here.
+	case "$HEALTH_REASON:$LAUNCHER_RESULT" in
+		first-frame-timeout:*) ;;
+		*:129|*:130|*:143) exit 1 ;;
+	esac
+	now=$(uptime_now)
+	now=${now%%.*}
+	case "$now" in *[!0-9]*|'') now=$MENU_CRASHED_AT ;; esac
+	[ $((now - MENU_CRASHED_AT)) -le 60 ] || MENU_CRASHES=0
+	MENU_CRASHED_AT=$now
+	MENU_CRASHES=$((MENU_CRASHES + 1))
+	printf 'bird menu crash=%s uptime=%s\n' "$MENU_CRASHES" "$now"
+	[ "$MENU_CRASHES" -ge 3 ] || return 0
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU KEEPS STOPPING' \
+		"$MENU_CRASH_TEXT" || :
+	# Refused while a save is unfinished: then the menu gets another try.
+	request_poweroff || :
+}
+MENU_CRASH_TEXT='BIRDOS WILL SWITCH OFF NOW.
+TURN IT ON TO TRY AGAIN.
+
+IF THIS COMES BACK HOLD L2 AND R2
+WHILE YOU TURN IT ON TO REPAIR IT.'
+
 while :; do
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.
@@ -977,10 +1008,11 @@ while :; do
 		else
 			stop_and_reap_launcher "$LAUNCHER_PID"
 		fi
-		printf 'bird launcher startup failure reason=%s result=%s; stopping uptime=' \
+		printf 'bird launcher startup failure reason=%s result=%s uptime=' \
 			"$HEALTH_REASON" "$LAUNCHER_RESULT"
 		uptime_now
-		exit 1
+		menu_crashed
+		continue
 	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
@@ -1003,9 +1035,8 @@ while :; do
 		20) run_problem_report ;;
 		21) run_wifi ;;
 		*)
-			printf 'bird launcher unexpected post-frame exit=%s; stopping\n' \
-				"$RESULT"
-			exit 1
+			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
+			menu_crashed
 			;;
 	esac
 done

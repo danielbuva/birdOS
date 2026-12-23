@@ -1,0 +1,176 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after card-idma. The ROM has just fetched
+SPL from this card. Borrow card-quick's first-attempt waits. Keep the
+hardware reset pulses. Repeat a failed setup (including late failure)
+with all waits and ordinary retries, and keep them for DMA recovery.
+
+--- a/drivers/mmc/mmc_private.h
++++ b/drivers/mmc/mmc_private.h
+@@ -13,1 +13,3 @@
+-#include <mmc.h>
++#include <mmc.h>
++
++extern bool bird_full_waits;
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -30,1 +30,15 @@
+-#include "mmc_private.h"
++#include "mmc_private.h"
++
++#if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(DM_MMC)
++#error "card-waits is for the legacy SPL only"
++#endif
++
++/* One short setup on the ROM boot card. All later inits, including
++ * the re-identification after an IDMA fault, get the original waits.
++ */
++bool bird_full_waits;
++
++static void bird_wait(uint us)
++{
++	udelay(bird_full_waits ? us : 50);
++}
+@@ -266,2 +280,2 @@
+-		ret = mmc_send_cmd(mmc, cmd, data);
+-	} while (ret && retries--);
++		ret = mmc_send_cmd(mmc, cmd, data);
++	} while (ret && bird_full_waits && retries--);
+@@ -570,3 +584,3 @@
+-	udelay(1000);
+-
+-	cmd.cmdidx = MMC_CMD_GO_IDLE_STATE;
++	bird_wait(1000);
++
++	cmd.cmdidx = MMC_CMD_GO_IDLE_STATE;
+@@ -581,3 +595,3 @@
+-	udelay(2000);
+-
+-	return 0;
++	bird_wait(2000);
++
++	return 0;
+@@ -661,3 +675,4 @@
+-static int sd_send_op_cond(struct mmc *mmc, bool uhs_en)
+-{
+-	int timeout = 1000;
++static int sd_send_op_cond(struct mmc *mmc, bool uhs_en)
++{
++	ulong start = get_timer(0);
++	int timeout = 1000;
+@@ -704,4 +719,5 @@
+-		if (timeout-- <= 0)
+-			return -EOPNOTSUPP;
+-
+-		udelay(1000);
++		/* A short poll interval must not shorten the readiness window. */
++		if (bird_full_waits ? timeout-- <= 0 : get_timer(start) >= 1000)
++			return -EOPNOTSUPP;
++
++		bird_wait(1000);
+@@ -1890,3 +1906,4 @@
+-				mmc_set_bus_width(mmc, bus_width(*w));
+-
+-				/* configure the bus mode (card) */
++				if (mmc_set_bus_width(mmc, bus_width(*w)))
++					return -EIO;
++
++				/* configure the bus mode (card) */
+@@ -1897,4 +1914,4 @@
+-				/* configure the bus mode (host) */
+-				mmc_select_mode(mmc, mwt->mode);
+-				mmc_set_clock(mmc, mmc->tran_speed,
+-						MMC_CLK_ENABLE);
++				/* configure the bus mode (host) */
++				mmc_select_mode(mmc, mwt->mode);
++				if (mmc_set_clock(mmc, mmc->tran_speed, MMC_CLK_ENABLE))
++					return -EIO;
+@@ -1922,2 +1939,4 @@
+-error:
+-				/* revert to a safer bus speed */
++error:
++				if (!bird_full_waits)
++					return err;
++				/* revert to a safer bus speed */
+@@ -2939,2 +2958,2 @@
+-	udelay(2000);
+-	return mmc_power_on(mmc);
++	bird_wait(2000);
++	return mmc_power_on(mmc);
+@@ -3005,4 +3024,8 @@
+-	err = mmc_send_if_cond(mmc);
+-
+-	/* Now try to get the SD card's operating condition */
+-	err = sd_send_op_cond(mmc, uhs_en);
++	err = mmc_send_if_cond(mmc);
++	if (err && !bird_full_waits)
++		return err;
++
++	/* Leave the older SD and MMC probes to the full attempt. */
++	err = sd_send_op_cond(mmc, uhs_en);
++	if (err && !bird_full_waits)
++		return err;
+@@ -3134,5 +3157,15 @@
+-	if (!mmc->init_in_progress)
+-		err = mmc_start_init(mmc);
+-
+-	if (!err)
+-		err = mmc_complete_init(mmc);
++retry:
++	if (!mmc->init_in_progress)
++		err = mmc_start_init(mmc);
++
++	if (!err)
++		err = mmc_complete_init(mmc);
++	if (!bird_full_waits) {
++		bird_full_waits = true;
++		if (err) {
++			mmc->has_init = 0;
++			mmc->init_in_progress = 0;
++			mmc->op_cond_pending = 0;
++			goto retry;
++		}
++	}
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -490,5 +490,12 @@
+-static void sunxi_mmc_reset(void *regs)
+-{
+-	/* Reset controller */
+-	writel(SUNXI_MMC_GCTRL_RESET, regs + SUNXI_MMC_GCTRL);
+-	udelay(1000);
++static int sunxi_mmc_reset(void *regs)
++{
++	unsigned int polls = bird_full_waits ? 1 : 1000;
++
++	writel(SUNXI_MMC_GCTRL_RESET, regs + SUNXI_MMC_GCTRL);
++	for (;;) {
++		udelay(bird_full_waits ? 1000 : 1);
++		if (!(readl(regs + SUNXI_MMC_GCTRL) & SUNXI_MMC_GCTRL_RESET))
++			break;
++		if (!--polls)
++			return -ETIMEDOUT;
++	}
+@@ -506,3 +513,4 @@
+-		       SUNXI_MMC_THLDC_READ_EN, regs + SUNXI_MMC_THLDC);
+-	}
+-}
++		       SUNXI_MMC_THLDC_READ_EN, regs + SUNXI_MMC_THLDC);
++	}
++	return 0;
++}
+@@ -555,7 +563,8 @@
+-	struct sunxi_mmc_priv *priv = mmc->priv;
+-
+-	sunxi_mmc_reset(priv->reg);
+-
+-	if (bird_pio && (readl(&priv->reg->gctrl) & SUNXI_MMC_GCTRL_RESET))
+-		return -ETIMEDOUT;
+-	return 0;
++	struct sunxi_mmc_priv *priv = mmc->priv;
++	int ret = sunxi_mmc_reset(priv->reg);
++
++	if (ret)
++		return ret;
++	priv->fatal_err = 0;
++	mmc->version = MMC_VERSION_UNKNOWN;
++	return 0;

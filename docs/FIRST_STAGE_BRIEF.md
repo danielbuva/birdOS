@@ -123,7 +123,8 @@ same digest. Write its approval request, push, and only then go on.
 | --- | ---: | --- |
 | The card controller writes to RAM itself | about 30 ms | Extend `spl-read.py`'s card with the controller's descriptor engine. Every part right in every card mode. An error, a timeout or a stuck transfer stops the engine and falls back to today's CPU loop within a fixed time. No descriptor or data outside RAM that is free at that moment |
 | BL31 without its four lines on the serial port | about 20 ms | Same code apart from the messages: compare the disassembly. PSCI calls for CPU start, restart and power-off unchanged |
-| Shorter card waits as in `card-quick`, with the full waits after any failure | up to 6 ms | The scripted card with a slow card, one that needs the second attempt and one that never answers |
+| The first stage's own banner on the serial port, 51 characters ([audit](BOOT_AUDIT.md)). Written: `spl:quiet-spl` | 4.4 ms | Error messages stay, nothing else changes |
+| Shorter card waits as in `card-quick`, with the full waits after any failure. Written: `spl:card-waits` | up to 6 ms | The scripted card with a slow card, one that needs the second attempt and one that never answers |
 
 **3. Only if usage is left: research, no patch needed.** What stands between Loader 2 and
 the floor (boot ROM 28 ms, live RAM set-up 22, the card's own 18 for these bytes)? Rank

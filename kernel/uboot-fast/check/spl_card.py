@@ -18,6 +18,7 @@ import bl31
 import spl_cache
 import spl_idma
 import spl_marks
+import spl_waits
 
 dram = import_module("spl-dram")
 sd = import_module("spl-read")
@@ -26,7 +27,7 @@ ATF, PROPER = 0x40000000, 0x4a000000
 
 
 class Boot(dram.TwsiBoard):
-    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None):
+    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case=""):
         self.pkg, self.fel = pkg, fel
         self.images, blocks = sd.layout(pkg.fit)
         self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
@@ -40,9 +41,11 @@ class Boot(dram.TwsiBoard):
                 break
             self.expected.append((96 + sector, (len(data) + 511) // 512))
         self.caps, self.fail, self.busy, self.fault = caps, fail, busy, fault
+        self.setup_case = setup_case
         self.app = False
         self.polls = 0
         self.inits = 0
+        self.first_inits = None
         self.fifo = []
         self.host = defaultdict(int)
         self.transfers = []
@@ -55,6 +58,7 @@ class Boot(dram.TwsiBoard):
     def instrument(self):
         self.cache = spl_cache.Trace(self)
         self.dma = spl_idma.Engine(self) if "bird_des" in self.sym else None
+        self.setup = spl_waits.Setup(self, self.setup_case) if "bird_full_waits" in self.sym else None
         self.marks = spl_marks.Marks(self) if "bird_spl_record" in self.sym else None
         if self.fel:
             # The ROM helper replaces eGON.BT0 so sunxi_get_boot_device()
@@ -72,7 +76,14 @@ class Boot(dram.TwsiBoard):
         uc.mem_map(ATF, 0x40000)
         uc.mem_map(PROPER - 0x1000, 0x81000)
         uc.mem_map(0x4fd00000, 0x100000)
-        uc.mem_map(0x4ff80000, 0x1000)
+        bss = self.sym["__bss_start"]
+        uc.mem_map(bss, 0x1000)
+        # A warm reset must not inherit full waits, PIO recovery or a
+        # descriptor from a previous boot. Observe crt0's actual clear.
+        self.bss_cleared = False
+        uc.mem_write(bss, b"\xa5" * 0x1000)
+        ready = self.sym["board_init_r"]
+        uc.hook_add(unicorn.UC_HOOK_CODE, self.cleared, begin=ready, end=ready)
         uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
         entry = self.sym["h_spl_load_read"]
         uc.hook_add(unicorn.UC_HOOK_CODE, self.request, begin=entry, end=entry)
@@ -81,6 +92,7 @@ class Boot(dram.TwsiBoard):
         uc.hook_add(unicorn.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=halt, end=halt)
         uc.emu_start(self.end_address, ATF, count=6_000_000)
         self.pc = uc.reg_read(reg.UC_ARM64_REG_PC)
+        assert self.bss_cleared
         if self.dma and self.dma.unstoppable:
             assert self.pc == self.sym["hang"] and self.dma.hard_resets == 1
             assert not any(self.uc.mem_read(spl_marks.RECORD + 48, 8))
@@ -90,8 +102,17 @@ class Boot(dram.TwsiBoard):
             self.marks.check()
         self.cache.events.append(f"{self.pc:#x} stop")
 
+    def cleared(self, uc, pc, size, data):
+        base = self.sym["__bss_start"]
+        n = self.sym["__bss_end"] - base
+        assert 0 < n <= 4096
+        assert uc.mem_read(base, 4096) == bytes(n) + b"\xa5" * (4096 - n)
+        self.bss_cleared = True
+
     def request(self, uc, pc, size, data):
         # One call into the block layer may issue two hardware commands.
+        if not self.transfers:
+            self.first_inits = self.inits
         lba, count = self.expected[len(self.transfers)]
         assert (self.x(1), self.x(2)) == (lba * 512, count * 512)
         self.transfers.append((lba, count))
@@ -102,12 +123,19 @@ class Boot(dram.TwsiBoard):
         self.now += 100
         self.leave(self.now // 1000 - self.x(0))
 
+    def udelay(self):
+        if self.setup:
+            self.setup.delay(self.x(0))
+        super().udelay()
+
     def read(self, uc, offset, size, data):
         r = offset + 0x01000000 - MMC
         if not 0 <= r < 0x1000:
             return super().read(uc, offset, size, data)
         assert size == 4
         self.cache.mmc()
+        if r == 0 and self.setup and self.setup.resetting():
+            return self.host[0] | 7
         if self.dma and r == 0x38:
             self.dma.progress()
         if r == 0x3c:  # FIFO level in 32-bit words, or empty
@@ -129,6 +157,8 @@ class Boot(dram.TwsiBoard):
             return super().write(uc, offset, size, value, data)
         assert size == 4
         self.cache.mmc()
+        if self.setup and self.setup.write(r, value):
+            return
         if self.dma and self.dma.write(r, value):
             return
         if r == 0:
@@ -154,6 +184,8 @@ class Boot(dram.TwsiBoard):
         arg = self.host[0x1c]
         size = self.host[0x14] if cmd & (1 << 9) else 0
         assert not cmd & (1 << 10), "card write"
+        if index == 0:
+            self.app = False
         assert self.app == (index in (41, 51) or (index == 6 and not size))
         self.app = index == 55
         assert not self.fifo and not self.host[0x38]
@@ -164,11 +196,13 @@ class Boot(dram.TwsiBoard):
             self.inits += 1
             if self.dma and self.dma.changed("lost-card"):
                 self.host[0x38] = 0  # second identification gets no response
-        elif index == 2 and self.dma:
+        if self.setup and self.setup.intercept(index):
+            return
+        if index == 2 and self.dma:
             response = self.dma.cid()
         elif index == 12 and self.dma:
             self.dma.abort(cmd)
-        elif index in (2, 7):
+        elif index in (0, 2, 7):
             pass
         elif index == 3:
             response[0] = 1 << 16
@@ -178,7 +212,8 @@ class Boot(dram.TwsiBoard):
             response[0] = 0x120
         elif index == 41:
             assert self.settings == (1, 0x8000020e)  # 24 MHz / 4 / 15
-            response[0] = 0xff8000 | (0xc0000000 if self.polls >= self.busy else 0)
+            ready = self.setup.ready() if self.setup else self.polls >= self.busy
+            response[0] = 0xff8000 | (0xc0000000 if ready else 0)
             self.polls += 1
         elif index == 9:
             # Same synthetic SDHC as the callback control in spl-read.c.
@@ -237,15 +272,19 @@ class Boot(dram.TwsiBoard):
         if self.fel:
             assert self.pc == self.sym["return_to_fel"] and not self.host
             return
+        refused = list(sd.MODES[self.caps][2])
+        if self.setup and not self.setup.check(refused):
+            return
         if self.dma:
             self.dma.check()
             if self.dma.unstoppable:
                 return
         else:
             assert self.attempts == [(n, False) for n in range(1, len(self.transfers) + 1)]
-        setups = self.inits - int(bool(self.dma and self.dma.changed("lost-card")))
-        assert self.polls == self.busy + setups
-        assert self.refusals == list(sd.MODES[self.caps][2]) * setups
+        if not self.setup:
+            setups = self.inits - int(bool(self.dma and self.dma.changed("lost-card")))
+            assert self.first_inits == 1 and self.polls == self.busy + setups
+            assert self.refusals == refused * setups
         assert self.transfers == self.expected[:self.fail or None] and not self.fifo
         if 1 <= self.fail <= 4:
             assert self.pc == self.sym["hang"], hex(self.pc)
@@ -269,6 +308,8 @@ def check_linked(folder, linux_dtb=None):
     assert bool(cache) == ("spl:card-icache" in items)
     assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
     assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
+    assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
+    assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
     quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
     assert quiet == ("quiet-bl31" in items)
@@ -306,3 +347,5 @@ def check_linked(folder, linux_dtb=None):
           "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")
     if "bird_des" in pkg.sym:
         spl_idma.faults(Boot, pkg, sd)
+    if "bird_full_waits" in pkg.sym:
+        spl_waits.scripts(Boot, pkg, sd)

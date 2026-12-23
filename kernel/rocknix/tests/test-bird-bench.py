@@ -111,6 +111,58 @@ ActiveEnterTimestampMonotonic=5760421"""
             probe.side_effect = subprocess.TimeoutExpired(command, 3)
             self.assertEqual(read(), {})
 
+    def test_native_init_marks_and_service_clock_domains(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        read = device["bird_init_timings"]
+        banner = "0.025 bird-init pid 1\n"
+        labels = ("main-entry", "early-mounts-done", "directories-done", "links-done",
+                  "controls-done", "seed-dispatched", "machine-id-done",
+                  "control-setup-done", "initial-schedule-done")
+        times = (400010, 410010, 410011, 413010, 418010, 418010, 420010, 426010, 430010)
+        marks = [f"0.030 boot-mark {label} uptime_us={us}\n" for label, us in zip(labels, times)]
+        service = "0.108 bird-prepare-profiles start pid 74\n0.166 bird-prepare-profiles exit code 0 after 57 ms\n"
+        services = dict(bird_prepare_profiles_start_pid1_relative=108,
+                        bird_prepare_profiles_exit_pid1_relative=166,
+                        bird_prepare_profiles_duration=57)
+        log = banner + "".join(marks) + service
+        result = read(log)
+        self.assertEqual(result, dict(services, **{
+            label.replace("-", "_") + "_boottime": us / 1000
+            for label, us in zip(labels, times)
+        }, **{
+            label.replace("-", "_") + "_since_prior": (after - before) / 1000
+            for label, before, after in zip(labels[1:], times, times[1:])
+        }))
+        self.assertEqual(read(banner + service), services)  # Build 15/older.
+        for bad in (marks[:-1], marks + [marks[0]], [marks[1], marks[0], *marks[2:]],
+                    [*marks[:1], marks[1].replace("410010", "399999"), *marks[2:]],
+                    [marks[0].replace("400010", "0"), *marks[1:]],
+                    marks + ["bad boot-mark main-entry uptime_us=400010\n"],
+                    marks + ["0.000  boot-mark main-entry uptime_us=400010\n"],
+                    marks + ["0.000 boot-mark unexpected uptime_us=400010\n"]):
+            self.assertEqual(read(banner + "".join(bad) + service), services)
+        self.assertEqual(read("".join(marks) + banner + service), services)
+        for bad in (log + banner, log + banner.replace("0.025", "bad"), log.replace(banner, ""),
+                    log.replace("bird-init pid 1", "bird-init pid 11")):
+            self.assertEqual(read(bad), {})
+        only_marks = read(banner + "".join(marks))
+        for bad in (service.splitlines(keepends=True)[0], service * 2,
+                    service.replace("code 0", "signal 9"), service.replace("code 0", "code 1"),
+                    service.replace("0.166", "0.107"),
+                    service.replace("start pid 74", "start pid 0"),
+                    service + "0.170 bird-prepare-profiles start malformed\n",
+                    service + "0.170 bird-prepare-profiles fork: error\n",
+                    service + "0.170 bird-prepare-profiles stop\n",
+                    "".join(reversed(service.splitlines(keepends=True)))):
+            self.assertEqual(read(banner + "".join(marks) + bad), only_marks)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "init"
+            self.assertEqual(device["read_bird_init_timings"](path), {})
+            path.write_text(log)
+            self.assertEqual(device["read_bird_init_timings"](path), result)
+            self.assertEqual(device["read_bird_init_timings"](Path(d)), {})
+
     def test_init_steps(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)
@@ -696,8 +748,14 @@ class DeviceCollectorTests(unittest.TestCase):
             chosen.mkdir(parents=True)
             marks = struct.pack(">6Q", 12, 27, 54, 83, 106, 130)
             (chosen / "bird,spl-ticks").write_bytes(marks)
+            native_init = proc / "native-init.log"
+            native_init.write_text("0.025 bird-init pid 1\n"
+                                   "0.108 bird-prepare-profiles start pid 74\n"
+                                   "0.166 bird-prepare-profiles exit code 0 after 57 ms\n"
+                                   "private detail not exported\n")
             device = dict(KIND="boot", LOG_PATH=str(log), RELEASES_PATH=str(releases),
                           APPLICATION_PATH=str(marker), BOOT_LOG_PATH=str(boot_log),
+                          NATIVE_INIT_LOG_PATH=str(native_init),
                           SETTLE=15, EXPECTED_BOOT="new-boot")
             exec(BENCH["DEVICE_COLLECTOR"], device)
             with patch("time.sleep", side_effect=lambda _: uptime.write_text("15.00 43.00\n")) as sleep, \
@@ -732,6 +790,9 @@ class DeviceCollectorTests(unittest.TestCase):
             self.assertEqual(sample["launcher_log"], SAMPLE_LOG)
             self.assertEqual(sample["application_contract"], CONTRACT)
             self.assertEqual(sample["profile_contract"], profile)
+            self.assertEqual(sample["native_init_ms"], dict(bird_prepare_profiles_start_pid1_relative=108,
+                bird_prepare_profiles_exit_pid1_relative=166, bird_prepare_profiles_duration=57))
+            self.assertNotIn("private detail", json.dumps(sample))
             self.assertEqual(sample["failed_autostart_steps"], [failure])
             sample.update(kind="boot", **BENCH["parse_boot"](SAMPLE_LOG, CONTRACT))
             out = io.StringIO()
@@ -865,12 +926,39 @@ class TransportTests(unittest.TestCase):
         self.assertNotIn("init_pid1_to_", report())
         self.assertIn("usable [ms] n=3", report())
 
+    def test_native_init_report_pairs_same_boot_before_comparison(self):
+        rows = [dict(kind="boot", boot_id=str(i), valid=True, metrics=dict(
+            usable=menu, storage_ready=storage, application_ready=application,
+            init_switch_root_mark=switch, native_init_main_entry_boottime=entry))
+            for i, (menu, storage, application, switch, entry) in enumerate(
+                [(100, 300, 350, 10, 40), (200, 250, 900, 50, 60), (150, 700, 780, 20, 100)])]
+        def report():
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertFalse(BENCH["print_report"]([("series", rows)]))
+            return out.getvalue()
+        text = report()
+        self.assertIn("readiness_menu_to_storage [ms] n=3 median=200", text)
+        self.assertIn("readiness_storage_to_application [ms] n=3 median=80", text)
+        self.assertIn("native_init_switch_root_to_main_entry [ms] n=3 median=30", text)
+        self.assertNotIn("native_init_switch_root_to_main_entry", rows[0]["metrics"])
+        for change, omitted in ((dict(native_init_main_entry_boottime=9), "native_init_switch_root_to_main_entry"),
+                                (dict(storage_ready=99), "readiness_menu_to_storage"),
+                                (dict(application_ready=299), "readiness_storage_to_application")):
+            with patch.dict(rows[0]["metrics"], change):
+                self.assertNotIn(omitted, report())
+        del rows[0]["metrics"]["native_init_main_entry_boottime"]
+        self.assertNotIn("native_init_", report())
+        self.assertIn("readiness_menu_to_storage [ms] n=3", report())
+
     def test_init_report(self):
         cmd, status, body, prefix = self.collection("a")
         body = json.dumps(dict(json.loads(body), init_steps_ms={"release_loader": 714.9,
                                                                "crng_ready": 2985.331},
                                release_steps_ms={"hashes": 568.001},
-                               systemd_ms={"dbus": 1390.241, "dbus_ready": 5760.421}))
+                               systemd_ms={"dbus": 1390.241, "dbus_ready": 5760.421},
+                               native_init_ms={"main_entry_boottime": 400.01,
+                                               "bird_prepare_profiles_duration": 57}))
         code, out, _ = self.run_bench(["boot-sample"], [(cmd, status, body, prefix)])
         self.assertEqual(code, 0)
         self.assertIn("init_release_loader [ms] n=1 median=714.9", out)
@@ -878,6 +966,8 @@ class TransportTests(unittest.TestCase):
         self.assertIn("release_hashes [ms] n=1 median=568.001", out)
         self.assertIn("systemd_dbus [ms] n=1 median=1390.241", out)
         self.assertIn("systemd_dbus_ready [ms] n=1 median=5760.421", out)
+        self.assertIn("native_init_main_entry_boottime [ms] n=1 median=400.01", out)
+        self.assertIn("native_init_bird_prepare_profiles_duration [ms] n=1 median=57", out)
         row, = self.read_boots()
         self.assertEqual(row["metrics"]["init_release_loader"], 714.9)
         older = dict(kind="boot", boot_id="b", release_id="test", kernel_release="test-kernel",
@@ -889,6 +979,7 @@ class TransportTests(unittest.TestCase):
         self.assertNotIn("init_crng_ready", buffer.getvalue())
         self.assertNotIn("release_hashes", buffer.getvalue())
         self.assertNotIn("systemd_dbus", buffer.getvalue())
+        self.assertNotIn("native_init_", buffer.getvalue())
         self.assertIn("usable [ms] n=2", buffer.getvalue())
 
     def test_autostart_reports_durations_only_for_complete_series(self):

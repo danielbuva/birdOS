@@ -34,7 +34,9 @@ update removes them.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
-power-on, and an updater that [accepts Loader 1](ONE_BUILD_UPDATE.md#supported-loaders).
+power-on, an updater that [accepts Loader 1](ONE_BUILD_UPDATE.md#supported-loaders), a
+menu that [starts again after a crash](../ACTIVE_PATH.md#failure-and-host-repair-semantics),
+and the [CPU boost step](PROVISIONING.md#cpu-boost-step-source-only) asked once per card.
 All source only. The rest is in `git log 607a8df1..`.
 
 ## Earlier build v0.1.0-alpha.1-ie59d38d
@@ -146,6 +148,10 @@ refuses it. With dani's go-ahead for A, from this checkout:
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
+
+These steps passed in the emulated console, power cuts included, with
+[stand-ins for both loaders](ONE_BUILD_UPDATE.md#supported-loaders) and small test builds, not with build 16. After a power
+loss, start with step 1 again if A still runs build 15. If it runs the new build, go to step 3.
 
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator.

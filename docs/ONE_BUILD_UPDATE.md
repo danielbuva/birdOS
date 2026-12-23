@@ -237,6 +237,16 @@ Two rules since build 15:
   new build's code runs. Such a card takes its next update
   [over the developer link](#over-the-developer-link), whose tool brings its own updater.
 
+Such a card is checked in the emulated console (2026-12-23) with
+`check-update-guest.py --link 607a8df1`: two old builds that carry build 15's own updater and
+are signed for the first loader only, on a card with the second. Random bytes of the real
+lengths stand in for both loaders. Build 15's **Tools > Update** refuses and changes nothing.
+Over the link, install refuses while an older build is there, accept removes that one, and
+install puts the new build beside build 15. Going back works from **Tools > Update** and over
+the link, and installing again after it. Keep and the update after that work from
+**Tools > Update**. Ten power cuts, in accept, install and keep, each end in the kept build
+after the same steps again.
+
 A reader install or repair with `offline.py` can't see the loader. Name it with `--loader`
 when it is not `fe50103b`.
 

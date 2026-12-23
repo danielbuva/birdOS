@@ -104,6 +104,8 @@ placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
 reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
 
+`spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
+
 The `quiet-bl31` package item requires the same freshly rebuilt,
 byte-verified TF-A as the accepted loader. It suppresses the four normal
 boot notices in a separate copy. It cannot be used with `sleep`.
@@ -111,6 +113,12 @@ The package includes `bl31-reference.elf` so the linked check can bind
 the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+
+For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
+This leaves proper's separate `card-quick` item in place. The linked
+[card scripts](check/spl_waits.py) check the first setup and the original
+waits on retry, including re-identification during DMA recovery. See
+[short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
 
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
@@ -156,6 +164,10 @@ Compare over several restarts and at least one power-on:
   Everything except `gate` is a build-time preset and must match exactly.
   `gate` is calibrated at every start and one lane may differ by one step:
   5 of 16 starts on C with its previous loader, 1 of 16 on A with this one.
+  With Loader 1 on A it was 11 of 67, always the third lane, 1 instead of 2, with no
+  link to temperature, voltage or the pause before. The driver programs only the
+  highest of the four plus 2, which never changed. On such a start 1,148 GiB of checked RAM copies
+  under GPU load gave no mismatch (A, 20 minutes, up to 67 °C).
 * RAM size, `vdd-dram`, and `/chosen/bird,boot-safe` = `0 1`
 * `bird-bench.py boot -n 20 --clock`
 
