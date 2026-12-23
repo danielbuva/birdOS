@@ -71,5 +71,9 @@ finishes, five that U-Boot finishes and three where nothing can start. Emulated 
 - The first stage has to leave the card as Loader 1 and `fe50103b` do.
   Both were read, neither was run in front of this code.
 - The caches. The emulator has none, so every cache operation is only
-  reviewed. [birdjump](../uboot-fast/jump/README.md) can start it from RAM on A,
-  which needs no loader write.
+  reviewed. [birdjump](../uboot-fast/jump/README.md) starts it from RAM on A,
+  which needs no loader write: `check/jump-payload.sh UBOOT_TGZ DIRECTORY` makes
+  `jump.bin`. Linux switches the card off before it, so that payload sets the
+  card up first, as the first stage would. Without a U-Boot behind it, every
+  stop there ends in a watchdog restart into the card's own loader. The payload
+  starts Linux on the emulated board.
