@@ -650,11 +650,12 @@ static void *keeper(void *unused)
 /* ---- the network ---- */
 
 /* libretro's own picture server is made for this. The same files on GitHub
- * step in when it is away. */
+ * step in when it is away, or up and empty, as in December 2026. */
 static const char *const hosts[] = { "https://thumbnails.libretro.com", "https://raw.githubusercontent.com/libretro-thumbnails" };
 #define HOSTS 2
 static int64_t host_rests[HOSTS];       /* until then */
 static int host_fails[HOSTS];           /* in a row, without any answer */
+static int first_host, host_lacks;      /* where to ask first; pictures it didn't have but the other did */
 
 static size_t take(char *data, size_t one, size_t n, void *context)
 {
@@ -737,6 +738,8 @@ static bool ended(struct job *j, CURLcode result)
     if (result == CURLE_OK && status == 200 && j->size > 8) {
         curl_easy_cleanup(j->curl);
         j->curl = NULL;
+        if (j->missing >> first_host & 1 && ++host_lacks >= 2)
+            first_host = j->host, host_lacks = 0;       /* don't ask an empty server for every game */
         pthread_mutex_lock(&lock);
         push(&ready, &ready_count, &ready_room, j);
         pthread_cond_signal(&makers_wake);
@@ -788,8 +791,10 @@ static void *network(void *unused)
             pthread_cond_wait(&network_wake, &lock);
         bool over = stop || (!active && job_next == job_count && planned);
         for (int i = 0; i < TRANSFERS && !over; i++)
-            if (!running[i] && !again[i] && job_next < job_count && ready_count <= WAITING)
+            if (!running[i] && !again[i] && job_next < job_count && ready_count <= WAITING) {
                 again[i] = jobs[job_next++];
+                again[i]->host = first_host;
+            }
         pthread_mutex_unlock(&lock);
         if (over)
             break;

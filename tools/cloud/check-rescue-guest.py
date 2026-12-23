@@ -393,7 +393,7 @@ def main(kernel, busybox, *modules):
             release = "v2" if stage in ("A", "B") else "v1"
             if cut is not None:
                 text = guest.cut(fresh, "cut", cut, release)
-                assert "sysrq: Resetting" in text and "LEAVE" not in text, text
+                assert "LEAVE" not in text, text  # Linux 7 resets before it says so.
             text = guest.boot(card, stage, release=release)
             found, log = files(text)
             if cut:  # Without its description a leftover signature is not a bundle.

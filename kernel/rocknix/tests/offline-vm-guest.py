@@ -9,6 +9,17 @@ import time
 import offline as update
 
 
+def stop_after_rename(target, stop):
+    """However the updater puts a file in its place: an exchange on FAT."""
+    def hook(call):
+        def renamed(src, dst):
+            call(src, dst)
+            if dst == target:
+                stop()
+        return renamed
+    os.replace, update.exchange = hook(os.replace), hook(update.exchange)
+
+
 def run(action):
     flash, data, bundle, public = map(Path, ("/flash", "/data", "/edge", "/public"))
     update.PAIRINGS = {tuple(pair) for pair in json.loads(Path("/pins").read_bytes())}
@@ -100,13 +111,8 @@ def run(action):
         if action in ("cleanup", "revert", "repair", "restore"):
             update.install(*args)
         if action in ("rename", "revert", "repair", "restore"):
-            replace = os.replace
-
-            def stop_after_rename(src, dst):
-                replace(src, dst)
-                if dst == (runtime/update.SYSTEM if action == "restore" else flash/update.SELECTOR):
-                    checkpoint(action)
-            os.replace = stop_after_rename
+            stop_after_rename(runtime/update.SYSTEM if action == "restore" else flash/update.SELECTOR,
+                              lambda: checkpoint(action))
         if action == "revert":
             update.revert(*args)
         elif action == "repair":
@@ -193,13 +199,7 @@ def run_build(action, flash, data, bundle, public, seed, canaries):
     elif operation == "accept":
         update.accept_build(flash, data, public, checkpoint=checkpoint)
     elif operation == "revert":
-        replace = os.replace
-        def after_replace(source, dest):
-            result = replace(source, dest)
-            if dest == flash/update.SELECTOR:
-                checkpoint("rename")
-            return result
-        os.replace = after_replace
+        stop_after_rename(flash/update.SELECTOR, lambda: checkpoint("rename"))
         update.revert_build(flash, data, public)
         checkpoint("complete")
     elif operation == "repair":

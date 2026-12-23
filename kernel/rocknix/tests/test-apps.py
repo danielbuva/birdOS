@@ -45,7 +45,7 @@ class Format(unittest.TestCase):
     def test_reads(self):
         app = A.parse(TEXT)
         self.assertEqual([A.address(app, r[2:]) for r in app["row"]], ["clock", "clock/timer"])
-        for event in ("online", "waiting"):
+        for event in ("online", "wifi", "waiting"):
             A.parse(TEXT.replace("on\tstart", "on\t" + event))
         A.parse(TEXT + "folder\tPHOTOS\n")
         A.parse(TEXT + "opens\tCREATE/Clock\n")

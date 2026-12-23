@@ -1,0 +1,11 @@
+birdapp	1
+id	photos
+number	1
+version	1.0
+name	Photos
+about	Looks at pictures, also those of iPhones
+license	GPL-3.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/photos
+row	watch	PHOTOS
+folder	PHOTOS

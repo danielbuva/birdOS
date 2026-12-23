@@ -328,7 +328,7 @@ def offer(card):
     loaders are supported is the installer's to say: build 15 asked here, and
     could take no update after its card got a newer loader."""
     u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
-    shutil.rmtree(card.incoming, ignore_errors=True)  # Left by a power cut.
+    u.clear(card.incoming)  # Left by a power cut.
     status = settle(card)
     if status is not None:
         return status
@@ -342,7 +342,7 @@ def offer(card):
         card.console.tell("THIS CARD IS UP TO DATE", *label(card.running))
         return 0
     into = card.work/"installer"
-    shutil.rmtree(into, ignore_errors=True)
+    u.clear(into)
     archive = zipfile.ZipFile(path)
     for name, (size, sha) in desc["boot"].items():
         if name.startswith(INSTALLER):
@@ -362,7 +362,7 @@ def clear_strays(flash, data, keep):
     for root in (flash/"bird-releases", data/"Bird/runtime"):
         for tree in root.iterdir():
             if tree.is_dir() and tree.name.lower() not in keep:
-                shutil.rmtree(tree)
+                u.clear(tree)
 
 
 def apply(card, path, trust):
@@ -403,7 +403,7 @@ def apply(card, path, trust):
     done = card.change(lambda *a: u.install_build(*a, loader=loader), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
-    shutil.rmtree(card.incoming)
+    u.clear(card.incoming)
     path.unlink()
     os.sync()
     if adding:

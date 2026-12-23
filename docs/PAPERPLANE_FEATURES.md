@@ -3,8 +3,8 @@
 dani, 2026-12-23: "we should still support file transfer over wifi, we should take everything that
 PaperPlane offers and make it better."
 
-**Plan only. Nothing here is built**, unless a row says that birdOS has it today. Work starts after the
-install and the [boot work](PAPERPLANE_BOOT.md#attack-plan), which stay first. This page is about what a person
+**1 and 5 are built and tested on a computer, on no handheld and in no build: [TRANSFER](TRANSFER.md).** The rest is a
+plan, unless a row says that birdOS has it today. The install and the [boot work](PAPERPLANE_BOOT.md#attack-plan) stay first. This page is about what a person
 can do. Speed is in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) and [PAPERPLANE_GAMES](PAPERPLANE_GAMES.md).
 
 **Basis:** source read on 2026-12-23, not tried on B. PaperPlane at `4c6443b` and its menu at `180538a`
@@ -162,7 +162,7 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 | Clock and time zone | Yes, set over the network | None in the menu | **6**. The transfer page can set it from the phone |
 | Recent games | 20, each with its last picture | *Source:* up to 36, drawn from memory, no picture | Pictures after 3 |
 | Save sync | Syncthing, paused in games | None. *Source:* Import saves from muOS, Knulli and ROCKNIX, which they lack | **8** |
-| Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** Optional RetroArch part. Needs Wi-Fi during play |
+| Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** An app that also works [without Wi-Fi](ACHIEVEMENTS.md). Written, in no build |
 | Languages | English, Spanish, Portuguese, Chinese | English, by our own contract | **9.** Texts as one file chosen on the page. Chinese needs another font |
 | Wi-Fi | Join, forget, stays on | *Installed, fixes in source:* join only | Match: add forget and hidden networks. Ours off in games stays |
 | Bluetooth pads and headphones | Yes | *Installed*, no pad paired from the screen yet | Prove ours |
