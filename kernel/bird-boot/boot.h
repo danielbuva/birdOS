@@ -15,11 +15,13 @@
 #define STAGED		0x44000000UL	/* the compressed kernel, below BASE */
 #define UBOOT_COPY	0x4b000000UL	/* U-Boot on its way to BASE */
 #define LEAVE		0x4bff0000UL	/* the last instructions, outside both */
+#define UNPACKED	0x4c000000UL	/* a branch.py Image before its last step, up to the archive */
 #define TREE		0x4fa00000UL
 #define TREE_ROOM	0x00080000UL	/* with the room the reports need */
 #define ARCHIVE_END	0x4fa00000UL	/* the early archive ends below this */
 #define ARCHIVE_MAX	0x02000000UL
 #define KERNEL_ROOM	(STAGED - KERNEL)
+#define UNPACKED_ROOM	(ARCHIVE_END - ARCHIVE_MAX - 0x00200000UL - UNPACKED)
 #define STAGED_ROOM	(BASE - STAGED)
 
 #define SECTOR		512UL
@@ -84,7 +86,8 @@ void cpu_clock(void);
 int cpu_report(void *tree, int chosen);
 
 /* unpack.c */
-void unpack_begin(u64 from, u32 bytes, u64 to, u64 room);
+int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */
+void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked);
 /* Unpack what has arrived, but start nothing that would outlast to_come. */
 void unpack(u64 arrived, u64 to_come);
 /* The whole frame is in RAM. to_come belongs to another file's read. */

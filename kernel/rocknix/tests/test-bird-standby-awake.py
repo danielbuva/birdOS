@@ -47,4 +47,14 @@ s = standby("lid", "close"); time.sleep(0.5)
 assert "mute" in read("/run/calls")
 print("no lock held (file left over): as before")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert read("/run/calls") == ""
+fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(6)
+assert "mute" in read("/run/calls"), read("/run/calls")
+print("unlocked but still open: noticed within seconds")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+os.close(lock)
 shutil.rmtree(TMP)

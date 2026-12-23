@@ -3,9 +3,9 @@
 RetroAchievements that are earned with Wi-Fi off, kept on the card, and handed in by
 themselves the next time the handheld is online. An [app](APPS.md), not preinstalled, with a row under **Play**.
 
-State, 2026-12-23: **in no build and on no handheld.** The app and the emulators' half run against a
-made-up site on a computer, with the real rcheevos. The [emulator patches](#what-the-emulators-need) wait on a
-branch until build 16 is frozen. The real site was never asked.
+State, 2026-12-23: **in no build and on no handheld.** The [emulator patches](#what-the-emulators-need)
+are in the build recipe, for the build after 16. The whole RetroArch and the whole PPSSPP earned achievements in a
+small game of our own on a computer, and the app handed them in to a made-up site. The real site was never asked.
 
 rcheevos, RetroAchievements' own library, decides what an achievement is and which game a file is. We don't touch
 its rules. The card, the handing in and the screens are ours.
@@ -91,7 +91,7 @@ Counted for ARM with RetroArch's rcheevos (12.3.0) and made-up lists. **Times ar
 
 | | |
 | --- | --- |
-| Without the app, or signed out | One failed `open()` at a game's start, about 12 KB more RetroArch. Nothing per frame |
+| Without the app, or signed out | One failed `open()` at a game's start and 21,000 instructions of 52.6 million (RetroArch). Nothing per frame: [compared](#what-the-emulators-need) |
 | Start, with it | Two small files and one thread on the game's side. The list (27 KB for 80 achievements) is read and parsed beside the running game |
 | Each frame, 30 achievements of 5 conditions | 39,000 instructions |
 | Each frame, 80 of 10 | 197,000 instructions, estimated at 0.15 to 0.2 ms of 16.7 |
@@ -105,7 +105,18 @@ list, so N64, Dreamcast and PSP are measured first.
 
 ## What the emulators need
 
-On branch `dani/project-thread-5dxwgz` until build 16 is frozen. The changed files compile for ARM. No whole emulator was built.
+Both patches come last in the recipe's order. Compared on 2026-12-23 as whole programs, each built with and without its
+patch and run under qemu. Same sources, patches and configure flags as the recipe, but Ubuntu 25.04's GCC 14 and
+libraries, not our SDK, so this says nothing about our build's bytes or about time on a handheld.
+
+| Without the app | RetroArch, gambatte | PPSSPP |
+| --- | --- | --- |
+| Each frame | 1,520,444 instructions, the same with and without the patch | 428,111 and 428,493 without, 428,195 and 428,059 with |
+| To the first frame | 52,569,318 without, 52,590,661 with | 26.45 to 26.46 million, both |
+| Files, log and saved settings | One failed `open()` more, else the same | The same saved settings |
+
+With the app and four easy achievements a RetroArch frame costs 950 instructions more. PPSSPP's saved settings stay
+untouched. The first build with our SDK still has to repeat its own checks.
 
 - **RetroArch**: [the patch](../apps/achievements/emulator/) answers from the card, skips hashing and pictures. `bird-session.h`
   switches achievements on only when `bird_cheevos_on()`, always casual, without leaderboards, sound or account message.

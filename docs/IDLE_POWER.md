@@ -8,8 +8,43 @@ nothing here may cost latency or memory. Play-time policy belongs to the
 
 Labels: **source** was read in our tree or Linux 7.0.11, **guest** ran in an
 emulated AArch64 kernel, **device** was measured. **Nothing on this page is known
-in milliwatts**, and the only battery figures are voltage differences from the
+in milliwatts yet**, and the only battery figures are voltage differences from the
 [first unplugged run on B](#first-unplugged-run-on-b). Wakeups are counts, not energy.
+The [recorder](#measuring-it) can now give milliwatts from one 40 minute session
+that needs a hand only to unplug and plug in.
+
+## Does it reach its lowest state
+
+Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source, so
+[the session](#the-one-session-with-dani) checks it with `idle_power.py asleep`.
+
+| Part | At rest in the menu | In standby | Lowest it can go |
+| --- | --- | --- | --- |
+| Idle cores | **No.** Clock stopped, still powered | The same, at 480 MHz | Power off one by one: [written, not in a build](#idle-cores-that-power-down). Needs the loader |
+| CPU supply | 0.90 V at 480 MHz, also its lowest | The same | Off only in deep sleep of nuubOS's second kind |
+| GPU | **Yes.** 50 ms after its last job the driver stops both clocks, holds it in reset, and the power controller cuts the block's power. The menu never starts it | Yes, unless the frozen game left a job running | Its supply is shared with the rest of the chip and stays |
+| Panel, display engine | On, showing the menu | [On, dark](#on-for-nothing) | Off in deep sleep |
+| Sound | Off 5 s after the last sound | [On with a game open](#on-for-nothing) | Off |
+| SD host | Clocks off 50 ms after the last access | The same | The same |
+| Wi-Fi, radio off | Chip powered down by its driver, 3.3 V supply on | The same | Supply off, which only nuubOS does, in deep sleep |
+| Bluetooth, off | Driver not loaded, enable pin low | The same | The same |
+| USB | [Clocks on](#what-stays-powered) | The same | Off in deep sleep |
+| RAM | Full clock | Full clock | Refreshes itself in deep sleep |
+
+### With a radio on
+
+- **Wi-Fi.** The driver's power saving is on by default and nothing here turns it off.
+  The chip sleeps between beacons and also stops its own clock in between ("deep
+  LPS", on by default for this chip). Its watchdog wakes it every two seconds. The
+  card's host can't rest while the radio is on, because it waits for the card's
+  interrupt. Saving costs delay ([WIFI](WIFI.md#against-the-priorities)).
+- **Bluetooth.** The driver lists this chip as one that can't wake the console, so
+  it never rests the link: chip and serial port stay on from `on` to `off`. A
+  controller's own link can sleep between reports, which the controller asks for.
+  Nothing to switch. Off is the saving, and [off is real](BLUETOOTH.md#design).
+- **In standby** both stay as they were. muOS stops both when it sleeps. Here
+  Wi-Fi runs only behind an open screen or app, and Bluetooth has to
+  reconnect a controller afterwards, so stopping it would cost the wake.
 
 ## What still runs at the menu
 
@@ -21,7 +56,7 @@ in milliwatts**, and the only battery figures are voltage differences from the
 | Charge policy | Every 10 s on a cable, every 40 s on battery (source) | Keep. Too rare to matter |
 | Launcher, bird-init, bird-dev, controls | None. They block without a timer (source) | Done |
 | Console cursor, lockup, hung-task and workqueue watchdogs | Off in the command line or kernel (source) | Done |
-| Sound | Output suspends after 5 s in [bird-audio](AUDIO_SESSION.md) (source) | Check that the amplifier turns off |
+| Sound | Output suspends after 5 s in [bird-audio](AUDIO_SESSION.md) (source) | Check that the amplifier turns off. [Not in standby with a game open](#on-for-nothing) |
 
 ## What stays powered
 
@@ -40,8 +75,63 @@ in milliwatts**, and the only battery figures are voltage differences from the
   connection would wait for the load, roughly 0.7 s on C. That is a latency
   cost, so it is not proposed unless the chips prove to draw power while off.
 - **USB.** The cable detector uses interrupts on this chip, no polling
-  (source). The host controllers load at boot for accessories. Check whether
-  they suspend with nothing attached.
+  (source). The two host controllers and the cable side keep their clocks from
+  boot on, with or without an accessory: the drivers in Linux 7.0.11 have nothing
+  that stops them when idle (source).
+- **Card.** The SD host stops its clocks 50 ms after the last access (source).
+- **HDMI.** Off in the panel's device tree (source).
+- **RAM.** The loader leaves the memory controller's own power-down off, and there
+  is no driver that lowers the memory clock for this chip (source). Changing either is
+  a loader change to memory settings, so only a proposal for that work.
+- **Supplies.** Seven stay on by the device tree, among them the speaker
+  amplifier's, though the amplifier itself is switched by its own pin. Turning one
+  off writes to the power chip, which only dani decides.
+
+### On for nothing
+
+Found by reading the source, 2026-12-23. None is confirmed on a unit, and what
+each costs is unknown.
+
+| What | Why it stays on | What it would take |
+| --- | --- | --- |
+| Codec and speaker amplifier in standby with a game open | `bird-standby` freezes the game and mutes. [bird-audio](AUDIO_SESSION.md) closes an output only after its last stream goes idle, and a frozen stream doesn't, so sound keeps running silently until the timed shutdown | The amplifier: [written, off](#speaker-amplifier-in-standby). The codec and the wakeups: `bird-audio` would have to close the output and open it again on wake, which could slow the wake. Only if the session shows that it matters |
+| Panel and display engine in standby | Standby turns off the backlight only. The panel goes on showing 60 dark pictures a second, read from RAM | Blanking costs the panel's 251 ms start on every wake, so no. Stopping only the reads from RAM might cost one picture. Unwritten |
+| USB hosts with nothing attached | See above | Stop their clocks until the port sees a device. A kernel change with hotplug at stake. Measure first |
+
+### What others do on this chip
+
+ROCKNIX's standby is like ours, in software: it mutes, freezes the game and lowers the
+clocks, and turns the panel itself off where that is enabled. Its patches 0158 to 0163
+switch off display, panel pins, codec and USB clocks in deep sleep, and
+[ours take them](DEEP_SLEEP.md#what-it-is). muOS and Knulli use Anbernic's
+old 4.9 kernel, with that kernel's own deep sleep and idle cores that can lose power.
+muOS turns the panel, the speaker amplifier, both radios and their modules off when it
+sleeps, and lets Wi-Fi save power only once nobody is using the console. Mainline has no idle state for
+this chip's cores, and its device tree has none of the above. [nuubOS](https://github.com/baf93/nuubOS)
+(GPL-3.0-or-later, read at `docs/dev/platform.md`) has the deepest work:
+
+| Theirs | Here |
+| --- | --- |
+| Idle cores lose power, 74 to 78% of the time at their menu | [Written, not in a build](#idle-cores-that-power-down) |
+| Sticks read every 16 ms in menus, 100 ms with the screen off | Standby stops them. At the menu [no saving was found](#sticks-rest-without-a-reader-not-merged) |
+| Speaker amplifier off while the screen is off and nothing plays (muOS too, in sleep) | [Written, off](#speaker-amplifier-in-standby) |
+| Wi-Fi card without power in deep sleep | Radio off whenever nothing uses it. The card's supply stays on |
+| Wi-Fi saves power except in streaming and netplay | [Always saves power](WIFI.md#against-the-priorities), which costs delay |
+| RAM alone stays on in sleep | [Compared in DEEP_SLEEP](DEEP_SLEEP.md) |
+| No figure for power: `current_now` did not move with the backlight | [Same finding](#first-unplugged-run-on-b), and [a way around it](#measuring-it) |
+
+## Speaker amplifier in standby
+
+**Host only, 2026-12-23. In the source and off.** [bird-amp.h](../tools/system/bird-amp.h)
+lets standby take the amplifier's power after it has muted a frozen game, with
+the kernel's `Speaker Switch`. The sound output stays open, so nothing has to start on
+wake. The amplifier comes back after the screen is lit and before the sound is
+unmuted. With headphones in, nothing changes. If the worker dies, the next one puts it back.
+
+It does nothing until a card has the empty file `Bird/state/standby-amp`. Without
+it, standby does one more file lookup, after the screen is off. The first 100 ms or
+so of sound after a wake may be missing while the amplifier settles (Allwinner's own
+kernel allows it that time), and only an ear can tell whether it pops: [B35](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
 
 ## Idle cores that power down
 
@@ -222,6 +312,18 @@ row shows the value read when its page opens, so a change over SSH shows too.
 Before the card is ready the press only says so. The slot launcher does not
 dim yet.
 
+### Apps, music and paused films
+
+They stayed at full brightness for as long as they were open. Host-tested, on no unit:
+
+- **Our own apps** dim by the same record, level, minute and setting since
+  2026-12-23 ([app kit](../apps/kit/README.md)). A QR code gets five minutes, and a
+  ringing alarm lights the screen.
+- **The player** dims for music and for a paused film, never while a picture
+  moves. `bird-mpv-controls` already sees every press and talks to MPV, so it
+  asks MPV which it is. On `main` since build 16 was frozen, so in the build after it.
+- **The reader** doesn't dim. A minute without a press is normal on a page.
+
 **Verified source, not device (task 76):** `bird-dev watch` now ignores
 `change` events for `backlight` and `power_supply`, avoiding a udevd start
 or timer reset from those events. The netlink reception itself still
@@ -308,13 +410,29 @@ to write `0` to the pad's sysfs `poll` in the menu
 
 ## Measuring it
 
-The cable powers the console, so a battery comparison needs someone to unplug
-it. [idle_power.py](../tools/a53/idle_power.py) does the rest on the device. It
-turns menu dimming off for the run, alternates settings in ABBA order, records battery voltage, interrupts and context
-switches for each window, restores everything and stops if the cable, lid,
-screen, a game or a battery under 20% changes the conditions. Its two-second
-samples cost the same in every arm. It reports each arm's voltage over the
-first one, round by round: above zero draws less. It cannot give milliwatts.
+The power chip can't measure the current that leaves the battery. It does measure
+the battery's voltage, and the current going in while it charges.
+[idle_power.py](../tools/a53/idle_power.py) uses both:
+
+1. **Unplugged,** it switches a setting on and off every six seconds, in ABBA
+   order. The battery's steady fall cancels, which one-minute windows
+   could not do.
+2. **Plugged into a computer and charging,** the port gives a fixed current
+   and the battery gets what the console leaves over. Switching the first setting
+   there shows its current and its voltage: the battery's resistance. That turns
+   part 1 into milliwatts, each with a 95% margin.
+
+It restores everything and stops if the cable, lid, screen, a game or a battery
+under 20% changes the conditions. It touches no charging setting.
+
+**Host only.** On a simulated battery with 1 mV of noise and an uneven fall it
+recovered every known load, to about 3 to 4 mW. A real battery is not that tidy.
+If the charging current does not follow the load, as nuubOS saw, probably on a
+wall charger, it says so and answers in millivolts. Slow effects, such as heat or a
+radio that takes seconds to settle, are not visible at six seconds.
+
+`idle_power.py asleep` only reads. It lists which devices, supplies, clocks,
+sound outputs and radios are on.
 
 ## First unplugged run on B
 
@@ -343,50 +461,55 @@ was not merged. The
 new driver itself was not in this kernel. This says nothing in milliwatts or
 hours.
 
-## Needs C
+## The one session with dani
 
-B works too. Unplug at the menu with a short title selected, radios off and
-fixed brightness. With the default six rounds each arm takes 7.5 minutes.
+Unit A, 40 to 60% battery (above 68% it doesn't charge, and part 2 is lost), radios
+off, brightness 50%, at the menu with a short title selected. About 45 minutes, of
+which dani needs one: unplug when told, plug into the computer again when told.
 
-Copy the script to `/tmp` on the device, then:
+1. **On the cable, over SSH.** Copy the script to `/tmp`, then run
+   `python3 /tmp/idle_power.py asleep` at the menu, a minute after a boot. Close
+   the lid in a game and run it once more: `RUNNING` for the sound card
+   confirms the [first line above](#on-for-nothing). Open the lid and leave the game.
+2. **Start it.** Read `scaling_available_frequencies` first and use the unit's own
+   [0.90 V step](#the-lowest-clock-probably-helps-nobody) for `floor`.
 
-```sh
-systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py \
-    /storage/bird-data/Bird/log/idle-power.json base poll=3 poll=10 poll=0
-```
+   ```sh
+   systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py \
+       /storage/bird-data/Bird/log/idle-power.json \
+       light=25 dark=1 governor=performance floor=1008000 poll=0
+   ```
 
-1. **Sticks: 3, 10 and 0 ms.** B's run found no difference, on a kernel without
-   the new input driver (`7f175f2`). Repeat only as a reason to
-   [reopen the pause](#sticks-rest-without-a-reader-not-merged); with that driver
-   `base` equals `poll=3`, and their difference is the noise.
-2. **CPU floor.** Same command with `base floor=936000`. Read
-   `scaling_available_frequencies` first and use the unit's own step. Then
-   compare `bird-nav-latency.py` at both floors. Adopt it if navigation is
-   faster and power is not higher.
-3. **Brightness.** One run each at two brightness levels. This says how much
-   everything else on this page can matter.
-4. **What is asleep.** One minute after boot with radios off, read
-   `power/runtime_status` for the GPU (`1800000.gpu`), MMC hosts, `musb` and
-   the two USB hosts, `rfkill list` and
-   `/proc/asound/card0/pcm0p/sub0/status`.
-5. **Count wakeups.** C, 60 s at the menu over USB SSH: 925 timer ticks, 600
-   ADC interrupts, 509 function-call IPIs, 125 IRQ-work IPIs and about 2800
-   context switches a second. The silent Bluetooth radio adds 10 UART
-   interrupts a second until its driver loads on request. The ADC is the
-   sticks, item 1. Two reads of `/proc/interrupts` a minute apart at the
-   menu. Anything above one a second that this page does not name is new.
-6. **Menu dimming.** On a cable is fine for all but the last. Done on C: it
-   dims after a minute, `bird-dim wake` restores the level, and neither starts
-   udevd. The buttons, lid and power key below still need hands.
-   - Set 50% brightness and wait a minute: it dims without a flash. `bird-dim
-     status` says `on dimmed`. One d-pad press lights it and moves one row.
-   - Dim again, then try each on its own: volume, Menu+volume (steps from
-     50%), closing and opening the lid, the power button twice. Each ends at
-     the right level and it dims again a minute later.
-   - `bird-dim wake` lights a dimmed screen and one in standby. After
-     `bird-dim off` and a restart it stays lit. Then `bird-dim on`.
-   - Do it once right after a cold boot and once after leaving a game: those
-     are two different launchers.
-   - No `starting udevd` from bird-dev around a dim or wake.
-   - Navigation time from `bird-nav-latency.py` is unchanged while lit.
-   - Unplugged, item 3 at 50% and at raw 25 gives the saving.
+   It prints both times: here about 27 minutes unplugged and 14 plugged in.
+3. **Read the summary** in the file.
+
+| Setting | What it decides |
+| --- | --- |
+| `light=25` | What dimming saves, and how much everything else can matter |
+| `dark=1` | What is left in standby's first minutes. Above `light=25`, almost nothing more |
+| `governor=performance` | Whether reader, player and apps [leave full clock](#reading-and-listening-at-full-clock) |
+| `floor` | Adopt it if `bird-nav-latency.py` is faster with it and it draws no more |
+| `poll=0` | Whether the [stick pause](#sticks-rest-without-a-reader-not-merged) is reopened. Under its margin: closed for good |
+
+Known counts to compare with. C, 60 s at the menu over USB SSH: 925 timer ticks, 600
+ADC interrupts, 509 function-call IPIs, 125 IRQ-work IPIs and about 2800
+context switches a second. The silent Bluetooth radio adds 10 UART
+interrupts a second until its driver loads on request. The ADC is the sticks.
+
+### Dimming, by hand
+
+On a cable is fine. Done on C: it dims after a minute, `bird-dim wake`
+restores the level, and neither starts udevd. The buttons, lid and power key
+below still need hands.
+
+- Set 50% brightness and wait a minute: it dims without a flash. `bird-dim
+  status` says `on dimmed`. One d-pad press lights it and moves one row.
+- Dim again, then try each on its own: volume, Menu+volume (steps from
+  50%), closing and opening the lid, the power button twice. Each ends at
+  the right level and it dims again a minute later.
+- `bird-dim wake` lights a dimmed screen and one in standby. After
+  `bird-dim off` and a restart it stays lit. Then `bird-dim on`.
+- Do it once right after a cold boot and once after leaving a game: those
+  are two different launchers.
+- No `starting udevd` from bird-dev around a dim or wake.
+- Navigation time from `bird-nav-latency.py` is unchanged while lit.

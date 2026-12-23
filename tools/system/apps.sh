@@ -46,6 +46,8 @@ apps_prepare_frontend_inputs() {
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
+    # Achievements that the card answers (docs/ACHIEVEMENTS.md).
+    local cheevos=${CHEEVOS:-$recipe/../../apps/achievements}
     sed -i 's/g_drm_connector->modes\[i\].vrefresh);/drm_calc_refresh_rate(\&g_drm_connector->modes[i]));/' ../patches/0004-*.patch
     for patch in ../patches/*.patch; do recipe_git_apply "$patch"; done
     recipe_git_apply "$recipe/h700-pad.patch"
@@ -66,6 +68,9 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-exact.patch"
     recipe_git_apply "$recipe/bird-input.patch"
     recipe_git_apply "$recipe/bird-repeat.patch"
+    recipe_git_apply "$cheevos/emulator/retroarch.patch"
+    cp "$cheevos/emulator/bird-cheevos.h" .
+    cp "$cheevos/store.h" bird-cheevos-store.h
     cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" .
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h

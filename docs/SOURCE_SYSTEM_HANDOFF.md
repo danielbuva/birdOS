@@ -149,6 +149,23 @@ refuses it. With dani's go-ahead for A, from this checkout:
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
 
+**Before and after an install on A or C, look at the card.** This only reads:
+
+```sh
+BIRD_USB_SLOT=1 ./bird-usb.sh ssh 'python3 -B - /dev/mmcblk0p2; ls -a /storage/bird-data/Bird /storage/bird-data/Bird/incoming' <kernel/rocknix/provision/card_map.py
+```
+
+| It prints | Then |
+| --- | --- |
+| No fault, and `incoming` is empty | Go on. C may use Tools > Update |
+| Something left in `incoming`, or faults only under `/Bird/incoming` or `/Bird/runtime/.*.installing` | Install over USB, which moves them out of the way. **Don't open Tools > Update on build 15:** it deletes `incoming` before it looks, and [a save may have its blocks](ONE_BUILD_UPDATE.md#two-files-on-one-block) |
+| Any other fault | Stop. Nothing here repairs that, and nothing may be deleted on that card |
+
+Build 15's own half of Tools > Update does only that deletion and unpacks the new installer into
+memory. Build 16's installer does the rest. The USB route runs nothing of build 15's. If power is
+lost during the install, look again and go on over USB. After it, no fault should be left. A
+folder `Bird/.lost-1` stays until a computer's disk check: never delete it by hand.
+
 Build 16, and the checkout that installs it, need the
 [power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes). Don't go back from build 15 to 13
 on A: build 15's own go back has the fault. An install uses the new build's updater, on C from

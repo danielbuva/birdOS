@@ -67,7 +67,7 @@ NOTES = {
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
-PARTS = {"zip", "add", "source", "background", "styles", "menu"}
+PARTS = {"zip", "add", "source", "background", "styles", "menu", "apps"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
 # page is the only place that brings a hidden row back.
@@ -205,7 +205,7 @@ def offer(model: dict) -> dict:
     parts, hidden, tried, download = src["parts"], src["hidden"], src["tried"], src["download"]
     if set(parts) != PARTS or any(type(on) is not bool for on in parts.values()):
         raise SystemExit("offer: parts must be true or false for " + ", ".join(sorted(PARTS)))
-    if not parts["zip"] and any(on for part, on in parts.items() if part != "menu"):
+    if not parts["zip"] and any(on for part, on in parts.items() if part not in ("menu", "apps")):
         raise SystemExit("offer: the older parts need zip, the older download they belong to")
     unknown = [i for i in [*hidden, *tried] if i not in by_id]
     if unknown or set(hidden) & set(tried):
@@ -345,7 +345,8 @@ def menu(offered: dict) -> dict:
     def rows(root: str, page: str, depth: int = 0) -> list:
         found = []
         for n in nodes:
-            if n.id.rpartition(".")[0] != page or n.part and n.part in untold:
+            if n.id.rpartition(".")[0] != page or n.part and (
+                    n.part in untold or n.part.startswith("app:")):
                 continue
             stays = any(k == n.id or k.startswith(n.id + ".") for k in MENU_KEEP)
             own = [] if stays else [{"id": n.key, "name": name(n.label), "root": root, "depth": depth}]
