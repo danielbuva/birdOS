@@ -1,5 +1,6 @@
 /* The server behind Manage > Network > File sharing (docs/TRANSFER.md).
  *
+ *   transfer                          the screen, which runs the next one
  *   transfer serve ROOT ADDRESS [PORT]
  *
  * It runs only while the screen is open and ends with it: when its input
@@ -15,6 +16,7 @@
 #include <sys/prctl.h>
 #include "bird-files.h"
 #include "bird-http.h"
+#include "bird-online.h"
 #include "page.generated.h"
 
 #define TRIES 5
@@ -661,10 +663,209 @@ static int serve(const char *root, const char *address, int port)
     return seal.wrong >= TRIES ? 5 : 0;
 }
 
+/* ---- The screen ---- */
+
+#ifndef TRANSFER_ROOT
+#define TRANSFER_ROOT "/storage/bird-data"
+#endif
+#ifndef TRANSFER_PORT
+#define TRANSFER_PORT "80"
+#endif
+#define TITLE "FILE SHARING"
+
+static struct {
+    struct online wifi;
+    struct pollfd set[2];
+    pid_t server;
+    int hold, out, ended; /* ended: its exit status, or -1 */
+    char line[FILES_PATH + 80];
+    size_t size;
+    char address[48], code[16], host[32], file[256];
+    unsigned long long done, whole, count, bytes;
+    bool phone, full, fresh, moving;
+} show;
+
+static const char *amount(unsigned long long n, char *out, size_t room)
+{
+    if (n >= 1000000000)
+        snprintf(out, room, "%llu.%llu GB", n / 1000000000, n / 100000000 % 10);
+    else
+        snprintf(out, room, "%llu %s", n >= 1000000 ? n / 1000000 : (n + 999) / 1000, n >= 1000000 ? "MB" : "KB");
+    return out;
+}
+
+static void server_end(void)
+{
+    int status = 0;
+    if (show.server <= 0)
+        return;
+    close(show.hold);
+    close(show.out);
+    while (waitpid(show.server, &status, 0) < 0 && errno == EINTR)
+        ;
+    show.ended = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+    show.server = 0;
+    show.out = show.set[1].fd = -1;
+    show.moving = false;
+}
+
+static void server_line(char *line)
+{
+    char *field[4] = {line, NULL, NULL, NULL};
+    for (int i = 1; i < 4 && (field[i] = strchr(field[i - 1], '\t')); i++)
+        *field[i]++ = 0;
+    if (!strcmp(line, "code") && field[2]) {
+        snprintf(show.code, sizeof(show.code), "%s", field[1]);
+        snprintf(show.host, sizeof(show.host), "%s", field[2]);
+        show.fresh = true;
+    } else if (!strcmp(line, "open"))
+        show.phone = true;
+    else if (!strcmp(line, "file") && field[3]) {
+        const char *leaf = strrchr(field[1], '/');
+        snprintf(show.file, sizeof(show.file), "%s", leaf ? leaf + 1 : field[1]);
+        show.done = strtoull(field[2], NULL, 10);
+        show.whole = strtoull(field[3], NULL, 10);
+        show.moving = true;
+    } else if (!strcmp(line, "saved") && field[2]) {
+        show.count = strtoull(field[1], NULL, 10);
+        show.bytes = strtoull(field[2], NULL, 10);
+        show.moving = false;
+        show.full = false;
+        /* birdOS reads its lists again only if this file is there. */
+        if (show.count && getenv("BIRD_CHANGED"))
+            close(open(getenv("BIRD_CHANGED"), O_WRONLY | O_CREAT | O_CLOEXEC, 0644));
+    } else if (!strcmp(line, "full"))
+        show.full = true;
+}
+
+static void show_ready(void *data)
+{
+    (void)data;
+    if (show.set[0].revents && online_read(&show.wifi))
+        kit_post();
+    show.set[0].fd = show.wifi.pid ? show.wifi.out : -1;
+    while (show.set[1].revents && show.server > 0) {
+        char c;
+        ssize_t n = read(show.out, &c, 1);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0)
+            break;
+        if (!n) {
+            server_end();
+            kit_post();
+            break;
+        }
+        if (c != '\n') {
+            if (show.size < sizeof(show.line) - 1)
+                show.line[show.size++] = c;
+            continue;
+        }
+        show.line[show.size] = 0;
+        show.size = 0;
+        server_line(show.line);
+        kit_post();
+    }
+}
+
+static void show_progress(void)
+{
+    char text[400], a[24], b[24];
+    kit_fill(50, 390, 620, 8, KIT_BACK);
+    if (show.full)
+        snprintf(text, sizeof(text), "The card is full.");
+    else if (show.moving) {
+        kit_fill(50, 390, 620, 8, KIT_PANEL);
+        kit_fill(50, 390, show.whole ? (int)(620 * (show.done >> 10) / ((show.whole >> 10) + 1)) : 0, 8, KIT_ACTIVE);
+        snprintf(text, sizeof(text), "%s of %s  %s", amount(show.done, a, sizeof(a)), amount(show.whole, b, sizeof(b)), show.file);
+    } else if (show.count)
+        snprintf(text, sizeof(text), "%llu %s received, %s. Ready in the menu.", show.count,
+                 show.count == 1 ? "file" : "files", amount(show.bytes, a, sizeof(a)));
+    else
+        snprintf(text, sizeof(text), "%s", show.phone ? "Connected. Choose files on your phone or computer." : "");
+    kit_status(text);
+}
+
+static int screen(void)
+{
+    if (!kit_open(0)) {
+        fputs("transfer: no panel or no buttons\n", stderr);
+        return 1;
+    }
+    signal(SIGPIPE, SIG_IGN);
+    show.set[0].fd = show.set[1].fd = -1;
+    show.set[0].events = show.set[1].events = POLLIN;
+    show.ended = -1;
+    bool drawn = false, ready = false;
+    if (online_start(&show.wifi))
+        show.set[0].fd = show.wifi.out;
+    kit_watch(show.set, 2, show_ready, NULL);
+    for (;;) {
+        if (!show.wifi.pid) {
+            server_end();
+            online_trouble(TITLE, show.wifi.status);
+            break;
+        }
+        if (show.wifi.ready && show.server > 0 && strcmp(show.address, show.wifi.address))
+            server_end(); /* the router gave us another address */
+        if (show.ended == 5) {
+            if (!kit_confirm("FIVE WRONG CODES", "Somebody typed five wrong codes, so the door is shut.", "NEW CODE", "LEAVE"))
+                break;
+        } else if (show.ended > 0) {
+            kit_message(TITLE, show.ended == 16 ? "Another program is still changing files. Try again in a moment."
+                                                : "The page couldn't start.");
+            break;
+        }
+        if (show.wifi.ready && show.server <= 0) {
+            const char *const argv[] = {"/proc/self/exe", "serve", TRANSFER_ROOT, show.address, TRANSFER_PORT, NULL};
+            snprintf(show.address, sizeof(show.address), "%s", show.wifi.address);
+            show.ended = -1;
+            show.size = 0;
+            show.phone = false;
+            show.server = online_spawn(argv, &show.hold, &show.out);
+            if (show.server < 0) {
+                show.ended = 1;
+                continue;
+            }
+            show.set[1].fd = show.out;
+        }
+        if (show.fresh || !drawn || ready != show.wifi.ready) {
+            if (show.wifi.ready && show.code[0])
+                online_draw(TITLE, show.host, show.code, show.wifi.open, "Scan this with your phone. A computer works too.");
+            else {
+                kit_page(TITLE);
+                kit_text(50, 200, 3, KIT_TEXT, drawn ? "Looking for Wi-Fi again..." : "Connecting to Wi-Fi...");
+            }
+            kit_help("B DONE");
+            show.fresh = false;
+            drawn = true;
+            ready = show.wifi.ready;
+        }
+        if (ready && show.code[0])
+            show_progress();
+        struct kit_event e = kit_wait(-1);
+        if (e.type == KIT_QUIT)
+            break;
+        if (e.type == KIT_PRESS && e.code == KIT_B &&
+            (!show.moving || kit_confirm("STILL SENDING", "A file is on its way. Stop it?", "STOP", "GO ON")))
+            break;
+    }
+    server_end();
+    kit_watch(NULL, 0, NULL, NULL);
+    kit_page(TITLE);
+    kit_text(50, 200, 3, KIT_TEXT, "Turning Wi-Fi off...");
+    kit_show();
+    online_end(&show.wifi);
+    kit_close();
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc >= 4 && !strcmp(argv[1], "serve"))
         return serve(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 80);
-    fputs("Usage: transfer serve ROOT ADDRESS [PORT]\n", stderr);
+    if (argc == 1 || !strcmp(argv[1], "share"))
+        return screen();
+    fputs("Usage: transfer | transfer serve ROOT ADDRESS [PORT]\n", stderr);
     return 2;
 }

@@ -6,16 +6,18 @@ RomM is copied: it is AGPL-3.0. The slot name and the way a handheld signs in
 follow Grout (MIT, rommapp/grout), so both see the same saves.
 """
 from datetime import datetime, timezone
+import hashlib
 import http.client
 import ipaddress
 import json
 import os
+import shutil
 import socket
 import ssl
 from urllib.parse import quote, urlencode, urlsplit
 
 import import_os_saves as ios
-from sync_engine import KEEP, LARGEST, MAIN, Moved, There, md5, read_state, write_state
+from sync_engine import KEEP, LARGEST, MAIN, Moved, There, md5, read_state, sync_dir, write_new, write_state
 
 SLOT = "autosave"           # what Grout and Argosy use for a game's own save
 CLOCK_SLOT = "birdos-clock" # apart, so no other client takes a clock for a save
@@ -23,6 +25,10 @@ SCOPES = ["me.read", "platforms.read", "roms.read", "assets.read", "assets.write
           "devices.read", "devices.write"]
 AGENT = "birdOS-sync/1"
 PAGE = 250
+ROOM = 64 << 20             # left free on the card after a download
+CHUNK = 256 << 10
+PACKED = (".zip", ".7z", ".rar", ".tar", ".gz", ".bz2")
+DISCS = (".cue", ".chd", ".gdi", ".cdi", ".iso", ".pbp", ".cso")
 # RomM's and IGDB's names for a system, where bird-library-index has no alias.
 FOLDERS = {
     "sfam": "SNES", "atari-2600": "A2600", "dc": "DREAMCAST", "sega32": "32X", "acpc": "CPC",
@@ -45,6 +51,13 @@ class ServerError(ValueError):
 
 class Offline(OSError):
     """No answer. What was finished before stays finished."""
+
+
+def file_name(name):
+    """A name from the server as the card can hold it."""
+    out = "".join("_" if ord(c) < 32 or c in '<>:"/\\|?*' else c for c in ios.nfc(name)).rstrip(" .")
+    ios.check(out and not out.startswith(".") and len(out.encode()) <= 240, "unusable file name")
+    return out
 
 
 def stamp(text):
@@ -72,6 +85,39 @@ class Http:
         if self.link:
             self.link.close()
         self.link = None
+
+    def stream(self, path, start=0):
+        """(where it really starts, chunks) of a big file. The rest of one when
+        the server can do that, else all of it again."""
+        self.close()
+        self.open()
+        head = {"User-Agent": AGENT, "Authorization": "Bearer " + self.token}
+        if start:
+            head["Range"] = f"bytes={start}-"
+        try:
+            self.link.request("GET", self.at.path + path, headers=head)
+            answer = self.link.getresponse()
+        except ssl.SSLCertVerificationError:
+            raise
+        except (OSError, http.client.HTTPException) as error:
+            raise Offline(type(error).__name__) from None
+        if answer.status not in (200, 206):
+            self.close()
+            raise ServerError(answer.status)
+        if answer.status == 206:
+            ios.check((answer.getheader("Content-Range") or "").startswith(f"bytes {start}-"), "the server sent another part")
+        elif start:
+            start = 0
+
+        def chunks():
+            try:
+                while data := answer.read(CHUNK):
+                    yield data
+            except (OSError, http.client.HTTPException) as error:
+                raise Offline(type(error).__name__) from None
+            finally:
+                self.close()
+        return start, chunks()
 
     def ask(self, method, path, query=None, body=None, kind="application/json", limit=64 << 20, sign=True):
         target = self.at.path + path + ("?" + urlencode(query, doseq=True) if query else "")
@@ -273,9 +319,13 @@ class Romm:
 
     def learn(self, card):
         """Bring the list of games up to date. After the first time one small request."""
-        platforms = {str(p["id"]): self.folders(card.library, p) for p in self.web.json("GET", "/api/platforms")}
-        self.known["platforms"] = platforms
-        wanted = [p for p, folders in platforms.items() if any(f in card.routes and card.titles(f) for f in folders)]
+        listed = self.web.json("GET", "/api/platforms")
+        self.known["platforms"] = {str(p["id"]): self.folders(card.library, p) for p in listed}
+        self.read_games([p for p, folders in self.known["platforms"].items()
+                         if any(f in card.routes and card.titles(f) for f in folders)])
+        return listed
+
+    def read_games(self, wanted):
         if self.known["since"]:
             self.add_games({"updated_after": self.known["since"]})
         for platform in wanted:
@@ -289,11 +339,108 @@ class Romm:
         out = {}
         for number, (platform, stem, *_) in sorted(self.known["games"].items(), key=lambda g: int(g[0])):
             for folder in self.known["platforms"].get(str(platform), ()):
-                title = folder in card.routes and card.find(folder, stem)
+                title = folder in card.routes and self.on_card(card, folder, stem)
                 if title:
                     out[title] = int(number)
                     break
         return out
+
+    def on_card(self, card, folder, stem):
+        try:
+            return card.find(folder, stem) or card.find(folder, file_name(stem))
+        except ValueError:
+            return None
+
+    # -- the library
+    def shelves(self, card):
+        """[(platform, name, folder, games)] for the systems birdOS plays."""
+        listed = self.web.json("GET", "/api/platforms")
+        self.known["platforms"] = {str(p["id"]): self.folders(card.library, p) for p in listed}
+        write_state(self.path, self.known)
+        return sorted(((str(p["id"]), p.get("display_name") or p["slug"], self.known["platforms"][str(p["id"])][0],
+                        p["rom_count"]) for p in listed if p["rom_count"] and self.known["platforms"][str(p["id"])]),
+                      key=lambda s: s[1].casefold())
+
+    def games(self, card, platform):
+        """[(id, name, size, title on this card or None)] of one system."""
+        self.read_games([platform])
+        folders = self.known["platforms"][platform]
+        return sorted(((int(n), stem, size, next((t for f in folders if (t := self.on_card(card, f, stem))), None))
+                       for n, (p, stem, _, size) in self.known["games"].items() if str(p) == platform),
+                      key=lambda g: g[1].casefold())
+
+    def download(self, card, number, folder, note=lambda *a: None):
+        """One game, all its files. Returns its title. A download that was
+        stopped goes on where it was, unless the file there has changed."""
+        rom = self.web.json("GET", f"/api/roms/{number}")
+        files = [f for f in rom["files"] if (f.get("category") or "game") == "game" and not f.get("missing_from_fs")]
+        ios.check(files, "no longer on the server")
+        plays = tuple(e.lower() for e in card.library.extensions.get(folder, ()))
+        kinds = {os.path.splitext(f["file_name"])[1].lower() for f in files}
+        ios.check(kinds & set(plays), f"birdOS can't play {' or '.join(sorted(k[1:] for k in kinds if k)) or 'these'} files here")
+        top = f"ROMS/{folder}"
+        if len(files) > 1:
+            top += "/" + file_name(rom["fs_name"])
+        where = card.data
+        for part in top.split("/"):
+            where = ios.safe(where, part)
+            where.mkdir(exist_ok=True)
+        parts, total, had = [], 0, 0
+        for f in files:
+            name, size = file_name(f["file_name"]), f["file_size_bytes"]
+            total += size
+            if (where/name).exists():
+                had += size
+                continue
+            mark = md5(f"{f['id']} {size} {f.get('last_modified') or f['updated_at']}".encode())[:12]
+            parts.append((f, name, size, where/f".bird-get-{mark}"))
+        started = sum(t.stat().st_size for *_, t in parts if t.is_file())
+        ios.check(shutil.disk_usage(card.data).free > total - had - started + ROOM, "not enough room on the card")
+        for f, name, size, tmp in parts:
+            start = tmp.stat().st_size if tmp.is_file() else 0
+            if start > size:
+                start = 0
+            if start < size or not size:
+                start, chunks = self.web.stream(f"/api/roms/{f['id']}/files/content/{quote(f['file_name'], safe='')}", start)
+                with open(tmp, "r+b" if start else "wb") as out:
+                    out.seek(start)
+                    for data in chunks:
+                        start += len(data)
+                        ios.check(start <= size, "the game arrived damaged")
+                        out.write(data)
+                        note(rom["fs_name_no_ext"], (had + start) >> 10, total >> 10)
+                    out.truncate()
+                    out.flush()
+                    os.fsync(out.fileno())
+            if tmp.stat().st_size != size:
+                raise Offline("cut short")
+            # For a packed game RomM keeps the hash of what is inside.
+            if f.get("md5_hash") and not name.lower().endswith(PACKED):
+                note("Checking", 1, 1)
+                with open(tmp, "rb") as done:
+                    same = hashlib.file_digest(done, lambda: hashlib.md5(usedforsecurity=False)).hexdigest() == f["md5_hash"]
+                if not same:
+                    tmp.unlink()
+                    raise ValueError("the game arrived damaged")
+            had += size
+            os.rename(tmp, where/name)
+            sync_dir(where)
+        discs = sorted(n for n in os.listdir(where) if n.lower().endswith(DISCS)) if len(files) > 1 else []
+        name = file_name(files[0]["file_name"])
+        if len(discs) > 1 and ".m3u" in plays and ".m3u" not in kinds:
+            # One entry that changes discs, and one save for all of them.
+            name = where.name + ".m3u"
+            if not (where/name).exists():
+                write_new(where/name, "".join(d + "\n" for d in discs).encode())
+        elif len(files) > 1:
+            best = [n for e in (".m3u", ".cue", ".gdi", *plays) for n in sorted(os.listdir(where)) if n.lower().endswith(e)]
+            name = best[0] if best else name
+        sync_dir(where)
+        title = f"{top}/{name}".removeprefix("ROMS/")
+        known = card.titles(folder).setdefault(ios.nfc(os.path.splitext(name)[0]), [])
+        if title not in known:
+            known.append(title)
+        return title
 
     # -- saves
     def newest(self, saves):

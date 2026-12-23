@@ -636,7 +636,7 @@ static const char *home_value(void *data, int row)
     return row == R_LAST ? "LAST" : NULL;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA"), *run = getenv("BIRD_RADIO_RUN");
     static char ipc[300], lease[300], path[600];
@@ -651,8 +651,13 @@ int main(void)
     snprintf(ipc, sizeof(ipc), "%s/radio.ipc", run);
     snprintf(lease, sizeof(lease), "%s/stay-awake", run);
     radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc, lease);
+    /* A station file opened from the menu arrives as a full path (docs/APPS.md, "opens"). */
+    struct station opened;
+    bool autoplay = argc > 1 && argv[1][0] == '/' && radio_station_read(argv[1], &opened);
     last_path(path, sizeof(path));
-    if (!radio_station_read(path, &current))
+    if (autoplay)
+        current = opened;
+    else if (!radio_station_read(path, &current))
         memset(&current, 0, sizeof(current));
 
     if (!kit_open(0))
@@ -680,6 +685,8 @@ int main(void)
             radio_warm(&player);
             rearm();
             warm = true;
+            if (autoplay)
+                play(&current);
         }
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))

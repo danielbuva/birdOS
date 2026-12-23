@@ -19,12 +19,12 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | ---: | --- | --- |
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
 | 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. Mostly parts we already have |
-| 3 | [**Box art without a scraper**](#3-box-art) | Their most visible lead. Ours can need no account and no picture decoder on the handheld |
+| 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
 | 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
 | 6 | **Settings on the handheld** | Buttons for save state, fast forward and so on, sleep and power-off times, time zone. Already a step in [PLAYING_GAMES](PLAYING_GAMES.md#build-order) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
-| 8 | **Saves in step with a computer** | Theirs is Syncthing. First offer "Download all saves" and "Put saves back" on the transfer page. Syncthing itself only as an optional part if people still ask |
+| 8 | **Saves in step with a computer** | Theirs is Syncthing. dani asked for RomM, own cloud, Syncthing and Tailscale on 2026-12-23: [SYNC](SYNC.md). Also offer "Download all saves" and "Put saves back" on the transfer page |
 | 9 | **Achievements, languages** | Optional, when someone asks. See the table |
 
 Before any of these counts as a win, finish what is written but not proven on a handheld: Wi-Fi, Bluetooth
@@ -119,13 +119,16 @@ itself, because that is the time we have. PSP, DS and ports have no resume point
 **PaperPlane's.** A scraper on the handheld fetches art, clips, ratings and texts from ScreenScraper. It needs
 an account there, and it has a daily limit. A helper with FFmpeg's decoders draws them.
 
-**Better, on top of the transfer page:** "Get box art" lets the phone fetch the pictures, shrink them to the
+**Built since, and simpler: [the scraper app](SCRAPER.md).** It needs no account and no phone, and stores finished
+pixels for the menu. In no build yet. The plan it replaced:
+
+**On top of the transfer page:** "Get box art" lets the phone fetch the pictures, shrink them to the
 exact size and send finished pixels. The handheld needs no account, no scraper and no picture decoder, which
 the launcher's rules forbid anyway. One file for each system holds all its pictures, so the menu does one
 short read after the highlight rests, never while it moves.
 
 - Source: libretro's thumbnails need no account. Their host lets a page read a file (checked with one
-  request to `raw.githubusercontent.com`). Not checked: how many of dani's games match by name.
+  request to `raw.githubusercontent.com`). 95 of 100 games on the project's own list [match](SCRAPER.md#matching).
 - Pictures are fetched by the person's own device and never shipped by us.
 - **How it looks is dani's decision.** The menu has no place for pictures today, and themes come later. The slot theme already
   uses label files made on a computer in the same way.
@@ -181,7 +184,6 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 
 | Theirs | Why | Instead |
 | --- | --- | --- |
-| Tailscale | A resident network service for very few people | An optional part if testers ask |
 | SSH with a password printed on the screen | Off until switched on, but then `root` with the fixed password `paperplane` | Our developer access needs a key and a cable |
 | Screensaver and game clips | They decode films while nobody plays. That costs battery | The menu dims |
 | Button sounds | Extra work and sound on every press, for no information | A theme may bring its own |
