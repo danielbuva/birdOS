@@ -18,7 +18,7 @@
 
 _Static_assert(BIRD_DEVICE_INPUT_PREFERRED_EVENT == 4U, "the pad below is event4");
 
-enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER };
+enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER, STORE, STATE, WATCH, LIST };
 struct step { u64 at; void (*act)(void); };
 
 static u64 clock_ms = 5000;
@@ -32,6 +32,9 @@ static u32 wakeups, light_writes, unlinks;
 static int drawn_before_light;
 static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT], reference[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
 static int broken;
+/* The card's folder and the list the index puts there. */
+static int card, list_there, list_events;
+static u64 list_at, list_read_ms;
 static const char *scenario;
 
 static void expect(int ok, const char *what) {
@@ -59,16 +62,17 @@ static long wait_for_event(struct pollfd *polls, u64 count, const struct timespe
     long ready = 0;
     if (broken) return -22;
     wakeups++;
-    while (steps->at <= end && !(pad_at < pad_count) && !power_bytes) {
+    while (steps->at <= end && !(pad_at < pad_count) && !power_bytes && !list_events) {
         if (steps->at > clock_ms) clock_ms = steps->at;
         (steps++)->act();
     }
-    if (pad_at == pad_count && !power_bytes) {
+    if (pad_at == pad_count && !power_bytes && !list_events) {
         clock_ms = end;
         return 0;
     }
     for (i = 0; i < count; i++)
-        if ((polls[i].fd == PAD && pad_at < pad_count) || (polls[i].fd == SOCKET && power_bytes)) {
+        if ((polls[i].fd == PAD && pad_at < pad_count) || (polls[i].fd == SOCKET && power_bytes) ||
+            (polls[i].fd == WATCH && list_events)) {
             polls[i].revents = POLLIN;
             ready++;
         }
@@ -78,6 +82,43 @@ static long wait_for_event(struct pollfd *polls, u64 count, const struct timespe
 long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, long a5) {
     const char *path = (const char *)a1;
     (void)a3; (void)a4; (void)a5;
+#ifdef BIRD_TEST_LIST
+    if (card && n == 26) return WATCH;
+    if (card && n == 27) {
+        expect(a0 == WATCH && !strcmp(path, "/storage/bird-data/Bird/state"), "wrong folder watched");
+        return 1;
+    }
+    if (n == 63 && a0 == WATCH) {
+        struct inotify_event *moved_in = (struct inotify_event *)a1;
+        if (!list_events) return -EAGAIN;
+        list_events = 0;
+        memset(moved_in, 0, sizeof(*moved_in) + 16);
+        moved_in->mask = IN_MOVED_TO;
+        moved_in->len = 16;
+        strcpy(moved_in->name, "library.catalog");
+        return (long)sizeof(*moved_in) + 16;
+    }
+    if (card && n == 56) {
+        if (!strcmp(path, "/storage")) return STORE;
+        if (!strcmp(path, "/storage/bird-data/Bird/state")) return STATE;
+        if (a0 == STORE && !strcmp(path, "roms")) return OTHER;
+        if (ends(path, "library.catalog") && list_there) {
+            list_at = 0;
+            list_read_ms = clock_ms;
+            return LIST;
+        }
+    }
+    if (n == 63 && a0 == LIST) {
+        FILE *file = fopen(BIRD_TEST_LIST, "rb");
+        long count;
+        expect(file && !fseek(file, (long)list_at, SEEK_SET), "no list fixture");
+        count = (long)fread((void *)a1, 1, (size_t)a2, file);
+        fclose(file);
+        list_at += (u64)count;
+        return count;
+    }
+    if (n == 233) return 0;
+#endif
     if (n == 56) {
         if (ends(path, "fb0")) return FB;
         if (ends(path, "event4")) return PAD;
@@ -193,6 +234,19 @@ static void long_title(void) {
 }
 static void break_waiting(void) { broken = 1; stick(); }
 
+#ifdef BIRD_TEST_LIST
+static void new_list(void) {
+    expect(storage_ready && catalog.pool == catalog_string_pool, "the card was not ready");
+    list_there = list_events = 1;
+}
+static void old_list(void) { expect(catalog.pool == catalog_string_pool, "the new list came under a press"); }
+static void took_list(void) {
+    expect(catalog.pool != catalog_string_pool && list_read_ms == 10900, "the new list did not follow 0.5 s of quiet");
+    expect(selection == 1U, "the new list moved the selection");
+    wakeups = 0;
+}
+#endif
+
 #define CASE(name, ...) { name, (const struct step[]){ __VA_ARGS__, { (u64)-1, done } } }
 static const struct { const char *name; const struct step *steps; } cases[] = {
     CASE("a minute after start", {64000, lit}, {66000, dimmed}, {4000000, quiet}, {4000001, done}),
@@ -208,6 +262,10 @@ static const struct { const char *name; const struct step *steps; } cases[] = {
     CASE("turned off", {6000, turn_off}, {4000000, lit}, {4000001, turn_on}, {4000002, press_down},
          {4060000, lit}, {4060100, dimmed}, {4060101, done}),
     CASE("a long title rests too", {6000, long_title}, {66100, dimmed}, {4000000, quiet}, {4000001, done}),
+#ifdef BIRD_TEST_LIST
+    CASE("a new list on the card", {10000, new_list}, {10400, press_down}, {10899, old_list},
+         {11000, took_list}, {60000, quiet}, {60001, done}),
+#endif
     CASE("a menu that has to give up", {66000, dimmed}, {70000, break_waiting}),
 };
 
@@ -219,6 +277,9 @@ int main(void) {
         if (!pid) {
             int crashed = i == sizeof(cases) / sizeof(cases[0]);
             static const struct step after_crash[] = { {6000, lit}, {6001, done} };
+#ifdef BIRD_TEST_LIST
+            card = !crashed && !strcmp(cases[i].name, "a new list on the card");
+#endif
             scenario = crashed ? "a launcher that died dimmed" : cases[i].name;
             steps = crashed ? after_crash : cases[i].steps;
             if (crashed) { brightness = MENU_DIM_RAW; strcpy(record, "250\n"); }

@@ -1233,6 +1233,14 @@ done
 mv "$fixture/disabled" "$fixture/pugwash"
 if bash "$fixture/start"; then exit 1; else test "$?" = 19; fi
 test "$(cat "$fixture/seen")" = launched
+# PortMaster's own restart of the menu is left out; its other calls are not.
+mkdir "$fixture/bin"
+printf '#!/bin/sh\necho "$*" >>"%s/calls"\n' "$fixture" >"$fixture/bin/systemctl"
+printf '#!/bin/bash\n$ESUDO systemctl restart oga_events\n$ESUDO systemctl restart ${UI_SERVICE}\n' \
+    >"$fixture/PortMaster.sh"
+chmod +x "$fixture/bin/systemctl" "$fixture/PortMaster.sh"
+PATH=$fixture/bin:$PATH UI_SERVICE=essway.service ESUDO= bash "$fixture/start"
+test "$(cat "$fixture/calls")" = 'restart oga_events'
 
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
