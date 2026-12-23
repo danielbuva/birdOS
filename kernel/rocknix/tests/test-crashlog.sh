@@ -124,10 +124,12 @@ echo "ok - the power key hold is set once"
 
 # The loader's count of unfinished starts: cleared, and nothing beside it.
 fresh
-words=$root/sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem
+words=$root/sys/devices/platform/soc/7000000.rtc/nvmem1/nvmem
 "$tmp/crashlog" "$root" >/dev/null
 [ ! -e "$words" ]
-mkdir -p "${words%/*}"
+mkdir -p "${words%/*/*}"
+"$tmp/crashlog" "$root" 2>&1 >/dev/null | grep -q 'no words in the RTC'
+mkdir "${words%/*}"
 printf 'aaaabbbbccccddddeeeeffff\001FSBhhhh' >"$words"
 "$tmp/crashlog" "$root" >/dev/null
 [ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff\0\0\0\0hhhh' ]
