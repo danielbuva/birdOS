@@ -1,0 +1,68 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# package.sh WEBKIT BUILD SYSROOT OUT: our own programs, the engine and its libraries, as one app folder.
+set -euo pipefail
+webkit=$(realpath "$1") build=$(realpath "$2") sysroot=$(realpath "$3") out=$(realpath "$4")
+here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+root=$here/../..
+libs=$sysroot/usr/lib/aarch64-linux-gnu
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+DESTDIR=$tmp cmake --install "$build" >/dev/null
+from=$tmp/app to=$tmp/new/app       # to: a small root of its own, for the font index
+mkdir -p "$to"/{bin,lib/gio,libexec,share/fonts,share/fontcache,LICENSES}
+cp -a "$from/lib"/libWPE*.so.* "$to/lib/"
+cp -a "$from/lib/wpe-webkit-2.0" "$to/lib/"
+mkdir "$to/libexec/wpe-webkit-2.0"
+cp "$from"/libexec/wpe-webkit-2.0/WPE{Web,Network}Process "$to/libexec/wpe-webkit-2.0/"
+
+cc=(clang --target=aarch64-linux-gnu --sysroot="$sysroot" -fuse-ld=lld -mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
+    -Wl,--gc-sections,-z,pack-relative-relocs)
+python3 "$here/block.py" "$to/share/block.json"
+flags=$(PKG_CONFIG_SYSROOT_DIR=$sysroot PKG_CONFIG_LIBDIR=$libs/pkgconfig:$sysroot/usr/share/pkgconfig \
+    pkg-config --cflags --libs glib-2.0 gobject-2.0 gio-unix-2.0 libsoup-3.0 wayland-client xkbcommon)
+includes=$from/include
+"${cc[@]}" -o "$to/bin/starter" "$here/starter.c"
+(cd "$here" && "${cc[@]}" ${BROWSER_TEST:+-DBROWSER_TEST} -DBLOCK_VERSION="\"$(sha256sum "$to/share/block.json" | cut -c1-12)\"" \
+    -I"$includes/wpe-webkit-2.0" -I"$includes/wpe-platform-2.0" -I"$includes/wpe-jsc-2.0" -I"$root/apps/kit" -I"$root/launcher" \
+    -o "$to/bin/bird-browse" browse.c "$root/apps/kit/bird-kit.c" "$root/apps/kit/qrcodegen.c" \
+    -L"$to/lib" -l:libWPEWebKit-2.0.so.1 -l:libWPEPlatform-2.0.so.1 $flags -lm)
+
+# Letters, with their index made now, so that no start looks for fonts. app.py sets every time to 0.
+cp "$sysroot"/usr/share/fonts/truetype/liberation/Liberation{Sans,Serif,Mono}-{Regular,Bold,Italic,BoldItalic}.ttf \
+    "$sysroot"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf "$to/share/fonts/"
+cp "$here/fonts.conf" "$to/share/"
+touch -d @0 "$to"/share/fonts/* "$to/share/fonts"
+FONTCONFIG_FILE=/app/share/fonts.conf fc-cache -y "$tmp/new" -f -s 2>/dev/null
+[ -n "$(ls "$to/share/fontcache"/*cache* 2>/dev/null)" ] || { echo "no font index" >&2; exit 1; }
+
+# The libraries birdOS doesn't promise, and theirs.
+cp "$libs/gio/modules/libgiognutls.so" "$to/lib/gio/"
+"$here/icu.sh" "$(ls "$libs"/libicudata.so.*.* | head -1)" "$to/lib/$(basename "$(ls "$libs"/libicudata.so.?? )")"
+promised=$(sed '/^#/d' "$root/tools/apps/system-1.txt")
+while :; do
+    more=
+    while read -r name; do
+        grep -qxF "$name" <<<"$promised" && continue
+        [ ! -e "$to/lib/$name" ] || continue
+        cp -L "$libs/$name" "$to/lib/$name"
+        more=yes
+    done < <(find "$to" -type f \( -name '*.so*' -o -path '*/bin/*' -o -path '*/libexec/*' \) -exec llvm-readelf -d {} + 2>/dev/null |
+        sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u)
+    [ -n "$more" ] || break
+done
+find "$to" -type f \( -name '*.so*' -o -path '*/bin/*' -o -path '*/libexec/*' \) -exec llvm-strip --strip-unneeded {} \;
+
+# Whose work this is.
+cp "$root/LICENSE" "$to/LICENSES/GPL-2.0.txt"
+sed -n '1,/\*\//p' "$root/apps/kit/qrcodegen.h" >"$to/LICENSES/qrcodegen-MIT.txt"
+cat "$webkit/Source/WebCore/LICENSE-LGPL-2.1" "$webkit/Source/WebCore/LICENSE-APPLE" >"$to/LICENSES/WebKit.txt"
+cp "$webkit/Source/ThirdParty/skia/LICENSE" "$to/LICENSES/Skia.txt"
+for file in "$to"/lib/*.so.* "$to"/share/fonts/*; do
+    name=$(basename "$file")
+    package=$(cd "$sysroot/var/lib/dpkg/info" 2>/dev/null && grep -lE "/$name(\$|\.)" ./*.list 2>/dev/null | head -1 | sed 's/^\.\///;s/\(:arm64\)\{0,1\}\.list$//') || true
+    [ -z "$package" ] || [ ! -e "$sysroot/usr/share/doc/$package/copyright" ] ||
+        cp -L "$sysroot/usr/share/doc/$package/copyright" "$to/LICENSES/$package.txt"
+done
+cp -a "$to/." "$out/"

@@ -232,9 +232,11 @@ unless it says measured.
 
 - **The 2 ms after the power chip's bus reset can go** (`spl:twsi_i2c_init`). Linux's `i2c-mv64xxx` writes the same 0
   to the same register and goes on at once, on every start of every unit. The first exchange still has to be checked by its
-  acknowledge, as it is today, and a unit's bus must come up over many starts.
+  acknowledge, as it is today, and a unit's bus must come up over many starts. Written as `spl:twsi-reset-5us`: 42 RAM
+  set-up traces are unchanged but for the wait. On no unit.
 - **The loader's own device tree moves down by eight bytes** with the data cache off, 35,848 bytes, about 1 ms by guess.
   Placing it right when the package is made saves the move, if the card controller's alignment still holds.
+  `bird-boot` needs no such tree, so step 3 removes this without a change here. Not worth doing before it.
 - **`spl:card-landed`**, a safety net for the controller's own copying: a mark in the last word of each of the 15 pieces.
   If one is still there after a transfer that was reported as good, the card is read again through the CPU. Without it
   BL31 would start from memory that never got it, and A would stay dark (found by the review of loader 2). 116 bytes. The
