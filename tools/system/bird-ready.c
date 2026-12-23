@@ -142,15 +142,31 @@ static void same(const char *name, const char *want, size_t size)
         scripts(name);
 }
 
-static void control(const char *name, const char *value)
+static bool put(const char *name, const char *value)
 {
     int fd = open(path(name), O_WRONLY | O_TRUNC | O_CLOEXEC);
     size_t size = strlen(value);
     bool done = fd >= 0 && write(fd, value, size) == (ssize_t)size;
     if (fd >= 0)
         close(fd);
-    if (!done)
+    return done;
+}
+
+static void control(const char *name, const char *value)
+{
+    if (!put(name, value))
         scripts(name);
+}
+
+/* H700 speed grades 0, 2 and 4 have no 1512 MHz step, and Linux then refuses
+ * both values with the EINVAL it also gives for real faults. Its list of boost
+ * steps tells them apart: one empty line. Read only after a refusal. */
+static void turbo(const char *value)
+{
+    char steps[64];
+    if (!put(CPU "cpufreq/boost", value) &&
+        (load(CPU "cpufreq/policy0/scaling_boost_frequencies", steps, sizeof steps) != 1 || *steps != '\n'))
+        scripts("cpufreq/boost");
 }
 
 static void directory(const char *name, mode_t mode)
@@ -451,7 +467,7 @@ static void finish(void)
     control(GPU "devfreq/1800000.gpu/governor", governor("system.gpuperf", gpu, "simple_ondemand\n"));
     control("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
             is("rumble.enabled", "0") ? "0\n" : "1\n");
-    control(CPU "cpufreq/boost", is("enable.turbo-mode", "1") ? "1\n" : "0\n");
+    turbo(is("enable.turbo-mode", "1") ? "1\n" : "0\n");
     start_volume();
     contract(APPS_READY, "bird-application-v1");
     /* Past this point a game can run. It holds full speed, and the

@@ -242,6 +242,7 @@ def part_payload(release, name):
 
 def prepare(work, count=2, *, parts=False):
     u.LOADER, u.LOADER_BYTES = hashlib.sha256(LOADER).hexdigest(), len(LOADER)
+    u.LOADERS = {u.LOADER: u.LOADER_BYTES}
     key = work/"release"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")

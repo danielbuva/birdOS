@@ -222,7 +222,7 @@ unless it says measured.
 | 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game`. Timing marks are on main |
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | about 55 ms, everything. Less after step 3, which reads less | dani at A, one session with 3 | Codex |
 | 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
-| 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init` |
+| 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init`. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 

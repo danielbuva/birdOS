@@ -216,6 +216,24 @@ class Ready(unittest.TestCase):
                 self.handed_over("prepare" if "max_freq" in name else "finish")
         self.handed_over("finish")  # the first half never ran
 
+    def test_a_chip_without_the_boost_step(self):
+        """A folder refuses the write, as Linux does for speed grades 0, 2 and 4.
+        The refusal is EINVAL in 7.0.11, read in its source."""
+        boost, steps = self.root/CPU/"cpufreq/boost", self.root/CPU/"cpufreq/policy0/scaling_boost_frequencies"
+        boost.unlink()
+        boost.mkdir()
+        for value in ("0", "1"):
+            (self.root/SYSTEM_CFG).write_text(SETTINGS.replace("turbo-mode=1", "turbo-mode="+value))
+            for listed, code in (("\n", 0), ("1512000 \n", 42), ("", 42), (None, 42)):
+                with self.subTest(value=value, listed=listed):
+                    steps.unlink(missing_ok=True)
+                    if listed is not None:
+                        steps.write_text(listed)
+                    (self.root/"run/bird/application-contract-ready").unlink(missing_ok=True)
+                    self.assertEqual(self.run_tool("prepare").returncode, 0)
+                    self.assertEqual(self.run_tool("finish").returncode, code)
+                    self.assertEqual((self.root/"run/bird/application-contract-ready").exists(), code == 0)
+
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")
         self.assertEqual([self.run_tool(h).returncode for h in ("prepare", "finish")], [0, 0])

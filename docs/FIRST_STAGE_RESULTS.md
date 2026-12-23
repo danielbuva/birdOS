@@ -283,7 +283,8 @@ need the [trial and recovery plan](#trial-and-recovery-on-b).
 or a failed firmware read could leave the screen dark before safe mode
 can help. A failed final tree read reaches BL31 with no usable tree.
 A slow card could lose the gain on the three extra reads. The marks
-could be absent even on a working start. Updates require `fe50103b`.
+could be absent even on a working start. Builds up to 15 update only on `fe50103b`
+([supported loaders](ONE_BUILD_UPDATE.md#supported-loaders)).
 
 ## Loader 2
 

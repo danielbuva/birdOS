@@ -475,12 +475,22 @@ class OneBuild(BuildFixture):
                 subprocess.run(["openssl", "pkey", "-in", root/"e", "-pubout", "-out", root/"p"], check=True)
                 refused("RSA public keys", body, sig, root/"p")
 
-    def test_a_build_names_the_one_loader(self):
-        path = self.root/"other"
-        fixture(path/"boot", path/"runtime", "v2", ["music"])
-        with patch.object(u, "LOADER", "0"*64):
-            u.sign_build(path, self.key, 2, 1)
-        self.assertRaisesRegex(ValueError, "not signed for this loader", u.verify_build, path, self.pub)
+    def test_a_build_names_its_loaders(self):
+        first, second = u.LOADERS
+        self.assertEqual(first, u.LOADER)
+        both = u.verify_build(self.bundle("v2", 2, 1), self.pub, second)
+        self.assertEqual(set(both["loaders"]), {first, second})
+        for release, only, other in (("v3", first, second), ("v4", second, first)):
+            with patch.object(u, "LOADERS", {only: 1}):
+                path = self.bundle(release, 3, 1)
+            u.verify_build(path, self.pub, only)
+            before = u.inventory(self.root)
+            for refused in (other, "0"*64):
+                self.assertRaisesRegex(ValueError, "not signed for this card's loader", u.install_build,
+                                       self.flash, self.data, path, self.pub, loader=refused)
+                self.assertRaisesRegex(ValueError, "not signed for this card's loader", u.repair_build,
+                                       self.flash, self.data, path, self.pub, loader=refused)
+            self.assertEqual(u.inventory(self.root), before)
 
     def test_refusals_leave_the_card_unchanged(self):
         before = u.inventory(self.root)
