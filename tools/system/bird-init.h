@@ -202,9 +202,12 @@ static const struct service services[] = {
     /* The image's first files are the boot's and the first game's
      * (system-boot-order.txt). Have them in memory before a game is chosen.
      * Without idle_io every other card read waits behind it. */
-    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
+    /* The selected SYSTEM and storage were mounted and verified by early init.
+     * Start the same bounded warming at the first schedule, not after coldplug;
+     * the worker yields on a content request and never runs at normal priority. */
+    { .name = "bird-readahead", .kind = ONESHOT, .nice = 19, .idle_io = true,
       .if_exists = "/flash/SYSTEM", .ignore_failure = true,
-      .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
+      .argv = ARGV("/usr/sbin/bird-init", "--readahead-system") },
     /* The replay loads ramoops. Save how the previous boot ended
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,

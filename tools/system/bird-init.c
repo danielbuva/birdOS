@@ -42,6 +42,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <dirent.h>
+#include "bird-readahead.h"
 
 #define ARRAY(a) (sizeof(a) / sizeof((a)[0]))
 #define MS 1000000LL
@@ -116,6 +117,19 @@ static long long now(void)
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+/* Keep pre-schedule marks in memory: don't add log writes to the path
+ * being measured. CLOCK_BOOTTIME shares the readiness /proc/uptime origin. */
+static struct { const char *label; long long us; } boot_marks[12];
+static size_t boot_mark_count;
+static void boot_mark(const char *label)
+{
+    struct timespec t;
+    if (pid1 && boot_mark_count < ARRAY(boot_marks) && !clock_gettime(CLOCK_BOOTTIME, &t)) {
+        boot_marks[boot_mark_count].label = label;
+        boot_marks[boot_mark_count++].us = (long long)t.tv_sec * 1000000LL + t.tv_nsec / 1000;
+    }
 }
 
 static void say(const char *fmt, ...)
@@ -1097,6 +1111,7 @@ static void prepare(void)
 {
     if (pid1)
         early_mounts();
+    boot_mark("early-mounts-done");
     for (size_t k = 0; k < ARRAY(directories); k++) {
         mkdir(path(directories[k].path), directories[k].mode);
         unsigned uid, gid;
@@ -1104,10 +1119,12 @@ static void prepare(void)
                                              chown(path(directories[k].path), uid, gid)))
             say("owner of %s: %s", directories[k].path, directories[k].owner);
     }
+    boot_mark("directories-done");
     for (size_t k = 0; k < ARRAY(links); k++)
         if (symlink(links[k].target, path(links[k].path)) && errno != EEXIST)
             say("link %s: %s", links[k].path, strerror(errno));
     logfd = open(path("/run/bird/log/init"), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0640);
+    boot_mark("links-done");
     if (pid1) {
         for (size_t k = 0; k < ARRAY(sysctls) && sysctls[k].file; k++)
             write_file(sysctls[k].file, sysctls[k].value);
@@ -1125,10 +1142,13 @@ static void prepare(void)
         if (sethostname("birdOS", 6))
             say("hostname: %s", strerror(errno));
     }
+    boot_mark("controls-done");
     mkdir(path("/sys/fs/cgroup/bird"), 0755);
     if (pid1)
         random_seed();
+    boot_mark("seed-dispatched");
     machine_id();
+    boot_mark("machine-id-done");
 }
 
 static int control_socket(void)
@@ -1653,8 +1673,22 @@ int main(int argc, char **argv)
         return client_run(argc, argv);
     if (argc == 2 && !strcmp(argv[1], "--overlays"))
         return mount_overlays();
+    if (argc == 2 && !strcmp(argv[1], "--readahead-system")) {
+        long io = syscall(SYS_ioprio_get, 1, 0);
+        if (io < 0 || (io >> 13) != 3 || getpriority(PRIO_PROCESS, 0) != 19) {
+            puts("bird-readahead status=unavailable bytes=0 reason=priority");
+            return 0; /* Optional warming must not compete at normal priority. */
+        }
+        size_t bytes;
+        enum bird_prefetch_result result = bird_prefetch("/flash/SYSTEM", "/run/bird", &bytes);
+        printf("bird-readahead status=%s bytes=%zu\n",
+               result == PREFETCH_COMPLETE ? "complete" :
+               result == PREFETCH_CANCELLED ? "cancelled" : "unavailable", bytes);
+        return result == PREFETCH_UNAVAILABLE ? 1 : 0;
+    }
     boot_ns = now();
     pid1 = getpid() == 1;
+    boot_mark("main-entry");
     if (!pid1) {
         root = getenv("BIRD_INIT_ROOT");
         if (!root)
@@ -1683,10 +1717,14 @@ int main(int argc, char **argv)
     sigfd = signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK);
     timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
     ctlfd = control_socket();
+    boot_mark("control-setup-done");
     watch(sigfd);
     watch(timerfd);
     watch(ctlfd);
     schedule();
+    boot_mark("initial-schedule-done");
+    for (size_t i = 0; i < boot_mark_count; i++)
+        say("boot-mark %s uptime_us=%lld", boot_marks[i].label, boot_marks[i].us);
 
     for (;;) {
         struct epoll_event ev[4];

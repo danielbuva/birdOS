@@ -2,6 +2,7 @@ usr/bin/aplay 100
 usr/bin/bash 100
 usr/bin/bird-dev 100
 usr/bin/bird-gain 100
+usr/bin/bird-ready 100
 usr/bin/busybox 100
 usr/bin/chksysconfig 100
 usr/bin/coreutils 100

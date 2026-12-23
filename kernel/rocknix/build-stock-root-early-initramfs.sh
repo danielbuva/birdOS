@@ -511,14 +511,21 @@ awk '
 	$0 == "  rm -f /sysroot/dev/init.log" { print $0 " /sysroot/storage/init.log"; next }
 	$0 == "  rm -f /sysroot/storage/init.log" { next }
 	$0 == "# move some special filesystems" {
+		print "printf \"bird-handoff mark=before-handoff\\n\" >/dev/kmsg || :"
 		print "/bird-early.sh handoff"
+		print "printf \"bird-handoff mark=before-moves\\n\" >/dev/kmsg || :"
 		print ""
 	}
 	# SYSTEM links /bin/sh to Bash. The pinned overlay script and its
 	# BusyBox utilities can share one executable on the cold squashfs path.
 	$0 == "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup" {
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-enter\\n\" >/sysroot/dev/kmsg || :"
 		print "/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup"
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-exit\\n\" >/sysroot/dev/kmsg || :"
 		next
+	}
+	$0 == "exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}" {
+		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=switch-root\\n\" >/sysroot/dev/kmsg || :"
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"

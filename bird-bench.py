@@ -224,6 +224,14 @@ def init_boundaries(log, steps):
         done = timestamp("bird-init step=done")
         banner = timestamp(r"systemd\[1\]: systemd \S+ running in system mode(?: .*)?")
         interval("done_to_systemd_banner", done, banner)
+        marks = [timestamp("bird-handoff mark=" + label) for label in
+                 ("before-handoff", "before-moves", "overlays-enter", "overlays-exit", "switch-root")]
+        if done is not None and all(mark is not None for mark in marks) and [done, *marks] == sorted([done, *marks]):
+            for name, start, end in zip(("done_to_handoff", "handoff", "mount_moves",
+                                          "overlays_call", "overlays_to_switch_root"),
+                                         [done, *marks[:-1]], marks):
+                interval(name, start, end)
+            intervals["switch_root_mark"] = marks[-1] / 1000
         setup = timestamp("kernel-overlays-setup: setup base modules")
         ready = timestamp("kernel-overlays-setup: done")
         if None not in (done, setup, ready, banner) and done <= setup <= ready <= banner:
@@ -418,6 +426,11 @@ def collect(proc):
                 "ascii", errors="replace")
         except FileNotFoundError:
             sample["application_contract"] = None
+        try:
+            sample["profile_contract"] = Path(APPLICATION_PATH).with_name("profile-contract-ready").read_bytes().decode(
+                "ascii", errors="replace")
+        except FileNotFoundError:
+            sample["profile_contract"] = None
         # The coordinator continues past failed steps. systemctl --failed
         # alone cannot distinguish those boots from clean ones.
         try:
@@ -543,7 +556,7 @@ def collect_boot_clock(proc):
 '''
 
 
-def parse_boot(log, application_contract=None):
+def parse_boot(log, application_contract=None, profile_contract=None):
     # Remember the first line of each kind even when its fields are invalid.
     patterns = {
         "launcher_start": (r"^direct launcher start\b", r"^direct launcher start boot_ms=([0-9]+)$"),
@@ -573,6 +586,11 @@ def parse_boot(log, application_contract=None):
         application_contract or "")
     if contract:
         metrics["application_ready"] = int(contract[1]) * 1000 + int(contract[2]) * 10
+    profile = re.fullmatch(
+        r"contract_revision=bird-profiles-v1\npublished_uptime=([0-9]+)\.([0-9]{2})\n",
+        profile_contract or "")
+    if profile:
+        metrics["profile_ready"] = int(profile[1]) * 1000 + int(profile[2]) * 10
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
@@ -666,7 +684,8 @@ def collect_sample(kind, expected_boot=None, settle=0, label=None):
     sample = json.loads(output)
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
-        sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract")))
+        sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract"),
+                                 sample.get("profile_contract")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks"), sample.get("sysboot_sizes")))
         if "boot_volume_applied_ms" in sample:
             sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
@@ -1111,7 +1130,7 @@ def print_report(datasets, *, navigate_ms=None):
                 # Pair each readiness event with its own offset before
                 # summarizing. This also works for earlier --clock captures.
                 offset = values["counter_minus_boottime"]
-                for gate in ("storage_ready", "application_ready"):
+                for gate in ("storage_ready", "profile_ready", "application_ready"):
                     if gate in values:
                         values["counter_to_" + gate] = offset + values[gate]
             for name, value in values.items():
@@ -1147,7 +1166,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            optional = key[2] == "boot_volume_applied" or key[2].startswith(
+            optional = key[2] in ("boot_volume_applied", "profile_ready") or key[2].startswith(
                 ("init_", "release_", "autostart_", "systemd_", "counter_", "uboot_", "falcon_"))
             if optional and len(metrics[key]) != len(valid):
                 summary.pop(key)

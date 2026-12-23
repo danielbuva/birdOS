@@ -88,6 +88,7 @@ done
 /usr/bin/busybox mount --move /run /sysroot/run
 /usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup
 BACKUP_FILE=$(ls -1 /sysroot/storage/.restore/??????????????.tar 2>/dev/null | head -n 1)
+exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}
 if [ -f "$BACKUP_FILE" ]; then echo "$BACKUP_FILE"; fi
   rm -f /sysroot/dev/init.log
   rm -f /sysroot/storage/init.log
@@ -147,6 +148,14 @@ diff -u - "$PAYLOAD/handoff" <<'EOF'
 /bird-early.sh handoff
 /usr/bin/busybox mount --move /run /sysroot/run
 /usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup
+EOF
+sed -n 's/.*bird-handoff mark=\([a-z-]*\).*/\1/p' "$PAYLOAD/init" >"$PAYLOAD/handoff-marks"
+diff -u "$PAYLOAD/handoff-marks" - <<'EOF'
+before-handoff
+before-moves
+overlays-enter
+overlays-exit
+switch-root
 EOF
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
@@ -315,7 +324,8 @@ diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
 (
 cd "$PAYLOAD"
 sed -n '/^for i in /,/^done$/p; /^BACKUP_FILE=/,$p' "$PAYLOAD/init" |
-    sed -e 's|/proc/mounts|mounts|g' -e 's|/sysroot/|sysroot/|g' >tail.sh
+    sed -e '/^exec .* switch_root /d' -e '/bird-handoff mark=switch-root/d' \
+        -e 's|/proc/mounts|mounts|g' -e 's|/sysroot/|sysroot/|g' >tail.sh
 mkdir -p sysroot/storage sysroot/dev
 touch sysroot/dev/init.log sysroot/storage/init.log
 printf '/dev/mmcblk0p1 sysroot/flash vfat ro 0 0\n/dev/loop1 sysroot/storage ext4 rw 0 0\n/dev/other sysroot/storage/sub tmpfs rw 0 0\n' >mounts

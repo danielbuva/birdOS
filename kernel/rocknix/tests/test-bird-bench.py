@@ -178,6 +178,20 @@ ActiveEnterTimestampMonotonic=5760421"""
             "0.471532", "0.800000").replace("3.709254", "2.709254")), {})
         self.assertEqual(read(start + done + banner.replace("[1]", "[10]")), dict(pid1_to_steps=48.508))
 
+    def test_handoff_marks_require_complete_ordered_single_trace(self):
+        device = {}
+        exec(BENCH["DEVICE_COLLECTOR"], device)
+        start = "[    0.500000] bird-init step=mount_flash\n[    0.800000] bird-init step=done\n"
+        names = ("before-handoff", "before-moves", "overlays-enter", "overlays-exit", "switch-root")
+        marks = [f"[    1.{i}00000] bird-handoff mark={name}\n" for i, name in enumerate(names)]
+        def read(log):
+            return device["init_boundaries"](log, device["init_steps"](log))
+        self.assertEqual(read(start + "".join(marks)), dict(done_to_handoff=200, handoff=100,
+                         mount_moves=100, overlays_call=100, overlays_to_switch_root=100,
+                         switch_root_mark=1400))
+        for bad in (marks[:-1], marks + marks[-1:], [marks[1], marks[0].replace("1.0", "1.2"), *marks[2:]]):
+            self.assertEqual(read(start + "".join(bad)), {})
+
     def test_crng_ready_requires_a_single_kernel_marker(self):
         device = {}
         exec(BENCH["DEVICE_COLLECTOR"], device)
@@ -359,6 +373,15 @@ ActiveEnterTimestampMonotonic=5760421"""
         for marker in (None, CONTRACT[:-1], CONTRACT * 2, CONTRACT.replace("v1", "v2"),
                        CONTRACT.replace("9.60", "9.6x"), CONTRACT.replace("9.60", "9.6")):
             self.assertEqual(parse(SAMPLE_LOG, marker), parse(SAMPLE_LOG))
+
+    def test_profile_readiness_is_optional_and_independent(self):
+        parse = BENCH["parse_boot"]
+        profile = "contract_revision=bird-profiles-v1\npublished_uptime=1.45\n"
+        self.assertEqual(parse(SAMPLE_LOG, CONTRACT, profile)["metrics"],
+                         dict(EXPECTED, application_ready=9600, profile_ready=1450))
+        for bad in (None, profile[:-1], profile * 2, profile.replace("v1", "v2"),
+                    profile.replace("1.45", "1.4")):
+            self.assertEqual(parse(SAMPLE_LOG, CONTRACT, bad), parse(SAMPLE_LOG, CONTRACT))
 
     def test_real_log_and_later_input(self):
         parse = BENCH["parse_boot"]
@@ -664,6 +687,8 @@ class DeviceCollectorTests(unittest.TestCase):
             (installed / "deploy-manifest.tsv").write_bytes(manifest)
             marker = proc / "application-contract-ready"
             marker.write_text(CONTRACT)
+            profile = "contract_revision=bird-profiles-v1\npublished_uptime=1.45\n"
+            (proc / "profile-contract-ready").write_text(profile)
             boot_log = proc / "boot.log"
             failure = "Bird autostart step failed: setup status=1"
             boot_log.write_text("unrelated chatter\n" + failure + "\n")
@@ -699,6 +724,7 @@ class DeviceCollectorTests(unittest.TestCase):
             self.assertEqual(sample["failed_units"], ["bad.service"])
             self.assertEqual(sample["launcher_log"], SAMPLE_LOG)
             self.assertEqual(sample["application_contract"], CONTRACT)
+            self.assertEqual(sample["profile_contract"], profile)
             self.assertEqual(sample["failed_autostart_steps"], [failure])
             sample.update(kind="boot", **BENCH["parse_boot"](SAMPLE_LOG, CONTRACT))
             out = io.StringIO()
