@@ -84,7 +84,7 @@ Move those over, then remove it.
 
 ## Order from here
 
-1. **Real cards of other systems, as images.** The layouts come from documentation and other projects' code. One image of each system will show what is wrong.
+1. **Real cards of other systems, as images.** The layouts come from documentation and other projects' code. One image of each system will show what is wrong. Deferred by dani on 2026-12-23.
 2. **Start a converted card** on A, with games, a save and favorites.
 3. **Collections in the menu.** The files are there.
 4. **Real cards.** The system asks for permission and hands the program one open card: `authopen` on macOS, UDisks on Linux, an
