@@ -112,6 +112,12 @@ the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
 
+For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
+This leaves proper's separate `card-quick` item in place. The linked
+[card scripts](check/spl_waits.py) check the first setup and the original
+waits on retry, including re-identification during DMA recovery. See
+[short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
+
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
 check also runs the AArch32 entry in QEMU, follows the record through

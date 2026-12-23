@@ -17,6 +17,12 @@
     "scope": "Legacy MMC0 IDMA, uncached data and one PIO recovery. Intermediate host review only.",
     "evidence": "docs/FIRST_STAGE_RESULTS.md#card-controller-reads"
   },
+  "spl-first-stage-2": {
+    "sha256": "cca62faa6ebbdc7e6630d473eeb3b41eee7a0625454fc927114eba8b63c5b48f",
+    "recipe": "kernel/uboot-fast/jump/build.sh first-stage-2, pinned GCC 15.2.0",
+    "scope": "Loader 1 SPL plus card-idma and card-waits. Proposal for B, host and guest only.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#short-card-waits"
+  },
   "bl31-reference": {
     "sha256": "50012f7cda71d97b8a2c3c1955a778e679528de8fd3f74132e36c1af33d6fe7a",
     "recipe": "TF-A 2.12.0, sun50i_h616, jump/build.sh, bl31-reference.elf",

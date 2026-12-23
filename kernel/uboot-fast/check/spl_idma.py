@@ -73,7 +73,8 @@ class Engine:
             assert address + size <= self.b.destination or address >= self.b.destination + len(self.buf)
 
     def changed(self, field):
-        return self.mode == field and self.b.inits == 2
+        return (self.mode == field and self.b.first_inits is not None and
+                self.b.inits == self.b.first_inits + 1)
 
     def cid(self):
         return [0x11223344, 0x55667788, 0xabcdef01, 0x12345678 ^ int(self.changed("cid"))]
@@ -258,7 +259,7 @@ class Engine:
         assert not self.h[0x80] and not self.h[0x8c]
         if self.target == len(self.b.transfers):
             self.retry += 1
-            assert self.b.inits == 2 and not self.stopping
+            assert self.b.inits == self.b.first_inits + 1 and not self.stopping
             assert self.b.now - self.started <= 2_300_000
 
     def check(self):
@@ -272,7 +273,7 @@ class Engine:
             return
         assert not self.may_write
         assert not self.h[0x80] and not self.h[0] & (RESET | ENABLE) and not self.h[0x8c]
-        assert b.inits == 1 + failed
+        assert b.inits == b.first_inits + failed
         expected = []
         for part in range(1, len(b.transfers) + 1):
             engine = part >= 3 and (not failed or part <= n)

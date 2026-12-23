@@ -2,8 +2,8 @@
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
-saved for review. Loader 2's DMA reads and quiet BL31 passed the host
-checks. The full build with short card waits is in progress.
+saved for review. The first Loader 2 build passed the host and guest
+checks. The independent repeat build is in progress.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -36,6 +36,10 @@ placement and error paths. It cannot measure latency.
 | Counted | BL31 reference ELF | 36,864 bytes of text. LLVM and the A53 optimizer agree on 936 branch targets, 367 backward targets and 266 call targets |
 | Counted | A53 visits from `bl31_main` to GIC setup with a ready UART, excluding two extension calls | 19,839 to 5,091, same 5,091 outside the logger |
 | Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
+| Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
+| Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
+| Counted | Loader 2 first full build | 475,136 bytes. 42 RAM pairs, 42 SD cases, 174 extra DMA cases and 37 setup scripts passed |
+| Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
@@ -410,6 +414,46 @@ Before any change the linked DMA SPL requests 2,000, 1,000, 10, 300,
 cover the power cycle, host reset, two hardware reset waits and the
 waits around CMD0. Each busy reply to ACMD41 adds another 1,000 µs.
 Re-identification after a forced DMA error repeated the full sequence.
+
+The boot ROM has already fetched SPL from this card. The
+[SPL patch](../kernel/uboot-fast/jump/patches/card-waits.patch) therefore
+tries the shorter waits once. It keeps the pulses and threshold setup.
+The linked sequence for an immediately ready controller and card is
+50, 1, 10, 300, 50 and 50 µs. At `0x26054` the helper selects 50 or
+the original delay with a byte at `0x4ff80024`. At `0x27c78` the host
+reset loop requests 1 µs per poll up to 1,000 polls on the short attempt,
+then 1,000 µs once on any later setup. Each requires the reset bits
+to clear before driving the hardware reset line.
+
+At first identification ACMD41 uses 50 µs between busy replies, with
+a one-second deadline. The original 1,001 chances at 1 ms spacing
+remain for the full attempt. The retry encloses all of `mmc_init`
+through bus width and speed selection. Failure there also earns a full
+setup before the normal mode search. The switch to full waits stays
+set even on initial success, so subsequent DMA recovery pays the full
+waits. A warm start begins afresh. With the BSS initially filled with
+`0xa5`, the linked clear loop at `0x22e00` zeroed exactly
+`[0x4ff80000,0x4ff80298)`, including the switch, table and PIO latch.
+
+The [card scripts](../kernel/uboot-fast/check/spl_waits.py) include a
+card that became ready on reply 401, one that exhausted the short
+attempt and needed four more replies, and one that first succeeded on
+the last full poll. A silent card, one busy through both attempts and
+a stuck controller reset all reached `hang` without a firmware request
+or a completed record. A reset clearing on poll 75, a failed first
+reset, a stuck clock update and individual command faults exercised
+the recovery paths. These are synthetic inputs. The scripts check
+ordering, reset writes, poll limits and actual delay arguments.
+
+The A53 optimizer and LLVM agree on 870 branch targets, 360 backward
+targets and 196 call targets in 36,628 bytes of text. The SPL now uses
+304 more bytes than the previous step. Its ROM read size stays fixed.
+The packaged loader
+`0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4`
+matched the early SPL joined to the previous step's FIT, including
+all three ELFs used for that check. Proper and the FIT stayed unchanged.
+FEL placement, EL3 cache behavior, A32 entry, control tree placement,
+BL31 and the marks in the Linux tree at the EL2 switch passed again.
 
 ## Trial and recovery on B
 
