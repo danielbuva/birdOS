@@ -105,3 +105,72 @@ whether /init starts. Preserve the fixed 23 built-in contract, stable
 input event0–4, codec, GPU and display, MMC and serial, plus attached USB/
 BT/accessibility, HDMI/audio, Wi-Fi, offline repair and crashlog.
 Do not make an absence-of-source evidence claim about downloaded ports.
+
+## Isolated linked and board-model experiments (host / guest, experimental)
+
+Seven separate candidates use the same pinned prepared Linux tree and
+clock-search baseline, same Debian Clang/LLD 19.1.7 and deterministic
+build identity. For each we restored that baseline config, disabled
+only the named group, resolved olddefconfig and linked the complete
+Image. The semantic config diff is exactly the intended symbols below;
+both raw panel DTBs are byte-identical in every group, and only those
+drivers disappear from the built-in inventory. The new
+`boot_cut_group=none` in kernel.sh retains the default; change it to a
+single named group for a disposable owner trial, then restore none.
+No group is selected by this evidence.
+
+| Group | Resolved config changes (y → n) | Image bytes | LZ4 bytes | Zstd bytes |
+| --- | --- | ---: | ---: | ---: |
+| clock-search control | none | 15,259,656 | 7,998,280 | 5,815,959 |
+| input | KEYBOARD_GPIO_POLLED, JOYSTICK_ADC | 15,259,656 | 7,995,126 | 5,814,238 |
+| clockchips | COMMON_CLK_VC3, COMMON_CLK_VC5 | 15,257,608 | 7,991,262 | 5,811,062 |
+| mhu | PLATFORM_MHU | 15,259,656 | 7,997,355 | 5,815,435 |
+| sdam | NVMEM_SPMI_SDAM | 15,259,656 | 7,998,384 | 5,816,290 |
+| mdio | MDIO_SUN4I | 15,259,656 | 7,998,275 | 5,816,249 |
+| thermal | THERMAL_MMIO | 15,259,656 | 7,998,697 | 5,816,318 |
+| mbus | ARM_SUN8I_A33_MBUS_DEVFREQ | 15,259,656 | 7,997,180 | 5,815,814 |
+
+Compression: same LZ4 1.10.0 -9 -T1, Zstd 1.5.7 -19 -T1 --check.
+This is an incremental host A/B link, not an independent SDK build or
+latency measurement. Compression size is not monotonic. Clockchips and
+input look useful for owner experiments from source and size; MHU and
+legacy MBUS are smaller; MDIO, SDAM and thermal have negligible or
+negative compressed-size effects and are not selected on size alone.
+No sum of individual savings is implied.
+
+**Guest board model:** built QEMU 8.2.2 from the [official release
+tarball](https://download.qemu.org/qemu-8.2.2.tar.xz) with its signature
+matching the [published release key](https://www.qemu.org/download/)
+fingerprint CEACC9E15534EBABB82D3FA03353C9CEF108B584. Tar SHA-256
+`847346c1b82c1a54b2c38f6edbd85549edeb17430b7d4d3da12620e2962bc4f3`.
+Applied the tracked h700-qemu.patch with zero fuzz; QEMU links with the
+existing documented aarch64-softmmu TCG/fdt configuration. The guest
+uses its real H700 model and the exact final overlaid trees, a disposable
+blank SD image, rootless Debian GCC14 static /init probe, not a card or
+complete SYSTEM.
+
+The prior clock control/trial run passed both panel trees at three PMIC
+bus speeds, three repeats each (36 starts). The optional
+`--all-devices` check now also compares every reported sysfs
+char/block number → path and class mapping against the first image of
+each matched run in addition to the fixed 23 device IDs. Four host
+inventory comparison cases plus nine recipe selection cases pass.
+The input-vs-clock-control strict run (36 starts) and a separate
+strict batch with clock control, pre-clock original and six other
+groups (144 starts) both pass for **both panel trees**, all speeds
+and repeats: **180 strict guest starts, zero reported inventory
+differences; 216 starts including the earlier fixed-table probe**.
+Each group has 18 strict own-image starts. This checks early device
+identity as modeled, not hotplug, actual thermal, electrical/display
+behavior, complete SYSTEM or first-app/recovery acceptance. Reported
+emulated timing is noisy and no time or power win is inferred.
+
+```sh
+python3 tools/cloud/check-boot-order.py --all-devices QEMU FINAL_DTB CONTROL_IMAGE TRIAL_IMAGE
+```
+
+Repeat with revised-panel FINAL_DTB. Owner complete both-profile guest
+startup then update/recovery and matched physical experiments remain
+necessary before selecting a group; preserve all external ports,
+USB/BT accessibility, HDMI/audio and stable full device identity. No
+combined group tested or authorized.
