@@ -52,7 +52,7 @@ leaves SYSTEM:
 | Part | LZ4 pack, bytes | Notes |
 | --- | ---: | --- |
 | Books (KOReader) | 47,534,080 | |
-| PortMaster | 41,222,144 | 111 MB more on first use |
+| PortMaster | 41,222,144 | 111 MB more on first use. About 11 MB less of both once the [x86-64 files go](../tools/system/README.md#second-pass-measured-on-build-15) |
 | Arcade: FBNeo, MAME 2003-Plus | 34,963,456 | |
 | PSP | 27,684,864 | |
 | 32-bit ports (Box86 and Box64 only) | 18,001,920 | Needs PortMaster |
