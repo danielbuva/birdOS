@@ -634,6 +634,17 @@ the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
 first launch of an arcade and a Mega Drive game, before and after.
 
+**An address of their own (2026-12-23, on `claude/project-thread-cjmaol`, needs a new base).** Packed or
+not, the same pages were still read, unpacked, changed and copied at every start. On build 15 that is
+3,350 pages of 4 KB for FBNeo, 2,964 for MAME 2003-Plus, 1,517 for Flycast and 184 to 296 for mGBA,
+Genesis Plus GX, Stella, PUAE and Beetle WonderSwan. The recipe links these eight for one address, and
+[one line in the C library](buildroot.patch) skips the table when a library lies where it was linked for.
+If the place is taken, it loads elsewhere as before. ARM64 build with Ubuntu's GCC 13 and LLD, glibc 2.41, under
+QEMU's user mode on this x86 host, so counts and not times: page faults while loading 3,195 to 19 (MAME 2003-Plus)
+and 1,644 to 20 (Genesis Plus GX, before its option tables were cut). Those 12 and 6 MB also no longer
+count as the game's own memory. Address randomization is lost for these cores only. Owed on a unit:
+cold and warm start and memory of an arcade, a Dreamcast and a Mega Drive game.
+
 Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
 command line), PipeWire's spare modules (audio checks need a guest first),
 disk repair tools, `swapon` and `pw-metadata` (ports run them), and `usr/lib32`

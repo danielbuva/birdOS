@@ -227,10 +227,23 @@ one() (
     output=${core}_libretro
     metadata=$output
     args=()
+    # These carry tens to hundreds of thousands of addresses to correct. As a plain
+    # table they are 36 MB of the first four. Packed (RELR) that is under 1 MB, but
+    # up to 13 MB of pages were still read, unpacked, changed and copied at every
+    # game start. Linked for an address of their own, where nothing else lies, the C
+    # library leaves them alone (0001-no-packed-relocations-at-offset-zero.patch). Only
+    # one core is ever loaded, so one address does for all. If it is taken, they
+    # load elsewhere as before.
+    fixed=
+    case "$core" in
+        fbneo|mame2003_plus|genesis_plus_gx|stella|flycast2021|mgba|beetle_wswan|puae2021)
+            fixed="-Wl,-z,pack-relative-relocs -Wl,-Ttext-segment=0x1000000000"
+            export LDFLAGS=$fixed ;;
+    esac
     case "$core" in
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
         fmsx) args=(-f /recipe/msx.mk) ;;
-        puae2021) args=("LDFLAGS=-Wl,--no-undefined -lm -lpthread") ;;
+        puae2021) args=("LDFLAGS=-Wl,--no-undefined $fixed -lm -lpthread") ;;
         beetle_pce_fast)
             output=${core/beetle/mednafen}_libretro
             metadata=$output
@@ -249,7 +262,7 @@ one() (
             fast="-Ofast -march=armv8-a+crc+fp+simd -mcpu=cortex-a53 -flto -frename-registers -ftree-vectorize -fomit-frame-pointer -fno-ident"
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-                "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math"
+                "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math $fixed"
             args=(-C build mgba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
@@ -267,7 +280,7 @@ one() (
             output=flycast_libretro
             metadata=$output
             cores_build_source_edits "$core"
-            args=(platform=H700 LDFLAGS_END=-Wl,--no-undefined ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
+            args=(platform=H700 "LDFLAGS_END=-Wl,--no-undefined $fixed" ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
         mupen64plus_next)
             output=parallel_n64_libretro
             metadata=$output
@@ -287,12 +300,6 @@ one() (
                 -DCMAKE_BUILD_TYPE=Release
             args=(-C build) ;;
         *) exit 2 ;;
-    esac
-    # These four carry hundreds of thousands of relative relocations: 36 MB
-    # of fbneo, mame2003_plus, genesis_plus_gx and stella is that table alone,
-    # read and unpacked at every game start. Packed (RELR) it is under 1 MB.
-    case "$core" in
-        fbneo|mame2003_plus|genesis_plus_gx|stella) export LDFLAGS=-Wl,-z,pack-relative-relocs ;;
     esac
     make -j4 CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
     case "$core" in
@@ -329,8 +336,12 @@ one() (
     install -m 644 "$info" "$dest/${core}_libretro.info"
     cd "$dest"
     "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
-    # A linker without RELR support ignores the option in silence.
-    if [[ -n ${LDFLAGS-} ]]; then "${prefix}readelf" -SW "$core"_libretro.so | grep -qF ' .relr.dyn '; fi
+    # A linker without RELR support ignores the option in silence, and so does a
+    # Makefile that sets its own flags.
+    if [[ -n $fixed ]]; then
+        "${prefix}readelf" -SW "$core"_libretro.so | grep -qF ' .relr.dyn '
+        "${prefix}readelf" -lW "$core"_libretro.so | grep -qE ' LOAD +0x0+ 0x0*1000000000 '
+    fi
     "${prefix}nm" -D --defined-only "$core"_libretro.so >"$work/exports"
     for symbol in api_version init deinit get_system_info load_game run serialize unserialize; do
         grep -q " retro_$symbol$" "$work/exports"
