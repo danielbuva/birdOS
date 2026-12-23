@@ -19,10 +19,15 @@ that birdjump started. This program feeds the timer over USB. A hang anywhere
 before the USB link is up, or in the system later, restarts the handheld into
 the working build. Nobody has to press a button.
 
+The timer's restart is hard, so it is only for a system that no longer runs.
+When this program stops answering, or takes too long, the handheld first
+restarts itself the normal way, with everything unmounted. A kernel that hangs
+after the card is mounted still ends in a hard restart.
+
 Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
 PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
 """
-import argparse, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, time
+import argparse, contextlib, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -128,8 +133,40 @@ devmem 0x030090b0 32 0x14af
 cut -d. -f1 /proc/uptime | { read -r t; echo $((t + %d)) >/run/bird-trial.new; mv /run/bird-trial.new /run/bird-trial; }
 [ -e /run/bird-trial-feeds ] && exit 0
 : >/run/bird-trial-feeds
-setsid sh -c 'while [ $(cut -d. -f1 /proc/uptime) -lt $(cat /run/bird-trial) ]; do devmem 0x030090b0 32 0x14af; sleep 2; done' </dev/null >/dev/null 2>&1 &
+cat >/run/bird-trial-feed <<'EOF'
+feed() { devmem 0x030090b0 32 0x14af; sleep 2; }
+while [ $(cut -d. -f1 /proc/uptime) -lt $(cat /run/bird-trial) ]; do feed; done
+# Nobody renewed it. Restart in order; the shutdown ends this loop.
+echo 'bird-trial: nobody renewed the trial, restarting' >/dev/kmsg
+systemctl --no-block start reboot.target
+for n in 1 2 3 4 5 6 7 8 9 10; do feed; done
+# The shutdown hangs. Leave the card written and read-only before the timer ends it.
+echo 1 >/proc/sys/kernel/sysrq; echo s >/proc/sysrq-trigger; sleep 1; echo u >/proc/sysrq-trigger
+EOF
+setsid sh /run/bird-trial-feed </dev/null >/dev/null 2>&1 &
 """ % FEED
+
+
+@contextlib.contextmanager
+def fed():
+    """Keep renewing while something else takes its time."""
+    done = threading.Event()
+
+    def renew():
+        while not done.wait(10):
+            try:
+                ssh(FEEDER, check=False, timeout=20)
+            except subprocess.TimeoutExpired:
+                pass
+
+    ssh(FEEDER)
+    worker = threading.Thread(target=renew, daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        done.set()
+        worker.join()
 
 
 def boot_id():
@@ -236,14 +273,15 @@ def main():
                 raise SystemExit("the trial restarted")
             ssh(FEEDER)
             time.sleep(10)
-        keep("trial.txt", "dmesg; cat /run/bird/log/init; ps")
-        if args.sample:
-            bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
-            (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
-        ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
-        good = "application-contract-ready" in ready and len(ready.split()) >= 2
-        if good and args.check:
-            good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
+        with fed():
+            keep("trial.txt", "dmesg; cat /run/bird/log/init; ps")
+            if args.sample:
+                bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
+                (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
+            ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
+            good = "application-contract-ready" in ready and len(ready.split()) >= 2
+            if good and args.check:
+                good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
         # The normal way out, so the data partition is unmounted.
         # The link can close before ssh reports; wait() below proves the restart.
         # The firmware's reset shortens the watchdog without reloading it, so with
