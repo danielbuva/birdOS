@@ -76,6 +76,12 @@ else
 	esac
 fi
 
+case "${BIRD_NATIVE_EARLY_INIT:-0}" in
+    0|'') NATIVE_EARLY_INIT=0 ;;
+    1) [ "$SOURCE_OVERLAY" = 1 ] || fail 'native early init requires --source-overlay'; NATIVE_EARLY_INIT=1 ;;
+    *) fail 'bad native early init mode' ;;
+esac
+
 validate_early_launcher_static_assets() {
 	EARLY_BASE=$PAYLOAD/opt/bird/launcher-base.xrgb
 	if [ "$EARLY_STATIC_ASSET_BYTES" -eq 852848 ]; then
@@ -684,6 +690,13 @@ bash -n "$PAYLOAD/bird-release-loader.sh" || fail 'release loader syntax failed'
 grep -Fq "BIRD_LOADER_RELEASE=$RELEASE_ID" \
 	"$PAYLOAD/bird-release-loader.sh" || fail 'release loader identity generation failed'
 
+if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
+    python3 "$ROOT/kernel/rocknix/native-early-shell.py" "$PAYLOAD/init" "$PAYLOAD/bird-init-shell"
+    bash -n "$PAYLOAD/bird-init-shell" || fail 'native continuation syntax'
+    CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
+        sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
+        --build bird-early-init --object "$WORK/bird-early-init.o" --output "$PAYLOAD/init"
+fi
 find "$PAYLOAD" -type d -exec chmod 0755 {} +
 find "$PAYLOAD" -exec touch -t 202601010000.00 {} +
 (
@@ -706,6 +719,9 @@ for DIR in $INIT_DIRS; do
 	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
 done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
+if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
+    cmp "$PAYLOAD/bird-init-shell" "$VERIFY/bird-init-shell" || fail 'verified native continuation changed'
+fi
 cmp "$PAYLOAD/etc/fstab" "$VERIFY/etc/fstab" || fail 'verified early mounts changed'
 cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'
