@@ -2,12 +2,13 @@ QEMU 8.2.2: a throwaway Allwinner H700 board for check-boot-order.py. It gives
 the kernel what it touches before /init and times each power-chip byte
 (H700_SLOW multiplies that). Its panel reports what it is told, for
 check-panel-wake.py. The card delivers at the real one's speed, for
-check-loader-start.py. Not a general H700 model.
+check-loader-start.py. Its crypto engine makes random numbers, for
+check-random-ready.py. Not a general H700 model.
 Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,493 @@
+@@ -0,0 +1,523 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -16,6 +17,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +#include "qemu/error-report.h"
 +#include "qemu/units.h"
 +#include "qemu/timer.h"
++#include "qemu/guest-random.h"
 +#include "sysemu/runstate.h"
 +#include "hw/boards.h"
 +#include "hw/qdev-properties.h"
@@ -310,6 +312,33 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    fclose(file);
 +}
 +
++/*
++ * The crypto engine, for its random numbers only: a task on any of its four
++ * channels fills its first target. H700_CE=silent: it never answers.
++ */
++#define CE 0x1904000
++static void ce_write(hwaddr a, uint32_t v)
++{
++    static uint32_t pending;
++    const char *how = getenv("H700_CE");
++    uint32_t task[11 + 14];     /* 8 words, 8 sources, the first target */
++
++    if (a == CE + 0x0c) {
++        pending &= ~v;
++        if (!pending) qemu_irq_lower(spi_in[91]);
++    } else if (a == CE + 0x10 && v & 1 && !(how && !strcmp(how, "silent"))) {
++        cpu_physical_memory_read((uint64_t)REG(CE) << 2, task, sizeof(task));
++        if ((task[1] & 0x7f) == 0x1c && task[7] <= 4096) {
++            g_autofree uint8_t *bytes = g_malloc(task[7]);
++            qemu_guest_getrandom_nofail(bytes, task[7]);
++            cpu_physical_memory_write((uint64_t)task[24] << 2, bytes, task[7]);
++            pending |= 1u << (task[0] & 3);
++            if (REG(CE + 8) & pending) qemu_irq_raise(spi_in[91]);
++        }
++    }
++    REG(CE + 0x0c) = pending;
++}
++
 +static void wr(void *o, hwaddr off, uint64_t v, unsigned size)
 +{
 +    uint64_t a = RBASE + off;
@@ -322,10 +351,12 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +            return;
 +        }
 +        *w = v;
++        if (a == 0x700000c) *w = 16000000u << 7 | (v & 3);  /* the RC oscillator, as measured */
 +        if (a == 0x7000118 && !v) state_dump();
 +        if (a >= 0x30090b0 && a <= 0x30090b8) wdt_write(a);
 +        if (a >= PI_CFG && a <= PI_DAT) pan_pins();
 +        if (a == TCON_GINT0) tcon_irq();
++        if (a >= CE && a <= CE + 0x10) ce_write(a, v);
 +        if (a == 0x5070004 && (v & (1 << 16))) {
 +            *w &= ~(1 << 16);
 +            timer_mod(adc_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 20000);
