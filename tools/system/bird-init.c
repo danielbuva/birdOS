@@ -1024,9 +1024,17 @@ static void early_mounts(void)
  * systemd-random-seed does, a per-card seed from the last boot is mixed in
  * and credited. A child does it, so PID 1 never waits on storage: it
  * replaces the seed with fresh bytes and syncs before crediting the old
- * one, so a seed is never credited twice. Without a seed it only saves
- * one for the next boot. */
+ * one, so an orderly start never credits a seed twice. The rename itself is
+ * not synced: a power cut in the first seconds can bring the old file back,
+ * and the next start then credits it again. Without a seed it only saves
+ * one for the next boot.
+ *
+ * That sync commits /storage's journal while the start still needs the card.
+ * With a kernel whose own generator has filled the pool (kernel.sh, trng)
+ * nobody waits for the credit: the old seed is only mixed in, and the fresh
+ * one is written once the start is over. */
 #define SEED_BYTES 512
+#define SEED_LATER_S 10
 static void random_seed(void)
 {
     if (fork())
@@ -1039,7 +1047,19 @@ static void random_seed(void)
     if (fd >= 0)
         close(fd);
     int rnd = open("/dev/urandom", O_WRONLY | O_CLOEXEC);
-    if (n == SEED_BYTES && rnd >= 0 && write(rnd, old, SEED_BYTES) == SEED_BYTES) {
+    if (getrandom(fresh, 1, GRND_NONBLOCK) == 1) {
+        if (n > 0 && rnd >= 0)
+            (void)!write(rnd, old, n);
+        n = 0;
+        /* PID 1 may hold signals back. A shutdown must not wait for this. */
+        sigset_t none;
+        sigemptyset(&none);
+        signal(SIGTERM, SIG_DFL);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        sleep(SEED_LATER_S);
+        if (getrandom(fresh, sizeof fresh, 0) != sizeof fresh)
+            _exit(1);
+    } else if (n == SEED_BYTES && rnd >= 0 && write(rnd, old, SEED_BYTES) == SEED_BYTES) {
         if (getrandom(fresh, sizeof fresh, GRND_INSECURE) != sizeof fresh)
             _exit(1);
     } else {

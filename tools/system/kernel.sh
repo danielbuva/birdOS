@@ -97,6 +97,7 @@ recipe_patch "$recipe/h700-power.patch" -p1 --fuzz=0
 cp "$recipe/axp717-charge.h" drivers/power/supply/
 recipe_patch "$recipe/h700-usb.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
@@ -149,6 +150,12 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# RetroArch's six overlays on /storage without a write to it at each start. Off
+# until the complete guest and A have run it.
+known_upper=0
+if [ "$known_upper" = 1 ]; then
+    recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
@@ -228,6 +235,23 @@ absent+=' MQ_IOSCHED_KYBER IOSCHED_BFQ'
 # page fault through one shared buffer and holds it during the card read, so
 # programs starting together waited for each other (docs/SD_CARD.md).
 absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
+# Isolated boot-audit trials, not a new default. Only one hardware-specific
+# group per Image so a changed device number or first-use regression can be
+# attributed and undone. See docs/BOOT_AUDIT_DEPENDENCIES.md.
+boot_cut_group=none
+case "$boot_cut_group" in
+    none) ;;
+    input) absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC' ;;
+    clockchips) absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5' ;;
+    mhu) absent+=' PLATFORM_MHU' ;;
+    sdam) absent+=' NVMEM_SPMI_SDAM' ;;
+    mdio) absent+=' MDIO_SUN4I' ;;
+    thermal) absent+=' THERMAL_MMIO' ;;
+    mbus) absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ' ;;
+    devfreq-event) absent+=' PM_DEVFREQ_EVENT' ;;
+    devfreq-passive) absent+=' DEVFREQ_GOV_PASSIVE' ;;
+    *) echo "unknown boot cut group: $boot_cut_group" >&2; exit 2 ;;
+esac
 for option in $absent; do scripts/config --disable "$option"; done
 scripts/config --enable SQUASHFS_FILE_DIRECT --enable SQUASHFS_COMPILE_DECOMP_MULTI
 scripts/config --set-str EXTRA_FIRMWARE \
@@ -241,6 +265,24 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# The kernel's own names and the exports no module of this build uses: about 0.5
+# of 5.9 MB that every start reads before the menu. Crash logs then hold
+# addresses, and kernel-names.py puts the names back from this build's
+# System.map. BUG and WARN lose their file and line the same way. MODVERSIONS
+# stays: a kernel tried from memory must not load modules that don't fit it.
+# Off until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
+nameless=0
+if [ "$nameless" = 1 ]; then
+    absent+=' KALLSYMS DEBUG_BUGVERBOSE'
+    for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
+    scripts/config --enable TRIM_UNUSED_KSYMS
+fi
+# Random numbers from the H700's own generator, ready before PID 1 starts. Off
+# until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
+trng=0
+if [ "$trng" = 1 ]; then
+    for option in CRYPTO_DEV_SUN8I_CE CRYPTO_DEV_SUN8I_CE_TRNG; do scripts/config --enable "$option"; done
+fi
 # Three-level page tables, one step less on a deep TLB miss and two pages less
 # for each process. Off until B has played on it
 # (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
@@ -266,6 +308,8 @@ done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
+[ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
+[ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.

@@ -35,7 +35,7 @@ CONFIG_RECORD = [len(IMPORTED_CONFIG), hashlib.sha256(IMPORTED_CONFIG).hexdigest
 
 def death(argv, operation, nth):
     """Run the CLI and exit without cleanup at the nth call of one file operation."""
-    owner = {"mkdir": Path, "unlink": Path, "rmdir": Path, "copyfileobj": shutil}.get(operation, os)
+    owner = {"mkdir": Path, "unlink": Path, "copyfileobj": shutil}.get(operation, os)
     original = getattr(owner, operation)
     calls = 0
 
@@ -225,7 +225,9 @@ class Exchanging(BuildFixture):
             put(home, "update/held/file", b"x")
             with patch.object(os, "rmdir", held):
                 u.clear(home/"update")
-            self.assertEqual(sorted(p.name for p in home.iterdir()), [f".lost-{n}" for n in range(1, number+1)])
+            self.assertEqual(sorted(p.name for p in home.parent.glob(".lost-*")),
+                             [f".lost-{n}" for n in range(1, number+1)])
+            self.assertEqual(list(home.iterdir()), [])
         # A file that is listed and stays is another fault.
         put(home, "update/file", b"x")
         with patch.object(os, "unlink", side_effect=PermissionError), self.assertRaises(PermissionError):
@@ -570,10 +572,11 @@ class OneBuild(BuildFixture):
                 refused("RSA public keys", body, sig, root/"p")
 
     def test_a_build_names_its_loaders(self):
-        first, second = u.LOADERS
+        first, second, *_ = u.LOADERS
         self.assertEqual(first, u.LOADER)
-        both = u.verify_build(self.bundle("v2", 2, 1), self.pub, second)
-        self.assertEqual(set(both["loaders"]), {first, second})
+        path = self.bundle("v2", 2, 1)
+        for loader in u.LOADERS:
+            self.assertEqual(set(u.verify_build(path, self.pub, loader)["loaders"]), set(u.LOADERS))
         for release, only, other in (("v3", first, second), ("v4", second, first)):
             with patch.object(u, "LOADERS", {only: 1}):
                 path = self.bundle(release, 3, 1)
@@ -691,7 +694,7 @@ class OneBuild(BuildFixture):
                 shutil.rmtree(self.root/part)
                 shutil.copytree(snapshot/part, self.root/part)
 
-        cuts = 0
+        cuts, died = 0, set()
         for action, end in (("build-install", "v2"), ("build-revert", "v1"),
                             ("build-install", "v2"), ("build-accept", "v2")):
             argv = [action, str(self.flash), str(self.data)] + (
@@ -709,6 +712,7 @@ class OneBuild(BuildFixture):
                     if code == 0:
                         break
                     cuts += 1
+                    died.add((action, operation))
                     # After any death one intact build is selected, and
                     # running the same command again finishes the job.
                     self.assertIn(self.active(), ("v1", "v2"), (action, operation, nth))
@@ -724,6 +728,7 @@ class OneBuild(BuildFixture):
             self.assertFalse(list(root.rglob(u.SCRATCH)))
             self.assertFalse(list(root.rglob("*.installing")))
         self.assertGreater(cuts, 20)
+        self.assertIn(("build-accept", "rmdir"), died)  # Also where rmtree does it.
         print(f"{cuts} process deaths: install, switch back, install, accept")
 
     def test_cli(self):

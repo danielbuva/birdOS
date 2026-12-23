@@ -8,7 +8,7 @@ person sets for themselves or a child. An optional [app](APPS.md). Nothing leave
 | Part | State |
 | --- | --- |
 | The app: [counting](../apps/playtime/playtime.c), [screens](../apps/playtime/screen.c), [recipe](../apps/playtime/build.sh) | On main. Builds into an 80 KB package. Host-tested, the screens also as an ARM program in an emulator |
-| Recorder hooks and the [limit program](../tools/system/bird-playlimit.c) in the base | On branch `dani/project-thread-v32bbo` until build 16 is frozen. Host-tested |
+| Recorder hooks and the [limit program](../tools/system/bird-playlimit.c) in the base | On main, merged after build 16 was frozen, so in no build yet. Host-tested |
 | On a handheld | Nothing tried |
 
 ## What others show

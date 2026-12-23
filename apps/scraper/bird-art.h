@@ -3,12 +3,13 @@
  *
  * No libc, no allocation and no picture format: a caller reads one small table
  * when a system is opened and one short run of bytes for the chosen game.
+ * Its details are one more sector of the same file.
  *
  *   SYSTEM.a, SYSTEM.b   the table, twice. The newest whole one counts.
- *   SYSTEM.pix           the pictures, only ever added to
+ *   SYSTEM.pix           the pictures and the details, only ever added to
  *
  * A picture is stored in 4x4 blocks of 8 bytes (BC1): the large one, up to
- * 320x320, and right behind it the same at a quarter of its width and height. */
+ * 288x272, and right behind it the same at a quarter of its width and height. */
 #ifndef BIRD_ART_H
 #define BIRD_ART_H
 
@@ -18,7 +19,8 @@ typedef unsigned int art_u32;
 typedef unsigned long long art_u64;
 
 #define ART_MAGIC 0x3154524144524942ULL /* "BIRDART1" */
-#define ART_SIDE 320U
+#define ART_WIDTH 288U                  /* the room beside the menu's list */
+#define ART_HEIGHT 272U
 #define ART_UNIT 512U                   /* pictures start on a card sector */
 #define ART_MAX_ENTRIES 65536U
 
@@ -30,10 +32,21 @@ struct art_entry {                      /* sorted by game */
     art_u64 game;                       /* art_hash of the path in library.catalog */
     art_u64 picture;                    /* which picture, so that games can share one */
     art_u32 at;                         /* in .pix, in ART_UNITs */
-    art_u16 width, height;              /* 0: looked for, and there is none */
+    art_u16 width, height;              /* 0: no picture, but perhaps details */
     art_u8 kind;                        /* B box, S in the game, T title screen, O the person's own */
-    art_u8 reserved[7];
+    art_u8 about_sum[3];                /* for the scraper: is what it knows still the same? */
+    art_u32 about;                      /* struct art_about in .pix, in ART_UNITs. 0: none */
 };
+/* Every text is plain ASCII, ends with a 0 and may be empty. */
+struct art_about {
+    art_u16 year;                       /* 0: not known */
+    art_u8 players;                     /* at most, 0: not known */
+    art_u8 reserved;
+    char genre[28], developer[40];
+    char publisher[40];                 /* empty when it is the developer */
+    char text[400];                     /* a description. Empty until there is a source */
+};
+_Static_assert(sizeof(struct art_entry) == 32U && sizeof(struct art_about) == ART_UNIT, "as on the card");
 
 static inline art_u64 art_hash(const char *path)
 {

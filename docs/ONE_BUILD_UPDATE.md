@@ -223,8 +223,9 @@ emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 
 ### Supported loaders
 
 `LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
-a card may hold: `fe50103b`, which new cards get, and `3fa22401`
-([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), on A). A build is signed for
+a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A since
+2026-12-23) and `3fa22401`
+([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back). A build is signed for
 all of them. An install or repair needs the exact bytes of one, and a build signed for
 that one. Nothing in the updater writes a loader.
 
@@ -233,7 +234,7 @@ Two rules since build 15:
 - Builds already on the card are not asked whether they were signed for its loader. The
   running build stays a valid base, and going back stays possible, after a loader change.
 - The new build's half checks the loader, not the installed half. Builds up to 15 check it
-  first and know only `fe50103b`, so on Loader 1 **Tools > Update** refuses there before the
+  first and know only `fe50103b`, so on Loader 1 or 2 **Tools > Update** refuses there before the
   new build's code runs. Such a card takes its next update
   [over the developer link](#over-the-developer-link), whose tool brings its own updater.
 
@@ -245,7 +246,8 @@ Over the link, install refuses while an older build is there, accept removes tha
 install puts the new build beside build 15. Going back works from **Manage > Software > Updates** and over
 the link, and installing again after it. Keep and the update after that work from
 **Manage > Software > Updates**. Ten power cuts, in accept, install and keep, each end in the kept build
-after the same steps again.
+after the same steps again. All of it passed again on Linux 7.0.11 with the
+[power-cut fix](#power-cuts-between-two-writes).
 
 A reader install or repair with `offline.py` can't see the loader. Name it with `--loader`
 when it is not `fe50103b`.
@@ -488,7 +490,7 @@ What the check can't show: a real card may lose what it only cached, or tear a s
 second may follow much later. A cut between them leaves a file without a name: Linux neither
 lists it nor deletes its folder. No build or save is touched, but every later update stopped
 with "Directory not empty". That was 3 to 368 of about 51,400 cut points, different in every run,
-all while the update was unpacked. Such a folder now goes out of the way, to `Bird/incoming/.lost-1`, where a computer's
+all while the update was unpacked. Such a folder now goes out of the way, to `Bird/.lost-1`, where a computer's
 disk check can repair it.
 
 A start file that is already empty needs a card reader, or the running build writing it again
@@ -502,7 +504,29 @@ different places. During a series of hard resets a log's name reached the card a
 mark did not, so the next file, build 13's SYSTEM, got the same block. Days later the
 routine log cleanup deleted the log, which marked the block free under SYSTEM, and an
 update file took it. Build 13 was damaged. No save or game was: 2,338 files read from the
-card matched earlier copies. How the mark got lost was not reproduced (25 tries).
+card matched earlier copies. How the mark got lost was not reproduced then (25 tries).
+
+**How it happens** (guest, Linux 7.0.11): Linux writes changed blocks out in the order they lie
+on the card. A file made while that runs can have its name written now and its mark, which lies
+earlier, only the next time around. While an update was unpacked that lasted for about 19,700 of
+51,442 cut points. The builds' own files were never affected, because each is synced before it
+gets its name.
+
+**What it did to an update** (guest, builds 15 and 16 as first cut): after such a cut and a
+restart, a new folder of saves got the blocks of `Bird/incoming/update`, which then listed the
+same files. Opening Tools > Update deleted that folder, and with it all 200 test saves. Build 15
+deleted it before any check, the next one right after refusing. `bird-update.py install` began with the same deletion.
+
+**The rule now:** an update's own temporary files with such a fault (`Bird/incoming`,
+`Bird/runtime/.*.installing`) are never deleted. They are renamed to `Bird/.lost-1`, which frees
+no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
+after every start all do this first. Then the update goes on. The space, at most one unpacked
+build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
+before it fills the file, on the handheld and over USB. That cut the dangerous state from 25,235
+of 51,392 cut points of an install over USB to 7 of 51,452.
+
+**Left as it is:** an old build being deleted ("keep") has the same fault for 4 of 151 cut points.
+Nothing is lost then, but the updater stops until a computer's disk check.
 
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.
@@ -601,7 +625,7 @@ This passed on a host and in emulated consoles, and then went to A and C as buil
 | Check | Result |
 | --- | --- |
 | `check-update-writes.py`, a cut after every card write, with the [power-cut fix](#power-cuts-between-two-writes) | All seven runs passed |
-| `check-update-guest.py`, with a nearly full BIRD and every power cut | Being run again with the fix. Before it 16 of 17: one cut left a kernel's space unowned |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps passed on Linux 7.0.11 |
 | `check-rescue-guest.py`, the same | 15 of 15 on Linux 7.0.11 |
 | The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
 | The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22, before the power-cut fix |

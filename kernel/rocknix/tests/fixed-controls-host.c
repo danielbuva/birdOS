@@ -317,7 +317,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_standby_attempted = 1;
         if (fake_standby_state == 2 || !args[0] || strcmp(args[0], STANDBY_PROGRAM) ||
             !args[1] || strcmp(args[1], "stock") || !args[2] ||
-            !((!strcmp(args[2], "power") && !args[3]) ||
+            !((!strcmp(args[2], "power") &&
+               (!args[3] || (!strcmp(args[3], "hold") && !args[4]))) ||
               (!strcmp(args[2], "lid") && args[3] &&
                !strcmp(args[3], "open") && !args[4])))
             return -ENOENT_LINUX;
@@ -352,7 +353,7 @@ int main(int argc, char **argv) {
         {103, LID_NODE},
     };
     struct control_state state = {0};
-    struct suspend_state suspend = {0, 0, 0};
+    struct suspend_state suspend = {0};
     struct input_source read_source = {100, GAMEPAD_NODE};
     u64 delay;
     unsigned step;
@@ -602,6 +603,50 @@ int main(int argc, char **argv) {
                     discovery_timeout.nsec == RESUME_READY_RETRY_NS,
                 "resume completion lost its bounded transition poll");
     suspend.resume_in_flight = 0;
+
+    /* A press that is held on for a second switches off, once. */
+    {
+        struct input_event key = {0};
+        const u64 second = 1000000000UL;
+
+        key.type = EV_KEY;
+        key.code = KEY_POWER;
+        fake_trace_snapshot = 1;
+        fake_trace_clock_ns = 5 * second;
+        fake_standby_state = 1;
+        key.value = 1;
+        handle_power(&key, &suspend);
+        ok &= check(suspend.power_off_at_ns == 6 * second,
+                    "a press that sleeps did not start the hold");
+        key.value = 2;
+        handle_power(&key, &suspend);
+        ok &= check(suspend.power_off_at_ns == 6 * second, "a repeat moved the hold");
+        ok &= check(poll_timeout(sources, &state, &suspend, 0,
+                                 &discovery_timeout) == &discovery_timeout &&
+                        discovery_timeout.sec == 1 && !discovery_timeout.nsec,
+                    "the wait ignores the held button");
+        fake_trace_clock_ns = 6 * second - 1;
+        process_power_hold(&suspend);
+        ok &= check(suspend.power_off_at_ns == 6 * second,
+                    "the hold came early");
+        fake_trace_clock_ns = 6 * second;
+        process_power_hold(&suspend);
+        ok &= check(!suspend.power_off_at_ns &&
+                        dispatch_action(argv[1], "power", "hold", THEN_RESUME) ==
+                            SPAWN_DISPATCHED,
+                    "the hold did not reach the sleeping worker once");
+        suspend.power_off_at_ns = 7 * second;
+        key.value = 0;
+        handle_power(&key, &suspend);
+        ok &= check(!suspend.power_off_at_ns, "a release kept the hold");
+        suspend.power_off_at_ns = 7 * second;
+        key.type = EV_SYN;
+        key.code = SYN_DROPPED;
+        handle_power(&key, &suspend);
+        ok &= check(!suspend.power_off_at_ns, "lost events kept the hold");
+        fake_standby_state = 0;
+        fake_trace_snapshot = 0;
+    }
 
     reset_discovery_fixture();
     for (step = 0; step < 8U; step++) fake_event_present[step] = 1;

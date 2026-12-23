@@ -55,7 +55,9 @@ class Engine:
         assert 0x4ff80000 == boot.sym["__bss_start"] <= self.base
         assert self.base + 12 * 16 <= boot.sym["__bss_end"] <= 0x4ff81000
         self.landed = boot.landed
-        self.target, self.mode = boot.fault or ((boot.fail, "crc") if boot.fail >= 3 else (0, ""))
+        # card-idma leaves anything below 4 KiB to the CPU, such as bird-boot's tree.
+        self.bulk = {part for part, (_, blocks) in enumerate(boot.expected, 1) if part >= 3 and blocks >= 8}
+        self.target, self.mode = boot.fault or ((boot.fail, "crc") if boot.fail in self.bulk else (0, ""))
         self.current = ""
         self.active = self.stopping = self.unstoppable = self.may_write = False
         self.hard_resets = self.aborts = self.retry = self.bytes = 0
@@ -114,7 +116,7 @@ class Engine:
             elif value & ENABLE and not h[0] & ENABLE:
                 assert not self.active and not value & AHB and not self.retry
                 self.part = len(b.transfers)
-                assert self.part in (3, 4, 5)
+                assert self.part in self.bulk
                 self.current = self.mode if self.target == self.part else ""
                 self.started, self.stopped = b.now, None
                 self.stopping = False
@@ -290,7 +292,7 @@ class Engine:
         assert b.inits == b.first_inits + failed
         expected = []
         for part in range(1, len(b.transfers) + 1):
-            engine = part >= 3 and (not failed or part <= n)
+            engine = part in self.bulk and (not failed or part <= n)
             if not (part == n and self.mode in SETUP):
                 expected.append((part, engine))
             if part == n and failed and self.mode not in NO_RETRY:
@@ -310,6 +312,7 @@ def faults(Boot, pkg, sd, tables, landed):
               for part in (3, 4, 5)]
     if landed:
         cases += [(f"vanished-{piece}", part, sd.BOTH) for part, pieces, *_ in tables for piece in range(pieces)]
+    cases = [case for case in cases if case[1] in {part for part, *_ in tables}]
     for i, (mode, part, caps) in enumerate(cases):
         try:
             boot = Boot(pkg, caps, fail=part if mode in NO_RETRY or mode in BAD_PIO else 0, low=bool(i % 2),
@@ -320,6 +323,8 @@ def faults(Boot, pkg, sd, tables, landed):
     # Start recovery at BL31. Each individual FIFO delay fits inside the
     # two-second command limit. Only a shared deadline can expire on the DTB.
     for mode, fail in (("pio-slow", 0), ("pio-budget", 5)):
+        if fail and len(tables) < 3:
+            continue    # the shared deadline needs a third slow read, and a tree of one sector is none
         boot = Boot(pkg, sd.BOTH, fail=fail, fault=(3, mode))
         boot.check()
         start, = struct.unpack("<Q", boot.uc.mem_read(pkg.sym["bird_failed"], 8))
@@ -328,6 +333,6 @@ def faults(Boot, pkg, sd, tables, landed):
             assert 5000 <= elapsed <= 5001 and boot.now - boot.dma.pio_start < DELAYED_PIO[mode]
         else:
             assert 4200 <= elapsed < 5000
-    print(f"PASS {len(cases) + len(DELAYED_PIO)} IDMA replays. Descriptor bounds, completion order, "
+    print(f"PASS {len(cases) + len(tables) - 1} IDMA replays. Descriptor bounds, completion order, "
           "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery."
           + (f" A piece that never reached RAM is noticed in all {sum(n for _, n, *_ in tables)} places." if landed else ""))

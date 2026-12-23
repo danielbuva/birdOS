@@ -98,6 +98,12 @@ if [ "$stage" = offer ]; then
     sync; umount /mnt/d || { echo "GUEST offer unmount"; poweroff -f; }
     echo OFFERED; poweroff -f
 fi
+if [ "$stage" = play ]; then  # New saves, in a new folder and an old one.
+	mount -t exfat -o noatime /dev/mmcblk0p2 /mnt/d; mkdir -p /mnt/d/ROMS/GBA
+	i=0; while [ $i -lt 60 ]; do i=$((i+1)); for g in GB GBA; do
+		dd if=/dev/urandom of=/mnt/d/ROMS/$g/played$i.srm bs=32k count=1 2>/dev/null; done; done
+	sync; umount /mnt/d; list; poweroff -f
+fi
 # As birdOS runs: BIRD read-only at /flash, running what the selector names.
 mount -t vfat -o ro,noatime /dev/mmcblk0p1 /flash || echo "GUEST flash"
 mount -t exfat -o noatime /dev/mmcblk0p2 /storage/bird-data || echo "GUEST data"
@@ -138,7 +144,7 @@ sync; poweroff -f
 LINK = """work=/run/bird-update incoming=/storage/bird-data/Bird/incoming/update
 rm -rf $work/tool; mkdir -p $work/tool; cp /link/tool/* $work/tool/
 if [ $1 = install ]; then
-	rm -rf $incoming; [ ! -e $incoming ] || mv $incoming $incoming.lost-$(date +%s); mkdir -p $incoming && tar -xf /link/bundle.tar -C $incoming || exit 1
+	python3 -B $work/tool/bird-update.py --device receive $work/tool/key.pub $incoming </link/bundle.tar || exit 1
 fi
 exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """

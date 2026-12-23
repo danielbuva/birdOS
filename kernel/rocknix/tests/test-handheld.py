@@ -73,8 +73,9 @@ class Handheld(built.BuildFixture):
         put(self.root, "power/status", b"Discharging\n")
         self.faults = []
         # Random bytes stand in for the supported loaders. v1 above was signed
-        # for others, as build 15 was when A's card got Loader 1.
-        self.loaders = [os.urandom(n) for n in (4000, 5000)]
+        # for others, as build 15 was when A's card got Loader 1. The card is
+        # zero behind them, so one that ends in zero can't be seen cut short.
+        self.loaders = [os.urandom(n-1) + b"\1" for n in (4000, 5000)]
         self.put_loader(self.loaders[1])
         digests = {hashlib.sha256(x).hexdigest(): len(x) for x in self.loaders}
         for owner, name, stand_in in ((u, "LOADERS", digests),
@@ -229,6 +230,28 @@ class Handheld(built.BuildFixture):
         self.assertEqual(before, sorted(p for p in self.data.rglob("*")))
         self.assertTrue(update.is_file())
 
+    def test_what_a_cut_left_is_never_deleted_with_a_fault(self):
+        """Its blocks were marked free, so a save may have them by now."""
+        self.copy("v2", 2, 1)
+        left = self.data/"Bird/incoming/update/boot/KERNEL"
+        put(left.parent, left.name, b"half")
+        mine, other = ("free", "/Bird/incoming/update/boot/KERNEL"), ("shared", "/Saves/a.srm", "/ROMS/b.gb")
+
+        def look(device):
+            return ([mine] if left.exists() else []) + self.faults
+        with patch.object(h.card_map, "look", look):
+            self.faults = [other]
+            self.assertIn("check the card on a computer first", self.press()[1][-1])
+            self.assertFalse(left.exists())
+            self.assertEqual((self.data/"Bird/.lost-1/update/boot/KERNEL").read_bytes(), b"half")
+            put(left.parent, left.name, b"half")
+            with patch.object(h.card_map, "aside", side_effect=OSError("no")):
+                self.press()
+            self.assertTrue(left.exists())
+            self.faults = []
+            self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual((self.data/"Bird/.lost-2/update/boot/KERNEL").read_bytes(), b"half")
+
     def test_either_loader_and_no_other(self):
         for loader in self.loaders:
             self.put_loader(loader)
@@ -260,7 +283,7 @@ class Handheld(built.BuildFixture):
         for n, digest in enumerate(digests):
             with patch.object(u, "LOADERS", {digest: digests[digest]}):
                 update = self.copy(f"v{n+2}", n+2, 1)
-            self.put_loader(self.loaders[1-n])
+            self.put_loader(self.loaders[n-1])
             status, shown = self.press()
             self.assertEqual(status, 1)
             self.assertIn("not signed for this card's loader", shown[-1])
@@ -312,7 +335,7 @@ class Handheld(built.BuildFixture):
                 shutil.rmtree(tree)
                 shutil.copytree(saved/tree.name, tree)
 
-        total = 0
+        total, died = 0, set()
         for operation in ("fsync", "replace", "mkdir", "unlink", "rmdir", "copyfileobj"):
             nth = 0
             while True:
@@ -325,14 +348,16 @@ class Handheld(built.BuildFixture):
                     break
                 self.assertEqual(child.exitcode, 91)
                 total += 1
+                died.add(operation)
                 with self.subTest(operation=operation, nth=nth):
                     self.assertIn(self.active_after_cut(), ("v1", "v2"))
                     self.finish()
         self.assertGreater(total, 30)
+        self.assertIn("rmdir", died)  # Also where rmtree does it.
 
     def cut(self, operation, nth):
         """Install and keep, dying at the nth call of one file operation."""
-        owner = {"mkdir": Path, "unlink": Path, "rmdir": Path, "copyfileobj": shutil}.get(operation, os)
+        owner = {"mkdir": Path, "unlink": Path, "copyfileobj": shutil}.get(operation, os)
         original, calls = getattr(owner, operation), 0
 
         def die(*args, **kwargs):

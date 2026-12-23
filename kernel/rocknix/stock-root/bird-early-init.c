@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Experimental native entry for the fixed source early archive.
  *
- * Own only the interval from Linux's exec to the menu/watchdog dispatch.
+ * Own the menu/watchdog dispatch and the later read-only anchor wait.
  * The original generated shell still owns the FAT gate, rescue, release
  * check, mount/storage repair, and root handover, and is always on the
  * trusted archive. This is deliberately not a new boot or trust policy.
@@ -20,6 +20,8 @@
 #define SYS_exit 93
 #define SYS_kill 129
 #define SYS_wait4 260
+#define SYS_statx 291
+#define STATX_SIZE 0x0200
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
@@ -55,6 +57,8 @@ static const char MOUNTED_ARG[] = "--bird-native-mounted";
 static const char LOG[] = "/run/bird/initramfs-launcher.log";
 static const char WATCHDOG_FILE[] = "/run/bird/boot-watchdog.pid";
 static const char LAUNCHER_FILE[] = "/run/bird/initramfs-launcher.pid";
+static const char STORAGE_MARKER[] = "/run/bird/bird-storage-anchor-ready";
+static const char WAIT_ARG[] = "--bird-native-wait-storage";
 #ifndef BIRD_EARLY_PANEL
 #define BIRD_EARLY_PANEL "/sys/class/backlight/backlight"
 #endif
@@ -62,6 +66,43 @@ static unsigned length(const char *text) {
     unsigned n = 0;
     while (text[n]) ++n;
     return n;
+}
+/*
+ * The shell still opens and holds the ready FIFO, writes the watchdog
+ * disarm marker, and owns the timeout diagnostics/retirement. This helper
+ * only replaces the 500 one-millisecond polls' BusyBox subprocesses.
+ * Linux statx's fixed UAPI layout supplies the same size test as test -s.
+ * Return 1 before waiting if this ABI is unavailable, 2 on timeout.
+ */
+struct anchor_stat {
+    unsigned mask, block_size;
+    unsigned long attributes;
+    unsigned nlink, uid, gid;
+    unsigned short mode, spare;
+    unsigned long inode, size, remaining[26];
+};
+_Static_assert(sizeof(struct anchor_stat) == 256 &&
+               __builtin_offsetof(struct anchor_stat, size) == 40,
+               "statx UAPI layout");
+static int wait_storage_anchor(void) {
+    struct anchor_stat st;
+    for (int i = 0; i < 500; ++i) {
+        st.mask = 0;
+        long result = call(SYS_statx, AT_FDCWD, (long)STORAGE_MARKER, 0,
+                           STATX_SIZE, (long)&st);
+        if (!result && (st.mask & STATX_SIZE) && st.size > 0) return 0;
+        if (!i && (result == -38 || result == -22 || result == -95 ||
+                   result == -1 || (!result && !(st.mask & STATX_SIZE))))
+            return 1; /* ENOSYS or incomplete statx: use legacy wait. */
+        long pause[2] = {0, 1000000}, remaining[2];
+        long slept;
+        while ((slept = call(SYS_nanosleep, (long)pause, (long)remaining, 0, 0, 0)) == -4) {
+            pause[0] = remaining[0];
+            pause[1] = remaining[1];
+        }
+        if (slept) return 1; /* No shortened timeout on wait failure. */
+    }
+    return 2;
 }
 static long open_path(const char *path, long flags, long mode) {
     return call(SYS_openat, AT_FDCWD, (long)path, flags | O_CLOEXEC, mode, 0);
@@ -248,8 +289,16 @@ static void start_c(const long *stack) __attribute__((used, noinline, noreturn))
 static void start_c(const long *stack) {
     char **envp = (char **)(stack + 2 + stack[0]);
     const char *stage;
-    if (call(SYS_getpid, 0, 0, 0, 0, 0) != 1)
-        for (;;) call(SYS_exit, 1, 0, 0, 0, 0);
+    if (call(SYS_getpid, 0, 0, 0, 0, 0) != 1) {
+        int status = 1;
+        if (stack[0] == 2) {
+            const char *arg = (const char *)stack[2];
+            unsigned i = 0;
+            while (WAIT_ARG[i] && arg[i] == WAIT_ARG[i]) ++i;
+            if (!WAIT_ARG[i] && !arg[i]) status = wait_storage_anchor();
+        }
+        for (;;) call(SYS_exit, status, 0, 0, 0, 0);
+    }
     stage = prepare(envp);
     if (stage == (const char *)-1) stop();
     const char *argv[] = {SHELL, stage, 0};

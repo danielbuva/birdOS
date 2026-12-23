@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-2.0+
+Use spl:twsi-reset-5us after spl:twsi-reset-2ms. Linux's i2c-mv64xxx writes
+the same 0 to the same register and goes on at once, on every start. The 5 us
+are that driver's own margin for the controllers with an erratum. The first
+exchange is still checked by the power chip's acknowledge.
+
+--- a/drivers/i2c/mvtwsi.c
++++ b/drivers/i2c/mvtwsi.c
+@@ -448,8 +448,7 @@
+ {
+ 	/* Reset controller */
+ 	writel(0, &twsi->soft_reset);
+-	/* Wait 2 ms -- this is what the Marvell LSP does (was 20 ms) */
+-	udelay(2000);
++	udelay(5);
+ }
+ 
+ /*

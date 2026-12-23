@@ -14,7 +14,7 @@ import offline as u
 
 
 def worker(pairs, argv, operation, stop):
-    owner = {"mkdir": Path, "unlink": Path, "rmdir": Path, "copyfileobj": shutil}.get(operation, os)
+    owner = {"mkdir": Path, "unlink": Path, "copyfileobj": shutil}.get(operation, os)
     original = getattr(owner, operation)
 
     def cut(*args, **kwargs):
@@ -34,7 +34,10 @@ def worker(pairs, argv, operation, stop):
 
     # Only the two kernel/DTB/SYSTEM pins are synthetic. The child independently
     # checks the real signature, payload, card state and selector on every run.
-    with patch.object(u, "PAIRINGS", pairs), patch.object(owner, operation, cut):
+    # On Linux rmtree names what it removes relative to an open folder, which the
+    # cut can't recognise. Without that it passes whole paths, as on a Mac.
+    with patch.object(u, "PAIRINGS", pairs), patch.object(owner, operation, cut), \
+            patch.object(u.shutil, "_use_fd_functions", False):
         u.main(argv)
 
 

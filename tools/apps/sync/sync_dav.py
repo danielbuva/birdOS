@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 import xml.etree.ElementTree as xml
 
 import import_os_saves as ios
-from sync_engine import LARGEST, MAIN, Moved, There, md5, read_state, write_state
+from sync_engine import LARGEST, Moved, There, digest, md5, read_state, suffix_of, write_state
 from sync_web import Http, Offline, ServerError, exposed, reach  # noqa: F401 (the app asks exposed)
 
 TOP = "birdOS/saves"
@@ -154,12 +154,12 @@ class Dav:
         known = self.tags.get(path)
         if tag and known and known[0] == tag:
             return known[1]
-        digest = md5(self.ask("GET", path))
+        got = digest("." + path.rpartition(".")[2], self.ask("GET", path))
         # The tag that came with these bytes, not the listed one: somebody may
         # have written in between.
         if came := self.web.head.get("ETag"):
-            self.tags[path] = [came, digest]
-        return digest
+            self.tags[path] = [came, got]
+        return got
 
     def there(self, path, facts, names, core):
         tag, size, when, _ = facts
@@ -175,10 +175,10 @@ class Dav:
         for folder in sorted(folders):
             names = self.list(f"{TOP}/{folder}/") or {}
             for name, facts in sorted(names.items()):
-                suffix = ios.save_suffix(name)
-                if facts[3] or suffix not in MAIN or name.startswith(".") or not 0 < facts[1] <= LARGEST:
+                suffix = suffix_of(folder, name)
+                if facts[3] or not suffix or name.startswith(".") or not 0 < facts[1] <= LARGEST:
                     continue
-                title = card.find(folder, name.removesuffix(suffix))
+                title = card.entry(folder, name.removesuffix(suffix))
                 if not title or (titles is not None and title not in titles):
                     continue
                 if (title, suffix) not in items:
@@ -190,7 +190,7 @@ class Dav:
         for item in items.values():
             # Files there have no subfolders. Two games with one name have to
             # stay here, or one would get the save of the other.
-            if card.find(item.system, item.name) == item.title:
+            if card.entry(item.system, item.name) == item.title:
                 item.remote = item.there.key if item.there else f"{TOP}/{item.system}/{item.name}{item.suffix}"
         return [item for _, item in sorted(items.items())]
 

@@ -117,6 +117,58 @@ class Card(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.look(self.root/"fat")
 
+    def bird(self, name, runs, folder=True):
+        """One entry in /Bird, which sits on block 10."""
+        inner = []
+        self.add("Bird", [(10, 10)], folder=True)
+        self.add(name, runs, inner, folder=folder)
+        self.data[10] = b"".join(inner)
+
+    def test_an_update_s_folder_that_a_new_folder_shares(self):
+        """Its mark was lost with the power, so the next folder got its block."""
+        self.bird("incoming", [(11, 11)])
+        inner = []
+        self.add("save.srm", [(12, 12)], inner)
+        self.data[11] = b"".join(inner)
+        self.add("GBA", [(11, 11)], folder=True)
+        self.assertEqual(self.faults(), [("shared", "/Bird/incoming", "/GBA")])
+        self.bird(".lost-1", [(11, 11)])
+        self.top.pop(0)
+        self.assertEqual(self.faults(), [])
+
+    def test_an_update_s_folder_with_nonsense_in_it(self):
+        self.bird("incoming", [(11, 11)])
+        for body in (b"\x85" * SECTOR, bytes(SECTOR - 32) + b"\x85\2" + bytes(30),
+                     entry("cut", 20, 3 * SECTOR, contiguous=False), entry("far", COUNT, 9 * SECTOR)):
+            self.data[11] = body.replace(bytes(32), b"\5" + bytes(31))
+            self.assertEqual({(kind, name[:14]) for kind, name in self.faults()}, {("broken", "/Bird/incoming")})
+        self.data[11] = entry("itself", 11, SECTOR, folder=True)
+        self.assertEqual(self.faults(), [("shared", "/Bird/incoming", "/Bird/incoming/itself")])
+        self.bird("apps", [(11, 11)])  # Not an update's.
+        self.data[11] = b"\x85" * SECTOR
+        self.top.pop(0)
+        self.assertRaises(ValueError, self.faults)
+
+
+class Aside(unittest.TestCase):
+    def test_only_an_update_s_own_files_and_nothing_is_deleted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            names = ("Bird/incoming/update/boot/KERNEL", "Bird/runtime/.v2.installing/SYSTEM",
+                     "Bird/runtime/.bird-write", "Bird/runtime/v1/SYSTEM", "Bird/.lost-1/x", "Saves/a.srm")
+            for name in names:
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+                (root/name).write_text(name)
+            self.assertEqual(m.aside([("free", "/Bird/runtime/v1/SYSTEM"), ("free", "/Bird/incoming2"),
+                                      ("shared", "", "/Saves/a.srm")], root), [])
+            moved = m.aside([("shared", "/Bird/incoming/update/boot/KERNEL", "/Saves/a.srm"),
+                             ("free", "/Bird/incoming/update"), ("broken", "/Bird/runtime/.v2.installing/SYSTEM"),
+                             ("free", "/Bird/runtime/.bird-write")], root)
+            self.assertEqual(moved, ["/Bird/incoming", "/Bird/runtime/.bird-write", "/Bird/runtime/.v2.installing"])
+            self.assertEqual({p.read_text() for p in root.rglob("*") if p.is_file()}, set(names))
+            self.assertEqual(sorted(p.name for p in (root/"Bird").iterdir()),
+                             [".lost-1", ".lost-2", ".lost-3", ".lost-4", "runtime"])
+
 
 class Heal(unittest.TestCase):
     def setUp(self):

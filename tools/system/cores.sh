@@ -281,6 +281,12 @@ one() (
             args=(-C build) ;;
         *) exit 2 ;;
     esac
+    # These four carry hundreds of thousands of relative relocations: 36 MB
+    # of fbneo, mame2003_plus, genesis_plus_gx and stella is that table alone,
+    # read and unpacked at every game start. Packed (RELR) it is under 1 MB.
+    case "$core" in
+        fbneo|mame2003_plus|genesis_plus_gx|stella) export LDFLAGS=-Wl,-z,pack-relative-relocs ;;
+    esac
     make -j4 CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" "${args[@]}"
     case "$core" in
         beetle_ngp|mgba) check_flash "$core" ;;
@@ -316,6 +322,8 @@ one() (
     install -m 644 "$info" "$dest/${core}_libretro.info"
     cd "$dest"
     "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'
+    # A linker without RELR support ignores the option in silence.
+    if [[ -n ${LDFLAGS-} ]]; then "${prefix}readelf" -SW "$core"_libretro.so | grep -qF ' .relr.dyn '; fi
     "${prefix}nm" -D --defined-only "$core"_libretro.so >"$work/exports"
     for symbol in api_version init deinit get_system_info load_game run serialize unserialize; do
         grep -q " retro_$symbol$" "$work/exports"
