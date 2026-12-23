@@ -227,6 +227,11 @@ absent+=' MQ_IOSCHED_KYBER IOSCHED_BFQ'
 # programs starting together waited for each other (docs/SD_CARD.md).
 absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
 for option in $absent; do scripts/config --disable "$option"; done
+# Board-only review candidate: preserve the ext2 filesystem type via
+# the existing built-in ext4 driver, not an additional module or probe.
+# Keep ext4 ACL/security semantics; compare actual old-card operations
+# and first-use latency before selecting this branch for a unit.
+scripts/config --disable EXT2_FS --enable EXT4_USE_FOR_EXT2
 scripts/config --enable SQUASHFS_FILE_DIRECT --enable SQUASHFS_COMPILE_DECOMP_MULTI
 scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
@@ -251,6 +256,12 @@ if [ "$va39" = 1 ]; then
     scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
         diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
 fi
+if grep -q '^CONFIG_EXT2_FS=' .config; then
+    echo 'standalone ext2 driver is still enabled' >&2; exit 1
+fi
+for option in EXT4_FS EXT4_USE_FOR_EXT2 EXT4_FS_POSIX_ACL EXT4_FS_SECURITY; do
+    grep -qx "CONFIG_$option=y" .config
+done
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
