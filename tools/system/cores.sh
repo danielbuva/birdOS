@@ -236,7 +236,11 @@ one() (
             args=("GIT_VERSION=\" ${sha:0:7}\"") ;;
         beetle_*) output=${core/beetle/mednafen}_libretro; metadata=$output ;;
         fuse|genesis_plus_gx|gw) args=(-f Makefile.libretro) ;;
-        gambatte) args=(-f Makefile.libretro platform=unix "GIT_VERSION=\" ${sha:0:10}\"") ;;
+        gambatte)
+            # -O2 leaves the sound resampler's integer loops scalar. Vectorized, the
+            # core needs 25% fewer cycles on an A53 (docs/CORE_COMPILER_FLAGS.md).
+            export CFLAGS="$CFLAGS -fvect-cost-model=cheap"
+            args=(-f Makefile.libretro platform=unix "GIT_VERSION=\" ${sha:0:10}\"") ;;
         fake08) args=(-C platform/libretro) ;;
         gearcoleco|gearsystem) args=(-C platforms/libretro) ;;
         handy) args=(platform=emuelec) ;;
