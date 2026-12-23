@@ -226,7 +226,7 @@ class Handheld(built.BuildFixture):
         before = sorted(p for p in self.data.rglob("*"))
         self.faults = [("shared", "/Saves/a.srm", "/ROMS/b.gb")]
         status, shown = self.press()
-        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / check the card on a computer first"]))
+        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / copy saves off, then check on a computer"]))
         self.assertEqual(before, sorted(p for p in self.data.rglob("*")))
         self.assertTrue(update.is_file())
 
@@ -241,7 +241,7 @@ class Handheld(built.BuildFixture):
             return ([mine] if left.exists() else []) + self.faults
         with patch.object(h.card_map, "look", look):
             self.faults = [other]
-            self.assertIn("check the card on a computer first", self.press()[1][-1])
+            self.assertIn("copy saves off, then check on a computer", self.press()[1][-1])
             self.assertFalse(left.exists())
             self.assertEqual((self.data/"Bird/.lost-1/update/boot/KERNEL").read_bytes(), b"half")
             put(left.parent, left.name, b"half")

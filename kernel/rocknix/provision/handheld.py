@@ -55,7 +55,8 @@ def check_loader(disk):
 
 def check_files(device, data):
     """Two files on one block, or a used block marked free: deleting or writing
-    anything could now damage a game or a save. Only a repair on a computer helps.
+    anything could now damage a game or a save. Only a repair on a computer helps,
+    and that may empty one of the two files. So the saves are copied off first.
     A power cut while an update was unpacked leaves this in its own temporary
     files. Those go out of the way instead, and are never deleted."""
     faults = card_map.look(device)
@@ -65,7 +66,7 @@ def check_files(device, data):
     for fault in faults:
         print("bird update:", card_map.say(fault), flush=True)
     if faults:
-        raise ValueError("check the card on a computer first")
+        raise ValueError("copy saves off, then check on a computer")  # One screen line.
 
 
 class Writable:

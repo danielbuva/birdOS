@@ -146,6 +146,7 @@ rm -rf $work/tool; mkdir -p $work/tool; cp /link/tool/* $work/tool/
 if [ $1 = install ]; then
 	python3 -B $work/tool/bird-update.py --device receive $work/tool/key.pub $incoming </link/bundle.tar || exit 1
 fi
+case $1 in theme-*) exec python3 -B /link/theme.py ${1#theme-} ;; esac  # check-update-writes.py
 exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """
 
