@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 import import_os_saves as ios  # noqa: E402
 import sync_engine as engine  # noqa: E402
 import sync_romm as romm  # noqa: E402
+import sync_web as web  # noqa: E402
 
 GAME, OTHER, CLOCKED = "GBA/Test Quest (USA).gba", "GBA/shelf/Sky Racer.gba", "GB/Block Drop.gb"
 ROUTES = ios.read_routes(REPO/"kernel/rocknix/stock-root/run-content.sh")
@@ -541,12 +542,12 @@ class Server(Base):
         self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
 
     def test_addresses(self):
-        self.assertEqual(romm.candidates(" romm.home/ "),
+        self.assertEqual(web.candidates(" romm.home/ "),
                          ["https://romm.home", "http://romm.home", "http://romm.home:8080"])
-        self.assertEqual(romm.candidates("http://10.0.0.2:3000"), ["http://10.0.0.2:3000"])
+        self.assertEqual(web.candidates("http://10.0.0.2:3000"), ["http://10.0.0.2:3000"])
         for bad in ("", "ftp://x", "https://me:pw@x"):
             with self.assertRaises(ValueError):
-                romm.candidates(bad)
+                web.candidates(bad)
         self.assertEqual(romm.find_server(self.lab.address), (self.lab.address, (5, 5)))
         self.lab.calls.clear()
         with self.assertRaises(romm.ServerError):       # never follow to another host

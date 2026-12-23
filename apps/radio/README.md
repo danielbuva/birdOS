@@ -31,8 +31,8 @@ No code of either is used.
   change is only a new stream.
 - **A favorite is a file**, `MEDIA/LISTEN/Radio/<name>.m3u`. The menu already lists it under
   Listen, Recent and Favorites with no change, and a playlist someone copies there by hand is a
-  station too. **Gap:** opened from the menu it goes to the plain music player, which does not turn
-  Wi-Fi on. Inside the app it works.
+  station too. Opened from the menu it starts Radio, which turns Wi-Fi on and plays it (`opens` in
+  `app.tsv`; birdOS's half is the app store's work and in no build).
 - **The directory is [Radio Browser](https://api.radio-browser.info)**: free, no account or key,
   station data in the public domain. birdOS asks for CSV over HTTPS and names itself
   `birdOS-radio/1`, nothing else. The server still sees the address it is asked from.
@@ -56,7 +56,6 @@ Test: `./run-host-tests.sh radio`. The player and screen parts need mpv and ffmp
 
 ## Open
 
-- Playing a station file from the menu (asked in "Build the birdOS app store").
 - The store, a signing key and the menu's app rows, all other threads' work.
 - bird-standby's half of the lock is on branch `dani/project-thread-rjk1io` until build 16 is frozen.
 - Wi-Fi through `bird-phone online`, once it exists.
