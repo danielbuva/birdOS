@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast/check"))
 import bl31
 from spl_idma import chain
+from spl_waits import Attempt
 
 
 class Descriptors(unittest.TestCase):
@@ -58,6 +59,30 @@ class Descriptors(unittest.TestCase):
                              (0x4a000004, 4096), (0x4a000000, 0x60200), (0x4a000000, 512)):
             with self.assertRaises(AssertionError):
                 self.decode(self.table(dest, length), dest, length)
+
+
+class CardWaits(unittest.TestCase):
+    def test_reset_and_ready_sequence(self):
+        for full, waits in ((False, [50, 1, 10, 300, 50, 50, 50]),
+                            (True, [2000, 1000, 10, 300, 1000, 2000, 1000])):
+            pulses = [(0x78, 0, 2), (0x78, 1, 3), (0x100, 0x2000005, 4)]
+            trial = Attempt(full, waits=waits, polls=[0, 1], reset=0, pulses=pulses)
+            trial.check()
+            for i in range(len(waits)):
+                waits[i] += 1
+                with self.assertRaises(AssertionError):
+                    trial.check()
+                waits[i] -= 1
+            pulses.pop()
+            with self.assertRaises(AssertionError):
+                trial.check()
+
+    def test_held_reset_cannot_issue_commands(self):
+        trial = Attempt(False, waits=[50] + [1] * 1000, reset=0)
+        trial.check(1000, reset_failed=True)
+        trial.commands.append(0)
+        with self.assertRaises(AssertionError):
+            trial.check(1000, reset_failed=True)
 
 
 class Notices(unittest.TestCase):

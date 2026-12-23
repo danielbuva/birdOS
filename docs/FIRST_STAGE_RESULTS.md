@@ -2,10 +2,10 @@
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
-saved for review. Loader 2's DMA reads and quiet BL31 passed the host
-checks. [Short card waits](#short-card-waits) and the first stage without its
-banner are written and passed them with a distribution compiler. The full
-build with the pinned one is next.
+saved for review. The first Loader 2 build passed the host and guest
+checks. The independent repeat build is in progress.
+The approval waits for one more item, `spl:quiet-spl`, which drops the first
+stage's banner.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -38,6 +38,10 @@ placement and error paths. It cannot measure latency.
 | Counted | BL31 reference ELF | 36,864 bytes of text. LLVM and the A53 optimizer agree on 936 branch targets, 367 backward targets and 266 call targets |
 | Counted | A53 visits from `bl31_main` to GIC setup with a ready UART, excluding two extension calls | 19,839 to 5,091, same 5,091 outside the logger |
 | Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
+| Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
+| Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
+| Counted | Loader 2 first full build | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
+| Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
@@ -348,6 +352,15 @@ reset failure halted inside the driver. The table test rejected all 44
 single-field corruptions of the longest chain. FEL, live RAM trace
 comparison, cache order, SRAM marks and the Linux tree handoff passed.
 
+I also checked the shared deadline across three successive CPU reads.
+After a DMA fault on BL31 the script held each FIFO empty long enough
+to make the total matter. With 1,400 ms per read all three images
+arrived. With 1,650 ms per read, the five-second budget expired during
+the tree read, before its own two-second limit. The tree header and
+completion word stayed zero. Moving the deadline forward at the last
+request in a negative control let that same tree arrive. These are
+simulated waits and checks of the linked timeout logic.
+
 **Optimizer.** `spl-card-idma` has 36,328 bytes of text. A53 and LLVM
 agree on 860 distinct branch targets, 359 backward and 195 call targets.
 The legacy command function grew from 896 to 2,172 bytes. Its visits
@@ -415,15 +428,51 @@ cover the power cycle, host reset, two hardware reset waits and the
 waits around CMD0. Each busy reply to ACMD41 adds another 1,000 µs.
 Re-identification after a forced DMA error repeated the full sequence.
 
-`spl:card-quick-spl` is proper's `card-quick` for the first stage: 50 µs for
-the four waits of the first setup, and a poll of the host reset. If that setup
-fails it repeats at once with every wait in full, and a setup after a failed
-read is never short. [The check](../kernel/uboot-fast/check/spl_waits.py) runs
-the linked code against a card that needs the full waits, one that never
-answers and one that fails a read. `spl:quiet-spl` drops the 51-character
-banner, about 4.4 ms by line time (estimate). With both, all 42 card cases,
-174 DMA cases, marks, cache order and FEL passed. RAM traces against
-`fe50103b` need the pinned build.
+The boot ROM has already fetched SPL from this card. The
+[SPL patch](../kernel/uboot-fast/jump/patches/card-waits.patch) therefore
+tries the shorter waits once. It keeps the pulses and threshold setup.
+The linked sequence for an immediately ready controller and card is
+50, 1, 10, 300, 50 and 50 µs. At `0x26054` the helper selects 50 or
+the original delay with a byte at `0x4ff80024`. At `0x27c78` the host
+reset loop requests 1 µs per poll up to 1,000 polls on the short attempt,
+then 1,000 µs once on any later setup. Each requires the reset bits
+to clear before driving the hardware reset line.
+
+At first identification ACMD41 uses 50 µs between busy replies, with
+a one-second deadline. The original 1,001 chances at 1 ms spacing
+remain for the full attempt. The retry encloses all of `mmc_init`
+through bus width and speed selection. Failure there also earns a full
+setup before the normal mode search. The switch to full waits stays
+set even on initial success, so subsequent DMA recovery pays the full
+waits. A warm start begins afresh. With the BSS initially filled with
+`0xa5`, the linked clear loop at `0x22e00` zeroed exactly
+`[0x4ff80000,0x4ff80298)`, including the switch, table and PIO latch.
+
+The [card scripts](../kernel/uboot-fast/check/spl_waits.py) include a
+card that became ready on reply 401, one that exhausted the short
+attempt and needed four more replies, and one that first succeeded on
+the last full poll. A silent card, one busy through both attempts and
+a stuck controller reset all reached `hang` without a firmware request
+or a completed record. A reset clearing on poll 75, a failed first
+reset, a stuck clock update and individual command faults exercised
+the recovery paths. These are synthetic inputs. The scripts check
+ordering, reset writes, poll limits and actual delay arguments.
+
+The A53 optimizer and LLVM agree on 870 branch targets, 360 backward
+targets and 196 call targets in 36,628 bytes of text. The SPL now uses
+304 more bytes than the previous step. Its ROM read size stays fixed.
+The packaged loader
+`0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4`
+matched the early SPL joined to the previous step's FIT, including
+all three ELFs used for that check. Proper and the FIT stayed unchanged.
+FEL placement, EL3 cache behavior, A32 entry, control tree placement,
+BL31 and the marks in the Linux tree at the EL2 switch passed again.
+
+### First-stage banner
+
+`spl:quiet-spl` leaves out the one line SPL still prints, 51 characters or
+about 4.4 ms of line time (estimate, found by the [audit](BOOT_AUDIT.md)). Error
+messages stay.
 
 ## Trial and recovery on B
 
@@ -466,10 +515,18 @@ check in `test-uboot-fel.py` passed (13 cases). I did not run the ten
 helper cases that invoke that script. The loader image check itself
 reads a file on the Mac.
 
-Of the other suites, nine passed and three skipped on this Mac. The
-LPDDR3, CPU-idle and sleep source builds need a native cross GCC and
-SWIG. The latter two also need the sleep inputs. With Homebrew's
+With the new SPL and A53 tests included, the other 15 suites reported
+11 passes, three skips and one failure on this Mac. The fixed-XOR
+decoder suite counted as a pass but skipped the actual decoder because
+the exact old frame and kernel were unavailable. The LPDDR3, CPU-idle
+and sleep source builds need a native cross GCC and SWIG. The latter
+two also need the sleep inputs. With Homebrew's
 libfdt available, Apple Clang 21 treats the existing 16-byte panel
 magic initializer as an error under `-Werror`. The unchanged panel
 fixture passed all 68,270 checks when rerun with
 `-Wno-error=unterminated-string-initialization`.
+
+The separate MMC run with AddressSanitizer passed the 35 reference,
+35 bounded and 45 timed controller cases and the accepted SPL guest.
+All 72 bench tests passed over simulated inputs. The old and new
+readers also agreed on every shared property from Loader 2.
