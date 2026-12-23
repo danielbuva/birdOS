@@ -128,3 +128,10 @@ Any packed Dreamcast game that loads during play is open to it.
 as time passes instead of at the first moment. A state finishes the read first, so its format stays.
 To check on the unit: sound breaks, load times, states saved in a load, disc change, and a game with
 music from the disc.
+
+From the source: no thread of Flycast raises its priority, and birdOS leaves the game's
+threads at normal priority on any core, so the unpacking thread should inherit just that. Confirm
+it on the unit. The fork's libchdr has `WANT_RAW_DATA_SECTOR`, on. Turning it off
+would skip the error-correction codes, but each block's checksum covers them, so
+`VERIFY_BLOCK_CRC` would have to go as well, and a game that asks for whole 2352-byte sectors
+would get wrong ones. That is battery only, and not worth the check: leave it.
