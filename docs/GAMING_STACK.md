@@ -749,8 +749,14 @@ went into searching the whole list of textures each time the game wrote to memor
 - **Starting a game does less**, in the 2.0.2 recipe only. Instructions counted on x86, no unit has run it:
   tables for Basis texture packs (268 million, now only for such a pack), a 2048x2048 font only the
   debug displays use (about 90 million), the font of the PSP's dialogs (45 million, now at the first dialog) and
-  clearing RAM that was just mapped (29 million). The emulator holds 38 MB less in a tiny test game. What is
-  left of its own is mostly drawing the icons of its menus. 1.20.2 builds the Basis tables at every start too.
+  clearing RAM that was just mapped (29 million). The emulator holds 38 MB less in a tiny test game.
+  1.20.2 builds the Basis tables at every start too.
+- **A game goes on as soon as it is loaded** ([psp-boot.patch](../tools/system/psp-boot.patch), 2.0.2 only).
+  2.0.2 drew its 184 menu icons from SVG files before the first picture, showed an empty picture at every
+  refresh while the game loaded, and one more after it. The icons now wait for a menu, a message or three
+  seconds of play, and nothing is shown for the first 0.7 s. On x86, from the start of loading to the game's
+  first instruction: 25 to 28 ms before, 3 ms now, with a tiny game. Pause screen, message and game look
+  the same. Owed on A: ten starts each way, a slow first start from the card and the first message in a race.
 - **Next:** birdOS's saving, closing, resuming and achievements are carried over to 2.0.2 and pass
   `tools/cloud/check-psp-resume.py` on x86. No unit has run it. It has to beat the table above in
   this race before it replaces 1.20.2.

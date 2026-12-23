@@ -93,6 +93,7 @@ ninja -C sdl3-ttf/build -j3 install
     git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .
     cp "$CHEEVOS/store.h" bird-cheevos-store.h
+    git apply /recipe/psp-boot.patch
     # What a start runs, and then what games use, lies in one stretch (docs/SD_CARD.md,
     # "Programs laid out by use"). The rest can stay on the card, and what nothing calls goes.
     echo 'int main(void) { return 0; }' | "$CXX" -xc++ - -Wl,--verbose -o /dev/null |

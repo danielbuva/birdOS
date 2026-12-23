@@ -45,6 +45,7 @@
     "patches": [
       "tools/system/ppsspp.patch",
       "apps/achievements/emulator/ppsspp.patch",
+      "tools/system/psp-boot.patch",
       "tools/system/providers.sh: copy bird-save.h, bird-close.h, bird-psp*.h, bird-cheevos.h and bird-cheevos-store.h; normalize the native-apps source prefix; link by use with start-order.awk and psp-start.txt"
     ],
     "restriction": "unknown",
