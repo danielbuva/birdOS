@@ -24,7 +24,6 @@
 #include <linux/if_alg.h>
 #include <stdarg.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -697,47 +696,54 @@ static int picture(void)
 /* SYSTEM is packed in blocks of 128 KiB. A program that starts from it stops at every
  * block it touches first, about 200 times for RetroArch, and waits for the card and the
  * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
- * page cache, so whatever needs the memory takes it back. */
-static void in_memory(const char *name, off_t limit, size_t each)
+ * page cache, so whatever needs the memory takes it back. "last" stops at a game. */
+static void in_memory(const char *name, size_t each, bool last)
 {
     static char block[128 << 10];
     struct stat st;
     int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (file < 0)
         return;
-    if (!fstat(file, &st) && S_ISREG(st.st_mode) && st.st_size <= limit)
-        for (off_t at = 0; at < st.st_size && pread(file, block, each, at) > 0; at += sizeof block)
-            ;
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || st.st_size <= 32 << 20))
+        for (off_t at = 0; at < st.st_size; at += sizeof block)
+            if ((last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                pread(file, block, each, at) <= 0)
+                break;
     close(file);
 }
 
-/* The files of any first game: the lines of the list that are only a path. Or those of the
- * game played last: its core, on the line of its folder ("GB /usr/lib/..."), and the game
- * itself. One above 32 MB is a disc, which a core reads as it goes. */
-static void unpack(bool last)
+/* The files of any first game: the lines of the list that are only a path. */
+static void unpack(char *list)
 {
-    static char list[16384], recent[65536];
-    char *game = NULL;
-    size_t folder = 0;
-    ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
-    list[size > 0 ? size : 0] = 0;
-    if (last) {
-        size = load(RECENT, recent, sizeof recent - 1);
-        recent[size > 0 ? size : 0] = 0;
-        for (char *rest = recent, *line; (line = strsep(&rest, "\n"));)
-            if (!strncmp(line, GAMES, strlen(GAMES)))
-                game = line;
-        if (!game)
-            return;
-        folder = strcspn(game + strlen(GAMES), "/");
-    }
-    for (char *rest = list, *line; (line = strsep(&rest, "\n"));)
-        if (!last && *line == '/')
-            in_memory(line, INT64_MAX, 1);
-        else if (last && folder && !strncmp(line, game + strlen(GAMES), folder) && line[folder] == ' ')
-            in_memory(line + folder + 1, INT64_MAX, 1);
-    if (last)
-        in_memory(game, 32 << 20, 128 << 10);
+    for (char *line; (line = strsep(&list, "\n"));)
+        if (*line == '/')
+            in_memory(line, 1, false);
+}
+
+/* What the game played last needs on top: its core, on the line of its folder
+ * ("GB /usr/lib/..."), and the game itself. One above 32 MB is a disc, which a core reads
+ * as it goes. None of it helps another game, so this ends when one starts. */
+static void last_game(char *list)
+{
+    char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
+    int file = open(path(RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    if (file < 0)
+        return;
+    if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
+        lseek(file, 0, SEEK_SET);
+    ssize_t size = read(file, recent, sizeof recent - 1);
+    close(file);
+    recent[size > 0 ? size : 0] = 0;
+    for (char *line; (line = strsep(&rest, "\n"));)
+        if (!strncmp(line, GAMES, strlen(GAMES)))
+            game = line;
+    size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
+    if (!folder)
+        return;
+    for (char *line; (line = strsep(&list, "\n"));)
+        if (!strncmp(line, game + strlen(GAMES), folder) && line[folder] == ' ')
+            in_memory(line + folder + 1, 1, true);
+    in_memory(game, 128 << 10, true);
 }
 
 int main(int argc, char **argv)
@@ -749,7 +755,10 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc == 2 && (!strcmp(argv[1], "unpack") || !strcmp(argv[1], "last"))) {
-        unpack(!strcmp(argv[1], "last"));
+        static char list[16384];
+        ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
+        list[size > 0 ? size : 0] = 0;
+        (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;
     }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))

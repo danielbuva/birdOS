@@ -303,10 +303,23 @@ class Ready(unittest.TestCase):
                 ("/storage/roms/GBC/A game.gbc\n\n/storage/roms/GB/Sub (E)/A game.gb\n\napp:clock\n", [core, game]),
                 ("/storage/roms/GB/Sub (E)/A game.gb\n\n/storage/roms/GBC/A game.gbc", [other, color]),
                 ("/storage/roms/GB/Gone.gb\n", [core]), ("/storage/roms/GB/Disc.gb\n", [core]),
-                ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core])):
+                ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core]),
+                ("/storage/roms/GBC/A game.gbc\n\n" + "/storage/roms/GB/Sub (E)/A game.gb\n\n"*4000, [core, game]),
+                ("/storage/roms/GB/Sub (E)/A game.gb\n\n" + "app:clock\n\n"*4000, [])):
             with self.subTest(text):
                 recent.write_text(text)
                 check("last", *loaded)
+        # A game that starts needs the card for itself. What every game shares goes on.
+        lease = self.root/"run/bird/content-runner-1-2.state"
+        lease.parent.mkdir(parents=True, exist_ok=True)
+        recent.write_text("/storage/roms/GB/Sub (E)/A game.gb\n")
+        for name, stops in (("content-runner-1-2.state", True), ("content-runner.state", False),
+                            ("content-runner-1-2.tmp", False)):
+            lease = lease.with_name(name)
+            lease.write_text("")
+            check("last", *([] if stops else [core, game]))
+            check("unpack", one, two)
+            lease.unlink()
 
     def test_background_is_checked_after_the_start(self):
         folder = self.root/"flash/bird-releases/v1"
