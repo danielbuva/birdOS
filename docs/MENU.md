@@ -78,6 +78,23 @@ stays there as a plan; the app that fills it brings the real row.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
 
+## Game pictures
+
+Host-tested, on no unit (M4). Once the highlight has rested for 120 ms on a game that has a picture,
+the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
+[scraper](SCRAPER.md) knows: year, maker, genre, players.
+
+- **It stays left** for a game without a picture, which shows its name and system instead. It goes back when the
+  person leaves the game lists. After a game the first picture already has the list at the left, and the game's picture follows.
+- **Where:** in a system's games, Favorites and Recent. A song, an app or a system there leaves the panel empty.
+- **Any press ends the slide at once** and counts as always. A picture that belongs to the last game stays
+  until the highlight rests again, with its own name under it.
+- **The setting** is Manage > Appearance > Pictures: beside or off. The row is there only with the scraper installed.
+  Its `part` is `app:scraper`: such a row needs that installed app. Behind the menu and small in the rows are to come.
+- **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are, never
+  scaled: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
+- **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
+
 ## Settings are rows, not apps
 
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
@@ -215,6 +232,12 @@ Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger
 One step in a list writes the same pixels with the same two system calls. Opening Home
 writes three more rows. A start reads two small files behind the first picture, and no game
 start or return reads more than before.
+
+Game pictures, against 5ac01f29: the early menu grows by 5.6 KB compressed and the other by 5.3 KB, 9 KB and 8 KB
+uncompressed. That is read on every start, so M4 measures it. Without the scraper no file is opened, nothing wakes the menu
+and a step in a list writes the same pixels as before. With it, a game costs one read of up to 39 KB and one of 512 bytes
+after the highlight rests, and a system's first game its table. Up to 2 MB of memory is touched while a panel is open. Most of
+it is given back when the list is left. These are host counts.
 
 Rows of installed apps, against 9e6d9a00: the early menu grows by 0.9 KB compressed and the other by
 1.3 KB, 3 KB of each uncompressed, and 8 KB of memory is touched only by a card with a list of apps. A cold start

@@ -52,6 +52,7 @@ manage.appearance.tiles.6	TILE 6	setting	tile-6
 manage.appearance.tiles.7	TILE 7	setting	tile-7
 manage.appearance.tiles.8	TILE 8	setting	tile-8
 manage.appearance.tiles.9	TILE 9	setting	tile-9
+manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	later
 manage.hardware	HARDWARE	page
@@ -112,6 +113,8 @@ resume-game	word	ON		STARTS WHERE POWER OFF LEFT IT
 resume-game	word	OFF	off	STARTS IN THE MENU
 charge-limit	battery	-	-	CHARGING STOPS HERE
 passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
+pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
+pictures	word	OFF	off	ONLY THE LIST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
