@@ -866,6 +866,64 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    @staticmethod
+    def boots(prefix, first, read):
+        def cells(*values):
+            return struct.pack(f">{len(values)}Q", *values).hex()
+
+        def ticks(*ms):
+            return cells(*(x * 24000 for x in ms))
+
+        rows = []
+        for i in range(5):
+            identity = dict(boot_id=f"{prefix}{i}", release_id="test", kernel_release="7",
+                            manifest_sha256="c" * 64)
+            clock = dict(identity, counter_minus_boottime_min_ns=1700000000,
+                         counter_minus_boottime_max_ns=1700000100, cntfrq_hz=24000000)
+            sizes = [300, 10209151, 445154, 49090]
+            raw = {"bird,boot-ticks": cells(24000000) + ticks(
+                first + i, 500, 550, 610, 640, 1130, 1160, 1168, 0, 1170, 1400, 1410, 1600),
+                   "bird,boot-file-bytes": cells(*sizes, 0)}
+            if read:
+                raw["bird,spl-ticks"] = ticks(15, 32, 60, 75, read + i, read + i + 8)
+            rows.append(dict(identity, kind="boot", valid=True, systemd_state="running",
+                             failed_units=[], failed_autostart_steps=[], boot_clock=clock,
+                             sysboot_sizes=sizes, uboot_ticks=raw,
+                             metrics=dict(launcher_start=190, usable=200, storage_ready=450,
+                                          input_ready=195, application_ready=550, boot_volume_applied=510,
+                                          spl_entry=999, spl_card_to_read=999)))
+        return rows
+
+    def test_first_stage_uses_raw_marks_only_and_compares_whole_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = Path(tmp) / "before", Path(tmp) / "after"
+
+            def compare(old, new):
+                for path, group in ((before, old), (after, new)):
+                    path.write_text("\n".join(map(json.dumps, group)))
+                with redirect_stdout(io.StringIO()) as out:
+                    order = tune.profile(before, after)
+                self.assertIn("loader", order)
+                return out.getvalue().split("Counter to proper's first marker, ms.")[-1]
+
+            old, new = self.boots("a", 400, 250), self.boots("b", 200, 140)
+            report = compare(old, new)
+            self.assertIn("-200.000  earlier", report)
+            self.assertIn("-110.000  earlier", report)
+            self.assertIn("spl_card_to_read", report)
+            self.assertIn("+0.000  overlap", report)
+            self.assertNotIn("999.000", report)
+            self.assertIn("+200.000  later", compare(new, old))
+            self.assertIn("overlap", compare(old, self.boots("slow", 396, 250)))
+            for control in (self.boots("c", 400, None), old):
+                control[0]["uboot_ticks"]["bird,spl-ticks"] = "00" * 48
+                report = compare(control, new)
+                self.assertIn("-200.000  earlier", report)
+                self.assertIn("SPL comparison unavailable", report)
+                self.assertNotIn("spl_card_to_read", report)
+            with self.assertRaisesRegex(ValueError, "reuses boot IDs"):
+                compare(old, old)
+
     def test_profile_orders_measured_intervals(self):
         bench = SimpleNamespace(read_samples=lambda _: [dict(metrics=dict(
             counter_minus_boottime=1400, launcher_start=202, usable=204,

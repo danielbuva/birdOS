@@ -26,6 +26,7 @@ placement and error paths. It cannot measure latency.
 | Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
 | Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
 | Counted | Loader 1 with marks, first build | 37,800 bytes through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
+| Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
 | Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
@@ -203,6 +204,24 @@ completion word, a zero first tick and each duplicated tick. The
 `c14b54f` bench reader gave identical results on both trees. The new
 reader reproduced all old metrics. All 72 bench tests passed, including
 `boot` over a simulated transport. No Linux or device boot was run.
+
+### Linked code review
+
+I ran the [A53 optimizer](../tools/a53/README.md#split-u-boot-text)
+on each linked step. I compared all direct branch targets with LLVM
+disassembly for the accepted SPL and Loader 1. They agree on 813 and
+815 distinct non-call targets respectively, 335 backward targets each,
+and 191 and 192 call targets. The 896-byte legacy MMC command function
+keeps its length. Both versions of proper also agree with LLVM.
+`ft_board_setup` grows from 72 to 200 bytes within existing link
+alignment. [Profiles](../tools/a53/profiles.json) refer to whole ELFs.
+An ELF match is a byte check only.
+
+The optimizer now ranks the first proper marker and reports its change
+between clocked boot groups. It can compare individual intervals when
+both groups have complete marks. I used synthetic groups to test the
+reader, including overlap, a missing record, stale saved metrics and
+duplicate boot IDs. No new device samples exist.
 
 ## Host checks
 

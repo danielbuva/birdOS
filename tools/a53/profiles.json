@@ -1,4 +1,22 @@
 {
+  "spl-fe50103b": {
+    "sha256": "fc685bf3153e47609d0361f98c439a43cbaa0def66806f48558454c8a8e161e7",
+    "recipe": "kernel/uboot-fast/jump/build.sh, accepted 0110 and 0103 SPL, pinned GCC 15.2.0",
+    "scope": "Linked control for fe50103b and the identical SPL in 50e09ff4. Host inspection only.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#linked-code-review"
+  },
+  "spl-first-stage-1": {
+    "sha256": "47efde83b682109a5c0514a36b88992224367b5e71ecb494c74f29dc01798f99",
+    "recipe": "kernel/uboot-fast/jump/build.sh first-stage-1, pinned GCC 15.2.0",
+    "scope": "Linked SPL with 2 ms TWSI reset, I-cache during card work and marks. Proposal for B, host and guest only.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#linked-code-review"
+  },
+  "proper-stage-marks": {
+    "sha256": "b1ded96b313c8c0b4efccacefb7eb8f39a84a973a1d6b0b20a0bf611898cc530",
+    "recipe": "U-Boot 2026.01 proper from first-stage-1 with stage-marks, pinned GCC 15.2.0",
+    "scope": "Proposed SPL tick reporting only. Both text sections checked against LLVM.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#linked-code-review"
+  },
   "b-safe-proper": {
     "sha256": "4af3dd854291f3bf457768d6c7ad348e71921361e6a41228a87f8e86e97b40c4",
     "recipe": "Linked U-Boot proper ELF for the experimental 7b370b2a control, U-Boot 2026.01, GCC 15.2.0",

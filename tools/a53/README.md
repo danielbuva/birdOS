@@ -32,6 +32,7 @@ phase lead keeps this table true.
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
@@ -109,6 +110,16 @@ usable menu, then storage and applications after it. Firmware and SD reads share
 interval. The launcher interval includes input. Don't sum overlapping
 intervals or treat these numbers as isolated CPU profiles.
 
+With firmware ticks the ranking includes the counter to the first proper
+marker. With `--after`, compare that marker even across the introduction
+of [SPL marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified).
+For each group the reader uses the raw device tree cells. It reports the
+median change and whether the ranges overlap. It only compares the seven
+intervals within the marker when every boot on both sides has a complete
+record. Keep restarts and power-ons separate and record the exact loader
+digest with each capture. This is advisory. The trial still needs the
+training and recovery checks in the [results](../../docs/FIRST_STAGE_RESULTS.md).
+
 ### Charge and workload observations
 
 After verifying the enrolled pair and the [lab conditions](../../DEV_WORKFLOW.md#screen-off-charging),
@@ -179,6 +190,19 @@ It compares the actual block boundaries and decoded Image with the last
 input the loader can see before transfer completion.
 
 ## Split U-Boot text
+
+For a `package` build the two ELFs can be reviewed independently.
+`layout.py` compares the complete linked ELF to the named profile.
+The [package checks](../../kernel/uboot-fast/README.md#build) bind those
+symbols to the bytes in the loader. SPL text starts after the eGON
+header and includes the entry code and its reserved data. The ROM read
+also includes read-only data, initialized data and trailing padding.
+
+```sh
+python3 -B tools/a53/layout.py spl-fe50103b "$REFERENCE/spl.elf" --detail
+python3 -B tools/a53/layout.py spl-first-stage-1 "$CANDIDATE/spl.elf" --detail
+python3 -B tools/a53/layout.py proper-stage-marks "$CANDIDATE/u-boot.elf" --detail
+```
 
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only
