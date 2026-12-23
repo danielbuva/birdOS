@@ -5380,12 +5380,15 @@ static void refresh_tool_settings(void) {
 
 /* Free pages the kernel keeps back: every zone's low and high marks, which
  * is what MemAvailable leaves out. It follows the RAM size, so it is read from
- * the handheld rather than written here. 0 if it can't be read. */
+ * the handheld rather than written here. 0 if it can't be read. The launcher
+ * of a start still has the early root, where /proc has moved away, so the path
+ * goes through the storage folder it holds open. */
 static __attribute__((noinline)) u32 read_reserve_mib(void) {
     char text[8192];
     u32 length = 0U, pages = 0U;
     long count;
-    int fd = (int)fixed_open("/proc/zoneinfo", O_RDONLY | O_CLOEXEC);
+    int fd = (int)fixed_open(LIVE_STORAGE_ROOT "/../proc/zoneinfo",
+                             O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0U;
     while (length < sizeof(text) - 1U &&
            (count = sys_read(fd, text + length,

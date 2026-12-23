@@ -4413,9 +4413,15 @@ static int run_tool_row_tests(void) {
         fake_read_script_count = 2U;
     }
     tools_item[TOOL_RESERVE] = "RAM RESERVE";
+    fake_open_path_count = 0U;
+    storage_dir_fd = FAKE_FD;
     refresh_tool_rows();
+    storage_dir_fd = -1;
     ok &= check(!strcmp(tools_item[TOOL_RESERVE], "RAM RESERVE: 61 MB"),
                 "the memory row did not show this handheld's reserve");
+    ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U],
+                       "../proc/zoneinfo") == 0,
+                "the first launcher of a start cannot reach the reserve");
     {
         struct navigation_batch batch;
         reset_navigation_batch(&batch);
