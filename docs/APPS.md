@@ -102,7 +102,7 @@ use what every birdOS has. A piece that several apps and the store need, such as
 ### What every birdOS has
 
 Format 1 promises the C library, libstdc++, SDL2, EGL and GLES, the audio client libraries,
-Bash, BusyBox, Python 3, `mpv`, `curl` and the root certificates. `app.py pack` lists every library your programs ask for and refuses one that is
+Bash, BusyBox, Python 3, `mpv`, `curl` with `libcurl.so.4`, and the root certificates. `app.py pack` lists every library your programs ask for and refuses one that is
 neither in `lib/` nor on that list (`tools/apps/system-1.txt`). SDL2's extras (image, mixer, ttf,
 net) may become optional parts, so bring them. A static program is
 the safest: it survives every birdOS update. Use musl for those. Dynamic programs must
