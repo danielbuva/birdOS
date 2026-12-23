@@ -228,6 +228,27 @@ unless it says measured.
 
 **What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
+**For the loader after 2**, from Codex's map of the first stage (branch `codex/loader-web`). Source and counts only, tried nowhere:
+
+- **The 2 ms after the power chip's bus reset can go** (`spl:twsi_i2c_init`). Linux's `i2c-mv64xxx` writes the same 0
+  to the same register and goes on at once, on every start of every unit. The first exchange still has to be checked by its
+  acknowledge, as it is today, and a unit's bus must come up over many starts.
+- **The loader's own device tree moves down by eight bytes** with the data cache off, 35,848 bytes, about 1 ms by guess.
+  Placing it right when the package is made saves the move, if the card controller's alignment still holds.
+- **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
+  - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
+    offsets, and the bounds checks of all three targets stay
+  - the package's first sector, read twice. The length checks stay
+  - hooks that do nothing
+  - the schedule check inside `udelay()`, only if no retry or error path needs it
+
+  What turns out to be needed stays, with the reason written here. The RAM code isn't touched. Sites and risks are in
+  that branch's `docs/LOADER_WEB.md`, "Ranked cuts for review".
+- **More handhelds may come later** (dani, 2026-12-23: "I do want birdOS to eventually support more devices"). In this
+  loader and in `bird-boot`, a cut that is right only for the RG34XX-SP (hardware type, sizes, waits) is therefore a
+  build choice for the device, decided at build time and not checked at start. Cuts to our own file format hold everywhere.
+  No other device is being added now.
+
 **Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
 usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
 menu near 1.46 (measured on B). These estimates come from different units, so this is a direction and

@@ -1,0 +1,762 @@
+/* Radio's screen, on the app kit (apps/radio/README.md).
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+#define _GNU_SOURCE
+#include "bird-kit.h"
+#include "radio.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/timerfd.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_STATIONS 200
+#define MAX_CHOICES 300
+#define FRESH_SECONDS 86400
+
+enum { W_PLAYER, W_TIMER, W_FETCH, W_WIFI, W_CLICK, WATCHED };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+
+static struct radio_player player;
+static struct pollfd watched[WATCHED];
+static enum net net = NET_JOINING;
+static bool covered;              /* a finished screen of the kit is up */
+static const char *note;          /* one line until the next button */
+
+static char home[512], favorites[600], curl[256];
+
+/* The one download in flight. */
+static struct {
+    pid_t pid;
+    char path[700], query[512];
+    int server, servers;
+    char host[8][64];
+    bool failed;
+} fetch;
+
+static struct {
+    pid_t pid;
+    int in, out;
+} wifi = { 0, -1, -1 };
+
+static pid_t lookup;
+
+static pid_t click;
+static char click_path[600];
+
+static struct station stations[MAX_STATIONS];
+static struct choice choices[MAX_CHOICES];
+static int count;
+static struct station current;    /* what was played last */
+
+static int minutes;               /* the sleep timer, 0 is off */
+
+static int pidfd(pid_t pid)
+{
+    return pid > 0 ? (int)syscall(SYS_pidfd_open, pid, 0) : -1;
+}
+
+/* ---- Status ---- */
+
+static void status(void)
+{
+    char line[320];
+    const char *what = current.name;
+    if (note)
+        snprintf(line, sizeof(line), "%s", note);
+    else if (player.state == RADIO_STOPPED)
+        snprintf(line, sizeof(line), "%s",
+                 net == NET_JOINING ? "Joining Wi-Fi..." :
+                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+                 net == NET_FAILED ? "Couldn't join Wi-Fi" :
+                 net == NET_NO_WIFI ? "This birdOS has no Wi-Fi" : "");
+    else if (player.state == RADIO_PLAYING)
+        snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
+    else
+        snprintf(line, sizeof(line), "%s: %s", what,
+                 player.state == RADIO_PAUSED ? "stopped, X to play" :
+                 net == NET_JOINING ? "joining Wi-Fi..." :
+                 player.state == RADIO_CONNECTING ? "connecting..." : "reconnecting...");
+    kit_status(line);
+}
+
+static void rearm(void)
+{
+    int left = radio_player_timeout(&player);
+    struct itimerspec t = { 0 };
+    if (left >= 0) {
+        if (!left)
+            left = 1;
+        t.it_value.tv_sec = left / 1000;
+        t.it_value.tv_nsec = (long)(left % 1000) * 1000000;
+    }
+    timerfd_settime(watched[W_TIMER].fd, 0, &t, NULL);
+    watched[W_PLAYER].fd = radio_player_fd(&player);
+}
+
+/* ---- Downloads ---- */
+
+/* A name lookup can take seconds on a poor network, so the screen never does
+ * one: it uses the servers found last time, and a child finds them anew. */
+static void servers(void)
+{
+    static const char *const fixed[] = { "de1.api.radio-browser.info", "fi1.api.radio-browser.info" };
+    char path[600], line[64];
+    snprintf(path, sizeof(path), "%s/servers", home);
+    FILE *f = fopen(path, "re");
+    fetch.servers = 0;
+    while (f && fetch.servers < 6 && fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\n")] = 0;
+        if (*line && !strchr(line, '/'))
+            snprintf(fetch.host[fetch.servers++], sizeof(fetch.host[0]), "%s", line);
+    }
+    if (f)
+        fclose(f);
+    for (int i = 0; i < 2; i++)
+        snprintf(fetch.host[fetch.servers++], sizeof(fetch.host[0]), "%s", fixed[i]);
+    if (!lookup && !getenv("BIRD_RADIO_CURL") && !(lookup = fork())) {
+        char found[8][64];
+        int n = radio_servers(found, 8);
+        f = fopen(path, "we");
+        for (int i = 0; f && i < n; i++)
+            fprintf(f, "%s\n", found[i]);
+        _exit(f && !fclose(f) ? 0 : 1);
+    }
+}
+
+static void fetch_stop(void)
+{
+    if (fetch.pid > 0) {
+        bool finished;
+        kill(fetch.pid, SIGKILL);
+        radio_fetch_done(fetch.pid, fetch.path, true, &finished);
+        fetch.pid = 0;
+    }
+    if (watched[W_FETCH].fd >= 0)
+        close(watched[W_FETCH].fd);
+    watched[W_FETCH].fd = -1;
+}
+
+static void fetch_try(void)
+{
+    char url[700];
+    snprintf(url, sizeof(url), "https://%s%s", fetch.host[fetch.server], fetch.query);
+    fetch.pid = radio_fetch_start(curl, url, fetch.path);
+    watched[W_FETCH].fd = pidfd(fetch.pid);
+    fetch.failed = fetch.pid <= 0;
+}
+
+static void fetch_begin(const char *query, const char *path)
+{
+    fetch_stop();
+    snprintf(fetch.query, sizeof(fetch.query), "%s", query);
+    snprintf(fetch.path, sizeof(fetch.path), "%s", path);
+    fetch.server = 0;
+    fetch.failed = false;
+    /* Names are looked up only once the network is there. */
+    if (net != NET_JOINING) {
+        if (!fetch.servers)
+            servers();
+        fetch_try();
+    }
+}
+
+static void fetch_ready(void)
+{
+    bool finished;
+    if (fetch.pid <= 0)
+        return;
+    bool ok = radio_fetch_done(fetch.pid, fetch.path, false, &finished);
+    if (!finished)
+        return;
+    fetch.pid = 0;
+    close(watched[W_FETCH].fd);
+    watched[W_FETCH].fd = -1;
+    if (!ok && ++fetch.server < fetch.servers && fetch.server < 3) {
+        fetch_try();
+        return;
+    }
+    fetch.failed = !ok;
+    kit_post();
+}
+
+/* The directory counts plays to rank stations. It gets the station's id. */
+static void count_click(const struct station *s)
+{
+    if (!*s->uuid || click > 0 || !fetch.servers || strchr(s->uuid, '/') || strchr(s->uuid, '?'))
+        return;
+    char url[700];
+    snprintf(url, sizeof(url), "https://%s/csv/url/%s", fetch.host[fetch.server < fetch.servers ? fetch.server : 0],
+             s->uuid);
+    click = radio_fetch_start(curl, url, click_path);
+    watched[W_CLICK].fd = pidfd(click);
+}
+
+/* ---- Wi-Fi: bird-phone holds it on while its input stays open ---- */
+
+static void wifi_begin(void)
+{
+    int in[2], out[2];
+    if (pipe2(in, O_CLOEXEC) || pipe2(out, O_CLOEXEC))
+        return;
+    wifi.pid = fork();
+    if (!wifi.pid) {
+        dup2(in[0], 0);
+        dup2(out[1], 1);
+        execlp("bird-phone", "bird-phone", "online", (char *)NULL);
+        _exit(127);
+    }
+    close(in[0]);
+    close(out[1]);
+    wifi.in = in[1];
+    wifi.out = out[0];
+    watched[W_WIFI].fd = wifi.out;
+}
+
+static void network_is(enum net now)
+{
+    net = now;
+    if (net == NET_UP) {
+        radio_retry_now(&player);
+        if (*fetch.query && fetch.pid <= 0) {
+            if (!fetch.servers)
+                servers();
+            fetch.server = 0;
+            fetch_try();
+        }
+    } else if (*fetch.query && fetch.pid <= 0) {
+        fetch.failed = true;
+        kit_post();
+    }
+}
+
+static void wifi_ready(void)
+{
+    char reply[128];
+    ssize_t n = read(wifi.out, reply, sizeof(reply) - 1);
+    if (n > 0) {
+        if (!strncmp(reply, "ready", 5))
+            network_is(NET_UP);
+        return;
+    }
+    /* It left. A birdOS without bird-phone may still be on a network. */
+    int code = 0, st;
+    if (waitpid(wifi.pid, &st, 0) == wifi.pid && WIFEXITED(st))
+        code = WEXITSTATUS(st);
+    wifi.pid = 0;
+    watched[W_WIFI].fd = -1;
+    close(wifi.out);
+    wifi.out = -1;
+    network_is(code == 69 ? NET_NO_WIFI : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
+}
+
+/* ---- The kit's one wait serves all of these ---- */
+
+static void ready(void *data)
+{
+    (void)data;
+    if (watched[W_TIMER].revents) {
+        uint64_t ticks;
+        (void)!read(watched[W_TIMER].fd, &ticks, sizeof(ticks));
+    }
+    if (watched[W_WIFI].revents)
+        wifi_ready();
+    if (watched[W_FETCH].revents)
+        fetch_ready();
+    if (watched[W_CLICK].revents) {
+        bool finished;
+        radio_fetch_done(click, click_path, true, &finished);
+        close(watched[W_CLICK].fd);
+        watched[W_CLICK].fd = -1;
+        click = 0;
+    }
+    radio_player_step(&player);
+    rearm();
+    if (!covered)
+        status();
+}
+
+/* ---- Playing ---- */
+
+static void last_path(char *out, size_t size)
+{
+    snprintf(out, size, "%s/last.m3u", home);
+}
+
+static void play(const struct station *s)
+{
+    char path[600];
+    if (s != &current)
+        current = *s;
+    note = NULL;
+    if (!radio_play(&player, current.url))
+        note = "This station's address doesn't work";
+    else {
+        radio_sleep_after(&player, minutes);
+        if (net == NET_UP)
+            count_click(&current);
+        last_path(path, sizeof(path));
+        radio_station_write(path, &current);
+    }
+    rearm();
+    status();
+}
+
+static void stop_or_resume(void)
+{
+    if (player.state == RADIO_STOPPED) {
+        if (*current.url)
+            play(&current);
+    } else
+        radio_pause(&player, player.state != RADIO_PAUSED);
+    rearm();
+    status();
+}
+
+/* ---- Stations ---- */
+
+static const char *station_label(void *data, int row)
+{
+    (void)data;
+    return stations[row].name;
+}
+
+static const char *station_value(void *data, int row)
+{
+    (void)data;
+    return radio_is_favorite(favorites, &stations[row]) ? "*" : NULL;
+}
+
+static size_t slurp(const char *path, char *buf, size_t size)
+{
+    FILE *f = fopen(path, "re");
+    if (!f)
+        return 0;
+    size_t n = fread(buf, 1, size, f);
+    fclose(f);
+    return n;
+}
+
+static int by_name(const void *a, const void *b)
+{
+    return strcasecmp(((const struct station *)a)->name, ((const struct station *)b)->name);
+}
+
+static int read_favorites(void)
+{
+    DIR *d = opendir(favorites);
+    int n = 0;
+    struct dirent *e;
+    while (d && n < MAX_STATIONS && (e = readdir(d))) {
+        size_t len = strlen(e->d_name);
+        char path[900];
+        if (e->d_name[0] == '.' || len < 5 || strcasecmp(e->d_name + len - 4, ".m3u"))
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", favorites, e->d_name);
+        if (radio_station_read(path, &stations[n]))
+            n++;
+    }
+    if (d)
+        closedir(d);
+    qsort(stations, (size_t)n, sizeof(*stations), by_name);
+    return n;
+}
+
+static char csv[4000000];
+
+/* A list from the card at once, and from the directory when it is old or
+ * missing. parse fills stations or choices from csv. */
+struct source {
+    enum radio_query q;
+    const char *arg;
+    char path[700];
+};
+
+static int parse(const struct source *src)
+{
+    size_t len = slurp(src->path, csv, sizeof(csv));
+    if (!len)
+        return 0;
+    return src->q <= RADIO_STYLES ? radio_parse_choices(src->q, csv, len, choices, MAX_CHOICES)
+                                  : radio_parse_stations(csv, len, stations, MAX_STATIONS);
+}
+
+static void source(struct source *src, enum radio_query q, const char *arg)
+{
+    static const char *const names[] = { "countries", "styles", "country", "style", "search" };
+    char safe[80] = "";
+    src->q = q;
+    src->arg = arg;
+    if (arg && q != RADIO_BY_NAME && !radio_file_name(arg, safe, sizeof(safe)))
+        snprintf(safe, sizeof(safe), "other.m3u");
+    if (*safe)
+        safe[strlen(safe) - 4] = 0; /* a file-safe name, without its ".m3u" */
+    snprintf(src->path, sizeof(src->path), "%s/cache/%s-%s.csv", home, names[q], safe);
+}
+
+static int load(const struct source *src)
+{
+    char query[512];
+    struct stat st;
+    bool have = !stat(src->path, &st) && src->q != RADIO_BY_NAME;
+    int n = have ? parse(src) : 0;
+    fetch.query[0] = 0;
+    fetch_stop();
+    if ((!n || time(NULL) - st.st_mtime > FRESH_SECONDS) && radio_query_path(src->q, src->arg, query, sizeof(query))) {
+        if (!have)
+            unlink(src->path);
+        fetch_begin(query, src->path);
+    }
+    return n;
+}
+
+static void left_list(void)
+{
+    fetch.query[0] = 0;
+    fetch_stop();
+}
+
+static const char *empty_text(void)
+{
+    if (net == NET_NONE_SAVED)
+        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+    if (net == NET_NO_WIFI)
+        return "This birdOS has no Wi-Fi";
+    return fetch.failed ? "Couldn't load. A tries again" : "Loading...";
+}
+
+/* One station list. src is NULL for the favorites. */
+static bool station_list(const char *title, const struct source *src)
+{
+    struct kit_list list = { .label = station_label, .value = station_value };
+    count = src ? load(src) : read_favorites();
+    bool redraw = true;
+    for (;;) {
+        if (redraw) {
+            kit_page(title);
+            list.count = count;
+            if (list.selected >= count)
+                list.selected = count ? count - 1 : 0;
+            if (count)
+                kit_list_draw(&list);
+            else
+                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to keep it here");
+            status();
+            kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
+            redraw = false;
+        }
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT)
+            return false;
+        if (e.type == KIT_POSTED) {
+            /* New rows arrived. Keep the highlight on its station. */
+            char url[sizeof(current.url)] = "";
+            if (count)
+                snprintf(url, sizeof(url), "%s", stations[list.selected].url);
+            if (src && !fetch.failed) {
+                count = parse(src);
+                for (int i = 0; i < count; i++)
+                    if (!strcmp(stations[i].url, url))
+                        list.selected = i;
+                if (!count) {
+                    kit_message(title, "No stations found");
+                    break;
+                }
+            }
+            redraw = true;
+            continue;
+        }
+        if (e.type == KIT_PRESS && e.code == KIT_B)
+            break;
+        note = NULL;
+        if (kit_list_event(&list, e))
+            continue;
+        if (e.type != KIT_PRESS)
+            continue;
+        if (!count) {
+            if (e.code == KIT_A && src && fetch.failed) {
+                load(src);
+                redraw = true;
+            }
+            continue;
+        }
+        if (e.code == KIT_A)
+            play(&stations[list.selected]);
+        else if (e.code == KIT_X)
+            stop_or_resume();
+        else if (e.code == KIT_Y) {
+            bool keep = !radio_is_favorite(favorites, &stations[list.selected]);
+            if (!radio_favorite(favorites, &stations[list.selected], keep))
+                note = "Couldn't save the favorite";
+            kit_list_row(&list, list.selected);
+            status();
+        } else if (e.code == KIT_L1 || e.code == KIT_R1) {
+            int old = list.selected;
+            list.selected = (list.selected + (e.code == KIT_R1 ? 1 : count - 1)) % count;
+            kit_list_row(&list, old);
+            kit_list_draw(&list);
+            play(&stations[list.selected]);
+        }
+    }
+    left_list();
+    return true;
+}
+
+static const char *choice_label(void *data, int row)
+{
+    (void)data;
+    return choices[row].name;
+}
+
+static bool choice_list(const char *title, enum radio_query q, const char *last_file)
+{
+    struct source src;
+    struct kit_list list = { .label = choice_label };
+    char last[64] = "", path[600];
+    snprintf(path, sizeof(path), "%s/%s", home, last_file);
+    size_t n = slurp(path, last, sizeof(last) - 1);
+    last[n] = 0;
+    source(&src, q, NULL);
+    count = load(&src);
+    bool redraw = true, placed = false;
+    for (;;) {
+        if (redraw) {
+            /* Where you were last time is where you start. */
+            for (int i = 0; !placed && i < count; i++)
+                if (!strcmp(choices[i].key, last)) {
+                    list.selected = i;
+                    placed = true;
+                }
+            kit_page(title);
+            list.count = count;
+            if (count)
+                kit_list_draw(&list);
+            else
+                kit_text_center(220, 2, KIT_QUIET, empty_text());
+            status();
+            kit_help("A OPEN   L1 R1 NEXT LETTER   X STOP   B BACK");
+            redraw = false;
+        }
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT)
+            return false;
+        if (e.type == KIT_POSTED) {
+            if (!fetch.failed)
+                count = parse(&src);
+            redraw = true;
+            continue;
+        }
+        if (e.type == KIT_PRESS && e.code == KIT_B)
+            break;
+        note = NULL;
+        if (kit_list_event(&list, e) || e.type != KIT_PRESS)
+            continue;
+        if (e.code == KIT_X)
+            stop_or_resume();
+        else if ((e.code == KIT_L1 || e.code == KIT_R1) && count) {
+            /* 234 countries, ordered by size: jump to the next by first letter. */
+            char letter = choices[list.selected].name[0];
+            int step = e.code == KIT_R1 ? 1 : count - 1, i = list.selected;
+            char next = 0;
+            for (int l = 1; l <= 26 && !next; l++) {
+                char want = (char)('A' + (letter - 'A' + (e.code == KIT_R1 ? l : 26 - l) + 26) % 26);
+                for (i = (list.selected + step) % count; i != list.selected; i = (i + 1) % count)
+                    if (choices[i].name[0] == want) {
+                        next = want;
+                        break;
+                    }
+            }
+            if (next) {
+                list.selected = i;
+                kit_list_draw(&list);
+            }
+        } else if (e.code == KIT_A && count) {
+            struct choice chosen = choices[list.selected];
+            struct source in;
+            FILE *f = fopen(path, "we");
+            if (f) {
+                fputs(chosen.key, f);
+                fclose(f);
+            }
+            snprintf(last, sizeof(last), "%s", chosen.key);
+            left_list();
+            source(&in, q == RADIO_COUNTRIES ? RADIO_BY_COUNTRY : RADIO_BY_STYLE, chosen.key);
+            char heading[80];
+            snprintf(heading, sizeof(heading), "RADIO / %s", chosen.name);
+            if (!station_list(heading, &in))
+                return false;
+            count = load(&src);
+            redraw = true;
+        } else if (e.code == KIT_A && fetch.failed) {
+            count = load(&src);
+            redraw = true;
+        }
+    }
+    left_list();
+    return true;
+}
+
+/* ---- Home ---- */
+
+enum row { R_LAST, R_FAVORITES, R_COUNTRY, R_STYLE, R_SEARCH, R_SLEEP };
+
+static int first_row(void)
+{
+    return *current.url ? R_LAST : R_FAVORITES;
+}
+
+static const char *home_label(void *data, int row)
+{
+    static const char *const names[] = { NULL, "FAVORITES", "COUNTRY", "STYLE", "SEARCH BY NAME", "SLEEP TIMER" };
+    (void)data;
+    row += first_row();
+    return row == R_LAST ? current.name : names[row];
+}
+
+static const char *home_value(void *data, int row)
+{
+    static char text[16];
+    (void)data;
+    row += first_row();
+    if (row == R_SLEEP) {
+        if (!minutes)
+            return "OFF";
+        snprintf(text, sizeof(text), "%d MIN", minutes);
+        return text;
+    }
+    return row == R_LAST ? "LAST" : NULL;
+}
+
+int main(void)
+{
+    const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA"), *run = getenv("BIRD_RADIO_RUN");
+    static char ipc[300], lease[300], path[600];
+    if (!run)
+        run = "/run/bird";
+    snprintf(home, sizeof(home), "%s", h ? h : ".");
+    snprintf(favorites, sizeof(favorites), "%s/LISTEN/Radio", media ? media : "/storage/media");
+    snprintf(curl, sizeof(curl), "%s", getenv("BIRD_RADIO_CURL") ? getenv("BIRD_RADIO_CURL") : "/usr/bin/curl");
+    snprintf(path, sizeof(path), "%s/cache", home);
+    mkdir(path, 0700);
+    snprintf(click_path, sizeof(click_path), "%s/cache/click", home);
+    snprintf(ipc, sizeof(ipc), "%s/radio.ipc", run);
+    snprintf(lease, sizeof(lease), "%s/stay-awake", run);
+    radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc, lease);
+    last_path(path, sizeof(path));
+    if (!radio_station_read(path, &current))
+        memset(&current, 0, sizeof(current));
+
+    if (!kit_open(0))
+        return 1;
+    for (int i = 0; i < WATCHED; i++)
+        watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
+    watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
+    kit_watch(watched, WATCHED, ready, NULL);
+    wifi_begin();
+
+    struct kit_list list = { .label = home_label, .value = home_value };
+    bool redraw = true, warm = false;
+    for (;;) {
+        if (redraw) {
+            kit_page("LISTEN / RADIO");
+            list.count = R_SLEEP + 1 - first_row();
+            kit_list_draw(&list);
+            status();
+            kit_help("A OPEN   X STOP   B LEAVE");
+            redraw = false;
+        }
+        if (!warm) {
+            /* Behind the first picture, so it is never waited for. */
+            kit_show();
+            radio_warm(&player);
+            rearm();
+            warm = true;
+        }
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        if (e.type == KIT_POSTED)
+            continue;
+        note = NULL;
+        if (kit_list_event(&list, e) || e.type != KIT_PRESS)
+            continue;
+        if (e.code == KIT_X) {
+            stop_or_resume();
+            continue;
+        }
+        if (e.code != KIT_A)
+            continue;
+        bool stay = true;
+        int above = first_row();
+        switch (list.selected + first_row()) {
+        case R_LAST:
+            play(&current);
+            continue;
+        case R_FAVORITES:
+            stay = station_list("RADIO / FAVORITES", NULL);
+            break;
+        case R_COUNTRY:
+            stay = choice_list("RADIO / COUNTRY", RADIO_COUNTRIES, "country");
+            break;
+        case R_STYLE:
+            stay = choice_list("RADIO / STYLE", RADIO_STYLES, "style");
+            break;
+        case R_SEARCH: {
+            static char name[64];
+            covered = true;
+            bool typed = kit_ask("SEARCH BY NAME", "Part of the station's name", name, sizeof(name), 0);
+            covered = false;
+            if (typed && *name) {
+                struct source src;
+                source(&src, RADIO_BY_NAME, name);
+                stay = station_list("RADIO / SEARCH", &src);
+            }
+            break;
+        }
+        case R_SLEEP: {
+            static const int steps[] = { 0, 15, 30, 60, 90 };
+            int i = 0;
+            while (i < 4 && steps[i] != minutes)
+                i++;
+            minutes = steps[(i + 1) % 5];
+            radio_sleep_after(&player, player.state == RADIO_STOPPED ? 0 : minutes);
+            rearm();
+            kit_list_row(&list, list.selected);
+            continue;
+        }
+        }
+        if (!stay)
+            break;
+        /* The first station adds a row above: keep the highlight on its row. */
+        list.selected += above - first_row();
+        redraw = true;
+    }
+    fetch.query[0] = 0;
+    fetch_stop();
+    radio_stop(&player);
+    if (click > 0) {
+        bool finished;
+        kill(click, SIGKILL);
+        radio_fetch_done(click, click_path, true, &finished);
+    }
+    if (lookup > 0) {
+        kill(lookup, SIGKILL);
+        waitpid(lookup, NULL, 0);
+    }
+    /* Closing its input is how bird-phone is told to turn Wi-Fi off. */
+    if (wifi.in >= 0)
+        close(wifi.in);
+    if (wifi.pid > 0)
+        waitpid(wifi.pid, NULL, 0);
+    kit_close();
+    return 0;
+}

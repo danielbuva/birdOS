@@ -2717,7 +2717,9 @@ static __attribute__((noinline, minsize)) int line_starts(const char *line, u32 
 }
 
 static __attribute__((noinline, minsize)) int line_is(const char *line, u32 length, const char *text) {
-    return line_starts(line, length, text) && !text[length];
+    for (; length && *text; length--)
+        if (*line++ != *text++) return 0;
+    return !length && !*text;
 }
 
 static __attribute__((noinline, minsize)) int item_exists(u32 item) {

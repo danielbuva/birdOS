@@ -127,6 +127,68 @@ def serve(sound: bytes, stall_after: float = 0.0) -> int:
     return listener.getsockname()[1]
 
 
+def screen(tmp: Path, mpv: Path, sound: bytes) -> None:
+    """The whole app on the kit, with a file for a panel: pick a country, play,
+    keep a favorite, type a search, leave."""
+    sys.path.insert(0, str(ROOT / "apps" / "kit"))
+    from try_app import App
+
+    app = tmp / "radio"
+    subprocess.run([shutil.which("clang") or shutil.which("gcc"), "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror",
+                    f"-I{APP}", f"-I{ROOT / 'apps' / 'kit'}", f"-I{ROOT / 'launcher'}", APP / "app.c",
+                    APP / "radio-data.c", APP / "radio-player.c", ROOT / "apps" / "kit" / "bird-kit.c",
+                    ROOT / "apps" / "kit" / "qrcodegen.c", "-o", app], check=True)
+    port = serve(sound)
+    (tmp / "countries").write_text("name,iso_3166_1,stationcount\nFrance,FR,9\n")
+    (tmp / "stations").write_text("stationuuid,name,url,url_resolved,countrycode,tags,codec,bitrate\n"
+                                  f"u1,One,,http://127.0.0.1:{port}/1,FR,,MP3,128\n"
+                                  f"u2,Two,,http://127.0.0.1:{port}/2,FR,,MP3,128\n")
+    tools = tmp / "tools"
+    tools.mkdir()
+    (tools / "curl").write_text(f"""#!/bin/sh
+while [ $# -gt 1 ]; do [ "$1" = --output ] && out=$2; shift; done
+echo "$1" >>{tmp}/asked
+case $1 in */csv/countries*) cp {tmp}/countries "$out";; */stations/search*) cp {tmp}/stations "$out";; *) : >"$out";; esac
+""")
+    (tools / "bird-phone").write_text(f'#!/bin/sh\necho "ready 10.0.0.2 locked"; cat >/dev/null; echo off >{tmp}/off\n')
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    home, media, run = tmp / "home", tmp / "media", tmp / "run"
+    home.mkdir()
+    run.mkdir()
+    media.mkdir()
+    env = {"PATH": f"{tools}:{os.environ['PATH']}", "BIRD_HOME": str(home), "BIRD_MEDIA": str(media),
+           "BIRD_RADIO_RUN": str(run), "BIRD_RADIO_CURL": str(tools / "curl"), "BIRD_RADIO_MPV": str(mpv)}
+    ui = App([str(app)], env=env)
+
+    def press(*buttons: str, wait: float = 0.8) -> None:
+        for button in buttons:
+            ui.press(button, settle=0.2)
+        time.sleep(wait)
+
+    try:
+        time.sleep(0.8)
+        press("down", "a")                  # COUNTRY
+        press("a")                          # France
+        press("a", "y")                     # play One and keep it
+        assert (media / "LISTEN" / "Radio" / "One.m3u").read_text().endswith("/1\n")
+        press("r1")                         # zap to Two
+        assert (home / "last.m3u").read_text().endswith("/2\n")
+        press("b", "b")
+        press("down", "down", "a")          # from COUNTRY to SEARCH BY NAME
+        press("a", "start")                 # type one letter, done
+        press("b")
+        assert "/csv/stations/search?name=" in (tmp / "asked").read_text(), (tmp / "asked").read_text()
+        ui.press("b")
+        assert ui.end(8) == 0
+        assert (tmp / "off").exists()       # Wi-Fi was let go
+    finally:
+        if ui.process.poll() is None:
+            ui.process.terminate()   # the app lets its player go
+            ui.process.wait(10)
+    print("ok - screen: country, play, favorite, next station, search, leave")
+
+
 def main() -> None:
     cc = shutil.which("clang") or shutil.which("gcc")
     with tempfile.TemporaryDirectory() as name:
@@ -181,6 +243,7 @@ def main() -> None:
         out = subprocess.run([harness, quiet, tmp / "ipc", "unused", tmp / "lock", *urls],
                              check=True, capture_output=True, text=True, timeout=60).stdout
         print("ok - player: start, station change, pause, crashed player, silent stream;", out.strip())
+        screen(tmp, quiet, sound)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 10:46:09 +0000
+Subject: [PATCH 1/2] Flush the folder after a project is renamed into place
+
+---
+ handheld/src/project_store.cpp        | 23 +++++++++++++++++++++++
+ handheld/src/project_store.h          |  3 +++
+ handheld/tests/store_hooks.cpp        |  7 +++++++
+ handheld/tests/test_project_store.cpp | 14 ++++++++------
+ 4 files changed, 41 insertions(+), 6 deletions(-)
+
+diff --git a/handheld/src/project_store.cpp b/handheld/src/project_store.cpp
+index 54847f1..a1f8b50 100644
+--- a/handheld/src/project_store.cpp
++++ b/handheld/src/project_store.cpp
+@@ -1,6 +1,10 @@
+ #include "project_store.h"
+ 
+ #include <cerrno>
++#if ! defined(_WIN32)
++  #include <fcntl.h>
++  #include <unistd.h>
++#endif
+ #include <cstdio>
+ #include <cstring>
+ #include <fstream>
+@@ -66,7 +70,10 @@ namespace kerf::ui::ProjectStore
+             return false;
+ #else
+             if (std::rename (from.c_str(), to.c_str()) == 0)
++            {
++                ProjectStore::syncFolder (to);
+                 return true;
++            }
+ 
+             why = std::strerror (errno);
+             return false;
+@@ -171,6 +178,22 @@ namespace kerf::ui::ProjectStore
+         return r;
+     }
+ 
++    void syncFolder (const fs::path& file)
++    {
++       #if defined(_WIN32)
++        (void) file;
++       #else
++        const fs::path dir = file.parent_path().empty() ? fs::path (".") : file.parent_path();
++        const int fd = ::open (dir.c_str(), O_RDONLY | O_DIRECTORY);
++
++        if (fd >= 0)
++        {
++            (void) ::fsync (fd);
++            ::close (fd);
++        }
++       #endif
++    }
++
+     bool write (const fs::path& file, const std::string& text, std::string& error)
+     {
+         const std::string name = nameOf (file);
+diff --git a/handheld/src/project_store.h b/handheld/src/project_store.h
+index a094bb5..25a15e3 100644
+--- a/handheld/src/project_store.h
++++ b/handheld/src/project_store.h
+@@ -41,6 +41,9 @@ namespace kerf::ui::ProjectStore
+ 
+     Read read (const std::filesystem::path& file);
+ 
++    // Flushes the folder that holds `file`, so a rename inside it survives a power cut. Best effort.
++    void syncFolder (const std::filesystem::path& file);
++
+     // Replaces `file` with `text`, all or nothing: the text is written to file.tmp, flushed to the
+     // disk, and only then renamed over the file, so that a power cut or a full disk leaves the old
+     // file as it was. Returns false (and says why in `error`) when it could not be done; file.tmp
+diff --git a/handheld/tests/store_hooks.cpp b/handheld/tests/store_hooks.cpp
+index 4ceff6a..3ff8c0e 100644
+--- a/handheld/tests/store_hooks.cpp
++++ b/handheld/tests/store_hooks.cpp
+@@ -121,6 +121,13 @@ extern "C" int __wrap_fsync (int fd)
+         if (recording)
+         {
+             std::error_code ec;
++
++            if (std::filesystem::is_directory (link (fd), ec))       // the folder, after a rename
++            {
++                events.push_back ("sync-folder");
++                return __real_fsync (fd);
++            }
++
+             const auto size = std::filesystem::file_size (link (fd), ec);
+             events.push_back ("fsync " + nameOfFd (fd) + " " + std::to_string (ec ? -1 : (long long) size));
+ 
+diff --git a/handheld/tests/test_project_store.cpp b/handheld/tests/test_project_store.cpp
+index eb07834..8e623cb 100644
+--- a/handheld/tests/test_project_store.cpp
++++ b/handheld/tests/test_project_store.cpp
+@@ -342,13 +342,14 @@ KTEST (ProjectStore, a_save_is_on_the_disk_before_it_takes_the_old_files_place)
+     EXPECT (store::write (dir / "kick.wav.kerf", text, error));
+     const auto events = kerf::test::syscalls::stop();
+ 
+-    // One flush, of the part file with the whole text in it, and then the rename - in that order.
+-    EXPECT_EQ (events.size(), (std::size_t) 2);
++    // The part file with the whole text in it is flushed, then renamed, then the folder is flushed - in that order.
++    EXPECT_EQ (events.size(), (std::size_t) 3);
+ 
+-    if (events.size() == 2)
++    if (events.size() == 3)
+     {
+         EXPECT_TEXT (events[0], "fsync kick.wav.kerf.tmp " + std::to_string (text.size()));
+         EXPECT_TEXT (events[1], std::string ("rename kick.wav.kerf.tmp kick.wav.kerf"));
++        EXPECT_TEXT (events[2], std::string ("sync-folder"));
+     }
+ }
+ 
+@@ -363,12 +364,13 @@ KTEST (ProjectStore, a_backup_is_flushed_before_it_takes_its_place_too)
+     EXPECT (store::backUp (dir / "kick.wav.kerf", error));
+     const auto events = kerf::test::syscalls::stop();
+ 
+-    EXPECT_EQ (events.size(), (std::size_t) 2);
++    EXPECT_EQ (events.size(), (std::size_t) 3);
+ 
+-    if (events.size() == 2)
++    if (events.size() == 3)
+     {
+         EXPECT_TEXT (events[0], "fsync kick.wav.kerf.bak.tmp " + std::to_string (text.size()));
+         EXPECT_TEXT (events[1], std::string ("rename kick.wav.kerf.bak.tmp kick.wav.kerf.bak"));
++        EXPECT_TEXT (events[2], std::string ("sync-folder"));
+     }
+ }
+ 
+@@ -429,7 +431,7 @@ KTEST (ProjectStore, a_file_system_that_cannot_be_told_to_flush_is_not_a_failed_
+         EXPECT (store::write (dir / "kick.wav.kerf", text, error));
+         const auto events = kerf::test::syscalls::stop();
+ 
+-        EXPECT_EQ (events.size(), (std::size_t) 2);
++        EXPECT_EQ (events.size(), (std::size_t) 3);
+         EXPECT_TEXT (dir.read ("kick.wav.kerf"), text);
+         EXPECT_EQ (dir.names().size(), (std::size_t) 1);
+ 
