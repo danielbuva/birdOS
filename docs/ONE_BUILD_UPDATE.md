@@ -224,8 +224,9 @@ emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 
 
 `LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
 a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A since
-2026-12-23) and `3fa22401`
-([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back). A build is signed for
+2026-12-23), `3fa22401`
+([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back), and on `main` since 2026-12-23 `1c9d2aa6`
+(`next-b` with [bird-boot](../kernel/bird-boot/README.md), on no card). A build is signed for
 all of them. An install or repair needs the exact bytes of one, and a build signed for
 that one. Nothing in the updater writes a loader.
 
@@ -237,6 +238,23 @@ Two rules since build 15:
   first and know only `fe50103b`, so on Loader 1 or 2 **Tools > Update** refuses there before the
   new build's code runs. Such a card takes its next update
   [over the developer link](#over-the-developer-link), whose tool brings its own updater.
+
+**With `next-b` on the card**, by the build that is installed. All loaders end below 0.6 MB, and BIRD starts at 16 MB.
+Before that loader is written, a build that knows it should be installed, build 18 or later:
+
+| | 15 | 17 | 18 and later |
+| --- | --- | --- | --- |
+| Next build from Tools > Update | Refused | Works if no second build is on the card | Works |
+| Keep or go back in Tools > Update | Refused | Refused | Works |
+| The same over USB with `main`'s `bird-update.py` | Works | Works | Works |
+| Installing this very build again over USB | Refused, it is not signed for `next-b` | Refused, the same | Works |
+| `offline.py build-repair` in a reader, without `--loader` | Works, it can't see the loader | Works | Works |
+| L2+R2: go back, or repair from its bundle | Works, it never asks for the loader | The same, but it can't replace a [damaged SYSTEM](#two-files-on-one-block) | Works |
+
+Checked in the emulated console with `check-update-guest.py --link` for 15's and 17's updaters. The starts themselves went
+through bird-boot on the emulated board (`check-update-writes.py --bird-boot`, small builds): twice each from 43 power cuts in install, going back,
+keeping, and L2+R2's repair and going back, all without U-Boot's help. The real builds' files are not in that. An LZ4 kernel, as in
+builds up to 13, is U-Boot's to start, which `next-b` keeps behind bird-boot.
 
 Such a card is checked in the emulated console (2026-12-23) with
 `check-update-guest.py --link 607a8df1`: two old builds that carry build 15's own updater and
