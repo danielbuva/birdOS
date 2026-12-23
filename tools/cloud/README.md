@@ -491,3 +491,30 @@ case or repair is added. The host-only contract test
 `test-filesystem-normal-guest-host.py` exercises command sequencing with
 mocked boot/filesystem tools, marker/refusal checks and C syntax; actual
 ARM64 compilation and guest results are still pending.
+
+## Idle attribution (task 76, analysis/host tool)
+
+When a disposable Linux analysis guest already has Python, collect two
+read-only snapshots in the same boot, at the two ends of a bounded
+workload window. The collector needs no perf, root, tracing kernel option,
+timer or resident service:
+
+```sh
+python3 -B tools/cloud/idle-attribution.py capture > before.json
+# Run the chosen static-menu, long-title scroll, gameplay or return window.
+python3 -B tools/cloud/idle-attribution.py capture > after.json
+python3 -B tools/cloud/idle-attribution.py compare before.json after.json
+```
+
+Use matched work and trace-off controls; record capture duration bounds
+and workload phase. The output compares PID/TID/starttime within the same
+boot and reports user/system ticks and voluntary/involuntary context
+switches **separately** from per-CPU interrupt counts. Disappeared/reused
+and newly seen identities are reported, not inferred to have exited or
+started during the window. Reads are non-atomic; short-lived/omitted
+tasks and changed IRQ rows or CPU sets are not silently counted as zero.
+A restricted or empty IRQ file is unavailable. Matched totals cover only
+observed unchanged identities; no scheduler wakeup count, latency,
+physical battery or GPU measurement follows. Retain the existing richer
+play-trace sampling when perf/trace access is appropriate. Do not install
+this observer into SYSTEM or add work to boot.
