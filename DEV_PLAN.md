@@ -204,7 +204,7 @@ go back to build 13. C has no older build. The next build must contain the
 | --- | --- | --- |
 | Faster start | One roadmap from the first instruction to the first game, with our own version of every part. First loader stage at Codex, panel next, the film against PaperPlane last. Build 15 brought the zstd kernel, FAT gate and release check | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
 | Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
-| Heavy games | N64 and Dreamcast fixes are on `main`. ParaLLEl N64 runs F-Zero X at 97% on A and is being checked in more games. PSP is next | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
+| Heavy games | N64 and Dreamcast fixes are on `main`. ParaLLEl N64 runs F-Zero X at 97% on A and is being checked in more games. PSP: two patches bring WipEout Pulse to full speed on A, and PPSSPP 2.0.2, which goes further, waits for a build | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | 48 ms sound buffer | A patch on `main` that no build uses | [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | Loader 1 (`3fa22401`) stays on A by dani's decision of 2026-12-23: menu at 690 ms after a restart, 900 before. B, C and new cards keep `fe50103b`. Loader 2 is written and built, on no card. | [First-stage results](docs/FIRST_STAGE_RESULTS.md) |
