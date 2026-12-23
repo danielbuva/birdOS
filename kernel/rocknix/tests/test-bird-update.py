@@ -65,6 +65,8 @@ def inside():
     disk.write_bytes(bytes(8192)+loader)
     digest = hashlib.sha256(loader).hexdigest()
     u.LOADER = digest
+    import handheld
+    handheld.card_map.look = lambda device: []  # There is no exFAT volume here.
     for number, name in enumerate(("v1", "v2"), 1):
         fixtures.fixture(work/name/"boot", work/name/"runtime", name, ["music"], kernel=os.urandom(3 << 20))
         u.sign_build(work/name, key, number, number-1)

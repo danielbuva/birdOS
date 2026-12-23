@@ -868,6 +868,7 @@ stop_and_reap_launcher() {
 LIBRARY_INDEX=${BIRD_LIBRARY_INDEX_PROGRAM:-/flash/bird/bird-library-index.py}
 LIBRARY_INDEX_LOG=$LOG_DIR/library-index.log
 LIBRARY_INDEX_DELAY=${BIRD_LIBRARY_INDEX_DELAY:-8}
+CARD_MAP=${BIRD_CARD_MAP:-/flash/bird-releases/$RELEASE_ID/update/card_map.py}
 LIBRARY_INDEX_DISABLE=/storage/bird-data/Bird/dev/no-library-index
 PORTS_FOLDER=${BIRD_PORTS_FOLDER:-/storage/roms/Ports}
 
@@ -903,6 +904,11 @@ start_library_index() {
 			/storage/bird-data
 		# One attempt only. Leave a busy or late boot for the next pass.
 		[ -f "$CONTENT_STATE_DIR/application-contract-ready" ] || exit 0
+		library_index_content_running && exit 0
+		# Deleting a log whose block another file uses too would free it under
+		# that file (docs/ONE_BUILD_UPDATE.md). A fault leaves every log.
+		nice -n 19 python3 -B "$CARD_MAP" /dev/mmcblk0p2 heal /storage/bird-data \
+			>"$LOG_DIR/card-check.log" 2>&1 || exit 0
 		library_index_content_running && exit 0
 		# It runs as SCHED_IDLE, which also makes its card access idle.
 		exec nice -n 19 python3 /flash/bird/bird-log-prune.py

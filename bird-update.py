@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh")
+PARTS = ("offline.py", "components.py", "layout.py", "handheld.py", "pack-mount.sh", "card_map.py")
 sys.path.append(str(ROOT/"kernel/rocknix/provision"))  # On the device they sit beside this file.
 
 
@@ -39,10 +39,11 @@ def extents(path):
 
 
 def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
-           disk="/dev/mmcblk0", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
+           disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
     import offline as u
-    from handheld import Writable, check_loader
+    from handheld import Writable, check_files, check_loader
     check_loader(disk, u.LOADER_BYTES, u.LOADER)
+    check_files(volume)
     u.require(int((power/"capacity").read_text()) >= 20, "battery below 20%")
     running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
     if action == "accept":

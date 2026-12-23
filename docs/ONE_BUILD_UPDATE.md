@@ -262,7 +262,8 @@ Available from step 5 until step 7. Reselect the old build by replacing the
 selector, after checking the old build's files. Three ways in, in this order:
 
 1. The running new build, from the update screen or over SSH.
-2. L2+R2 at power-on, if the new early archive runs. When two builds are
+2. L2+R2 at power-on, if the new early archive runs. It goes back only to a build with a
+   lower number, and only while the current build's files are intact. When two builds are
    present, the [rescue tool](#rescue-tool) offers to go back before the card
    is exported.
 3. A Linux card reader, using today's `revert`.
@@ -399,6 +400,39 @@ rescue tool the new pair. Until it is accepted, the trust file given to
    One signed with the spare: repaired.
 6. Cold boot medians with and without the tool agree within variation.
 
+### Two files on one block
+
+Seen once, on C, 2026-12-23. exFAT keeps a file's name and its blocks' "used" marks in
+different places. During a series of hard resets a log's name reached the card and its
+mark did not, so the next file, build 13's SYSTEM, got the same block. Days later the
+routine log cleanup deleted the log, which marked the block free under SYSTEM, and an
+update file took it. Build 13 was damaged. No save or game was: 2,338 files read from the
+card matched earlier copies. How the mark got lost was not reproduced (25 tries).
+
+Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
+one bad stop until a repair tool clears it, so that message is no sign either.
+
+[card_map.py](../kernel/rocknix/provision/card_map.py) reads every file's blocks and compares
+them with the marks. It only reads, and believes a fault only if a second look agrees.
+**Source only, in no build yet:**
+
+- **The updater** runs it before it asks, installs, keeps or goes back, and stops with
+  "check the card on a computer first". So does `bird-update.py`.
+- **After every start** it runs in the background after the library list, before old logs are
+  deleted. A small file (up to 16 MB, so every ordinary save) whose mark is missing is
+  written again on blocks of its own. Any other fault keeps the old logs and is written
+  to `card-check.log`. It is not limited to starts after a power loss, so that a missing
+  mark is found before many files are written.
+
+It takes 0.3 to 0.5 s on C and A, 1.4 s the first time, at idle priority and never before the
+menu. A save rewritten this way was checked on a Linux volume with the real driver, at three
+places for the missing mark, and `fsck.exfat` called the card clean afterwards.
+What it can't do: a block that two files already share needs a person, because one of them
+has lost data. A fault made and used within one session is found only at the next start.
+
+**Owed on a handheld:** the check's log after a start, and that a game started at that moment
+is not slower.
+
 ## Cost on a normal boot
 
 | Item | One accepted build | While a new build is on trial |
@@ -466,8 +500,8 @@ An update cannot resize BIRD, so this choice is fixed once reflashing ends.
 
 ## Ready for the next build
 
-Everything here is on `main` and passes on a host and in emulated consoles. None of it
-is on a handheld yet. Run again on 2026-12-23:
+This passed on a host and in emulated consoles, and then went to A and C as build 15 on
+2026-12-23. Run again on 2026-12-23:
 
 | Check | Result |
 | --- | --- |
