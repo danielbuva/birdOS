@@ -297,7 +297,8 @@ Still to do, on one unit with disposable data, the CPU mask fixed and 20%
 minimum on stable power:
 
 1. Hold the power key on C until it goes off, then on: expect
-   `ended-without-shutdown`.
+   `ended-without-shutdown`. A did so on 2026-12-23 (build 15, n=1, PMIC
+   `on 0x01 off 0x01`).
 
 Tried and dropped: starting to write the note during unmounting (build 10) gave no
 gain, 2.32 s [2.28 to 2.34], n=8, against 2.33.
