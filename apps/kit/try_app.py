@@ -21,7 +21,7 @@ import time
 import zlib
 
 W, H = 720, 480
-KEYS = dict(up=544, down=545, left=546, right=547, a=305, b=304, x=307, y=308, l1=310, r1=311,
+KEYS = dict(up=544, down=545, left=546, right=547, a=305, b=304, x=308, y=307, l1=310, r1=311,
             l2=312, r2=313, select=314, start=315, menu=316, l3=317, r3=318)
 STICKS = {"stick-left": (0, -1), "stick-right": (0, 1), "stick-up": (1, -1), "stick-down": (1, 1),
           "stick2-left": (3, -1), "stick2-right": (3, 1), "stick2-up": (4, -1), "stick2-down": (4, 1)}
