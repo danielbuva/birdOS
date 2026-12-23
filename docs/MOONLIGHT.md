@@ -30,7 +30,8 @@ It also waits for the app format on the unit and for `bird-phone online` ([Wi-Fi
   Holding START turns the left stick into a mouse.
 - **What is wrong is said on the picture**, after about three bad seconds and until five good ones: weak Wi-Fi, a crowded 2.4 GHz band, a slow network, a slow
   PC, or too much for the handheld. Only one of them, with what to do.
-- **Wi-Fi power saving** is off during a stream and back on after it. It lets the radio sleep between pictures.
+- **Wi-Fi power saving** is off during a stream and back on after it. It lets the radio sleep between
+  pictures: [nuubOS](https://github.com/baf93/nuubOS) measured pings of about 65 to 95 ms with it and 3.7 ms without on this chip.
 - **On the card.** Keys, PCs and settings are in the app's private folder. The log has numbers only: no name, address or code.
 
 ## Why Moonlight Embedded
