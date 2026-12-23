@@ -3,6 +3,7 @@
 - `dmesg-C.txt`: the first 3 s of C's boot on 2026-12-22, installed build 13 (v0.1.0-alpha.1-ie59d38d), kernel 7.0.11. MAC addresses and the storage volume's UUID redacted. Its numbers are [below](#build-13-on-c-stage-by-stage).
 - `initcall-report-20261212-prescan.md`: the newest `bird-initcall-profile.py` report (2026-12-12, release v6.23-20261212-140518, an older kernel build and loader than C has now, with `initcall_debug`).
 - `idle-C.txt`: C idle at the menu (up 57 min, no game), 2026-12-21: meminfo, slabinfo, vmallocinfo, modules, then Pss per process.
+- What bird-init starts and when, for builds 13 and 15, is a table in [BOOT_STAGES](../../docs/BOOT_STAGES.md#what-build-15-brought).
 
 ## Build 13 on C, stage by stage
 
@@ -75,4 +76,3 @@ the release check (139 ms) delay storage and applications, not the menu.
 | Early archive, unpacked: two gzip parts of 693,248 and 999,424 | 1,692,672 |
 | Device tree | 49,524 |
 | extlinux.conf | 388 |
-- What bird-init starts and when, for builds 13 and 15, is a table in [BOOT_STAGES](../../docs/BOOT_STAGES.md#what-build-15-brought).
