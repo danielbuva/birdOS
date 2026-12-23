@@ -7,6 +7,10 @@
  * command stream to MPV's JSON IPC socket.  The process exists only while MPV
  * is running, never grabs the gamepad, and blocks in ppoll once both endpoints
  * are ready.
+ *
+ * It also dims the panel as the menu does (bird-menu-dim.h) after a minute
+ * without a press, but only while nobody watches: music, or a paused film.
+ * MPV says which of the two it is, once for each file and each pause.
  */
 
 typedef unsigned short u16;
@@ -16,9 +20,14 @@ typedef signed int s32;
 typedef signed long s64;
 
 #include "bird-device-contract.h"
+#include "bird-menu-dim.h"
 
 #define AT_FDCWD (-100)
 #define O_RDONLY 0
+#define O_WRONLY 1
+#define O_CREAT 0100
+#define O_EXCL 0200
+#define O_NOFOLLOW 0100000
 #define O_NONBLOCK 04000
 #define O_CLOEXEC 02000000
 #define AF_UNIX 1
@@ -33,6 +42,8 @@ typedef signed long s64;
 #define POLLNVAL 0x0020
 #define IN_MOVED_TO 0x00000080U
 #define IN_CREATE 0x00000100U
+#define IN_DELETE 0x00000200U
+#define CLOCK_MONOTONIC 1
 #define EINTR 4
 #define EAGAIN 11
 
@@ -69,6 +80,10 @@ typedef signed long s64;
 #define COMMAND_QUEUE_COUNT 32U
 #define IPC_RETRY_NS 10000000L
 #define DISCOVERY_RETRY_NS 250000000L
+#define BACKLIGHT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
+/* A timer this late did not run: standby had frozen the player. */
+#define FROZEN_MS 2000UL
+#define REPLY_BYTES 256U
 
 struct timespec {
     s64 sec;
@@ -127,7 +142,26 @@ struct control_state {
     enum pending_button_action start_pending;
 };
 
+enum light_state {
+    LIGHT_LIT,
+    LIGHT_DIMMED,
+    LIGHT_RESTING, /* nothing to do before the next press */
+};
 
+struct light {
+    enum light_state state;
+    int unwatched; /* music, or no picture at all */
+    int paused;
+    u64 quiet_since;
+    char reply[REPLY_BYTES]; /* the line MPV is sending */
+    u32 reply_length;
+};
+
+/* No data at all means that there is no video track. */
+static const char command_observe_picture[] =
+    "{\"command\":[\"observe_property\",1,\"current-tracks/video/albumart\"]}\n";
+static const char command_observe_pause[] =
+    "{\"command\":[\"observe_property\",2,\"pause\"]}\n";
 static const char command_pause[] =
     "{\"command\":[\"cycle\",\"pause\"]}\n";
 static const char command_frame_step[] =
@@ -200,7 +234,21 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4,
 }
 
 static long sys_open(const char *path, int flags) {
-    return syscall6(56, AT_FDCWD, (long)path, flags, 0, 0, 0);
+    return syscall6(56, AT_FDCWD, (long)path, flags, 0600, 0, 0);
+}
+
+static long sys_unlink(const char *path) {
+    return syscall6(35, AT_FDCWD, (long)path, 0, 0, 0, 0);
+}
+
+static long sys_write(int fd, const void *buffer, u64 size) {
+    return syscall6(64, fd, (long)buffer, (long)size, 0, 0, 0);
+}
+
+static u64 now_ms(void) {
+    struct timespec now = {0, 0};
+    (void)syscall6(113, CLOCK_MONOTONIC, (long)&now, 0, 0, 0, 0);
+    return (u64)now.sec * 1000UL + (u64)now.nsec / 1000000UL;
 }
 
 static long sys_close(int fd) {
@@ -588,7 +636,7 @@ static int handle_gamepad(const struct input_event *event,
 }
 
 static int process_input(int input_fd, struct control_state *state,
-                         struct command_queue *queue) {
+                         struct command_queue *queue, int *pressed) {
     struct input_event events[32];
 
     for (;;) {
@@ -601,6 +649,8 @@ static int process_input(int input_fd, struct control_state *state,
         if (bytes <= 0 || (u64)bytes % sizeof(events[0])) return 0;
         count = (u64)bytes / sizeof(events[0]);
         for (index = 0U; index < count; index++) {
+            if (events[index].type == EV_KEY && events[index].value == 1)
+                *pressed = 1;
             if (handle_gamepad(&events[index], state, queue)) {
                 if (!resync_control_state(input_fd, state)) return 0;
                 /* The ioctl snapshot can already include later records from
@@ -633,21 +683,148 @@ static int connect_ipc(void) {
     return fd;
 }
 
-static int drain_ipc(int ipc_fd) {
-    unsigned char buffer[512];
+static u32 read_level(const char *path) {
+    char text[16];
+    u32 value = 0U;
+    long count, index;
+    int fd = (int)sys_open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return 0U;
+    count = sys_read(fd, text, sizeof(text));
+    sys_close(fd);
+    for (index = 0; index < count && text[index] >= '0' && text[index] <= '9' &&
+                    value <= 65535U; index++)
+        value = value * 10U + (u32)(text[index] - '0');
+    return value;
+}
+
+static int write_level(const char *path, int flags, u32 value) {
+    char text[12];
+    u32 at = sizeof(text);
+    long count;
+    int fd = (int)sys_open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | flags);
+    if (fd < 0) return 0;
+    text[--at] = '\n';
+    do {
+        text[--at] = (char)('0' + value % 10U);
+        value /= 10U;
+    } while (value);
+    count = sys_write(fd, text + at, sizeof(text) - at);
+    sys_close(fd);
+    return count == (long)(sizeof(text) - at);
+}
+
+/* A press, or a film that plays again. Whoever unlinks the record writes the
+ * level, so a volume key that was faster has already lit the panel. */
+static void light_panel(struct light *light) {
+    if (light->state == LIGHT_DIMMED) {
+        u32 level = read_level(MENU_DIM_RECORD);
+        if (level && sys_unlink(MENU_DIM_RECORD) == 0)
+            (void)write_level(BACKLIGHT, 0, level);
+    }
+    light->state = LIGHT_LIT;
+    light->quiet_since = now_ms();
+}
+
+static void dim_panel(struct light *light) {
+    char choice[MENU_DIM_SETTING_BYTES + 1];
+    long count = -1;
+    u32 level;
+    int fd = (int)sys_open(MENU_DIM_SETTING, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd >= 0) {
+        count = sys_read(fd, choice, sizeof(choice));
+        sys_close(fd);
+    }
+    light->state = LIGHT_RESTING;
+    if (menu_dim_turned_off(choice, count)) return;
+    level = read_level(BACKLIGHT);
+    if (level <= MENU_DIM_RAW ||
+        !write_level(MENU_DIM_RECORD, O_CREAT | O_EXCL, level))
+        return;
+    if (write_level(BACKLIGHT, 0, MENU_DIM_RAW)) light->state = LIGHT_DIMMED;
+    else (void)sys_unlink(MENU_DIM_RECORD);
+}
+
+/* Milliseconds until the panel dims, or -1. Dims it when that is now. */
+static long service_light(struct light *light) {
+    u64 quiet;
+    if (light->state != LIGHT_LIT || (!light->unwatched && !light->paused))
+        return -1;
+    quiet = now_ms() - light->quiet_since;
+    if (quiet > MENU_DIM_AFTER_MS + FROZEN_MS) {
+        light->quiet_since += quiet;
+        quiet = 0U;
+    }
+    if (quiet < MENU_DIM_AFTER_MS) return (long)(MENU_DIM_AFTER_MS - quiet);
+    dim_panel(light);
+    return -1;
+}
+
+/* Something else lit it: a volume key, standby or bird-dim. A new minute. */
+static void check_light(struct light *light) {
+    int fd;
+    if (light->state != LIGHT_DIMMED) return;
+    fd = (int)sys_open(MENU_DIM_RECORD, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd >= 0) sys_close(fd);
+    else light_panel(light);
+}
+
+static int reply_has(const struct light *light, const char *text) {
+    u32 length = (u32)string_length(text), at, index;
+    for (at = 0U; at + length <= light->reply_length; at++) {
+        for (index = 0U; index < length; index++)
+            if (light->reply[at + index] != text[index]) break;
+        if (index == length) return 1;
+    }
+    return 0;
+}
+
+static void handle_reply(struct light *light) {
+    int rested = light->unwatched || light->paused;
+    if (!reply_has(light, "\"property-change\"")) return;
+    if (reply_has(light, "\"current-tracks/video/albumart\""))
+        light->unwatched = !reply_has(light, "\"data\":false");
+    else if (reply_has(light, "\"name\":\"pause\""))
+        light->paused = reply_has(light, "\"data\":true");
+    else return;
+    /* The minute starts when watching ends, and a film starts lit. */
+    if (rested != (light->unwatched || light->paused)) light_panel(light);
+}
+
+static int drain_ipc(int ipc_fd, struct light *light) {
+    char buffer[512];
     for (;;) {
         long bytes = sys_read(ipc_fd, buffer, sizeof(buffer));
+        long index;
         if (bytes == -EINTR) continue;
         if (bytes == -EAGAIN) return 1;
         if (bytes <= 0) return 0;
+        for (index = 0; index < bytes; index++) {
+            if (buffer[index] == '\n') {
+                handle_reply(light);
+                light->reply_length = 0U;
+            } else if (light->reply_length < REPLY_BYTES) {
+                light->reply[light->reply_length++] = buffer[index];
+            }
+        }
     }
 }
 
-#ifndef BIRD_HOST_TEST
+/* Until a new connection has said what is playing, it counts as a film. */
+static void observe_player(struct light *light, struct command_queue *queue) {
+    light->unwatched = 0;
+    light->paused = 0;
+    light->reply_length = 0U;
+    light_panel(light);
+    (void)queue_command(queue, command_observe_picture);
+    (void)queue_command(queue, command_observe_pause);
+}
+
 static void application(void) {
     static struct control_state state;
     static struct command_queue queue;
+    static struct light light;
     struct pollfd polls[3];
+    int run_watched = 0;
     int watch_fd = open_input_watch();
     int input_fd = open_synchronized_input(&state);
     int ipc_fd = -1;
@@ -656,12 +833,24 @@ static void application(void) {
         struct timespec timeout;
         const struct timespec *timeout_pointer = 0;
         long ready;
+        long rest;
+        int pressed = 0;
 
         if (input_fd < 0 && watch_fd < 0) {
             watch_fd = open_input_watch();
             input_fd = open_synchronized_input(&state);
         }
-        if (ipc_fd < 0) ipc_fd = connect_ipc();
+        if (ipc_fd < 0) {
+            ipc_fd = connect_ipc();
+            if (ipc_fd >= 0) observe_player(&light, &queue);
+        }
+        rest = service_light(&light);
+        if (light.state == LIGHT_DIMMED && !run_watched && watch_fd >= 0) {
+            run_watched = sys_inotify_add_watch(
+                watch_fd, MENU_DIM_DIRECTORY, IN_DELETE) >= 0;
+            check_light(&light); /* it may have been lit meanwhile */
+            rest = service_light(&light);
+        }
 
         polls[0].fd = input_fd;
         polls[0].events = POLLIN;
@@ -677,6 +866,10 @@ static void application(void) {
             timeout.sec = 0;
             timeout.nsec = ipc_fd < 0 ? IPC_RETRY_NS : DISCOVERY_RETRY_NS;
             timeout_pointer = &timeout;
+        } else if (rest >= 0) {
+            timeout.sec = rest / 1000;
+            timeout.nsec = rest % 1000 * 1000000L;
+            timeout_pointer = &timeout;
         }
         ready = sys_ppoll(polls, 3U, timeout_pointer);
         if (ready == -EINTR) continue;
@@ -688,21 +881,26 @@ static void application(void) {
             clear_control_state(&state);
             input_fd = open_synchronized_input(&state);
         } else if (input_fd >= 0 && (polls[0].revents & POLLIN) &&
-                   !process_input(input_fd, &state, &queue)) {
+                   !process_input(input_fd, &state, &queue, &pressed)) {
             sys_close(input_fd);
             clear_control_state(&state);
             input_fd = open_synchronized_input(&state);
         }
 
+        if (pressed) light_panel(&light);
+
         if (watch_fd >= 0 &&
             (polls[1].revents & (POLLERR | POLLHUP | POLLNVAL))) {
             sys_close(watch_fd);
             watch_fd = -1;
+            run_watched = 0;
         } else if (watch_fd >= 0 && (polls[1].revents & POLLIN)) {
             int input_was_missing = input_fd < 0;
+            check_light(&light);
             if (!process_input_watch(watch_fd, &input_fd)) {
                 sys_close(watch_fd);
                 watch_fd = -1;
+                run_watched = 0;
             } else if (input_was_missing && input_fd >= 0 &&
                        !resync_control_state(input_fd, &state)) {
                 sys_close(input_fd);
@@ -715,7 +913,7 @@ static void application(void) {
             (polls[2].revents & (POLLERR | POLLHUP | POLLNVAL))) {
             disconnect_ipc(&ipc_fd, &queue);
         }
-        if (ipc_fd >= 0 && (polls[2].revents & POLLIN) && !drain_ipc(ipc_fd))
+        if (ipc_fd >= 0 && (polls[2].revents & POLLIN) && !drain_ipc(ipc_fd, &light))
             disconnect_ipc(&ipc_fd, &queue);
         if (ipc_fd >= 0 && queue.count &&
             !flush_commands(ipc_fd, &queue))
@@ -723,6 +921,7 @@ static void application(void) {
     }
 }
 
+#ifndef BIRD_HOST_TEST
 void _start(void) {
     application();
     sys_exit(0);

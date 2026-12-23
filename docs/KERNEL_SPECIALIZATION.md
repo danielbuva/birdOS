@@ -399,6 +399,26 @@ thread on and off, comparing `/init`, menu, storage and applications ready.
 The revised panel has another controller and keeps its file's waits unless a
 trial sets others.
 
+## Names and unused exports
+
+`nameless=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. The kernel
+carries a name for each of its functions, for crash logs, and an entry for each function a module could call.
+Cloud build with GCC of main's configuration, zstd 19:
+
+| Image | zstd bytes | Less | Reading at 23.8 MB/s (estimate) |
+| --- | ---: | ---: | ---: |
+| As today | 5,929,573 | | |
+| Without KALLSYMS and BUG's file names | 5,485,515 | 444,058 | 18.6 ms |
+| The same, packed by [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file) | 5,119,523 | 810,050 | 34 ms |
+
+The names themselves don't pack: 485 KB of text and 274 KB of tables take 404 KB.
+A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names.py) puts the names back from the
+`System.map` that kernel.sh keeps beside each Image, so keep that file with every build that leaves the Mac.
+Lab kernels for initcall reports should be built with names.
+
+`TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
+memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
+
 ## Three-level page tables
 
 2026-12-22. **A trial, off by default. No unit has run it.** An address in our
