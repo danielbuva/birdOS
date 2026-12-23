@@ -619,7 +619,9 @@ static int setting_failed;
 static char reserve_text[20];
 /* The root on each home tile, in reading order. */
 static u8 home_tile[MENU_TILES] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+#ifdef BIRD_TILE_WORD
 static int tile_word_fd = -1;
+#endif
 static int tile_base_ready;
 /* A place opened from Favorites: row + 1, and the page B goes back from. */
 static u32 favorite_exit;
@@ -3218,7 +3220,10 @@ static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile) {
     return (seen >> MENU_NODE_MANAGE & 1U) && (seen >> MENU_NODE_QUIT & 1U);
 }
 
-/* The order of the tiles, kept a second time in the first word of the clock's
+#ifdef BIRD_TILE_WORD
+/* In no build: whether the boot ROM uses this register is unknown (docs/MENU.md,
+ * The first picture).
+ * The order of the tiles, kept a second time in the first word of the clock's
  * battery-backed registers, so the very first menu is right long before the
  * card can be read. Nine digits to base eleven: one word, so it can't be
  * half written, and any other content fails tiles_are_valid. The card's file
@@ -3254,6 +3259,7 @@ static __attribute__((noinline, minsize)) void remember_home_tiles(void) {
     for (u32 i = MENU_TILES; i--;) word = word * TILE_WORD_BASE + home_tile[i];
     (void)sys_pwrite(tile_word_file(), &word, sizeof(word), 0U);
 }
+#endif
 
 static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 index) {
     const struct menu_node *node = &menu_node[index];
@@ -5845,8 +5851,10 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = tiles[i];
         setting_failed = 1;
         show_setting(node, previous);
+#ifdef BIRD_TILE_WORD
     } else if (setting_is_tile(index)) {
         remember_home_tiles();
+#endif
     } else if (index == SETTING_RECENT_GAMES) {
         /* A hidden list holds nothing. Read it behind the menu when it shows. */
         recent_limit = value;
@@ -5959,7 +5967,9 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
     if (!tiles_are_valid(tile))
         for (u32 i = 0U; i < MENU_TILES; i++) tile[i] = (u8)(i + 1U);
     for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = tile[i];
+#ifdef BIRD_TILE_WORD
     remember_home_tiles();
+#endif
 }
 
 static __attribute__((noinline, minsize)) void read_card_menu(void) {
@@ -7611,7 +7621,9 @@ static void prepare_startup_resume(struct startup_work_state *work,
                                    struct frame_resume_state *frame,
                                    int fresh_run) {
     frame_recovery_snapshot_restored = 0;
+#ifdef BIRD_TILE_WORD
     if (fresh_run) recall_home_tiles();
+#endif
     (void)go_to_menu_page(MENU_NODE_HOME, home_tile[0]);
     /* The initramfs starts exactly once on a new /run tmpfs. Only the
      * final-root launcher can inherit a checkpoint from another process. */

@@ -105,28 +105,46 @@ dashes, such as `-menu-manage-system-diagnostics`. An update keeps such lines.
 Both files are read once a start, behind the first picture, because the first picture doesn't
 wait for the card.
 
-**Changed tiles are right in the first picture anyway.** The clock in the chip has eight
-32-bit registers that keep their content as long as it has power. The launcher keeps the order
-in the first one (RTC + 0x100, `/sys/bus/nvmem/devices/nvmem0/nvmem` offset 0):
+So changed tiles appear a moment after a cold start, when the card is there. After a game or an
+app they are right from the first picture.
 
-- It holds nine root numbers to base eleven. A single register write can't be half done, and
-  content that is not nine different roots with Manage and Quit is ignored.
-- The card's file decides. Each start writes the register again from it, so a register that
-  was lost, or that comes from another card, is wrong for one start only: Home begins with that
-  order and changes when the card is there. The same goes for the first start of a new card.
-- A start opens and reads one small kernel file more, before the first picture. There is no
-  card write, no loader change and nothing for the early archive to carry. If the register
-  can't be read, Home begins with the usual order.
-- The other registers have owners: the [sleep stub](DEEP_SLEEP.md) uses 0x10c to 0x114 and the
-  [loader](../kernel/uboot-fast/jump/README.md) 0x108, 0x118 and 0x11c. 0x104 is free.
-- Host-tested. Whether the register survives a night switched off is
-  [check M1](HANDHELD_CHECKS.md).
+The [release page](../configurator/README.md#home-tiles-and-menu-rows) sets both files for a new card.
+
+### The first picture
+
+Built and host-tested, **in no build** (`BIRD_TILE_WORD` in the launcher): keep the order a second
+time in the clock block of the chip, whose registers keep their content while it has power, and
+read it before the first picture. It costs one small kernel file read and no card write. It is
+left out because nobody has shown that the boot ROM ignores that register, and a clash there could
+stop a start before any code of ours runs.
+
+The register is **0x07000100**, the first of the clock's 16 general-purpose words (Linux `nvmem0`,
+offset 0, which reaches the first eight). Who else uses that block, read in the sources on 2026-12-23:
+
+| Who | What it uses there |
+| --- | --- |
+| Boot ROM | **Unknown.** Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). No listing or register list of the H616 ROM was found, so nothing shows that it leaves these words alone |
+| Allwinner's own first stage (stock firmware) | 0x108 on an older chip, the A23: 0x5aa5a55a there starts USB recovery ([Chen-Yu Tsai](https://www.mail-archive.com/linux-sunxi@googlegroups.com/msg34500.html)). Not read for the H700, so other words are open |
+| PaperPlane and other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
+| BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
+| Our U-Boot | 0x118 counts unfinished starts, 0x11c is the one-use trial. Upstream U-Boot has no other use on H616 |
+| bird-boot | 0x118 |
+| birdjump, `bird-fel.sh`, sunxi-fel | None. Returning to USB recovery uses 0x070005c0 |
+| Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4 |
+| Crash log and restart cause | None. Reserved RAM and the power chip |
+| Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
+
+A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
+is ignored and Home starts with the usual order. A valid but old order, from another card for example,
+shows for one start until the card's file corrects it.
+
+**Before it may go into a build:** copy the boot ROM out of a handheld, which only reads, search it
+for uses of 0x07000100 to 0x0700013c, and look at what the stock firmware's first stage does there
+([M2](HANDHELD_CHECKS.md)).
 
 Rejected: a line for the kernel in `extlinux.conf` or a last piece of the early archive (each
 change on the handheld would rewrite a start-up file), and reading the card before the picture
 (it is first there about 20 ms after the menu, its files much later).
-
-The [release page](../configurator/README.md#home-tiles-and-menu-rows) sets both files for a new card.
 
 ## For another frontend
 
@@ -165,5 +183,5 @@ Builds up to 15 have the old places.
 
 Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger compressed.
 One step in a list writes the same pixels with the same two system calls. Opening Home
-writes three more rows. A start reads two small files behind the first picture and one register before it, and no game
+writes three more rows. A start reads two small files behind the first picture, and no game
 start or return reads more than before.

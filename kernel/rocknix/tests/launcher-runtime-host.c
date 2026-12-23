@@ -8,6 +8,7 @@
 
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
+#define BIRD_TILE_WORD 1 /* in no build yet, but it stays tested */
 #define STORAGE_ANCHOR_MARKER "/run/bird/bird-storage-anchor-ready"
 #define STORAGE_READY_SIGNAL "/run/bird/bird-storage-ready"
 #define HANDOFF_ACTION_PATH "/run/bird/bird-launch-action"
