@@ -18,6 +18,7 @@ import bl31
 import spl_cache
 import spl_idma
 import spl_marks
+import spl_waits
 
 dram = import_module("spl-dram")
 sd = import_module("spl-read")
@@ -269,6 +270,9 @@ def check_linked(folder, linux_dtb=None):
     assert bool(cache) == ("spl:card-icache" in items)
     assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
     assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
+    quick = "spl:card-quick-spl" in items
+    assert ("bird_card_quick" in pkg.sym) == quick
+    assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
     quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
     assert quiet == ("quiet-bl31" in items)
@@ -304,5 +308,7 @@ def check_linked(folder, linux_dtb=None):
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "
           "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")
+    if quick:
+        spl_waits.check(Boot, pkg, sd)
     if "bird_des" in pkg.sym:
         spl_idma.faults(Boot, pkg, sd)

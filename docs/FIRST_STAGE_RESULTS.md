@@ -3,7 +3,9 @@
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
 saved for review. Loader 2's DMA reads and quiet BL31 passed the host
-checks. The full build with short card waits is in progress.
+checks. [Short card waits](#short-card-waits) and the first stage without its
+banner are written and passed them with a distribution compiler. The full
+build with the pinned one is next.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -411,6 +413,16 @@ Before any change the linked DMA SPL requests 2,000, 1,000, 10, 300,
 cover the power cycle, host reset, two hardware reset waits and the
 waits around CMD0. Each busy reply to ACMD41 adds another 1,000 µs.
 Re-identification after a forced DMA error repeated the full sequence.
+
+`spl:card-quick-spl` is proper's `card-quick` for the first stage: 50 µs for
+the four waits of the first setup, and a poll of the host reset. If that setup
+fails it repeats at once with every wait in full, and a setup after a failed
+read is never short. [The check](../kernel/uboot-fast/check/spl_waits.py) runs
+the linked code against a card that needs the full waits, one that never
+answers and one that fails a read. `spl:quiet-spl` drops the 51-character
+banner, about 4.4 ms by line time (estimate). With both, all 42 card cases,
+174 DMA cases, marks, cache order and FEL passed. RAM traces against
+`fe50103b` need the pinned build.
 
 ## Trial and recovery on B
 
