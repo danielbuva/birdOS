@@ -13,7 +13,7 @@ import struct
 import unicorn
 from unicorn import arm64_const as reg
 
-from spl_image import Package
+from spl_image import BASE, Package
 import bl31
 import spl_cache
 import spl_idma
@@ -304,7 +304,18 @@ class Boot(dram.TwsiBoard):
             assert self.uc.mem_read(address or self.dtb, len(expected)) == expected, name
 
 
-def check_linked(folder, linux_dtb=None):
+def previous(folder, reader):
+    """Replay fe50103b from _main to BL31 for the old SRAM and proper."""
+    pkg = Package(folder)
+    if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
+        raise ValueError("--compat requires the accepted fe50103b package")
+    parse = spl_marks.previous_reader(reader)
+    old = Boot(pkg, sd.BOTH)
+    old.check()
+    return folder, old.images["uboot"][0], bytes(old.uc.mem_read(BASE, 4096)), parse
+
+
+def check_linked(folder, linux_dtb=None, compat=None):
     pkg = Package(folder)
     import_module("fel-image").check(pkg.spl + pkg.fit)
     cache = spl_cache.sites(pkg)
@@ -320,6 +331,8 @@ def check_linked(folder, linux_dtb=None):
         bl31.check(folder, images)
     if "bird_spl_record" in pkg.sym:
         pkg.entry = spl_marks.entry(pkg)
+    elif compat:
+        raise ValueError("--compat needs a candidate with SPL marks")
     if cache:
         spl_cache.el3(pkg)
     for low in (False, True):
@@ -330,7 +343,7 @@ def check_linked(folder, linux_dtb=None):
         for fail in range(cases):
             boot = Boot(pkg, caps, fail, low=bool(fail % 2))
             boot.check()
-            if cache and caps == sd.BOTH and not fail:
+            if caps == sd.BOTH and not fail:
                 print(" -> ".join(boot.cache.events))
                 if boot.dma:
                     print("MMC0 descriptors at", hex(boot.dma.base))
@@ -343,7 +356,7 @@ def check_linked(folder, linux_dtb=None):
                     else:
                         tree = boot.images["fdt-1"][0]
                         print("Using the control DTB as a fixture. Supply --linux-dtb for the Linux tree.")
-                    spl_marks.handoff(folder, boot, tree)
+                    spl_marks.handoff(folder, boot, tree, compat)
     if cache:
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "

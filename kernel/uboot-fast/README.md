@@ -131,6 +131,22 @@ uses the firmware's control DTB as a fixture.
 python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" "$CANDIDATE"
 ```
 
+For the compatibility check, use the accepted package from the build
+above and the last bench reader before this branch. The check verifies
+both digests, replays both SRAM layouts with both versions of proper
+and compares the two readers on the resulting `/chosen` properties.
+
+```sh
+(
+    set -eu
+    bench=$(mktemp "$PWD/kernel/work/bench.XXXXXX")
+    trap 'rm -f "$bench"' EXIT
+    git show c14b54f:bird-bench.py >"$bench"
+    python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" \
+        --compat "$PWD/kernel/work/loader/build/loader" "$bench" "$CANDIDATE"
+)
+```
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.

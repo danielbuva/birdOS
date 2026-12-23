@@ -201,28 +201,51 @@ class Marks:
         self.record = record
 
 
-def handoff(folder, boot, dtb):
+def previous_reader(reader):
+    """Import only the verified snapshot of the pre-marks bench."""
+    source = reader.read_bytes()
+    if hashlib.sha256(source).hexdigest() != "cd6e7e84ca1014083537e40f1d816726cbc22647b9992fa76e9cb5ac404bf683":
+        raise ValueError("--compat requires bird-bench.py from c14b54f")
+    with tempfile.TemporaryDirectory() as tmp:
+        snapshot = Path(tmp) / "bird-bench.py"
+        snapshot.write_bytes(source)
+        return runpy.run_path(str(snapshot))["parse_uboot_ticks"]
+
+
+def handoff(folder, boot, dtb, compat=None):
     """Apply the linked /chosen fixups and read the device tree with bird-bench."""
     proper = boot.images["uboot"][0]
     first = boot.marks.record[5] + 100
     sram = bytes(boot.uc.mem_read(BASE, 4096))
     chosen = linux_tree(folder, proper, dtb, sram, first)
     ticks = chosen.pop("bird,spl-ticks")
-    # The old image has a zero-filled gap. Also try a torn record and
-    # a repeated counter value with the completion word still present.
-    for index, value in ((0, bytes(56)), (48, bytes(8)), (16, sram[0x70:0x78])):
+    # A missing record, either zero endpoint or any repeated sample
+    # must leave all previously reported properties intact.
+    blank = bytearray(sram)
+    blank[RECORD - BASE:RECORD - BASE + 56] = bytes(56)
+    assert linux_tree(folder, proper, dtb, bytes(blank), first) == chosen
+    for slot in range(7):
         before = bytearray(sram)
-        start = RECORD - BASE + index
-        before[start:start + len(value)] = value
+        start = RECORD - BASE + 8 * slot
+        before[start:start + 8] = sram[start - 8:start] if 0 < slot < 6 else bytes(8)
         old = linux_tree(folder, proper, dtb, bytes(before), first)
         assert chosen == old and "bird,spl-ticks" not in old
     assert struct.unpack(">6Q", ticks) == boot.marks.record[:6]
     raw = {k: v.hex() for k, v in chosen.items()}
     bench = runpy.run_path(str(Path(__file__).resolve().parents[3] / "bird-bench.py"))
     parse = bench["parse_uboot_ticks"]
-    metrics = parse({**raw, "bird,spl-ticks": ticks.hex()})
+    marked = {**raw, "bird,spl-ticks": ticks.hex()}
+    metrics = parse(marked)
     assert parse(raw) == {k: v for k, v in metrics.items() if not k.startswith("spl_")}
     for name, tick in zip(bench["SPL_TICK_SLOTS"], boot.marks.record):
         assert metrics["spl_" + name] == tick * 1000 / 24_000_000
     print("PASS entry and FEL save, 6 marks in /chosen/bird,spl-ticks at the EL2 switch, "
           "old properties intact, bench decoded all 64 bits.")
+    if compat:
+        ref, old_proper, old_sram, old_parse = compat
+        for path, code, page in ((ref, old_proper, old_sram), (ref, old_proper, sram),
+                                 (folder, proper, old_sram)):
+            assert linux_tree(path, code, dtb, page, first) == chosen
+        assert old_parse(marked) == old_parse(raw) == parse(raw)
+        print("PASS fe50103b and candidate, both SRAM layouts with both versions of proper, "
+              "c14b54f and current bench agree on all shared metrics.")

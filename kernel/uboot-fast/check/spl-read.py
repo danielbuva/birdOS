@@ -188,6 +188,8 @@ def check(work, path, reviewed=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--linux-dtb", type=Path, help="Linux tree for the linked /chosen check")
+    parser.add_argument("--compat", type=Path, nargs=2, metavar=("REFERENCE", "BENCH"),
+                        help="cross-check a marked package against the fe50103b package and c14b54f reader")
     parser.add_argument("--linked", action="store_true",
                         help="use accepted or fit-direct package directories containing loader.bin and spl.elf")
     parser.add_argument("loader", type=Path, nargs="+",
@@ -195,12 +197,13 @@ if __name__ == "__main__":
                              "candidates with its first stage")
     args = parser.parse_args()
     if args.linked:
-        from spl_card import check_linked
+        from spl_card import check_linked, previous
+        compat = previous(*args.compat) if args.compat else None
         for folder in args.loader:
-            check_linked(folder, args.linux_dtb)
+            check_linked(folder, args.linux_dtb, compat)
         sys.exit(0)
-    if args.linux_dtb:
-        parser.error("--linux-dtb needs --linked")
+    if args.linux_dtb or args.compat:
+        parser.error("--linux-dtb and --compat require --linked")
     with tempfile.TemporaryDirectory() as tmp:
         build(Path(tmp))
         spl = None

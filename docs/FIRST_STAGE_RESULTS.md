@@ -32,6 +32,7 @@ placement and error paths. It cannot measure latency.
 | Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
 | Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
 | Counted | Loader 1, two identical full builds | 475,136 bytes, 37,800 through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
+| Counted | Handoff compatibility for each proposal against `fe50103b` | 4 SRAM and proper combinations plus 8 absent or malformed records. Both bench readers agree on shared metrics |
 | Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
 | Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
 | Counted | Loader 1 plus SPL DMA, same scripted card | 39,440 SPL bytes used, 1,520 spare. 84,587 instruction visits, 512 FIFO words and 432,640 bytes via 15 descriptors. Still 849 sectors |
@@ -232,11 +233,17 @@ pointed to the fixed-up tree and x4 to `0x40200000`. The same six values
 emerged from `/chosen/bird,spl-ticks` in the bench. Other properties
 in that node, including the last writes through cached property pointers,
 were identical with and without the record.
-I checked both old and new proper with each SRAM layout, a missing
-completion word, a zero first tick and each duplicated tick. The
-`c14b54f` bench reader gave identical results on both trees. The new
-reader reproduced all old metrics. All 72 bench tests passed, including
-`boot` over a simulated transport. No Linux or device boot was run.
+
+The [compatibility check](../kernel/uboot-fast/README.md#build)
+(`spl-read.py --linked --compat`) verifies the reference loader and
+bench reader by digest. For each proposal I replayed `fe50103b` and
+the candidate from `_main` and crossed their resulting SRAM pages
+with both versions of proper. Only the marked pair added the property.
+An empty record, a missing completion word, a zero first tick and each
+duplicated tick all suppressed it. The `c14b54f` bench reader gave
+identical results on both trees. The new reader reproduced all old
+metrics. All 72 bench tests passed, including `boot` over a simulated
+transport. No Linux or device boot was run.
 
 ### Linked code review
 
