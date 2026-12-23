@@ -223,6 +223,31 @@ play_limit_end() {
 	nice -n 19 "$PLAY_LIMITER" fold </dev/null >/dev/null 2>&1 &
 }
 
+# What installed apps do after a game, such as syncing saves (docs/APPS.md,
+# "on after-game"). Started once the next menu is up and stopped before
+# anything else runs. Standby stops it too (bird-standby.c).
+AFTER_GAME=
+AFTER_PID=
+after_game_start() {
+	local address=$AFTER_GAME apps=
+	AFTER_GAME=
+	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
+	{ IFS= read -r -d '' apps <"$APPS_LIST"; } 2>/dev/null || :
+	case "$apps" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
+	"$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 &
+	AFTER_PID=$!
+}
+after_game_stop() {
+	[ -n "$AFTER_PID" ] || return 0
+	if kill -0 "$AFTER_PID" 2>/dev/null; then
+		# The starter first, so it can't start anything behind the stop.
+		kill "$AFTER_PID" 2>/dev/null || :
+		wait "$AFTER_PID" 2>/dev/null || :
+		"$CONTENT_CLIENT" hook stop after-game || :
+	fi
+	AFTER_PID=
+}
+
 # A game that just closed may still be writing its state behind the menu. The
 # screen is already dark. A save that failed keeps its claim, so the second
 # check refuses and lights the panel again.
@@ -571,6 +596,12 @@ run_content() {
 		play_note e "$result"
 		play_limit_end
 	fi
+	# A game or a port that ended by itself. 129, 130 and 143: something ended
+	# the session, such as a shutdown.
+	case "$result:$address" in
+		129:*|130:*|143:*) ;;
+		*:/storage/roms/*) AFTER_GAME=$address ;;
+	esac
 	classify_exit_status "$result"
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"
@@ -1085,8 +1116,10 @@ while :; do
 		continue
 	fi
 	transition_settle
+	after_game_start
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
 	case "$RESULT" in

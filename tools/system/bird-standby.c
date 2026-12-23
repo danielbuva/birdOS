@@ -736,6 +736,9 @@ static bool standby(enum policy policy, struct settings s)
     set_level(PANEL "/bl_power", 4);
     set_level(GREEN, 0);
     set_level(RED, 0);
+    /* An app's work after a game doesn't run while asleep. */
+    if (exists("/sys/fs/cgroup/system.slice/bird-hook-after-game.scope"))
+        run(2500, false, SCOPE, "hook", "stop", "after-game");
     watch();
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");

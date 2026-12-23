@@ -255,9 +255,10 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p' "$SUPERVISOR")"
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
+AFTER_GAME= AFTER_PID=
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
@@ -365,6 +366,32 @@ rm "$APPS_LIST"
 run_content "$REQUEST" >/dev/null || :
 ! grep -q limiter "$CALLS"
 rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
+# After a game, apps that asked get its address, and are stopped before
+# anything else runs. Without one nothing is started.
+cat >"$TMP/after" <<'EOF'
+#!/bin/sh
+echo "client $*" >>"$CALLS"
+[ "$1 $2" != 'hook after-game' ] || exec sleep 30
+EOF
+chmod 0755 "$TMP/after"
+CONTENT_CLIENT=$TMP/after
+: >"$CALLS"
+AFTER_GAME='/storage/roms/GB/A Game.gb'
+after_game_start
+[ -z "$AFTER_PID" ] && [ ! -s "$CALLS" ]
+printf 'bird-apps 1\non\tsync\tafter-game\tbin/sync\nend\t1\n' >"$APPS_LIST"
+AFTER_GAME='/storage/roms/GB/A Game.gb'
+after_game_start
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+	[ ! -s "$CALLS" ] || break
+	sleep 0.1
+done
+after_game_stop
+[ -z "$AFTER_PID" ]
+[ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
+client hook stop after-game' ]
+rm "$APPS_LIST"
+CONTENT_CLIENT=$TMP/client
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
