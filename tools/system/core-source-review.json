@@ -27,7 +27,8 @@
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
       "tools/system/cores.sh: normalize CRLF in the header that pce-fast-state.patch changes",
-      "tools/system/pce-fast-state.patch"
+      "tools/system/pce-fast-state.patch",
+      "tools/system/pce-pixels.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "8a82f29a13c53fec049c8aeef2ddccba90830d4a6a341ce8c94772a643bac19f"
@@ -74,7 +75,8 @@
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite the option table",
       "tools/system/cores.sh: normalize CRLF in the files that genesis-state.patch changes",
-      "tools/system/genesis-state.patch"
+      "tools/system/genesis-state.patch",
+      "tools/system/genesis-pixels.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "183f55d4784b6f38a0021cb13e8373318923bfc2e8109e0437f70b14a18372fa"

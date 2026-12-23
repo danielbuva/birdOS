@@ -107,9 +107,11 @@ with tempfile.TemporaryDirectory() as tmp:
     after_options = before.replace("stage=raw", "stage=options")
     after_state = after_options.replace("stage=options", "stage=state")
     core_archive("nestopia", "nestopia-lr", ".",
-                 {"source/core/NstApu.cpp": before.replace("\n", "\r\n")}, revision)
+                 {"source/core/NstApu.cpp": before.replace("\n", "\r\n"),
+                  "source/core/NstVideoFilterNone.cpp": before.replace("\n", "\r\n")}, revision)
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
+    (recipe / "nestopia-pixels.patch").write_text(diff("source/core/NstVideoFilterNone.cpp", before, after_options))
 
     core_archive("fbneo", "fbneo-lr", ".",
                  {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n"}, revision)
@@ -171,6 +173,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("nestopia")
     stage_core(inputs, work, vendor, "nestopia", recipe)
     assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
+    assert (work / "source/core/NstVideoFilterNone.cpp").read_bytes() == after_options.encode()
     work = fresh("fbneo")
     stage_core(inputs, work, vendor, "fbneo", recipe)
     assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"

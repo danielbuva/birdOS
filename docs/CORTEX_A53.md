@@ -72,6 +72,7 @@ saves 3 cycles for each step, not a wrong guess.
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
 | Gambatte trained with a profile | 1,505 | 1,036 (31% fewer), and 1,508 to 1,043 on a cartridge outside the training | measured alone on A, same output. Not in a recipe |
 | The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
+| [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
 | Genesis Plus GX linked with LLD | 3,338 | 3,264 (2.2% fewer) | measured alone on A, same output. Not in a recipe |
 
 ### Why the cores wait
@@ -102,6 +103,32 @@ by -0.3 to +2.5%, and leaving out `ldp` by -1.3 to +0.5%. Our compiler stays as 
 
 The waits are chains in the source, and no order shortens a chain. A different
 loop does.
+
+### Pixel loops that wait for their own index
+
+[cycles.py](../tools/a53/README.md#where-a-program-would-lose-cycles) named the
+lines. In the Mega Drive run two one-line loops took an estimated 35% of all
+cycles: layers merged through a table, 11 cycles a pixel, and colors looked up,
+7 cycles a pixel. In the PC Engine run a quarter went to a branch per pixel,
+background or sprite, that is often guessed wrong.
+
+Measured alone on A, whole runs of small test programs, million cycles, two
+rounds that agree within 0.15 points:
+
+| Patch | Now | Old | New |
+| --- | --- | ---: | ---: |
+| [genesis-pixels](../tools/system/genesis-pixels.patch) | Eight lookups overlap, one store writes eight pixels | Mega Drive 3,323, Master System 1,489 | 2,689 (19.1% fewer), 1,335 (10.3%) |
+| [pce-pixels](../tools/system/pce-pixels.patch) | 16 pixels chosen with vector instructions, colors four at a time | 2,367 | 1,937 (18.2% fewer) |
+| [snes9x-pixels](../tools/system/snes9x-pixels.patch) | Rows of eight pixels without color math drawn at once | 5,107 | 4,284 (16.1% fewer) |
+| [nestopia-pixels](../tools/system/nestopia-pixels.patch) | Eight lookups overlap | 4,678 | 4,579 (2.1% fewer) |
+
+The output is the same for 300 frames of each test program
+(emulated), and `test-core-pixels.py` compares the loops with the old ones. The
+test programs keep the emulated processors less busy than a game does, so
+expect a smaller percentage in a game. No game has been measured.
+
+The new SNES core waits more for instructions: 93.5 instead of 59.2 million
+cycles, 2.2% of its run. It may be where the code landed; not looked into.
 
 ## System unpacks faster
 
