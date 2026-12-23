@@ -150,6 +150,39 @@ class MixedCard(unittest.TestCase):
                          dict(fixture.SEED, **fixture.PORTABLE))
         self.unchanged()
 
+        # The complete single-card backup also supports explicit original-tree
+        # recovery, including the saves deliberately held during migration.
+        from desktop import Workflow, call_cli
+        private = self.root / "private"
+        private.mkdir()
+        workflow = Workflow(backup=str(self.backup), volume_workspace=str(private))
+        workflow.completed("verify", call_cli(workflow.arguments("verify")))
+        inventory = call_cli(workflow.arguments("volume-inventory")[1:],
+                             cli=CLI.with_name("inventory_volumes.py"))
+        workflow.completed("volume-inventory", inventory)
+        selected = [row for row in inventory["volumes"] if row["selected_data"]]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["role"], "source")
+        self.assertEqual(selected[0]["filesystem"]["type"], kind)
+        workflow.volume_selection = next(choice for choice in workflow.volume_options if choice[3])
+        recovered = self.root / "original-files"
+        workflow.volume_target = str(recovered)
+        preview = call_cli(workflow.arguments("volume-preview")[1:],
+                           cli=CLI.with_name("recover_volume.py"))
+        workflow.completed("volume-preview", preview)
+        self.assertFalse(recovered.exists())
+        self.assertTrue(workflow.ready("volume-apply"))
+        outcome = call_cli(workflow.arguments("volume-apply")[1:],
+                           cli=CLI.with_name("recover_volume.py"))
+        workflow.completed("volume-apply", outcome)
+        self.assertTrue(outcome["selected_data"])
+        self.assertFalse(outcome["installed"])
+        self.assertEqual({p.relative_to(recovered).as_posix(): p.read_bytes()
+                          for p in recovered.rglob("*") if p.is_file()}, fixture.SOURCE)
+        self.assertEqual(fixture.digest(self.backup / "source.img"), self.source_sha)
+        self.assertEqual(fixture.digest(self.output), receipt["output_sha256"])
+        self.unchanged()
+
     def test_ext4_source_exfat_target(self):
         self.success("ext4")
 
