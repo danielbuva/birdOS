@@ -499,7 +499,7 @@ nothing. Its install could leave the whole kernel without an owner, and nothing 
 | Choose a theme | 3,348 | 15: 9 our menu, 6 the theme |
 | Change to another | 3,396 | 14: 8 old, 6 new |
 | Renew an updated one | 3,394 | 14: 7 old, 7 new |
-| Back to our menu, in Themes | 28 | 18: 8 the theme, 10 ours |
+| Back to our menu, in Themes | 74 | 13: 8 the theme, 5 ours |
 | Back to our menu, with L2+R2 | 16 | 14: 8 the theme, 6 ours |
 | Install a build, the theme chosen | 54,939 | 29: 10 old with the theme, 12 new with our menu, 7 new with the theme |
 | Keep, go back | 100, 28 | not started |
@@ -550,7 +550,29 @@ restart, a new folder of saves got the blocks of `Bird/incoming/update`, which t
 same files. Opening Tools > Update deleted that folder, and with it all 200 test saves. Build 15
 deleted it before any check, the next one right after refusing. `bird-update.py install` began with the same deletion.
 
-**The rule now:** an update's own temporary files with such a fault (`Bird/incoming`,
+**Names first, then blocks**, on `main` after build 17. Linux flushes the free-space map before the folder that
+names a deleted file, and frees the blocks only when the last user closes it. So `offline.erase`, and the rescue tool,
+hold what they delete open, delete it, flush, and close it. After a cut the names are gone and at worst the space of one
+old build is lost until a disk check. On BIRD, where a theme's archive is deleted, the next choice or update gives it back. Files are written the other way round: their full length is on the card before
+anything fills them. Now no cut point leaves a name that leads to free blocks (guest, small builds, cut at every write),
+and [check-update-writes.py](../tools/cloud/check-update-writes.py) fails if one does:
+
+| Run | Cut points | With such a name now | Before |
+| --- | --- | --- | --- |
+| Remove build 13 while 15 runs, over USB, a card like A's | 113 | 0 | 4 of 151 from Tools > Update |
+| Install | 42,837 | 0 | 5 with only the deletion changed |
+| Rescue tool, repair | 20,668 | 0 | 1 with only the deletion changed |
+
+Of A's case 20 cut points were played on with 120 new saves: all 120 right, also after `fsck.exfat -y`, after
+removing 13 again, and after a second `fsck.exfat -y`.
+
+**Which volume is which.** Up to build 17 (and in 18 without its own commit for this) the updater and the rescue tool ask a file whether it is on FAT with a
+question that exFAT answers too since Linux 6. So replacing a file that still exists on BIRD-DATA tried an exchange,
+which exFAT refuses: the L2+R2 repair of a damaged SYSTEM stopped with "could not write ROCKNIX-SYSTEM" and changed
+nothing there. A missing file was repaired, which is all the check had tried. Now the volume's own number decides, and
+the check damages one file and removes another. Installing, keeping and going back never replace a file there.
+
+**The rule for what is left:** an update's own temporary files with such a fault (`Bird/incoming`,
 `Bird/runtime/.*.installing` and `.*.deleting`) are never deleted. They are renamed to `Bird/.lost-1`, which frees
 no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
 after every start all do this first. Then the update goes on. The space, at most one unpacked
@@ -563,7 +585,9 @@ saves made first, the next install finished and no save was lost.
 before any repair of that card.** A disk checker gives a shared block to one side and empties the other. With build
 17's updater, a cut in "keep" and 120 new saves, `fsck.exfat` sided with `.lost-1` and emptied the whole
 folder `ROMS/GBA`, 60 saves (guest, small builds). macOS's and Windows' checkers were not tried. macOS may check a
-card on its own. Never delete that folder by hand.
+card on its own. **The way back:** copy the saves off over USB or Wi-Fi, repair the card, copy them back. At both cut
+points tried all 120 were right then, the card had no fault left, and the updater worked on it again. Never delete that
+folder by hand before the repair.
 
 **Keeping the new build** had the same fault while it deleted the old one, for 4 of 151 cut points.
 All 120 new saves were still right on the handheld, but build 16's updater then stops, and the repair it asks for

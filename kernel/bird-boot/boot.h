@@ -25,6 +25,12 @@
 #define STAGED_ROOM	(BASE - STAGED)
 
 #define SECTOR		512UL
+/* Not cleared at the start. The host test builds on macOS too, which has no such section. */
+#ifdef __ELF__
+#define NOINIT		__attribute__((aligned(64), section(".noinit")))
+#else
+#define NOINIT		__attribute__((aligned(64)))
+#endif
 #define LINE		64UL
 
 /* start.S */

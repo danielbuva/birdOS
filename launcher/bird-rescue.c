@@ -38,7 +38,7 @@ typedef unsigned long long u64;
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
-#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: only FAT answers. */
+#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
 enum { NOTHING = 0, DONE = 0, REFUSED = 1, BROKEN = 2 };
@@ -130,6 +130,7 @@ static long read_at(long fd, void *to, u64 n, u64 at) { return pread((int)fd, to
 /* Not FAT, so nothing is placed. The guest check covers it. */
 static long sys_ioctl(long fd, u64 request, void *to) { (void)fd; (void)request; (void)to; return -1; }
 static void sys_allocate(long fd, u64 n) { (void)fd; (void)n; }
+static long sys_length(long fd, u64 n) { change(); return ftruncate((int)fd, (off_t)n); }
 static void sys_empty(long fd) { (void)fd; }
 static u64 cluster_bytes(const char *path) { (void)path; return 0; }
 #else
@@ -179,13 +180,10 @@ static long sys_rename(const char *from, const char *to) {
 static long sys_exchange(const char *one, const char *other) {
     return call(276, HERE, (long)one, HERE, (long)other, 2);
 }
+/* By its number. exFAT answers FAT's questions too since Linux 6, but refuses to exchange. */
 static int on_fat(const char *path) {
-    u32 attributes;
-    long result, fd = sys_open(path);
-    if (fd < 0) return 0;
-    result = call(29, fd, FAT_ATTRIBUTES, (long)&attributes, 0, 0);
-    sys_close(fd);
-    return result >= 0;
+    u64 s[15];
+    return call(43, (long)path, (long)s, 0, 0, 0) >= 0 && s[0] == 0x4d44;
 }
 static long sync_volume(const char *path) {
     long result, fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -218,7 +216,8 @@ static u64 cluster_bytes(const char *path) {
 static long sys_ioctl(long fd, u64 request, void *to) { return call(29, fd, (long)request, (long)to, 0, 0); }
 /* FALLOC_FL_KEEP_SIZE. A full volume gives what it has. */
 static void sys_allocate(long fd, u64 n) { (void)call(47, fd, 1, 0, (long)n, 0); }
-static void sys_empty(long fd) { (void)call(46, fd, 0, 0, 0, 0); }
+static long sys_length(long fd, u64 n) { return call(46, fd, (long)n, 0, 0, 0); }
+static void sys_empty(long fd) { (void)sys_length(fd, 0); }
 static int each_entry(const char *path, entry_fn visit, void *context) {
     static u64 block[512];
     long fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -623,6 +622,26 @@ static void place(long fd, const char *scratch, u64 size) {
     sys_unlink(gap);
 }
 
+/* Delete as offline.erase: Linux frees the blocks at the last
+ * close, so the names are off the card first. A cut then costs free space, and
+ * no new save gets blocks that a name still leads to. */
+static long held[256];
+static int holding;
+static __attribute__((noinline)) int let_go(void) {
+    int ok = !holding || (sync_volume(data) >= 0 && sync_volume(flash) >= 0);
+    while (holding) sys_close(held[--holding]);
+    return ok;
+}
+static __attribute__((noinline)) int erase(const char *path, int folder) {
+    long fd;
+    if (holding == sizeof(held) / sizeof(*held) && !let_go()) return 0;
+    if ((fd = sys_open(path)) < 0) return 0;
+    held[holding++] = fd;
+    return (folder ? sys_rmdir(path) : sys_unlink(path)) >= 0;
+}
+/* One reserved name, if a power cut left it. */
+static __attribute__((noinline)) int drop(const char *path) { return !kind(path, 0) || (erase(path, 0) && let_go()); }
+
 static int lost_file(void *context, const char *name) {
     static const char pattern[] = "fsck0000.rec";
     char path[PATH_BYTES];
@@ -666,10 +685,11 @@ static int ready(void) {
 static int publish(const char *source, const char *to, const char *scratch, u64 size, const u8 *digest) {
     long in, out, n;
     int ok = 1;
-    if (kind(scratch, 0) && sys_unlink(scratch) < 0) return 0;
+    if (!drop(scratch)) return 0;
     if ((in = sys_open(source)) < 0) return 0;
     if ((out = sys_create(scratch)) < 0) { sys_close(in); return 0; }
     if (placed(to)) place(out, scratch, size);
+    else if (!on_fat(scratch) && (sys_length(out, size) < 0 || sync_volume(scratch) < 0)) ok = 0;
     while (ok && (n = sys_read(in, buffer, sizeof(buffer))) != 0) {
         long done = 0;
         if (n < 0) ok = 0;
@@ -683,10 +703,15 @@ static int publish(const char *source, const char *to, const char *scratch, u64 
     sys_forget(out);
     sys_close(out);
     if (ok && (sync_volume(scratch) < 0 || !matches(scratch, size, digest))) ok = 0;
-    if (!ok) { sys_unlink(scratch); return 0; }
+    if (!ok) { drop(scratch); return 0; }
     /* A rename over a file on FAT frees the old one on the card before the name
      * points to the new one (docs/ONE_BUILD_UPDATE.md). */
-    if (!kind(to, 0) || !on_fat(scratch)) return sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+    if (!kind(to, 0) || !on_fat(scratch)) {
+        long old = sys_open(to);  /* Its blocks stay taken until its name is off the card. */
+        ok = sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+        if (old >= 0) sys_close(old);
+        return ok;
+    }
     if (sys_exchange(scratch, to) < 0) { sys_unlink(scratch); return 0; }
     return sync_volume(to) >= 0 && sys_unlink(scratch) >= 0 && sync_volume(flash) >= 0;
 }
@@ -923,7 +948,7 @@ static int repair(const char *release) {
     file_root(root, &target, &(struct file){ .boot = 1 });
     for (int i = 0; i < 2; i++) {
         join(path, root, i ? "/" GAP : "/" SCRATCH, 0, 0);
-        if (kind(path, 0) && (sys_unlink(path) < 0 || sync_volume(root) < 0)) return broken("could not write ", root);
+        if (!drop(path)) return broken("could not write ", root);
     }
     if (need[0] && free_bytes(data) < need[0] + MARGIN) return refuse("not enough free space on BIRD-DATA", 0);
     if (need[1] && free_bytes(flash) < need[1] + MARGIN) return refuse("not enough free space on BIRD", 0);
@@ -966,22 +991,22 @@ static int repair(const char *release) {
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
-        if (kind(path, 0) != ENTRY_FILE) continue;
-        sys_unlink(path);
+        erase(path, 0);  /* A part that the bundle does not carry is not there. */
     }
     for (int i = target.count - 1; i >= 0; i--) {
         struct file *f = &target.files[i];
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
         for (u64 n = length(path); n > length(bundle); n--)
-            if (path[n] == '/') { path[n] = 0; if (kind(path, 0) == ENTRY_DIR) sys_rmdir(path); }
+            if (path[n] == '/') { path[n] = 0; if (kind(path, 0) == ENTRY_DIR) erase(path, 1); }
     }
-    sync_volume(data);
+    let_go();
     join(path, bundle, "build.json", 0, 0);
-    sys_unlink(path);
+    erase(path, 0);
     join(path, bundle, "build.sig", 0, 0);
-    sys_unlink(path);
+    erase(path, 0);
     bundle[length(bundle) - 1] = 0;
-    sys_rmdir(bundle);
+    erase(bundle, 1);
+    let_go();
     sync_volume(data);
     file_root(root, &target, &(struct file){ .boot = 1 });
     join(path, root, "/KERNEL", 0, 0);

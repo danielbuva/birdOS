@@ -8,6 +8,10 @@
 #include <libfdt.h>
 #include "bird-panel.h"
 
+#ifndef SELECTOR
+#define SELECTOR	"/extlinux/extlinux.conf"
+#endif
+
 /*
  * Unfinished starts, counted where U-Boot counts them (its safe patch), with
  * the same meaning. A start that this code did not finish is U-Boot's.
@@ -38,7 +42,7 @@ static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
 static bool panel_started;
 static bool leave_archive;		/* Linux waits for it, not this program */
-static u8 text[4096] __attribute__((aligned(64), section(".noinit")));
+static u8 text[4096] NOINIT;
 
 static void watchdog(u32 mode)
 {
@@ -157,7 +161,7 @@ static int load(void)
 	int err, kind;
 
 	card_open();
-	if ((err = files_open()) || (err = file_find("/extlinux/extlinux.conf", &file)))
+	if ((err = files_open()) || (err = file_find(SELECTOR, &file)))
 		return err;
 	if (file.bytes > sizeof(text))
 		return ODD;
