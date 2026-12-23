@@ -93,7 +93,7 @@ class Chooser(unittest.TestCase):
                 return route.fulfill(json=self.catalog)
             if path in ("index.html", "plans.js", "compose.js", "themes.json"):
                 return route.fulfill(path=SITE / path)
-            if path == "default-background.png" or path == "shelves/demo.png":
+            if path == "default-background.png":
                 return route.fulfill(path=ROOT / "firmware/assets/bird-launcher-backdrop.png")
             if path in self.files:
                 data = self.files[path]
@@ -377,14 +377,6 @@ class Chooser(unittest.TestCase):
             expect(self.page.locator("#download")).to_be_disabled()
             expect(self.page.locator("#status")).to_contain_text("require birdOS v1")
         self.assertNotIn("packs/mpv.birdpack", self.requests)
-        self.upload(dict(OLD, menu="cart-bird", options=["sys-gbc"]), "#addon-file")
-        # Both cards have release v1 and one choice. A checked, disabled
-        # option unique to each card proves that async import has rendered.
-        expect(self.option("sys-gbc")).to_be_disabled()
-        expect(self.option("sys-gbc")).to_be_checked()
-        self.option("movies").check()
-        expect(self.page.locator("#status")).to_contain_text("only shows games")
-        expect(self.page.locator("#download")).to_be_disabled()
         self.upload(OLD, "#addon-file")
         expect(self.option("sys-gb")).to_be_disabled()
         expect(self.option("sys-gb")).to_be_checked()
@@ -455,33 +447,16 @@ class Chooser(unittest.TestCase):
             self.assertIsNone(json.loads(z.read("BIRD/bird-config.json"))["release"])
         self.assertFalse(any(p.endswith(".birdpack") for p in self.requests))
 
-    def test_color_and_shelf_round_trip(self):
-        data = b"synthetic shelf"
-        variant = dict(id="gameboy", label="classic", name="Variant", preview="demo.png",
-                       **asset("demo-gameboy.birdtheme", data))
-        self.files["shelves/index.json"] = dict(schema=1, shelves=[dict(id="demo", name="Demo",
-            licence="fixture only", variants=[variant], preview="demo.png", **asset("demo.birdtheme", data))])
-        self.files["shelves/demo-gameboy.birdtheme"] = data
+    def test_background_round_trip(self):
         self.open()
-        self.page.locator('input[name=shelf][value="demo"]').check()
-        self.page.locator('input[name=shelf-shape][value="gameboy"]').check()
         self.page.locator('input[name=bg][value="color"]').check()
         with ZipFile(io.BytesIO(self.download())) as z:
-            self.assertEqual(z.read("BIRD-DATA/Bird/themes/cart.birdtheme"), data)
             cfg = json.loads(z.read("BIRD/bird-config.json"))
             self.assertEqual(cfg["backgroundColor"], "#1f3a5f")
             self.assertIn(b"color #1f3a5f", z.read("BIRD/bird-theme/theme.tsv"))
-            self.assertEqual(cfg["menu"], "demo-gameboy")
         self.page.locator('input[name=bg][value="none"]').check()
-        self.page.locator('input[name=shelf][value="list"]').check()
         self.upload(cfg)
         expect(self.page.locator('input[name=bg][value="color"]')).to_be_checked()
-        expect(self.page.locator('input[name=shelf-shape][value="gameboy"]')).to_be_checked()
-        self.upload(dict(OLD, menu="gameboy"))
-        expect(self.page.locator("#status")).to_contain_text("cartridge shape")
-        expect(self.page.locator("#download")).to_be_disabled()
-        self.page.locator('input[name=shelf][value="list"]').check()
-        expect(self.page.locator("#download")).to_be_enabled()
         self.upload(dict(OLD, background="bird-theme"))
         expect(self.page.locator("#download")).to_be_disabled()
         self.page.locator('input[name=bg][value="default"]').check()
@@ -512,7 +487,7 @@ class Chooser(unittest.TestCase):
                 expect(self.page.locator("#status")).to_contain_text(status)
                 for name in self.offer["hidden"]:
                     expect(self.option(name)).to_have_count(0)
-                for part in ("#download", "#restore", "#modes", "#addon-load", "#background", "#shelf",
+                for part in ("#download", "#restore", "#modes", "#addon-load", "#background",
                              "#lede-new", "#card-note", "#preview-only", "#languages"):
                     expect(self.page.locator(part)).to_be_hidden()
                 text = self.page.locator("main").inner_text().lower()

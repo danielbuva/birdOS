@@ -279,15 +279,6 @@ class LauncherMatchesReference(unittest.TestCase):
             self.assertGreater(len(shells), 1)
 
 
-class EarlyImageLimit(unittest.TestCase):
-    def test_page_and_deploy_agree_on_the_early_image_limit(self):
-        import re
-        pattern = re.compile(r"^CART_BOOT_PACK_GZIP_MAX = (.+)$", re.M)
-        tool = pattern.search((ROOT / "kernel/rocknix/release_verify.py").read_text()).group(1)
-        page = pattern.search((ROOT / "configurator/build-shelves.py").read_text()).group(1)
-        self.assertEqual(tool, page)
-
-
 @unittest.skipUnless(HAVE_CLANG, "clang missing")
 class DefaultLauncherUnchanged(unittest.TestCase):
     FLAGS = ["--target=aarch64-linux-gnu", "-mcpu=cortex-a53", "-O2", "-ffreestanding", "-fno-builtin",

@@ -23,7 +23,7 @@ stays complete, so switching something on is one line there.
 | --- | --- |
 | `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
-| `parts` | `zip`, the older ZIP of packs, and `add`, `source`, `background` and `styles`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
+| `parts` | `zip`, the older ZIP of packs, and `add`, `source` and `background`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
 
@@ -349,8 +349,8 @@ precedence. Local measurements never make a pack available for download.
 
 Without a valid manifest, only a plan is available (null release and no
 packs). With one, **Download packs** checks the supported selection and
-prepares files. Untested routes, unavailable packs or a games-only shelf
-paired with media block the pack download. **Save choices** always writes
+prepares files. Untested routes, unavailable packs
+block the pack download. **Save choices** always writes
 a plan, not an inventory. The browser makes a store-only ZIP:
 
     README.txt                      what to do, what's included
@@ -366,8 +366,8 @@ pack, FBNeo, is 72 MB before compression).
 
 The share link encodes options as `#p=<preset>&add=a,b&del=c`, not
 pictures or menu style. For exact choices across preset changes, reopen
-the JSON. New settings retain solid colors and the full shelf variant.
-Old shape-only IDs need an explicit menu choice. Pictures remain separate:
+the JSON. New settings retain solid colors.
+Menu themes are packages in the image, not a choice in this file. Pictures remain separate:
 keep the ZIP and reselect the image or choose another background.
 ZIP dates use 1980-01-01 instead of the computer clock. A repeated
 Ultra minimal export after reopening its JSON matched byte-for-byte
