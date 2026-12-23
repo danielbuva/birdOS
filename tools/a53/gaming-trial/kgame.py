@@ -5,6 +5,7 @@
 # LEAD@count counts the graphics calls into gl.txt. It slows the game, so use it only for the counts.
 # The race's sound goes to snd-*.f32 and choppy.jsonl for choppy-sum.py.
 # GAMEBIN is another build of the game's program. PRESSES is 40 by default.
+# STEADY=1 keeps the accelerator down in the last 30 s and records the sound only then, with no picture taken meanwhile.
 # PROF=1 looks at the graphics chip and the threads during the last 30 s; profiling must be switched on around it (block.py does).
 # The lines of gameenv go into the game's environment, through the shell wrapper of the kiosk.
 # The kiosk and the game get lab wrappers by bind mount only; nothing is written to BIRD or SYSTEM.
@@ -52,6 +53,7 @@ def settings(x):
             z,a=a.split('/') if '/' in a else ('',a); t,n=re.subn(rf'(?m)^{a} = .*$',f'{a} = {b}',t)
             if z and not n: t,n=re.subn(rf'(?m)^\[{z}\]$',f'[{z}]\n{a} = {b}',t)
             assert n==1,(a,n)
+        open(f,'w').write(t)   # for what a game's own file can't set, such as InflightFrames
         for g in IDS: open(L+f'sys/{g}_ppsspp.ini','w').write(t+'\n'+open(L+'sys/controls.ini',encoding='utf-8-sig').read())
     if x in ('b','c'): t,n=re.subn(r'(?m)^FrameSkip = .*$','FrameSkip = 0',open(f,encoding='utf-8-sig').read()); assert n==1; open(f,'w').write(t)
     bind(L+'sys',SYS)
@@ -83,14 +85,20 @@ def play(arm,whole):
         o['at']=[]
         def shot(): o['at'].append(now()); sp.run([sys.executable,'-B',L+'grab.py',L+f'k-{sys.argv[2]}-{whole}-{len(glob.glob(L+"k-*"))}'],capture_output=True)
         for i in range(6): time.sleep(max(0,g0+i-time.monotonic())); shot()  # the start, one a second, at the same moments in every run
-        o['shot']=[now()]; label=f'psp-{whole}-{int(time.time())}'; raw=open(L+f'snd-{label}.f32','wb'); rec=sp.Popen(['parec','--raw','-d','@DEFAULT_MONITOR@','--format=float32le','--rate=48000','--channels=2'],env=dict(os.environ,XDG_RUNTIME_DIR='/var/run/0-runtime-dir',PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=raw,stderr=sp.DEVNULL)
+        o['shot']=[now()]; label=f'psp-{whole}-{int(time.time())}'; STEADY=os.environ.get('STEADY')
+        def record(): raw=open(L+f'snd-{label}.f32','wb'); return raw,sp.Popen(['parec','--raw','-d','@DEFAULT_MONITOR@','--format=float32le','--rate=48000','--channels=2'],env=dict(os.environ,XDG_RUNTIME_DIR='/var/run/0-runtime-dir',PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=raw,stderr=sp.DEVNULL)
+        if not STEADY: raw,rec=record()
         dry=sp.Popen([L+'dry-sound','--presses','0','--settle','0','--listen','55'],env=dict(os.environ,ANY='1',XDG_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
         c0=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]; o['window']=[now()]; random.seed(7); pr=[]
         for i in range(int(os.environ.get('PRESSES','40'))): pr.append(tap(PRESS)); time.sleep(.45+random.random()*.05)
-        key(HOLD,0); o['presses']=pr; shot(); o['quiet']=[now()]; o['clocks']=prof(k) if os.environ.get('PROF') else time.sleep(30); o['quiet'].append(now()); shot()  # speed: the race clock between these two pictures
+        STEADY or key(HOLD,0); o['presses']=pr; shot()
+        if STEADY: key(HOLD,1); time.sleep(1); raw,rec=record(); time.sleep(.5)
+        o['quiet']=[now()]; o['clocks']=prof(k) if os.environ.get('PROF') else time.sleep(30); o['quiet'].append(now())
+        if STEADY: rec.terminate(); rec.wait()
+        shot(); key(HOLD,0)  # speed: the race clock between these two pictures
         o['window'].append(now()); c1=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
         o['idle']=1-0 and (c1[3]+c1[4]-c0[3]-c0[4])/(sum(c1)-sum(c0)); o['khz']=r(POL+'scaling_cur_freq'); o['heat']=gate(); o['dry']=dry.communicate(timeout=20)[0].strip(); rec.terminate(); rec.wait(); raw.close(); sp.run(['gzip','-1f',L+f'snd-{label}.f32']); o['label']=label; o['shot'].append(now())
-        g=[p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('ppsspp','game-real','drastic')]; o['env_seen']=[re.findall(r'(?:MESA_EXT|LIBGL_DRI)[^\0]*',r(p+'/environ')) for p in g]; o['dri']=sorted({l.split()[-1] for p in g for l in r(p+'/maps').splitlines() if '_dri.so' in l or 'libgallium' in l})
+        g=[p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('ppsspp','game-real','drastic')]; o['mem']={k:int(v)//1024 for p in g for k,v in re.findall(r'(?m)^(Rss|Pss):\s+(\d+)',r(p+'/smaps_rollup'))}; o['env_seen']=[re.findall(r'(?:MESA_EXT|LIBGL_DRI)[^\0]*',r(p+'/environ')) for p in g]; o['dri']=sorted({l.split()[-1] for p in g for l in r(p+'/maps').splitlines() if '_dri.so' in l or 'libgallium' in l})
         open(L+'choppy.jsonl','a').write(json.dumps(dict(game=rel,label=label,how='race',pipewire='',body=0,loaded=o['dri'],dry20='',dryrest='',resumed='',mC=0,speed=[]))+'\n')
         shot(); open(L+'dump3','w').close(); q=time.monotonic()  # asked for every 30 pictures, and a menu shows few
         while not glob.glob(L+'trace3-*') and time.monotonic()-q<20: time.sleep(.2)
@@ -101,7 +109,7 @@ def play(arm,whole):
         while (os.path.exists(REC) or glob.glob(P+'content-runner-*.state')) and now()-t<25e9: time.sleep(.03)
         o['leave_ms']=(now()-t)/1e6; time.sleep(3); o['menu']=[r(p+'/comm') for p in glob.glob('/proc/[0-9]*') if r(p+'/comm')=='bird-launcher']; o['left']=glob.glob(P+'content-runner-*.state')
     # what the game itself used: it writes its own settings back when it leaves
-    o['used']={g:re.findall(r'(?m)^(?:FrameSkip|AutoFrameSkip|SkipGPUReadbackMode|BloomHack|SkipBufferEffects) = .*$',r(SYS+f'/{g}ppsspp.ini')) for g in ['']+[i+'_' for i in IDS]}
+    o['used']={g:re.findall(r'(?m)^(?:FrameSkip|AutoFrameSkip|SkipGPUReadbackMode|BloomHack|SkipBufferEffects|InflightFrames|SASMixingThread) = .*$',r(SYS+f'/{g}ppsspp.ini')) for g in ['']+[i+'_' for i in IDS]}
     return o
 try:
     wrapper('kiosk','/flash/bird/bird-kiosk',f'BIRD_KIOSK_COMMIT_LEAD_MS=$(cat {L}lead); export BIRD_KIOSK_COMMIT_LEAD_MS\n[ ! -s {L}gameenv ] || . {L}gameenv\n'); os.environ.get('ASSETS') and bind(os.environ['ASSETS'],'/storage/.config/ppsspp/assets'); open(L+'game-real','a').close(); bind(os.environ.get('GAMEBIN') or exe,L+'game-real'); bind(L+'pre',exe)

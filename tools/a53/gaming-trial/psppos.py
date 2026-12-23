@@ -1,6 +1,6 @@
 # On the unit, detached, lab.sh on, shadow.sh on. argv: OUT LABEL BUILD|shipped ROM|- STEP...   One PSP game through the kiosk, driven by the clock, with saved positions (R2).
 # ROM is put over WipeoutPulse.cso. STATE=FILE starts from that position. Steps: @S wait until second S after sound starts   +S wait S more   CODE press   dCODE uCODE hold, release
-# s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   b:N N looks at the panel in a row (alternating pictures)   m:S measure S seconds (pictures from probe3.so, sound)
+# s:NAME picture   c:S every S seconds a picture until the next @   save:NAME position to pos-NAME   b:N N looks at the panel in a row (alternating pictures)   p:N N presses for the time to the next picture   m:S measure S seconds (pictures from probe3.so, sound)
 # A screen that shows two pictures by turns ends the run (flashing in the result). Not watched during and after m:
 # Results: psppos.jsonl, q-LABEL-NAME.gz, pos-NAME, snd-LABEL.f32.gz
 import ctypes, fcntl, glob, gzip, hashlib, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time
@@ -64,22 +64,28 @@ def dump():
     open(L+'dump3', 'w').close(); q = now()
     while not glob.glob(L+'trace3-*') and now()-q < 20: time.sleep(.1)
     time.sleep(1); T = [r(f) for f in glob.glob(L+'trace3-*')]; os.path.exists(L+'dump3') and os.unlink(L+'dump3'); return max(T, key=len).splitlines() if T else []
+def presses(n):   # n of them on PRESS (R by default), for press.py's kind of reading in pspsum4.py; before m:, which takes the trace
+    c = int(os.environ.get('PRESS', '311')); o['presses2'] = []
+    for i in range(n): o['presses2'].append(boot()); key(c, 1); time.sleep(.08); key(c, 0); time.sleep(.45+(i*7 % 5)*.01)
 def measure(s):
     quiet[0] = True
     raw = open(L+f'snd-{label}.f32', 'wb'); q = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=float32le', '--rate=48000', '--channels=2'], env=E, stdout=raw, stderr=sp.DEVNULL); c = lambda: [int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
-    shot('m0'); a, t = c(), boot(); time.sleep(s); b, u = c(), boot(); shot('m1'); q.terminate(); q.wait(); raw.close(); sp.run(['gzip', '-1f', raw.name]); v = [x.split() for x in dump()]
+    shot('m0'); a, t = c(), boot(); time.sleep(s); b, u = c(), boot(); mem = {k: int(v)//1024 for k, v in re.findall(r'(?m)^(Rss|Pss):\s+(\d+)', r(pid+'/smaps_rollup'))}; shot('m1'); q.terminate(); q.wait(); raw.close(); sp.run(['gzip', '-1f', raw.name]); T = dump(); v = [x.split() for x in T]; o['trace'] = T if 'presses2' in o else []
     shown = sorted({int(x[2]): (int(x[1]), int(x[3])) for x in v if x[0] == 'V' and x[1] != '0' and t < int(x[1]) < u}.values()); stay = {}
     for x, y in zip(shown, shown[1:]): stay[y[1]-x[1]] = stay.get(y[1]-x[1], 0)+1
-    o['m'].append(dict(seconds=round((u-t)/1e9, 2), pictures=round(len(shown)/(u-t)*1e9, 1), stay=dict(sorted(stay.items())), idle=round((b[3]+b[4]-a[3]-a[4])/(sum(b)-sum(a))*100)))
+    o['m'].append(dict(seconds=round((u-t)/1e9, 2), pictures=round(len(shown)/(u-t)*1e9, 1), stay=dict(sorted(stay.items())), mem=mem, idle=round((b[3]+b[4]-a[3]-a[4])/(sum(b)-sum(a))*100)))
 try:
     exe = '/usr/bin/ppsspp' if build == 'shipped' else build
     if os.environ.get('ASSETS') and build != 'shipped': bind(os.environ['ASSETS'], '/storage/.config/ppsspp/assets')
     if build == 'shipped': open(L+'psp-orig', 'a').close(); bind(exe, L+'psp-orig'); exe = L+'psp-orig'
     open(L+'pos-wrap', 'w').write(f'#!/bin/sh\nexport LD_PRELOAD={L}probe3.so\nexec {exe} "$@"'+(f' --state={o["state"]}' if o['state'] else '')+'\n'); os.chmod(L+'pos-wrap', 0o755); bind(L+'pos-wrap', '/usr/bin/ppsspp')
     if rom != '-': bind(rom, GAME)
-    if os.environ.get('SKIP'):   # another FrameSkip, on a copy of the SYSTEM folder
-        S = '/storage/.config/ppsspp/PSP/SYSTEM'; sp.run(f'rm -rf {L}sys; cp -a {S} {L}sys', shell=True, check=True); f = L+'sys/ppsspp.ini'
-        q, n = re.subn(r'(?m)^FrameSkip = .*$', 'FrameSkip = '+os.environ['SKIP'], open(f, encoding='utf-8-sig').read()); assert n == 1; open(f, 'w').write(q); bind(L+'sys', S); o['skip'] = os.environ['SKIP']
+    if os.environ.get('SKIP'):   # another FrameSkip (auto = 1 with AutoFrameSkip), and SET=KEY=VALUE,... for lines the file has, on a copy of the SYSTEM folder
+        S = '/storage/.config/ppsspp/PSP/SYSTEM'; sp.run(f'rm -rf {L}sys; cp -a {S} {L}sys', shell=True, check=True); f = L+'sys/ppsspp.ini'; q = open(f, encoding='utf-8-sig').read(); k = os.environ['SKIP']
+        for a, b in [('FrameSkip', '1' if k == 'auto' else k), ('AutoFrameSkip', str(k == 'auto'))]+[x.split('=') for x in os.environ.get('SET', '').split(',') if x]: q, n = re.subn(rf'(?m)^{a} = .*$', f'{a} = {b}', q); assert n == 1, (a, n)
+        open(f, 'w').write(q)
+        for g in os.environ.get('IDS', '').split(): open(L+f'sys/{g}_ppsspp.ini', 'w').write(q+'\n'+open(L+'sys/controls.ini', encoding='utf-8-sig').read())   # the start script rewrites AutoFrameSkip in the main file
+        bind(L+'sys', S); o['skip'] = os.environ['SKIP']
     assert not os.path.exists(REC), 'a game is open'; t0 = now(); o['mono'] = [t0]
     for n, b in (('bird-launch-request', f'1\nx\nG\n{GAME}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
     e = r(P+'initramfs-launcher.pid')   # only the first start after a boot has one
@@ -102,6 +108,7 @@ try:
         elif k == 'x': sound(v)
         elif k == 'b': burst(int(v))
         elif k == 'm': measure(float(v))
+        elif k == 'p': presses(int(v))
         elif k == 'save':
             a = states()
             for tries in range(3):   # the first press in a scene is lost now and then

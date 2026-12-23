@@ -98,6 +98,8 @@ cards as `vmu0/`; keep a copy on the host.
 | `threads.py`, `keys.py` | Every thread's priority and cores. Every button of every device: `keys.py check` says which presses were a person's |
 | [flycast-ahead.patch](../../system/flycast-ahead.patch) | The fix for the stalls in Soulcalibur's intro, measured below |
 | `parallel-angrylion.patch` | ParaLLEl N64 without Angrylion: [build and findings](PARALLEL.md). Trial only |
+| `probe4.c`, `probe4.sh` | The same notes taken at EGL, Wayland and `read()`, for a program with its own SDL inside, such as PPSSPP 2.0.2. Builds on the Mac with clang and lld alone. Not run on a unit yet |
+| `pspsum4.py DIR...` | Host. One row for each PSP run: pictures, press to picture, sound breaks with no picture taken meanwhile, memory |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
 | `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
 
