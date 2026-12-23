@@ -33,16 +33,46 @@ its own name, and its own art or permission.
 - **It sleeps while nothing moves**, apart from one look at the clock and battery each minute.
 - **A game loads while its cartridge goes in.** The menu exits at once and a child ends the movement.
 
-## Results so far
+## Results
 
-Computer and emulated handheld only. The start and the frame times on a unit are still owed.
+**On A, build 15 with Loader 1, started from memory, 2026-12-23.** Linux time in ms, median and range
+of five starts each, alternating:
 
-- Shelf, chip picker and settings match slot's own frames: at most 0.1% of the pixels differ
-  visibly, up to 9% on see-through cartridges while they fade (they are one flat picture here).
-- Early archive, the menu's part packed: 453,836 bytes with today's menu in build 15, 423,227 with this one
-  (`split.py --light`), 691,094 with the wood's colours untouched. Unpacked 1.0 against 2.6 MB. The
-  program alone is 32 KB packed.
-- In the emulated handheld it uses no processor time and does not wake in 4 s of standing still.
+| | Today's menu | Shelf, second version |
+| --- | --- | --- |
+| Usable | 128 (127-131) | 133 (132-135) |
+| Storage ready | 427 (425-429) | 428 (425-434) |
+| Applications ready | 790 (780-800) | 790 (790-810) |
+
+- The first version read about 20 cartridge pictures as soon as storage was there. Applications came
+  300 ms later and storage 31 ms. The card now belongs to the start until `application-contract-ready`;
+  after that one picture at a time is read at idle priority. The storage signal is answered first.
+- Third version, four starts: applications at 790, 790, 860 and 880. Today's menu had one 880 in ten.
+  Not explained; a clock lock is suspected ([audit](../../docs/BOOT_AUDIT.md), finding 3).
+- Motion, third version: scrolling had 1 late picture in about 800, drawing 6 to 7 ms on average, a press
+  drawn after 14 to 21 ms on average. Pressing inside the picker's movement: 4 late in 67, worst drawing 28 ms. The fourth
+  version draws the picker 45% cheaper on a computer. **Not measured on a unit yet.**
+- Early archive, the menu's part packed: 453,836 bytes with today's menu, 428,701 with this one
+  (`split.py --light`). Unpacked 1.0 against 2.9 MB.
+
+**On a computer:** shelf, picker and settings matched slot's own frames in the first version, with at most 0.1% of
+the pixels visibly different and up to 9% on see-through cartridges while they fade. Later changes to
+drawing alter about 300 edge pixels while cartridges fade.
+
+**In the emulated handheld:** no processor time and no wake-up in 4 s of standing still.
+
+## Compared with the original
+
+| Part | State |
+| --- | --- |
+| Shelf: spring, scale, repeat, letters, names, wrap, three consoles, favorites | done |
+| Emulator picker: lid, chips, hop, refusal | done |
+| Cartridge going in and out, screen opening, failed start | done |
+| Settings pages, about label, wallpaper tint, footer, battery, clock | done |
+| A press | changed: acts at once in every movement; A and the menu button act on press, not on release |
+| See-through cartridges | changed: one flat picture, slightly different while fading |
+| Screen before the game's picture | changed: no pixel grid |
+| Cart Studio, save-state pictures, guide, network and art pages, light theme, collections, date editor, button mapping, menu inside a game, sounds, Nintendo DS | missing |
 
 ## Try it on a handheld, from memory
 
