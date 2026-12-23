@@ -154,6 +154,13 @@ installed, then 2, 1 and 1, the last with a log. The second one of the first run
 not come back. The same moment is reached about 1.3 s before the installed core and 0.4 s before the fix
 at 1 ms. The game waits more often: 28 times in 80 reads, 179 ms in all, 16 ms at worst.
 
+**Loading times** (`dc.sh`, two runs each, a picture every half second of the game): seconds from launch,
+installed and `fd2e2429`. Crazy Taxi title 15.9 and 15.7, in the car 44.0 and 43.9. Power Stone title 34.6 and
+34.5, fight 69.6 and 69.5. ChuChu Rocket (music from the disc) title 14.9 and 14.8, board 40.3 and 39.4. In 20 s
+of play all run at 100% without a break. Pictures a second: Crazy Taxi 34 and 36, Power Stone 41 / 38 and
+51 / 50, ChuChu Rocket 60 / 55 and 60 / 54. The game waits for the disc 26, 33 and 266 ms in all, 6 ms at
+worst. 18 pairs of pictures, no fault seen. Not tried: a disc change, fast driving, sound while loading.
+
 **After a state is loaded** every version breaks for a while. In each gap of 30 ms or more of the two installed
 fight runs the emulation thread was busy recompiling SH-4 code: decoder, optimizer, assembler, allocator. In the
 first one, 130 ms, the graphics thread unpacks textures too. No disc and no waiting for a core.
