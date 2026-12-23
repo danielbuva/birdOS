@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 10:54:33 +0000
+Subject: [PATCH 2/3] Read a known pad by button name
+
+---
+ sources/Adapters/SDL2/GUI/SDLEventManager.cpp | 21 ++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/sources/Adapters/SDL2/GUI/SDLEventManager.cpp b/sources/Adapters/SDL2/GUI/SDLEventManager.cpp
+index 0c035b7..4af17d5 100644
+--- a/sources/Adapters/SDL2/GUI/SDLEventManager.cpp
++++ b/sources/Adapters/SDL2/GUI/SDLEventManager.cpp
+@@ -7,6 +7,9 @@
+ #include "SDLGUIWindowImp.h"
+ bool SDLEventManager::finished_=false ;
+ bool SDLEventManager::dumpEvent_=false ;
++// A pad SDL knows is read by button name, so mapping.xml means the same on every handheld.
++// but:0:0 A, 1 B, 2 X, 3 Y, 4 Select, 6 Start, 9 L1, 10 R1, 11 up, 12 down, 13 left, 14 right.
++static bool asController_[MAX_JOY_COUNT] ;
+ 
+ SDLEventManager::SDLEventManager() 
+ {
+@@ -29,7 +32,7 @@ bool SDLEventManager::Init()
+ 	
+ 	atexit(SDL_Quit) ;
+ 	
+-  SDL_InitSubSystem(SDL_INIT_JOYSTICK);
++  SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+ 
+ 	int joyCount=SDL_NumJoysticks() ;
+ 	joyCount=(joyCount>MAX_JOY_COUNT)?MAX_JOY_COUNT:joyCount ;
+@@ -51,6 +54,7 @@ bool SDLEventManager::Init()
+ 	for (int i=0;i<joyCount;i++) 
+   {
+ 		char sourceName[128] ;
++		asController_[i] = SDL_IsGameController(i) && SDL_GameControllerOpen(i) ;
+ 		joystick_[i]=SDL_JoystickOpen(i) ;
+     Trace::Log("EVENT","joystick[%d]=%x",i,joystick_[i]) ;
+ 		Trace::Log("EVENT","Number of axis:%d",SDL_JoystickNumAxes(joystick_[i])) ;
+@@ -76,6 +80,21 @@ int SDLEventManager::MainLoop()
+ 		SDL_Event event;
+ 		if (SDL_WaitEvent(&event)) 
+     {
++			if ((event.type == SDL_JOYBUTTONDOWN || event.type == SDL_JOYBUTTONUP)
++					&& event.jbutton.which >= 0 && event.jbutton.which < MAX_JOY_COUNT && asController_[event.jbutton.which]) {
++				continue ;
++			}
++			if (event.type == SDL_JOYHATMOTION && event.jhat.which >= 0 && event.jhat.which < MAX_JOY_COUNT
++					&& asController_[event.jhat.which]) {
++				continue ;
++			}
++			if (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP) {
++				int which = event.cbutton.which ;
++				if (which >= 0 && which < MAX_JOY_COUNT && buttonCS_[which]) {
++					buttonCS_[which]->SetButton(event.cbutton.button, event.type == SDL_CONTROLLERBUTTONDOWN) ;
++				}
++				continue ;
++			}
+ 			switch (event.type) {
+ 				case SDL_KEYDOWN:
+ 					if (dumpEvent_) 

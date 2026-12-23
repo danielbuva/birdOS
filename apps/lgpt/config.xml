@@ -1,0 +1,11 @@
+<CONFIG>
+    <AUTO_LOAD_LAST value="YES"/>
+    <FULLSCREEN value="YES"/>
+    <SCREENMULT value="2"/>
+    <AUDIOBUFFERSIZE value="256"/>
+    <AUDIOPREBUFFERCOUNT value="4"/>
+    <AUDIOSAMPLERATE value="48000"/>
+    <KEYDELAY value="200"/>
+    <KEYREPEAT value="100"/>
+    <FONTTYPE value="0"/>
+</CONFIG>
