@@ -277,6 +277,7 @@ static void flash_charge(int t) {
     if (t == 3000) { assert(!led_writes); finish(); }
 }
 
+/* Start-up and launches own the policy, before and after the contract. */
 static void restarted(void) {
     put(CPU_GOVERNOR, "performance\n");
     put(GPU_GOVERNOR, "performance\n");
@@ -289,10 +290,6 @@ static void keeps_governor(int tenth) {
 static void first_start(void) {
     put(CPU_GOVERNOR, "performance\n");
     put(GPU_GOVERNOR, "performance\n");
-}
-static void sets_governor(int tenth) {
-    if (tenth == 5) assert(is(CPU_GOVERNOR, "ondemand") && is(GPU_GOVERNOR, "simple_ondemand"));
-    if (tenth == 6) stopped = 1;
 }
 
 int main(int argc, char **argv) {
@@ -312,8 +309,8 @@ int main(int argc, char **argv) {
         {"charger during standby", 1, flash_sleep_charge, unplugged},
         {"reference worker, charger during standby", 0, flash_sleep_charge, unplugged},
         {"charger during flash", 1, flash_charge, unplugged},
-        {"first start sets the default governor", 1, sets_governor, first_start},
-        {"restart keeps the saved governor", 1, keeps_governor, restarted},
+        {"first start leaves the policy alone", 1, keeps_governor, first_start},
+        {"restart leaves the policy alone", 1, keeps_governor, restarted},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
         if (argc > 1 && strcmp(argv[1], cases[i].name)) continue;

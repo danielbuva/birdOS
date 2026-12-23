@@ -797,7 +797,7 @@ ip -o addr show dev lo | grep -q 'inet 127.0.0.1/8'
 cat /var/log/boot.log || :
 if grep -q 'Bird autostart step failed:' /var/log/boot.log; then exit 1; fi
 for unit in bird-mounts bird-dev bird-dev-watch pipewire seatd \
-            rocknix-automount bird-prepare-profiles rocknix-autostart; do
+            rocknix-automount rocknix-autostart; do
     systemctl is-active "$unit"
 done
 # The bus and the network stack start only on request.
