@@ -629,7 +629,21 @@ thread is done. Three runs each in the same fight:
 
 ### Resume here
 
-Paused on 2026-12-22 at dani's word. Units A, B and C are untouched by all this.
+Work continues since 2026-12-23. The runs are on A, because B's card carries
+PaperPlane.
+
+**First after the next build is installed:** the [full-memory trial](IDLE_MEMORY.md#the-trial),
+then DSperate, then PaperPlane's cores as the bar (dani, 2026-12-23). They are being
+measured on B in the same games and scenes as ours. For every game where birdOS is
+behind in speed, late pictures or press to picture under load, find out why in this order:
+
+1. Settings: resolution, frame skip, threads, queue, core options. Same settings first,
+   or the comparison says nothing about the core.
+2. Core version and patches, then compiler flags and link options.
+3. The path around it: driver, clocks, display, sound.
+
+Take the cause, not the file: check the license, keep accuracy and saves, and prove
+the change on our own unit. Where birdOS leads, leave the core alone.
 
 **Repeat a measurement:** `tools/a53/gaming-trial/README.md` on the branch. It
 says how to build each part, put it in front of the installed one on B in memory,
