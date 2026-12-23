@@ -430,6 +430,30 @@ rescue tool the new pair. Until it is accepted, the trust file given to
    One signed with the spare: repaired.
 6. Cold boot medians with and without the tool agree within variation.
 
+### Power cuts between two writes
+
+Found 2026-12-23 in the emulated console, **not fixed yet**. Every write of one install was
+logged and BIRD was checked after each one, about 4,700 states, with Ubuntu's kernel 6.8.
+Linux's FAT driver does not replace a file in one step on the card. Three moments, each only
+one to three writes long, are not safe:
+
+| Moment | What a power cut leaves |
+| --- | --- |
+| The selector is replaced (install, go back) | `extlinux.conf` still names its old block, which is already marked free. `fsck.fat -p -a`, the check at every start, then empties the file. **After that the card has no start file, and L2+R2 can't help. It needs a card reader** |
+| `.v2.installing` gets its final name | The new build's folder points nowhere. The start-up check removes it and turns its contents into `FSCK*.REC` files. The old build is untouched, installing again works |
+| A new file gets its final name | Its space belongs to nobody. For `KERNEL` that is the whole kernel, kept as `FSCK0000.REC`, which nothing deletes |
+
+The start itself was not emulated, only the check's repair of the same bytes. The
+order of writes was the same on an empty and on a nearly full BIRD. A real card may differ.
+This is older than the two-loader change, and is in the installed builds.
+
+**Proposal**, tried only on the guest's copy of `offline.py`: replace an existing file with
+`renameat2(RENAME_EXCHANGE)`, sync the volume, then delete the old one under the scratch name.
+And leave out the `sync_dir` before each `sync_volume`, which sends the unfinished entry to the
+card first. In the same log the selector was then whole after every write, and at most 127
+blocks of 512 bytes were ever unowned. A start file that is already
+empty would need the running build to write it again, before the next restart.
+
 ### Two files on one block
 
 Seen once, on C, 2026-12-23. exFAT keeps a file's name and its blocks' "used" marks in
@@ -535,7 +559,7 @@ This passed on a host and in emulated consoles, and then went to A and C as buil
 
 | Check | Result |
 | --- | --- |
-| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps pass |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps passed. With the two-loader updater 16, because one cut left [a kernel's space unowned](#power-cuts-between-two-writes) |
 | `check-rescue-guest.py`, the same | 15 of 15 |
 | The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
 | The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22. Its code has not changed since |
