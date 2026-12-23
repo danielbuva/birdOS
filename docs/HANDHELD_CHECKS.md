@@ -7,9 +7,9 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum, 70% cap and C's CPU mask.
 
-Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C ran build 13 (e59d38d) and B
-build 12. Everything that landed after e59d38d is **source only**: see
-[what the next build brings](SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). Trials
+Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C run
+[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) since 2026-12-23, so these checks can run
+on it as it is. B runs PaperPlane: checks written for B move to A. Trials
 are off by default and stay out of an ordinary build.
 
 ## Order of work

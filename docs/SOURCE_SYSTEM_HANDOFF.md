@@ -1,8 +1,7 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A and C run [build 13](#installed-build-v010-alpha1-ie59d38d), B still runs
-[build 12](#installed-build-v010-alpha1-if50566a). The
+A and C run [build 15](#installed-build-v010-alpha1-i607a8df). B runs PaperPlane as the baseline. The
 older sections below describe its predecessor, and their measurements were
 taken under systemd unless they say otherwise.
 
@@ -10,9 +9,36 @@ Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.m
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v0.1.0-alpha.1-ie59d38d
+## Installed build v0.1.0-alpha.1-i607a8df
 
-On C and A since 22 December 2026, identical bytes, source `e59d38d`, build 13,
+On A and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
+development key, through Tools > Update from build 13. B keeps PaperPlane as the baseline.
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 296,181,760 bytes | `48060ac8d1621eca60c8c84aa4d132d48a330d4db538d1f3d18f48f92f3b1073` |
+| Linux 7.0.11 zstd, 5,940,049 bytes | `1531e4dc1b731490a397270e971e665ba81c6107f6c61ea93bf417e076719cb0` |
+| Panel DTB | `b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d` |
+| Combined early archive | `6797bab6502f249d0f46a2634e0ee7fbcd787cf2a629c14f76d4a1a1c54edd46` |
+| Deploy manifest | `829fdfb382a4d12e3e1b666ade34238ee4e2f7c0f1e0513ed56807939132f92a` |
+
+The start-up times are in [BOOT_STAGES](BOOT_STAGES.md#what-build-15-brought). Saves, states
+and settings were the same after each install. Seen running: on A a Game Boy game, Super
+Mario 64 and Wipeout Pulse (no picture check, sound only for the last two); on C two ports and a
+Game Boy game, and Wi-Fi on a saved network. Going back to build 13 took 38 s on C.
+
+A can still go back to build 13. C cannot: a [fault in its card's free-space
+record](ONE_BUILD_UPDATE.md#two-files-on-one-block) had damaged build 13's SYSTEM, and the
+repair removed it. Parts of build 13 without its SYSTEM are left on C. "Keep" in the next
+update removes them.
+
+**On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
+updater and after each start, and the RAM RESERVE row's number on the first menu after
+power-on. Both source only. The rest is in `git log 607a8df1..`.
+
+## Earlier build v0.1.0-alpha.1-ie59d38d
+
+On C and A from 22 to 23 December 2026, identical bytes, source `e59d38d`, build 13,
 development key. Both took it through Tools > Update, which first asked to keep
 build 12. B stays on build 12 until the game measurements there are done.
 
@@ -46,7 +72,8 @@ Spectrum games resumed on 13, and GBA and Game Boy again on 12.
 
 ## On main, not in build 13
 
-Landed after `e59d38d`. **Source only**, host or guest tested unless the row says otherwise.
+What build 15 brought beyond `e59d38d`. The checks in the last column are still owed unless
+[the installed build](#installed-build-v010-alpha1-i607a8df) says they were seen.
 
 | Change | Expected effect | Check |
 | --- | --- | --- |

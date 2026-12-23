@@ -301,11 +301,52 @@ Panel 2 needs no shorter wait: the kernel read alone is longer than the panel's 
 
 ### What build 15 brought
 
+Installed on A and C on 2026-12-23. Warm restarts, idle menu, n=6 each, median:
+
+| | A | C | Before |
+| --- | ---: | ---: | ---: |
+| Counter start to usable menu | not measured | 970 ms (960–980) | 1056 on C, build 12 |
+| Menu, kernel time | 139.5 ms (138–141) | 139.5 (138–143) | 141 on C, build 13 |
+| Storage ready, kernel time | 430.5 ms (424–438) | 420.5 (419–424) | 550 on C, build 13 |
+| Applications ready, kernel time | 785 ms (780–850) | 815 (780–860) | 1530 on C, build 13 |
+
+`fsck.fat skipped` on every start after the first, so the FAT gate works on both.
+
+**What bird-init starts, and when.** One start each, from bird-init's own log: ms after
+the kernel starts, "start–end", only the start for what keeps running. Build 15's
+columns are its first start after the update.
+
+| | Build 13, A | Build 15, A | Build 15, C |
+| --- | ---: | ---: | ---: |
+| `bird-mounts` | 13–56 | 13–50 | 13–57 |
+| `bird-dev` | 13–22 | 13–22 | 13–26 |
+| `seatd` | 14 | 14 | 13 |
+| `bird-dev-watch` | 22 | 22 | 26 |
+| `input` | 23 | 23 | 27 |
+| `pipewire` | 57 | 51 | 58 |
+| `rocknix-automount` | 57–134 | 51–107 | 58–119 |
+| `powerstate` | 135 | 108 | 121 |
+| `essway` | 135 | 108 | 122 |
+| `bird-prepare-profiles` | 136–471 | 108–166 | 122–175 |
+| `systemd-udevd` | 224 | 152 | 163 |
+| `rocknix-autostart` | 471–830 | 166–262 | 175–223 |
+| `bird-usb-link` | 828–932 | 260–808 | 220–776 |
+| `bird-hwdb` | 831–836 | 262–267 | 223–228 |
+| `bird-coldplug` | 836–1474 | 268–984 | 229–985 |
+| `bird-usb-dhcp` | 926 | 803 | 769 |
+| `bird-usb-sshd` | 930 | 806 | 774 |
+| `bird-readahead` | 1475–1914 | 985–1501 | 986–1458 |
+| `bird-crashlog` | 1475–1496 | 985–1024 | 986–1012 |
+| `bird-bluetooth` | 1476–1483 | 986–997 | 987–995 |
+
+The wait for the start-up scripts (`rocknix-autostart`) is what went. The USB link now
+starts earlier and waits longer for its controller, beside everything else.
+
 | Part | Proven, and how | Still owed |
 | --- | --- | --- |
-| **zstd kernel** | **On A, from memory**: menu 90 ms sooner, 5 starts each | A's times from the card, `kernel_pieces` 1. A kernel file in pieces loses about 190 ms |
-| **FAT gate** | **Host**: 65 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216 | A's times |
-| **Release check** | **Host**: 867 damaged releases, same result as the shell. **Guest**: hashing in the kernel on arm64 | A's times |
+| **zstd kernel** | **On A, from memory**: menu 90 ms sooner, 5 starts each | Counter time on A |
+| **FAT gate** | **Host**: 65 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216. **A and C**: skipped on later starts | Nothing |
+| **Release check** | **Host**: 867 damaged releases, same result as the shell. **Guest**: hashing in the kernel on arm64. **A and C**: part of the times above | Its own share |
 
 To take one out of a build: install `Image.lz4` instead of `Image.zst` in card.py, link `fsck.vfat` to `fsck.fat`
 in early.sh, or leave `bird-release-verify` out of the early archive's worker list.

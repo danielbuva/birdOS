@@ -75,3 +75,4 @@ the release check (139 ms) delay storage and applications, not the menu.
 | Early archive, unpacked: two gzip parts of 693,248 and 999,424 | 1,692,672 |
 | Device tree | 49,524 |
 | extlinux.conf | 388 |
+- What bird-init starts and when, for builds 13 and 15, is a table in [BOOT_STAGES](../../docs/BOOT_STAGES.md#what-build-15-brought).

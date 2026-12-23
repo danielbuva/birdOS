@@ -188,11 +188,9 @@ dani paused development on 2026-12-22 at a safe stopping point. Nothing was
 consolidated and no new build was made. Start with this section, then the note
 of the piece you pick up.
 
-**Installed:** A and C run build 13 (`e59d38d`). B keeps PaperPlane as the baseline. A's
-other build slot holds a trial that does not start. While A runs build 13, L2+R2 at
-power-on offers that trial: don't accept it. Only if A is stuck in the trial, L2+R2 and
-then A goes back to build 13. dani can't press buttons
-on the units for now, so ask before anything that needs hands.
+**Installed:** A and C run build 15 (`607a8df1`). B keeps PaperPlane as the baseline. A can
+go back to build 13. C has no older build. The next build must contain the
+[card check](docs/ONE_BUILD_UPDATE.md#two-files-on-one-block).
 
 **Before the next build:**
 
@@ -227,8 +225,8 @@ changes touch were run again, and passed. The Mac still owes `test-bird-update.p
 
 | State | What it is |
 | --- | --- |
-| Installed | A and C run [build 13, v0.1.0-alpha.1-ie59d38d](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-ie59d38d), B still runs build 12 for the game measurements, with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's, and 13 matches it. |
-| Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 13 is [listed](docs/SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). |
+| Installed | A and C run [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
+| Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 15 is in `git log 607a8df1..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |
 
@@ -251,7 +249,7 @@ RetroArch cores with the short queue, about 40 ms on the rest, up to two
 refreshes in the installed kiosk, then a 16.7 ms scanout for all of them. Press
 to [sound](docs/AUDIO_SESSION.md#press-to-sound) is about 50 ms in RetroArch and
 130 to 150 in an SDL game that names no size (guest). The
-changes on `main` since build 13 have host, guest or isolated evidence only. Power has no
+changes since build 13 mostly have host, guest or isolated evidence only. Power has no
 milliwatt reading, only battery voltage against a paired control. No unit has
 shown a refresh other than 60 Hz.
 
