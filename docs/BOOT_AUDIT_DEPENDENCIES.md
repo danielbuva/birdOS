@@ -259,3 +259,62 @@ accessory or thermal proof is required. The devfreq-event/passive
 groups remain isolated and need power/GPU behavior proof. No generic
 network, crypto, trace, recovery, accessibility or hardware support
 cuts based solely on apparent absence from the normal boot.
+
+## A5 ranked kernel-object follow-ups (analysis, Dec 23)
+
+Board comment 7991329717 ranks built-in object measurements from a
+separate cloud build. Those numbers are not compressed Image deltas or
+latency measurements. The following review uses the resolved seed and
+current recipe (main `71c16a1`, rechecked at `2f43382`); no normal setting
+changed. KALLSYMS and the export/symbol changes are another owner's
+work, and IPv6 remains enabled.
+
+| Candidate | Exact current consumer or compatibility boundary | Decision |
+| --- | --- | --- |
+| BPF_SYSCALL | The seed enables NET_SOCK_MSG and NETFILTER_BPF_LINK; the recipe already separately disables CGROUP_BPF/JIT. Userspace and recovery/ports are not fully inventoried. | Retain current behavior and existing protections; don't equate absence of one consumer with whole-system closure. |
+| ETHTOOL_NETLINK | NetworkManager 1.50.2 identified driver-info, VLAN/carrier, address/WoL/settings operations use legacy SIOCETHTOOL. Kernel generic-netlink interface provides additional features and notifications. | Hold pending actual adapter, wireless/USB/network diagnostics and application consumer evidence. |
+| FUSE_FS=m | FUSE_FS is tristate, CUSE depends on it and also becomes a module. The module aliases allow the fixed misc nodes to load providers; early PID1 reads `modules.devname` to create nodes. | Plausible isolated modular trial, hold default until real first-use/module/port/recovery and permissions tests. |
+| net/sched | Selected NET_SCH_FQ_CODEL, DEFAULT_FQ_CODEL, ingress and classifier/actions; NM parses fq_codel and enumerates qdiscs. | Retain. Removing whole scheduler changes network latency and runtime policy. |
+| IKCONFIG=m | Built-in snapshot becomes `configs.ko`; `/proc/config.gz` only exists while loaded, and standalone extraction changes. The recipe publishes the exact resolved config artifact separately. | Narrow on-request diagnostic module experiment; requires an explicit owner-approved diagnostic and recovery contract. |
+| Multicast routing / QRTR | IP multicast routing is forwarding between interfaces, not local group discovery. Moonlight uses local IPv4 multicast and wake broadcast. QRTR tunnel registers a dynamic misc minor. | Local discovery stays. Routing hold until forwarding/PortMaster/recovery requirement is resolved; QRTR hold to preserve device identity. |
+
+The actual independent source pin for NetworkManager is 1.50.2 in
+`tools/system/load-map-packages.tsv` (not the older installed-version
+note in the Wi-Fi doc). [Buildroot 2025.02.20 recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/network-manager/network-manager.mk)
+has no eBPF option override; [upstream meson](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/meson.build)
+resolves auto to false, and [its source target](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/meson.build)
+selects one implementation during build. For a build that did select
+eBPF, [the pinned n-acd implementation](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/n-acd/src/n-acd.c)
+returns on failed map creation; no claim of the newer runtime fallback.
+Actual staged binary options and the complete SYSTEM remain unverified.
+The source [ethtool helpers](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/libnm-platform/nm-platform-utils.c)
+and [qdisc inventory](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/libnm-platform/nm-linux-platform.c)
+confirm the narrow legacy-operation and queueing observations, not the
+absence of other consumers. See Linux [net Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/net/Kconfig)
+and [IPv4 Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/net/ipv4/Kconfig).
+
+For FUSE, [pinned Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/fs/fuse/Kconfig)
+and fixed misc aliases in `fs/fuse/dev.c`, `fs/fuse/cuse.c` and
+`drivers/char/misc.c` establish the possible module route. The active
+recipe installs stripped modules, `console.sh` retains the module tree,
+`bird-init.c` static_nodes creates devname nodes (FUSE 10:229 mode 0666,
+CUSE 10:203 default 0600). Preserve other device numbers, module alias
+and depmod behavior, FUSE v2/v3 capabilities, ACL/passthrough/uring,
+read/write/unmount/reopen and unprivileged first ordinary open; explicit
+privileged load alone is not acceptance. PortMaster data is not in this
+tracked tree, so source search cannot prove no user consumer. An
+unloaded module may lack a sysfs char entry even while its node exists;
+compare the fixed live node and unrelated numbering both before and
+after permitted load, not just a boot inventory.
+
+For IKCONFIG, [pinned Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/init/Kconfig)
+and [configs.c](https://github.com/gregkh/linux/blob/v7.0.11/kernel/configs.c)
+show no automatic proc-path module loading. Plain read before explicit
+`modprobe configs` fails; unload removes the proc entry. Test exact
+config extraction from the uncompressed module and from `/proc/config.gz`
+after load, re-load and retained resolved config artifact. Recovery and
+diagnostics must still get their expected config, without putting the
+module back on the critical startup path. Any adoption requires the
+owner to accept the changed direct-read/extraction interface. No packed
+size or real latency claim for any of these new options until linked
+recipe-specific controls and individual candidate builds exist.
