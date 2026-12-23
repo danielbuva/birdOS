@@ -131,7 +131,7 @@ returns to the speaker afterwards, gaps and jumps are 0, and hz is 439 to 441.
 ## The switch in bird-init
 
 1. `pipewire` runs
-   `/bin/sh -c "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"`
+   `/usr/bin/busybox sh -c "exec /usr/bin/pipewire -c bird.conf"`
    with the codec's job in front of it ([start-up](#start-up)), `.after =
    "bird-mounts bird-dev"` and `.ready_path =
    "/var/run/0-runtime-dir/pulse/native"`.

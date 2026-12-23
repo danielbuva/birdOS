@@ -38,6 +38,7 @@ static const struct { const char *path; mode_t mode; const char *owner; } direct
     { "/run/systemd/resolve", 0755, "systemd-resolve" }, /* RuntimeDirectory= of the network stack */
     { "/run/systemd/timesync", 0755, "systemd-timesync" },
     { "/var/run/0-runtime-dir", 0700 },
+    { "/var/run/0-runtime-dir/pulse", 0755 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
@@ -139,15 +140,15 @@ static const struct service services[] = {
      * with birdOS's session module and the Pulse server loaded into it, in
      * place of WirePlumber and pipewire-pulse. Powering the codec up takes
      * 0.27 s, so aplay does it with empty input while the daemon loads. The
-     * shell becomes the daemon, whose module waits for that child before it
-     * probes the card (bird-audio.c). The Pulse socket does not wait: a
-     * client that comes first plays on a dummy output until the speaker
-     * appears. */
+     * shell, BusyBox's because it is smaller than bash, becomes the daemon.
+     * Its module waits for that child before it probes the card
+     * (bird-audio.c). The Pulse socket does not wait: a client that comes
+     * first plays on a dummy output until the speaker appears. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
-      .argv = ARGV("/bin/sh", "-c",
+      .argv = ARGV("/usr/bin/busybox", "sh", "-c",
                    "aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & "
                    "export BIRD_CODEC_JOB=$!; "
-                   "mkdir -p /var/run/0-runtime-dir/pulse && exec /usr/bin/pipewire -c bird.conf"),
+                   "exec /usr/bin/pipewire -c bird.conf"),
       .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
     { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
