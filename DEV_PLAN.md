@@ -314,7 +314,8 @@ page sets tiles and rows for a new card. Changed tiles in the first picture wait
 Next: M1, then the first real apps for Create and Tools.
 
 **What PaperPlane offers and birdOS doesn't, planned 2026-12-23 (dani asked).** [The ranked list](docs/PAPERPLANE_FEATURES.md)
-starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Nothing is built. It
+starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Box art is built as [an app](docs/SCRAPER.md), in no build yet, and waits for
+dani's choice of how the menu shows it. It
 follows the install and the boot work.
 
 ## Active work

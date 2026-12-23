@@ -159,6 +159,7 @@ struct kit_keys {
     const char *action[4];      /* the bottom row after the page key */
     int code[4];
     int actions;
+    const char *const *pages;   /* NULL, or three times 40 characters of your own */
     int page, row, column;
 };
 void kit_keys_draw(struct kit_keys *keys);

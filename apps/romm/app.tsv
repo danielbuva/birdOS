@@ -11,3 +11,4 @@ row	manage.content.saves	ROMM
 needs	wifi
 library
 on	after-game	bin/romm-after
+on	online	auto	bin/romm-after
