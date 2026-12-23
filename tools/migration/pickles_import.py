@@ -4,6 +4,8 @@ Private staging only adapts the source layout. The existing save importer
 still decides conflicts and publishes; no state or historical copy is staged.
 """
 from pathlib import Path
+import hashlib
+import json
 import re
 import tempfile
 
@@ -26,7 +28,14 @@ def _check_owner_paths(adapter, target, destination):
             adapter.safe(target, f"Saves/{path.name}/{title_file}")
 
 
-def import_pickles(backup_dir, target_dir, route_file, apply=False):
+def _plan_digest(results, route_sha):
+    planned = [{key: row[key] for key in ("source_path", "source_sha256", "rom_sha256", "proposed_save")}
+               for row in results if row["status"] == "planned"]
+    return hashlib.sha256(json.dumps({"routes": route_sha, "planned": planned},
+                                     sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_plan=None):
     archive, target = _root(backup_dir), _root(target_dir)
     route_file = Path(route_file)
     adapter = _route_adapter()
@@ -65,6 +74,7 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False):
             _copy_checked(archive / "objects" / row["sha256"], path, (row["sha256"], row["size"]))
             sources.append((source, "muos"))
             staged[str(path)] = result
+        plan_sha = _plan_digest(results, route_id[0])
         if sources:
             try:
                 routes = adapter.read_routes(route)
@@ -99,6 +109,9 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False):
             for path, result in staged.items():
                 if result["status"] == "planned" and path not in eligible_sources:
                     result.update(status="retained", reason="existing import plan differed from reviewed identity")
+            plan_sha = _plan_digest(results, route_id[0])
+            if expected_plan is not None and plan_sha != expected_plan:
+                raise MigrationError("reviewed Pickles import plan changed; preview again")
             if apply and eligible:
                 # Recheck exact original ROM/progress and route identities
                 # immediately before asking the existing publisher to copy.
@@ -130,10 +143,12 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False):
                     staged[str(source)].update(status="copied" if destination in done else "retained",
                                                reason="verified owner readback" if destination in done
                                                else "existing importer refused publication")
+        elif expected_plan is not None and plan_sha != expected_plan:
+            raise MigrationError("reviewed Pickles import plan changed; preview again")
     if verify_backup(archive) != manifest:
         raise MigrationError("original backup changed during Pickles import")
     return {**preview, "schema": "bird-migration-pickles-import-v1", "items": results,
-            "applied": apply, "review_pending": bool(preview["other_retained"] or
+            "applied": apply, "plan_sha256": plan_sha, "review_pending": bool(preview["other_retained"] or
                 any(row["status"] == "retained" for row in results)),
             "notice": "Same-provider raw battery import only after exact ROM/checksum review; "
                       "states, historical and legacy progress are not imported. No physical device or core-build proof."}

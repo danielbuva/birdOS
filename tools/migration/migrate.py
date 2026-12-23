@@ -80,6 +80,7 @@ def prepare_parser():
     pickles_copy.add_argument("target", type=Path)
     pickles_copy.add_argument("routes", type=Path)
     pickles_copy.add_argument("--apply", action="store_true", help="publish reviewed same-provider raw saves")
+    pickles_copy.add_argument("--expected-plan", help="exact plan SHA-256 from reviewed preview")
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
@@ -122,7 +123,9 @@ def main(argv=None):
         elif args.command == "pickles-preview":
             result(preview_pickles(args.backup, args.target, args.routes))
         elif args.command == "pickles-import":
-            result(import_pickles(args.backup, args.target, args.routes, apply=args.apply))
+            if args.apply and not args.expected_plan:
+                raise MigrationError("review Pickles import first and supply its exact --expected-plan SHA-256")
+            result(import_pickles(args.backup, args.target, args.routes, apply=args.apply, expected_plan=args.expected_plan))
         elif args.command == "restore":
             if detect(args.target)["firmware"] != "birdos":
                 raise MigrationError("target needs a recognized birdOS data layout marker")

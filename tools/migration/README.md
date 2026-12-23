@@ -320,7 +320,8 @@ For an explicitly prepared, quiescent birdOS v1 DATA projection, use
 the existing save owner's additional conflict review and publication:
 ```sh
 python3 tools/migration/migrate.py pickles-import scratch/verified-backup scratch/birdos-target scratch/core-routes.tsv
-# Review the result; repeat with --apply to publish only matching raw memory saves.
+# Review the result; repeat with --apply --expected-plan PLAN_SHA256
+# from that exact preview to publish only matching raw memory saves.
 ```
 The desktop bridge stages only reviewable raw Pickles objects in a
 private directory for the existing importer. It requires that importer's
@@ -329,6 +330,10 @@ normal cross-owner conflict, no-replace, readback and retry behavior
 remain in control. Before applying, the bridge rechecks selected source
 and target ROM identities, source checksums, route and namespace. It
 does not stage any rotated copies, legacy muOS progress or save states.
+The optional desktop **Preview Pickles saves** and **Apply Pickles
+saves** controls use this exact plan digest; changed candidates or routes
+require a new preview. Legacy save review is a separate action.
+
 This host-only path does not demonstrate that a real handheld/core
 will consume the resulting raw bytes; matching core provider is not
 proof of identical memory serialization semantics across versions.

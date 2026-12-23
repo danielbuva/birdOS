@@ -22,7 +22,8 @@ CARD_REHEARSAL = Path(__file__).resolve().with_name("simulate_card.py")
 KNULLI_REHEARSAL = Path(__file__).resolve().with_name("simulate_knulli.py")
 REHEARSAL_ACTIONS = ("rehearse-card", "rehearse-knulli")
 FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
-REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply")
+PICKLES_ACTIONS = ("pickles-save-preview", "pickles-save-apply")
+REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply", *PICKLES_ACTIONS)
 
 
 class DesktopError(RuntimeError):
@@ -161,10 +162,12 @@ class Workflow:
     volume_review: tuple | None = None
     pending_volume: tuple | None = None
     rehearsal: ImageRehearsal | None = None
+    pickles_review: tuple | None = None
 
     def invalidate_review(self):
         self.save_review = self.favorites_review = self.pending_review = None
         self.volume_review = self.pending_volume = None
+        self.pickles_review = None
 
     def volume_inventory_current(self):
         return bool(self.backup and self.verified == self.backup and
@@ -203,11 +206,14 @@ class Workflow:
         safe_target = self.target_ready() and self.blocked_target != self.target
         if action == "favorites-preview":
             return safe_target
-        if action == "save-preview":
+        if action in ("save-preview", "pickles-save-preview"):
             return safe_target and bool(self.routes)
         if action == "save-apply":
             return bool(safe_target and self.save_review and
                         self.save_review[:3] == (self.backup, self.target, self.routes))
+        if action == "pickles-save-apply":
+            return bool(safe_target and self.pickles_review and
+                        self.pickles_review[:3] == (self.backup, self.target, self.routes))
         if action == "favorites-apply":
             return safe_target and self.favorites_review == (self.backup, self.target)
         return False
@@ -257,19 +263,26 @@ class Workflow:
             raise DesktopError("Choose a separate prepared birdOS target folder.")
         if action == "restore":
             return [action, self.backup, self.target]
-        if action.startswith("save-"):
+        if action.startswith("save-") or action in PICKLES_ACTIONS:
             try:
                 selection = (self.backup, self.target, self.routes, route_identity(self.routes))
             except (DesktopError, OSError):
                 self.invalidate_review()
                 raise
-            if action == "save-preview":
+            if action.endswith("-preview"):
                 self.invalidate_review()
                 self.pending_review = selection
+            elif action == "pickles-save-apply":
+                if not self.pickles_review or self.pickles_review[:4] != selection:
+                    self.invalidate_review()
+                    raise DesktopError("Route file changed. Preview Pickles saves again.")
+                return ["pickles-import", self.backup, self.target, self.routes, "--apply",
+                        "--expected-plan", self.pickles_review[4]]
             elif self.save_review != selection:
                 self.invalidate_review()
                 raise DesktopError("Route file changed. Preview compatible saves again.")
-            return ["save-import", self.backup, self.target, self.routes] + (["--apply"] if action.endswith("-apply") else [])
+            return ["pickles-import" if action in PICKLES_ACTIONS else "save-import", self.backup,
+                    self.target, self.routes] + (["--apply"] if action.endswith("-apply") else [])
         if action == "favorites-preview":
             self.invalidate_review()
             self.pending_review = (self.backup, self.target)
@@ -328,7 +341,7 @@ class Workflow:
             self.planned = (self.source, self.firmware)
         if action in ("backup", "verify"):
             self.verified = self.backup if result.get("verified") is True else None
-        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
+        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply", "pickles-save-apply"):
             self.invalidate_review()
         if action == "restore":
             self.blocked_target = None if result.get("all_mapped_files_verified") is True else self.target
@@ -342,6 +355,19 @@ class Workflow:
                     isinstance(items, dict) and isinstance(items.get("import"), list) and items["import"] and
                     result.get("applied") is False and result.get("routes_sha256") == current[3][-1]):
                 self.save_review = current
+            self.pending_review = None
+        elif action == "pickles-save-preview":
+            try:
+                current = (self.backup, self.target, self.routes, route_identity(self.routes))
+            except (DesktopError, OSError):
+                current = None
+            plan, items = result.get("plan_sha256"), result.get("items")
+            if (current is not None and current == self.pending_review and
+                    result.get("schema") == "bird-migration-pickles-import-v1" and
+                    result.get("applied") is False and result.get("routes_sha256") == current[3][-1] and
+                    isinstance(plan, str) and len(plan) == 64 and all(c in "0123456789abcdef" for c in plan)
+                    and isinstance(items, list) and any(row.get("status") == "planned" for row in items)):
+                self.pickles_review = (*current, plan)
             self.pending_review = None
         elif action == "favorites-preview":
             current = (self.backup, self.target)
@@ -561,6 +587,18 @@ def report_lines(action, report):
         return recommendation_report(report)
     if action == "metadata":
         return metadata_report(report)
+    if action in PICKLES_ACTIONS:
+        rows = report.get("items", [])
+        counts = Counter(row.get("status", "unknown") for row in rows)
+        lines = ["Current muOS Pickles raw save review — no states or historical copies.",
+                 f"Plan: {report.get('plan_sha256', 'unavailable')}"]
+        lines += [f"• {status}: {count:,}" for status, count in sorted(counts.items())]
+        lines += [f"{row.get('status')}: {row.get('source_path')}"
+                  + (f" → {row['proposed_save']}" if row.get("proposed_save") else "")
+                  + f" — {row.get('reason', '')}" for row in rows[:200]]
+        lines.append(f"Other retained source records: {len(report.get('other_retained', []))}. "
+                     "Save the full report; original backup stays unchanged.")
+        return lines
     if action in REVIEW_ACTIONS:
         return compatibility_report(action, report)
     if action != "restore":
@@ -843,15 +881,23 @@ def main():
     controls["routes"] = ttk.Button(compatibility, text="Choose routes…", command=choose_routes)
     controls["routes"].grid(row=0, column=1, columnspan=2, sticky="e")
     ttk.Label(compatibility, text="Reviewed route data is not independently authenticated.", wraplength=460).grid(row=1, column=0, sticky="w")
-    controls["save-preview"] = ttk.Button(compatibility, text="Preview saves", command=lambda: start("save-preview"))
+    controls["save-preview"] = ttk.Button(compatibility, text="Preview legacy saves", command=lambda: start("save-preview"))
     controls["save-preview"].grid(row=1, column=1, padx=4, pady=(4, 0))
-    controls["save-apply"] = ttk.Button(compatibility, text="Apply saves", command=lambda: start("save-apply"))
+    controls["save-apply"] = ttk.Button(compatibility, text="Apply legacy saves", command=lambda: start("save-apply"))
     controls["save-apply"].grid(row=1, column=2, pady=(4, 0))
     ttk.Label(compatibility, text="Unreviewed data stays in the backup; no overwrite.", wraplength=460).grid(row=2, column=0, sticky="w")
     controls["favorites-preview"] = ttk.Button(compatibility, text="Preview favorites", command=lambda: start("favorites-preview"))
     controls["favorites-preview"].grid(row=2, column=1, padx=4, pady=(4, 0))
     controls["favorites-apply"] = ttk.Button(compatibility, text="Apply favorites", command=lambda: start("favorites-apply"))
     controls["favorites-apply"].grid(row=2, column=2, pady=(4, 0))
+    ttk.Label(compatibility, text="Current muOS Pickles: review separately; do not merge older progress.",
+              wraplength=460).grid(row=3, column=0, sticky="w")
+    controls["pickles-save-preview"] = ttk.Button(compatibility, text="Preview Pickles saves",
+                                                   command=lambda: start("pickles-save-preview"))
+    controls["pickles-save-preview"].grid(row=3, column=1, padx=4, pady=(4, 0))
+    controls["pickles-save-apply"] = ttk.Button(compatibility, text="Apply Pickles saves",
+                                                 command=lambda: start("pickles-save-apply"))
+    controls["pickles-save-apply"].grid(row=3, column=2, pady=(4, 0))
     ttk.Label(shell, textvariable=status, wraplength=900).grid(row=6, column=0, sticky="ew")
     log_frame = ttk.Frame(shell)
     log_frame.grid(row=7, column=0, sticky="nsew", pady=8)
@@ -926,10 +972,10 @@ def main():
         state.busy = True
         if action in ("backup", "verify"):
             state.verified = None
-        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
+        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply", "pickles-save-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"inspect-image": "Inspecting ordinary image read-only…", "rehearse-card": "Verifying backup and rehearsing migration…", "rehearse-knulli": "Checking configured SHARE and rehearsing migration…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "rehearse-card": "Verifying backup and rehearsing migration…", "rehearse-knulli": "Checking configured SHARE and rehearsing migration…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "pickles-save-preview": "Reviewing current Pickles progress…", "pickles-save-apply": "Applying the exact reviewed Pickles plan…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
@@ -967,7 +1013,7 @@ def main():
             if action in REHEARSAL_ACTIONS:
                 labels["backup"].set(state.backup or "Choose a folder…")
             last_report = value
-            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "rehearse-card": "Rehearsal complete. Review the image and backup report.", "rehearse-knulli": "Configured SHARE rehearsal complete. Review both source roles.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "rehearse-card": "Rehearsal complete. Review the image and backup report.", "rehearse-knulli": "Configured SHARE rehearsal complete. Review both source roles.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "pickles-save-preview": "Review Pickles progress; no files imported." if state.pickles_review else "No eligible reviewed Pickles plan.", "pickles-save-apply": "Pickles apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)

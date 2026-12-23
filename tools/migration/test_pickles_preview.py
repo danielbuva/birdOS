@@ -9,7 +9,8 @@ import unittest
 import zlib
 
 from adapters import classifier
-from core import backup, inventory, verify_backup
+from core import MigrationError, backup, inventory, verify_backup
+from desktop import Workflow, call_cli, report_lines
 from pickles_preview import preview_pickles
 from pickles_import import import_pickles
 
@@ -116,13 +117,20 @@ class PicklesPreview(unittest.TestCase):
         self.put(self.source, "MUOS/save/file/Gambatte/Game.srm", b"older legacy")
         self.put(self.source, "MUOS/pickles/state/gambatte/GB/Sub/Game/slot.state", b"state")
         manifest = self.prepare()
-        preview = import_pickles(self.archive, self.target, self.route)
+        wizard = Workflow(backup=str(self.archive), target=str(self.target), routes=str(self.route))
+        wizard.completed("verify", call_cli(wizard.arguments("verify")))
+        self.assertFalse(wizard.ready("pickles-save-apply"))
+        preview = call_cli(wizard.arguments("pickles-save-preview"))
+        wizard.completed("pickles-save-preview", preview)
         self.assertEqual({row["status"] for row in preview["items"]}, {"planned"})
         self.assertEqual(list((self.target / "Saves").iterdir()), [])
-        result = subprocess.run([sys.executable, "-B", str(CLI), "pickles-import",
-                                 str(self.archive), str(self.target), str(self.route), "--apply"],
-                                capture_output=True, text=True, check=True)
-        report = json.loads(result.stdout)
+        self.assertTrue(wizard.ready("pickles-save-apply"))
+        self.assertEqual(wizard.arguments("pickles-save-apply")[-2:], ["--expected-plan", preview["plan_sha256"]])
+        self.assertIn("Saves/gambatte_p2/GB/Sub/Game.gb/Game.srm",
+                      "\n".join(report_lines("pickles-save-preview", preview)))
+        report = call_cli(wizard.arguments("pickles-save-apply"))
+        wizard.completed("pickles-save-apply", report)
+        self.assertFalse(wizard.ready("pickles-save-apply"))
         self.assertEqual({row["status"] for row in report["items"]}, {"copied"})
         files = {p.relative_to(self.target).as_posix(): p.read_bytes()
                  for p in (self.target / "Saves").rglob("*") if p.is_file()}
@@ -132,6 +140,18 @@ class PicklesPreview(unittest.TestCase):
         self.assertEqual({row["status"] for row in import_pickles(
             self.archive, self.target, self.route, apply=True)["items"]}, {"unchanged"})
         self.assertEqual(verify_backup(self.archive), manifest)
+
+    def test_changed_plan_refuses_all_new_publication(self):
+        self.prepare_save_target()
+        self.save("gambatte", "GB/Sub", "Game", ".srm", b"current battery")
+        self.save("gambatte", "GB/Sub", "Game", ".rtc", b"current clock")
+        self.prepare()
+        plan = import_pickles(self.archive, self.target, self.route)
+        old = self.put(self.target, "Saves/gambatte_p2/GB/Sub/Game.gb/Game.srm", b"newest battery")
+        with self.assertRaisesRegex(MigrationError, "plan changed"):
+            import_pickles(self.archive, self.target, self.route, apply=True, expected_plan=plan["plan_sha256"])
+        self.assertEqual(old.read_bytes(), b"newest battery")
+        self.assertFalse(old.with_suffix(".rtc").exists())
 
     def test_owner_conflict_holds_other_managed_progress(self):
         self.prepare_save_target()
