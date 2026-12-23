@@ -66,7 +66,7 @@ Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Ti
 
 * The shelf build of 2026-12-14 was 1 ms slower than ours on A (device, 205 against 204, 5 starts, kernel time). It
   still carried our wallpaper, which it does not need. The 13 ms come from leaving that out.
-* A theme with big pictures should put only its first screen in the archive and read the rest when storage is ready.
+* A theme with big pictures should put only its first screen in the archive and [read the rest from the card](#without-an-early-archive-as-paperplane-does-it).
 * 153 KB of each program is read-only data, nearly all of it the compiled game list. As one shared file in the
   archive, in the format the card already uses, every frontend gets smaller and none is built around a list.
 
@@ -84,6 +84,38 @@ Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Ti
 A GPU frontend would also be slower where it counts most. The supervisor starts the menu again after every
 game: 111 ms today (device, C). EmulationStation would either start from nothing each time, or stay in RAM during
 games and rebuild its pictures. **Its start time and memory on this handheld are not measured.**
+
+## Without an early archive, as PaperPlane does it
+
+dani asked on 2026-12-23 whether to drop the archive, wait for the card and show a richer menu. Nothing here
+is built. **Estimate** from C's build 13 log ([marks](../kernel/boot-logs/README.md#linux-from-its-own-time-0)), with everything counted in favour of that way.
+The start on A is 690 ms on the counter, 140 of them in Linux, so Linux starts near 550.
+
+| | With the archive | Menu from the card |
+| --- | ---: | ---: |
+| Loader reads the archive | 34 ms | 0, so Linux starts near 516 |
+| Partitions known, kernel time | not needed | 157 ms (measured, C) |
+| Mount BIRD, read the program, start it | not needed | about 3 + 6 + 2.5 ms |
+| Usable menu, kernel time | 140 ms (measured) | about 169 ms |
+| **Usable menu, counter** | **690 ms** (measured, A) | **about 685 ms**, about 700 with today's wallpaper |
+| The same with the [small archive](BOOT_STAGES.md#next-boot-work), 15 to 28 ms less | 662 to 675 ms | 685 ms |
+
+* **It is about level, not slower.** The 431 ms at which storage is ready on A is the wrong comparison: that includes the checks and all mounts, and a menu needs neither.
+* **If Linux found the card sooner,** the card's way would gain up to about 20 ms more. Its controller is ready at 97 ms and the card at 155. Nobody has looked into those 58 ms. Below 135 it stops helping, because the buttons come then.
+* **Pictures cost 42 ms per MB either way.** The archive has a second limit: unpacking takes about 36 ms per MB beside the drivers, so more than about 1.3 MB extra would also hold up `/init`.
+* **Storage can be sooner with either.** Without any check and with native mounts it could be ready near 200 to 215 ms. A native `/init` in the archive can do that too.
+
+**Best of both, and the recommendation:** the menu starts from the archive, and **reads its big pictures from BIRD itself as soon as the card is there**,
+from about 160 ms. 1 MB is then complete near 205 ms and the usable menu has not moved. The panel lights
+near 370 ms today (estimate, never filmed), so about 5 MB fit in before anyone can see the screen. Once the
+panel wakes early that cover is gone, and the menu fills in its pictures in view. This needs BIRD mounted read-only before
+the FAT gate, and unmounted again when the gate wants a repair.
+
+| Only with the archive | Better without it |
+| --- | --- |
+| A menu and a message when the card can't be read | A frontend is a file on the card, so choosing one needs no archive written |
+| L2+R2 rescue when BIRD is damaged | One boot file less |
+| BIRD can be repaired before anything runs from it | |
 
 ## What the emulator showed
 

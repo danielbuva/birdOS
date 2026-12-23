@@ -104,6 +104,11 @@ placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
 reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
 
+`spl:card-quick-spl` shortens the first card setup only. The linked check adds
+a card that needs the full waits, one that never answers and, after
+`spl:card-idma`, a setup after a failed read. `spl:quiet-spl` leaves out the
+first stage's banner. Error messages stay.
+
 The `quiet-bl31` package item requires the same freshly rebuilt,
 byte-verified TF-A as the accepted loader. It suppresses the four normal
 boot notices in a separate copy. It cannot be used with `sleep`.
@@ -156,6 +161,9 @@ Compare over several restarts and at least one power-on:
   Everything except `gate` is a build-time preset and must match exactly.
   `gate` is calibrated at every start and one lane may differ by one step:
   5 of 16 starts on C with its previous loader, 1 of 16 on A with this one.
+  With Loader 1 on A it was 11 of 67, always the third lane, 1 instead of 2, with no
+  link to temperature, voltage or the pause before. The driver programs only the
+  highest of the four plus 2, which never changed.
 * RAM size, `vdd-dram`, and `/chosen/bird,boot-safe` = `0 1`
 * `bird-bench.py boot -n 20 --clock`
 
