@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Rebuild the first-stage map from an exact pair, without executing the next image."""
+"""Verify a loader package and rebuild the maps for the requested stages."""
 
 import argparse
 import csv
@@ -82,19 +82,16 @@ def collect(folder, hashes):
     return boot, trace, calls, raw
 
 
-def render(folder, hashes):
-    from notes import describe, state, summary
-
-    boot, trace, calls, raw = collect(folder, hashes)
+def functions(trace, calls, describe):
     text = trace.text
     reachable = reachability(text, calls)
     rows = []
     for fn, addr in sorted(text.start.items()):
         stage = fn.split(":")[0]
-        if stage != "spl":
+        if stage != getattr(text, "stage", "spl"):
             status, trigger = "boundary", "outside trace"
         elif trace.called[fn]:
-            status, trigger = "ran", "modeled boot"
+            status, trigger = "ran", getattr(text, "scenario", "modeled boot")
         elif fn in reachable:
             status, trigger = "can run", reachable[fn]
         else:
@@ -119,14 +116,10 @@ def render(folder, hashes):
                 *trace.traffic.columns(fn),
             ]
         )
-    baseline, delta = compare_reference(folder, boot)
-    from collections import Counter
+    return rows
 
-    by_function = Counter()
-    for pc, change in delta.items():
-        by_function[text.owner[pc]] += change
-    assert sum(by_function.values()) + baseline + boot.before == boot.split
-    boot.reference = baseline, by_function
+
+def tables(trace, rows, calls, order, state, summary):
     result = {
         "functions.tsv": table(
             "id stage source state called own inclusive wait_us purpose verdict reason address trigger aliases "
@@ -140,26 +133,59 @@ def render(folder, hashes):
         ),
         "order.tsv": table(
             "first depth caller site type callee target wait_us inclusive own outcome repeat span",
-            trace.fold(),
+            order,
         ),
         "state.tsv": table(
             "type item writer reader site count wait_us evidence detail",
-            sorted(state(boot, trace)),
+            sorted(state),
         ),
-        "SUMMARY.md": summary(boot, trace, hashes, sha(raw), rows, calls).encode(),
+        "SUMMARY.md": summary.encode(),
     }
     assert result["SUMMARY.md"].count(b"\n") <= 200
     result["SHA256SUMS"] = "".join(
         f"{sha(data)}  {name}\n" for name, data in sorted(result.items())
     ).encode()
+    return result
+
+
+def render(folder, hashes):
+    from notes import describe, state, summary
+
+    boot, trace, calls, raw = collect(folder, hashes)
+    text = trace.text
+    rows = functions(trace, calls, describe)
+    baseline, delta = compare_reference(folder, boot)
+    from collections import Counter
+
+    by_function = Counter()
+    for pc, change in delta.items():
+        by_function[text.owner[pc]] += change
+    assert sum(by_function.values()) + baseline + boot.before == boot.split
+    boot.reference = baseline, by_function
+    result = tables(
+        trace,
+        rows,
+        calls,
+        trace.fold(),
+        state(boot, trace),
+        summary(boot, trace, hashes, sha(raw), rows, calls),
+    )
     return result, raw, (boot.before, boot.split)
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Run without -O to enable binary and trace checks")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("--loader-sha256")
     p.add_argument("--elf-sha256")
+    p.add_argument("--stage", choices=("spl", "bl31", "all"), default="all")
+    p.add_argument(
+        "--bl31-debug",
+        type=Path,
+        help="additionally check the reference line table against a debug ELF",
+    )
     a = p.parse_args()
     hashes = {
         name: sha((a.folder / name).read_bytes()) for name in ("loader.bin", "spl.elf")
@@ -168,6 +194,23 @@ def main():
         if expected and expected != hashes[name]:
             p.error(f"{name}: expected {expected}, got {hashes[name]}")
     print(hashes)
+    secure_run = a.stage == "bl31" or (
+        a.stage == "all" and (a.folder / "bl31-reference.elf").is_file()
+    )
+    if secure_run:
+        import secure
+
+        secure.inputs(a.folder, a.bl31_debug)
+    if a.stage != "bl31":
+        first(a, hashes)
+    if secure_run:
+        secure.build(a.folder, a.bl31_debug)
+        from page import page
+
+        page()
+
+
+def first(a, hashes):
     files, raw, counts = render(a.folder, hashes)
     if render(a.folder, hashes) != (files, raw, counts):
         raise ValueError("nondeterministic trace or tables")

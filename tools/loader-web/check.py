@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 from hashlib import sha256
 
-from query import DEFAULT, FORWARD, METRICS, Map, expand
+from query import FORWARD, METRICS, SCENARIOS, Map, expand, published
 
 
 def require(test, why):
@@ -57,6 +57,7 @@ def validate(m):
     outcomes = defaultdict(set)
     own, by_edge = Counter(), Counter()
     stack = []
+    entries = {(s["writer"], s["site"]) for s in m.state if s["type"] == "entry"}
 
     def close():
         frame = stack.pop()
@@ -101,7 +102,10 @@ def validate(m):
             )
         else:
             require(typ in FORWARD and depth == len(stack) + 1, f"call depth at {k}")
-            require(target == m.nodes[callee]["address"], f"wrong entry {k}")
+            require(
+                target == m.nodes[callee]["address"] or (callee, target) in entries,
+                f"wrong entry {k}",
+            )
             if stack:
                 stack[-1]["subtree"] += int(event["inclusive"])
             event["subtree"] = int(event["own"])
@@ -111,7 +115,10 @@ def validate(m):
             inclusive[callee] += int(event["inclusive"])
             children[caller] += int(event["inclusive"])
             waits[caller] += Decimal(event["wait_us"])
-    require(stack and stack[-1]["type"] == "handoff", "missing handoff")
+    require(
+        stack and stack[-1]["type"] in ("handoff", "eret", "watchdog", "wfi"),
+        "missing handoff",
+    )
     require(
         all(e["outcome"] == "handoff to " + stack[-1]["callee"] for e in stack),
         "unnamed non-return",
@@ -182,7 +189,10 @@ def validate(m):
 
 def check(m):
     total, events = validate(m)
-    lost = next(c for c in m.calls if c["type"] == "indirect" and int(c["count"]))
+    lost = next(
+        (c for c in m.calls if c["type"] == "indirect" and int(c["count"])),
+        next(c for c in m.calls if c["type"] == "call" and int(c["count"])),
+    )
     m.calls.remove(lost)
     try:
         validate(m)
@@ -203,4 +213,6 @@ def check(m):
 
 
 if __name__ == "__main__":
-    check(Map(sys.argv[1] if len(sys.argv) > 1 else DEFAULT))
+    for m in map(Map, sys.argv[1:]) if sys.argv[1:] else published(SCENARIOS):
+        print(m.folder)
+        check(m)

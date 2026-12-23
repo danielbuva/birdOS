@@ -1134,6 +1134,14 @@ def summary(boot, trace, hashes, log, rows, calls):
         f"- spl:header · raw JSON SHA-256 `{log}`. Recreate with `python3 -B tools/loader-web/build.py PACKAGE`.",
         "- rom:entry · closed ROM. Host simulation only. No device timings or installation claim. See [method and legend](../../LOADER_WEB.md).",
         "",
+        *(
+            [
+                "- bl31:entry · Continue to [secure boot](bl31/SUMMARY.md), [restart](restart/SUMMARY.md) or [power-off](power-off/SUMMARY.md).",
+                "",
+            ]
+            if hashes["loader.bin"].startswith("3b970cbb")
+            else []
+        ),
         "## spl:header · successful path in order",
         "",
         "1. rom:entry → spl:header → spl:switch32 → spl:_start → spl:reset → spl:_main. The CPU restarts in 64-bit mode.",

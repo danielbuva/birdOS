@@ -23,6 +23,20 @@ METRICS = (
 COLUMNS = [scope + "_" + k for scope in ("own", "inclusive") for k in METRICS[:-1]]
 MAPS = Path(__file__).resolve().parents[2] / "docs/loader-web"
 DEFAULT = "3b970cbb"
+NAMES = {
+    "spl": DEFAULT,
+    **{k: DEFAULT + "/" + k for k in ("bl31", "restart", "power-off")},
+}
+BOOT = ("spl", "bl31")
+SCENARIOS = (*BOOT, "restart", "power-off")
+
+
+def published(names):
+    return [
+        Map(name) for name in names if (MAPS / NAMES[name] / "functions.tsv").is_file()
+    ]
+
+
 FORWARD = {
     "entry",
     "call",
@@ -32,6 +46,10 @@ FORWARD = {
     "jump",
     "reset",
     "handoff",
+    "smc",
+    "eret",
+    "watchdog",
+    "wfi",
 }
 
 
@@ -43,21 +61,36 @@ def read(folder, name):
 def expand(rows):
     """Repeat contiguous event blocks without changing the original positions."""
     i = 0
-    number = 1
+    history = []
     while i < len(rows):
-        span = int(rows[i]["span"])
-        repeat = int(rows[i]["repeat"])
-        if span < 1 or repeat < 1 or i + span > len(rows):
-            raise ValueError("invalid order block")
-        for rep in range(repeat):
-            for offset, event in enumerate(rows[i : i + span]):
-                if int(event["first"]) + rep * span != number:
-                    raise ValueError(f"gap at event {number}")
+        first = rows[i]
+        span, repeat = int(first["span"]), int(first["repeat"])
+        if span < 1 or repeat < 1 or int(first["first"]) != len(history) + 1:
+            raise ValueError("invalid order block or gap")
+        if first["type"] == "replay":
+            start = int(first["target"]) - 1
+            if start < 0 or start + span > len(history):
+                raise ValueError("invalid replay source")
+            block = history[start : start + span]
+            if any(
+                first[k] != block[0][k] for k in ("caller", "site", "depth", "callee")
+            ):
+                raise ValueError("replay does not match named start")
+            i += 1
+        else:
+            block = rows[i : i + span]
+            if len(block) != span:
+                raise ValueError("truncated order block")
+            for offset, event in enumerate(block):
+                if int(event["first"]) != len(history) + offset + 1:
+                    raise ValueError("gap inside order block")
                 if offset and (event["repeat"], event["span"]) != ("1", "1"):
                     raise ValueError("nested order block")
-                yield dict(event, first=str(number))
-                number += 1
-        i += span
+            i += span
+        for _ in range(repeat):
+            for event in block:
+                history.append(event)
+                yield dict(event, first=str(len(history)))
 
 
 def path(edges, start, end=None, avoid=None):
@@ -80,7 +113,7 @@ def path(edges, start, end=None, avoid=None):
 
 class Map:
     def __init__(self, loader):
-        self.folder = MAPS / loader
+        self.folder = MAPS / NAMES.get(loader, loader)
         if not (self.folder / "functions.tsv").is_file():
             raise ValueError(f"unknown map {loader!r}")
         self.rows = read(self.folder, "functions")
@@ -129,8 +162,38 @@ class Map:
     def route(self, a, b):
         # Prefer a witnessed chain. A shortest path through a union of call
         # sites can splice together two unrelated invocations of a helper.
+        if a == b:
+            return [
+                {
+                    "id": a,
+                    "evidence": "recorded"
+                    if a == self.root or self.nodes[a]["state"] == "ran"
+                    else "possible",
+                }
+            ]
+        if a == self.root and self.nodes[b]["state"] == "ran":
+            if not hasattr(self, "paths"):
+                self.paths = {}
+                stack = [self.root]
+                todo = {name for name, r in self.nodes.items() if r["state"] == "ran"}
+                for e in expand(self.order):
+                    if e["type"] not in FORWARD:
+                        continue
+                    stack[int(e["depth"]) :] = [e["callee"]]
+                    if e["callee"] in todo:
+                        self.paths[e["callee"]] = stack[:]
+                        todo.remove(e["callee"])
+                        if not todo:
+                            break
+            if b in self.paths:
+                return [{"id": x, "evidence": "recorded"} for x in self.paths[b]]
         stack = [self.root]
-        for e in expand(self.order):
+        events = (
+            ()
+            if self.nodes[b]["state"] in ("can run", "not reachable")
+            else expand(self.order)
+        )
+        for e in events:
             if e["type"] not in FORWARD:
                 continue
             stack[int(e["depth"]) :] = [e["callee"]]
@@ -280,6 +343,49 @@ class Map:
         return [{k: self.nodes[x][k] for k in fields}]
 
 
+def resolve(maps, x):
+    matches = sorted({key for m in maps for key in m.matches(x)})
+    if not matches:
+        raise ValueError(f"unknown id {x!r} in boot maps")
+    if len(matches) > 1:
+        raise ValueError(f"ambiguous id {x!r}: " + ", ".join(matches))
+    key = matches[0]
+    owner = next(
+        (m for m in maps if key in m.nodes and m.nodes[key]["state"] != "boundary"),
+        next(m for m in maps if key in m.nodes),
+    )
+    return key, owner
+
+
+def query(maps, cmd, args, depth):
+    """Resolve across cold stages. Runtime requests are distinct executions."""
+    if cmd == "slow":
+        return slow([r for m in maps for r in m.rows])
+    if not args:
+        return [r for m in maps for r in m.run(cmd, [], depth)]
+    pairs = [resolve(maps, x) for x in args]
+    x, m = pairs[0]
+    if cmd == "path":
+        y, dest = pairs[1]
+        if dest is m or y in m.nodes:
+            return m.route(x, y)
+        if maps.index(m) > maps.index(dest):
+            return []
+        result = []
+        for i in range(maps.index(m), maps.index(dest) + 1):
+            current = maps[i]
+            target = y if current is dest else maps[i + 1].root
+            part = current.route(x, target)
+            if not part:
+                return []
+            if result and part[0]["id"] == result[-1]["id"]:
+                part = part[1:]
+            result.extend(part)
+            x = target
+        return result
+    return m.run(cmd, [x], depth)
+
+
 def review(r):
     """Editorial ordering of likely bottlenecks. No conversion between units."""
     x = r["id"]
@@ -299,8 +405,15 @@ def review(r):
         return 3, -regs, "serial transmit"
     if wait >= 1000:
         return 4, -wait, "fixed wait"
+    if x in (
+        "bl31:fdt32_ld@fdt.c",
+        "bl31:fdt_offset_ptr",
+        "bl31:memmove",
+        "bl31:fdt_next_tag",
+    ):
+        return 5, -dram, "cached control tree work"
     if x == "spl:memcpy":
-        return 5, -dram, "uncached copy"
+        return 4.5, -dram, "uncached copy"
     if wait:
         return 6, -wait, "fixed wait"
     if regs:
@@ -417,7 +530,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("command", choices=sizes)
     p.add_argument("ids", nargs="*")
-    p.add_argument("--loader", default=DEFAULT)
+    p.add_argument(
+        "--loader", help="digest, digest/scenario, or " + ", ".join(SCENARIOS)
+    )
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--depth", type=int, default=2)
     p.add_argument("--json", action="store_true")
@@ -429,9 +544,10 @@ def main():
     try:
         if a.command == "diff":
             rows = list(changes(Map(a.ids[0]), Map(a.ids[1])))
+        elif a.loader:
+            rows = Map(a.loader).run(a.command, a.ids, a.depth)
         else:
-            m = Map(a.loader)
-            rows = m.run(a.command, a.ids, a.depth)
+            rows = query(published(BOOT), a.command, a.ids, a.depth)
     except (OSError, KeyError, ValueError) as e:
         p.error(str(e))
     shown = rows[: a.limit]

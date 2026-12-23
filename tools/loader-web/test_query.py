@@ -140,6 +140,81 @@ class Queries(unittest.TestCase):
         self.assertEqual(max(row["depth"] for row in tree), 1)
         self.assertIn("spl:board_init_f", [row["id"] for row in tree])
 
+    def test_boot_scope(self):
+        self.assertIn("bl31:memcpy", self.cli("cost", "memcpy").stderr)
+        self.assertIn("spl:memcpy", self.cli("cost", "memcpy").stderr)
+        result = self.cli("cost", "memcpy", "--loader", "bl31", "--json")
+        self.assertEqual(json.loads(result.stdout)["rows"][0]["id"], "bl31:memcpy")
+        result = self.cli("path", "rom:entry", "sunxi_pmic_setup", "--json")
+        path = json.loads(result.stdout)["rows"]
+        self.assertEqual(
+            [r["id"] for r in path[-5:]],
+            [
+                "spl:jump_to_image",
+                "bl31:entry",
+                "bl31:bl31_main",
+                "bl31:bl31_platform_setup",
+                "bl31:sunxi_pmic_setup",
+            ],
+        )
+        self.assertTrue(all(r["evidence"] == "recorded" for r in path))
+
+    def test_secure(self):
+        m = Map("bl31")
+        self.assertEqual(validate(m), (5393808, 575710))
+        self.assertEqual(m.nodes[m.entry]["inclusive_wait_us"], "220")
+        self.assertEqual(m.nodes["bl31:memmove"]["called"], "14")
+        self.assertEqual(m.nodes["bl31:asm_print_hex_bits"]["state"], "can run")
+        self.assertEqual(sum(1 for r in m.state if r["type"] == "binary"), 9)
+        self.assertEqual(
+            [
+                r["count"]
+                for r in m.state
+                if r["type"] == "repeat" and r["item"].startswith("equal-address move")
+            ],
+            ["1"] * 7,
+        )
+        self.assertEqual(len([r for r in m.rows if r["state"] == "ran"]), 191)
+        self.assertEqual(m.nodes["bl31:sunxi_system_reset"]["state"], "can run")
+        self.assertEqual(m.nodes["bl31:sunxi_system_off"]["state"], "can run")
+        self.assertEqual(
+            len(
+                [
+                    r
+                    for r in m.rows
+                    if r["state"] != "boundary" and r["source"] == "unknown"
+                ]
+            ),
+            0,
+        )
+
+    def test_requests(self):
+        for name, count, events, wait, op, end in (
+            ("restart", 45187, 10018, "1000000", "reset", "watchdog"),
+            ("power-off", 3713, 245, "226", "off", "wfi"),
+        ):
+            m = Map(name)
+            self.assertEqual(validate(m), (count, events))
+            self.assertEqual(m.nodes[m.entry]["inclusive_wait_us"], wait)
+            self.assertEqual(m.order[0]["type"], "smc")
+            self.assertEqual(m.order[-1]["type"], end)
+            self.assertEqual(m.order[0]["target"], "0x40008c00")
+            self.assertEqual(m.nodes["bl31:sunxi_system_" + op]["called"], "1")
+            self.assertEqual(len([x for x in m.state if x["type"] == "exception"]), 1)
+            self.assertTrue(
+                all(
+                    x["evidence"] == "recorded"
+                    for x in m.route(m.root, "bl31:sunxi_system_" + op)
+                )
+            )
+
+    def test_bad_replay(self):
+        m = Map("restart")
+        r = next(r for r in m.order if r["type"] == "replay")
+        r["target"] = r["first"]
+        with self.assertRaisesRegex(ValueError, "invalid replay source"):
+            validate(m)
+
 
 if __name__ == "__main__":
     unittest.main()

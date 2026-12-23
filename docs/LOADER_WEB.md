@@ -1,10 +1,18 @@
 # Loader 2 call map
 
-Start with [the first-stage summary](loader-web/3b970cbb/SUMMARY.md).
-The default is Loader 2 `3b970cbb`. [The previous package](loader-web/0a16e23f/SUMMARY.md)
-still prints the first-stage banner. Both boots use the same model. The first instruction counted is the card image branch
-at 0x20000. The last is the transfer to BL31. The ROM is opaque and no
-BL31 instruction runs. No installation or change to firmware is implied.
+Start with [the first stage](loader-web/3b970cbb/SUMMARY.md), then
+[BL31](loader-web/3b970cbb/bl31/SUMMARY.md). Secure firmware also handles
+[restart](loader-web/3b970cbb/restart/SUMMARY.md) and
+[power-off](loader-web/3b970cbb/power-off/SUMMARY.md). Each request begins
+after an identical cold start and has its own counts. The [earlier
+package](loader-web/0a16e23f/SUMMARY.md) keeps the first-stage banner.
+
+Unicorn executed the linked instructions from 0x20000 through the exception
+return to 0x4a000000. The boot ROM is closed. Registers, memory geometry,
+time sources and peripheral replies are models. The traces show the order
+and work under those inputs. Device latency, electrical behavior and the
+physical outcome of a reset or shutdown remain unknown. No firmware changes.
+See the [format, models and legend](loader-web/FORMAT.md).
 
 ## Use a clean checkout
 
@@ -12,14 +20,17 @@ BL31 instruction runs. No installation or change to firmware is implied.
 q() { python3 -B tools/loader-web/query.py "$@"; }
 python3 -B tools/loader-web/check.py
 python3 -B tools/loader-web/test_query.py
-python3 -B tools/loader-web/page.py 3b970cbb
+python3 -B tools/loader-web/page.py
 ```
 
 The reader, checks and offline HTML generator use only Python's standard
-library. Open `kernel/work/loader-web/3b970cbb.html` directly. Use
-`--loader PREFIX` for a different map, `--json` for rows and the omitted
-count, and `--limit N` to change the default 20 rows. A short name works when unique.
-`q cost memcpy` finds `spl:memcpy` here. `q cost entry` lists both matches.
+library. Open `kernel/work/loader-web/loader-web.html` directly. Use
+`--loader spl`, `bl31`, `restart`, `power-off`, a digest or `DIGEST/SCENARIO` for one map, `--json` for rows and the omitted
+count, and `--limit N` to change the default 20 rows. Default queries cover the cold path.
+`q cost memcpy` lists matching IDs. `q cost memcpy --loader spl` selects
+`spl:memcpy`. `q path rom:entry sunxi_pmic_setup` spans the handoff. Use
+`q path request:smc64 sunxi_system_reset --loader restart` for a runtime path.
+Trees and `without` use the root's own stage.
 `q diff PREFIX PREFIX` compares all four tables, including cost and position.
 `q diff 0a16e23f 3b970cbb --limit 12` shows 1,587 fewer instructions
 (1,585 under `spl:puts` and two at its caller), 167 fewer events, 476 fewer
@@ -34,7 +45,7 @@ A last resort labeled `address reference only` is not a dispatch.
 `q slow` uses **own** counts so each operation appears once. Rank and
 reason are judgments. Card transfers, live training and command polls
 come first because the CPU depends on hardware progress. Then serial
-transmit, fixed requests of at least 1,000 µs, the uncached copy, shorter
+transmit, fixed requests of at least 1,000 µs, the uncached copy, high-traffic BL31 tree helpers, shorter
 waits, register traffic, DRAM and other work. Within a group, sort by
 the corresponding signal, then ID. This is a review order. Poll trips,
 cache misses and overlap on the device are unknown. No weighted score or
@@ -50,14 +61,16 @@ conversion of accesses to time. Use `q cost X` for inclusive counters.
 | What is one level under clock setup? `q tree spl:clock_init --depth 1` | `spl:clock_init_safe`, `spl:gtbus_init`, `spl:clock_init_uart`, `spl:clock_init_sec`. |
 | What did moves cost? `q cost spl:memmove` | Three calls, 30 own instructions, 26,939 inclusive. |
 | What goes with the banner? `q without spl:puts --loader 0a16e23f --limit 50` | Six exclusive functions, three shared, 1,585 observed instructions. Diagnostics still reference this code. |
-| Which fixed waits ran for card setup? `q waits --limit 100` | `spl:bird_wait` requested 3 × 50 µs. `spl:sunxi_mmc_core_init` requested 1, 10 and 300 µs. Total 461 µs. |
-| What repeated? `q repeated` | Among ten rows, `spl:mmc_update_clk` ran six times and `spl:h_spl_load_read` requested sector 96 twice. |
-| Which values went unread? `q unread-state` | The ROM recovery save and four overwritten read marks. Only the last read mark survives. |
+| Which fixed waits ran for card setup? `q waits --loader spl --limit 100` | `spl:bird_wait` requested 3 × 50 µs. `spl:sunxi_mmc_core_init` requested 1, 10 and 300 µs. Total 461 µs. |
+| What repeated? `q repeated --loader spl` | Among ten rows, `spl:mmc_update_clk` ran six times and `spl:h_spl_load_read` requested sector 96 twice. |
+| Which values went unread? `q unread-state --loader spl` | The ROM recovery save and four overwritten read marks. Only the last read mark survives. |
 | Where is the move? `q source spl:memmove` | `lib/string.c:599`, address 0x24eb8. |
 
 ## Ranked cuts for review
 
-Ordered by likely time on a successful boot. These are proposals only.
+Ordered within each stage by likely time on a successful boot. These are proposals only.
+
+### First stage
 
 1. **Power bus reset** — `spl:twsi_i2c_init` → `spl:udelay` at 0x25db0
    (0x25db8 with banner). One 2,000 µs request follows the soft reset at
@@ -116,115 +129,39 @@ the banner in [BOOT_AUDIT 8](BOOT_AUDIT.md#to-the-menu) accounted for
 Serial setup and error output remain. Training stays live.
 For any change to training, **dani decides** (BOOT_AUDIT 10).
 
+### BL31
+
+1. `bl31:sunxi_pmic_setup` calls `bl31:fdt_node_offset_by_compatible`
+   three times. The first two look for AXP806 and AXP313A and miss.
+   Avoiding those walks would keep every shared helper, the third match,
+   address and identity checks. High risk to `bl31:sunxi_power_down`,
+   which reads chip 3 and address 0x34. BOOT_AUDIT 9 covers tree walks.
+2. Seven calls to `bl31:memmove` under `bl31:sunxi_prepare_dtb` copy
+   158,340 bytes to the same addresses. Only these leaf copies could go.
+   Keep real moves for mapping insertion. Lower risk, compare packed
+   bytes. [Previously counted](FIRST_STAGE_RESULTS.md#evidence), absent
+   as a specific cut from BOOT_AUDIT.
+3. `bl31:pmic_bus_init` calls `bl31:i2c_init` again. Reuse would drop
+   the divider search and 210 µs of requests. High risk to chip access.
+   The later shutdown cannot assume a preserved bus. Absent from BOOT_AUDIT.
+
 ## Rebuild from linked inputs
 
 Use the [pinned recipe](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-2)
-for the named digest. PACKAGE is a directory containing the two required
-inputs, `loader.bin` and its unstripped `spl.elf`. Keep LLVM nm, objcopy and
+for the named digest. PACKAGE contains `loader.bin`, `spl.elf`, `u-boot.elf` and
+`bl31-reference.elf`. Use `--stage spl` with just the first pair or
+`--stage bl31` for the three secure maps. Keep LLVM nm, objcopy and
 addr2line on PATH or set CROSS_COMPILE to their common prefix.
+The long runs compile a host counter with `cc`.
 
 ```sh
 uv run --no-project --python 3.12 --with unicorn==2.1.4 --with capstone==5.0.9 --with pyelftools==0.33 python -B tools/loader-web/build.py PACKAGE
 ```
 
-The builder hashes both inputs, checks the boot header and compares the
-flattened ELF including zero padding against the image after the 96-byte
-header. Both reviewed pairs are pinned. Pass `--loader-sha256` and
-`--elf-sha256` for independent pins on another build. This reader expects the linked H700
-stage-mark and card model interfaces. Changes to those interfaces, missing
-symbols and unsupported exception transfers require review.
-Two full traces must agree byte for byte and a separate pass counts
-instruction visits without collecting a trace. Output goes to
-`docs/loader-web/<first eight hex digits>/`. Raw JSON and HTML stay in
-ignored `kernel/work/loader-web/`. SHA256SUMS covers the published text.
-The summary records the two inputs and raw log hash.
-
-## Read the tables
-
-UTF-8 with tabs, decimal counters and hexadecimal addresses. Keys are
-`stage:symbol` with a source path after @ for name collisions. Additional
-stages can add IDs and replace boundary rows. Order starts at one.
-A count is never elapsed time.
-
-* **functions.tsv** lists linked functions and assembly entries. `own`
-  counts visits charged to this symbol. `inclusive` sums whole invocations,
-  including tail descendants. Do not add overlapping branches. `called`
-  includes entries through jumps. `wait_us` counts explicit delay requests
-  charged directly to their callers. `inclusive_wait_us` includes children.
-  `own_` and `inclusive_` split CPU loads and stores into SRAM (on-chip
-  static RAM including the stack), DRAM (dynamic RAM) and `reg`
-  (memory-mapped hardware registers). Count data accesses, two for
-  a load/store pair. Exclude fetches, maintenance, system registers and
-  model activity. `card_bytes` charges sector requests once to the read
-  entry, including repeated bytes. DMA is separate from CPU stores. `source` comes from ELF debug lines in
-  the patched U-Boot tree. Equal-address symbols share one row and cost.
-  `spl:console_puts_select.part.0` aliases `spl:fputs.part.0` and either
-  name works. Only verdict and reason are recommendations.
-* **calls.tsv** groups transfers by caller, instruction site, type, callee
-  and target address. `wait_us` is the request at this site. `own_wait_us`
-  and `inclusive_wait_us` describe requests made inside the target. `first` is the event number, blank for zero hits.
-  Own and inclusive costs charge the target invocation. Return edges
-  carry no additional cost. Calls set a link register. Tails inherit it. Indirect targets come from
-  execution. Returns name the actual destination. Entry, jump, reset and
-  handoff describe transfers that do not return normally. Each invocation's
-  outcome records the return convention or the closing handoff.
-* **order.tsv** keeps transfer order, logical depth and invocation costs.
-  At a row with repeat R and span S, take that row and the following S−1
-  rows as one block, emit it R times, then advance S rows. Add S to first
-  for each repeat. Only exactly equal groups up to 256 events fold.
-  Instructions between transfers remain in costs and the raw log.
-* **state.tsv** separates data, registers, hardware, delay requests, polls,
-  cache transitions, repeated setup, terminal stops, property lookups and unread values.
-  A lookup records the node offset and result pointer. Zero means absent
-  or an error. The address in a data row can refer to RAM or to code. Site is a code address for an observed
-  operation or the named storage location for a handoff. Poll counts are
-  register tests, including successful ones. No fixed request is `none`.
-  For an unexecuted delay the static value is per invocation. Policy rows
-  give the full-retry arguments. References identify function pointers or
-  address formation, with the image header as owner of linked constants.
-  Unread is scoped to this run. A later reader can still exist.
-
-Recorded means observed under this script. Static means decoded from the
-linked image. Inferred means an interpretation such as a later consumer
-from the [handoff contract](FIRST_STAGE_RESULTS.md#six-stage-marks).
-A branch condition can be a local instruction guard, insufficient to
-prove feasibility. A linked function pointer is a conservative possible
-entry, never proof of an indirect call. Unknown targets stay unknown.
-No path found is relative to these roots and edges. It cannot prove dead
-code. `without` removes recorded subtrees, lists shared helpers and reports
-incoming and state dependencies. It cannot predict a new binary, its
-fallback behavior or a latency saving.
-
-## Model and terms
-
-Unicorn executes the 32-bit prefix and resumes in 64-bit mode at the
-programmed reset address. Reset, privileged registers, exception level,
-the A53 identity, counter reads, cache controls, power bus, serial readiness,
-RAM aliasing and calibration results, card replies and transfer progress
-are modeled. Ordinary timer reads advance by 2,400 ticks at a nominal
-24 MHz. Stage samples are order tokens. A two-rank full-width LPDDR4
-model reporting 4096 MiB in the simulated header and a four-line high-speed card answer the first readiness poll.
-This capacity is a fixture, not a claim about a unit. Busy cards, recovery, faults and electrical behavior are
-outside this trace. See [RAM probe limits](BOOT_CONTRACT.md#dram-probe-failures-source-and-host-replay).
-
-[BOOT_AUDIT](BOOT_AUDIT.md#the-whole-start) reports a rounded 0.81 million
-for a different image moving most card data through the CPU. Here the
-controller moves 432,640 bytes and the CPU reads 512 words of firmware
-through the queue. This changes the dominant branch. The exact earlier
-trace is unavailable. For this digest the [post-RAM reader](FIRST_STAGE_RESULTS.md#evidence)
-reproduces 84,663 visits. The summary reconciles the additional 2,251
-by function plus 25,518 through the earlier board return. Different
-counter and register models can change instruction counts.
-
-MMU means memory management unit, PMIC power management integrated circuit,
-I²C the two-wire controller bus and SCTLR the system control register.
-ROM means boot read-only memory, SPL secondary program loader, BL31 the
-secure runtime, ELF executable and linkable format, FIT firmware image tree,
-FDT flattened device tree, RAM random access memory, LPDDR low-power
-double data rate memory, MMC multimedia card, SD Secure Digital, DMA
-direct memory access, CPU central processing unit, UART serial port,
-FEL the ROM recovery service, PC program counter, µs or us microseconds
-and MiB mebibytes. SDHC means high-capacity SD, SHA-256 the 256-bit
-Secure Hash Algorithm, ACMD41 the SD initialization query, ID an identifier, and JSON JavaScript Object
-Notation. eGON is the vendor header format. ATF denotes Arm Trusted
-Firmware, A53 the Cortex-A53 processor, and x0–x4 its argument registers. Register and symbol spelling follows the linked image.
+The builder checks SHA-256, reconstructs the linked bytes before running,
+replays twice and counts independently. The [input list](../tools/loader-web/inputs/3b970cbb.sha256)
+pins this package. Both reviewed first stages are pinned. For another
+compatible build supply `--loader-sha256` and `--elf-sha256`. A changed
+secure binary, hardware interface or unrecognized handoff needs review.
+Raw JSON, compressed for long runs, and generated HTML stay under ignored
+`kernel/work/loader-web/`. The summaries record uncompressed log hashes.

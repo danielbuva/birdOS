@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from functools import lru_cache
 
 from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
 from elftools.elf.elffile import ELFFile
@@ -157,6 +158,7 @@ class Text:
                 raise ValueError(f"new exception boundary {op} at {pc:#x}")
 
 
+@lru_cache(maxsize=16384)
 def key(caller, pc, typ, callee, target):
     return (
         caller,
@@ -284,6 +286,10 @@ class Trace:
 
 def condition(text, k, ran):
     caller, site, kind, callee, _target = k
+    if hasattr(text, "condition"):
+        label = text.condition(k, ran)
+        if label:
+            return label
     if kind == "entry":
         return "ROM selects the card image (internal caller unknown)"
     if kind == "reset":
@@ -308,7 +314,11 @@ def condition(text, k, ran):
         return "normal SPL banner"
     if kind.startswith("indirect"):
         return (
-            "register target observed on the modeled boot"
+            (
+                "observed target during " + text.scenario
+                if hasattr(text, "scenario")
+                else "register target observed on the modeled boot"
+            )
             if ran
             else "unknown register target if site reached"
         )
@@ -325,7 +335,7 @@ def condition(text, k, ran):
             return f"{addr:#x} {op} {operands} {direction}"
         if op in ("ret", "br") or (addr != pc and op == "b"):
             break
-    return "modeled boot" if ran else UNKNOWN
+    return getattr(text, "scenario", "modeled boot") if ran else UNKNOWN
 
 
 def links(trace):
@@ -435,7 +445,8 @@ def reachability(text, rows):
     from query import FORWARD
 
     # Keep address-taken functions as possible roots, never invent a caller.
-    roots = {ROM: "boot entry"}
+    roots = {getattr(text, "root", ROM): "entry"}
+    roots.update(getattr(text, "extra_roots", {}))
     for x, addr in sorted(text.pointers.items()):
         roots[x] = (
             "linked pointer at " + ", ".join(map(hex, addr)) + ", dispatch unknown"
@@ -457,7 +468,11 @@ def reachability(text, rows):
                 roots[dest] = f"{caller} at {site}: {why}"
                 changed = True
     for fn, reason in roots.items():
-        trigger = TRIGGERS.get(fn.split(":")[1].split(".")[0])
+        trigger = (
+            TRIGGERS.get(fn.split(":")[1].split(".")[0])
+            if fn.startswith("spl:")
+            else getattr(text, "triggers", {}).get(fn)
+        )
         if trigger:
             roots[fn] = trigger + " (" + reason.removesuffix(": unknown") + ")"
     return roots

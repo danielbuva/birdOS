@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 :root{--paper:#faf9f5;--ink:#1b2c33;--line:#d8dcd7;--mute:#58676a;--sea:#00645c;--accent:#b5411b;--soft:#e0efea}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
-main,header{max-width:1190px;margin:auto;padding:0 4%}
+main,header,#modes{max-width:1190px;margin:auto;padding:0 4%}
 header,nav,.row,.between{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header{justify-content:space-between;padding-block:22px;border-bottom:1px solid var(--line)}
 .brand{font-size:19px;font-weight:780;letter-spacing:-.8px}
@@ -18,7 +18,12 @@ a{color:var(--sea);text-underline-offset:3px;overflow-wrap:anywhere}
 nav a,.pill{text-decoration:none;border-radius:6px;padding:6px 12px;font-size:14px;font-weight:580}
 nav a[aria-current],.pill{background:var(--soft);color:var(--sea)}
 nav a:hover,button:hover{background:#e7e9e5}
-main{padding-block:42px 80px}
+main{padding-block:35px 80px}
+#modes{display:flex;flex-wrap:wrap;gap:10px}
+#modes:not(:empty){padding-top:20px}
+#modes a{font-size:14px;text-decoration:none;line-height:2;padding:0 10px;border-bottom:2px solid transparent}
+#modes a[aria-current]{font-weight:650;border-color:var(--sea)}
+a.card:not(.active):hover{border-color:var(--sea)}
 h1,h2,h3,p{margin:0 0 12px}
 h1{font-size:clamp(30px,4vw,48px);line-height:1.1;font-weight:680;letter-spacing:-1.8px;overflow-wrap:anywhere}
 h2{font-size:20px;letter-spacing:-.5px;margin-top:30px}
@@ -64,7 +69,9 @@ td.number{text-align:right;font-variant-numeric:tabular-nums}
 .crumb{margin-bottom:22px;font-size:14px}
 .overview th,.overview td:not(:first-child){white-space:nowrap}
 .overview th:not(:first-child),.overview td:not(:first-child){text-align:right}
-.overview td:first-child{min-width:185px}
+.overview>div:first-child td:first-child{min-width:185px}
+.overview>div:last-child td{white-space:normal}
+.overview>div:last-child td:first-child{width:40%}
 @media(min-width:1040px){.overview{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 @media(max-width:1039px){.overview{grid-template-columns:1fr}}
 @media(max-width:740px){.grid,.columns{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}
@@ -73,53 +80,75 @@ td,th{padding:10px 4px}.wide{min-width:610px}.event{font-size:16px}.mono{font-si
 </style>
 <header><div class="brand">birdOS <span>Loader map</span></div>
 <nav><a href="#stages">Stages</a><a href="#functions">Functions</a><a href="#order/1">Step through</a><a href="#state">State</a></nav></header>
+<div id="modes"></div>
 <main id="view"></main>
 <script id="data" type="application/json">__MAP__</script>
 <script>
 'use strict';
-const d=JSON.parse(document.getElementById('data').textContent);
-const view=document.getElementById('view'), nodes=new Map(d.nodes.map(n=>[n.id,n]));
-const functions=d.nodes.filter(n=>n.stage==='spl'), ran=functions.filter(n=>n.state==='ran');
-const links=d.links.filter(l=>l.type!=='return').sort((a,b)=>(+a.first||Infinity)-(+b.first||Infinity));
+const maps=JSON.parse(document.getElementById('data').textContent);
+const view=document.getElementById('view');
+let d, nodes, functions, ran, links, rank, seq, paths, delay, waiting;
+function route(name,part){return '#'+(name===maps[0].name?'':name+'~')+part}
+function locationFor(id){
+ if(nodes.has(id)&&nodes.get(id).state!=='boundary')return d;
+ return maps.find(m=>m.nodes.some(n=>n.id===id&&n.state!=='boundary'))||(nodes.has(id)?d:null)
+}
 const e=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const num=n=>Number(n).toLocaleString('en-US'), label=s=>'<div class="label">'+e(s)+'</div>';
-const link=id=>nodes.has(id)?'<a href="#fn/'+encodeURIComponent(id)+'">'+e(id)+'</a>':e(id);
-const step=n=>n?'<a href="#order/'+n+'">#'+num(n)+'</a>':'—';
+function link(id){
+ const owner=locationFor(id);
+ return owner?'<a href="'+route(owner.name,'fn/'+encodeURIComponent(id))+'">'+e(id)+'</a>':e(id)
+}
+const step=n=>n?'<a href="'+route(d.name,'order/'+n)+'">#'+num(n)+'</a>':'—';
 const rows=(head,body,wide=false)=>body.length?'<div class="scroller"><table class="'+(wide?'wide':'')+'"><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>':'<p class="muted">None in this map.</p>';
 const tr=(cells,attr='')=>'<tr '+attr+'>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
 const stats=items=>'<div class="stats">'+items.map(([v,k])=>'<div><b class="value">'+num(v)+'</b><small>'+k+'</small></div>').join('')+'</div>';
-const rank=new Map(d.slow.map(r=>[r.id,r.rank]));
 const byCost=(a,b)=>(rank.get(a.id)||Infinity)-(rank.get(b.id)||Infinity)||a.id.localeCompare(b.id);
-const seq=[], paths=new Map(), stack=['rom:entry'];
+function openMap(next){
+ d=next;search='';filter='all';
+ nodes=new Map(d.nodes.map(n=>[n.id,n]));
+ functions=d.nodes.filter(n=>n.state!=='boundary');ran=functions.filter(n=>n.state==='ran');
+ links=d.links.filter(l=>l.type!=='return').sort((a,b)=>(+a.first||Infinity)-(+b.first||Infinity));
+ rank=new Map(d.slow.map(r=>[r.id,r.rank]));
+ seq=[];paths=new Map();const stack=[d.root];
 for(let i=0;i<d.order.length;){
  const block=d.order[i],span=+block.span;
  for(let j=0;j<+block.repeat;j++)for(let k=0;k<span;k++){
-   const t=d.order[i+k];seq.push(t);
-   if(t.type!=='return'){stack.splice(+t.depth,Infinity,t.callee);if(!paths.has(t.callee))paths.set(t.callee,stack.slice())}
+   const t=block.type==="replay"?seq[+block.target-1+k]:d.order[i+k];seq.push(t);
+   if(t.type!=='return'){stack.splice(+t.depth,Infinity,t.callee);if(!paths.has(t.callee))paths.set(t.callee,d.prefix.concat(stack))}
  }
- i+=span
+ i+=block.type==="replay"?1:span
 }
-const delay=d.state.filter(s=>['delay','poll','policy'].includes(s.type));
-const waiting=new Set(delay.map(s=>s.writer));
+delay=d.state.filter(s=>['delay','poll','policy'].includes(s.type));
+waiting=new Set(delay.map(s=>s.writer));
+ if(maps.length>1)document.getElementById('modes').innerHTML=maps.map(m=>'<a href="'+route(m.name,'stages')+'" '+(m===d?'aria-current="page"':'')+'>'+e(m.labels[0])+'</a>').join('');
+ document.title='birdOS · '+d.labels[0]+' · '+d.digest;
+}
+function boundary(id,info){
+ const m=locationFor(id), other=m&&m!==d;
+ const el=other?'<a class="card" href="'+route(m.name,'stages')+'">':'<div class="card">';
+ return el+label(other?'Explore stage':'Boundary')+'<strong>'+e(info[0])+(other?' ↗':'')+'</strong><p>'+e(info[1])+'</p><small>'+e(other?'Open '+m.labels[0]+' →':info[2])+'</small>'+(other?'</a>':'</div>')
+}
 function stages(){
  const hot=d.slow.slice(0,6);
- view.innerHTML=label('Loader 2   /   '+d.digest+'   /   Unicorn replay')+
- '<h1>From ROM to secure firmware</h1><p class="lead">Follow the first stage from the card image at <code>0x20000</code> to the jump at <code>0x40000000</code>. Counts describe one modeled boot.</p>'+
- '<div class="grid"><div class="card">'+label('01  /  Boundary')+'<strong>Boot ROM</strong><p>Closed on-chip code</p><small>Internal calls unknown</small></div>'+
- '<a class="card active" href="#functions">'+label('02  /  Recorded')+'<strong>First stage ↗</strong><p>'+num(d.total)+' instructions · '+ran.length+' entries ran</p><small>Open all '+functions.length+' functions and assembly entries →</small></a>'+
- '<div class="card">'+label('03  /  Boundary')+'<strong>BL31</strong><p>Secure firmware</p><small>Trace stops before entry</small></div></div>'+
+ const [name,title,lead,before,after]=d.labels;
+ view.innerHTML=label(name+'   /   '+d.digest+'   /   Unicorn replay')+
+ '<h1>'+e(title)+'</h1><p class="lead">'+e(lead)+'</p>'+
+ '<div class="grid">'+boundary(d.root,before)+
+ '<a class="card active" href="'+route(d.name,'functions')+'">'+label('Recorded')+'<strong>'+e(name)+' ↗</strong><p>'+num(d.total)+' instructions · '+ran.length+' entries ran</p><small>Open all '+functions.length+' functions and assembly entries →</small></a>'+
+ boundary(d.terminal,after)+'</div>'+
  '<div class="columns overview"><div><h2>Likely time drivers</h2><p class="muted">Review order · own counts</p>'+rows(['Function','Wait (µs)','DRAM','Registers','Card bytes','Instructions'],hot.map(x=>tr([link(x.id)+'<br><small>'+e(x.reason)+'</small>',num(x.wait_us),num(x.dram),num(x.registers),num(x.card_bytes),num(x.instructions)])),true)+'</div>'+
  '<div><h2>Explore the run</h2>'+rows(['Start here','Inspect'],[
- tr(['<a href="#order/1">First transfer →</a>',num(d.events)+' events in execution order']),
- tr(['<a href="#functions/waits">Waits →</a>','Explicit delays and hardware polls']),
- tr(['<a href="#functions/never">Never ran →</a>',(functions.length-ran.length)+' entries outside this run']),
- tr(['<a href="#state">State →</a>','Copies, registers and repeated setup'])])+'</div></div>'+
- '<p class="muted">Instruction visits are not elapsed time. RAM responses, clocks, serial readiness and card transfers are simulated. No handheld was used.</p>'
+ tr(['<a href="'+route(d.name,'order/1')+'">First transfer →</a>',num(d.events)+' events in execution order']),
+ tr(['<a href="'+route(d.name,'functions/waits')+'">Waits →</a>','Explicit delays and hardware polls']),
+ tr(['<a href="'+route(d.name,'functions/never')+'">Never ran →</a>',(functions.length-ran.length)+' entries outside this run']),
+ tr(['<a href="'+route(d.name,'state')+'">State →</a>','Copies, registers and repeated setup'])])+'</div></div>'+
+ '<p class="muted">Counts describe a modeled run. Clocks, register responses and transfer progress are simulated. Device latency is unknown.</p>'
 }
 let search='',filter='all';
 function list(mode){
  filter=mode||filter;
- view.innerHTML=label('02  /  First stage   /   '+d.digest)+'<h1>Functions</h1><div class="row"><input id="find" aria-label="Search functions" type="search" placeholder="Search names, addresses and source files"><select id="filter" aria-label="Filter functions"><option value="all">All entries</option><option value="ran">Ran</option><option value="never">Never ran</option><option value="waits">Waits</option></select><span id="count"></span></div><div id="results"></div>';
+ view.innerHTML=label(d.labels[0]+'   /   '+d.digest)+'<h1>Functions</h1><div class="row"><input id="find" aria-label="Search functions" type="search" placeholder="Search names, addresses and source files"><select id="filter" aria-label="Filter functions"><option value="all">All entries</option><option value="ran">Ran</option><option value="never">Never ran</option><option value="waits">Waits</option></select><span id="count"></span></div><div id="results"></div>';
  const box=document.getElementById('find'),pick=document.getElementById('filter');
  box.value=search;pick.value=filter;
  function draw(){
@@ -135,9 +164,9 @@ function pathTo(id){
  if(paths.has(id))return ['Recorded path',paths.get(id)];
  const refs=d.state.filter(s=>s.type==='reference').map(s=>({caller:s.writer,callee:s.reader}));
  for(const includeRefs of [false,true]){
- const queue=[['rom:entry']],seen=new Set(queue[0]);
+ const queue=[[d.root]],seen=new Set(queue[0]);
  for(const p of queue){
-   const last=p[p.length-1];if(last===id)return [includeRefs?'Address reference path · dispatch unknown':'Possible path',p];
+   const last=p[p.length-1];if(last===id)return [includeRefs?'Address reference path · dispatch unknown':'Possible path',d.prefix.concat(p)];
    for(const l of (includeRefs?links.concat(refs):links))if(l.caller===last&&!seen.has(l.callee)){seen.add(l.callee);queue.push([...p,l.callee])}
  }
  }
@@ -148,13 +177,16 @@ function dependencies(ss){
 }
 function detail(id){
  const n=nodes.get(id);if(!n){view.textContent='Unknown ID';return}
- if(n.state==='boundary'){view.innerHTML=label(id)+'<h1>'+(id==='rom:entry'?'Closed boot ROM':'BL31 boundary')+'</h1><p>'+(id==='rom:entry'?'The ROM hands control to '+link('spl:header')+'. Its internal calls are unknown.':link('spl:jump_to_image')+' branches here. No instruction inside BL31 was executed.')+'</p>';return}
+ if(n.state==='boundary'){
+   const info=d.labels[id===d.root?3:4];
+   view.innerHTML=label(id)+'<h1>'+e(info[0])+'</h1><p>'+e(info[1])+' · '+e(info[2])+'</p><p>'+e(n.purpose)+'</p><p>'+(id===d.root?link(d.entry):step(d.events))+'</p>';return
+ }
  const [kind,path]=pathTo(id);
  function endpoints(side){
    const other=side==='caller'?'callee':'caller';
    return rows(['Function / site','Count','First'],links.filter(l=>l[side]===id).map(l=>tr([link(l[other])+'<br><small>'+e(l.type)+' · '+e(l.site)+' · '+e(l.evidence)+' · '+num(l.own)+' own · '+num(l.inclusive)+' inclusive'+'</small><br><small>'+e(l.condition)+'</small>',num(l.count),step(l.first)])))
  }
- view.innerHTML='<div class="crumb"><a href="#functions">← Functions</a> · '+e(n.state)+' · <code>'+e(n.address)+'</code></div><h1>'+e(id)+'</h1><p class="lead">'+e(n.purpose)+'</p><code>'+e(n.source)+'</code>'+
+ view.innerHTML='<div class="crumb"><a href="'+route(d.name,'functions')+'">← Functions</a> · '+e(n.state)+' · <code>'+e(n.address)+'</code></div><h1>'+e(id)+'</h1><p class="lead">'+e(n.purpose)+'</p><code>'+e(n.source)+'</code>'+
  (n.aliases==='none'?'':' · Also '+e(n.aliases))+
  stats([[n.called,'Entries'],[n.own,'Own instructions'],[n.inclusive,'Inclusive instructions'],[n.wait_us,'Delay requested (µs)']])+
  rows(['Data accesses','SRAM reads / writes','DRAM reads / writes','Register reads / writes','Card bytes','Wait (µs)'],['own','inclusive'].map(k=>tr([k,...['sram','dram','reg'].map(region=>num(n[k+'_'+region+'_loads'])+' / '+num(n[k+'_'+region+'_stores'])),num(n[k+'_card_bytes']),num(n[k==='own'?'wait_us':'inclusive_wait_us'])])),true)+
@@ -169,22 +201,26 @@ function order(pos){
  for(let j=Math.max(1,pos-5);j<=Math.min(seq.length,pos+7);j++){
   const t=seq[j-1];body.push(tr([step(j),t.depth,link(t.caller),e(t.type),link(t.callee),e(t.site)],j===pos?'id="selected"':''))
  }
- view.innerHTML=label('Full transfer sequence   /   '+d.digest)+'<h1>Step through</h1>'+
+ view.innerHTML=label(d.labels[0]+'   /   '+d.digest)+'<h1>Step through</h1>'+
  '<form class="row"><button type="button" id="prev" '+(pos===1?'disabled':'')+'>← Back</button><input type="number" aria-label="Event number" min="1" max="'+seq.length+'" value="'+pos+'"> of '+num(seq.length)+'<button>Go</button><button type="button" id="next" '+(pos===seq.length?'disabled':'')+'>Next →</button></form>'+
  '<div class="card">'+label(cur.type+'   /   Depth '+cur.depth)+'<div class="event">'+link(cur.caller)+' → '+link(cur.callee)+'</div><small>'+e(cur.site)+' → '+e(cur.target)+' · '+num(cur.own)+' own · '+num(cur.inclusive)+' inclusive instructions · '+cur.wait_us+' µs requested · '+e(cur.outcome||'link restored')+'</small></div>'+
  '<h2>Nearby events</h2>'+rows(['Event','Depth','From','Transfer','To','Site'],body,true);
- document.getElementById('prev').onclick=()=>location.hash='order/'+(pos-1);
- document.getElementById('next').onclick=()=>location.hash='order/'+(pos+1);
- view.querySelector('form').onsubmit=ev=>{ev.preventDefault();location.hash='order/'+view.querySelector('input').value}
+ document.getElementById('prev').onclick=()=>location.hash=route(d.name,'order/'+(pos-1));
+ document.getElementById('next').onclick=()=>location.hash=route(d.name,'order/'+(pos+1));
+ view.querySelector('form').onsubmit=ev=>{ev.preventDefault();location.hash=route(d.name,'order/'+view.querySelector('input').value)}
 }
 function render(){
- const [key,arg]=location.hash.slice(1).split('/');
- document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash.slice(1).split('/')[0]===(key==='fn'?'functions':key||'stages')));
+ const parts=location.hash.slice(1).split('~');
+ const next=parts.length>1?maps.find(m=>m.name===parts[0]):maps[0];
+ if(d!==next)openMap(next||maps[0]);
+ const [key,arg]=parts.at(-1).split('/');
+ document.querySelectorAll('nav a').forEach(a=>a.hash=route(d.name,a.hash.slice(1).split('~').at(-1)));
+ document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash.slice(1).split('~').at(-1).split('/')[0]===(key==='fn'?'functions':key||'stages')));
  if(key==='fn')detail(decodeURIComponent(arg));
  else if(key==='functions'){if(arg)search='';list(arg)}
  else if(key==='order')order(arg);
  else if(key==='state'){
-  view.innerHTML=label('First stage   /   '+d.digest)+'<h1>State and waits</h1><div class="row"><select aria-label="Link type"><option value="">All link types</option>'+[...new Set(d.state.map(s=>s.type))].map(s=>'<option>'+e(s)+'</option>').join('')+'</select></div><div id="deps"></div>';
+  view.innerHTML=label(d.labels[0]+'   /   '+d.digest)+'<h1>State and waits</h1><div class="row"><select aria-label="Link type"><option value="">All link types</option>'+[...new Set(d.state.map(s=>s.type))].map(s=>'<option>'+e(s)+'</option>').join('')+'</select></div><div id="deps"></div>';
   const select=view.querySelector('select');select.onchange=()=>document.getElementById('deps').innerHTML=dependencies(d.state.filter(s=>!select.value||s.type===select.value));select.onchange()
  }else stages();
  window.scrollTo(0,0)

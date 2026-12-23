@@ -32,6 +32,7 @@ class Recorder:
         self.properties = []
 
     def count(self, cpu, pc, size, data):
+        self.last_pc = pc
         self.total += 1
 
     def record(self, cpu, pc, size, data):
