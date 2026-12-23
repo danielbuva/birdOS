@@ -182,9 +182,9 @@
 +	u32 awake_ms;
  	int err;
  
- 	mipi = devm_drm_panel_alloc(dev, __typeof(*mipi), panel, &panel_mipi_funcs, connector_type);
+ 	mipi = devm_kzalloc(dev, sizeof(*mipi), GFP_KERNEL);
 @@ -961,6 +1078,8 @@
- 		return PTR_ERR(mipi);
+ 		return -ENOMEM;
  
  	mutex_init(&mipi->lock);
 +	INIT_WORK(&mipi->wake_work, panel_mipi_wake_work);
@@ -203,7 +203,7 @@
  	if (IS_ERR(mipi->reset))
  		return dev_err_probe(dev, PTR_ERR(mipi->reset),
  				     "%pOF: Failed to get GPIO for RESET\n",
-@@ -1087,6 +1208,7 @@
+@@ -1089,6 +1210,7 @@
  {
  	struct panel_mipi *mipi;
  	struct gpio_desc *dc;
@@ -211,7 +211,7 @@
  	int err;
  
  	err = panel_mipi_probe(&spi->dev, DRM_MODE_CONNECTOR_DPI);
-@@ -1106,6 +1228,17 @@
+@@ -1108,6 +1230,17 @@
  	if (err)
  		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
  

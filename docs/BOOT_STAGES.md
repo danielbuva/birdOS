@@ -217,7 +217,7 @@ unless it says measured.
 | # | Step | Gain | Needs | Who, state |
 | ---: | --- | ---: | --- | --- |
 | 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | Codex, `codex/first-stage` ([brief](FIRST_STAGE_BRIEF.md)) |
-| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Source written, [proof next](#panel-1-and-2-the-panel-wakes-early) |
+| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Linux part [ready for A](#panel-1-and-2-the-panel-wakes-early), loader part next |
 | 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), then source and emulator |
 | 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game` |
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | about 55 ms, everything. Less after step 3, which reads less | dani at A, one session with 3 | Codex |
@@ -294,7 +294,7 @@ Not reading its 390 KB saves about 14 ms with the controller writing to RAM and 
 
 | Part | State | Still owed |
 | --- | --- | --- |
-| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. Compiles | A start on the emulated board with a panel on its bus. On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
+| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. **Emulated board**: [18 starts](../tools/cloud/README.md#boot-order-guest), both panels, the old order on the same kernel, shorter waits, a panel the loader woke, off and on again. The panel gets the same commands in each case and all 23 device numbers stay. The patch had been made against a newer ROCKNIX and did not apply to ours, which is fixed | The complete guest start. On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
 | **Panel 2**, wake in the loader | [Source](../kernel/uboot-fast/panel/README.md), in no loader. Host model of the panel's bus | Loader and kernel together on the same emulated board, then from memory on A. It moves into `bird-boot` with step 3 |
 
 Panel 2 needs no shorter wait: the kernel read alone is longer than the panel's 120 ms.

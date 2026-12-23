@@ -19,9 +19,10 @@ from release_inputs import cache_matches, locks, records
 APP_INPUTS = {"mpv": ("mpv.tgz",), "frontend": ("source.tgz", "patches.tgz")}
 
 PROFILES = {
-    "default": ("0", "0"),
-    "panel-rates": ("1", "0"),
-    "panel-light": ("0", "1"),
+    "default": ("0", "0", "0"),
+    "panel-rates": ("1", "0", "0"),
+    "panel-light": ("0", "1", "0"),
+    "panel-early": ("0", "0", "1"),
 }
 
 
