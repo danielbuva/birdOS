@@ -5,7 +5,8 @@ the handheld (**Manage > Software > Applications**) or by copying one file to th
 (dani, 2026-12-23).
 
 State: **format 1 is a draft to build against. No app, store or key is in any build, and nothing is
-published.** The tool that makes packages works on a computer; the handheld's side is being written. What is firm and what may still move: [the list](#what-may-still-change).
+published.** The tool that makes packages works on a computer. On the handheld's side, adding, updating, removing, starting and the
+hooks are written and tested on a computer with real packages (branch `dani/project-thread-27ss15`, on no unit). The store's screen is being written. What is firm and what may still move: [the list](#what-may-still-change).
 
 > **Build 16 is not cut yet and comes from main.** Files in `apps/` and docs may go to main. Changes to
 > base files (`supervisor.sh`, the launcher, `bird-*.c`, the updater) stay on your own branch until the coordinator says
@@ -85,8 +86,9 @@ installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
 | `needs sound` | Audio is up, with the saved volume, before the program starts |
 | `needs wifi` | The store says so. The app turns it on [for its own job](#wi-fi), and it is off again after the app |
 | `needs part NAME` | An [optional part](CHOICES.md) of birdOS, mounted first |
-| `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf` |
-| `library` | The app can add games or media, so the lists are read again after it |
+| `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf`. Inside `CREATE`, `LISTEN`, `READ`, `WATCH` or `ROMS`, or `PHOTOS`, which no media page lists |
+| `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it |
+| `library` | The app can add games or media. When it did, it makes the file named by `BIRD_CHANGED` (`: >"$BIRD_CHANGED"`), and the lists are read again before the menu comes back. That costs about half a second, so don't make it when nothing changed |
 | `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
 | `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
 | `on ...`, `use NAME` | [Hooks](#hooks) |
@@ -122,10 +124,11 @@ read-only, with no unpacking and no hash at start, and stays mounted until power
 | The program sees | |
 | --- | --- |
 | Current folder, `BIRD_APP` | The package, read-only |
-| `argv[1]` | The row's `WORD`, when it has one |
+| `argv[1]` | The row's `WORD`, when it has one, or the full path of a file it `opens` |
 | `HOME`, `BIRD_HOME` | [Its private folder](#where-data-lives) |
 | `BIRD_FILES` | Its extra files |
 | `BIRD_MEDIA`, `BIRD_ROMS` | The person's folders |
+| `BIRD_CHANGED` | The file to make after adding games or media (`library`) |
 | `LD_LIBRARY_PATH` | `lib/` of the package, when there is one |
 | Standard output | `Bird/log/app-<id>.log`, the last run only. No passwords, tokens or network names |
 
@@ -133,9 +136,9 @@ read-only, with no unpacking and no hash at start, and stays mounted until power
 Everything the app started ends with it, also what it put in the background. The usual exit chord works
 in every app: it sends SIGTERM, then ends it by force after 4 seconds, so write data as it changes.
 
-**A crash** can't take the menu along. After any other exit status the screen says "CLOCK STOPPED
-UNEXPECTEDLY" until A or B, and the menu is back. No restart loop: an app starts only when a person asks.
-A missing or damaged package says so in the same way.
+**A crash** can't take the menu along. After any other exit status the screen says "CLOCK STOPPED"
+until A or B, and the menu is back. An app ended by the chord, a shutdown or standby (129, 130, 137, 143) says nothing. No restart loop: an app starts only when a person asks.
+A missing or damaged package, or one whose big downloads aren't complete, says so in the same way.
 
 **No sandbox.** Apps run with the same rights as the rest of birdOS. That is why only apps
 signed by us install, and why each one is reviewed.
@@ -178,10 +181,16 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 
 | Hook | State |
 | --- | --- |
-| `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. Low priority, 10 seconds at most, no screen. For an alarm that must be set again |
-| `on after-game PROGRAM` | After a game, once the menu is up, at low priority. It gets the game's address as its argument. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
-| Stay awake | Not a line but a lock: while an app holds an exclusive `flock` on `/run/bird/stay-awake`, closing the lid only darkens the screen. The lock ends with the app. bird-standby's half belongs to the radio thread |
+| `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. 10 seconds at most, no screen. For an alarm that must be set again |
+| `on online FLAG PROGRAM` | Once per Wi-Fi connection that something else made, only if `HOME/FLAG` exists. 60 seconds at most, and Wi-Fi stays on until it ends |
+| `on after-game PROGRAM` | After a game, once the menu is up. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
+| `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
+| Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
+
+Hook programs run at idle priority for CPU and card, with the same variables as the app and no output kept.
+They work through `bird-scope hook start|online|after-game ADDRESS|waiting`, which returns when all of them have ended (not for
+`waiting`), and `bird-scope hook stop after-game`, which returns when nothing of them is left.
 
 Need another one? Ask in "Build the birdOS app store" before building it.
 
@@ -195,18 +204,18 @@ bird-apps 1
 app	clock	1	1.0	204800	CLOCK
 row	clock/clock	tools	CLOCK
 row	clock/timer	tools	TIMER
-on	clock	alarm-set	bin/clock-arm
+on	clock	start	alarm-set	bin/clock-arm
 end	4
 ```
 
 - `app`: id, number, version, bytes of the package, name in capitals. `row`: address, page, label.
-  `on` and `use`: id, then the rest of the app's own line. A base hook looks here, so without the app it finds nothing.
+  `on`, `use` and `opens`: id, then the rest of the app's own line. A base hook looks here, so without the app it finds nothing.
 - `end` counts the lines between the first and itself. Without a right `end` the file is half written: the
   menu shows no app rows, and opening the store writes it again from the packages.
 - **An address** is the id, or the id, a slash and the row's word. Recent and Favorites keep `app:clock/timer`. If the
   app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
-- App rows stand after the page's own rows, in file order. A page birdOS doesn't have becomes the
-  nearest one above it, or Tools. Never Quit. A page may have more than nine rows.
+- App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
+  nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
 - At most 8 KB, 32 rows and 32 apps.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
@@ -255,9 +264,9 @@ dani decided on one build with one signature that covers all its parts. That sta
 list, and no app can replace a file of birdOS. Apps need a signature of their own, because they change on other days
 than birdOS.
 
-**Proposed, waiting for dani:** a separate **apps key**, with a spare, whose public halves are carried in the signed
+**Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
 build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
-everything uses throwaway test keys, and no build trusts any.
+the real key is made, shortly before the first app release and only when dani says so, everything uses throwaway test keys, and no build trusts any.
 
 ## The store
 
@@ -278,4 +287,4 @@ offers "ADD CLOCK 1.0?" and removes the copy afterwards.
 | The folder, `app.tsv` up to `folder`, both start kinds | `get`, `on start`, `library` (the names stay, details may not) |
 | `HOME`, `BIRD_FILES`, `BIRD_APP`, the word as `argv[1]` | How rows look on pages that are lists today (Listen, Watch) |
 | Exit status, B, the crash screen | The library list of format 1, until it is checked against a real SYSTEM |
-| Data stays when an app goes | The key |
+| Data stays when an app goes | |
