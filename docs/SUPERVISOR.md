@@ -194,7 +194,7 @@ child of PID 1 mixes it in, writes and syncs a fresh seed, and only then
 credits the old one, so no seed is credited twice, unless a power cut in the first seconds undoes the
 rename. The pool is ready at
 0.96 s. With a kernel that fills the pool itself
-([trng](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), off) the old seed is only mixed in and the fresh
+([trng](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), in the next build) the old seed is only mixed in and the fresh
 one is written 10 s later, away from the start.
 [check-seed-qemu.py](../tools/system/check-seed-qemu.py) runs both ways with the real bird-init (guest). PipeWire and pipewire-pulse now count as started when their
 sockets exist, as systemd's socket units guaranteed: before, WirePlumber
