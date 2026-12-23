@@ -21,7 +21,9 @@ LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
 LOADER_BYTES = 474_169
 # Every loader a card may hold: SHA-256 and length. Nothing here writes one.
 LOADERS = {LOADER: LOADER_BYTES,
-           # Loader 1, on A since 2026-12-23 (docs/FIRST_STAGE_RESULTS.md).
+           # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
+           # (docs/FIRST_STAGE_RESULTS.md).
+           "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
            "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.

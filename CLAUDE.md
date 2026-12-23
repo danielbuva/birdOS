@@ -25,7 +25,7 @@ only what the task needs:
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
-| Clock, alarms and timer; the command line; the photo viewer | [clock](apps/clock/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md) |
+| Clock, alarms and timer; the command line; the photo viewer; button shortcuts | [clock](apps/clock/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md) |
 | File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
 | Moonlight: PC games over Wi-Fi, delay part by part, what others ship | [MOONLIGHT](docs/MOONLIGHT.md) |
 | Playtime and screen time: the journal, what is counted, limits | [PLAYTIME](docs/PLAYTIME.md) |
