@@ -1,0 +1,25 @@
+From: Chi Zhiling <chizhiling@kylinos.cn>
+Subject: [PATCH] exfat: fix used_clusters accounting during cluster allocation
+
+Source: Linux cb9dbf8a4e34b4fdf311598835ab4d76ed7e07c1 (GPL-2.0-only source).
+Adapt the older num_alloc success-path accounting to the upstream per-allocated-cluster rule.
+
+Signed-off-by: Chi Zhiling <chizhiling@kylinos.cn>
+Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
+---
+--- a/fs/exfat/fatent.c
++++ b/fs/exfat/fatent.c
+@@ -449,12 +449,12 @@
+ 			}
+ 		}
+ 		p_chain->size++;
++		sbi->used_clusters++;
+ 
+ 		last_clu = new_clu;
+ 
+ 		if (p_chain->size == num_alloc) {
+ 			sbi->clu_srch_ptr = hint_clu;
+-			sbi->used_clusters += num_alloc;
+ 
+ 			mutex_unlock(&sbi->bitmap_lock);
+ 			return 0;
