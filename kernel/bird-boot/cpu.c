@@ -154,9 +154,9 @@ void cpu_clock(void)
 	ticks[3] = counter();
 }
 
-int cpu_report(void *tree, int chosen)
+void cpu_report(void *to)
 {
-	fdt32_t cells[12];
+	fdt32_t cells[CPU_REPORT / 4];
 	int i;
 
 	for (i = 0; i < 4; i++) {
@@ -164,5 +164,5 @@ int cpu_report(void *tree, int chosen)
 		cells[4 + 2 * i] = cpu_to_fdt32(ticks[i] >> 32);
 		cells[5 + 2 * i] = cpu_to_fdt32((u32)ticks[i]);
 	}
-	return fdt_setprop(tree, chosen, "bird,boot-cpu", cells, sizeof(cells));
+	memcpy(to, cells, sizeof(cells));
 }
