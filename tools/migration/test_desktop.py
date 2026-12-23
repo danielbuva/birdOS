@@ -57,7 +57,7 @@ class DesktopWorkflowTest(unittest.TestCase):
     def test_busy_blocks_every_operation(self):
         w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
                      ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
-        for action in ('plan', 'backup', 'verify', 'recommend', 'restore', 'inspect-image', *REVIEW_ACTIONS):
+        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'restore', 'inspect-image', *REVIEW_ACTIONS):
             with self.subTest(action=action):
                 self.assertFalse(w.ready(action))
                 with self.assertRaises(DesktopError):
@@ -211,6 +211,21 @@ class DesktopWorkflowTest(unittest.TestCase):
             self.assertIn(phrase, text)
         w.failed("recommend")
         self.assertFalse(w.ready("recommend"))
+
+    def test_metadata_preview_requires_current_verified_backup(self):
+        w = Workflow(backup="/tmp/backup", target="/tmp/target")
+        self.assertFalse(w.ready("metadata"))
+        w.completed("verify", {"verified": True})
+        self.assertEqual(w.arguments("metadata"), ["metadata", "/tmp/backup"])
+        report = {"firmware": "knulli", "collections": [{"name": "Order", "entries": [
+                  {"status": "proposed"}, {"status": "unresolved"}]}],
+                  "gamelists": [{"system": "gb", "games": [{"assets": [{"status": "proposed"}]}]}],
+                  "display_maps": [], "retained": []}
+        text = "\n".join(report_lines("metadata", report))
+        for phrase in ("no metadata installed", "Order", "unresolved: 1", "gb", "proposed assets: 1"):
+            self.assertIn(phrase, text)
+        w.backup = "/tmp/new-backup"
+        self.assertFalse(w.ready("metadata"))
 
     def test_image_inspection_is_independent_and_read_only(self):
         with tempfile.TemporaryDirectory() as directory:

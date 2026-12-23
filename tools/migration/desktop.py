@@ -115,7 +115,7 @@ class Workflow:
             return bool(self.backup and self.source and self.planned == (self.source, self.firmware))
         if action == "verify":
             return bool(self.backup)
-        if action == "recommend":
+        if action in ("recommend", "metadata"):
             return bool(self.backup and self.verified == self.backup)
         if action == "restore":
             return self.target_ready()
@@ -145,7 +145,7 @@ class Workflow:
             if self.firmware != "auto":
                 args.extend(["--from", self.firmware])
             return args
-        if action in ("verify", "recommend"):
+        if action in ("verify", "recommend", "metadata"):
             return [action, self.backup]
         if not separate(self.source, self.target) or not separate(self.backup, self.target):
             raise DesktopError("Choose a separate prepared birdOS target folder.")
@@ -199,7 +199,7 @@ class Workflow:
     def failed(self, action):
         if action == "plan":
             self.planned = None
-        if action in ("backup", "verify", "recommend", "restore", *REVIEW_ACTIONS):
+        if action in ("backup", "verify", "recommend", "metadata", "restore", *REVIEW_ACTIONS):
             self.verified = None
             self.invalidate_review()
 
@@ -322,11 +322,34 @@ def layout_report(report):
     return lines
 
 
+def metadata_report(report):
+    collections = report.get("collections", [])
+    lists = report.get("gamelists", [])
+    maps = report.get("display_maps", [])
+    lines = ["Organization preview only — no metadata installed.",
+             f"Source firmware: {report.get('firmware', 'unknown')}",
+             f"Collections: {len(collections)}; gamelists: {len(lists)}; display maps: {len(maps)}"]
+    for collection in collections:
+        counts = Counter(row.get("status") for row in collection.get("entries", []))
+        lines.append(f"• {collection.get('name')}: {sum(counts.values())} rows — "
+                     + ", ".join(f"{key}: {count}" for key, count in sorted(counts.items())))
+    for gamelist in lists:
+        games = gamelist.get("games", [])
+        assets = Counter(asset.get("status") for game in games for asset in game.get("assets", []))
+        lines.append(f"• {gamelist.get('system')}: {len(games)} game records; "
+                     + ", ".join(f"{key} assets: {count}" for key, count in sorted(assets.items())))
+    lines.append(f"Held metadata records: {len(report.get('retained', []))}")
+    lines.append("Save the report for exact source order and object identities. Original metadata remains in backup.")
+    return lines
+
+
 def report_lines(action, report):
     if action == "inspect-image":
         return layout_report(report)
     if action == "recommend":
         return recommendation_report(report)
+    if action == "metadata":
+        return metadata_report(report)
     if action in REVIEW_ACTIONS:
         return compatibility_report(action, report)
     if action != "restore":
@@ -504,7 +527,9 @@ def main():
     controls["verify"] = ttk.Button(backup, text="Verify", command=lambda: start("verify"))
     controls["verify"].grid(row=1, column=2, pady=(5, 0))
     controls["recommend"] = ttk.Button(backup, text="Recommend installation choices", command=lambda: start("recommend"))
-    controls["recommend"].grid(row=2, column=0, columnspan=3, sticky="e", pady=(5, 0))
+    controls["recommend"].grid(row=2, column=1, columnspan=2, sticky="e", pady=(5, 0))
+    controls["metadata"] = ttk.Button(backup, text="Preview organization", command=lambda: start("metadata"))
+    controls["metadata"].grid(row=2, column=0, sticky="w", pady=(5, 0))
     target = block("3. Restore to prepared birdOS", 4, "target")
     controls["target"] = ttk.Button(target, text="Choose target", command=lambda: choose("target"))
     controls["target"].grid(row=0, column=1)
@@ -565,7 +590,7 @@ def main():
 
     def refresh():
         for key, widget in controls.items():
-            if key in ("plan", "backup", "verify", "recommend", "restore", *REVIEW_ACTIONS):
+            if key in ("plan", "backup", "verify", "recommend", "metadata", "restore", *REVIEW_ACTIONS):
                 enabled = state.ready(key)
             elif key == "save":
                 enabled = not state.busy and last_report is not None
@@ -588,7 +613,7 @@ def main():
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
@@ -615,7 +640,7 @@ def main():
         else:
             state.completed(action, value)
             last_report = value
-            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)

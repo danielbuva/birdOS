@@ -17,6 +17,7 @@ from saves import import_saves
 from retarget import retarget
 from settings import import_settings
 from selection import recommend_selection
+from metadata_preview import preview_metadata
 from recover import recover_original
 
 
@@ -66,6 +67,7 @@ def prepare_parser():
             sub.add_argument("backup", type=Path, help="new backup directory outside source")
     subparsers.add_parser("verify").add_argument("backup", type=Path)
     subparsers.add_parser("recommend").add_argument("backup", type=Path)
+    subparsers.add_parser("metadata").add_argument("backup", type=Path)
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
@@ -103,6 +105,8 @@ def main(argv=None):
             result({"summary": summarize(verify_backup(args.backup)), "verified": True})
         elif args.command == "recommend":
             result(recommend_selection(args.backup))
+        elif args.command == "metadata":
+            result(preview_metadata(args.backup))
         elif args.command == "restore":
             if detect(args.target)["firmware"] != "birdos":
                 raise MigrationError("target needs a recognized birdOS data layout marker")

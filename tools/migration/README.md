@@ -221,6 +221,48 @@ geometry stop output publication. Keep the original whole source card.
 FAT modification times are preserved at filesystem precision where
 mtools supports it; byte readback is the integrity contract.
 
+To inspect the files in other retained source volumes after a successful
+simulated whole-card or KNULLI pair backup, run the **read-only** inventory
+against the verified backup, not a different card:
+```sh
+python3 tools/migration/inventory_volumes.py scratch/pair-backup --workdir scratch/private
+```
+It checks the complete raw backup receipt(s), projects each supported
+FAT/ext4/exFAT partition privately, and records the original role, actual
+partition number, geometry, filesystem UUID, extent SHA-256 and original
+relative file paths, sizes, hashes and categories. The selected data extent
+is marked separately; no target path or merge is proposed for inactive
+volumes. Identical filenames in different volumes remain separate
+records, even where their bytes differ. Unknown firmware is inventoried
+without guessing categories; unsupported/unreadable filesystems explicitly
+have no complete file inventory claim. Nonregular metadata is reported,
+not recreated. Every archived source image is rechecked before returning
+the report. The verified original raw images remain the complete recovery
+reference, and this inventory does not authorize a physical flash or
+inactive-save import.
+
+To preview original organization and artwork relationships:
+```sh
+python3 tools/migration/migrate.py metadata scratch/verified-backup
+```
+The desktop wizard exposes the same verified-backup-only preview with
+local report export. The KNULLI adapter reuses the pinned EmulationStation
+[custom collection reader](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-app/src/CollectionSystemManager.cpp#L1169-L1186)
+for exact ordered card path references, and its
+[metadata fields](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-app/src/MetaData.cpp#L49-L69)
+and [game-list root resolution](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-app/src/Gamelist.cpp#L163-L177)
+for normal artwork/video/manual path references. MinUI uses the exact
+[pinned Collections and display map format](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/skeleton/BASE/README.txt#L192-L207).
+The proposal keeps list order, duplicate/unresolved rows, source metadata
+and asset object hashes, canonical logical game routes and the original
+game identity. Paths refer only to the verified inventory; no host absolute
+path is opened. Unknown syntax and non-game entries are held. No collection,
+artwork or display-map metadata is installed into a birdOS runtime that has
+not yet implemented a matching schema. Future target adapters can consume
+the portable relationship report only after matching restored game and
+asset bytes. The original lists, artwork, metadata and unmatched objects
+remain in backup.
+
 A first reverse-content adapter can reuse the same verified backup
 without changing its stored mapping. It matches canonical game systems
 to a unique existing KNULLI system directory and maps portable games,
