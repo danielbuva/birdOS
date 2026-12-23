@@ -88,7 +88,7 @@ The 169 ms that birdOS needs 372 for on the same unit:
 
 ## Attack plan
 
-2026-12-23, for the work after the build of that day. dani wants birdOS ahead of
+2026-12-23, for the work after build 15. dani wants birdOS ahead of
 PaperPlane everywhere. **Nothing here is built unless it says so.** Causes come from both
 sources, both linked first stages and the runs above. Parts that other pages own are only linked.
 
@@ -97,20 +97,17 @@ sources, both linked first stages and the runs above. Parts that other pages own
 | Lead | Cause | Change in birdOS | Worth | Risk | Proof |
 | --- | --- | --- | ---: | --- | --- |
 | **First stage**, 203 ms | Same U-Boot code, same card loop. Ours also copies 431 KB one byte at a time, runs without the instruction cache, and BL31 prints on the serial port | [One loader](#1-one-first-stage-loader): `fit-direct`, instruction cache, and a wait both systems have | about 215 ms (estimate) | A loader write: A can stay dark until its card is in the reader | 20 restarts and 5 power-ons on A, first marker and RAM training record |
-| **Linux start**, 166 ms against C, about 90 on B (worked out) | Only the first stage. After it we are level or faster, except for the 34 ms early archive | The zstd kernel, in the next build | 90 ms, measured on A from memory | Low | `bird-bench.py boot --clock` on A |
-| **Ready for a game**, 0.75 s | [Four waits in a row](#2-ready-for-a-game). PaperPlane mounts and checks one dirty bit | Three are cut in the next build. The fourth, 0.29 s, was on no list | 0.6 s (estimate), then up to 0.29 s | Low, then medium | Kernel time of both contracts, then a game chosen before storage is ready |
+| **Linux start**, 166 ms against C, about 90 on B (worked out) | Only the first stage. After it we are level or faster, except for the 34 ms early archive | The zstd kernel, in build 15 | 90 ms, measured on A from memory | Low | `bird-bench.py boot --clock` on A |
+| **Ready for a game**, 0.75 s | [Four waits in a row](#2-ready-for-a-game). PaperPlane mounts and checks one dirty bit | Three are cut in build 15. The fourth, 0.29 s, was on no list | 0.6 s (estimate), then up to 0.29 s | Low, then medium | Kernel time of both contracts, then a game chosen before storage is ready |
 | **Memory at the menu**, about 60 MB | [44 MB is one kernel reserve](#3-memory), not use, and it stays | Only the memory really in use: sound, the Bash supervisor, kernel objects | Part of 19 MB | Low, if sound stays running | `bird-bench.py mem` 90 s after start |
 
 ### Order of work
 
-1. **Read bird-init's own log on the first start of the new build.** `/run/bird/log/init`
-   already has a time for every service. It splits the 0.29 s. No build, no risk.
-2. **The first-stage loader** on A, with A's own times taken first. dani approves the exact file.
-3. **The hand-over to SYSTEM**, once step 1 names its cause.
-4. **The first game's files**, read ahead from storage ready.
-5. **Past PaperPlane** in the first stage, then the panel and the small archive.
+It is the [boot roadmap](BOOT_STAGES.md#next-boot-work), kept only there. The film and the final comparison
+with PaperPlane come last, once birdOS's start is at its best (dani, 2026-12-23). Every step
+before that has its own times on A. bird-init's log from build 15's first start splits the 0.29 s below.
 
-A smaller memory reserve was step 2 here for a short time. It had already been tried on C and B and
+A smaller memory reserve was on this list for a short time. It had already been tried on C and B and
 [rejected](#3-memory).
 
 ### 1. One first-stage loader
@@ -152,15 +149,15 @@ Kernel time, build 13 on C.
 
 | Wait | From to | PaperPlane | State |
 | --- | ---: | --- | --- |
-| Full FAT check | 161 to 283 | Reads one dirty bit | FAT gate, next build: about 90 ms |
-| Release check | 287 to 426 | At install only | Native check, next build: about 45 ms. The rest is verification and stays |
+| Full FAT check | 161 to 283 | Reads one dirty bit | FAT gate, build 15: about 90 ms |
+| Release check | 287 to 426 | At install only | Native check, build 15: about 45 ms. The rest is verification and stays |
 | **Hand-over to SYSTEM** | **563 to 855** | None: its root is the card's own ext4 | **New.** 0.29 s from the early archive's last step to the first service's first line ([log](../kernel/boot-logs/dmesg-C.txt), n=1). On no list. Cause unknown |
-| Start-up scripts | about 1030 to 1535 (worked out) | None | `bird-ready`, next build: about 0.48 s |
+| Start-up scripts | about 1030 to 1535 (worked out) | None | `bird-ready`, build 15: about 0.48 s |
 
 * **The 0.75 s is too large for RetroArch games.** They wait only for the profile contract, not for
   "applications ready". On build 13 that came near 1.2 s (worked out), so the gap was about 0.4 s.
   `bird-bench.py` should report both.
-* **After the next build** a game could start near 0.92 s of kernel time (estimate). PaperPlane's 0.79 is
+* **With build 15** a game could start near 0.92 s of kernel time (estimate). PaperPlane's 0.79 is
   when its GPU driver is ready. With the loader above we would be ahead on the counter: about 1.46 s against 1.55.
 * **The hand-over.** In those 0.29 s Linux enters SYSTEM, PID 1 mounts, makes its folders and starts the
   first programs from a cold compressed image, while the card is busy. Candidates, to be chosen by the log:

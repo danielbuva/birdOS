@@ -35,12 +35,12 @@ them on Follow.
 
 ## The order
 
-After the next build is installed, boot latency comes first, as agreed. Ranked by how much a person feels,
+Boot latency comes first, as agreed. Ranked by how much a person feels,
 how often, and how sure we are.
 
 | # | Work | Verdict | What it should give | Evidence | State |
 | ---: | --- | --- | --- | --- | --- |
-| 1 | **The start**: first loader stage, screen light, hand-over to SYSTEM | Cut the loader, Write the rest | Every start: about 215 ms from the first stage, 115 to 245 ms sooner light, and up to 290 ms sooner to a game | The first stage is 203 ms behind PaperPlane on the same unit (device). The gains are estimates | [Loader brief](FIRST_STAGE_BRIEF.md), with Codex. [Rest](PAPERPLANE_BOOT.md#order-of-work) |
+| 1 | **The start**, every part from the first instruction to the first game | Cut the first stage, Write `bird-boot` in U-Boot's place, Write the panel driver and `/init`, Cut the kernel | Every start: about 215 ms from the first stage and 65 to 95 from `bird-boot`. Light 23 to 245 ms sooner, and up to 290 ms sooner to a game | The first stage is 203 ms behind PaperPlane on the same unit (device). The gains are estimates | [Boot roadmap](BOOT_STAGES.md#next-boot-work), with a [verdict for each part](BOOT_STAGES.md#every-part-on-the-way-and-our-own-version-of-it). First stage: [Codex](FIRST_STAGE_BRIEF.md) |
 | 2 | **The graphics driver, for this one GPU** | Cut | More pictures in heavy games, one fix for all programs, closed ones too | Soulcalibur and F-Zero X lost time to the same cause (device), a PSP game on nuubOS too. The shared fix is an [idea](#2-one-graphics-driver-for-one-gpu) | New |
 | 3 | **`bird-play` in place of RetroArch** | Write | Press to picture 11 to 14 ms instead of 24 to 41. Leaving in 17 to 33 ms instead of 111 to 539. 10 to 20 MB in a GB game instead of about 50 | Today's numbers: device. New ones: model and estimate | [Designed](PLAYING_GAMES.md). Step 0 approved and [written](PLAYING_GAMES.md#step-0-the-two-lab-programs), not run |
 | 4 | **Heavy emulators**: N64, Dreamcast, PSP, Saturn, DS | Choose the best one, then Cut | F-Zero X at full speed instead of 56% | ParaLLEl N64 does it on B (device, PaperPlane's build) | [Games work](GAMING_STACK.md#resume-here) |
@@ -57,13 +57,12 @@ Work under 4 belongs to the games thread and the first stage to Codex. This page
 
 ### 1. The start
 
-1. Read bird-init's own log on the first start of the next build. It splits the unexplained
-   0.29 s of the hand-over. No build and no risk.
-2. Try the one combined first-stage loader on A, after dani approves the exact file.
-3. Then the panel, in the [three steps](BOOT_STAGES.md#next-boot-work) already written down.
+The order is the [boot roadmap](BOOT_STAGES.md#next-boot-work), and it is kept only there. In short: first
+loader stage, panel, `bird-boot` instead of U-Boot, hand-over and first game, second first-stage loader,
+a kernel and early archive for this board only, the picture from the loader, and **last** the film against PaperPlane.
 
-**Proof:** 20 restarts and 5 power-ons on A, with A's own times taken first, and one film from the key press.
-**Way back:** today's loader through the card reader.
+**Proof:** each step has its own times on A before and after, for a loader 20 restarts and 5 power-ons.
+**Way back:** U-Boot stays on the card behind `bird-boot`. For the first stage, today's loader through the card reader.
 
 ### 2. One graphics driver for one GPU
 

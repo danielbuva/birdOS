@@ -204,7 +204,7 @@ on the units for now, so ask before anything that needs hands.
 
 | Open piece | Where it stands | Resume note |
 | --- | --- | --- |
-| Faster start | The zstd kernel, FAT gate and release check are on `main` for the next build. The panel, smaller kernel and loader parts are saved and in no build | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
+| Faster start | One roadmap from the first instruction to the first game, with our own version of every part. First loader stage at Codex, panel next, the film against PaperPlane last. Build 15 brought the zstd kernel, FAT gate and release check | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
 | Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
 | Dreamcast pictures and sound | N64 is on `main`. Two Dreamcast patches wait: the sound got worse with them | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |

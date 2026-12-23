@@ -1,8 +1,7 @@
 # Every boot stage, questioned
 
-**An investigation, 2026-12-22, with some of it built since. Nothing here is
-installed. What is in the next build and what comes after it:
-[next boot work](#next-boot-work).** dani asked
+**The plan is the [boot roadmap](#next-boot-work).** The rest of this page is the
+investigation of 2026-12-22 behind it, measured on build 13. dani asked
 for every stage from power-on to the menu to be judged as necessary, movable or
 removable, after PaperPlane, another H700 system, claimed a start in 1.3 s
 without an initramfs. This page collects numbers that other pages own and adds
@@ -133,22 +132,10 @@ the menu, and 261 ms of that is two checks in a row.
 
 ## U-Boot proper
 
-Proper is not necessary in principle. The first stage could load Linux itself
-(SPL-to-Linux, [P5](BOOT_CONTRACT.md#p5-direct-spl-to-linux-boot-proposed-owner-review)).
-What it would save is proper's own start and the selector, 66 ms measured on C,
-and the loading of proper's 390 KB, an unknown share of row 5.
-
-But today proper is the only part that reads the card well. The first stage
-runs without caches and moves card data with the CPU. Reading an 8 MB kernel
-that way would cost far more than proper does. So removing proper means writing
-a new first stage with caches, the card controller's own data transfer, the
-zstd decoder, safe mode and the choice of release. That is the largest and
-riskiest change on this page, it needs dani at a unit, and it belongs to the
-[loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
-
-The cheap step in that direction is already proposed:
-[fit-direct](LOADER_START.md) removes the byte copy in row 3 with the first
-stage unchanged.
+Not necessary in principle. Its own start and the selector cost 66 ms on C, and
+loading its 390 KB is part of row 5. But it is the only part that reads the card
+well: the first stage runs without a data cache. The answer is a small second
+stage of our own: [starting Linux without U-Boot](#starting-linux-without-u-boot).
 
 ## The card is set up four times
 
@@ -186,9 +173,9 @@ install risk.
 | # | Change | Expected gain | Evidence | Risk | Without a person? | Touches |
 | ---: | --- | ---: | --- | --- | --- | --- |
 | G1 | **bird-ready and the short device replay** | about 0.45 s | Measured isolated on C | Low. On main already | Yes | Final build |
-| G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 73 checks. In the next build | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
+| G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 65 checks. In build 15 | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
 | G3 | **Release check beside the mounts, not before them** | small | The check already runs beside the DATA mount, and its hashing mostly reads `bird/` files that are used straight after. Little is left to overlap | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
-| G4 | **Release check in one native process** ([bird-release-verify.c](../kernel/rocknix/stock-root/bird-release-verify.c)) in front of the shell checks, which still decide every failure | about 45 ms | Estimate from the 51 ms of shell, awk and stat measured on C. Host test: 867 damaged releases, never accepts what the shell refuses. In the next build | Low | Guest yes | Early `/init` |
+| G4 | **Release check in one native process** ([bird-release-verify.c](../kernel/rocknix/stock-root/bird-release-verify.c)) in front of the shell checks, which still decide every failure | about 45 ms | Estimate from the 51 ms of shell, awk and stat measured on C. Host test: 867 damaged releases, never accepts what the shell refuses. In build 15 | Low | Guest yes | Early `/init` |
 | G5 | **Storage set-up**, 102 ms | the supervisor thread's | Measured split | | Yes | bird-init |
 
 If 1 and 2 held their estimates, the menu in memory would come at about
@@ -202,18 +189,12 @@ main. Number 1 is the best gain for its risk, but it is a new kernel file on
 every unit and should get its own harness proof and install, not ride along in
 a cleanup build.
 
-## What should be measured before building anything
+## What should be measured
 
-1. **Row 14, filmed once**: a phone at 240 frames a second on a power-on, from
-   key press to the first lit menu. It gives row 0 too. This one clip decides
-   whether proposals 3 and 4 are the most valuable on the page or not. It needs
-   dani for a minute ([check 6b](HANDHELD_CHECKS.md#what-needs-a-person)).
-2. **Row 5 split.** Done for PaperPlane's loader on B, 169 ms against our 372
-   ([steps](PAPERPLANE_BOOT.md#their-first-stage-step-by-step)), not for ours. One traced start with early timestamps in the first stage
-   (a lab loader, so with dani's approval), or the same over FEL without a card
-   write once the [FEL tools](FEL.md) have had their device check.
-3. **The kernel's size by part.** A cloud build with each candidate group as
-   modules gives proposal 2 real bytes before anyone designs the loading.
+1. **Row 5 split.** Codex's first loader carries marks for every step of the first stage, so its first start on A does this.
+2. **Every step's own before and after, on A**, as the [roadmap](#next-boot-work) says.
+3. **Last, the film**: a phone at 240 frames a second from the key press, both systems on one unit
+   ([check 6b](HANDHELD_CHECKS.md#what-needs-a-person)). It gives row 0 and the real first light.
 
 ## The other way to skip stages
 
@@ -224,30 +205,110 @@ replace a fast power-on: a flat battery and an update still end in one.
 
 ## Next boot work
 
-On main since 2026-12-23. The first three are **in the next build**, installed
-on no unit. The rest is saved here, in no build, and is the first work after it.
-Each part passes a complete guest start (the real SYSTEM, bird-init, storage and
-the USB link) before a unit. No loader goes on a card until dani approves that
-exact file.
+**The boot roadmap, agreed with dani on 2026-12-23.** Two goals at once: birdOS starts faster
+than anything else on this handheld, and every piece on the way from the first instruction to the
+first game becomes our own version, holding only what this handheld needs. The film against
+PaperPlane comes **last**, once our start is at its best. Every step before it still has to
+prove itself with its own times on A.
 
-| Part | State | Proven, and how | Still owed |
-| --- | --- | --- | --- |
-| **zstd kernel** (1) | In the next build | **On A, from memory**: menu 90 ms sooner, 5 starts each. Guest: 108 cases with the installed loader | A start from the card. KERNEL must be in one piece there, else the start loses about 190 ms: the updater places it and reports `kernel_pieces` |
-| **FAT gate** (G2) | In the next build | **Host**: 65 checks with the real fsck.fat. **Guest**: passes the complete start. An unchanged card costs 2,680 sectors (2,048 of them the table), a changed one 4,760, the full check alone 4,216. Linux reads 2 MiB for one 1 MiB request, so the gate reads tables in 128 KiB pieces and folders without read-ahead | Time on a unit |
-| **Release check** (G4) | In the next build | **Host**: 867 damaged releases, same result as the shell. **Guest**: the device build on an Ubuntu 6.8 arm64 kernel, hashing in the kernel (AF_ALG), accepts an intact release and refuses five damaged ones. Without AF_ALG it leaves the decision to the shell | The complete guest start. Time on a unit |
-| **Panel 1**, wake at driver start (3) | Patch, `panel_early=0` | Compiles | On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
-| **Panel 2**, loader wake (4) | [Source](../kernel/uboot-fast/panel/README.md), in no loader | **Host model** of the panel's bus, compiles into the loader | Card replay with the patch, a start on the emulated board, from memory on A. After Panel 1 |
-| **Panel 3**, loader picture | [Design](#panel-3-the-loader-shows-the-menus-background) | Nothing | All of it, after Panel 2 |
-| **Smaller kernel** (2) | [Module list](#modules-in-the-smaller-kernel), not in the recipe | **Size only**, cloud GCC build | The open rows, then a guest start with a game, Wi-Fi and USB |
-| **Small early archive** (6, 7), **first stage** (9) | Not started | | One combined loader (fit-direct, Panel 2, and 3 if ready) saves dani a session |
+Build 15 (607a8df1), with the zstd kernel, FAT gate and release check, is on A and C. "Gain" is an estimate
+unless it says measured.
 
-To take one of the first three out of a build: install `Image.lz4` instead of
-`Image.zst` in card.py, link `fsck.vfat` to `fsck.fat` in early.sh, or leave
-`bird-release-verify` out of the early archive's worker list.
+| # | Step | Gain | Needs | Who, state |
+| ---: | --- | ---: | --- | --- |
+| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | Codex, `codex/first-stage` ([brief](FIRST_STAGE_BRIEF.md)) |
+| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Source written, [proof next](#panel-1-and-2-the-panel-wakes-early) |
+| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), then source and emulator |
+| 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game` |
+| 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | about 55 ms, everything. Less after step 3, which reads less | dani at A, one session with 3 | Codex |
+| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Here. [Modules](#modules-in-the-smaller-kernel) |
+| 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Here |
+| 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
+| 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
-[PaperPlane's start set](PAPERPLANE_BOOT.md#worth-taking-ranked) has more
-candidates. Its item 1 (check FAT only when its dirty bit is set) misses writes
-by a computer that clear the bit, which the FAT gate notices.
+**Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
+usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
+menu near 1.46 (measured on B). These estimates come from different units, so this is a direction and
+not a promise. C needed 80 ms more than B in the first stage, for an unknown reason.
+
+**Rules for every step.** RAM training runs live at every start. Every change first passes a complete guest
+start: the real SYSTEM, bird-init, storage and the USB link. Then it runs from memory on A with `bird-bench.py boot --clock`,
+alternating with the old one, and only then goes into a build. A loader file goes on a card only after dani approves its digest.
+Two numbers are always kept apart: **light with a picture** and **usable menu**.
+
+### Every part on the way, and our own version of it
+
+"No time gained" is a verdict too. Such a part becomes ours only where owning it buys something else.
+
+| Part | What we use of it | Our version keeps | It removes or moves | Gain | What proves it |
+| --- | --- | --- | --- | ---: | --- |
+| **Boot ROM** | Finds the card, reads 40 KiB | - | Nothing. It is in the chip. About 28 ms | none | - |
+| **First stage** (U-Boot SPL) | Clocks, power chip, live RAM training, card, FIT | RAM code untouched, power chip set-up, card reading | The byte copy, uncached code, 18 ms of a 20 ms wait, the CPU moving card data | 215, then about 30 | Register trace equal for RAM. A: 20 restarts, 5 power-ons, training record |
+| **BL31** (TF-A) | Starting CPUs, power off, restart, later deep sleep | All of that. **Follow** the original | Its four serial lines | about 20. Otherwise **no time gained** | Same code but the messages. Power off and restart on A |
+| **U-Boot proper** | Reading three files from FAT, zstd, the device tree's fix-ups, safe mode, the jump | [bird-boot](#starting-linux-without-u-boot) | Its driver model, environment, command shell, console, relocation, second card set-up, and most of its 390 KB on every start | 65 to 95 | Emulated start of the linked file, every fault case, then A |
+| **Kernel core** | Memory, processes, file systems, scheduling | **Cut**: options, order and small patches on the maintained version | IPv6, connection tracking, media and network adapters move behind the menu. The start waits 18 ms while all page records are written | 28, and up to 18 | Guest with every driver number unchanged, then A |
+| **Panel driver** (vendor, generic) | Two panel files, 145 commands, two 120 ms waits | Our driver for our two panels | The generic file format, ID reads, reset and set-up once the loader has done them | about 245 of light | [Below](#panel-1-and-2-the-panel-wakes-early) |
+| **Display driver** (sun4i-drm) | One 720 x 480 screen, HDMI as an option | **Cut** | The reset at bind once the loader shows a picture. It binds 15 ms after the panel, not looked into yet | Light only | Picture on A, HDMI builds too |
+| **Card driver** | One slot at 50 MHz, four lines | **Follow**. User data runs through it | Nothing found: Linux has the card at 155 ms, after the menu. The loader could pass on the card's state | None to the menu, a few ms to a game, risky | - |
+| **Power chip driver** (AXP717) | Rails, battery, power key | Ours already in part: early probe | Done: that patch gave about 50 ms with others | none left known | - |
+| **Pad driver** | Buttons and sticks | Ours already | It binds last, at 135 ms, and the menu needs it. Could bind earlier | a few ms | Input ready on A |
+| **GPU driver** | Nothing before the first game | **Follow** | Could bind behind the menu. It takes about 5 ms beside other work, and a game must never wait for it | 0 to 5 | A game chosen before storage |
+| **Early archive** (BusyBox, musl, fsck.fat, shell scripts) | Menu, mounts, FAT gate, release check, rescue keys | Native `/init`, the menu, both checks. fsck.fat stays the original | BusyBox and musl move to BIRD and are read only for repair and rescue | 15 to 28 | Every failure screen, L2+R2, a damaged card in the guest |
+| **Hand-over** (switch_root, mounts) | Moves the mounts, starts PID 1 | Direct mounts by our `/init`, one step | The shell, the second look at each mount | Part of 290, unknown | Dot's marks on A |
+| **bird-init** | PID 1, services | Ours already | Work no game needs before the "ready" mark | Part of 290 | Dot's marks on A |
+| **Menu** | - | Ours already, 4.4 ms from `/init` | A shell before it, 2 to 3 ms, goes with the native `/init` | with the archive | A |
+
+**Honest limits.** What owning can't change: the ROM (28 ms), live RAM training (22 ms), the card's speed (42 ms per MB)
+and the panel's own 120 ms after it wakes. The kernel's bytes are the largest part left at the end, about 220 ms, so
+**every 100 KB out of the kernel or the archive counts 4 ms**, more than most code we could rewrite.
+
+### Starting Linux without U-Boot
+
+**Can the first stage start Linux itself? It could, and it would be slower.** It runs from on-chip memory
+without a data cache, in at most 40 KiB, and BL31 has to run before Linux anyway. Unpacking a 15 MB
+kernel there would cost more than U-Boot does.
+
+**Instead: `bird-boot`, our own second stage in U-Boot's place.** The first stage loads it to the same address and
+BL31 enters it the same way, so neither changes. It is one program of an estimated 60 KB instead of 390, for one board:
+
+1. Turn on the caches and count this start in the RTC word, as today's safe mode does.
+2. Read `extlinux.conf`, the kernel, archive and device tree from BIRD with the controller writing to RAM, and unpack the kernel meanwhile.
+   Our [reader and zstd overlap](../kernel/uboot-fast/jump/README.md) already do this inside U-Boot.
+3. Wake the panel during that read, later show the picture.
+4. Fix up the device tree (memory size, command line, archive address, random seed, our reports), clear the RTC word, jump.
+
+**Where the time goes:** U-Boot's own start is 48 ms and choosing the release 18 ms (measured on C), of which about 5 remain.
+Not reading its 390 KB saves about 14 ms with the controller writing to RAM and about 35 without. That is 65 to 95 in all (estimate).
+
+| Question | Answer |
+| --- | --- |
+| **What chooses the build?** | The same `extlinux.conf` on BIRD, written by the same updater. `bird-boot` accepts exactly the form our tools write. Anything else goes to U-Boot |
+| **What if it fails?** | **U-Boot stays on the card, behind it, and is only read when needed.** An unknown file layout, a read error, a bad zstd checksum or an unfinished last start loads U-Boot from its own place, and that start runs as today |
+| **And if `bird-boot` hangs?** | The watchdog restarts, the RTC word says so, and the next start goes straight to U-Boot and its own safe mode |
+| **Rescue with L2+R2?** | Unchanged. The early archive reads those keys, in Linux. Later `bird-boot` could read them too, so that rescue works with a broken kernel, which today it can't |
+| **A build that starts Linux but not the menu?** | As today: the updater's "keep this version?" and L2+R2. Going back by itself after a failed start would be a new rule for dani to decide |
+| **Both memory types, both panels?** | Memory: the first stage's work, unchanged. Panel: named by the device tree on the card |
+| **What does it cost us?** | A FAT reader, a card reader and a device tree writer of our own, all reading only our own files. Bugs there mean a slower start through U-Boot, unless the fallback itself is wrong. So the fallback is built and tested first |
+
+### Panel 1 and 2: the panel wakes early
+
+| Part | State | Still owed |
+| --- | --- | --- |
+| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. Compiles | A start on the emulated board with a panel on its bus. On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
+| **Panel 2**, wake in the loader | [Source](../kernel/uboot-fast/panel/README.md), in no loader. Host model of the panel's bus | Loader and kernel together on the same emulated board, then from memory on A. It moves into `bird-boot` with step 3 |
+
+Panel 2 needs no shorter wait: the kernel read alone is longer than the panel's 120 ms.
+
+### What build 15 brought
+
+| Part | Proven, and how | Still owed |
+| --- | --- | --- |
+| **zstd kernel** | **On A, from memory**: menu 90 ms sooner, 5 starts each | A's times from the card, `kernel_pieces` 1. A kernel file in pieces loses about 190 ms |
+| **FAT gate** | **Host**: 65 checks with the real fsck.fat. **Guest**: complete start. An unchanged card costs 2,680 sectors, a changed one 4,760, the full check alone 4,216 | A's times |
+| **Release check** | **Host**: 867 damaged releases, same result as the shell. **Guest**: hashing in the kernel on arm64 | A's times |
+
+To take one out of a build: install `Image.lz4` instead of `Image.zst` in card.py, link `fsck.vfat` to `fsck.fat`
+in early.sh, or leave `bird-release-verify` out of the early archive's worker list.
 
 ### Modules in the smaller kernel
 
