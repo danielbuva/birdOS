@@ -110,7 +110,9 @@ boot notices in a separate copy. It cannot be used with `sleep`.
 The package includes `bl31-reference.elf` so the linked check can bind
 the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
-and without a valid control DTB. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+and without a valid control DTB. With the tree present it checks that
+both runtime fixups yield identical packed trees under the same modeled
+L2 geometry. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
 
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked

@@ -4,7 +4,8 @@
 [Loader 1](#decision-for-dani-on-loader-1) and
 [Loader 2](#decision-for-dani-on-loader-2) have each been built twice,
 checked and saved for review. The [offline study](#remaining-work-before-proper)
-now covers card modes and copy costs. The source review is next.
+now covers card modes, copy costs, proper and the control tree. The
+ROM handoff, overlap and C's extra time are next.
 Each trial on B needs a separate decision by dani.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
@@ -44,6 +45,10 @@ placement and error paths. It cannot measure latency.
 | Counted | A53 placement stores, all four negotiated modes | Accepted 431,209 byte stores. Loader 2 made 4,481 eight-byte stores, all for the control tree. Its 434,688 transferred bytes include 3,415 outside the payloads |
 | Counted | Loader 2 SD data frames, excluding commands and gaps | 884,658 clocks on four lines, 3,492,786 on one. Accepted 883,616 and 3,488,672 respectively |
 | Counted | Separate pinned source builds for the RAM fixture | Four 40,960-byte SPLs. Seven geometries for both types, three slow strap replies and one refused voltage. The quiet strap SPL reproduced the accepted `029319b0` |
+| Counted | Loader 2 payloads | 41,065 bytes of BL31, 354,360 of proper and 35,848 of control DTB. Respectively 81, 693 and 71 sectors |
+| Counted | BL31 runtime tree fixup, seven moves with identical source and destination | Accepted 158,028 bytes and 1,082,844 instruction visits in the whole fixup. Both proposals 158,340 bytes and 1,084,404 visits |
+| Counted | In-memory trial with 4,096 trailing zeros removed from the control tree | Eight fewer sectors needed. BL31 fixup 1,063,924 visits and 154,244 bytes moved in place. Same 31,746 packed bytes with either BL31 |
+| Estimate | Four-line 50 MHz data frames alone | 14.44 ms for proper, 1.48 ms for its tree. Removing 64 KiB would save 2.67 ms of frame time. Removing 4 KiB would save 0.17 ms |
 | Estimate | Loader 2 frame time at the requested rate | 17.69 ms at four lines and 50 MHz, 35.39 ms at four and 25, 69.86 ms at one and 50, 139.71 ms at one and 25 |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
@@ -560,6 +565,57 @@ immediately when they match. For the tree it takes the eight-byte loop
 at `0x24e84`. The observed stores matched the separate calculation from
 the FEL file check. FIT overhead consists of the four header sectors
 including the repeated first one, plus 1,367 bytes of sector tails.
+
+### Fewer bytes in proper and its tree
+
+Proper carries 254,560 bytes of text, 48,764 of read-only data, 8,552
+of linker lists, 7,624 of data and GOT, 31,344 of relocations and
+3,516 of gaps. I checked `llvm-size -A`, `llvm-readelf -r` and the
+flat bytes against the linked symbols. The BSS overlaps the relocation
+area in the link map and adds no card bytes. All 1,306 relocations are
+relative. The fixup loop at `0x4a002880` reads each 24-byte record.
+Removing that table would require a different relocation design.
+
+I matched text symbols by start address to the pinned sources with
+`llvm-nm -S` and `llvm-addr2line`, counting overlapping ranges once.
+This attributed 250,920 bytes. The 47,208 attributed to `lib/zstd`
+support the streaming decoder. Keep that, LZ4, the selector, safety
+and recovery paths. Start an audit with `cmd/mmc.c` and `cmd/i2c.c`
+(4,860 and 4,472 bytes). These are command handlers, distinct from the
+drivers. Trace command and recovery use before considering any cut.
+Even the two entire ranges together are only about 18 sectors. Changes
+to linked sizes need fresh placement, fault and FEL proofs.
+
+The control DTB has 168 nodes. Its 28,856 structure bytes include
+4,144 under `/__symbols__`, 992 under `/binman` and 7,496 in 26
+non-overlapping disabled subtrees. I counted tokens and padded values
+and matched the structure length exactly. References and overlays
+need checking before omitting any of those. The strings end at byte
+31,746. All 4,102 remaining bytes are zero.
+
+**First candidate for a smaller tree.** I shortened just an in-memory
+copy by 4,096 bytes and set its FDT total size to 31,752. Both the
+reference and quiet TF-A found the tree. In `sunxi_prepare_dtb` the
+call at `0x40007a38` opens it in a 64 KiB window, then TF-A checks
+the secure reservation, fixes L2 properties and packs it. The
+[optimizer](../tools/a53/README.md#split-u-boot-text) now replays this
+runtime step separately, skipping GIC and PMIC setup and supplying a
+synthetic cache geometry to exercise the edits. The original and shorter
+inputs gave four byte-identical outputs. No loader was built with the
+shorter tree. It still needs a build and all the handoff checks.
+
+**Why the tree still costs CPU work.** TF-A's `memmove` at
+`0x40004c74` copies backward a byte at a time even for identical
+addresses. All seven calls in this replay did so, including the full
+input on opening and three moves of about 30 KiB apiece during L2
+fixup. The store at `0x40004ca0` ran once per byte. The shorter input
+removed 20,480 instruction visits. Both BL31 files keep the original
+routine. SPL's earlier 8-byte placement offset protects the tree
+header on failure. Merely padding proper to the next 64-byte boundary
+would let a partial final read place a valid-looking header right at
+the target. The loadable path in U-Boot 2026.01
+`common/spl/spl_fit.c` ignores `spl_fit_append_fdt`'s return. First
+require that failure to stop the boot if revisiting alignment.
 
 ## Host checks
 

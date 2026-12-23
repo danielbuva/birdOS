@@ -255,6 +255,17 @@ For the symbols used to check the change, run
 That ELF describes the original ROCKNIX image. The linked check verifies
 the four replacements separately against the actual FIT.
 
+`bl31_tree_visits` counts a separate interval from
+`bl31_plat_runtime_setup` to the final cache clean. It reuses the
+control tree pointer found earlier, skips the intervening GIC and PMIC
+setup and substitutes a synthetic L2 geometry for two register
+instructions. The replay verifies the packed tree, the secure memory
+reservation and the three L2 properties. `bl31_tree_self_moves` and
+`bl31_tree_self_bytes` count calls to TF-A's `memmove` with identical
+addresses and check the total against its byte stores.
+`bl31_tree_packed_bytes` is the final tree size in RAM. Both intervals
+are partial traces, with no timing model.
+
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only
 608 bytes at `0x4a000000`. The SD driver and decoders live in
