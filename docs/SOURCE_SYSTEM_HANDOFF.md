@@ -61,7 +61,7 @@ Landed after `e59d38d`. **Source only**, host or guest tested unless the row say
 | [Bluetooth headsets](AUDIO_SESSION.md#bluetooth-headsets) play again, at the saved volume | Silent on builds 11 to 13 | What needs a person, 8 and 7 |
 | Run-ahead and preemptive frames only on the five cores found exact, off by default as before | No setting can play a game wrong or write a wrong save this way | B19, step 5 |
 | [Only the pads that exist](FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame) in RetroArch | About a third fewer instructions a frame outside the emulator, guest | B25 |
-| [Signed optional parts, and the kernel written in one piece](ONE_BUILD_UPDATE.md#where-this-stopped) | A card may leave parts out; the loader reads the kernel without a gap | Checks owed in ONE_BUILD_UPDATE |
+| [Signed optional parts, and the kernel written in one piece](ONE_BUILD_UPDATE.md#ready-for-the-next-build) | A card may leave parts out; the loader reads the kernel without a gap | Checks owed in ONE_BUILD_UPDATE |
 | USB link waits for a late or busy controller (bc26878d) | The developer link no longer gives up at start-up | Order of work, 5 |
 | [A failed start](#start-up-work-paused-on-2026-12-22) shows a message and switches off | No menu that opens nothing | Seen once on a unit |
 | Old logs cleaned up again | By hand on C it removed 500 files | Read the log folder |

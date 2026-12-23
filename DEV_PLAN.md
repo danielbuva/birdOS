@@ -208,7 +208,7 @@ on the units for now, so ask before anything that needs hands.
 | Faster start: zstd kernel, card checks, smaller kernel, early panel | On a branch. The zstd kernel started A from memory with the menu 90 ms sooner | `docs/BOOT_STAGES.md` on `dani/project-thread-1yozu7`, "Paused: resume here" |
 | Failed-start message, storage step, trials from memory | The message is on `main`, guest-tested. The rest needs guards first | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
 | N64, Dreamcast and kiosk timing | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
-| Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#where-this-stopped) |
+| Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | Built, on no card. Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
 | Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
