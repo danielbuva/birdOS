@@ -41,6 +41,10 @@ tier-one 7.0.11 configuration and 2048 MiB:
 | 5632 / 28 (proposed) | 5.6 MB | 11.3 MB | 17.0 MB | 1983220 KiB |
 | 5632 / 10 | 5.6 MB | 7.7 MB | 9.7 MB | 1990580 KiB |
 
+`MemAvailable` leaves out the high mark, and the low mark once more from the page cache. With more than
+about 56 MB of cache today's setting therefore hides 62 MB, and the proposed one 28 MB. PaperPlane hides 17.5
+([comparison](PAPERPLANE_BOOT.md#3-memory)).
+
 ## Changed in source
 
 **Sound servers** ([audio.sh](../tools/system/audio.sh)). PipeWire no longer

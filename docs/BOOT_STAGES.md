@@ -86,7 +86,7 @@ row is from another unit or is an estimate, it says so.
 | 17 | Release check: 43 ms of set-up and inventory, 9 ms of sizes, 82 ms of hashes | 139 ms | The verification is needed. Its place in the queue is not |
 | 18 | Mounts SYSTEM (20 ms), then sets storage up: image mount 28, policy 29, names 10, services 25 | 122 ms | The mounts are needed. The supervisor thread is cutting the set-up. The "not properly unmounted" line in the log is an old mark on the volume, not a sign of an unclean stop |
 | | **Storage ready** | 550 ms of kernel time, 1476 ms from the counter | |
-| 19 | Start-up scripts, sound chip (270 ms beside them), device replay | 985 ms | [bird-ready](BASELINE.md#fixed-hardware-that-start-up-still-checks) replaces 0.5 s of scripts with 0.024 s, isolated on C. In source |
+| 19 | Hand-over to SYSTEM (0.29 s of it, [unexplained](PAPERPLANE_BOOT.md#2-ready-for-a-game)), start-up scripts, sound chip (270 ms beside them), device replay | 985 ms | [bird-ready](BASELINE.md#fixed-hardware-that-start-up-still-checks) replaces 0.5 s of scripts with 0.024 s, isolated on C. In source |
 | | **A game can start** | 1535 ms of kernel time, 2473 ms from the counter | |
 
 ## The initramfs

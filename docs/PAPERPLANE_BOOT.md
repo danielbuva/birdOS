@@ -1,5 +1,7 @@
 # What PaperPlane's start teaches birdOS
 
+**What to do about it: the [attack plan](#attack-plan).**
+
 PaperPlane is another firmware for H700 handhelds, the RG34XX-SP among them.
 Its source was read on 2026-12-22: github.com/PaperPlaneOS/paperplane at
 4c6443b and paperplane-menu at 180538a, and its release 0.1.0 was then
@@ -24,7 +26,7 @@ than B's on the same loader. The same film and restarts with birdOS on B are owe
 
 | Stage, on a restart | PaperPlane, B | birdOS, C | Faster |
 | --- | ---: | ---: | --- |
-| Counter to U-Boot proper | **169** (168.7 to 169.4) | 451. **On B: 372** (n=60, loader not named) | **PaperPlane by 203, on the same unit** |
+| Counter to U-Boot proper | **169** (168.7 to 169.4) | 451. **On B: 372** (n=60, `fe50103b`, [LPDDR3](LPDDR3.md)) | **PaperPlane by 203, on the same unit** |
 | The same, on a power-on | 285, n=1 | **On B: 492** (490 to 508), n=5, `fe50103b` | **PaperPlane by 206, on the same unit** |
 | U-Boot proper's own start | 94 | 48 | birdOS by 46 |
 | Choosing the system | 25 | 18 | birdOS by 7 |
@@ -44,7 +46,7 @@ than B's on the same loader. The same film and restarts with birdOS on B are owe
 | --- | ---: | ---: | --- |
 | First Game Boy game after a start | 758 to 841, n=4, press to first picture | 1400 to 1800, n=3, chosen as soon as possible, to running sound | PaperPlane, but the end points and moments differ |
 | Same game again | 242 (239 to 244), n=9, press to first picture | 100 to 110, n=5, hand-over to running sound | birdOS |
-| Back to the menu | 213 (194 to 237), n=8, from Menu + Start | 111 (max 137), n=6, from the exit helper, which is later | birdOS |
+| Back to the menu | 211 (194 to 237), n=8, from Menu + Start | 111 (max 137), n=6, from the exit helper, which is later | birdOS |
 | Restart command to the next Linux start | 3.3 s (3.0 to 3.7), n=12, over Wi-Fi, which it stops first | 2.31 s, n=8 | birdOS |
 | "Powering off" to a dark screen | 0.90 and 0.95 s, film | never filmed | |
 | Memory not available at the menu (MemTotal less MemAvailable) | **56 MB** with Wi-Fi on, 60 MB with it off after ten games | **120 MB** | PaperPlane by about 60 MB |
@@ -80,27 +82,124 @@ The 169 ms that birdOS needs 372 for on the same unit:
 | Rail record and hand-over | 5.3 |
 | BL31 (quiet) to U-Boot proper | 7.9 |
 
-### What to take first
+## Attack plan
 
-By the time it could save. Gains are the measured gap, not a promise.
+2026-12-23, for the work after the build of that day. dani wants birdOS ahead of
+PaperPlane everywhere. **Nothing here is built unless it says so.** Causes come from both
+sources, both linked first stages and the runs above. Parts that other pages own are only linked.
 
-1. **A game can start: up to 0.75 s sooner.** Theirs mounts the games and is ready.
-   Ours waits for scripts, checks, sound and device replay. `bird-ready`, the FAT
-   gate and the moved release check are on main and take part of it (items 1, 2 and 6 below).
-2. **The first stage: up to 200 ms on every start.** This is the largest gap before
-   the menu, and it is measured on the same unit. It matches the two items we
-   already know: parts read straight to their address (`fit-direct`, built) and the
-   instruction cache after RAM set-up (their patch 2007). PaperPlane's
-   loader shows that both together start on B. [LOADER_START](LOADER_START.md) estimated 55 to
-   125 ms for the first alone. A new loader needs dani's approval.
-3. **The first game after a start: some hundred ms.** Their list of 21 files, 43 MB,
-   is read ahead by 2.7 s (item 3 below). Repeat it with equal end points first.
-4. **About 60 MB of memory.** No sound process or device manager
-   runs at their menu. Find out which part of our 120 MB is kernel
-   before cutting processes.
+### Why PaperPlane leads, and what ends it
 
-Not worth taking: their U-Boot proper, their kernel start and their return to the
-menu are all slower than ours.
+| Lead | Cause | Change in birdOS | Worth | Risk | Proof |
+| --- | --- | --- | ---: | --- | --- |
+| **First stage**, 203 ms | Same U-Boot code, same card loop. Ours also copies 431 KB one byte at a time, runs without the instruction cache, and BL31 prints on the serial port | [One loader](#1-one-first-stage-loader): `fit-direct`, instruction cache, and a wait both systems have | about 215 ms (estimate) | A loader write: B can stay dark until its card is in the reader | 20 restarts and 5 power-ons on B, first marker and RAM training record |
+| **Linux start**, 166 ms against C, about 90 on B (worked out) | Only the first stage. After it we are level or faster, except for the 34 ms early archive | The zstd kernel, in the next build | 90 ms, measured on A from memory | Low | `bird-bench.py boot --clock` on B |
+| **Ready for a game**, 0.75 s | [Four waits in a row](#2-ready-for-a-game). PaperPlane mounts and checks one dirty bit | Three are cut in the next build. The fourth, 0.29 s, was on no list | 0.6 s (estimate), then up to 0.29 s | Low, then medium | Kernel time of both contracts, then a game chosen before storage is ready |
+| **Memory at the menu**, about 60 MB | [44 MB is one kernel reserve](#3-memory), not use | Two memory settings | 33 MB, measured idle on C | Low. A full-memory game must not stall | The open half of [Needs C, 1](IDLE_MEMORY.md#needs-c) |
+
+### Order of work
+
+1. **Read bird-init's own log on the first start of the new build.** `/run/bird/log/init`
+   already has a time for every service. It splits the 0.29 s. No build, no risk.
+2. **The memory reserve**, game half, on a unit that is free. No build.
+3. **The first-stage loader** on B. dani approves the exact file.
+4. **The hand-over to SYSTEM**, once step 1 names its cause.
+5. **The first game's files**, read ahead from storage ready.
+6. **Past PaperPlane** in the first stage, then the panel and the small archive.
+
+### 1. One first-stage loader
+
+The 203 ms are measured. The split is an estimate from counting both linked files.
+
+| Part | PaperPlane | birdOS `fe50103b` |
+| --- | --- | --- |
+| Firmware parts | 514,657 bytes, on card sectors, read to their address | 431,209 bytes inside the header, 4 bytes off, read and then copied: 6 instructions a byte |
+| Card loop | 6 instructions a word, from the cache | The same 6, fetched uncached |
+| BL31 | Prints nothing | Four lines, about 20 ms |
+
+**A wait neither system needs.** Resetting the power chip's I2C bus waits 20 ms. The comment
+in U-Boot's `mvtwsi.c` says 2 ms, the code says `udelay(20000)`, and both linked first stages
+contain it. It is nearly all of PaperPlane's 22.5 ms "clocks and rails" step. Our
+`twsi-reset-2ms.patch` has been in the tree since 2026-12-14, in no loader and on no list.
+**18 ms on every start**, and it takes us past PaperPlane. A too short wait would show as a failed
+power chip access, so check the rails and 60 restarts.
+
+**Proposal:** put `fit-direct`, the instruction cache after RAM set-up and the 2 ms wait into one
+file, with stage marks. PaperPlane shows that the first two start on B. `fit-direct` alone
+(`50e09ff4`, [built](LOADER_START.md)) would need a second session with dani for the rest.
+Write our own cache change: turn it on after RAM training, off and invalidated before BL31.
+Expected on a B restart: 372 to about 157 ms, PaperPlane 169.
+
+**Then past it**, in a second file:
+
+| Change | Worth (estimate) |
+| --- | ---: |
+| The card controller writes to RAM itself. PaperPlane's CPU loop gets 9 MB/s from a card that gives 23.8 | about 30 ms |
+| BL31 without its four lines. It ends the byte-for-byte match with ROCKNIX's BL31, so it rides with [deep sleep](DEEP_SLEEP.md) | about 20 ms |
+| Card waits as in `card-quick`, with the full wait after a failure | up to 6 ms |
+
+That is near 100 ms, against 169. Boot ROM (28) and live RAM training (22) stay.
+
+### 2. Ready for a game
+
+Kernel time, build 13 on C.
+
+| Wait | From to | PaperPlane | State |
+| --- | ---: | --- | --- |
+| Full FAT check | 161 to 283 | Reads one dirty bit | FAT gate, next build: about 90 ms |
+| Release check | 287 to 426 | At install only | Native check, next build: about 45 ms. The rest is verification and stays |
+| **Hand-over to SYSTEM** | **563 to 855** | None: its root is the card's own ext4 | **New.** 0.29 s from the early archive's last step to the first service's first line ([log](../kernel/boot-logs/dmesg-C.txt), n=1). On no list. Cause unknown |
+| Start-up scripts | about 1030 to 1535 (worked out) | None | `bird-ready`, next build: about 0.48 s |
+
+* **The 0.75 s is too large for RetroArch games.** They wait only for the profile contract, not for
+  "applications ready". On build 13 that came near 1.2 s (worked out), so the gap was about 0.4 s.
+  `bird-bench.py` should report both.
+* **After the next build** a game could start near 0.92 s of kernel time (estimate). PaperPlane's 0.79 is
+  when its GPU driver is ready. With the loader above we would be ahead on the counter: about 1.46 s against 1.55.
+* **The hand-over.** In those 0.29 s Linux enters SYSTEM, PID 1 mounts, makes its folders and starts the
+  first programs from a cold compressed image, while the card is busy. Candidates, to be chosen by the log:
+  bird-init and bird-ready in memory before the switch, storage steps that no game needs moved behind the contract.
+* **The first game.** PaperPlane reads 43 MB ahead, done at 2.7 s, and cannot know the game. We read 20 MB,
+  and only after the device replay. Start at storage ready, idle priority, with RetroArch's files, then the last game's core.
+  Worth 0.2 to 0.3 s on C when it had time to finish ([measured](SD_CARD.md)). It must not slow the contract. Prove it with equal end points on both.
+
+### 3. Memory
+
+`MemAvailable` leaves out what the kernel holds back. Linux's formula with each system's settings gives both
+readings within 130 kB, so this split is certain:
+
+| | PaperPlane, B | birdOS, C |
+| --- | ---: | ---: |
+| Held back by the kernel's reserve | 17.5 MB | **62 MB** |
+| Everything else not available | 39 MB | 58 MB (build 12) |
+
+Our kernel offers 2 MB pages, which raises the reserve from 5.7 to 22.5 MB. PaperPlane's does not. The values in
+[IDLE_MEMORY](IDLE_MEMORY.md#where-it-goes) (5632 and 28) gave back 33 MB on C at idle and nobody has finished the trial.
+If a full-memory game shows no more direct reclaim or late pictures, bird-init sets both at start. The remaining 19 MB is
+real: SSH during our measurement, sound (8.5 MB) and kernel objects. **Keep sound running:** starting it at
+the first game would cost latency.
+
+### Buttons and sound in games
+
+**No lead in its source.** From its RetroArch settings, not measured:
+
+| | PaperPlane | birdOS |
+| --- | --- | --- |
+| Pictures queued | RetroArch's default of three, no video thread. That setting took 41.6 to 43.3 ms on our B | 24 to 26 ms on six cores, the old queue on the others ([FRAME_LATENCY](FRAME_LATENCY.md)) |
+| Late reading of the pad | Off | In source |
+| Sound buffer | 64 ms, 128 for PSP, through ALSA's mixer at 44.1 kHz | 64 ms at 48 kHz, one graph cycle after it. 48 ms is a trial |
+| Sticks | 299 readings a second | About 290 |
+
+Its advantage is less machinery, one fewer process between game and speaker. What wins here is ours already:
+finish two images on the remaining cores, and late reading.
+
+### Where birdOS can pull away
+
+Already designed, so only the order is new: [light sooner](BOOT_STAGES.md#next-boot-work) (panel parts 1 to 3, the
+largest wait left before a person sees the menu), the [small early archive](BOOT_STAGES.md#the-initramfs) (15 to 25 ms, PaperPlane's
+last lead inside Linux's loading), the [smaller kernel](BOOT_STAGES.md#modules-in-the-smaller-kernel) (28 ms) and
+[our own player](PLAYING_GAMES.md), which removes RetroArch's start. We already lead at the first menu picture (0.3 s), warm launches,
+return and restart. Do not trade any of that for the items above.
 
 ## The two starts side by side, from source
 
