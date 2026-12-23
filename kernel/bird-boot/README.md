@@ -6,8 +6,8 @@ on the card and starts whenever bird-boot meets something it does not know.
 
 **State: experiment.** It starts Linux on the
 [emulated board](../../tools/cloud/README.md#boot-order-guest). It started
-A from memory once, on 2026-12-23, and is in no loader. A loader
-needs dani's yes for the exact file.
+A from memory once, on 2026-12-23. A loader file with it can be built and passes
+the emulated checks. It is on no card, and that needs dani's yes for the exact file.
 
 ## What it does
 
@@ -64,12 +64,34 @@ The host test reads real FAT32 cards, whole, scattered and with 4,000 random
 damages. The emulated check has twelve starts: four that bird-boot
 finishes, five that U-Boot finishes and three where nothing can start. Emulated times say nothing about speed.
 
+## Into a loader file
+
+```sh
+package.py split loader.bin uboot.bin
+build.sh UBOOT_TGZ uboot.bin 384 DIRECTORY
+package.py join loader.bin DIRECTORY new-loader.bin
+```
+
+`loader.bin` comes from `uboot-fast/jump/build.sh` with `fit-direct`. Its first
+stage and BL31 stay as they are, to the byte. U-Boot moves to sector 384 of the
+card. Add `,bird-boot` to the `items` file next to the new loader, then run
+`fel-image.py` and `spl-read.py --linked` on it as for every loader.
+
+- **BL31's tree.** BL31 looks for the power chip in the tree behind this program and
+  needs it to switch the device off. U-Boot's tree is 35 KB, ours (`tree.py`) 336
+  bytes. It ends at the same register access with the same settings, after 48,000
+  instructions instead of 4.26 million.
+- **A failed read of the tree.** The first stage goes on after one. The tree is
+  therefore read next to its place and moved there only when whole (`link.ld`).
+  bird-boot looks for its first word and restarts into U-Boot if it is missing.
+- **USB recovery (FEL)** keeps using a loader with U-Boot in first place. bird-boot
+  expects the card the way the first stage leaves it.
+
 ## Before a unit
 
-- A loader image: where U-Boot goes, and that the first stage loads this
-  program and its tree the way BL31 expects.
 - The first stage has to leave the card as Loader 1 and `fe50103b` do.
-  Both were read, neither was run in front of this code.
+  Both were read, neither was run in front of this code. The linked first stage
+  was replayed only up to BL31's first instruction.
 - The caches. The emulator has none, so every cache operation is only
   reviewed. [birdjump](../uboot-fast/jump/README.md) starts it from RAM on A,
   which needs no loader write: `check/jump-payload.sh UBOOT_TGZ DIRECTORY` makes
