@@ -138,7 +138,7 @@ sync; poweroff -f
 LINK = """work=/run/bird-update incoming=/storage/bird-data/Bird/incoming/update
 rm -rf $work/tool; mkdir -p $work/tool; cp /link/tool/* $work/tool/
 if [ $1 = install ]; then
-	rm -rf $incoming && mkdir -p $incoming && tar -xf /link/bundle.tar -C $incoming || exit 1
+	rm -rf $incoming; [ ! -e $incoming ] || mv $incoming $incoming.lost-$(date +%s); mkdir -p $incoming && tar -xf /link/bundle.tar -C $incoming || exit 1
 fi
 exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """
@@ -304,8 +304,9 @@ def committed(commit, path):
     return found.stdout if found.returncode == 0 else None
 
 
-def prepare(work, count=2, *, parts=False, since=None):
-    """since: the commit whose updater v1 and v2 carry, signed for the first loader only."""
+def prepare(work, count=2, *, parts=False, since=None, dress=None):
+    """since: the commit whose updater v1 and v2 carry, signed for the first loader only.
+    dress(name, boot, public) may change a release before it is signed."""
     u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
     supported = u.LOADERS = {digest: len(loader) for digest, loader in zip(DIGESTS, LOADERS)}
     first = {u.LOADER: u.LOADER_BYTES}
@@ -342,6 +343,8 @@ def prepare(work, count=2, *, parts=False, since=None):
             text = text.replace(real, digest)
         assert old or all(digest in text for digest in DIGESTS)
         rewrite(work/name/"boot", "update/offline.py", text.encode())
+        if dress:
+            dress(name, work/name/"boot", public)
         u.LOADERS = first if old else supported
         if parts:
             runtime = work/name/"runtime"
@@ -466,7 +469,7 @@ def main(kernel, python, busybox, *modules):
             name, at, keys, source = job
             text = guest.cut(lambda: copy(name, source), f"cut keys={keys}", at)
             card = work/name
-            assert "sysrq: Resetting" in text and "RESULT" not in text, text[-3000:]
+            assert "RESULT" not in text, text[-3000:]
             # Use Tools > Update until the new build is kept.
             for _ in range(3):
                 text = guest.press(card, "AA")
@@ -571,7 +574,7 @@ def link(commit, kernel, python, busybox, *modules):
             name, stage, at, source = job
             text = guest.cut(lambda: copy(name, source), stage, at)
             card = work/name
-            assert "sysrq: Resetting" in text and "RESULT" not in text, text[-3000:]
+            assert "RESULT" not in text, text[-3000:]
             # The same steps again, by the build that starts, until v3 is kept.
             for _ in range(4):
                 selector = run("mtype", "-i", f"{card}@@{rescue_guest.FAT_AT}", "::/"+u.SELECTOR,

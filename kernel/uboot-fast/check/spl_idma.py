@@ -19,6 +19,9 @@ RINT_ERRORS = {f"rint-{bit}": 1 << bit for bit in (1, 6, 8, 9, 10, 11, 12, 13, 1
 RINT_ERRORS["crc"] = 1 << 7
 
 
+MARK = struct.pack("<I", 0xdeadb12d)    # card-landed, in each piece's last word before the transfer
+
+
 def chain(read, base, dlba, dest, length):
     """Decode word addresses. Check each buffer and link *before* writing RAM."""
     assert base == dlba << 2 and base % 64 == 0
@@ -51,6 +54,7 @@ class Engine:
         self.base = boot.sym["bird_des"]
         assert 0x4ff80000 == boot.sym["__bss_start"] <= self.base
         assert self.base + 12 * 16 <= boot.sym["__bss_end"] <= 0x4ff81000
+        self.landed = boot.landed
         self.target, self.mode = boot.fault or ((boot.fail, "crc") if boot.fail >= 3 else (0, ""))
         self.current = ""
         self.active = self.stopping = self.unstoppable = self.may_write = False
@@ -172,7 +176,12 @@ class Engine:
         self.desc = chain(b.uc.mem_read, self.base, h[0x84], dest, len(buf))
         self.tables.append((self.part, len(self.desc), dest, end))
         # Avoid accidental reliance on zero-filled or already correct data.
+        ends = [addr + size - 4 for _, addr, size in self.desc]
+        words = [bytes(b.uc.mem_read(at, 4)) for at in ends]
+        assert (words == [MARK] * len(ends)) == self.landed
         b.uc.mem_write(dest, bytes([0xa5]) * len(buf))
+        for at, word in zip(ends, words):
+            b.uc.mem_write(at, word)
         h[0x20] = 0
         h[0x38] = 0 if self.current == "no-cmd" else CMD
         if self.current == "early-auto":
@@ -199,8 +208,9 @@ class Engine:
             desc, dest, size = self.desc[self.closed]
             flags, = struct.unpack("<I", uc.mem_read(desc, 4))
             assert flags & OWN
-            uc.mem_write(dest, self.buf[self.offset:self.offset + size])
-            self.bytes += size
+            if mode != f"vanished-{self.closed}":    # reported as done, never in RAM
+                uc.mem_write(dest, self.buf[self.offset:self.offset + size])
+                self.bytes += size
             self.offset += size
             self.closed += 1
             if mode != "no-owner" or self.closed != 1:
@@ -222,7 +232,7 @@ class Engine:
         mode, h = self.current, self.h
         self.stopped = self.b.now
         assert self.started is not None and self.stopped - self.started <= 1_525_000
-        if not mode or mode in CLEAN:
+        if not mode or mode in CLEAN or mode.startswith("vanished-"):
             assert self.active and self.finished and self.offset == len(self.buf)
         elif mode in SETUP:
             assert not self.active and 9000 <= self.stopped - self.started <= 11000
@@ -289,7 +299,7 @@ class Engine:
         assert self.retry == int(failed and self.mode not in NO_RETRY)
 
 
-def faults(Boot, pkg, sd):
+def faults(Boot, pkg, sd, tables, landed):
     """Every payload in every card mode, plus individual fault bits and orderings."""
     cases = [(mode, part, caps) for mode in ("crc", "bus", "stuck", "no-owner")
              for part in (3, 4, 5) for caps in sd.MODES]
@@ -298,6 +308,8 @@ def faults(Boot, pkg, sd):
     cases += [(mode, 4, sd.BOTH) for mode in RINT_ERRORS if mode != "crc"]
     cases += [(mode, part, sd.BOTH) for mode in sorted(special - {"bus", "stuck", "no-owner", *DELAYED_PIO})
               for part in (3, 4, 5)]
+    if landed:
+        cases += [(f"vanished-{piece}", part, sd.BOTH) for part, pieces, *_ in tables for piece in range(pieces)]
     for i, (mode, part, caps) in enumerate(cases):
         try:
             boot = Boot(pkg, caps, fail=part if mode in NO_RETRY or mode in BAD_PIO else 0, low=bool(i % 2),
@@ -317,4 +329,5 @@ def faults(Boot, pkg, sd):
         else:
             assert 4200 <= elapsed < 5000
     print(f"PASS {len(cases) + len(DELAYED_PIO)} IDMA replays. Descriptor bounds, completion order, "
-          "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery.")
+          "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery."
+          + (f" A piece that never reached RAM is noticed in all {sum(n for _, n, *_ in tables)} places." if landed else ""))
