@@ -3,7 +3,7 @@
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 The [baseline and direct FIT reads](FIRST_STAGE_BRIEF.md#work-in-this-order)
 passed. The SPL power bus reset change is awaiting its linked build
-and comparison. Other birdOS builds have priority. The installed and
+and comparison. The installed and
 accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
@@ -23,6 +23,7 @@ placement and error paths. It cannot measure latency.
 | Counted | Saved SPL bus reset | Two linked sites request 20,000 µs, one on the setup path and one on bus recovery. Setup executes one reset in each register replay |
 | Counted | `fit-direct` in isolation | 475,136 bytes. 849 sectors in 5 reads. Only the 35,848-byte control DTB moves, 8 bytes at a time |
 | Counted | QEMU SD cases | 29 baseline and 53 direct, including each read failed separately in all 7 SD modes and a preinitialized control |
+| Counted | Register replay of rebuilt `50e09ff4` | 42 starts from `_main` to BL31 or `hang`, with each read partly corrupted in each mode |
 | Counted | Reset comparison harness | 42 pairs of simulated starts. The rehearsal changed the delay arguments in memory only |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
 | Estimate | [Direct reads alone](LOADER_START.md#the-estimate) | 55 to 125 ms saved on an ordinary start |
@@ -60,7 +61,18 @@ and its tree at `0x4a056838`. Either header failure, a BL31 failure or a
 proper failure returned an error. SPL ignores a failed tree read, but the
 last sector of proper cleared even a pre-existing DTB header. Withholding
 that sector tail in a negative control made the check fail. FEL placement
-passed. None of these tests starts a handheld.
+passed. The rebuild matched the saved proposal byte for byte.
+
+For the second check, `spl-read.py --linked` takes a package directory.
+It first matches the ELF to the SPL on disk, then runs both U-Boot
+drivers against simulated I²C and Sunxi MMC registers. Only after the
+linked DRAM code returns does the test replace the RAM address probes
+with the actual scratch and load windows. The card supplies words through
+the FIFO and an optional late CRC error with half of a read corrupted.
+All seven choices of bus width and speed (including rejections) gave the
+expected clock divisors and placement. Read failures reached the same
+endpoints as in the QEMU test. I checked that restoring a stale tree
+header or corrupting any one of the three images makes the test fail.
 
 ### Power bus reset in SPL — build pending
 

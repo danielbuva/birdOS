@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Run the packaged SPL from _main to hang or BL31, with register-level SDHC.
+
+Unlike the QEMU control, this exercises the real legacy Sunxi MMC driver,
+including the clock, FIFO, command completion and error cleanup. All limits,
+clock divisors and memory windows here are specific to the H700 build.
+"""
+from collections import defaultdict
+from importlib import import_module
+import struct
+
+import unicorn
+from unicorn import arm64_const as reg
+
+from spl_image import Package
+
+dram = import_module("spl-dram")
+sd = import_module("spl-read")
+MMC, CLOCK = 0x04020000, 0x03001830
+ATF, PROPER = 0x40000000, 0x4a000000
+
+
+class Boot(dram.TwsiBoard):
+    def __init__(self, pkg, caps, fail=0, low=False, busy=0):
+        self.pkg = pkg
+        self.images, blocks = sd.layout(pkg.fit)
+        self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
+        self.dtb = PROPER + len(self.images["uboot"][0])
+        self.expected = [(96, 1), (96, blocks)]
+        for name, _ in sd.DIRECT:
+            data, sector = self.images[name]
+            if sector is None:
+                raise ValueError("register replay expects fit-direct")
+            self.expected.append((96 + sector, (len(data) + 511) // 512))
+        self.caps, self.fail, self.busy = caps, fail, busy
+        self.app = False
+        self.polls = 0
+        self.fifo = []
+        self.host = defaultdict(int)
+        self.transfers = []
+        self.refusals = []
+        super().__init__(pkg, low=low)
+        assert self.result == "done" and self.pmic[0x85] == (70 if low else 60)
+        self.load()
+
+    def load(self):
+        # Retain all CPU and peripheral state. Replace the training model
+        # only after board_init_f returns. Map just the firmware windows,
+        # header, relocated stack, simple allocator and SPL's BSS.
+        uc = self.uc
+        uc.hook_del(self.count_hook)
+        uc.mem_unmap(ATF, 1 << 32)
+        uc.mem_map(ATF, 0x40000)
+        uc.mem_map(PROPER - 0x1000, 0x81000)
+        uc.mem_map(0x4fc00000, 0x200000)
+        uc.mem_map(0x4ff80000, 0x1000)
+        uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
+        self.calls[self.sym["get_timer"]] = self.timer
+        halt = self.sym["hang"]
+        uc.hook_add(unicorn.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=halt, end=halt)
+        uc.emu_start(self.end_address, ATF, count=6_000_000)
+        self.pc = uc.reg_read(reg.UC_ARM64_REG_PC)
+
+    def timer(self):
+        # Deterministic progress for polling and timeout tests only.
+        self.now += 100
+        self.leave(self.now // 1000 - self.x(0))
+
+    def read(self, uc, offset, size, data):
+        r = offset + 0x01000000 - MMC
+        if not 0 <= r < 0x1000:
+            return super().read(uc, offset, size, data)
+        assert size == 4
+        if r == 0x3c:  # FIFO level in 32-bit words, or empty
+            return min(32, len(self.fifo)) << 17 if self.fifo else 4
+        if r == 0x200:
+            assert self.host[0] & (1 << 31) and self.fifo
+            return self.fifo.pop()
+        return self.host[r]
+
+    def write(self, uc, offset, size, value, data):
+        r = offset + 0x01000000 - MMC
+        if not 0 <= r < 0x1000:
+            return super().write(uc, offset, size, value, data)
+        assert size == 4
+        if r == 0:
+            if value & 2:
+                assert not self.fifo, "reset with unconsumed FIFO"
+            self.host[0] = value & ~7  # reset bits self-clear
+        elif r == 0x38:
+            self.host[r] &= ~value     # RINT is write-one-to-clear
+        elif r == 0x18:
+            assert value >> 31
+            self.host[r] = value & 0x7fffffff
+            if not value & (1 << 21):  # clock-only command
+                self.command(value)
+        else:
+            self.host[r] = value
+
+    @property
+    def settings(self):
+        return (1, 4, 8)[self.host[0xc]], self.regs[CLOCK]
+
+    def command(self, cmd):
+        index = cmd & 63
+        arg = self.host[0x1c]
+        size = self.host[0x14] if cmd & (1 << 9) else 0
+        assert not cmd & (1 << 10), "card write"
+        assert self.app == (index in (41, 51) or (index == 6 and not size))
+        self.app = index == 55
+        assert not self.fifo and not self.host[0x38]
+        self.host[0x38] = 4  # command done
+        response = [0] * 4
+        buf = None
+        if index in (0, 2, 7):
+            pass
+        elif index == 3:
+            response[0] = 1 << 16
+        elif index == 8:
+            response[0] = arg
+        elif index == 55:
+            response[0] = 0x120
+        elif index == 41:
+            assert self.settings == (1, 0x8000020e)  # 24 MHz / 4 / 15
+            response[0] = 0xff8000 | (0xc0000000 if self.polls >= self.busy else 0)
+            self.polls += 1
+        elif index == 9:
+            # Same synthetic SDHC as the callback control in spl-read.c.
+            blocks = 123473920 // 1024 - 1
+            response = [0x400e0032, 0x5b590000 | (blocks >> 16), (blocks << 16) & 0xffffffff, 0x02400001]
+        elif index == 51:
+            buf = bytes([2, 5 if self.caps & sd.WIDE else 1, 0x80]) + bytes(5)
+        elif index == 6 and not size:
+            assert arg == 0 or (arg == 2 and self.caps & sd.WIDE)
+            if arg and self.caps & sd.REFUSE_WIDTH:
+                self.refusals.append(sd.W4)
+                self.host[0x38] = 0x40  # response CRC error
+        elif index == 6:
+            buf = bytearray(64)
+            buf[13] = 1 | (self.caps & sd.HIGH_SPEED)
+            if arg >> 31 and arg & 15 == 1:
+                if self.caps & sd.REFUSE_SPEED:
+                    self.refusals.append(("refused_speed_at_width", self.settings[0]))
+                elif self.caps & sd.HIGH_SPEED:
+                    buf[16] = 1
+        elif index == 16:
+            assert arg == 512
+        elif index in (17, 18):
+            assert self.host[0x10] == 512 and size and size % 512 == 0
+            assert (index == 18) == (size > 512) == bool(cmd & (1 << 12))  # auto-stop
+            width, mhz, _ = sd.MODES[self.caps]
+            assert self.settings == (width, 0x8100000b if mhz == 50 else 0x8100010b)
+            assert (arg, size // 512) == self.expected[len(self.transfers)]
+            self.transfers.append((arg, size // 512))
+            start = (arg - 96) * 512
+            buf = self.fit[start:start + size]
+            if len(self.transfers) == self.fail:
+                # A late data CRC error, with half an image already present.
+                self.host[0x38] |= 0x80
+                buf = buf[:size // 2] + bytes(size // 2)
+        else:
+            raise ValueError(f"unexpected CMD{index}({arg:#x})")
+        if buf is not None:
+            assert size == len(buf)
+            self.host[0x38] |= 1 << (14 if cmd & (1 << 12) else 3)
+            self.fifo = list(reversed(struct.unpack(f"<{size // 4}I", buf)))
+        for i, value in enumerate(reversed(response) if cmd & 128 else response):
+            self.host[0x20 + 4 * i] = value
+
+    def check(self):
+        assert self.polls == self.busy + 1
+        assert self.refusals == list(sd.MODES[self.caps][2])
+        assert self.transfers == self.expected[:self.fail or 5] and not self.fifo
+        if 1 <= self.fail <= 4:
+            assert self.pc == self.sym["hang"], hex(self.pc)
+            return
+        assert self.pc == ATF, hex(self.pc)
+        for name, address in sd.DIRECT:
+            expected = self.images[name][0]
+            if self.fail == 5 and address is None:
+                expected = bytes(8)
+            assert self.uc.mem_read(address or self.dtb, len(expected)) == expected, name
+
+
+def check_linked(folder):
+    pkg = Package(folder)
+    import_module("fel-image").check(pkg.spl + pkg.fit)
+    for caps in sd.MODES:
+        for fail in range(6):
+            Boot(pkg, caps, fail, low=bool(fail % 2)).check()
+    print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {6 * len(sd.MODES)} register replays. "
+          "All modes, each partial read, stale tree and final placement.")

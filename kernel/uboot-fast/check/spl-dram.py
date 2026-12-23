@@ -107,7 +107,7 @@ class Board:
         self.calls = {sym[k]: v for k, v in calls.items()}
         for address in self.calls:
             uc.hook_add(unicorn.UC_HOOK_CODE, self.call, begin=address, end=address)
-        uc.hook_add(unicorn.UC_HOOK_CODE, self.count)
+        self.count_hook = uc.hook_add(unicorn.UC_HOOK_CODE, self.count)
         self.sym = sym
         try:
             uc.emu_start(sym["_main"], 0, count=30_000_000)

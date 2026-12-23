@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the pinned SPL's SD setup and firmware reads in QEMU, without a disk or a board."""
+"""Replay the pinned SD path in QEMU or the linked SPL and MMC registers in Unicorn."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -187,10 +187,17 @@ def check(work, path, reviewed=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linked", action="store_true",
+                        help="use fit-direct build directories containing loader.bin and spl.elf")
     parser.add_argument("loader", type=Path, nargs="+",
                         help="offline loader files, SPL followed by FIT: the pinned one, then "
                              "candidates with its first stage")
     args = parser.parse_args()
+    if args.linked:
+        from spl_card import check_linked
+        for folder in args.loader:
+            check_linked(folder)
+        sys.exit(0)
     with tempfile.TemporaryDirectory() as tmp:
         build(Path(tmp))
         spl = None

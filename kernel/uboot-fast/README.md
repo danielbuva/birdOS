@@ -82,6 +82,15 @@ in the environment for this check.
 python3 -B kernel/uboot-fast/check/spl-dram.py --compare "$REFERENCE" "$CANDIDATE"
 ```
 
+To run all the way from `_main` through the linked Sunxi MMC driver in
+a `fit-direct` package, use the same tools. This checks the command and
+register traffic, simulated faults and firmware placement. The ordinary
+QEMU check above still requires the accepted SPL.
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-read.py --linked "$CANDIDATE"
+```
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.
