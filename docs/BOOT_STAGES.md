@@ -228,6 +228,14 @@ unless it says measured.
 
 **What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
+**For the loader after 2**, from Codex's map of the first stage (branch `codex/loader-web`). Source and counts only, tried nowhere:
+
+- **The 2 ms after the power chip's bus reset can go** (`spl:twsi_i2c_init`). Linux's `i2c-mv64xxx` writes the same 0
+  to the same register and goes on at once, on every start of every unit. The first exchange still has to be checked by its
+  acknowledge, as it is today, and a unit's bus must come up over many starts.
+- **The loader's own device tree moves down by eight bytes** with the data cache off, 35,848 bytes, about 1 ms by guess.
+  Placing it right when the package is made saves the move, if the card controller's alignment still holds.
+
 **Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
 usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
 menu near 1.46 (measured on B). These estimates come from different units, so this is a direction and

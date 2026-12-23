@@ -4354,6 +4354,13 @@ static int run_card_menu_tests(void) {
     u8 tile[MENU_TILES], tile_seen[MENU_TILES];
     int ok = 1;
 
+    {
+        /* A longer line must not look behind the end of the name. */
+        static const char name[16] = "GB";
+        ok &= check(line_is("GB", 2U, name) && !line_is("GBxx", 4U, name) &&
+                        !line_is("G", 1U, name) && !line_is("GC", 2U, name),
+                    "a longer line passed for a shorter name");
+    }
     memset(padded, ' ', sizeof(padded) - 2U);
     {
         static const char some[] =
