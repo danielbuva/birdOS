@@ -37,27 +37,25 @@ its own name, and its own art or permission.
 
 ## Results
 
-**On A, build 15 with Loader 1, started from memory, 2026-12-23.** Linux time in ms, median and range
-of five starts each, alternating:
+**On A, build 15 with Loader 1, started from memory, 2026-12-23.** Fifth version, four starts each,
+alternating, Linux time in ms, median and every start:
 
-| | Today's menu | Shelf, second version |
+| | Today's menu | Shelf |
 | --- | --- | --- |
-| Usable | 128 (127-131) | 133 (132-135) |
-| Storage ready | 427 (425-429) | 428 (425-434) |
-| Applications ready | 790 (780-800) | 790 (790-810) |
+| Usable | 127 (129, 127, 127, 127) | 131.5 (130, 132, 131, 133) |
+| Storage ready | 429.5 (430, 426, 429, 431) | 431 (433, 429, 427, 434) |
+| Applications ready | 795 (790, 780, 800, 880) | 825 (800, 790, 850, 940) |
+| of which `bird-mounts` | 46, 45, 62, 125 | 46, 44, 101, 193 |
 
-- The first version read about 20 cartridge pictures as soon as storage was there. Applications came
-  300 ms later and storage 31 ms. The card now belongs to the start until `application-contract-ready`;
-  after that one picture at a time is read at idle priority. The storage signal is answered first.
-- Fourth version, four starts each: usable 135.5 against 128, storage 433.5 against 430, applications 855 against
-  790. It had gone back to the last used cartridge at power-on and read its pictures while the applications loaded.
-  The fifth version stays on the first cartridge until a game has been played. **Not measured on a unit yet.**
-- Separately, in about one start of six, `bird-mounts` takes 80 to 150 ms instead of 45 and applications wait for
-  it, with either menu.
-- Motion, fourth version: 2 late pictures in 1,119 for steps, holding, letters, consoles and settings, drawing 7 to
-  8.5 ms on average for the shelf. The picker's movement does not hold 60 Hz: 7 late in 68, and 20 in 29 when
-  pressing inside it, worst drawing 23 ms. The fifth version shares pictures over 120,000 pixels between three
-  cores: 2.5 to 3 times faster on a computer. **Not measured on a unit yet.**
+- **The menu is usable about 4 ms later.** The slow applications are the starts with slow mounts, a card write in
+  bird-init that both menus meet. In the two starts each without it applications came at 800 and 790 against 790 and
+  780. Four starts can't show whether the shelf adds a few ms there.
+- **An early menu must leave the card alone until `application-contract-ready`.** The first version read about 20
+  pictures at storage ready: applications 300 ms later, storage 31 ms. The fourth went back to the last used
+  cartridge at power-on and read its pictures: applications about 65 ms later (four starts).
+- **Motion holds 60 Hz: 1 late picture in 1,247** over steps, holding, reversing, the picker, presses inside its
+  movement, letters, consoles and settings. Drawing takes 3 to 4 ms on average, a press is drawn after 8 to 15 ms on
+  average and 23.6 at worst. With one core the picker missed 20 of 29 pictures when pressed inside its movement.
 - Early archive, the menu's part packed: 453,836 bytes with today's menu, 428,701 with this one
   (`split.py --light`). Unpacked 1.0 against 2.9 MB.
 
