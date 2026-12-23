@@ -1,0 +1,806 @@
+caller	site	type	callee	target	count	first	evidence	condition	inclusive	wait_us	own	outcome	own_sram_loads	own_sram_stores	own_dram_loads	own_dram_stores	own_reg_loads	own_reg_stores	own_card_bytes	inclusive_sram_loads	inclusive_sram_stores	inclusive_dram_loads	inclusive_dram_stores	inclusive_reg_loads	inclusive_reg_stores	inclusive_card_bytes	own_wait_us	inclusive_wait_us
+bird-boot:BIT_initDStream@fse_decompress.c	0x4a00e164	return	bird-boot:FSE_decompress_wksp_body_default	0x4a00e308	90	97922	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@fse_decompress.c	0x4a00e164	return	bird-boot:FSE_decompress_wksp_body_default	0x4a00e778	100	97540	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress1X1_usingDTable_internal.isra.0	0x4a004c38	8	137870	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a00550c	200	97548	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005528	200	97550	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005544	200	97552	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a00555c	200	97554	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a0062fc	6	144535	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006318	6	144537	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006334	6	144539	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@huf_decompress.c	0x4a004b64	return	bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a00634c	6	144541	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:BIT_initDStream@zstd_decompress_block.c	0x4a009a04	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c7ec	226	97587	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:FSE_buildDTable_internal	0x4a00e044	return	bird-boot:FSE_decompress_wksp_body_default	0x4a00e2e0	190	97538	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:FSE_decompress_wksp_bmi2	0x4a00ec00	tail	bird-boot:FSE_decompress_wksp_body_default	0x4a00e210	190	97531	recorded	modeled bird-boot	1074681	0	797749	returns via inherited link	0	0	177754	50750	0	0	0	0	0	202012	94388	0	0	0	0	0
+bird-boot:FSE_decompress_wksp_body_default	0x4a00e270	call	bird-boot:FSE_readNCount_bmi2	0x4a00de70	190	97532	recorded	modeled bird-boot	93378	0	190	returns	0	0	0	0	0	0	0	0	0	3096	15308	0	0	0	0	0
+bird-boot:FSE_decompress_wksp_body_default	0x4a00e2dc	call	bird-boot:FSE_buildDTable_internal	0x4a00dea0	190	97537	recorded	0x4a00e2c0 b.lo #0x4a00e334 falls through on straight-line approach	179564	0	179564	returns	0	0	20782	27380	0	0	0	0	0	20782	27380	0	0	0	0	0
+bird-boot:FSE_decompress_wksp_body_default	0x4a00e304	call	bird-boot:BIT_initDStream@fse_decompress.c	0x4a00e0e0	90	97921	recorded	0x4a00e2fc cbnz w0, #0x4a00e770 falls through on straight-line approach	1890	0	1890	returns	0	0	180	450	0	0	0	0	0	180	450	0	0	0	0	0
+bird-boot:FSE_decompress_wksp_body_default	0x4a00e330	return	bird-boot:HUF_readStats_body_default	0x4a00dae4	190	97541	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:FSE_decompress_wksp_body_default	0x4a00e774	call	bird-boot:BIT_initDStream@fse_decompress.c	0x4a00e0e0	100	97539	recorded	modeled bird-boot	2100	0	2100	returns	0	0	200	500	0	0	0	0	0	200	500	0	0	0	0	0
+bird-boot:FSE_readNCount	0x4a00de80	tail	bird-boot:FSE_readNCount_body_default	0x4a00dbb0	591	97560	recorded	modeled bird-boot	521386	0	493445	returns via inherited link	0	0	20666	20414	0	0	0	0	0	20666	26708	0	0	0	0	0
+bird-boot:FSE_readNCount_bmi2	0x4a00de70	tail	bird-boot:FSE_readNCount_body_default	0x4a00dbb0	190	97533	recorded	modeled bird-boot	93188	0	53858	returns via inherited link	0	0	3096	3148	0	0	0	0	0	3096	15308	0	0	0	0	0
+bird-boot:FSE_readNCount_body_default	0x4a00dbf4	call	bird-boot:memcpy	0x4a003a90	0		static	0x4a00dbe0 b.hi #0x4a00dc38 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:FSE_readNCount_body_default	0x4a00dc0c	call	bird-boot:FSE_readNCount_body_default	0x4a00dbb0	0		static	0x4a00dbe0 b.hi #0x4a00dc38 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:FSE_readNCount_body_default	0x4a00dc48	call	bird-boot:memset	0x4a003bd0	781	97534	recorded	modeled bird-boot	67271	0	67271	returns	0	0	0	18454	0	0	0	0	0	0	18454	0	0	0	0	0
+bird-boot:FSE_readNCount_body_default	0x4a00de4c	return	bird-boot:FSE_decompress_wksp_body_default	0x4a00e274	190	97536	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:FSE_readNCount_body_default	0x4a00de4c	return	bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e5c	591	97563	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress1X1_DCtx_wksp_bmi2	0x4a0088dc	call	bird-boot:HUF_readDTableX1_wksp_bmi2	0x4a007e30	4	139455	recorded	modeled bird-boot	46365	0	19939	returns	0	0	2263	4125	0	0	0	0	0	7477	6464	0	0	0	0	0
+bird-boot:HUF_decompress1X1_DCtx_wksp_bmi2	0x4a008914	tail	bird-boot:HUF_decompress1X1_usingDTable_internal.isra.0	0x4a004c10	4	139474	recorded	0x4a0088ec b.ls #0x4a008918 falls through on straight-line approach	7763	0	7679	returns via inherited link	0	0	1524	680	0	0	0	0	0	1532	700	0	0	0	0	0
+bird-boot:HUF_decompress1X1_usingDTable_internal.isra.0	0x4a004c34	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	8	137869	recorded	modeled bird-boot	168	0	168	returns	0	0	16	40	0	0	0	0	0	16	40	0	0	0	0	0
+bird-boot:HUF_decompress1X1_usingDTable_internal.isra.0	0x4a004dc8	return	bird-boot:ZSTD_decodeLiteralsBlock	0x4a00b9e4	4	139477	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress1X1_usingDTable_internal.isra.0	0x4a004dc8	return	bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd20	4	137871	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress1X2_usingDTable_internal.isra.0	0x4a004ee0	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	0		static	The literal block uses the single-stream two-symbol Huffman decoder. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress1X_usingDTable_bmi2	0x4a008898	tail	bird-boot:HUF_decompress1X2_usingDTable_internal.isra.0	0x4a004ec0	0		static	The literal block uses the single-stream two-symbol Huffman decoder.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress1X_usingDTable_bmi2	0x4a00889c	tail	bird-boot:HUF_decompress1X1_usingDTable_internal.isra.0	0x4a004c10	4	137868	recorded	modeled bird-boot	6443	0	6359	returns via inherited link	0	0	1263	563	0	0	0	0	0	1271	583	0	0	0	0	0
+bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a0054f4	return	bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd44	180	97555	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a0054f4	return	bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bdd0	20	106717	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005508	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	200	97547	recorded	modeled bird-boot	4200	0	4200	returns	0	0	400	1000	0	0	0	0	0	400	1000	0	0	0	0	0
+bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005524	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	200	97549	recorded	0x4a005510 b.hi #0x4a0054e8 falls through on straight-line approach	4200	0	4200	returns	0	0	400	1000	0	0	0	0	0	400	1000	0	0	0	0	0
+bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005540	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	200	97551	recorded	0x4a00552c b.hi #0x4a0054e8 falls through on straight-line approach	4200	0	4200	returns	0	0	400	1000	0	0	0	0	0	400	1000	0	0	0	0	0
+bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005558	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	200	97553	recorded	0x4a005548 b.hi #0x4a0054e8 falls through on straight-line approach	4200	0	4200	returns	0	0	400	1000	0	0	0	0	0	400	1000	0	0	0	0	0
+bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a0062e4	return	bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd44	6	144542	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a0062f8	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	6	144534	recorded	modeled bird-boot	126	0	126	returns	0	0	12	30	0	0	0	0	0	12	30	0	0	0	0	0
+bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006314	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	6	144536	recorded	0x4a006300 b.hi #0x4a0062d8 falls through on straight-line approach	126	0	126	returns	0	0	12	30	0	0	0	0	0	12	30	0	0	0	0	0
+bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006330	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	6	144538	recorded	0x4a00631c b.hi #0x4a0062d8 falls through on straight-line approach	126	0	126	returns	0	0	12	30	0	0	0	0	0	12	30	0	0	0	0	0
+bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006348	call	bird-boot:BIT_initDStream@huf_decompress.c	0x4a004ae0	6	144540	recorded	0x4a006338 b.hi #0x4a0062d8 falls through on straight-line approach	126	0	126	returns	0	0	12	30	0	0	0	0	0	12	30	0	0	0	0	0
+bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a00897c	call	bird-boot:HUF_selectDecoder	0x4a008810	186	97525	recorded	0x4a008954 cbz x4, #0x4a008a60 falls through on straight-line approach	3348	0	3348	returns	0	0	744	0	0	0	0	0	0	744	0	0	0	0	0	0
+bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a00899c	call	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0082d0	6	143808	recorded	0x4a008980 cbz w0, #0x4a0089d8 falls through on straight-line approach	220608	0	96698	returns	0	0	21076	8414	0	0	0	0	0	36157	17658	0	0	0	0	0
+bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a0089d4	tail	bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006260	6	144533	recorded	0x4a0089ac b.ls #0x4a008a48 falls through on straight-line approach	479175	0	478671	returns via inherited link	0	0	134065	44847	0	0	0	0	0	134113	44967	0	0	0	0	0
+bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a0089f0	call	bird-boot:HUF_readDTableX1_wksp_bmi2	0x4a007e30	180	97527	recorded	modeled bird-boot	3098956	0	1477600	returns	0	0	184353	252417	0	0	0	0	0	512314	390872	0	0	0	0	0
+bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a008a28	tail	bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005470	180	97546	recorded	0x4a008a00 b.ls #0x4a008a48 falls through on straight-line approach	15831158	0	15816038	returns via inherited link	0	0	3441099	1675990	0	0	0	0	0	3442539	1679590	0	0	0	0	0
+bird-boot:HUF_decompress4X_usingDTable_bmi2	0x4a008938	tail	bird-boot:HUF_decompress4X2_usingDTable_internal_default	0x4a006260	0		static	0x4a008934 cbz w5, #0x4a00893c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_decompress4X_usingDTable_bmi2	0x4a00893c	tail	bird-boot:HUF_decompress4X1_usingDTable_internal_default	0x4a005470	20	106708	recorded	modeled bird-boot	1651616	0	1649936	returns via inherited link	0	0	358997	174871	0	0	0	0	0	359157	175271	0	0	0	0	0
+bird-boot:HUF_fillDTableX2ForWeight	0x4a0049b4	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0086fc	757	144219	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_fillDTableX2ForWeight	0x4a0049fc	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0086fc	40	144467	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_fillDTableX2ForWeight	0x4a004a38	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0086fc	86	144387	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_fillDTableX2ForWeight	0x4a004a90	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0086fc	12	144531	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_fillDTableX2ForWeight	0x4a004ad4	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0086fc	1197	143831	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readDTableX1_wksp_bmi2	0x4a007e88	call	bird-boot:HUF_readStats_wksp	0x4a00de90	184	97528	recorded	modeled bird-boot	1647782	0	184	returns	0	0	0	0	0	0	0	0	0	333175	140794	0	0	0	0	0
+bird-boot:HUF_readDTableX1_wksp_bmi2	0x4a00810c	return	bird-boot:HUF_decompress1X1_DCtx_wksp_bmi2	0x4a0088e0	4	139473	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readDTableX1_wksp_bmi2	0x4a00810c	return	bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a0089f4	180	97545	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008320	call	bird-boot:memset	0x4a003bd0	6	143809	recorded	0x4a0082ec b.ls #0x4a00873c falls through on straight-line approach	276	0	276	returns	0	0	0	60	0	0	0	0	0	0	60	0	0	0	0	0
+bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008334	call	bird-boot:memset	0x4a003bd0	6	143811	recorded	modeled bird-boot	294	0	294	returns	0	0	0	66	0	0	0	0	0	0	66	0	0	0	0	0
+bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008370	call	bird-boot:HUF_readStats_wksp	0x4a00de90	6	143813	recorded	0x4a00833c b.hi #0x4a00872c falls through on straight-line approach	60049	0	6	returns	0	0	0	0	0	0	0	0	0	11967	4724	0	0	0	0	0
+bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008574	call	bird-boot:HUF_fillDTableX2ForWeight	0x4a004950	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0086f8	call	bird-boot:HUF_fillDTableX2ForWeight	0x4a004950	2092	143830	recorded	0x4a0086bc b.le #0x4a008708 falls through on straight-line approach	63291	0	63291	returns	0	0	3114	4394	0	0	0	0	0	3114	4394	0	0	0	0	0
+bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a0087b0	return	bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a0089a0	6	144532	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readStats_body_default	0x4a00da50	call	bird-boot:memset	0x4a003bd0	0		static	0x4a00da40 b.hi #0x4a00da18 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readStats_body_default	0x4a00dab4	return	bird-boot:HUF_readDTableX1_wksp_bmi2	0x4a007e8c	184	97544	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readStats_body_default	0x4a00dab4	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008374	6	143829	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:HUF_readStats_body_default	0x4a00dae0	call	bird-boot:FSE_decompress_wksp_bmi2	0x4a00ec00	190	97530	recorded	0x4a00dac4 b.lo #0x4a00db08 falls through on straight-line approach	1074871	0	190	returns	0	0	0	0	0	0	0	0	0	202012	94388	0	0	0	0	0
+bird-boot:HUF_readStats_body_default	0x4a00dafc	call	bird-boot:memset	0x4a003bd0	190	97542	recorded	0x4a00daec b.hi #0x4a00db08 falls through on straight-line approach	8740	0	8740	returns	0	0	0	1900	0	0	0	0	0	0	1900	0	0	0	0	0
+bird-boot:HUF_readStats_wksp	0x4a00de90	tail	bird-boot:HUF_readStats_body_default	0x4a00d9b0	190	97529	recorded	modeled bird-boot	1707641	0	624030	returns via inherited link	0	0	143130	49230	0	0	0	0	0	345142	145518	0	0	0	0	0
+bird-boot:HUF_selectDecoder	0x4a008854	return	bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a008980	186	97526	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_DCtx_selectFrameDDict.part.0	0x4a008bb4	call	bird-boot:xxh64	0x4a00ec50	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_DCtx_selectFrameDDict.part.0	0x4a008bd4	call	bird-boot:ZSTD_getDictID_fromDDict	0x4a008af0	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_DCtx_selectFrameDDict.part.0	0x4a008bf8	call	bird-boot:ZSTD_freeDDict	0x4a008a70	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildFSETable_body_default.isra.0	0x4a009c54	return	bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e90	591	97565	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009dd8	return	bird-boot:ZSTD_decodeSeqHeaders	0x4a00bf1c	208	97566	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009dd8	return	bird-boot:ZSTD_decodeSeqHeaders	0x4a00bf80	189	97575	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009dd8	return	bird-boot:ZSTD_decodeSeqHeaders	0x4a00bfe4	211	97584	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e40	return	bird-boot:ZSTD_decodeSeqHeaders	0x4a00bf1c	18	137803	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e40	return	bird-boot:ZSTD_decodeSeqHeaders	0x4a00bf80	37	115640	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e40	return	bird-boot:ZSTD_decodeSeqHeaders	0x4a00bfe4	15	137807	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e58	call	bird-boot:FSE_readNCount	0x4a00de80	591	97559	recorded	modeled bird-boot	521977	0	591	returns	0	0	0	0	0	0	0	0	0	20666	26708	0	0	0	0	0
+bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009e8c	call	bird-boot:ZSTD_buildFSETable_body_default.isra.0	0x4a009ab0	591	97564	recorded	0x4a009e70 b.lo #0x4a009ea8 falls through on straight-line approach	6401220	0	6401220	returns	0	0	877656	1247673	0	0	0	0	0	877656	1247673	0	0	0	0	0
+bird-boot:ZSTD_checkContinuity	0x4a00d980	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a008fc4	462	97470	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_checkContinuity	0x4a00d9a0	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a008fc4	1	97449	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_customFree	0x4a00ec44	indirect-tail	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeFrameHeader	0x4a008ec8	call	bird-boot:ZSTD_getFrameHeader_advanced	0x4a008cb0	1	97474	recorded	modeled bird-boot	100	0	74	returns	0	0	6	13	0	0	0	0	0	9	13	0	0	0	0	0
+bird-boot:ZSTD_decodeFrameHeader	0x4a008f20	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a00920c	1	97484	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeFrameHeader	0x4a008f4c	call	bird-boot:ZSTD_DCtx_selectFrameDDict.part.0	0x4a008b80	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeFrameHeader	0x4a008f68	call	bird-boot:xxh64_reset	0x4a00ef20	1	97478	recorded	modeled bird-boot	120	0	33	returns	0	0	4	8	0	0	0	0	0	14	28	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00b8ac	call	bird-boot:memcpy	0x4a003a90	0		static	0x4a00b8a4 b.eq #0x4a00bdd8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00b8e4	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c0a0	202	97556	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00b9e0	call	bird-boot:HUF_decompress1X1_DCtx_wksp_bmi2	0x4a0088a0	4	139454	recorded	0x4a00b9c4 cbz w6, #0x4a00bd28 falls through on straight-line approach	54248	0	120	returns	0	0	28	28	0	0	0	0	0	9037	7192	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00baa0	call	bird-boot:memset	0x4a003bd0	0		static	0x4a00ba70 cbz w5, #0x4a00bd9c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bb84	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c0a0	24	106718	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bc40	call	bird-boot:memset	0x4a003bd0	0		static	0x4a00bc08 b.ls #0x4a00bdfc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bc54	call	bird-boot:memset	0x4a003bd0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd1c	call	bird-boot:HUF_decompress1X_usingDTable_bmi2	0x4a008890	4	137867	recorded	0x4a00bd18 cbz w6, #0x4a00bdcc falls through on straight-line approach	6455	0	12	returns	0	0	4	0	0	0	0	0	0	1275	583	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd40	call	bird-boot:HUF_decompress4X_hufOnly_wksp_bmi2	0x4a008940	186	97524	recorded	modeled bird-boot	19640313	0	7068	returns	0	0	1302	1302	0	0	0	0	0	4127169	2134389	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd64	call	bird-boot:memcpy	0x4a003a90	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bd78	call	bird-boot:memmove	0x4a003b00	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bdcc	call	bird-boot:HUF_decompress4X_usingDTable_bmi2	0x4a008930	20	106707	recorded	modeled bird-boot	1651676	0	60	returns	0	0	20	0	0	0	0	0	0	359177	175271	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bddc	call	bird-boot:memcpy	0x4a003a90	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeLiteralsBlock	0x4a00bdf4	call	bird-boot:memcpy	0x4a003a90	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeSeqHeaders	0x4a00be68	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c0f4	226	97585	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decodeSeqHeaders	0x4a00bf18	call	bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009d40	226	97558	recorded	modeled bird-boot	2717575	0	8634	returns	0	0	2468	2016	0	0	0	0	0	359235	515329	0	0	0	0	0
+bird-boot:ZSTD_decodeSeqHeaders	0x4a00bf7c	call	bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009d40	226	97567	recorded	modeled bird-boot	1442933	0	8444	returns	0	0	2449	1997	0	0	0	0	0	189916	260583	0	0	0	0	0
+bird-boot:ZSTD_decodeSeqHeaders	0x4a00bfe0	call	bird-boot:ZSTD_buildSeqTable.constprop.0	0x4a009d40	226	97576	recorded	modeled bird-boot	2788422	0	8655	returns	0	0	2465	2107	0	0	0	0	0	356553	504589	0	0	0	0	0
+bird-boot:ZSTD_decompressBegin	0x4a009488	return	bird-boot:unpack_begin	0x4a0032fc	1	97357	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal	0x4a00d95c	tail	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c050	226	97522	recorded	0x4a00d958 b.hi #0x4a00d960 falls through on straight-line approach	218078860	0	189703061	returns via inherited link	0	0	46998902	27633366	0	0	0	0	0	52414184	31246890	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c09c	call	bird-boot:ZSTD_decodeLiteralsBlock	0x4a00b7d0	226	97523	recorded	modeled bird-boot	21373345	0	20653	returns	0	0	2937	3342	0	0	0	0	0	4499595	2320777	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c0cc	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a0092b8	226	97596	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c0f0	call	bird-boot:ZSTD_decodeSeqHeaders	0x4a00be20	226	97557	recorded	modeled bird-boot	6974896	0	25966	returns	0	0	4291	6554	0	0	0	0	0	909995	1287055	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c1e4	call	bird-boot:BIT_initDStream@zstd_decompress_block.c	0x4a009980	0		static	0x4a00c1a8 b.ne #0x4a00c7a0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c1fc	call	bird-boot:ZSTD_initFseState	0x4a009ed0	0		static	0x4a00c1ec b.hi #0x4a00c728 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c208	call	bird-boot:ZSTD_initFseState	0x4a009ed0	0		static	0x4a00c1ec b.hi #0x4a00c728 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c214	call	bird-boot:ZSTD_initFseState	0x4a009ed0	0		static	0x4a00c1ec b.hi #0x4a00c728 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c3dc	call	bird-boot:memmove	0x4a003b00	0		static	0x4a00c3c8 b.hs #0x4a00ced8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c5f8	call	bird-boot:ZSTD_safecopyDstBeforeSrc	0x4a009670	0		static	The bounded copy has its destination before its source.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c6ac	call	bird-boot:memmove	0x4a003b00	0		static	0x4a00c69c b.hs #0x4a00d800 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c770	tail	bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a009f90	0		static	The decoder selects its long-distance sequence path.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c7e8	call	bird-boot:BIT_initDStream@zstd_decompress_block.c	0x4a009980	226	97586	recorded	0x4a00c7bc cbz w24, #0x4a00cc4c falls through on straight-line approach	4746	0	4746	returns	0	0	452	1130	0	0	0	0	0	452	1130	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c80c	call	bird-boot:ZSTD_initFseState	0x4a009ed0	226	97588	recorded	0x4a00c7f0 b.hi #0x4a00c728 falls through on straight-line approach	6328	0	6328	returns	0	0	1582	1356	0	0	0	0	0	1582	1356	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c818	call	bird-boot:ZSTD_initFseState	0x4a009ed0	226	97590	recorded	0x4a00c7f0 b.hi #0x4a00c728 falls through on straight-line approach	6328	0	6328	returns	0	0	1582	1356	0	0	0	0	0	1582	1356	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c824	call	bird-boot:ZSTD_initFseState	0x4a009ed0	226	97592	recorded	0x4a00c7f0 b.hi #0x4a00c728 falls through on straight-line approach	6328	0	6328	returns	0	0	1582	1356	0	0	0	0	0	1582	1356	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c9e0	call	bird-boot:memmove	0x4a003b00	0		static	0x4a00c9c4 b.hs #0x4a00ccf0 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cadc	call	bird-boot:memmove	0x4a003b00	0		static	0x4a00cacc cbz x26, #0x4a00caec falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cb1c	call	bird-boot:memcpy	0x4a003a90	0		static	0x4a00cb08 cbz x26, #0x4a00cb20 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cc78	call	bird-boot:memcpy	0x4a003a90	226	97594	recorded	0x4a00cc68 cbz x11, #0x4a00cc80 falls through on straight-line approach	3828	0	3828	returns	0	0	494	494	0	0	0	0	0	494	494	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cd04	call	bird-boot:memmove	0x4a003b00	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cdb0	call	bird-boot:ZSTD_execSequenceEnd	0x4a009850	0		static	The sequence is close enough to the buffer boundary to need checked output.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cee8	call	bird-boot:memmove	0x4a003b00	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cf54	call	bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a009710	0		static	The end of a sequence needs the split-literals path.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00d3ec	call	bird-boot:memmove	0x4a003b00	0		static	0x4a00d3cc b.hs #0x4a00d50c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00d524	call	bird-boot:memmove	0x4a003b00	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00d5ec	call	bird-boot:ZSTD_execSequenceEnd	0x4a009850	0		static	The sequence is close enough to the buffer boundary to need checked output.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00d7e8	call	bird-boot:ZSTD_execSequenceEnd	0x4a009850	0		static	The sequence is close enough to the buffer boundary to need checked output.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00d808	call	bird-boot:memmove	0x4a003b00	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue	0x4a0093e0	tail	bird-boot:ZSTD_decompressContinue.part.0	0x4a008f90	463	97447	recorded	modeled bird-boot	226432523	0	29363	returns via inherited link	0	0	7872	7170	0	0	0	0	0	54353421	31302930	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a008fc0	call	bird-boot:ZSTD_checkContinuity	0x4a00d970	463	97448	recorded	modeled bird-boot	2322	0	2322	returns	0	0	464	4	0	0	0	0	0	464	4	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a00901c	call	bird-boot:ZSTD_frameHeaderSize_internal	0x4a008b10	1	97450	recorded	0x4a009010 b.eq #0x4a00933c falls through on straight-line approach	26	0	26	returns	0	0	3	0	0	0	0	0	0	3	0	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a009040	call	bird-boot:memcpy	0x4a003a90	1	97452	recorded	0x4a00902c b.hi #0x4a00905c falls through on straight-line approach	32	0	32	returns	0	0	5	5	0	0	0	0	0	5	5	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a009074	return	bird-boot:unpack	0x4a003400	463	97454	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a0090d8	call	bird-boot:memcpy	0x4a003a90	1	150600	recorded	0x4a0090c8 cbz x25, #0x4a0092e8 falls through on straight-line approach	15372	0	15372	returns	0	0	5120	5120	0	0	0	0	0	5120	5120	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a009150	call	bird-boot:ZSTD_getcBlockSize	0x4a00b780	230	97502	recorded	modeled bird-boot	4591	0	4591	returns	0	0	460	690	0	0	0	0	0	460	690	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a0091bc	call	bird-boot:memcpy	0x4a003a90	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a0091f8	call	bird-boot:memcpy	0x4a003a90	1	97471	recorded	modeled bird-boot	32	0	32	returns	0	0	5	5	0	0	0	0	0	5	5	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a009208	call	bird-boot:ZSTD_decodeFrameHeader	0x4a008ea0	1	97473	recorded	modeled bird-boot	259	0	39	returns	0	0	12	8	0	0	0	0	0	35	49	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a009234	call	bird-boot:xxh64_digest	0x4a00f190	1	154559	recorded	modeled bird-boot	99	0	99	returns	0	0	7	0	0	0	0	0	0	7	0	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a009284	call	bird-boot:memset	0x4a003bd0	3	153330	recorded	0x4a009278 cbz x25, #0x4a0092f8 falls through on straight-line approach	116781	0	116781	returns	0	0	0	38912	0	0	0	0	0	0	38912	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a0092b4	call	bird-boot:ZSTD_decompressBlock_internal	0x4a00d950	226	97521	recorded	modeled bird-boot	218079764	0	904	returns	0	0	0	0	0	0	0	0	0	52414184	31246890	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a0092e0	call	bird-boot:xxh64_update	0x4a00efb0	230	97597	recorded	modeled bird-boot	8183882	0	8177113	returns	0	0	1924144	2963	0	0	0	0	0	1925266	4085	0	0	0	0	0
+bird-boot:ZSTD_decompressContinue.part.0	0x4a00934c	call	bird-boot:memcpy	0x4a003a90	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a038	call	bird-boot:BIT_initDStream@zstd_decompress_block.c	0x4a009980	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a0d8	call	bird-boot:ZSTD_initFseState	0x4a009ed0	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a0e4	call	bird-boot:ZSTD_initFseState	0x4a009ed0	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a0f0	call	bird-boot:ZSTD_initFseState	0x4a009ed0	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a378	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a3b8	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a7a0	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00a964	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00aaec	call	bird-boot:ZSTD_safecopyDstBeforeSrc	0x4a009670	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00abe0	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00ad0c	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00ad90	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00addc	call	bird-boot:ZSTD_safecopyDstBeforeSrc	0x4a009670	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00aebc	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00af2c	call	bird-boot:ZSTD_execSequenceEnd	0x4a009850	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b014	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b164	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b194	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b224	call	bird-boot:ZSTD_execSequenceEnd	0x4a009850	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b284	call	bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a009710	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b2d0	call	bird-boot:ZSTD_execSequenceEnd	0x4a009850	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b53c	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b54c	call	bird-boot:memmove	0x4a003b00	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_decompressSequencesLong_default.constprop.0	0x4a00b5a0	call	bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a009710	0		static	The decoder selects its long-distance sequence path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEnd	0x4a0098b8	call	bird-boot:ZSTD_safecopy	0x4a0094d0	0		static	The sequence is close enough to the buffer boundary to need checked output. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEnd	0x4a009904	call	bird-boot:memmove	0x4a003b00	0		static	The sequence is close enough to the buffer boundary to need checked output. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEnd	0x4a00991c	call	bird-boot:ZSTD_safecopy	0x4a0094d0	0		static	The sequence is close enough to the buffer boundary to need checked output. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEnd	0x4a009974	call	bird-boot:memmove	0x4a003b00	0		static	The sequence is close enough to the buffer boundary to need checked output. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a009774	call	bird-boot:ZSTD_safecopyDstBeforeSrc	0x4a009670	0		static	The end of a sequence needs the split-literals path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a0097c8	call	bird-boot:memmove	0x4a003b00	0		static	The end of a sequence needs the split-literals path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a0097e0	call	bird-boot:ZSTD_safecopy	0x4a0094d0	0		static	The end of a sequence needs the split-literals path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_execSequenceEndSplitLitBuffer	0x4a009838	call	bird-boot:memmove	0x4a003b00	0		static	The end of a sequence needs the split-literals path. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_frameHeaderSize_internal	0x4a008b74	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a009020	1	97451	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_frameHeaderSize_internal	0x4a008b74	return	bird-boot:ZSTD_getFrameHeader_advanced	0x4a008d54	1	97476	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_freeDDict	0x4a008aac	call	bird-boot:ZSTD_customFree	0x4a00ec20	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_freeDDict	0x4a008ac8	call	bird-boot:ZSTD_customFree	0x4a00ec20	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_getDictID_fromDDict	0x4a008af8	tail	bird-boot:ZSTD_getDictID_fromDict	0x4a009490	0		static	Linked dictionary handling path. Whether the fixed decoder configuration can take it is unknown. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_getFrameHeader_advanced	0x4a008d50	call	bird-boot:ZSTD_frameHeaderSize_internal	0x4a008b10	1	97475	recorded	modeled bird-boot	26	0	26	returns	0	0	3	0	0	0	0	0	0	3	0	0	0	0	0	0
+bird-boot:ZSTD_getFrameHeader_advanced	0x4a008e20	return	bird-boot:ZSTD_decodeFrameHeader	0x4a008ecc	1	97477	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_getcBlockSize	0x4a00b7cc	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a009154	230	97503	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_initFseState	0x4a009f88	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c810	226	97589	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_initFseState	0x4a009f88	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c81c	226	97591	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_initFseState	0x4a009f88	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00c828	226	97593	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_initStaticDCtx	0x4a008ca4	return	bird-boot:unpack_begin	0x4a0032e8	1	97355	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_isError	0x4a00ec18	return	bird-boot:unpack	0x4a003408	463	97456	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_isError	0x4a00ec18	return	bird-boot:unpack_begin	0x4a003300	1	97359	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:ZSTD_nextSrcSizeToDecompress	0x4a009394	return	bird-boot:unpack	0x4a003398	554	97369	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:_start	0x4a0000a8	call	bird-boot:boot	0x4a001610	1	2	recorded	0x4a00009c b.lo #0x4a000094 falls through on straight-line approach	236830398	0	493	handoff to linux:entry	13	0	32	48	4	7	0	13	0	55770016	31722537	16980	16633	6854656	0	939.48
+bird-boot:arriving	0x4a0013e4	call	bird-boot:cpu_clock	0x4a003880	91	97365	recorded	modeled bird-boot	455	0	455	returns	0	0	91	0	0	0	0	0	0	91	0	0	0	0	0	0
+bird-boot:arriving	0x4a0013f4	return	bird-boot:card_read	0x4a0020bc	1	151562	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:arriving	0x4a001408	tail	bird-boot:unpack	0x4a003320	90	97367	recorded	Kernel read progress reports a completed range and more bytes are due.	215098122	0	21923	returns via inherited link	0	0	6692	1964	0	0	0	0	0	51753325	29788105	6431	6423	0	0	364
+bird-boot:behind	0x4a0013a0	call	bird-boot:cpu_clock	0x4a003880	13	151569	recorded	modeled bird-boot	65	0	65	returns	0	0	13	0	0	0	0	0	0	13	0	0	0	0	0	0
+bird-boot:behind	0x4a0013b0	return	bird-boot:card_read	0x4a0020bc	1	154752	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:behind	0x4a0013c0	tail	bird-boot:unpack_behind	0x4a0034e0	12	151571	recorded	The archive read callback reports more bytes due.	11549551	0	48	returns via inherited link	0	0	12	0	0	0	0	0	0	2623598	1518860	0	0	0	0	0
+bird-boot:bird_panel_fdt	0x4a00487c	call	bird-boot:fdt_path_offset	0x4a010110	1	447172	recorded	0x4a00486c b.ne #0x4a004850 falls through on straight-line approach	427236	0	13	returns	0	0	4	4	0	0	0	0	0	57736	11025	0	0	0	0	0
+bird-boot:bird_panel_fdt	0x4a0048ac	call	bird-boot:fdt_setprop	0x4a010ba0	1	472129	recorded	modeled bird-boot	108690	0	22	returns	0	0	6	5	0	0	0	0	0	13295	2408	0	0	0	0	0
+bird-boot:bird_panel_fdt	0x4a0048bc	return	bird-boot:boot	0x4a00194c	1	482778	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_fdt	0x4a004918	call	bird-boot:bird_panel_mark	0x4a0043e0	1	217745	recorded	The panel power-mode read returned the awake bit.	3763559	0	63	returns	0	0	9	8	0	0	0	0	0	553266	150064	0	0	0	0	0
+bird-boot:bird_panel_fdt	0x4a004930	call	bird-boot:bird_panel_finish	0x4a0042e0	0		static	Panel stats exist and the state is BIRD_PANEL_WOKEN at tree handoff.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_file	0x4a004034	return	bird-boot:bird_panel_start	0x4a0047b8	1	97332	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_finish	0x4a004304	call	bird-boot:left	0x4a003ec0	0		static	Tree handoff begins while the panel is still in its wake interval. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_finish	0x4a004314	indirect	unknown	unknown	0		static	unknown register target if site reached	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_finish	0x4a00431c	call	bird-boot:bird_panel_step	0x4a004040	0		static	Tree handoff begins while the panel is still in its wake interval. Exact site predicate unknown.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a004408	call	bird-boot:fdt_node_offset_by_compatible	0x4a010440	1	217746	recorded	modeled bird-boot	1006268	0	4805	returns	0	0	258	6	0	0	0	0	0	147485	37122	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a004424	call	bird-boot:fdt_getprop	0x4a010150	1	276686	recorded	0x4a00440c tbnz w0, #0x1f, #0x4a0044f4 falls through on straight-line approach	4544	0	19	returns	0	0	6	6	0	0	0	0	0	722	251	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a004448	call	bird-boot:fdt_node_offset_by_phandle	0x4a010270	1	276961	recorded	0x4a004438 b.ne #0x4a0044f0 falls through on straight-line approach	1577652	0	3021	returns	0	0	5	5	0	0	0	0	0	236044	70960	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a004464	call	bird-boot:fdt_node_check_compatible	0x4a0103c0	1	372629	recorded	0x4a004450 tbnz w0, #0x1f, #0x4a0044f0 falls through on straight-line approach	1778	0	27	returns	0	0	7	6	0	0	0	0	0	306	60	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a004488	call	bird-boot:fdt_setprop	0x4a010ba0	1	372725	recorded	0x4a004468 cbnz w0, #0x4a0044f0 falls through on straight-line approach	54338	0	18	returns	0	0	5	5	0	0	0	0	0	7401	2210	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a0044b0	call	bird-boot:fdt_node_offset_by_compatible	0x4a010440	1	377222	recorded	modeled bird-boot	1007030	0	4805	returns	0	0	258	6	0	0	0	0	0	147600	37160	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a0044d8	call	bird-boot:fdt_setprop	0x4a010ba0	1	436206	recorded	0x4a0044b8 tbnz w0, #0x1f, #0x4a0044f0 falls through on straight-line approach	111886	0	22	returns	0	0	6	5	0	0	0	0	0	13699	2293	0	0	0	0	0
+bird-boot:bird_panel_mark	0x4a0044ec	return	bird-boot:bird_panel_fdt	0x4a00491c	1	447171	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_poll	0x4a0046a8	return	bird-boot:card_read	0x4a001ee8	338	50	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_poll	0x4a0046a8	return	bird-boot:unpack	0x4a003438	391	130847	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_poll	0x4a0046c0	call	bird-boot:bird_panel_step	0x4a004040	185	97334	recorded	modeled bird-boot	452302	0	5544	returns	0	0	2201	895	0	0	0	0	0	33648	3635	16357	16349	0	8.32	916.48
+bird-boot:bird_panel_poll	0x4a0046fc	return	bird-boot:card_read	0x4a001ee8	112	97378	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_poll	0x4a0046fc	return	bird-boot:load	0x4a0012c4	1	97352	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_poll	0x4a0046fc	return	bird-boot:unpack	0x4a003438	72	97464	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_start	0x4a004758	call	bird-boot:fdt_check_header	0x4a00f440	1	27091	recorded	modeled bird-boot	65	0	65	returns	0	0	9	0	0	0	0	0	0	9	0	0	0	0	0	0
+bird-boot:bird_panel_start	0x4a004770	call	bird-boot:bird_panel_which	0x4a004350	1	27093	recorded	modeled bird-boot	1193269	0	27	returns	0	0	5	5	0	0	0	0	0	175379	45968	0	0	0	0	0
+bird-boot:bird_panel_start	0x4a0047b4	call	bird-boot:bird_panel_file	0x4a003f60	1	97331	recorded	Use the original panel command list.	1309	0	1309	returns	0	0	180	7	0	0	0	0	0	180	7	0	0	0	0	0
+bird-boot:bird_panel_start	0x4a0047d4	tail	bird-boot:bird_panel_poll	0x4a004690	1	97333	recorded	Start the selected panel sequence.	287	0	27	returns via inherited link	0	0	6	5	0	0	0	0	0	31	14	10	10	0	0	0
+bird-boot:bird_panel_start	0x4a0047e4	call	bird-boot:bird_panel_file	0x4a003f60	0		static	Use the revised panel command list.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004050	call	bird-boot:left	0x4a003ec0	185	97335	recorded	modeled bird-boot	6828	0	4053	returns	0	0	1322	555	0	0	0	0	0	1322	555	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004094	indirect	bird-boot:out	0x4a0045a0	1	130649	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a0040a0	indirect	bird-boot:wait_ns	0x4a004550	1	130651	recorded	Observed register target during modeled bird-boot.	18	0.16	18	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a0040ac	call	bird-boot:word@bird-panel.c	0x4a003d60	1	130653	recorded	0x4a004074 b.ne #0x4a00416c falls through on straight-line approach	1425	0	237	returns	0	0	95	5	0	0	0	0	0	95	5	54	54	0	2.88	2.88
+bird-boot:bird_panel_step	0x4a0040bc	indirect	bird-boot:in	0x4a004620	1	130745	recorded	Observed register target during modeled bird-boot.	20	0	20	returns	0	0	0	0	1	1	0	0	0	0	0	1	1	0	0	0
+bird-boot:bird_panel_step	0x4a0040cc	indirect	bird-boot:wait_ns	0x4a004550	8	130747	recorded	Observed register target during modeled bird-boot.	264	4.0	264	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a0040dc	indirect	bird-boot:get	0x4a004670	8	130749	recorded	Observed register target during modeled bird-boot.	48	0	48	returns	0	0	0	0	8	0	0	0	0	0	0	8	0	0	0	0
+bird-boot:bird_panel_step	0x4a0040f8	indirect	bird-boot:out	0x4a0045a0	8	130751	recorded	Observed register target during modeled bird-boot.	256	0	256	returns	0	0	0	0	16	16	0	0	0	0	0	16	16	0	0	0
+bird-boot:bird_panel_step	0x4a004104	indirect	bird-boot:wait_ns	0x4a004550	8	130753	recorded	Observed register target during modeled bird-boot.	264	4.0	264	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004118	indirect	bird-boot:out	0x4a0045a0	8	130755	recorded	Observed register target during modeled bird-boot.	256	0	256	returns	0	0	0	0	16	16	0	0	0	0	0	16	16	0	0	0
+bird-boot:bird_panel_step	0x4a00412c	indirect	bird-boot:wait_ns	0x4a004550	1	130827	recorded	Observed register target during modeled bird-boot.	18	0.16	18	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004140	indirect	bird-boot:out	0x4a0045a0	1	130829	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a004154	indirect	bird-boot:out	0x4a0045a0	1	130831	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a004178	return	bird-boot:bird_panel_poll	0x4a0046c4	37	97377	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a00419c	indirect	bird-boot:out	0x4a0045a0	1	97393	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a0041b0	indirect	bird-boot:now_ns	0x4a004510	2	97349	recorded	Observed register target during modeled bird-boot.	30	0	30	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a0041c8	return	bird-boot:bird_panel_poll	0x4a0046c4	2	97351	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a0041f8	call	bird-boot:command	0x4a003e00	145	98046	recorded	0x4a0041dc b.hs #0x4a004228 falls through on straight-line approach	435450	0	6515	returns	0	0	2464	725	0	0	0	0	0	29919	2170	16186	16186	0	69.6	901.92
+bird-boot:bird_panel_step	0x4a004224	return	bird-boot:bird_panel_poll	0x4a0046c4	145	98241	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004238	call	bird-boot:command	0x4a003e00	1	130243	recorded	modeled bird-boot	1578	0	35	returns	0	0	16	5	0	0	0	0	0	111	10	58	58	0	0.48	3.36
+bird-boot:bird_panel_step	0x4a00424c	indirect	bird-boot:now_ns	0x4a004510	1	130346	recorded	Observed register target during modeled bird-boot.	15	0	15	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004264	return	bird-boot:bird_panel_poll	0x4a0046c4	1	130348	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_step	0x4a004278	indirect	bird-boot:out	0x4a0045a0	1	97339	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a00428c	indirect	bird-boot:out	0x4a0045a0	1	97341	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a0042a0	indirect	bird-boot:out	0x4a0045a0	1	97343	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a0042b4	indirect	bird-boot:out	0x4a0045a0	1	97345	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_step	0x4a0042c8	indirect	bird-boot:out	0x4a0045a0	1	97347	recorded	Observed register target during modeled bird-boot.	32	0	32	returns	0	0	0	0	2	2	0	0	0	0	0	2	2	0	0	0
+bird-boot:bird_panel_which	0x4a004374	call	bird-boot:fdt_node_offset_by_compatible	0x4a010440	1	27094	recorded	modeled bird-boot	1003501	0	4786	returns	0	0	257	6	0	0	0	0	0	147082	37000	0	0	0	0	0
+bird-boot:bird_panel_which	0x4a00438c	call	bird-boot:fdt_node_offset_by_compatible	0x4a010440	1	85864	recorded	0x4a004378 tbnz w0, #0x1f, #0x4a004394 falls through on straight-line approach	188380	0	308	returns	0	0	21	6	0	0	0	0	0	28034	8903	0	0	0	0	0
+bird-boot:bird_panel_which	0x4a0043a4	return	bird-boot:bird_panel_start	0x4a004774	1	97330	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:bird_panel_which	0x4a0043b8	call	bird-boot:fdt_node_check_compatible	0x4a0103c0	1	97264	recorded	modeled bird-boot	1361	0	27	returns	0	0	7	6	0	0	0	0	0	258	60	0	0	0	0	0
+bird-boot:bird_panel_which	0x4a0043d0	call	bird-boot:fdt_node_check_compatible	0x4a0103c0	0		static	0x4a0043bc cbz w0, #0x4a004398 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a0016b4	call	bird-boot:uboot	0x4a0014b0	0		static	The unfinished-start word failed its write/readback check.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a0016cc	call	bird-boot:uboot	0x4a0014b0	0		static	A prior start left a nonzero count with the expected tag.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001720	call	bird-boot:cpu_voltage	0x4a0036b0	1	3	recorded	modeled bird-boot	463	0	105	returns	0	0	4	11	2	7	0	0	0	8	17	38	31	0	2	2
+bird-boot:boot	0x4a0017c8	call	bird-boot:uboot	0x4a0014b0	0		static	Unsupported memory, input files or failed image/tree checks allow U-Boot to try.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a0017d8	call	bird-boot:load	0x4a001110	1	41	recorded	0x4a0017d4 b.ne #0x4a0017b0 falls through on straight-line approach	229796202	0	140	returns	0	0	20	15	0	0	0	0	0	54784253	31464738	16938	16595	6854656	0	937.48
+bird-boot:boot	0x4a0017f8	call	bird-boot:unpack_end	0x4a0034f0	1	154756	recorded	modeled bird-boot	55	0	18	returns	0	0	6	2	0	0	0	0	0	21	15	0	0	0	0	0
+bird-boot:boot	0x4a001888	call	bird-boot:fdt_path_offset	0x4a010110	1	154760	recorded	0x4a00185c b.hi #0x4a0017b0 falls through on straight-line approach	533035	0	13	returns	0	0	4	4	0	0	0	0	0	72047	14041	0	0	0	0	0
+bird-boot:boot	0x4a001894	call	bird-boot:fdt_num_mem_rsv	0x4a00fcb0	1	185907	recorded	0x4a00188c tbz w0, #0x1f, #0x4a0017b0 falls through on straight-line approach	18	0	18	returns	0	0	3	0	0	0	0	0	0	3	0	0	0	0	0	0
+bird-boot:boot	0x4a0018b0	call	bird-boot:fdt_add_subnode	0x4a010d40	1	185909	recorded	0x4a001898 cbnz w0, #0x4a0017b0 falls through on straight-line approach	565304	0	17	returns	0	0	5	5	0	0	0	0	0	78408	20270	0	0	0	0	0
+bird-boot:boot	0x4a0018cc	call	bird-boot:strlen	0x4a003cb0	1	217148	recorded	0x4a0018b8 tbnz w0, #0x1f, #0x4a0017b0 falls through on straight-line approach	36	0	36	returns	0	0	7	0	0	0	0	0	0	7	0	0	0	0	0	0
+bird-boot:boot	0x4a0018e8	call	bird-boot:fdt_setprop	0x4a010ba0	1	217150	recorded	0x4a0018b8 tbnz w0, #0x1f, #0x4a0017b0 falls through on straight-line approach	33859	0	22	returns	0	0	6	5	0	0	0	0	0	6606	6254	0	0	0	0	0
+bird-boot:boot	0x4a0018f4	call	bird-boot:bird_panel_fdt	0x4a0047f0	0		static	0x4a0018ec cbz w0, #0x4a00190c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001904	call	bird-boot:fdt_path_offset	0x4a010110	0		static	0x4a0018ec cbz w0, #0x4a00190c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001928	call	bird-boot:fdt_setprop	0x4a010ba0	1	217409	recorded	modeled bird-boot	34500	0	22	returns	0	0	6	5	0	0	0	0	0	6684	6288	0	0	0	0	0
+bird-boot:boot	0x4a00193c	call	bird-boot:fdt_add_mem_rsv	0x4a0109c0	1	217728	recorded	0x4a00192c cbnz w0, #0x4a0018f0 falls through on straight-line approach	31172	0	32	returns	0	0	8	9	0	0	0	0	0	6234	6218	0	0	0	0	0
+bird-boot:boot	0x4a001948	call	bird-boot:bird_panel_fdt	0x4a0047f0	1	217744	recorded	0x4a00192c cbnz w0, #0x4a0018f0 falls through on straight-line approach	4299590	0	105	returns	0	0	15	12	0	0	0	0	0	624312	163509	0	0	0	0	0
+bird-boot:boot	0x4a001958	call	bird-boot:fdt_path_offset	0x4a010110	1	482779	recorded	0x4a00192c cbnz w0, #0x4a0018f0 falls through on straight-line approach	427236	0	13	returns	0	0	4	4	0	0	0	0	0	57736	11025	0	0	0	0	0
+bird-boot:boot	0x4a001980	call	bird-boot:strlen	0x4a003cb0	1	507736	recorded	0x4a001968 b.ne #0x4a0017b0 falls through on straight-line approach	951	0	951	returns	0	0	190	0	0	0	0	0	0	190	0	0	0	0	0	0
+bird-boot:boot	0x4a00199c	call	bird-boot:fdt_setprop	0x4a010ba0	1	507738	recorded	0x4a001968 b.ne #0x4a0017b0 falls through on straight-line approach	109900	0	22	returns	0	0	6	5	0	0	0	0	0	13488	2484	0	0	0	0	0
+bird-boot:boot	0x4a0019e4	call	bird-boot:cpu_to_fdt64	0x4a001100	1	595344	recorded	0x4a0019d8 cbz w19, #0x4a001bec falls through on straight-line approach	2	0	2	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a0019f8	call	bird-boot:cpu_to_fdt64	0x4a001100	1	595346	recorded	0x4a0019d8 cbz w19, #0x4a001bec falls through on straight-line approach	2	0	2	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001a08	call	bird-boot:cpu_to_fdt64	0x4a001100	1	595348	recorded	0x4a0019d8 cbz w19, #0x4a001bec falls through on straight-line approach	2	0	2	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001a1c	call	bird-boot:cpu_to_fdt64	0x4a001100	1	595350	recorded	modeled bird-boot	2	0	2	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001a40	call	bird-boot:fdt_setprop	0x4a010ba0	1	595352	recorded	0x4a001a24 cbnz w19, #0x4a0017b0 falls through on straight-line approach	117541	0	22	returns	0	0	6	5	0	0	0	0	0	14637	2807	0	0	0	0	0
+bird-boot:boot	0x4a001a4c	call	bird-boot:fdt_pack	0x4a010f30	1	606591	recorded	0x4a001a44 cbnz w0, #0x4a0017b0 falls through on straight-line approach	19226	0	27	returns	0	0	7	5	0	0	0	0	0	6360	6343	0	0	0	0	0
+bird-boot:boot	0x4a001a78	call	bird-boot:go	0x4a001410	1	606609	recorded	Image placement and Linux tree succeeded. Clear the unfinished-start count.	63073	0	51	handoff to linux:entry	0	0	0	8	0	0	0	0	0	32	40	0	0	0	0	0
+bird-boot:boot	0x4a001a80	call	bird-boot:cpu_to_fdt64	0x4a001100	1	518469	recorded	0x4a001a50 cbnz w0, #0x4a0017b0 falls through on straight-line approach	2	0	2	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001aa8	call	bird-boot:fdt_setprop	0x4a010ba0	1	518471	recorded	modeled bird-boot	111780	0	22	returns	0	0	6	5	0	0	0	0	0	13931	2512	0	0	0	0	0
+bird-boot:boot	0x4a001ac4	call	bird-boot:cpu_to_fdt64	0x4a001100	1	529236	recorded	0x4a001aac cbnz w0, #0x4a0019a4 falls through on straight-line approach	2	0	2	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:boot	0x4a001adc	call	bird-boot:fdt_setprop	0x4a010ba0	1	529238	recorded	0x4a001aac cbnz w0, #0x4a0019a4 falls through on straight-line approach	112892	0	22	returns	0	0	6	5	0	0	0	0	0	14100	2552	0	0	0	0	0
+bird-boot:boot	0x4a001af0	call	bird-boot:strlen	0x4a003cb0	1	540081	recorded	0x4a001ae0 cbnz w0, #0x4a0019a4 falls through on straight-line approach	61	0	61	returns	0	0	12	0	0	0	0	0	0	12	0	0	0	0	0	0
+bird-boot:boot	0x4a001b10	call	bird-boot:fdt_setprop	0x4a010ba0	1	540083	recorded	0x4a001ae0 cbnz w0, #0x4a0019a4 falls through on straight-line approach	112615	0	22	returns	0	0	6	5	0	0	0	0	0	13882	2591	0	0	0	0	0
+bird-boot:boot	0x4a001b30	call	bird-boot:fdt_setprop	0x4a010ba0	1	550998	recorded	0x4a001b14 cbnz w0, #0x4a0019a4 falls through on straight-line approach	113660	0	22	returns	0	0	6	5	0	0	0	0	0	14040	2636	0	0	0	0	0
+bird-boot:boot	0x4a001b40	call	bird-boot:cpu_report	0x4a003a10	1	561985	recorded	0x4a001b34 cbnz w0, #0x4a0019a4 falls through on straight-line approach	114696	0	71	returns	0	0	10	14	0	0	0	0	0	14198	2686	0	0	0	0	0
+bird-boot:boot	0x4a001bd8	call	bird-boot:fdt_setprop	0x4a010ba0	1	573042	recorded	0x4a001bc0 b.ne #0x4a001b80 falls through on straight-line approach	115456	0	22	returns	0	0	6	5	0	0	0	0	0	14300	2711	0	0	0	0	0
+bird-boot:boot	0x4a001c04	call	bird-boot:fdt_setprop	0x4a010ba0	1	584161	recorded	modeled bird-boot	116572	0	22	returns	0	0	6	5	0	0	0	0	0	14495	2752	0	0	0	0	0
+bird-boot:card_open	0x4a001c44	return	bird-boot:load	0x4a001120	1	43	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:card_read	0x4a001e50	indirect	bird-boot:part	0x4a0022b0	2	97363	recorded	Observed register target during modeled bird-boot.	11549193	0	14	returns	0	0	4	0	0	0	0	0	0	2623453	1518737	0	0	0	0	0
+bird-boot:card_read	0x4a001ee4	call	bird-boot:bird_panel_poll	0x4a004690	450	49	recorded	Card transfer is not yet complete.	279523	0	5406	returns	0	0	1018	560	0	0	0	0	0	21422	2766	9916	9916	0	0	552.48
+bird-boot:card_read	0x4a001f50	return	bird-boot:file_read	0x4a002c0c	4	102	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:card_read	0x4a001f50	return	bird-boot:load	0x4a0012a8	1	27087	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:card_read	0x4a001f50	return	bird-boot:sector	0x4a002354	9	55	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:card_read	0x4a001fc8	indirect	bird-boot:part	0x4a0022b0	100	97439	recorded	Observed register target during modeled bird-boot.	215100904	0	700	returns	0	0	200	0	0	0	0	0	0	51754172	29788624	6431	6423	0	0	364
+bird-boot:card_read	0x4a0020b8	indirect	bird-boot:part	0x4a0022b0	2	151558	recorded	Observed register target during modeled bird-boot.	43	0	14	returns	0	0	4	0	0	0	0	0	0	13	7	0	0	0	0	0
+bird-boot:choice_parse	0x4a002df0	call	bird-boot:memset	0x4a003bd0	1	105	recorded	modeled bird-boot	39	0	39	returns	0	0	0	8	0	0	0	0	0	0	8	0	0	0	0	0
+bird-boot:choice_parse	0x4a002e00	call	bird-boot:memset	0x4a003bd0	1	107	recorded	modeled bird-boot	39	0	39	returns	0	0	0	8	0	0	0	0	0	0	8	0	0	0	0	0
+bird-boot:choice_parse	0x4a002e10	call	bird-boot:memset	0x4a003bd0	1	109	recorded	modeled bird-boot	687	0	687	returns	0	0	0	224	0	0	0	0	0	0	224	0	0	0	0	0
+bird-boot:choice_parse	0x4a002ea8	call	bird-boot:word@choice.c	0x4a002c50	5	111	recorded	0x4a002e94 b.eq #0x4a002ecc falls through on straight-line approach	390	0	135	returns	0	0	40	35	0	0	0	0	0	90	35	0	0	0	0	0
+bird-boot:choice_parse	0x4a002ec4	call	bird-boot:take	0x4a002cf0	0		static	0x4a002eac cbz w0, #0x4a002f20 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:choice_parse	0x4a002f1c	return	bird-boot:load	0x4a001198	1	311	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:choice_parse	0x4a002f2c	call	bird-boot:word@choice.c	0x4a002c50	5	117	recorded	modeled bird-boot	365	0	135	returns	0	0	40	35	0	0	0	0	0	85	35	0	0	0	0	0
+bird-boot:choice_parse	0x4a002f44	call	bird-boot:word@choice.c	0x4a002c50	5	123	recorded	0x4a002f30 cbnz w0, #0x4a002f4c falls through on straight-line approach	390	0	135	returns	0	0	40	35	0	0	0	0	0	90	35	0	0	0	0	0
+bird-boot:choice_parse	0x4a002f60	call	bird-boot:take	0x4a002cf0	0		static	0x4a002f48 cbz w0, #0x4a002f98 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:choice_parse	0x4a002f74	call	bird-boot:strcmp	0x4a003ce0	0		static	A PROMPT or TIMEOUT argument must be zero.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:choice_parse	0x4a002fa8	call	bird-boot:word@choice.c	0x4a002c50	5	129	recorded	modeled bird-boot	383	0	141	returns	0	0	42	36	0	0	0	0	0	92	36	0	0	0	0	0
+bird-boot:choice_parse	0x4a002fc8	call	bird-boot:word@choice.c	0x4a002c50	4	163	recorded	0x4a002fb4 cbz w0, #0x4a002f7c falls through on straight-line approach	308	0	114	returns	0	0	34	29	0	0	0	0	0	74	29	0	0	0	0	0
+bird-boot:choice_parse	0x4a002fe0	call	bird-boot:word@choice.c	0x4a002c50	3	203	recorded	0x4a002fcc cbnz w0, #0x4a00301c falls through on straight-line approach	262	0	87	returns	0	0	26	22	0	0	0	0	0	63	22	0	0	0	0	0
+bird-boot:choice_parse	0x4a002ffc	call	bird-boot:take	0x4a002cf0	1	209	recorded	0x4a002fe4 cbz w0, #0x4a003054 falls through on straight-line approach	924	0	828	returns	0	0	68	5	0	0	0	0	0	87	24	0	0	0	0	0
+bird-boot:choice_parse	0x4a003030	call	bird-boot:take	0x4a002cf0	1	169	recorded	modeled bird-boot	710	0	620	returns	0	0	52	5	0	0	0	0	0	69	22	0	0	0	0	0
+bird-boot:choice_parse	0x4a00304c	call	bird-boot:take	0x4a002cf0	1	135	recorded	modeled bird-boot	114	0	87	returns	0	0	11	5	0	0	0	0	0	15	9	0	0	0	0	0
+bird-boot:choice_parse	0x4a003064	call	bird-boot:word@choice.c	0x4a002c50	2	249	recorded	modeled bird-boot	138	0	60	returns	0	0	18	15	0	0	0	0	0	34	15	0	0	0	0	0
+bird-boot:choice_parse	0x4a00307c	call	bird-boot:word@choice.c	0x4a002c50	1	301	recorded	0x4a003068 cbnz w0, #0x4a0030a0 falls through on straight-line approach	116	0	33	returns	0	0	10	8	0	0	0	0	0	29	8	0	0	0	0	0
+bird-boot:choice_parse	0x4a003098	call	bird-boot:take	0x4a002cf0	1	307	recorded	0x4a003080 cbz w0, #0x4a002f7c falls through on straight-line approach	2636	0	2492	returns	0	0	196	5	0	0	0	0	0	231	40	0	0	0	0	0
+bird-boot:choice_parse	0x4a0030b4	call	bird-boot:take	0x4a002cf0	1	255	recorded	modeled bird-boot	728	0	633	returns	0	0	53	5	0	0	0	0	0	71	23	0	0	0	0	0
+bird-boot:choice_parse	0x4a0030c4	call	bird-boot:strcmp	0x4a003ce0	0		static	A DEFAULT label must match the selected label.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:command	0x4a003e2c	indirect	bird-boot:out	0x4a0045a0	146	98047	recorded	Observed register target during modeled bird-boot.	4672	0	4672	returns	0	0	0	0	292	292	0	0	0	0	0	292	292	0	0	0
+bird-boot:command	0x4a003e38	indirect	bird-boot:wait_ns	0x4a004550	146	98049	recorded	Observed register target during modeled bird-boot.	2628	23.36	2628	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:command	0x4a003e44	call	bird-boot:word@bird-panel.c	0x4a003d60	146	98051	recorded	modeled bird-boot	208050	0	34602	returns	0	0	13870	730	0	0	0	0	0	13870	730	7884	7884	0	420.48	420.48
+bird-boot:command	0x4a003e6c	call	bird-boot:word@bird-panel.c	0x4a003d60	144	98143	recorded	0x4a003e4c b.ls #0x4a003e78 falls through on straight-line approach	205200	0	34128	returns	0	0	13680	720	0	0	0	0	0	13680	720	7776	7776	0	414.72	414.72
+bird-boot:command	0x4a003e80	indirect	bird-boot:wait_ns	0x4a004550	146	98235	recorded	Observed register target during modeled bird-boot.	2628	23.36	2628	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:command	0x4a003e94	indirect	bird-boot:out	0x4a0045a0	146	98237	recorded	Observed register target during modeled bird-boot.	4672	0	4672	returns	0	0	0	0	292	292	0	0	0	0	0	292	292	0	0	0
+bird-boot:command	0x4a003eb0	indirect-tail	bird-boot:wait_ns	0x4a004550	146	98239	recorded	Observed register target during modeled bird-boot.	2628	23.36	2628	returns via inherited link	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_clock	0x4a0039fc	return	bird-boot:arriving	0x4a0013e8	91	97366	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_clock	0x4a0039fc	return	bird-boot:behind	0x4a0013a4	13	151570	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_clock	0x4a0039fc	return	bird-boot:load	0x4a0011c0	1	313	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_report	0x4a003a78	call	bird-boot:fdt_setprop	0x4a010ba0	1	561986	recorded	0x4a003a64 b.ne #0x4a003a30 falls through on straight-line approach	114625	0	22	returns	0	0	6	5	0	0	0	0	0	14188	2672	0	0	0	0	0
+bird-boot:cpu_report	0x4a003a80	return	bird-boot:boot	0x4a001b44	1	573041	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_to_fdt64	0x4a001104	return	bird-boot:boot	0x4a0019e8	1	595345	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_to_fdt64	0x4a001104	return	bird-boot:boot	0x4a0019fc	1	595347	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_to_fdt64	0x4a001104	return	bird-boot:boot	0x4a001a0c	1	595349	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_to_fdt64	0x4a001104	return	bird-boot:boot	0x4a001a20	1	595351	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_to_fdt64	0x4a001104	return	bird-boot:boot	0x4a001a84	1	518470	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_to_fdt64	0x4a001104	return	bird-boot:boot	0x4a001ac8	1	529237	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_voltage	0x4a003734	call	bird-boot:pmic_read.constprop.0	0x4a0035b0	1	4	recorded	0x4a003708 b.ls #0x4a0036f8 falls through on straight-line approach	147	0	51	returns	0	0	2	3	2	4	0	0	0	2	3	14	10	0	0	0
+bird-boot:cpu_voltage	0x4a003770	call	bird-boot:twi	0x4a003540	1	18	recorded	0x4a003764 b.hi #0x4a0037d0 falls through on straight-line approach	16	0	16	returns	0	0	0	0	2	1	0	0	0	0	0	2	1	0	0	0
+bird-boot:cpu_voltage	0x4a0037dc	call	bird-boot:pmic_read.constprop.0	0x4a0035b0	1	26	recorded	0x4a0037cc cbnz w4, #0x4a003810 falls through on straight-line approach	147	0	51	returns	0	0	2	3	2	4	0	0	0	2	3	14	10	0	0	0
+bird-boot:cpu_voltage	0x4a003814	return	bird-boot:boot	0x4a001724	1	40	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:cpu_voltage	0x4a00383c	call	bird-boot:twi	0x4a003540	1	20	recorded	modeled bird-boot	16	0	16	returns	0	0	0	0	2	1	0	0	0	0	0	2	1	0	0	0
+bird-boot:cpu_voltage	0x4a003854	call	bird-boot:twi	0x4a003540	1	22	recorded	0x4a003840 cbnz w0, #0x4a003778 falls through on straight-line approach	16	0	16	returns	0	0	0	0	2	1	0	0	0	0	0	2	1	0	0	0
+bird-boot:cpu_voltage	0x4a00386c	call	bird-boot:twi	0x4a003540	1	24	recorded	0x4a003858 cbnz w0, #0x4a003778 falls through on straight-line approach	16	0	16	returns	0	0	0	0	2	1	0	0	0	0	0	2	1	0	0	0
+bird-boot:fdt_add_mem_rsv	0x4a0109dc	call	bird-boot:fdt_rw_probe_	0x4a010570	1	217729	recorded	modeled bird-boot	65	0	22	returns	0	0	5	3	0	0	0	0	0	14	3	0	0	0	0	0
+bird-boot:fdt_add_mem_rsv	0x4a0109fc	call	bird-boot:fdt_num_mem_rsv	0x4a00fcb0	1	217735	recorded	modeled bird-boot	18	0	18	returns	0	0	3	0	0	0	0	0	0	3	0	0	0	0	0	0
+bird-boot:fdt_add_mem_rsv	0x4a010a24	call	bird-boot:fdt_splice_mem_rsv_	0x4a010730	1	217737	recorded	modeled bird-boot	31057	0	27	returns	0	0	7	7	0	0	0	0	0	6209	6206	0	0	0	0	0
+bird-boot:fdt_add_mem_rsv	0x4a010a4c	return	bird-boot:boot	0x4a001940	1	217743	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a010824	call	bird-boot:fdt_check_node_offset_	0x4a00f730	14	217192	recorded	modeled bird-boot	5453	0	182	returns	0	0	42	42	0	0	0	0	0	771	112	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a010848	call	bird-boot:strlen	0x4a003cb0	14	217214	recorded	0x4a01082c tbnz w0, #0x1f, #0x4a0108c8 falls through on straight-line approach	1049	0	1049	returns	0	0	207	0	0	0	0	0	0	207	0	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a010860	call	bird-boot:fdt_find_string_	0x4a00f890	14	217216	recorded	0x4a01082c tbnz w0, #0x1f, #0x4a0108c8 falls through on straight-line approach	1107066	0	486713	returns	0	0	84	84	0	0	0	0	0	125113	84	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a01089c	call	bird-boot:fdt_splice_struct_	0x4a0107a0	14	217398	recorded	0x4a010870 tbnz w20, #0x1f, #0x4a0108e0 falls through on straight-line approach	197231	0	336	returns	0	0	98	98	0	0	0	0	0	39421	39379	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a0108dc	return	bird-boot:fdt_setprop_placeholder	0x4a010b58	14	217404	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a010938	call	bird-boot:fdt_splice_	0x4a010690	11	447154	recorded	modeled bird-boot	495	0	363	returns	0	0	55	22	0	0	0	0	0	55	22	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a010970	call	bird-boot:memcpy	0x4a003a90	11	447158	recorded	0x4a010940 cbnz w0, #0x4a010870 falls through on straight-line approach	532	0	532	returns	0	0	89	89	0	0	0	0	0	89	89	0	0	0	0	0
+bird-boot:fdt_add_property_	0x4a01098c	call	bird-boot:strlen	0x4a003cb0	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_add_subnode	0x4a010d60	call	bird-boot:strlen	0x4a003cb0	1	185910	recorded	modeled bird-boot	36	0	36	returns	0	0	7	0	0	0	0	0	0	7	0	0	0	0	0	0
+bird-boot:fdt_add_subnode	0x4a010d80	tail	bird-boot:fdt_add_subnode_namelen	0x4a010c10	1	185912	recorded	modeled bird-boot	565251	0	124	returns via inherited link	0	0	18	11	0	0	0	0	0	78396	20265	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010c30	call	bird-boot:fdt_rw_probe_	0x4a010570	1	185913	recorded	modeled bird-boot	65	0	22	returns	0	0	5	3	0	0	0	0	0	14	3	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010c44	return	bird-boot:boot	0x4a0018b4	1	217147	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010c58	call	bird-boot:fdt_subnode_offset_namelen	0x4a00fdd0	1	185919	recorded	modeled bird-boot	532870	0	3017	returns	0	0	301	9	0	0	0	0	0	72014	14029	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010c7c	call	bird-boot:fdt_next_tag	0x4a00f5f0	1	217057	recorded	0x4a010c64 b.ne #0x4a010c38 falls through on straight-line approach	124	0	43	returns	0	0	4	5	0	0	0	0	0	16	5	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010c90	call	bird-boot:fdt_next_tag	0x4a00f5f0	8	217065	recorded	0x4a010c64 b.ne #0x4a010c38 falls through on straight-line approach	1139	0	383	returns	0	0	43	40	0	0	0	0	0	155	40	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010ccc	call	bird-boot:fdt_splice_struct_	0x4a0107a0	1	217137	recorded	0x4a010c9c b.ls #0x4a010c80 falls through on straight-line approach	30874	0	24	returns	0	0	7	7	0	0	0	0	0	6173	6170	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010cf4	call	bird-boot:memset	0x4a003bd0	1	217143	recorded	0x4a010cd0 cbnz w0, #0x4a010d20 falls through on straight-line approach	18	0	18	returns	0	0	0	1	0	0	0	0	0	0	1	0	0	0	0	0
+bird-boot:fdt_add_subnode_namelen	0x4a010d04	call	bird-boot:memcpy	0x4a003a90	1	217145	recorded	0x4a010cd0 cbnz w0, #0x4a010d20 falls through on straight-line approach	37	0	37	returns	0	0	6	6	0	0	0	0	0	6	6	0	0	0	0	0
+bird-boot:fdt_blocks_misordered_	0x4a010568	return	bird-boot:fdt_open_into	0x4a010edc	1	548	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_blocks_misordered_	0x4a010568	return	bird-boot:fdt_rw_probe_	0x4a0105ac	17	185917	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_header	0x4a00f528	return	bird-boot:bird_panel_start	0x4a00475c	1	27092	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_header	0x4a00f528	return	bird-boot:load	0x4a001208	1	541	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_node_offset_	0x4a00f74c	call	bird-boot:fdt_next_tag	0x4a00f5f0	1206	27112	recorded	0x4a00f744 cbnz w2, #0x4a00f764 falls through on straight-line approach	567724	0	147442	returns	0	0	16772	6030	0	0	0	0	0	79036	6030	0	0	0	0	0
+bird-boot:fdt_check_node_offset_	0x4a00f760	return	bird-boot:fdt_add_property_	0x4a010828	14	217213	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_node_offset_	0x4a00f760	return	bird-boot:fdt_get_name	0x4a00fd44	84	154873	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_node_offset_	0x4a00f760	return	bird-boot:fdt_get_property_namelen_	0x4a00fb50	1108	27120	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_prop_offset_	0x4a00f78c	call	bird-boot:fdt_next_tag	0x4a00f5f0	6762	27131	recorded	0x4a00f784 cbnz w2, #0x4a00f7a4 falls through on straight-line approach	845250	0	297528	returns	0	0	33810	33810	0	0	0	0	0	114954	33810	0	0	0	0	0
+bird-boot:fdt_check_prop_offset_	0x4a00f7a0	return	bird-boot:fdt_get_property_by_offset_	0x4a00f9a0	3623	27139	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_check_prop_offset_	0x4a00f7a0	return	bird-boot:fdt_get_property_namelen_	0x4a00fbdc	3139	27156	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_find_string_	0x4a00f8b0	call	bird-boot:strlen	0x4a003cb0	14	217217	recorded	modeled bird-boot	1049	0	1049	returns	0	0	207	0	0	0	0	0	0	207	0	0	0	0	0	0
+bird-boot:fdt_find_string_	0x4a00f8e4	call	bird-boot:memcmp	0x4a003c30	60807	217219	recorded	0x4a00f8d4 b.lo #0x4a00f900 falls through on straight-line approach	619304	0	619304	returns	0	0	124822	0	0	0	0	0	0	124822	0	0	0	0	0	0
+bird-boot:fdt_find_string_	0x4a00f8fc	return	bird-boot:fdt_add_property_	0x4a010864	3	217397	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_find_string_	0x4a00f910	return	bird-boot:fdt_add_property_	0x4a010864	11	447153	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_name	0x4a00fd30	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	84	154854	recorded	modeled bird-boot	1596	0	1596	returns	0	0	336	0	0	0	0	0	0	336	0	0	0	0	0	0
+bird-boot:fdt_get_name	0x4a00fd40	call	bird-boot:fdt_check_node_offset_	0x4a00f730	84	154856	recorded	0x4a00fd34 tbnz w0, #0x1f, #0x4a00fdb0 falls through on straight-line approach	39928	0	1092	returns	0	0	252	252	0	0	0	0	0	5656	672	0	0	0	0	0
+bird-boot:fdt_get_name	0x4a00fd70	call	bird-boot:strlen	0x4a003cb0	84	154874	recorded	0x4a00fd68 cbz x21, #0x4a00fd78 falls through on straight-line approach	4564	0	4564	returns	0	0	896	0	0	0	0	0	0	896	0	0	0	0	0	0
+bird-boot:fdt_get_name	0x4a00fd88	return	bird-boot:fdt_subnode_offset_namelen	0x4a00fe40	84	154876	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_name	0x4a00fd94	call	bird-boot:strrchr	0x4a003d30	0		static	A legacy tree contains full path names.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_phandle	0x4a0101c4	call	bird-boot:strlen	0x4a003cb0	250	276975	recorded	modeled bird-boot	10250	0	10250	returns	0	0	2000	0	0	0	0	0	0	2000	0	0	0	0	0	0
+bird-boot:fdt_get_phandle	0x4a0101dc	call	bird-boot:fdt_getprop_namelen	0x4a00ff40	250	276977	recorded	modeled bird-boot	922081	0	3395	returns	0	0	929	750	0	0	0	0	0	143587	49237	0	0	0	0	0
+bird-boot:fdt_get_phandle	0x4a010200	call	bird-boot:strlen	0x4a003cb0	71	277263	recorded	0x4a0101f0 b.eq #0x4a010244 falls through on straight-line approach	5041	0	5041	returns	0	0	994	0	0	0	0	0	0	994	0	0	0	0	0	0
+bird-boot:fdt_get_phandle	0x4a010218	call	bird-boot:fdt_getprop_namelen	0x4a00ff40	71	277265	recorded	0x4a0101f0 b.eq #0x4a010244 falls through on straight-line approach	173983	0	710	returns	0	0	213	213	0	0	0	0	0	26639	8979	0	0	0	0	0
+bird-boot:fdt_get_phandle	0x4a010258	return	bird-boot:fdt_node_offset_by_phandle	0x4a0102bc	179	278791	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_phandle	0x4a01026c	return	bird-boot:fdt_node_offset_by_phandle	0x4a0102bc	71	277553	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_property	0x4a00fee4	call	bird-boot:strlen	0x4a003cb0	14	217159	recorded	modeled bird-boot	1049	0	1049	returns	0	0	207	0	0	0	0	0	0	207	0	0	0	0	0	0
+bird-boot:fdt_get_property	0x4a00ff1c	tail	bird-boot:fdt_get_property_namelen_	0x4a00fb20	14	217161	recorded	0x4a00fef4 b.ls #0x4a00ff20 falls through on straight-line approach	51553	0	2520	returns via inherited link	0	0	300	154	0	0	0	0	0	7941	2745	0	0	0	0	0
+bird-boot:fdt_get_property_by_offset_	0x4a00f99c	call	bird-boot:fdt_check_prop_offset_	0x4a00f770	3623	27130	recorded	modeled bird-boot	499974	0	47099	returns	0	0	10869	10869	0	0	0	0	0	72460	28984	0	0	0	0	0
+bird-boot:fdt_get_property_by_offset_	0x4a00f9d0	return	bird-boot:fdt_get_property_namelen_	0x4a00fba4	3623	27140	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fb4c	call	bird-boot:fdt_check_node_offset_	0x4a00f730	1108	27111	recorded	modeled bird-boot	538021	0	14404	returns	0	0	3324	3324	0	0	0	0	0	76227	8864	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fb64	call	bird-boot:fdt_next_tag	0x4a00f5f0	1108	27121	recorded	0x4a00fb54 tbnz w0, #0x1f, #0x4a00fc14 falls through on straight-line approach	151497	0	51705	returns	0	0	5865	5540	0	0	0	0	0	20649	5540	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fba0	call	bird-boot:fdt_get_property_by_offset_	0x4a00f980	3623	27129	recorded	0x4a00fb90 tbnz w19, #0x1f, #0x4a00fc14 falls through on straight-line approach	576057	0	76083	returns	0	0	25361	21738	0	0	0	0	0	97821	50722	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fbbc	call	bird-boot:fdt_get_string	0x4a00f9f0	3623	27141	recorded	0x4a00fba8 cbz x0, #0x4a00fc98 falls through on straight-line approach	486166	0	170281	returns	0	0	32607	21738	0	0	0	0	0	87066	21738	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fbd8	call	bird-boot:fdt_check_prop_offset_	0x4a00f770	3139	27147	recorded	0x4a00fbcc b.eq #0x4a00fc50 falls through on straight-line approach	433182	0	40807	returns	0	0	9417	9417	0	0	0	0	0	62780	25112	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fbf0	call	bird-boot:fdt_next_tag	0x4a00f5f0	3139	27157	recorded	0x4a00fbe0 tbnz w0, #0x1f, #0x4a00fc14 falls through on straight-line approach	408984	0	142899	returns	0	0	15556	15695	0	0	0	0	0	54976	15695	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fc38	return	bird-boot:fdt_getprop_namelen	0x4a00ff58	610	27537	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fc38	return	bird-boot:fdt_setprop_placeholder	0x4a010ad8	14	217190	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fc58	call	bird-boot:memcmp	0x4a003c30	597	27327	recorded	modeled bird-boot	33797	0	33797	returns	0	0	8868	0	0	0	0	0	0	8868	0	0	0	0	0	0
+bird-boot:fdt_get_property_namelen_	0x4a00fc80	return	bird-boot:fdt_getprop_namelen	0x4a00ff58	484	27329	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_get_string	0x4a00fa0c	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	3623	27142	recorded	modeled bird-boot	68837	0	68837	returns	0	0	14492	0	0	0	0	0	0	14492	0	0	0	0	0	0
+bird-boot:fdt_get_string	0x4a00fa84	call	bird-boot:memchr	0x4a003c70	3623	27144	recorded	0x4a00fa68 b.hi #0x4a00faac falls through on straight-line approach	247048	0	247048	returns	0	0	39967	0	0	0	0	0	0	39967	0	0	0	0	0	0
+bird-boot:fdt_get_string	0x4a00faa8	return	bird-boot:fdt_get_property_namelen_	0x4a00fbc0	3623	27146	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_getprop	0x4a010174	call	bird-boot:strlen	0x4a003cb0	1	276687	recorded	modeled bird-boot	66	0	66	returns	0	0	13	0	0	0	0	0	0	13	0	0	0	0	0	0
+bird-boot:fdt_getprop	0x4a010198	tail	bird-boot:fdt_getprop_namelen	0x4a00ff40	1	276689	recorded	modeled bird-boot	4459	0	15	returns via inherited link	0	0	4	3	0	0	0	0	0	703	245	0	0	0	0	0
+bird-boot:fdt_getprop_namelen	0x4a00ff54	call	bird-boot:fdt_get_property_namelen_	0x4a00fb20	1094	27110	recorded	modeled bird-boot	2709799	0	131128	returns	0	0	18650	12034	0	0	0	0	0	419396	137114	0	0	0	0	0
+bird-boot:fdt_getprop_namelen	0x4a00ff9c	return	bird-boot:bird_panel_mark	0x4a004428	1	276960	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_getprop_namelen	0x4a00ff9c	return	bird-boot:fdt_get_phandle	0x4a0101e0	250	277262	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_getprop_namelen	0x4a00ff9c	return	bird-boot:fdt_get_phandle	0x4a01021c	71	277552	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_getprop_namelen	0x4a00ff9c	return	bird-boot:fdt_node_check_compatible	0x4a010404	2	97322	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_getprop_namelen	0x4a00ff9c	return	bird-boot:fdt_node_offset_by_compatible	0x4a0104d0	770	27330	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_move	0x4a00f938	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	1	550	recorded	0x4a00f920 tbnz w2, #0x1f, #0x4a00f970 falls through on straight-line approach	19	0	19	returns	0	0	4	0	0	0	0	0	0	4	0	0	0	0	0	0
+bird-boot:fdt_move	0x4a00f958	call	bird-boot:memmove	0x4a003b00	1	552	recorded	0x4a00f94c b.lo #0x4a00f968 falls through on straight-line approach	18605	0	18605	returns	0	0	6194	6194	0	0	0	0	0	6194	6194	0	0	0	0	0
+bird-boot:fdt_move	0x4a00f964	return	bird-boot:fdt_open_into	0x4a010ef0	1	554	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_node	0x4a00f7d8	call	bird-boot:fdt_next_tag	0x4a00f5f0	1989	27344	recorded	0x4a00f7d0 cbnz w2, #0x4a00f878 falls through on straight-line approach	959271	0	248415	returns	0	0	28317	9945	0	0	0	0	0	133629	9945	0	0	0	0	0
+bird-boot:fdt_next_node	0x4a00f7fc	call	bird-boot:fdt_next_tag	0x4a00f5f0	15344	27098	recorded	0x4a00f7ec tbnz w11, #0x1f, #0x4a00f828 falls through on straight-line approach	2566867	0	826501	returns	0	0	91173	76720	0	0	0	0	0	349005	76720	0	0	0	0	0
+bird-boot:fdt_next_node	0x4a00f830	return	bird-boot:fdt_node_offset_by_compatible	0x4a010474	4	27106	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_node	0x4a00f830	return	bird-boot:fdt_node_offset_by_compatible	0x4a0104a8	767	27424	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_node	0x4a00f830	return	bird-boot:fdt_node_offset_by_phandle	0x4a0102d8	250	276973	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_node	0x4a00f830	return	bird-boot:fdt_subnode_offset_namelen	0x4a00fe18	972	154852	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f610	call	bird-boot:fdt_offset_ptr	0x4a00f570	29557	27099	recorded	modeled bird-boot	798039	0	798039	returns	0	0	118228	0	0	0	0	0	0	118228	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f668	call	bird-boot:fdt_offset_ptr	0x4a00f570	59343	27101	recorded	0x4a00f654 cbz w0, #0x4a00f6fc falls through on straight-line approach	1602261	0	1602261	returns	0	0	237372	0	0	0	0	0	0	237372	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6a4	call	bird-boot:fdt_offset_ptr	0x4a00f570	29557	27103	recorded	0x4a00f694 b.ne #0x4a00f670 falls through on straight-line approach	798039	0	798039	returns	0	0	118228	0	0	0	0	0	0	118228	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_add_subnode_namelen	0x4a010c80	1	217064	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_add_subnode_namelen	0x4a010c94	8	217072	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_check_node_offset_	0x4a00f750	1206	27119	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_check_prop_offset_	0x4a00f790	6762	27138	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_get_property_namelen_	0x4a00fb68	1108	27128	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_get_property_namelen_	0x4a00fbf4	3139	27164	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_next_node	0x4a00f7dc	1989	27351	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6c0	return	bird-boot:fdt_next_node	0x4a00f800	15344	27105	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_next_tag	0x4a00f6d0	call	bird-boot:fdt_offset_ptr	0x4a00f570	21763	27124	recorded	modeled bird-boot	587601	0	587601	returns	0	0	87052	0	0	0	0	0	0	87052	0	0	0	0	0	0
+bird-boot:fdt_node_check_compatible	0x4a0103e8	call	bird-boot:strlen	0x4a003cb0	2	97265	recorded	modeled bird-boot	112	0	112	returns	0	0	22	0	0	0	0	0	0	22	0	0	0	0	0	0
+bird-boot:fdt_node_check_compatible	0x4a010400	call	bird-boot:fdt_getprop_namelen	0x4a00ff40	2	97267	recorded	modeled bird-boot	2407	0	30	returns	0	0	8	6	0	0	0	0	0	391	94	0	0	0	0	0
+bird-boot:fdt_node_check_compatible	0x4a010410	call	bird-boot:fdt_stringlist_contains	0x4a010300	2	97323	recorded	0x4a010404 cbz x0, #0x4a01042c falls through on straight-line approach	566	0	62	returns	0	0	14	14	0	0	0	0	0	137	14	0	0	0	0	0
+bird-boot:fdt_node_check_compatible	0x4a010428	return	bird-boot:bird_panel_mark	0x4a004468	1	372724	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_node_check_compatible	0x4a010428	return	bird-boot:bird_panel_which	0x4a0043bc	1	97329	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a01045c	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	4	27095	recorded	modeled bird-boot	76	0	76	returns	0	0	16	0	0	0	0	0	0	16	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a010470	call	bird-boot:fdt_next_node	0x4a00f7b0	4	27097	recorded	0x4a010460 tbnz w0, #0x1f, #0x4a0104ec falls through on straight-line approach	2468	0	213	returns	0	0	19	13	0	0	0	0	0	324	88	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a010490	call	bird-boot:fdt_stringlist_contains	0x4a010300	302	27331	recorded	modeled bird-boot	95685	0	11469	returns	0	0	2024	2024	0	0	0	0	0	17011	2024	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104a4	call	bird-boot:fdt_next_node	0x4a00f7b0	767	27343	recorded	0x4a010494 cbnz w0, #0x4a0104e8 falls through on straight-line approach	1428897	0	81847	returns	0	0	7396	3068	0	0	0	0	0	191744	36208	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104b4	call	bird-boot:strlen	0x4a003cb0	770	27107	recorded	0x4a0104ac tbnz w0, #0x1f, #0x4a0104e8 falls through on straight-line approach	43120	0	43120	returns	0	0	8470	0	0	0	0	0	0	8470	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104cc	call	bird-boot:fdt_getprop_namelen	0x4a00ff40	770	27109	recorded	0x4a0104ac tbnz w0, #0x1f, #0x4a0104e8 falls through on straight-line approach	1620229	0	9210	returns	0	0	2612	2310	0	0	0	0	0	251842	81841	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104f8	return	bird-boot:bird_panel_mark	0x4a00440c	1	276685	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104f8	return	bird-boot:bird_panel_mark	0x4a0044b4	1	436205	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104f8	return	bird-boot:bird_panel_which	0x4a004378	1	85863	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_compatible	0x4a0104f8	return	bird-boot:bird_panel_which	0x4a004390	1	97263	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_phandle	0x4a010294	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	1	276962	recorded	0x4a01028c b.hi #0x4a0102f4 falls through on straight-line approach	19	0	19	returns	0	0	4	0	0	0	0	0	0	4	0	0	0	0	0	0
+bird-boot:fdt_node_offset_by_phandle	0x4a0102b8	call	bird-boot:fdt_get_phandle	0x4a0101a0	250	276974	recorded	modeled bird-boot	1118602	0	7247	returns	0	0	1608	1250	0	0	0	0	0	174828	59466	0	0	0	0	0
+bird-boot:fdt_node_offset_by_phandle	0x4a0102d4	call	bird-boot:fdt_next_node	0x4a00f7b0	250	276964	recorded	0x4a0102d0 b.eq #0x4a0102e0 falls through on straight-line approach	456010	0	25935	returns	0	0	2348	999	0	0	0	0	0	61207	11489	0	0	0	0	0
+bird-boot:fdt_node_offset_by_phandle	0x4a0102f0	return	bird-boot:bird_panel_mark	0x4a00444c	1	372628	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_num_mem_rsv	0x4a00fd00	return	bird-boot:boot	0x4a001898	1	185908	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_num_mem_rsv	0x4a00fd00	return	bird-boot:fdt_add_mem_rsv	0x4a010a00	1	217736	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_num_mem_rsv	0x4a00fd00	return	bird-boot:fdt_open_into	0x4a010dc8	1	546	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_num_mem_rsv	0x4a00fd00	return	bird-boot:fdt_pack	0x4a010f54	1	606599	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_offset_ptr	0x4a00f5d8	return	bird-boot:fdt_next_tag	0x4a00f614	29557	27100	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_offset_ptr	0x4a00f5d8	return	bird-boot:fdt_next_tag	0x4a00f66c	59343	27102	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_offset_ptr	0x4a00f5d8	return	bird-boot:fdt_next_tag	0x4a00f6a8	29557	27104	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_offset_ptr	0x4a00f5d8	return	bird-boot:fdt_next_tag	0x4a00f6d4	21763	27125	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010db4	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	1	543	recorded	modeled bird-boot	19	0	19	returns	0	0	4	0	0	0	0	0	0	4	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010dc4	call	bird-boot:fdt_num_mem_rsv	0x4a00fcb0	1	545	recorded	0x4a010dbc tbnz w0, #0x1f, #0x4a010ea8 falls through on straight-line approach	18	0	18	returns	0	0	3	0	0	0	0	0	0	3	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010df8	call	bird-boot:fdt_next_tag	0x4a00f5f0	0		static	A version 16 tree needs a walk to determine its structure size.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010e18	call	bird-boot:fdt_blocks_misordered_	0x4a010500	0		static	0x4a010e08 tbnz w5, #0x1f, #0x4a010ea8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010e6c	call	bird-boot:fdt_packblocks_	0x4a0105e0	0		static	0x4a010e54 b.hi #0x4a010f18 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010e80	call	bird-boot:memmove	0x4a003b00	0		static	0x4a010e54 b.hi #0x4a010f18 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010ebc	return	bird-boot:load	0x4a001234	1	555	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010ed8	call	bird-boot:fdt_blocks_misordered_	0x4a010500	1	547	recorded	modeled bird-boot	24	0	24	returns	0	0	5	0	0	0	0	0	0	5	0	0	0	0	0	0
+bird-boot:fdt_open_into	0x4a010eec	call	bird-boot:fdt_move	0x4a00f920	1	549	recorded	0x4a010edc cbnz w0, #0x4a010e20 falls through on straight-line approach	18642	0	18	returns	0	0	3	2	0	0	0	0	0	6201	6196	0	0	0	0	0
+bird-boot:fdt_pack	0x4a010f40	call	bird-boot:fdt_rw_probe_	0x4a010570	1	606592	recorded	modeled bird-boot	65	0	22	returns	0	0	5	3	0	0	0	0	0	14	3	0	0	0	0	0
+bird-boot:fdt_pack	0x4a010f50	call	bird-boot:fdt_num_mem_rsv	0x4a00fcb0	1	606598	recorded	0x4a010f48 cbnz w0, #0x4a010f8c falls through on straight-line approach	27	0	27	returns	0	0	4	0	0	0	0	0	0	4	0	0	0	0	0	0
+bird-boot:fdt_pack	0x4a010f6c	call	bird-boot:fdt_packblocks_	0x4a0105e0	1	606600	recorded	0x4a010f48 cbnz w0, #0x4a010f8c falls through on straight-line approach	19107	0	44	returns	0	0	12	12	0	0	0	0	0	6335	6335	0	0	0	0	0
+bird-boot:fdt_pack	0x4a010f98	return	bird-boot:boot	0x4a001a50	1	606608	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_packblocks_	0x4a01061c	call	bird-boot:memmove	0x4a003b00	1	606601	recorded	modeled bird-boot	26	0	26	returns	0	0	4	4	0	0	0	0	0	4	4	0	0	0	0	0
+bird-boot:fdt_packblocks_	0x4a01063c	call	bird-boot:memmove	0x4a003b00	1	606603	recorded	modeled bird-boot	16923	0	16923	returns	0	0	5628	5628	0	0	0	0	0	5628	5628	0	0	0	0	0
+bird-boot:fdt_packblocks_	0x4a010668	call	bird-boot:memmove	0x4a003b00	1	606605	recorded	modeled bird-boot	2114	0	2114	returns	0	0	691	691	0	0	0	0	0	691	691	0	0	0	0	0
+bird-boot:fdt_packblocks_	0x4a01068c	return	bird-boot:fdt_pack	0x4a010f70	1	606607	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset	0x4a010128	call	bird-boot:strlen	0x4a003cb0	3	154761	recorded	modeled bird-boot	123	0	123	returns	0	0	24	0	0	0	0	0	0	24	0	0	0	0	0	0
+bird-boot:fdt_path_offset	0x4a010140	tail	bird-boot:fdt_path_offset_namelen	0x4a00ffb0	3	154763	recorded	modeled bird-boot	1387345	0	160	returns via inherited link	0	0	33	24	0	0	0	0	0	187483	36079	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a00ffcc	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	3	154764	recorded	modeled bird-boot	57	0	57	returns	0	0	12	0	0	0	0	0	0	12	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a010028	call	bird-boot:memchr	0x4a003c70	3	154766	recorded	0x4a010014 b.eq #0x4a010000 falls through on straight-line approach	126	0	126	returns	0	0	18	0	0	0	0	0	0	18	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a010048	call	bird-boot:fdt_subnode_offset_namelen	0x4a00fdd0	3	154768	recorded	0x4a010030 cbz x0, #0x4a0100f4 falls through on straight-line approach	1387002	0	7837	returns	0	0	789	27	0	0	0	0	0	187420	36055	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a010070	return	bird-boot:bird_panel_fdt	0x4a004880	1	472128	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a010070	return	bird-boot:boot	0x4a00188c	1	185906	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a010070	return	bird-boot:boot	0x4a00195c	1	507735	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a01007c	call	bird-boot:memchr	0x4a003c70	0		static	The path is relative. Resolve its first component through /aliases.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a010098	call	bird-boot:strlen	0x4a003cb0	0		static	The path is relative. Resolve its first component through /aliases.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a0100ac	call	bird-boot:fdt_path_offset_namelen	0x4a00ffb0	0		static	The path is relative. Resolve its first component through /aliases.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a0100c8	call	bird-boot:fdt_getprop_namelen	0x4a00ff40	0		static	0x4a0100b4 tbnz w0, #0x1f, #0x4a0100fc falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a0100d4	call	bird-boot:strlen	0x4a003cb0	0		static	The path is relative. Resolve its first component through /aliases.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_path_offset_namelen	0x4a0100e8	call	bird-boot:fdt_path_offset_namelen	0x4a00ffb0	0		static	The path is relative. Resolve its first component through /aliases.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_get_name	0x4a00fd34	84	154855	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_get_string	0x4a00fa10	3623	27143	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_move	0x4a00f93c	1	551	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_node_offset_by_compatible	0x4a010460	4	27096	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_node_offset_by_phandle	0x4a010298	1	276963	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_open_into	0x4a010db8	1	544	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_path_offset_namelen	0x4a00ffd0	3	154765	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_rw_probe_	0x4a010584	17	185915	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_ro_probe_	0x4a00f400	return	bird-boot:fdt_subnode_offset_namelen	0x4a00fdf8	4	154770	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_rw_probe_	0x4a010580	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	17	185914	recorded	modeled bird-boot	323	0	323	returns	0	0	68	0	0	0	0	0	0	68	0	0	0	0	0	0
+bird-boot:fdt_rw_probe_	0x4a0105a8	call	bird-boot:fdt_blocks_misordered_	0x4a010500	17	185916	recorded	0x4a010594 b.ls #0x4a0105cc falls through on straight-line approach	408	0	408	returns	0	0	85	0	0	0	0	0	0	85	0	0	0	0	0	0
+bird-boot:fdt_rw_probe_	0x4a0105c8	return	bird-boot:fdt_add_mem_rsv	0x4a0109e0	1	217734	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_rw_probe_	0x4a0105c8	return	bird-boot:fdt_add_subnode_namelen	0x4a010c34	1	185918	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_rw_probe_	0x4a0105c8	return	bird-boot:fdt_pack	0x4a010f44	1	606597	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_rw_probe_	0x4a0105c8	return	bird-boot:fdt_setprop_placeholder	0x4a010aa0	14	217157	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010bc0	call	bird-boot:fdt_setprop_placeholder	0x4a010a70	14	217151	recorded	modeled bird-boot	1367357	0	602	returns	0	0	168	168	0	0	0	0	0	174534	42971	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010be4	return	bird-boot:bird_panel_mark	0x4a00448c	1	377221	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010bf4	call	bird-boot:memcpy	0x4a003a90	13	217406	recorded	modeled bird-boot	653	0	653	returns	0	0	129	129	0	0	0	0	0	129	129	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:bird_panel_fdt	0x4a0048b0	1	482777	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:bird_panel_mark	0x4a0044dc	1	447170	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a0018ec	1	217408	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a00192c	1	217727	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a0019a0	1	518468	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001a44	1	606590	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001aac	1	529235	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001ae0	1	540080	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001b14	1	550997	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001b34	1	561984	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001bdc	1	584160	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:boot	0x4a001c08	1	595343	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop	0x4a010c08	return	bird-boot:cpu_report	0x4a003a7c	1	573040	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop_placeholder	0x4a010a9c	call	bird-boot:fdt_rw_probe_	0x4a010570	14	217152	recorded	modeled bird-boot	910	0	308	returns	0	0	70	42	0	0	0	0	0	196	42	0	0	0	0	0
+bird-boot:fdt_setprop_placeholder	0x4a010ad4	call	bird-boot:fdt_get_property	0x4a00fec0	14	217158	recorded	modeled bird-boot	52938	0	336	returns	0	0	98	84	0	0	0	0	0	8246	2829	0	0	0	0	0
+bird-boot:fdt_setprop_placeholder	0x4a010b04	call	bird-boot:fdt_splice_struct_	0x4a0107a0	0		static	0x4a010ae0 cbz x0, #0x4a010b34 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop_placeholder	0x4a010b30	return	bird-boot:fdt_setprop	0x4a010bc4	14	217405	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_setprop_placeholder	0x4a010b54	call	bird-boot:fdt_add_property_	0x4a010800	14	217191	recorded	0x4a010b3c b.ne #0x4a010b58 falls through on straight-line approach	1312907	0	1081	returns	0	0	268	246	0	0	0	0	0	165924	39932	0	0	0	0	0
+bird-boot:fdt_splice_	0x4a010704	call	bird-boot:memmove	0x4a003b00	27	217139	recorded	0x4a0106ec b.hi #0x4a01071c falls through on straight-line approach	258379	0	258379	returns	0	0	51611	51611	0	0	0	0	0	51611	51611	0	0	0	0	0
+bird-boot:fdt_splice_	0x4a010710	return	bird-boot:fdt_add_property_	0x4a01093c	11	447157	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_splice_	0x4a010710	return	bird-boot:fdt_splice_mem_rsv_	0x4a010760	1	217741	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_splice_	0x4a010710	return	bird-boot:fdt_splice_struct_	0x4a0107c0	15	217141	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_splice_mem_rsv_	0x4a01075c	call	bird-boot:fdt_splice_	0x4a010690	1	217738	recorded	modeled bird-boot	31030	0	33	returns	0	0	5	2	0	0	0	0	0	6202	6199	0	0	0	0	0
+bird-boot:fdt_splice_mem_rsv_	0x4a010798	return	bird-boot:fdt_add_mem_rsv	0x4a010a28	1	217742	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_splice_struct_	0x4a0107bc	call	bird-boot:fdt_splice_	0x4a010690	15	217138	recorded	modeled bird-boot	227745	0	495	returns	0	0	75	30	0	0	0	0	0	45489	45444	0	0	0	0	0
+bird-boot:fdt_splice_struct_	0x4a0107fc	return	bird-boot:fdt_add_property_	0x4a0108a0	14	217403	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_splice_struct_	0x4a0107fc	return	bird-boot:fdt_add_subnode_namelen	0x4a010cd0	1	217142	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_stringlist_contains	0x4a010320	call	bird-boot:strlen	0x4a003cb0	304	27332	recorded	modeled bird-boot	29199	0	29199	returns	0	0	5779	0	0	0	0	0	0	5779	0	0	0	0	0	0
+bird-boot:fdt_stringlist_contains	0x4a010340	call	bird-boot:memchr	0x4a003c70	314	27336	recorded	modeled bird-boot	51670	0	51670	returns	0	0	8507	0	0	0	0	0	0	8507	0	0	0	0	0	0
+bird-boot:fdt_stringlist_contains	0x4a01036c	call	bird-boot:memcmp	0x4a003c30	319	27334	recorded	0x4a01035c b.gt #0x4a01039c falls through on straight-line approach	3851	0	3851	returns	0	0	824	0	0	0	0	0	0	824	0	0	0	0	0	0
+bird-boot:fdt_stringlist_contains	0x4a010398	return	bird-boot:fdt_node_check_compatible	0x4a010414	2	97328	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_stringlist_contains	0x4a010398	return	bird-boot:fdt_node_offset_by_compatible	0x4a010494	3	85862	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_stringlist_contains	0x4a0103b0	return	bird-boot:fdt_node_offset_by_compatible	0x4a010494	299	27342	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fdf4	call	bird-boot:fdt_ro_probe_	0x4a00f3c0	4	154769	recorded	modeled bird-boot	76	0	76	returns	0	0	16	0	0	0	0	0	0	16	0	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fe14	call	bird-boot:fdt_next_node	0x4a00f7b0	972	154771	recorded	0x4a00fe04 tbnz w19, #0x1f, #0x4a00fe78 falls through on straight-line approach	1859576	0	112818	returns	0	0	11506	5828	0	0	0	0	0	250628	48788	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fe3c	call	bird-boot:fdt_get_name	0x4a00fd10	84	154853	recorded	0x4a00fe2c b.ne #0x4a00fe08 falls through on straight-line approach	48692	0	2604	returns	0	0	672	588	0	0	0	0	0	7560	1260	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fe5c	call	bird-boot:memcmp	0x4a003c30	60	155773	recorded	0x4a00fe58 b.gt #0x4a00fe08 falls through on straight-line approach	674	0	674	returns	0	0	140	0	0	0	0	0	0	140	0	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fe8c	return	bird-boot:fdt_add_subnode_namelen	0x4a010c5c	1	217056	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fe8c	return	bird-boot:fdt_path_offset_namelen	0x4a01004c	3	185905	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:fdt_subnode_offset_namelen	0x4a00fe9c	call	bird-boot:memchr	0x4a003c70	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_find	0x4a002a84	call	bird-boot:look	0x4a002440	11	61	recorded	0x4a002a70 cbz w2, #0x4a002a9c falls through on straight-line approach	13920	0	11348	returns	0	0	1507	449	0	0	0	0	0	1658	934	12	17	4096	0	0
+bird-boot:file_find	0x4a002aac	return	bird-boot:load	0x4a001144	1	93	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_find	0x4a002aac	return	bird-boot:load	0x4a0011d0	1	529	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_find	0x4a002aac	return	bird-boot:load	0x4a001250	1	23819	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_find	0x4a002aac	return	bird-boot:load	0x4a00126c	1	27079	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_find	0x4a002b08	call	bird-boot:following	0x4a0023b0	6655	333	recorded	0x4a002b04 b.eq #0x4a002b5c falls through on straight-line approach	588857	0	206305	returns	0	0	66550	33275	0	0	0	0	0	158449	93308	72	102	24576	0	0
+bird-boot:file_find	0x4a002b60	call	bird-boot:following	0x4a0023b0	4	81	recorded	modeled bird-boot	1260	0	96	returns	0	0	36	20	0	0	0	0	0	131	79	12	17	4096	0	0
+bird-boot:file_read	0x4a002c08	call	bird-boot:card_read	0x4a001c50	4	95	recorded	0x4a002bf0 b.ls #0x4a002c28 falls through on straight-line approach	227804115	0	874662	returns	0	0	1310	584	456	68	6817280	0	0	54400340	31310718	16803	16407	6817280	0	916.48
+bird-boot:file_read	0x4a002c40	return	bird-boot:load	0x4a001170	1	103	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_read	0x4a002c40	return	bird-boot:load	0x4a0011f0	1	539	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_read	0x4a002c40	return	bird-boot:load	0x4a0012f4	1	151564	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:file_read	0x4a002c40	return	bird-boot:load	0x4a001324	1	154754	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:files_open	0x4a0028a8	call	bird-boot:memset	0x4a003bd0	1	45	recorded	modeled bird-boot	39	0	39	returns	0	0	0	8	0	0	0	0	0	0	8	0	0	0	0	0
+bird-boot:files_open	0x4a0028b4	call	bird-boot:sector	0x4a0022d0	1	47	recorded	modeled bird-boot	978	0	135	returns	0	0	26	13	0	0	0	0	0	51	32	12	17	4096	0	0
+bird-boot:files_open	0x4a00290c	call	bird-boot:memcmp	0x4a003c30	1	57	recorded	0x4a0028f8 b.ne #0x4a0029cc falls through on straight-line approach	61	0	61	returns	0	0	16	0	0	0	0	0	0	16	0	0	0	0	0	0
+bird-boot:files_open	0x4a0029c8	return	bird-boot:load	0x4a001124	1	59	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:following	0x4a0023d8	call	bird-boot:sector	0x4a0022d0	6659	82	recorded	modeled bird-boot	383716	0	377815	returns	0	0	91819	59959	0	0	0	0	0	91994	60092	84	119	28672	0	0
+bird-boot:following	0x4a00240c	return	bird-boot:file_find	0x4a002b64	4	92	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:following	0x4a002434	return	bird-boot:file_find	0x4a002b0c	6655	336	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:get	0x4a004684	return	bird-boot:bird_panel_step	0x4a0040e0	8	130750	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:go	0x4a001458	call	bird-boot:memcpy	0x4a003a90	1	606610	recorded	modeled bird-boot	108	0	108	returns	0	0	32	32	0	0	0	0	0	32	32	0	0	0	0	0
+bird-boot:go	0x4a0014a8	indirect	bird-boot:leave	0x4bff0000	1	606612	recorded	Observed branch to the assembly copy after cache maintenance.	62914	0	62914	handoff to linux:entry	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:in	0x4a00466c	return	bird-boot:bird_panel_step	0x4a0040c0	1	130746	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:leave	0x4bff00f4	handoff	linux:entry	0x40200000	1	606613	recorded	Copied leave code branches to the decoded Linux Image in x20.	0	0	0	handoff to linux:entry	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:left	0x4a003ed8	indirect	bird-boot:now_ns	0x4a004510	185	97336	recorded	Observed register target during modeled bird-boot.	2775	0	2775	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:left	0x4a003f30	return	bird-boot:bird_panel_step	0x4a004054	185	97338	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:load	0x4a00111c	call	bird-boot:card_open	0x4a001c20	1	42	recorded	modeled bird-boot	10	0	10	returns	0	0	0	1	0	1	0	0	0	0	1	0	1	0	0	0
+bird-boot:load	0x4a001120	call	bird-boot:files_open	0x4a002890	1	44	recorded	modeled bird-boot	1157	0	79	returns	0	0	21	13	0	0	0	0	0	88	53	12	17	4096	0	0
+bird-boot:load	0x4a001130	return	bird-boot:boot	0x4a0017dc	1	154755	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:load	0x4a001140	call	bird-boot:file_find	0x4a0029f0	1	60	recorded	modeled bird-boot	3856	0	218	returns	0	0	39	13	0	0	0	0	0	354	221	24	34	8192	0	0
+bird-boot:load	0x4a00116c	call	bird-boot:file_read	0x4a002b80	1	94	recorded	0x4a001150 b.hi #0x4a00136c falls through on straight-line approach	438	0	43	returns	0	0	15	12	0	0	0	0	0	40	31	12	17	512	0	0
+bird-boot:load	0x4a001194	call	bird-boot:choice_parse	0x4a002dc0	1	104	recorded	modeled bird-boot	10962	0	2733	returns	0	0	424	24	0	0	0	0	0	1454	597	0	0	0	0	0
+bird-boot:load	0x4a0011bc	call	bird-boot:cpu_clock	0x4a003880	1	312	recorded	0x4a001198 cbnz w0, #0x4a001348 falls through on straight-line approach	181	0	181	returns	0	0	2	4	5	7	0	0	0	2	4	5	7	0	21	21
+bird-boot:load	0x4a0011cc	call	bird-boot:file_find	0x4a0029f0	1	314	recorded	0x4a001198 cbnz w0, #0x4a001348 falls through on straight-line approach	8359	0	1519	returns	0	0	351	61	0	0	0	0	0	1799	990	0	0	0	0	0
+bird-boot:load	0x4a0011ec	call	bird-boot:file_read	0x4a002b80	1	530	recorded	0x4a0011dc b.hi #0x4a001364 falls through on straight-line approach	6582	0	43	returns	0	0	15	12	0	0	0	0	0	40	31	12	17	49664	0	0
+bird-boot:load	0x4a001204	call	bird-boot:fdt_check_header	0x4a00f440	1	540	recorded	0x4a0011f0 cbnz w0, #0x4a001348 falls through on straight-line approach	65	0	65	returns	0	0	9	0	0	0	0	0	0	9	0	0	0	0	0	0
+bird-boot:load	0x4a001230	call	bird-boot:fdt_open_into	0x4a010d90	1	542	recorded	0x4a001220 b.lo #0x4a001364 falls through on straight-line approach	18751	0	48	returns	0	0	12	12	0	0	0	0	0	6225	6208	0	0	0	0	0
+bird-boot:load	0x4a00124c	call	bird-boot:file_find	0x4a0029f0	1	556	recorded	0x4a001234 cbnz w0, #0x4a001364 falls through on straight-line approach	643086	0	139561	returns	0	0	34862	5813	0	0	0	0	0	171232	87391	60	85	20480	0	0
+bird-boot:load	0x4a001268	call	bird-boot:file_find	0x4a0029f0	1	23820	recorded	0x4a001250 cbnz w0, #0x4a001354 falls through on straight-line approach	109859	0	19825	returns	0	0	4920	820	0	0	0	0	0	27025	12426	12	17	4096	0	0
+bird-boot:load	0x4a0012a4	call	bird-boot:card_read	0x4a001c50	1	27080	recorded	Read one kernel sector to decide the format before touching the panel.	395	0	374	returns	0	0	22	19	12	17	512	0	0	25	19	12	17	512	0	0
+bird-boot:load	0x4a0012b0	call	bird-boot:unpack_kind	0x4a0031f0	1	27088	recorded	0x4a0012a8 cbnz w0, #0x4a001354 falls through on straight-line approach	12	0	12	returns	0	0	5	4	0	0	0	0	0	5	4	0	0	0	0	0
+bird-boot:load	0x4a0012c0	call	bird-boot:bird_panel_start	0x4a004720	1	27090	recorded	0x4a0012b8 cbz w0, #0x4a001374 falls through on straight-line approach	1194972	0	42	returns	0	0	11	10	0	0	0	0	0	175610	45999	10	10	0	0	0
+bird-boot:load	0x4a0012dc	call	bird-boot:unpack_begin	0x4a003260	1	97353	recorded	0x4a0012b8 cbz w0, #0x4a001374 falls through on straight-line approach	110	0	38	returns	0	0	2	13	0	0	0	0	0	5	44	0	0	0	0	0
+bird-boot:load	0x4a0012f0	call	bird-boot:file_read	0x4a002b80	1	97361	recorded	0x4a0012b8 cbz w0, #0x4a001374 falls through on straight-line approach	216140880	0	43	returns	0	0	15	12	0	0	0	0	0	51776413	29791715	16719	16356	5940224	0	916.48
+bird-boot:load	0x4a001320	call	bird-boot:file_read	0x4a002b80	1	151565	recorded	0x4a0012f4 cbnz w0, #0x4a001354 falls through on straight-line approach	11656387	0	43	returns	0	0	15	12	0	0	0	0	0	2623907	1518989	60	17	826880	0	0
+bird-boot:look	0x4a002474	call	bird-boot:memset	0x4a003bd0	11	62	recorded	modeled bird-boot	1254	0	1254	returns	0	0	0	363	0	0	0	0	0	0	363	0	0	0	0	0
+bird-boot:look	0x4a0024d8	call	bird-boot:sector	0x4a0022d0	11	64	recorded	0x4a0024c4 cbz w3, #0x4a00265c falls through on straight-line approach	1318	0	475	returns	0	0	126	103	0	0	0	0	0	151	122	12	17	4096	0	0
+bird-boot:look	0x4a002660	call	bird-boot:following	0x4a0023b0	0		static	0x4a002658 b.hi #0x4a0024c8 falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:look	0x4a002854	return	bird-boot:file_find	0x4a002a88	11	74	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memchr	0x4a003c98	return	bird-boot:fdt_get_string	0x4a00fa88	3623	27145	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memchr	0x4a003c98	return	bird-boot:fdt_stringlist_contains	0x4a010344	314	27337	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memchr	0x4a003ca0	return	bird-boot:fdt_path_offset_namelen	0x4a01002c	3	154767	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c5c	return	bird-boot:fdt_find_string_	0x4a00f8e8	60804	217220	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c5c	return	bird-boot:fdt_get_property_namelen_	0x4a00fc5c	113	44836	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c5c	return	bird-boot:fdt_stringlist_contains	0x4a010370	314	27335	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c5c	return	bird-boot:fdt_subnode_offset_namelen	0x4a00fe60	58	155774	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c5c	return	bird-boot:word@choice.c	0x4a002cb0	25	115	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c64	return	bird-boot:fdt_find_string_	0x4a00f8e8	3	217396	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c64	return	bird-boot:fdt_get_property_namelen_	0x4a00fc5c	484	27328	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c64	return	bird-boot:fdt_stringlist_contains	0x4a010370	5	85861	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c64	return	bird-boot:fdt_subnode_offset_namelen	0x4a00fe60	2	472126	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c64	return	bird-boot:files_open	0x4a002910	1	58	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcmp	0x4a003c64	return	bird-boot:word@choice.c	0x4a002cb0	5	133	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:ZSTD_decompressBlock_internal.part.0	0x4a00cc7c	226	97595	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a009044	1	97453	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a0090dc	1	150601	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a0091fc	1	97472	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:fdt_add_property_	0x4a010974	11	447159	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:fdt_add_subnode_namelen	0x4a010d08	1	217146	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:fdt_setprop	0x4a010bf8	13	217407	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:go	0x4a00145c	1	606611	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:take	0x4a002dac	5	137	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:xxh64_reset	0x4a00ef98	1	97482	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:xxh64_update	0x4a00f0c4	72	98332	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memcpy	0x4a003aec	return	bird-boot:xxh64_update	0x4a00f158	73	97981	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memmove	0x4a003b54	return	bird-boot:fdt_packblocks_	0x4a010620	1	606602	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memmove	0x4a003b54	return	bird-boot:fdt_splice_	0x4a010708	27	217140	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memmove	0x4a003bb4	return	bird-boot:fdt_move	0x4a00f95c	1	553	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memmove	0x4a003bb4	return	bird-boot:fdt_packblocks_	0x4a010640	1	606604	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memmove	0x4a003bb4	return	bird-boot:fdt_packblocks_	0x4a01066c	1	606606	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:FSE_readNCount_body_default	0x4a00dc4c	781	97535	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008324	6	143810	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:HUF_readDTableX2_wksp_bmi2	0x4a008338	6	143812	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:HUF_readStats_body_default	0x4a00db00	190	97543	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a009288	3	153331	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:choice_parse	0x4a002df4	1	106	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:choice_parse	0x4a002e04	1	108	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:choice_parse	0x4a002e14	1	110	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:fdt_add_subnode_namelen	0x4a010cf8	1	217144	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:files_open	0x4a0028ac	1	46	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:look	0x4a002478	11	63	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:memset	0x4a003c24	return	bird-boot:xxh64_reset	0x4a00ef44	1	97480	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:now_ns	0x4a004548	return	bird-boot:bird_panel_step	0x4a0041b4	2	97350	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:now_ns	0x4a004548	return	bird-boot:bird_panel_step	0x4a004250	1	130347	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:now_ns	0x4a004548	return	bird-boot:left	0x4a003edc	185	97337	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a004098	1	130650	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a0040fc	8	130752	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a00411c	8	130756	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a004144	1	130830	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a004158	1	130832	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a0041a0	1	97394	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a00427c	1	97340	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a004290	1	97342	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a0042a4	1	97344	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a0042b8	1	97346	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:bird_panel_step	0x4a0042cc	1	97348	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:command	0x4a003e30	146	98048	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:command	0x4a003e98	146	98238	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:word@bird-panel.c	0x4a003d9c	2619	98053	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:word@bird-panel.c	0x4a003dbc	2619	98057	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:out	0x4a00461c	return	bird-boot:word@bird-panel.c	0x4a003ddc	2619	98061	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:part	0x4a0022c8	indirect-tail	bird-boot:arriving	0x4a0013d0	91	97364	recorded	Observed register target during modeled bird-boot.	215099667	0	1090	returns via inherited link	0	0	364	364	0	0	0	0	0	51753780	29788469	6431	6423	0	0	364
+bird-boot:part	0x4a0022c8	indirect-tail	bird-boot:behind	0x4a001390	13	151568	recorded	Observed register target during modeled bird-boot.	11549745	0	129	returns via inherited link	0	0	39	39	0	0	0	0	0	2623650	1518899	0	0	0	0	0
+bird-boot:place	0x4a0031ec	tail	bird-boot:memcpy	0x4a003a90	0		static	The marked kernel finished decoding. Copy any remaining partial word.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a0035c4	call	bird-boot:twi	0x4a003540	2	5	recorded	modeled bird-boot	32	0	32	returns	0	0	0	0	4	2	0	0	0	0	0	4	2	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a003628	return	bird-boot:cpu_voltage	0x4a003738	1	17	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a003628	return	bird-boot:cpu_voltage	0x4a0037e0	1	39	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a003644	call	bird-boot:twi	0x4a003540	2	7	recorded	modeled bird-boot	32	0	32	returns	0	0	0	0	4	2	0	0	0	0	0	4	2	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a00365c	call	bird-boot:twi	0x4a003540	2	9	recorded	0x4a003648 cbnz w0, #0x4a0035cc falls through on straight-line approach	32	0	32	returns	0	0	0	0	4	2	0	0	0	0	0	4	2	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a00366c	call	bird-boot:twi	0x4a003540	2	11	recorded	0x4a003660 cbnz w0, #0x4a0035cc falls through on straight-line approach	32	0	32	returns	0	0	0	0	4	2	0	0	0	0	0	4	2	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a003684	call	bird-boot:twi	0x4a003540	2	13	recorded	0x4a003670 cbnz w0, #0x4a0035cc falls through on straight-line approach	32	0	32	returns	0	0	0	0	4	2	0	0	0	0	0	4	2	0	0	0
+bird-boot:pmic_read.constprop.0	0x4a003690	call	bird-boot:twi	0x4a003540	2	15	recorded	0x4a003688 cbnz w0, #0x4a0035cc falls through on straight-line approach	32	0	32	returns	0	0	0	0	4	2	0	0	0	0	0	4	2	0	0	0
+bird-boot:sector	0x4a002350	call	bird-boot:card_read	0x4a001c50	9	48	recorded	0x4a002314 b.ne #0x4a002300 falls through on straight-line approach	7587	0	7398	returns	0	0	198	171	108	153	36864	0	0	225	171	108	153	36864	0	0
+bird-boot:sector	0x4a002380	return	bird-boot:files_open	0x4a0028b8	1	56	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:sector	0x4a002380	return	bird-boot:following	0x4a0023dc	6659	91	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:sector	0x4a002380	return	bird-boot:look	0x4a0024dc	11	73	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:boot	0x4a0018d0	1	217149	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:boot	0x4a001984	1	507737	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:boot	0x4a001af4	1	540082	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_add_property_	0x4a01084c	14	217215	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_add_subnode	0x4a010d64	1	185911	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_find_string_	0x4a00f8b4	14	217218	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_get_name	0x4a00fd74	84	154875	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_get_phandle	0x4a0101c8	250	276976	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_get_phandle	0x4a010204	71	277264	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_get_property	0x4a00fee8	14	217160	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_getprop	0x4a010178	1	276688	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_node_check_compatible	0x4a0103ec	2	97266	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_node_offset_by_compatible	0x4a0104b8	770	27108	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_path_offset	0x4a01012c	3	154762	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:fdt_stringlist_contains	0x4a010324	304	27333	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:strlen	0x4a003cd0	return	bird-boot:word@choice.c	0x4a002c74	30	113	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:take	0x4a002da8	call	bird-boot:memcpy	0x4a003a90	5	136	recorded	0x4a002d94 b.ne #0x4a002d7c falls through on straight-line approach	452	0	452	returns	0	0	93	93	0	0	0	0	0	93	93	0	0	0	0	0
+bird-boot:take	0x4a002dbc	return	bird-boot:choice_parse	0x4a003000	1	212	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:take	0x4a002dbc	return	bird-boot:choice_parse	0x4a003034	1	172	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:take	0x4a002dbc	return	bird-boot:choice_parse	0x4a003050	1	138	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:take	0x4a002dbc	return	bird-boot:choice_parse	0x4a00309c	1	310	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:take	0x4a002dbc	return	bird-boot:choice_parse	0x4a0030b8	1	258	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:cpu_voltage	0x4a003774	1	19	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:cpu_voltage	0x4a003840	1	21	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:cpu_voltage	0x4a003858	1	23	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:cpu_voltage	0x4a003870	1	25	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:pmic_read.constprop.0	0x4a0035c8	2	6	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:pmic_read.constprop.0	0x4a003648	2	8	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:pmic_read.constprop.0	0x4a003660	2	10	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:pmic_read.constprop.0	0x4a003670	2	12	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:pmic_read.constprop.0	0x4a003688	2	14	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:twi	0x4a0035a8	return	bird-boot:pmic_read.constprop.0	0x4a003694	2	16	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:uboot	0x4a0014b8	call	bird-boot:card_open	0x4a001c20	0		static	Recovery was selected. Start a fresh card deadline and read the fallback sectors.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:uboot	0x4a0014c8	call	bird-boot:card_read_slowly	0x4a0020f0	0		static	Recovery was selected. Start a fresh card deadline and read the fallback sectors.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:uboot	0x4a00160c	call	bird-boot:go	0x4a001410	0		static	Fallback read succeeded and the payload checksum matches.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack	0x4a003394	call	bird-boot:ZSTD_nextSrcSizeToDecompress	0x4a009390	554	97368	recorded	modeled bird-boot	1108	0	1108	returns	0	0	554	0	0	0	0	0	0	554	0	0	0	0	0	0
+bird-boot:unpack	0x4a0033fc	call	bird-boot:ZSTD_decompressContinue	0x4a0093a0	463	97446	recorded	0x4a0033cc b.hi #0x4a003448 falls through on straight-line approach	226437154	0	4631	returns	0	0	1156	0	0	0	0	0	0	54354577	31302930	0	0	0	0	0
+bird-boot:unpack	0x4a003404	call	bird-boot:ZSTD_isError	0x4a00ec10	463	97455	recorded	0x4a0033cc b.hi #0x4a003448 falls through on straight-line approach	1389	0	1389	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack	0x4a003430	call	bird-boot:place	0x4a0030f0	0		static	A marked branch-filtered kernel selects separate output and placement.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack	0x4a003434	call	bird-boot:bird_panel_poll	0x4a004690	463	97457	recorded	Decoder made progress on a complete segment.	182618	0	4693	returns	0	0	827	361	0	0	0	0	0	14046	1781	6431	6423	0	0	364
+bird-boot:unpack	0x4a003460	return	bird-boot:card_read	0x4a001e54	2	97370	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack	0x4a003460	return	bird-boot:card_read	0x4a001fcc	100	97631	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack	0x4a003460	return	bird-boot:unpack_end	0x4a003508	1	154758	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack	0x4a0034b8	tail	bird-boot:place	0x4a0030f0	0		static	A marked branch-filtered kernel selects separate output and placement.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack_begin	0x4a0032e4	call	bird-boot:ZSTD_initStaticDCtx	0x4a008c30	1	97354	recorded	0x4a0032cc b.hi #0x4a003318 falls through on straight-line approach	30	0	30	returns	0	0	0	14	0	0	0	0	0	0	14	0	0	0	0	0
+bird-boot:unpack_begin	0x4a0032f8	call	bird-boot:ZSTD_decompressBegin	0x4a0093f0	1	97356	recorded	0x4a0032f4 cbz x0, #0x4a003308 falls through on straight-line approach	39	0	39	returns	0	0	3	17	0	0	0	0	0	3	17	0	0	0	0	0
+bird-boot:unpack_begin	0x4a0032fc	call	bird-boot:ZSTD_isError	0x4a00ec10	1	97358	recorded	0x4a0032f4 cbz x0, #0x4a003308 falls through on straight-line approach	3	0	3	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack_begin	0x4a003314	return	bird-boot:load	0x4a0012e0	1	97360	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack_behind	0x4a0034ec	tail	bird-boot:unpack	0x4a003320	12	151572	recorded	modeled bird-boot	11549503	0	3433	returns via inherited link	0	0	1042	290	0	0	0	0	0	2623586	1518860	0	0	0	0	0
+bird-boot:unpack_end	0x4a003504	call	bird-boot:unpack	0x4a003320	1	154757	recorded	All reads finished. Decode any remaining input with no overlap budget.	37	0	37	returns	0	0	15	13	0	0	0	0	0	15	13	0	0	0	0	0
+bird-boot:unpack_end	0x4a003534	return	bird-boot:boot	0x4a0017fc	1	154759	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack_kind	0x4a003220	call	bird-boot:memcmp	0x4a003c30	0		static	0x4a00320c b.eq #0x4a00324c falls through on straight-line approach	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:unpack_kind	0x4a003258	return	bird-boot:load	0x4a0012b4	1	27089	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000800	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 0.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000880	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 1.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000900	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 2.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000980	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 3.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000a00	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 4.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000a80	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 5.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000b00	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 6.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000b80	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 7.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000c00	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 8.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000c80	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 9.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000d00	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 10.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000d80	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 11.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000e00	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 12.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000e80	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 13.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000f00	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 14.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:vectors	0x4a000f80	tail	bird-boot:fault	0x4a000f84	0		static	An EL2 exception selects vector slot 15.	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:bird_panel_step	0x4a0040a4	1	130652	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:bird_panel_step	0x4a0040d0	8	130748	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:bird_panel_step	0x4a004108	8	130754	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:bird_panel_step	0x4a004130	1	130828	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:bird_panel_step	0x4a0041fc	145	98240	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:bird_panel_step	0x4a00423c	1	130345	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:command	0x4a003e3c	146	98050	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:command	0x4a003e84	146	98236	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:word@bird-panel.c	0x4a003da8	2619	98055	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:wait_ns	0x4a004594	return	bird-boot:word@bird-panel.c	0x4a003dc8	2619	98059	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@bird-panel.c	0x4a003d98	indirect	bird-boot:out	0x4a0045a0	2619	98052	recorded	Observed register target during modeled bird-boot.	83808	0	83808	returns	0	0	0	0	5238	5238	0	0	0	0	0	5238	5238	0	0	0
+bird-boot:word@bird-panel.c	0x4a003da4	indirect	bird-boot:wait_ns	0x4a004550	2619	98054	recorded	Observed register target during modeled bird-boot.	47142	419.04	47142	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@bird-panel.c	0x4a003db8	indirect	bird-boot:out	0x4a0045a0	2619	98056	recorded	Observed register target during modeled bird-boot.	83808	0	83808	returns	0	0	0	0	5238	5238	0	0	0	0	0	5238	5238	0	0	0
+bird-boot:word@bird-panel.c	0x4a003dc4	indirect	bird-boot:wait_ns	0x4a004550	2619	98058	recorded	Observed register target during modeled bird-boot.	47142	419.04	47142	returns	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@bird-panel.c	0x4a003dd8	indirect	bird-boot:out	0x4a0045a0	2619	98060	recorded	Observed register target during modeled bird-boot.	83808	0	83808	returns	0	0	0	0	5238	5238	0	0	0	0	0	5238	5238	0	0	0
+bird-boot:word@bird-panel.c	0x4a003df0	return	bird-boot:bird_panel_step	0x4a0040b0	1	130744	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@bird-panel.c	0x4a003df0	return	bird-boot:command	0x4a003e48	146	98142	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@bird-panel.c	0x4a003df0	return	bird-boot:command	0x4a003e70	144	98234	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c70	call	bird-boot:strlen	0x4a003cb0	30	112	recorded	modeled bird-boot	1055	0	1055	returns	0	0	205	0	0	0	0	0	0	205	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a002eac	5	116	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a002f30	5	122	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a002f48	5	128	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a002fac	4	162	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a002fcc	3	202	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a002fe4	2	248	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002c98	return	bird-boot:choice_parse	0x4a003068	1	300	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002cac	call	bird-boot:memcmp	0x4a003c30	30	114	recorded	modeled bird-boot	457	0	457	returns	0	0	102	0	0	0	0	0	0	102	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002cec	return	bird-boot:choice_parse	0x4a002fac	1	134	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002cec	return	bird-boot:choice_parse	0x4a002fcc	1	168	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002cec	return	bird-boot:choice_parse	0x4a002fe4	1	208	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002cec	return	bird-boot:choice_parse	0x4a003068	1	254	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:word@choice.c	0x4a002cec	return	bird-boot:choice_parse	0x4a003080	1	306	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:xxh64_digest	0x4a00f3a0	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a009238	1	154560	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:xxh64_reset	0x4a00ef40	call	bird-boot:memset	0x4a003bd0	1	97479	recorded	modeled bird-boot	45	0	45	returns	0	0	0	10	0	0	0	0	0	0	10	0	0	0	0	0
+bird-boot:xxh64_reset	0x4a00ef94	call	bird-boot:memcpy	0x4a003a90	1	97481	recorded	modeled bird-boot	42	0	42	returns	0	0	10	10	0	0	0	0	0	10	10	0	0	0	0	0
+bird-boot:xxh64_reset	0x4a00efa0	return	bird-boot:ZSTD_decodeFrameHeader	0x4a008f6c	1	97483	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:xxh64_update	0x4a00f0ac	return	bird-boot:ZSTD_decompressContinue.part.0	0x4a0092e4	230	97598	recorded	return to saved link address	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bird-boot:xxh64_update	0x4a00f0c0	call	bird-boot:memcpy	0x4a003a90	72	98331	recorded	modeled bird-boot	3625	0	3625	returns	0	0	608	608	0	0	0	0	0	608	608	0	0	0	0	0
+bird-boot:xxh64_update	0x4a00f154	call	bird-boot:memcpy	0x4a003a90	73	97980	recorded	modeled bird-boot	3144	0	3144	returns	0	0	514	514	0	0	0	0	0	514	514	0	0	0	0	0
+bird-boot:xxh64_update	0x4a00f168	call	bird-boot:memcpy	0x4a003a90	0		static	unknown	0	0	0	none	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+bl31:el3_exit	0x4000085c	entry	bird-boot:_start	0x4a000000	1	1	recorded	BL31 exception return to EL2h with the experimental payload in RAM.	236835945	0	5547	handoff to linux:entry	0	0	9	400	0	0	0	13	0	55770025	31722937	16980	16633	6854656	0	939.48
