@@ -476,7 +476,7 @@ def look(job):
         count += 1
         if count % 20000 == 0:
             print(f"   {name}: {count} cuts checked so far", flush=True)
-        if card.data.torn:
+        if card.data.halves:
             torn += 1
             chosen.setdefault("nameless", number)
         if card.data.unmarked:
