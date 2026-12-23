@@ -390,7 +390,8 @@ that is no longer read, or is read beside something else. **On main, installed n
   answers still leaves the watchdog armed. Our menu and `plain` pass [the frontend check](FRONTENDS.md#adding-one).
 - **`bird-ready warm`** reads the settings files beside `bird-mounts`.
 
-Next here: the marks of the hand-over from A, then the 70 files as one packed file.
+Next here: the marks of the hand-over from A, then the 70 files as one packed file. Which step needs which, and what
+could run side by side, is in [APPS_READY_PATH](APPS_READY_PATH.md).
 
 ### Panel 1 and 2: the panel wakes early
 
