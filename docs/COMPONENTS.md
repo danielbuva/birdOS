@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 12 | ≈0.0 MB | 12 |
+| ours | 13 | ≈0.0 MB | 13 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 30 | ≈476 MB | 4 |
