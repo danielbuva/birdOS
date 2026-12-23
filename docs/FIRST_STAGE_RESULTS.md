@@ -4,9 +4,8 @@
 [Loader 1](#decision-for-dani-on-loader-1) and
 [Loader 2](#decision-for-dani-on-loader-2) have each been built twice,
 checked and saved for review. The [offline study](#remaining-work-before-proper)
-now covers card modes, copy costs, proper, the control tree and card
-setup. Next is the comparison with C's existing record and the ranking.
-Each trial on B needs a separate decision by dani.
+ranks the remaining work. Next is dani's separate decision on each
+trial on B. Neither proposal has a measured boot time.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -21,6 +20,8 @@ placement and error paths. It cannot measure latency.
 | --- | --- | --- |
 | Measured | B, birdOS `fe50103b`, [dani and Claude's bench record](LPDDR3.md) | 371.8 ms median on 60 restarts. Five power-ons by dani gave 491.5 ms [489.9–508.3] |
 | Measured | B, PaperPlane 0.1.0, [dani and Claude's SSH record](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22) | 169 ms [168.7–169.4] on 12 restarts. One power-on gave 285 ms |
+| Measured | B, same [PaperPlane restart record](PAPERPLANE_BOOT.md#their-first-stage-step-by-step) | ROM 28.1 ms, clocks and rails 22.5, RAM 22.4, card setup 22.5, reads 60.3, handover 5.3, BL31 to proper 7.9 |
+| Measured | C alone, `fe50103b`, [dani's build 13 log](../kernel/boot-logs/README.md#build-13-on-c-stage-by-stage), USB restarts on external power | 451.0 ms [425.3–475.2], n=12. The difference from B's separate restart median is 79.2 ms |
 | Counted | Rebuilt `fe50103b` on the Mac | 474,169 bytes. A 40,960-byte SPL followed by a 433,209-byte FIT |
 | Counted | SPL header and link offsets | 37,560 bytes through the linked end, including the 96-byte eGON header. 3,400 bytes remain in the ROM read |
 | Counted | Embedded images, SPL replay | 848 sectors in 2 reads. All 431,209 payload bytes copied one byte at a time |
@@ -50,6 +51,9 @@ placement and error paths. It cannot measure latency.
 | Counted | In-memory trial with 4,096 trailing zeros removed from the control tree | Eight fewer sectors needed. BL31 fixup 1,063,924 visits and 154,244 bytes moved in place. Same 31,746 packed bytes with either BL31 |
 | Counted | Linked card identification through speed selection, first reply ready | 14 commands at the 400 kHz setting. 2,230 frame clocks with four lines selected, 2,614 with one |
 | Counted | Inserting 54 busy ACMD41 replies in both four-line replays | 122 commands, 12,598 frame clocks. Delay requests total 60,310 µs on `fe50103b` and 3,161 µs on Loader 2 |
+| Counted | Two modeled 2 GiB LPDDR4 shapes, accepted SPL through `board_init_f` | Four and five geometry attempts. Requested delays total 25,293 and 26,596 µs. Loader 2 requests 7,293 and 8,596 µs |
+| Estimate | Sensitivity of `fe50103b` to 54 extra busy replies | 54 ms more requested waits plus 25.92 ms for the extra frames at 400 kHz. No observed poll count for either unit |
+| Estimate | B restart floor in the [brief](FIRST_STAGE_BRIEF.md) | About 68 ms for ROM, live RAM and data frames alone (28 + 22 + 18). Of the remaining 32 ms to 100, clocks and rails, ready-card setup and quiet BL31 might use about 18 (4.5 + 6 + 7.9) |
 | Estimate | Loader 2, ready four-line card | 5.575 ms of identification frames at 400 kHz plus 0.461 ms requested waits. Excludes idle clocks, turnaround and software costs |
 | Estimate | Four-line 50 MHz data frames alone | 14.44 ms for proper, 1.48 ms for its tree. Removing 64 KiB would save 2.67 ms of frame time. Removing 4 KiB would save 0.17 ms |
 | Estimate | Loader 2 frame time at the requested rate | 17.69 ms at four lines and 50 MHz, 35.39 ms at four and 25, 69.86 ms at one and 50, 139.71 ms at one and 25 |
@@ -555,6 +559,31 @@ loader trial with any other change. The files are offline proposals.
 
 ## Remaining work before proper
 
+**What to do next, in order**
+
+1. **Localize the variance with the six marks.** The gap between
+   units is much larger than plausible byte savings. Use the approved
+   B trial first. C would need its own later authorization. The
+   [existing samples](#why-c-takes-longer) do not identify the cause.
+2. **Reduce transferred bytes.** Audit the control tree padding first,
+   then unused commands in proper. The savings on the wire are small.
+   The tree also causes repeated work inside BL31.
+3. **Keep a fresh card setup.** ROM state reuse could be worth more
+   than a small size cut. There is no demonstrated way to recover
+   the required card state safely. Measure the setup interval before
+   investing in a different handoff.
+4. **Leave overlap with RAM out.** It violates the register constraint
+   and requires a new driver path before DRAM is available.
+
+The brief's 68 ms subtotal leaves out clocks and rails, card setup,
+command gaps, FIT parsing, tree placement, BL31 and proper's entry
+code before its first mark. As a scale check on **B only**, subtract
+the shortened bus wait from the other firmware's clocks and rails
+interval, allow about 6 ms for a ready card's frames and waits here,
+and borrow its quiet BL31 interval. That would use about 18 ms of the
+32 ms, before any slow polls or the other work. This is a budget
+exercise across different builds. The marks will replace the guesses.
+
 I extended the [A53 reader](../tools/a53/README.md#split-u-boot-text)
 to replay the four possible width and clock combinations and count
 placement stores. On both the accepted and Loader 2 builds, every mode
@@ -668,6 +697,42 @@ the CPU clock setup before returning to `0x22dd4`. Only then does
 SP `0x4fdffd90` at `mmc_initialize`, the device list at `0x4ff80028`,
 `mmc_host` at `0x4ff80100` and the allocated card at `0x4fd00000`.
 All are in DRAM. The existing driver cannot run in the proposed window.
+
+### Why C takes longer
+
+**Unresolved.** The two restart series used the same loader but
+different units, cards and system builds. Neither series includes
+an earlier birdOS mark. C's full range spans 49.9 ms before proper.
+Its [later selector and kernel intervals](../kernel/boot-logs/README.md#loader-n--12)
+each have a constant value to the recorded precision. A fast later
+read cannot establish the state at ROM entry or the SPL bus mode.
+
+Card readiness is the first hypothesis to check. For scale I ran
+`tools/a53/first_stage.py` with `--busy-replies 54` and again with
+zero and 1,000. Every additional CMD55/ACMD41 pair needs 192 frame
+clocks. On `fe50103b` the nominal cost of 54 extra rounds is about
+80 ms. I chose that count to test plausibility. Faster polling can
+increase the number of rounds while the card becomes ready. A change
+of bus mode is another possibility. At 50 MHz the old loader's
+one-line frame floor exceeds the four-line one by about 52 ms. The
+CPU's FIFO loop can hide some of that difference.
+
+Both boards have [2 GiB LPDDR4](LPDDR3.md). I replayed ten column
+bits with 15 row bits and two ranks, then 16 row bits and one rank.
+The extra geometry attempt accounts for 1,303 µs of explicit waits.
+These are model inputs. They neither identify either board's wiring
+nor rule out a slow calibration, a bus recovery or a longer ROM path.
+The large cold-start offset on B is a separate comparison.
+
+Compare each unit's restart groups separately with
+`tools/a53/tune.py profile`. Excess before `spl_entry` points to the
+ROM and reset path. Entry to rails covers clocks and PMIC. Rails to
+RAM covers live setup. RAM to card includes the CPU clock change,
+stack move and identification. Card to read includes the transfers.
+Read to jump covers the final tree move and cache shutdown. Jump to
+`uboot_init_f` includes BL31 and early proper. These marks locate the
+interval. Confirming a card cause would still need the negotiated
+width, rate and ready-poll count from that same start.
 
 ## Host checks
 
