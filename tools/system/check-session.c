@@ -42,7 +42,11 @@ static void config_set_string(config_file_t *c, const char *k, const char *v)
 enum {
    RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_L2,
    RETRO_DEVICE_ID_JOYPAD_R2, RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_START,
-   RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y, RARCH_ENABLE_HOTKEY,
+   RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_L3,
+   RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_B,
+   RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_LEFT,
+   RETRO_DEVICE_ID_JOYPAD_RIGHT, RARCH_FAST_FORWARD_HOLD_KEY, RARCH_SCREENSHOT,
+   RARCH_STATE_SLOT_PLUS, RARCH_STATE_SLOT_MINUS, RARCH_ENABLE_HOTKEY,
    RARCH_SAVE_STATE_KEY, RARCH_LOAD_STATE_KEY, RARCH_QUIT_KEY, RARCH_MENU_TOGGLE,
    RARCH_FPS_TOGGLE, RARCH_FAST_FORWARD_KEY, RARCH_REWIND, BINDS
 };
@@ -136,6 +140,36 @@ static void check_hotkeys(void)
    pad[RETRO_DEVICE_ID_JOYPAD_L].joykey = NO_BTN;
    bird_pad_hotkeys(pad);
    assert(pad[RARCH_SAVE_STATE_KEY].joykey == NO_BTN && pad[RARCH_LOAD_STATE_KEY].joykey == NO_BTN);
+
+   /* The person's own, and files that count as none. */
+   for (int i = 0; i < BINDS; i++)
+      pad[i] = (struct retro_keybind){.joykey = i, .joyaxis = AXIS_NONE};
+   pad[RETRO_DEVICE_ID_JOYPAD_L2] = (struct retro_keybind){.joykey = NO_BTN, .joyaxis = 2};
+   FILE *f = fixture("hold l3\nsave l2\nfast-held r1\npicture up\nmenu select\n");
+   bird_read_shortcuts(f);
+   fclose(f);
+   assert(bird_automatic_button(RARCH_SCREENSHOT) && bird_automatic_button(RARCH_LOAD_STATE_KEY));
+   assert(!bird_automatic_button(RARCH_STATE_SLOT_PLUS));
+   bird_pad_hotkeys(pad);
+   assert(pad[RARCH_ENABLE_HOTKEY].joykey == RETRO_DEVICE_ID_JOYPAD_L3);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == NO_BTN && pad[RARCH_SAVE_STATE_KEY].joyaxis == 2);
+   assert(pad[RARCH_FAST_FORWARD_HOLD_KEY].joykey == RETRO_DEVICE_ID_JOYPAD_R);
+   assert(pad[RARCH_SCREENSHOT].joykey == RETRO_DEVICE_ID_JOYPAD_UP);
+   assert(pad[RARCH_MENU_TOGGLE].joykey == RETRO_DEVICE_ID_JOYPAD_SELECT);
+   assert(pad[RARCH_QUIT_KEY].joykey == RETRO_DEVICE_ID_JOYPAD_START);
+   assert(!pad[RARCH_LOAD_STATE_KEY].valid && !pad[RARCH_FAST_FORWARD_KEY].valid);
+   assert(pad[RARCH_STATE_SLOT_PLUS].joykey == RARCH_STATE_SLOT_PLUS);
+   pad[RETRO_DEVICE_ID_JOYPAD_L3].joykey = NO_BTN;
+   bird_pad_hotkeys(pad);
+   assert(!pad[RARCH_ENABLE_HOTKEY].valid && !pad[RARCH_SCREENSHOT].valid && !pad[RARCH_QUIT_KEY].valid);
+   for (const char *const *bad = (const char *const[]){"", "save r1\n", "hold select\nsave r1\nload r1\n",
+        "hold select\nhold l3\n", "hold select\nsave r9\n", "hold select\njump a\n",
+        "hold select\nsave r1 x\n", "hold select\n\n", "hold select\nsave\n", NULL}; *bad; bad++) {
+      f = fixture(*bad);
+      bird_read_shortcuts(f);
+      fclose(f);
+      assert(!bird_shortcut[0] && !bird_automatic_button(RARCH_SCREENSHOT));
+   }
    bird_game = (struct bird_session){0};
 }
 

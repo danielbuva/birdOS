@@ -155,6 +155,59 @@ static bool bird_assign(config_file_t *conf, const char *key, const char *value)
    return stored && stored->value && !strcmp(stored->value, value);
 }
 
+/* The person's own shortcuts, written by apps/shortcuts: one line for each action,
+ * "save r1". An action without a line has no button. No file, or one that isn't
+ * exactly this, means the usual buttons. */
+#define BIRD_SHORTCUTS "/storage/bird-data/Bird/state/shortcuts"
+static const struct bird_word { const char *name; unsigned id; } bird_actions[] = {
+   {"hold", RARCH_ENABLE_HOTKEY}, {"save", RARCH_SAVE_STATE_KEY},
+   {"load", RARCH_LOAD_STATE_KEY}, {"menu", RARCH_MENU_TOGGLE},
+   {"fps", RARCH_FPS_TOGGLE}, {"fast", RARCH_FAST_FORWARD_KEY},
+   {"rewind", RARCH_REWIND}, {"fast-held", RARCH_FAST_FORWARD_HOLD_KEY},
+   {"picture", RARCH_SCREENSHOT}, {"next-slot", RARCH_STATE_SLOT_PLUS},
+   {"last-slot", RARCH_STATE_SLOT_MINUS}
+};
+#define BIRD_ACTIONS (sizeof(bird_actions) / sizeof(*bird_actions))
+static const struct bird_word bird_pads[] = {
+   {"select", RETRO_DEVICE_ID_JOYPAD_SELECT},
+   {"l1", RETRO_DEVICE_ID_JOYPAD_L}, {"r1", RETRO_DEVICE_ID_JOYPAD_R},
+   {"l2", RETRO_DEVICE_ID_JOYPAD_L2}, {"r2", RETRO_DEVICE_ID_JOYPAD_R2},
+   {"l3", RETRO_DEVICE_ID_JOYPAD_L3}, {"r3", RETRO_DEVICE_ID_JOYPAD_R3},
+   {"a", RETRO_DEVICE_ID_JOYPAD_A}, {"b", RETRO_DEVICE_ID_JOYPAD_B},
+   {"x", RETRO_DEVICE_ID_JOYPAD_X}, {"y", RETRO_DEVICE_ID_JOYPAD_Y},
+   {"up", RETRO_DEVICE_ID_JOYPAD_UP}, {"down", RETRO_DEVICE_ID_JOYPAD_DOWN},
+   {"left", RETRO_DEVICE_ID_JOYPAD_LEFT}, {"right", RETRO_DEVICE_ID_JOYPAD_RIGHT}
+};
+#define BIRD_PADS (sizeof(bird_pads) / sizeof(*bird_pads))
+/* 1 + the place in bird_pads for each action. The hold button is always set
+ * when the file is in use. */
+static unsigned char bird_shortcut[BIRD_ACTIONS];
+
+static void bird_read_shortcuts(FILE *file)
+{
+   unsigned char set[BIRD_ACTIONS] = {0};
+   unsigned used = 0;
+   char action[16], pad[8], more;
+   char line[32];
+   memset(bird_shortcut, 0, sizeof(bird_shortcut));
+   while (fgets(line, sizeof(line), file))
+   {
+      size_t a = 0, b = 0;
+      if (sscanf(line, "%15s %7s %c", action, pad, &more) != 2)
+         return;
+      while (a < BIRD_ACTIONS && strcmp(action, bird_actions[a].name))
+         a++;
+      while (b < BIRD_PADS && strcmp(pad, bird_pads[b].name))
+         b++;
+      if (a == BIRD_ACTIONS || b == BIRD_PADS || set[a] || (used & (1u << b)))
+         return;
+      set[a] = b + 1;
+      used |= 1u << b;
+   }
+   if (feof(file) && !ferror(file) && set[0])
+      memcpy(bird_shortcut, set, sizeof(set));
+}
+
 /* Automatic buttons follow the actual controller assigned by RetroArch.
  * Mask only the global pad bindings before per-game overrides. Keyboard,
  * mouse, hold duration and explicit overrides keep their normal owners. */
@@ -167,12 +220,20 @@ static bool bird_hotkey_config(config_file_t *conf)
       bird_game.hotkeys = mode && mode->value && !strcmp(mode->value, "true");
    }
    if (bird_game.hotkeys)
+   {
+      FILE *file = fopen(BIRD_SHORTCUTS, "re");
+      if (file)
+      {
+         bird_read_shortcuts(file);
+         fclose(file);
+      }
       for (i = 0; i < sizeof(bird_buttons) / sizeof(*bird_buttons); i++)
       {
          const char *name = bird_buttons[i];
          if (config_get_entry(conf, name) && !bird_assign(conf, name, "nul"))
             return false;
       }
+   }
    return true;
 }
 
@@ -191,7 +252,13 @@ static bool bird_automatic_button(unsigned id)
       case RARCH_REWIND:
          return true;
       default:
+      {
+         size_t i;
+         for (i = 0; i < BIRD_ACTIONS; i++)
+            if (bird_shortcut[i] && bird_actions[i].id == id)
+               return true;
          return false;
+      }
    }
 }
 
@@ -217,6 +284,27 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
    bool buttons, axes;
    if (!bird_game.hotkeys)
       return;
+   if (bird_shortcut[0])
+   {
+      size_t i;
+      /* Without its hold button every action would fire on a plain press. */
+      const struct retro_keybind *hold = pad + bird_pads[bird_shortcut[0] - 1].id;
+      bool held = hold->joykey != NO_BTN || hold->joyaxis != AXIS_NONE;
+      for (i = 0; i < BIRD_ACTIONS; i++)
+      {
+         const struct retro_keybind *from = bird_shortcut[i] && held
+               ? pad + bird_pads[bird_shortcut[i] - 1].id : NULL;
+         uint64_t key = from ? from->joykey : NO_BTN;
+         /* The later actions are ours only when they were chosen. */
+         if (bird_shortcut[i] || i < 7)
+            bird_pad_button(pad + bird_actions[i].id, key,
+                  from && key == NO_BTN ? from->joyaxis : AXIS_NONE);
+      }
+      /* Quit stays where every birdOS game has it. */
+      bird_pad_button(pad + RARCH_QUIT_KEY,
+            held ? pad[RETRO_DEVICE_ID_JOYPAD_START].joykey : NO_BTN, AXIS_NONE);
+      return;
+   }
    mod = pad[RARCH_ENABLE_HOTKEY].joykey;
    if (mod == NO_BTN)
       mod = pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey;

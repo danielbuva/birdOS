@@ -87,6 +87,43 @@ Old files are valid as they are.
 - The cartridge menu ([slot-launcher.c](../launcher/slot-launcher.c)) adds to the same
   log. It has no list yet: its Menu button opens its settings.
 
+## Going on after power-off
+
+**Hold Power in a game** and it is saved and switched off. The next start goes back into it.
+
+1. The press sleeps at once, as always. Let go and it only sleeps.
+2. Held one second longer, `bird-fixed-controls` runs `bird-suspend.sh power hold`. The sleeping
+   [bird-standby](../tools/system/bird-standby.c) takes it as a wake that means "off": it ends the game through the normal exit, waits for
+   every save, writes the note and starts the ordinary shutdown. All behind the dark screen, also on a cable or a TV.
+3. A save that fails lights the screen again and leaves the unit on. So does a press during the save.
+4. The 15-minute switch-off after a closed lid is the same code and leaves the same note.
+
+The power chip cuts by itself after about 6 seconds. That is the hard cut it always was: the last
+background save survives and there is no note.
+
+**The note** is `Bird/state/resume`: the path of the game, the last line of the log. It is written after the saves
+and only for a RetroArch game other than DOS, because nothing else opens where it was left.
+Quit > Shutdown leaves none, since no game runs then.
+
+**The next start.** The menu comes up exactly as it always does. When the card is ready it looks for the note, removes it
+first (so a game that hangs is not opened twice), selects the game in its list and queues it as a
+[pending launch](../ACTIVE_PATH.md). It goes the way of any other A press. A game that is gone, or any button pressed or held during the
+start, means the menu. Without a note this is one failed open after the menu is usable. After the game the menu is on its row.
+
+Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
+menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. Auto sleep is off at first. It counts
+from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
+
+One-second hold, automatic sleep and the return at start are how [MinUI](https://github.com/ProClifo/MinUI-Auto) works. The code is ours.
+
+**On a handheld**, after build 16, on B and with a copy of a save:
+
+- **H1** Tap Power in a Game Boy Advance game: dark at once, a second tap brings it back. Same time to a lit screen as before.
+- **H2** Hold it until 1 second after dark, let go. Time until the light goes out. Start: the menu shows, then the game where it was. Film it for the time.
+- **H3** The same in a big Nintendo 64 or Dreamcast game: the save must finish well inside the 6 seconds in which someone may still hold the button. Hold 5 seconds on purpose.
+- **H4** Hold any button while it starts: it stays in the menu, and the next start does too. A port and DOS: saved as they are, then the menu.
+- **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake.
+
 ## Menu is also the brightness key
 
 Menu and a volume key change the brightness. The list opens when Menu goes down, not

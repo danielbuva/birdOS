@@ -290,7 +290,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
-| Holding Power, going on at the next start, auto sleep (H1 to H5, branch `dani/project-thread-1loey3`, after build 16) | On that branch: docs/RECENT_GAMES.md | Host-tested, on no unit |
+| Holding Power, going on at the next start, auto sleep (H1 to H5, branch `dani/project-thread-1loey3`, after build 16) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same branch) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
 | Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |

@@ -315,7 +315,9 @@ Next: M1, then the first real apps for Create and Tools.
 
 **What PaperPlane offers and birdOS doesn't, planned 2026-12-23 (dani asked).** [The ranked list](docs/PAPERPLANE_FEATURES.md)
 starts with Wi-Fi transfer (decided), going on in a game after power-off, and box art. Box art is built as [an app](docs/SCRAPER.md), in no build yet, and waits for
-dani's choice of how the menu shows it. It
+dani's choice of how the menu shows it. Holding Power to save and go on at the next start, sleep times,
+letter jump and [chosen shortcuts](apps/shortcuts/README.md) are host-tested on the branch `dani/project-thread-1loey3` and merge
+after build 16 is frozen ([checks H1 to H5](docs/RECENT_GAMES.md#going-on-after-power-off)). It
 follows the install and the boot work.
 
 ## Active work

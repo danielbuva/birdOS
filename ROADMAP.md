@@ -21,6 +21,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Your own Home.** Change any of the nine tiles, and mark games, songs,
   albums, systems and apps as favorites with one button.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
+- **Switch off in the middle of a game.** Hold Power for a second. The next start goes
+  on where you were.
 - **Games** through RetroArch and its cores, with DraStic for Nintendo DS,
   PPSSPP for PSP and OpenBOR. Native ports run under birdOS's own compositor.
 - **Music, video and books** through mpv and KOReader.
