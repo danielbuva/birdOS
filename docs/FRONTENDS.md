@@ -261,6 +261,18 @@ Read "usable menu" and "games ready" for each. Nobody has run them.
 | TH6 | Choose, restart, open and close a game, go back, by hand | Each works. Time from A to the restart |
 | TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
 
+TH1, TH4 and TH5 need no installed theme and no key, only an archive. From `ARCHIVE`, the build's own
+`bird-initramfs.cpio.gz`:
+
+```sh
+aarch64-linux-gnu-gcc -O2 -s -static -DEARLY -o menu tools/frontend/plain.c
+PYTHONPATH=kernel/rocknix/provision python3 -B -c '
+import os, sys, themes
+whole, menu = (open(p, "rb").read() for p in sys.argv[1:])
+open("th4.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu}))
+open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise": os.urandom(1 << 20)}))' ARCHIVE menu
+```
+
 [`check-themes-guest.py`](../tools/cloud/check-themes-guest.py) runs TH2, TH4 and TH6 without their times in an emulated machine, [`check-rescue-guest.py`](../tools/cloud/check-rescue-guest.py) TH7.
 
 ## What is left
