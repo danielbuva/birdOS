@@ -7315,7 +7315,9 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     u32 item;
     if (count < 0) return;
     if (fixed_unlink(RESUME_NOTE) < 0) return;
-    if (count && line[count - 1] == '\n') line[--count] = 0;
+    /* No end of line: the power went while it was written. */
+    if (!count || line[count - 1] != '\n') return;
+    line[--count] = 0;
     if (!count || menu_button_seen || pending_launch.kind != PENDING_LAUNCH_NONE)
         return;
     if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0)

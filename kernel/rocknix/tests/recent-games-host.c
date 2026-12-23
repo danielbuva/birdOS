@@ -623,6 +623,14 @@ static void go_on_after_power_off(void) {
     put("resume", note);
     RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
     note_gone();
+    scenario = "a note cut short by a power cut";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    for (size_t length = strlen(note) - 1U; length; length--) {
+        note[length] = 0;
+        put("resume", note);
+        RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+        note_gone();
+    }
     scenario = "a note nobody can use";
     for (u32 i = 0; i < 5; i++) {
         put("resume", (const char *[]){ "", "\n", "/storage/roms/GB/Gone.gb\n", "system:GB\n", "menu-quit-sleep\n" }[i]);
