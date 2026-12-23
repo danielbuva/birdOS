@@ -27,6 +27,7 @@ only what the task needs:
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [LPDDR3 units](docs/LPDDR3.md) |
 | The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
+| What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
