@@ -1,6 +1,6 @@
 # On B, detached. argv: OUT GAME ARM...   GAME is PSP or DS. ARM is LEAD[r], e.g. 0 3 3r 4r. One launch per arm, 40 presses and 30 s of play each.
 # LEAD@X picks settings for the PSP, on a copy of its SYSTEM folder: a as it is, b FrameSkip 0, c also without copy_image, d as it is with the trial driver.
-# LEAD@KEY=VALUE,KEY=VALUE sets only those lines of [Graphics], in PPSSPP's own file for this game, which the start script never rewrites.
+# LEAD@KEY=VALUE,KEY=VALUE sets those lines in a file for this game, a copy of the main one, which the start script never rewrites.
 # LEAD@count counts the graphics calls into gl.txt. It slows the game, so use it only for the counts.
 # The race's sound goes to snd-*.f32 and choppy.jsonl for choppy-sum.py.
 # GAMEBIN is another build of the game's program. PRESSES is 40 by default.
@@ -31,7 +31,10 @@ def settings(x):
     if not x: return
     sp.run(f'rm -rf {L}sys; cp -a {SYS} {L}sys',shell=True,check=True); f=L+'sys/ppsspp.ini'
     if '=' in x:
-        for g in IDS: open(L+f'sys/{g}_ppsspp.ini','w').write('[Graphics]\n'+''.join(f'{a} = {b}\n' for a,b in (y.split('=') for y in x.split(','))))
+        # PPSSPP takes everything from the game's file, the buttons too: what is missing there is its default, not the main file's value
+        t=open(f,encoding='utf-8-sig').read()
+        for a,b in (y.split('=') for y in x.split(',')): t,n=re.subn(rf'(?m)^{a} = .*$',f'{a} = {b}',t); assert n==1,(a,n)
+        for g in IDS: open(L+f'sys/{g}_ppsspp.ini','w').write(t+'\n'+open(L+'sys/controls.ini',encoding='utf-8-sig').read())
     if x in ('b','c'): t,n=re.subn(r'(?m)^FrameSkip = .*$','FrameSkip = 0',open(f,encoding='utf-8-sig').read()); assert n==1; open(f,'w').write(t)
     bind(L+'sys',SYS)
 def session(whole):
@@ -59,18 +62,19 @@ def play(arm,whole):
         time.sleep(11 if sys.argv[2]=='DS' else 22)
         for c,w in ([(304,2)]*3+[(305,3)]*8+[(305,12)] if sys.argv[2]=='DS' else [(304,4)]*7+[(304,3),(304,4),(304,12)]): tap(c,.1); time.sleep(w)
         HOLD=305 if sys.argv[2]=='DS' else 304; key(HOLD,1); g0=time.monotonic()
-        for i in range(6):  # the start, one a second, at the same moments in every run
-            time.sleep(max(0,g0+i-time.monotonic())); sp.run([sys.executable,'-B',L+'grab.py',L+f'k-{sys.argv[2]}-{whole}-{len(glob.glob(L+"k-*"))}'],capture_output=True)
+        o['at']=[]
+        def shot(): o['at'].append(now()); sp.run([sys.executable,'-B',L+'grab.py',L+f'k-{sys.argv[2]}-{whole}-{len(glob.glob(L+"k-*"))}'],capture_output=True)
+        for i in range(6): time.sleep(max(0,g0+i-time.monotonic())); shot()  # the start, one a second, at the same moments in every run
         o['shot']=[now()]; label=f'psp-{whole}-{int(time.time())}'; raw=open(L+f'snd-{label}.f32','wb'); rec=sp.Popen(['parec','--raw','-d','@DEFAULT_MONITOR@','--format=float32le','--rate=48000','--channels=2'],env=dict(os.environ,XDG_RUNTIME_DIR='/var/run/0-runtime-dir',PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=raw,stderr=sp.DEVNULL)
         dry=sp.Popen([L+'dry-sound','--presses','0','--settle','0','--listen','55'],env=dict(os.environ,ANY='1',XDG_RUNTIME_DIR='/var/run/0-runtime-dir'),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
         c0=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]; o['window']=[now()]; random.seed(7); pr=[]
         for i in range(int(os.environ.get('PRESSES','40'))): pr.append(tap(PRESS)); time.sleep(.45+random.random()*.05)
-        key(HOLD,0); o['presses']=pr; o['quiet']=[now()]; time.sleep(30); o['quiet'].append(now()); o['window'].append(now()); c1=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
+        key(HOLD,0); o['presses']=pr; shot(); o['quiet']=[now()]; time.sleep(30); o['quiet'].append(now()); shot()  # speed: the race clock between these two pictures
+        o['window'].append(now()); c1=[int(x) for x in r('/proc/stat').splitlines()[0].split()[1:9]]
         o['idle']=1-0 and (c1[3]+c1[4]-c0[3]-c0[4])/(sum(c1)-sum(c0)); o['khz']=r(POL+'scaling_cur_freq'); o['heat']=gate(); o['dry']=dry.communicate(timeout=20)[0].strip(); rec.terminate(); rec.wait(); raw.close(); sp.run(['gzip','-1f',L+f'snd-{label}.f32']); o['label']=label; o['shot'].append(now())
         g=[p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') in ('ppsspp','game-real','drastic')]; o['env_seen']=[re.findall(r'(?:MESA_EXT|LIBGL_DRI)[^\0]*',r(p+'/environ')) for p in g]; o['dri']=sorted({l.split()[-1] for p in g for l in r(p+'/maps').splitlines() if '_dri.so' in l or 'libgallium' in l})
         open(L+'choppy.jsonl','a').write(json.dumps(dict(game=rel,label=label,how='race',pipewire='',body=0,loaded=o['dri'],dry20='',dryrest='',resumed='',mC=0,speed=[]))+'\n')
-        sp.run([sys.executable,'-B',L+'grab.py',L+f'k-{sys.argv[2]}-{whole}-{len(glob.glob(L+"k-*"))}'],capture_output=True)
-        open(L+'dump3','w').close(); q=time.monotonic()  # asked for every 30 pictures, and a menu shows few
+        shot(); open(L+'dump3','w').close(); q=time.monotonic()  # asked for every 30 pictures, and a menu shows few
         while not glob.glob(L+'trace3-*') and time.monotonic()-q<20: time.sleep(.2)
         time.sleep(1); T=[r(f) for f in glob.glob(L+'trace3-*')]; o['trace']=max(T,key=len).splitlines() if T else []
     finally:

@@ -1,14 +1,16 @@
 # On the unit, lab.sh on, mode run.so:/run/bird-lab/probe2.so. argv: GAME LABEL STEP...   One N64 game from power-on, driven by the game's own clock (sound samples made), so
 # two cores of different speed get the same presses at the same game moments. SRM=none starts without a battery save, SRM=FILE with that one, else with srm0/ (taken by n64cmp.sh).
+# RESUME=1 (n64cmp.sh: KEEP=1 leaves the position) starts from the position the last launch left.
 # Steps: @S wait until game second S   +S wait S more   CODE press   dCODE uCODE hold, release   s:NAME picture (kept with game second and clock)   m:S measure S game seconds with sound   p:N N times START in play and
 # START in the pause, for press.py   c:S every S game seconds a picture until the next @, also during m   Results: n64cmp.jsonl, n-LABEL-NAME.gz, snd-LABEL.f32.gz, srm-LABEL (the battery save it left)
 import glob, gzip, hashlib, json, mmap, os, random, shutil, struct, subprocess as sp, sys, time
 game, label = sys.argv[1:3]; steps = sys.argv[3:]; sys.path.insert(0, '/run/bird-lab'); sys.argv = ['pace2.py', game, '1', 'f1416']
 import pace2 as p, grab
 L = p.L; r = p.r; srm = f'/storage/bird-data/Saves/{p.GAME[1]}_p2/{p.GAME[2]}/{p.GAME[3]}.{p.GAME[4]}/{p.GAME[3]}.srm'; E = dict(os.environ, XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir')
-for f in p.find(): os.unlink(f)
-p.STATES[:] = []; want = os.environ.get('SRM') or L+f'srm0/{p.GAME[3]}.srm'
-if want == 'none':
+RESUME = os.environ.get('RESUME'); want = os.environ.get('SRM') or L+f'srm0/{p.GAME[3]}.srm'   # RESUME=1 starts as the menu would, with the position and the battery save that are there
+if not RESUME: [os.unlink(f) for f in p.find()]; p.STATES[:] = []
+if RESUME: pass
+elif want == 'none':
     if os.path.exists(srm): os.unlink(srm)
 elif os.path.exists(want): os.makedirs(os.path.dirname(srm), exist_ok=True); shutil.copyfile(want, srm)
 for f in ('clock', 'speed.txt', 'aud.txt'):
@@ -55,8 +57,8 @@ def body(out):
     out['loaded'] = sorted(os.path.basename(q)[:12]+':'+hashlib.sha256(open(f'/proc/{pid}/root'+q, 'rb').read()).hexdigest()[:8] for q in k)
     sm = [l.split() for l in r(L+'speed.txt').splitlines()]; out['stay'] = [sum(int(l[j]) for l in sm for a in out['m'] if a['mono'][0]*1000+2000 <= int(l[0]) <= a['mono'][1]*1000 and 'stay' in l) for j in range(-7, 0)]
     if os.path.exists(L+'aud.txt'): os.rename(L+'aud.txt', L+f'snd-{label}.aud')
-random.seed(1); real = p.r; p.r = lambda f, d='': '' if f.endswith('pcm0p/sub0/status') and not sp.run(['pidof', 'retroarch'], capture_output=True).stdout else real(f, d); p.prep = body; t0 = time.monotonic(); o = p.session('prep', body)
+random.seed(1); real = p.r; p.r = lambda f, d='': '' if f.endswith('pcm0p/sub0/status') and not sp.run(['pidof', 'retroarch'], capture_output=True).stdout else real(f, d); p.prep = body; t0 = time.monotonic(); o = p.session('more' if RESUME else 'prep', body)
 if os.path.exists(srm): shutil.copyfile(srm, L+f'srm-{label}')
 log = real('/storage/bird-data/Bird/log/stock-root-content-latest.log')
-print(json.dumps(dict(game=game, label=label, mono=[t0, time.monotonic()], rate=o['rate'], loaded=o['loaded'], m=o['m'], stay=o['stay'], shots=o['shots'], presses=o['presses'], trace=o['trace'], mC=o['mC'], srm=hashlib.sha256(open(srm, 'rb').read()).hexdigest()[:12] if os.path.exists(srm) else None, core=[l[-160:] for l in log.splitlines() if 'Core]' in l and ('ersion' in l or 'Geometry' in l or 'ERROR' in l)][:4])), flush=True)
+print(json.dumps(dict(game=game, label=label, mono=[t0, time.monotonic()], rate=o['rate'], loaded=o['loaded'], m=o['m'], stay=o['stay'], shots=o['shots'], presses=o['presses'], trace=o['trace'], mC=o['mC'], resumed=o['resumed'], left=sorted((os.path.basename(f), os.path.getsize(f)) for f in glob.glob(f'/storage/bird-data/States/{p.GAME[1]}_p2_s1/{p.GAME[2]}/{p.GAME[3]}.{p.GAME[4]}/*')), srm=hashlib.sha256(open(srm, 'rb').read()).hexdigest()[:12] if os.path.exists(srm) else None, core=[l[-160:] for l in log.splitlines() if 'Core]' in l and ('ersion' in l or 'Geometry' in l or 'ERROR' in l)][:4], state=[l[-200:] for l in log.splitlines() if 'tate]' in l or 'esume' in l or 'efus' in l][:12])), flush=True)
 if os.path.exists(L+f'snd-{label}.f32'): sp.run(['gzip', '-1f', L+f'snd-{label}.f32'])
