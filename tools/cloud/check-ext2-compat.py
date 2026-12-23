@@ -20,6 +20,12 @@ COMMON = r'''
 #!/bin/sh
 set -e
 B=/bin/busybox
+fail() {
+    echo "ext2 guest FAIL"
+    $B poweroff -f
+    while :; do $B sleep 1; done
+}
+trap fail EXIT
 $B mount -t devtmpfs devtmpfs /dev
 $B mount -t proc proc /proc
 $B mount -t sysfs sysfs /sys
@@ -69,6 +75,7 @@ $B umount /data
 '''
 FINISH = r'''
 echo "ext2 guest PASS"
+trap - EXIT
 $B poweroff -f
 while :; do $B sleep 1; done
 '''
@@ -135,10 +142,13 @@ def main():
         parser.add_argument(arg, type=Path)
     parser.add_argument("--qemu", default="qemu-system-aarch64")
     parser.add_argument("--bios-dir", type=Path)
+    parser.add_argument("--block-size", type=int, choices=(1024, 4096), help="repeat only one old-card format")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bird-ext2-compat-") as tmp:
         tmp = Path(tmp)
         for size, inode in ((1024, 128), (4096, 256)):
+            if args.block_size is not None and size != args.block_size:
+                continue
             seed = tmp / f"seed-{size}.img"
             with seed.open("wb") as f:
                 f.truncate(64 * 1024 * 1024)

@@ -1,17 +1,20 @@
 # Board kernel step 6 — ext2 compatibility experiment
 
-**Experimental, not selected.** Review branch only. Source base 07646ac6;
+**Rejected; baseline retained.** Review branch only. Source base 07646ac6;
 installed Build 15 is 607a8df1 on A and C. The earlier 5,914,456→5,248,893 B
 combined kernel comparison without vendor patches does not establish a gain
 for any single change. No loader, panel, DRAM, device-number, recovery or
-storage layout edits. The first independent candidate keeps ext2 support via
-the already built-in ext4 driver, not a new first-use module.
+storage layout edits. The first independent candidate tested ext2 via the already built-in
+ext4 driver, not a new first-use module. The candidate was rejected after
+ordinary backward metadata readback failed; the branch restores the
+original recipe. Commit 961b21b0 retains the exact trial selection for
+reproduction, not deployment.
 
 ## Consumers and decisions (source analysis)
 
 | Group | Actual consumer or outstanding dependency | Decision |
 | --- | --- | --- |
-| IPv6 | [Network settings](../tools/system/bird-network.sh) writes automatic IPv6, and [PID1](../tools/system/bird-init.c) brings up loopback including ::1 for local software. USB developer link uses IPv4; this does not prove other consumers absent. | Keep built-in. |
+| IPv6 | [Network settings](../kernel/rocknix/stock-root/bird-network.sh) writes automatic IPv6, and [PID1](../tools/system/bird-init.c) brings up loopback including ::1 for local software. USB developer link uses IPv4; this does not prove other consumers absent. | Keep built-in. |
 | Conntrack, NAT, xtables | No direct calls found in reviewed project-owned scripts. NetworkManager, installed ports, routing and filtering are not fully traced. | Keep; never disable protections to save bytes. |
 | FUSE/CUSE | PID1 uses depmod modules.devname to create static nodes; /dev/fuse stays 0666. [units.sh](../tools/system/units.sh) only omits fusectl control mount. PortMaster/user applications may depend on FUSE. | Separate later module-only arm, retaining fixed minor, devname/modprobe paths, passthrough/uring if supported, ordinary open, accessibility and first-launch checks. |
 | Media | [Video decoder experiment](VIDEO_DECODE.md) lists its module consumers; media controller also supports USB audio. | Keep until decoder/accessory tests and owner agreement. |
@@ -79,6 +82,89 @@ its [metadata probe](../tools/cloud/ext2-compat-probe.c) compiles ARM64 static
 with rootless GCC 14.2; no execution claim yet. Host source-system and
 doc-links pass (2/2).
 
+## Matched rootless board kernel artifacts (host)
+
+Both actual board configurations built and linked with Debian Clang/LLD
+19.1.7 from the same prepared 7.0.11 tree, identical recipe build identity.
+No Buildroot SDK equivalence or device timing is claimed. Compress with
+lz4 1.10.0 `-9 -T1` and zstd 1.5.7 `-19 -T1 --check`.
+
+| Output | Control | Trial | Difference |
+| --- | ---: | ---: | ---: |
+| Image | 15,259,656 | 15,259,656 | 0 |
+| Image.lz4 | 7,998,388 | 7,962,329 | −36,059 |
+| Image.zst | 5,816,305 | 5,790,686 | −25,619 |
+
+Image SHA-256: control
+`548567a4d20a3f75bd8938d71640a129c931700940babda15d09c07078340f91`,
+trial `538b8bd3bd9fa048b7c87a78f25a6263c72faa306efd3d30755c1ebfd75d5416`.
+lz4 control `fa6a05dcde44b92467cb41d39acd42ab5ae9da49370ca717e2b5ff3b7d7e84ea`,
+trial `0cb8653786a8da50d0d204029ca6b5504c098614a11262ce36c30f5debe06000`.
+zstd control `1cdff783ccdf17863c7763891508484cc41f1800b6f57b91855bf300f685f7e4`,
+trial `982572d28a5e047d11367781d7bafafc8df0d9d032225f8bb0590f9d0a69d3c4`.
+Both zstd round-trip checks pass. The only modules.builtin diff is removal
+of `kernel/fs/ext2/ext2.ko`; ext4 stays. Both raw and overlayed panel DTBs
+match each other and the exact recipe digests (overlayed normal
+`cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26`,
+revised `2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de`).
+No module tree rebuild/ABI, H700 registration trace or complete SYSTEM guest
+is implied. This modest compressed difference is not justification to lose
+an old-card mount policy.
+
+## Ordinary old-card compatibility (guest): **reject**
+
+The paired test kernels have the same guest-only PL011 console and virtio
+MMIO/block additions; their resolved difference remains exactly the five
+ext2 options above. Both built and started with QEMU 10.0.13 TCG, same
+Cortex-A53 virt machine, 512 MiB. Guest Image SHA-256: control
+`f6bbba9ca8510b0b5c14cb987eb6666e3c9e6bac7a05e5af2651f264abfd2ac5`,
+trial `9a93f6944d9dffa687e2a4dc193417b2f783bdd128e48f43a8df7f166857461e`.
+Debian GCC14.2 static ARM64 probe tests ordinary user xattr and named-reader
+ACL, read/write identity checks, mode, data, sync, links and remount.
+All disks are private regular files created with mke2fs 1.47.2 and checked
+with e2fsck -fn; intermediate clean checks and feature lists pass
+through the failure. No real card or game content involved.
+
+| Image format | Control write/read | Trial write/read | Trial reads control | Control reads trial |
+| --- | --- | --- | --- | --- |
+| 1 KiB / 128-byte inode | pass | pass | pass | pass |
+| 4 KiB / 256-byte inode | pass | pass | pass | **fail: user xattr unavailable** |
+
+Seven of eight initial guest starts pass. Last guest stops at
+`read user xattr: No data available` on the old ext2 reader after a
+trial-written image. Its first run timed out after guest PID1 exited;
+a targeted 4 KiB rerun with explicit fail/poweroff repeats the same
+metadata failure (three starts pass, fourth fails). The trial itself
+can read the attribute; this is backward compatibility failure, **not**
+evidence of damaged user contents or production loss. Pinned source
+[ext4 xattr storage](https://github.com/gregkh/linux/blob/v7.0.11/fs/ext4/xattr.c#L10-L28)
+allows in-inode attributes for larger inodes while
+[ext2 xattr storage](https://github.com/gregkh/linux/blob/v7.0.11/fs/ext2/xattr.c#L10-L24)
+uses an additional block. This is a source-consistent explanation, not
+a claim that raw metadata placement was independently inspected.
+
+All nine ordinary RO option probes return success on control for both
+formats. Trial accepts oldalloc/orlov/reservation/noreservation/nobh
+but kernel messages explicitly say they are ignored removed options.
+Trial refuses xip, dax, nouser_xattr and noacl; mount acceptance alone
+does not prove an option has the same behavior. Neither behavior is a
+safe transparent substitute for legacy cards. A 25,619-byte compressed
+saving cannot justify this compatibility loss, even if device read time
+had improved. **Do not merge the ext2 removal or run it on A.** The
+original configuration is restored; keep the harness and results for
+future candidate evaluation. No kernel, device-number or latency change
+is selected. FUSE/module proposals remain gated on actual user/first-use
+evidence; the residual page wait and driver order are retained.
+
+To reproduce with the two guest-only kernels and static probe, e.g. on a
+disposable cloud fixture (not an installed card):
+
+```sh
+aarch64-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -static tools/cloud/ext2-compat-probe.c -o /tmp/ext2-probe
+python3 -B tools/cloud/check-ext2-compat.py CONTROL_IMAGE TRIAL_IMAGE ARM64_BUSYBOX /tmp/ext2-probe
+python3 -B tools/cloud/check-ext2-compat.py CONTROL_IMAGE TRIAL_IMAGE ARM64_BUSYBOX /tmp/ext2-probe --block-size 4096
+```
+
 ## Acceptance
 
 Use same pinned source, build flags, identity and toolchain. Compare Image,
@@ -91,7 +177,7 @@ physical devices or host card mounts. Preserve ext2 feature bits and
 metadata. Generic virt guest needs separate guest-only config and is not
 physical device-number/timing evidence.
 
-Owner canonical builds from control and branch; both profiles
+For any later compatible replacement, owner canonical builds from control and branch; both profiles
 `BIRD_PROFILE=console-full BIRD_GUEST_DIR=/tmp/board-full tools/system/build.sh boot-test`
 and console-multilib in fresh separate directories. Existing full update,
 power-cut and recovery guests; H700 patched `tools/cloud/check-boot-order.py`
