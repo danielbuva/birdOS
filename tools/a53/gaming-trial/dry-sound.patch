@@ -1,0 +1,35 @@
+--- a/press-sound.c
++++ b/press-sound.c
+@@ -293,6 +293,12 @@
+                 atomic_store(&edge_ns, (int64_t)c->nsec + (c->delay + i - (behind < 0 ? 0 : behind)) * NS / RATE);
+                 atomic_store(&edge_state, state);
+             }
++        }
++        static uint64_t was = UINT64_MAX;
++        static uint32_t q;
++        if (getenv("TICK") && (c->xrun != was || (uint32_t)c->duration != q)) {     /* when the card's counter moves, or the cycle's length */
++            fprintf(stderr, "tick %.3f xrun_us %llu quantum %u\n", (double)c->nsec / 1e9, (unsigned long long)(c->xrun / 1000), (unsigned)c->duration);
++            was = c->xrun, q = (uint32_t)c->duration;
+         }
+         if (atomic_load(&counting) && atomic_load(&settled)) {
+             struct timespec t;
+@@ -499,6 +505,7 @@
+     open_stream(core, PW_DIRECTION_INPUT, "press-sound", &listen_events, &monitor, &monitor_hook);
+     pw_thread_loop_unlock(loop);
+     atomic_store(&counting, true);
++    if (getenv("ANY")) { sleep((unsigned)settle); goto any; }
+     if (!wait_state(IDLE, 0, 20000)) {
+         fprintf(stderr, "press-sound: no test game is playing\n");
+         return 1;
+@@ -518,9 +525,10 @@
+         return 1;
+     }
+     usleep(300000);
++any:
+     atomic_store(&settled, true);
+ 
+-    int missed = 0, n = 0;
++    int missed, n; missed = n = 0;
+     unsigned seed = (unsigned)now_ns();
+     int64_t begin = now_ns();
+     for (int i = 0; i < presses; i++) {
