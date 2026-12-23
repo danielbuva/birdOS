@@ -227,6 +227,42 @@ unless it says measured.
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
+**The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
+
+1. **`bird-boot` as it is** in `next-b`, from `5939d035`: ten starts on A from memory first. Everything below builds on it.
+2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
+   `bird.unfinished=1` in the selector, so it can't come before that.
+3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
+   trace, not a plan. Every module must be there before its first user, and device numbers must stay. The set is Dot's
+   (`dot/board-kernel`), the list for more comes from the audit's trace.
+4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
+   ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
+   [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer.
+5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
+   the full second attempt must stay at 400 kHz.
+6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
+
+Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
+
+**What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of
+instructions says little here, because most of the time is the card's):
+
+| Piece | Time | Decision |
+| --- | --- | --- |
+| Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
+| RAM training | 22 ms on A | Stays, live on every start. A change is dani's |
+| Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
+| `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
+| `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |
+| Power chip's bus reset | 2 ms | Written, in the next loader file |
+| First stage moves U-Boot's tree by eight bytes | about 1 ms (estimate) | Gone with `bird-boot` |
+| BL31 sets up the power chip's bus twice | 0.2 ms | Stays: turning off uses the same path |
+| `bird-boot` reads the kernel's first sector twice | a few tenths of a ms (estimate) | Stays: it decides about U-Boot before the panel is touched |
+| Waiting for the early archive before the jump | 35 ms on A, all of it if Linux waits instead (estimate) | **[Works on the emulated board](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)**, off. After `next-b` has run on A |
+| Everything else on the map | far below 1 ms each | Not before the next file has run on A |
+
+**What could overlap or move** beyond these steps, first of all the card running on across the jump, is studied in [LOADER_STUDY](LOADER_STUDY.md). Nothing of it is built.
+
 **What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
 **For the loader after 2**, from Codex's map of the first stage ([LOADER_WEB](LOADER_WEB.md)). Source and counts only, tried nowhere:
@@ -355,7 +391,8 @@ that is no longer read, or is read beside something else. **On main, installed n
   answers still leaves the watchdog armed. Our menu and `plain` pass [the frontend check](FRONTENDS.md#adding-one).
 - **`bird-ready warm`** reads the settings files beside `bird-mounts`.
 
-Next here: the marks of the hand-over from A, then the 70 files as one packed file.
+Next here: the marks of the hand-over from A, with `supervisor.sh`'s log kept, then the two lines above. Which step needs which, and what
+could run side by side, is in [APPS_READY_PATH](APPS_READY_PATH.md).
 
 ### Panel 1 and 2: the panel wakes early
 

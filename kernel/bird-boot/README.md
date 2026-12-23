@@ -11,7 +11,7 @@ the emulated checks. It is on no card, and that needs dani's yes for the exact f
 
 ## What it does
 
-78 KiB, against 393 KiB for U-Boot proper with its tree.
+81 KiB, against 393 KiB for U-Boot proper with its tree.
 
 1. Caches and MMU on, with a page table that is part of the image.
 2. Power light, the count of unfinished starts, the 16 s watchdog and the
@@ -20,15 +20,54 @@ the emulated checks. It is on no card, and that needs dani's yes for the exact f
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
 4. `/extlinux/extlinux.conf`, the device tree, then the kernel and the early
-   archive by DMA. The CPU unpacks the zstd kernel in the meantime and the
-   [panel](../uboot-fast/panel/README.md) wakes.
-5. The device tree gets the memory size, the arguments, the early archive's
-   place, the panel's mark and the timing reports `bird-bench.py` reads.
-6. Caches written back and off, then Linux at EL2.
+   archive by DMA. Once the kernel's read is running, the
+   [panel](../uboot-fast/panel/README.md) wakes and the device tree gets the
+   memory size, the arguments, the early archive's place, and room for the
+   panel's mark and the timing reports `bird-bench.py` reads. Then the CPU
+   unpacks the zstd kernel as it arrives.
+5. The mark and the reports are filled in, in place. A panel that is not
+   awake loses its mark, and Linux starts it as before.
+6. A last look for a bus error, caches written back and off, then Linux at EL2.
 
-Linux finds the same registers as after U-Boot proper on the emulated board,
-and the same device tree apart from the reports, `u-boot,version` and the
-early archive's address.
+## Leaving while the archive still arrives
+
+**Experiment, off, on no unit. The next loader file (`next-b`) is built from `5939d035` and doesn't have it.** The card's
+controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
+beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
+comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
+
+- **It happens only if the selector says `bird.unfinished=1` and `bird.archive=late`**, and the archive is one piece on
+  the card. Otherwise bird-boot waits as before. A build may say the second word only if its kernel has
+  [`late-archive.patch`](../../tools/system/late-archive.patch) (`late_archive=1` in `kernel.sh`), because an older kernel
+  would unpack what isn't there yet. The updater doesn't write these words yet.
+- **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
+  `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
+- **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
+  stale cache lines. The card's driver waits for the same point, because it resets the controller.
+- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. The count is still there, so U-Boot starts
+  next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
+- **Emulated board:** Linux waited and got a whole archive, an archive in pieces is not left behind, and both a lost archive
+  and a card that stops after the jump lead to U-Boot. **It can't show** what a real cache holds, or whether Linux's clock
+  driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has, and by C's times the read
+  is over before.
+- **Owed on A before it is switched on:** one start whose read is cut off on purpose, before anything is mounted. The boot ROM then has to
+  read a card that was stopped in the middle of a transfer.
+
+## Differences from U-Boot at the jump
+
+Found by [the map of both](../../docs/LOADER_WEB.md#bird-boot) and judged one by one.
+None is a fault in what Linux gets. The kernel and its arguments are the same.
+
+| Difference | Verdict |
+|---|---|
+| All interrupts masked (DAIF 0x3c0, U-Boot 0x2c0) | **Intended.** Linux's [boot rules](https://www.kernel.org/doc/html/latest/arch/arm64/booting.html) ask for all four, U-Boot leaves one open. But a bus error that is reported late then stays unseen until Linux dies of it, so bird-boot now looks for one first and restarts into U-Boot. **No test has caused such an error yet** |
+| Processor controls for EL2 left as BL31 set them | Harmless. Linux writes them itself, and bird-boot uses no floating point |
+| Early archive at 0x4f900000, not 0x4ff00000 | Intended. It ends below the device tree, inside the window Linux asks for |
+| Card controller's control register 0, not 0x80000000 | Harmless. Linux resets the controller, and so does U-Boot when it takes over |
+| Panel awake, with its pins, mark and supply set | Intended. An older kernel ignores the mark and starts the panel itself |
+| No `u-boot,version`, some reports missing, tree packed | Harmless. `bird-bench.py` copes |
+| BL31 gets a small tree without most devices | Intended, it still finds the power chip. **Turning off with it is untried on a handheld** and belongs in the first trial from the card |
+| The memory size is tested at two addresses, not read | Intended. Anything but 2 GiB goes to U-Boot |
 
 ## When U-Boot starts instead
 
@@ -68,8 +107,9 @@ tools/cloud/check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_
 ```
 
 The host test reads real FAT32 cards, whole, scattered and with 4,000 random
-damages. The emulated check has thirteen starts: five that bird-boot
-finishes, five that U-Boot finishes and three where nothing can start. Emulated times say nothing about speed.
+damages. The emulated check has twenty-four starts: nine that bird-boot
+finishes, twelve that U-Boot finishes and three where nothing can start.
+`ONLY=REGEX` picks some of them. Emulated times say nothing about speed.
 
 ## A smaller kernel file
 

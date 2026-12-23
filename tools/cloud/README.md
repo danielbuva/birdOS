@@ -506,9 +506,30 @@ case or repair is added. The host-only contract test
 mocked boot/filesystem tools, marker/refusal checks and C syntax; actual
 ARM64 compilation and guest results are still pending.
 
-## Apps guest
 
-`check-apps-guest.py` adds, opens, updates and removes apps with the real bird-init, supervisor, bird-scope and
-app store on emulated drives that outlive a restart, loses connections, fills the drive and ends the power in the middle.
-Its kernel is `cat grow-guest.config apps-guest.config` through the same `allnoconfig` as [the grow guest](#arm64-growable-card-guest).
-Its programs are the distribution's, unpacked with `dpkg-deb`: see the script's head.
+## Idle attribution (task 76, analysis/host tool)
+
+When a disposable Linux analysis guest already has Python, collect two
+read-only snapshots in the same boot, at the two ends of a bounded
+workload window. The collector needs no perf, root, tracing kernel option,
+timer or resident service:
+
+```sh
+python3 -B tools/cloud/idle-attribution.py capture > before.json
+# Run the chosen static-menu, long-title scroll, gameplay or return window.
+python3 -B tools/cloud/idle-attribution.py capture > after.json
+python3 -B tools/cloud/idle-attribution.py compare before.json after.json
+```
+
+Use matched work and trace-off controls; record capture duration bounds
+and workload phase. The output compares PID/TID/starttime within the same
+boot and reports user/system ticks and voluntary/involuntary context
+switches **separately** from per-CPU interrupt counts. Disappeared/reused
+and newly seen identities are reported, not inferred to have exited or
+started during the window. Reads are non-atomic; short-lived/omitted
+tasks and changed IRQ rows or CPU sets are not silently counted as zero.
+A restricted or empty IRQ file is unavailable. Matched totals cover only
+observed unchanged identities; no scheduler wakeup count, latency,
+physical battery or GPU measurement follows. Retain the existing richer
+play-trace sampling when perf/trace access is appropriate. Do not install
+this observer into SYSTEM or add work to boot.

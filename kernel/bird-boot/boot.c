@@ -6,6 +6,7 @@
 #include "boot.h"
 #include "uboot.h"		/* where build.sh put U-Boot, and its checksum */
 #include <libfdt.h>
+#include "bird-panel.h"
 
 /*
  * Unfinished starts, counted where U-Boot counts them (its safe patch), with
@@ -35,6 +36,8 @@ bool bird_safe;				/* the panel wake asks. Never set: that start is U-Boot's. */
 static struct choice choice;
 static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
+static bool panel_started;
+static bool leave_archive;		/* Linux waits for it, not this program */
 static u8 text[4096] __attribute__((aligned(64), section(".noinit")));
 
 static void watchdog(u32 mode)
@@ -101,12 +104,7 @@ static void behind(u64 bytes, u64 to_come)
 		unpack_behind(to_come);
 }
 
-static void arriving(u64 bytes, u64 to_come)
-{
-	cpu_clock();
-	if (to_come)
-		unpack(bytes, to_come);
-}
+static void arriving(u64 bytes, u64 to_come);
 
 /* A unit with 2 GiB has different memory 1 GiB up. */
 static int two_gigabytes(void)
@@ -120,9 +118,36 @@ static int two_gigabytes(void)
 	return *low == 0x42495244 && *high == 0x424f4f54;
 }
 
+/* What the card sends, and the controller's list behind it. */
+static u64 archive_whole(void)
+{
+	return (archive.bytes + SECTOR - 1) & ~(SECTOR - 1);
+}
+
+static u64 archive_list(void)
+{
+	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
+}
+
 static u64 archive_at(void)
 {
-	return (ARCHIVE_END - archive.bytes) & ~0xfffffUL;
+	return (ARCHIVE_END - (leave_archive ? archive_whole() + archive_list() : archive.bytes)) & ~0xfffffUL;
+}
+
+/* The whole word, anywhere in the arguments. */
+static bool says(const char *want)
+{
+	const char *at = choice.arguments;
+	u32 n = strlen(want);
+
+	for (;; at++) {
+		if (!memcmp(at, want, n) && (at[n] == ' ' || !at[n]))
+			return true;
+		while (*at && *at != ' ')
+			at++;
+		if (!*at)
+			return false;
+	}
 }
 
 static int load(void)
@@ -164,32 +189,33 @@ static int load(void)
 	kind = unpack_kind(text);
 	if (!kind)
 		return ODD;
-	bird_panel_start(tree);
-
+	/*
+	 * A failure after the jump leads to U-Boot only through the count, so the
+	 * build must clear it itself. A file in pieces needs somebody for the next.
+	 */
+	leave_archive = says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
 	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
 	ticks[T_KERNEL] = counter();
-	if ((err = file_read(&archive, archive_at(), behind)))
+	if (leave_archive)
+		err = card_leave(archive.at[0].sector, archive_at(), archive.at[0].sectors,
+				 archive_at() + archive_whole());
+	else
+		err = file_read(&archive, archive_at(), behind);
+	if (err)
 		return err;
 	ticks[T_ARCHIVE] = ticks[T_TREE] = ticks[T_BOOTI] = counter();
 	return OK;
 }
 
-/* The whole word, anywhere in the arguments. */
-static bool says_it_runs(const char *at)
+/* An access that no device answered is reported late, by an interrupt of its own (SError). */
+static bool bus_error(void)
 {
-	static const char want[] = "bird.unfinished=1";
-	u32 n = sizeof(want) - 1;
+	u64 pending;
 
-	for (;; at++) {
-		if (!memcmp(at, want, n) && (at[n] == ' ' || !at[n]))
-			return true;
-		while (*at && *at != ' ')
-			at++;
-		if (!*at)
-			return false;
-	}
+	asm volatile("dsb sy; isb; mrs %0, isr_el1" : "=r" (pending));
+	return pending >> 8 & 1;
 }
 
 static int placed(u64 bytes)
@@ -220,13 +246,45 @@ static int spl_report(void *tree, int node)
 	return fdt_setprop(tree, node, "bird,spl-ticks", cells, sizeof(cells));
 }
 
+/*
+ * What Linux is told, in two parts. Searching and editing the tree takes
+ * several million instructions, so all of it happens while the card reads the
+ * kernel, with room for what is not known yet. The end only fills that in.
+ */
+static struct {
+	int err;
+	int panel, supply;		/* nodes, or negative: the panel is Linux's */
+	void *awake, *report, *ticks, *cpu;
+} told;
+
+static void *room_for(void *tree, int node, const char *name)
+{
+	return fdt_getprop_w(tree, node, name, NULL);
+}
+
+static void tell_panel(void *tree)
+{
+	const fdt32_t *supply;
+	fdt64_t cells[6] = { 0 };
+	int node = fdt_path_offset(tree, "/chosen");
+
+	told.panel = told.supply = -1;
+	if (node < 0 || fdt_setprop(tree, node, "bird,boot-panel", cells, sizeof(cells)) ||
+	    bird_panel_mark(tree, 0))
+		return;
+	/* bird_panel_mark() has checked both, and nothing moves from here on. */
+	told.panel = fdt_node_offset_by_compatible(tree, -1, "panel-mipi-dpi-spi");
+	supply = fdt_getprop(tree, told.panel, "power-supply", NULL);
+	told.supply = supply ? fdt_node_offset_by_phandle(tree, fdt32_to_cpu(*supply)) : -1;
+}
+
 static int tell_linux(void)
 {
 	void *tree = (void *)TREE;
 	u64 at = archive_at();
-	fdt64_t cells[1 + T_COUNT];
+	fdt64_t cells[1 + T_COUNT] = { 0 };
 	fdt32_t safe[2] = { 0, cpu_to_fdt32(1) };
-	int node, i, err;
+	int node, err;
 
 	if (fdt_path_offset(tree, "/memory") >= 0 || fdt_num_mem_rsv(tree))
 		return ODD;		/* our tree has neither */
@@ -237,29 +295,78 @@ static int tell_linux(void)
 	cells[1] = cpu_to_fdt64(0x80000000);
 	err = fdt_setprop_string(tree, node, "device_type", "memory") ||
 	      fdt_setprop(tree, node, "reg", cells, 16) ||
-	      fdt_add_mem_rsv(tree, at, archive.bytes);
-	bird_panel_fdt(tree);
+	      fdt_add_mem_rsv(tree, at, leave_archive ? archive_whole() + archive_list() : archive.bytes);
 	node = fdt_path_offset(tree, "/chosen");
 	if (err || node < 0)
 		return ODD;
-	ticks[T_LEAVE] = counter();
 	err = fdt_setprop_string(tree, node, "bootargs", choice.arguments) ||
 	      fdt_setprop_u64(tree, node, "linux,initrd-start", at) ||
 	      fdt_setprop_u64(tree, node, "linux,initrd-end", at + archive.bytes) ||
 	      fdt_setprop_string(tree, node, "bird,boot-loader", "bird-boot 1") ||
 	      fdt_setprop(tree, node, "bird,boot-safe", safe, sizeof(safe)) ||
-	      cpu_report(tree, node) || spl_report(tree, node);
-	cells[0] = cpu_to_fdt64(24000000);
-	for (i = 0; i < T_COUNT; i++)
-		cells[1 + i] = cpu_to_fdt64(ticks[i]);
-	err = err || fdt_setprop(tree, node, "bird,boot-ticks", cells, sizeof(cells));
+	      fdt_setprop(tree, node, "bird,boot-cpu", cells, CPU_REPORT) ||
+	      fdt_setprop(tree, node, "bird,boot-ticks", cells, sizeof(cells)) ||
+	      spl_report(tree, node);
 	cells[0] = cpu_to_fdt64(choice_bytes);
 	cells[1] = cpu_to_fdt64(kernel.bytes);
 	cells[2] = cpu_to_fdt64(archive.bytes);
 	cells[3] = cpu_to_fdt64(tree_bytes);
 	cells[4] = 0;
-	err = err || fdt_setprop(tree, node, "bird,boot-file-bytes", cells, 5 * 8) || fdt_pack(tree);
-	return err ? ODD : OK;
+	if (err || fdt_setprop(tree, node, "bird,boot-file-bytes", cells, 5 * 8))
+		return ODD;
+	cells[0] = cpu_to_fdt64(archive_whole());
+	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
+		return ODD;
+	if (panel_started)
+		tell_panel(tree);
+	if (fdt_pack(tree))
+		return ODD;
+	node = fdt_path_offset(tree, "/chosen");
+	told.report = room_for(tree, node, "bird,boot-panel");
+	told.ticks = room_for(tree, node, "bird,boot-ticks");
+	told.cpu = room_for(tree, node, "bird,boot-cpu");
+	told.awake = room_for(tree, told.panel, "bird,awake-ms");
+	return told.ticks && told.cpu ? OK : ODD;
+}
+
+/* Once, with everything read and unpacked. Nothing in the tree moves. */
+static int tell_rest(void)
+{
+	void *tree = (void *)TREE;
+	fdt64_t cells[1 + T_COUNT];
+	int i, awake;
+
+	if (told.report) {
+		awake = bird_panel_result(told.report);
+		if (told.supply >= 0 && told.awake && awake >= 0) {
+			*(fdt32_t *)told.awake = cpu_to_fdt32(awake);
+		/* Linux may believe neither word about a panel that is not awake. */
+		} else if ((told.panel >= 0 && fdt_nop_property(tree, told.panel, "bird,awake-ms")) ||
+			   (told.supply >= 0 && fdt_nop_property(tree, told.supply, "regulator-boot-on"))) {
+			return ODD;
+		} else if (awake >= 0) {
+			*(fdt64_t *)told.report = cpu_to_fdt64(BIRD_PANEL_FAILED);
+		}
+	}
+	cpu_report(told.cpu);
+	ticks[T_LEAVE] = counter();
+	cells[0] = cpu_to_fdt64(24000000);
+	for (i = 0; i < T_COUNT; i++)
+		cells[1 + i] = cpu_to_fdt64(ticks[i]);
+	memcpy(told.ticks, cells, sizeof(cells));
+	return OK;
+}
+
+/* The kernel's first piece takes the card about 5 ms. */
+static void arriving(u64 bytes, u64 to_come)
+{
+	cpu_clock();
+	if (!bytes) {
+		panel_started = bird_panel_start((void *)TREE);
+		told.err = tell_linux();
+	}
+	if (to_come)
+		unpack(bytes, to_come);
 }
 
 void __attribute__((noreturn)) boot(u64 entered, u32 tree)
@@ -295,8 +402,13 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 		u64 bytes = unpack_end();
 
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
-		err = bytes && placed(bytes) ? tell_linux() : ODD;
+		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
 	}
+	if (!err && leave_archive)
+		err = card_going();
+	/* Masked here, as Linux wants it. Linux would die of it without a word. */
+	if (!err && bus_error())
+		err = BROKEN;
 	if (err == BROKEN) {
 		watchdog(WATCHDOG_HALF_S);
 		for (;;)
@@ -311,7 +423,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	 * before it says it runs leaves the count, and U-Boot starts next. Builds
 	 * that can't say so don't have the word, and would end there every time.
 	 */
-	if (!says_it_runs(choice.arguments))
+	if (!says("bird.unfinished=1"))
 		writel(0, COUNT);
 	go(KERNEL, TREE, 0, 0, 0);
 }

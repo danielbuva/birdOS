@@ -1,0 +1,206 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: the early archive may arrive while Linux starts.
+
+The card stood still from the loader's jump until Linux had found it. Now
+bird-boot can start the archive's read and jump, about 35 ms sooner by
+estimate. Linux waits before it unpacks, and the card's driver before it
+resets the controller. A read that failed restarts the unit, and the count of
+unfinished starts leads to U-Boot. A loader that waited itself leaves no
+bird,late-archive, and then nothing here waits.
+It needs boot-order.patch: nobody in Linux uses the card's clock yet, and
+unused clocks go off at late_initcall_sync. deferred_probe_settle waits for
+the card's probe before that, and the probe waits for the archive.
+tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
+
+--- a/drivers/mmc/host/Makefile
++++ b/drivers/mmc/host/Makefile
+@@ -67,7 +67,7 @@
+ obj-$(CONFIG_MMC_MESON_MX_SDHC)	+= meson-mx-sdhc.o
+ obj-$(CONFIG_MMC_MESON_MX_SDIO)	+= meson-mx-sdio.o
+ obj-$(CONFIG_MMC_MOXART)	+= moxart-mmc.o
+-obj-$(CONFIG_MMC_SUNXI)		+= sunxi-mmc.o
++obj-$(CONFIG_MMC_SUNXI)		+= sunxi-mmc.o bird-archive.o
+ obj-$(CONFIG_MMC_USDHI6ROL0)	+= usdhi6rol0.o
+ obj-$(CONFIG_MMC_TOSHIBA_PCI)	+= toshsd.o
+ obj-$(CONFIG_MMC_BCM2835)	+= bcm2835.o
+--- /dev/null
++++ b/drivers/mmc/host/bird-archive.c
+@@ -0,0 +1,117 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * birdOS: the early archive may still be on its way when Linux starts.
++ *
++ * bird-boot starts the read, jumps, and the card's controller goes on by
++ * itself into memory that the device tree reserves. Its list of pieces lies
++ * behind the last sector. Before the archive is unpacked somebody has to wait
++ * for the last piece and to see that all of it is there. The controller's own
++ * driver must not touch it before that.
++ *
++ * There is no second try here. The loader counted this start and the count is
++ * still there, so a restart leads to U-Boot, which reads everything itself.
++ */
++#include <linux/cacheflush.h>
++#include <linux/completion.h>
++#include <linux/delay.h>
++#include <linux/initrd.h>
++#include <linux/io.h>
++#include <linux/ktime.h>
++#include <linux/of.h>
++#include <linux/reboot.h>
++#include "bird-archive.h"
++
++/* As in kernel/bird-boot/card.c, which wrote the list. */
++#define MMC0		0x04020000
++#define RESPONSE	0x20
++#define RINT		0x38
++#define IDST		0x88
++#define RINT_DONE	(BIT(14) | BIT(2))	/* stopped by itself, and answered */
++#define RINT_ERRORS	0xbfc2
++#define IDST_ERRORS	(BIT(9) | BIT(5) | BIT(4) | BIT(2))
++#define CARD_ERRORS	(~0x0206bf7fu)
++#define PIECE		SZ_64K
++#define MARK		0xdeadb12d	/* in each piece's last word before the read */
++#define D_OWN		BIT(31)
++#define LIMIT_MS	3000		/* 1 MB takes 42, and a card may pause for 250 */
++
++struct piece { __le32 config, bytes, to, next; };
++
++static DECLARE_COMPLETION(finished);
++
++/* Bytes the card sends, or 0 when the loader has waited itself. */
++static u64 __init late_bytes(void)
++{
++	u64 bytes;
++
++	if (!initrd_start || of_property_read_u64(of_chosen, "bird,late-archive", &bytes))
++		return 0;
++	return bytes;
++}
++
++static const char * __init wait_for_it(void __iomem *mmc, unsigned long at, u64 bytes)
++{
++	struct piece *list = (struct piece *)(at + bytes);
++	unsigned int pieces = DIV_ROUND_UP_ULL(bytes, PIECE), i;
++	ktime_t limit = ktime_add_ms(ktime_get(), LIMIT_MS);
++	u32 rint;
++
++	for (;;) {
++		/* The controller writes past the caches. */
++		dcache_inval_poc((unsigned long)list, (unsigned long)(list + pieces));
++		rint = readl(mmc + RINT);
++		if (rint & RINT_ERRORS)
++			return "the controller reports an error";
++		if ((rint & RINT_DONE) == RINT_DONE &&
++		    !(le32_to_cpu(READ_ONCE(list[pieces - 1].config)) & D_OWN))
++			break;
++		if (ktime_after(ktime_get(), limit))
++			return "it did not arrive in time";
++		usleep_range(200, 400);
++	}
++	if (readl(mmc + IDST) & IDST_ERRORS || readl(mmc + RESPONSE) & CARD_ERRORS)
++		return "the card reports an error";
++	/*
++	 * Lines fetched ahead of the controller hold what was there before, in
++	 * the archive and in the list behind it.
++	 */
++	dcache_inval_poc(at, (unsigned long)(list + pieces));
++	for (i = 0; i < pieces; i++) {
++		u64 end = min_t(u64, bytes, (i + 1ull) * PIECE);
++
++		if (le32_to_cpu(list[i].config) & D_OWN ||
++		    *(u32 *)(at + end - 4) == MARK)
++			return "a piece never reached memory";
++	}
++	return NULL;
++}
++
++/* Before anything looks at the archive. */
++void __init bird_archive_finish(void)
++{
++	u64 bytes = late_bytes();
++	ktime_t since = ktime_get();
++	void __iomem *mmc;
++	const char *wrong;
++
++	if (bytes) {
++		mmc = ioremap(MMC0, SZ_4K);
++		wrong = !mmc ? "no room for its registers" :
++			bytes < initrd_end - initrd_start || bytes % 512 ?
++			"the loader's count is wrong" : wait_for_it(mmc, initrd_start, bytes);
++		if (wrong) {
++			pr_emerg("bird-archive: %s, starting over with U-Boot\n", wrong);
++			emergency_restart();
++		}
++		iounmap(mmc);
++		pr_info("bird-archive: complete, waited %lld us\n",
++			ktime_us_delta(ktime_get(), since));
++	}
++	complete_all(&finished);
++}
++
++/* The controller belongs to the loader's read until then. */
++void bird_archive_wait(void)
++{
++	wait_for_completion(&finished);
++}
+--- /dev/null
++++ b/drivers/mmc/host/bird-archive.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef BIRD_ARCHIVE_H
++#define BIRD_ARCHIVE_H
++
++#include <linux/init.h>
++
++void __init bird_archive_finish(void);
++void bird_archive_wait(void);
++
++#endif
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -35,6 +35,8 @@
+ #include <linux/reset.h>
+ #include <linux/scatterlist.h>
+ #include <linux/slab.h>
++
++#include "bird-archive.h"
+ #include <linux/spinlock.h>
+ 
+ /* register offset definitions */
+@@ -1366,6 +1368,7 @@
+ static int sunxi_mmc_probe(struct platform_device *pdev)
+ {
+ 	struct sunxi_mmc_host *host;
++	struct resource *res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+ 	struct mmc_host *mmc;
+ 	int ret;
+ 
+@@ -1375,6 +1378,9 @@
+ 				     "mmc alloc host failed\n");
+ 	platform_set_drvdata(pdev, mmc);
+ 
++	if (res && res->start == 0x04020000)
++		bird_archive_wait();
++
+ 	host = mmc_priv(mmc);
+ 	host->dev = &pdev->dev;
+ 	host->mmc = mmc;
+--- a/init/initramfs.c
++++ b/init/initramfs.c
+@@ -715,6 +715,8 @@
+ }
+ #endif /* CONFIG_BLK_DEV_RAM */
+ 
++#include "../drivers/mmc/host/bird-archive.h"
++
+ static void __init do_populate_rootfs(void *unused, async_cookie_t cookie)
+ {
+ 	/* Load the built in initramfs */
+@@ -722,6 +724,7 @@
+ 	if (err)
+ 		panic_show_mem("%s", err); /* Failed to decompress INTERNAL initramfs */
+ 
++	bird_archive_finish();
+ 	if (!initrd_start || IS_ENABLED(CONFIG_INITRAMFS_FORCE))
+ 		goto done;
+ 

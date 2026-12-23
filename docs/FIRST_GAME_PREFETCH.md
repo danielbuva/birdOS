@@ -179,3 +179,133 @@ chroot and switch_root calls still in order. Success-path storage fixture
 now explicitly expects the two pre-move markers; its existing failure and
 success topology assertions remain unchanged. This is not an early archive
 or canonical SYSTEM boot.
+
+## A4: attribute overlap before changing the replay (experimental, host)
+
+Current main already limits `bird-coldplug` to eleven subsystems;
+`bird-dev` restores verified device records and owns live USB/hotplug
+fallback. The actual pinned systemd 256.17 enumerator filters at the
+subsystem directory before scanning its entries and includes matching
+parents ([source](https://github.com/systemd/systemd/blob/v256.17/src/libsystemd/sd-device/device-enumerator.c#L743-L789)).
+A fixed sysfs list is therefore not an equivalent shortcut. Bluetooth
+restoration and crashlog also depend on the completed replay. Keep
+these, the existing module/recovery/USB/RTC pathways and the user
+hardware database. The existing coldplug check sees a lease only once;
+a pending launch action without a lease is a possible gap but does
+not prove that a four-second delay is safe for that application.
+
+**Measurement first.** The existing bird-bench parser already retains
+successful `bird-coldplug` and `bird-readahead` start/exit relative to
+native PID 1. It now bounds PID 1's clock origin from the absolute
+buffered boot marks and their millisecond-floor print offsets, rather
+than adding main-entry as an exact offset. A diagnostic clock sample
+bounds accumulated suspend by reading CLOCK_BOOTTIME around
+CLOCK_MONOTONIC. No boot worker or service changes. `tune.py journey`
+uses the existing same-boot first observed selection and buffer
+observation, only if the diagnostic sample is afterward, suspend gap
+is bounded to 1 ms, and the service has a unique successful start and
+exit. It reports conservative lower/upper possible overlap of each
+**logged service lifetime**, not actual CPU/IO contention, not first
+photon/PCM. No row for old, suspended, partial, malformed, or failed
+samples; a zero lower bound with positive upper is inconclusive. An
+actual zero upper only says the logged interval did not overlap.
+
+**Host:** 76 bird-bench tests passed; focused journey overlap and join
+fixtures passed (edge/uncertain, no overlap, missing/suspended/early
+capture and legacy behavior). Full A53 test file had 37 passes, two
+facility skips and one existing clang-not-installed error in the fresh
+managed VM. No target latency result or selection.
+
+**Next owner capture:** copy a new `bird-bench` clocked boot sample
+*after* the first observed game buffer, same boot/release and matching
+launch record, alongside exactly the current subsystem-filtered
+`udevadm trigger --dry-run --verbose` list from a separate diagnostic
+boot; dry-run only, no real trigger added by this measurement. Compare
+immediate queued and deliberately delayed choices, at least five
+alternating starts per arm with identical card/game/settings. Measure
+service-event counts, daemon/trigger CPU separately, menu/app/profile
+readiness and request→first picture/audio; verify USB/BT input and
+recovery, save/resume, removal/return. A distinct unexplored IO arm
+keeps the current late position after coldplug and compares the already
+bounded cancel worker with the late `dd` control, not an early scan.
+Include a matched 128 KiB `dd` control to isolate cancellation from
+chunk size; current shipped 256 KiB `dd` remains the baseline. Reject
+if any earlier gate or immediate/delayed provider interval regresses.
+
+### Distinct late cancellation trial harness (experimental, host)
+
+```sh
+python3 -B tools/cloud/check-first-game-prefetch.py IMAGE AARCH64_STATIC_BUSYBOX --candidate late-cancel --runs 6
+```
+
+The existing disposable guest harness now has three late arms: shipped
+256 KiB dd, 128 KiB dd (same 128 KiB user-space chunk as the worker), and
+the existing cancellation-aware worker. All use the same idle I/O and
+nice priority and 20 MiB cap after the same boot-files gate. Four cohorts
+(queued before worker, immediate, delayed 500 ms, and no selection)
+rotate the three arms across six groups each (72 cold guest starts).
+No-selection has no request or provider timing; integrity is checked
+after the warmup interval. `late_wait_observed_ms` measures the time
+until the guest observes the completed wait, potentially after provider
+reads, not the precise background process exit. Worker status/bytes,
+pre-existing marker zero-byte cancellation and idle full cap are
+required. All guest input hashes must match; no card writes. Historical
+early arms are retained only to reproduce previous rejected results.
+
+**Host:** same real inotify worker tests pass, plus balanced cohort,
+strict duplicate/missing/out-of-order serial rejection, expected queued
+and idle worker status, and synthetic old-arm parser cases. No new guest
+numbers yet; build and run the above before a performance conclusion.
+
+### Late cancellation result (guest, Dec 23)
+
+Actual pinned Linux 7.0.11 virt-only kernel linked with Debian GCC14.2
+(rootless, not canonical SDK), config SHA-256
+`1dbcdbfc6d1dc95ef7170f520e86a06a579e227fbc08563b7a9ae1ef3e9fb69c`,
+Image 7,677,960 bytes SHA-256
+`75e4af47ca36ed4751ac2cf2bcd70abb218b2af826fb540a9240d981a0240fc5`.
+Authenticated Debian QEMU 10.0.13 and ARM64 static BusyBox 1.37.0,
+BusyBox SHA-256 `7d93682be37cf6ed46699f6fff546b80bf133cf8ec342c2d04bc23387f78bc34`.
+Matched all arms within this run; different environment from the earlier
+TCG experiments. All 72 fresh guests passed authored file hashes and
+unchanged read-only image digest, strict endpoints/worker results.
+
+Median [minimum–maximum] ms; each row has 6 runs. `Wait observed` is
+not the background completion time, just when the guest's wait returns.
+
+| Choice / arm | Boot reads | Provider reads | Total to provider | Late wait observed |
+| --- | ---: | ---: | ---: | ---: |
+| queued / 256K dd | 450 [440–550] | 205 [180–300] | 680 [630–780] | 215 [190–310] |
+| queued / 128K dd | 440 [440–490] | 190 [170–210] | 635 [620–680] | 190 [170–210] |
+| queued / cancel | 440 [440–460] | 215 [190–340] | 665 [630–790] | 220 [190–340] |
+| immediate / 256K dd | 440 [270–470] | 190 [160–350] | 635 [630–670] | 195 [170–360] |
+| immediate / 128K dd | 440 [440–450] | 190 [170–210] | 630 [630–660] | 195 [180–220] |
+| immediate / cancel | 440 [440–510] | 190 [170–200] | 640 [630–690] | 190 [180–210] |
+| delayed / 256K dd | 440 [440–440] | 160 [140–170] | 1110 [1090–1120] | 670 [650–680] |
+| delayed / 128K dd | 440 [440–450] | 155 [140–170] | 1110 [1100–1120] | 670 [650–680] |
+| delayed / cancel | 440 [440–440] | 155 [140–180] | 1105 [1090–1140] | 665 [650–700] |
+| idle / 256K dd | 440 [440–440] | — | — | 165 [160–210] |
+| idle / 128K dd | 450 [440–460] | — | — | 150 [140–170] |
+| idle / cancel | 440 [440–450] | — | — | 170 [170–170] |
+
+All 6 queued and all 6 immediate worker arms cancelled before reading
+(0 bytes); all 6 delayed and all 6 idle completed 20 MiB. The actual
+mid-read race is not exercised by these timings; the existing host
+short-lived marker fixture remains separate. Paired groups, candidate
+minus 128 KiB control, provider intervals (ms): queued `[80, 0, 130,
+30, 30, 20]` (median +30), immediate `[-20, 0, 0, 20, -20, 0]`
+(median 0), delayed `[-10, 0, 40, 0, -30, 0]` (median 0). Against
+shipped 256 KiB dd, paired provider medians +5, 0, 0 respectively.
+Idle observed wait median delta +20 ms versus 128 KiB, +5 versus shipped.
+Raw 72-row JSONL SHA-256
+`e86211d3fce013d81185268e8aaa32b0c4b9cd2f7dbc148a36241569620ee24a`;
+summarized here, disposable binary and card fixtures not retained.
+
+**Decision: retain shipped late dd.** The zero-byte cancellation is
+functional but the queued cohort shows no provider-read benefit and
+is slower than the chunk-matched control; neither immediate nor delayed
+shows a robust win. No early work was intentionally moved, but measured
+boot-read spread is noisy. Do not choose 128 KiB dd from this synthetic
+experiment alone either. No canonical first-game, real SD controller,
+physical timing, power, or device capability is established. Collect
+the actual same-boot overlap evidence above before reconsidering.

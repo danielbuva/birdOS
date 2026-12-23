@@ -1,0 +1,170 @@
+# From the menu to applications: who waits for whom
+
+A study of 2026-12-23 of main at 343933b. **Analysis only. Of all this only [the test](#the-test) is built.** The [boot roadmap](BOOT_STAGES.md#next-boot-work)
+stays the plan. Numbers are ms after Linux starts. **M** measured on A, **S** a sum or difference of measured values, **E** estimate,
+**G** counted in the emulator, which shows bytes and order but not A's times.
+
+## In short
+
+1. **It is one long line.** The menu is usable at 130 and applications at 715 (M). In between nearly every step waits for the one before,
+   though half of them don't need it. The one real overlap today is mounting the data partition beside the release check.
+2. **What is already on main should bring 715 to about 400 to 480** (E). It has run on no handheld.
+3. **Largest rearrangement left: two lines instead of one.** Everything on BIRD and everything on the data partition can run side by side. About 40 ms (E).
+4. **New find: opening `/storage` reads a helper file nobody needs.** Without it Linux reads 372 KB less (G), about 15 ms (E).
+5. **About 300 is in reach** (E), so 170 ms after the menu.
+6. **A game has to be able to start by 380 to 530** ([deadlines](#deadlines-when-could-a-person-first-need-it)), from 256 logged starts (M).
+   Main should be about there (E). After that the first game's own start is worth more, and its files are read too late today.
+7. **"Applications ready" may not be the end.** A chosen game also needs `supervisor.sh`, which on A took over the menu at 810 in the one start
+   with a log (M, build 15, n=1). Once the rest is faster, that shell can be what a game waits for.
+
+## The line today
+
+A, eight starts from memory, medians, most within 5 ms: build 15's early archive with the kernel and start-up of the build after 16. The raw files are
+`A-three/*-TN` in the Mac's device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
+
+| From | Step | ms, M | Card reads, G | What it really needs | On main, E |
+| ---: | --- | ---: | ---: | --- | ---: |
+| 97 | Card answers, partitions known | 50 | | The card. Runs beside the menu's start | 50 |
+| 150 | File check of BIRD | 57 | 0.8 MB, 1.3 on A | The card | 10 |
+| 207 | Mount BIRD, card mode, release's hook | 13 | 30 KB | The check. The L2+R2 answer | 13 |
+| 220 | Names and sizes | 38 | 10 KB | BIRD | 5 to 10 |
+| 257 | Hashes. The data partition is mounted beside these two | 88 | 1.5 MB | BIRD | 40 |
+| 346 | Binds, SYSTEM mounted | 11 | 30 KB | **Only the data partition**, waits for the hashes by choice | 11 |
+| 357 | `/storage` opened | 28 | 390 KB, one write | **Only the data partition** | 28 |
+| 385 | Folders joined | 25 | 80 KB | `/storage` | 25 |
+| 410 | Update looked for, menu's answer | 28 | 100 KB | `/storage`. The menu needs 1 ms | 5 |
+| 438 | Hand-over to PID 1 | 180 | 2.3 MB up to the first services | SYSTEM and a passed check | 45 to 80 |
+| 619 | PID 1 until its first service | 14 | | | 14 |
+| 633 | `bird-mounts`, six writable views | 48 (39 to 53) | not split | `/storage`, SYSTEM. **Only RetroArch uses the views** | 40 to 50 |
+| 681 | `bird-ready start` | 34 | not split | 20 small files. Waits for `bird-mounts` | 10 to 34 |
+| 715 | Applications ready | | | | **400 to 480** |
+
+**Everything in this table is on the critical path.** Beside it, and not waited for: `bird-dev` (13 ms), `seatd`, the buttons, `powerstate`,
+the storage check, `supervisor.sh`. PipeWire starts in the same millisecond as `bird-ready` and reads from the same card.
+
+**The hand-over is the largest step and is mostly reading programs.** With the module folder's link made directly, as main does, the emulator reads
+1.15 instead of 2.3 MB there and is 80 ms faster (G). Main also has PID 1 without the C library. The split on A comes with build 18.
+
+## Why `/storage` is slow to open
+
+[storage_seed.py](../kernel/rocknix/storage_seed.py) makes it with ext4's `orphan_file`, a 128 KB list for servers that delete many files at
+once. Linux reads all of it at every mount, block by block, and read-ahead on the image adds the blocks behind it. In the emulator, same card with
+and without the feature:
+
+| | Now | Without |
+| --- | ---: | ---: |
+| Read while opening `/storage` | 388 KB | 80 KB |
+| Read while joining the folders | 81 KB | 17 KB |
+| Both steps, emulated time | 22 ms | 10 ms |
+
+Without it Linux keeps that list in the superblock, as ext3 and older ext4 do. The file system passed `e2fsck` after the change, and the
+emulated start went on as before. Smaller inode read-ahead (`inode_readahead_blks`) was tried too and changes nothing.
+
+## What could change, ranked
+
+| # | Change | Gain, E | Kind | Risk and proof | Owner |
+| --- | --- | ---: | --- | --- | --- |
+| 1 | **Two lines.** From the moment the card is there, one process does BIRD (file check, mount, release check), another the data partition (mount, SYSTEM, `/storage`, folders). They meet before the hand-over. PID 1 and every program still run only after a passed check | 30 to 50. The card is shared: together both lines read about 1.5 MB, 60 to 70 ms | Overlap | `mount-storage.sh` has to move into the early archive, because today it is one of the files being checked. L2+R2 must be answered first, card mode needs the partition free. A failed check must undo the mounts, as it does today for the data partition. Proof: the damaged-release test and power cuts | Boot thread, with Dot's native `/init` |
+| 2 | **`/storage` without `orphan_file`** | 15 | Drop | New cards: one word in the seed and a new pinned digest. Cards in use: `tune2fs -O ^orphan_file` once while `/storage` is not mounted, so in the updater's early step, with `e2fsck` behind it. Linux can't do it on a mounted file system | Supervisor thread |
+| 3 | **RetroArch's six views leave the line.** Applications without RetroArch don't need them. For RetroArch, show SYSTEM's folder at once where the writable one is empty, and mount the writable view after the start | up to 40 | Move | A program that writes there in the first moments would be refused. First list what RetroArch opens and writes before its first picture. Nothing else in our source uses the views, but ports from elsewhere were not looked at. Cards with own files keep today's order | Supervisor thread |
+| 4 | **BIRD's small files as one pack** ([design](BIRD_PACK.md)) | about 30 after main's cuts, 10 to 15 with 1 | Merge | The design counts 47 ms for names and sizes in build 18. The [native check gave up on every build](BOOT_AUDIT.md) until e4a34b2a, which is on main, so that part should already be 5 to 10 there. Measure before building | Boot thread |
+| 5 | **`bird-ready` compares beside `bird-mounts`** and waits for it only before it announces | 5 to 20, not on top of `bird-ready warm`, which aims at the same time | Overlap | Small. If RetroArch's views leave the line (3), there is nothing left to wait for | Supervisor thread |
+| 6 | **PipeWire starts when applications are ready**, or when a waiting game asks | 0 to 15 | Move | Sound comes that much later. Worth it only if A shows the two competing for the card. Try with 7 | Supervisor thread |
+| 7 | **The codec powers up in the early archive** | nothing to applications, up to 0.2 s to a first game's sound | Overlap | It takes 0.27 s, needs no card, and its driver is ready at 104. A small program would open it and hold it until PipeWire is there. Listen for a click | Sound's owner |
+| 8 | **A small program takes the menu over**, not `supervisor.sh` | unknown, first measure | Rethink | Bash reads itself and 30 KB of script before it can see a choice. Add a mark at "adopted" to the bench, so "a game can start" is what we measure | Supervisor thread |
+
+**Order I suggest:** build 18's marks on A first, as planned. Then 2, because it is small and independent. Then 1, which decides how much 4 is still worth. Then 3 with 5.
+
+**What must stay:** the release check before PID 1, the watchdog that is only disarmed when the mount has moved, the menu has answered and
+the data folder is there (8e04ef6c), and one full file check after BIRD was written.
+
+## Deadlines: when could a person first need it?
+
+dani's idea of 2026-12-23. One table, not a scheduler: the order is fixed when we build, nothing is decided at start-up.
+
+- **A deadline says when to be finished, not when to start.** Each step starts as early as it can without delaying one with an earlier deadline.
+- **Leaving work to the moment of use is a cost**, because then the person waits for it.
+- **The card decides.** Nearly every step waits for it, so what reads with a late deadline must not run before what reads with an early one.
+- **Safety has deadlines too**, and they are not about a person's speed.
+
+### How quickly people really press
+
+The menu has always logged each step, so no new run was needed. The Mac keeps logs of 256 starts of our handhelds, most from before December 11, the newest from build 13. In 103
+a button was pressed within 10 s, in 31 a game was chosen within 10 s. Times are after the usable menu (M):
+
+| | Quickest | One in ten is quicker than | Half are quicker than |
+| --- | ---: | ---: | ---: |
+| First button that moved something | 108 | 492 | 1420 |
+| A on a game, four presses of A | 404, then 410 and 830 | 889 | 2047 |
+| Between two presses on the way to a game | 119 | 144 | 186 |
+
+- These are mostly dani's own tests, often of exactly this, so ordinary use is slower. No sign of a script: the times differ on every start.
+- Then the menu came at 520 to 1240 ms, so there was time to have a thumb ready. It comes at 130 now. No start with today's early menu had a game chosen within 10 s.
+- **Recent needs two presses** (Menu, A), so about 250 after the menu is possible (E: the two quickest first presses plus one gap). It is on main, on no handheld.
+- Every future start logs the same lines, so this can be repeated without asking anyone.
+
+**So a game has to be able to start 250 to 400 ms after the menu, 380 to 530 on the clock of this page.** Today's 715 was late for 2 of those 31 people.
+Main's 400 to 480 (E) would be late for none of the 31, and by at most 100 ms for a quickest press through Recent.
+
+### The table
+
+Deadlines are ms after Linux starts with the menu at 130, and move with it. Time and card bytes are the ones of the table above.
+"Waits" means it uses next to no CPU.
+
+| Step | Needs | First user | Deadline | Earliest safe start | Time | Card | CPU | Today |
+| --- | --- | --- | ---: | --- | ---: | --- | --- | --- |
+| Picture and buttons | Kernel, early archive | The person | **130**, as early as possible | Now | - | In the archive | One core | At the front, right |
+| L2+R2 answered | Buttons, not the menu | Someone whose card is damaged | **Safety:** before BIRD is mounted | With the buttons | 1 | No | - | Right |
+| File check of BIRD | Card | The first write to BIRD, and every file read from it | **Safety:** before the mount | Card answers, 147 | 57, main 10 (E) | Yes | Waits | Right |
+| Release check | BIRD | The first program run from it | **Safety:** before PID 1 | BIRD mounted | 126, main about 45 (E) | Yes | Hashing | Right |
+| Data partition, SYSTEM, `/storage`, folders | Card | **The second press:** the lists of games, Recent, favorites | **380** | Card answers | 64 | Yes | Waits | 428 (M), main about 290 (E) |
+| PID 1 and hand-over | SYSTEM, passed check | Everything after it | None of its own | Now | 180, main 45 to 80 (E) | Yes | Some | On the line |
+| `bird-mounts` | `/storage` | RetroArch's start | **380 to 530** | PID 1 | 48 | Yes | Waits | On the line |
+| `bird-dev` | PID 1 | Sound, and the first app with a window | **380 to 530** | PID 1 | 13 | Little | Some | Beside, right |
+| `bird-ready start` | `/storage`, for a game also `bird-mounts` | Any game or app | **380 to 530** | PID 1 | 34 | Yes | Some | 715 (M), main 400 to 480 (E) |
+| `supervisor.sh` takes the menu over | Folders | Any game or app | **380 to 530** | Folders are there | not measured on main | Yes | Bash | 810 (M, build 15, n=1). **Latest of all** |
+| Sound, with 0.27 s of codec power-up | `bird-dev` | A game's first sound, a launch waits for the socket | A game's first picture, about 0.5 s after the press | Codec driver, 104 | 270 | Yes | Waits | Starts with `bird-ready` |
+| **Files every first game reads** (RetroArch, its libraries, Mesa) | SYSTEM | The first game | **530 to 2200** | Applications ready | up to 0.84 s for 20 MB | **Much** | Unpacking | **After the device replay**, so from about 1.6 s |
+| Device replay: Wi-Fi, Bluetooth, crash log | `bird-dev` | Someone opening Wi-Fi settings, a Bluetooth pad | About 2 s: three pages into Manage | Applications ready | 716 (M, build 15) | Yes | **Much** | **Before the files of the first game** |
+| USB link | `bird-ready` | Us | None. **Safety:** has to come when the menu fails | PID 1 | 550 (M, build 15) | Little | Some | After applications |
+| Menu's background, full digest | BIRD | The next menu | First game left | Applications ready | not measured | Yes | Hashing | Idle priority, right |
+| A new random seed | `/storage` | The next start | Power off | 10 s | small | One write | - | 10 s later, right |
+| Save adoption, library check, card check | Folders | A card changed on a computer | The next menu. A result survives a restart | 8 s | seconds | **Much** | Python | After 8 s, steps aside for a game, right |
+
+Being cancelled matters in two rows only: the last one, which already stops for a game, and the files of the first game.
+[Stopping that read](FIRST_GAME_PREFETCH.md) for a chosen game was tried in a guest and gained nothing, because it already runs at idle priority.
+
+### What follows
+
+| | Step | Why |
+| --- | --- | --- |
+| **Move first** | **The first game's files before the device replay** | The one clear mistake in the order. The replay keeps the card and the CPU for 0.7 s for something nobody needs within 2 s, and the files are all there only at about 2.4 s (E), when more than half of the 31 had chosen. When they were read in time, the first game started 0.2 to 0.3 s sooner on C ([M](SD_CARD.md)). An exact list instead of SYSTEM's first 20 MB is [the next step](PAPERPLANE_BOOT.md#worth-taking-ranked) (row 3 there). Dot's [early trial](FIRST_GAME_PREFETCH.md) moved them before applications are ready and was rejected. This is after it |
+| **Measure, then move** | `supervisor.sh` taking over | It may be what a chosen game waits for. Row 8 above comes before everything else in that table if build 18's log confirms it |
+| **Overlap** | The codec's power-up in the early archive | The only long wait that needs no card. Row 7 above |
+| **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Manage at a normal speed sees it (E) |
+| **Later, by what is on the screen** | The core of a system once its list is open, the last game's core for Recent | The card is idle while someone reads a list. Only after the exact list, and only at idle priority |
+| **Drop** | `orphan_file` | Row 2 above |
+| **Leave** | Library check, background digest, seed, all four safety rows | They are where they belong |
+| **Not worth it for a person** | Applications ready much before 380 | Nobody can press that soon. The two lines (row 1) and the pack (row 4) then only bring the first game's files forward by what they save. Decide them after build 18's marks |
+
+**So the target changes:** once applications are ready at about 400, the time from A on a game to its first picture is worth more than the time from the menu to ready.
+
+### The test
+
+[test-bird-init.py](../kernel/rocknix/tests/test-bird-init.py) starts the real service table with a stand-in for every program, once for each
+service that others need, with that one half a second late. It fails when something starts before what it uses is there, or when a step without a deadline
+runs before a game can start. Three wrong tables were tried and all were caught. What a step uses is written in `USES` there and
+changes with this table. What comes before PID 1 has its own tests: the early archive's markers, damaged releases, and a game chosen before storage.
+
+**It found two orders that hold only by luck of timing.** `bird-ready` can announce applications before `bird-dev` has written the device records, and
+before `seatd` has its socket. Today both are done some 40 ms sooner. A game with sound is covered anyway, because it waits for PipeWire, which waits for
+`bird-dev`. A book or another silent app is not. **The first is closed on `main`**, on no handheld yet:
+`rocknix-autostart` now waits for `bird-dev`. `seatd` stays listed as known in the test, because closing it takes a check every 5 ms for a socket that is long there when
+a program opens. **If RetroArch's views leave the line (row 3), look at it again.**
+
+## Not known
+
+- The inside of the hand-over on A. Marks are on main.
+- Why joining the folders takes 25 ms on A and 9 to 11 in the emulator. A part is the read-ahead of the row before it.
+- How much `bird-ready warm` gains, and whether it slows `bird-mounts`, since both read the card.
+- When `supervisor.sh` is ready in the 715 ms series. Its log was not kept.

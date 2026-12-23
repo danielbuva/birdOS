@@ -40,12 +40,15 @@ only what the task needs:
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
+| What in the loader can overlap, move or be rethought, with a timeline and the lowest time in reach (study) | [LOADER_STUDY](docs/LOADER_STUDY.md) |
+| Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
 | What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
 | What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
+| The start's 70 small files as one packed file (proposal) | [BIRD_PACK](docs/BIRD_PACK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |

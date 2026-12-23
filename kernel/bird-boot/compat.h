@@ -85,9 +85,9 @@ static inline u64 div_u64(u64 a, u32 b) { return a / b; }
 
 /* bird-panel-hook.c */
 extern bool bird_safe;
-void bird_panel_start(const void *fdt);
+bool bird_panel_start(const void *fdt);
 void bird_panel_poll(void);
-void bird_panel_fdt(void *blob);
+int bird_panel_result(void *cells);
 #define SUNXI_PIO_BASE		0x0300b000
 #define SUNXI_GPIO_INPUT	0
 #define SUNXI_GPIO_OUTPUT	1

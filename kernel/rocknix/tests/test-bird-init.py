@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """bird-init outside PID 1: ordering, requirements, conditions, restarts,
 on-demand starts, the control socket and an ordered stop with a deadline.
+Then the real table (tools/system/bird-init.h) with a stand-in for each program:
+nothing may start before what it uses is there, however late that is.
 
 Linux only (signalfd, epoll, subreaper). On other hosts it runs inside the
 local bird-source Docker image when present, otherwise skips."""
 import errno
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -51,6 +54,119 @@ def wait_for(predicate, what, seconds=30.0):
 
 def lines(path):
     return path.read_text().split() if path.exists() else []
+
+
+# Who uses what another service leaves behind (docs/APPS_READY_PATH.md,
+# "Deadlines"). "rocknix-autostart" stands for a game: once it is done, one may start.
+USES = {
+    "bird-dev-watch": "bird-dev",
+    "pipewire": "bird-dev",
+    "rocknix-automount": "userconfig",
+    "powerstate": "rocknix-automount",
+    "essway": "rocknix-automount",
+    "rocknix-autostart": "userconfig bird-mounts rocknix-automount bird-dev seatd",
+    "bluetooth": "dbus",
+    "iwd": "dbus",
+    "NetworkManager": "dbus iwd",
+}
+# Nobody waits for these, and they read the card. A game comes first.
+AFTER_A_GAME_CAN_START = "bird-hwdb bird-coldplug bird-readahead bird-picture bird-crashlog bird-bluetooth".split()
+# Not ordered today, only early enough in practice. An entry goes when its order is in the table.
+KNOWN_GAPS = {"rocknix-autostart before seatd"}
+
+
+def closing(text, start):
+    """The index after the bracket that closes the one at start. Strings may hold brackets."""
+    depth = 0
+    for token in re.compile(r'"(?:\\.|[^"\\])*"|[(){}]').finditer(text, start):
+        depth += {"(": 1, "{": 1, ")": -1, "}": -1}.get(token[0], 0)
+        if not depth:
+            return token.end()
+    raise AssertionError("the table's brackets don't match")
+
+
+def stand_ins(text):
+    """The real table with each program replaced by the stand-in, and the services' ready files."""
+    text = re.sub(r'("(?:\\.|[^"\\])*")|/\*.*?\*/', lambda m: m[1] or "", text, flags=re.S)
+    begin = text.index("static const struct service services[] = {")
+    head, body, names, ready, at = text[:begin], "", [], {}, begin
+    for entry in re.finditer(r'\{ \.name = "([^"]+)"', text[begin:]):
+        start = begin + entry.start()
+        end, name = closing(text, start), entry[1]
+        if name == "bird-check":
+            continue
+        fields = text[start:end]
+        for field in ("argv", "binds", "post"):
+            while (found := re.search(rf"\.{field} = ARGV(?=\()", fields)):
+                fields = fields[:found.start()] + fields[closing(fields, found.end()):].lstrip(",")
+        fields = re.sub(r'\.if_exists = "[^"]*",?', "", fields)
+        if (path := re.search(r'\.ready_path = "([^"]*)"', fields)):
+            ready[name] = path[1]
+        names.append(name)
+        body += f'{fields[:-1].rstrip().rstrip(",")}, .argv = ARGV("/bin/sh", TROOT "/stand-in", "{name}") }},\n'
+    # Mounts, owners and kernel settings are PID 1's.
+    head = re.sub(r"(\} (?:mounts|sysctls)\[\] = )\{.*?\n\};", r"\1{ { 0 } };", head, flags=re.S)
+    head = re.sub(r'(\{ "[^"]*", 0\d+), "[^"]*" \}', r"\1 }", head)
+    return head + "static const struct service services[] = {\n" + body + "};\n", names, ready
+
+
+def check_order(cc, tmp):
+    """Start the real table once per provider, with that provider late."""
+    text, names, ready = stand_ins((SOURCE.parent / "bird-init.h").read_text())
+    uses = {user: what.split() for user, what in USES.items()}
+    for name in AFTER_A_GAME_CAN_START:
+        uses[name] = ["rocknix-autostart"]
+    named = {n for user, what in uses.items() for n in (user, *what)}
+    assert named <= set(names), f"no longer in bird-init's table: {sorted(named - set(names))}"
+    table = tmp / "table.h"
+    table.write_text(text)
+    starts = []
+    for late in sorted({n for what in uses.values() for n in what}):
+        root = tmp / f"late-{late}"
+        for folder in ("made", "run", "tmp", "var", "storage", "sys/fs/cgroup"):
+            (root / folder).mkdir(parents=True)
+        binary = tmp / f"init-{late}"
+        script = ['made() { [ -e "$T/made/$1" ] || echo "$name before $1" >>"$T/early"; }',
+                  f"T='{root}' name=$1", "case $name in"]
+        script += [f"{user}) " + "; ".join(f"made {n}" for n in what) + " ;;" for user, what in uses.items()]
+        script += ["esac", f"[ $name != {late} ] || sleep 0.5", ": >$T/made/$name", "case $name in"]
+        script += [f"{n}) mkdir -p $T{Path(path).parent}; : >$T{path} ;;" for n, path in ready.items()] + ["esac"]
+        staying = re.findall(r'\.name = "([^"]+)", \.kind = SIMPLE', text)
+        script += [f"case $name in {'|'.join(staying)}) exec sleep 100 ;; esac"]
+        (root / "stand-in").write_text("\n".join(script) + "\n")
+        bus = root / "dbus-send"
+        bus.write_text("#!/bin/sh\n"
+                       f"for a; do n=${{a#string:}}; done; cd '{root}/made'\n"
+                       "case $n in org.bluez) [ -e bluetooth ];; net.connman.iwd) [ -e iwd ];;\n"
+                       "org.freedesktop.NetworkManager) [ -e NetworkManager ];; *) true;; esac\n")
+        bus.chmod(0o755)
+        subprocess.run([cc, "-std=gnu11", "-O1", "-Wno-missing-field-initializers", f'-DBIRD_INIT_TABLE="{table}"',
+                        f'-DTROOT="{root}"', f'-DBIRD_DBUS_SEND="{bus}"', "-o", binary, SOURCE], check=True)
+        env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
+        starts.append((late, root, binary, env, subprocess.Popen([binary], env=env)))
+    early = set()
+    try:
+        for late, root, binary, env, _ in starts:
+            made = root / "made"
+            for name in ("bird-readahead", "bird-picture", "bird-crashlog", "bird-bluetooth", "powerstate", "pipewire"):
+                wait_for(lambda: (made / name).exists(), f"{name} with {late} late")
+            client = root / "systemctl"
+            client.symlink_to(binary)
+            for name in ("bluetooth", "iwd", "NetworkManager"):  # as bird-network.sh asks
+                asked = subprocess.run([client, "start", name], env=env, capture_output=True, text=True)
+                assert asked.returncode == 0, (late, name, asked.stderr)
+            early |= set((root / "early").read_text().splitlines()) if (root / "early").exists() else set()
+    finally:
+        for *_, init in starts:
+            init.terminate()
+        for *_, init in starts:
+            try:
+                init.wait(10)
+            except subprocess.TimeoutExpired:
+                init.kill()
+                init.wait()
+    assert not early - KNOWN_GAPS, f"used before it is ready: {sorted(early - KNOWN_GAPS)}"
+    assert not KNOWN_GAPS - early, f"ordered now, take it out of KNOWN_GAPS: {sorted(KNOWN_GAPS - early)}"
 
 
 def main():
@@ -265,7 +381,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     init.kill()
                     init.wait()
-    print("ok - bird-init ordering, restarts, control socket and ordered stop")
+        print("ok - bird-init ordering, restarts, control socket and ordered stop")
+        check_order(cc, tmp)
+    print("ok - nothing in the real table starts before what it uses")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,523 @@
+@@ -0,0 +1,526 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -51,6 +51,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 + * see. SCK PI9, SDA PI10, CS PI8, reset PI14, supply PI15. H700_PANEL=FILE
 + * writes a line for each step and each broken rule. H700_PANEL_AWAKE=1 starts
 + * with the panel as a loader left it: supplied, out of reset and awake.
++ * H700_PANEL_DEAF=1: it says it sleeps until its second reset.
 + */
 +#define PI_CFG 0x300b120
 +#define PI_DAT 0x300b130
@@ -64,7 +65,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    unsigned asked;                 /* sleep, wake, on or off, until it is sure */
 +    unsigned bits, value, answer, answer_bit;
 +    uint32_t sum;                   /* FNV-1a of the commands since reset */
-+    bool heard, reading, on;
++    bool heard, reading, on, deaf;
++    unsigned resets;
 +} pan;
 +
 +static void pan_say(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
@@ -140,7 +142,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +            timer_mod(pan.timer, now + 3000000);
 +        }
 +        /* The host only reads it by letting go of the data line. */
-+        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= 5000000 ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
++        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= 5000000 && !pan.deaf ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
 +                     v == 0x0f ? 0xc0 : 0;
 +    }
 +    pan.sum = (pan.sum ^ pan.value) * 16777619u;
@@ -168,6 +170,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +        if (now - pan.reset_low < WAITED(1000000)) pan_say("BAD reset too short");
 +        pan.reset_high = now;
 +        pan.sum = 2166136261u;
++        pan.deaf = !pan.resets++ && getenv("H700_PANEL_DEAF");
 +    }
 +    if (down >> CS & 1) {
 +        pan.bits = pan.value = 0;
