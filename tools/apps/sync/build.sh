@@ -11,7 +11,7 @@ cp "$root/apps/$app/app.tsv" "$out/"
 for program in "$app" "$app"-{after,app,wifi}; do
 	[ ! -f "$root/apps/$app/$program" ] || install -m755 "$root/apps/$app/$program" "$out/bin/"
 done
-for part in engine screen web "$store"; do install -m644 "$sync/sync_$part.py" "$out/py/"; done
+for part in cards engine screen web "$store"; do install -m644 "$sync/sync_$part.py" "$out/py/"; done
 install -m644 "$root/apps/$app/${app}_app.py" "$root"/kernel/rocknix/provision/{import_os_saves,relocate}.py "$out/py/"
 "$cc" ${CFLAGS:--mcpu=cortex-a53 -Os} -std=gnu11 -s -I"$root/apps/kit" -o "$out/bin/bird-ask" \
 	"$root"/apps/kit/{bird-ask,bird-kit,qrcodegen}.c
