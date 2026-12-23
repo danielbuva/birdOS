@@ -24,7 +24,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
 | 6 | **Settings on the handheld** | Buttons for save state, fast forward and so on, sleep and power-off times, time zone. Already a step in [PLAYING_GAMES](PLAYING_GAMES.md#build-order) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
-| 8 | **Saves in step with a computer** | Theirs is Syncthing. First offer "Download all saves" and "Put saves back" on the transfer page. Syncthing itself only as an optional part if people still ask |
+| 8 | **Saves in step with a computer** | Theirs is Syncthing. dani asked for RomM, own cloud, Syncthing and Tailscale on 2026-12-23: [SYNC](SYNC.md). Also offer "Download all saves" and "Put saves back" on the transfer page |
 | 9 | **Achievements, languages** | Optional, when someone asks. See the table |
 
 Before any of these counts as a win, finish what is written but not proven on a handheld: Wi-Fi, Bluetooth
@@ -181,7 +181,6 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 
 | Theirs | Why | Instead |
 | --- | --- | --- |
-| Tailscale | A resident network service for very few people | An optional part if testers ask |
 | SSH with a password printed on the screen | Off until switched on, but then `root` with the fixed password `paperplane` | Our developer access needs a key and a cable |
 | Screensaver and game clips | They decode films while nobody plays. That costs battery | The menu dims |
 | Button sounds | Extra work and sound on every press, for no information | A theme may bring its own |

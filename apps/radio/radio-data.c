@@ -342,8 +342,17 @@ bool radio_favorite(const char *dir, const struct station *s, bool keep)
 {
     char path[1024];
     bool exists;
-    if (keep && mkdir(dir, 0755) && errno != EEXIST)
-        return false;
+    if (keep && mkdir(dir, 0755) && errno != EEXIST) {
+        /* MEDIA/LISTEN may not be there yet either. */
+        char parent[1024];
+        snprintf(parent, sizeof(parent), "%s", dir);
+        char *slash = strrchr(parent, '/');
+        if (errno != ENOENT || !slash)
+            return false;
+        *slash = 0;
+        if ((mkdir(parent, 0755) && errno != EEXIST) || (mkdir(dir, 0755) && errno != EEXIST))
+            return false;
+    }
     if (!favorite_path(dir, s, path, sizeof(path), &exists) || exists == keep)
         return false;
     return keep ? radio_station_write(path, s) : !unlink(path);

@@ -244,15 +244,15 @@ static bool seal_check(struct seal *seal, const char *proof, const char *what)
     return true;
 }
 
-/* Encrypts or decrypts what one proof carried: the proof's own MAC names the
- * key stream, so no two texts ever share one. */
-__attribute__((unused)) static void seal_stream(const struct seal *seal, const char *proof, uint8_t *data, size_t n)
+/* Encrypts or decrypts one secret. The page picks a new random nonce for each,
+ * so no two texts ever share a key stream. */
+__attribute__((unused)) static void seal_stream(const struct seal *seal, const char *nonce, uint8_t *data, size_t n)
 {
-    char text[128];
+    char text[64];
     uint8_t block[32];
     for (size_t i = 0; i < n; i++) {
         if (i % 32 == 0) {
-            int size = snprintf(text, sizeof(text), "secret\n%.60s\n%zu", proof, i / 32);
+            int size = snprintf(text, sizeof(text), "secret\n%.16s\n%zu", nonce, i / 32);
             seal_hmac(seal->key, text, (size_t)size, block);
         }
         data[i] ^= block[i % 32];

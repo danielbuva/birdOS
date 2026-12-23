@@ -1,0 +1,16 @@
+birdapp	1
+id	kerf
+number	1
+version	0.5.7
+name	Kerf
+about	Chop a sample, play the slices, make a beat
+license	MIT
+source	https://github.com/dferreiramarques/kerf
+start	window	bin/kerf.sh
+row	create.music	KERF
+needs	sound
+folder	CREATE/Kerf
+folder	LISTEN/Kerf
+library
+job	music
+pick	SLICE YOUR OWN SOUNDS INTO A 16-STEP BEAT

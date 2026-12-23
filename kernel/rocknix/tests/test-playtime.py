@@ -48,7 +48,7 @@ class Card:
 def main():
     with tempfile.TemporaryDirectory() as work:
         binary = os.path.join(work, "bird-playtime")
-        subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-D_GNU_SOURCE", "-Wall",
+        subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-Wall",
                         "-Wextra", "-Werror", "-O1", "-o", binary,
                         str(ROOT / "apps/playtime/playtime.c")], check=True)
 
