@@ -111,6 +111,23 @@ drew and queued it again. It now says "the same picture", as our patch for the c
 test covers it, also for a frontend that takes turns between framebuffers. **Owed on A:** speed, sound
 breaks and time from press to picture of Star Fox 64 and Mario Kart 64, with and without.
 
+## Games with their own graphics program
+
+[parallel-microcode.patch](../../system/parallel-microcode.patch), after the ones above. Rare and a few others
+wrote their own program for the console's graphics processor, and gln64 knows them by a checksum. That sum
+started from the wrong value, so it found none of them: **that was Diddy Kong Racing's blue screen and Perfect
+Dark's torn shapes on A.** Behind it, the triangles of Diddy Kong Racing and Jet Force Gemini were read and never
+drawn. Upstream's master of 2026-12-23 has both mistakes.
+
+[check-n64-microcodes.py](../../cloud/check-n64-microcodes.py) draws two cubes the way each of five games does and
+compares gln64 with GLideN64. Before the patch all five are wrong, with the same blue screen and torn shapes as
+on A. With it, only the pixels along edges differ. **Owed on A:** Diddy Kong Racing, Perfect Dark, Jet
+Force Gemini, Conker, Wave Race 64 and Shadows of the Empire.
+
+**Not in gln64 at all:** the programs of Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver
+Championship, Stunt Racer 64 and the two Toukon Road games. GLideN64 has them, but needs a build for
+OpenGL ES 3. Next trial: that build, with GLideN64 only for these games.
+
 ## Licenses of what is compiled
 
 From the headers of all sources and headers the compiler read.

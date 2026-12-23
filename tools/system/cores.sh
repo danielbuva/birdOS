@@ -102,6 +102,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-start.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-gamma.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-repeat.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-microcode.patch" -p1 --fuzz=0
             rm -r mupen64plus-video-angrylion mupen64plus-video-paraLLEl mupen64plus-rsp-paraLLEl ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.

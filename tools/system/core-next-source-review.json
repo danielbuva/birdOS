@@ -339,6 +339,7 @@
     "patches": [
       "tools/system/parallel-angrylion.patch",
       "tools/system/parallel-gamma.patch",
+      "tools/system/parallel-microcode.patch",
       "tools/system/parallel-repeat.patch",
       "tools/system/parallel-start.patch"
     ],
