@@ -242,6 +242,8 @@ case "$boot_cut_group" in
     mdio) absent+=' MDIO_SUN4I' ;;
     thermal) absent+=' THERMAL_MMIO' ;;
     mbus) absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ' ;;
+    devfreq-event) absent+=' PM_DEVFREQ_EVENT' ;;
+    devfreq-passive) absent+=' DEVFREQ_GOV_PASSIVE' ;;
     *) echo "unknown boot cut group: $boot_cut_group" >&2; exit 2 ;;
 esac
 for option in $absent; do scripts/config --disable "$option"; done

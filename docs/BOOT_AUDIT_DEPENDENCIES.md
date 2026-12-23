@@ -174,3 +174,40 @@ startup then update/recovery and matched physical experiments remain
 necessary before selecting a group; preserve all external ports,
 USB/BT accessibility, HDMI/audio and stable full device identity. No
 combined group tested or authorized.
+
+### Two additional devfreq candidates (host / guest, experimental)
+
+The actual resolved configuration has PM_DEVFREQ_EVENT=y but no
+selected DEVFREQ_EVENT_* provider; the event-class registration is
+not itself a sensor. DEVFREQ_GOV_PASSIVE=y requires a consumer that
+supplies a parent devfreq device (Kconfig specifically notes it
+cannot change frequency on its own through sysfs). Its selected
+driver consumers are absent here. Neither is used in the existing
+Panfrost/first-app paths or four configurable birdOS GPU governors.
+Keep the core, event/thermal safety if used, OPP, Panfrost, all four
+actual policy choices and owner power-management contract.
+
+Same baseline and toolchain as above; isolated olddefconfig and
+linked variant results, with both raw DTBs byte-identical:
+
+| Group | Only config change (y → n) | Image bytes | LZ4 bytes | Zstd bytes |
+| --- | --- | ---: | ---: | ---: |
+| devfreq-event | PM_DEVFREQ_EVENT | 15,259,656 | 7,997,411 | 5,816,252 |
+| devfreq-passive | DEVFREQ_GOV_PASSIVE | 15,259,656 | 7,997,365 | 5,815,569 |
+
+Event has no built-in inventory delta; passive removes only
+`kernel/drivers/devfreq/governor_passive.ko`. Image SHA-256:
+`25ab31d9672c6a3eb9d02f9a712f46c7df4d3ad40e8370654b508a67baf878cd`
+and `fa61b46dada1f31a171455a3a2a76f651950fd7169c5b22f3567c01cfc036ef2`
+respectively. Both new optional single-group selectors are off by
+default; unknown selector fails.
+
+**Guest:** an additional 54 strict H700 model starts (control and
+two candidates, both panel trees, three bus speeds, three repeats)
+passed the 23-device table and complete reported sysfs comparison
+without differences. Cumulative **234 strict / 270 total early
+board-model starts**, no complete SYSTEM, physical GPU performance,
+power, thermal or actual user capability acceptance. No combined cut
+or new default is selected. The two groups still need canonical
+first-app and real power/GPU governor behavior, including any owner
+power-management integration, before selection.

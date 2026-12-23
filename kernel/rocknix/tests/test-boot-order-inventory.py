@@ -33,6 +33,8 @@ groups = {
     "mdio": " MDIO_SUN4I",
     "thermal": " THERMAL_MMIO",
     "mbus": " ARM_SUN8I_A33_MBUS_DEVFREQ",
+    "devfreq-event": " PM_DEVFREQ_EVENT",
+    "devfreq-passive": " DEVFREQ_GOV_PASSIVE",
 }
 for group, extra in groups.items():
     selected = block.replace("boot_cut_group=none", 'boot_cut_group="$1"', 1)
@@ -40,4 +42,4 @@ for group, extra in groups.items():
                             capture_output=True, text=True, check=True)
     assert result.stdout == "baseline" + extra, group
 assert subprocess.run(["bash", "-c", selected, "_", "unknown"], capture_output=True).returncode == 2
-print("9 isolated boot-cut selection cases passed")
+print("11 isolated boot-cut selection cases passed")
