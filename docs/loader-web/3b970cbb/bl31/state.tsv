@@ -1,0 +1,279 @@
+type	item	writer	reader	site	count	wait_us	evidence	detail
+binary	post-link word	bl31:bl31_main	bl31:bl31_main	0x40001548	1		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:bl31_main	bl31:bl31_main	0x4000155c	1		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:bl31_platform_setup	bl31:bl31_platform_setup	0x40001658	1		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:bl31_platform_setup	bl31:bl31_platform_setup	0x400016cc	1		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cc4	0		static	mov w1, #0x14af. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cc8	0		static	stur w1, [x0, #-4]. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007ccc	0		static	mov w0, #0x3e8. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cd0	0		static	bl #0x40004be8. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+binary	post-link word	bl31:sunxi_system_reset	bl31:sunxi_system_reset	0x40007cd4	0		static	nop. Reference line names the containing function, see quiet-bl31.py and restart-bl31.py.
+cache	EL2 on handoff	bl31:el3_exit	proper:entry	0x4000085c	1		inferred	MMU off, data cache off, instruction cache off. SCTLR_EL2 = 0x30c50830. Model initial value retained.
+cache	sctlr_el3	bl31:enable_mmu_direct_el3	hardware:processor	0x400008e8	1		recorded	MMU on, data cache on, instruction cache on. sctlr_el3 = 0x30cd183f.
+cache	sctlr_el3	bl31:entry	hardware:processor	0x40000018	1		recorded	MMU off, data cache off, instruction cache off. sctlr_el3 = 0x30c50830.
+cache	sctlr_el3	bl31:entry	hardware:processor	0x4000003c	1		recorded	MMU off, data cache off, instruction cache on. sctlr_el3 = 0x30c5183a.
+data	/cpus/l2-cache/cache-line-size	bl31:sunxi_soc_fdt_fixup	proper:entry	0x40007a78	1		recorded	64 to 64. From modeled cache geometry. Downstream property use unknown.
+data	/cpus/l2-cache/cache-sets	bl31:sunxi_soc_fdt_fixup	proper:entry	0x40007a78	1		recorded	256 to 512. From modeled cache geometry. Downstream property use unknown.
+data	/cpus/l2-cache/cache-size	bl31:sunxi_soc_fdt_fixup	proper:entry	0x40007a78	1		recorded	262144 to 524288. From modeled cache geometry. Downstream property use unknown.
+data	compatible x-powers,axp313a	bl31:sunxi_pmic_setup	bl31:fdt_node_offset_by_compatible	0x40007828	1		recorded	No matching node.
+data	compatible x-powers,axp717	bl31:sunxi_pmic_setup	bl31:fdt_node_offset_by_compatible	0x400077dc	1		recorded	Matched node at structure offset 16816.
+data	compatible x-powers,axp806	bl31:sunxi_pmic_setup	bl31:fdt_node_offset_by_compatible	0x400077b0	1		recorded	No matching node.
+data	control tree location	bl31:bl31_platform_setup	bl31:sunxi_prepare_dtb	0x4a056838	1		recorded	Control tree at the end of the packaged proper image. Separate from Linux input.
+data	native power operations	bl31:sunxi_set_native_psci_ops	bl31:psci_system_off	unknown	1		recorded	Power-off uses the installed platform operation in the request replay.
+data	native power operations	bl31:sunxi_set_native_psci_ops	bl31:psci_system_reset	unknown	1		recorded	Same operation table supplies bl31:psci_system_off. Calls observed in separate request maps.
+data	packed control tree	bl31:fdt_pack	proper:entry	0x4a056838	1		recorded	35848 to 31746 bytes. SHA-256 9d68cad5c74f06f4641525bc19edba50c10fe11a18fc380c7cc5505133705f2d. Contains /reserved-memory/secmon@40000000 no-map for 0x40000 bytes.
+data	power chip selection	bl31:sunxi_pmic_setup	bl31:sunxi_power_down	0x400077ec	1		recorded	Chip 3, bus address 0x34. Register 3 returned modeled 0xff. Shutdown reads selection and address at 0x40007994 and 0x400079a0 in power-off.
+data	processor context	bl31:bl31_prepare_next_image_entry	bl31:el3_exit	0x40001580	1		recorded	Non-secure entry restored by exception return.
+data	service dispatch	bl31:runtime_svc_init	bl31:sync_exception_handler	0x40001568	1		recorded	Boot creates the service index used by both subsequent synthetic requests.
+delay	core supply	bl31:sunxi_cpu_enable_power	bl31:udelay	0x40007378	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_init	bl31:udelay	0x40004660	1	10	recorded	1 x 10 us
+delay	power bus	bl31:i2c_read	bl31:udelay	0x400046dc	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_read	bl31:udelay	0x4000485c	1	1	recorded	1 x 1 us
+delay	power bus	bl31:i2c_write	bl31:udelay	0x40004940	0	1	static	1 us per visit. This site did not run.
+delay	power bus	bl31:i2c_write	bl31:udelay	0x40004978	1	1	recorded	1 x 1 us
+delay	power bus	bl31:mentor_i2c_address_set	bl31:udelay	0x40004d34	2	2	recorded	2 x 1 us
+delay	power bus	bl31:mentor_i2c_interrupt_clear	bl31:udelay	0x40004ea4	6	6	recorded	6 x 1 us
+delay	power bus reset	bl31:i2c_init	bl31:udelay	0x400045a8	1	200	recorded	1 x 200 us
+entry	alternate entry address	bl31:sync_exception_handler	bl31:sync_exception_handler	0x40000d6c	0		static	Branch enters inside the symbol. Target preserved separately.
+entry	alternate entry address	bl31:zero_normalmem	bl31:zero_normalmem	0x40000f3c	3		recorded	Branch enters inside the symbol. Target preserved separately.
+hardware	chip identifier read	bl31:plat_get_soc_revision	hardware:0x3000024	0x400053f8	4		recorded	4 bytes per access, first 0x18230000, last 0x18230000.
+hardware	chip identifier read	bl31:sunxi_read_soc_id	hardware:0x3000024	0x40007b0c	1		recorded	4 bytes per access, first 0x18230000, last 0x18230000.
+hardware	chip identifier read	bl31:sunxi_read_soc_id	hardware:0x3000024	0x40007b18	1		recorded	4 bytes per access, first 0x18238000, last 0x18238000.
+hardware	chip identifier write	bl31:sunxi_read_soc_id	hardware:0x3000024	0x40007b14	1		recorded	4 bytes per access, first 0x18238000, last 0x18238000.
+hardware	chip identifier write	bl31:sunxi_read_soc_id	hardware:0x3000024	0x40007b20	1		recorded	4 bytes per access, first 0x18230000, last 0x18230000.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3001f00	0x40007b58	1		recorded	4 bytes per access, first 0x7, last 0x7.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3002020	0x40007b6c	1		recorded	4 bytes per access, first 0xffff, last 0xffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008004	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008014	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008024	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008034	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008044	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008054	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008064	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008074	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008084	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x3008094	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x30080a4	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x30080b4	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x30080c4	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x30080d4	0x40007b3c	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	hardware register write	bl31:sunxi_security_setup	hardware:0x7010290	0x40007b64	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	interrupt controller read	bl31:gicv2_distif_init	hardware:0x3021000	0x400042ac	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller read	bl31:gicv2_driver_init	hardware:0x3021fe8	0x400042f0	1		recorded	4 bytes per access, first 0x20, last 0x20.
+hardware	interrupt controller read	bl31:gicv2_pcpu_distif_init	hardware:0x3021000	0x40004344	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	interrupt controller read	bl31:gicv2_spis_configure_defaults	hardware:0x3021004	0x400044f8	1		recorded	4 bytes per access, first 0x65, last 0x65.
+hardware	interrupt controller write	bl31:gicd_write_icenabler	hardware:0x3021180	0x40004200	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c08	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c0c	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c10	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c14	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c18	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c1c	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c20	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c24	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c28	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_icfgr	hardware:0x3021c2c	0x40004214	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicd_write_igroupr	hardware:0x3021080	0x40004228	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_igroupr	hardware:0x3021084	0x40004228	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_igroupr	hardware:0x3021088	0x40004228	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_igroupr	hardware:0x302108c	0x40004228	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_igroupr	hardware:0x3021090	0x40004228	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_igroupr	hardware:0x3021094	0x40004228	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021400	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021404	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021408	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302140c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021410	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021414	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021418	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302141c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021420	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021424	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021428	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302142c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021430	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021434	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021438	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302143c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021440	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021444	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021448	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302144c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021450	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021454	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021458	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302145c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021460	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021464	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021468	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302146c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021470	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021474	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021478	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302147c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021480	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021484	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021488	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302148c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021490	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021494	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x3021498	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x302149c	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214a0	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214a4	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214a8	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214ac	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214b0	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214b4	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214b8	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_ipriorityr	hardware:0x30214bc	0x40004238	1		recorded	4 bytes per access, first 0x80808080, last 0x80808080.
+hardware	interrupt controller write	bl31:gicd_write_isenabler	hardware:0x3021100	0x4000424c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicv2_cpuif_enable	hardware:0x3022000	0x4000428c	1		recorded	4 bytes per access, first 0x1e9, last 0x1e9.
+hardware	interrupt controller write	bl31:gicv2_cpuif_enable	hardware:0x3022004	0x40004284	1		recorded	4 bytes per access, first 0xff, last 0xff.
+hardware	interrupt controller write	bl31:gicv2_distif_init	hardware:0x3021000	0x400042b4	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	interrupt controller write	bl31:gicv2_distif_init	hardware:0x3021000	0x400042dc	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	power bus clock read	bl31:sunxi_init_platform_r_twi	hardware:0x701019c	0x40007728	1		recorded	4 bytes per access, first 0x10001, last 0x10001.
+hardware	power bus clock read	bl31:sunxi_init_platform_r_twi	hardware:0x701019c	0x40007734	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	power bus clock read	bl31:sunxi_init_platform_r_twi	hardware:0x701019c	0x40007774	1		recorded	4 bytes per access, first 0x10001, last 0x10001.
+hardware	power bus clock write	bl31:sunxi_init_platform_r_twi	hardware:0x701019c	0x40007730	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	power bus clock write	bl31:sunxi_init_platform_r_twi	hardware:0x701019c	0x4000773c	1		recorded	4 bytes per access, first 0x10001, last 0x10001.
+hardware	power bus clock write	bl31:sunxi_init_platform_r_twi	hardware:0x701019c	0x4000777c	1		recorded	4 bytes per access, first 0x10001, last 0x10001.
+hardware	power bus pins read	bl31:sunxi_init_platform_r_twi	hardware:0x7022000	0x400076d0	1		recorded	4 bytes per access, first 0x33, last 0x33.
+hardware	power bus pins read	bl31:sunxi_init_platform_r_twi	hardware:0x7022014	0x400076e4	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	power bus pins read	bl31:sunxi_init_platform_r_twi	hardware:0x702201c	0x400076f8	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	power bus pins write	bl31:sunxi_init_platform_r_twi	hardware:0x7022000	0x400076e0	1		recorded	4 bytes per access, first 0x33, last 0x33.
+hardware	power bus pins write	bl31:sunxi_init_platform_r_twi	hardware:0x7022014	0x400076f0	1		recorded	4 bytes per access, first 0xa, last 0xa.
+hardware	power bus pins write	bl31:sunxi_init_platform_r_twi	hardware:0x702201c	0x40007704	1		recorded	4 bytes per access, first 0x5, last 0x5.
+hardware	power bus read	bl31:i2c_init	hardware:0x708140c	0x40004650	1		recorded	4 bytes per access, first 0x44, last 0x44.
+hardware	power bus read	bl31:i2c_read	hardware:0x7081408	0x4000481c	1		recorded	4 bytes per access, first 0xff, last 0xff.
+hardware	power bus read	bl31:i2c_read	hardware:0x708140c	0x4000478c	1		recorded	4 bytes per access, first 0xcc, last 0xcc.
+hardware	power bus read	bl31:i2c_read	hardware:0x708140c	0x4000484c	1		recorded	4 bytes per access, first 0xc0, last 0xc0.
+hardware	power bus read	bl31:mentor_i2c_interrupt_clear	hardware:0x708140c	0x40004e94	6		recorded	4 bytes per access, first 0xcc, last 0xc0.
+hardware	power bus read	bl31:mentor_i2c_lost_arbitration	hardware:0x7081410	0x40004eb0	8		recorded	4 bytes per access, first 0x8, last 0xf8.
+hardware	power bus read	bl31:mentor_i2c_start_bit_set	hardware:0x708140c	0x40004ee0	2		recorded	4 bytes per access, first 0xc4, last 0xc4.
+hardware	power bus read	bl31:mentor_i2c_start_bit_set	hardware:0x708140c	0x40004ee4	2		recorded	4 bytes per access, first 0xc4, last 0xc4.
+hardware	power bus read	bl31:mentor_i2c_start_bit_set	hardware:0x708140c	0x40004f20	2		recorded	4 bytes per access, first 0xcc, last 0xcc.
+hardware	power bus read	bl31:mentor_i2c_stop_bit_set	hardware:0x708140c	0x40004fa0	2		recorded	4 bytes per access, first 0xcc, last 0xc8.
+hardware	power bus read	bl31:mentor_i2c_stop_bit_set	hardware:0x708140c	0x40004fb8	2		recorded	4 bytes per access, first 0xc4, last 0xc0.
+hardware	power bus read	bl31:mentor_i2c_stop_bit_set	hardware:0x708140c	0x40004ff0	2		recorded	4 bytes per access, first 0xc4, last 0xc0.
+hardware	power bus read	bl31:mentor_i2c_wait_interrupt	hardware:0x708140c	0x40005064	8		recorded	4 bytes per access, first 0xcc, last 0xc8.
+hardware	power bus write	bl31:i2c_init	hardware:0x7081400	0x4000464c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	power bus write	bl31:i2c_init	hardware:0x7081404	0x40004648	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	power bus write	bl31:i2c_init	hardware:0x708140c	0x40004644	1		recorded	4 bytes per access, first 0x44, last 0x44.
+hardware	power bus write	bl31:i2c_init	hardware:0x708140c	0x40004658	1		recorded	4 bytes per access, first 0xc4, last 0xc4.
+hardware	power bus write	bl31:i2c_init	hardware:0x7081414	0x4000463c	1		recorded	4 bytes per access, first 0x58, last 0x58.
+hardware	power bus write	bl31:i2c_init	hardware:0x7081418	0x4000459c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	power bus write	bl31:i2c_read	hardware:0x708140c	0x40004794	1		recorded	4 bytes per access, first 0xc8, last 0xc8.
+hardware	power bus write	bl31:i2c_read	hardware:0x708140c	0x40004854	1		recorded	4 bytes per access, first 0xc4, last 0xc4.
+hardware	power bus write	bl31:mentor_i2c_address_set	hardware:0x7081408	0x40004d2c	2		recorded	4 bytes per access, first 0x68, last 0x69.
+hardware	power bus write	bl31:mentor_i2c_data_transmit	hardware:0x7081408	0x40004e48	1		recorded	4 bytes per access, first 0x3, last 0x3.
+hardware	power bus write	bl31:mentor_i2c_interrupt_clear	hardware:0x708140c	0x40004e9c	6		recorded	4 bytes per access, first 0xcc, last 0xc8.
+hardware	power bus write	bl31:mentor_i2c_start_bit_set	hardware:0x708140c	0x40004eec	2		recorded	4 bytes per access, first 0xe4, last 0xe4.
+hardware	power bus write	bl31:mentor_i2c_stop_bit_set	hardware:0x708140c	0x40004fa8	2		recorded	4 bytes per access, first 0xdc, last 0xd8.
+hardware	serial read	bl31:console_16550_core_flush	hardware:0x5000014	0x4000046c	1		recorded	4 bytes per access, first 0x60, last 0x60.
+hardware	serial read	bl31:console_16550_core_init	hardware:0x500000c	0x400004a0	1		recorded	4 bytes per access, first 0x3, last 0x3.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x5000000	0x400004ac	1		recorded	4 bytes per access, first 0xd, last 0xd.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x5000004	0x400004b0	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x5000004	0x400004cc	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x5000008	0x400004d4	1		recorded	4 bytes per access, first 0x9, last 0x9.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x500000c	0x400004a8	1		recorded	4 bytes per access, first 0x83, last 0x83.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x500000c	0x400004bc	1		recorded	4 bytes per access, first 0x3, last 0x3.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x500000c	0x400004c4	1		recorded	4 bytes per access, first 0x3, last 0x3.
+hardware	serial write	bl31:console_16550_core_init	hardware:0x5000010	0x400004dc	1		recorded	4 bytes per access, first 0x3, last 0x3.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x9010040	0x40005518	1		recorded	4 bytes per access, first 0x40000134, last 0x40000134.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x9010044	0x4000551c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x9010048	0x40005518	1		recorded	4 bytes per access, first 0x40000134, last 0x40000134.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x901004c	0x4000551c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x9010050	0x40005518	1		recorded	4 bytes per access, first 0x40000134, last 0x40000134.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x9010054	0x4000551c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x9010058	0x40005518	1		recorded	4 bytes per access, first 0x40000134, last 0x40000134.
+hardware	warm entry vector write	bl31:plat_setup_psci_ops	hardware:0x901005c	0x4000551c	1		recorded	4 bytes per access, first 0x0, last 0x0.
+policy	watchdog fallback delay	bl31:sunxi_system_reset	bl31:mdelay	0x40007cd0	0	1000000	static	1000 ms. The request is charged once at the nested microsecond transfer. The watchdog can expire earlier.
+poll	counter	bl31:generic_delay_get_timer_value	hardware:counter	0x40004014	26		recorded	Read the system counter for the requested delays. Scripted increments of 2400 ticks. No separate fixed delay.
+poll	power bus	bl31:mentor_i2c_stop_bit_set	hardware:power bus	0x40004fb8	2		recorded	Wait for STOP bit 4 to clear. Counter bound 0x501 iterations. No separate fixed delay.
+poll	power bus	bl31:mentor_i2c_wait_interrupt	hardware:power bus	0x40005064	8		recorded	Wait for interrupt flag bit 3. Counter bound 0x501 iterations. No separate fixed delay.
+poll	processor	bl31:plat_panic_handler	hardware:processor	0x40000b08	0		static	Fatal stop, wait for interrupt. No separate fixed delay.
+poll	processor	bl31:psci_cpu_suspend_start	hardware:processor	0x40005ca4	0		static	Suspend path, wait for interrupt. No separate fixed delay.
+poll	processor	bl31:psci_power_down_wfi	hardware:processor	0x40000c10	0		static	Wait for interrupt following power-down. No separate fixed delay.
+poll	reduced serial bus	bl31:rsb_wait_bit	hardware:reduced serial bus	0x40006e80	0		static	Wait for the specified control bits to clear. Bound 100000 iterations. No separate fixed delay.
+poll	serial	bl31:console_16550_core_flush	hardware:serial	0x4000046c	1		recorded	Wait for transmitter empty, mask 0x60. No separate fixed delay.
+poll	serial	bl31:console_16550_core_putc	hardware:serial	0x400004f8	0		static	Wait for transmitter empty before carriage return. No separate fixed delay.
+poll	serial	bl31:console_16550_core_putc	hardware:serial	0x40000510	0		static	Wait for transmitter empty before a character. No separate fixed delay.
+poll	shared memory	bl31:bakery_lock_get	hardware:shared memory	0x40001444	0		static	Wait for a ticket number to be published. No separate fixed delay.
+poll	shared memory	bl31:bakery_lock_get	hardware:shared memory	0x40001468	0		static	Wait for an earlier ticket holder to release its lock. No separate fixed delay.
+poll	shared memory	bl31:spin_lock	hardware:shared memory	0x40000d48	0		static	Wait for an event while the spin lock is held. No separate fixed delay.
+reference	alternate entry	bl31:entry	bl31:bl31_warm_entrypoint	0x40000134	0		static	Warm core starts at the programmed reset vector.
+reference	alternate entry	bl31:entry	bl31:entry	0x40000000	0		static	Cold entry from the first stage.
+reference	alternate entry	bl31:entry	bl31:fiq_aarch32	0x40008f00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:fiq_aarch64	0x40008d00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:fiq_sp_el0	0x40008900	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:fiq_sp_elx	0x40008b00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:irq_aarch32	0x40008e80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:irq_aarch64	0x40008c80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:irq_sp_el0	0x40008880	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:irq_sp_elx	0x40008a80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:serror_aarch32	0x40008f80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:serror_aarch64	0x40008d80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:serror_sp_el0	0x40008980	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:serror_sp_elx	0x40008b80	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:sync_exception_aarch32	0x40008e00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:sync_exception_aarch64	0x40008c00	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:sync_exception_sp_el0	0x40008800	0		static	Exception vector selected by class and originating state.
+reference	alternate entry	bl31:entry	bl31:sync_exception_sp_elx	0x40008a00	0		static	Exception vector selected by class and originating state.
+reference	code address	bl31:bl31_warm_entrypoint	bl31:sync_exception_sp_el0	0x40000144	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:console_16550_register	bl31:console_16550_flush	0x4000056c	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:console_16550_register	bl31:console_16550_putc	0x40000560	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:entry	bl31:sync_exception_sp_el0	0x40000020	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:generic_delay_timer_init_args	bl31:generic_delay_get_timer_value	0x400040a8	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:generic_delay_timer_init_args	bl31:generic_delay_timeout_elapsed	0x400040b4	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:generic_delay_timer_init_args	bl31:generic_delay_timeout_init_us	0x400040c0	0		static	Address formation alone does not establish a call.
+reference	code address	bl31:sunxi_configure_mmu_el3	bl31:entry	0x40007298	0		static	Address formation alone does not establish a call.
+reference	linked function pointer	bl31:entry	bl31:arm_arch_svc_smc_handler	0x40009cd0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:bl31_warm_entrypoint	0x40009008	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_1530924	0x40009408	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_819472	0x40009348	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_824069	0x40009360	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_826319	0x40009378	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_827319	0x40009390	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_835769	0x400093a8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_836870	0x400093c0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_843419	0x400093d8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:check_erratum_cortex_a53_855873	0x400093f0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:cortex_a53_cluster_pwr_dwn	0x40009d30	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:cortex_a53_core_pwr_dwn	0x40009d28	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:cortex_a53_reset_func	0x40009d00	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:entry	0x400091e8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:entry	0x40009210	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:entry	0x40009238	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:erratum_cortex_a53_836870_wa	0x400093b8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:erratum_cortex_a53_855873_wa	0x400093e8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:std_svc_setup	0x40009ce8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:std_svc_smc_handler	0x40009cf0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:sunxi_pwr_domain_off	0x40009278	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:sunxi_pwr_domain_on	0x40009270	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:sunxi_pwr_domain_on_finish	0x40009298	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:sunxi_system_off	0x400092b8	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:sunxi_system_reset	0x400092c0	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bl31:entry	bl31:sunxi_validate_ns_entrypoint	0x400092d0	0		static	Stored in the linked image, dispatch unknown.
+register	non-secure handoff	bl31:el3_exit	proper:entry	0x4000085c	1		recorded	ELR_EL3 = 0x4a000000, SPSR_EL3 = 0x3c9, SCR_EL3 = 0x30731, x0 through x4 zero. EL2h with interrupt masks set.
+register	secure exception vectors	bl31:entry	bl31:sync_exception_aarch64	0x40000024	1		recorded	VBAR_EL3 = 0x40008800. Runtime requests enter at offset 0x400.
+register	warm core entry	bl31:plat_setup_psci_ops	bl31:bl31_warm_entrypoint	0x40005518	4		recorded	Four reset vectors point to 0x40000134. No secondary core started in this run.
+register	x0	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x20068 saved in x20, restored before bl31:bl31_setup and observed on entry to bl31:bl31_early_platform_setup2.
+register	x1	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x40000000 saved in x21, restored before bl31:bl31_setup and observed on entry to bl31:bl31_early_platform_setup2.
+register	x2	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x31535042 saved in x22, restored before bl31:bl31_setup and observed on entry to bl31:bl31_early_platform_setup2.
+register	x3	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x73 saved in x23, restored before bl31:bl31_setup and observed on entry to bl31:bl31_early_platform_setup2.
+repeat	equal-address move 1	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a056838	1		recorded	35848 bytes at identical source and destination.
+repeat	equal-address move 2	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a056e14	1		recorded	30246 bytes at identical source and destination.
+repeat	equal-address move 3	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a056e04	1		recorded	30262 bytes at identical source and destination.
+repeat	equal-address move 4	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a056df4	1		recorded	30278 bytes at identical source and destination.
+repeat	equal-address move 5	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a056860	1		recorded	16 bytes at identical source and destination.
+repeat	equal-address move 6	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a056870	1		recorded	28856 bytes at identical source and destination.
+repeat	equal-address move 7	bl31:memmove	bl31:sunxi_prepare_dtb	0x4a05d928	1		recorded	2834 bytes at identical source and destination.
+repeat	power bus	bl31:i2c_init	spl:twsi_i2c_init	0x4000459c	1		recorded	SPL configured the same controller. BL31 writes reset and divider again. Power-off initializes it once more.
+repeat	power chip lookup	bl31:sunxi_pmic_setup	bl31:fdt_node_offset_by_compatible	0x400077b0	3		recorded	Independent searches start from the same tree, two miss before the AXP717 match.
+repeat	serial controller	bl31:console_16550_core_init	spl:serial_init	0x40000480	1		recorded	Console setup runs again after SPL serial initialization even on the quiet path.
+unread	control tree trailing space	bl31:fdt_pack	unknown	0x4a05e43a	1		inferred	4102 input bytes beyond the new total. No later tree operation in this trace. Physical range may still be used.
+unread	forwarded argument x0	bl31:entry	bl31:bl31_early_platform_setup2	0x400014e8	1		static	Restored x0 is replaced by console setup before the platform function uses its value.
+unread	forwarded argument x1	bl31:entry	bl31:bl31_early_platform_setup2	0x400014d4	1		static	Restored x1 is replaced by console setup before the platform function uses its value.
+unread	forwarded argument x2	bl31:entry	bl31:bl31_early_platform_setup2	0x400014d0	1		static	Restored x2 is replaced by console setup before the platform function uses its value.
+unread	forwarded argument x3	bl31:entry	bl31:bl31_early_platform_setup2	0x400014e4	1		static	Restored x3 is replaced by console setup before the platform function uses its value.
