@@ -302,10 +302,28 @@ dispatch 137 "client run $REQUEST
 client recover" "$REQUEST"
 rm "$CONTENT_CLIENT"
 dispatch 5 "runner $REQUEST" "$REQUEST"
+# The menu's list is renewed after PortMaster only when Ports changed.
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p' "$SUPERVISOR")"
+PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
+mkdir "$PORTS_FOLDER"
+: >"$LIBRARY_INDEX"
+timeout() { echo "index ${*: -1}" >>"$CALLS"; }
+portmaster() {
+	: >"$CALLS"
+	STATUS=0
+	run_portmaster >/dev/null || STATUS=$?
+	[ "$STATUS:$(tr '\n' ';' <"$CALLS")" = "$1" ]
+}
+portmaster '5:runner --portmaster;'
+printf '%s\n' '#!/bin/sh' 'echo "runner $*" >>"$CALLS"' ': >"$PORTS_FOLDER/New Port.sh"' >"$RUNNER"
+export PORTS_FOLDER
+portmaster '0:runner --portmaster;index /storage/bird-data;'
+portmaster '0:runner --portmaster;'
+unset -f timeout
 
 grep -Fq '10) consume_handoff_action && run_content "$REQUEST" ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
-grep -Fq '12) consume_handoff_action && run_content --portmaster ;;' "$SUPERVISOR"
+grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
 grep -Fq '14) consume_handoff_action && request_reboot ;;' "$SUPERVISOR"
 grep -Fq '15) consume_handoff_action && run_input_tester ;;' "$SUPERVISOR"
 grep -Fq '15) run_input_tester ;;' "$SUPERVISOR"

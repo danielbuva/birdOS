@@ -17,6 +17,7 @@ when it differs.
 | Indexer: sort files into birdOS folders, incremental scan, write catalogue | `bird-library-index.py` | on device in the background, or on a Mac against a mounted card |
 | Loader: read, bounds-check, swap tables | `launcher/bird-launcher.c` (`catalog_load_runtime_once`, `adopt_card_catalog_after_storage`) | launcher |
 | Background start | `kernel/rocknix/stock-root/supervisor.sh` (`start_library_index`) | once per boot |
+| After PortMaster | `supervisor.sh` (`run_portmaster`) | before the menu returns, only if the names in `ROMS/Ports` changed |
 
 Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 
@@ -96,7 +97,9 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 - Indexer: starts 8 s after the supervisor, waits while any content runs,
   runs at `nice 19` and idle I/O class, and pauses between folders if content
   starts. New files show up at the next launcher start (after a game,
-  Quit → Reload, or the next boot). B on the main page resets the selection.
+  Quit → Reload, or the next boot). Until build 13 a port that PortMaster
+  installed therefore stayed hidden until a restart. Now the menu waits for one
+  run after PortMaster when Ports changed (0.54 s on C, n=3, dry run). B on the main page resets the selection.
 
 ## Mac use
 

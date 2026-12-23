@@ -125,6 +125,17 @@
     "restriction": "none-recorded",
     "sha256": "8a9eed75021ee734d7fc0fdf3a65c3bba51dfefe4ae51a9b414a60c70b2d1ed8"
   },
+  "ports/sdl2_gfx/SDL2_gfx-1.0.4.tar.gz": {
+    "evidence": [
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/sdl2_gfx/sdl2_gfx.mk and sdl2_gfx.hash",
+      "tools/system/port-libs.sh",
+      "COPYING in SDL2_gfx-1.0.4.tar.gz, sha256:ec9036525fe1adde787041cce6c4b7fbb262863c238bb9051037e29a57e27bfc"
+    ],
+    "license": "Zlib",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "63e0e01addedc9df2f85b93a248f06e8a04affa014a835c2ea34bfe34e576262"
+  },
   "ports/speex/speex-1.2.1.tar.gz": {
     "evidence": [
       "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/speex/speex.mk and speex.hash",
@@ -159,5 +170,27 @@
     "patches": [],
     "restriction": "none-recorded",
     "sha256": "b695f93cd2499421ab02d22744458e650ccc88c1d4c8130d60200213abc02d58"
+  },
+  "ports/zip/zip30.tar.gz": {
+    "evidence": [
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/zip.mk and zip.hash",
+      "tools/system/port-libs.sh",
+      "LICENSE in zip30.tar.gz, sha256:8ecd6c1bab449127eb665cef1561e73a8bce52e217375f6f466939e137b1e110"
+    ],
+    "license": "Info-ZIP",
+    "patches": [
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0001-configure-Remove-Check-C-compiler-type-optimization-.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0002-configure-Don-t-use-host-CPP.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0003-Makefile-Use-CFLAGS-from-command-line.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0004-configure-use-LDFLAGS-from-command-line.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0005-unix-configure-remove-GID-UID-size-check.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0006-unix-configure-borrow-the-LFS-test-from-autotools.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0007-timezone.c-needs-time.h-fixes-musl-compile.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0008-fix-musl-static-build.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0009-buffer-overflow-unicode-filename.patch",
+      "buildroot-fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b:package/zip/0010-buffer-overflow-cve-2018-13410.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369"
   }
 }

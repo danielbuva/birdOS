@@ -64,7 +64,7 @@ assert set(psp) == {key for key in expected if key.startswith("providers/psp-")}
 assert psp["providers/psp-debugger.tgz"]["restriction"] == "unknown"
 assert psp["providers/psp-aemu_postoffice.tgz"]["restriction"] == "unknown"
 additional = json.loads((RECIPE/"alpha-additional-source-review.json").read_text())
-assert len(additional) == 27
+assert len(additional) == 28
 assert additional["providers/box64.tgz"]["restriction"] == "unknown"
 assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"

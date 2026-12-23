@@ -168,6 +168,7 @@ Nothing reads systemd unit files, nor user units in
    and places the complete foreground tree inside one enforceable session
    boundary. Generic port preparation overlaps kiosk startup. Display
    readiness still gates PortMaster networking and provider execution.
+   PortMaster and its network then start together.
    The exit helper checks the invocation and activity together, allows at
    least four seconds after TERM before escalation and rechecks ownership
    under the session lock. Normal return and the global exit chord both reap

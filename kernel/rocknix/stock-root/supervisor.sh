@@ -594,7 +594,7 @@ dispatch_handoff_action() {
 	case "$ACTION" in
 		10) consume_handoff_action && run_content "$REQUEST" ;;
 		11) consume_handoff_action && request_poweroff ;;
-		12) consume_handoff_action && run_content --portmaster ;;
+		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
 		15) consume_handoff_action && run_input_tester ;;
@@ -833,6 +833,7 @@ LIBRARY_INDEX=${BIRD_LIBRARY_INDEX_PROGRAM:-/flash/bird/bird-library-index.py}
 LIBRARY_INDEX_LOG=$LOG_DIR/library-index.log
 LIBRARY_INDEX_DELAY=${BIRD_LIBRARY_INDEX_DELAY:-8}
 LIBRARY_INDEX_DISABLE=/storage/bird-data/Bird/dev/no-library-index
+PORTS_FOLDER=${BIRD_PORTS_FOLDER:-/storage/roms/Ports}
 
 library_index_content_running() {
 	local state
@@ -870,6 +871,24 @@ start_library_index() {
 		# It runs as SCHED_IDLE, which also makes its card access idle.
 		exec nice -n 19 python3 /flash/bird/bird-log-prune.py
 	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
+}
+
+# PortMaster adds and removes ports, and the menu reads the catalogue as it
+# starts. When the folder's names changed, bring the catalogue up to date first
+# (0.54 s on C). Otherwise the menu waits for nothing.
+run_portmaster() {
+	local before after result=0
+	before=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
+	run_content --portmaster || result=$?
+	after=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
+	if [ "$before" != "$after" ] && [ -r "$LIBRARY_INDEX" ] &&
+		[ ! -e "$LIBRARY_INDEX_DISABLE" ]; then
+		timeout 10 python3 "$LIBRARY_INDEX" /storage/bird-data \
+			>"$LIBRARY_INDEX_LOG" 2>&1 </dev/null
+		printf 'bird library index after=portmaster result=%s uptime=' "$?"
+		uptime_now
+	fi
+	return "$result"
 }
 
 # A restarted supervisor must honor an armed crash guard from its predecessor
@@ -929,7 +948,7 @@ while :; do
 	case "$RESULT" in
 		10) run_content "$REQUEST" ;;
 		11) request_poweroff ;;
-		12) run_content --portmaster ;;
+		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'
 			;;

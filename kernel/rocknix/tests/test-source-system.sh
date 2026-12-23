@@ -15,7 +15,7 @@ awk '
 awk '
     NF != 2 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ { exit 1 }
     $2 !~ /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+$/ || seen[$2]++ { exit 1 }
-    END { if (NR != 13) exit 1 }
+    END { if (NR != 15) exit 1 }
 ' "$dir/ports.sha256"
 for option in PACKAGE_SEATD_DAEMON SYSTEM_BIN_SH_BASH PACKAGE_ALSA_UTILS_APLAY PACKAGE_JQ PACKAGE_XMLSTARLET PACKAGE_SDL2_X11 aarch64 cortex_a53 TOOLCHAIN_BUILDROOT_GLIBC TOOLCHAIN_BUILDROOT_CXX \
     DOWNLOAD_FORCE_CHECK_HASHES REPRODUCIBLE INIT_SYSTEMD PACKAGE_XKEYBOARD_CONFIG \
@@ -629,7 +629,7 @@ done
         PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\// {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
-    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip)$' \
+    grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
         "$stub/providers" | cmp - "$stub/native-apps"
 )
 # A defconfig request silently ignored by Kconfig is not a build.
