@@ -245,15 +245,14 @@ with tempfile.TemporaryDirectory(prefix="bird-native-early-") as tmp:
                               .replace("/sys/class/leds/", f"{work}/leds/"))
             fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
             try:
-                subprocess.run([busybox, "ash", script, "root-ready"], check=True, timeout=10)
+                done = subprocess.run([busybox, "ash", script, "root-ready"], timeout=10).returncode
+                assert done == (0 if ready else 1), (name, done)
                 assert os.read(fd, 32) == b"ready\n", name
             finally:
                 os.close(fd)
-            disarm = run / "boot-watchdog-disarmed"
-            if ready:
-                assert disarm.read_bytes() == b"storage-anchor-ready\n", name
-            else:
-                assert not disarm.exists(), name
+            # Init disarms, after prepare_sysroot.
+            assert not (run / "boot-watchdog-disarmed").exists(), name
+            if not ready:
                 assert "storage timeout wait_ms=500" in (run / "initramfs-launcher.log").read_text(), name
         print("4 real BusyBox storage-anchor shell authority cases passed")
 

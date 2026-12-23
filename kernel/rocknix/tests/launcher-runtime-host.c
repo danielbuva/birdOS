@@ -19,6 +19,8 @@
 #define EBADF_LINUX 9
 
 static unsigned fake_drop_calls;
+static unsigned fake_populate_calls;
+static long fake_populate_result;
 static int fake_drop_invalid;
 static long fake_now_ms;
 static long fake_now_sub_ms_ns;
@@ -134,6 +136,11 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (fake_syscall_trace_count < FAKE_SYSCALL_TRACE_MAX)
         fake_syscall_trace[fake_syscall_trace_count++] = number;
+    if (number == 233 && a2 == MADV_POPULATE_READ) {
+        if ((u64)a0 & 4095U) return -EIO_LINUX;
+        fake_populate_calls++;
+        return fake_populate_result;
+    }
     if (number == 233) {
         int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
@@ -980,10 +987,8 @@ static void reset_storage_handoff_state(void) {
 #ifdef BIRD_PROFILE
     bird_profile_storage_dir_source = PROFILE_STORAGE_SOURCE_NONE;
     bird_profile_config_dir_source = PROFILE_STORAGE_SOURCE_NONE;
-    bird_profile_storage_live_result = 0;
-    bird_profile_storage_sysroot_result = 0;
-    bird_profile_config_live_result = 0;
-    bird_profile_config_sysroot_result = 0;
+    bird_profile_storage_open_result = 0;
+    bird_profile_config_open_result = 0;
     bird_profile_storage_signal_seen = 0;
     bird_profile_storage_after_signal_attempt = 0U;
 #endif
@@ -1006,7 +1011,7 @@ static int run_storage_handoff_tests(void) {
 
     /* Reproduce the original covered-directory failure defensively: even if
      * stale descriptors exist, the edge discards them and acquires only the
-     * completed /sysroot tree once. */
+     * complete storage tree once. */
     reset_storage_handoff_state();
     storage_dir_fd = 70;
     config_dir_fd = 71;
@@ -1028,12 +1033,12 @@ static int run_storage_handoff_tests(void) {
                 "post-signal storage acquisition did not close stale and validation descriptors");
     ok &= check(fake_open_path_count == 5 &&
                     strcmp(fake_open_path[0],
-                           "/sysroot/storage") == 0 &&
+                           "/storage") == 0 &&
                     strcmp(fake_open_path[4], "resume") == 0 &&
                     strcmp(fake_open_path[1],
-                           "/sysroot/storage/bird-data/Bird/state") == 0 &&
+                           "/storage/bird-data/Bird/state") == 0 &&
                     strcmp(fake_open_path[2], "roms") == 0,
-                "early handoff did not acquire the exact post-prepare_sysroot paths");
+                "early handoff did not acquire the exact storage paths");
     opens = fake_open_calls;
     closes = fake_close_calls;
     receive_storage_handoff_signal();
@@ -2209,6 +2214,28 @@ static int run_phase5_startup_tests(void) {
                            RG34XX_FB_BYTES) == 0,
                     "a view change lost backdrop after the release");
     }
+    /* A card that can't read the artwork: the same menu as without the file,
+     * and no access to the mapping. */
+    open_test_page(MENU_NODE_HOME, 0U);
+    footer_background_captured = 0;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+    draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    fake_populate_result = -EIO_LINUX;
+    for (u32 step = 0; step < 2U; step++) {
+        footer_background_captured = 0;
+        static_base = fake_static_base;
+        static_base_read = 0U;
+        fake_populate_calls = 0U;
+        if (step) release_static_base();
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        draw_screen();
+        ok &= check(!static_base && fake_populate_calls == 1U &&
+                        memcmp(fake_framebuffer, fake_framebuffer_reference,
+                               RG34XX_FB_BYTES) == 0,
+                    "an unreadable wallpaper was used");
+    }
+    fake_populate_result = 0;
     footer_background_captured = 0;
 #endif
     reset_selected_text_scroll();
@@ -4882,8 +4909,8 @@ static int run_profile_tests(void) {
                     "storage_probe result=failed boot_ms=6000 "
                     "post_signal_attempt=1 stage=storage-dir errno=2") &&
                     profile_log_contains(
-                        "storage_source=unavailable config_source=sysroot "
-                        "live_errno=0 sysroot_errno=2"),
+                        "storage_source=unavailable config_source=live "
+                        "open_errno=2"),
                 "first post-signal storage-directory failure lacked errno diagnostics");
     first_storage_report_bytes = fake_profile_log_bytes;
     fake_capture_diagnostics = 1;
@@ -4906,8 +4933,8 @@ static int run_profile_tests(void) {
     ok &= check(profile_log_contains(
                     "post_signal_attempt=1 stage=config-dir errno=5") &&
                     profile_log_contains(
-                        "storage_source=sysroot config_source=unavailable "
-                        "live_errno=0 sysroot_errno=5"),
+                        "storage_source=live config_source=unavailable "
+                        "open_errno=5"),
                 "post-signal configuration-directory failure was misclassified");
 
     reset_profile_log();
@@ -4924,7 +4951,7 @@ static int run_profile_tests(void) {
     ok &= check(profile_log_contains(
                     "post_signal_attempt=1 stage=rom-root errno=5") &&
                     profile_log_contains(
-                        "storage_source=sysroot config_source=sysroot"),
+                        "storage_source=live config_source=live"),
                 "post-signal ROM-root failure was misclassified");
 
     reset_profile_log();
@@ -4942,7 +4969,7 @@ static int run_profile_tests(void) {
     ok &= check(profile_log_contains(
                     "post_signal_attempt=1 stage=marker errno=5") &&
                     profile_log_contains(
-                        "storage_source=sysroot config_source=sysroot"),
+                        "storage_source=live config_source=live"),
                 "marker failure lacked acquired anchor sources and errno");
 
     reset_profile_log();
@@ -4960,7 +4987,7 @@ static int run_profile_tests(void) {
     ok &= check(storage_ready && profile_log_contains(
                     "storage_probe result=ready boot_ms=10000 "
                     "after_signal=1 post_signal_attempt=1 "
-                    "storage_source=sysroot config_source=sysroot"),
+                    "storage_source=live config_source=live"),
                 "successful first post-signal probe lacked source diagnostics");
     reset_profile_storage_diagnostics();
 

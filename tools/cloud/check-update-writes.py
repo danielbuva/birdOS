@@ -17,8 +17,9 @@ leave it and asks:
   the loader  the selector names a complete build and the three files the
               loader reads are whole, before anything checks the card
   /init       the same after its `fsck.fat -p -a`, for every file of the build
-              on BIRD and BIRD-DATA, with no more than LOST bytes lost (while the old
-              build is deleted, more of that)
+              on BIRD and BIRD-DATA, with no more than LOST bytes lost (one file of
+              the new build on its way, or the old build being deleted, can be
+              more; the owner's next step has to give that back)
   the owner   installing and keeping the update afterwards ends with exactly
               the files of an undisturbed one. From the worst cards of an
               install the guest does this too
@@ -456,7 +457,9 @@ def look(job):
                 if bad:
                     return f"{after} lost {bad}"
         lost = sum(size for path, (size, _) in fat.files.items() if re.fullmatch(r"/FSCK\d{4}\.REC", path))
-        if lost > LOST and name != "keep":  # There it is the deleted build, until the next step tidies.
+        # Installing it can be a file on its way to its folder, in keep the deleted
+        # build. recover() sees that the next step gives the space back.
+        if lost > LOST and name != "keep" and not name.startswith("install"):
             return f"{lost} bytes lost"
         if lost > most:
             most, chosen["most lost"] = lost, number

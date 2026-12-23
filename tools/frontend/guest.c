@@ -241,13 +241,16 @@ int main(void)
 	say("a press before the card shows after %.0f ms%s", now() - took, picture() != before ? "" : " WRONG");
 	key(BTN_DPAD_DOWN, 0), nap(100), press("u");
 
-	if (mount("/dev/vda", "/sysroot/storage", "ext4", 0, 0) && (mkdir("/sysroot/storage", 0755), mount("/dev/vda", "/sysroot/storage", "ext4", 0, 0)))
+	mkdir("/storage", 0755);
+	if (mount("/dev/vda", "/storage", "ext4", 0, 0))
 		say("card: %s, WRONG", strerror(errno));
 	fd = open(RUN "bird-storage-ready", O_RDWR | O_NONBLOCK);
 	if (write(fd, "ready\n", 6) != 6) say("storage signal failed, WRONG");
 	took = wait_for(RUN "bird-storage-anchor-ready", 500);
 	nap(1);
 	say("holds the card after %.0f ms%s", took, took >= 0 && *text_of(RUN "bird-storage-anchor-ready", text, sizeof text) ? "" : " WRONG");
+	mkdir("/sysroot/storage", 0755);
+	if (mount("/storage", "/sysroot/storage", 0, MS_MOVE, 0)) say("move the card: %s, WRONG", strerror(errno));
 	/* The root moves and the early files go, as switch_root does it. */
 	mkdir("/sysroot/menu", 0755);
 	if (mount("/later", "/sysroot/menu", 0, MS_BIND, 0)) say("later menu: %s, WRONG", strerror(errno));

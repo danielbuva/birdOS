@@ -6,8 +6,8 @@
  * and decides from those alone. BIRD is read-only except during an update
  * and in card mode, so at nearly every start those bytes are the ones the
  * last check already passed. This program reads the reserved sectors, the
- * first file table and every directory once, in one pass, and compares their
- * digest with a seal kept in BIRD's last reserved sector. Equal: the earlier
+ * used part of the first file table and every directory once, in one pass, and
+ * compares their digest with a seal kept in BIRD's last reserved sector. Equal: the earlier
  * verdict still holds and it exits 0. Anything else (no seal, a different
  * digest, a layout it does not know, a read error) runs fsck.fat exactly as
  * before, and a clean result is sealed.
@@ -19,8 +19,17 @@
  * fsck.fat never reads either, and a change only in the second file table,
  * which Linux never reads; the next full check repairs that copy.
  *
+ * The table is mostly zeros, because BIRD is mostly free. The seal has a map
+ * of the 4 KiB pages that had an entry when it was made, and only those are
+ * read. Nothing can lead into another page unnoticed: a file or folder put
+ * there needs a changed folder, and a chain that goes there needs a changed
+ * entry in a page that is read. What is left is a chain that nothing leads to,
+ * which costs free space and hurts no file. A power cut during a write leaves
+ * such chains, but also Linux's mark in the boot sector, so that start still
+ * runs the full check and frees them.
+ *
  * The device stays open while fsck.fat runs. Linux drops a block device's
- * cached pages at its last close, so this way fsck.fat finds the first table
+ * cached pages at its last close, so this way fsck.fat finds both tables
  * already read, and the digest for the new seal costs no second pass.
  *
  * Only "-p -a DEVICE" is gated, the one call /init makes on a normal start.
@@ -37,6 +46,9 @@ typedef unsigned long u64;
 #define MAX_FAT_BYTES (4u << 20)
 #define MAX_CLUSTER 65536u
 #define MAX_DIRS 4096u
+#define PAGE 4096u
+#define MAP_AT 64
+#define MAP_BYTES (MAX_FAT_BYTES / PAGE / 8)
 #define K1 0x9e3779b97f4a7c15ul
 #define K2 0xc2b2ae3d27d4eb4ful
 
@@ -119,7 +131,7 @@ struct digest { u64 a, b, bytes; };
 
 /* Two independent 64-bit lanes over 8-byte words. This guards against
  * changes, not against someone forging a seal: whoever can write the seal
- * can write the files. Every length here is a multiple of 512. */
+ * can write the files. Every length here is a multiple of 8. */
 static void absorb(struct digest *d, const u8 *p, u64 n) {
     u64 i;
     for (i = 0; i + 8 <= n; i += 8) {
@@ -146,11 +158,28 @@ static int read_all(long fd, u8 *to, u64 size, u64 at) {
     return 1;
 }
 
+static int in_map(const u8 *map, u32 page) { return map[page / 8] >> (page % 8) & 1; }
+
+/* The pages of the first table named by the map, as one run each. */
+static int read_table(long fd, const u8 *map, u64 at, u32 bytes) {
+    u32 page = 0, pages = (bytes + PAGE - 1) / PAGE;
+    while (page < pages) {
+        u32 first = page, from, to;
+        while (page < pages && in_map(map, page)) page++;
+        from = first * PAGE;
+        to = page * PAGE < bytes ? page * PAGE : bytes;
+        if (page > first && !read_all(fd, fat + from, to - from, at + from)) return 0;
+        while (page < pages && !in_map(map, page)) page++;
+    }
+    return 1;
+}
+
 /* Digest of what the check depends on. Returns the seal's sector, or 0 for
- * a volume this program does not vouch for. */
-static u32 measure(long fd, struct digest *d) {
+ * a volume this program does not vouch for. With make, the map is made from
+ * the whole table. Otherwise it comes from the seal on the card. */
+static u32 measure(long fd, struct digest *d, u8 *map, int make) {
     u8 boot[SECTOR];
-    u32 reserved, fat_sectors, cluster_bytes, clusters, info, backup, seal, i, dir, dir_count = 1;
+    u32 reserved, fat_sectors, cluster_bytes, clusters, info, backup, seal, i, bytes, dir, dir_count = 1;
     u64 data;
 
     d->a = K2;
@@ -174,10 +203,23 @@ static u32 measure(long fd, struct digest *d) {
         if (!read_all(fd, block, SECTOR, (u64)i * SECTOR)) return 0;
         absorb(d, block, SECTOR);
     }
-    if (!read_all(fd, fat, (u64)fat_sectors * SECTOR, (u64)reserved * SECTOR)) return 0;
-    absorb(d, fat, (u64)fat_sectors * SECTOR);
-    /* The folders are small and scattered, so read only them, not what follows. */
+    bytes = fat_sectors * SECTOR;
+    if (make) {
+        for (i = 0; i < MAP_BYTES; i++) map[i] = 0;
+        if (!read_all(fd, fat, bytes, (u64)reserved * SECTOR)) return 0;
+        for (i = 0; i < bytes; i++)
+            if (fat[i]) map[i / PAGE / 8] |= (u8)(1u << (i / PAGE % 8));
+    } else if (!read_all(fd, block, SECTOR, (u64)seal * SECTOR)) {
+        return 0;
+    } else {
+        for (i = 0; i < MAP_BYTES; i++) map[i] = block[MAP_AT + i];
+    }
+    /* What follows is small and scattered, so read only that, not what lies behind it. */
     no_read_ahead(fd);
+    if (!make && !read_table(fd, map, (u64)reserved * SECTOR, bytes)) return 0;
+    absorb(d, map, MAP_BYTES);
+    for (i = 0; i < bytes; i += PAGE)
+        if (in_map(map, i / PAGE)) absorb(d, fat + i, bytes - i < PAGE ? bytes - i : PAGE);
     clusters = fat_sectors * (SECTOR / 4);
     data = ((u64)reserved + 2ul * fat_sectors) * SECTOR;
     dirs[0] = le32(boot + 44);
@@ -198,6 +240,7 @@ static u32 measure(long fd, struct digest *d) {
                 if (dir_count == MAX_DIRS) return 0;
                 dirs[dir_count++] = le16(e + 26) | le16(e + 20) << 16;
             }
+            /* A page that was not read holds zeros here, which ends in a full check. */
             cluster = le32(fat + (u64)cluster * 4) & 0x0fffffff;
         }
     }
@@ -205,20 +248,20 @@ static u32 measure(long fd, struct digest *d) {
 }
 
 /* fsck.fat asks for each table in one request and would make Linux read twice
- * its size. Bring the second one in too, in small pieces, before it starts.
- * A failure here only costs that time: fsck.fat reads the table itself. */
-static void second_table(long fd) {
+ * its size. Bring both in, in small pieces, before it starts. What is already
+ * read costs nothing. A failure here only costs time: fsck.fat reads itself. */
+static void tables_ahead(long fd) {
     u8 boot[SECTOR];
     u64 at, end;
     if (!read_all(fd, boot, SECTOR, 0)) return;
     if (!le32(boot + 36) || le32(boot + 36) > MAX_FAT_BYTES / SECTOR) return;
-    at = ((u64)le16(boot + 14) + le32(boot + 36)) * SECTOR;
-    end = at + (u64)le32(boot + 36) * SECTOR;
+    at = (u64)le16(boot + 14) * SECTOR;
+    end = at + 2ul * le32(boot + 36) * SECTOR;
     for (; at < end; at += sizeof(block))
         if (!read_all(fd, block, end - at < sizeof(block) ? end - at : sizeof(block), at)) return;
 }
 
-static void make_seal(u8 *s, const struct digest *d) {
+static void make_seal(u8 *s, const struct digest *d, const u8 *map) {
     u32 i;
     for (i = 0; i < SECTOR; i++) s[i] = 0;
     for (i = 0; i < sizeof(MAGIC); i++) s[i] = MAGIC[i];
@@ -228,6 +271,7 @@ static void make_seal(u8 *s, const struct digest *d) {
     put64(s + 40, ~d->a);
     put64(s + 48, ~d->b);
     put64(s + 56, ~d->bytes);
+    for (i = 0; i < MAP_BYTES; i++) s[MAP_AT + i] = map[i];
 }
 
 static int same(const u8 *a, const u8 *b, u32 n) {
@@ -239,11 +283,11 @@ static int same(const u8 *a, const u8 *b, u32 n) {
 
 /* 1: the seal matches. 0: it does not, and the sector may be written.
  * -1: the sector holds something else, so leave it alone. */
-static int sealed(long fd, u32 sector, const struct digest *d) {
+static int sealed(long fd, u32 sector, const struct digest *d, const u8 *map) {
     u8 have[SECTOR], want[SECTOR];
     u32 i;
     if (!read_all(fd, have, SECTOR, (u64)sector * SECTOR)) return -1;
-    make_seal(want, d);
+    make_seal(want, d, map);
     if (same(have, want, SECTOR)) return 1;
     if (same(have, MAGIC, sizeof(MAGIC))) return 0;
     for (i = 0; i < SECTOR; i++)
@@ -259,7 +303,7 @@ static int text_is(const char *a, const char *b) {
 static int fatseal(int argc, char **argv, char **envp) {
     static const char note[] = "fsck.fat skipped: BIRD unchanged since its last clean check\n";
     struct digest d;
-    u8 seal[SECTOR];
+    u8 seal[SECTOR], map[MAP_BYTES];
     u32 sector;
     long fd;
     int status;
@@ -268,24 +312,24 @@ static int fatseal(int argc, char **argv, char **envp) {
     if (argc != 4 || !text_is(argv[1], "-p") || !text_is(argv[2], "-a")) return run(argv, envp);
     fd = sys_open(argv[3], 0);
     if (fd >= 0) {
-        sector = measure(fd, &d);
-        if (sector && sealed(fd, sector, &d) == 1) {
+        sector = measure(fd, &d, map, 0);
+        if (sector && sealed(fd, sector, &d, map) == 1) {
             sys_close(fd);
             sys_write(note, sizeof(note) - 1);
             return 0;
         }
     }
-    if (fd >= 0) second_table(fd);
+    if (fd >= 0) tables_ahead(fd);
     status = run(argv, envp);
     if (status || fd < 0) {
         if (fd >= 0) sys_close(fd);
         return status;
     }
     /* Clean. Seal what is on the card now, which a repair-free check left as it was. */
-    sector = measure(fd, &d);
-    if (sector && sealed(fd, sector, &d) == 0) {
+    sector = measure(fd, &d, map, 1);
+    if (sector && sealed(fd, sector, &d, map) == 0) {
         long out = sys_open(argv[3], 2);
-        make_seal(seal, &d);
+        make_seal(seal, &d, map);
         if (out >= 0) {
             if (sys_pwrite(out, seal, SECTOR, (u64)sector * SECTOR) == SECTOR) sys_fsync(out);
             sys_close(out);

@@ -8,7 +8,8 @@
  *   bird-release-verify runtime ROOT RELEASE HOOK_BYTES HOOK_SHA256
  *       What post-flash.sh's verify_release_runtime checks: the whole manifest
  *       by the same rules, then the size and SHA-256 of mount-storage.sh and
- *       every bird/ file.
+ *       every bird/ file, but only the size of the menu's background. Its
+ *       digest is checked once applications are ready (bird-ready.c).
  *
  * ROOT is the release folder. Exit 0 only when every check passed. Any other
  * status says nothing: the caller then runs the shell checks, which decide
@@ -299,6 +300,7 @@ static const char *const OPTIONAL[] = {
 
 struct manifest {
     u32 files, runtime, hook;          /* hook: index of the post-flash.sh record */
+    u32 picture;                       /* the background's index + 1, or 0 */
 };
 
 /* The rules of both awk programs. `strict` is verify_release_runtime's; without
@@ -311,7 +313,7 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
 #endif
     const u8 *contract_sha = 0, *contract_file_sha = 0;
     u64 at = 0, ignored;
-    m->files = m->runtime = m->hook = 0;
+    m->files = m->runtime = m->hook = m->picture = 0;
     while (at < size) {
         const u8 *f[8];
         u32 n[8], nf = 0, i;
@@ -347,6 +349,8 @@ static int parse(u64 size, const char *release, int strict, struct manifest *m) 
             } else if (equal(f[1], n[1], "mount-storage.sh")) {
                 runtime[m->runtime++] = m->files;
                 storage++;
+            } else if (equal(f[1], n[1], "bird/launcher-base.xrgb")) {
+                m->picture = m->files + 1;
             } else if (n[1] >= 5 && same(f[1], (const u8 *)"bird/", 5)) {
                 runtime[m->runtime++] = m->files;
                 bird++;
@@ -450,8 +454,8 @@ static int verify(int argc, char **argv) {
     }
     if (!m.runtime) return 1;
     /* Sizes first, as the shell does: a wrong size never costs a hash. */
-    for (i = 0; i < m.runtime; i++) {
-        const struct entry *e = &files[runtime[i]];
+    for (i = 0; i < m.runtime + !!m.picture; i++) {
+        const struct entry *e = &files[i < m.runtime ? runtime[i] : m.picture - 1];
         if (!is_size(e->size, e->size_len, &want)) return 1;
         if ((fd = open_regular(root, e->path, e->path_len, &have)) < 0) return 1;
         os_close(fd);
