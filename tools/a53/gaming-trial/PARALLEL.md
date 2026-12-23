@@ -65,6 +65,15 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 - `parallel-n64-gfxplugin-accuracy` does nothing for gln64. Only Glide64 reads it.
 - ParaLLEl writes shader files and `gles2n64.conf` into the card's bios folder. `n64cmp.sh` lays a folder in memory over it.
 
+## What the switch needs
+
+- **Battery saves stay found.** `run-content.sh` names both folders after the core, so a plain switch would
+  look for saves in a new, empty folder and the player's progress would seem gone. N64 must keep
+  `Saves/mupen64plus_next_p2`, for both cores, so that going back works too. Only once saves with real
+  progress have passed in both directions.
+- **States get their own folder,** `States/parallel_n64_p2_s1`. The two cores can misread each other's. A game
+  with only an old position then starts from its battery save, and the old position stays on the card.
+
 ## What the patch does
 
 Upstream's unix build always turned Angrylion on, whatever the command line said, and other

@@ -111,8 +111,14 @@ first (so a game that hangs is not opened twice), selects the game in its list a
 start, means the menu. Without a note this is one failed open after the menu is usable. After the game the menu is on its row.
 
 Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
-menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. Auto sleep is off at first. It counts
+menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
+
+**Auto sleep until someone chooses** (dani, 2026-12-23): off in a development build, on in a release build, always a
+setting. Release builds start at 10 minutes; the length is our choice. `release.sh` makes a release build when the keys folder
+holds a file named `release`, and only the two copies of the menu differ. Every choice is written to `Bird/state/auto-sleep`,
+off as `0`, so an update to the other kind of build keeps it. Without that file the default counts. Build 17 still removes
+the file for off, so an off chosen there has to be chosen again if a release build follows.
 
 One-second hold, automatic sleep and the return at start are how [MinUI](https://github.com/ProClifo/MinUI-Auto) works. The code is ours.
 
@@ -122,7 +128,7 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 - **H2** Hold it until 1 second after dark, let go. Time until the light goes out. Start: the menu shows, then the game where it was. Film it for the time.
 - **H3** The same in a big Nintendo 64 or Dreamcast game: the save must finish well inside the 6 seconds in which someone may still hold the button. Hold 5 seconds on purpose.
 - **H4** Hold any button while it starts: it stays in the menu, and the next start does too. A port and DOS: saved as they are, then the menu.
-- **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake.
+- **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake. A development build nobody changed shows AUTO SLEEP: OFF.
 
 ## PSP games go on too
 

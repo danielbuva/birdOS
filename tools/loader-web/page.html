@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>birdOS · Loader map</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#faf9f5;--ink:#1b2c33;--line:#d8dcd7;--mute:#58676a;--sea:#00645c;--accent:#b5411b;--soft:#e0efea}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main,header,#modes{max-width:1190px;margin:auto;padding:0 4%}
+header,nav,.row,.between{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between;padding-block:22px;border-bottom:1px solid var(--line)}
+.brand{font-size:19px;font-weight:780;letter-spacing:-.8px}
+.brand span{font-weight:450;color:var(--mute);margin-left:10px}
+a,button,input,select{font:inherit;color:inherit}
+a{color:var(--sea);text-underline-offset:3px;overflow-wrap:anywhere}
+nav a,.pill{text-decoration:none;border-radius:6px;padding:6px 12px;font-size:14px;font-weight:580}
+nav a[aria-current],.pill{background:var(--soft);color:var(--sea)}
+nav a:hover,button:hover{background:#e7e9e5}
+main{padding-block:35px 80px}
+#modes{display:flex;flex-wrap:wrap;gap:10px}
+#modes:not(:empty){padding-top:20px}
+#modes a{font-size:14px;text-decoration:none;line-height:2;padding:0 10px;border-bottom:2px solid transparent}
+#modes a[aria-current]{font-weight:650;border-color:var(--sea)}
+a.card:not(.active):hover{border-color:var(--sea)}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(30px,4vw,48px);line-height:1.1;font-weight:680;letter-spacing:-1.8px;overflow-wrap:anywhere}
+h2{font-size:20px;letter-spacing:-.5px;margin-top:30px}
+h3{font-size:16px}
+code,.mono,.label,.value,td:first-child{font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.label{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent);margin-bottom:12px}
+.muted,small{color:var(--mute)}
+.lead{font-size:17px;max-width:730px;color:var(--mute)}
+.grid,.stats,.columns{display:grid;gap:16px;margin:26px 0;grid-template-columns:1fr 1.5fr 1fr}
+.card{background:white;border:1px solid var(--line);padding:23px;border-radius:12px;display:block;text-decoration:none;color:inherit;min-width:0}
+.card.active{background:#123d39;color:white;border-color:#123d39}
+.active .label,.active small{color:#ade8d6}
+.card strong{display:block;font-size:23px;letter-spacing:-.7px;margin:10px 0 6px}
+.card p{margin:6px 0}
+.card.active:hover{background:#07534b}
+.stats{grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:18px 0}
+.value{font-size:24px;letter-spacing:-.8px;display:block;font-variant-numeric:tabular-nums}
+.columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.columns>div{min-width:0}
+.columns h2{margin-top:0}
+.between{justify-content:space-between}
+button,input,select,.button{background:white;border:1px solid #b8c4bf;border-radius:6px;padding:9px 13px;min-width:0}
+button,select,.button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.button{text-decoration:none}
+input[type=search]{flex:1;min-width:180px}
+input[type=number]{width:104px}
+.row{margin:20px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}
+td,th{padding:12px 7px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:12px;color:var(--mute);text-align:left;font-weight:600}
+td:first-child{font-size:13px}
+#handoffs table{table-layout:fixed}
+#handoffs th:first-child{width:20%}
+#handoffs td{padding:15px 10px}
+#handoffs small{display:block;margin-top:6px}
+@media(max-width:740px){
+ #handoffs thead{display:none}
+ #handoffs tr,#handoffs td,#handoffs tbody,#handoffs table{display:block}
+ #handoffs td{padding:8px 0;border:none}
+ #handoffs td:first-child{padding-top:18px;font-weight:700}
+ #handoffs td:last-child{padding-bottom:18px;border-bottom:1px solid var(--line)}
+ #handoffs td:nth-child(2)::before,#handoffs td:nth-child(3)::before{display:block;color:var(--mute);font-weight:600;font-size:12px}
+ #handoffs td:nth-child(2)::before{content:'U-Boot proper'}
+ #handoffs td:nth-child(3)::before{content:'bird-boot'}
+}
+tr:hover{background:#f0f2ed}
+td.number{text-align:right;font-variant-numeric:tabular-nums}
+.bar{background:var(--sea);height:4px;display:block;border-radius:2px;margin-top:8px}
+.path{display:flex;gap:6px 10px;flex-wrap:wrap;font:13px/1.8 ui-monospace,Menlo,monospace;margin:12px 0 27px}
+.note{border-left:3px solid #c35329;padding:10px 15px;background:#f5efe7;margin:18px 0}
+.note p{margin:0}
+.scroller{overflow-x:auto}
+#selected{background:var(--soft);box-shadow:inset 3px 0 var(--sea)}
+.align{display:flex;justify-content:space-between;gap:16px}
+.event{font-size:20px;line-height:1.6;overflow-wrap:anywhere}
+.crumb{margin-bottom:22px;font-size:14px}
+.overview th,.overview td:not(:first-child){white-space:nowrap}
+.overview th:not(:first-child),.overview td:not(:first-child){text-align:right}
+.overview>div:first-child td:first-child{min-width:185px}
+.overview>div:last-child td{white-space:normal}
+.overview>div:last-child td:first-child{width:40%}
+@media(min-width:1040px){.overview{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+@media(max-width:1039px){.overview{grid-template-columns:1fr}}
+@media(max-width:740px){.grid,.columns{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}
+header{gap:10px}.card{padding:16px}main{padding-top:26px}nav{gap:2px}nav a{padding:5px 8px}
+td,th{padding:10px 4px}.wide{min-width:610px}.event{font-size:16px}.mono{font-size:13px}}
+</style>
+<header><div class="brand">birdOS <span>Loader map</span></div>
+<nav><a href="#stages">Stages</a><a href="#functions">Functions</a><a href="#order/1">Step through</a><a href="#state">State</a></nav></header>
+<div id="modes"></div>
+<main id="view"></main>
+<script id="data" type="application/json">__MAP__</script>
+<script>
+'use strict';
+const maps=JSON.parse(document.getElementById('data').textContent);
+const comparison=maps[0].comparison;
+const view=document.getElementById('view');
+let d, nodes, functions, ran, links, rank, seq, paths, delay, waiting;
+function route(name,part){return '#'+(name===maps[0].name?'':name+'~')+part}
+function locationFor(id){
+ if(nodes.has(id)&&nodes.get(id).state!=='boundary')return d;
+ return maps.find(m=>m.nodes.some(n=>n.id===id&&n.state!=='boundary'))||(nodes.has(id)?d:null)
+}
+const e=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const num=n=>Number(n).toLocaleString('en-US'), label=s=>'<div class="label">'+e(s)+'</div>';
+function link(id){
+ if(comparison&&id.startsWith('proper:'))return '<a href="#proper">'+e(id)+'</a>';
+ const owner=locationFor(id);
+ return owner?'<a href="'+route(owner.name,'fn/'+encodeURIComponent(id))+'">'+e(id)+'</a>':e(id)
+}
+const step=n=>n?'<a href="'+route(d.name,'order/'+n)+'">#'+num(n)+'</a>':'—';
+const rows=(head,body,wide=false)=>body.length?'<div class="scroller"><table class="'+(wide?'wide':'')+'"><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>':'<p class="muted">None in this map.</p>';
+const tr=(cells,attr='')=>'<tr '+attr+'>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const stats=items=>'<div class="stats">'+items.map(([v,k])=>'<div><b class="value">'+num(v)+'</b><small>'+k+'</small></div>').join('')+'</div>';
+const byCost=(a,b)=>(rank.get(a.id)||Infinity)-(rank.get(b.id)||Infinity)||a.id.localeCompare(b.id);
+function openMap(next){
+ d=next;search='';filter='all';
+ nodes=new Map(d.nodes.map(n=>[n.id,n]));
+ functions=d.nodes.filter(n=>n.state!=='boundary');ran=functions.filter(n=>n.state==='ran');
+ links=d.links.filter(l=>l.type!=='return').sort((a,b)=>(+a.first||Infinity)-(+b.first||Infinity));
+ rank=new Map(d.slow.map(r=>[r.id,r.rank]));
+ seq=[];paths=new Map();const stack=[d.root];
+for(let i=0;i<d.order.length;){
+ const block=d.order[i],span=+block.span;
+ const copy=block.type==='replay'||block.type==='vary';
+ const chunk=copy?seq.slice(+block.target-1,+block.target-1+span):d.order.slice(i,i+span);
+ if(block.type==='vary')for(const key of ['own','inclusive']){
+   for(const pair of block[key].split(' ').filter(Boolean)){
+     const [k,value]=pair.split('=');chunk[k]={...chunk[k],[key]:value};
+   }
+ }
+ for(let j=0;j<+block.repeat;j++)for(let k=0;k<span;k++){
+   const t=chunk[k];seq.push(t);
+   if(t.type!=='return'){stack.splice(+t.depth,Infinity,t.callee);if(!paths.has(t.callee))paths.set(t.callee,d.prefix.concat(stack))}
+ }
+ i+=copy?1:span
+}
+delay=d.state.filter(s=>['delay','poll','policy'].includes(s.type));
+waiting=new Set(delay.map(s=>s.writer));
+ if(maps.length>1)document.getElementById('modes').innerHTML=maps.map(m=>'<a href="'+route(m.name,'stages')+'" '+(m===d?'aria-current="page"':'')+'>'+e(m.labels[0])+'</a>').join('')+(comparison?'<a href="#compare">Compare handoffs</a><a href="#proper">U-Boot totals</a>':'');
+ document.title='birdOS · '+d.labels[0]+' · '+d.digest;
+}
+function boundary(id,info){
+ const m=locationFor(id), other=m&&m!==d;
+ let href=other?route(m.name,'stages'):'', action=other?'Open '+m.labels[0]+' →':info[2];
+ if(comparison&&id==='proper:entry'){href='#proper';action='Top-level totals →'}
+ if(comparison&&id==='linux:entry'){href='#compare';action='Compare handoffs →'}
+ const el=href?'<a class="card" href="'+href+'">':'<div class="card">';
+ return el+label(other?'Explore stage':'Boundary')+'<strong>'+e(info[0])+(href?' ↗':'')+'</strong><p>'+e(info[1])+'</p><small>'+e(action)+'</small>'+(href?'</a>':'</div>')
+}
+function stages(){
+ const hot=d.slow.slice(0,6);
+ const [name,title,lead,before,after]=d.labels;
+ view.innerHTML=label(name+'   /   '+d.digest+'   /   Unicorn replay')+
+ '<h1>'+e(title)+'</h1><p class="lead">'+e(lead)+'</p>'+
+ '<div class="grid">'+boundary(d.root,before)+
+ '<a class="card active" href="'+route(d.name,'functions')+'">'+label('Recorded')+'<strong>'+e(name)+' ↗</strong><p>'+num(d.total)+' instructions · '+ran.length+' entries ran</p><small>Open all '+functions.length+' functions and assembly entries →</small></a>'+
+ boundary(d.terminal,after)+'</div>'+
+ '<div class="columns overview"><div><h2>Likely time drivers</h2><p class="muted">Review order · own counts</p>'+rows(['Function','Wait (µs)','DRAM','Registers','Card bytes','Instructions'],hot.map(x=>tr([link(x.id)+'<br><small>'+e(x.reason)+'</small>',num(x.wait_us),num(x.dram),num(x.registers),num(x.card_bytes),num(x.instructions)])),true)+'</div>'+
+ '<div><h2>Explore the run</h2>'+rows(['Start here','Inspect'],[
+ tr(['<a href="'+route(d.name,'order/1')+'">First transfer →</a>',num(d.events)+' events in execution order']),
+ tr(['<a href="'+route(d.name,'functions/waits')+'">Waits →</a>','Explicit delays and hardware polls']),
+ tr(['<a href="'+route(d.name,'functions/never')+'">Never ran →</a>',(functions.length-ran.length)+' entries outside this run']),
+ tr(['<a href="'+route(d.name,'state')+'">State →</a>','Copies, registers and repeated setup'])])+'</div></div>'+
+ '<p class="muted">Counts describe a modeled run. Clocks, register responses and transfer progress are simulated. Device latency is unknown.</p>'
+}
+let search='',filter='all';
+function list(mode){
+ filter=mode||filter;
+ view.innerHTML=label(d.labels[0]+'   /   '+d.digest)+'<h1>Functions</h1><div class="row"><input id="find" aria-label="Search functions" type="search" placeholder="Search names, addresses and source files"><select id="filter" aria-label="Filter functions"><option value="all">All entries</option><option value="ran">Ran</option><option value="never">Never ran</option><option value="waits">Waits</option></select><span id="count"></span></div><div id="results"></div>';
+ const box=document.getElementById('find'),pick=document.getElementById('filter');
+ box.value=search;pick.value=filter;
+ function draw(){
+  search=box.value;filter=pick.value;
+  const found=functions.filter(n=>[n.id,n.source,n.aliases,n.address,n.purpose].join(' ').toLowerCase().includes(search.trim().toLowerCase())&&
+  (filter==='all'||filter==='ran'&&n.state==='ran'||filter==='never'&&n.state!=='ran'||filter==='waits'&&waiting.has(n.id))).sort(byCost);
+  document.getElementById('count').textContent=found.length+' of '+functions.length;
+  document.getElementById('results').innerHTML=rows(['Function','State','Calls','Own','Inclusive','Delay (µs)'],found.map(n=>tr([link(n.id)+'<br><small>'+e(n.source)+'</small>',e(n.state),num(n.called),num(n.own),num(n.inclusive),num(n.wait_us)])),true)
+ }
+ box.oninput=pick.onchange=draw;draw()
+}
+function pathTo(id){
+ if(paths.has(id))return [d.prefix.length&&d.name==='bird-boot'?'Recorded stages · separate experiment at EL2':'Recorded path',paths.get(id)];
+ const refs=d.state.filter(s=>s.type==='reference').map(s=>({caller:s.writer,callee:s.reader}));
+ for(const includeRefs of [false,true]){
+ const queue=[[d.root]],seen=new Set(queue[0]);
+ for(const p of queue){
+   const last=p[p.length-1];if(last===id)return [includeRefs?'Address reference path · dispatch unknown':'Possible path',d.prefix.concat(p)];
+   for(const l of (includeRefs?links.concat(refs):links))if(l.caller===last&&!seen.has(l.callee)){seen.add(l.callee);queue.push([...p,l.callee])}
+ }
+ }
+ return ['No call path found',[]]
+}
+function dependencies(ss){
+ return rows(['Type / site','Item','From → to','Count','Details'],ss.map(s=>tr([e(s.type)+'<br><small>'+e(s.site)+'</small>',e(s.item),link(s.writer)+' → '+link(s.reader),num(s.count),(s.wait_us&&s.wait_us!=='none'&&['delay','policy','poll'].includes(s.type)?e(s.wait_us)+' µs · ':'')+e(s.detail)+'<br><small>'+e(s.evidence)+'</small>'])),true)
+}
+function detail(id){
+ const n=nodes.get(id);if(!n){view.textContent='Unknown ID';return}
+ if(n.state==='boundary'){
+   const info=d.labels[id===d.root?3:4];
+   view.innerHTML=label(id)+'<h1>'+e(info[0])+'</h1><p>'+e(info[1])+' · '+e(info[2])+'</p><p>'+e(n.purpose)+'</p><p>'+(id===d.root?link(d.entry):step(d.events))+'</p>';return
+ }
+ const [kind,path]=pathTo(id);
+ function endpoints(side){
+   const other=side==='caller'?'callee':'caller';
+   return rows(['Function / site','Count','First'],links.filter(l=>l[side]===id).map(l=>tr([link(l[other])+'<br><small>'+e(l.type)+' · '+e(l.site)+' · '+e(l.evidence)+' · '+num(l.own)+' own · '+num(l.inclusive)+' inclusive'+'</small><br><small>'+e(l.condition)+'</small>',num(l.count),step(l.first)])))
+ }
+ view.innerHTML='<div class="crumb"><a href="'+route(d.name,'functions')+'">← Functions</a> · '+e(n.state)+' · <code>'+e(n.address)+'</code></div><h1>'+e(id)+'</h1><p class="lead">'+e(n.purpose)+'</p><code>'+e(n.source)+'</code>'+
+ (n.aliases==='none'?'':' · Also '+e(n.aliases))+
+ stats([[n.called,'Entries'],[n.own,'Own instructions'],[n.inclusive,'Inclusive instructions'],[n.wait_us,'Delay requested (µs)']])+
+ rows(['Data accesses','SRAM reads / writes','DRAM reads / writes','Register reads / writes','Card bytes','Wait (µs)'],['own','inclusive'].map(k=>tr([k,...['sram','dram','reg'].map(region=>num(n[k+'_'+region+'_loads'])+' / '+num(n[k+'_'+region+'_stores'])),num(n[k+'_card_bytes']),num(n[k==='own'?'wait_us':'inclusive_wait_us'])])),true)+
+ label(kind)+'<div class="path">'+path.map(link).join(' → ')+'</div>'+
+ (n.state==='ran'?'':'<p>'+e(n.trigger)+'</p>')+'<div class="note">Verdict · <b>'+e(n.verdict)+'</b> · '+e(n.reason)+'</div>'+
+ '<div class="columns"><div><h2>Called by</h2>'+endpoints('callee')+'</div><div><h2>Calls next</h2>'+endpoints('caller')+'</div></div>'+
+ (comparison&&id==='bl31:el3_exit'?'<p>Separate EL2 experiment · '+link('bird-boot:_start')+' · <a href="#compare">Compare handoffs</a></p>':'')+
+ '<h2>Waits and state</h2>'+dependencies(d.state.filter(s=>s.writer===id||s.reader===id))
+}
+function order(pos){
+ pos=Math.min(seq.length,Math.max(1,Math.trunc(+pos)||1));const cur=seq[pos-1];
+ let body=[];
+ for(let j=Math.max(1,pos-5);j<=Math.min(seq.length,pos+7);j++){
+  const t=seq[j-1];body.push(tr([step(j),t.depth,link(t.caller),e(t.type),link(t.callee),e(t.site)],j===pos?'id="selected"':''))
+ }
+ view.innerHTML=label(d.labels[0]+'   /   '+d.digest)+'<h1>Step through</h1>'+
+ '<form class="row"><button type="button" id="prev" '+(pos===1?'disabled':'')+'>← Back</button><input type="number" aria-label="Event number" min="1" max="'+seq.length+'" value="'+pos+'"> of '+num(seq.length)+'<button>Go</button><button type="button" id="next" '+(pos===seq.length?'disabled':'')+'>Next →</button></form>'+
+ '<div class="card">'+label(cur.type+'   /   Depth '+cur.depth)+'<div class="event">'+link(cur.caller)+' → '+link(cur.callee)+'</div><small>'+e(cur.site)+' → '+e(cur.target)+' · '+num(cur.own)+' own · '+num(cur.inclusive)+' inclusive instructions · '+cur.wait_us+' µs requested · '+e(cur.outcome||'link restored')+'</small></div>'+
+ '<h2>Nearby events</h2>'+rows(['Event','Depth','From','Transfer','To','Site'],body,true);
+ document.getElementById('prev').onclick=()=>location.hash=route(d.name,'order/'+(pos-1));
+ document.getElementById('next').onclick=()=>location.hash=route(d.name,'order/'+(pos+1));
+ view.querySelector('form').onsubmit=ev=>{ev.preventDefault();location.hash=route(d.name,'order/'+view.querySelector('input').value)}
+}
+function compare(kind){
+ const totals=kind==='proper';
+ const stateCell=(value,writer)=>e(value)+(writer&&writer!=='unknown'?'<small>'+link(writer)+'</small>':'');
+ document.title='birdOS · '+(totals?'U-Boot proper':'Handoff to Linux');
+ const intro=totals?'Inclusive counts by top-level site. Scopes overlap. Read the first row for the total. Addresses follow relocation.':'Two separate 2 GiB runs on the same boot files. Changes refer to the input tree. Neither run executes Linux.';
+ view.innerHTML=label('EL2 · packaged and experimental')+'<h1>'+(totals?'U-Boot proper':'Handoff to Linux')+'</h1><p class="lead">'+intro+'</p>'+
+ '<p class="row"><a href="#bl31~stages">BL31</a><a href="#bird-boot~stages">bird-boot</a><a href="'+(totals?'#compare':'#proper')+'">'+(totals?'Compare handoffs':'U-Boot totals')+'</a></p>'+
+ (totals?rows(['Caller / site','Target','Calls','Instructions','DRAM','Registers','Card bytes','Wait (µs)','Outcome'],comparison.calls.map(r=>tr([e(r.caller)+'<br><small>'+e(r.site)+'</small>',e(r.callee),num(r.count),num(r.instructions),num(+r.dram_loads + +r.dram_stores),num(+r.reg_loads + +r.reg_stores),num(r.card_bytes),num(r.wait_us),e(r.outcome)])),true):
+ '<div id="handoffs">'+rows(['Item','U-Boot proper','bird-boot'],comparison.state.map(r=>tr([e(r.item),stateCell(r.proper,r.proper_writer),stateCell(r['bird-boot'],r.bird_writer)])))+'</div>');
+}
+function render(){
+ const parts=location.hash.slice(1).split('~');
+ const next=parts.length>1?maps.find(m=>m.name===parts[0]):maps[0];
+ if(d!==next)openMap(next||maps[0]);
+ const [key,arg]=parts.at(-1).split('/');
+ document.querySelectorAll('nav a').forEach(a=>a.hash=route(d.name,a.hash.slice(1).split('~').at(-1)));
+ document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash.slice(1).split('~').at(-1).split('/')[0]===(key==='fn'?'functions':key||'stages')));
+ document.querySelectorAll('#modes a').forEach((a,i)=>(key==='compare'||key==='proper'?a.hash==='#'+key:maps[i]===d)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ if(comparison&&(key==='compare'||key==='proper'))compare(key);
+ else if(key==='fn')detail(decodeURIComponent(arg));
+ else if(key==='functions'){if(arg)search='';list(arg)}
+ else if(key==='order')order(arg);
+ else if(key==='state'){
+  view.innerHTML=label(d.labels[0]+'   /   '+d.digest)+'<h1>State and waits</h1><div class="row"><select aria-label="Link type"><option value="">All link types</option>'+[...new Set(d.state.map(s=>s.type))].map(s=>'<option>'+e(s)+'</option>').join('')+'</select></div><div id="deps"></div>';
+  const select=view.querySelector('select');select.onchange=()=>document.getElementById('deps').innerHTML=dependencies(d.state.filter(s=>!select.value||s.type===select.value));select.onchange()
+ }else stages();
+ window.scrollTo(0,0)
+}
+window.addEventListener('hashchange',render);render();
+</script>
+</html>

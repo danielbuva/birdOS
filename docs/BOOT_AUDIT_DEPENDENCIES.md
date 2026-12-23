@@ -211,3 +211,250 @@ power, thermal or actual user capability acceptance. No combined cut
 or new default is selected. The two groups still need canonical
 first-app and real power/GPU governor behavior, including any owner
 power-management integration, before selection.
+
+## Cumulative candidate links (host, experimental; Dec 23)
+
+For the board's new normal-setting review queue, retain the prior
+individual evidence and link a cumulative sequence rather than adding
+isolated savings. Exact recipe parent `48db0551`, pinned prepared
+Linux 7.0.11, native clock-search patch, rootless Clang/LLD 19.1.7.
+Each step adds only the named group's previous option removals to the
+previous candidate; no selector is promoted in this document.
+
+| Cumulative candidate | Image bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| control | 15,259,656 | 7,998,280 | 5,815,959 |
+| clockchips (VC3/VC5) | 15,257,608 | 7,991,262 | 5,811,062 |
+| + input (polled GPIO / ADC joystick) | 15,257,608 | 7,987,858 | 5,809,087 |
+| + MHU (Meson platform mailbox) | 15,257,608 | 7,987,115 | 5,807,957 |
+| + legacy A33/H5 MBUS devfreq | 15,190,024 | 7,984,188 | 5,805,654 |
+
+All five links completed. The resolved config and built-in module
+inventory show only the intended six driver removals, one or two
+per step. All four modified recipe variants passed the existing
+focused inventory and selector tests. Total LZ4 reduction 14,092 B,
+Zstd 10,305 B and Image 69,632 B: host size evidence only. The cloud
+VM was reprovisioned after links and before cumulative guest replay;
+its temporary binaries and QEMU build were not retained. Do not
+report the previous isolated 234 strict starts as cumulative proof.
+The code recipe remains unchanged, including its isolated selectors.
+
+**Replay gate:** start from the exact control recipe (or a freshly
+matched current control). In a disposable prepared kernel tree,
+apply these cumulative Kconfig removals in order using `scripts/config
+--disable` and `make olddefconfig`, preserving all other recipe
+settings and build identity. Save the control and each linked Image;
+compare exact `scripts/diffconfig`, `modules.builtin`, both panel DTBs
+and compressed byte sizes. Use the existing `check-boot-order.py
+--all-devices` with the same H700 QEMU 8.2.2 patch and both final panel
+DTBs: control plus four cumulative Images, three speeds, three repeats
+per panel (90 starts). If all match, select each group in a separate
+review commit; canonical SYSTEM/device gates still apply. Current
+main's unrelated changes must be held equal between arms. Do not
+modify KALLSYMS, TRIM_UNUSED_KSYMS or MODVERSIONS: another owner.
+
+**Retained, not selected:** SDAM, MDIO and thermal-MMIO have neutral
+or worse compressed size and no measured latency gain; further
+accessory or thermal proof is required. The devfreq-event/passive
+groups remain isolated and need power/GPU behavior proof. No generic
+network, crypto, trace, recovery, accessibility or hardware support
+cuts based solely on apparent absence from the normal boot.
+
+## A5 ranked kernel-object follow-ups (analysis, Dec 23)
+
+Board comment 7991329717 ranks built-in object measurements from a
+separate cloud build. Those numbers are not compressed Image deltas or
+latency measurements. The following review uses the resolved seed and
+current recipe (main `71c16a1`, rechecked at `2f43382`); no normal setting
+changed. KALLSYMS and the export/symbol changes are another owner's
+work, and IPv6 remains enabled.
+
+| Candidate | Exact current consumer or compatibility boundary | Decision |
+| --- | --- | --- |
+| BPF_SYSCALL | The seed enables NET_SOCK_MSG and NETFILTER_BPF_LINK; the recipe already separately disables CGROUP_BPF/JIT. Userspace and recovery/ports are not fully inventoried. | Retain current behavior and existing protections; don't equate absence of one consumer with whole-system closure. |
+| ETHTOOL_NETLINK | NetworkManager 1.50.2 identified driver-info, VLAN/carrier, address/WoL/settings operations use legacy SIOCETHTOOL. Kernel generic-netlink interface provides additional features and notifications. | Hold pending actual adapter, wireless/USB/network diagnostics and application consumer evidence. |
+| FUSE_FS=m | FUSE_FS is tristate, CUSE depends on it and also becomes a module. The module aliases allow the fixed misc nodes to load providers; early PID1 reads `modules.devname` to create nodes. | Plausible isolated modular trial, hold default until real first-use/module/port/recovery and permissions tests. |
+| net/sched | Selected NET_SCH_FQ_CODEL, DEFAULT_FQ_CODEL, ingress and classifier/actions; NM parses fq_codel and enumerates qdiscs. | Retain. Removing whole scheduler changes network latency and runtime policy. |
+| IKCONFIG=m | Built-in snapshot becomes `configs.ko`; `/proc/config.gz` only exists while loaded, and standalone extraction changes. The recipe publishes the exact resolved config artifact separately. | Narrow on-request diagnostic module experiment; requires an explicit owner-approved diagnostic and recovery contract. |
+| Multicast routing / QRTR | IP multicast routing is forwarding between interfaces, not local group discovery. Moonlight uses local IPv4 multicast and wake broadcast. QRTR tunnel registers a dynamic misc minor. | Local discovery stays. Routing hold until forwarding/PortMaster/recovery requirement is resolved; QRTR hold to preserve device identity. |
+
+The actual independent source pin for NetworkManager is 1.50.2 in
+`tools/system/load-map-packages.tsv` (not the older installed-version
+note in the Wi-Fi doc). [Buildroot 2025.02.20 recipe](https://github.com/buildroot/buildroot/blob/2025.02.20/package/network-manager/network-manager.mk)
+has no eBPF option override; [upstream meson](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/meson.build)
+resolves auto to false, and [its source target](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/meson.build)
+selects one implementation during build. For a build that did select
+eBPF, [the pinned n-acd implementation](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/n-acd/src/n-acd.c)
+returns on failed map creation; no claim of the newer runtime fallback.
+Actual staged binary options and the complete SYSTEM remain unverified.
+The source [ethtool helpers](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/libnm-platform/nm-platform-utils.c)
+and [qdisc inventory](https://github.com/NetworkManager/NetworkManager/blob/1.50.2/src/libnm-platform/nm-linux-platform.c)
+confirm the narrow legacy-operation and queueing observations, not the
+absence of other consumers. See Linux [net Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/net/Kconfig)
+and [IPv4 Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/net/ipv4/Kconfig).
+
+For FUSE, [pinned Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/fs/fuse/Kconfig)
+and fixed misc aliases in `fs/fuse/dev.c`, `fs/fuse/cuse.c` and
+`drivers/char/misc.c` establish the possible module route. The active
+recipe installs stripped modules, `console.sh` retains the module tree,
+`bird-init.c` static_nodes creates devname nodes (FUSE 10:229 mode 0666,
+CUSE 10:203 default 0600). Preserve other device numbers, module alias
+and depmod behavior, FUSE v2/v3 capabilities, ACL/passthrough/uring,
+read/write/unmount/reopen and unprivileged first ordinary open; explicit
+privileged load alone is not acceptance. PortMaster data is not in this
+tracked tree, so source search cannot prove no user consumer. An
+unloaded module may lack a sysfs char entry even while its node exists;
+compare the fixed live node and unrelated numbering both before and
+after permitted load, not just a boot inventory.
+
+For IKCONFIG, [pinned Kconfig](https://github.com/gregkh/linux/blob/v7.0.11/init/Kconfig)
+and [configs.c](https://github.com/gregkh/linux/blob/v7.0.11/kernel/configs.c)
+show no automatic proc-path module loading. Plain read before explicit
+`modprobe configs` fails; unload removes the proc entry. Test exact
+config extraction from the uncompressed module and from `/proc/config.gz`
+after load, re-load and retained resolved config artifact. Recovery and
+diagnostics must still get their expected config, without putting the
+module back on the critical startup path. Any adoption requires the
+owner to accept the changed direct-read/extraction interface. No packed
+size or real latency claim for any of these new options until linked
+recipe-specific controls and individual candidate builds exist.
+
+### IKCONFIG on-request diagnostics (host and guest, experimental)
+
+An isolated virt-only Linux 7.0.11 pair uses the existing
+`grow-guest.config` + `first-game-guest.config` baseline with module
+unload enabled in both arms, GCC14.2, same build identity. Resolved
+`diffconfig` is exactly `IKCONFIG y -> m`; the proc support remains y.
+`kernel/configs.ko` is the candidate's only new module needed for this
+fixture. No changes to the active recipe or another owner's symbols.
+
+| Fixture output | Raw bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| built-in Image | 7,677,960 | 3,823,009 | 2,857,115 |
+| modular Image | 7,677,960 | 3,810,088 | 2,843,435 |
+| configs.ko (unstripped fixture) | 19,176 | 15,136 | 14,566 |
+
+With LZ4 1.10.0 `-9 -T1` and Zstd 1.5.7 `-19 -T1 --check`,
+the fixture Image compressed delta is −12,921 / −13,680 bytes
+respectively. The independent compressed fixture module costs slightly
+more than that reduction; not a SYSTEM compression/installed-cost
+measurement, nor the full H700 kernel's packed size. Raw Image stays
+the same size because of alignment, not absence of a changed payload.
+Control resolved config SHA-256
+`e075b5a159a98fcbf231da8873acb574d84f5127b7152a45d8ddc768914370e3`,
+candidate `7f83569be88f843322bf1a2489d8cc94ed93a252987f16abb04b9e62fff87235`;
+Images `ab61789bfcc3b35b14dfbc4d935c47ba43f2d420583eb6f9130f36b70d1809f2`
+and `f37439765d0ce954e5f8107462c3321fd48f4444f2a64c5de8b263e143e343ba`.
+Module SHA-256 `846c1c492db6e9e066841ae5c6edbddec856b456d9bee1159d1006cc77ebed57`.
+
+**Host:** actual pinned `scripts/extract-ikconfig` exactly reproduces
+control configuration from built-in Image and candidate from uncompressed
+configs.ko; candidate Image alone no longer yields config. **Guest:**
+QEMU 10.0.13 ARM64 virt, authenticated Debian static BusyBox, control
+plain `/proc/config.gz` exact; candidate proc absent before explicit
+`modprobe configs`, exact candidate bytes after request, `modprobe -r`
+removes proc entry, subsequent explicit load restores exact bytes.
+No disk or network; all inputs byte-hash unchanged. Two independent
+fresh guest starts, no physical performance claim.
+
+Use the actual linked files and resolved kernel release to repeat:
+
+```sh
+python3 -B tools/cloud/check-ikconfig-guest.py CONTROL_IMAGE CONTROL_CONFIG MODULE_IMAGE MODULE_CONFIG CONFIGS_KO AARCH64_BUSYBOX KERNEL_RELEASE
+```
+
+The harness requires exact resolved-config equality except the single
+option, and uses the existing initramfs archive helper. **Needs owner
+review:** full H700 matched recipe packed-size/module inventory and
+canonical SYSTEM diagnostic/recovery workflow, including consumers
+that use direct proc reads or extract config from Image. Do not select
+the modular normal recipe until that interface change is accepted.
+
+### Matched H700 recipe links for IKCONFIG (host)
+
+The actual normal recipe at `2f43382` (source-verified Linux 7.0.11 and
+ROCKNIX archives, both panels, default switches off) was prepared with
+`kernel.sh --prepare-only` and resolved using its exact normal config
+block, rootless Debian GCC14.2/binutils 2.44 instead of the canonical
+SDK. KALLSYMS and MODVERSIONS are unchanged, no export trim and the
+sun8i crypto engine remains the original module. The first scratch
+config attempt failed due to an incorrect local path, then a clean
+matched preparation was used; no numbers from that failure.
+
+| H700-linked output | Raw bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| built-in control Image | 15,302,664 | 8,103,884 | 5,954,143 |
+| IKCONFIG=m Image | 15,237,128 | 8,065,411 | 5,915,636 |
+| stripped configs.ko | 44,168 | 39,708 | 39,105 |
+
+Actual kernel delta −65,536 raw, −38,473 LZ4, −38,507 Zstd bytes;
+the separately compressed module adds slightly more bytes than the
+removed Image payload, not a calculation of total SYSTEM size. Exact
+resolved `diffconfig` only IKCONFIG y→m, built-in inventory only removes
+`kernel/kernel/configs.ko`; both raw DTBs byte-identical and match
+recipe hashes. Exact config extraction from control Image and stripped
+candidate module, candidate Image no config. Controls config SHA
+`fef661f71a0d30d3ca8a3937c68fb15cce7cac58cedcfafc1c394166307c9f25`
+and `623d63beed171200700ecf92d719208d3a7ca9efe42949df65ce4d832c959527`;
+Images `307193728633fcc182420540d73e81b7e04c4b002cfb9702659641cb721eaa91`
+and `bde873bae2101edf83a94e11963c0301563c9afd4c318772739c5b33eedbe91e`;
+stripped module SHA-256
+`69b56018d73849e7f30fa5e368e9bdd24e61ecda36c88aecc123b94052bfe84d`.
+No full SYSTEM, H700 guest boot, physical latency or production
+selection. On-request virtual diagnostic behavior proven above is
+separate from these H700-linked bytes. Owner approval of the changed
+plain proc/extraction interface, full canonical SYSTEM and recovery
+still decide acceptance. New board 7992153881 confirms build-15 static
+BPF search but not every libc-mediated syscall; preserve current BPF
+behavior pending whole-system functional/security compatibility. Keep
+`CRYPTO_DEV_SUN8I_CE` as requested; other thread's trials untouched.
+
+## Cumulative H700-model gate completed (host / guest, review selection)
+
+Repeated the four cumulative candidate groups on the actual normal recipe
+`2f43382` with GCC14.2/binutils 2.44 (rootless, not canonical SDK; control
+above). This is distinct from the earlier Clang-linked host measurements.
+Actual config diff and builtin list remove only the six intended options,
+never IKCONFIG, KALLSYMS, MODVERSIONS, crypto accelerator, trng or other
+owner switches. Both raw panel trees match the fixed recipe digests.
+
+| Candidate | Image bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| control | 15,302,664 | 8,103,884 | 5,954,143 |
+| clocks | 15,235,080 | 8,095,130 | 5,947,540 |
+| + input | 15,233,032 | 8,091,606 | 5,944,725 |
+| + MHU | 15,233,032 | 8,091,220 | 5,944,578 |
+| + legacy MBUS devfreq | 15,233,032 | 8,088,614 | 5,941,862 |
+
+Total −69,632 raw, −15,270 LZ4, −12,281 Zstd. No summed isolated
+estimates. Exact final DTB SHA-256 original `cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26`,
+revised `2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de`.
+The signed-hash QEMU 8.2.2 source and tracked H700 model patch from the
+matched recipe revision, rootless GCC14.2 static probe, both exact final
+DTBs, five Images × three PMIC bus speeds × three starts × two panels:
+**90 strict starts passed**, all 23 fixed numbers and complete reported
+sysfs number/path/class mappings equal the matched control. No actual
+handheld/USB/hotplug/thermal/GPU or full SYSTEM timing. The model's
+subsystem timing varied, so infer no boot speed from these observations.
+
+Selections are four separate normal-setting **review** commits, not
+main. Latest source `12b5d42` retains the actual normal source/recipe
+used above; its new `known_upper` and `trng` switches are off. The
+four proposed current-source recipe configurations resolved byte-for-byte
+to each actually linked and guest-tested GCC configuration, all four
+focused selector/inventory tests passed; the retired single-group
+selectors now reject rather than offer two competing defaults. Other
+isolated groups remain opt-in as described above, with no symbol or
+crypto options edited. Actual canonical SYSTEM guests, peripherals,
+first application and recovery remain owner integration gates.
+
+**74 behind-menu and DT:** no generic driver deferral selected. The
+full earlier 112-row disposition still includes consumers of display,
+audio, USB, thermal, offline storage, security and recovery; moving
+work beyond readiness can shift it into a first game. Both final DTBs
+are about 49.4 KB (49,444/49,456 B), 266 nodes, 104 compatible properties,
+24 explicit disabled-status rows. Linux platform population already
+checks availability; disabled rows do not imply an unnecessary active
+probe. Retain phandle providers, overlay targets and optional peripheral
+compatibility. No source/device-tree deletion justified without the
+actual consumer and boot/first-app evidence; bootloader owner untouched.

@@ -262,7 +262,7 @@ static struct menu_choice menu_power_mode_choice[] = {
     {"SAVER", "saver", "LONGER BATTERY, NEXT GAME"},
 };
 static struct menu_choice menu_auto_sleep_choice[] = {
-    {"OFF", "", "THE MENU STAYS AWAKE"},
+    {"OFF", "0", "THE MENU STAYS AWAKE"},
     {"5 MIN", "5", "THE IDLE MENU SLEEPS, NO CABLE"},
     {"10 MIN", "10", "THE IDLE MENU SLEEPS, NO CABLE"},
     {"30 MIN", "30", "THE IDLE MENU SLEEPS, NO CABLE"},

@@ -718,14 +718,31 @@ the race clock against real time.
 | FrameSkip 0, ROCKNIX's copy setting | 25% | 491 | 136 ms | 161 ms | 166 ms |
 | FrameSkip 3, `mesa-readpixels.patch` | not measured | 445 | 144 ms | 178 ms | 392 ms |
 
-- **Keep FrameSkip 3.** The unit draws about 15 pictures a second whatever the setting. Skipping
-  is what keeps the race at full speed. Sound was steady in every launch.
+- **Keep FrameSkip 3 with this version.** Skipping is what keeps the race at full speed.
 - With FrameSkip 0 the clock was still in the countdown at the first picture, so 25% may be a
   few points low.
-- The CPU is about 60% idle, so the graphics side is the suspect, not proven.
-  [PaperPlane](PAPERPLANE_GAMES.md) shows 31 to 58 pictures in this game.
-- **Next:** the three GPU waits [nuubOS removed](UPSTREAM_FIXES.md) from PPSSPP on the same GPU,
-  the index range first. It is the cause found in Soulcalibur.
+
+**What holds it back**, build 15 on A at 1416 MHz, same race: PPSSPP's emulation thread, not
+the GPU. It is 83% busy with skip 2 and 93% with skip 0. The GPU is busy with pixels 25 to 34% of the
+time, and the drawing thread mostly waits for work. With skip 0, 31% of the emulation thread
+went into searching the whole list of textures each time the game wrote to memory.
+
+| Trial programs, one or two launches each | Skip | Speed | Pictures a second | Press, median | Sound breaks a minute |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| As shipped | 3 | 86, 84% | 13 | 142, 134 ms | 4 to 5 |
+| Index ranges and fewer waits (nuubOS's two patches) | 3 | 100, 100% | 15 | 119, 134 ms | 4 to 5 |
+| The same | 2 | 97% | 20 | 93 ms | 31 |
+| With a quick texture search as well | 2 | 100% | 20 | not measured | 11 |
+| The same | 1 | 79% | 25 | not measured | not measured |
+| The same | auto 1 | 85% | 27 | not measured | not measured |
+| The same | 0 | 55% | 35 | not measured | not measured |
+
+- **PPSSPP 2.0.2 (December 2026) already holds these fixes**, with a faster code
+  translator, quicker OpenGL on Mali, and translated code that survives loading a position.
+  PaperPlane runs a build from shortly before 2.0, the likely reason for its 31 to 58 pictures.
+- **Next:** birdOS's saving, closing, resuming and achievements are carried over to 2.0.2 and pass
+  `tools/cloud/check-psp-resume.py` on x86. No unit has run it. It has to beat the table above in
+  this race before it replaces 1.20.2.
 
 **With the patches** (A, build 15, 1416 MHz, 2026-12-23). The same race from the same presses, 20 presses of the
 accelerator, then 30 s. Speed is the race clock over 50 s. Two runs each in the first two rows, one in the others.
@@ -777,7 +794,7 @@ taking back, is new and has not run on a unit.
 | [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
 | **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
-| WipEout Pulse | [About 15 pictures a second](#wipeout-pulse-on-psp) on A, frame skip is not the cause | Index ranges for every draw, then the other two waits. Dot reads PPSSPP on branch `dot/psp-rate`, captures on a handheld come from this work |
+| WipEout Pulse | [The emulation thread is the limit](#wipeout-pulse-on-psp). Two patches bring full speed at skip 3 on A | PPSSPP 2.0.2 against them on A |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. |
 

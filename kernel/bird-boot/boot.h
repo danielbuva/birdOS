@@ -65,6 +65,10 @@ enum { OK = 0, ODD = -1, BROKEN = -2 };
 /* card.c */
 typedef void arrived_fn(u64 bytes, u64 to_come);
 int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived);
+int card_leave(u32 sector, u64 to, u32 sectors, u64 at);
+int card_going(void);
+#define LIST_ENTRY	16
+#define LIST_PIECE	0x10000UL
 int card_read_slowly(u32 sector, u64 to, u32 sectors);
 void card_open(void);
 
@@ -83,7 +87,8 @@ int choice_parse(const char *text, u32 bytes, struct choice *choice);
 /* cpu.c */
 void cpu_voltage(void);
 void cpu_clock(void);
-int cpu_report(void *tree, int chosen);
+#define CPU_REPORT	48
+void cpu_report(void *to);
 
 /* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */

@@ -226,6 +226,13 @@
     <div id="app-list"></div>
   </section>
 
+  <section class="card" id="themes" hidden>
+    <h3>Themes</h3>
+    <p class="meta">Other looks for the menu. The card starts with birdOS's own menu.
+      Pick a theme on the handheld, under Manage &gt; Appearance &gt; Themes.</p>
+    <div id="theme-list"></div>
+  </section>
+
   <section class="card" id="menu-layout" hidden>
     <h3>Menu <button type="button" id="menu-usual">Usual order</button></h3>
     <p class="meta">The nine entries of the home screen, in reading order. Picking one that is already there swaps the two.
@@ -582,8 +589,14 @@
   var chosenApps = new Set();
   function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
   function renderApps() {
-    var all = appsOffered(), ids = Object.keys(all), box = $("app-list");
-    $("apps").hidden = !ids.length || view() !== "fresh";
+    // A theme is a package like any app, with a section of its own.
+    renderPackages("apps", "app-list", false);
+    renderPackages("themes", "theme-list", true);
+  }
+  function renderPackages(section, list, theme) {
+    var all = appsOffered(), box = $(list);
+    var ids = Object.keys(all).filter(function (id) { return !!all[id].menu === theme; });
+    $(section).hidden = !ids.length || view() !== "fresh";
     if (!ids.length) return;
     // Several for one job stand together, each with when to take it.
     function key(id) {
@@ -716,7 +729,10 @@
     var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
     var changes = d.add.length + d.del.length;
     if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
-    if (apps.length) label += " · " + apps.length + (apps.length === 1 ? " app" : " apps");
+    var themes = apps.filter(function (id) { return all[id].menu; }).length;
+    [[apps.length - themes, "app"], [themes, "theme"]].forEach(function (n) {
+      if (n[0]) label += " · " + n[0] + " " + n[1] + (n[0] === 1 ? "" : "s");
+    });
     if (menu.tiles || menu.hide) label += " · own menu";
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";

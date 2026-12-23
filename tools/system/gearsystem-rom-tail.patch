@@ -1,0 +1,13 @@
+--- a/src/Cartridge.cpp
++++ b/src/Cartridge.cpp
+@@ -544,8 +544,9 @@
+         int romBankCount8k = CalculateROMBankCount(m_iROMSize, 0x2000);
+         int paddedSize = std::max(romBankCount16k * 0x4000, romBankCount8k * 0x2000);
+         m_pROM = new u8[paddedSize];
+-        memset(m_pROM, 0xFF, paddedSize);
+         memcpy(m_pROM, buffer, m_iROMSize);
++        if (paddedSize > m_iROMSize)
++            memset(m_pROM + m_iROMSize, 0xFF, paddedSize - m_iROMSize);
+ 
+         m_bReady = true;
+ 

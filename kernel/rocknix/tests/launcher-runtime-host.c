@@ -4189,7 +4189,9 @@ static int run_setting_row_tests(void) {
            BATTERY = MENU_NODE_MANAGE_HARDWARE_BATTERY,
            LIMIT = MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT,
            PASSTHROUGH = MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH,
-           POWER = MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER };
+           POWER = MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER,
+           SLEEP = MENU_NODE_MANAGE_HARDWARE_SLEEP,
+           AUTO = MENU_NODE_MANAGE_HARDWARE_SLEEP_AUTO };
     struct input_event event = { .type = EV_KEY, .value = 1 };
     int ok = 1;
     int action;
@@ -4223,6 +4225,22 @@ static int run_setting_row_tests(void) {
     (void)press_row(BATTERY, POWER, "turbo");
     ok &= check(captured("performance"),
                 "an unknown power mode was not read as balanced");
+
+    /* Without a file the kind of build decides. Every choice is written, off
+     * too, so an update to the other kind of build keeps it. */
+    open_test_page(SLEEP, AUTO);
+    reset_fake_file(FAKE_FD, "", 0);
+    (void)read_page_settings();
+    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP: 10 MIN" : "AUTO SLEEP: OFF"),
+                "Auto sleep did not start as its kind of build does");
+    (void)press_row(SLEEP, AUTO, "30");
+    ok &= check(captured("0") && !fake_unlink_calls &&
+                    strstr(fake_rename_new_path, "auto-sleep") != 0 &&
+                    !strcmp(current_selected_text(), "AUTO SLEEP: OFF"),
+                "Auto sleep off was not written down");
+    (void)press_row(SLEEP, AUTO, "0");
+    ok &= check(captured("5") && !strcmp(current_selected_text(), "AUTO SLEEP: 5 MIN"),
+                "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
     for (int right = 0; right < 2; right++) {

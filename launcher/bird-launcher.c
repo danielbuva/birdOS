@@ -1822,18 +1822,26 @@ static __attribute__((noinline, minsize)) long read_small_file(const char *path,
  * moved away, so such paths go through the storage folder it holds open. */
 #define LIVE_ROOT LIVE_STORAGE_ROOT "/.."
 
+/* What Auto sleep is until someone chooses: off in a development build, 10
+ * minutes in a release build. Every choice is written down, off too, so it
+ * survives an update to the other kind. payload.py sets the 1. */
+#ifndef BIRD_RELEASE_BUILD
+#define BIRD_RELEASE_BUILD 0
+#endif
+#define AUTO_SLEEP_DEFAULT (BIRD_RELEASE_BUILD ? 2U : 0U)
+
+static u32 read_setting(u32 index);
+
 /* Hardware > Sleep > Auto sleep. A menu nobody touches sleeps, as with
  * Quit > Sleep. The setting is read once, when the menu goes dim, and one
  * deadline follows: an idle menu wakes no more often than before. */
 static u64 menu_sleep_ms; /* 0: not planned */
 
 static __attribute__((noinline, minsize)) void plan_menu_sleep(void) {
-    char text[4];
+    const char *text = menu_setting[SETTING_AUTO_SLEEP].choice[
+        read_setting(SETTING_AUTO_SLEEP)].value;
     u64 minutes = 0U;
-    long count = read_small_file(menu_setting[SETTING_AUTO_SLEEP].path, text,
-                                 sizeof(text));
-    for (long i = 0; i < count && text[i] >= '0' && text[i] <= '9'; i++)
-        minutes = minutes * 10U + (u64)(text[i] - '0');
+    while (*text) minutes = minutes * 10U + (u64)(*text++ - '0');
     menu_sleep_ms = minutes ? boot_ms() + minutes * 60000U : 0U;
 }
 
@@ -5846,10 +5854,10 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     }
     count = read_small_file(setting->path, text, sizeof(text));
     if (count > 0 && text[count - 1] == '\n') text[count - 1] = 0;
-    /* The first choice is the one without a file. */
-    for (u32 i = 1U; count > 0 && i < setting->count; i++)
+    for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
-    return 0U;
+    /* Otherwise the first choice is the one without a file. */
+    return index == SETTING_AUTO_SLEEP ? AUTO_SLEEP_DEFAULT : 0U;
 }
 
 static __attribute__((noinline, minsize)) u32 append_number(char *out, u32 length, u32 value) {

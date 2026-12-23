@@ -324,3 +324,69 @@ with tempfile.TemporaryDirectory(prefix="bird-native-early-") as tmp:
                         for path in scripts]
             assert old == new, raw
         print("6 real BusyBox command-line tokenization cases passed")
+
+        # The live release lookup must still take the stock mismatch path
+        # for an absent module tree, including when uname's personality
+        # can differ from the UTS sysctl. No reads from real card paths.
+        fixture = '''#!/bin/sh
+prepare_sysroot() {
+  if [ ! -d "/sysroot/usr/lib/kernel-overlays/base/lib/modules/$(uname -r)/" -a -f "/sysroot/usr/lib/systemd/systemd" ]; then
+    printf 'mismatch\\n'
+  else
+    printf 'normal\\n'
+  fi
+}
+prepare_sysroot
+'''
+        generated = subprocess.run(["awk", "-v", "source_overlay=1", "-f", rewrite],
+                                   input=fixture, text=True, capture_output=True, check=True).stdout
+        assert '$BIRD_KERNEL_RELEASE/' in generated
+        work = tmp / "kernel-release"
+        work.mkdir()
+        sysroot = work / "sysroot"
+        modules = sysroot / "usr/lib/kernel-overlays/base/lib/modules"
+        modules.mkdir(parents=True)
+        (modules / "7.0.11").mkdir()
+        marker = sysroot / "usr/lib/systemd/systemd"
+        marker.parent.mkdir(parents=True)
+        personality, release = work / "personality", work / "osrelease"
+        calls = work / "calls"
+        scripts = []
+        for name, body in (("legacy", fixture), ("candidate", generated)):
+            script = work / name
+            body = (body.replace("/sysroot/", str(sysroot) + "/")
+                        .replace("/proc/self/personality", str(personality))
+                        .replace("/proc/sys/kernel/osrelease", str(release)))
+            # Match the actual fallback stdout and return status, without
+            # changing the tested shell's real Linux personality.
+            script.write_text(body.replace("prepare_sysroot() {", "uname() { printf 'call\\n' >>" +
+                shlex.quote(str(calls)) + "; printf '%s' \"$TEST_UNAME\"; return \"$TEST_UNAME_STATUS\"; }\nprepare_sysroot() {", 1))
+            scripts.append(script)
+        for perso, rel, uname, status, expected, fast in (
+                ("00000000\n", "7.0.11\n", "7.0.11\n", 0, "normal", True),
+                ("00000000\n", "7.0.12\n", "7.0.12\n", 0, "mismatch", True),
+                ("00020000\n", "7.0.11\n", "2.6.60\n", 0, "mismatch", False),
+                (None, "7.0.11\n", "7.0.12\n", 0, "mismatch", False),
+                ("00000000\n", None, "7.0.11\n", 0, "normal", False),
+                ("00000000\nextra\n", "7.0.11\n", "7.0.12\n", 0, "mismatch", False),
+                ("00000000\n", "7.0.11\nextra\n", "7.0.12\n", 0, "mismatch", False),
+                ("00000000\n", "7.0.11", "7.0.12\n", 0, "mismatch", False),
+                ("00000000\n", "\n", "7.0.12\n", 0, "mismatch", False),
+                ("00000000\n", "7.0.11 weird\n", "7.0.12\n", 0, "mismatch", False),
+                ("00000000\n", None, "7.0.12\n", 1, "mismatch", False)):
+            marker.touch()
+            for path, data in ((personality, perso), (release, rel)):
+                path.unlink(missing_ok=True)
+                if data is not None:
+                    path.write_text(data)
+            for with_marker in (True, False):
+                if not with_marker:
+                    marker.unlink()
+                for index, script in enumerate(scripts):
+                    calls.write_text("")
+                    result = subprocess.run([busybox, "ash", script], cwd=work, capture_output=True,
+                                            check=True, env=dict(os.environ, TEST_UNAME=uname,
+                                                                 TEST_UNAME_STATUS=str(status)))
+                    assert result.stdout.decode().strip() == (expected if with_marker else "normal"), (perso, rel, script, result)
+                    assert calls.read_text().count("call\n") == (0 if index == 1 and fast else 1), (perso, rel, script)
+        print("22 real BusyBox live-release compatibility and fallback cases passed")

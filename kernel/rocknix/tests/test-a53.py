@@ -189,6 +189,48 @@ class Journey(unittest.TestCase):
         with self.assertRaises(ValueError):
             journey.join(self.boots, [dict(self.launch, load_proof=None)])
 
+    def test_first_game_boot_work_overlap_bounds(self):
+        # True origin lies in [399, 401.5] ms, including a possible half-ms
+        # suspend. A completed coldplug may overlap part of the launch;
+        # readahead that completed earlier has a real zero bound.
+        metrics = dict(native_init_origin_lower_if_unsuspended=399.5,
+                       native_init_origin_upper_if_unsuspended=401,
+                       native_init_clock_observed_boottime=8000,
+                       native_init_suspend_gap_upper=.5,
+                       native_init_bird_coldplug_start_pid1_relative=4400,
+                       native_init_bird_coldplug_exit_pid1_relative=5700,
+                       native_init_bird_readahead_start_pid1_relative=1000,
+                       native_init_bird_readahead_exit_pid1_relative=2000)
+        result = journey.boot_work_overlap(metrics, 5000, 7000)
+        self.assertEqual(result, {"coldplug log overlap lower": 1099,
+                                  "coldplug log overlap upper": 1102.5,
+                                  "readahead log overlap lower": 0,
+                                  "readahead log overlap upper": 0})
+        for key, value in (("native_init_suspend_gap_upper", 10),
+                           ("native_init_clock_observed_boottime", 6999),
+                           ("native_init_origin_upper_if_unsuspended", 300),
+                           ("native_init_origin_lower_if_unsuspended", None),
+                           ("native_init_suspend_gap_upper", float("nan"))):
+            self.assertEqual(journey.boot_work_overlap(dict(metrics, **{key: value}), 5000, 7000), {})
+        missing = dict(metrics)
+        del missing["native_init_bird_coldplug_exit_pid1_relative"]
+        self.assertEqual(journey.boot_work_overlap(missing, 5000, 7000),
+                         {"readahead log overlap lower": 0, "readahead log overlap upper": 0})
+        self.assertEqual(journey.boot_work_overlap({}, 5000, 7000), {})
+        # Both log boundaries can be inside the uncertain edge. A zero
+        # lower bound is not proof of no overlap when upper is positive.
+        edge = journey.boot_work_overlap(metrics, 6100, 7000)
+        self.assertEqual(edge["coldplug log overlap lower"], 0)
+        self.assertGreater(edge["coldplug log overlap upper"], 0)
+        boot_metrics = dict(self.boots[0]["metrics"], **metrics)
+        joined = journey.join([dict(self.boots[0], metrics=boot_metrics)], [self.launch])
+        first = next(iter(joined.values()))[0]
+        self.assertIn("coldplug log overlap lower", first)
+        old = journey.intervals(self.boots[0]["metrics"], self.launch)
+        self.assertNotIn("coldplug log overlap lower", old)
+        repeated = journey.intervals(boot_metrics, dict(self.launch, index=1))
+        self.assertNotIn("coldplug log overlap lower", repeated)
+
     def test_display_dispatch_and_teardown(self):
         launch = dict(self.launch, buttons=[5032])
         data = "S 4300 A 5000 Q 5001 D 5016 Q 5017 D 5033 I 5035 Q 5040 D 5050 Q 8999 D 9100"

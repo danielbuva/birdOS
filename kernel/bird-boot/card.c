@@ -87,6 +87,9 @@ static void command(u32 sector, u32 sectors)
 	writel(sectors > 1 ? READ_MANY : READ_ONE, CMD);
 }
 
+/* What Linux reads too, when it takes a transfer over: tools/system/late-archive.patch. */
+_Static_assert(sizeof(struct descriptor) == LIST_ENTRY && PIECE == LIST_PIECE, "one list for both");
+
 static u32 *last_word(u64 to, u64 bytes, u32 piece)
 {
 	u64 end = (piece + 1) * PIECE;
@@ -94,14 +97,11 @@ static u32 *last_word(u64 to, u64 bytes, u32 piece)
 	return (u32 *)(to + (end < bytes ? end : bytes)) - 1;
 }
 
-int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
+static void begin(struct descriptor *list, u32 sector, u64 to, u32 sectors)
 {
-	u64 bytes = sectors * SECTOR, seen = 0, since;
-	u32 pieces = (bytes + PIECE - 1) / PIECE, closed = 0, i, rint, idst;
-	u32 end = sectors > 1 ? RINT_STOPPED : RINT_DATA;
+	u64 bytes = sectors * SECTOR;
+	u32 pieces = (bytes + PIECE - 1) / PIECE, i;
 
-	if (!sectors || pieces > PIECES || to & (LINE - 1))
-		return ODD;
 	for (i = 0; i < pieces; i++) {
 		u64 left = bytes - i * PIECE;
 
@@ -125,6 +125,40 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 	writel((u64)list >> 2, DLBA);
 	writel(1u << 1 | 1u << 7, DMAC);
 	command(sector, sectors);
+}
+
+/*
+ * Start a read that Linux finishes. The controller needs nobody until its list
+ * ends. The list lies in memory that the device tree reserves. Nothing here may
+ * touch either from now on.
+ */
+int card_leave(u32 sector, u64 to, u32 sectors, u64 at)
+{
+	u64 since = counter();
+
+	if (sectors < 2 || (to | at) & (LINE - 1))
+		return ODD;
+	begin((struct descriptor *)at, sector, to, sectors);
+	while (!(readl(RINT) & (RINT_COMMAND | RINT_ERRORS)))
+		if (late(since))
+			return BROKEN;
+	return readl(RESPONSE) & CARD_ERRORS ? BROKEN : card_going();
+}
+
+int card_going(void)
+{
+	return readl(RINT) & RINT_ERRORS || readl(IDST) & IDST_ERRORS ? BROKEN : OK;
+}
+
+int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
+{
+	u64 bytes = sectors * SECTOR, seen = 0, since;
+	u32 pieces = (bytes + PIECE - 1) / PIECE, closed = 0, i, rint, idst;
+	u32 end = sectors > 1 ? RINT_STOPPED : RINT_DATA;
+
+	if (!sectors || pieces > PIECES || to & (LINE - 1))
+		return ODD;
+	begin(list, sector, to, sectors);
 	if (arrived)
 		arrived(0, bytes);
 

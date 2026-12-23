@@ -1,0 +1,389 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 birdOS
+ *
+ * SunVox reads a mouse and a keyboard and no game pad. This library is loaded in front of
+ * SDL2 (LD_PRELOAD) and turns the pad into both, draws the pointer and shows the buttons.
+ * It is MIT, not GPL, because a closed program loads it.
+ *
+ * Everything happens in SDL_PollEvent and SDL_RenderPresent, which SunVox calls itself:
+ * no thread, and no work beyond what SunVox's own loop already wakes for.
+ */
+#define _GNU_SOURCE
+#include <SDL.h>
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- the next SDL2 in line ------------------------------------------------------ */
+
+static int (*real_poll)(SDL_Event *);
+static void (*real_present)(SDL_Renderer *);
+static int (*real_copy)(SDL_Renderer *, SDL_Texture *, const SDL_Rect *, const SDL_Rect *);
+
+static void resolve(void) {
+    if (real_poll) return;
+    *(void **)&real_present = dlsym(RTLD_NEXT, "SDL_RenderPresent");
+    *(void **)&real_copy = dlsym(RTLD_NEXT, "SDL_RenderCopy");
+    *(void **)&real_poll = dlsym(RTLD_NEXT, "SDL_PollEvent");
+}
+
+/* ---- events waiting to be handed to SunVox -------------------------------------- */
+
+#define QUEUE 64
+static SDL_Event queue[QUEUE];
+static unsigned head, tail;
+
+static void push(const SDL_Event *event) {
+    if (tail - head < QUEUE) queue[tail++ % QUEUE] = *event;
+}
+
+static Uint32 window_id(void) {
+    SDL_Window *window = SDL_GetKeyboardFocus();
+    if (!window) window = SDL_GetMouseFocus();
+    return window ? SDL_GetWindowID(window) : 1;
+}
+
+/* ---- pointer -------------------------------------------------------------------- */
+
+static float x = 360, y = 240;
+static int width = 720, height = 480;
+static int left_down, right_down, slow, moved;
+
+static void mouse_motion(void) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_MOUSEMOTION;
+    e.motion.timestamp = SDL_GetTicks();
+    e.motion.windowID = window_id();
+    e.motion.x = (int)x;
+    e.motion.y = (int)y;
+    e.motion.state = (left_down ? SDL_BUTTON_LMASK : 0) | (right_down ? SDL_BUTTON_RMASK : 0);
+    push(&e);
+}
+
+static void mouse_button(Uint8 button, int down) {
+    SDL_Event e;
+    static Uint32 last_left;
+    static int last_x, last_y;
+    Uint32 now = SDL_GetTicks();
+    if (button == SDL_BUTTON_LEFT) left_down = down;
+    else right_down = down;
+    if (down) mouse_motion();
+    SDL_zero(e);
+    e.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+    e.button.timestamp = now;
+    e.button.windowID = window_id();
+    e.button.button = button;
+    e.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.button.clicks = 1;
+    if (down && button == SDL_BUTTON_LEFT) {
+        if (now - last_left < 400 && abs((int)x - last_x) < 6 && abs((int)y - last_y) < 6) e.button.clicks = 2;
+        last_left = now;
+        last_x = (int)x;
+        last_y = (int)y;
+    }
+    e.button.x = (int)x;
+    e.button.y = (int)y;
+    push(&e);
+}
+
+static void wheel(int steps) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_MOUSEWHEEL;
+    e.wheel.timestamp = SDL_GetTicks();
+    e.wheel.windowID = window_id();
+    e.wheel.y = steps;
+    e.wheel.preciseY = (float)steps;
+    e.wheel.mouseX = (int)x;
+    e.wheel.mouseY = (int)y;
+    push(&e);
+}
+
+/* ---- keys ----------------------------------------------------------------------- */
+
+static Uint16 modifiers;
+
+static void key(SDL_Keycode code, int down, int repeat) {
+    SDL_Event e;
+    Uint16 bit = code == SDLK_LSHIFT ? KMOD_LSHIFT : code == SDLK_LCTRL ? KMOD_LCTRL : 0;
+    if (down) modifiers |= bit;
+    else modifiers &= ~bit;
+    SDL_zero(e);
+    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    e.key.timestamp = SDL_GetTicks();
+    e.key.windowID = window_id();
+    e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.key.repeat = (Uint8)repeat;
+    e.key.keysym.sym = code;
+    e.key.keysym.scancode = SDL_GetScancodeFromKey(code);
+    e.key.keysym.mod = modifiers;
+    push(&e);
+}
+
+/* ---- the buttons on screen ------------------------------------------------------ */
+
+static int help;
+
+static const char *const help_lines[] = {
+    "SUNVOX BUTTONS",
+    "",
+    "LEFT STICK    POINTER",
+    "L1 HELD       SLOW POINTER",
+    "A             CLICK, HOLD TO DRAG",
+    "R1            RIGHT CLICK",
+    "Y HELD        SHIFT",
+    "D-PAD         ARROW KEYS",
+    "RIGHT STICK   SCROLL",
+    "START         PLAY / STOP",
+    "B             ESCAPE",
+    "X             DELETE",
+    "L2            UNDO",
+    "R2            EDIT ON / OFF",
+    "SELECT        SHOW THIS AGAIN",
+    "",
+    "PRESS ANY BUTTON",
+};
+
+/* 5x7 letters, one byte a row, bit 4 is the left column. */
+static const struct { char c; unsigned char row[7]; } font[] = {
+    {'A', {14, 17, 17, 31, 17, 17, 17}}, {'B', {30, 17, 17, 30, 17, 17, 30}},
+    {'C', {14, 17, 16, 16, 16, 17, 14}}, {'D', {30, 17, 17, 17, 17, 17, 30}},
+    {'E', {31, 16, 16, 30, 16, 16, 31}}, {'F', {31, 16, 16, 30, 16, 16, 16}},
+    {'G', {14, 17, 16, 23, 17, 17, 14}}, {'H', {17, 17, 17, 31, 17, 17, 17}},
+    {'I', {14, 4, 4, 4, 4, 4, 14}},      {'K', {17, 18, 20, 24, 20, 18, 17}},
+    {'L', {16, 16, 16, 16, 16, 16, 31}}, {'M', {17, 27, 21, 21, 17, 17, 17}},
+    {'N', {17, 25, 21, 19, 17, 17, 17}}, {'O', {14, 17, 17, 17, 17, 17, 14}},
+    {'P', {30, 17, 17, 30, 16, 16, 16}}, {'R', {30, 17, 17, 30, 20, 18, 17}},
+    {'S', {15, 16, 16, 14, 1, 1, 30}},   {'T', {31, 4, 4, 4, 4, 4, 4}},
+    {'U', {17, 17, 17, 17, 17, 17, 14}}, {'V', {17, 17, 17, 17, 17, 10, 4}},
+    {'W', {17, 17, 17, 21, 21, 21, 10}}, {'X', {17, 17, 10, 4, 10, 17, 17}},
+    {'Y', {17, 17, 10, 4, 4, 4, 4}},     {'1', {4, 12, 4, 4, 4, 4, 14}},
+    {'2', {14, 17, 1, 2, 4, 8, 31}},     {',', {0, 0, 0, 0, 12, 4, 8}},
+    {'-', {0, 0, 0, 31, 0, 0, 0}},       {'/', {1, 1, 2, 4, 8, 16, 16}},
+};
+
+static void fill(SDL_Renderer *renderer, int left, int top, int w, int h, int grey) {
+    SDL_Rect rect = {left, top, w, h};
+    SDL_SetRenderDrawColor(renderer, (Uint8)grey, (Uint8)grey, (Uint8)grey, 255);
+    SDL_RenderFillRect(renderer, &rect);
+}
+
+static void draw_text(SDL_Renderer *renderer, int left, int top, const char *text) {
+    for (; *text; text++, left += 12)
+        for (unsigned i = 0; i < sizeof font / sizeof *font; i++)
+            if (font[i].c == *text) {
+                for (int row = 0; row < 7; row++)
+                    for (int column = 0; column < 5; column++)
+                        if (font[i].row[row] & (16 >> column))
+                            fill(renderer, left + column * 2, top + row * 2, 2, 2, 255);
+                break;
+            }
+}
+
+/* ---- drawing -------------------------------------------------------------------- */
+
+/* What SunVox last put on screen, to draw it again when only the pointer moved. */
+static SDL_Renderer *screen;
+static SDL_Texture *picture;
+static SDL_Rect source, target;
+static int has_source, has_target;
+
+int SDL_RenderCopy(SDL_Renderer *renderer, SDL_Texture *texture, const SDL_Rect *from, const SDL_Rect *to) {
+    resolve();
+    picture = texture;
+    if ((has_source = from != NULL)) source = *from;
+    if ((has_target = to != NULL)) target = *to;
+    return real_copy(renderer, texture, from, to);
+}
+
+static void draw_overlay(SDL_Renderer *renderer) {
+    Uint8 r, g, b, a;
+    SDL_GetRenderDrawColor(renderer, &r, &g, &b, &a);
+    SDL_GetRendererOutputSize(renderer, &width, &height);
+    if (help) {
+        int count = (int)(sizeof help_lines / sizeof *help_lines);
+        int left = width / 2 - 216, top = height / 2 - count * 11;
+        fill(renderer, left - 16, top - 16, 464, count * 22 + 24, 200);
+        fill(renderer, left - 14, top - 14, 460, count * 22 + 20, 16);
+        for (int i = 0; i < count; i++) draw_text(renderer, left, top + i * 22, help_lines[i]);
+    } else {
+        /* An arrow, white with a black edge. */
+        for (int row = 0; row < 16; row++) {
+            int w = row < 12 ? row + 1 : (16 - row) * 2;
+            fill(renderer, (int)x, (int)y + row, w + 1, 1, 0);
+            if (row > 0 && row < 15 && w > 1) fill(renderer, (int)x + 1, (int)y + row, w - 1, 1, 255);
+        }
+    }
+    SDL_SetRenderDrawColor(renderer, r, g, b, a);
+}
+
+void SDL_RenderPresent(SDL_Renderer *renderer) {
+    resolve();
+    screen = renderer;
+    draw_overlay(renderer);
+    real_present(renderer);
+    moved = 0;
+}
+
+static void redraw(void) {
+    if (!screen || !picture) return;
+    SDL_RenderClear(screen);
+    real_copy(screen, picture, has_source ? &source : NULL, has_target ? &target : NULL);
+    SDL_RenderPresent(screen);
+}
+
+/* ---- the pad -------------------------------------------------------------------- */
+
+static Sint16 axis[SDL_CONTROLLER_AXIS_MAX];
+static SDL_Keycode arrow;      /* the direction held, repeated as a keyboard repeats */
+static Uint32 arrow_next;
+static int trigger_held[2];
+
+static void button(int which, int down) {
+    static const SDL_Keycode arrows[] = {SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT};
+    if (help) {
+        if (down) {
+            help = 0;
+            moved = 1;
+        }
+        return;
+    }
+    switch (which) {
+    case SDL_CONTROLLER_BUTTON_A: mouse_button(SDL_BUTTON_LEFT, down); break;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: mouse_button(SDL_BUTTON_RIGHT, down); break;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: slow = down; break;
+    case SDL_CONTROLLER_BUTTON_B: key(SDLK_ESCAPE, down, 0); break;
+    case SDL_CONTROLLER_BUTTON_X: key(SDLK_DELETE, down, 0); break;
+    case SDL_CONTROLLER_BUTTON_Y: key(SDLK_LSHIFT, down, 0); break;
+    case SDL_CONTROLLER_BUTTON_START: key(SDLK_F9, down, 0); break;
+    case SDL_CONTROLLER_BUTTON_BACK:
+        if (down) {
+            help = 1;
+            moved = 1;
+        }
+        break;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: {
+        SDL_Keycode code = arrows[which - SDL_CONTROLLER_BUTTON_DPAD_UP];
+        key(code, down, 0);
+        if (down) {
+            arrow = code;
+            arrow_next = SDL_GetTicks() + 300;
+        } else if (arrow == code) {
+            arrow = 0;
+        }
+        break;
+    }
+    }
+}
+
+/* A trigger is an axis; past half way it is a button: L2 undo (Ctrl+Z), R2 edit mode (space). */
+static void trigger(int side, int value) {
+    int down = value > 16000;
+    if (down == trigger_held[side]) return;
+    trigger_held[side] = down;
+    if (help) {
+        if (down) {
+            help = 0;
+            moved = 1;
+        }
+        return;
+    }
+    if (down) {
+        SDL_Keycode code = side ? SDLK_SPACE : SDLK_z;
+        if (!side) key(SDLK_LCTRL, 1, 0);
+        key(code, 1, 0);
+        key(code, 0, 0);
+        if (!side) key(SDLK_LCTRL, 0, 0);
+    }
+}
+
+static int pad_event(const SDL_Event *event) {
+    switch (event->type) {
+    case SDL_CONTROLLERDEVICEADDED: SDL_GameControllerOpen(event->cdevice.which); return 1;
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_CONTROLLERBUTTONUP:
+        button(event->cbutton.button, event->type == SDL_CONTROLLERBUTTONDOWN);
+        return 1;
+    case SDL_CONTROLLERAXISMOTION:
+        if (event->caxis.axis < SDL_CONTROLLER_AXIS_MAX) axis[event->caxis.axis] = event->caxis.value;
+        if (event->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) trigger(0, event->caxis.value);
+        if (event->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) trigger(1, event->caxis.value);
+        return 1;
+    }
+    /* The raw joystick events of the same pad. */
+    return event->type >= SDL_JOYAXISMOTION && event->type < SDL_CONTROLLERAXISMOTION;
+}
+
+/* Stick position to -1..1, nothing near the middle, fine movement just past it. */
+static float tilt(int value) {
+    float v = value / 32767.0f, dead = 0.18f;
+    float past = (v < 0 ? -v : v) - dead;
+    if (past <= 0) return 0;
+    past /= 1 - dead;
+    return (v < 0 ? -past : past) * past;
+}
+
+/* What the sticks and a held direction have done since the last time round. */
+static void tick(void) {
+    static Uint32 last, wheel_next, draw_next;
+    Uint32 now = SDL_GetTicks();
+    Uint32 passed = now - last;
+    if (passed < 8) return;
+    last = now;
+    if (passed > 50) passed = 50;
+
+    float dx = tilt(axis[SDL_CONTROLLER_AXIS_LEFTX]), dy = tilt(axis[SDL_CONTROLLER_AXIS_LEFTY]);
+    if (!help && (dx != 0 || dy != 0)) {
+        float step = (slow ? 0.18f : 0.7f) * passed;
+        int was_x = (int)x, was_y = (int)y;
+        x += dx * step;
+        y += dy * step;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x > width - 1) x = width - 1;
+        if (y > height - 1) y = height - 1;
+        if ((int)x != was_x || (int)y != was_y) {
+            mouse_motion();
+            moved = 1;
+        }
+    }
+    float roll = tilt(axis[SDL_CONTROLLER_AXIS_RIGHTY]);
+    if (!help && roll != 0 && (Sint32)(now - wheel_next) >= 0) {
+        wheel(roll < 0 ? 1 : -1);
+        wheel_next = now + (Uint32)(200 - 160 * (roll < 0 ? -roll : roll));
+    }
+    if (arrow && (Sint32)(now - arrow_next) >= 0) {
+        key(arrow, 1, 1);
+        arrow_next = now + 60;
+    }
+    /* SunVox draws only when its picture changes; the pointer asks for its own, 60 a second. */
+    if (moved && (Sint32)(now - draw_next) >= 0) {
+        draw_next = now + 16;
+        redraw();
+    }
+}
+
+int SDL_PollEvent(SDL_Event *event) {
+    static int ready;
+    resolve();
+    if (!event) return real_poll(event);
+    if (!ready) {
+        ready = 1;
+        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+        help = getenv("BIRD_PAD_HELP") != NULL;
+    }
+    SDL_Event real;
+    while (head == tail && real_poll(&real)) {
+        if (pad_event(&real)) continue;
+        *event = real;
+        return 1;
+    }
+    if (head == tail) tick();
+    if (head == tail) return 0;
+    *event = queue[head++ % QUEUE];
+    return 1;
+}
