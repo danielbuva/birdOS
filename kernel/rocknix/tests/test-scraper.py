@@ -51,7 +51,7 @@ catalog = load("bird_catalog", ROOT / "generate-launcher-catalog.py")
 index = load("picture_index", APP / "picture-index.py")
 SNES, NES = "Nintendo - Super Nintendo Entertainment System", "Nintendo - Nintendo Entertainment System"
 GBA, FBNEO = "Nintendo - Game Boy Advance", "FBNeo - Arcade Games"
-HEAD, ENTRY = struct.Struct("<QQQII"), struct.Struct("<QQIHHB7x")
+HEAD, ENTRY = struct.Struct("<QQQII"), struct.Struct("<QQIHHB3xI")
 
 
 def png(width, height, color=(200, 40, 40), kind=2, interlace=0):
@@ -71,7 +71,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.asked, self.special, self.delay = [], {}, 0.0
+        self.asked, self.special, self.delay, self.empty = [], {}, 0.0, False
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, args=(0.02,), daemon=True).start()
 
@@ -92,6 +92,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.server.asked.append(path)
             answers = self.server.special.get(name, [])
             answer = answers.pop(0) if len(answers) > 1 else answers[0] if answers else 200
+        if self.server.empty and path.count("/") == 3:      # libretro's own server, up and without a file
+            answer = 404
         time.sleep(self.server.delay)
         body = answer if isinstance(answer, bytes) else png(400, 600, color_of(name)) if answer == 200 else b"no"
         self.send_response(200 if isinstance(answer, bytes) else answer)
@@ -148,8 +150,19 @@ class Scraper(unittest.TestCase):
             f"{zlib.crc32(cls.contra):08X} md5 0 )\n)\n")
         (database / "metadat/fbneo-split/FBNeo - Arcade Games.dat").write_text(
             'game (\n\tname "Street Fighter Alpha 3 (Euro 980904)"\n\trom ( name sfa3.zip size 1 crc 00000001 )\n)\n')
+        block = 'game (\n\tcomment "{}"\n\t{} {}\n\trom ( crc 00000001 )\n)\n'
+        for field, rows in {
+                "releaseyear": (("Chrono Trigger (Japan)", '"1994"'), ("Chrono Trigger (USA)", '"1995"')),
+                "genre": (("Chrono Trigger (USA)", '"Role-playing (RPG)"'), ("Nothing Drawn (USA)", '"Miscellaneous"')),
+                "developer": (("Chrono Trigger (USA)", '"Square / Other"'), ("Nothing Drawn (USA)", '"Caf\u00e9 Games"')),
+                "publisher": (("Chrono Trigger (USA)", '"Square"'),), "maxusers": (("Nothing Drawn (USA)", "4"),)}.items():
+            (database / f"metadat/{field}").mkdir()
+            (database / f"metadat/{field}/{SNES}.dat").write_text("clrmamepro (\n)\n" + "".join(
+                block.format(name, "users" if field == "maxusers" else field, value) for name, value in rows))
+        extra = {SNES: [(["Chrono Trigger"], {"year": 2001, "players": 1}), (["Star Ocean: Blue Sphere", "Blue"], {"year": 2002}),
+                        (["Twin"], {"year": 1991}), (["Twin"], {"year": 1992})]}
         cls.index = cls.tools / "index.bin"
-        cls.index.write_bytes(index.build(cls.sets, {n: b"0" * 40 for n in cls.sets}, database, cls.tool))
+        cls.index.write_bytes(index.build(cls.sets, {n: b"0" * 40 for n in cls.sets}, database, cls.tool, extra))
 
     @classmethod
     def tearDownClass(cls):
@@ -306,7 +319,7 @@ class Scraper(unittest.TestCase):
         self.assertEqual((result["games"], result["with"], result["without"], result["failed"]), ("7", "5", "2", "0"))
         self.assertEqual(len(self.server.asked), 3)     # one request for each different picture
         width, height, _, kind = self.picture("SNES", "Super Metroid (USA).sfc")
-        self.assertEqual((width, height, kind), (213, 320, "B"))
+        self.assertEqual((width, height, kind), (181, 272, "B"))
         # a linked name is asked for by the name of the real file
         self.assertColor(self.picture("SNES", "super metroid (u).sfc"), "Super Metroid (Japan, USA) (En,Ja)")
         for name in ("dump1.zip", "dump2.nes"):
@@ -323,6 +336,45 @@ class Scraper(unittest.TestCase):
         self.assertEqual(self.run_once()["with"], "1")
         self.assertEqual(len(self.server.asked), 3)
         self.assertColor(self.picture("SNES", "Super Metroid (Japan, USA).sfc"), "Super Metroid (Japan, USA) (En,Ja)")
+
+    def about(self, system, file):
+        entry = self.table(system)[0].get(fnv(f"/storage/roms/{system}/{file}"))
+        if not entry or not entry[5]:
+            return None
+        data = (self.files / f"{system}.pix").read_bytes()[entry[5] * 512:][:512]
+        text = lambda at, size: data[at:at + size].split(b"\0")[0].decode("ascii")
+        self.assertEqual(len(data), 512)
+        return struct.unpack_from("<HB", data) + (text(4, 28), text(32, 40), text(72, 40), text(112, 400))
+
+    def test_details(self):
+        """They need no network and no picture, and a picture that comes later keeps them."""
+        trigger, drawn = (1995, 1, "Role-playing", "Square", "", ""), (0, 4, "", "Cafe Games", "", "")
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1", "chrono trigger.sfc": b"2", "Nothing Drawn.sfc": b"3",
+                             "Star Ocean - Blue Sphere (USA).sfc": b"4", "Twin.sfc": b"5", "Contra.sfc": b"6"}})
+        self.phone("exit 69")
+        app = self.start()
+        self.until(lambda: self.about("SNES", "Nothing Drawn.sfc"))
+        time.sleep(0.3)
+        self.leave(app)
+        self.assertEqual(self.server.asked, [])
+
+        def check():
+            self.assertEqual(self.about("SNES", "Chrono Trigger (USA).sfc"), trigger)
+            self.assertEqual(self.about("SNES", "chrono trigger.sfc"), trigger)
+            self.assertEqual(self.about("SNES", "Nothing Drawn.sfc"), drawn)
+            self.assertEqual(self.about("SNES", "Star Ocean - Blue Sphere (USA).sfc")[0], 2002)
+            self.assertIsNone(self.about("SNES", "Twin.sfc"))       # two games of that name: say nothing
+            self.assertIsNone(self.about("SNES", "Contra.sfc"))
+        check()
+        self.phone("echo ready 10.0.0.2 locked; cat >/dev/null")
+        self.run_once()
+        check()
+        self.assertColor(self.picture("SNES", "Chrono Trigger (USA).sfc"), "Chrono Trigger (USA)")
+        self.assertIsNone(self.picture("SNES", "Nothing Drawn.sfc"))
+        self.assertEqual(len(self.table("SNES")[0]), 6)
+        before = {p.name: p.stat().st_mtime_ns for p in self.files.iterdir()}
+        self.run_once()
+        self.assertEqual({p.name: p.stat().st_mtime_ns for p in self.files.iterdir()}, before)
 
     def test_favorites_first(self):
         self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 101)}})
@@ -346,13 +398,13 @@ class Scraper(unittest.TestCase):
         self.assertEqual(self.run_once()["with"], "4")
         self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
         self.assertEqual(self.picture("SNES", "My Hack.sfc"), (64, 64, (0, 0, 255), "O"))
-        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc"), (320, 160, (0, 255, 0), "O"))
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc"), (288, 144, (0, 255, 0), "O"))
         self.assertEqual(self.picture("PICO", "celeste.p8.png")[:2], (128, 128))
         self.assertEqual(self.picture("Ports", "Some Port.sh"), (100, 50, (255, 0, 0), "O"))
         # another one in its place, and then none
         (self.roms / "SNES/images/super metroid (usa).PNG").write_bytes(png(320, 320, (255, 0, 0)))
         self.run_once()
-        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[:3], (320, 320, (255, 0, 0)))
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[:3], (272, 272, (255, 0, 0)))
         (self.roms / "SNES/images/super metroid (usa).PNG").unlink()
         self.run_once()
         self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[3], "B")
@@ -373,6 +425,14 @@ class Scraper(unittest.TestCase):
         count = len(self.server.asked)
         self.assertEqual(self.run_once()["without"], "5")
         self.assertEqual(len(self.server.asked), count)     # and it isn't asked again
+
+    def test_first_server_is_empty(self):
+        """It is asked a few times, not for every game."""
+        self.server.empty, self.server.delay = True, 0.02
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 101)}})
+        self.run_once()
+        self.assertEqual(len([e for e in self.table("GBA")[0].values() if e[2]]), 100)
+        self.assertLess(len([p for p in self.server.asked if p.count("/") == 3]), 25)
 
     def test_asked_to_slow_down(self):
         self.server.special = {"Game Number 1 (USA)": [429, 429, 200]}

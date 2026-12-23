@@ -43,6 +43,7 @@ struct game {
     const char *path;                   /* as in library.catalog */
     art_u64 hash;
     int system, next;                   /* next: another game with the same picture */
+    int place;                          /* its entry in the store, once known */
     bool first, settled;                /* first: a favorite or opened lately */
 };
 struct job {
@@ -131,7 +132,7 @@ static bool read_catalog(void)
                 continue;
             if (!systems[system_count].directory[0])
                 memcpy(systems[system_count].directory, path + 14, (size_t)(end - path - 14));
-            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count, .next = -1 };
+            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count, .next = -1, .place = -1 };
             systems[system_count].count++;
         }
         systems[system_count].match = match_system(systems[system_count].directory);
@@ -402,9 +403,9 @@ static void want(struct job *found, int game, struct job **seen, int *seen_count
             break;
         }
     if (known) {
-        e.game = games[game].hash;
+        e.game = games[game].hash, e.about = 0;
         pthread_mutex_lock(&s->lock);
-        store_set(s, &e);
+        store_set(s, &e, &games[game].place);
         pthread_mutex_unlock(&s->lock);
         settle(game, true);
         goto done;
@@ -438,6 +439,37 @@ static const char *index_real_name(uint32_t picture)
     return after < (const char *)list.data + list.head->size && *after == '=' ? after + 1 : name;
 }
 
+/* Year, maker, genre and players. They need no network. */
+static void describe(int g, const char *stem, const struct match_answer *a)
+{
+    const struct match_system *system = systems[games[g].system].match;
+    const struct match_fact *f = system ? match_facts(&list, system, stem, a) : NULL;
+    struct store *s = &systems[games[g].system].store;
+    struct art_about about = { 0 };
+    struct art_entry e = { .game = games[g].hash }, at = { 0 };
+    if (!f)
+        return;
+    about.year = f->year, about.players = f->players;
+    snprintf(about.genre, sizeof(about.genre), "%s", match_fact_text(&list, f->genre));
+    snprintf(about.developer, sizeof(about.developer), "%s", match_fact_text(&list, f->developer));
+    snprintf(about.publisher, sizeof(about.publisher), "%s", match_fact_text(&list, f->publisher));
+    uint32_t sum = match_hash((const char *)&about, sizeof(about));
+    store_get(s, e.game, &e);
+    if (e.about && !memcmp(e.about_sum, &sum, sizeof(e.about_sum)))
+        return;
+    if (!store_add(s, &about, sizeof(about), &at)) {
+        pthread_mutex_lock(&lock);
+        full = true;
+        pthread_mutex_unlock(&lock);
+        return;
+    }
+    e.about = at.at;
+    memcpy(e.about_sum, &sum, sizeof(e.about_sum));
+    pthread_mutex_lock(&s->lock);
+    store_set(s, &e, &games[g].place);
+    pthread_mutex_unlock(&s->lock);
+}
+
 static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int *seen_count)
 {
     struct job j = { .system = games[g].system, .set = -1 };
@@ -456,6 +488,7 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
             j.cart = true;
         }
         if (file[0] && !stat(file, &st) && st.st_size > 0 && st.st_size < (off_t)PNG_MOST) {
+            describe(g, stem, &(struct match_answer){ -1, 0, 0 });
             j.file = strdup(file);
             j.kind = 'O';
             j.picture = art_hash(file) ^ (art_u64)st.st_size * 31 ^ (art_u64)st.st_mtime * 1000003;
@@ -486,6 +519,7 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
     }
     if (!deep && (a.how == 0 || (a.how == 'l' && !(known && old.picture == j.picture))))
         return false;                   /* perhaps its checksum knows better */
+    describe(g, stem, &a);
     if (!a.how) {
         struct art_entry e = { .game = games[g].hash, .picture = list_id };
         struct store *s = &systems[j.system].store;
@@ -493,7 +527,7 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
             return true;
         pthread_mutex_lock(&s->lock);
         if (!old.width)
-            store_set(s, &e);
+            store_set(s, &e, &games[g].place);
         pthread_mutex_unlock(&s->lock);
         pthread_mutex_lock(&lock);
         settle(g, old.width);
@@ -565,10 +599,10 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
         struct art_entry *old, mine = *e;
         mine.game = games[g].hash;
         pthread_mutex_lock(&s->lock);
-        old = store_find(s, mine.game);
+        old = games[g].place >= 0 ? &s->entry[games[g].place] : store_find(s, mine.game);
         bool keeps = old && old->width;
         if (!failed && (mine.width || !keeps))
-            store_set(s, &mine);
+            store_set(s, &mine, &games[g].place);
         pthread_mutex_unlock(&s->lock);
         if (failed)
             given_up++;
@@ -650,11 +684,12 @@ static void *keeper(void *unused)
 /* ---- the network ---- */
 
 /* libretro's own picture server is made for this. The same files on GitHub
- * step in when it is away. */
+ * step in when it is away, or up and empty, as in December 2026. */
 static const char *const hosts[] = { "https://thumbnails.libretro.com", "https://raw.githubusercontent.com/libretro-thumbnails" };
 #define HOSTS 2
 static int64_t host_rests[HOSTS];       /* until then */
 static int host_fails[HOSTS];           /* in a row, without any answer */
+static int first_host, host_lacks;      /* where to ask first; pictures it didn't have but the other did */
 
 static size_t take(char *data, size_t one, size_t n, void *context)
 {
@@ -737,6 +772,8 @@ static bool ended(struct job *j, CURLcode result)
     if (result == CURLE_OK && status == 200 && j->size > 8) {
         curl_easy_cleanup(j->curl);
         j->curl = NULL;
+        if (j->missing >> first_host & 1 && ++host_lacks >= 2)
+            first_host = j->host, host_lacks = 0;       /* don't ask an empty server for every game */
         pthread_mutex_lock(&lock);
         push(&ready, &ready_count, &ready_room, j);
         pthread_cond_signal(&makers_wake);
@@ -788,8 +825,10 @@ static void *network(void *unused)
             pthread_cond_wait(&network_wake, &lock);
         bool over = stop || (!active && job_next == job_count && planned);
         for (int i = 0; i < TRANSFERS && !over; i++)
-            if (!running[i] && !again[i] && job_next < job_count && ready_count <= WAITING)
+            if (!running[i] && !again[i] && job_next < job_count && ready_count <= WAITING) {
                 again[i] = jobs[job_next++];
+                again[i]->host = first_host;
+            }
         pthread_mutex_unlock(&lock);
         if (over)
             break;

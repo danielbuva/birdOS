@@ -14,15 +14,18 @@ import secrets
 import select
 import shutil
 import signal
+import socket
 import ssl
 import subprocess
 import time
+from urllib.parse import urlsplit
 
 DATA = Path("/storage/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
-PHONE = "/flash/bird/bird-phone"
+PHONE = "/usr/bin/bird-phone"
+PATIENCE = 10                   # seconds a server may take to be reachable after Wi-Fi
 SAVING = 30                     # seconds a finished game may still be writing
 
 
@@ -41,7 +44,7 @@ class Trouble(Exception):
 def explain(error):
     """What went wrong, for a person. Never an address, a name or a token."""
     from sync_engine import Busy, Moved
-    from sync_romm import Offline, ServerError
+    from sync_web import Offline, ServerError
     if isinstance(error, Trouble):
         return str(error)
     if isinstance(error, ssl.SSLCertVerificationError):
@@ -138,6 +141,9 @@ class App:
     """One way to sync. A subclass brings its name, its sign-in and its store."""
     TITLE = "SYNC"
     SERVER = "SERVER"
+    ALONE = "GAME NOT ON SERVER"    # why some saves have no place there
+    HINT = ""
+    LEAVE = "SIGN OUT"
 
     def __init__(self, screen, home):
         self.screen, self.home = screen, home
@@ -147,6 +153,7 @@ class App:
         except (OSError, ValueError):
             self.state = {}
         self.wifi = None
+        self.joined = 0
         self.own = ()
 
     def remember(self, **more):
@@ -245,6 +252,9 @@ class App:
             if self.wifi.stdout in ready:
                 line = self.wifi.stdout.readline()
                 if line.startswith(b"ready"):
+                    self.joined = time.monotonic()
+                    if server := self.server():
+                        self.work(lambda note: self.knock(server))
                     return
                 if not line:
                     raise Trouble({69: "This birdOS was made without Wi-Fi.",
@@ -253,6 +263,22 @@ class App:
             elif self.screen.back():
                 self.offline()
                 raise Stopped
+
+    def server(self):
+        """The address everything will go to, once it is known."""
+
+    def knock(self, server):
+        """Names, or a private network such as Tailscale, can be a few seconds
+        behind Wi-Fi. Wait for them here, once, and not in every request."""
+        at = urlsplit(server)
+        while True:
+            try:
+                socket.create_connection((at.hostname, at.port or (443 if at.scheme == "https" else 80)), 2).close()
+                return
+            except OSError:
+                if time.monotonic() - self.joined > PATIENCE:
+                    return              # the request itself will say what is wrong
+                time.sleep(0.3)
 
     def offline(self):
         if self.wifi:
@@ -290,6 +316,12 @@ class App:
     def store(self):
         raise NotImplementedError
 
+    def before(self, note):
+        """In the working process, before anything is compared."""
+
+    def after(self, note):
+        """And once all is done. What it returns is said to the person."""
+
     def sync_of(self, card):
         from sync_engine import Sync
         return Sync(card, self.store(), self.home)
@@ -316,6 +348,7 @@ class App:
 
             def told(action, n=0, all=0, name=""):
                 note(f"{words[action]} {name}" if n else "Comparing", max(0, n - 1), all)
+            self.before(note)
             sync = self.sync_of(self.card())
             result = sync.run(titles, told)
             for item in result.asked[:20]:      # one short question each
@@ -323,6 +356,7 @@ class App:
                     sync.store.describe(item)
                 except (OSError, ValueError):
                     pass
+            result.note = self.after(note) or ""
             return result
         try:
             result = self.work(job)
@@ -334,6 +368,8 @@ class App:
         self.remember(last=int(time.time()), waiting=len(result.asked))
         if result.asked:
             self.conflicts(result)
+        if result.note:
+            self.screen.message(self.TITLE, result.note)
         self.report(result)
         return result
 
@@ -346,7 +382,7 @@ class App:
                   ("ALREADY THE SAME", result.same),
                   ("YOU CHOOSE LATER", [(i.name, "") for i in result.asked]),
                   ("DIDN'T WORK", [(i.name, why) for i, why in result.failed]),
-                  ("GAME NOT ON " + self.SERVER, [(i.name, "") for i in only]),
+                  (self.ALONE, [(i.name, "") for i in only]),
                   ("DELETED ON " + self.SERVER, [(i.name, "") for i in gone])]
         groups = [g for g in groups if g[1]] or [("NO SAVES YET", 0)]
         at = 0
@@ -386,6 +422,7 @@ class App:
                 continue
 
             def job(note):
+                self.before(note)
                 sync, done = self.sync_of(self.card()), []
                 for n, item in enumerate(chosen, 1):
                     note(item.name, n, len(chosen))
@@ -398,6 +435,7 @@ class App:
                         done.append((item.title, explain(error)))
                         if isinstance(error, OSError):
                             break
+                self.after(note)
                 return done
             self.settled()
             self.online()
@@ -467,7 +505,65 @@ class App:
                  else day(self.state["last"]) if self.state.get("last") else "", self.sync),
                 ("SYNC AFTER A GAME", "ON" if after else "OFF", lambda: self.remember(after=not after)),
                 ("OLDER SAVES", "", self.older),
-                ("SIGN OUT", "", self.leave)]
+                (self.LEAVE, "", self.leave)]
+
+    def typed(self, title, *fields):
+        """Text for each (name, label, so far, "text" or "secret"), typed here
+        or on the phone, whichever the person picked. None: back."""
+        if self.state.get("phone"):
+            return self.on_phone(self.TITLE, *((kind, name, label, *([old] if old else []))
+                                               for name, label, old, kind in fields))
+        got = {}
+        for name, label, old, kind in fields:
+            got[name] = self.screen.text(title or label.upper(), self.HINT if name == "address" else "", old, kind == "secret")
+            if got[name] is None:
+                return None
+        return got
+
+    def address(self):
+        while True:
+            pick = self.screen.list("CONNECT TO " + self.SERVER, [("TYPE THE ADDRESS HERE", ""), ("TYPE IT ON YOUR PHONE", "")],
+                                    1 if self.state.get("phone") else 0)
+            if pick is None:
+                return None
+            if pick[0] == "row":
+                self.state["phone"] = pick[1] == 1
+                got = self.typed(None, ("address", "Address of " + self.SERVER, self.state.get("origin", ""), "text"))
+                if got and got["address"].strip():
+                    return got["address"]
+
+    def safe_enough(self, exposed):
+        return not exposed or self.screen.confirm(
+            "NOT ENCRYPTED", "This address is on the internet and has no https. Others on the way could read your sign-in.",
+            "CONNECT ANYWAY", "BACK")
+
+    def by_phone(self, begin, link, code, text):
+        """Show a QR code until the phone said yes. begin() gives an object with
+        wait and ends in seconds, and poll()."""
+        def start(note):
+            note("Asking for a code")
+            sign = begin()
+            sign.web.close()
+            return sign
+        sign = self.work(start)
+
+        def until(note):
+            from sync_web import Offline, ServerError
+            end = time.monotonic() + sign.ends
+            while time.monotonic() < end:
+                time.sleep(sign.wait)
+                try:
+                    if got := sign.poll():
+                        return got
+                except Offline:
+                    pass                # a phone and a server may both nap
+                except ServerError as error:
+                    if error.status >= 500:
+                        continue
+                    raise Trouble(f"{self.SERVER} said no to this handheld." if error.detail == "access_denied" else
+                                  "That code is no longer valid. Try again.") from None
+            raise Trouble("Nobody said yes in time. Try again.")
+        return self.work(until, "qr", "SAY YES ON YOUR PHONE", link(sign), code(sign), text)
 
     def sign_in(self):
         """True once self.state holds a sign-in."""
@@ -570,7 +666,12 @@ def in_background(app, title=None):
             wifi = subprocess.Popen([shutil.which(PHONE) or PHONE, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             try:
                 if wifi.stdout.readline().startswith(b"ready"):
+                    running.joined = time.monotonic()
+                    if running.server():
+                        running.knock(running.server())
+                    running.before(lambda *a: None)
                     result = running.sync_of(card).run([title] if title else None)
+                    running.after(lambda *a: None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))
                     elif result.asked:
@@ -578,6 +679,7 @@ def in_background(app, title=None):
                     print(f"sent {len(result.sent)}, received {len(result.fetched)}, to choose {len(result.asked)}, "
                           f"failed {len(result.failed)}")
             finally:
+                running.offline()
                 wifi.stdin.close()
                 wifi.wait()
         except Exception as error:

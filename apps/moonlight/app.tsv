@@ -1,0 +1,14 @@
+birdapp	1
+id	moonlight
+number	1
+version	0.1
+name	Moonlight
+about	Play the games of your PC over Wi-Fi
+license	GPL-3.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/app
+row	play	MOONLIGHT
+needs	sound
+needs	wifi
+job	stream
+pick	FROM A PC WITH SUNSHINE. LEAST DELAY

@@ -58,7 +58,7 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
         result["kernel_extents"] = extents(kernel)
     result["running"] = running
     if action == "install":
-        shutil.rmtree(incoming)
+        u.clear(incoming)
     print(u.encode(result).decode())
 
 
@@ -73,7 +73,8 @@ def host(action, *args):
     def send(folder, names, into):
         tar = subprocess.Popen(["tar", "--format", "ustar", "-cf", "-", "-C", folder, *names], stdout=subprocess.PIPE,
                                env=dict(os.environ, COPYFILE_DISABLE="1"))
-        ssh(f"rm -rf {into} && mkdir -p {into} && tar -xf - -C {into}", stdin=tar.stdout)
+        # What a cut left without a name can't be deleted (offline.clear).
+        ssh(f"rm -rf {into}; [ ! -e {into} ] || mv {into} {into}.lost-$(date +%s); mkdir -p {into} && tar -xf - -C {into}", stdin=tar.stdout)
         if tar.wait():
             raise SystemExit("could not read the files to send")
 

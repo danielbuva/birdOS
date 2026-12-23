@@ -14,7 +14,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[3]
 CC = os.environ.get("CC", "clang")
-FLAGS = ["-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/phone"]
+FLAGS = ["-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/tools/phone", f"-I{ROOT}/apps/kit"]
+KIT = [f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c"]
 passed = 0
 
 
@@ -118,6 +119,12 @@ def seen(path):
 
 
 def main():
+    if sys.platform != "linux":
+        print("SKIP: the transfer server needs Linux's headers")
+        sys.exit(77)
+    if not shutil.which(CC):
+        print(f"SKIP: no {CC} on this host")
+        sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-transfer.") as temporary:
         temporary = Path(temporary)
         card = temporary / "card"
@@ -135,7 +142,7 @@ def main():
         source = generated / "transfer.c"
         shutil.copy(ROOT / "apps/file-transfer/transfer.c", source)
         program = temporary / "transfer"
-        compile_(source, program, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DTRANSFER_UNSAVED="{temporary}/unsaved-*"')
+        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DTRANSFER_UNSAVED="{temporary}/unsaved-*"')
 
         door(program, card)
         files(program, card, unsaved)

@@ -19,6 +19,9 @@ RINT_ERRORS = {f"rint-{bit}": 1 << bit for bit in (1, 6, 8, 9, 10, 11, 12, 13, 1
 RINT_ERRORS["crc"] = 1 << 7
 
 
+MARK = struct.pack("<I", 0xdeadb12d)    # card-landed, in each piece's last word before the transfer
+
+
 def chain(read, base, dlba, dest, length):
     """Decode word addresses. Check each buffer and link *before* writing RAM."""
     assert base == dlba << 2 and base % 64 == 0
@@ -51,7 +54,10 @@ class Engine:
         self.base = boot.sym["bird_des"]
         assert 0x4ff80000 == boot.sym["__bss_start"] <= self.base
         assert self.base + 12 * 16 <= boot.sym["__bss_end"] <= 0x4ff81000
-        self.target, self.mode = boot.fault or ((boot.fail, "crc") if boot.fail >= 3 else (0, ""))
+        self.landed = boot.landed
+        # card-idma leaves anything below 4 KiB to the CPU, such as bird-boot's tree.
+        self.bulk = {part for part, (_, blocks) in enumerate(boot.expected, 1) if part >= 3 and blocks >= 8}
+        self.target, self.mode = boot.fault or ((boot.fail, "crc") if boot.fail in self.bulk else (0, ""))
         self.current = ""
         self.active = self.stopping = self.unstoppable = self.may_write = False
         self.hard_resets = self.aborts = self.retry = self.bytes = 0
@@ -110,7 +116,7 @@ class Engine:
             elif value & ENABLE and not h[0] & ENABLE:
                 assert not self.active and not value & AHB and not self.retry
                 self.part = len(b.transfers)
-                assert self.part in (3, 4, 5)
+                assert self.part in self.bulk
                 self.current = self.mode if self.target == self.part else ""
                 self.started, self.stopped = b.now, None
                 self.stopping = False
@@ -172,7 +178,12 @@ class Engine:
         self.desc = chain(b.uc.mem_read, self.base, h[0x84], dest, len(buf))
         self.tables.append((self.part, len(self.desc), dest, end))
         # Avoid accidental reliance on zero-filled or already correct data.
+        ends = [addr + size - 4 for _, addr, size in self.desc]
+        words = [bytes(b.uc.mem_read(at, 4)) for at in ends]
+        assert (words == [MARK] * len(ends)) == self.landed
         b.uc.mem_write(dest, bytes([0xa5]) * len(buf))
+        for at, word in zip(ends, words):
+            b.uc.mem_write(at, word)
         h[0x20] = 0
         h[0x38] = 0 if self.current == "no-cmd" else CMD
         if self.current == "early-auto":
@@ -199,8 +210,9 @@ class Engine:
             desc, dest, size = self.desc[self.closed]
             flags, = struct.unpack("<I", uc.mem_read(desc, 4))
             assert flags & OWN
-            uc.mem_write(dest, self.buf[self.offset:self.offset + size])
-            self.bytes += size
+            if mode != f"vanished-{self.closed}":    # reported as done, never in RAM
+                uc.mem_write(dest, self.buf[self.offset:self.offset + size])
+                self.bytes += size
             self.offset += size
             self.closed += 1
             if mode != "no-owner" or self.closed != 1:
@@ -222,7 +234,7 @@ class Engine:
         mode, h = self.current, self.h
         self.stopped = self.b.now
         assert self.started is not None and self.stopped - self.started <= 1_525_000
-        if not mode or mode in CLEAN:
+        if not mode or mode in CLEAN or mode.startswith("vanished-"):
             assert self.active and self.finished and self.offset == len(self.buf)
         elif mode in SETUP:
             assert not self.active and 9000 <= self.stopped - self.started <= 11000
@@ -280,7 +292,7 @@ class Engine:
         assert b.inits == b.first_inits + failed
         expected = []
         for part in range(1, len(b.transfers) + 1):
-            engine = part >= 3 and (not failed or part <= n)
+            engine = part in self.bulk and (not failed or part <= n)
             if not (part == n and self.mode in SETUP):
                 expected.append((part, engine))
             if part == n and failed and self.mode not in NO_RETRY:
@@ -289,7 +301,7 @@ class Engine:
         assert self.retry == int(failed and self.mode not in NO_RETRY)
 
 
-def faults(Boot, pkg, sd):
+def faults(Boot, pkg, sd, tables, landed):
     """Every payload in every card mode, plus individual fault bits and orderings."""
     cases = [(mode, part, caps) for mode in ("crc", "bus", "stuck", "no-owner")
              for part in (3, 4, 5) for caps in sd.MODES]
@@ -298,6 +310,9 @@ def faults(Boot, pkg, sd):
     cases += [(mode, 4, sd.BOTH) for mode in RINT_ERRORS if mode != "crc"]
     cases += [(mode, part, sd.BOTH) for mode in sorted(special - {"bus", "stuck", "no-owner", *DELAYED_PIO})
               for part in (3, 4, 5)]
+    if landed:
+        cases += [(f"vanished-{piece}", part, sd.BOTH) for part, pieces, *_ in tables for piece in range(pieces)]
+    cases = [case for case in cases if case[1] in {part for part, *_ in tables}]
     for i, (mode, part, caps) in enumerate(cases):
         try:
             boot = Boot(pkg, caps, fail=part if mode in NO_RETRY or mode in BAD_PIO else 0, low=bool(i % 2),
@@ -308,6 +323,8 @@ def faults(Boot, pkg, sd):
     # Start recovery at BL31. Each individual FIFO delay fits inside the
     # two-second command limit. Only a shared deadline can expire on the DTB.
     for mode, fail in (("pio-slow", 0), ("pio-budget", 5)):
+        if fail and len(tables) < 3:
+            continue    # the shared deadline needs a third slow read, and a tree of one sector is none
         boot = Boot(pkg, sd.BOTH, fail=fail, fault=(3, mode))
         boot.check()
         start, = struct.unpack("<Q", boot.uc.mem_read(pkg.sym["bird_failed"], 8))
@@ -316,5 +333,6 @@ def faults(Boot, pkg, sd):
             assert 5000 <= elapsed <= 5001 and boot.now - boot.dma.pio_start < DELAYED_PIO[mode]
         else:
             assert 4200 <= elapsed < 5000
-    print(f"PASS {len(cases) + len(DELAYED_PIO)} IDMA replays. Descriptor bounds, completion order, "
-          "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery.")
+    print(f"PASS {len(cases) + len(tables) - 1} IDMA replays. Descriptor bounds, completion order, "
+          "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery."
+          + (f" A piece that never reached RAM is noticed in all {sum(n for _, n, *_ in tables)} places." if landed else ""))

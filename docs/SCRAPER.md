@@ -9,8 +9,8 @@ and keeps everything so far, and opening it again goes on there. A card that is 
 without Wi-Fi.
 
 State: tested on a computer and as the finished ARM program in an emulator. **Nothing here was measured on a
-handheld.** The menu doesn't show pictures yet: how that looks is dani's decision, and until then the app's own
-screen is the only place to see them.
+handheld.** The menu part is being built: how pictures show becomes a setting of the menu, and by default the list slides left and
+a larger picture with details appears on the right (dani, 2026-12-23).
 
 ## Why not like the others
 
@@ -24,7 +24,7 @@ screen is the only place to see them.
 
 The slow and fragile step is the same everywhere: asking a service "what is this game?" thousands of times. We
 answer it **before** the app is shipped. The names of all 266,205 pictures in libretro's collections, and the
-checksums and arcade names that lead to them, are one 8 MB file in the package. The handheld matches the whole card
+checksums and arcade names that lead to them, are one 11 MB file in the package. The handheld matches the whole card
 offline, then only downloads finished picture files, eight at a time. No service learns what is on the card except
 through the pictures it is asked for.
 
@@ -57,15 +57,33 @@ picture, and ports bring one through `gameinfo.xml`. Favorites and recent games 
 
 To use another picture for a game, put a PNG there and open the scraper again. JPEG isn't read.
 
+## Details
+
+Year, maker, publisher, genre and number of players come from the index too, so they appear without any network, also for a
+game without a picture. They are found by the file's name, or by the name of the picture the game got.
+
+- Of the 5,986 games on the project's list, 5,655 got details.
+- libretro's lists say most of it. For arcade, DOS, computers, PSP, DS and the disc systems they lack a lot, and Wikidata
+  fills those gaps, only where a single game has that title on that system. The USA and world release wins over the
+  European and Japanese one. The same title may have other years elsewhere.
+- They are what volunteers wrote down, so single facts can be wrong. libretro's list says 2007 for Mario Kart DS.
+- **No descriptions.** The record has room for one, but the menu has not, and Wikipedia is the only source we found with a
+  license that lets us ship texts. Those of ScreenScraper, TheGamesDB, MobyGames and OpenVGDB have no clear one.
+
 ## The index
 
-`picture-index.py` makes `picture-index.bin` on a computer in about 20 seconds. It fetches file **names** from Git,
-no pictures, and keeps each collection's commit. New pictures reach people with a new version of the app.
+`picture-index.py` makes `picture-index.bin` on a computer. It fetches file **names** from Git,
+no pictures, keeps each collection's commit, and asks Wikidata once for each system. New pictures and corrected details
+reach people with a new version of the app.
 
 ## Fetching
 
 - `thumbnails.libretro.com` first, because it exists for this. The same files at GitHub second, pinned to the
-  index's commit. "Not found" tries the other one. A host that fails or asks for a pause is left alone for as
+  index's commit. "Not found" tries the other one, and after two such pictures the other one is asked first.
+  That matters today: on 23 December 2026 libretro's server answers but holds no files, and
+  [its maintainers are restoring it](https://forums.libretro.com/t/thumbnail-server-down/51676). Everything
+  works through GitHub meanwhile. How many pictures GitHub gives one address in an hour isn't known; when it asks for a
+  pause, the app waits and goes on. A host that fails or asks for a pause is left alone for as
   long as it says, or 60 seconds, and the other one goes on alone.
 - Wi-Fi is asked for through `bird-phone online` only once a picture is missing, and let go with the last one.
   Without a saved network the app offers the Wi-Fi screen. If the network goes, it tries again by itself.
@@ -80,27 +98,29 @@ In the app's own folder, `Bird/app-files/scraper/`, for each system folder:
 | File | |
 | --- | --- |
 | `SYSTEM.a`, `SYSTEM.b` | The same table in turns, with a serial number and a sum. The newest whole one counts, so a power cut can't lose the older one. Nothing is renamed, because exFAT can't do that safely |
-| `SYSTEM.pix` | All its pictures, only ever added to, each on a sector boundary |
+| `SYSTEM.pix` | All its pictures and details, only ever added to, each on a sector boundary |
 
-A picture is at most 320x320 in BC1 blocks (half a byte for each pixel), with the same one at a quarter of the size right
-behind it. 5,687 test pictures took 208 MB.
+A picture is at most 288x272, the room beside the menu's list, so the menu never scales. It is stored in BC1 blocks (half a
+byte for each pixel), with the same one at a quarter of the size right behind it. Details are one sector, `struct art_about`:
+year, players, genre, developer, publisher, all short plain text.
 
 **For a frontend, `bird-art.h` is all there is.** It needs no libc, allocates nothing and knows no picture format:
 
 1. When a system is opened: read the newer table into memory, `art_check`. 32 bytes for each game.
-2. When the highlight rests: `art_find`, one read of about 40 KB (or 2.5 KB for the small one), `art_draw`.
+2. When the highlight rests: `art_find`, one read of up to 42 KB (or 2.7 KB for the small one), `art_draw`. For the
+   details, one read of 512 bytes at `about * 512`, if `about` isn't 0. A game can have either without the other.
 
 The key is the path in [library.catalog](LIBRARY_INDEX.md), so a moved or renamed game loses its picture until the next run.
 No files, no work: a menu without the app only finds nothing to open.
 
 ## What it costs
 
-On a computer, against a stand-in server: 5,687 pictures in 21 s with 46 MB of memory at most, and a second run over
-the finished card in 0.08 s with no request at all. One picture takes 12 ms to make and 0.08 ms to draw there. The
+On a computer, against a stand-in server: 5,687 pictures in 28 s with 52 MB of memory at most and 175 MB on the card, and a second run over
+the finished card in 0.15 s with no request at all. One picture takes 12 ms to make and 0.08 ms to draw there. The
 handheld will be several times slower, but with three makers the network should stay the limit.
 Nothing runs once the app is closed.
 
-The package is 5 MB: a static program of 1.2 MB, the index and a list of certificates.
+The package is 6 MB: a static program of 1.2 MB, the index and a list of certificates.
 
 ## Left out on purpose
 
@@ -110,8 +130,6 @@ The package is 5 MB: a static program of 1.2 MB, the index and a list of certifi
 - **An image service that shrinks pictures first.** It would cut the download by about nine tenths, but a third party would
   see every request and could stop at any time.
 - **Taking out replaced pictures.** The old one stays in `.pix` as unused bytes. Deleting the app's data starts clean.
-- **Year, maker and players.** libretro's lists hold them by checksum, offline. A good next step for the Metadata row
-  once something shows them.
 
 ## Building and testing
 
@@ -137,6 +155,6 @@ Rejected if: a button press waits for a download, Wi-Fi stays on afterwards, or 
 ## Credits
 
 Pictures: the volunteers of [libretro-thumbnails](https://github.com/libretro-thumbnails). They are fetched by the
-person's own handheld and never shipped by us. Names and checksums: [libretro-database](https://github.com/libretro/libretro-database),
-CC BY-SA 4.0, and the index made from it carries the same license. Inside the program: curl, Mbed TLS, libpng, zlib. Their
+person's own handheld and never shipped by us. Names, checksums and details: [libretro-database](https://github.com/libretro/libretro-database),
+CC BY-SA 4.0, and the index made from it carries the same license. More details: [Wikidata](https://www.wikidata.org), CC0. Inside the program: curl, Mbed TLS, libpng, zlib. Their
 licenses are in the package.

@@ -334,11 +334,12 @@ before `/init`. On C, with the canonical build:
 
 **Two opt-in trials. The early wake [passes on the emulated
 board](../tools/cloud/README.md#boot-order-guest) and has started on A from
-memory, in no build.** First figures from A, 2026-12-23, n=2 each, kernel time:
-wake sent at 128 ms instead of 138 to 142, picture on at 250 instead of 263,
-menu usable at 127 to 129 either way. One of the two early starts was slower to
-storage and applications (497 and 930 ms against about 425 and 785), the other
-was not, so that needs the full ten starts. The shorter waits have run on no
+memory, in no build.** Figures from A, 2026-12-23, n=5 each, kernel time:
+wake sent at 128 ms instead of 138, picture on at 250 (250 to 253) instead of
+263 (260 to 263), menu usable at 127 to 129 either way. Applications ready at a
+median of 790 ms either way, but two early starts were slow (850 and 930; the
+others 780 to 810). Slow starts of 870 also occur without the option (two of ten
+under Loader 2), so the cause is open. The shorter waits have run on no
 unit. The menu
 draws into memory about 0.14 s into the kernel, but the panel needs longer to
 show it. The original panel's controller is an NV3052C, set up over a GPIO

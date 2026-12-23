@@ -6,7 +6,7 @@ the handheld (**Manage > Software > Applications**) or by copying one file to th
 
 State: **format 1 is a draft to build against. No app, store or key is in any build, and nothing is
 published.** The tool that makes packages works on a computer. On the handheld's side, adding, updating, removing, starting and the
-hooks are written and tested on a computer with real packages (branch `dani/project-thread-27ss15`, on no unit). The store's screen is being written. What is firm and what may still move: [the list](#what-may-still-change).
+hooks are written and tested on a computer with real packages (branch `dani/project-thread-27ss15`, on no unit). The store's screen works there too, with the same tests. What is firm and what may still move: [the list](#what-may-still-change).
 
 > **Build 16 is not cut yet and comes from main.** Files in `apps/` and docs may go to main. Changes to
 > base files (`supervisor.sh`, the launcher, `bird-*.c`, the updater) stay on your own branch until the coordinator says
@@ -102,7 +102,7 @@ use what every birdOS has. A piece that several apps and the store need, such as
 ### What every birdOS has
 
 Format 1 promises the C library, libstdc++, SDL2, EGL and GLES, the audio client libraries,
-Bash, BusyBox, Python 3, `mpv`, `curl` and the root certificates. `app.py pack` lists every library your programs ask for and refuses one that is
+Bash, BusyBox, Python 3, `mpv`, `curl` with `libcurl.so.4`, and the root certificates. `app.py pack` lists every library your programs ask for and refuses one that is
 neither in `lib/` nor on that list (`tools/apps/system-1.txt`). SDL2's extras (image, mixer, ttf,
 net) may become optional parts, so bring them. A static program is
 the safest: it survives every birdOS update. Use musl for those. Dynamic programs must
@@ -166,8 +166,8 @@ download goes on where it stopped. For adding without Wi-Fi, the same file can l
 
 ### Wi-Fi
 
-An app never talks to NetworkManager itself. It runs `bird-phone`, which the file transfer thread builds as an idle
-file of birdOS (planned, on a branch until build 16 is frozen):
+An app never talks to NetworkManager itself. It runs [`bird-phone`](TRANSFER.md#wi-fi-for-a-job), an idle
+file of birdOS (built and host-tested, joins the base once build 16 is frozen):
 
 - `bird-phone online` joins the saved network, prints `ready ADDRESS open|locked` and keeps Wi-Fi on until its input closes or
   its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect. 78: no saved network yet.
@@ -183,14 +183,15 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | --- | --- |
 | `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. 10 seconds at most, no screen. For an alarm that must be set again |
 | `on online FLAG PROGRAM` | Once per Wi-Fi connection that something else made, only if `HOME/FLAG` exists. 60 seconds at most, and Wi-Fi stays on until it ends |
+| `on wifi FLAG PROGRAM` | As long as Wi-Fi is on, whoever turned it on, and only if `HOME/FLAG` exists. For a private network such as Tailscale. No time limit, one per app, at normal priority. It doesn't keep Wi-Fi on. SIGTERM ends it before the network goes down, and SIGKILL two seconds later |
 | `on after-game PROGRAM` | After a game, once the menu is up. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
 | `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
 | Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
 
-Hook programs run at idle priority for CPU and card, with the same variables as the app and no output kept.
-They work through `bird-scope hook start|online|after-game ADDRESS|waiting`, which returns when all of them have ended (not for
-`waiting`), and `bird-scope hook stop after-game`, which returns when nothing of them is left.
+All but `on wifi` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
+They work through `bird-scope hook start|online|after-game ADDRESS|waiting|wifi`, which returns when all of them have ended (at once for
+`waiting` and `wifi`), and `bird-scope hook stop after-game|online|wifi`, which returns when nothing of them is left.
 
 Need another one? Ask in "Build the birdOS app store" before building it.
 
@@ -277,8 +278,14 @@ than the installed one is refused. The worst a changed catalogue can do is hide 
 Rules for the screen: free space and size before A, what is kept before removing, progress on every wait, B
 leaves every wait, nothing runs after it closes. It opens at once with what is installed, also without Wi-Fi.
 
+Downloads, updates and new lists come behind the first picture. Without Wi-Fi the installed apps and the last
+list are there. After adding, A opens the app at once.
+
 **Without Wi-Fi:** copy a `.birdapp` to the top of the games drive, as with an update, and open the store. It
-offers "ADD CLOCK 1.0?" and removes the copy afterwards.
+stands first in the list as "ADD FROM CARD", and the copy is removed once the app is in. Big downloads can lie beside it.
+
+**On a new card:** the configurator puts the chosen apps and their list into the image
+([how](CHOICES.md#in-the-browser), on the same branch, switched off).
 
 ## What may still change
 
