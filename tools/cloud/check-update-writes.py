@@ -762,7 +762,11 @@ def main():
             case("rescue-go-back", updated, lambda card: rescuer.boot(card, "A", release=new), both, both, kept)
         (after/"boot/bird-releases"/new/"KERNEL").write_bytes(b"rot")
         (after/"boot/bird-releases"/new/".complete").unlink()
-        (after/"data/Bird/runtime"/new/u.SYSTEM).unlink()
+        # One damaged file that is still there, and one that is gone.
+        with (after/"data/Bird/runtime"/new/u.SYSTEM).open("r+b") as f:
+            f.seek(MIB)
+            f.write(b"rot")
+        (after/"data/Bird/runtime"/new/"components.json").unlink()
         os.truncate(after/"data"/u.STORAGE, len(update_guest.STORAGE_SEED))
         shutil.copytree(work/new, after/"data/Bird/incoming"/new)
         damaged = guest.card("damaged", after)

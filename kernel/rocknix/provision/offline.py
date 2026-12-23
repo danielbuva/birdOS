@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -36,7 +37,7 @@ SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
-FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: only FAT answers.
+FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
 PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz"}  # What the loader reads.
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
@@ -234,14 +235,12 @@ def note_choices(data, desc, wanted):
     target, temp = data/CHOICES, data/(CHOICES + ".new")
     if os.path.lexists(target) and regular(target).read_bytes() == body:
         return
-    if os.path.lexists(temp):
-        regular(temp).unlink()
+    drop(temp)
     with temp.open("xb") as f:
         f.write(body)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(temp, target)
-    sync_volume(data)
+    put_over(temp, target)
 
 
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
@@ -481,6 +480,59 @@ def sync_volume(path):
         os.close(fd)
 
 
+def erase(paths, done=lambda: None, strict=True):
+    """Delete files and empty folders, so that no name on the card ever leads to
+    blocks that are already free. Linux frees them at the last close, and flushes
+    the free-space map before the folder. After a cut between the two a new save
+    got a deleted file's blocks, and a computer's disk check gave them back to
+    the deleted one. Here the names are off the card first. A cut then costs
+    free space at most."""
+    held, last = [], None
+
+    def release():
+        try:
+            if held:
+                sync_volume(last)
+        finally:
+            while held:
+                os.close(held.pop())
+
+    try:
+        for path in paths:
+            try:
+                held.append(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+                (path.rmdir if stat.S_ISDIR(os.fstat(held[-1]).st_mode) else path.unlink)()
+                last = path.parent
+            except OSError:
+                if strict:
+                    raise
+            done()
+            if len(held) >= 256:
+                release()
+    finally:
+        if last is None:  # Nothing is deleted, so there is nothing to order.
+            while held:
+                os.close(held.pop())
+        release()
+
+
+def drop(path):
+    """One reserved name, if a power cut left it."""
+    if os.path.lexists(path):
+        erase([regular(path)])
+
+
+def put_over(path, target):
+    """Rename, with the old file's blocks held until its name is off the card."""
+    old = os.open(target, os.O_RDONLY) if os.path.lexists(target) else None
+    try:
+        os.replace(path, target)
+        sync_volume(target.parent)
+    finally:
+        if old is not None:
+            os.close(old)
+
+
 def fat_runs(fd):
     """Clusters in each piece of a file on FAT, in file order."""
     import fcntl
@@ -565,23 +617,17 @@ def kernel_pieces(root):
 
 def drop_gap(root):
     # Left by a power cut, it would count as used space.
-    if os.path.lexists(root/GAP):
-        regular(root/GAP).unlink()
-        sync_volume(root)
+    drop(root/GAP)
 
 
 def on_fat(path):
+    """By the number statfs starts with. exFAT answers FAT's questions too since
+    Linux 6, but refuses to exchange two files."""
     if sys.platform != "linux":
         return False
-    import fcntl
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        fcntl.ioctl(fd, FAT_ATTRIBUTES, bytes(4))
-        return True
-    except OSError:
-        return False
-    finally:
-        os.close(fd)
+    import ctypes
+    found = (ctypes.c_long*32)()
+    return ctypes.CDLL(None).statfs(os.fsencode(path), found) == 0 and found[0] == 0x4d44
 
 
 def exchange(one, other):
@@ -601,10 +647,7 @@ def tidy(flash):
     left = [flash/"extlinux"/SCRATCH, flash/"bird-releases"/SCRATCH, flash/"bird-releases"/GAP]
     left = [p for p in left if os.path.lexists(p)]
     left += [p for p in flash.iterdir() if re.fullmatch(r"FSCK\d{4}\.REC", p.name, re.I)]
-    for path in left:
-        regular(path).unlink()
-    if left:
-        sync_volume(flash)
+    erase(regular(path) for path in left)
 
 
 def ready(flash):
@@ -626,7 +669,10 @@ def ready(flash):
 def clear(folder):
     """Delete a folder. A cut can leave a file on exFAT without its name. Linux
     does not list it and does not delete what holds it: that goes out of the way."""
-    shutil.rmtree(folder, ignore_errors=True)
+    if not os.path.lexists(folder):
+        return
+    erase([*(Path(top)/name for top, folders, files in os.walk(folder, topdown=False) for name in files + folders),
+           folder], strict=False)
     if not os.path.lexists(folder):
         return
     home = next((p for p in folder.parents if p.name == "Bird"), None)
@@ -641,8 +687,7 @@ def publish(source, target, expected, path):
     if not target.parent.exists():
         target.parent.mkdir(parents=True)
         sync_volume(target.parent)
-    if os.path.lexists(path):
-        regular(path).unlink()
+    drop(path)
     temp = path.open("xb")
     try:
         with temp:
@@ -650,6 +695,9 @@ def publish(source, target, expected, path):
                 require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
                 if target.name in PLACED:
                     place(temp.fileno(), expected[0], path.with_name(GAP))
+                elif not on_fat(path):  # Marked used on the card before anything fills them.
+                    temp.truncate(expected[0])
+                    sync_volume(path.parent)
                 shutil.copyfileobj(f, temp)
             temp.flush()
             os.fsync(temp.fileno())
@@ -661,14 +709,13 @@ def publish(source, target, expected, path):
         # before the name points to the new ones. A cut between the two, then
         # the check at start-up, left the selector empty.
         exchanged = os.path.lexists(target) and on_fat(path)
-        (exchange if exchanged else os.replace)(path, target)
+        (exchange if exchanged else put_over)(path, target)
     except BaseException:
-        path.unlink(missing_ok=True)
+        drop(path)
         raise
-    sync_volume(target.parent)
     if exchanged:
-        path.unlink()  # The old file.
-        sync_volume(path.parent)
+        sync_volume(target.parent)
+        erase([path])  # The old file.
 
 
 def staging(dest):
@@ -776,8 +823,7 @@ def stage(source, dest, files, checkpoint):
     partial = staging(dest)
     partial.mkdir(exist_ok=True)
     sync_volume(partial.parent)
-    if os.path.lexists(partial/SCRATCH):
-        regular(partial/SCRATCH).unlink()
+    drop(partial/SCRATCH)
     drop_gap(partial)
     for name in sorted(files, key=lambda k: (k == ".complete", k)):
         path = partial/name
@@ -816,14 +862,15 @@ def retire(root, present, checkpoint, files):
     if present is None:
         return
     require(root.is_dir() and not root.is_symlink(), "changed retirement tree")
-    for name, original in present.items():
-        # Catch a replaced/edited entry between verification of both volumes
-        # and its unlink. Not a substitute for exclusive card access (FAT times
-        # can be coarse). No second read of the entire retiring SYSTEM.
-        path = root/name
-        require(identity(path) == original, "retirement candidate changed after verification")
-        path.unlink()
-        checkpoint("cleanup")
+
+    def verified():
+        for name, original in present.items():
+            # Catch a replaced/edited entry between verification of both volumes
+            # and its unlink. Not a substitute for exclusive card access (FAT times
+            # can be coarse). No second read of the entire retiring SYSTEM.
+            require(identity(root/name) == original, "retirement candidate changed after verification")
+            yield root/name
+    erase(verified(), lambda: checkpoint("cleanup"))
     allowed = owned_directories(files)
     for directory in sorted(root.rglob("*"), reverse=True):
         require(directory.relative_to(root).as_posix() in allowed, "changed retirement directory")
@@ -949,8 +996,7 @@ def restore(flash, data, bundle, public, release, *, capacity=lambda path: shuti
     ready(flash)
     for root, key, changes, interrupted in plans:
         if interrupted:
-            regular(root/SCRATCH).unlink()
-            sync_volume(root)
+            drop(root/SCRATCH)
         for name in sorted(changes, key=lambda k: (k == ".complete", k)):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
@@ -1194,7 +1240,7 @@ def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda
     else:  # A cut may have staged a part that is no longer wanted.
         for name in target.get("packs", {}):
             if name not in wanted:
-                (staging(runtime)/pack_file(name)).unlink(missing_ok=True)
+                drop(staging(runtime)/pack_file(name))
     drop_gap(staging(boot))
     charged = {}
     for dest, key, listed in ((runtime, "runtime", files), (boot, "boot", target["boot"])):
@@ -1235,7 +1281,7 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     tidy(flash)
     for left in (data/"Bird/runtime").glob(".*.deleting"):
         clear(left)
-    (data/"Bird/runtime"/SCRATCH).unlink(missing_ok=True)
+    drop(data/"Bird/runtime"/SCRATCH)
     for name in stored_builds(data):
         if name == active["release"]:
             continue
@@ -1262,7 +1308,7 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
             scratch = path.with_name(SCRATCH)
             os.replace(path, scratch)
             sync_volume(data)
-            scratch.unlink()
+            erase([scratch])
             checkpoint("cleanup")
         sync_volume(data)
     return dict(action="accepted", release=active["release"])
@@ -1308,8 +1354,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
     for root, key, changes, interrupted in plans:
         root.mkdir(parents=True, exist_ok=True)
         if interrupted:
-            regular(root/SCRATCH).unlink()
-            sync_volume(root)
+            drop(root/SCRATCH)
         for name in sorted(changes, key=lambda k: (k == ".complete", k)):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
