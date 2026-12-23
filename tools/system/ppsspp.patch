@@ -1,7 +1,7 @@
 birdOS in PPSSPP 2.0.2. The fixed folders, the hidden mouse and the sound of a
 second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
-Saves, the resume point and the end of a dry movie queue are ours. SDL has
-read the list of controllers already.
+Saves, the resume point, the end of a dry movie queue and drawing every picture
+while a PSP dialog is up are ours. SDL has read the list of controllers already.
 
 --- a/Common/Serialize/Serializer.cpp
 +++ b/Common/Serialize/Serializer.cpp
@@ -148,6 +148,21 @@ read the list of controllers already.
  	INFO_LOG(Log::System, "emuThreadState was set to QUIT_REQUESTED, left EmuThreadFunc loop. Setting state to STOPPED.");
  
  	// This normally calls NativeShutdownGraphics()
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -998,6 +998,12 @@ void __DisplayFlip(int cyclesLate) {
+ 	if (numSkippedFrames >= maxFrameskip || gpu->GetRecorder()->IsActivePending()) {
+ 		skipFrame = false;
+ 	}
++	// A game may draw its picture on one side of the flip and have the PSP's dialog drawn over it on
++	// the other. Skipping then shows the picture without the dialog in turn with one that only ever gets
++	// more dialogs on top, so the screen flashes for as long as the dialog is up.
++	if (PPGeDrawsNow()) {
++		skipFrame = false;
++	}
+ 
+ 	if (skipFrame) {
+ 		// Tell the emulated GPU to skip the next frame.
 --- a/Core/HW/MediaEngine.cpp
 +++ b/Core/HW/MediaEngine.cpp
 @@ -246,6 +246,12 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
@@ -324,6 +339,53 @@ read the list of controllers already.
  	// Cycle through the 5 savestate slots
  	void PrevSlot();
  	void NextSlot();
+--- a/Core/Util/PPGeDraw.cpp
++++ b/Core/Util/PPGeDraw.cpp
+@@ -418,6 +418,9 @@ const u8 *PPGeAtlasGetData() {
+ 	return g_atlasImageData;
+ }
+ 
++// Frames since a dialog was drawn, up to 2. Not saved: a dialog that is up draws again right away.
++static int framesSinceDraw = 2;
++
+ void PPGeBegin() {
+ 	if (!dlPtr)
+ 		return;
+@@ -469,6 +472,7 @@ void PPGeEnd()
+ 
+ 	if (dataWritePtr > dataPtr) {
+ 		// We actually drew something
++		framesSinceDraw = 0;
+ 		gpu->EnableInterrupts(false);
+ 		NotifyMemInfo(MemBlockFlags::WRITE, dlPtr, dlWritePtr - dlPtr, "PPGe ListCmds");
+ 		u32 list = hleCall(sceGe_user, u32, sceGeListEnQueue, currentMIPS, dlPtr, dlWritePtr, -1, listArgs.ptr);
+@@ -1495,7 +1499,15 @@ void PPGeImage::SetTexture() {
+ 	}
+ }
+ 
++bool PPGeDrawsNow() {
++	return framesSinceDraw < 2;
++}
++
+ void PPGeNotifyFrame() {
++	if (framesSinceDraw < 2) {
++		framesSinceDraw++;
++	}
++
+ 	if (textDrawer) {
+ 		textDrawer->OncePerFrame();
+ 	}
+--- a/Core/Util/PPGeDraw.h
++++ b/Core/Util/PPGeDraw.h
+@@ -108,6 +108,8 @@ void PPGeScissor(int x1, int y1, int x2, int y2);
+ void PPGeScissorReset();
+ 
+ void PPGeNotifyFrame();
++// Whether a dialog was drawn in this frame or the one before.
++bool PPGeDrawsNow();
+ const u8 *PPGeAtlasGetData();
+ 
+ class PPGeImage {
 --- a/Core/Util/PathUtil.cpp
 +++ b/Core/Util/PathUtil.cpp
 @@ -103,8 +103,9 @@ Path GetPSPFolderOf(const Path &memStickDirectory) {

@@ -69,12 +69,17 @@ body = (body.replace(module, module[:-8] + struct.pack("<II", E, E + 40)) + tabl
 segment = struct.pack("<8I", 1, 0x100, base, 0x100 + 256, len(body), len(body), 7, 0x40)
 elf = (b"\x7fELF\1\1\1" + b"\0" * 9 + struct.pack("<HHIIIIIHHHHHH", 2, 8, 1, C, 52, 0, 0x10a23001, 52, 32, 1, 40, 0, 0) +
        segment).ljust(0x100, b"\0") + body
-s = sfo(dict(DISC_ID="ULUS99999", TITLE="Made up", CATEGORY="UG", DISC_VERSION="1.00", PSP_SYSTEM_VER="1.00"))
-here = lambda me, up: iso_entry(b"\0", me, 2048, 2) + iso_entry(b"\1", up, 2048, 2)
-sectors = {16: volume(20), 20: here(20, 20) + iso_entry(b"PSP_GAME", 21, 2048, 2),
-           21: here(21, 20) + iso_entry(b"PARAM.SFO", 23, len(s)) + iso_entry(b"SYSDIR", 22, 2048, 2),
-           22: here(22, 21) + iso_entry(b"EBOOT.BIN", 24, len(elf)), 23: s, 24: elf}
-DISC = b"".join(sectors.get(i, b"").ljust(2048, b"\0") for i in range(300))
+
+
+def disc(elf):
+    s = sfo(dict(DISC_ID="ULUS99999", TITLE="Made up", CATEGORY="UG", DISC_VERSION="1.00", PSP_SYSTEM_VER="1.00"))
+    here = lambda me, up: iso_entry(b"\0", me, 2048, 2) + iso_entry(b"\1", up, 2048, 2)
+    sectors = {16: volume(20), 20: here(20, 20) + iso_entry(b"PSP_GAME", 21, 2048, 2),
+               21: here(21, 20) + iso_entry(b"PARAM.SFO", 23, len(s)) + iso_entry(b"SYSDIR", 22, 2048, 2),
+               22: here(22, 21) + iso_entry(b"EBOOT.BIN", 24, len(elf)), 23: s, 24: elf}
+    data = b"".join(sectors.get(i, b"").ljust(2048, b"\0") for i in range(25))
+    return data.ljust(300 * 2048, b"\0")
+
 
 EXE = str(Path(sys.argv[1]).resolve())
 RUN, ROMS = Path("/run/bird"), Path("/storage/roms")
@@ -213,7 +218,7 @@ if __name__ == "__main__":
         TMP = Path(directory)
         SAVED.parent.mkdir(parents=True)
         CARD.mkdir(parents=True)
-        GAME.write_bytes(DISC)
+        GAME.write_bytes(disc(elf))
         ini = Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini")
         ini.parent.mkdir(parents=True)
         ini.write_text("[General]\nFirstRun = False\n[Graphics]\nGraphicsBackend = 0 (OPENGL)\nVSync = False\n")

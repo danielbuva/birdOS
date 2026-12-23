@@ -740,6 +740,12 @@ went into searching the whole list of textures each time the game wrote to memor
 - **PPSSPP 2.0.2 (December 2026) already holds these fixes**, with a faster code
   translator, quicker OpenGL on Mali, and translated code that survives loading a position.
   PaperPlane runs a build from shortly before 2.0, the likely reason for its 31 to 58 pictures.
+- **Skipping can flash.** dani filmed WipEout Pure's Load window flashing on A (2026-12-23). The game
+  swaps its buffers between its own picture and the PSP's dialog, and PPSSPP decides about skipping at
+  the swap. With skip 3 one buffer only ever gets the menu, the other only more dialogs on top. Build 15
+  showed the dialog in 181 and the menu in 59 of 240 pictures, with skip 0 only the dialog. 2.0.2
+  does the same. `ppsspp.patch` now draws every picture while a dialog is up, for the 2.0.2 recipe only.
+  [The check](../tools/cloud/check-psp-dialog.py) fails without it. Owed on A: the speed with a dialog up.
 - **Next:** birdOS's saving, closing, resuming and achievements are carried over to 2.0.2 and pass
   `tools/cloud/check-psp-resume.py` on x86. No unit has run it. It has to beat the table above in
   this race before it replaces 1.20.2.
