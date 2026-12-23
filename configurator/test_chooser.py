@@ -659,7 +659,7 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#apps")).to_be_visible()
         boxes = self.page.locator("#app-list input")
         self.assertEqual(boxes.evaluate_all("els => els.map(e => [e.value, e.checked])"), [["aweb", False], ["tiny", True]])
-        expect(self.page.locator("#app-list")).to_contain_text("Take this one: fast, but no video")
+        expect(self.page.locator("#app-list")).to_contain_text("Pick it for this: fast, but no video")
         expect(self.page.locator("#app-list")).to_contain_text("Fetches another 5.0 MB on the handheld")
         expect(self.page.locator("#sum-detail")).to_contain_text("1 app")
         if os.environ.get("BIRD_SHOTS"):
