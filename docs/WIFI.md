@@ -28,7 +28,10 @@ Wi-Fi stays in the configurator's `hidden` list
 3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the
    password, or move closer to the router", where A brings the keyboard back with the
    password still typed.
-4. Leaving the screen turns the radio off again before the menu returns.
+4. X opens MORE: "Join a hidden network", which asks for its exact name and then its password
+   (empty for an open one), and the saved networks, where A asks once and then forgets one.
+   In source since 2026-12-23, host-tested, on no unit.
+5. Leaving the screen turns the radio off again before the menu returns.
    PortMaster uses the saved network automatically from then on.
 
 ## How it works
@@ -76,6 +79,14 @@ words, so the screen can't tell them apart. A failure within 4 s never reached
 the password check, so the script tries again, three times at most. WPA3-only networks use SAE;
 WPA2/WPA3 transition networks use WPA-PSK.
 
+A hidden network is the same join with `hidden` as a last word. The profile then says `hidden=true`, and NetworkManager
+(source of 1.46) asks IWD with `ConnectHiddenNetwork`, also when it connects by itself after a restart. IWD has to have
+looked around once, so the join waits up to about 7 s for any network to be listed.
+
+`wifi-saved` reads the names out of `bird-wifi-*` profiles and starts nothing. `wifi-forget SSID_HEX` removes those of one
+name and IWD's copies of its password. It talks to NetworkManager only when the stack is up. Profiles that something
+else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-forget` run only on a press.
+
 ## Against the priorities
 
 - **Latency.** Nothing runs at boot or in the menu: no service, scan or
@@ -118,7 +129,7 @@ WPA2/WPA3 transition networks use WPA-PSK.
 - **Stop on leaving.** A person who joins and then opens PortMaster starts
   the stack twice. Keeping it up for PortMaster would save that start but
   leave the radio on for everyone else. Decide with the C timings.
-- **Not offered yet:** hidden networks, forgetting a network, 802.1X, WEP.
+- **Not offered yet:** 802.1X, WEP, and a hidden network that takes only WPA3.
 - **A Wi-Fi-less card.** Wi-Fi is in the base today. The plan to make it a
   part a card can leave out is W1 to W3 in
   [OPTIONAL_HARDWARE](OPTIONAL_HARDWARE.md). Until then, `run_wifi` returns
@@ -156,3 +167,5 @@ WPA2/WPA3 transition networks use WPA-PSK.
 5. Restart, then PortMaster: it connects with the saved network on its own.
 6. `bird-bench.py boot` before and after: no change at start or in the menu.
 7. No password or network name in `Bird/log`.
+8. X, forget the network, leave, open the screen again: it is not joined by itself and asks for the password.
+9. A hidden network, if a router or phone can make one: join it by name, leave, then PortMaster connects by itself.

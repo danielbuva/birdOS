@@ -308,4 +308,36 @@ run bad-ssid ready 2 wifi-join 'Z1' open </dev/null
 run bad-kind ready 2 wifi-join "$(hex Hi)" wep </dev/null
 run join-no-device no-device 69 wifi-join "$(hex Hi)" open </dev/null
 
+# A hidden network: said so in the profile, and not waited for in the list.
+printf '%s\n' 'rightpass' | run hidden ready 0 wifi-join "$(hex Hi)" psk hidden
+grep -Fxq 'hidden=true' "$TMP/hidden/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'hidden profile'
+! grep -Fq hidden "$PROFILE" || fail 'a visible one is not marked hidden'
+run bad-hidden ready 2 wifi-join "$(hex Hi)" open maybe </dev/null
+
+# Saved names come from the files alone. Forgetting takes our profile and
+# IWD's copy, and nothing else, with and without the services.
+for up in no yes; do
+	dir=$TMP/forget-$up
+	mkdir -p "$dir/conn" "$dir/iwd" "$dir/aside"
+	run "forget-$up" ready 0 wifi-saved
+	[ ! -s "$dir/out" ] || fail 'nothing saved'
+	printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' >"$dir/conn/bird-wifi-1.nmconnection"
+	printf '%s\n' '[wifi]' 'ssid=0;255;59;' >"$dir/conn/bird-wifi-2.nmconnection"
+	printf '%s\n' '[wifi]' 'ssid=72;999;' >"$dir/conn/bird-wifi-3.nmconnection"
+	printf '%s\n' '[wifi]' 'ssid=72;105;' >"$dir/conn/home.nmconnection"
+	printf 'x\n' | tee "$dir/iwd/Hi.psk" "$dir/aside/Hi.psk" >"$dir/iwd/Other.psk"
+	run "forget-$up" ready 0 wifi-saved
+	[ "$(cat "$dir/out")" = "$(printf '0\t0\tpsk\t4869\n0\t0\tpsk\t00FF3B')" ] || fail 'saved names'
+	[ "$up" = no ] || : >"$dir/network-request"
+	run "forget-$up" ready 0 wifi-forget 4869
+	[ "$(ls "$dir/conn" | tr '\n' ' ')" = 'bird-wifi-2.nmconnection bird-wifi-3.nmconnection home.nmconnection ' ] || fail 'forgot one'
+	[ "$(ls "$dir/iwd")" = Other.psk ] && [ -z "$(ls -A "$dir/aside")" ] || fail "IWD's copy is gone too"
+	if [ "$up" = yes ]; then
+		grep -Fxq 11111111-2222-4333-8444-555555555555 "$dir/state/deleted" || fail 'forgotten profile unloaded'
+	else
+		[ ! -e "$dir/state/nmcli" ] || fail 'forgetting starts no service'
+	fi
+done
+run forget-bad ready 2 wifi-forget 'x*'
+
 printf '%s\n' 'bird-network wifi: ok'
