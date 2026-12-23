@@ -2,6 +2,7 @@
 """Playtime totals from the journal (docs/PLAYTIME.md)."""
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -46,6 +47,9 @@ class Card:
 
 
 def main():
+    if not sys.platform.startswith("linux"):
+        print("SKIP: builds against Linux's clocks and headers")
+        sys.exit(77)
     with tempfile.TemporaryDirectory() as work:
         binary = os.path.join(work, "bird-playtime")
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-Wall",

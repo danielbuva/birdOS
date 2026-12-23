@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""bird-standby's "Stay awake" hook (docs/APPS.md) in a disposable chroot: the
+real program, static, with fake panel files and a recording bird-gain."""
+import fcntl, os, shutil, subprocess, sys, time, tempfile
+from pathlib import Path
+
+if not sys.platform.startswith("linux") or os.getuid():
+    print("SKIP: needs Linux and root for a chroot")
+    sys.exit(77)
+ROOT = Path(__file__).resolve().parents[3]
+TMP = tempfile.mkdtemp(prefix="bird-awake-")
+subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/launcher", f"-I{ROOT}/tools/system",
+                ROOT / "tools/system/bird-standby.c", "-o", f"{TMP}/bird-standby"], check=True)
+root = tempfile.mkdtemp(prefix="root-", dir=TMP)
+def put(p, v):
+    p = root + p; os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(v + "\n")
+for p, v in {"/sys/class/backlight/backlight/brightness": "50", "/sys/class/backlight/backlight/max_brightness": "100",
+             "/sys/class/backlight/backlight/bl_power": "0", "/sys/class/leds/green:power/brightness": "1",
+             "/sys/class/leds/red:status/brightness": "0", "/storage/.config/system/configs/system.cfg": "system.shutdown_delay=900"}.items():
+    put(p, v)
+for d in ("/run/bird", "/run/bird-powerstate", "/usr/bin", "/dev/input", "/storage/bird-data/Bird/log"):
+    os.makedirs(root + d, exist_ok=True)
+shutil.copy(TMP + "/bird-standby", root + "/usr/bin/bird-standby")
+# bird-gain stands in as a static program that records each call
+open(TMP + "/gain.c", "w").write('#include <fcntl.h>\n#include <string.h>\n#include <unistd.h>\nint main(int c,char**v){int f=open("/run/calls",O_WRONLY|O_CREAT|O_APPEND,0600);(void)!write(f,v[1],strlen(v[1]));(void)!write(f,"\\n",1);if(!strcmp(v[1],"audible"))(void)!write(1,"sink",4);return 0;}\n')
+subprocess.run(["gcc", "-static", TMP + "/gain.c", "-o", root + "/usr/bin/bird-gain"], check=True)
+open(root + "/run/bird/application-contract-ready", "w").close()
+read = lambda p: open(root + p).read().strip() if os.path.exists(root + p) else ""
+def standby(*a):
+    return subprocess.Popen(["chroot", root, "/usr/bin/bird-standby", "native", *a])
+lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(lock, fcntl.LOCK_EX)
+s = standby("lid", "close"); time.sleep(0.5)
+assert s.poll() is None and read("/sys/class/backlight/backlight/bl_power") == "4" and read("/run/calls") == "", read("/run/calls")
+print("playing: screen off, sound untouched")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert read("/sys/class/backlight/backlight/bl_power") == "0" and read("/run/calls") == ""
+print("lid open: screen back")
+s = standby("lid", "close"); time.sleep(0.5)
+os.close(lock); time.sleep(0.5)
+assert s.poll() is None and "mute" in read("/run/calls"), read("/run/calls")
+print("sound stopped: ordinary standby (muted)")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert "wake" in read("/run/calls") and read("/sys/class/backlight/backlight/bl_power") == "0"
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert "mute" in read("/run/calls")
+print("no lock held (file left over): as before")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert read("/run/calls") == ""
+fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(6)
+assert "mute" in read("/run/calls"), read("/run/calls")
+print("unlocked but still open: noticed within seconds")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+os.close(lock)
+shutil.rmtree(TMP)

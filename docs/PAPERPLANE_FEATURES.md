@@ -3,12 +3,12 @@
 dani, 2026-12-23: "we should still support file transfer over wifi, we should take everything that
 PaperPlane offers and make it better."
 
-**1 and 5 are built and tested on a computer, on no handheld and in no build: [TRANSFER](TRANSFER.md).** The rest is a
-plan, unless a row says that birdOS has it today. The install and the [boot work](PAPERPLANE_BOOT.md#attack-plan) stay first. This page is about what a person
+**1 and 5 are built and tested on a computer, on no handheld and in no build: [TRANSFER](TRANSFER.md).** **2 and
+most of 6 are written too**, also in no build. The rest is a plan, unless a row says that birdOS has it today. The install and the [boot work](PAPERPLANE_BOOT.md#attack-plan) stay first. This page is about what a person
 can do. Speed is in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md) and [PAPERPLANE_GAMES](PAPERPLANE_GAMES.md).
 
 **Basis:** source read on 2026-12-23, not tried on B. PaperPlane at `4c6443b` and its menu at `180538a`
-(release 0.1.0, a beta).
+(release 0.1.0, a beta). Both unchanged when looked at again later that day.
 birdOS at `8547d08c`. PaperPlane is GPL-3.0-or-later: **ideas only, no code.**
 
 ## The order
@@ -18,11 +18,11 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | # | Feature | Why here |
 | ---: | --- | --- |
 | 1 | [**Wi-Fi transfer**](#1-wi-fi-transfer) | Decided. Games, saves, ports and BIOS without taking the card out. 3, 5 and 7 build on it |
-| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. Mostly parts we already have |
+| 2 | [**Power off in a game, go on where you were**](#2-power-off-in-a-game) | The one everyday thing PaperPlane does that we don't. **Written**, on main after build 16, on no unit |
 | 3 | [**Box art**](SCRAPER.md) | Their most visible lead. Built as an app, in no build. The menu can't show it yet. Ours needs no account and no picture decoder on the handheld |
 | 4 | **Update over Wi-Fi** | Manage > Software > Updates gets "Look for a new version". Our updater already checks the signed file, so only the download is new. Needs public releases first |
 | 5 | **Files on the handheld** | Copy, move, rename, delete and see free space with the buttons. Same file rules as 1 |
-| 6 | **Settings on the handheld** | Buttons for save state, fast forward and so on, sleep and power-off times, time zone. Already a step in [PLAYING_GAMES](PLAYING_GAMES.md#build-order) |
+| 6 | **Settings on the handheld** | **Written:** sleep and power-off times as menu rows (same branch), buttons as the [Shortcuts app](../apps/shortcuts/README.md), time zone in the [clock](../apps/clock/README.md) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
 | 8 | **Saves in step with a computer** | Theirs is Syncthing. dani asked for RomM, own cloud, Syncthing and Tailscale on 2026-12-23: [SYNC](SYNC.md). Also offer "Download all saves" and "Put saves back" on the transfer page |
 | 9 | **Achievements, languages** | Optional, when someone asks. See the table |
@@ -102,7 +102,12 @@ straight back into the game. Its power-off timer does the same.
 the menu, and [Recent games](RECENT_GAMES.md) (source only) gets back in with Menu, then A. A held power key is a hard cut:
 only the regular background save survives.
 
-**Better:**
+**Written, on the branch above, tested on a computer.** What it does is in its RECENT_GAMES page. Three differences from this plan:
+a tap still sleeps at once and holding one more second switches off, so nobody has to learn a new press;
+**any** button during the start stays in the menu; there is no picture behind it. [MinUI](https://github.com/ProClifo/MinUI-Auto) has
+used the same one-second hold and the same go-on-at-start for years, which is why we trust the gesture.
+
+**The plan it came from:**
 
 1. Hold Power: screen dark at once, then save, then off. The person never watches it save.
 2. The next start draws the menu as always, with that game already **chosen**. This is the existing
@@ -111,7 +116,7 @@ only the regular background save survives.
 4. A setting: go back into the game, or stay in the menu.
 
 A failed save must still refuse the power-off, as [Shutdown does](RETURN_PATH.md#saving-behind-the-menu). First check when the power chip cuts by
-itself, because that is the time we have. PSP, DS and ports have no resume point in birdOS yet, and PaperPlane has one for PSP.
+itself, because that is the time we have. DS and ports have no resume point in birdOS yet. PSP has one [since 2026-12-23](RECENT_GAMES.md#psp-games-go-on-too), in the source.
 [Deep sleep](DEEP_SLEEP.md) makes this rarer, not unnecessary.
 
 ## 3. Box art
@@ -149,37 +154,82 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 
 ## Everything they offer
 
-**Theirs** is from source. **Ours** says where it stands: *installed*, *source* (on `main`, not on a unit) or *none*.
+**Theirs** is from source. **Ours** says where it stands: *installed*, *source* (on `main`, not on a unit), *app* (its own
+package on `main`, in no build) or *none*.
 
 | Feature | PaperPlane | birdOS | Verdict |
 | --- | --- | --- | --- |
-| File transfer | Web page and WebDAV | None. L2+R2 at power-on shows the card to a computer over USB | **1** |
-| Resume after power-off | Straight into the game | Saved, but the menu comes first | **2** |
-| Box art, texts, ratings | Scraper with an account | None | **3** |
+| File transfer | Web page and WebDAV | *App:* [a web page and WebDAV](TRANSFER.md), sorts what arrives. *Installed:* L2+R2 at power-on shows the card over USB | Level once in a build |
+| Resume after power-off | Straight into the game | *Source:* straight into the game, RetroArch and [PSP](RECENT_GAMES.md#psp-games-go-on-too) | **Ours is better:** checked, and a newer save is never undone |
+| Box art, texts, ratings | Scraper with an account | *App:* [scraper](SCRAPER.md) without an account | **Ours is better** once in a build |
 | Updates | Two systems on the card, from a file or online, falls back by itself | *Installed:* signed file, go back, repair | Theirs is ahead online. **4** |
-| File manager | Yes | None | **5** |
-| Button shortcuts | Ten, changeable in Settings | Fixed | **6** |
-| Timers for screen, sleep, power-off | In Settings | *Installed:* fixed 15 minutes, dimming on or off | **6** |
-| Clock and time zone | Yes, set over the network | None in the menu | **6**. The transfer page can set it from the phone |
+| File manager | Yes | *App:* [Files](TRANSFER.md) | Level once in a build |
+| Button shortcuts | Ten, changeable in Settings | Fixed. *App:* eleven, changeable, with swap and reset | **6** |
+| Timers for screen, sleep, power-off | In Settings | *Installed:* fixed 15 minutes, dimming on or off. *Source:* auto sleep, switch-off time, go on or not | **6** |
+| Clock and time zone | Yes, set over the network | *App:* [clock, alarm, timer](../apps/clock/README.md) | Level once in a build |
 | Recent games | 20, each with its last picture | *Source:* up to 36, drawn from memory, no picture | Pictures after 3 |
-| Save sync | Syncthing, paused in games | None. *Source:* Import saves from muOS, Knulli and ROCKNIX, which they lack | **8** |
-| Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** Optional RetroArch part. Needs Wi-Fi during play |
+| Save sync | Syncthing, paused in games | *Apps:* [Syncthing, RomM, own cloud](SYNC.md), backup to a second card. *Source:* Import saves from muOS, Knulli and ROCKNIX | **Ours is better** once in a build |
+| Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** An app that also works [without Wi-Fi](ACHIEVEMENTS.md). Written, in no build |
 | Languages | English, Spanish, Portuguese, Chinese | English, by our own contract | **9.** Texts as one file chosen on the page. Chinese needs another font |
-| Wi-Fi | Join, forget, stays on | *Installed, fixes in source:* join only | Match: add forget and hidden networks. Ours off in games stays |
+| Wi-Fi | Join, forget, stays on | *Installed:* join. *Source:* forget and hidden networks | Level. Ours off in games stays |
 | Bluetooth pads and headphones | Yes | *Installed*, no pad paired from the screen yet | Prove ours |
 | HDMI with sound | Yes | *Source*, never on a TV | Prove ours |
-| PortMaster | One press installs the newest | *Installed:* a pinned version, needs Wi-Fi | Match. [Port fixes](GAMING_STACK.md) are their own work |
+| PortMaster | One press installs the newest | *Installed:* a pinned version that updates itself | Level, [see below](#checked-and-left) |
 | Sleep | Real suspend | *Installed:* software standby, 262 ms to a lit screen on C | [Deep sleep](DEEP_SLEEP.md) is designed |
 | Themes | Five, a theme kit, changed on the handheld | One look. Slot theme as its own build | Later, by dani's rule: chosen on the page, no switching at run time. A theme kit is worth taking |
-| Search in long lists | L2/R2 jump a letter | Paging, no letter jump found | Add letter jump to the plan for the menu. Small |
+| Search in long lists | L2/R2 jump a letter | Paging. *Source:* L2/R2, both ways | Level |
 | Logs | A switch and a folder | *Installed:* Problem report, one file without private names | **Ours is better** |
 | Input test | Yes | *Installed*, with sticks and rumble | Level |
-| Systems | 24, and ports | 50 folders, and ports. DS, Saturn, arcade, Neo Geo, computers | **Ours is better.** They have Super Game Boy borders and Watara Supervision |
+| Systems | 24, and ports | 50 folders, and ports. DS, Saturn, arcade, Neo Geo, computers | **Ours is better.** They have Super Game Boy borders and Watara Supervision, [both left](#checked-and-left) |
 | Music, films, books | None | *Installed* | **Ours is better** |
 | Favorites | None found | *Installed* | **Ours is better** |
 | Choosing what is on the card | One image for each device | Configurator, download still off | **Ours, once it opens** |
 | Saves after a power cut | RetroArch writes changed ones each minute | *Installed:* checked, replaced whole, older kept | **Ours goes further.** Neither was cut off mid-write side by side |
 | Power modes | None found | *Installed* | **Ours is better** |
+
+## What ROCKNIX, Knulli and muOS offer beyond both
+
+Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-settings/),
+[ROCKNIX](https://rocknix.org/), muOS [Goose](https://muos.dev/release/archive/goose) and
+[Jacaranda](https://muos.dev/release/current/2601_0)), none of it tried. What they have and birdOS has no owner for, most useful first:
+
+| # | Feature | Who | For birdOS |
+| ---: | --- | --- | --- |
+| 1 | **Picture for each system:** shape, whole steps, smoothing | Knulli, ROCKNIX | **Written:** the [Game picture app](../apps/picture/README.md), in no build |
+| 2 | **Save and switch off at an empty battery** | Onion | Next, after [B32](HANDHELD_CHECKS.md). See [below](#still-open) |
+| 3 | **Backup to a second card** | muOS | **Written:** the [Backup app](../apps/backup/README.md), saves and states, also after each game, in no build |
+| 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
+| 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
+| 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |
+| 7 | **Network play** | ROCKNIX | Wi-Fi in play costs battery and delay. Leave out for now |
+| 8 | **Screen filters, bezels** | All three | A filter starts games through the slow path and costs every frame. Leave out until our own player draws |
+
+Level or ours already: playtime, achievements, Syncthing, Tailscale, scraping, a terminal, stick test, recent games, power modes, HDMI and Bluetooth.
+All three put back the last game at the start in some form. Knulli warns that it starts games that have no
+saved moment from the beginning. Ours then stays in the menu.
+
+## Still open
+
+- **Save and switch off before the battery is empty.** [Onion](https://onionui.github.io/docs/4.1/features) does it below 4%. We only warn, and
+  a dead battery costs what came after the last background save. The held-button path does all of it already, so
+  `bird-powerstate` only has to call it. It needs the real end of our gauge first ([B32](HANDHELD_CHECKS.md)): a number that is wrong by a few percent would end games too soon.
+- **Languages.** The first picture is drawn before the card can be read, so a language can't be a file on BIRD-DATA. The menu's texts are
+  one generated table, so it would be a table for each language, chosen in the configurator. Our letters have no accents yet, and
+  Chinese needs a font of its own. Wait until someone asks.
+
+- **Updates over Wi-Fi.** Ours are signed files that Manage > Software > Updates already checks. Fetching one needs a public place to
+  fetch from, and nothing is published yet. It belongs to [the updater](ONE_BUILD_UPDATE.md).
+
+### Checked and left
+
+- **The newest PortMaster (2026-12-23).** The build brings 2026.07.28. PortMaster itself then offers the newest of its beta
+  channel, today 2026.12.16, so nobody waits for a build. A new pin would [lock ports on cards that have the old one](ONE_BUILD_UPDATE.md).
+  That update would have made every start of a port slower here: its new `device_info.txt` looks at the whole system.
+  Our `control.txt` now knows its answers too, tried with the new PortMaster's own code on a computer. The handheld check is [B36](HANDHELD_CHECKS.md).
+- **Watara Supervision.** [Potator](https://github.com/libretro/potator) plays it. A new system touches the menu's tables, the recipes, the license review
+  and every theme, and its pack needs a build on the Mac. Do it when someone has games for it.
+- **Super Game Boy borders.** Gambatte, our Game Boy core, has none. mGBA does, but it writes other save states, so moving Game Boy
+  games there would lose people's states. On 480 lines a bordered picture is also a third smaller (two times instead of three).
 
 ## Leave out
 

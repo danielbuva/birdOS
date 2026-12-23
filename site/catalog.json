@@ -16,7 +16,8 @@
    "source": false,
    "background": false,
    "styles": false,
-   "menu": true
+   "menu": true,
+   "apps": false
   },
   "base_bytes": 171024384,
   "choices": [
@@ -282,6 +283,30 @@
    {
     "id": "menu-manage-hardware-battery-power",
     "name": "Power",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-sleep",
+    "name": "Sleep",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-hardware-sleep-auto",
+    "name": "Auto sleep",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-sleep-off",
+    "name": "Off after",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-sleep-resume",
+    "name": "Resume game",
     "root": "manage",
     "depth": 2
    },

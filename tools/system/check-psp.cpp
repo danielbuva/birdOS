@@ -1,5 +1,6 @@
 // Disposable provider build test. Exercise both link and exFAT copy paths.
-#include "bird-psp.h"
+#include "Common/Serialize/Serializer.h"
+#include "bird-psp-job.h"
 #include <cassert>
 #include <fstream>
 
@@ -42,6 +43,50 @@ static std::string readState(const char *name) {
     return value;
 }
 
+// The state of a closed game, from RAM to the card by way of its claim.
+struct Game {
+    std::vector<uint8_t> ram = std::vector<uint8_t>(3 << 20);
+    void DoState(PointerWrap &p) { p.DoVoid(ram.data(), ram.size()); }
+};
+
+static void checkPoint() {
+    const std::string id(32, 'a'), claim = BIRD_SAVE_RUN "/unsaved-" + id;
+    const std::string to = std::string(getcwd(nullptr, 0)) + "/game_resume.ppst";
+    mkdir(BIRD_SAVE_RUN, 0755);
+    Game game, back;
+    std::string why, version;
+    auto leave = [&](uint8_t seed, bool keep) {
+        bird_psp_job job{ { 'B', 'I', 'R', 'D', 'P', 'S', 'P', '1' }, keep, 2, 0 };
+        for (size_t i = 0; i < game.ram.size(); i += 7)
+            game.ram[i] = seed + i / 999;
+        assert(!mkdir(claim.c_str(), 0700));
+        assert(CChunkFileReader::BirdSave(claim + "/0.data", "a mark", "v1", game, &job.size));
+        assert(bird_save_buffer((claim + "/0.path").c_str(), to.data(), to.size(), false));
+        assert(bird_save_buffer((claim + "/job").c_str(), &job, sizeof(job), false));
+    };
+    auto holds = [&](const std::string &file) {
+        std::string title;
+        return CChunkFileReader::GetFileTitle(Path(file), &title) == CChunkFileReader::ERROR_NONE && title == "a mark" &&
+            CChunkFileReader::Load(Path(file), &version, back, &why) == CChunkFileReader::ERROR_NONE && back.ram == game.ram;
+    };
+    leave(1, false);
+    assert(holds(claim + "/0.data"));   // a start does not have to wait for the card
+    assert(!CChunkFileReader::BirdWriteSave(id.c_str()) && holds(to) && access(claim.c_str(), F_OK));
+    // The card refuses: the claim and the old point stay, and a retry finishes.
+    leave(2, false);
+    fault = to.c_str();
+    assert(CChunkFileReader::BirdWriteSave(id.c_str()) && !access((claim + "/job").c_str(), F_OK) && !holds(to));
+    fault = nullptr;
+    assert(!CChunkFileReader::BirdWriteSave(id.c_str()) && holds(to));
+    // A refused one goes to the last slot, the next beside the slots.
+    for (const char *kept : { "game_1.ppst", "game_kept.ppst" }) {
+        std::ofstream(to) << "refused";
+        leave(3, true);
+        assert(!CChunkFileReader::BirdWriteSave(id.c_str()) && holds(to) && readState(kept) == "refused");
+    }
+    assert(access("game_0.ppst", F_OK) && CChunkFileReader::BirdWriteSave("../../etc"));
+}
+
 int main() {
     assert(BirdSlotPrefix("A/Demo.iso") != BirdSlotPrefix("B/Demo.cso"));
     assert(BirdSlotPrefix("A/Demo.iso") != BirdSlotPrefix("A/Demo.cso"));
@@ -80,4 +125,5 @@ int main() {
             }
         }
     }
+    checkPoint();
 }

@@ -375,7 +375,10 @@ static bool start_shell(void)
             unsetenv(ours[i]);
         if (chdir(home))
             (void)!chdir("/");
-        signal(SIGPIPE, SIG_DFL);
+        /* A script that starts this in the background ignores CTRL+C, and that is inherited. */
+        static const int usual[] = { SIGPIPE, SIGINT, SIGQUIT, SIGHUP, SIGTERM, SIGTSTP, SIGTTIN, SIGTTOU, SIGCHLD };
+        for (int i = 0; i < COUNT(usual); i++)
+            signal(usual[i], SIG_DFL);
         execl("/bin/bash", "-bash", (char *)NULL);
         execl("/bin/sh", "-sh", (char *)NULL);
         _exit(127);

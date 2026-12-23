@@ -93,7 +93,8 @@ bird_prepare_provider() {
     subprocess.run(["bash", "-n", runner], check=True)
 
 
-def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, rescue_key=None):
+def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, rescue_key=None,
+               apps_key=None):
     original = source / "fixture/card"
     dev["verify_release"](original, "source-test", False)
     scratch.mkdir()
@@ -123,7 +124,7 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
     row[3:] = [str(system.stat().st_size), digest(system), f"source-test/{root.name}/SYSTEM"]
     payload.finalize_layout(scratch, boot, rows, layout.geometry("A", 32 * 1024 * layout.MIB),
                             (original / "bird-initramfs.cpio.gz").stat().st_size,
-                            base=(source / "early/base.cpio.gz").read_bytes(), rescue_key=rescue_key)
+                            base=(source / "early/base.cpio.gz").read_bytes(), rescue_key=rescue_key, apps_key=apps_key)
     dev["verify_release"](boot, release, False)
 
 
@@ -188,8 +189,10 @@ def start_release(source, work, card, runtime, *, storage=None):
     overlay = work / "overlay/card"
     overlay.mkdir(parents=True)
     (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
-    subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
-                    work, "--handoff", "--multilib", "--release", release], check=True)
+    # A card with files of its owner's, then the usual one without.
+    for card_kind in ([], ["--clean"]):
+        subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
+                        work, "--handoff", "--multilib", "--release", release, *card_kind], check=True)
 
 
 def native_boot(source, tmp, *, request=None):

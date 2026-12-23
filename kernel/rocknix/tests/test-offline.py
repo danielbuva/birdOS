@@ -261,12 +261,13 @@ class Update(UpdateFixture):
     def test_ambiguous_scratch_and_directories_never_become_owned(self):
         boot, runtime = u.paths(self.flash, self.data, "v2")
         selector_dir = self.flash/"extlinux"
-        for alias in (u.SCRATCH.upper(), u.SCRATCH+"."):
-            put(selector_dir, alias, b"keep")
-            self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args)
-            self.assertFalse(u.staging(runtime).exists())
-            self.assertEqual((selector_dir/alias).read_bytes(), b"keep")
-            (selector_dir/alias).unlink()
+        for directory in (selector_dir, boot.parent):
+            for alias in (u.SCRATCH.upper(), u.SCRATCH+"."):
+                put(directory, alias, b"keep")
+                self.assertRaisesRegex(ValueError, "ambiguous", u.install, *self.args)
+                self.assertFalse(u.staging(runtime).exists())
+                self.assertEqual((directory/alias).read_bytes(), b"keep")
+                (directory/alias).unlink()
         (selector_dir/u.SCRATCH).symlink_to(self.data/"ROMS/GB/Test.sav")
         self.assertRaises(ValueError, u.install, *self.args)
         (selector_dir/u.SCRATCH).unlink()

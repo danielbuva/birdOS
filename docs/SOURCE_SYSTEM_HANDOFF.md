@@ -34,7 +34,7 @@ update removes them.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
-power-on, an updater that [accepts Loader 1](ONE_BUILD_UPDATE.md#supported-loaders), a
+power-on, an updater that [accepts Loaders 1 and 2](ONE_BUILD_UPDATE.md#supported-loaders), a
 menu that [starts again after a crash](../ACTIVE_PATH.md#failure-and-host-repair-semantics),
 and the [CPU boost step](PROVISIONING.md#cpu-boost-step-source-only) asked once per card.
 All source only. The rest is in `git log 607a8df1..`.
@@ -135,10 +135,10 @@ because birdjump parks CPUs.
 
 **The next build** is number 16 or higher and follows floor 3. `bird-source-final` and its
 `-armhf` pair hold build 15's stages and the checked downloads. Order: A, then C. B keeps PaperPlane.
-It must contain the [two-loader updater](ONE_BUILD_UPDATE.md#supported-loaders): check that
-`offline.py build-verify --loader 3fa22401…` passes on the bundle.
+It must contain the [updater for A's loader](ONE_BUILD_UPDATE.md#supported-loaders): check that
+`offline.py build-verify --loader 3b970cbb…` passes on the bundle.
 
-**A takes it over USB, not from Tools > Update.** A has Loader 1, and build 15's updater
+**A takes it over USB, not from Tools > Update.** A has Loader 2, and build 15's updater
 refuses it. With dani's go-ahead for A, from this checkout:
 
 1. `BIRD_USB_SLOT=1 ./bird-update.py accept KEY.pub`. This deletes build 13, which A still holds.
@@ -148,6 +148,23 @@ refuses it. With dani's go-ahead for A, from this checkout:
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
+
+**Before and after an install on A or C, look at the card.** This only reads:
+
+```sh
+BIRD_USB_SLOT=1 ./bird-usb.sh ssh 'python3 -B - /dev/mmcblk0p2; ls -a /storage/bird-data/Bird /storage/bird-data/Bird/incoming' <kernel/rocknix/provision/card_map.py
+```
+
+| It prints | Then |
+| --- | --- |
+| No fault, and `incoming` is empty | Go on. C may use Tools > Update |
+| Something left in `incoming`, or faults only under `/Bird/incoming` or `/Bird/runtime/.*.installing` | Install over USB, which moves them out of the way. **Don't open Tools > Update on build 15:** it deletes `incoming` before it looks, and [a save may have its blocks](ONE_BUILD_UPDATE.md#two-files-on-one-block) |
+| Any other fault | Stop. Nothing here repairs that, and nothing may be deleted on that card |
+
+Build 15's own half of Tools > Update does only that deletion and unpacks the new installer into
+memory. Build 16's installer does the rest. The USB route runs nothing of build 15's. If power is
+lost during the install, look again and go on over USB. After it, no fault should be left. A
+folder `Bird/.lost-1` stays until a computer's disk check: never delete it by hand.
 
 Build 16, and the checkout that installs it, need the
 [power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes). Don't go back from build 15 to 13
@@ -604,7 +621,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
 | C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
-That table is of 22 December. A now has Loader 1 (`3fa22401`), B and C `fe50103b`. All are ours for development. dani needs no backup
+That table is of 22 December. A now has Loader 2 (`3b970cbb`), B and C `fe50103b`. All are ours for development. dani needs no backup
 or recovery copy of A or B.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,

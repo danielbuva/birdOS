@@ -215,6 +215,10 @@ runtime marker exists. Keep tty0 before the diagnostic UART in QEMU. An
 unavailable UART alone makes early console redirection fail on the actual
 H700 Image. A FIFO peer stands in for launcher input, memory replaces the
 data partition and the hardware exclusions below still apply.
+The last part of the packaged `/init` runs as shipped, up to `switch_root`.
+Its test card has firmware and hardware rules of the owner's, so `/init` calls
+SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
+instead. `release.sh` starts the files it is about to sign both ways.
 
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
@@ -598,6 +602,45 @@ input. The other rows used Ubuntu's arm64 systemd 255 and the data of kbd
 | Touch and 3DS overlays, two XMB icon themes | 33.4 MB | 17.3 MB | No touchscreen. The default XMB icons stay for Ozone and on-screen messages |
 | PCI, network-card, USB, ACPI, Bluetooth and FireWire names in udev's database, source and compiled | 3.2 MB | 0.1 MB | Only listings print them. The compiled file goes from 12.3 to 0.24 MB |
 | systemd clients and helpers, unused udev rules, console keymaps and fonts | 7.1 MB | 4.1 MB | bird-init is PID 1 and there is no console login |
+
+#### Second pass, measured on build 15
+
+Build 15's real SYSTEM (296,181,760 bytes, 899 MB unpacked, 2026-12-23) was
+unpacked and rebuilt with the same options. The rebuild without changes was
+297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB.
+On main, in no build.
+
+| Left out | Unpacked | Why nobody misses it |
+| --- | ---: | --- |
+| PortMaster's x86-64 programs and LÖVE libraries | 11 MB, and the same again on the card at first use | Its scripts pick a program by `DEVICE_ARCH`, which is aarch64 here. Also left out of the PortMaster part |
+| Python's `ensurepip` (the bundled pip) and turtle | 2 MB | Nothing calls them, and no start script in PortMaster's 1,553 ports does. No Tk, so turtle cannot draw |
+| DejaVu Serif and ExtraLight | 4 MB | A serif request gets the sans face. Ports that want DejaVu bring a copy |
+| `pci.ids`, `usb.ids` | 3 MB | Only listings read them |
+
+Separately, `cores.sh` now packs the relative relocations (RELR) of the four
+cores where they are large. Linked from the pinned sources with Ubuntu's GCC
+13 and LLD, which is a stand-in for our toolchain:
+
+| Core | File, before and after | In SYSTEM, before and after |
+| --- | --- | --- |
+| fbneo | 71.9 to 52.7 MB | 14.77 to 13.37 MB |
+| mame2003_plus | 39.7 to 29.6 MB | 7.49 to 6.88 MB |
+| genesis_plus_gx | 12.4 to 8.5 MB | 0.92 to 0.76 MB |
+
+stella is included on the same grounds and was not linked in this trial. The
+[earlier linkage control](../a53/README.md#direct-linkage-control) rejected a
+global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
+the others stayed within their spread. It did not include card reads, where
+these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
+first launch of an arcade and a Mega Drive game, before and after.
+
+Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
+command line), PipeWire's spare modules (audio checks need a guest first),
+disk repair tools, `swapon` and `pw-metadata` (ports run them), and `usr/lib32`
+FFmpeg ([choices](../../docs/CHOICES.md)). The largest items left are optional
+parts: KOReader, PortMaster, PPSSPP, the arcade cores and DraStic. PortMaster's
+Chinese, Japanese and Korean fonts are 17 MB packed, a choice for a build with
+fewer languages.
 
 Kept on purpose: `systemd-sysctl` (udev runs it for each new network
 interface), `systemd-hwdb` with the input rules (user rules are compiled
@@ -1047,7 +1090,7 @@ the owner kills it once nothing else is left in the scope.
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
 states the fixed device facts instead of detecting them, but only for the
-`device_info.txt` version it was written against (0.1.15). Any other version
+`device_info.txt` versions it knows (0.1.15 and 0.2.9). Any other version
 detects as before. It also looks up the built-in pad in the controller
 database. ROCKNIX reads an EmulationStation file that birdOS does not have, so
 ports got SDL's guess, with A/B and X/Y swapped. A PortMaster update ends by

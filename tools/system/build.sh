@@ -160,15 +160,24 @@ if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
 fi
 case "$cmd" in
     saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
+    # check-psp leaves a game's state there, as a closing PPSSPP does.
+    providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
-                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro")
+                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro"
+                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro")
+        # The app store draws with the app kit (docs/APPS.md), and so does
+        # bird-playlimit, which counts with the playtime app's code.
+        extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro"
+                -v "$repo/apps/playtime:/kit/apps/playtime:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
-        done ;;
+        done
+        # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
+        extra+=(-v "$repo/tools/phone:/phone:ro" -v "$repo/apps/kit:/kit:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
@@ -391,6 +400,7 @@ fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
+    -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \

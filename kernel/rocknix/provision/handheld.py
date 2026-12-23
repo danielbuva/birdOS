@@ -51,10 +51,15 @@ def check_loader(disk):
     raise ValueError("this card does not hold a supported loader")
 
 
-def check_files(device):
+def check_files(device, data):
     """Two files on one block, or a used block marked free: deleting or writing
-    anything could now damage a game or a save. Only a repair on a computer helps."""
+    anything could now damage a game or a save. Only a repair on a computer helps.
+    A power cut while an update was unpacked leaves this in its own temporary
+    files. Those go out of the way instead, and are never deleted."""
     faults = card_map.look(device)
+    for name in card_map.aside(faults, data):
+        print("bird update: moved out of the way:", name, flush=True)
+        faults = card_map.look(device)
     for fault in faults:
         print("bird update:", card_map.say(fault), flush=True)
     if faults:
@@ -251,6 +256,9 @@ def extract(archive, member, target, size, sha):
     target.parent.mkdir(parents=True, exist_ok=True)
     seen, done = hashlib.sha256(), 0
     with archive.open(member) as source, target.open("wb") as out:
+        # Its blocks are marked used on the card before anything fills them.
+        out.truncate(size)
+        u.sync_volume(target.parent)
         while chunk := source.read(1 << 20):
             done += len(chunk)
             u.require(done <= size, "damaged update file")
@@ -429,15 +437,18 @@ def pack(bundle, out):
 
 
 def run(card, argv):
+    checked = False
     try:
-        check_files(card.volume)
+        check_files(card.volume, card.data)
+        checked = True
         u.READ = card.console.working
         if not argv:
             return offer(card)
         return apply(card, Path(argv[1]), Path(argv[2]))
     except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
         print(f"bird update: {error}", flush=True)
-        shutil.rmtree(card.incoming, ignore_errors=True)
+        if checked:  # Otherwise a save may have its blocks by now.
+            shutil.rmtree(card.incoming, ignore_errors=True)
         card.console.tell("THE UPDATE DID NOT HAPPEN", str(error))
         return 1
 

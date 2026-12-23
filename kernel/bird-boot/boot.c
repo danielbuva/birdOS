@@ -26,6 +26,11 @@ enum { T_ENTRY, T_ENTRY_DONE, T_SETUP, T_MAIN, T_CHOICE, T_KERNEL, T_ARCHIVE, T_
        T_BOOTI, T_UNPACKED, T_PLACED, T_LEAVE, T_COUNT };
 static u64 ticks[T_COUNT];
 
+/* Where the first stage leaves its own marks, and their count (stage-marks.patch). */
+#define SPL_MARKS	0x00020068UL
+#define SPL_COUNT	6
+#define SPL_COMPLETE	0x31535042u
+
 bool bird_safe;				/* the panel wake asks. Never set: that start is U-Boot's. */
 static struct choice choice;
 static struct file kernel, archive;
@@ -77,17 +82,23 @@ static void __attribute__((noreturn)) uboot(void)
 				(counter() / (250 * TICKS_MS) & 1) << LED_PIN);
 }
 
+/*
+ * With nothing more to come the card would stand still while we unpack. The
+ * next read starts first, and unpack_end() does whatever is left after the last.
+ */
 static void behind(u64 bytes, u64 to_come)
 {
 	(void)bytes;
 	cpu_clock();
-	unpack_behind(to_come);
+	if (to_come)
+		unpack_behind(to_come);
 }
 
 static void arriving(u64 bytes, u64 to_come)
 {
 	cpu_clock();
-	unpack(bytes, to_come);
+	if (to_come)
+		unpack(bytes, to_come);
 }
 
 /* A unit with 2 GiB has different memory 1 GiB up. */
@@ -111,7 +122,7 @@ static int load(void)
 {
 	void *tree = (void *)TREE;
 	struct file file;
-	int err;
+	int err, kind;
 
 	card_open();
 	if ((err = files_open()) || (err = file_find("/extlinux/extlinux.conf", &file)))
@@ -143,11 +154,12 @@ static int load(void)
 	/* Today's LZ4 kernels are U-Boot's. Look before the panel is touched. */
 	if ((err = card_read(kernel.at[0].sector, (u64)text, 1, NULL)))
 		return err;
-	if (*(u32 *)text != 0xfd2fb528)
+	kind = unpack_kind(text);
+	if (!kind)
 		return ODD;
 	bird_panel_start(tree);
 
-	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM);
+	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
 	ticks[T_KERNEL] = counter();
@@ -165,6 +177,24 @@ static int placed(u64 bytes)
 	/* "ARM\x64", little endian, 4 KiB pages, and room for its own memory. */
 	return bytes > 64 && *(const u32 *)(image + 56) == 0x644d5241 && !offset &&
 	       (*(const u64 *)(image + 24) & 7) == 2 && size >= bytes && size <= BASE - KERNEL;
+}
+
+/* Only a whole record in order, as U-Boot does. After birdjump it is the first start's. */
+static int spl_report(void *tree, int node)
+{
+	fdt64_t cells[SPL_COUNT];
+	u64 last = 0, now;
+	int i;
+
+	if (readl(SPL_MARKS + 8 * SPL_COUNT) != SPL_COMPLETE)
+		return 0;
+	for (i = 0; i < SPL_COUNT; i++, last = now) {
+		now = readl(SPL_MARKS + 8 * i) | (u64)readl(SPL_MARKS + 8 * i + 4) << 32;
+		if (now <= last || now >= ticks[T_ENTRY])
+			return 0;
+		cells[i] = cpu_to_fdt64(now);
+	}
+	return fdt_setprop(tree, node, "bird,spl-ticks", cells, sizeof(cells));
 }
 
 static int tell_linux(void)
@@ -195,7 +225,7 @@ static int tell_linux(void)
 	      fdt_setprop_u64(tree, node, "linux,initrd-end", at + archive.bytes) ||
 	      fdt_setprop_string(tree, node, "bird,boot-loader", "bird-boot 1") ||
 	      fdt_setprop(tree, node, "bird,boot-safe", safe, sizeof(safe)) ||
-	      cpu_report(tree, node);
+	      cpu_report(tree, node) || spl_report(tree, node);
 	cells[0] = cpu_to_fdt64(24000000);
 	for (i = 0; i < T_COUNT; i++)
 		cells[1 + i] = cpu_to_fdt64(ticks[i]);
@@ -209,7 +239,7 @@ static int tell_linux(void)
 	return err ? ODD : OK;
 }
 
-void __attribute__((noreturn)) boot(u64 entered)
+void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 {
 	u32 count = readl(COUNT);
 	int err;
@@ -230,7 +260,14 @@ void __attribute__((noreturn)) boot(u64 entered)
 	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = counter();
 	cpu_voltage();
 
-	err = two_gigabytes() ? load() : ODD;
+	/*
+	 * Without the tree behind this program BL31 found no power chip, and the
+	 * unit could not be switched off. The read that lost it may work next time.
+	 */
+	if (tree != 0xedfe0dd0)
+		err = BROKEN;
+	else
+		err = two_gigabytes() ? load() : ODD;
 	if (!err) {
 		u64 bytes = unpack_end();
 

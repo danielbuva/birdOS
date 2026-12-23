@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Put bird-boot into a loader file, with that file's own U-Boot behind it.
+
+    package.py split LOADER UBOOT_BIN
+    package.py join LOADER BIRD_BOOT_DIRECTORY OUTPUT
+
+LOADER is a loader.bin of uboot-fast/jump/build.sh made with fit-direct. split
+writes its U-Boot proper with its device tree, as build.sh wants it. join keeps
+LOADER's first stage and BL31 to the byte, puts bird-boot and its small tree in
+the places of U-Boot proper and its tree, and U-Boot at UBOOT_SECTOR of the card.
+Nothing is written to a card.
+"""
+from pathlib import Path
+import re
+import runpy
+import struct
+import sys
+
+HERE = Path(__file__).resolve().parent
+nodes = runpy.run_path(str(HERE.parent / "uboot-fast/jump/fit-payload.py"))["fdt_nodes"]
+CARD = 16               # the file's first sector on the card
+SPL = 40960
+UBOOT_SECTOR = 384      # 192 KiB in: room for BL31 and twice today's bird-boot
+FIRST_PARTITION = 32768
+ORDER = "uboot", "atf", "fdt-1"
+
+
+def images(loader):
+    fit = loader[SPL:]
+    found, base = nodes(fit)
+    got = {}
+    for name in ORDER:
+        offset, size = (struct.unpack(">I", found["/images/" + name][key])[0] for key in ("data-offset", "data-size"))
+        got[name] = fit[base + offset:base + offset + size]
+        assert len(got[name]) == size
+    return got, fit[:base], base
+
+
+def uboot(loader):
+    got, *_ = images(loader)
+    assert len(got["uboot"]) % 8 == 0, "U-Boot looks for its tree at its end"
+    return got["uboot"] + got["fdt-1"]
+
+
+def join(loader, program, tree, proper):
+    got, head, base = images(loader)
+    assert proper == uboot(loader), "bird-boot was built for another U-Boot"
+    # The first stage ignores a failed read of the tree. The zeros after the
+    # program must then lie where the tree's first word belongs, and the tree
+    # must be read to another place first (link.ld).
+    assert len(program) % 64 == 8 and len(program) % 512 < 505
+    new = {"uboot": program, "atf": got["atf"], "fdt-1": tree}
+    head, body = bytearray(head), bytearray()
+    for name in ORDER:
+        for key, value in (("data-offset", len(body)), ("data-size", len(new[name]))):
+            struct.pack_into(">I", head, place(head, name, key), value)
+        body += new[name].ljust(-(-len(new[name]) // 512) * 512, b"\0")
+    out = loader[:SPL] + bytes(head) + bytes(body)
+    room = (UBOOT_SECTOR - CARD) * 512
+    assert len(out) <= room, "bird-boot runs into U-Boot"
+    out = out.ljust(room, b"\0") + proper.ljust(-(-len(proper) // 512) * 512, b"\0")
+    assert CARD + len(out) // 512 <= FIRST_PARTITION
+    check, *_ = images(out)
+    assert check == new
+    return out
+
+
+def place(fit, image, key):
+    """Where the number of one property of /images/IMAGE is."""
+    _, _, struct_at, strings_at = struct.unpack_from(">4I", fit)
+    at, path = struct_at, []
+    while True:
+        tag, = struct.unpack_from(">I", fit, at)
+        at += 4
+        if tag == 1:
+            end = fit.index(b"\0", at)
+            path.append(bytes(fit[at:end]).decode())
+            at = end + 4 & ~3
+        elif tag == 2:
+            path.pop()
+        elif tag == 3:
+            size, name = struct.unpack_from(">2I", fit, at)
+            name = strings_at + name
+            if path == ["", "images", image] and fit[name:fit.index(b"\0", name)] == key.encode():
+                assert size == 4
+                return at + 8
+            at += 8 + size + 3 & ~3
+        elif tag != 4:
+            raise ValueError(f"no {key} in {image}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "split":
+        Path(sys.argv[3]).write_bytes(uboot(Path(sys.argv[2]).read_bytes()))
+    elif len(sys.argv) == 5 and sys.argv[1] == "join":
+        folder = Path(sys.argv[3])
+        out = join(Path(sys.argv[2]).read_bytes(), (folder / "bird-boot.bin").read_bytes(),
+                   (folder / "bird-boot.dtb").read_bytes(), (folder / "uboot.bin").read_bytes())
+        assert re.search(rb"bird-boot 1\0", out)
+        Path(sys.argv[4]).write_bytes(out)
+        print(f"{len(out)} bytes, U-Boot at sector {UBOOT_SECTOR}")
+    else:
+        sys.exit(__doc__)

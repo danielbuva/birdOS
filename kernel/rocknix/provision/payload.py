@@ -213,7 +213,17 @@ def trust_updates(public, card, rows):
     rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
 
 
-def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None):
+def trust_apps(public, card, rows):
+    """The keys the app store accepts, never those of a build (docs/APPS.md)."""
+    from offline import public_keys
+    if set(public_keys(card/"update/trust.pubs")) & set(public_keys(public)):
+        raise ValueError("apps need keys of their own")
+    name = "update/apps.pubs"
+    shutil.copyfile(public, card/name)
+    rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
+
+
+def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
@@ -230,6 +240,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
             import rescue
             rescue.install(rescue_key, work/"rescue", card, overlay, rows)
             trust_updates(rescue_key, card, rows)
+            if apps_key is not None:
+                trust_apps(apps_key, card, rows)
     elif rescue_key is not None:
         raise ValueError("the rescue tool supports layout A only")
     change(contract, "/dev/mmcblk0p6", device)
@@ -254,8 +266,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
     for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
-                 "bird-battery-policy.h", "menu.generated.h"):
+                 "bird-battery-policy.h", "menu.generated.h", "bird-menu-tree.h",
+                 "bird-pictures.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
+    shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
     run(sys.executable, ROOT/"generate-device-contract.py", contract, private/"bird-device-contract.h")
     empty = work/"empty"
     empty.mkdir()

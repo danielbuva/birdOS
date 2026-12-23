@@ -191,8 +191,12 @@ each spun about 0.7 s of CPU in `getrandom()` until then, found by
 sampling `/proc/PID/stack` at boot. bird-init now loads a per-card seed
 (`/storage/.cache/random-seed`, 512 bytes) as systemd-random-seed does: a
 child of PID 1 mixes it in, writes and syncs a fresh seed, and only then
-credits the old one, so no seed is credited twice. The pool is ready at
-0.96 s. PipeWire and pipewire-pulse now count as started when their
+credits the old one, so no seed is credited twice, unless a power cut in the first seconds undoes the
+rename. The pool is ready at
+0.96 s. With a kernel that fills the pool itself
+([trng](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), off) the old seed is only mixed in and the fresh
+one is written 10 s later, away from the start.
+[check-seed-qemu.py](../tools/system/check-seed-qemu.py) runs both ways with the real bird-init (guest). PipeWire and pipewire-pulse now count as started when their
 sockets exist, as systemd's socket units guaranteed: before, WirePlumber
 connected about 70 ms after PipeWire's socket appeared and failed (exit 69,
 boot volume 1.7 s later) when it lost, and the first `pactl` was refused.

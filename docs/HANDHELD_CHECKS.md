@@ -160,6 +160,15 @@ Watch for these:
   4. Quit > Sleep: the screen goes dark, power wakes it on the same row, and closing the lid during it is harmless.
   5. Home tiles: swap two, put Favorites on the fifth. Create is then absent from Manage while it is empty. Restart: how long after the first picture do the tiles change?
   6. Y on a song, an album, a system and PortMaster, then Favorites. B from each returns to Favorites. Restart: all are there.
+- **M3 Rows of installed apps:** [the rules](MENU.md#rows-of-installed-apps).
+  1. Without apps, against the build before: first picture, step in a list and return from a game, no change expected.
+  2. With 32 rows in the list: the same three, and how long after a cold start the rows come.
+  3. Open an app, come back to its row, find it in Recent, press Y on it. Remove it: row and entries are gone. Install it again: they are back.
+- **M4 Game pictures:** [the rules](MENU.md#game-pictures).
+  1. Without the scraper, against the build before: first picture, step in a list and return from a game, no change expected.
+  2. With it and a scraped system: is the slide even, with no tear or jump? How long from rest to a drawn picture, first game and later ones?
+  3. Hold down through a long list with the panel open: as fast as with Pictures off. Press during the slide: the step comes at once.
+  4. Play from the open panel and come back: the list is at the left in the first picture, the game's picture follows.
 - **M2 Does the boot ROM use the clock's words?** Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
@@ -242,7 +251,7 @@ Watch for these:
   3. The new kernel on **today's** loader: `/sys/devices/system/cpu/cpuidle/current_driver` says `none`, and boot, menu and a game are as before.
   4. On the trial loader the driver is `psci_idle`, `cpu1/cpuidle/state1/default_status` is `disabled`, and `usage` stays 0 on all four cores through boot and a game. Deep sleep still passes its own trial.
   5. `core-wake` on cores 1, 2 and 3, first at a fixed clock, then on `ondemand`. `timer_us` and `wake_us` in `rest` against `off` is the real cost of a wake: put it into cpu-idle.dtso in place of 500. `held` equals `off`, or games can't have it.
-  6. `idle_power.py OUT.json base rest=1`, unplugged, menu, default rounds. The cores are without power most of the time, and the voltage is higher than `base` by more than the arms' own spread. If not, drop the whole thing.
+  6. `idle_power.py OUT.json light=25 rest=1`, [unplugged and then charging](IDLE_POWER.md#measuring-it). The cores are without power most of the time, and `rest=1` draws less by more than its margin. If not, drop the whole thing.
   7. `bird-nav-latency.py` with the launcher on core 0 and the state on, against `base`: no slower. G1 in Gambatte, Snes9x and N64 with the request held (`exec 9>/dev/cpu_dma_latency; echo 0 >&9` in a shell that stays open): no change, and `play-trace` shows `powered_down_pct` 0 and no more late pictures, ABBA.
   8. An hour at the menu with the state on at a fixed clock, then an hour on `ondemand`. No restart, no hang, clean kernel log. Any restart: stop, keep the crash log, write it in C_RESTART.
 - **B23 Three-level page tables (separate trial build, `va39=1` in tools/system/kernel.sh, never on C):** the canonical kernel and modules build, and nothing else changes ([why, and what to expect](KERNEL_SPECIALIZATION.md#three-level-page-tables)). Small gain at best, so any loss ends it.
@@ -266,6 +275,15 @@ Watch for these:
 - **B29 Wi-Fi under load (trial kernel, not C):** rows 3 and 4. `iw dev wlan0 get power_save`, then 100 pings and a 50 MB copy each way, with saving on and off. Then an hour of copying: no lock-up and no runaway interrupt count in `/proc/interrupts`. Wi-Fi off and on ten times.
 - **B30 Dreamcast sound and PipeWire's wake-up (one change at a time):** rows 6 and 7. The same minute of Soulcalibur and one other game: dropouts counted by PipeWire, late pictures, and dani listening. An old state opens.
 - **B31 What 70% really is (read-only, each unit):** when charging stops at 70%, unplug and leave the menu open for 30 minutes, then read `voltage_now` and `capacity` of the battery. Around 3.9 V fits 70%. Close to 4.1 V means the gauge reads low. Do not change the limit.
+- **B32 The end of the battery (reads only, on B, never C):** how long 5%, 3% and 1% last decides at which one birdOS may save the game and switch off by itself.
+  1. Charge to about 20%. Copy `tools/a53/battery_end.py` to `/tmp` and start it as its first lines say. Open a game you can lose, with the light as you play.
+  2. dani unplugs it and leaves it running with the lid open until it goes off by itself, one to two hours. Nobody presses anything. Note whether it went off in one moment, or was dim or stuck first.
+  3. Plug it in, start it, copy `/storage/battery-end.tsv` off, delete it, and run `battery_end.py report`. Check the card with `bird-usb.sh card`.
+  4. Once more on another day, with a heavy game. The percentage to use is the higher of the two answers. Then `bird-powerstate` calls what a [held power button](RECENT_GAMES.md#going-on-after-power-off) does.
+- **B33 What each part draws, in milliwatts (installed build, on A):** [one session of 45 minutes](IDLE_POWER.md#the-one-session-with-dani). Unplug once, plug into the computer once. It covers brightness, standby's dark screen, the CPU governor and floor, and the sticks.
+- **B34 Music and paused films dim (the build after 16):** an album dims after a minute without a gap in the sound, and one press lights it and does its job. A film never dims while it plays, dims a minute after a pause, and is bright when it goes on. Standby and back in both.
+- **B35 Speaker amplifier in standby (the build after 16, needs ears):** in a game with music, `touch /storage/bird-data/Bird/state/standby-amp`, then close and open the lid ten times at normal volume and ten with it loud. No pop either way, and no sound missing that bothers anyone. Then once each with headphones in, put in while asleep, and taken out while asleep: sound comes from the right place. `restored` in `suspend-latest.log` as before. `idle_power.py asleep` in standby shows what is left. If it pops, delete [bird-amp.h](../tools/system/bird-amp.h). If not, it becomes the default.
+- **B36 PortMaster after its own update (a build with the new `control.txt`, needs Wi-Fi):** open PortMaster and say yes to the update it offers. It restarts itself and may look at the system once for some seconds. Its list must still offer ports (not all "incompatible"). Leave, start one port twice and compare the second start with one before the update: no slower. `ls ROMS/Ports/PortMaster/device_info_*.env` may show one file from that first look, no newer one after the ports.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
@@ -277,20 +295,30 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
-| Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#needs-c) | Installed |
+| Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
-| Playtime (needs the recorder hooks, not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
+| Playtime (not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
-| RomM (needs the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against a real server, on no unit |
+| RomM, own cloud, Tailscale, Syncthing (need the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
+| Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
+| Holding Power, going on at the next start, auto sleep (H1 to H5, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, on no unit |
+| PSP games go on where they were left, and close sooner (PR1 to PR4, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, on no unit |
+| Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
+| Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
+| Apps and the app store (A1 to A7, not in build 16) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
+| Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
+| Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
+| LittleGPTracker app | [apps/lgpt](../apps/lgpt/README.md#owed-on-a-handheld) | Built, on no unit |
+| Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

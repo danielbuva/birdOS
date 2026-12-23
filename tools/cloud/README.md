@@ -300,6 +300,17 @@ above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
 `--keep DIR` leaves the cards and logs.
 
+With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
+
+```sh
+tools/cloud/update-writes-docker.sh PUBLIC_KEYS NEW_BUNDLE [OLD_BUNDLE]
+```
+
+NEW_BUNDLE is installed beside OLD_BUNDLE with this checkout's updater, taken back, installed
+again, kept and repaired with its own rescue tool. The bundles are mounted read-only and every
+card is emulated. A build up to 15 fails the rescue tool's runs, because its tool has the
+[old fault](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
+
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs
@@ -340,6 +351,8 @@ Build that QEMU, then compare a kernel with its replacement:
 
 ```sh
 python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
+python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
+python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 ```
 
 It fails when a built-in device gets another number than
@@ -491,3 +504,10 @@ case or repair is added. The host-only contract test
 `test-filesystem-normal-guest-host.py` exercises command sequencing with
 mocked boot/filesystem tools, marker/refusal checks and C syntax; actual
 ARM64 compilation and guest results are still pending.
+
+## Apps guest
+
+`check-apps-guest.py` adds, opens, updates and removes apps with the real bird-init, supervisor, bird-scope and
+app store on emulated drives that outlive a restart, loses connections, fills the drive and ends the power in the middle.
+Its kernel is `cat grow-guest.config apps-guest.config` through the same `allnoconfig` as [the grow guest](#arm64-growable-card-guest).
+Its programs are the distribution's, unpacked with `dpkg-deb`: see the script's head.

@@ -15,9 +15,9 @@ State: in the source, host-tested, on no unit. Check [B21](HANDHELD_CHECKS.md).
 ## What A does
 
 It starts the game the same way as its own row does, so nothing new decides where a
-game goes on. RetroArch opens the resume point it wrote when the game was left. DOS
-games, PSP, DS, OpenBOR and ports have no automatic resume point in birdOS, so they
-start as they always do. Giving them one is separate work.
+game goes on. RetroArch opens the resume point it wrote when the game was left, and so does
+[PPSSPP](#psp-games-go-on-too). DOS games, DS, OpenBOR and ports have no automatic resume
+point in birdOS, so they start as they always do. Giving them one is separate work.
 
 **The list knows nothing about the player.** The log holds paths, and A hands over the
 same request as any other row. Whatever plays the game decides how to resume it, so
@@ -71,7 +71,7 @@ by about 6 KB in both copies and 112 bytes of RAM.
 ## The log
 
 `Bird/state/recent.txt` was one path, replaced at each launch. It is now a list of
-launches, newest last, one [address](MENU.md#addresses) a line: a path, or `app:` and a name.
+launches, newest last, one [address](MENU.md#addresses) a line: a path, or `app:` and a name. [Installed apps](MENU.md#rows-of-installed-apps) are in it the same way.
 Old files are valid as they are.
 
 - **A launch only adds.** It writes a newline, the path and a newline in one write,
@@ -86,6 +86,75 @@ Old files are valid as they are.
 - [Renaming a game](../kernel/rocknix/provision/relocate.py) already corrects every line.
 - The cartridge menu ([slot-launcher.c](../launcher/slot-launcher.c)) adds to the same
   log. It has no list yet: its Menu button opens its settings.
+
+## Going on after power-off
+
+**Hold Power in a game** and it is saved and switched off. The next start goes back into it.
+
+1. The press sleeps at once, as always. Let go and it only sleeps.
+2. Held one second longer, `bird-fixed-controls` runs `bird-suspend.sh power hold`. The sleeping
+   [bird-standby](../tools/system/bird-standby.c) takes it as a wake that means "off": it ends the game through the normal exit, waits for
+   every save, writes the note and starts the ordinary shutdown. All behind the dark screen, also on a cable or a TV.
+3. A save that fails lights the screen again and leaves the unit on. So does a press during the save.
+4. The 15-minute switch-off after a closed lid is the same code and leaves the same note.
+
+The power chip cuts by itself after about 6 seconds. That is the hard cut it always was: the last
+background save survives and there is no note.
+
+**The note** is `Bird/state/resume`: the path of the game, the last line of the log. It is written after the saves
+and only for a PSP game or a RetroArch game other than DOS, because nothing else opens where it was left.
+Quit > Shutdown leaves none, since no game runs then.
+
+**The next start.** The menu comes up exactly as it always does. When the card is ready it looks for the note, removes it
+first (so a game that hangs is not opened twice), selects the game in its list and queues it as a
+[pending launch](../ACTIVE_PATH.md). It goes the way of any other A press. A game that is gone, or any button pressed or held during the
+start, means the menu. Without a note this is one failed open after the menu is usable. After the game the menu is on its row.
+
+Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
+menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. Auto sleep is off at first. It counts
+from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
+
+One-second hold, automatic sleep and the return at start are how [MinUI](https://github.com/ProClifo/MinUI-Auto) works. The code is ours.
+
+**On a handheld**, after build 16, on B and with a copy of a save:
+
+- **H1** Tap Power in a Game Boy Advance game: dark at once, a second tap brings it back. Same time to a lit screen as before.
+- **H2** Hold it until 1 second after dark, let go. Time until the light goes out. Start: the menu shows, then the game where it was. Film it for the time.
+- **H3** The same in a big Nintendo 64 or Dreamcast game: the save must finish well inside the 6 seconds in which someone may still hold the button. Hold 5 seconds on purpose.
+- **H4** Hold any button while it starts: it stays in the menu, and the next start does too. A port and DOS: saved as they are, then the menu.
+- **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake.
+
+## PSP games go on too
+
+In the source for the build after 16, tested with the whole PPSSPP on a computer, on no unit.
+
+Leaving a PSP game, by the buttons or by Exit in its own menu, copies its state to RAM. The
+[writer behind the menu](RETURN_PATH.md#saving-behind-the-menu) compresses it to `<game>_resume.ppst` beside the slots.
+The next start opens it, from RAM if the card doesn't have it yet. Nothing is said about it on the screen.
+
+A point is used only when it fits, and one that doesn't is never deleted:
+
+- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates. If a sync, a
+  phone or a computer changed them, the game starts normally and its own menu offers the new save. The folder is
+  `ROMS/PSP/PSP/SAVEDATA`. A game that keeps saves under another disc's code is not covered.
+- **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP
+  down is not tried a second time.
+- The refused point moves to the last slot if that is free, else to `<game>_kept.ppst`.
+- No point is made without room in RAM, in network play, in hardcore achievements, or before the game runs. The one
+  before stays.
+
+The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp-write.h](../tools/system/bird-psp-write.h).
+[check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer
+60 times. The state is 40 MB in RAM and 0.7 MB on the card for that disc. A real game leaves more.
+
+**On a handheld**, after build 16, with a copy of the saves:
+
+- **PR1** Leave and start a small and a large PSP game ten times each, with this and with the build before, ABBA: seconds from the
+  buttons to the menu, and from A to the game. Leaving must not get slower: the copy costs time, but PPSSPP no longer
+  [waits up to half a second](RETURN_PATH.md#what-a-psp-game-waited-for) at its end.
+- **PR2** Leave and start again at once: it goes on. Save in the game, leave, start: it goes on, and the save is in the game's list.
+- **PR3** Hold Power in a PSP game (H2). An old slot from before the update still opens. An hour of play after a resume: sound and speed as usual.
+- **PR4** With the achievements app on: a resumed game still earns one.
 
 ## Menu is also the brightness key
 

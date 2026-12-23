@@ -3,6 +3,7 @@
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -91,12 +92,19 @@ class Terminal(unittest.TestCase):
             lines.append(line.rstrip())
         return lines
 
-    def until(self, text, count=11):
-        for _ in range(100):
-            if any(text in line for line in self.rows(count)):
-                return
+    def wait_for(self, true, why):
+        """A busy computer may take its time; a quiet one loses none."""
+        end = time.monotonic() + 20
+        while not true():
+            if time.monotonic() > end:
+                self.fail(f"{why()}: {self.rows(19)}")
             time.sleep(0.03)
-        self.fail(f"{text!r} is not in {self.rows(count)}")
+
+    def until(self, text, count=11):
+        self.wait_for(lambda: any(text in line for line in self.rows(count)), lambda: f"{text!r} is not there")
+
+    def until_gone(self, text, count=11):
+        self.wait_for(lambda: not any(text in line for line in self.rows(count)), lambda: f"{text!r} is still there")
 
     def run_newest(self):
         """X, one down: the newest command, then ENTER."""
@@ -107,7 +115,7 @@ class Terminal(unittest.TestCase):
 
     def leave(self):
         self.app.press("menu", settle=0.1)
-        self.assertEqual(self.app.end(), 0)
+        self.assertEqual(self.app.end(20), 0)
 
     def test_types_with_buttons(self):
         self.open()
@@ -116,12 +124,11 @@ class Terminal(unittest.TestCase):
         self.app.press("a")                     # e
         for name in ("down", "down", "left", "left", "left", "a"):  # over the edge of the row: |
             self.app.press(name)
-        self.until("$ e")
-        shown = [line for line in self.rows() if line.startswith("$ e")][0]
-        self.assertEqual(len(shown), 4, shown)
+        self.wait_for(lambda: any(line.startswith("$ e") and len(line) == 4 for line in self.rows()),
+                      lambda: "not e and one more")
         self.app.press("b")
         self.app.press("b")
-        self.assertFalse([line for line in self.rows() if line.startswith("$ e")])
+        self.until_gone("$ e")
         self.leave()
 
     def test_a_command_from_the_list(self):
@@ -135,8 +142,8 @@ class Terminal(unittest.TestCase):
         self.run_newest()
         self.until("900")
         self.app.press("l2", settle=0.1)
-        self.assertFalse(any("900" in line for line in self.rows()))
-        self.assertTrue(any("885" in line for line in self.rows()), self.rows())
+        self.until_gone("900")
+        self.until("885")
         self.app.press("b", settle=0.1)
         self.until("900")
         self.leave()
@@ -146,13 +153,16 @@ class Terminal(unittest.TestCase):
         self.run_newest()
         self.until("130")
         self.app.press("select", settle=0.2)
-        self.assertTrue(any("115" in line for line in self.rows(19)), self.rows(19))
-        self.assertTrue(any("130" in line for line in self.rows(19)))
+        self.until("115", 19)
+        self.until("130", 19)
         self.app.press("select", settle=0.2)
         self.until("130")
         self.leave()
 
     def test_a_flood_can_be_stopped(self):
+        # Also when whoever started the terminal ignores CTRL+C, as a script's background job does.
+        before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGINT, before)
         self.open("yes")
         self.run_newest()
         time.sleep(0.5)
@@ -162,18 +172,23 @@ class Terminal(unittest.TestCase):
         self.leave()
 
     def test_asks_before_ending_a_program(self):
-        self.open("sleep 77")
+        # A length of its own: another run on this computer has its own sleep.
+        command = f"sleep 77.{os.getpid()}"
+        running = lambda: subprocess.run(["pgrep", "-fx", command.replace(".", "[.]")],
+                                         capture_output=True, text=True).stdout
+        self.open(command)
         self.run_newest()
-        time.sleep(0.3)
+        self.wait_for(running, lambda: "it did not start")
         self.app.press("menu", settle=0.2)
         self.assertIsNone(self.app.process.poll())
         self.app.press("b", settle=0.1)         # stay
         self.app.press("menu", settle=0.2)
         self.app.press("a")
-        self.assertEqual(self.app.end(), 0)
-        time.sleep(0.2)
-        left = subprocess.run(["pgrep", "-fx", "sleep 77"], capture_output=True, text=True).stdout
-        self.assertEqual(left, "", "what it started is gone too")
+        self.assertEqual(self.app.end(20), 0)
+        end = time.monotonic() + 10
+        while running() and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(running(), "", "what it started is gone too")
 
     def test_colours_full_screen_and_rubbish(self):
         self.open("printf '\\033[?1049h\\033[41mRED\\033[0m\\033[5;5Hmid'; sleep 0.6; printf '\\033[?1049lback'")
@@ -191,16 +206,16 @@ class Terminal(unittest.TestCase):
     def test_exit_leaves(self):
         self.open("exit")
         self.run_newest()
-        self.assertEqual(self.app.end(), 0)
+        self.assertEqual(self.app.end(20), 0)
 
     def test_letters_change_size(self):
         self.open("stty size")
         self.app.press("x", settle=0.1)
         self.app.press("a", settle=0.2)
-        self.assertTrue((self.home / "small").exists())
+        self.wait_for((self.home / "small").exists, lambda: "the letters are not small")
         self.app.press("x", settle=0.1)
         self.app.press("a", settle=0.2)
-        self.assertFalse((self.home / "small").exists())
+        self.wait_for(lambda: not (self.home / "small").exists(), lambda: "the letters are still small")
         self.run_newest()
         self.until("11 60")
         self.leave()

@@ -255,9 +255,13 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p' "$SUPERVISOR")"
+APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
+PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
+AFTER_GAME= AFTER_PID=
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
+LIBRARY_CHANGED=$TMP/changed
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
@@ -319,10 +323,82 @@ noticed ':'
 sed -i.bak 's/exit 5/exit 143/' "$RUNNER"
 noticed ''
 sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
+# The playtime journal is written only while an installed app asks for it.
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+rm -f "$APPS_LIST" "$PLAY_LOG" "$PLAYING"
+run_content "$REQUEST" >/dev/null || :
+printf 'bird-apps 1\napp\tclock\t1\t1.0\t1\tCLOCK\nend\t1\n' >"$APPS_LIST"
+run_content "$REQUEST" >/dev/null || :
+[ ! -e "$PLAY_LOG" ] && [ ! -e "$PLAYING" ]
+printf 'bird-apps 1\nuse\tplaytime\tplay-log\nend\t1\n' >"$APPS_LIST"
+run_content "$REQUEST" >/dev/null || :
+run_content --portmaster >/dev/null || :
+awk 'NF && $2 == "0a1b2c3d" && $3 ~ /^[0-9]+$/ && $4 > 1700000000 {
+	rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
+printf '%s\n' 'g:/storage/roms/GB/A Game.gb' 'e:5' 'g:app:portmaster' 'e:5' | cmp - "$TMP/marks"
+[ -f "$PLAYING" ] && [ ! -s "$PLAYING" ]
+# A limit runs the gate, a watcher that is stopped again, and the fold. A
+# refusal starts nothing and notes nothing.
+cat >"$PLAY_LIMITER" <<'EOF'
+#!/bin/sh
+echo "limiter $1" >>"$CALLS"
+[ "$1" != gate ] || exit "$(cat "$CALLS.gate")"
+[ "$1" != watch ] || exec sleep 30
+EOF
+chmod 0755 "$PLAY_LIMITER"
+: >"$PLAY_LIMIT"
+echo 0 >"$CALLS.gate"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+[ -z "$PLAY_WATCH" ]
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+	! grep -q 'limiter fold' "$CALLS" || break
+	sleep 0.1
+done
+grep -q 'limiter gate' "$CALLS" && grep -q '^runner ' "$CALLS" && grep -q 'limiter fold' "$CALLS"
+echo 10 >"$CALLS.gate"
+: >"$CALLS"
+rm "$PLAY_LOG"
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = 'limiter gate' ] && [ ! -e "$PLAY_LOG" ]
+# Without the app the limit is nobody's: nothing runs.
+rm "$APPS_LIST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+! grep -q limiter "$CALLS"
+rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
+# After a game, apps that asked get its address, and are stopped before
+# anything else runs. Without one nothing is started.
+cat >"$TMP/after" <<'EOF'
+#!/bin/sh
+echo "client $*" >>"$CALLS"
+[ "$1 $2" != 'hook after-game' ] || exec sleep 30
+EOF
+chmod 0755 "$TMP/after"
+CONTENT_CLIENT=$TMP/after
+: >"$CALLS"
+AFTER_GAME='/storage/roms/GB/A Game.gb'
+read_apps
+after_game_start
+[ -z "$AFTER_PID" ] && [ ! -s "$CALLS" ]
+printf 'bird-apps 1\non\tsync\tafter-game\tbin/sync\nend\t1\n' >"$APPS_LIST"
+AFTER_GAME='/storage/roms/GB/A Game.gb'
+read_apps
+after_game_start
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+	[ ! -s "$CALLS" ] || break
+	sleep 0.1
+done
+after_game_stop
+[ -z "$AFTER_PID" ]
+[ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
+client hook stop after-game' ]
+rm "$APPS_LIST"
+CONTENT_CLIENT=$TMP/client
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
-MENU_CRASH_TEXT=text INPUT_TESTER=screen
+MENU_CRASH_TEXT=text INPUT_TESTER=screen LAUNCHER=/ours OUR_LAUNCHER=/ours
 timeout() { echo "screen $1 $3" >>"$CALLS"; }
 request_poweroff() { echo off >>"$CALLS"; return 74; }
 crashes() {
@@ -340,6 +416,24 @@ crashes '' 100 101
 crashes 'screen 60s --notice;off;' 100 101 102
 crashes 'screen 60s --notice;off;' 100 160 220
 crashes '' 100 101 162 163
+# Waiting for a menu that never draws is not a minute without a crash.
+for HEALTH_REASON in first-frame-timeout child-exit; do
+	crashes 'screen 60s --notice;off;' 100 170 240
+done
+HEALTH_REASON=
+# A normal choice between them starts the count again.
+eval "chosen() { $(grep -F 'MENU_CRASHES=0 ;; esac' "$SUPERVISOR"); }"
+for RESULT in 10 13 23; do
+	crashes '' 100 101
+	chosen
+	HEALTH_REASON=child-exit
+	menu_crashed >/dev/null
+	[ "$MENU_CRASHES" -eq 1 ] && [ ! -s "$CALLS" ]
+	HEALTH_REASON=
+done
+crashes '' 100 101
+for RESULT in 0 1 9 24 139; do chosen; done
+[ "$MENU_CRASHES" -eq 2 ]
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
 for LAUNCHER_RESULT in 129 130 143; do
@@ -347,10 +441,47 @@ for LAUNCHER_RESULT in 129 130 143; do
 	HEALTH_REASON=first-frame-timeout
 	crashes '' 100
 done
+# Another menu gets one crash, then ours comes, with a fresh count.
+HEALTH_REASON= LAUNCHER_RESULT=139 LAUNCHER=/other/shelf
+crashes 'screen 60s --notice;' 100 101 102
+[ "$LAUNCHER" = /ours ]
+LAUNCHER=/other/shelf
+crashes 'screen 60s --notice;screen 60s --notice;off;' 100 101 102 103
+LAUNCHER=/other/shelf LAUNCHER_RESULT=143
+! (menu_crashed) || exit 1
 unset -f timeout
 uptime_now() { echo 1.00; }
+
+# Its own later program follows a menu that wrote its name and left properly.
+# choose NAME ACTION: what starts next.
+eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+choose() {
+	(
+		FRONTENDS=$TMP/frontends FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
+		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
+		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
+		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
+		choose_launcher >/dev/null
+		printf '%s\n' "$LAUNCHER"
+	)
+}
+mkdir -p "$TMP/frontends/folder"
+printf '#!/bin/sh\n' >"$TMP/frontends/shelf"
+printf '#!/bin/sh\n' >"$TMP/outside"
+printf 'not a program\n' >"$TMP/frontends/notes"
+chmod 0755 "$TMP/frontends/shelf" "$TMP/outside"
+[ "$(choose 'shelf\n' '10\n')" = "$TMP/frontends/shelf" ]
+for NAME in none '' 'shelf' 'gone\n' 'notes\n' 'folder\n' '../outside\n' '/outside\n' '.\n' 'shelf\nshelf\n' 'SHELF\n'; do
+	[ "$(choose "$NAME" '10\n')" = /ours ]
+done
+# It crashed, or its action is not whole.
+for ACTION in none '' '10' '99\n'; do
+	[ "$(choose 'shelf\n' "$ACTION")" = /ours ]
+done
+grep -A1 -Fx 'choose_launcher' "$SUPERVISOR" | grep -Fqx 'service_handoff_action'
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p' "$SUPERVISOR")"
+LIBRARY_CHANGED=$TMP/changed
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
 mkdir "$PORTS_FOLDER"
 : >"$LIBRARY_INDEX"
@@ -366,7 +497,35 @@ printf '%s\n' '#!/bin/sh' 'echo "runner $*" >>"$CALLS"' ': >"$PORTS_FOLDER/New P
 export PORTS_FOLDER
 portmaster '0:runner --portmaster;index /storage/bird-data;'
 portmaster '0:runner --portmaster;'
-unset -f timeout
+# An installed app: the list is renewed only when the app says so.
+CONTENT_CLIENT=$TMP/client APP_STORE=$TMP/store APP_REQUEST=$REQUEST REQUEST=$TMP/app-request
+printf '%s\n' '#!/bin/sh' 'echo "client $*" >>"$CALLS"' '[ ! -e "$ADDS" ] || : >"$CHANGED"' \
+	'[ "$1" != app ] || exit 3' >"$CONTENT_CLIENT"
+printf '%s\n' '#!/bin/sh' 'echo store >>"$CALLS"' 'exit 1' >"$APP_STORE"
+chmod 0755 "$CONTENT_CLIENT" "$APP_STORE"
+export CHANGED=$LIBRARY_CHANGED ADDS=$TMP/adds
+app() {
+	: >"$CALLS"
+	echo "$1" >"$REQUEST"
+	run_app >/dev/null
+	wait
+	[ "$(tr '\n' ';' <"$CALLS")" = "$2" ]
+}
+app clock/timer "client app $REQUEST;"
+: >"$ADDS"
+app clock "client app $REQUEST;index /storage/bird-data;"
+rm "$ADDS"
+app clock "client app $REQUEST;"
+app store 'store;client hook waiting;'
+[ ! -e "$REQUEST" ]
+printf '%s\n' '#!/bin/sh' "echo clock >$REQUEST" 'exit 23' >"$APP_STORE"
+: >"$CALLS"
+echo store >"$REQUEST"
+run_app >/dev/null
+wait
+[ "$(sort "$CALLS" | tr '\n' ';')" = "client app $REQUEST;client hook waiting;" ]
+REQUEST=$APP_REQUEST
+unset -f timeout app
 
 grep -Fq '10) consume_handoff_action && run_content "$REQUEST" ;;' "$SUPERVISOR"
 grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
@@ -379,12 +538,14 @@ grep -Fq '16) run_battery_settings ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --battery-settings' "$SUPERVISOR"
 grep -Fq '18) consume_handoff_action && run_bluetooth ;;' "$SUPERVISOR"
 grep -Fq '18) run_bluetooth ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
 grep -Fq '22) consume_handoff_action && run_sleep ;;' "$SUPERVISOR"
 grep -Fq '22) run_sleep ;;' "$SUPERVISOR"
+grep -Fq '23) consume_handoff_action && run_app ;;' "$SUPERVISOR"
+grep -Fq '23) run_app ;;' "$SUPERVISOR"
 # Quit > Sleep waits for the wake and always comes back to the menu.
 awk '/^run_sleep\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/sleep.sh"
 # shellcheck source=/dev/null
@@ -469,6 +630,13 @@ awk '
 	/^SAVE_CONFIG_PROGRAM=/ {print; next}
 	/^BACKLIGHT_POWER=/ {print; next}
 	/^CPU_GOVERNOR=/ {print; next}
+	/^APPS_LIST=/ {print; next}
+	/^PLAY_LOG=/ {print; next}
+	/^PLAYING=/ {print; next}
+	/^play_note\(\) \{/,/^}/ {print; next}
+	/^play_enabled\(\) \{/,/^}/ {print; next}
+	/^APPS_TEXT=/ {print; next}
+	/^read_apps\(\) \{/,/^}/ {print; next}
 	/^PERFORMANCE_PROGRAM=/ {print; next}
 	/^TRANSITION_BOOSTED=/ {print; next}
 	/^transition_boost\(\) \{/,/^}/ {print; next}
@@ -650,7 +818,7 @@ reset_shutdown_case
 	[ "$TRANSITION_BOOSTED" -eq 0 ]
 )
 grep -A1 -Fx '	transition_settle' "$SUPERVISOR" | grep -Fqx '	reap_launcher "$LAUNCHER_PID"'
-[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 2 ]
+[ "$(grep -c '^	transition_boost$' "$SUPERVISOR")" -eq 4 ]
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"
