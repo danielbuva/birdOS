@@ -88,3 +88,18 @@ This does not yet establish the separate save-publication cut matrix,
 physical behavior, real controller errors/rail changes or canonical
 kernel compatibility. Keep review-only until those gates and
 owner acceptance.
+
+### Existing RAW save-publication cut regression (verified guest)
+
+After the ordinary runs, replayed the existing unmodified
+`check-save-guest.py final.Image BUSYBOX --filesystems exfat` with
+the all-eight Image SHA above. **32/32** selected before/after
+publication boundaries recovered, no failed cuts. Every pre-inspect,
+post-inspect and after-retry read-only fsck result was zero (32 groups
+of 0/0/0). Expected old/new whole battery and state generations,
+commit markers, unrelated profile bytes and complete retry plus
+readback held in the fixture. This preserves the prior local
+shorter-name checksum fix's exFAT regression gate; the ext4 cut matrix
+was not rerun. This is the existing disposable virtual RAW publisher,
+not the full production update path, actual core/RZIP behavior, real
+torn-media/power loss or canonical H700/device acceptance.
