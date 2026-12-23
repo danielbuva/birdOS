@@ -3,7 +3,9 @@
  * It draws the way birdOS's own screens do: straight to the panel's memory,
  * with the letters of launcher/bird-label.h and the keyboard of the Wi-Fi
  * screen. An app has no compositor under it, so there is nothing to start. */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include <dirent.h>
@@ -518,11 +520,12 @@ int kit_button_of(int code)
     case BTN_DPAD_DOWN: return KIT_DOWN;
     case BTN_DPAD_LEFT: return KIT_LEFT;
     case BTN_DPAD_RIGHT: return KIT_RIGHT;
-    /* The driver names buttons by place; these are the printed letters. */
     case BTN_EAST: return KIT_A;
     case BTN_SOUTH: return KIT_B;
-    case BTN_NORTH: return KIT_X;
-    case BTN_WEST: return KIT_Y;
+    /* Printed letters, not the kernel's idea of them (REGRESSION_BASELINES.md, Favorites).
+     * The input tester says the opposite: HANDHELD_CHECKS.md, app kit. */
+    case BTN_WEST: return KIT_X;
+    case BTN_NORTH: return KIT_Y;
     case BTN_TL: return KIT_L1;
     case BTN_TR: return KIT_R1;
     case BTN_TL2: return KIT_L2;
@@ -1118,6 +1121,10 @@ int kit_choose(const char *title, const char *const *items, int count)
             selected = (selected + count - 1) % count;
         if (e.code == KIT_DOWN && count)
             selected = (selected + 1) % count;
+        if (e.code == KIT_LEFT && count)
+            selected = selected > rows ? selected - rows : 0;
+        if (e.code == KIT_RIGHT && count)
+            selected = selected + rows < count ? selected + rows : count - 1;
         if (selected < top) top = selected;
         if (selected >= top + rows) top = selected - rows + 1;
     }
@@ -1139,6 +1146,11 @@ static const char key_page[3][41] = {
 };
 static const char *const next_page[3] = { "ABC", "#+=", "abc" };
 
+static char key_of(const struct kit_keys *k, int row, int column)
+{
+    return (k->pages ? k->pages[k->page] : key_page[k->page])[row * 10 + column];
+}
+
 static int key_height(const struct kit_keys *k)
 {
     return k->row_height ? k->row_height : 42;
@@ -1158,7 +1170,7 @@ void kit_keys_key(struct kit_keys *k, int row, int column)
     }
     kit_fill(x, y, w, h, on ? KIT_ACTIVE : KIT_PANEL);
     if (row < 4) {
-        char c[2] = { key_page[k->page][row * 10 + column], 0 };
+        char c[2] = { key_of(k, row, column), 0 };
         int scale = h < 34 ? 2 : 3;
         kit_text(x + (w - 5 * scale) / 2, y + (h - 9 * scale) / 2 + scale / 2, scale, ink, c);
     } else {
@@ -1194,7 +1206,7 @@ int kit_keys_event(struct kit_keys *k, struct kit_event e)
         break;
     case KIT_A:
         if (row < 4) {
-            int c = key_page[k->page][row * 10 + column];
+            int c = key_of(k, row, column);
             return c == ' ' ? KIT_KEY_MOVED : c;
         }
         if (e.type == KIT_REPEAT && (!column || k->code[column - 1] != KIT_KEY_DELETE))

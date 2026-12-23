@@ -90,6 +90,13 @@ the keyboard are answered first. A line it doesn't know gets `error`.
 For a shell script, one screen as arguments: `name=$(bird-ask ask RENAME "" "$old")`. Status 0 is an
 answer, 1 is back.
 
+## On a handheld
+
+- **X and Y.** The launcher and films take BTN_WEST as the printed X. The input tester and the Bluetooth page take
+  BTN_NORTH. The kit follows the launcher, whose Favorites button was accepted on a unit. Press both in `demo`: the wrong side changes.
+- Every page of `demo` on the panel: letters, colours, no torn or left-over pieces. Time from a press to the changed row.
+- Typing a 16-letter word, and a USB keyboard. Close the lid on a running progress bar: no work until it opens.
+
 ## Who else draws
 
 The Wi-Fi screen, the input tester and Bluetooth have their own older copies of these pieces. They are in
