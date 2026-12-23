@@ -277,6 +277,29 @@ contains the same path. Held or nonregular metadata is reported and
 the original raw archive remains the recovery authority. This is not
 a physical disk restore or a provider save import.
 
+For the reverse route to a prepared KNULLI data projection, a complete
+reviewed collection can be published after its games have been restored
+with the existing content adapter:
+```sh
+python3 tools/migration/migrate.py collections-knulli scratch/verified-backup scratch/knulli-target
+# Review the proposed collections; repeat with --apply to publish new files.
+```
+This reuses exact game identities and existing target folders. A missing,
+changed, duplicate or ambiguous game holds the entire collection. Native
+custom and filtered collection name collisions, built-in or incompatible
+names, and differing existing target files are kept rather than replaced.
+Only MinUI or KNULLI collection records with reviewed source paths are
+eligible. The original backup stays unchanged. The native KNULLI format
+is established by the pinned [writer at lines 333–356](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-app/src/CollectionSystemManager.cpp#L333-L356),
+[collection filename discovery at lines 1437–1454](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-app/src/CollectionSystemManager.cpp#L1437-L1454)
+and [root/user paths](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-core/src/Paths.cpp#L48-L51).
+File references retain the source order, but the frontend's default
+sort may differ. The adapter deliberately does not change
+[collection activation settings](https://github.com/knulli-cfw/batocera-emulationstation/blob/10834d004ec3de0808703b46220b6a8574d53218/es-app/src/CollectionSystemManager.cpp#L386-L395),
+scraped artwork, display names or the birdOS runtime. Enable the new
+collections in KNULLI if needed. This is host-only target projection
+evidence, not a physical firmware interoperability test.
+
 To preview original organization and artwork relationships:
 ```sh
 python3 tools/migration/migrate.py metadata scratch/verified-backup

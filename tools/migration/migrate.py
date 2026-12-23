@@ -15,6 +15,7 @@ from core import MigrationError, backup, inventory, restore, verify_backup
 from favorites import import_favorites
 from saves import import_saves
 from retarget import retarget
+from collections_knulli import retarget_collections
 from settings import import_settings
 from selection import recommend_selection
 from metadata_preview import preview_metadata
@@ -71,13 +72,13 @@ def prepare_parser():
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
-    for name in ("save-import", "favorites", "retarget-knulli", "settings-volume", "recover-original"):
+    for name in ("save-import", "favorites", "retarget-knulli", "collections-knulli", "settings-volume", "recover-original"):
         sub = subparsers.add_parser(name)
         sub.add_argument("backup", type=Path)
         sub.add_argument("target", type=Path, help=("prepared, quiescent birdOS STORAGE projection"
                                                    if name == "settings-volume" else
                                                    "prepared, quiescent KNULLI projection"
-                                                   if name == "retarget-knulli" else "new empty original-tree recovery directory"
+                                                   if name in ("retarget-knulli", "collections-knulli") else "new empty original-tree recovery directory"
                                                    if name == "recover-original" else
                                                    "prepared, quiescent birdOS DATA projection"))
         if name == "save-import":
@@ -131,6 +132,8 @@ def main(argv=None):
             result(import_favorites(args.backup, args.target, apply=args.apply))
         elif args.command == "retarget-knulli":
             result(retarget(args.backup, args.target, apply=args.apply))
+        elif args.command == "collections-knulli":
+            result(retarget_collections(args.backup, args.target, apply=args.apply))
         elif args.command == "settings-volume":
             result(import_settings(args.backup, args.target, apply=args.apply))
         elif args.command == "recover-original":
