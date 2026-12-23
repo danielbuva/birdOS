@@ -57,6 +57,8 @@ def explain(error):
         return "Another device was quicker. Sync again to see both."
     if isinstance(error, OSError) and error.errno == 28:
         return "The card is full."
+    if isinstance(error, OSError) and error.errno in (5, 6, 19, 30):       # EIO, ENXIO, ENODEV, EROFS
+        return "The card stopped answering. Check that it is all the way in."
     if isinstance(error, (ServerError, ValueError)) and str(error):
         text = str(error)
         return text[0].upper() + text[1:] + "."
@@ -145,6 +147,10 @@ class App:
     HINT = ""
     LEAVES = ()                     # systems this way has no place for
     LEAVE = "SIGN OUT"
+    NOW, AFTER = "SYNC NOW", "SYNC AFTER A GAME"
+    AFTER_ASK = "Sync its save when you leave a game? Wi-Fi comes on for a few seconds, in the background."
+    SENT, GOT = "SENT", "RECEIVED"
+    WORDS = {"send": "Sending", "fetch": "Getting"}
 
     def __init__(self, screen, home):
         self.screen, self.home = screen, home
@@ -156,6 +162,7 @@ class App:
         self.wifi = None
         self.joined = 0
         self.own = ()
+        self.titles = None              # the games of this run, None for all
 
     def remember(self, **more):
         from sync_engine import write_state
@@ -265,6 +272,16 @@ class App:
                 self.offline()
                 raise Stopped
 
+    def join(self):
+        """The same without a screen, for the hooks. False: not now."""
+        self.wifi = subprocess.Popen([shutil.which(PHONE) or PHONE, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        if not self.wifi.stdout.readline().startswith(b"ready"):
+            return False
+        self.joined = time.monotonic()
+        if self.server():
+            self.knock(self.server())
+        return True
+
     def server(self):
         """The address everything will go to, once it is known."""
 
@@ -325,7 +342,11 @@ class App:
 
     def sync_of(self, card):
         from sync_engine import Sync
-        return Sync(card, self.store(), self.home)
+        return Sync(card, self.store(), self.records())
+
+    def records(self):
+        """Where the last common save of each game is written down."""
+        return self.home
 
     def settled(self):
         """The game before this may still be on its way to the card."""
@@ -341,14 +362,13 @@ class App:
 
     # -- one run
     def sync(self, titles=None):
+        self.titles = titles
         self.settled()
         self.online()
 
         def job(note):
-            words = {"send": "Sending", "fetch": "Getting"}
-
             def told(action, n=0, all=0, name=""):
-                note(f"{words[action]} {name}" if n else "Comparing", max(0, n - 1), all)
+                note(f"{self.WORDS[action]} {name}" if n else "Comparing", max(0, n - 1), all)
             self.before(note)
             sync = self.sync_of(self.card())
             result = sync.run(titles, told)
@@ -378,8 +398,8 @@ class App:
         """What happened. A shows the games behind a number."""
         gone = [i for i in result.left if i.why == "removed there"]
         only = [i for i in result.left if i.why != "removed there"]
-        groups = [("SENT", [(i.said, "") for i in result.sent]),
-                  ("RECEIVED", [(i.said, "") for i in result.fetched]),
+        groups = [(self.SENT, [(i.said, "") for i in result.sent]),
+                  (self.GOT, [(i.said, "") for i in result.fetched]),
                   ("ALREADY THE SAME", result.same),
                   ("YOU CHOOSE LATER", [(i.said, "") for i in result.asked]),
                   ("DIDN'T WORK", [(i.said, why) for i, why in result.failed]),
@@ -499,15 +519,15 @@ class App:
         if title.split("/")[0] in self.LEAVES:
             return False
         items = [card.look(card.item(t, suffix)) for t in card.entries(title) for suffix in suffixes(title.split("/")[0])]
-        return any(i.here and i.here != agreed(self.home, i) for i in items)
+        return any(i.here and i.here != agreed(self.records(), i) for i in items)
 
     # -- the app
     def rows(self):
         """[(label, value, what to do)]"""
         after = self.state.get("after")
-        return [("SYNC NOW", f"{self.state['waiting']} TO CHOOSE" if self.state.get("waiting")
+        return [(self.NOW, f"{self.state['waiting']} TO CHOOSE" if self.state.get("waiting")
                  else day(self.state["last"]) if self.state.get("last") else "", self.sync),
-                ("SYNC AFTER A GAME", "ON" if after else "OFF", lambda: self.remember(after=not after)),
+                (self.AFTER, "ON" if after else "OFF", lambda: self.remember(after=not after)),
                 ("OLDER SAVES", "", self.older),
                 (self.LEAVE, "", self.leave)]
 
@@ -584,8 +604,7 @@ class App:
                     if not self.sign_in():
                         return
                     self.remember(after=self.screen.confirm(
-                        "AFTER A GAME", "Sync its save when you leave a game? Wi-Fi comes on for a few seconds, in the background.",
-                        "YES", "NO"))
+                        "AFTER A GAME", self.AFTER_ASK, "YES", "NO"))
                     at = 0
                     self.sync()
                     continue
@@ -667,14 +686,11 @@ def in_background(app, title=None):
                 title = title.removeprefix(prefix)
                 if title.split("/")[0] not in card.routes or not running.worth(card, title):
                     return 0        # Wi-Fi stays off when nothing changed
-            wifi = subprocess.Popen([shutil.which(PHONE) or PHONE, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            running.titles = [title] if title else None
             try:
-                if wifi.stdout.readline().startswith(b"ready"):
-                    running.joined = time.monotonic()
-                    if running.server():
-                        running.knock(running.server())
+                if running.join():
                     running.before(lambda *a: None)
-                    result = running.sync_of(card).run([title] if title else None)
+                    result = running.sync_of(card).run(running.titles)
                     running.after(lambda *a: None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))
@@ -683,9 +699,10 @@ def in_background(app, title=None):
                     print(f"sent {len(result.sent)}, received {len(result.fetched)}, to choose {len(result.asked)}, "
                           f"failed {len(result.failed)}")
             finally:
+                wifi = running.wifi
                 running.offline()
-                wifi.stdin.close()
-                wifi.wait()
+                if wifi:
+                    wifi.wait()
         except Exception as error:
             print(explain(error))
     return 0
