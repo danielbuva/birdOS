@@ -186,6 +186,18 @@ case $1 in */csv/countries*) cp {tmp}/countries "$out";; */stations/search*) cp 
         if ui.process.poll() is None:
             ui.process.terminate()   # the app lets its player go
             ui.process.wait(10)
+    opened = tmp / "opened.m3u"
+    opened.write_text(f"#EXTM3U\n#EXTINF:-1,Opened\nhttp://127.0.0.1:{port}/3\n")
+    ui = App([str(app), str(opened)], env=env)
+    try:
+        time.sleep(1.5)                 # no button: it plays by itself
+        assert (home / "last.m3u").read_text().endswith("/3\n")
+        ui.press("b")
+        assert ui.end(8) == 0
+    finally:
+        if ui.process.poll() is None:
+            ui.process.terminate()
+            ui.process.wait(10)
     print("ok - screen: country, play, favorite, next station, search, leave")
 
 
