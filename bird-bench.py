@@ -125,6 +125,7 @@ def read_dmesg():
 def systemd_timings():
     units = {"systemd-hwdb-update.service": "hwdb", "dbus.service": "dbus",
              "essway.service": "supervisor",
+             # After build 16 autostart covers both halves and prepare_profiles is gone.
              "rocknix-autostart.service": "autostart", "bird-prepare-profiles.service": "prepare_profiles"}
     # A manual restart need not increment NRestarts. Require a first activation.
     healthy = dict(LoadState="loaded", ActiveState="active", Result="success", NRestarts="0",

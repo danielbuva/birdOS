@@ -290,8 +290,10 @@ Actual game startup comes after those gates.
 controls, then application readiness. Its steps are in `/var/log/boot.log` with
 their time since the kernel started. When a file or setting differs it runs the
 start-up scripts, where only `999-export` publishes readiness, after checking
-the generated files. Up to build 16 this was two services,
-`bird-prepare-profiles` and `rocknix-autostart`.
+the generated files. `fixed-storage.sh` and its `Bird/log/fixed-storage-latest.log`
+only come into play when a folder is not where the early start put it, so that
+log is usually an old one. Up to build 16 the profiles were a service of their
+own, `bird-prepare-profiles`, so `autostart` times don't compare across that.
 
 The `pipewire` service powers the speaker up while the sound process loads:
 an `aplay` with empty input opens the internal playback device, and the

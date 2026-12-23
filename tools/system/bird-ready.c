@@ -135,14 +135,15 @@ __attribute__((noreturn)) static void scripts(const char *why)
     note("bird-ready %s: %s, running the scripts\n", prepare ? "prepare" : "finish", why);
     /* They skip their first half on this mark, and need what it stages. */
     unlink(path(PREPARED));
+    const char *const first[] = { path(FLASH "bird-autostart"), "--prepare", NULL };
 #ifdef BIRD_READY_TEST
-    exit(42);
+    if (!prepare || !whole || access(first[0], X_OK))
+        exit(42);
 #endif
-    static const char *const first[] = { FLASH "bird-autostart", "--prepare", NULL };
     if (prepare && whole) {
         /* The second half reads again what they leave, or hands over too. */
         run(first);
-        execl("/usr/bin/bird-ready", "bird-ready", "finish", NULL);
+        execl("/proc/self/exe", "bird-ready", "finish", NULL);
     } else if (prepare)
         execv(first[0], (char *const *)first);
     else

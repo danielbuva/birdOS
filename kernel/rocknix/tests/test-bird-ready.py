@@ -191,6 +191,25 @@ class Ready(unittest.TestCase):
                         self.handed_over(half)
                     path.write_text(text)
 
+    def test_scripts_between_the_halves(self):
+        """In one go, a difference runs the scripts' first half and then goes on here."""
+        shutil.copytree(self.root/CONFIG, self.top/"good", symlinks=True)
+        self.addCleanup(shutil.rmtree, self.top/"good")
+        config = self.root/CONFIG
+        stub = self.root/"flash/bird/bird-autostart"
+        repair = f'rm -rf "{config}" && cp -a "{self.top}/good" "{config}"\n'
+        done = f'echo bird-fixed-autostart-v2 >"{self.root}/run/bird/profiles-prepared"\n'
+        for body, code in ((repair + done, 0), (done, 42), (repair, 42), ("exit 1\n", 42)):
+            with self.subTest(body=body):
+                (config/"profile.d/020-fan_control").write_text("an older build's\n")
+                (self.root/"run/bird/application-contract-ready").unlink(missing_ok=True)
+                stub.write_text('#!/bin/sh\n[ "$*" = --prepare ] || exit 9\n' + body)
+                stub.chmod(0o755)
+                result = self.run_tool("start")
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual((self.root/"run/bird/application-contract-ready").exists(), code == 0)
+        stub.unlink()
+
     def test_settings_the_scripts_would_change_go_to_them(self):
         cases = (SETTINGS.replace("suspendmode=off", "suspendmode=mem"), SETTINGS + "system.suspendmode=off\n",
                  *(SETTINGS.replace(line+"\n", new) for line in SETTINGS.splitlines() if ".suspend." in line

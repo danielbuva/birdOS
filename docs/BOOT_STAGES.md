@@ -379,6 +379,9 @@ instead of a shell script and no longer waits for `bird-mounts`. `bird-prepare-p
 at the end of a chain of 13–50, 51–107, 108–166 and 166–262. The second link leaves the chain and the last two
 lose one program start and one reading of every file. Estimate: 60 to 95 ms sooner. `/var/log/boot.log` then has
 the time of each step.
+The same branch takes the CPU and GPU defaults out of `bird-powerstate`. It wrote `ondemand` in the
+middle of this chain (when exactly was never measured), and could overwrite the owner's choice when it was late.
+Linux starts with the `performance` governor, and `bird-ready` sets the final policy once.
 
 The wait for the start-up scripts (`rocknix-autostart`) is what went. The USB link now
 starts earlier and waits longer for its controller, beside everything else.
