@@ -1,7 +1,7 @@
 # Mesa indexed-draw investigation (task 4)
 
-**Analysis / host only.** No device, physical timing, Mesa binary, or
-performance fix claimed. This diagnostic is deliberately not selected by
+**Analysis / host build only.** No device, physical timing, canonical
+Mesa binary or performance fix claimed. This diagnostic is deliberately not selected by
 the normal composition recipe. No change to the core patches, loader or
 GPU synchronization contract. Keep the Flycast and PPSSPP range experiments
 as references and possible fallbacks.
@@ -56,6 +56,43 @@ arithmetic test passed in cloud. Twelve buckets, 128 sampled events of
 8192, four report epochs. The original GLES fixture passed strict host
 syntax checking against EGL/GLES3/GBM headers. Neither constitutes a linked
 Mesa build or GPU test.
+
+### Linked cloud build (host evidence, no GPU execution)
+
+Both official archives verified, all ten Buildroot patches, both Bird
+patches and the diagnostic applied in recipe order without fuzz. The
+complete Panfrost-only EGL/GBM/GLES Mesa build linked on the cloud twice:
+native x86-64 GCC 14.2 and cross AArch64 GCC 14.2 with
+`-mcpu=cortex-a53`, signature/hash-verified Debian trixie tool/sysroot
+packages, Meson 1.7.0, Ninja 1.12.1. This is not the pinned full Buildroot
+SDK or its exact binaries. Both builds compile actual u_vbuf.c,
+u_transfer.c and pan_helpers.c and contain the diagnostic option and
+format string. The original pixel fixture linked against each newly
+built EGL/GLESv2/GBM library. No GPU execution, pixel result or game timing.
+
+| Artifact (unstripped diagnostic build) | SHA-256 |
+| --- | --- |
+| x86-64 libgallium_dri.so | `2e0a2679958f7a28035ab39076cf899501c3057c48cddd3300470d74680693d8` |
+| AArch64 libgallium_dri.so | `c0302341fd1e981275d9ac1375121fe72babbbb47f798f5efa2886ecc1fa6405` |
+| AArch64 pixel fixture | `29541ebcf3ecff9ddafac495a305107c9a6245b638b22c0141ac50b91739702c` |
+
+Configure a disposable prepared Mesa tree, with appropriate signed
+compiler/dependency paths and AArch64 Meson cross file for the target
+case (C/C++ Cortex-A53, target pkg-config sysroot, no executable wrapper):
+
+```sh
+meson setup BUILD --buildtype=release -Dplatforms= -Dgallium-drivers=panfrost \
+  -Dvulkan-drivers= -Dglx=disabled -Dllvm=disabled -Degl=enabled -Dgbm=enabled \
+  -Dgles1=disabled -Dgles2=enabled -Dopengl=true -Dshared-glapi=enabled \
+  -Dgallium-va=disabled -Dgallium-vdpau=disabled -Dgallium-xa=disabled \
+  -Dglvnd=false -Dvalgrind=disabled -Dlibunwind=disabled -Dbuild-tests=false -Dtools=
+ninja -C BUILD -j5
+```
+
+For the cross case add `--cross-file` specifying the target compiler,
+sysroot and target pkg-config dependencies. Initial native attempt
+needed the extracted Bison data path; set BISON_PKGDATADIR and M4 to that
+root's supplied tools. No binary artifacts are delivered or selected.
 
 **Owner-only proposed trial.** From a disposable review checkout, append
 `tools/cloud/mesa-index-diag.patch` to the scratch copy of
