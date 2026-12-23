@@ -1,9 +1,9 @@
 # First loader stage on the RG34XX-SP
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
-The [baseline and all four Loader 1 changes](FIRST_STAGE_BRIEF.md#work-in-this-order)
-passed their host checks. Next is the independent repeat build. The installed
-and accepted loader remains `fe50103b`. No card or handheld is involved in this run.
+[Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
+saved for review. Next is Loader 2's card controller. The installed and
+accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
 
@@ -25,7 +25,7 @@ placement and error paths. It cannot measure latency.
 | Counted | Register replay of rebuilt `50e09ff4` | 42 starts from `_main` to BL31 or `hang`, with each read partly corrupted in each mode |
 | Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
 | Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
-| Counted | Loader 1 with marks, first build | 37,800 bytes through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
+| Counted | Loader 1, two identical full builds | 475,136 bytes, 37,800 through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
 | Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
 | Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
@@ -233,6 +233,77 @@ between clocked boot groups. It can compare individual intervals when
 both groups have complete marks. I used synthetic groups to test the
 reader, including overlap, a missing record, stale saved metrics and
 duplicate boot IDs. No new device samples exist.
+
+The independent repeat matched both ELFs, the configuration, item list,
+FIT, proper payload and whole loader. Its own 42 RAM pairs and 42 card
+cases passed, this time using a second RG34XX-SP Linux DTB (49,010 bytes,
+`f3a42739`) for the final handoff. The copy for review matched both
+builds and passed the FEL file check. The saved `fe50103b` still matches.
+
+## Decision for dani on Loader 1
+
+**Pending.** Approve or decline a trial of this exact file on B alone.
+Declining leaves `fe50103b` in place. A trial gives no approval for
+production or another unit.
+
+- `~/birdOS/kernel/work/loader/first-stage-1/loader.bin`, 475,136 bytes
+- SHA-256 `3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533`
+- With the [pinned inputs](../kernel/uboot-fast/README.md#build), run
+  from this branch with a fresh output directory for each build.
+
+```sh
+OUT=$PWD/kernel/work/loader/one-a sh kernel/uboot-fast/jump/build.sh \
+    first-stage-1=harness-watchdog,ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe,package,fit-direct,0110,0103,spl:twsi-reset-2ms,spl:card-icache,spl:stage-marks,stage-marks
+shasum -a 256 kernel/work/loader/one-a/first-stage-1/loader.bin
+```
+
+**Reason to try it.** Direct FIT reads, a shorter SPL bus reset and
+cached instructions during card work could put B ahead of the 169 ms
+comparison. The extra marks separate these costs. BL31 and the direct
+control DTB are unchanged. Proper only gains the optional reporting path.
+Both full builds matched byte for byte. The linked and guest proofs
+above cover live RAM setup, read faults, cache order, the FEL layout
+and the handoff. B's real power chip, clocks, caches and card still
+need the [trial and recovery plan](#trial-and-recovery-on-b).
+
+**Risks.** A slow PMIC, stale instructions, a counter problem at entry
+or a failed firmware read could leave the screen dark before safe mode
+can help. A failed final tree read reaches BL31 with no usable tree.
+A slow card could lose the gain on the three extra reads. The marks
+could be absent even on a working start. Updates require `fe50103b`.
+
+## Trial and recovery on B
+
+Use this plan separately for each approved digest. Do not combine a
+loader trial with any other change. The files are offline proposals.
+
+1. On the same B, card, system and power conditions, record 20 restarts
+   with `fe50103b` using `bird-bench.py boot -n 20 --clock`. Save B's
+   [RAM training record](../kernel/uboot-fast/check/dram-training.py).
+   Check the first proper marker (`uboot_init_f`), usable menu, clock
+   and service health. For cold starts use the five by dani with
+   `fe50103b` in the table above. Keep those samples separate.
+2. Only with dani's approval, follow the [card rules](../kernel/uboot-fast/README.md#writing-a-card)
+   and [strap checks](LPDDR3.md#before-writing-a-unit). Require stable
+   power and write margin, B's SID, CID and capacity, PH6 high, set 15,
+   1.1 V and 2 GiB. Verify B's two matching 16 MiB prefix reads and the
+   saved `fe50103b` loader on the Mac before any write. Check the
+   approved SHA-256 and the entire prefix readback before restarting.
+3. Repeat the 20 restarts and training check with the candidate. Have
+   dani make five power-ons. Record all six marks and compare the first
+   proper marker, median and range, separately for each kind of start.
+   Require every start to reach a usable menu, earlier non-overlapping
+   ranges in both groups, normal `bird,boot-safe` (`0 1`), the same rail
+   and RAM size, and unchanged training within the [existing gate tolerance](../kernel/uboot-fast/README.md#after-a-write).
+   Keep slow starts in the results. Missing marks leave the split unproven.
+4. Run a further 60 supervised restarts for the shorter I²C wait.
+   Require 60 returns with the same health checks and training record.
+   This cannot qualify an LPDDR3 board.
+5. Stop on the first failure or loss of power margin. Restore B's
+   verified `fe50103b` prefix under the same write rules when safe.
+   If dark, dani puts B's card in the Mac reader for that restore.
+   Recheck the full prefix, the menu and RAM. Return to `fe50103b`
+   after the trial for normal updates. Adoption needs a separate decision.
 
 ## Host checks
 
