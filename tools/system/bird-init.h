@@ -180,7 +180,7 @@ static const struct service services[] = {
      * starts and waits for audio itself (bird-run.h), and so does the volume
      * worker. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
-      .after = "userconfig bird-mounts rocknix-automount seatd powerstate essway",
+      .after = "userconfig bird-mounts bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's

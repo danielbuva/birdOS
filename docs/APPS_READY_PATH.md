@@ -158,8 +158,9 @@ changes with this table. What comes before PID 1 has its own tests: the early ar
 
 **It found two orders that hold only by luck of timing.** `bird-ready` can announce applications before `bird-dev` has written the device records, and
 before `seatd` has its socket. Today both are done some 40 ms sooner. A game with sound is covered anyway, because it waits for PipeWire, which waits for
-`bird-dev`. A book or another silent app is not. **If RetroArch's views leave the line (row 3), this has to be closed first.** For `bird-dev` it is one word in
-`rocknix-autostart`'s `after` and costs nothing. Both are listed as known in the test, which asks for the entry to go once the order is there.
+`bird-dev`. A book or another silent app is not. **The first is closed on `main`**, on no handheld yet:
+`rocknix-autostart` now waits for `bird-dev`. `seatd` stays listed as known in the test, because closing it takes a check every 5 ms for a socket that is long there when
+a program opens. **If RetroArch's views leave the line (row 3), look at it again.**
 
 ## Not known
 
