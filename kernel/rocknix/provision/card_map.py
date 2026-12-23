@@ -11,14 +11,21 @@ mark. The next file then gets the same block, and deleting either one frees
 it for a third (seen on unit C, 2026-12-23, docs/ONE_BUILD_UPDATE.md). Linux
 does not notice. This reads the device only, so sync first and keep writers
 quiet: a fault counts only if a second look finds it too.
+
+An update's own temporary files are never repaired and, with a fault, never
+deleted: that could free the blocks of a save that has them by now. aside()
+moves them to Bird/.lost-1, which nothing here reads or deletes again.
 """
 import os
 from pathlib import Path
+import re
 import struct
 import sys
 
 HEAL_BYTES = 16 << 20
 END = 0xFFFFFFF8
+OURS = re.compile(r"/Bird/(incoming|runtime/\.[^/]+\.installing|runtime/\.bird-write)(?=/|$)")
+LOST = re.compile(r"/Bird/\.lost-\d+")
 
 
 class Volume:
@@ -50,6 +57,7 @@ class Volume:
         self.bitmap = None
         self.files = {}  # path: (bytes, [(first, last)])
         self.fixed = []  # the record itself, the case table and the root folder
+        self.broken = set()  # temporary files whose entry makes no sense
         chain = self.chain(root, None)
         self.fixed.append(("", chain))
         self.walk(chain)
@@ -88,32 +96,54 @@ class Volume:
         return b"".join(self.read(self.at(a), (b - a + 1) * self.cluster) for a, b in runs)
 
     def walk(self, top):
-        waiting = [("", top)]
+        waiting, seen = [("", top)], set()
         while waiting:
             folder, runs = waiting.pop()
+            # Two folders on one block list the same files, or even each other.
+            if not runs or runs[0][0] in seen:
+                continue
+            seen.add(runs[0][0])
             data = self.content(runs)
-            i = 0
-            while i < len(data) and data[i]:
-                kind = data[i]
-                if kind in (0x81, 0x82):
-                    first, size = struct.unpack_from("<IQ", data, i + 20)
-                    found = self.chain(first, size)
-                    self.fixed.append(("", found))
-                    if kind == 0x81:
-                        self.bitmap = self.content(found)[:size]
-                elif kind == 0x85:
-                    more = data[i + 1]
-                    stream = i + 32
-                    first, = struct.unpack_from("<I", data, stream + 20)
-                    size, = struct.unpack_from("<Q", data, stream + 24)
-                    name = b"".join(data[stream + 32*k + 2:stream + 32*k + 32] for k in range(1, more))
-                    path = folder + "/" + name.decode("utf-16-le", "replace")[:data[stream + 3]]
+            try:
+                self.entries(folder, data, waiting)
+            except (ValueError, IndexError, struct.error) as error:
+                # A new folder's entry can reach the card before its contents.
+                if not OURS.match(folder):
+                    raise ValueError(str(error)) from None
+                self.broken.add(folder)
+
+    def entries(self, folder, data, waiting):
+        i = 0
+        while i < len(data) and data[i]:
+            kind = data[i]
+            if kind in (0x81, 0x82):
+                first, size = struct.unpack_from("<IQ", data, i + 20)
+                found = self.chain(first, size)
+                self.fixed.append(("", found))
+                if kind == 0x81:
+                    self.bitmap = self.content(found)[:size]
+            elif kind == 0x85:
+                more = data[i + 1]
+                stream = i + 32
+                first, = struct.unpack_from("<I", data, stream + 20)
+                size, = struct.unpack_from("<Q", data, stream + 24)
+                name = b"".join(data[stream + 32*k + 2:stream + 32*k + 32] for k in range(1, more))
+                path = folder + "/" + name.decode("utf-16-le", "replace")[:data[stream + 3]]
+                if LOST.fullmatch(path):
+                    i += 32 * (more + 1)
+                    continue
+                try:
                     found = self.chain(first, size, bool(data[stream + 1] & 2))
-                    self.files[path] = size, found
-                    if data[i + 4] & 16:
-                        waiting.append((path, found))
-                    i += 32 * more
-                i += 32
+                except ValueError:
+                    if not OURS.match(path):
+                        raise
+                    self.broken.add(path)
+                    found = []
+                self.files[path] = size, found
+                if data[i + 4] & 16:
+                    waiting.append((path, found))
+                i += 32 * more
+            i += 32
 
     def all_used(self, first, last):
         first, last = first - 2, last - 2
@@ -129,8 +159,8 @@ class Volume:
         return whole.count(255) == len(whole)
 
     def faults(self):
-        """{("shared", path, path)} and {("free", path)}"""
-        found = set()
+        """{("shared", path, path)}, {("free", path)} and {("broken", path)}"""
+        found = {("broken", path) for path in self.broken}
         runs = sorted((a, b, path) for path, listed in
                       (*self.fixed, *((p, r) for p, (_, r) in self.files.items())) for a, b in listed)
         end, owner = 0, ""
@@ -155,8 +185,25 @@ def look(device):
 
 
 def say(fault):
-    return ("two files share a place: " if fault[0] == "shared" else "marked free but in use: ") + \
+    return {"shared": "two files share a place: ", "free": "marked free but in use: ",
+            "broken": "written in part: "}[fault[0]] + \
         " and ".join(name or "the card's own tables" for name in fault[1:])
+
+
+def lost(root):
+    """A new name for something that must not be deleted."""
+    return next(p for p in (root/"Bird"/f".lost-{n}" for n in range(1, 1000)) if not os.path.lexists(p))
+
+
+def aside(faults, root):
+    """Move an update's temporary files that have a fault out of the way.
+    A rename frees no block. Returns what was moved."""
+    moved = sorted({m[0] for f in faults for name in f[1:] if (m := OURS.match(name))})
+    for name in moved:
+        os.rename(root/name.lstrip("/"), lost(root))
+    if moved:
+        os.sync()
+    return moved
 
 
 def device_of(folder):
@@ -222,7 +269,11 @@ def main(argv):
     if argv[1:]:
         root, keep = Path(argv[2]), Path(argv[3] if argv[3:] else "/storage/.cache/bird-heal")
         restore(root, keep)
-        for name in heal(look(argv[0]), root, keep):
+        faults = look(argv[0])
+        for name in aside(faults, root):
+            print("moved out of the way:", name)
+            faults = look(argv[0])
+        for name in heal(faults, root, keep):
             print("written again:", name)
     faults = look(argv[0])
     for fault in faults:

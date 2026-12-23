@@ -225,7 +225,9 @@ class Exchanging(BuildFixture):
             put(home, "update/held/file", b"x")
             with patch.object(os, "rmdir", held):
                 u.clear(home/"update")
-            self.assertEqual(sorted(p.name for p in home.iterdir()), [f".lost-{n}" for n in range(1, number+1)])
+            self.assertEqual(sorted(p.name for p in home.parent.glob(".lost-*")),
+                             [f".lost-{n}" for n in range(1, number+1)])
+            self.assertEqual(list(home.iterdir()), [])
         # A file that is listed and stays is another fault.
         put(home, "update/file", b"x")
         with patch.object(os, "unlink", side_effect=PermissionError), self.assertRaises(PermissionError):
