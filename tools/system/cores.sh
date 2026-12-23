@@ -73,7 +73,12 @@ cores_prepare_source() {
         gambatte)
             recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0 ;;
-        puae2021) recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0 ;;
+        puae2021)
+            recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;
+        vice_x64)
+            sed -i 's/\r$//' libretro/libretro-core.c
+            recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0 ;;
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \

@@ -533,7 +533,8 @@
     ],
     "license": "GPL-2.0 PUAE, libchdr BSD-style and Zstd BSD/GPL alternative; embedded AROS replacement Kickstart and WHDLoad helper binaries/images need their own corresponding source and permission evidence",
     "patches": [
-      "tools/system/puae-refuse.patch"
+      "tools/system/puae-refuse.patch",
+      "tools/system/puae-load.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "bcb1a7007ba1d2f6e6f240aa60095de70adcd4ccfe9b994aab00c890ef348023"
@@ -806,7 +807,8 @@
     ],
     "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established",
     "patches": [
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/patches/001-revert-makefile.patch"
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/vice-lr/patches/001-revert-makefile.patch",
+      "tools/system/vice-load.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"

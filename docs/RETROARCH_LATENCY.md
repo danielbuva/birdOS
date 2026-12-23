@@ -586,6 +586,21 @@ pictures and sound for 20 frames. A made-up program runs into memory that isn't 
 same memory layout for that comparison (`GLIBC_TUNABLES` with everything on the heap, `setarch -R`). Built for the
 A53, regions, characters and pens are the same in QEMU too.
 
+### C64 and Amiga: the wait for the disk drive
+
+Both cores emulate the drive at its real speed and showed the wait in full. They can ask RetroArch to run ahead while
+the drive works and no sound plays, which leaves the machine's own timing alone. Both had that off by default, and the
+C64 core never passed it on ([vice-load.patch](../tools/system/vice-load.patch),
+[puae-load.patch](../tools/system/puae-load.patch), lines of the projects' later versions).
+
+| From start to the program on the disk | Before | Now, with a handheld taken as 7 times slower than this x86 |
+| --- | --- | --- |
+| C64, 38 KB program on a D64 | 99.8 s | 17 s |
+| Amiga, 200 KB read by a boot block, built-in AROS | 24.8 s | 15.9 s, 8 of them the machine's own start |
+
+A card that has started one of these cores keeps the setting it wrote down then: Automatic Load Warp or Automatic Load
+Fast-Forward in the core's options. Not tried on a unit.
+
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
 Rootless current prepared Gearsystem and Beetle PCE Fast binaries
