@@ -6,7 +6,8 @@ x86 only.
 
 - **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
   `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
-- **Patch:** [parallel-angrylion.patch](../../system/parallel-angrylion.patch), `patch -p1 --fuzz=0`. After it these folders are
+- **Patch:** [parallel-angrylion.patch](../../system/parallel-angrylion.patch), `patch -p1 --fuzz=0`, and since then
+  the one under "Starting a game". After it these folders are
   deleted before the build, so nothing in them can be compiled: `mupen64plus-video-angrylion`,
   `mupen64plus-video-paraLLEl`, `mupen64plus-rsp-paraLLEl`.
 - **Build,** in the SDK of the installed build, with `CFLAGS` and `CXXFLAGS` `-mcpu=cortex-a53 -O2`
@@ -70,6 +71,26 @@ low-level graphics emulation for the fast renderers. The patch keeps high-level,
 does when Angrylion is built in.
 
 `mupen64plus-video-gliden64` stays in the tree: gln64 uses its `CombinerKeyJournal`.
+
+## Starting a game
+
+[parallel-start.patch](../../system/parallel-start.patch), after the first one. The core read all of the
+file, copied it, summed it and swapped it before the first picture. The card gives 23.8 MB a second
+([SD_CARD](../../../docs/SD_CARD.md)), so a 32 MB game waited 1.3 s for that alone. Now a thread brings the
+file in while the game starts, and a part the game asks for sooner is fetched at once. This also works for a
+zip with one game in it. 7z, more files in one zip and arcade sets come in whole, as before.
+
+On x86 with a 32 MB game of our own, file already in memory: opening it 85 ms before, under 1 ms now.
+70 MB less memory, because the core no longer clears the space of a 64DD disk, and the file no longer
+lies in memory twice. After 60 pictures the whole machine is the same byte for byte with the old and
+the new start, with 3 MB copied and 64 KB read from far parts of the cartridge at once.
+[check-n64-start.py](../../cloud/check-n64-start.py) feeds the reader all three byte orders, zipped and
+plain, a file cut short and a damaged zip, under the thread and address checkers, and compares the
+settings of all 3185 games that have a number in the core's table. **Owed on A:** cold and warm starts
+against both the present core and this one without the patch, and memory.
+
+A game whose table entry shares its number with others of the same settings now gets these
+settings, also when the file itself is not in the table, such as a translation. Before, it got the defaults.
 
 ## Licenses of what is compiled
 
