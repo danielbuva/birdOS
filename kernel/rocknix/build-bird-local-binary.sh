@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
-  bird-early-fifo bird-early-init bird-wait-tf1 bird-sha256 bird-release-verify bird-card-keys bird-fat-check
+  bird-early-fifo bird-early-init bird-wait-tf1 bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
   bird-panel
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
@@ -252,7 +252,7 @@ compile_worker() {
 			STATIC_ERROR='batch SHA-256 helper is not static AArch64'
 			INTERP_ERROR='batch SHA-256 helper unexpectedly has an interpreter'
 			;;
-		bird-release-verify)
+		bird-release-verify|bird-release-verify-source)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/bird-release-verify.c
 			STATIC_ERROR='release check is not static AArch64'
 			INTERP_ERROR='release check unexpectedly has an interpreter'
@@ -327,6 +327,11 @@ compile_worker() {
 		set -- "$@" -I "$LAUNCHER_DIR"
 	fi
 	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
+	if [ "$COMPONENT" = bird-release-verify-source ]; then
+		python3 -B "$ROOT/tools/system/card.py" --input-header >"$OBJECT_PATH.inputs.h" || \
+			fail 'source release inventory generation failed'
+		set -- "$@" -DBIRD_RELEASE_SOURCE_INPUTS -include "$OBJECT_PATH.inputs.h"
+	fi
 	"$CLANG" "$@" -c "$SOURCE_PATH" -o "$OBJECT_PATH"
 	"$LLD" -static --gc-sections --build-id=none -z noexecstack -s \
 		-e _start -o "$OUTPUT_PATH" "$OBJECT_PATH"
@@ -362,7 +367,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-sha256|bird-release-verify|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'
