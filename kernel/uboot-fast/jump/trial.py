@@ -3,6 +3,13 @@
 
   trial.py BOOT PAYLOAD OUT          start the build in BOOT (its boot/ tree)
   trial.py BOOT PAYLOAD OUT --hang   the same, but nobody feeds the watchdog
+  --kernel FILE   start FILE instead of BOOT's KERNEL, on the installed build too
+  --append TEXT   add kernel arguments, after the ones in the selector
+  --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
+
+With --hang, `--append "rdinit=/none panic=0"` stops the trial before anything
+is mounted, so the watchdog's hard restart cannot damage a mounted partition.
+Use it: without it the trial runs on into the system before the timer ends it.
 
 The card's selector keeps naming the working build, so any restart returns to
 it. BOOT's exact KERNEL and early archive start. Only the device tree differs:
@@ -14,7 +21,7 @@ the working build. Nobody has to press a button.
 Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
 PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
 """
-import argparse, os, re, runpy, shlex, struct, subprocess, sys, tempfile, time
+import argparse, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,7 +49,7 @@ def device_tree(blob):
         return path.read_bytes()
 
 
-def image(boot):
+def image(boot, kernel=None, extra=""):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it."""
     fat32 = runpy.run_path(str(ROOT / "kernel/rocknix/trim/check-release-boot.py"))["fat32_prefix"]
     disk = fat32(b"BIRDTRIAL"[:8], cluster=2)
@@ -51,9 +58,11 @@ def image(boot):
     selector = (boot / "extlinux/extlinux.conf").read_text()
     release, = re.findall(r"\bbird_release=(\S+)", selector)
     append, = re.findall(r"^\s*APPEND .*$", selector, re.M)
+    # The mark tells the trial from the card's own start of the same build.
+    append = " ".join(filter(None, (append, extra, "bird.trial=1")))
     conf = f"LABEL BIRD\n  LINUX /KERNEL\n  INITRD /INITRD\n  FDT /BOARD.DTB\n{append}\n".encode()
     rows = b""
-    for name, data in ((b"KERNEL     ", (boot / "KERNEL").read_bytes()),
+    for name, data in ((b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
                        (b"INITRD     ", (boot / "bird-initramfs.cpio.gz").read_bytes()),
                        (b"BOARD   DTB", device_tree((boot / "dtb.img").read_bytes())),
                        (b"TRIAL   CON", conf)):
@@ -133,17 +142,23 @@ def main():
     parser.add_argument("--hang", action="store_true", help="never feed: the restart must come by itself")
     parser.add_argument("--check", help="shell command that must pass in the trial")
     parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
+    parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
+    parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
+    parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
     args = parser.parse_args()
     module = Path(os.environ.get("BIRDJUMP_KO", HERE / "birdjump.ko")).read_bytes()
     payload = args.payload.read_bytes()
     if payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
-    release, disk = image(args.boot)
+    release, disk = image(args.boot, args.kernel, args.append)
+    stops = "rdinit=/none" in args.append.split()
+    if stops and not args.hang:
+        raise SystemExit("rdinit=/none never answers: it is for --hang")
     # Never on C, whose CPUs must stay as they are.
     if os.environ.get("BIRD_USB_SLOT") not in ("1", "2"):
         raise SystemExit("trials from memory run on A and B only")
     selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
-    if selected == release:
+    if selected == release and not (args.kernel or args.append):
         raise SystemExit("the card already selects this build: a restart would not leave it")
     same = "cd /flash/bird-releases/%s && sha256sum KERNEL bird-initramfs.cpio.gz deploy-manifest.tsv" % shlex.quote(release)
     ours = subprocess.check_output(["shasum", "-a", "256", "KERNEL", "bird-initramfs.cpio.gz", "deploy-manifest.tsv"],
@@ -169,15 +184,27 @@ def main():
     working = boot_id()
     ssh("sh /run/birdjump/start.sh")
     begin = time.time()
-    trial = wait(working, 60)
-    running = lambda: ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline")
-    if running() != release:
-        raise SystemExit(f"{running()} answered instead: the trial did not come up")
-    print(f"{release} answered after {time.time() - begin:.0f} s")
-    if args.hang:
+    trialled = lambda: "bird.trial=1" in ssh("cat /proc/cmdline").split()
+    if stops:
+        wait(working, 60)
+        took = time.time() - begin
+        if trialled() or running() != selected:
+            raise SystemExit("the card's own build did not come back")
+        # Sooner than the timer means the trial never got as far as hanging.
+        if took < 16:
+            raise SystemExit(f"back after {took:.0f} s, before the watchdog could have fired")
+        print(f"stopped before mounting and not fed: back in {selected} {took:.0f} s after the start")
+    else:
+        trial = wait(working, 60)
+        if running() != release or not trialled():
+            raise SystemExit(f"{running()} answered instead: the trial did not come up")
+        print(f"{release} answered after {time.time() - begin:.0f} s")
+    if stops:
+        pass
+    elif args.hang:
         wait(trial, 90)
         took = time.time() - begin
-        if running() != selected:
+        if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
         print(f"not fed: back in {selected} {took:.0f} s after the start")
     else:
@@ -189,6 +216,9 @@ def main():
             ssh(FEEDER)
             time.sleep(10)
         keep("trial.txt", "dmesg; cat /run/bird/log/init; ps")
+        if args.sample:
+            bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
+            (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
         ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
         good = "application-contract-ready" in ready and len(ready.split()) >= 2
         if good and args.check:
@@ -196,7 +226,7 @@ def main():
         # The normal way out, so the data partition is unmounted.
         ssh("systemctl --no-block start reboot.target")
         wait(trial, 90)
-        if running() != selected:
+        if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
         print("trial passed" if good else "trial FAILED", f"and back in {selected}")
     ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
