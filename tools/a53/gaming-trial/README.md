@@ -114,7 +114,7 @@ cards as `vmu0/`; keep a copy on the host.
 One run on A, build 15, installed core, power-on, 2026-12-23 (`stall.sh st-cold1`). After the
 first ten seconds the core made no sound for 40 ms or more in 11 stretches, 57 to 225 ms long.
 In each of them the emulation thread was **running for 93 to 99% of the stretch**, up to 3 ms
-of it waiting for a core and up to 3 ms asleep. Of its samples in those stretches 66% are in the LZMA decoder, 26%
+of it waiting for a core and up to 3 ms asleep. Of its samples in those stretches 61% are in the LZMA decoder, 26%
 in the disc's error-correction codes and 5% in the block checksum. So neither the graphics thread, the
 shader cache, a shared core nor the card holds it up. The one stretch that belongs to
 texture uploads (110 ms, six of 10 ms each) is at 5 seconds, before the intro.
