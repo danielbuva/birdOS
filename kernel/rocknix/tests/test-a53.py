@@ -428,6 +428,74 @@ class Journey(unittest.TestCase):
                 self.assertEqual(b"pmem" in data, name == "Test.saved.tic")
             self.assertNotEqual(subprocess.run(command, stderr=subprocess.PIPE).returncode, 0)
 
+    def test_core_active_fantasy_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            control = Path(folder) / "control"
+            active = Path(folder) / "active"
+            generator = [sys.executable, "-B", ROOT / "tools/a53/replay-fixtures.py"]
+            subprocess.run([*generator, control], check=True)
+            subprocess.run([*generator, active, "--active-fantasy"], check=True)
+            self.assertEqual(sorted(f.name for f in active.iterdir()),
+                             sorted([f.name for f in control.iterdir()] + ["Test.active.p8"]))
+            for old in control.iterdir():
+                self.assertEqual(old.read_bytes(), (active / old.name).read_bytes())
+            lua, bank = (active / "Test.active.p8").read_bytes().split(b"__sfx__\n")
+            self.assertIn(b"__lua__\n", lua)
+            for public_api in (b"btn(0)", b"btn(1)", b"btn(4)", b"cartdata(",
+                               b"dget(0)", b"dset(0,progress)", b"sfx(0,0)"):
+                self.assertIn(public_api, lua)
+            row, = bank.splitlines()
+            self.assertEqual(len(row), 168)
+            self.assertEqual(row[:8], b"00040000")
+            notes = [row[i:i + 5] for i in range(8, 168, 5)]
+            self.assertEqual(len(notes), 32)
+            self.assertGreater(len({note[:2] for note in notes}), 1)
+            for note in notes:
+                self.assertLess(int(note[:2], 16), 64)
+                self.assertEqual(note[2:], b"060")
+
+    def test_core_active_tic80_fixture(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as folder:
+            control = Path(folder) / "control"
+            active = Path(folder) / "active"
+            generator = [sys.executable, "-B", ROOT / "tools/a53/replay-fixtures.py"]
+            subprocess.run([*generator, control, "--active-fantasy"], check=True)
+            subprocess.run([*generator, active, "--active-fantasy", "--active-tic80"], check=True)
+            self.assertEqual(sorted(f.name for f in active.iterdir()),
+                             sorted([f.name for f in control.iterdir()] + ["Test.active.tic"]))
+            for old in control.iterdir():
+                self.assertEqual(old.read_bytes(), (active / old.name).read_bytes())
+            data = (active / "Test.active.tic").read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(),
+                             "257854c0b25eab83416cb65b9b1fbec36f3c894bba3bc694ae168ba118441525")
+            # Verify four complete ordinary bank-zero chunks, in order.
+            offset = 0
+            chunks = {}
+            for kind in (12, 10, 9, 5):
+                tag, size, temp = struct.unpack_from("<BHB", data, offset)
+                self.assertEqual((tag, temp), (kind, 0))
+                offset += 4
+                chunks[kind] = data[offset:offset + size]
+                self.assertEqual(len(chunks[kind]), size)
+                offset += size
+            self.assertEqual(offset, len(data))
+            palette, waves, samples, lua = [chunks[k] for k in (12, 10, 9, 5)]
+            self.assertEqual(len(palette), 2 * 16 * 3)
+            self.assertEqual(palette[:48], palette[48:])
+            self.assertNotEqual(palette[:3], palette[11 * 3:12 * 3])
+            self.assertEqual(len(waves), 16 * 16)
+            self.assertEqual([n for packed in waves[:16] for n in (packed & 15, packed >> 4)],
+                             list(range(16)) + list(range(15, -1, -1)))
+            self.assertEqual(waves[16:], bytes(15 * 16))
+            self.assertEqual(len(samples), 64 * 66)
+            self.assertEqual(samples[:60], b"\x04\x00" * 30)
+            self.assertEqual(samples[60:66], b"\x04\x00" + bytes(4))
+            self.assertEqual(samples[66:], bytes(63 * 66))
+            for public_api in (b"btn(4)", b"btn(5)", b"sfx(0,", b"rect(t%232,", b"progress+1"):
+                self.assertIn(public_api, lua)
+            self.assertNotIn(b"pmem(", lua)
+
     def test_core_registration_lifetime(self):
         source = (ROOT / "tools/a53/core-probe.c").read_text()
         start = source.index("static struct retro_frame_time_callback frame_time;")

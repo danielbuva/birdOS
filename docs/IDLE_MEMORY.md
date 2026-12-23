@@ -255,6 +255,43 @@ still has 2 GB of RAM bandwidth and a 2 GB kernel's reserves, so confirm a
 close result on a real 1 GB handheld. A 1 GB-only zram would read MemTotal at
 boot; nobody is asked.
 
+### Matched ordinary guest exit (task 86, analysis)
+
+At `706ae05`, the existing [guard test](../kernel/rocknix/tests/test-memory-trial.py)
+checks restoration of settings and the menu in a scratch stand-in, not
+persisted game progress. [check-handover.py](../tools/system/check-handover.py)
+already checks the synchronous fallback from the real frontend with a
+substituted low-memory reading and coherent battery/state readback.
+The [RAW save guest](CLOUD_SAVE_BOUNDARIES.md) checks ordinary publication
+and readback at 512 MiB, but not the actual frontend or background writer.
+The normal integrated system guest runs at 1024 MiB and the distinct
+handoff guest at 2048 MiB (`check-system.py:1129`); they are not a matched
+memory comparison. The separate 512/1024/2048 MiB boot check is early boot.
+
+**Missing guest check:** use the same native SYSTEM, kernel, normal
+guest route and original Gambatte cartridge at 1024 and 2048 MiB, one
+disposable guest at a time. Reuse the normal play/exit sequence in
+[check-behind-menu.py](../tools/system/check-behind-menu.py) and the
+authored progress/coherence checks in [check-saves.py](../tools/system/check-saves.py)
+and [check-pairs.py](../tools/system/check-pairs.py), with identical
+private fixture profiles on disposable virtual storage. Play, leave
+normally, drain the existing `bird-scope save` owner, confirm return
+and no pending claim, then relaunch/resume, leave and drain again.
+After clean unmount and guest restart, check complete committed
+battery/state correspondence, progress and unchanged unrelated save
+and settings hashes; use a read-only filesystem check. Observe guest
+memory availability and allocation/fault counters and own-process
+memory; if headroom falls below a declared safe margin, stop normally
+and report incomplete. Do not reserve host memory, induce OOM, freeze
+the card, change swap/defaults or introduce a second save framework.
+
+The matched integrated test needs the actual source-built SYSTEM,
+frontend, core and native guest prerequisites, not the smaller
+metadata/core-probe fixture. These inputs are not yet available for
+this cloud check. No new guest run is claimed; ordinary success
+would establish preservation under those loads, not the synchronous
+low-memory fallback, OOM ordering, display timing or a zram decision.
+
 ## Tried and left out
 
 - **Stopping seatd until a compositor needs it.** It holds 275 KiB, and the

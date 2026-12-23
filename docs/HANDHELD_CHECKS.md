@@ -54,6 +54,7 @@ Times are guesses.
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
+   Not on A: its previous build [does not start](SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22).
 4. Turn it on and choose a game before the first second is over. It starts, and
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.

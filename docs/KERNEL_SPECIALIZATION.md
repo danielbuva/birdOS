@@ -437,18 +437,95 @@ reservation and a low mapping in two x86-64 programs, bird-init as PID 1
 collector, G1 and ZGC, and PipeWire. Same results on both. PPSSPP, Flycast, N64,
 Saturn, DraStic and Mesa have not run on 39 bits here.
 
+
+**Task 87, cloud artifact reconciliation (analysis at `706ae059`).**
+The earlier guest results used Ubuntu RetroArch/cores; current rootless
+birdOS recipe builds of Gambatte, Gearsystem, PCE Fast, Snes9x,
+ProSystem, Fake-08 and TIC-80 exist, distinct from a canonical SDK build.
+The saved full-default VA48 Image lacks PL011; the available generic
+guest Image has VA52. No matched VA48/VA39 pair was retained here. Build
+a disposable pair from one source/config with PL011 in both and exactly
+the five expected VA39 symbol changes. The built Yabasanshiro core
+has only loader/metadata evidence; its GLES dependency needs a real
+rendering context, not the available GLVND forwarding library. The
+full independent SDK/frontend and GPU-dependent runtime remain
+unqualified.
+
+Smallest new normal core comparison: the rootless ProSystem core
+(239,328 bytes, SHA-256 prefix `2eeedc398335`), the existing original
+`Test.scan.bin` from [replay-fixtures.py](../tools/a53/replay-fixtures.py),
+and [core-observe](../tools/a53/core-observe.c). With the same matched
+loader/libc in both disposable guests, put those three files in the
+runner's extra directory and observe 120 warm and 240 measured calls
+with the same pulsed input. Require successful load/close, genuinely
+changing pictures and matching callback counts/signatures in the saved
+guest logs; the runner's synthetic checks alone do not compare them.
+This is a software-core compatibility check, not JIT, audible audio,
+physical timing or a decision to adopt VA39. No new guest has run.
+
 **Decision.** Worth having if B shows no loss, for the memory and the faster fork.
 Not a speed-up to expect in games.
 [Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
 the fragment go and the recipe sets 39 bits itself.
 
-**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MB. That is a
-PlayStation's RAM and a sixteenth of a PSP's. Our kernel hands out 2 MB pages only to
-a program that asks (`TRANSPARENT_HUGEPAGE_MADVISE`), and only PCSX-ReARMed, Box64
-and Box86 do. Shared memory, where PPSSPP, Flycast and DraStic keep the
-console's RAM, never gets them. That is an inherited default. Proposed next: large
-pages for emulated RAM and JIT code, judged with `play-trace --tlb`. It costs memory
-only where a program leaves part of a 2 MB page unused.
+**The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MiB. That is a
+PlayStation's RAM and a sixteenth of a PSP's. The resolved default Task 65
+cloud kernel config (host, `e10b1b5`) uses 4 KiB base pages, anonymous THP with
+`TRANSPARENT_HUGEPAGE_MADVISE`, `SHMEM_HUGE_NEVER` and `TMPFS_HUGE_NEVER`;
+`HUGETLBFS` is off. The current bird-init /dev/shm mount has no huge-page
+override. This describes construction, not live policy or realized pages.
+
+**Analysis / pinned source (task 88).** Review of native emulator providers
+from `tools/system/cores.lock` pins (archive-verified inputs for the first
+two rows; exact pinned public source files for additional rows):
+
+| Provider | Ordinary emulated memory and current advice |
+| --- | --- |
+| PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
+| Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
+| PPSSPP (`afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
+| Mupen64Plus-Next (`7c7f1106`) | `mupen64plus-core/src/device/memory/memory.c:221–310` first attempts a 512 MiB POSIX backing arena (allocation/virtual capacity, not RSS) aligned to 64 KiB for RDRAM host-pointer import, then falls back to compressed ordinary allocation. `main/main.c:1421–1437,1682–1692` selects 4/8 MiB of active RDRAM depending on title/expansion setting; `device/rdram/rdram.c:126–141` zeros exactly that capacity at power-on. No large-page advice in reviewed data allocation path. |
+
+**Additional Mupen data-only analysis, `9729e94`:** the selected H700
+AArch64/GLES3 build uses the pinned allocator, not another SoC's
+mapping. With 2 MiB-aligned base, 4/8 MiB contains 2/4 full regions;
+otherwise 1/3 wholly interior 2 MiB regions and two edge fragments
+(total 2 MiB). Advising only wholly interior active, fully initialized
+RDRAM could avoid rounding extra neighboring data; neither actual
+alignment/fallback nor promotion has been measured. Do not advise the
+entire sparse 512 MiB capacity. Retain host-pointer import, expansion
+memory choice and kernel policy. Measure actual AnonHugePages, PSS/RSS,
+allocation fallback and paired ordinary gameplay latency/saves on native
+SYSTEM before any provider-only proposal. Source-only at exact pin;
+no code-memory or protection changes, guest run, or defaults.
+
+**Additional PPSSPP analysis, `5618f80`:** exact pin in `providers.sources`,
+selected PPSSPPSDL build (`providers.sh:77–99`). The initial scratch
+backing shifts the ordinary VRAM/RAM file offset by 16 KiB (80 KiB with
+the optional null page), despite aligned virtual bases. The remaining
+31 MiB segments preserve that offset mismatch. The pinned kernel's
+`include/linux/huge_mm.h:211–236` requires congruent file/virtual
+alignment for huge file-backed mappings; `mm/shmem.c:628–667` also
+requires an eligible policy. The default resolved `shmem/tmpfs=never`
+and `/dev/shm` mount with no override do not provide this. Merely
+changing global shmem policy does not solve the alignment and would
+change unrelated users. Retain current policy and normal mapping.
+Before any provider-specific experiment, measure per-region PSS,
+`ShmemPmdMapped`, page counts and paired `play-trace --tlb` on B;
+check mirror consistency, ordinary gameplay, saved-data reopening
+and memory pressure. No resolved provider preprocessor or guest
+mapping experiment here.
+
+A completely populated, suitably aligned region has no additional rounding
+cost; promotion of a sparse 2 MiB region can instead consume up to 2 MiB
+minus 4 KiB more than one populated base page. Existing PCSX-ReARMed advice
+covers more than console RAM alone, but advice does not guarantee promotion.
+Retain the current policy and mapping behavior: no global shared-memory
+policy or code-memory protection change is justified by this review.
+Proposed next: measure realized large pages, peak memory and matched
+frame-time/input-latency distributions with `play-trace --tlb` on B before
+considering any provider-specific change. No cloud timing, TLB result,
+RSS delta, emulator execution or hardware test was obtained for task 88.
 
 ## Maintained kernel branch screening (task 22)
 

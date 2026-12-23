@@ -68,6 +68,19 @@ recovery and accessibility even if sizes improve.
 | Dedicated SPDIF block, `SND_SUN4I_SPDIF=y` → `n` (audio owner review only) | Both trees have disabled `spdif@5093000` (`allwinner,sun50i-h616-spdif` in `sound/soc/sunxi/sun4i-spdif.c:604`); on-board codec at `5096000` remains enabled, HDMI route has `format="i2s"`. This is the dedicated controller, not general IEC958 or USB audio support. | **Only this symbol changed.** Defer to audio owner. Preserve HDMI/DW-HDMI/I2S, codec, GPIO amplifier/headphone detect, PCM IEC958, PipeWire and USB audio/MIDI. Check speakers, headphone insertion, television audio and external audio including USB S/PDIF. |
 | Older crypto offloader, `CRYPTO_DEV_SUN8I_SS=m` → `n` | `drivers/crypto/allwinner/sun8i-ss/sun8i-ss-core.c:922–925` matches A83T/A80; neither tree contains these. Enabled `crypto@1904000` is `allwinner,sun50i-h616-crypto`, matched by `sun8i-ce-core.c:1108`; older C log lines 305–313 confirms CE registration. | **Only this module symbol changed.** Retain CE, CRYPTO_ENGINE and all verification/software crypto. Compare exact installed module/depmod inventory; an unbound module might save storage only, with no resident memory effect. Verify encrypted connections, signed offline update and repair before any adoption. |
 
+
+**Additional owner-review candidate, verified host artifact/source only.**
+The default kernel built at `e10b1b5` has resolved config SHA-256
+`fef661f71a0d30d3ca8a3937c68fb15cce7cac58cedcfafc1c394166307c9f25`;
+both final DTB digests match the control prefixes above. Its
+`modules.builtin` includes all four drivers below. Reviewed at
+`9292b2e7`; no new Kconfig resolution, build or removal was performed.
+
+| Group (current state → proposed separate scratch state) | Exact board/source evidence and risk | Remaining check |
+| --- | --- | --- |
+| Alternative PWM and LED providers: `PWM_SUN4I=y` → `n` first; separately assess `PWM_GPIO=y`, `LEDS_PWM=y`, `LEDS_REGULATOR=y` | Linux 7.0.11 `drivers/pwm/pwm-sun4i.c:350–368` matches older Allwinner controllers, including H6 but not H616; `pwm-gpio.c:224` matches software `pwm-gpio`. `drivers/leds/leds-pwm.c:231` and `leds-regulator.c:185` match `pwm-leds` and `regulator-led`. None of these matches appears in either resolved SP tree. The enabled H616 PWM controller, PWM backlight, GPIO LEDs and SPI-GPIO panel transport are different. Non-DT/platform-data and dynamic overlay consumers of the generic alternatives have not been ruled out (`OF_DYNAMIC`, `OF_OVERLAY` and `CONFIGFS_FS` are enabled). | Try only the older hardware PWM provider first; defer other three until consumer review. Keep `PWM_SUN20I`, PWM backbone, `BACKLIGHT_PWM`, `LEDS_GPIO`, LED class and fault/status indications, `SPI_GPIO`, native PWM rumble, GPIO/regulator/IIO and all accessory/recovery paths. Boot/standby uses `green:power` and `red:status` LEDs; check both panel revisions, dim/low-light brightness, charging/status/watchdog/recovery indications, accessible rumble and peripheral/overlay behavior. Resolve each separate config, compare actual linked/installed bytes and matched latency/power/slab before owner adoption; no cost is measured here. |
+
+
 Two **negative controls** matter. `SERIAL_8250_FSL=y` is a Freescale workaround:
 `drivers/tty/serial/8250/Kconfig:364–371` defaults it to SERIAL_8250 on ARM64
 behind a hidden or irrelevant prompt; disabling it returned `y`. Both trees
@@ -131,3 +144,106 @@ Measure paired boot/input/frame/audio latency and 90-second same-condition
 idle slab/PSS on C; reject any user-visible latency, safety or recovery
 regression, even for smaller Image. Nothing on this page closes task 53
 until those build/guest data and owner hardware gates are recorded.
+
+### Task 53: isolated legacy hardware PWM candidate (verified rootless host)
+
+Replayed the exact `e10b1b5` Linux 7.0.11 H700 default source recipe in
+another private root, Debian AArch64 GCC 14.2/binutils 2.44. The 23
+vendor-patch manifest and the original resolved config matched before
+changing only `CONFIG_PWM_SUN4I=y` to unset. `olddefconfig` then had
+exactly this one change. The first run stopped during assembler lookup;
+the normal retained cross-binutils host library path was restored and
+verified before one clean retry. The retry built Image, both DTBs and
+all modules in 774 s (earlier control 810 s; not a matched build-time
+performance study).
+
+| Output | Default | Isolated candidate | Delta |
+| --- | ---: | ---: | ---: |
+| `Image` bytes | 15302664 | 15302664 | 0 |
+| `Image.lz4` bytes | 8104463 | 8102226 | -2237 |
+| Both DTBs bytes | 49456 / 49444 | 49456 / 49444 | both exact |
+| Stripped modules | 95 / 7686784 B | 95 / 7686784 B | all hashes exact |
+| Built-in entries | 375 | 374 | only legacy `pwm-sun4i` omitted |
+
+Candidate Image SHA-256
+`dbee98374147d2c8b86a22337ac2f76d7e31555ff1990a062fbe0ec8c3d77523`,
+compressed SHA-256
+`386bd91e4bb9b6c18aa96101e1b855a5052d2bc9243119d2b541663ce5d8d074`.
+Both DTB digests and `Module.symvers` were identical; linked H616 notifier
+order and existing native input/backlight checks passed. The live H616
+PWM, generic GPIO PWM, backlight, rumble/status and accessory support
+remain selected. No early archive rebuild, matched guest console/kernel
+pair, actual slab/memory/latency or handheld trial was run.
+
+**Needs owner review; keep the default.** The small compressed-size
+benefit alone does not decide latency or justify risking platform or
+accessory support. A separate matched PL011 guest pair would test early
+userspace, not actual hardware binding. First check B/C brightness,
+status LEDs, recovery indications, rumble and supported accessories
+against the current integrated kernel before considering a recipe edit.
+
+
+### Task 53: isolated RSB transport candidate (verified host and guest)
+
+Replayed default kernel source preparation at `53ef8d3` from the two
+locked Linux 7.0.11/ROCKNIX archives, including all 23 vendor patches and
+local default patches. Both base and overlaid panel DTB hash gates and
+native source checks passed. Rootless Debian snapshot AArch64 GCC 14.2
+and binutils 2.44, fixed recipe build identity, LZ4 1.10.0. The default
+control took 505 s and the incremental candidate 14 s in the same tree;
+these are construction times, not boot measurements or a fair clean
+build-time comparison. The candidate removed only the two enabled
+options `SUNXI_RSB` and `MFD_AXP20X_RSB`. `MFD_AC100` was already disabled;
+its Kconfig symbol disappears because it depends on RSB. The initial
+strict textual diff stopped on that third line; the active-value map
+confirmed exactly the two intended removals before proceeding.
+`MFD_AXP20X`, `MFD_AXP20X_I2C` and `I2C_MV64XXX` remain built in.
+
+| Output | Default | RSB-only candidate | Delta |
+| --- | ---: | ---: | ---: |
+| `Image` bytes | 15,302,664 | 15,237,128 | −65,536 |
+| `Image.lz4` bytes | 8,104,463 | 8,102,077 | −2,386 |
+| Final original/revised DTBs | 49,444 / 49,456 | 49,444 / 49,456 | both exact |
+| Stripped modules | 95 / 7,686,784 B | 95 / 7,686,784 B | all hashes exact |
+| Built-in entries | 375 | 373 | two RSB entries only |
+
+Control Image SHA-256 `6c153b5939350327fb4174158d3d6f0b16a5bf0c2485bc5262fb59fc59bc9fad`,
+compressed `a523172907b016a884efd0a32aabf799563d7d807a1700e59e38996a24e47de4`.
+Candidate Image `dec75fb3ac4aaf73ac67f9976c048f6138611f6fe47bb1eec0cd3c5a32bf84f1`,
+compressed `24f96187cbb726b05fab91369186d1e2a5b2faa47b0728c4138911fe99c24bdb`.
+The two RSB-specific exported symbols disappear from `Module.symvers`;
+all remaining exports and CRCs are identical. Linked H616 clock notifier
+order remains `pll mux pll mux`. This is not a new early archive build.
+
+**Guest only.** Both arms rebuilt with the same additional PL011 driver
+and console options, preserving exactly the same RSB enabled-symbol
+delta. QEMU 10.0.13 TCG `virt`, Cortex-A53, 2 vCPU, 2048 MiB. Reused
+`tools/cloud/check-bird-init-guest.sh` verbatim with a minimal disposable
+root using the exact verified official test-input BusyBox and matching
+Debian cross glibc (not the independent source-built early archive or
+full SYSTEM). Both passed readiness cycles, service lifecycle, stop
+post-hook and clean poweroff. The same fixture with two extra reads of
+`/proc/meminfo` and `/proc/slabinfo` passed three times per arm. Samples
+are at initial PID1 readiness and following the same ordinary service
+work; arms were grouped, not alternated. Each range is all three
+observations, in KiB, not a hardware memory or latency result.
+
+| Field | Initial default | Initial candidate | After default | After candidate |
+| --- | ---: | ---: | ---: | ---: |
+| Slab | 5132–5140 | 5056–5076 | 5192–5232 | 5144–5212 |
+| SReclaimable | 376–396 | 364–392 | 376–420 | 388–420 |
+| SUnreclaim | 4744–4764 | 4684–4692 | 4812–4836 | 4756–4792 |
+| MemAvailable | 1987032–1991052 | 1986816–1987028 | 1986408–1990332 | 1986504–1986640 |
+
+Median slab is 64 KiB lower initially and 44 KiB lower after work, with
+post-work ranges overlapping and MemAvailable not improved. MemTotal
+identical (2,045,544 KiB). `kernfs_node_cache` and kmalloc-64/-256 active
+object counts varied, not a reliable driver-local attribution. This
+virtual machine does not expose the H700 PMIC or board RSB bus, nor
+accessory/charging/sleep routes. **Needs-owner-review; retain defaults.**
+The compressed difference is only 2,386 B and no latency gain is
+established. Test the exact real panel/RAM variants, battery and rail
+readings, charge behavior, buttons, shutdown, recovery and wake on
+hardware, with paired timing and settled slab measurements, before
+selecting the proposed two-symbol reduction. No on-card change and no
+installed-state claim.

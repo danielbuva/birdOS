@@ -77,6 +77,13 @@ class Chooser(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def route(self, route):
+        # WebKit routes the user-selected local image's generated blob URL;
+        # Chromium may decode it without routing. It is browser-local data,
+        # not an HTTP request. Leave only this same-origin image decode to
+        # the engine; every network URL is still fixture-fulfilled or refused.
+        if (route.request.resource_type == "image" and
+                route.request.url.startswith("blob:" + BASE)):
+            return route.continue_()
         # Fulfill only named, local fixtures. Even release metadata never leaves the browser.
         u = urlsplit(route.request.url)
         if u.hostname == "localhost":
@@ -214,6 +221,88 @@ class Chooser(unittest.TestCase):
             self.assertEqual(fixed["packs"], [])
             saved.write_text(json.dumps(VECTORS["legacy-addon"]))
             self.assertNotEqual(subprocess.run([CHECK, "check-selection", saved], capture_output=True).returncode, 0)
+
+    def test_source_choice_matrix_matches_canonical_checker(self):
+        # Source choices are separate from the seven published-card parts.
+        # Exercise real checkbox selection and download, not fabricated plans.
+        ids = self.catalog["source"]["options"]
+        opts = {o["id"]: o for o in self.catalog["options"]}
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(opts[name]["status"] == "supported" for name in ids))
+        self.open("#source=packs&languages=all&options=")
+        self.assertCountEqual(self.page.locator("#groups input").evaluate_all(
+            "elements => elements.map(e => e.value)"), ids)
+        rng = random.Random(80)
+        cases = [set(), set(ids)] + [{i} for i in ids]
+        cases += [{i for i in ids if rng.getrandbits(1)} for _ in range(3)]
+
+        def closure(requested):
+            selected = set(requested)
+            while True:
+                required = selected | {d for i in selected for d in opts[i]["requires"]}
+                self.assertLessEqual(required, set(ids))
+                if required == selected:
+                    return selected
+                selected = required
+
+        def size_text(n):
+            if not n:
+                return "0 B"
+            if n >= 1_000_000_000:
+                d = (n + 50_000_000) // 100_000_000
+                return f"{d//10}.{d%10} GB"
+            if n >= 100_000_000:
+                return f"{(n + 500_000)//1_000_000} MB"
+            if n >= 1_000_000:
+                d = (n + 50_000) // 100_000
+                return f"{d//10}.{d%10} MB"
+            return f"{max(1, (n + 500)//1000)} KB"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "bird-selection.json"
+            def check_download(profile, selected, packs):
+                saved.write_bytes(self.download("bird-selection.json"))
+                expected = dict(schema=self.catalog["source"]["schema"], profile=profile,
+                                options=sorted(selected), languages="all")
+                self.assertEqual(json.loads(saved.read_bytes()), expected)
+                result = json.loads(subprocess.check_output([CHECK, "check-selection", saved]))
+                self.assertEqual(result["plan"], expected)
+                self.assertEqual(result["packs"], sorted(packs))
+
+            for requested in cases:
+                with self.subTest(requested=sorted(requested)):
+                    # Independent scenarios start from a fresh document.
+                    # Rapidly replaying all 30 scenarios in one document can
+                    # exceed WebKit's History API rate limit, unlike one plan.
+                    self.page.goto("about:blank")
+                    self.open("#source=packs&languages=all&options=")
+                    expect(self.page.locator("#groups input:checked")).to_have_count(0)
+                    for name in sorted(requested):
+                        self.option(name).check()
+                    selected = closure(requested)
+                    self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                        "elements => elements.map(e => e.value)")), selected)
+                    packs = {part for name in selected for part in opts[name]["packs"]}
+                    # Shared providers count once. Catalog sizes are reference
+                    # estimates, not an actual constructed source image.
+                    n = sum(self.catalog["packs"][p].get("download_bytes") or
+                            (42 * self.catalog["packs"][p]["bytes"] + 50)//100 for p in packs)
+                    expect(self.page.locator("#sum-size")).to_have_text(f"About {size_text(n)} of packs")
+                    expect(self.page.locator("#sum-detail")).to_have_text(
+                        f"{len(selected)} choices · {len(packs)} packs · excludes base system")
+                    check_download("packs", selected, packs)
+
+            # All fixed profiles export their explicit fixed plan rather than
+            # silently importing optional choices; returning preserves the UI.
+            for profile in self.catalog["source"]["profiles"]:
+                if profile != "packs":
+                    self.page.locator(f'[data-profile="{profile}"]').click()
+                    expect(self.page.locator("#groups")).to_be_hidden()
+                    check_download(profile, set(), set())
+            self.page.locator('[data-profile="packs"]').click()
+            self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                "elements => elements.map(e => e.value)")), selected)
+            check_download("packs", selected, packs)
 
     def test_settings_without_a_zip_and_keyboard_focus(self):
         self.open()
@@ -579,6 +668,24 @@ class Chooser(unittest.TestCase):
             [r for r in self.requests if r.startswith("card/")],
             ["card/" + row["file"] for row in parts])
 
+    def assert_choice_tree(self, choices, selected):
+        # Compare roles, name prefixes and checked states from the actual
+        # ARIA snapshot, not presentation text, layout or heading nesting.
+        # Names include dynamic size/description text which may differ.
+        snapshot = self.page.locator("#groups").aria_snapshot()
+        rows = [line.strip() for line in snapshot.splitlines()
+                if re.match(r"^\s*- checkbox(?:\s|$)", line)]
+        self.assertEqual(len(rows), len(choices), snapshot)
+        for choice in choices:
+            prefix = '- checkbox "' + choice["name"]
+            matching = [line for line in rows if line.startswith(prefix)]
+            self.assertEqual(len(matching), 1, snapshot)
+            attrs = matching[0].rsplit('"', 1)[-1]
+            self.assertEqual("[checked]" in attrs, choice["id"] in selected, snapshot)
+        action = "None" if len(selected) == len(choices) else "All"
+        self.assertIn(f'- button "{action}"', [line.strip() for line in snapshot.splitlines()],
+                      snapshot)
+
     def test_public_download_all_still_omits_held_parts(self):
         # Unlike the all-seven fixture, this keeps the real public visibility
         # mask. A made-up published release must not fetch hidden packs.
@@ -590,10 +697,13 @@ class Chooser(unittest.TestCase):
         self.open()
         self.assertEqual(set(self.page.locator("#groups input").evaluate_all(
             "els => els.map(e => e.value)")), visible)
+        visible_choices = [c for c in choices if c["id"] in visible]
         self.clear_choices()
+        self.assert_choice_tree(visible_choices, set())
         self.page.locator("#groups").get_by_role("button", name="All", exact=True).click()
         self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
             "els => els.map(e => e.value)")), visible)
+        self.assert_choice_tree(visible_choices, visible)
         self.assert_choice_download(ids, json.loads(self.files["card/card.json"]), wanted)
 
     def test_choices_are_operable_by_keyboard_with_accessible_names(self):
@@ -604,6 +714,8 @@ class Chooser(unittest.TestCase):
         group = self.page.locator("#groups")
         button = group.get_by_role("button", name="All", exact=True)
         button.focus()
+        selected = set()
+        self.assert_choice_tree(choices, selected)
         # Tab moves through real labeled checkboxes in visible order; Space
         # toggles the focused option without losing focus. Role/name and
         # checked queries use the browser's accessibility semantics.
@@ -616,15 +728,20 @@ class Chooser(unittest.TestCase):
             self.page.keyboard.press("Space")
             expect(checkbox).to_be_focused()
             expect(group.get_by_role("checkbox", name=name, checked=True)).to_have_count(1)
+            selected.add(choice["id"])
+            self.assert_choice_tree(choices, selected)
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
         group.get_by_role("button", name="None", exact=True).focus()
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
         group.get_by_role("button", name="All", exact=True).focus()
         self.page.keyboard.press("Enter")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
+        self.assert_choice_tree(choices, {c["id"] for c in choices})
         self.page.keyboard.press("Space")
         expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
         # Selecting only the dependent by keyboard pulls in its required part;
         # removing the requirement also clears the dependent.
         compat = group.get_by_role("checkbox", name=re.compile("^32-bit ports"))
@@ -633,10 +750,13 @@ class Chooser(unittest.TestCase):
         self.page.keyboard.press("Space")
         expect(compat).to_be_checked()
         expect(portmaster).to_be_checked()
+        self.assert_choice_tree(choices, {"port-compat", "portmaster"})
         portmaster.focus()
         self.page.keyboard.press("Space")
         expect(compat).not_to_be_checked()
         expect(portmaster).not_to_be_checked()
+        self.assert_choice_tree(choices, set())
+        self.assertIn('- button "Download"', self.page.locator("#download").aria_snapshot().splitlines())
         # The ready-to-download action must also have an accessible name and
         # be activatable by keyboard in the offline fixture.
         with self.page.expect_download() as event:

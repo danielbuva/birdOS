@@ -60,6 +60,180 @@ audio underruns, save/restore replay and play-time power. Reject lost
 correctness, boot/return regressions, or an improvement limited to the
 training scene. Cloud ELF layout cannot establish hardware latency.
 
+### Genesis Plus GX PGO rehearsal (host build / QEMU-user, task 41)
+
+A disposable rehearsal using locked `e48a3717`, the current source-prep
+recipe, Debian AArch64 GCC 14.2 (not the birdOS SDK), and existing original
+frame/continuity diagnostics passed. Unstripped baseline: 6,755,648 B;
+instrumented: 10,909,696 B; profile-use: 6,499,576 B. Two sequential training
+processes wrote 111 profile files with cumulative run counts 1 then 2; the
+profile-use build rejected missing/mismatched profile warnings. Ten matched
+ordinary callback pairs (including independent fresh state reads on the
+held-out diagnostics) agreed, and libretro exports and dynamic dependencies
+matched. Whole lab duration 131.9 s is not a speed measurement. No separate
+held-out Mega Drive scene, hardware frame timing, instruction count, power
+or production build was established.
+
+The portable [single-command rehearsal](../tools/a53/check-genesis-pgo.py)
+retains these controls in scratch, without selecting PGO in `cores.sh`. Supply
+a clean, trusted Genesis source prepared with `check-recipe.py`'s locked
+`stage_core` operations (including generated core-options and state patch),
+not a compiled tree. The expected source manifest digest defaults to the
+reviewed `be06709c…`; if sources change, repeat the independent source
+review rather than silently substitute a different tree. Use an AArch64
+`core-observe.c` built with the same target headers, GCC 14.2-compatible
+profile tools and an explicit QEMU-user sysroot/library path. Set any
+host cross-compiler loader paths before invoking. The work directory must
+not exist; all artifacts and logs remain there.
+
+```sh
+python3 -B tools/a53/check-genesis-pgo.py \
+  --prepared "$prepared" --work "$work" \
+  --cc "$cc" --cxx "$cxx" --ar "$ar" --ranlib "$ranlib" \
+  --gcov-dump "$gcov_dump" --readelf "$readelf" --nm "$nm" \
+  --observer "$observe" --qemu "$qemu" --sysroot "$sysroot" \
+  --library-path "$target_libraries"
+```
+
+The audited scratch run used exactly two 120+600-frame training journeys
+(Mega Drive and SMS), with the independent SMS and Game Gear diagnostics
+only in ordinary 120+240-frame validation. Baseline and profile-use each
+run ten journeys; strict profile counts and fresh-state checks fail closed.
+No timing claim follows from the size reduction. A full fresh replay of
+the portable command in an independently extracted source tree passed
+(126.1 s total lab time), with 111 profiles and the same ten exact normal
+callback pairs. Direct `cmp` matched both uninstrumented baseline and
+profile-use ELF bytes across the two roots, respectively SHA-256
+`a687aba1f22e60830b951a4a2146bcf26e187fc888f0ccd71ed3702130d2126c` and
+`271e3351899615fb7cba329e0b5c8cf93502b4caaaf54d9d2fe6708ef069c34a`.
+The instrumented training ELF digests differed across roots; those
+auxiliary binaries were not retained for a first-byte comparison. The
+profile-use ELF is 256,072 bytes (3.79%) smaller, not evidence of lower
+latency. The pinned SDK, additional independent scenes and exact
+executed-instruction measurements remain open; no flags selected.
+
+### Gambatte PGO and LTO rehearsal (host build / QEMU-user, task 41)
+
+**Verified**, 2026-12-22, source at `4c2963a` plus the test-only harness
+extension. Two independent preparations of the pinned `6924c76ba0`
+source applied the current options/refusal/state patches and produced
+the same 176-row source manifest (SHA-256
+`6e32a2e7698b3b8c90122e541149a5f3ba46dbfc5da0ec8f02fc9f6c5a08cffa`).
+Used the recipe's `platform=unix` and explicit lock version, Debian
+AArch64 GCC 14.2.0-19cross1 / binutils 2.44, glibc cross sysroot, and
+QEMU-user 10.0.13, not the pinned SDK. The observer used the exact locked
+frontend header. No production flag change.
+
+| Unstripped ELF | Bytes | Difference from baseline | SHA-256 |
+| --- | ---: | ---: | --- |
+| Current flags | 929056 | — | `668eb24a5d63da3e44bc78286da5afbe1df63e10c42ee5bc4236885c9c707243` |
+| Profile-use | 870112 | -58944 (-6.34%) | `0ce655dc7a72811f685ae252212a3a548d66954825fd13a5f228e4a2407445a1` |
+| Separate LTO | 835392 | -93664 (-10.08%) | `02adb56b01c2b1509ec1bcd9fe6206a6634efe1904103f168ebba3fd10dd361e` |
+
+Both baseline and profile-use binaries were byte-identical across the
+two independent preparations; the instrumented auxiliary ELF was
+1,856,320 bytes with differing digests and was not retained for a byte
+offset comparison. The two runs trained 43 distinct profiles; cumulative
+run counts 1 then 2 and strict profile-use compile checks passed, with
+unchanged profile bytes after use and LTO. The lab rerun took 70.4 s,
+not a latency measurement. Both alternatives matched ten ordinary
+callback comparisons against baseline, with exact exports/dependencies.
+Frame and Color require changing picture, nonzero sound and input;
+Save and Pair are independently authored ordinary RAM-progress probes
+with changing sampled battery/RAM counters, not extra visual games.
+Color uses the same original Frame program in the other hardware mode.
+
+The initial raw state comparison failed even though the callback rows
+matched. Repeated ordinary writes by the same binary at different wall
+times also differed. Source `initstate.cpp` initializes both cartridge
+clock records from wall time. A separate matched-clock replay then
+confirmed raw state bytes, not normalized bytes: the complete baseline
+and alternative write journeys ran concurrently inside a single wall
+second and produced identical 59,982-byte Color and 35,406-byte Pair
+states. The reusable check repeats that bracket for both PGO and LTO,
+checks all 240 callback rows, fails on a matched-clock difference, and
+reports an inconclusive comparison if three brackets miss. Both actual
+alternatives passed on the full rerun. No change to the device clock,
+serializer, existing states or production build. This is not evidence
+of full RTC cartridge compatibility or broader game coverage.
+
+Use the same command above with `--core gambatte --compare-lto`
+and `--source-sha256` set to the verified manifest above, supplying a
+fresh prepared Gambatte tree. LTO is the smaller tested candidate;
+neither can be selected without matched instruction/latency and memory
+measurements, broader independent held-out games and canonical/device
+checks. Keep both alternatives off; the cloud size comparison alone
+does not choose between them. Task 41 remains open.
+
+### Matched normal core dispatch, not full frontend timing (task 41)
+
+**Verified QEMU-user**, source at `7406b1d` plus the optional test-only
+single-frame observer. The [source-built QEMU10.0.13 plugin facility](../tools/cloud/launcher-action-measurement.md#verified-per-instruction-plugin-dispatch-counts-task-54)
+counts guest instruction dispatches, not retired instructions. Use the
+same PGO command with paired `--marked-observer` and `--dispatch-plugin`
+options. Build the separately marked observer from the same pinned
+frontend header and target compiler, with `-DBIRD_CORE_FRAME_DISPATCH
+-fno-pie -no-pie` and the normal dynamic `-ldl` link. Its two distinct
+symbol PCs bracket exactly one observed `run_frame` call, including
+frame-time and input/audio/video callbacks and their digest work, not
+warm-up, loader, row formatting or state/memory observation. The
+unmodified ordinary observer still drives the existing PGO training
+and 240-call validation. Require the marked result to equal its already
+verified ordinary row, followed by normal close; no count on a missed
+marker, exceeded limit, nonzero exit or output mismatch. These are
+core-plus-observer dispatch costs, not the frontend's whole real frame.
+
+Gambatte fresh rerun reproduced the prior baseline, PGO and LTO ELF
+hashes, all 43 profiles, ten ordinary exact callback pairs per
+alternative and both exact clock-matched genuine held-out states.
+For each of the two existing held-out fixtures, compare the single
+normal call at index 120 (pulse pressed) and 135 (idle within the same
+sequence), each in a fresh process. All 12 measured rows matched their
+ordinary references:
+
+| Gambatte held-out frame | Current flags | PGO use | Separate LTO |
+| --- | ---: | ---: | ---: |
+| Color 120 | 1,534,991 | 1,203,052 (-21.62%) | 1,455,696 (-5.17%) |
+| Color 135 | 3,844,149 | 2,077,030 (-45.97%) | 3,739,520 (-2.72%) |
+| Pair 120 | 1,582,333 | 1,358,233 (-14.16%) | 1,505,050 (-4.88%) |
+| Pair 135 | 1,581,932 | 1,357,928 (-14.16%) | 1,504,668 (-4.88%) |
+
+These bounded normal guest dispatch measurements favor PGO over LTO
+for this small sample, despite LTO's smaller ELF. A more substantial
+held-out title set (including independent visual programs), matched
+SDK/whole frontend, first launch, frame tails, memory and physical
+latency/power measurements are needed before selecting a flag. The
+tool does not change ordinary fixtures, save checks or production
+flags. Whole lab time 65.8 s is not a speed measurement.
+
+Genesis Plus GX fresh prepared rerun also reproduced the established
+baseline and PGO-use hashes, 111 cumulative profiles and exact
+ordinary callback/ABI/dependency controls for both alternatives.
+Separate LTO ELF 6,866,448 B (110,800 B larger than baseline), SHA-256
+`ec47bbf06495f08e6213ecf251ceae83dd0908a927932476abba7ae4220e2866`.
+All 12 marked rows matched their already validated ordinary reference:
+
+| Genesis Plus GX held-out frame | Current flags | PGO use | Separate LTO |
+| --- | ---: | ---: | ---: |
+| SMS 120 | 2,809,918 | 2,658,011 (-5.41%) | 2,825,879 (+0.57%) |
+| SMS 135 | 2,811,157 | 2,659,282 (-5.40%) | 2,826,894 (+0.56%) |
+| GG 120 | 1,439,403 | 1,275,213 (-11.41%) | 1,455,696 (+1.13%) |
+| GG 135 | 1,439,958 | 1,275,800 (-11.40%) | 1,456,023 (+1.12%) |
+
+Do not choose LTO for this core merely because it helped another
+core: dispatch increased in these matched normal samples, as did ELF
+size. PGO merits further matched tests, not selection; the two held-out
+fixtures are SMS and GG, still no independently authored held-out
+Mega Drive scene. The 151.3 s complete lab time is not latency. No
+physical or full frontend measurements, and neither option is enabled.
+
+All 24 marked measurements (12 per provider) were then independently
+repeated in new disposable process directories using the same verified
+binary outputs and ordinary reference rows: every count matched its
+first measurement. No output digest or integrity requirement was
+relaxed. This closes the small, explicitly defined guest dispatch
+comparison, not the wider task 41/device decision.
+
 ## Gambatte AArch64 ELF pair (verified host)
 
 One provider measured; this is not the Buildroot SDK output or a gameplay

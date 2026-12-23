@@ -331,3 +331,45 @@ name queries exercise accessibility-tree semantics, not a real
 screen-reader session. The synthetic published-release fixture does
 not publish, authorize installation or replace signed-build checks.
 Production choices and held options unchanged.
+
+**Expanded host browser coverage, `9625435`:** in a clean x86-64 cloud
+VM, Playwright 1.62 WebKit 26.5 and signed Debian Chromium
+156.0.8078.149 ran the full 17-test offline chooser suite. WebKit's
+first run was 16/17: unlike Chromium, it routes the user-selected
+local PNG's `blob:http://localhost/…` image request through the test
+fixture. The fixture returned HTTP 404, before its real decoder could
+read the file. A focused re-run captured the local image-route event
+and selected 434,155-byte PNG. Corrected only the fixture routing for
+same-origin browser-local image blobs, keeping all HTTP/other resource
+requests fixture-fulfilled or refused. Existing color/shelf round-trip
+then passed with the expected background-kind marker and static-base
+length. Full reruns both
+17/17 (WebKit 28.030 s, Chromium 13.627 s), including choice matrix,
+keyboard and accessibility snapshot, source-plan/pack composition,
+and joined download. Current synthetic joined gzip 426 compressed /
+25,208 raw bytes; bsdcat byte comparison passed (last member ISIZE
+3000). No site production code, download policy or deployment changed.
+Firefox's prior SWGL launch limitation remains, and real Safari/card
+writing and assistive-device trials remain separate.
+
+**Source-plan matrix (task 80, host, `3b6fe97`):** independent from
+the seven card-part choices above, all 25 currently supported source
+checkboxes are selected individually, plus none, all and three seeded
+mixed sets. Every real browser download is compared with the canonical
+Python `tools/system/build.sh check-selection` output, exact sorted
+options, shared pack union, unchanged language/profile/schema, and
+reference compressed-size/count display. All 25 share 17 distinct
+providers; no claim of 65 general catalog options being configurable in
+this route. The three fixed profiles export empty option/pack lists with
+all languages; returning to the selectable profile preserves the last
+selection. This is 30 valid matrix cases plus four profile/return
+exports, not constructed source SYSTEM images or release inputs.
+
+The first WebKit aggregate exceeded its History API rate limit when all
+30 independent cases were rapidly replayed in one document. Each case
+now starts with a fresh normal page and tests actual user selection,
+leaving the browser's limit and production history behavior intact.
+Full current chooser runs: WebKit 26.5 **18/18 in 39.442 s**; Chromium
+156.0.8078.149 **18/18 in 24.429 s**. Both also pass joined gzip and
+libarchive byte checks. No production website or default changed;
+Firefox and real assistive-technology/device interaction remain open.

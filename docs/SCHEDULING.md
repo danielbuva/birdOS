@@ -231,3 +231,44 @@ or foreground behavior change. Count timer wakes and paired resume/input
 latency first; include missing-watch fallback, overflow, already-existing
 marker, timeout, second lid event, and accessibility. Do not equate a
 process timer count to battery savings until a hardware trace confirms it.
+
+### Source delta at 47e6b45 (analysis)
+
+The previous normal menu, readiness and active-game power owners have
+no new periodic timer since the audit. The changes below are transient,
+conditional paths, not recurring healthy-menu load.
+
+| Changed owner | New or removed work | Decision |
+| --- | --- | --- |
+| Initramfs watchdog (`16f06d2`, `bird-early.sh:178–221`) | The existing 1-second wait up to 30 s now checks RAM boot-failure/disarm markers only, no repeated attempts to open a record on the card after 5 s. On failure (not healthy boot), the new notice countdown alternates the status LED once a second for 15 s instead of the old 3 s, then one bounded poweroff fallback wait. Recording runs separately so failed storage cannot hold the countdown. | Keep the independent deadline and accessible failure notice. An event-based RAM-marker wake would require a tiny initramfs owner and verified timeout/disarm/failed-storage parity; no reason to add that complexity for a bounded transition. Never move the deadline into the failing storage owner or final-root service. |
+| Explicit developer USB link (`bc26878`, `bird-usb-link.sh:36–64,152–163`) | New controller-appearance and bind retry loops, each 100 ms and up to 100 attempts; the existing interface-appearance loop is unchanged. Runs only when the development link is enabled, not on an ordinary card or in a healthy menu. | Device events could replace the appearance waits, but successful binding is a separate readiness condition. Retain the bounded fast retry for busy/missing controllers and accessibility of the authorized recovery link; no ongoing polling after completion. |
+
+### Surviving content descendant (task 76, analysis/host)
+
+At `083523d`, the generic [runner](../kernel/rocknix/stock-root/run-content.sh)
+waits for the provider first, then waits for scoped descendants if any
+survive. Its existing host-only `BIRD_TEST_SCOPE_POLL_STEPS=400` self-test
+reports nominal cumulative outer sleeps: 106 / 20.1 seconds and
+266 / 60.1 seconds. The existing scope test checks this outer budget;
+it does not count the native helper's inner wait. In
+[bird-scope.c](../tools/system/bird-scope.c), `complete(false)` calls
+`wait_scope` and the native `wait_change` uses a poll with at most 20 ms
+between scope checks. Actual wakes and wall time have not been measured.
+This is a conditional return-path cost, not healthy idle-menu polling.
+
+Use the existing descendant lifecycle test to count wrapper iterations
+and actual native waits separately for a naturally exiting descendant.
+The event-based scope wait already proposed in [RETURN_PATH](RETURN_PATH.md)
+also serves this path. Keep cancellation, exact ownership, save holds
+and confirmed exit before cleanup. This VM has no usable cgroup facility
+for the native trace; no code/default change, latency or battery claim.
+
+The log-prune change (`fee893a`) removes an unavailable ionice prerequisite,
+not a timer; indexing's existing 5 s/1 s waits remain. The pruner checks
+its current idle and application-ready state while doing bounded work and
+uses SCHED_IDLE itself. The new Bluetooth audio profile/route work
+(`0a39e6b`, `bird-audio.c:673–740`) is driven by device add, parameter
+change and asynchronous answers, not a new timer. Keep its stored-volume
+behavior and existing one-shot node suspend (1210–1227); only a measured
+event trace could establish needless repeated work. No change to wakeup
+defaults, no execution or physical timing result.

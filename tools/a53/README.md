@@ -605,6 +605,19 @@ persistent counters. The first should fail the reset distinction on
 the pinned TIC-80. The second tests only persistent memory. Matching
 hashes there cannot establish that an entire VM was restored.
 
+Add `--active-tic80` to generate `Test.active.tic` without changing
+these eight files or the optional active Fake-08 cartridge. This
+original volatile Lua fixture has an explicit palette, triangle
+waveform and SFX bank, a moving bar, a second bar growing with button
+input, and a periodic tone whose pitch depends on the volatile
+progress counter. Use `BIRD_CORE_PAD=1` and the observer's ordinary
+`pulse` (Retro A maps to TIC B, `btn(5)`) versus mask `0` in fresh
+folders and verify real picture/input/nonzero audio before testing
+ordinary play/write/read/reset. It does not use `pmem`; a write's
+acceptance or the unchanged input snapshot alone cannot establish
+exact continuation. Generation and format checks alone do not
+establish emulator behavior.
+
 Use BIRD_CORE_DEFAULTS=1 to answer v0 option queries with the first
 value registered by the core. Keep copies because registration data
 can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
@@ -631,6 +644,7 @@ each line separately with absolute paths to scratch copies.
 ```sh
 core-observe "$core" "$game" play 0 360 0
 core-observe "$core" "$game" play 0 360 pulse
+core-observe "$core" "$game" play 0 360 pulse:1
 core-observe "$core" "$game" reset 120 240 pulse
 core-observe "$core" "$game" reload 120 240 pulse
 core-observe "$core" "$game" write 120 240 pulse "$state"
@@ -638,7 +652,10 @@ core-observe "$core" "$game" read 120 240 pulse "$state"
 ```
 
 The last three arguments before a state are warm-up calls, observed
-calls and a held port-zero joypad bit mask or the ordinary A pulse.
+calls and a held port-zero joypad bit mask, `pulse` for the ordinary A
+pulse, or `pulse:MASK` for another port-zero joypad bit mask (for example
+`pulse:1` for B). Pulses press the selected buttons for the first eight
+calls of every 60; the original `pulse` remains equivalent to `pulse:0x100`.
 The reader starts the input sequence at the warm-up index without
 replaying that prefix. Only `BIRD_CORE_PRIME=1` gives the reader a first
 frame. `reset` calls retro_reset after warm-up. `reload` unloads the
@@ -653,7 +670,14 @@ button and still ignore the replies without that selection.
 
 Check the exit status and `bird-closed` after `bird-bound`, `bird-init`
 and, for content, `bird-loaded` (format, fps, sample rate, requested
-snapshot capacity). Filter `bird-frame` lines from core output. Each
+snapshot capacity). Some cores change their requested capacity after warm-up.
+For a separate diagnostic, `BIRD_CORE_REQUERY_STATE=1` in the writer only
+queries again just before allocation and regular serialization; the initial
+`bird-loaded` report is unchanged and `bird-capture-capacity` records the
+actual allocation. Both sizes must be nonzero and at most 64 MiB. The default
+single initial query is unchanged, and a reader still consumes the exact
+unchanged state emitted by its writer. This is not a compatibility verdict.
+Filter `bird-frame` lines from core output. Each
 reports the step, button queries, pressed replies, pixels, picture hash,
 stereo pair count, non-silent pairs, stereo hash, left first 64, left
 remainder and right hashes. Identical pictures compare equal regardless
@@ -665,6 +689,52 @@ for unavailable memory or `-` when disabled. Compare a program's own
 counter with idle and held input. A callback alone proves only that a
 core asked. These observations have overhead and are excluded from
 timings.
+
+#### Original DOS fixture (experimental)
+
+Build the original 8086 COM as the only entry in a deterministic ZIP using
+GNU x86 binutils (no third-party program or assets):
+
+```sh
+python3 -B tools/a53/frame-roms/build-dos.py /absolute/new/scratch/FrameDOS.zip
+```
+
+The cyan VGA bar moves two pixels per retrace. The red bar tracks the number
+of queued keys actually consumed, modulo 32, and the PC speaker tone changes
+with retraces and input. DOSBox Pure's generic port-zero mapping binds X to
+Space; compare matched `play` runs with `BIRD_CORE_PAD=1`, mask `0` versus
+`pulse:512`, in independent disposable folders. The observer's input reply
+count alone does not establish that the guest received a key. For snapshots,
+compare ordinary `write` and fresh `read` against uninterrupted play and
+reset; requery capacity separately if needed. Do not infer exact continuation
+from accepted serialization or from an unchanged state file alone. The
+fixture has no disk persistence and is stopped by closing the content.
+
+#### Original Neo Geo Pocket Color fixture (experimental)
+
+The authored `frame-roms/FrameNGP.c` moves a geometric tile with the
+console D-pad, changes its palette/tone with the console A button, and
+animates an independent bar. It uses original geometry and generated
+tones, with the MIT-licensed NgpCraft startup and small open polling
+Z80 driver credited in source. No vendor libraries, external BIOS,
+commercial ROM or generated file is committed. Build with the exact
+[NgpCraft source pin](https://github.com/Tixul/NgpCraft_Toolchain/tree/de310fdf8921bed0da2da1ad14c4b643644d038c)
+whose tar.gz SHA is checked by the builder:
+
+```sh
+python3 -B tools/a53/frame-roms/build-ngp.py "$NGPCRAFT_SOURCE_ARCHIVE" /absolute/new/scratch/Frame.ngc
+python3 -B tools/a53/frame-roms/build-ngp.py --silent "$NGPCRAFT_SOURCE_ARCHIVE" /absolute/new/scratch/FrameSilent.ngc
+```
+
+Both source-build variants have pinned observed ROM hashes, independent
+private temporary compiler caches and no automatic download; the optional
+host test uses `BIRD_NGPCRAFT_SOURCE` to select the verified input. The
+selected Beetle NGP maps libretro B (bit0) to console A, so compare
+ordinary `play 0 720 pulse:129` (Right + console A) against idle `0`.
+A normal authored-state writer/reader or the existing explicitly
+selected `check-runahead.py --rom … --keys 0x9f --slow` test measures
+exactness; do not add a new allowlist or confuse no fixed SAVE_RAM
+exposure with flash persistence. See [the measured NGP replay](../../docs/RETROARCH_LATENCY.md#original-active-ngp-diagnostic-task-69).
 
 #### Ordinary-play process memory (experimental)
 
@@ -679,6 +749,17 @@ core-observe "$core" "$game" play 0 720 pulse >ordinary.out
 core-observe-memory "$core" "$game" play 0 720 pulse >observed.out 2>memory.log
 cmp ordinary.out observed.out
 ```
+
+For a glibc target (2.33 or later), the separate opt-in build with both
+`-DBIRD_CORE_SESSION_MEMORY -DBIRD_CORE_ALLOCATOR_MEMORY` reports target
+`mallinfo2()` counters at the same stages. It does not read `/proc` and
+may be used in QEMU-user as allocator accounting, not as PSS/RSS,
+resident-page or device evidence. `arena_bytes`, `live_bytes`,
+`mmap_bytes`, `mmap_count` and `free_bytes` are glibc allocator fields;
+`mmap_bytes` includes allocator mapping overhead. Compare an ordinary
+play output byte for byte against the observer before interpreting a
+counter. The ordinary zero-warm `play` restriction is unchanged. Do not
+time either instrumented memory build.
 
 Check both exits, `bird-closed`, all frame digests and fixture-specific
 progress. The observer accepts only ordinary play with zero warm calls.
@@ -706,6 +787,22 @@ check behavior, not zero measurement overhead. No hardware or startup
 latency claim. This slice does not establish touched code pages, table
 initialization, individual file activity or embedded hardware rendering;
 keep those separate from aggregate PSS/RSS.
+
+The test-only runner `tools/cloud/check-core-memory-guest.py` packages one
+of four fixed original diagnostics, not arbitrary ROMs:
+`--fixture prosystem` (default), `fake08`, `tic80-volatile` or
+`tic80-persistent`. Supply the exact named prepared AArch64 core, matching
+pinned header and target library directory, expected kernel/core hashes,
+and the cross compiler. It checks each core's normal ELF dependencies
+and packages only the matching target closure. `--prepare-only` compiles
+and packages without booting. The actual test uses fresh ordinary and
+observed processes, byte-identical full stdout, changing software
+pictures, all five memory stages and the guest's architecture/page size.
+For both TIC-80 controls it witnesses only the original program's first
+pmem word: the volatile counter leaves it zero while the persistent
+counter changes it. The original programs are silent and are not
+input-response, durable file, or complete serialize/reload tests;
+the memory observations do not qualify run-ahead or general continuity.
 
 #### Direct linkage control
 
@@ -1094,3 +1191,20 @@ Name groups include short-lived helpers and can merge processes. Check
 individual mappings, scope membership and driver allocations before
 attributing growth. A different idle service set invalidates a leak
 comparison even on one boot.
+
+#### Original Lynx fixture (experimental)
+
+`frame-roms/FrameLynx.c` is an original geometry/controller and audio
+diagnostic using the open cc65 Lynx drivers, also available as a silent
+control. Supply the exact verified Debian cc65 2.19-2 amd64 package
+locally; the builder checks package and resulting ROM SHA-256 and
+writes only the new scratch file:
+
+```sh
+python3 -B tools/a53/frame-roms/build-lynx.py "$CC65_PACKAGE" /absolute/new/scratch/Frame.lnx
+python3 -B tools/a53/frame-roms/build-lynx.py --silent "$CC65_PACKAGE" /absolute/new/scratch/FrameSilent.lnx
+```
+
+No automatic downloads or generated ROM in Git. The optional
+`BIRD_CC65_PACKAGE` host fixture checks two independent builds of each
+variant. See [ordinary measured Lynx replay](../../docs/RETROARCH_LATENCY.md#original-active-lynx-diagnostic-task-69).

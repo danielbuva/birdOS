@@ -302,3 +302,56 @@ support. Config and Image build passed but the first nested
 STORAGE mount returned EBUSY, so the run ended before any accepted
 note/volume comparator. This does not invalidate earlier owner
 guest evidence or establish a production mount failure.
+
+### FAT advisory accounting classification (task 50, QEMU guest)
+
+Owner-approved test-only change `9292b2e` extends the launcher-state
+observer to classify advisory FSInfo accounting separately from the
+previous dirty-flag-only case. The proof is limited to a second
+disposable copy, requires unchanged length and exact image equivalence
+outside the specifically approved accounting fields/flag, then a
+strict clean read-only checker result. Other callers and all actual
+normalization paths remain unchanged. Targeted Linux host tests pass;
+no real card repair or production policy was added.
+
+On the existing patched Linux 7.0.11 AArch64 QEMU 10.0.13 guest and
+normal fictional favorite/profile data, 19 interruption recovery
+comparisons completed with exact old/new committed content and
+unchanged unrelated data. Independent pre/post classifications:
+
+| Class | Before retry | After retry |
+| --- | ---: | ---: |
+| Clean | 0 | 0 |
+| Dirty flag only | 13 | 13 |
+| Advisory FSInfo accounting only | 6 | 6 |
+
+The expanded VFAT run then stopped on a structural filesystem
+metadata repair outside the approved classes. This is a hard failure,
+not a new accepted normalization class or a proof of intact data for
+that observation. No production change follows. Keep the complete
+VFAT matrix open; the earlier exFAT results stand separately.
+Needs Mac/owner review: decide filesystem-level recovery policy with
+matched physical-card evidence, retaining exact user data checks.
+
+### Independent VFAT setting writers (task 50, QEMU guest)
+
+Source `65ac133`, same ordinary disposable guest/kernel and strict
+observation-only classification as above. The independent menu-dim
+and power-mode writers completed eleven recovery comparisons each
+before stopping on separate filesystem diagnostics outside the two
+allowed metadata classes. Exact old/new committed data, unrelated
+save/profile bytes and repeat checks passed for the completed cases.
+
+| Writer | Completed | Dirty only before/after | Accounting only before/after |
+| --- | ---: | ---: | ---: |
+| Favorites (earlier run) | 19 | 13 / 13 | 6 / 6 |
+| Menu dim | 11 | 5 / 5 | 6 / 6 |
+| Power mode | 11 | 5 / 5 | 6 / 6 |
+| Total distinct completed comparisons | 41 | 23 / 23 | 18 / 18 |
+
+All three partial VFAT runs stopped at the strict structural metadata
+boundary; none is a complete matrix or an authorization to normalize a
+card. No further allowance, retry or production repair was added.
+Earlier distinct exFAT results remain separate. Needs owner/Mac:
+review the filesystem-level recovery policy and durability evidence
+before a claim about all ordinary writes on a real card.

@@ -48,6 +48,36 @@ class TraceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "record limit"):
             actions.stream_trace(self.command(), marks, max_records=6)
 
+    def test_plugin_report(self):
+        report = b"bird-action-dispatch: 1 1 2 -\n"
+        self.assertEqual(actions.stream_trace(self.command(report), marks,
+                         parser=actions.dispatch_count), ((2, None), b"normal output\n"))
+        report = b"bird-action-dispatch: 1 1 2 0\n"
+        self.assertEqual(actions.stream_trace(self.command(report), marks, 0x2000,
+                         parser=actions.dispatch_count), ((2, 0), b"normal output\n"))
+
+    def test_plugin_errors(self):
+        valid = b"bird-action-dispatch: 1 1 2 -\n"
+        for report in (b"", valid[:-1], valid * 2,
+                       b"bird-action-dispatch: invalid\n",
+                       b"bird-action-dispatch: 1 0 2 -\n",
+                       b"bird-action-dispatch: 1 1 0 -\n",
+                       b"bird-action-dispatch: 1 1 10000000 -\n",
+                       b"bird-action-dispatch: 1 1 2 2\n",
+                       b"bird-action-dispatch: 1 1 2 1\n"):
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                actions.stream_trace(self.command(report), marks,
+                                     parser=actions.dispatch_count)
+        with self.assertRaises(ValueError):
+            actions.stream_trace(self.command(valid), marks, 0x2000,
+                                 parser=actions.dispatch_count)
+        with self.assertRaises(subprocess.CalledProcessError):
+            actions.stream_trace(self.command(valid, status=3), marks,
+                                 parser=actions.dispatch_count)
+        with self.assertRaises(RuntimeError):
+            actions.stream_trace(self.command(valid), marks, max_bytes=len(valid),
+                                 parser=actions.dispatch_count)
+
     def test_deadline(self):
         command = [sys.executable, "-c", "import time; time.sleep(5)"]
         with self.assertRaises(subprocess.TimeoutExpired):

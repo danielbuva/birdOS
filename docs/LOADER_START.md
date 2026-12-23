@@ -145,3 +145,31 @@ and voltages stay as they are.
 | Fixed card waits of 6 ms, and up to 1 ms between readiness checks | Shorter waits as in [card-quick](../kernel/uboot-fast/jump/patches/card-quick.patch). Here the card was just used by the boot ROM, but no failure history exists for it | Up to about 6 ms |
 | The header sector is read twice | Keep the first copy | Under 1 ms |
 | The first stage is padded from 37,840 to 40,960 bytes, which the ROM reads too | Smaller padding. It also moves everything behind it | Unknown, small |
+
+### What PaperPlane's loader already does
+
+PaperPlane (github.com/PaperPlaneOS/paperplane, read at 4c6443b on 2026-12-22)
+boots the same RG34XX-SP with one loader for every H700 device: U-Boot 2026.01,
+TF-A with the same suspend stub, built from ROCKNIX's recipe. Its README gives
+0.8 to 0.9 s from the counter to the kernel on an RG SP. Ours is 0.93 s
+([BOOT_STAGES](BOOT_STAGES.md)), so the patches below are not a large gap on
+their own. They are listed because each one matches a step we measured or
+still list as waste. Source only: none of them was built or timed here.
+
+| PaperPlane patch (`chips/h700/loader/patches/`) | What it does | Here |
+| --- | --- | --- |
+| 2007-spl-icache-after-dram | First stage: instruction cache on after PMIC, RAM training and clock-up, off and invalidated again before BL31 | **New.** The first row of the table above. Training runs as today |
+| 2008-proper-icache-before-relocation | U-Boot proper: instruction cache on at the first `board_init_f` call, and invalidated after relocation when only it is on | **Partly here.** Our early-caches window turns caches on from `initf_dm` to `console_init_f` only |
+| 2009-no-device-scan-before-relocation | Skips the pre-relocation scan of the whole control tree, since no node is tagged for it and nothing in `board_f` uses what it binds | **New.** We made that scan cheaper with caches. PaperPlane skips it. Check our `board_f` for a user first |
+| 2010-memmove-backward-in-words | Overlapping upward `memmove` in aligned words instead of bytes (libfdt moves the rest of the tree for each new node) | **New, likely small.** PaperPlane hit it about 100 times for its own `/bootstage` report. Count our tree edits before building it |
+| 2004-no-kernel-move | `kernel_addr_r` 0x40200000, so `booti` runs the Image where it lands | Already here: `jump/build.sh` sets 0x40200000 |
+| 2005-lz4-word-copies | U-Boot's LZ4 built without strict alignment, fixed-size copies inlined | Already replaced: our stream decoder decodes while the card reads, and zstd is a choice |
+
+PaperPlane is GPL-3.0-or-later, but its THIRD_PARTY.md says its U-Boot changes
+keep their GPL-2.0 terms, the same as U-Boot. Check each patch's own header
+before copying it.
+
+A new first stage still needs dani's approval of its exact digest, as above.
+Deep sleep's loader ([DEEP_SLEEP](DEEP_SLEEP.md)) is the next time the first
+stage is rebuilt, so 2007 and 2009 would ride with it rather than make a third
+loader request.
