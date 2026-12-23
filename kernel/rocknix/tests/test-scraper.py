@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The scraper app (apps/scraper): matching, a whole run against a picture server
-of our own, going on after cuts, and what frontends read. No real network."""
+of our own, going on after cuts, and what frontends read. No real network.
+
+BIRD_SCRAPER="qemu-aarch64-static OUT/bin/scraper" tests a finished package's program."""
 import http.server
 import importlib.util
 import os
@@ -8,6 +10,7 @@ import pathlib
 import resource
 import shutil
 import signal
+import ssl
 import struct
 import subprocess
 import sys
@@ -107,12 +110,15 @@ def fnv(path):
 
 
 class Scraper(unittest.TestCase):
+    scheme = "http"
+
     @classmethod
     def setUpClass(cls):
         cls.tools = pathlib.Path(tempfile.mkdtemp())
         flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-unused-function",
                  "-I", str(KIT), "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
         cls.program = cls.tools / "bird-scraper"
+        cls.command = os.environ.get("BIRD_SCRAPER", str(cls.program)).split()
         sources = [APP / "bird-scraper.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]
         libraries = ["-lcurl", "-lpng", "-lz", "-lm", "-lpthread"]
         built = subprocess.run([CC, *flags, "-o", cls.program, *sources, *libraries], capture_output=True, text=True)
@@ -185,13 +191,13 @@ class Scraper(unittest.TestCase):
                 systems.append((system, entries))
         (self.state / "library.catalog").write_bytes(catalog.render_binary(systems, []))
 
-    def start(self, **options):
-        return try_app.App([str(self.program)], env={
+    def start(self, env=None, **options):
+        return try_app.App(self.command, env={**(env or {}),
             "BIRD_ROMS": str(self.roms), "BIRD_FILES": str(self.files), "BIRD_STATE": str(self.state),
             "BIRD_PHONE": str(self.folder / "phone"), "BIRD_STAY_AWAKE": str(self.folder / "awake"),
             "BIRD_WIFI_SCREEN": str(self.folder / "wifi-screen"), "ASAN_OPTIONS": "detect_leaks=0",
             "BIRD_PICTURE_INDEX": str(self.index), "no_proxy": "127.0.0.1",
-            "BIRD_PICTURE_HOST": f"http://127.0.0.1:{self.server.server_port}"},
+            "BIRD_PICTURE_HOST": f"{self.scheme}://127.0.0.1:{self.server.server_port}"},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options)
 
     def leave(self, app):
@@ -389,6 +395,30 @@ class Scraper(unittest.TestCase):
         app.press("a")
         self.finished(app)
         self.assertEqual(self.leave(app)["with"], "40")
+
+    def test_certificates(self):
+        """A picture comes from who it should come from, or not at all."""
+        if not shutil.which("openssl"):
+            self.skipTest("no openssl")
+        for name in ("server", "stranger"):
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=127.0.0.1",
+                            "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", self.folder / f"{name}.key",
+                            "-out", self.folder / f"{name}.pem"], check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.folder / "server.pem", self.folder / "server.key")
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        self.scheme = "https"
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        app = self.start(env={"BIRD_CERTIFICATES": str(self.folder / "stranger.pem")})
+        self.until(lambda: self.phone_runs())
+        time.sleep(3)
+        self.leave(app)
+        self.assertEqual(self.server.asked, [])
+        self.assertIsNone(self.picture("SNES", "Chrono Trigger (USA).sfc"))
+        app = self.start(env={"BIRD_CERTIFICATES": str(self.folder / "server.pem")})
+        self.finished(app)
+        self.leave(app)
+        self.assertIsNotNone(self.picture("SNES", "Chrono Trigger (USA).sfc"))
 
     def test_no_wifi_yet(self):
         self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1"}})

@@ -712,7 +712,7 @@ static bool start(struct job *j)
     curl_easy_setopt(c, CURLOPT_PRIVATE, j);
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, take);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, j);
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "birdOS-scraper/1");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "picture-scraper/1");
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, getenv("BIRD_PICTURE_HOST") ? "http,https" : "https");
     curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
