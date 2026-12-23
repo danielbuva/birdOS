@@ -79,7 +79,7 @@ cores_prepare_source() {
         # A game file may be refused, but never end the frontend.
         snes9x) recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does.
-        # Unpack large disc reads beside the game, at the disc's own speed. The new
+        # Unpack large disc reads beside the game, at a steady pace. The new
         # name of the option keeps old saved settings from turning that off.
         flycast2021)
             recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0

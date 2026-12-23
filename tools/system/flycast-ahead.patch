@@ -1,11 +1,13 @@
 A large disc read by the built-in BIOS is unpacked on another thread and
-arrives at a disc's speed, instead of all at once on the thread that also makes
-the sound. A state finishes the read first, so its format stays.
+arrives two and a half times as fast as from a disc, instead of all at once on
+the thread that also makes the sound. A state finishes the read first, so its
+format stays.
 
-It needs the disc's own timing. "GD-ROM Fast Loading (inaccurate)" ends every
-read at once, so it is off by default here. cores.sh first renames the option
-to flycast2021_disc_fast_loading: a card that saved the old one as "enabled"
-gets the new default, and a later choice is kept.
+It needs paced reads. "GD-ROM Fast Loading (inaccurate)" ends every read at
+once, so it is off by default here. cores.sh first renames the option to
+flycast2021_disc_fast_loading: a card that saved the old one as "enabled" gets
+the new default, and a later choice is kept. A state also holds the setting it
+was saved with. That is read and left out, so older states get the fix too.
 
 --- a/core/imgread/ImgReader.cpp
 +++ b/core/imgread/ImgReader.cpp
@@ -46,7 +48,7 @@ gets the new default, and a later choice is kept.
 +// birdOS: a large read by the built-in BIOS. A disc takes a second for what this
 +// used to unpack at once, on the thread that also makes the sound. Another
 +// thread unpacks it now. The machine's own thread writes it to memory, so
-+// recompiled code is still thrown away, and no faster than a disc would.
++// recompiled code is still thrown away, at the disc's pace.
 +static struct
 +{
 +	std::thread thread;
@@ -197,12 +199,33 @@ gets the new default, and a later choice is kept.
  
 --- a/core/reios/gdrom_hle.cpp
 +++ b/core/reios/gdrom_hle.cpp
-@@ -86,7 +86,14 @@
+@@ -68,6 +68,10 @@
+ 		WriteMem32(dest, toc[i]);
+ }
+ 
++// birdOS: SH-4 cycles for a sector of a large read. A real disc takes 200000,
++// 1 ms. Unpacking one takes about 0.33 ms here.
++static const u32 SECTOR_CYCLES = 80000;
++
+ template<bool virtual_addr>
+ static void read_sectors_to(u32 addr, u32 sector, u32 count)
+ {
+@@ -75,8 +79,7 @@
+ 	if (virtual_addr)
+ 		gd_hle_state.xfer_end_time = 0;
+ 	else if (count > 5 && GDROM_TICK == 1500000)
+-		// Large Transfers: GD-ROM rate (approx. 1.8 MB/s)
+-		gd_hle_state.xfer_end_time = sh4_sched_now64() + (u64)count * 2048 * 1000000L / 10240;
++		gd_hle_state.xfer_end_time = sh4_sched_now64() + (u64)count * SECTOR_CYCLES;
+ 	else
+ 		// Small transfers: Max G1 bus rate: 50 MHz x 16 bits
+ 		gd_hle_state.xfer_end_time = sh4_sched_now64() + 5 * 2048 * 2;
+@@ -86,7 +89,14 @@
  
  		if (pDst != NULL)
  		{
 -			libGDR_ReadSector(pDst, sector, count, 2048);
-+			// Only where the time below is a disc's and the game has to ask again.
++			// Only where the time above is a disc's and the game has to ask again.
 +			if (!virtual_addr && count > 5 && GDROM_TICK == 1500000)
 +				AheadStart(pDst, sector, count);
 +			else
@@ -213,7 +236,7 @@ gets the new default, and a later choice is kept.
  			return;
  		}
  	}
-@@ -298,8 +305,16 @@
+@@ -298,8 +308,16 @@
  			GDROM_HLE_ReadDMA();
  		if (gd_hle_state.xfer_end_time > 0)
  		{
@@ -221,8 +244,8 @@ gets the new default, and a later choice is kept.
 +			u64 now = sh4_sched_now64();
 +			if (gd_hle_state.xfer_end_time > now)
 +			{
-+				// As much as a disc would have delivered by now
-+				u32 left = (gd_hle_state.xfer_end_time - now + 199999) / 200000;
++				// As much as the disc has delivered by now
++				u32 left = (gd_hle_state.xfer_end_time - now + SECTOR_CYCLES - 1) / SECTOR_CYCLES;
 +				if (left < AheadCount())
 +					AheadCopy(AheadCount() - left);
  				return;
@@ -231,7 +254,7 @@ gets the new default, and a later choice is kept.
  			gd_hle_state.xfer_end_time = 0;
  		}
  		gd_hle_state.result[2] = gd_hle_state.params[1] * 2048;
-@@ -709,6 +724,7 @@
+@@ -709,6 +727,7 @@
  			{
  				r[0] = 0;
  				gd_hle_state.multi_read_count = 0;
@@ -263,3 +286,14 @@ gets the new default, and a later choice is kept.
  	int i = 0;
  	int j = 0;
  	u8 dummy ;
+@@ -722,7 +728,10 @@
+ 	LIBRETRO_US(SecNumber);
+ 	LIBRETRO_US(GDStatus);
+ 	LIBRETRO_US(ByteCount);
++	// The option decides how fast the disc is, not the state
++	int tick = GDROM_TICK;
+ 	LIBRETRO_US(GDROM_TICK);
++	GDROM_TICK = tick;
+ 
+ 
+ 	LIBRETRO_USA(EEPROM,0x100);

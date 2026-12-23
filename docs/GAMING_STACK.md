@@ -693,7 +693,9 @@ A, one 60 s run each, 2026-12-23. dani heard it choppy from power-on, shipped, a
 - The emulator's own thread sends 512 samples (11.6 ms) at a time, drawn picture or not
   (`audiostream.cpp`, 603814c9). `retro_run` hands over none in threaded mode.
 - Both Dreamcast patches stay out until it is known why the fight sounds worse with them.
-  With the range patch the emulation thread is busy 98% of the time, 91% without.
+  With the range patch the emulation thread is busy 97% of the time, 91% without. About 7% of that is
+  unpacking the disc, which `flycast-ahead.patch` should move to another thread. The fight has
+  [not yet run with it](../tools/a53/gaming-trial/README.md#soulcaliburs-intro-where-the-sound-stops).
 - 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 
 ### WipEout Pulse on PSP

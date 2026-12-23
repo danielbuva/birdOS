@@ -147,13 +147,35 @@ priority and all four cores.
 A state saved while a read was open, twice, loads in the new and in the installed core and plays on for
 ten seconds, pictures compared by eye. The installed core's saved fight loads in the new one.
 
-**Open:** loading times in other games, a disc change, music from the disc, and a game that asks for
-its data faster than a disc. A state from before carries the fast setting until the game is started again.
-The recipe's build, with the option renamed, has not run: the trial set the option by hand.
+**Now in the patch, not yet run on a unit:** a sector takes 0.4 ms instead of the 1 ms measured above
+(`SECTOR_CYCLES`), the option is renamed (the trial set it by hand), and a loaded state no longer
+brings back the disc setting it was saved with.
 
-**The fight** got no better: with range + ahead 54.6 pictures a second against 37.6, but 36 breaks of sound a
-minute against 9 and 0. The emulation thread is then busy 98% of the time, 91% without. Kept to CPUs 1 to 3
-it is worse, 111 breaks.
+**Open:** 0.4 against 1 ms, loading times in other games, a disc change, music from the disc, and a game
+that asks for its data faster than the disc gives it.
+
+**The fight was measured without the fix.** Its saved state carried the fast setting and switched the
+paced reads off. So these runs say nothing about the fix, only about the range patch: 54.6 pictures a
+second against 37.6, but 36 breaks of sound a minute against 9 and 0, and 111 when kept to CPUs 1 to 3.
+
+What the emulation thread does in the fight, one sample a millisecond for 60 s:
+
+| | Shipped | Range patch |
+| --- | ---: | ---: |
+| Thread busy | 91% | 97% |
+| Recompiled SH-4 code | 68.3 | 68.7 |
+| Unpacking the disc | **7.3** | 6.8 |
+| Memory access called from that code | 7.2 | 7.0 |
+| Sound chip and its ARM processor | 5.6 | 5.9 |
+| Picture list | 4.5 | 4.3 |
+| Frontend | 2.3 | 2.3 |
+| Kernel | 1.0 | 1.1 |
+| Recompiler and block lookup | 0.9 | 0.8 |
+| Other | 2.9 | 3.0 |
+
+The rows below the first are per cent of the busy time. The disc is read all through the fight, about
+65 ms of unpacking a second. The sound DSP has no sample: it is off, the core's default. The core is
+already built with `-O3` and fast maths. `-flto` is only in its link step, so nothing is optimized across files.
 
 From the source: no thread of Flycast raises its priority, and birdOS leaves the game's
 threads at normal priority on any core, so the unpacking thread inherits just that, as seen on A. The fork's libchdr has `WANT_RAW_DATA_SECTOR`, on. Turning it off
