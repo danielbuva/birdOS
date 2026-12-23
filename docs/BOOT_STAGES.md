@@ -226,6 +226,8 @@ unless it says measured.
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
+**What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
+
 **Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
 usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
 menu near 1.46 (measured on B). These estimates come from different units, so this is a direction and
