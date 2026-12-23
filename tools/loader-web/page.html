@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>birdOS · Loader map</title>
+<style>
+*{box-sizing:border-box}
+:root{--paper:#faf9f5;--ink:#1b2c33;--line:#d8dcd7;--mute:#58676a;--sea:#00645c;--accent:#b5411b;--soft:#e0efea}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main,header{max-width:1190px;margin:auto;padding:0 4%}
+header,nav,.row,.between{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between;padding-block:22px;border-bottom:1px solid var(--line)}
+.brand{font-size:19px;font-weight:780;letter-spacing:-.8px}
+.brand span{font-weight:450;color:var(--mute);margin-left:10px}
+a,button,input,select{font:inherit;color:inherit}
+a{color:var(--sea);text-underline-offset:3px;overflow-wrap:anywhere}
+nav a,.pill{text-decoration:none;border-radius:6px;padding:6px 12px;font-size:14px;font-weight:580}
+nav a[aria-current],.pill{background:var(--soft);color:var(--sea)}
+nav a:hover,button:hover{background:#e7e9e5}
+main{padding-block:42px 80px}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(30px,4vw,48px);line-height:1.1;font-weight:680;letter-spacing:-1.8px;overflow-wrap:anywhere}
+h2{font-size:20px;letter-spacing:-.5px;margin-top:30px}
+h3{font-size:16px}
+code,.mono,.label,.value,td:first-child{font-family:ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.label{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent);margin-bottom:12px}
+.muted,small{color:var(--mute)}
+.lead{font-size:17px;max-width:730px;color:var(--mute)}
+.grid,.stats,.columns{display:grid;gap:16px;margin:26px 0;grid-template-columns:1fr 1.5fr 1fr}
+.card{background:white;border:1px solid var(--line);padding:23px;border-radius:12px;display:block;text-decoration:none;color:inherit;min-width:0}
+.card.active{background:#123d39;color:white;border-color:#123d39}
+.active .label,.active small{color:#ade8d6}
+.card strong{display:block;font-size:23px;letter-spacing:-.7px;margin:10px 0 6px}
+.card p{margin:6px 0}
+.card.active:hover{background:#07534b}
+.stats{grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:18px 0}
+.value{font-size:24px;letter-spacing:-.8px;display:block;font-variant-numeric:tabular-nums}
+.columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.columns h2{margin-top:0}
+.between{justify-content:space-between}
+button,input,select,.button{background:white;border:1px solid #b8c4bf;border-radius:6px;padding:9px 13px;min-width:0}
+button,select,.button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.button{text-decoration:none}
+input[type=search]{flex:1;min-width:180px}
+input[type=number]{width:104px}
+.row{margin:20px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}
+td,th{padding:12px 7px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:12px;color:var(--mute);text-align:left;font-weight:600}
+td:first-child{font-size:13px}
+tr:hover{background:#f0f2ed}
+td.number{text-align:right;font-variant-numeric:tabular-nums}
+.bar{background:var(--sea);height:4px;display:block;border-radius:2px;margin-top:8px}
+.path{display:flex;gap:6px 10px;flex-wrap:wrap;font:13px/1.8 ui-monospace,Menlo,monospace;margin:12px 0 27px}
+.note{border-left:3px solid #c35329;padding:10px 15px;background:#f5efe7;margin:18px 0}
+.note p{margin:0}
+.scroller{overflow-x:auto}
+#selected{background:var(--soft);box-shadow:inset 3px 0 var(--sea)}
+.align{display:flex;justify-content:space-between;gap:16px}
+.event{font-size:20px;line-height:1.6;overflow-wrap:anywhere}
+.crumb{margin-bottom:22px;font-size:14px}
+@media(max-width:740px){.grid,.columns{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}
+header{gap:10px}.card{padding:16px}main{padding-top:26px}nav{gap:2px}nav a{padding:5px 8px}
+td,th{padding:10px 4px}.wide{min-width:610px}.event{font-size:16px}.mono{font-size:13px}}
+</style>
+<header><div class="brand">birdOS <span>Loader map</span></div>
+<nav><a href="#stages">Stages</a><a href="#functions">Functions</a><a href="#order/1">Step through</a><a href="#state">State</a></nav></header>
+<main id="view"></main>
+<script id="data" type="application/json">__MAP__</script>
+<script>
+'use strict';
+const d=JSON.parse(document.getElementById('data').textContent);
+const view=document.getElementById('view'), nodes=new Map(d.nodes.map(n=>[n.id,n]));
+const functions=d.nodes.filter(n=>n.stage==='spl'), ran=functions.filter(n=>n.state==='ran');
+const links=d.links.filter(l=>l.type!=='return').sort((a,b)=>(+a.first||Infinity)-(+b.first||Infinity));
+const e=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const num=n=>Number(n).toLocaleString('en-US'), label=s=>'<div class="label">'+e(s)+'</div>';
+const link=id=>nodes.has(id)?'<a href="#fn/'+encodeURIComponent(id)+'">'+e(id)+'</a>':e(id);
+const step=n=>n?'<a href="#order/'+n+'">#'+num(n)+'</a>':'—';
+const rows=(head,body,wide=false)=>body.length?'<div class="scroller"><table class="'+(wide?'wide':'')+'"><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>':'<p class="muted">None in this map.</p>';
+const tr=(cells,attr='')=>'<tr '+attr+'>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const stats=items=>'<div class="stats">'+items.map(([v,k])=>'<div><b class="value">'+num(v)+'</b><small>'+k+'</small></div>').join('')+'</div>';
+const byCost=(a,b)=>b.own-a.own || a.id.localeCompare(b.id);
+const seq=[], paths=new Map(), stack=['rom:entry'];
+for(let i=0;i<d.order.length;){
+ const block=d.order[i],span=+block.span;
+ for(let j=0;j<+block.repeat;j++)for(let k=0;k<span;k++){
+   const t=d.order[i+k];seq.push(t);
+   if(t.type!=='return'){stack.splice(+t.depth,Infinity,t.callee);if(!paths.has(t.callee))paths.set(t.callee,stack.slice())}
+ }
+ i+=span
+}
+const delay=d.state.filter(s=>['delay','poll','policy'].includes(s.type));
+const waiting=new Set(delay.map(s=>s.writer));
+function stages(){
+ const hot=[...ran].sort(byCost).slice(0,5);
+ view.innerHTML=label('Loader 2   /   '+d.digest+'   /   Unicorn replay')+
+ '<h1>From ROM to secure firmware</h1><p class="lead">Follow the first stage from the card image at <code>0x20000</code> to the jump at <code>0x40000000</code>. Counts describe one modeled boot.</p>'+
+ '<div class="grid"><div class="card">'+label('01  /  Boundary')+'<strong>Boot ROM</strong><p>Closed on-chip code</p><small>Internal calls unknown</small></div>'+
+ '<a class="card active" href="#functions">'+label('02  /  Recorded')+'<strong>First stage ↗</strong><p>'+num(d.total)+' instructions · '+ran.length+' entries ran</p><small>Open all '+functions.length+' functions and assembly entries →</small></a>'+
+ '<div class="card">'+label('03  /  Boundary')+'<strong>BL31</strong><p>Secure firmware</p><small>Trace stops before entry</small></div></div>'+
+ '<div class="columns"><div><h2>Most instructions in one function</h2>'+rows(['Function','Own','Share'],hot.map(x=>tr([link(x.id),num(x.own),((x.own/d.total)*100).toFixed(1)+'%<span class="bar" style="width:'+100*x.own/hot[0].own+'%"></span>'])))+'</div>'+
+ '<div><h2>Explore the run</h2>'+rows(['Start here','Inspect'],[
+ tr(['<a href="#order/1">First transfer →</a>',num(d.events)+' events in execution order']),
+ tr(['<a href="#functions/waits">Waits →</a>','Explicit delays and hardware polls']),
+ tr(['<a href="#functions/never">Never ran →</a>',(functions.length-ran.length)+' entries outside this run']),
+ tr(['<a href="#state">State →</a>','Copies, registers and repeated setup'])])+'</div></div>'+
+ '<p class="muted">Instruction visits are not elapsed time. RAM responses, clocks, serial readiness and card transfers are simulated. No handheld was used.</p>'
+}
+let search='',filter='all';
+function list(mode){
+ filter=mode||filter;
+ view.innerHTML=label('02  /  First stage   /   '+d.digest)+'<h1>Functions</h1><div class="row"><input id="find" aria-label="Search functions" type="search" placeholder="Search names, addresses and source files"><select id="filter" aria-label="Filter functions"><option value="all">All entries</option><option value="ran">Ran</option><option value="never">Never ran</option><option value="waits">Waits</option></select><span id="count"></span></div><div id="results"></div>';
+ const box=document.getElementById('find'),pick=document.getElementById('filter');
+ box.value=search;pick.value=filter;
+ function draw(){
+  search=box.value;filter=pick.value;
+  const found=functions.filter(n=>[n.id,n.source,n.aliases,n.address,n.purpose].join(' ').toLowerCase().includes(search.trim().toLowerCase())&&
+  (filter==='all'||filter==='ran'&&n.state==='ran'||filter==='never'&&n.state!=='ran'||filter==='waits'&&waiting.has(n.id))).sort(byCost);
+  document.getElementById('count').textContent=found.length+' of '+functions.length;
+  document.getElementById('results').innerHTML=rows(['Function','State','Calls','Own','Inclusive','Delay (µs)'],found.map(n=>tr([link(n.id)+'<br><small>'+e(n.source)+'</small>',e(n.state),num(n.called),num(n.own),num(n.inclusive),num(n.wait_us)])),true)
+ }
+ box.oninput=pick.onchange=draw;draw()
+}
+function pathTo(id){
+ if(paths.has(id))return ['Recorded path',paths.get(id)];
+ const refs=d.state.filter(s=>s.type==='reference').map(s=>({caller:s.writer,callee:s.reader}));
+ for(const includeRefs of [false,true]){
+ const queue=[['rom:entry']],seen=new Set(queue[0]);
+ for(const p of queue){
+   const last=p[p.length-1];if(last===id)return [includeRefs?'Address reference path · dispatch unknown':'Possible path',p];
+   for(const l of (includeRefs?links.concat(refs):links))if(l.caller===last&&!seen.has(l.callee)){seen.add(l.callee);queue.push([...p,l.callee])}
+ }
+ }
+ return ['No call path found',[]]
+}
+function dependencies(ss){
+ return rows(['Type / site','Item','From → to','Count','Details'],ss.map(s=>tr([e(s.type)+'<br><small>'+e(s.site)+'</small>',e(s.item),link(s.writer)+' → '+link(s.reader),num(s.count),(s.type==='delay'?e(s.wait_us)+' µs · ':'')+e(s.detail)+'<br><small>'+e(s.evidence)+'</small>'])),true)
+}
+function detail(id){
+ const n=nodes.get(id);if(!n){view.textContent='Unknown ID';return}
+ if(n.state==='boundary'){view.innerHTML=label(id)+'<h1>'+(id==='rom:entry'?'Closed boot ROM':'BL31 boundary')+'</h1><p>'+(id==='rom:entry'?'The ROM hands control to '+link('spl:header')+'. Its internal calls are unknown.':link('spl:jump_to_image')+' branches here. No instruction inside BL31 was executed.')+'</p>';return}
+ const [kind,path]=pathTo(id);
+ function endpoints(side){
+   const other=side==='caller'?'callee':'caller';
+   return rows(['Function / site','Count','First'],links.filter(l=>l[side]===id).map(l=>tr([link(l[other])+'<br><small>'+e(l.type)+' · '+e(l.site)+' · '+e(l.evidence)+' · '+num(l.own)+' own · '+num(l.inclusive)+' inclusive'+'</small><br><small>'+e(l.condition)+'</small>',num(l.count),step(l.first)])))
+ }
+ view.innerHTML='<div class="crumb"><a href="#functions">← Functions</a> · '+e(n.state)+' · <code>'+e(n.address)+'</code></div><h1>'+e(id)+'</h1><p class="lead">'+e(n.purpose)+'</p><code>'+e(n.source)+'</code>'+
+ (n.aliases==='none'?'':' · Also '+e(n.aliases))+
+ stats([[n.called,'Entries'],[n.own,'Own instructions'],[n.inclusive,'Inclusive instructions'],[n.wait_us,'Delay requested (µs)']])+
+ label(kind)+'<div class="path">'+path.map(link).join(' → ')+'</div>'+
+ (n.state==='ran'?'':'<p>'+e(n.trigger)+'</p>')+'<div class="note">Verdict · <b>'+e(n.verdict)+'</b> · '+e(n.reason)+'</div>'+
+ '<div class="columns"><div><h2>Called by</h2>'+endpoints('callee')+'</div><div><h2>Calls next</h2>'+endpoints('caller')+'</div></div>'+
+ '<h2>Waits and state</h2>'+dependencies(d.state.filter(s=>s.writer===id||s.reader===id))
+}
+function order(pos){
+ pos=Math.min(seq.length,Math.max(1,Math.trunc(+pos)||1));const cur=seq[pos-1];
+ let body=[];
+ for(let j=Math.max(1,pos-5);j<=Math.min(seq.length,pos+7);j++){
+  const t=seq[j-1];body.push(tr([step(j),t.depth,link(t.caller),e(t.type),link(t.callee),e(t.site)],j===pos?'id="selected"':''))
+ }
+ view.innerHTML=label('Full transfer sequence   /   '+d.digest)+'<h1>Step through</h1>'+
+ '<form class="row"><button type="button" id="prev" '+(pos===1?'disabled':'')+'>← Back</button><input type="number" aria-label="Event number" min="1" max="'+seq.length+'" value="'+pos+'"> of '+num(seq.length)+'<button>Go</button><button type="button" id="next" '+(pos===seq.length?'disabled':'')+'>Next →</button></form>'+
+ '<div class="card">'+label(cur.type+'   /   Depth '+cur.depth)+'<div class="event">'+link(cur.caller)+' → '+link(cur.callee)+'</div><small>'+e(cur.site)+' → '+e(cur.target)+' · '+num(cur.own)+' own · '+num(cur.inclusive)+' inclusive instructions · '+cur.wait_us+' µs requested · '+e(cur.outcome||'link restored')+'</small></div>'+
+ '<h2>Nearby events</h2>'+rows(['Event','Depth','From','Transfer','To','Site'],body,true);
+ document.getElementById('prev').onclick=()=>location.hash='order/'+(pos-1);
+ document.getElementById('next').onclick=()=>location.hash='order/'+(pos+1);
+ view.querySelector('form').onsubmit=ev=>{ev.preventDefault();location.hash='order/'+view.querySelector('input').value}
+}
+function render(){
+ const [key,arg]=location.hash.slice(1).split('/');
+ document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash.slice(1).split('/')[0]===(key==='fn'?'functions':key||'stages')));
+ if(key==='fn')detail(decodeURIComponent(arg));
+ else if(key==='functions'){if(arg)search='';list(arg)}
+ else if(key==='order')order(arg);
+ else if(key==='state'){
+  view.innerHTML=label('First stage   /   '+d.digest)+'<h1>State and waits</h1><div class="row"><select aria-label="Link type"><option value="">All link types</option>'+[...new Set(d.state.map(s=>s.type))].map(s=>'<option>'+e(s)+'</option>').join('')+'</select></div><div id="deps"></div>';
+  const select=view.querySelector('select');select.onchange=()=>document.getElementById('deps').innerHTML=dependencies(d.state.filter(s=>!select.value||s.type===select.value));select.onchange()
+ }else stages();
+ window.scrollTo(0,0)
+}
+window.addEventListener('hashchange',render);render();
+</script>
+</html>

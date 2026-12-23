@@ -1,0 +1,184 @@
+type	item	writer	reader	site	count	wait_us	evidence	detail
+data	RAM ready at 0x20078	spl:sunxi_board_init	proper:ft_board_setup	0x23014	1		inferred	store recorded. Later reader from the stage mark contract.
+data	RAM size	spl:sunxi_board_init	proper:dram_init	0x23054	1		inferred	4096 MiB stored in the ROM header at 0x20024. Later reader outside trace.
+data	atf	spl:h_spl_load_read	bl31:entry	0x40000000	1		inferred	41065 bytes verified at destination. Card sector 792. Reader outside trace. SHA-256 68d1d8d46f4d7bf62250fb3925ec7537156d2010a72c9b5d0e66d217d263050a.
+data	before jump at 0x20090	spl:jump_to_image	proper:ft_board_setup	0x23268	1		inferred	store recorded. Later reader from the stage mark contract.
+data	card ready at 0x20080	spl:spl_mmc_load	proper:ft_board_setup	0x23d38	1		inferred	store recorded. Later reader from the stage mark contract.
+data	card sectors 792+81	spl:h_spl_load_read	spl:mmc_bread	0x40000000	1		recorded	request at instruction 54600, destination before any placement copy
+data	card sectors 873+71	spl:h_spl_load_read	spl:mmc_bread	0x4a056840	1		recorded	request at instruction 81196, destination before any placement copy
+data	card sectors 96+1	spl:h_spl_load_read	spl:mmc_bread	0x49ffffc0	1		recorded	request at instruction 33515, destination before any placement copy
+data	card sectors 96+3	spl:h_spl_load_read	spl:mmc_bread	0x4fd00200	1		recorded	request at instruction 35176, destination before any placement copy
+data	card sectors 99+693	spl:h_spl_load_read	spl:mmc_bread	0x4a000000	1		recorded	request at instruction 66403, destination before any placement copy
+data	completion at 0x20098	spl:jump_to_image	proper:ft_board_setup	0x2327c	1		inferred	store recorded. Later reader from the stage mark contract.
+data	cyclic callback dispatch	spl:schedule	unknown	0x24508	0		static	only when a callback is due
+data	entry at 0x20068	spl:switch32	proper:ft_board_setup	0x200ec	1		inferred	store recorded. Later reader from the stage mark contract.
+data	fdt-1	spl:h_spl_load_read	bl31:control-tree	0x4a056838	1		inferred	35848 bytes verified at destination. Card sector 873. Reader outside trace. SHA-256 f3ea8cf1e04c0b6bacf7151fcb8226e3c3101c4334543fd41881a6ed60b1c649.
+data	global RAM size	spl:sunxi_board_init	spl:sunxi_board_init	x18+0x20	1		static	stored then read for header conversion to MiB
+data	header revision	spl:sunxi_board_init	proper:header	0x2304c	1		inferred	header store at 0x20017, later reader outside trace
+data	last read at 0x20088	spl:h_spl_load_read	proper:ft_board_setup	0x23bf8	5		inferred	store recorded. Later reader from the stage mark contract.
+data	last read mark	spl:h_spl_load_read	spl:jump_to_image	0x20088	1		recorded	read before completion word is set
+data	placement copy	spl:memmove	spl:memcpy	0x23784	1		recorded	0x40000000 to 0x40000000, 41065 bytes, 13 inclusive instructions
+data	placement copy	spl:memmove	spl:memcpy	0x23784	1		recorded	0x4a000000 to 0x4a000000, 354360 bytes, 13 inclusive instructions
+data	placement copy	spl:memmove	spl:memcpy	0x23784	1		recorded	0x4a056840 to 0x4a056838, 35848 bytes, 26913 inclusive instructions
+data	rails at 0x20070	spl:sunxi_board_init	proper:ft_board_setup	0x23000	1		inferred	store recorded. Later reader from the stage mark contract.
+data	registered card callback	spl:mmc_init	spl:mmc_cyclic_cd_poll	0x24418	1		static	function address passed to cyclic_register, no recorded dispatch
+data	tree name	spl:strcpy	proper:header	0x24d78	1		inferred	header store at 0x2002c, later reader outside trace
+data	tree name offset	spl:board_fit_config_name_match	proper:header	0x23104	1		inferred	header store at 0x20020, later reader outside trace
+data	uboot	spl:h_spl_load_read	proper:entry	0x4a000000	1		inferred	354360 bytes verified at destination. Card sector 99. Reader outside trace. SHA-256 1714ba40f69edd12f9c643e1b153fa31cca503899b5d57a2b09e43176a0f0acb.
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x20988	4	20	recorded	4 x 5 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x209b4	4	20	recorded	4 x 5 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x209fc	4	20	recorded	4 x 5 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x20a60	4	20	recorded	4 x 5 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x20e34	4	4	recorded	4 x 1 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x20e48	4	4	recorded	4 x 1 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21260	4	4	recorded	4 x 1 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21284	4	4000	recorded	4 x 1000 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21354	4	800	recorded	4 x 200 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21a24	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21a34	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21a58	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21a68	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21a8c	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21a9c	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21ac0	4	40	recorded	4 x 10 us
+delay	RAM clock, controller or physical interface	spl:mctl_core_init	spl:udelay	0x21ad0	4	40	recorded	4 x 10 us
+delay	RAM supply	spl:sunxi_board_init	spl:udelay	0x22fe8	0	500	static	per invocation if reached, zero observed
+delay	RAM type input	spl:sunxi_dram_strap_mvolt	spl:udelay	0x225e0	0	10	static	per invocation if reached, zero observed
+delay	card controller or card	spl:__mmc_switch.constprop.0	spl:udelay	0x264fc	0	100	static	per invocation if reached, zero observed
+delay	card controller or card	spl:bird_wait	spl:udelay	0x26068	3	150	recorded	3 x 50 us
+delay	card controller or card	spl:mmc_get_op_cond	spl:udelay	0x26e3c	0	100	static	per invocation if reached, zero observed
+delay	card controller or card	spl:mmc_init	spl:udelay	0x27034	0	100	static	per invocation if reached, zero observed
+delay	card controller or card	spl:sunxi_mmc_core_init	spl:udelay	0x27c78	1	1	recorded	1 x 1 us
+delay	card controller or card	spl:sunxi_mmc_core_init	spl:udelay	0x27ca8	1	10	recorded	1 x 10 us
+delay	card controller or card	spl:sunxi_mmc_core_init	spl:udelay	0x27cbc	1	300	recorded	1 x 300 us
+delay	card controller or card	spl:sunxi_mmc_send_cmd_legacy	spl:udelay	0x286c8	0	10	static	per invocation if reached, zero observed
+delay	clock generator	spl:clock_h6_set_cpu_pll	spl:udelay	0x20700	2	40	recorded	2 x 20 us
+delay	clock generator	spl:clock_init_safe	spl:udelay	0x20758	1	1	recorded	1 x 1 us
+delay	clock generator	spl:clock_init_safe	spl:udelay	0x2076c	1	1	recorded	1 x 1 us
+delay	clock generator	spl:clock_init_safe	spl:udelay	0x20780	1	1	recorded	1 x 1 us
+delay	two-wire power bus	spl:__twsi_i2c_reinit.constprop.0	spl:udelay	0x25b7c	0	2000	static	per invocation if reached, zero observed
+delay	two-wire power bus	spl:__twsi_i2c_set_bus_speed	spl:udelay	0x25ac4	1	10	recorded	1 x 10 us
+delay	two-wire power bus	spl:twsi_i2c_init	spl:udelay	0x25db8	1	2000	recorded	1 x 2000 us
+delay	two-wire power bus	spl:twsi_stop.constprop.0	spl:udelay	0x25b10	0	10	static	per invocation if reached, zero observed
+delay	two-wire power bus	spl:twsi_wait.constprop.0	spl:udelay	0x25bd8	28	28	recorded	28 x 1 us
+delay	two-wire power bus	spl:twsi_wait.constprop.0	spl:udelay	0x25c14	0	10	static	per invocation if reached, zero observed
+hardware	CPU clock	spl:clock_set_pll1	bl31:entry	0x3001000	1		inferred	final processor clock configuration, later use unobserved
+hardware	DMA shutdown	spl:sunxi_mmc_send_cmd_legacy	bl31:entry	0x4020080	3		recorded	engine disabled at handoff, later use unknown
+hardware	RAM	spl:mctl_core_init	spl:spl_relocate_stack_gd	0x40000000	4		inferred	stack and image placement require working RAM
+hardware	RAM supply	spl:axp_set_dcdc3	spl:sunxi_dram_init	0x85	1		recorded	power chip register value 0x3c
+hardware	card commands	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020018	0x281c4	5		recorded	ordinal=command number, 10=51, 11=6, 14=6, 16=17, 18=18
+hardware	card commands	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020018	0x285c8	3		recorded	ordinal=command number, 20=18, 22=18, 24=18
+hardware	card commands	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020018	0x28844	16		recorded	ordinal=command number, 1=0, 2=8, 3=55, 4=41, 5=2, 6=3, 7=9, 8=7, 9=55, 12=55, 13=6, 15=16, 17=16, 19=16, 21=16, 23=16
+hardware	instruction cache	spl:spl_mmc_load_image	bl31:entry	SCTLR_EL3	1		recorded	model checks enable during loading and restoration before handoff
+hardware	power bus	spl:twsi_i2c_init	spl:twsi_wait.constprop.0	0x7081400	1		inferred	two-wire power controller bus
+hardware	processor supply	spl:axp_set_dcdc2	spl:clock_set_pll1	0x84	1		inferred	power chip register value 44
+hardware	selected card	spl:mmc_init	spl:mmc_bread	0x4020000	1		recorded	4 data lines, divider 0x8100000b. State after handoff unknown.
+hardware	serial clock	spl:clock_init_uart	spl:ns16550_init	0x300190c	1		inferred	serial device requires a clock
+hardware	serial output	spl:ns16550_putc	hardware:0x5000000	0x5000000	53		recorded	transmitter data writes
+lookup	data-offset at node 108	spl:fit_image_get_data_offset	spl:fdt_getprop	0x2409c	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd002cc, 761 inclusive instructions
+lookup	data-offset at node 276	spl:fit_image_get_data_offset	spl:fdt_getprop	0x2409c	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00370, 721 inclusive instructions
+lookup	data-offset at node 488	spl:fit_image_get_data_offset	spl:fdt_getprop	0x2409c	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00448, 761 inclusive instructions
+lookup	data-position at node 108	spl:fit_image_get_data_position	spl:fdt_getprop	0x240e4	1		recorded	tree 0x4fd00200, lookup 1, returned 0x0, 2178 inclusive instructions
+lookup	data-position at node 276	spl:fit_image_get_data_position	spl:fdt_getprop	0x240e4	1		recorded	tree 0x4fd00200, lookup 1, returned 0x0, 2358 inclusive instructions
+lookup	data-position at node 488	spl:fit_image_get_data_position	spl:fdt_getprop	0x240e4	1		recorded	tree 0x4fd00200, lookup 1, returned 0x0, 2214 inclusive instructions
+lookup	data-size at node 108	spl:fit_image_get_data_size	spl:fdt_getprop	0x2412c	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd002bc, 495 inclusive instructions
+lookup	data-size at node 276	spl:fit_image_get_data_size	spl:fdt_getprop	0x2412c	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00360, 455 inclusive instructions
+lookup	data-size at node 488	spl:fit_image_get_data_size	spl:fdt_getprop	0x2412c	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00438, 495 inclusive instructions
+lookup	default at node 684	spl:fit_find_config_node	spl:fdt_getprop	0x24198	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00504, 648 inclusive instructions
+lookup	description at node 728	spl:fit_find_config_node	spl:fdt_getprop	0x241d0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd0052c, 588 inclusive instructions
+lookup	entry at node 108	spl:fit_image_get_address	spl:fdt_getprop	0x23fa0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x0, 2172 inclusive instructions
+lookup	entry at node 276	spl:fit_image_get_address	spl:fdt_getprop	0x23fa0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00418, 2246 inclusive instructions
+lookup	entry at node 488	spl:fit_image_get_address	spl:fdt_getprop	0x23fa0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x0, 2208 inclusive instructions
+lookup	fdt at node 728	spl:spl_fit_get_image_node	spl:fdt_getprop	0x234f0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00588, 1189 inclusive instructions
+lookup	firmware at node 728	spl:spl_fit_get_image_node	spl:fdt_getprop	0x234f0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00564, 790 inclusive instructions
+lookup	load at node 108	spl:fit_image_get_address	spl:fdt_getprop	0x23fa0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00344, 2080 inclusive instructions
+lookup	load at node 276	spl:fit_image_get_address	spl:fdt_getprop	0x23fa0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00408, 2040 inclusive instructions
+lookup	load at node 488	spl:fit_image_get_address	spl:fdt_getprop	0x23fa0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x0, 2232 inclusive instructions
+lookup	loadables at node 728	spl:spl_fit_get_image_node	spl:fdt_getprop	0x234f0	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00574, 1040 inclusive instructions
+lookup	loadables at node 728	spl:spl_fit_get_image_node	spl:fdt_getprop	0x234f0	1		recorded	tree 0x4fd00200, lookup 2, returned 0x4fd00574, 1040 inclusive instructions
+lookup	os at node 108	spl:spl_fit_image_get_os	spl:fdt_getprop	0x235a8	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd00308, 1330 inclusive instructions
+lookup	os at node 276	spl:spl_fit_image_get_os	spl:fdt_getprop	0x235a8	1		recorded	tree 0x4fd00200, lookup 1, returned 0x4fd003bc, 1290 inclusive instructions
+policy	card wait selection	spl:mmc_get_op_cond	spl:bird_wait	0x26c84	1		static	short attempt requests 50 us, full attempt 2000 us
+policy	card wait selection	spl:mmc_get_op_cond	spl:bird_wait	0x26ea8	0		static	short attempt requests 50 us, full attempt 1000 us
+policy	card wait selection	spl:mmc_go_idle	spl:bird_wait	0x26174	1		static	short attempt requests 50 us, full attempt 1000 us
+policy	card wait selection	spl:mmc_go_idle	spl:bird_wait	0x2619c	1		static	short attempt requests 50 us, full attempt 2000 us
+poll	32-bit recovery reset	spl:return_to_fel	hardware:reset	0x22d64	0	none	static	wait for reset to the saved ROM context
+poll	64-bit reset	spl:switch32	hardware:reset	0x20158	1	none	recorded	wait for interrupt at modeled reset
+poll	RAM controller status	spl:mctl_await_completion	hardware:0x47fb010	0x20540	36	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM controller update acknowledgement	spl:mctl_await_completion	hardware:0x47fb324	0x20540	16	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM interface initialization	spl:mctl_await_completion	hardware:0x47fb1bc	0x20540	4	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM operating mode	spl:mctl_await_completion	hardware:0x47fb004	0x20540	4	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM physical interface initialization	spl:mctl_await_completion	hardware:0x4800180	0x20540	4	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM read calibration	spl:mctl_core_init	hardware:0x4800184	0x21cd0	4	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM read calibration	spl:mctl_core_init	hardware:0x4800184	0x21d24	4	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	RAM type input	spl:sunxi_dram_strap_mvolt	spl:gpio_get_value	0x22588	1	none	recorded	retry delay separate
+poll	SD operating condition	spl:mmc_get_op_cond	hardware:0x4020018	0x28844	1	none	recorded	ACMD41 ready on first reply. Busy retries use spl:bird_wait.
+poll	card busy	spl:sunxi_mmc_send_cmd_legacy	hardware:0x402003c	0x28240	0	none	static	busy response or abort
+poll	card busy	spl:sunxi_mmc_send_cmd_legacy	hardware:0x402003c	0x2842c	0	none	static	busy response or abort
+poll	card busy or receive queue level	spl:sunxi_mmc_send_cmd_legacy	hardware:0x402003c	0x28788	19	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card clock command completion	spl:mmc_update_clk	hardware:0x4020018	0x27ec0	6	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card command or data completion and error flags	spl:mmc_rint_wait.isra.0	hardware:0x4020038	0x28040	26	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card command or data completion and error flags	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020038	0x285dc	15	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card controller reset	spl:bird_reset_done	hardware:0x4020000	0x27d80	6	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card controller reset	spl:sunxi_mmc_core_init	hardware:0x4020000	0x27c7c	1	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card transfer descriptor ownership	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4ff80040	0x28640	27	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card transfer engine completion and errors	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020088	0x285e4	15	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	card transfer engine reset	spl:bird_reset_done	hardware:0x4020080	0x27d80	3	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	delay counter	spl:__udelay	spl:get_ticks	0x2507c	109	none	recorded	counter sample. Requested delay belongs to the outer udelay call.
+poll	delay counter	spl:__udelay	spl:get_ticks	0x25094	180	none	recorded	counter sample. Requested delay belongs to the outer udelay call.
+poll	memory clock lock	spl:mctl_await_completion	hardware:0x3001010	0x20540	4	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	peripheral clock lock	spl:clock_init_safe	hardware:0x3001020	0x207b0	1	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	processor clock lock	spl:clock_h6_set_cpu_pll	hardware:0x3001000	0x206f0	2	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	serial line status	spl:ns16550_init	hardware:0x5000014	0x28dd8	1	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	serial line status	spl:ns16550_putc	hardware:0x5000014	0x28e60	53	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	serial receive	spl:ns16550_getc	hardware:0x5000014	0x28e94	0	none	static	wait for incoming byte
+poll	two-wire bus state	spl:twsi_stop.constprop.0	hardware:0x7081410	0x25afc	7	none	recorded	register reads, including the successful test. No fixed delay in the load.
+poll	two-wire transfer completion	spl:twsi_wait.constprop.0	hardware:0x708140c	0x25bc8	28	none	recorded	register reads, including the successful test. No fixed delay in the load.
+reference	function address	spl:mmc_create	spl:mmc_berase	0x27be8	1		static	address formation, not a call
+reference	function address	spl:mmc_create	spl:mmc_bread	0x27bd4	1		static	address formation, not a call
+reference	function address	spl:mmc_create	spl:mmc_bwrite	0x27bdc	1		static	address formation, not a call
+reference	function address	spl:mmc_init	spl:mmc_cyclic_cd_poll	0x278c0	1		static	address formation, not a call
+reference	function address	spl:printf	spl:putc_normal	0x256b8	0		static	address formation, not a call
+reference	function address	spl:spl_mmc_load	spl:h_spl_load_read	0x23ddc	1		static	address formation, not a call
+reference	function address	spl:vprintf	spl:putc_normal	0x25678	0		static	address formation, not a call
+reference	linked function pointer	spl:header	spl:eserial1_getc	0x29a30	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:eserial1_init	0x29a18	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:eserial1_putc	0x29a40	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:eserial1_puts	0x29a48	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:eserial1_setbrg	0x29a28	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:eserial1_tstc	0x29a38	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:mmc_get_dev	0x29a88	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:mmc_select_hwpartp	0x29a90	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:spl_board_load_image	0x29af0	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:spl_mmc_load_image	0x29b08	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:spl_mmc_load_image	0x29b20	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:spl_mmc_load_image	0x29b38	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:sunxi_mmc_core_init	0x28fb8	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:sunxi_mmc_send_cmd_legacy	0x28fa8	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:sunxi_mmc_set_ios_legacy	0x28fb0	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:twsi_i2c_init	0x29a98	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:twsi_i2c_probe	0x29aa0	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:twsi_i2c_read	0x29aa8	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:twsi_i2c_set_bus_speed	0x29ab8	0		static	in image data, not an observed dispatch
+reference	linked function pointer	spl:header	spl:twsi_i2c_write	0x29ab0	0		static	in image data, not an observed dispatch
+register	reset vector	spl:switch32	spl:_start	0x2013c	1		recorded	32-bit write selects 0x20060 on reset
+register	x0	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x20068 at boundary. Consumption unknown.
+register	x1	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x40000000 at boundary. Consumption unknown.
+register	x2	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x31535042 at boundary. Consumption unknown.
+register	x3	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x73 at boundary. Consumption unknown.
+register	x4	spl:jump_to_image	bl31:entry	0x23284	1		recorded	0x9 at boundary. Consumption unknown.
+repeat	RAM clock	spl:mctl_core_init	hardware:0x3001010	0x209a0	3		recorded	same value 0x38003700 written again at this site. Necessity unknown.
+repeat	RAM clock	spl:mctl_core_init	hardware:0x3001010	0x209d0	4		recorded	same value 0xa8003700 written again at this site. Necessity unknown.
+repeat	RAM setup for distinct probes and final configuration	spl:mctl_core_init	spl:mctl_core_init	0x20924	4		recorded	multiple entries, not evidence of redundancy
+repeat	card clock update	spl:mmc_update_clk	spl:mmc_update_clk	0x27e8c	6		recorded	multiple entries, not evidence of redundancy
+repeat	card command register	spl:mmc_update_clk	hardware:0x4020018	0x27eb8	6		recorded	same value 0x80202000 written again at this site. Necessity unknown.
+repeat	card width	spl:sunxi_mmc_set_ios_legacy	hardware:0x402000c	0x27fd8	2		recorded	same value 0x1 written again at this site. Necessity unknown.
+repeat	card width	spl:sunxi_mmc_set_ios_legacy	hardware:0x402000c	0x28004	3		recorded	same value 0x0 written again at this site. Necessity unknown.
+repeat	first firmware sector	spl:h_spl_load_read	spl:h_spl_load_read	0x23bb0	2		recorded	sector 96 starts requests of 1 and 3 sectors
+repeat	loadables at node 728	spl:fdt_getprop	memory:0x4fd00200	0x24ba0	2		recorded	same tree, node and property name
+repeat	processor clock setup	spl:clock_h6_set_cpu_pll	spl:clock_h6_set_cpu_pll	0x20668	2		recorded	multiple entries, not evidence of redundancy
+stop	terminal loop	spl:hang	hardware:reset	0x24d6c	0	none	static	no return before reset
+stop	terminal loop	spl:panic_finish	hardware:reset	0x2511c	0	none	static	no return before reset
+stop	terminal loop	spl:reset_cpu	hardware:reset	0x20514	0	none	static	no return before reset
+unread	ROM recovery save	spl:switch32	spl:back_in_32	0x200fc	1		inferred	0x29958 saved for recovery. No recovery return on this path.
+unread	superseded last-read marks	spl:h_spl_load_read	none before overwrite	0x23bf8	4		recorded	only the last value survives in the slot
