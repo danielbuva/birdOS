@@ -7,13 +7,13 @@ for a sync after each game.
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
 made-up games. **Own cloud is written too**, and ran against a real Nextcloud 35 and Apache 2.4. Older versions, NAS boxes and
 https with a real certificate were not tried.
-Both need three base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
+Both need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
 
 | Way | For | State |
 | --- | --- | --- |
 | [RomM](#romm) | Saves and the game library on your own RomM server | Written |
 | [Own cloud](#own-cloud) | Saves on your own Nextcloud, NAS or other WebDAV server | Written |
-| Tailscale | Reaching a home server from outside | Planned. Upstream, pinned, with a birdOS wrapper |
+| [Tailscale](#tailscale) | Reaching a home server from outside | Written. Upstream 1.106.8 without a patch, and our screens |
 | Syncthing | Your own devices, without a server | Planned. The same |
 
 Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
@@ -72,6 +72,21 @@ Before going on with a game from another device, sync by hand. Forgetting it los
 - Between two devices that write in the same instant, plain WebDAV has no lock that all servers honor. The save that loses is still on its own
   handheld, and in "Older saves" there after the next sync.
 
+## Tailscale
+
+A row of its own under **Manage > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
+anywhere, in every app that uses Wi-Fi.
+
+- **Connect**, scan, sign in on the phone. A person's own Headscale server works too. "Devices" lists who is there, and A tries the way to it.
+- The daemon runs only while Wi-Fi is on (`on wifi`), so never in the menu or a game that doesn't use it. Off, it costs nothing.
+- Nobody can reach into the handheld (`--shields-up`). Upstream's logs to its makers are not compiled in.
+- "Whole home network" also reaches devices without Tailscale, through one that shares its network. It is off at first, because at home it is a detour.
+- Upstream's own switches for small devices cut the program from 23 MB to 17.6 MB, 6.7 MB to download. In a container on a PC
+  it held 30 MB of memory, and the first page came 1 to 6 s after the start. Its server there was Headscale 0.29. **Tailscale's own service was not
+  tried**, because this build machine can't reach it.
+- It needs the kernel module `tun`, which birdOS has today and must keep with Wi-Fi.
+- Right after Wi-Fi comes on, our sync apps wait up to 10 s for their server, so a road that is still opening isn't an error.
+
 ## For another way to connect
 
 A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `have` and `put`;
@@ -82,6 +97,9 @@ and ending the child is as safe as a power cut. Each package carries its own cop
 Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/build.sh), makes every package.
 
 ## On a handheld
+
+For Tailscale: a sign-in with Tailscale's own service, a sync over a phone's hotspot, its memory and the speed of a big download, and that
+Wi-Fi off ends it.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
 2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.

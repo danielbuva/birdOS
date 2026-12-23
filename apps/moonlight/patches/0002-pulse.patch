@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: birdOS <noreply@birdos.invalid>
+Date: Wed, 23 Dec 2026 10:46:25 +0000
+Subject: [PATCH] PulseAudio: ask for 30 ms and skip sound that is late
+
+With no buffer attributes the server picks the target length, up to two
+seconds. Writes also ran on the receive thread, so whatever the server didn't
+take yet waited unseen in the socket.
+---
+ src/audio/pulse.c | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/src/audio/pulse.c b/src/audio/pulse.c
+index 8eae95c..c7c448d 100644
+--- a/src/audio/pulse.c
++++ b/src/audio/pulse.c
+@@ -26,6 +26,7 @@
+ #include <opus_multistream.h>
+ #include <pulse/simple.h>
+ #include <pulse/error.h>
++#include <pulse/timeval.h>
+ 
+ static OpusMSDecoder* decoder;
+ static pa_simple *dev = NULL;
+@@ -33,6 +34,11 @@ static short* pcmBuffer;
+ static int samplesPerFrame;
+ static int channelCount;
+ 
++// Sound kept in the server, and how much may wait here before some is skipped.
++// Without a target the server chooses, and that can be as much as two seconds.
++#define TARGET_MS 30
++#define MAX_PENDING_MS 30
++
+ bool audio_pulse_init(char* audio_device) {
+   pa_sample_spec spec = {
+     .format = PA_SAMPLE_S16LE,
+@@ -82,8 +88,15 @@ static int pulse_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGU
+   pa_channel_map map;
+   pa_channel_map_init_auto(&map, opusConfig->channelCount, PA_CHANNEL_MAP_ALSA);
+ 
++  pa_buffer_attr attr = {
++    .maxlength = (uint32_t) -1,
++    .tlength = pa_usec_to_bytes(TARGET_MS * PA_USEC_PER_MSEC, &spec),
++    .prebuf = (uint32_t) -1,
++    .minreq = (uint32_t) -1
++  };
++
+   char* audio_device = (char*) context;
+-  dev = pa_simple_new(NULL, "Moonlight Embedded", PA_STREAM_PLAYBACK, audio_device, "Streaming", &spec, &map, NULL, &error);
++  dev = pa_simple_new(NULL, "Moonlight Embedded", PA_STREAM_PLAYBACK, audio_device, "Streaming", &spec, &map, &attr, &error);
+ 
+   if (!dev) {
+     printf("Pulseaudio error: %s\n", pa_strerror(error));
+@@ -94,6 +107,10 @@ static int pulse_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGU
+ }
+ 
+ static void pulse_renderer_decode_and_play_sample(char* data, int length) {
++  // The host's clock is a little faster, or the network paused: catch up
++  if (LiGetPendingAudioDuration() > MAX_PENDING_MS)
++    return;
++
+   int decodeLen = opus_multistream_decode(decoder, data, length, pcmBuffer, samplesPerFrame, 0);
+   if (decodeLen > 0) {
+     int error;
+@@ -125,5 +142,5 @@ AUDIO_RENDERER_CALLBACKS audio_callbacks_pulse = {
+   .init = pulse_renderer_init,
+   .cleanup = pulse_renderer_cleanup,
+   .decodeAndPlaySample = pulse_renderer_decode_and_play_sample,
+-  .capabilities = CAPABILITY_DIRECT_SUBMIT | CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION,
++  .capabilities = CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION,
+ };
+-- 
+2.43.0
+

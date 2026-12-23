@@ -3,6 +3,7 @@
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -153,6 +154,9 @@ class Terminal(unittest.TestCase):
         self.leave()
 
     def test_a_flood_can_be_stopped(self):
+        # Also when whoever started the terminal ignores CTRL+C, as a script's background job does.
+        before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGINT, before)
         self.open("yes")
         self.run_newest()
         time.sleep(0.5)

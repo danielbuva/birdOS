@@ -1,0 +1,3 @@
+#!/bin/sh
+# Wi-Fi is up for another reason, and something waits (docs/APPS.md#hooks).
+exec "${BIRD_APP:-$(dirname "$0")/..}/bin/achievements" sync
