@@ -43,6 +43,7 @@ placement and error paths. It cannot measure latency.
 | Counted | Loader 2, two identical full builds | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
 | Counted | A53 placement stores, all four negotiated modes | Accepted 431,209 byte stores. Loader 2 made 4,481 eight-byte stores, all for the control tree. Its 434,688 transferred bytes include 3,415 outside the payloads |
 | Counted | Loader 2 SD data frames, excluding commands and gaps | 884,658 clocks on four lines, 3,492,786 on one. Accepted 883,616 and 3,488,672 respectively |
+| Counted | Separate pinned source builds for the RAM fixture | Four 40,960-byte SPLs. Seven geometries for both types, three slow strap replies and one refused voltage. The quiet strap SPL reproduced the accepted `029319b0` |
 | Estimate | Loader 2 frame time at the requested rate | 17.69 ms at four lines and 50 MHz, 35.39 ms at four and 25, 69.86 ms at one and 50, 139.71 ms at one and 25 |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
@@ -583,3 +584,12 @@ The separate MMC run with AddressSanitizer passed the 35 reference,
 35 bounded and 45 timed controller cases and the accepted SPL guest.
 All 72 bench tests passed over simulated inputs. The old and new
 readers also agreed on every shared property from Loader 2.
+
+I covered the skipped LPDDR3 source check separately. I built the
+four configurations in `spl-dram.py` one at a time with the pinned
+GCC and source archive, verified the resolved configurations and ran
+`spl-dram.py` with `--trees` on the Mac. LPDDR4, LPDDR3, strap and
+quiet strap passed, including the DTB regulator limits and the extra
+5,490 µs of requested waits on the low-strap path. This fixture
+reports the last nonzero byte. The SPL lengths above use the linker
+end, which includes the final zeros.
