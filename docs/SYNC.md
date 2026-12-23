@@ -36,8 +36,43 @@ fetches and sends.
   and a note on ext4 says what goes where, before the first rename. The next run ends what was begun.
 - Never beside a running game, and not before its save is on the card.
 
-What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock.
-**Not yet:** save states (another build or emulator may not read them), DS, PSP, Dreamcast memory cards and ports.
+What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and
+[DS, PSP and Dreamcast saves](#ds-psp-and-dreamcast).
+**Not yet:** save states (another build or emulator may not read them) and ports.
+
+## DS, PSP and Dreamcast
+
+[sync_cards.py](../tools/apps/sync/sync_cards.py) turns each of these into the bytes of one file. The rules above stay the same.
+
+| | Here | One save is | In a store | Ways |
+| --- | --- | --- | --- | --- |
+| DS | `ROMS/NDS/Game.dsv` | That file | `NDS/Game.dsv` | All |
+| PSP | Folders such as `ROMS/PSP/ULUS10064DATA00/` | All save folders with one disc code | `PSP/ULUS10064.zip` | All |
+| Dreamcast | `ROMS/bios/dc/vmu_save_A1.bin`, shared by all games | One save on that card | `DREAMCAST/SONICADV_SYS.dci` | Own cloud, Syncthing |
+
+What others do, read in their sources on 2026-12-23: [Grout](https://github.com/rommapp/grout) (RomM on muOS, Knulli and
+others) and [Argosy](https://github.com/rommapp/argosy-launcher) (RomM on Android) pack all PSP folders of a disc code into one zip.
+We send and read the same zip, so they see our PSP saves. Neither syncs a shared Dreamcast card. Grout asks people to switch
+Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing, file by file.
+
+- **DS:** a `.dsv` is DraStic's and DeSmuME's format. A `.sav` from melonDS is left alone. If DraStic keeps its saves outside
+  `ROMS/NDS` on an old card, the app says so and touches nothing.
+- **PSP:** the disc code is read from the game's ISO, CSO or PBP, once per file. Two saves are the same when names and contents are,
+  so dates and packing don't matter. A folder is swapped whole: a cut leaves the old one, the new one or, until the app next runs, none.
+  Never a mixture. A slot only one side has is never removed, so **a slot deleted inside a game can come back.** Data that a game
+  installed, and homebrew without a disc code, stay out.
+- **Dreamcast:** sending the whole card would make two different games on two handhelds a conflict, and one of them would lose. So each
+  save travels alone and is put on the card beside the others. The card is checked before and after: if it isn't
+  exactly as expected, or is full, nothing is written and the app says why. The old save and the old card are both kept.
+  Only the first card (A1) counts. Putting a save on it moves the resume point of other Dreamcast games to a slot, as
+  [playing one does](BOOT_TO_GAME_HANDOFF.md).
+- **Dreamcast with RomM is left out.** RomM keeps every save with one game, and nothing on the card says which game a save
+  belongs to. A guess could hand one game's save to another. One card a game would solve it, but it changes how every card
+  stores Dreamcast progress, needs a move of existing saves, and splits games on several discs. That is a decision of its own.
+
+Checked on a PC: PSP and DS against a real RomM 5.5.2, also with a zip as Grout makes it. The Dreamcast code took turns with
+[KallistiOS](https://github.com/KallistiOS/KallistiOS)'s own memory card code on the same cards, 480 random changes, and both always read the same.
+No real game's save and no emulator was part of that.
 
 ## When it runs
 
@@ -129,4 +164,6 @@ process is left after the app, after a game and after Wi-Fi off.
 3. Start a game while the after-game sync runs: the game must not start later than without it.
 4. Pull the power during a sync, ten times. Every save is the old or the new one, and "Older saves" has the old one.
 5. Get a disc game of 500 MB or more, stop it with B, go on.
-6. Play a game with a synced-in save and go on from its resume point.
+6. A DS, a PSP and a Dreamcast game: save, sync, change it on a second handheld, sync back, load. For Dreamcast also with a second
+   game's save on the card, which must still load.
+7. Play a game with a synced-in save and go on from its resume point.
