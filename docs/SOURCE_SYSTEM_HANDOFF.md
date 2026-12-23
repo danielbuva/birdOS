@@ -133,11 +133,15 @@ build from memory instead is [trial.py](../kernel/uboot-fast/jump/README.md#tryi
 It has not run on a unit. The first run is a deliberate hang on A. Never use it on C,
 because birdjump parks CPUs.
 
-**Build 16 is signed and on no unit** (2026-12-23, `v0.1.0-alpha.1-id003cf2`, development key, floor 3).
+**Build 16 is signed and will not be installed. Build 17 takes its place** (2026-12-23, `v0.1.0-alpha.1-id003cf2`, development key, floor 3).
 Its source is `d003cf2e`: `9e69f8f` plus the [power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes),
 which changes no compiled program, so the stages up to the reader come from `9e69f8f`. Its exact files start in
 the guest, with and without the owner's firmware on the card, and `offline.py build-verify` accepts them for
-all three loaders. Still owed: the power-cut check with the full-size files of 15 and 16, and dani's go-ahead.
+all three loaders. The power-cut check with the full-size files of 15 and 16 found every install, go back and
+repair whole at each of about 3.6 million cut points. **Keep is why 16 stays off the handhelds:** after a cut there, the
+updater stops at some points and asks for a check on a computer, and in the emulator that repair emptied 1 of 120
+saves at two of four such points. Build 15 has the same fault. 17 has the
+[fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes). The steps below are for 17 too, once it is signed and checked, and need dani's go-ahead.
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
 
@@ -156,7 +160,8 @@ refuses it. With dani's go-ahead for A, from a checkout of `main` at b2ebed39 or
 2. `BIRD_USB_SLOT=1 ./bird-update.py install BUNDLE KEY.pub`, then restart A.
 3. Check it, then keep it from **Manage > Software > Updates** (Tools > Update up to build 15). Later
    updates on A work there as usual. Losing power while the old build is deleted can, at 4 of 151 cut points in the
-   emulator, leave a fault that makes the updater refuse until a computer's disk check. Nothing is lost.
+   emulator, leave a fault with builds 15 and 16 that makes the updater refuse until a computer's disk check.
+   **Copy the saves off the card before any such repair:** it can empty one.
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
