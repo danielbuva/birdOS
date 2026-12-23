@@ -244,6 +244,10 @@ unless it says measured.
 
   What turns out to be needed stays, with the reason written here. The RAM code isn't touched. Sites and risks are in
   that branch's `docs/LOADER_WEB.md`, "Ranked cuts for review".
+- **More handhelds may come later** (dani, 2026-12-23: "I do want birdOS to eventually support more devices"). In this
+  loader and in `bird-boot`, a cut that is right only for the RG34XX-SP (hardware type, sizes, waits) is therefore a
+  build choice for the device, decided at build time and not checked at start. Cuts to our own file format hold everywhere.
+  No other device is being added now.
 
 **Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
 usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
