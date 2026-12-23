@@ -1,0 +1,1228 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Manage > Content > Scraper: a picture for every game, with one press.
+ * docs/SCRAPER.md
+ *
+ *   plan     one thread: the menu's list, what the card already has, the match
+ *   network  one thread: up to 8 transfers at once
+ *   makers   three threads: PNG to the stored form
+ *   keeper   one thread: makes what is done safe every 2 seconds
+ *   main     the screen
+ *
+ * Wi-Fi is asked for only once a picture is missing, and let go with the last
+ * one. Leaving at any moment keeps what is done; the next run goes on there. */
+#define _GNU_SOURCE
+#include <curl/curl.h>
+#include <dirent.h>
+#include <spawn.h>
+#include <stdarg.h>
+#include <strings.h>
+#include <sys/eventfd.h>
+#include <sys/file.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <zlib.h>
+#include "bird-kit.h"
+#include "match.h"
+#include "picture.h"
+#include "store.h"
+
+#define TRANSFERS 8
+#define MAKERS 3
+#define WAITING 12                      /* fetched and not made yet */
+#define PNG_MOST (12u << 20)
+#define ROM_MOST (64u << 20)            /* larger games are not read for a checksum */
+#define WALL_COLUMNS 7
+#define WALL_ROWS 3
+#define CELL 88
+
+extern char **environ;
+
+struct game {
+    const char *path;                   /* as in library.catalog */
+    art_u64 hash;
+    int system, next;                   /* next: another game with the same picture */
+    bool first, settled;                /* first: a favorite or opened lately */
+};
+struct job {
+    int system, set, game, tries, host, missing;   /* missing: hosts without it, as bits */
+    uint32_t name;                      /* in the index, or 0 for a file on the card */
+    char *file;
+    art_u64 picture;
+    char kind;
+    bool cart, over;
+    struct art_entry result;            /* once over: what any further game gets */
+    uint8_t *data;
+    size_t size, room;
+    CURL *curl;
+};
+struct cell { uint32_t pixel[80 * 80]; int width, height; };
+
+static struct match_index list;
+static art_u64 list_id;
+static struct game *games;
+static int game_count, system_count;
+static struct { char directory[32]; const char *label; const struct match_system *match; int first, count; bool open; struct store store; } *systems;
+static const char *roms, *files, *state;
+
+/* Everything below is shared, under this lock. */
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t makers_wake = PTHREAD_COND_INITIALIZER, network_wake = PTHREAD_COND_INITIALIZER;
+static struct job **jobs, **ready;      /* to fetch, in order; and fetched or on the card */
+static int job_count, job_room, job_next, ready_count, ready_room, open_jobs, network_jobs, network_done;
+static int have, none, given_up;
+static _Atomic bool stop, made;         /* leave; and nothing more will be added */
+static bool planned, online, lost, full, waiting, broken_clock;
+static int current_system = -1;
+static struct cell wall[WALL_COLUMNS * WALL_ROWS];
+static unsigned wall_in, wall_out;
+static CURLM *multi;
+static int wake_screen = -1;
+
+static const char *env(const char *name, const char *other)
+{
+    const char *value = getenv(name);
+    return value && *value ? value : other;
+}
+
+static void tell_screen(void)
+{
+    uint64_t one = 1;
+    if (write(wake_screen, &one, sizeof(one)) < 0) {}
+}
+
+/* ---- what the card has ---- */
+
+/* library.catalog, docs/LIBRARY_INDEX.md#catalogue-file-v1 */
+static bool read_catalog(void)
+{
+    char name[512];
+    size_t size;
+    snprintf(name, sizeof(name), "%s/library.catalog", state);
+    unsigned char *data = store_read(name, &size);
+    uint32_t h[8], pool, names, firsts, counts, paths;
+    if (!data || size < 128 || memcmp(data, "BIRDCAT", 8))
+        return free(data), false;
+    memcpy(h, data + 8, sizeof(h));     /* version, header, size, systems, games, media..., pool */
+    if (h[0] != 1 || h[1] != 128 || h[2] != size || h[3] > 256 || h[4] > 65536 || !h[7] || h[7] > size - 128)
+        return free(data), false;
+    names = 128;
+    firsts = names + 8 * h[3], counts = firsts + 4 * h[3];
+    paths = counts + 4 * h[3] + (h[3] + 3) / 4 * 4 + 4 * h[4];
+    pool = h[2] - h[7];
+    if (paths + 4 * h[4] > pool || data[size - 1])
+        return free(data), false;
+#define WORD(at) (*(const uint32_t *)(const void *)(data + (at)))
+    systems = calloc(h[3] + 1, sizeof(*systems));
+    games = calloc(h[4] + 1, sizeof(*games));
+    if (!systems || !games)
+        return false;
+    for (uint32_t s = 0; s < h[3]; s++) {
+        uint32_t first = WORD(firsts + 4 * s), count = WORD(counts + 4 * s), label = WORD(names + 4 * s);
+        if (first > h[4] || count > h[4] - first || label >= h[7])
+            return false;
+        systems[system_count].first = game_count;
+        systems[system_count].label = (char *)data + pool + label;
+        for (uint32_t i = first; i < first + count; i++) {
+            uint32_t at = WORD(paths + 4 * i);
+            const char *path = at < h[7] ? (char *)data + pool + at : "", *end;
+            if (strncmp(path, "/storage/roms/", 14) || !(end = strchr(path + 14, '/')) || end - path - 14 > 30)
+                continue;
+            if (!systems[system_count].directory[0])
+                memcpy(systems[system_count].directory, path + 14, (size_t)(end - path - 14));
+            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count, .next = -1 };
+            systems[system_count].count++;
+        }
+        systems[system_count].match = match_system(systems[system_count].directory);
+        if (systems[system_count].count)
+            system_count++;
+    }
+#undef WORD
+    return true;
+}
+
+static void real_path(char *to, size_t size, const char *path)
+{
+    snprintf(to, size, "%s/%s", roms, path + 14);
+}
+
+/* Favorites and what was opened lately come first. */
+static void mark_first(const char *file)
+{
+    char name[512];
+    size_t size;
+    snprintf(name, sizeof(name), "%s/%s", state, file);
+    char *data = store_read(name, &size), *rest = data, *line;
+    while (rest && (line = strsep(&rest, "\n"))) {
+        /* recent.txt may carry more in front of or behind the address */
+        char *path = strstr(line, "/storage/roms/");
+        if (!path)
+            continue;
+        path[strcspn(path, "\t")] = 0;
+        art_u64 hash = art_hash(path);
+        for (int i = 0; i < game_count; i++)
+            if (games[i].hash == hash)
+                games[i].first = true;
+    }
+    free(data);
+}
+
+struct local { art_u64 stem; char *file; };
+struct locals { struct local *item; int count, room; };
+
+static art_u64 stem_hash(const char *stem, size_t length)
+{
+    art_u64 h = 14695981039346656037ULL;
+    for (size_t i = 0; i < length; i++)
+        h = (h ^ (art_u8)(stem[i] >= 'A' && stem[i] <= 'Z' ? stem[i] + 32 : stem[i])) * 1099511628211ULL;
+    return h;
+}
+
+static int local_order(const void *a, const void *b)
+{
+    art_u64 x = ((const struct local *)a)->stem, y = ((const struct local *)b)->stem;
+    return x < y ? -1 : x > y;
+}
+
+static void local_add(struct locals *l, art_u64 stem, const char *file)
+{
+    if (l->count == l->room) {
+        struct local *more = realloc(l->item, (size_t)(l->room + 256) * sizeof(*more));
+        if (!more)
+            return;
+        l->item = more, l->room += 256;
+    }
+    l->item[l->count++] = (struct local){ stem, strdup(file) };
+}
+
+/* Pictures a person brought, in the folders other firmware and scrapers use. */
+static void find_locals(struct locals *l, const char *directory)
+{
+    static const char *const folders[] = { "images", "media/images", "media/box2dfront", "media/covers", "boxart",
+                                           "downloaded_images", "imgs", "Imgs" };
+    static const char *const ends[] = { "-image", "-boxart", "-thumb", "" };
+    char name[1024];
+    for (unsigned f = 0; f < sizeof(folders) / sizeof(*folders); f++) {
+        snprintf(name, sizeof(name), "%s/%s/%s", roms, directory, folders[f]);
+        size_t base = strlen(name);
+        DIR *d = opendir(name);
+        for (struct dirent *e; d && (e = readdir(d));) {
+            size_t length = strlen(e->d_name);
+            if (e->d_name[0] == '.' || length < 5 || strcasecmp(e->d_name + length - 4, ".png"))
+                continue;
+            length -= 4;
+            snprintf(name + base, sizeof(name) - base, "/%s", e->d_name);
+            for (unsigned i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
+                size_t end = strlen(ends[i]);
+                if (length > end && !strncasecmp(e->d_name + length - end, ends[i], end)) {
+                    local_add(l, stem_hash(e->d_name, length - end), name);
+                    break;
+                }
+            }
+        }
+        if (d)
+            closedir(d);
+        if (f == 6 && l->count)
+            break;                      /* exFAT finds "Imgs" as "imgs" */
+    }
+}
+
+/* A port brings its picture and names both in its gameinfo.xml. */
+static void find_port_pictures(struct locals *l, const char *directory)
+{
+    char name[1024], file[2048];
+    snprintf(name, sizeof(name), "%s/%s", roms, directory);
+    DIR *d = opendir(name);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        size_t size;
+        if (e->d_name[0] == '.')
+            continue;
+        snprintf(file, sizeof(file), "%s/%s/gameinfo.xml", name, e->d_name);
+        char *text = store_read(file, &size), *at = text;
+        while (at && (at = strstr(at, "<game"))) {
+            char *end = strstr(at, "</game>"), *path = strstr(at, "<path>"), *image = strstr(at, "<image>");
+            if (!end)
+                break;
+            *end = 0;
+            if (path && image && path < end && image < end) {
+                path += 6, image += 7;
+                path[strcspn(path, "<")] = 0, image[strcspn(image, "<")] = 0;
+                path += !strncmp(path, "./", 2) ? 2 : 0, image += !strncmp(image, "./", 2) ? 2 : 0;
+                size_t length = strlen(path);
+                if (length > 3 && !strcasecmp(path + length - 3, ".sh") && !strstr(image, "..") && *image) {
+                    snprintf(file, sizeof(file), "%s/%s", name, image);
+                    local_add(l, stem_hash(path, length - 3), file);
+                }
+            }
+            at = end + 1;
+        }
+        free(text);
+    }
+    if (d)
+        closedir(d);
+}
+
+/* ---- a game's checksum, when its name says nothing ---- */
+
+struct rom { const char *path; bool nintendo64; };
+
+static uint32_t little(const uint8_t *p, int n)
+{
+    return p[0] | (uint32_t)p[1] << 8 | (n > 2 ? (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24 : 0);
+}
+
+/* A ZIP lists the checksum of each file at its end: no game is read. */
+static bool zip_crc(int fd, off_t size, uint32_t *crc)
+{
+    uint8_t tail[65536 + 22];
+    size_t length = size < (off_t)sizeof(tail) ? (size_t)size : sizeof(tail);
+    uint32_t most = 0;
+    if (length < 22 || pread(fd, tail, length, size - (off_t)length) != (ssize_t)length)
+        return false;
+    for (size_t at = length - 22;; at--) {
+        if (little(tail + at, 4) == 0x06054b50) {
+            uint32_t bytes = little(tail + at + 12, 4), start = little(tail + at + 16, 4);
+            uint8_t *table = bytes && bytes < 4u << 20 && (off_t)start + bytes <= size ? malloc(bytes) : NULL;
+            if (!table || pread(fd, table, bytes, start) != (ssize_t)bytes)
+                return free(table), false;
+            for (uint32_t i = 0; i + 46 <= bytes && little(table + i, 4) == 0x02014b50;) {
+                uint32_t plain = little(table + i + 24, 4);
+                if (plain > most)
+                    most = plain, *crc = little(table + i + 16, 4);
+                i += 46 + little(table + i + 28, 2) + little(table + i + 30, 2) + little(table + i + 32, 2);
+            }
+            free(table);
+            return most > 0;
+        }
+        if (!at)
+            return false;
+    }
+}
+
+static bool rom_crc(void *context, uint32_t *crc)
+{
+    static uint8_t block[1 << 18];      /* only the planner reads games */
+    const struct rom *rom = context;
+    char name[1024];
+    struct stat s;
+    off_t at = 0;
+    ssize_t n;
+    bool good = false;
+    int swap = 0;
+    real_path(name, sizeof(name), rom->path);
+    const char *dot = strrchr(name, '.');
+    int fd = open(name, O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || fstat(fd, &s) || s.st_size < 64)
+        goto out;
+    if (dot && !strcasecmp(dot, ".zip")) {
+        good = zip_crc(fd, s.st_size, crc);
+        goto out;
+    }
+    if (s.st_size > (off_t)ROM_MOST || (dot && (!strcasecmp(dot, ".chd") || !strcasecmp(dot, ".7z") || !strcasecmp(dot, ".m3u"))))
+        goto out;
+    if (pread(fd, block, 16, 0) != 16)
+        goto out;
+    /* Headers that dumpers added and the published checksums leave out. */
+    if (!memcmp(block, "NES\x1a", 4) || !memcmp(block, "FDS\x1a", 4))
+        at = 16;
+    else if (!memcmp(block, "LYNX", 4))
+        at = 64;
+    else if (!memcmp(block + 1, "ATARI7800", 9))
+        at = 128;
+    else if (s.st_size % 1024 == 512 && dot && strcasecmp(dot, ".gb") && strcasecmp(dot, ".a26"))
+        at = 512;
+    if (rom->nintendo64)                /* the published order is 80 37 12 40 */
+        swap = block[0] == 0x37 ? 1 : block[0] == 0x40 ? 3 : 0;
+    uLong sum = crc32(0, NULL, 0);
+    while ((n = pread(fd, block, sizeof(block), at)) > 0) {
+        if (stop)
+            goto out;
+        if (swap)
+            for (ssize_t i = 0; i + 3 < n; i += 4) {
+                uint8_t b[4] = { block[i], block[i + 1], block[i + 2], block[i + 3] };
+                for (int k = 0; k < 4; k++)
+                    block[i + k] = b[k ^ swap];
+            }
+        sum = crc32(sum, block, (uInt)n);
+        at += n;
+    }
+    *crc = (uint32_t)sum;
+    good = n == 0;
+out:
+    if (fd >= 0)
+        close(fd);
+    return good;
+}
+
+/* ---- the plan ---- */
+
+static bool push(struct job ***queue, int *count, int *room, struct job *j)
+{
+    if (*count == *room) {
+        struct job **more = realloc(*queue, (size_t)(*room + 1024) * sizeof(*more));
+        if (!more)
+            return false;
+        *queue = more, *room += 1024;
+    }
+    (*queue)[(*count)++] = j;
+    return true;
+}
+
+static void settle(int game, bool picture)
+{
+    if (games[game].settled)
+        return;
+    games[game].settled = true;
+    picture ? have++ : none++;
+}
+
+/* One picture for one game. A picture that is already wanted gets one more game. */
+static void want(struct job *found, int game, struct job **seen, int *seen_count)
+{
+    struct store *s = &systems[found->system].store;
+    struct art_entry e;
+    struct job *j;
+    bool known = false;
+    pthread_mutex_lock(&lock);
+    if (store_get(s, games[game].hash, &e) && e.picture == found->picture) {
+        settle(game, e.width > 0);
+        goto done;
+    }
+    known = store_get_picture(s, found->picture, &e);   /* a renamed game, or one more that shares it */
+    for (int i = *seen_count - 1; i >= 0 && !known; i--)
+        if (seen[i]->picture == found->picture && seen[i]->system == found->system) {
+            if (!seen[i]->over) {
+                games[game].next = seen[i]->game;
+                seen[i]->game = game;
+                goto done;
+            }
+            e = seen[i]->result;
+            known = e.width > 0;
+            break;
+        }
+    if (known) {
+        e.game = games[game].hash;
+        pthread_mutex_lock(&s->lock);
+        store_set(s, &e);
+        pthread_mutex_unlock(&s->lock);
+        settle(game, true);
+        goto done;
+    }
+    j = malloc(sizeof(*j));
+    if (!j)
+        goto done;
+    *j = *found;
+    j->game = game;
+    found->file = NULL;
+    if (j->file)
+        push(&ready, &ready_count, &ready_room, j), open_jobs++, pthread_cond_signal(&makers_wake);
+    else if (push(&jobs, &job_count, &job_room, j)) {
+        open_jobs++, network_jobs++;
+        seen[(*seen_count)++] = j;
+        pthread_cond_signal(&network_wake);
+        if (multi)
+            curl_multi_wakeup(multi);
+        if (network_jobs == 1)
+            tell_screen();
+    }
+done:
+    pthread_mutex_unlock(&lock);
+    free(found->file);
+    found->file = NULL;
+}
+
+static const char *index_real_name(uint32_t picture)
+{
+    const char *name = match_name(&list, picture), *after = name + strlen(name) + 1;
+    return after < (const char *)list.data + list.head->size && *after == '=' ? after + 1 : name;
+}
+
+static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int *seen_count)
+{
+    struct job j = { .system = games[g].system, .set = -1 };
+    const char *path = games[g].path, *name = strrchr(path, '/') + 1, *dot = strrchr(name, '.');
+    size_t length = dot ? (size_t)(dot - name) : strlen(name);
+    char stem[512], file[1100];
+    struct stat st;
+    snprintf(stem, sizeof(stem), "%.*s", (int)(length < 500 ? length : 500), name);
+    if (!deep) {
+        struct local key = { .stem = stem_hash(stem, strlen(stem)) }, *own;
+        file[0] = 0;
+        if (l->count && (own = bsearch(&key, l->item, (size_t)l->count, sizeof(key), local_order)))
+            snprintf(file, sizeof(file), "%s", own->file);
+        else if (!strcasecmp(systems[j.system].directory, "PICO") && dot && !strcasecmp(dot, ".png")) {
+            real_path(file, sizeof(file), path);
+            j.cart = true;
+        }
+        if (file[0] && !stat(file, &st) && st.st_size > 0 && st.st_size < (off_t)PNG_MOST) {
+            j.file = strdup(file);
+            j.kind = 'O';
+            j.picture = art_hash(file) ^ (art_u64)st.st_size * 31 ^ (art_u64)st.st_mtime * 1000003;
+            want(&j, g, seen, seen_count);
+            return true;
+        }
+    }
+    if (!systems[j.system].match) {
+        pthread_mutex_lock(&lock);
+        settle(g, false);
+        pthread_mutex_unlock(&lock);
+        return true;
+    }
+    struct art_entry old = { 0 };
+    bool known = store_get(&systems[j.system].store, games[g].hash, &old);
+    struct rom rom = { path, !strcmp(systems[j.system].directory, "N64") };
+    if (deep && known && !old.width && old.picture == list_id) {
+        pthread_mutex_lock(&lock);
+        settle(g, false);               /* read before, and unknown to this list */
+        pthread_mutex_unlock(&lock);
+        return true;
+    }
+    struct match_answer a = match_game(&list, systems[j.system].match, stem, deep ? rom_crc : NULL, &rom);
+    if (a.how) {
+        snprintf(file, sizeof(file), "%s/%c/%s", list.sets[a.set].name, match_kind(&list, a.picture),
+                 index_real_name(a.picture));
+        j.picture = art_hash(file);
+    }
+    if (!deep && (a.how == 0 || (a.how == 'l' && !(known && old.picture == j.picture))))
+        return false;                   /* perhaps its checksum knows better */
+    if (!a.how) {
+        struct art_entry e = { .game = games[g].hash, .picture = list_id };
+        struct store *s = &systems[j.system].store;
+        if (stop)
+            return true;
+        pthread_mutex_lock(&s->lock);
+        if (!old.width)
+            store_set(s, &e);
+        pthread_mutex_unlock(&s->lock);
+        pthread_mutex_lock(&lock);
+        settle(g, old.width);
+        pthread_mutex_unlock(&lock);
+        return true;
+    }
+    j.set = a.set, j.name = a.picture, j.kind = match_kind(&list, a.picture);
+    want(&j, g, seen, seen_count);
+    return true;
+}
+
+static void *plan(void *unused)
+{
+    struct job **seen = calloc((size_t)game_count + 1, sizeof(*seen));
+    struct locals *own = calloc((size_t)system_count + 1, sizeof(*own));
+    bool *later = calloc((size_t)game_count + 1, 1);
+    int seen_count = 0;
+    (void)unused;
+    if (!seen || !own || !later)
+        goto out;
+    for (int s = 0; s < system_count; s++) {
+        systems[s].open = store_open(&systems[s].store, files, systems[s].directory);
+        if (!systems[s].open)
+            goto out;
+    }
+    mark_first("favorites.txt");
+    mark_first("recent.txt");
+    /* Names first: they cost no reading, so pictures come at once. */
+    for (int turn = 0; turn < 3; turn++)
+        for (int s = 0; s < system_count && !stop; s++) {
+            if (turn == 0) {
+                find_locals(&own[s], systems[s].directory);
+                if (!strcasecmp(systems[s].directory, "Ports"))
+                    find_port_pictures(&own[s], systems[s].directory);
+                qsort(own[s].item, (size_t)own[s].count, sizeof(*own[s].item), local_order);
+            }
+            for (int g = systems[s].first; g < systems[s].first + systems[s].count && !stop; g++)
+                if (turn == 2 ? later[g] : games[g].first == !turn)
+                    later[g] = !plan_game(g, &own[s], turn == 2, seen, &seen_count);
+        }
+out:
+    pthread_mutex_lock(&lock);
+    planned = true;
+    pthread_cond_broadcast(&network_wake);
+    pthread_cond_broadcast(&makers_wake);
+    if (multi)
+        curl_multi_wakeup(multi);
+    pthread_mutex_unlock(&lock);
+    for (int s = 0; own && s < system_count; s++) {
+        for (int i = 0; i < own[s].count; i++)
+            free(own[s].item[i].file);
+        free(own[s].item);
+    }
+    free(seen), free(own), free(later);
+    tell_screen();
+    return NULL;
+}
+
+/* ---- PNG to blocks ---- */
+
+static void finish(struct job *j, const struct art_entry *e, bool failed)
+{
+    struct store *s = &systems[j->system].store;
+    pthread_mutex_lock(&lock);
+    j->over = true;                     /* the job itself stays: want() may still look at it */
+    if (!failed)
+        j->result = *e;
+    for (int g = j->game; g >= 0; g = games[g].next) {
+        struct art_entry *old, mine = *e;
+        mine.game = games[g].hash;
+        pthread_mutex_lock(&s->lock);
+        old = store_find(s, mine.game);
+        bool keeps = old && old->width;
+        if (!failed && (mine.width || !keeps))
+            store_set(s, &mine);
+        pthread_mutex_unlock(&s->lock);
+        if (failed)
+            given_up++;
+        else
+            settle(g, mine.width || keeps);
+    }
+    open_jobs--;
+    network_done += !j->file;
+    free(j->file), free(j->data);
+    j->file = NULL, j->data = NULL;
+    pthread_cond_signal(&network_wake);
+    if (multi)
+        curl_multi_wakeup(multi);
+    pthread_mutex_unlock(&lock);
+    tell_screen();
+}
+
+static void *maker(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        struct picture p;
+        struct art_entry e = { 0 };
+        pthread_mutex_lock(&lock);
+        while (!ready_count && !stop)
+            pthread_cond_wait(&makers_wake, &lock);
+        if (stop) {
+            pthread_mutex_unlock(&lock);
+            return NULL;
+        }
+        struct job *j = ready[0];
+        memmove(ready, ready + 1, (size_t)--ready_count * sizeof(*ready));
+        pthread_mutex_unlock(&lock);
+        if (j->file)
+            j->data = store_read(j->file, &j->size);
+        e.picture = j->picture, e.kind = (art_u8)j->kind;
+        if (j->data && picture_make(&p, j->data, j->size, j->cart)) {
+            e.width = (art_u16)p.width, e.height = (art_u16)p.height;
+            if (!store_add(&systems[j->system].store, p.blocks, p.size, &e)) {
+                fprintf(stderr, "card: %s\n", strerror(errno));
+                pthread_mutex_lock(&lock);
+                full = true;
+                pthread_mutex_unlock(&lock);
+                free(p.blocks);
+                finish(j, &e, true);
+                continue;
+            }
+            pthread_mutex_lock(&lock);
+            struct cell *c = &wall[wall_in++ % (WALL_COLUMNS * WALL_ROWS)];
+            c->width = (int)art_small(p.width), c->height = (int)art_small(p.height);
+            art_draw(c->pixel, 80, p.blocks + art_bytes(p.width, p.height), (art_u32)c->width, (art_u32)c->height);
+            current_system = j->system;
+            pthread_mutex_unlock(&lock);
+            free(p.blocks);
+        }
+        finish(j, &e, false);
+    }
+}
+
+static void *keeper(void *unused)
+{
+    (void)unused;
+    for (int turn = 1;; turn++) {
+        bool last = made;
+        if (turn % 20 == 0 || last)
+            for (int s = 0; s < system_count; s++)
+                if (systems[s].open && !store_keep(&systems[s].store)) {
+                    pthread_mutex_lock(&lock);
+                    full = true;
+                    pthread_mutex_unlock(&lock);
+                    tell_screen();
+                }
+        if (last)
+            return NULL;
+        usleep(100000);
+    }
+}
+
+/* ---- the network ---- */
+
+/* libretro's own picture server is made for this. The same files on GitHub
+ * step in when it is away, or up and empty, as in December 2026. */
+static const char *const hosts[] = { "https://thumbnails.libretro.com", "https://raw.githubusercontent.com/libretro-thumbnails" };
+#define HOSTS 2
+static int64_t host_rests[HOSTS];       /* until then */
+static int host_fails[HOSTS];           /* in a row, without any answer */
+static int first_host, host_lacks;      /* where to ask first; pictures it didn't have but the other did */
+
+static size_t take(char *data, size_t one, size_t n, void *context)
+{
+    struct job *j = context;
+    if (n > PNG_MOST - j->size)
+        return 0;
+    if (j->size + n > j->room) {
+        size_t room = j->room ? j->room * 2 : 256 << 10;
+        while (room < j->size + n)
+            room *= 2;
+        uint8_t *more = realloc(j->data, room);
+        if (!more)
+            return 0;
+        j->data = more, j->room = room;
+    }
+    memcpy(j->data + j->size, data, n);
+    j->size += n;
+    return n * one;
+}
+
+static void address(char *to, size_t size, const struct job *j)
+{
+    const char *kind = j->kind == 'B' ? "Named_Boxarts" : j->kind == 'S' ? "Named_Snaps" : "Named_Titles";
+    const struct match_set *s = &list.sets[j->set];
+    const char *test = getenv("BIRD_PICTURE_HOST");
+    char raw[1024];
+    size_t n;
+    if (j->host == 0)
+        snprintf(raw, sizeof(raw), "%s/%s/%s.png", s->name, kind, index_real_name(j->name));
+    else {
+        snprintf(raw, sizeof(raw), "%s", s->name);
+        for (char *c = raw; *c; c++)
+            *c = *c == ' ' ? '_' : *c;
+        n = strlen(raw);
+        snprintf(raw + n, sizeof(raw) - n, "/%.40s/%s/%s.png", s->commit, kind, index_real_name(j->name));
+    }
+    n = (size_t)snprintf(to, size, "%s/", test ? test : hosts[j->host]);
+    for (const unsigned char *c = (unsigned char *)raw; *c && n + 4 < size; c++)
+        if ((*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || strchr("/-._~", *c))
+            to[n++] = (char)*c;
+        else
+            n += (size_t)snprintf(to + n, size - n, "%%%02X", *c);
+    to[n] = 0;
+}
+
+static bool start(struct job *j)
+{
+    char url[4096];
+    if (!j->curl && !(j->curl = curl_easy_init()))
+        return false;
+    j->size = 0;
+    address(url, sizeof(url), j);
+    CURL *c = j->curl;
+    curl_easy_setopt(c, CURLOPT_URL, url);
+    curl_easy_setopt(c, CURLOPT_PRIVATE, j);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, take);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, j);
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "picture-scraper/1");
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, getenv("BIRD_PICTURE_HOST") ? "http,https" : "https");
+    curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 500L);
+    curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
+    curl_easy_setopt(c, CURLOPT_BUFFERSIZE, 65536L);
+    curl_easy_setopt(c, CURLOPT_CAINFO, env("BIRD_CERTIFICATES", "cacert.pem"));
+    return curl_multi_add_handle(multi, c) == CURLM_OK;
+}
+
+/* A transfer ended. True: the job is over, one way or another. */
+static bool ended(struct job *j, CURLcode result)
+{
+    long status = 0;
+    curl_off_t rest = 0;
+    struct art_entry e = { .picture = j->picture, .kind = (art_u8)j->kind };
+    curl_easy_getinfo(j->curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_getinfo(j->curl, CURLINFO_RETRY_AFTER, &rest);
+    if (status)
+        host_fails[j->host] = 0;
+    if (result == CURLE_OK && status == 200 && j->size > 8) {
+        curl_easy_cleanup(j->curl);
+        j->curl = NULL;
+        if (j->missing >> first_host & 1 && ++host_lacks >= 2)
+            first_host = j->host, host_lacks = 0;       /* don't ask an empty server for every game */
+        pthread_mutex_lock(&lock);
+        push(&ready, &ready_count, &ready_room, j);
+        pthread_cond_signal(&makers_wake);
+        pthread_mutex_unlock(&lock);
+        return true;
+    }
+    if (status == 404 || status == 410) {
+        j->missing |= 1 << j->host;
+        j->host = !j->host;
+        if (j->missing != (1 << HOSTS) - 1)
+            return false;
+        curl_easy_cleanup(j->curl);
+        finish(j, &e, false);
+        return true;
+    }
+    if (status == 429 || status == 403 || status >= 500) {
+        host_rests[j->host] = kit_now() + 1000 * (rest > 0 && rest < 900 ? rest : 60);
+        fprintf(stderr, "host %d says %ld, rests %ld s\n", j->host, status, rest ? (long)rest : 60);
+        return false;
+    }
+    if (result == CURLE_PEER_FAILED_VERIFICATION && time(NULL) < 1766448000) {
+        pthread_mutex_lock(&lock);
+        broken_clock = true;            /* before 2025-12-23: the clock was never set */
+        pthread_mutex_unlock(&lock);
+    }
+    fprintf(stderr, "transfer: %s\n", curl_easy_strerror(result));
+    /* Perhaps only this one is away: two without an answer and it rests. */
+    if (!status && ++host_fails[j->host] >= 2)
+        host_rests[j->host] = kit_now() + 60000;
+    if (!(j->missing >> !j->host & 1))
+        j->host = !j->host;
+    if (++j->tries < 5)
+        return false;
+    curl_easy_cleanup(j->curl);
+    finish(j, &e, true);
+    return true;
+}
+
+static void *network(void *unused)
+{
+    struct job *running[TRANSFERS] = { 0 }, *again[TRANSFERS] = { 0 };
+    (void)unused;
+    for (;;) {
+        int active = 0, left, at_work;
+        pthread_mutex_lock(&lock);
+        for (int i = 0; i < TRANSFERS; i++)
+            active += running[i] || again[i];
+        while (!stop && (!online || lost || full || (!active && job_next == job_count && !planned) || (!active && ready_count > WAITING)))
+            pthread_cond_wait(&network_wake, &lock);
+        bool over = stop || (!active && job_next == job_count && planned);
+        for (int i = 0; i < TRANSFERS && !over; i++)
+            if (!running[i] && !again[i] && job_next < job_count && ready_count <= WAITING) {
+                again[i] = jobs[job_next++];
+                again[i]->host = first_host;
+            }
+        pthread_mutex_unlock(&lock);
+        if (over)
+            break;
+        int64_t now = kit_now();
+        bool rests = true;
+        for (int i = 0; i < TRANSFERS; i++) {
+            struct job *j = again[i];
+            if (j && host_rests[j->host] > now && host_rests[!j->host] <= now && !(j->missing >> !j->host & 1))
+                j->host = !j->host;
+            if (j && host_rests[j->host] <= now && start(j))
+                running[i] = j, again[i] = NULL;
+            rests = rests && !running[i];
+        }
+        pthread_mutex_lock(&lock);
+        if (waiting != rests) {
+            waiting = rests;
+            tell_screen();
+        }
+        pthread_mutex_unlock(&lock);
+        curl_multi_perform(multi, &at_work);
+        for (CURLMsg *m; (m = curl_multi_info_read(multi, &left));) {
+            struct job *j;
+            CURLcode result = m->data.result;
+            if (m->msg != CURLMSG_DONE)
+                continue;
+            curl_easy_getinfo(m->easy_handle, CURLINFO_PRIVATE, (char **)&j);
+            curl_multi_remove_handle(multi, m->easy_handle);
+            for (int i = 0; i < TRANSFERS; i++)
+                if (running[i] == j) {
+                    running[i] = NULL;
+                    if (!ended(j, result))
+                        again[i] = j;
+                }
+        }
+        if (host_fails[0] >= 2 && host_fails[1] >= 2) {     /* nobody answers: the network is gone */
+            memset(host_fails, 0, sizeof(host_fails));
+            memset(host_rests, 0, sizeof(host_rests));
+            for (int i = 0; i < TRANSFERS; i++) {
+                if (running[i]) {
+                    curl_multi_remove_handle(multi, running[i]->curl);
+                    again[i] = running[i], running[i] = NULL;
+                }
+                if (again[i])
+                    again[i]->tries = 0;
+            }
+            pthread_mutex_lock(&lock);
+            lost = true;
+            pthread_mutex_unlock(&lock);
+            tell_screen();
+            continue;
+        }
+        bool retry = false;
+        for (int i = 0; i < TRANSFERS; i++)
+            retry = retry || (again[i] && host_rests[again[i]->host] <= now);
+        curl_multi_poll(multi, NULL, 0, retry ? 20 : 1000, NULL);
+    }
+    for (int i = 0; i < TRANSFERS; i++) {
+        struct job *j = running[i] ? running[i] : again[i];
+        if (running[i])
+            curl_multi_remove_handle(multi, j->curl);
+        if (j) {
+            curl_easy_cleanup(j->curl);
+            free(j->data);
+            j->data = NULL;
+        }
+    }
+    return NULL;
+}
+
+/* ---- Wi-Fi, through birdOS's own bird-phone (docs/APPS.md#wi-fi) ---- */
+
+static struct { pid_t pid; int in, out; char line[128]; size_t length; } phone = { 0, -1, -1, "", 0 };
+
+static bool phone_start(void)
+{
+    const char *const argv[] = { env("BIRD_PHONE", "bird-phone"), "online", NULL };
+    int in[2], out[2];
+    posix_spawn_file_actions_t a;
+    if (pipe2(in, O_CLOEXEC))
+        return false;
+    if (pipe2(out, O_CLOEXEC))
+        return close(in[0]), close(in[1]), false;
+    posix_spawn_file_actions_init(&a);
+    posix_spawn_file_actions_adddup2(&a, in[0], 0);
+    posix_spawn_file_actions_adddup2(&a, out[1], 1);
+    int error = posix_spawnp(&phone.pid, argv[0], &a, NULL, (char *const *)argv, environ);
+    posix_spawn_file_actions_destroy(&a);
+    close(in[0]), close(out[1]);
+    if (error) {
+        fprintf(stderr, "bird-phone: %s\n", strerror(error));
+        close(in[1]), close(out[0]);
+        phone.pid = 0;
+        return false;
+    }
+    phone.in = in[1], phone.out = out[0], phone.length = 0;
+    return true;
+}
+
+/* Lets go of Wi-Fi. Returns how bird-phone ended. */
+static int phone_end(void)
+{
+    int status = 0;
+    if (!phone.pid)
+        return 0;
+    close(phone.in), close(phone.out);
+    while (waitpid(phone.pid, &status, 0) < 0 && errno == EINTR) {}
+    phone.pid = 0, phone.in = phone.out = -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+
+/* ---- the screen ---- */
+
+static struct pollfd watched[2];
+static int phone_answer = -1;           /* its exit status when it failed */
+
+static void on_ready(void *unused)
+{
+    uint64_t n;
+    (void)unused;
+    if (watched[0].revents && read(watched[0].fd, &n, sizeof(n)) > 0)
+        kit_post();
+    if (watched[1].fd >= 0 && watched[1].revents) {
+        ssize_t got = read(phone.out, phone.line + phone.length, sizeof(phone.line) - 1 - phone.length);
+        if (got <= 0) {
+            watched[1].fd = -1;
+            phone_answer = phone_end();
+            pthread_mutex_lock(&lock);
+            lost = lost || online;
+            online = false;
+            pthread_mutex_unlock(&lock);
+        } else {
+            phone.length += (size_t)got;
+            phone.line[phone.length] = 0;
+            if (strchr(phone.line, '\n')) {
+                if (!strncmp(phone.line, "ready", 5)) {
+                    pthread_mutex_lock(&lock);
+                    online = true;
+                    lost = false;
+                    pthread_cond_signal(&network_wake);
+                    pthread_mutex_unlock(&lock);
+                }
+                phone.length = 0;
+            } else if (phone.length == sizeof(phone.line) - 1)
+                phone.length = 0;
+        }
+        kit_post();
+    }
+}
+
+static void line(int y, int scale, uint32_t color, const char *format, ...)
+{
+    char text[160];
+    va_list a;
+    va_start(a, format);
+    vsnprintf(text, sizeof(text), format, a);
+    va_end(a);
+    kit_fill(50, y, KIT_W - 100, 9 * scale, KIT_BACK);
+    kit_text_cut(50, y, KIT_W - 100, scale, color, text);
+}
+
+/* 12345 as 12,345 */
+static const char *number(int n)
+{
+    static char text[4][24];
+    static int turn;
+    char *t = text[turn = (turn + 1) % 4];
+    if (n >= 1000)
+        snprintf(t, 24, "%d,%03d", n / 1000, n % 1000);
+    else
+        snprintf(t, 24, "%d", n);
+    return t;
+}
+
+static void draw_wall(bool all)
+{
+    static struct cell c;
+    const unsigned cells = WALL_COLUMNS * WALL_ROWS;
+    if (all && wall_out)
+        wall_out = wall_out > cells ? wall_out - cells : 0;
+    for (;;) {
+        unsigned at;
+        pthread_mutex_lock(&lock);
+        if (wall_in - wall_out > cells)
+            wall_out = wall_in - cells;
+        bool more = wall_out < wall_in;
+        if (more)
+            c = wall[at = wall_out++ % cells];
+        pthread_mutex_unlock(&lock);
+        if (!more)
+            return;
+        int x = 52 + (int)(at % WALL_COLUMNS) * CELL, y = 70 + (int)(at / WALL_COLUMNS) * CELL;
+        kit_fill(x, y, CELL, CELL, KIT_BACK);
+        uint32_t *to = kit_canvas();
+        for (int row = 0; row < c.height; row++)
+            memcpy(to + (y + (CELL - c.height) / 2 + row) * KIT_W + x + (CELL - c.width) / 2, c.pixel + row * 80,
+                   (size_t)c.width * 4);
+        kit_changed(x, y, CELL, CELL);
+    }
+}
+
+static const char *missing_label(void *data, int row)
+{
+    static char text[256];
+    const char *name = strrchr(games[((int *)data)[row]].path, '/') + 1, *dot = strrchr(name, '.');
+    snprintf(text, sizeof(text), "%.*s", dot ? (int)(dot - name) : 200, name);
+    return text;
+}
+
+static const char *missing_value(void *data, int row)
+{
+    return systems[games[((int *)data)[row]].system].directory;
+}
+
+static bool show_missing(void)
+{
+    int *rows = malloc((size_t)(game_count + 1) * sizeof(*rows)), count = 0;
+    bool leave = false;
+    for (int g = 0; rows && g < game_count; g++) {
+        struct art_entry *e = NULL;
+        struct store *s = &systems[games[g].system].store;
+        for (unsigned i = 0; i < s->count && !e; i++)
+            if (s->entry[i].game == games[g].hash && s->entry[i].width)
+                e = &s->entry[i];
+        if (!e)
+            rows[count++] = g;
+    }
+    struct kit_list l = { .count = count, .label = missing_label, .value = missing_value, .data = rows, .scale = 2 };
+    kit_page("WITHOUT A PICTURE");
+    kit_status("Your own: images/NAME.png beside the games");
+    kit_help("B BACK");
+    kit_list_draw(&l);
+    for (;;) {
+        struct kit_event e = kit_wait_press(-1);
+        leave = e.type == KIT_QUIT;
+        if (leave || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        kit_list_event(&l, e);
+    }
+    free(rows);
+    return leave;
+}
+
+static void run_wifi_screen(void)
+{
+    const char *const argv[] = { env("BIRD_WIFI_SCREEN", "/flash/bird/bird-input-tester"), "--wifi", NULL };
+    pid_t pid;
+    int status;
+    kit_close();
+    if (!posix_spawn(&pid, argv[0], NULL, NULL, (char *const *)argv, environ))
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    kit_open(0);
+}
+
+static void screen(void)
+{
+    int64_t began = 0, drawn = -1000;
+    int done_before = 0, automatic = 0;
+    bool fresh = true, over = false, asked_wifi = false, given = false;
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        int got = have, nothing = none, bad = given_up, left = open_jobs, fetch = network_jobs, fetched = network_done;
+        int where = current_system;
+        bool all_planned = planned, is_lost = lost, is_online = online, is_full = full, is_waiting = waiting;
+        bool clock_wrong = broken_clock;
+        over = planned && !open_jobs;
+        pthread_mutex_unlock(&lock);
+        if (fetch && !asked_wifi && !over) {
+            asked_wifi = true;
+            phone_answer = -1;
+            if (phone_start())
+                watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
+            else
+                phone_answer = 69;
+        }
+        if ((over || is_full) && phone.pid) {   /* the radio goes off with the last picture */
+            watched[1].fd = -1;
+            phone_end();
+        }
+        if (fresh) {
+            kit_page("SCRAPER");
+            draw_wall(true);
+        }
+        draw_wall(false);
+        bool problem = !over && (is_full || is_lost || phone_answer > 0);
+        if (is_online && !began)
+            began = kit_now(), done_before = fetched;
+        if (fresh || over || problem || kit_now() - drawn >= 200) {
+            int settled = got + nothing + bad;
+            drawn = kit_now();
+            kit_progress(338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
+            if (over && !game_count)
+                line(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
+            else if (over && !nothing && !bad)
+                line(364, 3, KIT_GOOD, got == 1 ? "YOUR GAME HAS A PICTURE" : "ALL %s GAMES HAVE A PICTURE", number(got));
+            else
+                line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
+            if (is_full)
+                line(398, 2, KIT_BAD, "The card is full or can't be written. What is done is kept.");
+            else if (over)
+                line(398, 2, KIT_QUIET, bad ? "%s could not be fetched. Open this again later." : nothing ?
+                     "%s without one. X shows them." : "New games: open this again.", number(bad ? bad : nothing));
+            else if (phone_answer == 78)
+                line(398, 2, KIT_ACTIVE, "Join your Wi-Fi once, then it goes on by itself.");
+            else if (phone_answer == 69)
+                line(398, 2, KIT_BAD, "This card has no Wi-Fi.");
+            else if (phone_answer > 0 || is_lost)
+                line(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so no server can be trusted." :
+                     "No connection. What is done is kept.");
+            else if (is_waiting && is_online && fetch)
+                line(398, 2, KIT_QUIET, "The picture server asks for a short break.");
+            else if (!is_online && fetch)
+                line(398, 2, KIT_QUIET, "Connecting to Wi-Fi");
+            else if (!all_planned && !fetch)
+                line(398, 2, KIT_QUIET, "Looking at your games");
+            else if (where >= 0) {
+                int64_t spent = kit_now() - began;
+                int done = fetched - done_before;
+                if (began && done > 20 && spent > 4000 && all_planned)
+                    line(398, 2, KIT_QUIET, "%s   About %d min left", systems[where].label,
+                         (int)((int64_t)left * spent / done / 60000) + 1);
+                else
+                    line(398, 2, KIT_QUIET, "%s", systems[where].label);
+            }
+            const char *help = is_full || phone_answer == 69 ? "B BACK" : over ? nothing || bad ? "X SHOW THEM   B BACK" : "B BACK"
+                : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK" : "B STOP, KEEPS WHAT IS DONE";
+            static const char *shown;
+            if (fresh || shown != help)
+                kit_help(shown = help);
+            given = problem;
+            fresh = false;
+        }
+        /* A lost network is tried again a few times without anybody. */
+        bool alone = problem && is_lost && !is_full && automatic < 5;
+        struct kit_event e = kit_wait(alone ? 10000 : over || problem ? -1 : 250);
+        if (alone && e.type == KIT_TIME)
+            automatic++, e = (struct kit_event){ KIT_PRESS, KIT_A };
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            return;
+        if (e.type == KIT_PRESS && e.code == KIT_X && over && (nothing || bad)) {
+            if (show_missing())
+                return;
+            fresh = true;
+        }
+        if (e.type == KIT_PRESS && e.code == KIT_A && given && !is_full && phone_answer != 69) {
+            if (phone_answer == 78)
+                run_wifi_screen(), fresh = true;
+            if (phone.pid) {
+                watched[1].fd = -1;
+                phone_end();
+            }
+            pthread_mutex_lock(&lock);
+            online = lost = broken_clock = false;
+            pthread_mutex_unlock(&lock);
+            phone_answer = -1;
+            asked_wifi = false;
+            began = 0;
+        }
+    }
+}
+
+int main(void)
+{
+    char name[512];
+    size_t size;
+    pthread_t planner, net, keep, make[MAKERS];
+    int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (awake >= 0)
+        flock(awake, LOCK_EX | LOCK_NB);        /* a closed lid only darkens the screen */
+    roms = env("BIRD_ROMS", "/storage/roms");
+    files = env("BIRD_FILES", "/storage/bird-data/Bird/app-files/scraper");
+    state = env("BIRD_STATE", "/storage/bird-data/Bird/state");
+    signal(SIGPIPE, SIG_IGN);
+    if (!kit_open(0))
+        return 1;
+    kit_page("SCRAPER");
+    kit_help("B BACK");
+    kit_show();
+    snprintf(name, sizeof(name), "%s", env("BIRD_PICTURE_INDEX", "picture-index.bin"));
+    int fd = open(name, O_RDONLY | O_CLOEXEC);
+    struct stat st;
+    void *data = fd < 0 || fstat(fd, &st) ? MAP_FAILED : mmap(NULL, size = (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (data == MAP_FAILED || !match_open(&list, data, size)) {
+        kit_message("SCRAPER", "A part of this app is damaged. Add it again.");
+        kit_close();
+        return 1;
+    }
+    list_id = 14695981039346656037ULL;
+    for (unsigned i = 0; i < list.head->sets; i++)
+        for (int k = 0; k < 40; k++)
+            list_id = (list_id ^ (art_u8)list.sets[i].commit[k]) * 1099511628211ULL;
+    if (!read_catalog()) {
+        kit_message("SCRAPER", "The list of games isn't ready yet. Go back to the menu and try again in a minute.");
+        kit_close();
+        return 0;
+    }
+    mkdir(files, 0755);
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+    multi = curl_multi_init();
+    curl_multi_setopt(multi, CURLMOPT_MAX_HOST_CONNECTIONS, (long)TRANSFERS);
+    wake_screen = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    watched[0] = (struct pollfd){ wake_screen, POLLIN, 0 };
+    watched[1] = (struct pollfd){ -1, POLLIN, 0 };
+    kit_watch(watched, 2, on_ready, NULL);
+    pthread_create(&planner, NULL, plan, NULL);
+    pthread_create(&net, NULL, network, NULL);
+    pthread_create(&keep, NULL, keeper, NULL);
+    for (int i = 0; i < MAKERS; i++)
+        pthread_create(&make[i], NULL, maker, NULL);
+    screen();
+    line(398, 2, KIT_QUIET, "One moment");
+    kit_show();
+    pthread_mutex_lock(&lock);
+    stop = true;
+    pthread_cond_broadcast(&makers_wake);
+    pthread_cond_broadcast(&network_wake);
+    curl_multi_wakeup(multi);
+    pthread_mutex_unlock(&lock);
+    pthread_join(planner, NULL);
+    pthread_join(net, NULL);
+    for (int i = 0; i < MAKERS; i++)
+        pthread_join(make[i], NULL);
+    made = true;
+    pthread_join(keep, NULL);
+    phone_end();
+    /* The rest goes with the process. */
+    struct rusage use;
+    getrusage(RUSAGE_SELF, &use);
+    printf("games %d with %d without %d failed %d memory %ld KB\n", game_count, have, none, given_up, use.ru_maxrss);
+    kit_close();
+    return 0;
+}

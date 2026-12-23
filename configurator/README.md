@@ -38,6 +38,11 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
+Under the choices, "How installing works" gives the four steps of
+[INSTALL.md](../docs/INSTALL.md), and on a phone it says that writing a card needs a
+computer. Change both together. A download shows its progress, asks before the page is
+closed, and tries a part again after a dropped connection or a server error.
+
 Unhide an option only when it changes what ends up on the card. The
 release page workflow leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.

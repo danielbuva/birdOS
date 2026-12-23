@@ -1,0 +1,47 @@
+SPDX-License-Identifier: GPL-2.0+
+After card-idma: notice a transfer that the controller calls complete but
+whose data never reached RAM. It then takes card-idma's own way out, a
+reset, the same card and one read through the CPU. One word per 32 KiB
+piece, so a wrong byte elsewhere in a piece is not seen. The card's CRC
+covers the way up to the controller.
+
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -613,6 +613,19 @@
+ 		addr <= CONFIG_TEXT_BASE + 0x80000 - bytes;
+ }
+ 
++/* The controller can say it is done although the data never reached RAM,
++ * and SPL checks no image. So the last word of every piece holds a mark
++ * before the transfer. One that is still there afterwards is a failed read.
++ */
++#define BIRD_MARK	0xdeadb12d
++
++static u32 *bird_last_word(struct mmc_data *data, u32 piece)
++{
++	u32 bytes = data->blocks * 512;
++
++	return (u32 *)(data->dest + min((piece + 1) * BIRD_CHUNK, bytes)) - 1;
++}
++
+ static bool bird_reset_done(u32 *reg, u32 mask)
+ {
+ 	ulong start = get_timer(0);
+@@ -680,6 +693,7 @@
+ 		bird_des[i].len = last ? bytes - i * BIRD_CHUNK : BIRD_CHUNK;
+ 		bird_des[i].addr = (addr + i * BIRD_CHUNK) >> 2;
+ 		bird_des[i].next = last ? 0 : (ulong)&bird_des[i + 1] >> 2;
++		writel(BIRD_MARK, bird_last_word(data, i));
+ 	}
+ 	dmb();
+ 	clrsetbits_le32(&r->gctrl, (u32)SUNXI_MMC_GCTRL_ACCESS_BY_AHB,
+@@ -737,6 +751,9 @@
+ 	if ((readl(&r->idst) & BIRD_ERRORS) ||
+ 	    (readl(&r->rint) & SUNXI_MMC_RINT_INTERRUPT_ERROR_BIT))
+ 		ret = -EIO;
++	for (i = 0; !ret && i < n; i++)
++		if (readl(bird_last_word(data, i)) == BIRD_MARK)
++			ret = -EIO;
+ 	writel(0x337, &r->idst);
+ 	writel(~0U, &r->rint);
+ 	if (ret) {

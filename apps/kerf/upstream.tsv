@@ -1,0 +1,4 @@
+upstream	1
+git	kerf	https://github.com/dferreiramarques/kerf	0.5.7	ab7143a1ce3d49de8426993c34e908e5e2c99220
+patch	kerf	patches/0001-save-flush-folder.patch	A save survives a power cut: the folder is flushed after the rename
+patch	kerf	patches/0002-birdos.patch	Folders from the environment, library first, song export, backup fallback
