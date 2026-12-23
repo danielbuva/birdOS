@@ -316,6 +316,8 @@ bird-init step=mount_storage
 bird-init step=check_update
 bird-init step=prepare_sysroot
 bird-init step=done
+bird-handoff mark=before-handoff
+bird-handoff mark=before-moves
 EOF
 cmp "$TMP/expected-kmsg" "$KMSG"
 [ ! -e "$LOG_ROOT_A/Bird/log/mount-storage-latest.log" ]

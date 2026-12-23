@@ -169,3 +169,13 @@ the candidate build; no earlier readahead schedule is selected.
 The final branch also repeated the supervisor fixture: nine ordered boot
 marks, two readiness cycles, scope kill/cleanup, stop-post and powerdown
 all passed after the experimental command was removed.
+
+**Pinned early-input replay:** after restoring the official test-input trees
+(digest `0068e64e1eef61646535f6be6fc242b55bf4a95078e5352e9a19a398aa4c66ca`),
+the production rewrite ran against the exact original init SHA-256
+`3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48`.
+Shell syntax and all five handoff marks validated, with the original
+chroot and switch_root calls still in order. Success-path storage fixture
+now explicitly expects the two pre-move markers; its existing failure and
+success topology assertions remain unchanged. This is not an early archive
+or canonical SYSTEM boot.
