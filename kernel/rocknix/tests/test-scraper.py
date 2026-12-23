@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""The scraper app (apps/scraper): matching, a whole run against a picture server
+of our own, going on after cuts, and what frontends read. No real network."""
+import http.server
+import importlib.util
+import os
+import pathlib
+import resource
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.parse
+import zipfile
+import zlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+APP, KIT = ROOT / "apps/scraper", ROOT / "apps/kit"
+sys.path.insert(0, str(KIT))
+import try_app  # noqa: E402
+
+CC = shutil.which("clang") or shutil.which("gcc")
+if sys.platform != "linux" or not CC:
+    print("SKIP: the scraper needs Linux and a compiler")
+    sys.exit(77)
+with tempfile.TemporaryDirectory() as probe:
+    source = pathlib.Path(probe, "x.c")
+    source.write_text("#include <curl/curl.h>\n#include <png.h>\n#include <zlib.h>\nint main(void){return !curl_version();}\n")
+    if subprocess.run([CC, source, "-o", pathlib.Path(probe, "x"), "-lcurl", "-lpng", "-lz"], capture_output=True).returncode:
+        print("SKIP: the scraper needs the development files of curl, libpng and zlib")
+        sys.exit(77)
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+catalog = load("bird_catalog", ROOT / "generate-launcher-catalog.py")
+index = load("picture_index", APP / "picture-index.py")
+SNES, NES = "Nintendo - Super Nintendo Entertainment System", "Nintendo - Nintendo Entertainment System"
+GBA, FBNEO = "Nintendo - Game Boy Advance", "FBNeo - Arcade Games"
+HEAD, ENTRY = struct.Struct("<QQQII"), struct.Struct("<QQIHHB7x")
+
+
+def png(width, height, color=(200, 40, 40), kind=2, interlace=0):
+    row = b"\0" + bytes(color[:3]) * width
+    chunk = lambda name, data: struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, kind, 0, 0, interlace)) +
+            chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
+
+
+def color_of(name):
+    value = zlib.crc32(name.encode())
+    return value & 255, value >> 8 & 255, value >> 16 & 255
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.asked, self.special, self.delay = [], {}, 0.0
+        self.lock = threading.Lock()
+        threading.Thread(target=self.serve_forever, args=(0.02,), daemon=True).start()
+
+    def handle_error(self, *_):
+        pass
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        path = urllib.parse.unquote(self.path)
+        name = path.rsplit("/", 1)[1][:-4]
+        with self.server.lock:
+            self.server.asked.append(path)
+            answers = self.server.special.get(name, [])
+            answer = answers.pop(0) if len(answers) > 1 else answers[0] if answers else 200
+        time.sleep(self.server.delay)
+        body = answer if isinstance(answer, bytes) else png(400, 600, color_of(name)) if answer == 200 else b"no"
+        self.send_response(200 if isinstance(answer, bytes) else answer)
+        if answer == 429:
+            self.send_header("Retry-After", "1")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def fnv(path):
+    value = 14695981039346656037
+    for byte in path.encode():
+        value = (value ^ byte) * 1099511628211 % 2**64
+    return value
+
+
+class Scraper(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tools = pathlib.Path(tempfile.mkdtemp())
+        flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-unused-function",
+                 "-I", str(KIT), "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+        cls.program = cls.tools / "bird-scraper"
+        sources = [APP / "bird-scraper.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]
+        libraries = ["-lcurl", "-lpng", "-lz", "-lm", "-lpthread"]
+        built = subprocess.run([CC, *flags, "-o", cls.program, *sources, *libraries], capture_output=True, text=True)
+        if built.returncode and "sanitize" not in built.stderr and "asan" not in built.stderr:
+            raise AssertionError(built.stderr)
+        if built.returncode:            # no sanitizer runtime on this computer
+            subprocess.run([CC, *flags[:-2], "-o", cls.program, *sources, *libraries], check=True)
+        cls.tool = index.Tool(cls.tools)
+        cls.sets = {name: {} for name in index.collections_used()}
+        cls.sets[SNES] = {n: (k, n) for n, k in {
+            "Super Metroid (Japan, USA) (En,Ja)": "B", "Super Metroid (Europe)": "B", "Chrono Trigger (USA)": "B",
+            "Legend of Zelda, The - A Link to the Past (USA)": "B", "Boy and His Blob, A (USA)": "B",
+            "Final Fight 2 (USA)": "B", "Final Fight 3 (USA)": "B", "Pokémon Édition (France)": "B",
+            "Rare Thing (Japan)": "S", "Chrono Trigger (Japan)": "S", "Kirby & Co ~ Hoshi no Kirby (Japan)": "B",
+            "Star Ocean - Blue Sphere (USA)": "B", "Star Ocean - Red Sphere (USA)": "B",
+            "Brain Trainer - Train Every Day in Minutes (USA)": "B"}.items()}
+        cls.sets[SNES]["Super Metroid (USA) (Alt)"] = ("B", "Super Metroid (Japan, USA) (En,Ja)")
+        cls.sets[NES] = {n: ("B", n) for n in ("Contra (USA)", "Metroid (USA)")}
+        cls.sets[GBA] = {f"Game Number {i} (USA)": ("B", f"Game Number {i} (USA)") for i in range(1, 301)}
+        cls.sets[FBNEO] = {n: ("B", n) for n in ("Street Fighter Alpha 3 (Euro 980904)",)}
+        database = cls.tools / "database"
+        (database / "metadat/no-intro").mkdir(parents=True)
+        (database / "metadat/fbneo-split").mkdir()
+        cls.contra = os.urandom(4096)
+        (database / f"metadat/no-intro/{NES}.dat").write_text(
+            'clrmamepro (\n\tname "x"\n)\n\ngame (\n\tname "Contra (USA)"\n\trom ( name "Contra (USA).nes" size 4096 crc '
+            f"{zlib.crc32(cls.contra):08X} md5 0 )\n)\n")
+        (database / "metadat/fbneo-split/FBNeo - Arcade Games.dat").write_text(
+            'game (\n\tname "Street Fighter Alpha 3 (Euro 980904)"\n\trom ( name sfa3.zip size 1 crc 00000001 )\n)\n')
+        cls.index = cls.tools / "index.bin"
+        cls.index.write_bytes(index.build(cls.sets, {n: b"0" * 40 for n in cls.sets}, database, cls.tool))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tools, ignore_errors=True)
+
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.roms, self.files, self.state = (self.folder / n for n in ("roms", "files", "state"))
+        for folder in (self.roms, self.files, self.state):
+            folder.mkdir()
+        self.server = Server()
+        self.phone("echo ready 10.0.0.2 locked; cat >/dev/null")
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def phone(self, script):
+        path = self.folder / "phone"
+        path.write_text(f"#!/bin/sh\necho x >>{self.folder}/phone-ran\n{script}\n")
+        path.chmod(0o755)
+
+    def phone_runs(self):
+        path = self.folder / "phone-ran"
+        return len(path.read_text().split()) if path.exists() else 0
+
+    def games(self, wanted):
+        """{system: {file: bytes}} on the card and in its catalogue."""
+        systems = []
+        for system in catalog.SYSTEMS:
+            entries = []
+            for file, data in wanted.get(system.directory, {}).items():
+                path = self.roms / system.directory / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                entries.append((file.upper(), f"/storage/roms/{system.directory}/{file}", file))
+            if entries:
+                systems.append((system, entries))
+        (self.state / "library.catalog").write_bytes(catalog.render_binary(systems, []))
+
+    def start(self, **options):
+        return try_app.App([str(self.program)], env={
+            "BIRD_ROMS": str(self.roms), "BIRD_FILES": str(self.files), "BIRD_STATE": str(self.state),
+            "BIRD_PHONE": str(self.folder / "phone"), "BIRD_STAY_AWAKE": str(self.folder / "awake"),
+            "BIRD_WIFI_SCREEN": str(self.folder / "wifi-screen"), "ASAN_OPTIONS": "detect_leaks=0",
+            "BIRD_PICTURE_INDEX": str(self.index), "no_proxy": "127.0.0.1",
+            "BIRD_PICTURE_HOST": f"http://127.0.0.1:{self.server.server_port}"},
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options)
+
+    def leave(self, app):
+        app.press("b")
+        out, err = app.process.communicate(timeout=20)
+        self.assertEqual(app.end(), 0, err)
+        self.assertNotIn("Sanitizer", err)
+        self.assertNotIn("runtime error", err)
+        words = out.split()
+        return dict(zip(words[::2], words[1::2]))
+
+    def until(self, check, seconds=20):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if check():
+                return
+            time.sleep(0.05)
+        self.fail("waited too long")
+
+    def finished(self, app):
+        """The count turns green at the end, and only then."""
+        self.until(lambda: struct.pack("<I", 0x36d17d) in app.pixels()[720 * 4 * 364:720 * 4 * 391])
+        time.sleep(0.3)
+
+    def run_once(self):
+        app = self.start()
+        self.finished(app)
+        return self.leave(app)
+
+    def table(self, system):
+        """{path hash: (picture, at, width, height, kind)} of the newest whole table, and its slot."""
+        best = (0, {}, None)
+        for slot in "ab":
+            path = self.files / f"{system}.{slot}"
+            data = path.read_bytes() if path.exists() else b""
+            if len(data) < HEAD.size:
+                continue
+            magic, serial, total, count, _ = HEAD.unpack_from(data)
+            value = 14695981039346656037 ^ serial ^ count << 32
+            body = data[HEAD.size:HEAD.size + count * ENTRY.size]
+            for word, in struct.iter_unpack("<Q", body):
+                value = (value ^ word) * 1099511628211 % 2**64
+                value ^= value >> 32
+            if magic == 0x3154524144524942 and value == total and serial > best[0]:
+                rows = [ENTRY.unpack_from(body, i * ENTRY.size) for i in range(count)]
+                self.assertEqual(rows, sorted(rows))
+                best = (serial, {r[0]: r[1:] for r in rows}, path)
+        return best[1], best[2]
+
+    def picture(self, system, file):
+        """(width, height, first pixel, kind) as a frontend gets it, or None."""
+        entry = self.table(system)[0].get(fnv(f"/storage/roms/{system}/{file}"))
+        if not entry or not entry[2]:
+            return None
+        block = (self.files / f"{system}.pix").read_bytes()[entry[1] * 512:][:8]
+        c = block[0] | block[1] << 8
+        return entry[2], entry[3], ((c >> 11) * 255 // 31, (c >> 5 & 63) * 255 // 63, (c & 31) * 255 // 31), chr(entry[4])
+
+    def assertColor(self, picture, name):
+        self.assertIsNotNone(picture, name)
+        for got, wanted in zip(picture[2], color_of(name)):
+            self.assertLessEqual(abs(got - wanted), 9, name)
+
+    # ---- matching ----
+
+    def match(self, directory, *names):
+        out = subprocess.run([self.tool.path, "match", self.index, directory], input="\n".join(names) + "\n",
+                             capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
+        return [line.split("\t")[-1] if line != "-" else None for line in out]
+
+    def test_names(self):
+        self.assertEqual(self.tool.run(["Boy and His Blob, A (USA)", "a_boy_&_his_blob", "Pokémon Édition", "Pokémon Édition",
+                                        "Šašek ł", "Final Fight II", "Final Fight 02 [!]", "Bare ~ Streets"], "keys"),
+                         ["boyhisblob", "boyhisblob", "pokemonedition", "pokemonedition", "sasekl", "finalfight2",
+                          "finalfight2", "bare\tstreets"])
+        metroid = "Super Metroid (Japan, USA) (En,Ja)"
+        self.assertEqual(self.match("SNES", "Super Metroid (Japan, USA) (En,Ja)", "super_metroid", "Super Metroid (U) [!]",
+                                    "Super Metroid (E)", "0012 - Super Metroid (USA)", "The Legend of Zelda - A Link to the Past",
+                                    "Zelda - A Link to the Past", "Hoshi no Kirby (Japan)"),
+                         [metroid, "Super Metroid (USA) (Alt)", "Super Metroid (USA) (Alt)", "Super Metroid (Europe)",
+                          "Super Metroid (USA) (Alt)"] + ["Legend of Zelda, The - A Link to the Past (USA)"] * 2 +
+                         ["Kirby & Co ~ Hoshi no Kirby (Japan)"])
+
+    def test_a_box_beats_a_screenshot_and_a_screenshot_beats_nothing(self):
+        self.assertEqual(self.match("SNES", "Chrono Trigger (Japan)", "Rare Thing"), ["Chrono Trigger (USA)", "Rare Thing (Japan)"])
+
+    def test_a_wrong_picture_is_worse_than_none(self):
+        self.assertEqual(self.match("SNES", "Final Fight", "Final Fight 4", "Star Ocean", "Metroid", "Unknown", "Sphere", "()", ""),
+                         [None] * 8)
+        self.assertEqual(self.match("SNES", "Brain Trainer"), ["Brain Trainer - Train Every Day in Minutes (USA)"])
+
+    def test_arcade_names(self):
+        self.assertEqual(self.match("CPS2", "sfa3", "SFA3", "sfa9"), ["Street Fighter Alpha 3 (Euro 980904)"] * 2 + [None])
+
+    # ---- a run ----
+
+    def test_run_and_run_again(self):
+        zipped = self.folder / "z.zip"
+        with zipfile.ZipFile(zipped, "w") as z:
+            z.writestr("readme.txt", "x")
+            z.writestr("bad name.nes", self.contra)
+        self.games({"SNES": {"Super Metroid (USA).sfc": b"1", "super metroid (u).sfc": b"2", "Nothing Known.sfc": b"3" * 100},
+                    "FC": {"dump1.zip": zipped.read_bytes(), "dump2.nes": b"NES\x1a" + bytes(12) + self.contra},
+                    "CPS2": {"sfa3.zip": b"4"}, "OPENBOR": {"mod.pak": b"5"}})
+        result = self.run_once()
+        self.assertEqual((result["games"], result["with"], result["without"], result["failed"]), ("7", "5", "2", "0"))
+        self.assertEqual(len(self.server.asked), 3)     # one request for each different picture
+        width, height, _, kind = self.picture("SNES", "Super Metroid (USA).sfc")
+        self.assertEqual((width, height, kind), (213, 320, "B"))
+        # a linked name is asked for by the name of the real file
+        self.assertColor(self.picture("SNES", "super metroid (u).sfc"), "Super Metroid (Japan, USA) (En,Ja)")
+        for name in ("dump1.zip", "dump2.nes"):
+            self.assertColor(self.picture("FC", name), "Contra (USA)")
+        self.assertIsNone(self.picture("SNES", "Nothing Known.sfc"))
+        self.assertEqual(self.phone_runs(), 1)
+        # Again: nothing to do, so no Wi-Fi, no request and no write.
+        before = {p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in self.files.iterdir()}
+        self.assertEqual(self.run_once()["with"], "5")
+        self.assertEqual((self.phone_runs(), len(self.server.asked)), (1, 3))
+        self.assertEqual({p.name: (p.stat().st_mtime_ns, p.stat().st_size) for p in self.files.iterdir()}, before)
+        # A renamed game takes its picture along.
+        self.games({"SNES": {"Super Metroid (Japan, USA).sfc": b"1"}, "FC": {}, "CPS2": {}})
+        self.assertEqual(self.run_once()["with"], "1")
+        self.assertEqual(len(self.server.asked), 3)
+        self.assertColor(self.picture("SNES", "Super Metroid (Japan, USA).sfc"), "Super Metroid (Japan, USA) (En,Ja)")
+
+    def test_favorites_first(self):
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 101)}})
+        (self.state / "favorites.txt").write_text("system:GBA\n/storage/roms/GBA/Game Number 90 (USA).gba\n")
+        (self.state / "recent.txt").write_text("/storage/roms/GBA/Game Number 80 (USA).gba\n")
+        self.run_once()
+        self.assertEqual({p.split("Number ")[1].split()[0] for p in self.server.asked[:8]} & {"80", "90"}, {"80", "90"})
+        self.assertEqual(len(self.server.asked), 100)
+
+    def test_own_pictures(self):
+        label = bytearray(png(160, 205, (10, 200, 10)))
+        self.games({"SNES": {"Super Metroid (USA).sfc": b"1", "My Hack.sfc": b"2"}, "PICO": {"celeste.p8.png": bytes(label)},
+                    "Ports": {"Some Port.sh": b"#"}})
+        (self.roms / "SNES/images").mkdir()
+        (self.roms / "SNES/images/My Hack-image.png").write_bytes(png(64, 64, (0, 0, 255)))
+        (self.roms / "SNES/images/super metroid (usa).PNG").write_bytes(png(640, 320, (0, 255, 0)))
+        (self.roms / "Ports/someport").mkdir()
+        (self.roms / "Ports/someport/cover.png").write_bytes(png(100, 50, (255, 0, 0), interlace=0))
+        (self.roms / "Ports/someport/gameinfo.xml").write_text(
+            "<gameList><game><path>./Some Port.sh</path><name>x</name><image>./someport/cover.png</image></game></gameList>")
+        self.assertEqual(self.run_once()["with"], "4")
+        self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
+        self.assertEqual(self.picture("SNES", "My Hack.sfc"), (64, 64, (0, 0, 255), "O"))
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc"), (320, 160, (0, 255, 0), "O"))
+        self.assertEqual(self.picture("PICO", "celeste.p8.png")[:2], (128, 128))
+        self.assertEqual(self.picture("Ports", "Some Port.sh"), (100, 50, (255, 0, 0), "O"))
+        # another one in its place, and then none
+        (self.roms / "SNES/images/super metroid (usa).PNG").write_bytes(png(320, 320, (255, 0, 0)))
+        self.run_once()
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[:3], (320, 320, (255, 0, 0)))
+        (self.roms / "SNES/images/super metroid (usa).PNG").unlink()
+        self.run_once()
+        self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[3], "B")
+
+    # ---- what goes wrong ----
+
+    def test_bad_answers(self):
+        names = {i: f"Game Number {i} (USA)" for i in range(1, 9)}
+        good = png(400, 600)
+        self.server.special = {names[1]: [404], names[2]: [b"<html>not a picture</html>"], names[3]: [good[:-300]],
+                               names[4]: [png(7000, 10)], names[5]: [500, 200], names[6]: [404, 200],
+                               names[7]: [good[:200] + b"\0\0\0" + good[203:]]}
+        self.games({"GBA": {n + ".gba": b"x" for n in names.values()}})
+        app = self.start()
+        self.finished(app)
+        result = self.leave(app)
+        self.assertEqual((result["with"], result["without"], result["failed"]), ("3", "5", "0"))
+        count = len(self.server.asked)
+        self.assertEqual(self.run_once()["without"], "5")
+        self.assertEqual(len(self.server.asked), count)     # and it isn't asked again
+
+    def test_asked_to_slow_down(self):
+        self.server.special = {"Game Number 1 (USA)": [429, 429, 200]}
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 4)}})
+        self.assertEqual(self.run_once()["with"], "3")
+
+    def test_network_goes_and_comes_back(self):
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 41)}})
+        port = self.server.server_port
+        self.server.delay = 0.1
+        app = self.start()
+        self.until(lambda: len(self.server.asked) > 10)
+        self.server.shutdown()
+        self.server.server_close()
+        time.sleep(1.5)
+        self.server = Server.__new__(Server)
+        http.server.ThreadingHTTPServer.__init__(self.server, ("127.0.0.1", port), Handler)
+        self.server.asked, self.server.special, self.server.delay, self.server.lock = [], {}, 0, threading.Lock()
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+        app.press("a")
+        self.finished(app)
+        self.assertEqual(self.leave(app)["with"], "40")
+
+    def test_no_wifi_yet(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1"}})
+        self.phone(f"[ -e {self.folder}/joined ] || exit 78\necho ready 10.0.0.2 open; cat >/dev/null")
+        screen = self.folder / "wifi-screen"
+        screen.write_text(f"#!/bin/sh\n[ \"$1\" = --wifi ] && touch {self.folder}/joined\n")
+        screen.chmod(0o755)
+        app = self.start()
+        self.until(lambda: self.phone_runs() == 1)
+        time.sleep(0.5)
+        app.press("a")
+        self.finished(app)
+        self.assertEqual(self.leave(app)["with"], "1")
+        for status in (69, 75):
+            shutil.rmtree(self.files)
+            self.files.mkdir()
+            self.phone(f"exit {status}")
+            app = self.start()
+            time.sleep(0.7)
+            self.assertEqual(self.leave(app)["with"], "0")
+
+    def test_leaving_at_once_keeps_what_is_done(self):
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 301)}})
+        self.server.delay = 0.05
+        app = self.start()
+        self.until(lambda: len(self.server.asked) > 40)
+        began = time.monotonic()
+        done = int(self.leave(app)["with"])
+        self.assertLess(time.monotonic() - began, 2)
+        self.assertGreater(done, 20)
+        self.assertEqual(sum(1 for e in self.table("GBA")[0].values() if e[2]), done)
+        self.server.delay, before = 0, len(self.server.asked)
+        self.assertEqual(self.run_once()["with"], "300")
+        self.assertEqual(len(self.server.asked) - before, 300 - done)
+
+    def test_power_cut(self):
+        """Killed at any moment, and with torn files: nothing wrong is ever shown."""
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 301)}})
+        self.server.delay = 0.02
+        for pause in (0.3, 1.0, 2.3):
+            app = self.start()
+            time.sleep(pause)
+            app.process.kill()
+            app.process.communicate()
+            app.end()
+            self.check_all()
+        self.server.delay = 0
+        self.run_once()
+        self.assertEqual(self.check_all(), 300)
+        newest = self.table("GBA")[1]
+        for damage in ("tail", "middle", "empty", "pixels"):
+            data = bytearray(newest.read_bytes())
+            pix = self.files / "GBA.pix"
+            if damage == "tail":
+                newest.write_bytes(data[:len(data) // 2])
+            elif damage == "middle":
+                data[len(data) // 2] ^= 1
+                newest.write_bytes(data)
+            elif damage == "empty":
+                newest.write_bytes(b"")
+            else:
+                os.truncate(pix, pix.stat().st_size // 2)
+            self.assertEqual(self.run_once()["with"], "300", damage)
+            self.assertEqual(self.check_all(), 300, damage)
+            newest = self.table("GBA")[1]
+
+    def check_all(self):
+        shown = 0
+        for i in range(1, 301):
+            picture = self.picture("GBA", f"Game Number {i} (USA).gba")
+            if picture:
+                self.assertColor(picture, f"Game Number {i} (USA)")
+                shown += 1
+        return shown
+
+    def test_full_card(self):
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 41)}})
+
+        def small():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (1 << 21, 1 << 21))   # the panel file needs 1.4 MB
+        app = self.start(preexec_fn=small)
+        self.until(lambda: len(self.server.asked) >= 25)
+        time.sleep(1)
+        self.assertGreater(int(self.leave(app)["with"]), 10)
+        self.assertGreater(self.check_all(), 10)
+        self.assertEqual(self.run_once()["with"], "40")
+
+    def test_nothing_to_work_with(self):
+        app = self.start()          # no catalogue yet
+        time.sleep(0.5)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.games({})
+        app = self.start()
+        time.sleep(0.5)
+        self.assertEqual(self.leave(app)["games"], "0")
+
+    # ---- the reader ----
+
+    def test_reader_needs_nothing(self):
+        source = self.folder / "reader.c"
+        source.write_text('''#include "bird-art.h"
+int use(const void *t, unsigned long long n, unsigned *to, const void *b) {
+    const struct art_entry *e = art_check(t, n) ? art_find(t, art_hash("/storage/roms/GBA/x.gba")) : 0;
+    if (e) art_draw(to, 720, b, e->width, e->height);
+    return e && art_offset(e, 1) > 0;
+}
+''')
+        subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-ffreestanding", "-nostdlib",
+                        "-O2", "-c", "-I", APP, source, "-o", self.folder / "reader.o"], check=True)
+        needed = subprocess.run(["nm", "-u", self.folder / "reader.o"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(needed.split(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
