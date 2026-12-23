@@ -135,12 +135,21 @@ class Ready(unittest.TestCase):
         return {name: (root/name).read_text() for name in CONTROLS}
 
     def test_same_result_as_the_scripts(self):
+        self.same_result("prepare", "finish")
+
+    def test_both_halves_in_one_go(self):
+        self.same_result("start")
+        # The apps' contract comes last, after everything a game reads or holds.
+        steps = re.findall(r"^bird-ready (\w+) ", (self.root/"var/log/boot.log").read_text(), re.M)
+        self.assertEqual(steps, ["files", "gpu", "prepare", "speed", "controls", "volume", "finish"])
+
+    def same_result(self, *halves):
         want = self.controls(self.made)
         for name, value in CONTROLS.items():
             (self.root/name).write_text(value+"\n")
         before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
         (self.root/"run/bird/application-contract-ready").unlink()
-        for half in ("prepare", "finish"):
+        for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
         self.assertEqual(self.controls(self.root), want)
@@ -177,7 +186,7 @@ class Ready(unittest.TestCase):
             for bad in (text+"\n", text[:-1], text.replace("e", "f", 1) + "x", None):
                 with self.subTest(path=path.name, bad=bad):
                     path.unlink() if bad is None else path.write_text(bad)
-                    for half in ("prepare", "finish"):
+                    for half in ("prepare", "finish", "start"):
                         (self.root/"run/bird/profiles-prepared").write_text("bird-fixed-autostart-v2\n")
                         self.handed_over(half)
                     path.write_text(text)
@@ -194,6 +203,57 @@ class Ready(unittest.TestCase):
             with self.subTest(text=text):
                 (self.root/SYSTEM_CFG).write_text(text)
                 self.handed_over("prepare")
+                self.handed_over("start")
+
+    def test_storage(self):
+        """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""
+        data = self.root/"storage/bird-data"
+        for name, target in (("roms", "ROMS"), ("media", "MEDIA")):
+            (data/target).mkdir()
+            shutil.rmtree(self.root/"storage"/name, ignore_errors=True)
+            (self.root/"storage"/name).symlink_to(data/target)
+        before = sorted(p for p in self.root.rglob("*"))
+        self.assertEqual(self.run_tool("storage").returncode, 0)
+        self.assertEqual(set(self.root.rglob("*")) - set(before), {self.root/"var/log/boot.log"} - set(before))
+        self.assertNotIn("script", (self.root/"var/log/boot.log").read_text())
+        for name in ("storage/roms", "storage/media", "storage/bird-data/ROMS", "storage/bird-data/MEDIA",
+                     "storage/bird-data/Bird/log", "run/bird"):
+            with self.subTest(missing=name):
+                path = self.root/name
+                path.rename(self.root/"away")
+                self.assertEqual(self.run_tool("storage").returncode, 42)
+                if name in ("storage/roms", "storage/media"):
+                    path.mkdir()    # there, and not the same folder
+                    self.assertEqual(self.run_tool("storage").returncode, 42)
+                    path.rmdir()
+                (self.root/"away").rename(path)
+        self.assertEqual(self.run_tool("storage").returncode, 0)
+
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs mounts")
+    def test_storage_view_flags(self):
+        """Real bind mounts, each view with its own state."""
+        script = '''set -e
+        mount --make-rprivate /
+        cd "$1/storage"
+        mkdir -p roms media bird-data/ROMS bird-data/MEDIA
+        mount --bind bird-data/ROMS roms
+        mount --bind bird-data/MEDIA media
+        try() { r=0; "$2" storage || r=$?; [ $r = "$1" ] || { echo "$3: $r"; exit 1; }; }
+        try 0 "$2" plain
+        for flag in ro noexec; do
+            mount -o remount,bind,$flag roms
+            try 42 "$2" $flag
+            mount -o remount,bind,rw,exec roms
+            try 0 "$2" back
+        done
+        mount -t tmpfs none roms
+        try 42 "$2" stacked
+        '''
+        done = subprocess.run(["unshare", "-m", "sh", "-c", script, "sh", self.root, self.tool],
+                              env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)}, capture_output=True, text=True)
+        if "unshare" in done.stderr or "make-rprivate" in done.stderr:
+            self.skipTest("no mounts here: " + done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_rare_cases_go_to_the_scripts(self):
         def made(name, text="x"):

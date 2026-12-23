@@ -373,6 +373,13 @@ warm-series menu, storage, or application medians.
 | `bird-crashlog` | 1475–1496 | 985–1024 | 986–1012 |
 | `bird-bluetooth` | 1476–1483 | 986–997 | 987–995 |
 
+**On a branch for the build after 16** (host tests only): `rocknix-automount` becomes a check in `bird-ready`
+instead of a shell script and no longer waits for `bird-mounts`. `bird-prepare-profiles` and
+`rocknix-autostart` become one process, `bird-ready start`. In the table for A, applications are ready
+at the end of a chain of 13–50, 51–107, 108–166 and 166–262. The second link leaves the chain and the last two
+lose one program start and one reading of every file. Estimate: 60 to 95 ms sooner. `/var/log/boot.log` then has
+the time of each step.
+
 The wait for the start-up scripts (`rocknix-autostart`) is what went. The USB link now
 starts earlier and waits longer for its controller, beside everything else.
 

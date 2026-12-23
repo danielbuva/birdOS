@@ -286,10 +286,12 @@ the menu accepts input. Use 0 for an immediate selection. Each boot contributes
 the wait for the later of storage and application readiness, floored at zero.
 Actual game startup comes after those gates.
 
-The `bird-prepare-profiles` service prepares application profiles early.
-`rocknix-autostart` waits for it before loading the profile. A missing or
-failed handoff reruns preparation inline. Only `999-export`
-can publish readiness, after checking the generated files.
+`rocknix-autostart` runs `bird-ready start`: the profiles, their contract, the
+controls, then application readiness. Its steps are in `/var/log/boot.log` with
+their time since the kernel started. When a file or setting differs it runs the
+start-up scripts, where only `999-export` publishes readiness, after checking
+the generated files. Up to build 16 this was two services,
+`bird-prepare-profiles` and `rocknix-autostart`.
 
 The `pipewire` service powers the speaker up while the sound process loads:
 an `aplay` with empty input opens the internal playback device, and the
