@@ -4,6 +4,7 @@
 The scripts run on an empty made-up card, with every absolute path moved into
 it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
+import hashlib
 import os
 import re
 import shutil
@@ -236,6 +237,26 @@ class Ready(unittest.TestCase):
                 before = state()
                 self.assertEqual(self.run_tool("warm").returncode, 0)
                 self.assertEqual(state(), before)
+
+    def test_background_is_checked_after_the_start(self):
+        folder = self.root/"flash/bird-releases/v1"
+        folder.mkdir(parents=True)
+        (self.root/"proc").mkdir(exist_ok=True)
+        (self.root/"proc/cmdline").write_text("quiet bird_release=v1 rw\n")
+        image = self.root/"flash/bird/launcher-base.xrgb"
+        image.write_bytes(os.urandom(852848))
+        log = self.root/"var/log/boot.log"
+        row = "file\tbird/launcher-base.xrgb\t644\t852848\t" + hashlib.sha256(image.read_bytes()).hexdigest()
+        (folder/"deploy-manifest.tsv").write_text(f"schema\tx\n{row}\nfile\tbird/z\t644\t1\t{'0'*64}\n")
+        done = self.run_tool("picture").returncode
+        if done and "not checked" in log.read_text():
+            self.skipTest("no SHA-256 from this kernel")
+        self.assertEqual(done, 0)
+        with image.open("r+b") as f:
+            f.seek(400000)
+            f.write(b"damage")
+        self.assertEqual(self.run_tool("picture").returncode, 1)
+        self.assertIn("damaged, not used", log.read_text())
 
     def test_storage(self):
         """Accepted as it is, or left to the script. The bind mounts are stand-in links here."""

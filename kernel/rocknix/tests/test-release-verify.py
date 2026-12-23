@@ -58,6 +58,7 @@ def fixture():
     (release / "bird/tool").write_bytes(os.urandom(70001))
     (release / "bird/empty").write_bytes(b"")
     (release / "bird/sub/deep.bin").write_bytes(os.urandom(4096))
+    (release / "bird/launcher-base.xrgb").write_bytes(os.urandom(852848))
     lines = ["schema\tbird-deploy-v1", "release\tdev-current", "target-mode-policy\tfat-capability",
              "source-commit\t" + "0" * 40 + "\tclean",
              "artifact\tdevice-contract\tbird/bird-device-contract.tsv\t" + sha(release / "bird/bird-device-contract.tsv"),
@@ -65,7 +66,8 @@ def fixture():
     lines += [f"input\t{name}\t644\t1\t{ZERO}\tfixture" for name in INPUTS]
     lines += ["dir\tbird\t755", "dir\tbird/sub\t755"]
     for name, mode in (("post-flash.sh", "755"), ("mount-storage.sh", "755"), ("bird/bird-device-contract.tsv", "644"),
-                       ("bird/tool", "755"), ("bird/empty", "644"), ("bird/sub/deep.bin", "644")):
+                       ("bird/tool", "755"), ("bird/empty", "644"), ("bird/sub/deep.bin", "644"),
+                       ("bird/launcher-base.xrgb", "644")):
         path = release / name
         lines.append(f"file\t{name}\t{mode}\t{path.stat().st_size}\t{sha(path)}")
     return lines
@@ -143,7 +145,8 @@ def damage(name, change):
     case(name, after=change)
 
 
-for name in ("post-flash.sh", "mount-storage.sh", "bird/bird-device-contract.tsv", "bird/tool", "bird/sub/deep.bin"):
+PICTURE = "bird/launcher-base.xrgb"
+for name in ("post-flash.sh", "mount-storage.sh", "bird/bird-device-contract.tsv", "bird/tool", "bird/sub/deep.bin", PICTURE):
     def flip(path=name):
         blob = bytearray((release / path).read_bytes())
         blob[len(blob)//2] ^= 1
@@ -171,6 +174,7 @@ for name, text in (("empty", ""), ("upper case", None), ("two newlines", "\n\n")
 damage(".complete missing", lambda: (release / ".complete").unlink())
 damage("selector names another release", lambda: (tmp / "cmdline").write_text("bird_release=dev-other\n"))
 
+HARMLESS = ("extra file in bird (not in the manifest)", ".complete: no newline", ".complete: two newlines")
 accepted = stricter = 0
 for name, lines, ending, after in cases:
     results = []
@@ -188,6 +192,9 @@ for name, lines, ending, after in cases:
     if (combined, combined_reason) != (authority, reason):
         sys.exit(f"FAIL: {name}: with the native check in front the start {'passed' if combined else 'stopped'} "
                  f"({combined_reason.strip()}), the shell alone {'passed' if authority else 'stopped'} ({reason.strip()})")
+    # Only the background may differ, at its right size: that is found later.
+    if after and authority != (name == f"{PICTURE}: one bit" or name in HARMLESS):
+        sys.exit(f"FAIL: {name}: the start {'passed' if authority else 'stopped'}")
     accepted += authority
     if authority and not fast:
         stricter += 1

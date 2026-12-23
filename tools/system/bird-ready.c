@@ -12,18 +12,22 @@
  *   bird-ready prepare   what bird-autostart --prepare leaves behind
  *   bird-ready finish    the rest, up to application-contract-ready
  *   bird-ready start     prepare and finish in one go, as every start does
+ *   bird-ready picture   the rest of the release check: the menu's background
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/if_alg.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
@@ -618,6 +622,65 @@ static void warm(void)
     load(UNIT, text, sizeof text);
 }
 
+/* SHA-256 from the kernel, as the release check uses it. */
+static bool digest(const char *name, char hex[65])
+{
+    struct sockaddr_alg sha = { .salg_family = AF_ALG, .salg_type = "hash", .salg_name = "sha256" };
+    static unsigned char block[65536];
+    unsigned char sum[32];
+    ssize_t n = -1;
+    int file = open(path(name), O_RDONLY | O_CLOEXEC);
+    int sock = socket(AF_ALG, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+    int hash = sock < 0 || bind(sock, (struct sockaddr *)&sha, sizeof sha) ? -1 : accept4(sock, NULL, NULL, SOCK_CLOEXEC);
+    while (file >= 0 && hash >= 0 && (n = read(file, block, sizeof block)) > 0)
+        if (send(hash, block, n, MSG_MORE) != n)
+            break;
+    bool done = !n && read(hash, sum, sizeof sum) == sizeof sum;
+    for (size_t i = 0; i < sizeof sum && done; i++)
+        sprintf(hex + 2 * i, "%02x", sum[i]);
+    if (hash >= 0)
+        close(hash);
+    if (sock >= 0)
+        close(sock);
+    if (file >= 0)
+        close(file);
+    return done;
+}
+
+/* post-flash.sh leaves this file's digest to us: it is half of what it would
+ * have to read before storage is ready, and nothing runs from it. Reading it
+ * now also has it in memory for the first way back to the menu. A damaged one
+ * is hidden, and the menu then draws its plain background. */
+#define PICTURE FLASH "launcher-base.xrgb"
+static int picture(void)
+{
+    static char manifest[512 * 1024];
+    char text[4096], name[256], have[65] = "";
+    ssize_t size = load("/proc/cmdline", text, sizeof text - 1);
+    text[size > 0 ? size : 0] = 0;
+    char *release = strstr(text, "bird_release=");
+    if (!release)
+        return 1;
+    release += strlen("bird_release=");
+    release[strcspn(release, " \n")] = 0;
+    snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
+    size = load(name, manifest, sizeof manifest - 1);
+    manifest[size > 0 ? size : 0] = 0;
+    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
+    if (!end || end - row < 65 || end[-65] != '\t' || !digest(PICTURE, have)) {
+        note("bird-ready picture: not checked\n");
+        return 1;
+    }
+    if (!memcmp(end - 64, have, 64))
+        return 0;
+    note("bird-ready picture: damaged, not used\n");
+#ifndef BIRD_READY_TEST
+    if (mount("/dev/null", PICTURE, NULL, MS_BIND, NULL))
+        note("bird-ready picture: %s\n", strerror(errno));
+#endif
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
@@ -628,7 +691,7 @@ int main(int argc, char **argv)
     }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))
         way++;
-    if (argc != 2 || way == COUNT(ways))
+    if (argc != 2 || (way == COUNT(ways) && strcmp(argv[1], "picture")))
         return 2;
     whole = way == 3;
     prepare = way == 1 || whole;
@@ -643,6 +706,8 @@ int main(int argc, char **argv)
         dup2(bootlog, 2);
     }
 #endif
+    if (argc == 2 && !strcmp(argv[1], "picture"))
+        return picture();
     if (!way) {
         storage();
         return 0;

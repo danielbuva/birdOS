@@ -210,6 +210,9 @@ static const struct service services[] = {
     { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
       .if_exists = "/flash/SYSTEM", .ignore_failure = true,
       .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
+    /* What the release check left for later: the menu's background. */
+    { .name = "bird-picture", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },
     /* The replay loads ramoops. Save how the previous boot ended
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
