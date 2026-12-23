@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
+#include "bird-playlog.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -743,6 +744,7 @@ static bool standby(enum policy policy, struct settings s)
     if (!waking())
         park();
     pause_sticks();
+    bird_playlog('s', 1);
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
     int64_t limit = 0;
     unsigned refused = 0;
@@ -803,8 +805,10 @@ static int resume(int owner)
     clear_flags();
     if (!touch(READY))
         return 1;
-    if (recovered)
+    if (recovered) {
+        bird_playlog('w', 0);
         report();
+    }
     return 0;
 }
 
@@ -867,6 +871,7 @@ int main(int argc, char **argv)
         return 0;
     if (!restore())
         return 1;
+    bird_playlog('w', 0);
     clear_flags();
     close(owner);
     report();

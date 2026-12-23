@@ -164,7 +164,8 @@ case "$cmd" in
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
-                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro")
+                -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro"
+                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")

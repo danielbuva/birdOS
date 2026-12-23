@@ -175,6 +175,25 @@ select_shutdown_mode() {
 	fi
 }
 
+# The playtime journal (docs/PLAYTIME.md): "g" a start, "e" its end, "q" a
+# shutdown. Written only while an installed app says "use play-log", and with
+# builtins, so no launch waits for another program. Without apps it is one
+# failed open. /run/bird/playing holds the address while something runs.
+APPS_LIST=${BIRD_APPS_LIST:-/storage/bird-data/Bird/apps/installed.tsv}
+PLAY_LOG=${BIRD_PLAY_LOG:-/storage/bird-data/Bird/state/play-log}
+PLAYING=${BIRD_PLAYING:-/run/bird/playing}
+play_note() {
+	local apps= up= ignored
+	{ IFS= read -r -d '' apps <"$APPS_LIST"; } 2>/dev/null || :
+	case "$apps" in *$'\tplay-log\n'*) ;; *) return 0 ;; esac
+	IFS='. ' read -r up ignored <"${BIRD_UPTIME_PATH:-/proc/uptime}" || return 0
+	{ printf '\n%s %s %s %(%s)T%s\n' "$1" "$BOOT_ID" "$up" -1 "${2:+ $2}" >>"$PLAY_LOG"; } 2>/dev/null || :
+	case "$1" in
+		g) printf '%s\n' "$2" >"$PLAYING" || : ;;
+		e) : >"$PLAYING" || : ;;
+	esac
+}
+
 # A game that just closed may still be writing its state behind the menu. The
 # screen is already dark. A save that failed keeps its claim, so the second
 # check refuses and lights the panel again.
@@ -246,6 +265,7 @@ request_reboot() {
 		backlight_power 4
 		transition_boost
 	fi
+	play_note q
 	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -270,6 +290,7 @@ request_poweroff() {
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
+	play_note q
 	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -477,7 +498,7 @@ port_notice() {
 }
 
 run_content() {
-	local result kind= port= started= ignored
+	local result kind= port= started= ignored address=
 	if [ "$1" = "$REQUEST" ]; then
 		{
 			IFS= read -r kind
@@ -485,8 +506,11 @@ run_content() {
 			IFS= read -r ignored
 			IFS= read -r port
 		} 2>/dev/null <"$REQUEST"
+		address=$port
 		if [ "$kind" = 3 ]; then started=$(uptime_now); else port=; fi
 	fi
+	[ "$1" != --portmaster ] || address=app:portmaster
+	[ -z "$address" ] || play_note g "$address"
 	transition_boost
 	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
@@ -511,6 +535,7 @@ run_content() {
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
 	wait_content_cleanup
+	[ -z "$address" ] || play_note e "$result"
 	classify_exit_status "$result"
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"

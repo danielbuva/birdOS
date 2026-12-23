@@ -255,7 +255,8 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p' "$SUPERVISOR")"
+APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
@@ -319,6 +320,21 @@ noticed ':'
 sed -i.bak 's/exit 5/exit 143/' "$RUNNER"
 noticed ''
 sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
+# The playtime journal is written only while an installed app asks for it.
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+rm -f "$APPS_LIST" "$PLAY_LOG" "$PLAYING"
+run_content "$REQUEST" >/dev/null || :
+printf 'bird-apps 1\napp\tclock\t1\t1.0\t1\tCLOCK\nend\t1\n' >"$APPS_LIST"
+run_content "$REQUEST" >/dev/null || :
+[ ! -e "$PLAY_LOG" ] && [ ! -e "$PLAYING" ]
+printf 'bird-apps 1\nuse\tplaytime\tplay-log\nend\t1\n' >"$APPS_LIST"
+run_content "$REQUEST" >/dev/null || :
+run_content --portmaster >/dev/null || :
+awk 'NF && $2 == "0a1b2c3d" && $3 ~ /^[0-9]+$/ && $4 > 1700000000 {
+	rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
+printf '%s\n' 'g:/storage/roms/GB/A Game.gb' 'e:5' 'g:app:portmaster' 'e:5' | cmp - "$TMP/marks"
+[ -f "$PLAYING" ] && [ ! -s "$PLAYING" ]
+rm -f "$APPS_LIST" "$REQUEST"
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
@@ -469,6 +485,10 @@ awk '
 	/^SAVE_CONFIG_PROGRAM=/ {print; next}
 	/^BACKLIGHT_POWER=/ {print; next}
 	/^CPU_GOVERNOR=/ {print; next}
+	/^APPS_LIST=/ {print; next}
+	/^PLAY_LOG=/ {print; next}
+	/^PLAYING=/ {print; next}
+	/^play_note\(\) \{/,/^}/ {print; next}
 	/^PERFORMANCE_PROGRAM=/ {print; next}
 	/^TRANSITION_BOOSTED=/ {print; next}
 	/^transition_boost\(\) \{/,/^}/ {print; next}
