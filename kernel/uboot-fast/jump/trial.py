@@ -4,6 +4,7 @@
   trial.py BOOT PAYLOAD OUT          start the build in BOOT (its boot/ tree)
   trial.py BOOT PAYLOAD OUT --hang   the same, but nobody feeds the watchdog
   --kernel FILE   start FILE instead of BOOT's KERNEL, on the installed build too
+  --initrd FILE   start with FILE as the early archive, on the installed build too
   --append TEXT   add kernel arguments, after the ones in the selector
   --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
 
@@ -12,7 +13,7 @@ is mounted, so the watchdog's hard restart cannot damage a mounted partition.
 Use it: without it the trial runs on into the system before the timer ends it.
 
 The card's selector keeps naming the working build, so any restart returns to
-it. BOOT's exact KERNEL and early archive start. Only the device tree differs:
+it. BOOT's exact KERNEL and early archive start, unless told otherwise. Only the device tree differs:
 its watchdog node is disabled, so Linux's driver never stops the 16 s timer
 that birdjump started. This program feeds the timer over USB. A hang anywhere
 before the USB link is up, or in the system later, restarts the handheld into
@@ -49,7 +50,7 @@ def device_tree(blob):
         return path.read_bytes()
 
 
-def image(boot, kernel=None, extra=""):
+def image(boot, kernel=None, extra="", initrd=None):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it."""
     fat32 = runpy.run_path(str(ROOT / "kernel/rocknix/trim/check-release-boot.py"))["fat32_prefix"]
     disk = fat32(b"BIRDTRIAL"[:8], cluster=2)
@@ -63,7 +64,7 @@ def image(boot, kernel=None, extra=""):
     conf = f"LABEL BIRD\n  LINUX /KERNEL\n  INITRD /INITRD\n  FDT /BOARD.DTB\n{append}\n".encode()
     rows = b""
     for name, data in ((b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
-                       (b"INITRD     ", (boot / "bird-initramfs.cpio.gz").read_bytes()),
+                       (b"INITRD     ", (initrd or boot / "bird-initramfs.cpio.gz").read_bytes()),
                        (b"BOARD   DTB", device_tree((boot / "dtb.img").read_bytes())),
                        (b"TRIAL   CON", conf)):
         count = max(1, (len(data) + 1023) // 1024)
@@ -157,6 +158,7 @@ def main():
     parser.add_argument("--check", help="shell command that must pass in the trial")
     parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
     parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
+    parser.add_argument("--initrd", type=Path, help="start with this early archive instead of BOOT's")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
     args = parser.parse_args()
@@ -164,7 +166,7 @@ def main():
     payload = args.payload.read_bytes()
     if payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
-    release, disk = image(args.boot, args.kernel, args.append)
+    release, disk = image(args.boot, args.kernel, args.append, args.initrd)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")
@@ -172,7 +174,7 @@ def main():
     if os.environ.get("BIRD_USB_SLOT") not in ("1", "2"):
         raise SystemExit("trials from memory run on A and B only")
     selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
-    if selected == release and not (args.kernel or args.append):
+    if selected == release and not (args.kernel or args.initrd or args.append):
         raise SystemExit("the card already selects this build: a restart would not leave it")
     same = "cd /flash/bird-releases/%s && sha256sum KERNEL bird-initramfs.cpio.gz deploy-manifest.tsv" % shlex.quote(release)
     ours = subprocess.check_output(["shasum", "-a", "256", "KERNEL", "bird-initramfs.cpio.gz", "deploy-manifest.tsv"],
@@ -209,7 +211,8 @@ def main():
         if trialled() or running() != selected:
             raise SystemExit("the card's own build did not come back")
         # Sooner than the timer means the trial never got as far as hanging.
-        if took < 16:
+        # With its own archive, /none is a program: check/restart-init.c.
+        if took < 16 and not args.initrd:
             raise SystemExit(f"back after {took:.0f} s, before the watchdog could have fired")
         print(f"stopped before mounting and not fed: back in {selected} {took:.0f} s after the start")
     else:

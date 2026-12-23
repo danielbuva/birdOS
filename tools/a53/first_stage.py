@@ -101,6 +101,7 @@ def measure(folder, mode="4x50", busy=0):
     from unicorn import arm64_const as reg
     sys.path.insert(0, str(CHECK))
     import bl31
+    import bl31_restart
     from spl_card import Boot, MMC, sd, spl_marks
     from spl_image import BASE, SIZE, Package
 
@@ -163,6 +164,8 @@ def measure(folder, mode="4x50", busy=0):
         raise ValueError("comparison requires the same ACMD41 script in a single setup")
     atf, proper, dtb = (boot.images[k][0] for k in ("atf", "uboot", "fdt-1"))
     bl31_hash = hashlib.sha256(atf).hexdigest()
+    if bl31_hash == bl31_restart.PATCH["RESTART"]:
+        atf = bl31_restart.PATCH["undo"](atf)    # Differs only in the restart
     notices, _ = bl31.serial(atf, proper, dtb)
     report = summarize(boot.hits, elf["functions"], sum(n for _, n in boot.transfers),
                        boot.words, boot.delays, boot.dma.bytes if boot.dma else 0,

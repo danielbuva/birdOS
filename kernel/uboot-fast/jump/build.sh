@@ -15,6 +15,7 @@
 # Unprefixed patch names still apply only to the U-Boot proper tree.
 # quiet-bl31 suppresses four boot notices in a verified BL31 copy.
 # It needs package and cannot be combined with sleep's replacement BL31.
+# restart-bl31, after it, reloads the watchdog a restart ends in.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
@@ -146,6 +147,8 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             clean|package|spl:*) ;;
             sleep) cat /input/sleep-bl31.bin >/tmp/bl31.bin ;;
             quiet-bl31) python3 /jump-patches/quiet-bl31.py /tmp/reference-bl31.bin >/tmp/bl31.bin ;;
+            restart-bl31) python3 /jump-patches/restart-bl31.py /tmp/bl31.bin >/tmp/restart-bl31.bin
+                mv /tmp/restart-bl31.bin /tmp/bl31.bin ;;
             ticks)
                 sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
                     /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch | patch -p1 --fuzz=0 -s

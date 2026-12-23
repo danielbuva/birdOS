@@ -15,6 +15,7 @@ from unicorn import arm64_const as reg
 
 from spl_image import BASE, Package
 import bl31
+import bl31_restart
 import spl_cache
 import spl_idma
 import spl_marks
@@ -326,6 +327,10 @@ def check_linked(folder, linux_dtb=None, compat=None):
     assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
+    atf = images["atf"][0]
+    assert (hashlib.sha256(atf).hexdigest() == bl31_restart.PATCH["RESTART"]) == ("restart-bl31" in items)
+    if "restart-bl31" in items:
+        images = {**images, "atf": (bl31_restart.check(atf), *images["atf"][1:])}
     quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
     assert quiet == ("quiet-bl31" in items)
     if quiet:

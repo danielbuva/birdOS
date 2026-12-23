@@ -116,6 +116,14 @@ and without a valid control DTB. With the tree present it checks that
 both runtime fixups yield identical packed trees under the same modeled
 L2 geometry. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
 
+`restart-bl31` goes after it. BL31 ends every restart by shortening the
+watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
+watchdog already running, that can miss and leave the unit dark until the reset
+button is pressed. The [patch](jump/patches/restart-bl31.py) adds the reload in
+place of the message after a failed reset. [The check](check/bl31_restart.py)
+runs both versions against two models of the timer. Which model is right is
+only known once a unit has shown it.
+
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
 [card scripts](check/spl_waits.py) check the first setup and the original

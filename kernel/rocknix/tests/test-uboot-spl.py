@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast/check"))
 import bl31
+import bl31_restart
 from spl_idma import chain
 from spl_waits import Attempt
 
@@ -125,6 +126,20 @@ class Notices(unittest.TestCase):
                     bl31.compare(reference, bad, log)
             with self.assertRaises(ValueError):
                 bl31.compare(reference, trial[:-1], log)
+
+    def test_restart_patch_keeps_to_its_five_words(self):
+        code = bl31_restart.PATCH
+        with self.assertRaises(ValueError):
+            code["restart"](bytes(0x8101))    # unpinned input
+        image = bytearray(0x8101)
+        struct.pack_into("<5I", image, code["SITE"], *code["BEFORE"])
+        sha = lambda data: hashlib.sha256(data).hexdigest()
+        after = code["swap"](image, sha(image), code["BEFORE"], code["AFTER"])
+        self.assertEqual(code["swap"](after, sha(after), code["AFTER"], code["BEFORE"]), image)
+        self.assertEqual({i & ~3 for i in range(len(image)) if image[i] != after[i]},
+                         set(range(code["SITE"], code["SITE"] + 20, 4)))
+        with self.assertRaises(ValueError):
+            code["swap"](after, sha(after), code["BEFORE"], code["AFTER"])
 
 
 if __name__ == "__main__":
