@@ -26,7 +26,8 @@ import time
 HERE = Path(__file__).resolve().parent
 BOOT = HERE.parent.parent / 'kernel/bird-boot'
 shared = runpy.run_path(str(HERE / 'check-loader-start.py'))
-FIRST, UBOOT_SECTOR = 32768, 640
+FIRST, UBOOT_SECTOR = 32768, runpy.run_path(str(BOOT / 'package.py'))['UBOOT_SECTOR']
+MARKS = range(1, 7)
 STAGE = 0x4c000000    # the stand-in for the first stage
 RELEASE = '/bird-releases/v0.0.0-check'
 SELECTOR = f'''LABEL BIRD
@@ -111,7 +112,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    int n = klog')
+        source = shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    property("spl", T "chosen/bird,spl-ticks");\n    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         listing = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\n', cwd=work,
@@ -120,12 +121,14 @@ def main():
         run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
         sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
         struct.pack_into('<I', sram, 0x24, 2048)
+        struct.pack_into('<7Q', sram, 0x68, *MARKS, 0x31535042)    # what the first stage leaves
         (work / 'sram').write_bytes(sram)
         proper = (folder / 'u-boot-dtb.bin').read_bytes()
         (work / 'proper').write_bytes(proper)
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
-        (work / 'bird-boot.bin').write_bytes((work / 'build/bird-boot.bin').read_bytes())
+        (work / 'bird-boot.bin').write_bytes(b''.join((work / 'build' / name).read_bytes()
+                                                     for name in ('bird-boot.bin', 'bird-boot.dtb')))
         run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector',
             '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / 'stage')
         kernel = (work / 'zstd').read_bytes()
@@ -171,7 +174,7 @@ def main():
             fault = start + len(kernel) // 1024 if options.get('fault') else 0
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, 90 if who else 100)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl')}
             bad = []
             started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -189,6 +192,8 @@ def main():
             # bird-boot wakes the panel, or leaves all of it to Linux.
             if who == ours and (bool(found['awake']) == bool(strange) or (status and int(status[1]) >= 0)):
                 bad.append('hand-over')
+            if who == ours and found['spl'] != struct.pack('>6Q', *MARKS):
+                bad.append('marks of the first stage')
             if bad:
                 sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said))
             print(f'ok {name}: ' + (f'{who} started Linux' if who else 'nothing started, as it must') +

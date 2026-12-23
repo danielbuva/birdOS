@@ -7,14 +7,15 @@ for a sync after each game.
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
 made-up games. **Own cloud is written too**, and ran against a real Nextcloud 35 and Apache 2.4. Older versions, NAS boxes and
 https with a real certificate were not tried.
-Both need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
+**Syncthing** and **Tailscale** ran as upstream's real programs on a PC, on no handheld either.
+All of them need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
 
 | Way | For | State |
 | --- | --- | --- |
 | [RomM](#romm) | Saves and the game library on your own RomM server | Written |
 | [Own cloud](#own-cloud) | Saves on your own Nextcloud, NAS or other WebDAV server | Written |
 | [Tailscale](#tailscale) | Reaching a home server from outside | Written. Upstream 1.106.8 without a patch, and our screens |
-| Syncthing | Your own devices, without a server | Planned. The same |
+| [Syncthing](#syncthing) | Your own devices, without a server | Written. Upstream 2.2.0 without a patch, and our screens |
 
 Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
 
@@ -87,6 +88,25 @@ anywhere, in every app that uses Wi-Fi.
 - It needs the kernel module `tun`, which birdOS has today and must keep with Wi-Fi.
 - Right after Wi-Fi comes on, our sync apps wait up to 10 s for their server, so a road that is still opening isn't an error.
 
+## Syncthing
+
+Two handhelds, or a handheld and a PC or phone, with no server between them. The other device must be on and running Syncthing at
+that moment.
+
+- **Add a device:** the handheld shows its code as a QR code, the other device adds it, and the handheld asks whether that
+  one is yours. Devices on the same Wi-Fi are listed. Then accept the folder "birdOS saves" there. A second birdOS takes it by itself.
+- **Syncthing never touches birdOS's saves.** On its own it would replace them by date, also beside a game. It keeps a copy
+  in step, `GBA/Game.srm`, in the app's private folder, and [the rules](#the-rules) stand between that copy and the real saves.
+- When two devices changed one save, Syncthing picks one by date and puts the other aside as `sync-conflict`. The app shows that
+  second version and asks. The file goes away only after the answer, and the save that lost is in "Older saves".
+- The daemon runs for the job only and ends with it. It is not a background service as on other handhelds.
+- Devices find each other through the Syncthing project's public servers, and may pass data through its relays, encrypted. These servers
+  see a device code and an address, never saves. Crash and usage reports are off, and so are its own updates.
+- The program is 31 MB, 13.5 MB to download. On a PC it held 29 MB of memory and answered 0.1 s after its start. A sync with
+  nothing to do took about 1.6 s, nearly all of it waiting for news, because Syncthing has no word for "that was all".
+- Tried between two and against a plain Syncthing on one machine. Its public servers and relays were not, because this build machine
+  can't reach them.
+
 ## For another way to connect
 
 A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `have` and `put`;
@@ -100,6 +120,9 @@ Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/bui
 
 For Tailscale: a sign-in with Tailscale's own service, a sync over a phone's hotspot, its memory and the speed of a big download, and that
 Wi-Fi off ends it.
+
+For Syncthing: a sync with a phone on the same Wi-Fi and with one elsewhere, the seconds and memory of it, and that no `syncthing`
+process is left after the app, after a game and after Wi-Fi off.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
 2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.

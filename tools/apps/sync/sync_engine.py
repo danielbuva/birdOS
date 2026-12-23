@@ -50,6 +50,7 @@ class There:
     core: str = ""              # the emulator that wrote it, as the store says
     size: int = -1
     clock: object = None        # the store's clock file that belongs to it
+    rival: bool = False         # a second version the store itself put aside
 
 
 @dataclass
@@ -361,6 +362,7 @@ class Result:
     failed: list = field(default_factory=list)      # (item, reason)
     left: list = field(default_factory=list)        # nothing to do, with the reason in .why
     same: int = 0
+    note: str = ""              # one more thing to say
 
 
 def agreed(home, item):
@@ -392,6 +394,9 @@ class Sync:
         there = item.there
         base = self.base.get(item.title + "|" + item.suffix)
         other = bool(there) and not self.same_core(item)
+        if there and there.rival:
+            item.action, item.why = ASK, "both changed"
+            return item
         item.action, item.why = decide(item.here, there and (there.digest or "?"), base, other)
         return item
 

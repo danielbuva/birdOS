@@ -103,6 +103,13 @@ class Notices(unittest.TestCase):
         wrong = {**before, path: {**reserved, "reg": bytes(16)}}
         with self.assertRaises(AssertionError):
             bl31.check_tree(wrong, {**after, path: wrong[path]})
+        # bird-boot's small tree has neither node. BL31 adds its reserved memory.
+        small = {"": {}, "/soc": {"a": b"b"}}
+        added = {**small, "/reserved-memory": {}, "/reserved-memory/tf-a@40000000": reserved}
+        bl31.check_tree(small, added)
+        for bad in (small, {**added, "/soc": {}}, {**added, "/reserved-memory/tf-a@40000000": {**reserved, "reg": bytes(16)}}):
+            with self.assertRaises((AssertionError, ValueError)):
+                bl31.check_tree(small, bad)
 
     def test_only_calls_to_the_logger_can_change(self):
         reference = bytearray(0x8101)

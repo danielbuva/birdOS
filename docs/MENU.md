@@ -56,8 +56,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: on the branch `dani/project-thread-84y9lo`, host-tested, in no build. It joins `main` once
-build 16 is frozen. Nothing writes the file yet; [APPS.md](APPS.md) owns its format and the installer.
+State: on main after build 16, host-tested, in no installed build. The store's own row stays `later` until dani opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
