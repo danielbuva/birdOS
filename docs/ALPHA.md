@@ -76,7 +76,7 @@ The rest of this page is for the people building birdOS.
 
 ## What blocks each release
 
-Checked against `main` at `0968506` on 2026-12-23, from documents and code. No build
+Checked against `main` at `0968506` on 2026-12-23, and the handoff of `17b68bc`, from documents and code. No build
 or handheld was run for this list. It is the one list: change it here when a line
 is proven or a new blocker turns up.
 
@@ -87,7 +87,7 @@ is proven or a new blocker turns up.
 | What | By what |
 | --- | --- |
 | Updates on the console: install, keep, go back | [On C](ONE_BUILD_UPDATE.md#on-c), on A for build 13, and builds 13 to 15 on A and C through Tools > Update |
-| A power cut during install, go back or repair | Build 16's check of every card write, on the Mac. Two cuts during Keep failed, see below |
+| A power cut during install, go back or repair | Build 16's check of every card write, on the Mac. Keep is not safe yet, see below |
 | One image grows to fill a card | Card A, 2026-12-22, with a permission fix made afterwards. Other sizes pass host tests |
 | L2 + R2 card mode and going back | Card A. Repair of a damaged build ran only in a guest |
 | Rescue tool and updater take a release key and a spare | Host and guest ([limits](ONE_BUILD_UPDATE.md#signing-keys)) |
@@ -99,7 +99,8 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 
 | Work | Size |
 | --- | --- |
-| Build 17 (`84c07774`): sign, its power-cut check, install on A. It fixes Keep. Build 16 does not go on A | Small |
+| **Keep can cost saves after a power cut.** The [safer deletion](SOURCE_SYSTEM_HANDOFF.md) is not on `main`. Write it, check every card write, and put it in the alpha build | Medium |
+| Build 17 (`84c07774`): sign, its power-cut check, install on A. It finishes a cut Keep on the console, but **don't run Keep with it**. Build 16 does not go on A | Small |
 | The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
 | A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
@@ -111,7 +112,7 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 
 | Question | Test |
 | --- | --- |
-| Is every save safe after a cut during Keep with build 17, also after a repair on a computer? With builds 15 and 16 a repair emptied 1 of 120 saves at two of four cut points | The updates thread's run with build 17's files. macOS and Windows disk checkers are not tried. Until then, copy the saves before any repair |
+| Is every save safe after a cut during Keep with the safer deletion, also after a repair on a computer? In the worst case tried with build 17, `fsck.exfat -y` emptied 60 of 120 saves | The same cut and repair runs on the new build. macOS and Windows disk checkers are not tried. Until then, copy the saves off before a computer sees the card |
 | Does a stranger's path work? | Write the public image with Raspberry Pi Imager to a new card, follow [INSTALL](INSTALL.md) on a console: first start fills the card, copied games appear, saves work, an update installs |
 | Does the exact build work in daily use? | [HANDHELD_CHECKS](HANDHELD_CHECKS.md#what-needs-a-person) 1 to 5 and 14 to 17 on it |
 | What do Windows and macOS do with the visible BIRD drive? | macOS was checked on a card. Copying files to BIRD by hand, and Windows, were not |
