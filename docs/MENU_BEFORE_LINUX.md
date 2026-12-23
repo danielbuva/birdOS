@@ -1,5 +1,73 @@
 # Can birdOS have a working menu before Linux?
 
+**State, 2026-12-23: analysis only, nothing here is built.** Our review first, then [Codex's study](#codexs-study).
+
+## Review
+
+**The verdict holds: no menu in `bird-boot`. Its headline comparison doesn't.** It makes Linux with the
+[finer split](KERNEL_SPLIT.md#the-finer-split) look faster (325 ms) than a menu in the loader (347 / 398 ms).
+The two are counted by different rules: the Linux numbers have light the moment the panel switches its picture on, the loader's wait
+120 ms more before the backlight. By one rule for both (all E, usable menu with light, ms after a restart of A):
+
+| | Light as soon as the picture is on | Light 120 ms after that |
+| --- | ---: | ---: |
+| Linux, current plan with the early panel wake | 520 | 640 |
+| **Linux with the finer split** | **325** | **445** |
+| Menu in `bird-boot`, original / revised panel | about 227 / 278 | 347 / 398 |
+| The loader's menu is sooner than the split by | 98 / 47 | 98 / 47 |
+
+The left column is what our Linux does by its source: `bird-early.sh` switches the backlight on by itself, before the picture comes. Whether that flashes, nobody has filmed.
+
+**Why it is still a no:**
+
+- **Nobody pressed that early.** The quickest first press in 103 starts came 108 ms after the menu was usable. By then Linux's own menu is there with the split.
+  Those menus came later than this one would, so a button held from the start is not covered.
+- **A game starts no sooner.** With the split in both, about 1251 to 1302 ms against 1229 to 1244, because applications decide it.
+- **With the split the loader jumps at about 170 ms, before either panel can show a picture** (223 / 274). So the menu could never be the loader's alone:
+  a processor core of its own would have to draw and read buttons while Linux starts around it. That is the hardest part of the whole study, for 50 to 100 ms.
+
+### Do 520 and 325 rest on the same assumptions?
+
+Yes, and on those of [KERNEL_SPLIT](KERNEL_SPLIT.md). 520 is the [loader study's](LOADER_STUDY.md#how-low-it-can-go) 521. 325 is that minus 40 (both size cuts), 35 (late archive)
+and 120 (split), the fast end of our 320 to 360. Both have the same 27 + 129 ms from the jump to the menu and light at picture-on. 325 needs all three steps, of which
+none has started a handheld from its card. The panel doesn't hold it back: its wake is sent by about 154 ms at the latest, before the jump, and its 120 ms are over by 274.
+**Below about 0.27 s on the revised panel and 0.22 on the original the panel itself becomes the limit,** whatever Linux does.
+
+### Why is the revised panel slower?
+
+"Revised" is the other screen Anbernic builds in, not a second version of the design. Its panel file asks for longer waits: 10 ms instead of 1 in reset, 50 instead of 10
+after it, and 2 ms more of commands. Together 51 ms (M, read from [the files](../kernel/uboot-fast/panel/panel-files.h)). The two 120 ms waits are the same. It only shows in the loader rows, because
+Linux comes later than both panels. A, B and C have the original one.
+
+### The background alone
+
+**Not now.** It is the simpler half, because the display repeats a finished picture without a processor. But it shows a menu nobody can use yet, and:
+
+| Against | Background sooner, original / revised | Usable menu |
+| --- | ---: | ---: |
+| The current plan, 520 | about 300 / 245 ms | 15 ms later |
+| The finer split, 325 | about 100 / 50 ms | 15 ms later |
+
+- The 15 ms are the picture's 349 KB, read before the kernel. By our order a later usable menu is not a fair price for an earlier picture.
+- With the split the jump comes before picture-on, so Linux would have to send that command itself, before its drivers run. That is new work the study's background row doesn't count.
+- It needs the display taken over without a reset, which is the same hard Linux part as for the full menu.
+
+**When to look again:** if the split fails in the emulator and the film shows that first light still matters. Then the gain is the larger row.
+
+### What was checked
+
+| | Result |
+| --- | --- |
+| Arithmetic of the timeline and the game table | Right. One start point differs: it begins the panel at 90 ms, our loader table adds up to about 80. That would make its loader rows 10 ms faster and changes no verdict |
+| Dependency list | The five groups repeat exactly on the same 66,366 pieces. Three of the packed sizes packed again: within 0.1 to 1 percent. The groups are sorted by name, so they show a scale, not what can go |
+| Reset audit | Complete against build 15's device tree: every enabled block with a reset line is in it. The resets it saw run are in the trace, buttons and panel pins match the tree |
+| Deadlines, storage and application times | The same as in [APPS_READY_PATH](APPS_READY_PATH.md#deadlines-when-could-a-person-first-need-it) |
+| Not checked | Its takeover contract beyond reading, and every light time. Those need a camera |
+
+## Codex's study
+
+The text below is Codex's. Its 347 / 398 against 325 is corrected above.
+
 **No-go for putting the menu in bird-boot. Go with early panel wake and one
 Linux launcher.** The screen leaves room for a real gain. The difficulty is
 keeping the menu working *while Linux starts*. A loader that stops at the jump
