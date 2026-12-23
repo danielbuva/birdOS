@@ -359,6 +359,7 @@ on purpose (hangup, interrupt or terminate) still stops the supervisor, and
 bird-init does not restart that supervisor. A normal start runs none of this.
 [check-menu-crash-guest.sh](tools/cloud/check-menu-crash-guest.sh) runs all cases
 under the real bird-init, with stand-ins for the menu, game and message screen.
+A menu that is [not ours](docs/FRONTENDS.md#adding-one) gets one crash, then ours starts.
 
 - No `KERNEL.fallback`, fallback extlinux selector, root fallback DTB, alternate
   UI, or release-scoped boot-attempt journal is installed.

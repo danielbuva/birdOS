@@ -45,7 +45,8 @@ echo $((n + 1)) >/run/menus
 IFS=, read -ra steps <<<"$plan"
 step=${steps[n]:-stay}
 read -r up _ </proc/uptime
-echo "GUEST menu $((n + 1)) $step uptime=$up" >/dev/console
+case $0 in /flash/*) menu=menu ;; *) menu='menu of another' ;; esac
+echo "GUEST $menu $((n + 1)) $step uptime=$up" >/dev/console
 case $step in undrawn) kill -SEGV $$ ;; hang) exec sleep 1000 ;; esac
 : >/run/bird/bird-first-frame-ready
 sleep 1
@@ -59,12 +60,20 @@ case $step in
 esac
 exec sleep 1000
 GUEST
+    # The program for later of another menu, whose early one has just left.
+    mkdir "$root/usr/lib/bird-frontends"
+    cp "$root/flash/bird/bird-launcher" "$root/usr/lib/bird-frontends/other"
     cat >"$root/init" <<'GUEST'
 #!/bin/sh
 mount -t devtmpfs dev /dev
 mount -t proc proc /proc
 mount -t sysfs sys /sys
 mount -t tmpfs run /run
+if grep -q other=1 /proc/cmdline; then
+    mkdir -p /run/bird
+    echo other >/run/bird/bird-first-frame-ready
+    echo 13 >/run/bird/bird-launch-action
+fi
 (
     # Supervisor gone for five seconds: the last picture stays for good.
     gone=0
@@ -79,20 +88,20 @@ mount -t tmpfs run /run
 ) &
 exec /usr/lib/systemd/systemd
 GUEST
-    chmod 755 "$root/init" "$root"/flash/bird/*
+    chmod 755 "$root/init" "$root"/flash/bird/* "$root"/usr/lib/bird-frontends/*
     (cd "$root" && find . -print0 | cpio -0 -o -H newc --quiet --owner=0:0 | gzip -n) >"$out"
 }
 
 guest() {
     "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=3 -accel tcg -cpu cortex-a53 -smp 2 \
         -m 1024 -nodefaults -nographic -serial stdio -nic none -no-reboot -kernel "$1" -initrd "$2" \
-        -append "rdinit=/init console=ttyAMA0 loglevel=6 panic=-1 plan=$3" </dev/null | tr -d '\r' |
+        -append "rdinit=/init console=ttyAMA0 loglevel=6 panic=-1 plan=$3 ${4:-}" </dev/null | tr -d '\r' |
         grep -aE 'GUEST|Power down|panic|supervisor' || :
 }
 
 expect() {
     local name=$1 plan=$2 menus=$3 want=$4
-    got=$(guest "$image" "$initrd" "$plan")
+    got=$(guest "$image" "$initrd" "$plan" "${5:-}")
     printf '== %s (%s)\n%s\n' "$name" "$plan" "$got"
     [[ $(grep -c 'GUEST menu' <<<"$got") = "$menus" && $got == *'Power down'* && $got == $want ]] || {
         echo "FAIL $name"
@@ -114,6 +123,10 @@ case ${1:-} in
             [[ $want != '*' || $got != *KEEPS* ]] || failed=1
             [[ $got != *FROZEN* ]] || failed=1
         done
+        expect 'another menu' game,game,off 3 '*another 1*another 2*another 3*' other=1
+        expect 'another menu crashes once' crash,game,off 3 '*another 1*THE MENU STOPPED*menu 2*menu 3*' other=1
+        [[ $got != *'another 2'* ]] || failed=1
+        expect 'another menu never draws' undrawn,off 2 '*another 1*THE MENU STOPPED*menu 2*' other=1
         [[ $failed = 0 ]] && echo ok
         ;;
     *) sed -n 2,13p "$0" >&2; exit 2 ;;
