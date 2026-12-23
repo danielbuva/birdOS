@@ -68,6 +68,20 @@ The item `fit-direct` is a second proposal, independent of it: the first stage
 reads BL31 and U-Boot proper straight to their address instead of copying them
 byte by byte. See [a faster loader start](../../docs/LOADER_START.md).
 
+For [first-stage experiments](../../docs/FIRST_STAGE_RESULTS.md), use
+`spl:NAME` with `package` to apply `jump/patches/NAME.patch` to the SPL
+after 0110 and 0103. Unprefixed patch names still target proper. Each
+package includes the matching `spl.elf`. Keep the first build unchanged
+as a reference. To check a package that adds `spl:twsi-reset-2ms` against
+that reference, use the two output directories with Python's Unicorn
+and either LLVM's `nm` and `objcopy` or the corresponding AArch64
+binutils. On the Mac, set `CROSS_COMPILE=/opt/homebrew/opt/llvm/bin/llvm-`
+in the environment for this check.
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-dram.py --compare "$REFERENCE" "$CANDIDATE"
+```
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.

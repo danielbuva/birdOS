@@ -2,7 +2,8 @@
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 The [baseline and direct FIT reads](FIRST_STAGE_BRIEF.md#work-in-this-order)
-passed. Next is the SPL power bus reset wait. The installed and
+passed. The SPL power bus reset change is awaiting its linked build
+and comparison. Other birdOS builds have priority. The installed and
 accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
@@ -22,6 +23,8 @@ placement and error paths. It cannot measure latency.
 | Counted | Saved SPL bus reset | Two linked sites request 20,000 µs, one on the setup path and one on bus recovery. Setup executes one reset in each register replay |
 | Counted | `fit-direct` in isolation | 475,136 bytes. 849 sectors in 5 reads. Only the 35,848-byte control DTB moves, 8 bytes at a time |
 | Counted | QEMU SD cases | 29 baseline and 53 direct, including each read failed separately in all 7 SD modes and a preinitialized control |
+| Counted | Reset comparison harness | 42 pairs of simulated starts. The rehearsal changed the delay arguments in memory only |
+| Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
 | Estimate | [Direct reads alone](LOADER_START.md#the-estimate) | 55 to 125 ms saved on an ordinary start |
 | Estimate | B restart targets from the [brief](FIRST_STAGE_BRIEF.md#goal) | About 157 ms for Loader 1 and towards 100 ms for Loader 2 |
 
@@ -58,3 +61,44 @@ proper failure returned an error. SPL ignores a failed tree read, but the
 last sector of proper cleared even a pre-existing DTB header. Withholding
 that sector tail in a negative control made the check fail. FEL placement
 passed. None of these tests starts a handheld.
+
+### Power bus reset in SPL — build pending
+
+The previous builder applied `twsi-reset-2ms` in proper's tree. An independent
+SPL build used only 0110 and 0103. The new `spl:twsi-reset-2ms` item targets
+that independent build. It needs `package`. The builder now saves the
+selected SPL's ELF next to the loader. The
+[comparison](../kernel/uboot-fast/README.md#build) reproduces the flat
+image before it uses any ELF symbol and requires the accepted SPL as
+its reference.
+
+On the saved image I found `str wzr, [x19, #24]`, `mov x0, #20000`,
+`bl 0x24fbc` at both resets. The two delay arguments are at `0x25a88`
+and `0x25cc4`. For a test of the checker I substituted 2,000 for 20,000
+in those instructions in memory. The rehearsal passed, and the checker
+rejected the unchanged arguments. **The candidate still needs a build,
+a disassembly and a comparison against the packaged SPL.**
+
+The cases include seven RAM geometries for each type, three slow strap
+responses and a refused LPDDR3 supply, with STOP idle and with its poll
+exhausted. Six more run the linked I²C driver down to the registers,
+including a bus error that forces the recovery reset and a rejected
+write to the RAM rail. Compare every register access, PMIC operation,
+RAM probe, geometry attempt, delay and final size. Only the delay
+immediately following each bus reset can differ.
+
+## Host checks
+
+I split the requested host-test selection to keep the brief's ban on
+running `bird-fel.sh`, even with a stand-in. The image tests and digest
+check in `test-uboot-fel.py` passed (13 cases). I did not run the ten
+helper cases that invoke that script. The loader image check itself
+reads a file on the Mac.
+
+Of the other suites, nine passed and three skipped on this Mac. The
+LPDDR3, CPU-idle and sleep source builds need a native cross GCC and
+SWIG. The latter two also need the sleep inputs. With Homebrew's
+libfdt available, Apple Clang 21 treats the existing 16-byte panel
+magic initializer as an error under `-Werror`. The unchanged panel
+fixture passed all 68,270 checks when rerun with
+`-Wno-error=unterminated-string-initialization`.

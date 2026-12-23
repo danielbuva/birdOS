@@ -10,12 +10,14 @@
 # The reference SPL and BL31 are ROCKNIX 20260701's. Both are rebuilt here from
 # the pinned archives and must match its bytes.
 # 0110 (docs/LPDDR3.md), alone or with 0103, also needs a new SPL. It is built
-# from the plain tree with only those patches, after that tree has reproduced
-# the reference SPL, and loader.bin then starts with it.
+# from the plain tree after reproducing the reference SPL. For a package,
+# spl:NAME applies patches/NAME.patch there only, after 0110 and 0103.
+# Unprefixed patch names still apply only to the U-Boot proper tree.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
-# Outputs payload.bin, the linked ELF and nm map per variant. No raw area,
+# Outputs payload.bin, the linked ELF and nm map per variant. Packages also
+# keep the ELF of the SPL actually used for offline checks. No raw area,
 # selector or installer is produced. Every other variant gets
 # harness-watchdog.patch, which run.py requires.
 set -eu
@@ -40,7 +42,11 @@ case ",$(echo "$*" | tr ' =' ',,')," in
 *) SLEEP_BL31= ;;
 esac
 for spec in "$@"; do
-    case ",${spec#*=}," in *,sleep,*) case ",${spec#*=}," in *,package,*) ;; *) fail 'sleep needs package' ;; esac ;; esac
+    case ",${spec#*=}," in
+        *,package,*) ;;
+        *,sleep,*) fail 'sleep needs package' ;;
+        *,spl:*,*) fail 'SPL patches need package' ;;
+    esac
 done
 mkdir -p "$OUT"
 # A long build must not pick up patches edited meanwhile.
@@ -96,18 +102,27 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
     prepare
     build spl/sunxi-spl.bin
     cp spl/sunxi-spl.bin /tmp/reference-spl.bin
+    cp spl/u-boot-spl /tmp/reference-spl.elf
     echo "0bef5378bc25e4597512fc302f90fa6afe994e3eff09a7a6d16fc3e95b95f26c  /tmp/reference-spl.bin" | sha256sum -c - >/dev/null
     for spec in "$@"; do
         name=${spec%%=*}; items=${spec#*=}
         cp /tmp/reference-spl.bin /tmp/spl.bin
-        case ",$items," in *,0110,*)
+        spl_elf=/tmp/reference-spl.elf
+        case ",$items," in *,0110,*|*,spl:*,*)
             prepare
             for item in 0110 0103; do
                 case ",$items," in *",$item,"*) cat /recipe/optional/$item-*.patch | patch -p1 --fuzz=0 -s ;; esac
             done
+            for item in $(echo "$items" | tr , " "); do
+                case $item in
+                    spl:*) patch -p1 --fuzz=0 -s <"/jump-patches/${item#spl:}.patch" ;;
+                esac
+            done
             build spl/sunxi-spl.bin
             test "$(wc -c <spl/sunxi-spl.bin)" = 40960
-            cp spl/sunxi-spl.bin /tmp/spl.bin ;;
+            cp spl/sunxi-spl.bin /tmp/spl.bin
+            spl_elf=/tmp/spl.elf
+            cp spl/u-boot-spl "$spl_elf" ;;
         esac
         prepare
         cp /tmp/reference-bl31.bin /tmp/bl31.bin
@@ -119,7 +134,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         esac
         for item in $(echo "$items" | tr , " "); do
             case $item in
-            clean|package) ;;
+            clean|package|spl:*) ;;
             sleep) cat /input/sleep-bl31.bin >/tmp/bl31.bin ;;
             ticks)
                 sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
@@ -144,6 +159,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
         dd if=u-boot-sunxi-with-spl.bin of=/result/$name/u-boot.itb bs=40960 skip=1 status=none
         python3 /input/time.py /result/$name/u-boot.itb 1782880730 1782880744
         if [ "$package" = 1 ]; then
+            cp "$spl_elf" /result/$name/spl.elf
             cat /tmp/spl.bin /result/$name/u-boot.itb >/result/$name/loader.bin
         fi
         cp u-boot /result/$name/u-boot.elf
