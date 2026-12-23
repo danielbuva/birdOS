@@ -240,13 +240,13 @@ absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
 absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5'
 absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC'
 absent+=' PLATFORM_MHU'
+absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ'
 boot_cut_group=none
 case "$boot_cut_group" in
     none) ;;
     sdam) absent+=' NVMEM_SPMI_SDAM' ;;
     mdio) absent+=' MDIO_SUN4I' ;;
     thermal) absent+=' THERMAL_MMIO' ;;
-    mbus) absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ' ;;
     devfreq-event) absent+=' PM_DEVFREQ_EVENT' ;;
     devfreq-passive) absent+=' DEVFREQ_GOV_PASSIVE' ;;
     *) echo "unknown boot cut group: $boot_cut_group" >&2; exit 2 ;;
