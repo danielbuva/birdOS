@@ -221,7 +221,7 @@ unless it says measured.
 | 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), [source](../kernel/bird-boot/README.md). It started A once from memory on 2026-12-23: menu 129 ms, storage 427, applications 780 in kernel time, as usual. **Ten starts each on A from memory, the same day: 306.5 ms from its first mark to Linux (306.3 to 306.8) against 363.2 for Loader 2's U-Boot (363.2 to 363.4), so 57 ms sooner.** Kernel step 264.9 against 252.3, early archive 34.6 against 35.6. In Linux nothing moved: menu 128 against 129.5, storage 427 against 429.5, applications 790 against 795. A start from memory has no BL31 pass, so what that saves comes on top. A [loader file](../kernel/bird-boot/README.md#into-a-loader-file) with it passes the first stage's replays (emulated). BL31 then also saves 4.2 million of its 5.5 million instructions, because the tree it searches is 336 bytes instead of 35 KB. Next: why its kernel step is 12.6 ms longer, then the file, reviewed |
 | 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game`. Timing marks are on main |
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A for trial** since 2026-12-23 (`3b970cbb`, dani's typed OK, A only). [Result](FIRST_STAGE_RESULTS.md#loader-2-on-a) |
-| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
+| 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) paused for the split by function, about 120 ms (idea 3 below) |
 | 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init`. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later, storage and profiles in one `bird-ready` | **85 ms to applications (measured on A)**: 715 ms against 800, n=8 each, and no late start among the 8 | the next build | **On main, installed nowhere** since 2026-12-23. The kernel part alone gives about 20 ms, `bird-ready` alone 30 |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
@@ -236,9 +236,15 @@ unless it says measured.
    near 130, with every wait kept. The panel's own status proves it is awake. It stays off until dani has watched it once.
 2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
    `bird.unfinished=1` in the selector, so it can't come before that.
-3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
-   trace, not a plan. Every module must be there before its first user, and device numbers must stay. The set is Dot's
-   (`dot/board-kernel`), the list for more comes from the audit's trace.
+3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
+   gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
+   `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
+   - **Dot's set of modules is paused**, not dropped. It gives 21 to 28 ms alone and about 1 after the split, so it is
+     the way on if the split stops at one of its steps.
+   - **Late code is handled like a module that arrives:** Linux already has the routines that settle processor-specific places and switches for a
+     module when it is loaded. The late half needs the same at its arrival, not a patching method of its own.
+   - **It must cost games nothing:** after the arrival the kernel's code is mapped in blocks as large as today's, and hot functions stay in front.
+   - Late code needs a checksum of its own before anything in it runs, and reads of constants inside it wait like jumps into it.
 4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
    ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
    [BIRD's 70 files as one hashed pack](BIRD_PACK.md) gains about 30 ms alone and 10 to 15 after this, so it waits for that answer.
@@ -553,6 +559,8 @@ To take one out of a build: install `Image.lz4` instead of `Image.zst` in card.p
 in early.sh, or leave `bird-release-verify` out of the early archive's worker list.
 
 ### Modules in the smaller kernel
+
+**Paused 2026-12-23** for the [split by function](KERNEL_SPLIT.md#the-finer-split), after which this set is worth about 1 ms.
 
 Changed from the recipe's configuration, giving 5,248,893 bytes. "Who" comes
 from reading our source and is not a trace.

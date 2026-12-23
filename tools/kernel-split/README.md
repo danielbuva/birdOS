@@ -31,6 +31,9 @@ returns one path, possibly through a table or a conservative root.
 `*` expands to the remaining intervals. A wildcard is an absence of
 proof. Never turn this inventory into a linker script.
 
+`ran.txt` lists the names of the functions that ran in the boot audit's whole start.
+It is the starting list for the split by function, where a miss waits instead of crashing.
+
 ## Repeat on the host
 
 Use the exact inputs in the study. The trace plugin has fixed addresses
