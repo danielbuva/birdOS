@@ -506,9 +506,9 @@ portmaster-runtime, which waits for task 44.
 | D-Bus | ≈0.8 MB | PID 1, only for Bluetooth or the network; bird-init calls dbus-send | keep | Both daemons need it. Build without X11 |
 | Other D-Bus tools | ≈0.3 MB | Nobody | remove | Session and debugging tools |
 | Kernel module tools | ≈0.3 MB | bird-dev, bird-bluetooth and udevd, when a driver loads | keep | Links OpenSSL to print module signatures. Build without it |
-| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it |
+| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it. `tun` loads only for the Tailscale app |
 | Kernel modules: Bluetooth | ? | bird-bluetooth, when switched on | part | Goes with Bluetooth |
-| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, tunnels, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
+| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
 | Kernel modules: USB and the rest | ? | bird-dev, when an accessory is plugged in; crash log and zram at start | keep | USB pads, drives, sound and network adapters. Later the usb-host part |
 | Bluetooth daemon | ≈2.0 MB | PID 1, when Bluetooth is switched on | part | Goes with Bluetooth |
 | Bluetooth tools | ≈3.4 MB | Nobody. bird-bluetooth pairs by itself | remove | bluetoothctl, btmon, hcitool, obexd and test tools |

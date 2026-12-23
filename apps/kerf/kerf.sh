@@ -19,4 +19,10 @@ if [ ! -e "$HOME/demo" ] && [ -z "$(ls -A "$samples" 2>/dev/null)" ]; then
 fi
 
 export KERF_DATA=$HOME KERF_SAMPLES=$samples KERF_EXPORT=$BIRD_MEDIA/LISTEN/Kerf KERF_START=load
-exec "$BIRD_APP/bin/kerf" --fullscreen
+before=$(ls "$KERF_EXPORT" 2>/dev/null)
+# The exit chord signals this script too. It stays to say whether a song was exported.
+trap : TERM
+"$BIRD_APP/bin/kerf" --fullscreen
+status=$?
+[ "$(ls "$KERF_EXPORT" 2>/dev/null)" = "$before" ] || : >"${BIRD_CHANGED:-/dev/null}"
+exit $status

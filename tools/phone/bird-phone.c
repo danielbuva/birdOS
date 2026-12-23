@@ -173,12 +173,22 @@ static pid_t network(const char *word, int *done)
 /* Programs of installed apps that waited for a connection, such as achievements
  * to hand in (docs/APPS.md#hooks). They hold Wi-Fi like any other job: the lock
  * is a file of theirs, so it goes when the last of them ends. */
-static void hooks(void)
+static int hooks_hold(void)
 {
-    int lock = access(PHONE_SCOPE, X_OK) ? -1 : openat(run_folder, "users", O_RDWR); /* not CLOEXEC */
+    int lock = access(PHONE_SCOPE, X_OK) ? -1 : openat(run_folder, "users", O_RDWR | O_CLOEXEC);
+    if (lock >= 0 && flock(lock, LOCK_SH | LOCK_NB)) {
+        close(lock);
+        lock = -1;
+    }
+    return lock;
+}
+
+static void hooks(int lock)
+{
     if (lock < 0)
         return;
-    if (!flock(lock, LOCK_SH | LOCK_NB) && !fork()) {
+    if (!fork()) {
+        fcntl(lock, F_SETFD, 0); /* theirs from here on */
         execl(PHONE_SCOPE, PHONE_SCOPE, "hook", "online", (char *)NULL);
         _exit(127);
     }
@@ -192,6 +202,29 @@ static int reap(pid_t pid)
         if (errno != EINTR)
             return 127;
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
+}
+
+/* Programs that live as long as the connection, such as a private network.
+ * They hold no lock, so they never keep Wi-Fi on. Starting returns at once,
+ * stopping when none is left, after two seconds at most. */
+static void wifi_hooks(bool start)
+{
+    if (access(PHONE_SCOPE, X_OK))
+        return;
+    pid_t pid = fork();
+    if (!pid) {
+        execl(PHONE_SCOPE, PHONE_SCOPE, "hook", start ? "wifi" : "stop", start ? NULL : "wifi", (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0)
+        reap(pid);
+}
+
+/* Every way down goes through here. */
+static pid_t network_stop(int *done)
+{
+    wifi_hooks(false);
+    return network("stop", done);
 }
 
 /* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper. */
@@ -244,8 +277,11 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
             start = 0;
             on = !status;
             if (on) {
+                /* Held before anyone hears "ready": a short job may end at once. */
+                int lock = hooks_hold();
                 say_ready();
-                hooks();
+                wifi_hooks(true);
+                hooks(lock);
             } else
                 say_state("failed\n");
         }
@@ -273,7 +309,7 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
         reap(start);
     }
     int done = -1;
-    pid_t stop = network("stop", &done);
+    pid_t stop = network_stop(&done);
     if (stop > 0)
         reap(stop);
     unlinkat(run_folder, "state", 0);
@@ -369,7 +405,7 @@ static int off(void)
     if (flock(keeper, LOCK_EX | LOCK_NB) || flock(users, LOCK_EX | LOCK_NB))
         return 0; /* it's being looked after */
     int done = -1;
-    pid_t stop = network("stop", &done);
+    pid_t stop = network_stop(&done);
     unlinkat(run_folder, "state", 0);
     unlinkat(run_folder, "linger", 0);
     return stop > 0 ? reap(stop) : 1;

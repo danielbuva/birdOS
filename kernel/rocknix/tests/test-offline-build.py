@@ -570,10 +570,11 @@ class OneBuild(BuildFixture):
                 refused("RSA public keys", body, sig, root/"p")
 
     def test_a_build_names_its_loaders(self):
-        first, second = u.LOADERS
+        first, second, *_ = u.LOADERS
         self.assertEqual(first, u.LOADER)
-        both = u.verify_build(self.bundle("v2", 2, 1), self.pub, second)
-        self.assertEqual(set(both["loaders"]), {first, second})
+        path = self.bundle("v2", 2, 1)
+        for loader in u.LOADERS:
+            self.assertEqual(set(u.verify_build(path, self.pub, loader)["loaders"]), set(u.LOADERS))
         for release, only, other in (("v3", first, second), ("v4", second, first)):
             with patch.object(u, "LOADERS", {only: 1}):
                 path = self.bundle(release, 3, 1)

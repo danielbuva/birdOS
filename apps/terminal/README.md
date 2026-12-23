@@ -30,7 +30,7 @@ It is Bash as root in `/storage`. A note says so once. The history is written af
 ## What it costs
 
 Measured on an x86-64 computer, so direction only: 1.5 MB of its own memory, 1.8 MB after a million lines, and those took 1.7 s to
-arrive with a picture at least every 12 ms. No process and no wakeup while nothing changes. The package is about 200 KB.
+arrive with a picture at least every 12 ms. No process and no wakeup while nothing changes. The package is 75 KB.
 
 `terminal.c` keeps the lines that scrolled away as cells, only as long as their text. Only rows that changed are drawn.
 

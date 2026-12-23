@@ -317,6 +317,25 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "echo 1 >/sys/kernel/rcu_expedited || :"
 		next
 	}
+	# /proc/cmdline is normally one newline-terminated line. Keep the
+	# exact stock word splitting, and fall back to cat for unusual input
+	# (including multiple lines or a failed read).
+	$0 == "for arg in $(cat /proc/cmdline); do" {
+		print "BIRD_CMDLINE="
+		print "BIRD_EXTRA_CMDLINE="
+		print "if ! { IFS= read -r BIRD_CMDLINE && ! IFS= read -r BIRD_EXTRA_CMDLINE && [ -z \"$BIRD_EXTRA_CMDLINE\" ]; } </proc/cmdline; then"
+		print "  BIRD_CMDLINE=$(cat /proc/cmdline)"
+		print "fi"
+		print "for arg in $BIRD_CMDLINE; do"
+		cmdline = 1
+		next
+	}
+	cmdline && $0 == "done" {
+		print
+		print "unset BIRD_CMDLINE BIRD_EXTRA_CMDLINE"
+		cmdline = 0
+		next
+	}
 	# Usually /proc/net/pnp contains just #MANUAL. Preserve the two grep
 	# filters and truncate stale resolver data even when pnp is absent.
 	/^grep .* \/proc\/net\/pnp .* > \/etc\/resolv.conf$/ {
