@@ -67,6 +67,11 @@ mount_flash() {
 mount_sysroot() {
     mount_part "/flash/${IMAGE_SYSTEM}" "/sysroot" "ro,loop"
 }
+prepare_sysroot() {
+  if [ ! -d "/sysroot/usr/lib/kernel-overlays/base/lib/modules/$(uname -r)/" -a -f "/sysroot/usr/lib/systemd/systemd" ]; then
+    echo "kernel modules do not match" >&2
+  fi
+}
 # Do init tasks to bring up system
 if [ -f "./platform_init" ]; then
   ./platform_init
