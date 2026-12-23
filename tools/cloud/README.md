@@ -338,6 +338,17 @@ It fails on a broken reset or wait, on different set-up commands between two
 wakes, when a panel the loader woke is touched before its first picture, and
 when the screen does not come back after it was switched off.
 
+The same board starts Linux from a card through **our own U-Boot proper**: its
+real card driver, FAT, extlinux.conf, zstd, device tree and jump. Run
+it for every change to proper:
+
+```sh
+tools/cloud/build-proper.sh UBOOT_TGZ DIRECTORY panel-wake
+python3 tools/cloud/check-loader-start.py QEMU DIRECTORY IMAGE DTB REVISED_PANEL_DTB
+```
+
+Not in it: the boot ROM, the first stage, BL31, the pinned compiler's bytes.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with

@@ -241,7 +241,7 @@ def prepare(root, archive, patch):
         raise SystemExit("wrong U-Boot archive")
     patches = ["stream", "stream-defer", "card-quick", "safe"]
     patches.extend({None: [], "mmc-bounds": ["mmc-bounds"],
-                    "sd-phases": ["mmc-bounds", "sd-phases"]}[patch])
+                    "sd-phases": ["mmc-bounds", "sd-phases"], "panel-wake": ["panel-wake"]}[patch])
     inputs = [FAST / "optional/0106-inline-detail.patch"]
     inputs.extend(PATCHES / (p + ".patch") for p in patches)
     return sources(root, archive, inputs)
@@ -265,11 +265,12 @@ def main():
     if not args.archive.is_file():
         print("SKIP: need pinned U-Boot v2026.01 source", args.archive)
         raise SystemExit(77)
-    for patch in (None, "mmc-bounds", "sd-phases"):
+    for patch in (None, "mmc-bounds", "sd-phases", "panel-wake"):
         with tempfile.TemporaryDirectory() as tmp:
             mmc = prepare(Path(tmp), args.archive, patch)
-            run(mmc, patch is None, patch == "sd-phases",
-                ["-fsanitize=address"] if args.sanitize else [])
+            run(mmc, patch in (None, "panel-wake"), patch == "sd-phases",
+                (["-fsanitize=address"] if args.sanitize else []) +
+                (["-DPANEL_US=130"] if patch == "panel-wake" else []))
 
 
 if __name__ == "__main__":
