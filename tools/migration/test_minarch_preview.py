@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from adapters import classifier
-from core import backup, inventory, verify_backup
+from core import MigrationError, backup, inventory, verify_backup
+from minarch_import import import_minarch
 from minarch_preview import preview_minarch
 
 SCRIPT = b"authored stock-launch identity fixture"
@@ -89,6 +90,41 @@ class MinarchPreview(unittest.TestCase):
         report = preview_minarch(self.archive, self.target, self.route, {"GB": "gambatte"})
         self.assertTrue(all(row["status"] == "retained" and "different provider" in row["reason"]
                             for row in report["items"]))
+
+    def prepare_save_target(self):
+        (self.target / "Saves").mkdir()
+        (self.target / "States").mkdir()
+        self.put(self.target, "Bird/state/save-profile", b"bird-saves-v1\n")
+
+    def test_confirmed_minui_raw_copy_and_retry(self):
+        self.prepare_save_target()
+        manifest = self.prepare("minui")
+        unconfirmed = import_minarch(self.archive, self.target, self.route, {})
+        self.assertTrue(all(row["status"] == "retained" for row in unconfirmed["items"]))
+        plan = import_minarch(self.archive, self.target, self.route, {"GB": "gambatte"})
+        self.assertEqual({row["status"] for row in plan["items"]}, {"planned"})
+        result = import_minarch(self.archive, self.target, self.route, {"GB": "gambatte"},
+                                apply=True, expected_plan=plan["plan_sha256"])
+        self.assertEqual({row["status"] for row in result["items"]}, {"copied"})
+        root = self.target / "Saves/gambatte_p2/GB/Folder/Game.gb"
+        self.assertEqual((root / "Game.srm").read_bytes(), b"raw SRAM")
+        self.assertEqual((root / "Game.rtc").read_bytes(), b"raw RTC")
+        self.assertEqual({row["status"] for row in import_minarch(
+            self.archive, self.target, self.route, {"GB": "gambatte"})["items"]}, {"unchanged"})
+        self.assertEqual(verify_backup(self.archive), manifest)
+
+    def test_nextui_raw_only_and_stale_plan_refusal(self):
+        self.prepare_save_target()
+        self.put(self.source, "Saves/GB/Game.srm", b"opaque save")
+        self.prepare("nextui")
+        plan = import_minarch(self.archive, self.target, self.route, {"GB": "gambatte"})
+        self.assertEqual({row["status"] for row in plan["items"]}, {"planned", "retained"})
+        old = self.put(self.target, "Saves/gambatte_p2/GB/Folder/Game.gb/Game.srm", b"new progress")
+        with self.assertRaisesRegex(MigrationError, "plan changed"):
+            import_minarch(self.archive, self.target, self.route, {"GB": "gambatte"},
+                           apply=True, expected_plan=plan["plan_sha256"])
+        self.assertEqual(old.read_bytes(), b"new progress")
+        self.assertFalse(old.with_suffix(".rtc").exists())
 
     def test_same_basename_different_folders_held(self):
         self.put(self.source, "Roms/Game Boy (GB)/Other/Game.gb", b"other game")

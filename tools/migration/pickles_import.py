@@ -29,13 +29,16 @@ def _check_owner_paths(adapter, target, destination):
 
 
 def _plan_digest(results, route_sha):
-    planned = [{key: row[key] for key in ("source_path", "source_sha256", "rom_sha256", "proposed_save")}
-               for row in results if row["status"] == "planned"]
+    keys = ("source_path", "source_sha256", "rom_sha256", "proposed_save", "provider",
+            "confirmed_source_core", "launcher_sha256", "core_sha256")
+    planned = [{key: row.get(key) for key in keys} for row in results if row["status"] == "planned"]
     return hashlib.sha256(json.dumps({"routes": route_sha, "planned": planned},
                                      sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_plan=None):
+def _import_reviewed(backup_dir, target_dir, route_file, preview_fn, schema, notice,
+                     apply=False, expected_plan=None):
+    """One owner bridge shared by source-specific reviewed raw-memory adapters."""
     archive, target = _root(backup_dir), _root(target_dir)
     route_file = Path(route_file)
     adapter = _route_adapter()
@@ -43,15 +46,15 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_pla
         adapter.profile(target)
     except (ValueError, OSError) as exc:
         raise MigrationError("target needs the prepared birdOS v1 save profile") from exc
-    preview = preview_pickles(archive, target, route_file)
+    preview = preview_fn(archive, target, route_file)
     manifest = verify_backup(archive)
     records = {row["path"]: row for row in manifest["files"]}
     results = [dict(row) for row in preview["items"]]
     route_id = _hash_file(route_file)[:2]
     if route_id[0] != preview["routes_sha256"]:
-        raise MigrationError("route bytes changed after Pickles review")
+        raise MigrationError("route bytes changed after save review")
 
-    with tempfile.TemporaryDirectory(prefix="bird-pickles-import-") as work:
+    with tempfile.TemporaryDirectory(prefix="bird-reviewed-save-import-") as work:
         work = Path(work)
         route = work / "routes" / route_file.name
         _copy_checked(route_file, route, route_id)
@@ -70,7 +73,7 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_pla
             # with relative subdirectories below the system for disambiguation.
             source = work / f"source-{index}"
             path = source.joinpath("MUOS", "save", "file", result["provider"],
-                                   *title[1:-1], Path(row["path"]).name)
+                                   *title[1:-1], Path(result["proposed_save"]).name)
             _copy_checked(archive / "objects" / row["sha256"], path, (row["sha256"], row["size"]))
             sources.append((source, "muos"))
             staged[str(path)] = result
@@ -111,13 +114,13 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_pla
                     result.update(status="retained", reason="existing import plan differed from reviewed identity")
             plan_sha = _plan_digest(results, route_id[0])
             if expected_plan is not None and plan_sha != expected_plan:
-                raise MigrationError("reviewed Pickles import plan changed; preview again")
+                raise MigrationError("reviewed save import plan changed; preview again")
             if apply and eligible:
                 # Recheck exact original ROM/progress and route identities
                 # immediately before asking the existing publisher to copy.
-                fresh = preview_pickles(archive, target, route_file)
+                fresh = preview_fn(archive, target, route_file)
                 if fresh["routes_sha256"] != route_id[0]:
-                    raise MigrationError("route bytes changed before Pickles import")
+                    raise MigrationError("route bytes changed before save import")
                 current = {row["source_path"]: row for row in fresh["items"]}
                 checked = []
                 for item in eligible:
@@ -126,7 +129,8 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_pla
                     updated = current.get(result["source_path"], {})
                     if (updated.get("status") == "reviewable" and
                             all(updated.get(key) == result.get(key) for key in
-                                ("source_sha256", "rom_sha256", "provider", "birdos_route", "proposed_save"))):
+                                ("source_sha256", "rom_sha256", "provider", "birdos_route", "proposed_save",
+                                 "confirmed_source_core", "launcher_sha256", "core_sha256"))):
                         try:
                             _check_owner_paths(adapter, target, destination)
                         except (MigrationError, ValueError, OSError) as exc:
@@ -135,6 +139,8 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_pla
                         checked.append(item)
                     else:
                         result.update(status="retained", reason="reviewed progress or target ROM changed")
+                if expected_plan is not None and len(checked) != len(eligible):
+                    raise MigrationError("reviewed save import plan changed before publication; preview again")
                 try:
                     done = set(adapter.apply(target, checked, report)) if checked else set()
                 except (ValueError, OSError) as exc:
@@ -144,11 +150,18 @@ def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_pla
                                                reason="verified owner readback" if destination in done
                                                else "existing importer refused publication")
         elif expected_plan is not None and plan_sha != expected_plan:
-            raise MigrationError("reviewed Pickles import plan changed; preview again")
+            raise MigrationError("reviewed save import plan changed; preview again")
     if verify_backup(archive) != manifest:
-        raise MigrationError("original backup changed during Pickles import")
-    return {**preview, "schema": "bird-migration-pickles-import-v1", "items": results,
-            "applied": apply, "plan_sha256": plan_sha, "review_pending": bool(preview["other_retained"] or
+        raise MigrationError("original backup changed during save import")
+    return {**preview, "schema": schema, "items": results,
+            "applied": apply, "plan_sha256": plan_sha, "review_pending": bool(preview.get("other_retained") or
                 any(row["status"] == "retained" for row in results)),
-            "notice": "Same-provider raw battery import only after exact ROM/checksum review; "
-                      "states, historical and legacy progress are not imported. No physical device or core-build proof."}
+            "notice": notice}
+
+
+def import_pickles(backup_dir, target_dir, route_file, apply=False, expected_plan=None):
+    return _import_reviewed(backup_dir, target_dir, route_file, preview_pickles,
+                            "bird-migration-pickles-import-v1",
+                            "Same-provider raw battery import only after exact ROM/checksum review; "
+                            "states, historical and legacy progress are not imported. No physical device or core-build proof.",
+                            apply=apply, expected_plan=expected_plan)

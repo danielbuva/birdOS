@@ -368,6 +368,21 @@ retained. In particular NextUI's `.srm` can be compressed or raw;
 this review does not guess its format or decompress it. No save is
 published by this command.
 
+For a prepared, quiescent birdOS v1 DATA projection, the confirmed raw
+candidates can then be reviewed by the same owner publisher used for
+Pickles:
+```sh
+python3 tools/migration/migrate.py minarch-import scratch/verified-backup scratch/birdos-target scratch/core-routes.tsv --source-core GB=gambatte
+# Repeat with --apply --expected-plan PLAN_SHA256 from the exact review.
+```
+Only raw verified full-name candidates are privately staged for the
+existing save importer, converting the filename extension from
+`.sav` to `.srm` (not converting the bytes). Exact owner destination
+and SHA must match the review; stale plans and conflicting progress
+are not overwritten. No compressed, ambiguous, historical or state
+files are staged. The user declaration is still not proof of identical
+memory semantics across core versions.
+
 MinUI source: pinned [raw SRAM/RTC filename and reads/writes](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c#L385-L475),
 [tag save directory](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c#L2938-L2945),
 [custom launcher priority](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/common/utils.c#L75-L107),

@@ -147,7 +147,8 @@ def preview_minarch(backup_dir, target_dir, route_file, source_cores=None):
         if state not in ("planned", "unchanged"):
             result["reason"] = "existing managed save differs or needs review: " + reason
             continue
-        result.update(status="reviewable", confirmed_source_core=declared, source_rom=game["path"],
+        result.update(status="reviewable", provider=evidence["current_core"],
+                      confirmed_source_core=declared, source_rom=game["path"],
                       rom_sha256=game["sha256"], birdos_route=launch, proposed_save=destination,
                       target_save_status=state, reason="current launcher, declared writer, exact ROM/provider agree; no copy")
     counts = Counter(_key(row["proposed_save"]) for row in entries if row["status"] == "reviewable")
