@@ -238,10 +238,10 @@ absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
 # Normal boot-audit cuts (review candidate; see BOOT_AUDIT_DEPENDENCIES.md).
 # Remaining isolated groups stay opt-in so each change can be attributed.
 absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5'
+absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC'
 boot_cut_group=none
 case "$boot_cut_group" in
     none) ;;
-    input) absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC' ;;
     mhu) absent+=' PLATFORM_MHU' ;;
     sdam) absent+=' NVMEM_SPMI_SDAM' ;;
     mdio) absent+=' MDIO_SUN4I' ;;
