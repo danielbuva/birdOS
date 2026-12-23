@@ -72,6 +72,7 @@ fi
 # Only PPSSPP uses SDL3, so it is linked in. A kiosk client needs Wayland,
 # OpenGL ES and PulseAudio, and evdev reads every controller.
 patch -d sdl3 -p1 --fuzz=0 </recipe/sdl3-mappings.patch
+sed -i '1iadd_compile_options(-ffunction-sections)' {sdl3,ppsspp}/CMakeLists.txt
 cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
     -DSDL_TEST_LIBRARY=OFF -DSDL_X11=OFF -DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_OPENGL=OFF -DSDL_GPU=OFF \
     -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_HIDAPI=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_DBUS=OFF \
@@ -92,6 +93,11 @@ ninja -C sdl3-ttf/build -j3 install
     git apply "$CHEEVOS/emulator/ppsspp.patch"
     cp "$CHEEVOS/emulator/bird-cheevos.h" .
     cp "$CHEEVOS/store.h" bird-cheevos-store.h
+    # What a start runs, and then what games use, lies in one stretch (docs/SD_CARD.md,
+    # "Programs laid out by use"). The rest can stay on the card, and what nothing calls goes.
+    echo 'int main(void) { return 0; }' | "$CXX" -xc++ - -Wl,--verbose -o /dev/null |
+        awk -f /recipe/start-order.awk /recipe/psp-start.txt - >start.ld
+    sed -i '1iadd_link_options(-Wl,-T,${CMAKE_CURRENT_LIST_DIR}/start.ld,--gc-sections,-z,pack-relative-relocs)' CMakeLists.txt
     # Its assets come from SYSTEM. They must match the program, and a copy on
     # the card would stay behind at an update. birdOS's one font has nothing
     # to add to PPSSPP's own, so it doesn't ask Fontconfig at every start.
@@ -107,6 +113,8 @@ ninja -C sdl3-ttf/build -j3 install
         grep -qF -- '-ffile-prefix-map=/work/native-apps=/work/providers' build/build.ninja
     fi
     ninja -C build -j3 PPSSPPSDL
+    # The script is for a program that can lie at any address, and .start is its proof.
+    "${CXX%g++}readelf" -hSW build/PPSSPPSDL | awk '/Type: +DYN/ || / \.start / { found++ } END { exit found != 2 }'
     cd build
     sed -n '/SaveState.cpp.o:/,+4p' build.ninja |
         grep -E '^  (FLAGS|DEFINES|INCLUDES) =' | cut -d= -f2- >check-flags

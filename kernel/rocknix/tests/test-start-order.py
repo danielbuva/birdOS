@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 TOOLS = ROOT / "tools/system"
 BLOCK = 128 << 10
 
-for name in ("retroarch-start.txt", "mesa-start.txt"):
+for name in ("retroarch-start.txt", "mesa-start.txt", "psp-start.txt"):
     lines = [line for line in (TOOLS / name).read_text().splitlines() if line and line[0] != "#"]
     assert len(lines) == len(set(lines)) > 1000, name
     assert all(re.fullmatch(r"[\w./*-]+( later)?", line) for line in lines), name
@@ -34,7 +34,7 @@ def order(listed, script):
 
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
-    (tmp / "list").write_text("# a comment\n\nwanted\nwanted.o\nmissing\nwords.o later\n")
+    (tmp / "list").write_text("# a comment\n\nwanted\nwanted.o\nkept.o\nmissing\nwords.o later\n")
     assert order(tmp / "list", "=====\n  .data : { }\n=====\n").returncode == 1
     (tmp / "plain").write_text("words\n")
     assert blocks(tmp, ["# a", "/plain", "/gone", "GB /plain"]) == ["# a", "/plain", "/gone", "GB /plain"]
@@ -46,24 +46,29 @@ with tempfile.TemporaryDirectory() as tmp:
 
     big = "".join(f"void far{k}(void) {{ __asm__ volatile(\".space {BLOCK}, 0x90\"); }}\n" for k in range(4))
     (tmp / "main.c").write_text(
-        big + "int wanted(void); int whole(void); extern const char words[];\n"
+        big + "int wanted(void); int whole(void); int kept(void); extern const char words[];\n"
         "int near(void) { return 1; }\n"
         "int main(int c, char **v) { if (c == 9) { far0(); far1(); far2(); far3(); }\n"
-        "    return near() + wanted() + whole() + words[c] == 1 + 2 + 3 + 7 ? 0 : 1; }\n")
+        "    return near() + wanted() + whole() + kept() + words[c] == 1 + 2 + 3 + 4 + 7 ? 0 : 1; }\n")
     (tmp / "wanted.c").write_text("int wanted(void) { return 2; }\nint whole(void) { return 3; }\n")
+    (tmp / "kept.c").write_text("int kept(void) { return 4; }\n")
     (tmp / "words.c").write_text(f"const char words[{4*BLOCK}] = {{ 7, 7, 7 }};\n")
-    for name in ("main", "wanted", "words"):
+    for name in ("main", "wanted", "kept", "words"):
         subprocess.run(["gcc", "-O0", "-ffunction-sections", "-c", f"{name}.c", "-o", f"./{name}.o"], cwd=tmp, check=True)
+    subprocess.run(["ar", "rc", "libkept.a", "kept.o"], cwd=tmp, check=True)
     script = subprocess.run("echo 'int main(void) { return 0; }' | gcc -xc - -Wl,--verbose -o /dev/null",
                             shell=True, capture_output=True, text=True, check=True).stdout
     laid = order(tmp / "list", script)
     assert laid.returncode == 0, laid.stderr
     (tmp / "start.ld").write_text(laid.stdout)
-    link = ["gcc", "./main.o", "./wanted.o", "./words.o", "-o", "laid", "-Wl,-T,start.ld,-z,pack-relative-relocs"]
+    link = ["gcc", "./main.o", "./wanted.o", "./words.o", "./libkept.a", "-o", "laid", "-Wl,-T,start.ld,-z,pack-relative-relocs"]
     if subprocess.run(link, cwd=tmp, capture_output=True).returncode:
         link[-1] = "-Wl,-T,start.ld"
         subprocess.run(link, cwd=tmp, check=True)
     subprocess.run([tmp / "laid"], check=True)
+    names = subprocess.run(["readelf", "-sW", "laid"], cwd=tmp, capture_output=True, text=True, check=True).stdout
+    home = {f[7]: f[6] for f in map(str.split, names.splitlines()) if len(f) == 8}
+    assert home["wanted"] == home["whole"] == home["kept"] != home["near"], names
     subprocess.run(["strip", "laid"], cwd=tmp, check=True)
     subprocess.run([tmp / "laid"], check=True)
 

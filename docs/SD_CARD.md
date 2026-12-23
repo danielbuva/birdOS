@@ -74,8 +74,8 @@ of a start in small pieces between code it never runs, and one byte of a block b
 tail of a foreign sentence.
 
 [start-order.awk](../tools/system/start-order.awk) puts the functions of a start into one
-stretch, the section `.start`, by the lists [retroarch-start.txt](../tools/system/retroarch-start.txt)
-and [mesa-start.txt](../tools/system/mesa-start.txt). The translations get a section of their
+stretch, the section `.start`, by the lists [retroarch-start.txt](../tools/system/retroarch-start.txt),
+[mesa-start.txt](../tools/system/mesa-start.txt) and [psp-start.txt](../tools/system/psp-start.txt). The translations get a section of their
 own, `.later`, and address fix-ups are packed. Nothing is left out, no function changes.
 
 | One start, x86-64 | Blocks touched | Packed | Memory for them |
@@ -87,7 +87,10 @@ own, `.later`, and address fix-ups are packed. Nothing is left out, no function 
 | Panfrost now, shaders new | 45 of 109 | 1.7 MB | 5.5 MB |
 
 Counted with `mincore` after a start with read-ahead off, each program alone, blocks packed
-with zlib 9. The kiosk and every other GPU program use the same driver.
+with zlib 9. **PPSSPP** is larger: 21 MB of code, of which a start runs 1.6 MB. Those functions lay in 121 of
+168 blocks, about 7 MB packed, and now in 25, ten of them only for x86. Here the functions of a callgrind recording were
+counted, because this kernel reads ahead for code in any case. Behind them come whole files that a
+real game uses and the tiny test game doesn't, 4.8 MB in all. Code that nothing calls is left out, 1.5 MB. The kiosk and every other GPU program use the same driver.
 
 `bird-ready unpack` reads both programs too. [start-blocks.py](../tools/system/start-blocks.py)
 finds the blocks worth reading from those sections and the build adds them to the list, so it
@@ -102,6 +105,9 @@ another driver. A stale name costs nothing, a missing one costs a block.
    `valgrind --tool=callgrind --demangle=no`, on Mesa's stand-in for the GPU:
    [no-gpu.c](../tools/cloud/no-gpu.c). Once with an empty shader cache, once with a full one.
 3. [start-list.py](../tools/cloud/start-list.py) turns each recording into names.
+
+For PPSSPP: build it and SDL as `providers.sh` does, on x86-64, and start the disc that
+[check-psp-resume.py](../tools/cloud/check-psp-resume.py) makes, under the same callgrind for 90 seconds.
 
 RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
 messages, saved places. On A the page tables of a running game tell what is missing.
