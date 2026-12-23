@@ -55,6 +55,7 @@ system	ZXS	.tzx .z80 .zip	zxspectrum|zx spectrum|spectrum
 media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .wav	music|audio|songs|podcasts|audiobooks
 media	READ	.epub .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
+makers			^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)(?: - | )
 core	beetlengp		beetleneopop
 core	beetlengp		mednafenngp
 core	beetlepcefast		pcefast

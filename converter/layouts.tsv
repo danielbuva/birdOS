@@ -4,11 +4,13 @@
 #
 # "is" names files or folders (with a slash) that must all be there. The first
 # system that fits wins. The other rows are tried from the top, capital letters
-# don't count, and the first match decides. {system} is a game folder, {media}
-# a music, book or film folder, {rest} everything below. "any" rows come last
+# don't count, and the first match decides. {system} is a game folder, {known}
+# one whose console we know, {media} a music, book or film folder, {rest}
+# everything below. "any" rows come last
 # for every card, also for a system this list doesn't know.
 #
 # games      copy, with saves beside a game treated as saves
+# loose      games without a folder, by their ending. stray: only the sure ones
 # saves      battery saves by game folder      coresaves  by emulator name
 # states     save states: only the same emulator build can read them
 # boxart     pictures named like the game, sorted by any names
@@ -70,8 +72,22 @@ any	ports	roms/ports/{rest}
 any	media	roms/{media}/{rest}
 any	games	roms/{system}/{rest}
 any	loose	roms/{rest}
+any	bios	retropie/bios/{rest}
+any	ports	retropie/roms/ports/{rest}
+any	games	retropie/roms/{system}/{rest}
+any	bios	batocera/bios/{rest}
+any	saves	batocera/saves/{system}/{rest}
+any	ports	batocera/roms/ports/{rest}
+any	games	batocera/roms/{system}/{rest}
+any	ports	games/ports/{rest}
+any	games	games/{known}/{rest}
+any	loose	games/{rest}
 any	saves	saves/{system}/{rest}
 any	screenshots	screenshots/{rest}
 any	photos	photos/{rest}
 any	photos	pictures/{rest}
 any	media	{media}/{rest}
+any	media	media/{media}/{rest}
+any	ports	ports/{rest}
+any	games	{known}/{rest}
+any	stray	{rest}

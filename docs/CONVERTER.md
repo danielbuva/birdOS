@@ -43,17 +43,19 @@ handheld has shut down properly once. Each piece has its own SHA-256. Program an
 
 [layouts.tsv](../converter/layouts.tsv) says how to recognise a system and where it keeps things. A new system
 is a few rows there. Folder names come from `bird-library-index.py`, the list the handheld uses, through `names.py`;
-a test fails when they differ.
+a test fails when they differ. The rules for longer names (`Nintendo - Game Boy`) are those of its `system_for`, compared name by name.
+A card formatted without a partition table is read as well.
 
 | On the old card | On birdOS |
 | --- | --- |
-| Games, with folders, pictures, manuals and `gamelist.xml` beside them | `ROMS/SYSTEM/`, same names. An unknown folder is placed by its files when only one console uses their ending, else asked |
+| Games, with folders, pictures, manuals and `gamelist.xml` beside them | `ROMS/SYSTEM/`, same names. An unknown folder is placed by its files when only one console uses their ending, else asked. `RetroPie`, `batocera` and `Games` folders, and console folders at the top of any card, count too |
 | Box art kept elsewhere (muOS) | `ROMS/SYSTEM/images/`, where the [scraper](SCRAPER.md) finds it, next to the game of that name |
 | BIOS, screenshots, port files | `ROMS/bios`, `ROMS/screenshots`, `ROMS/Ports`. Ports are copied, not checked |
 | Battery saves | `Saves/<core>_p2/`, by the rules of [import_os_saves.py](DATA_V1.md#saves-from-muos-knulli-or-rocknix): one game of that name, same emulator |
 | Favorites (Knulli, ROCKNIX, RetroArch, muOS items outside a collection) | `Bird/state/favorites.txt` |
 | Collections (muOS, Knulli, ROCKNIX, MinUI) | `Bird/state/collections/NAME.txt`, the same form as favorites. **The menu doesn't show them yet** |
 | Music, audiobooks, books, films, photos | `MEDIA/`, albums stay folders. Playlists are corrected where their songs moved |
+| Another birdOS card | Same places. Saves of games that [share a name](SECOND_CARD.md#saves) (`@...`, `Saves/.games`) go over unchanged |
 | Save states, settings, themes, apps of the old system | Only in the backup. States need the exact same emulator build, and the rest is made for that system |
 
 Nothing disappears silently: `BACKUP.txt` beside the backup lists every file that stayed behind and why, then where

@@ -30,6 +30,7 @@ def table():
     for kind in index.CATALOG.MEDIA_KINDS:
         yield "\t".join(("media", kind.directory, " ".join(kind.extensions),
                          "|".join(index.MEDIA_ALIASES[kind.directory])))
+    yield f"makers\t\t\t{index.MAKERS.pattern}"
     for alias, core in saves.CORE_ALIASES.items():
         yield "\t".join(("core", core, "", alias))
 

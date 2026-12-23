@@ -39,6 +39,8 @@ import card_parts  # noqa: E402
 import image  # noqa: E402
 from image import assemble_files, empty_data  # noqa: E402
 from layout import Partition, geometry  # noqa: E402
+sys.path.insert(0, str(ROOT/"converter"))
+from names import load  # noqa: E402
 
 MIB = 1 << 20
 SIZE = 3000*MIB
@@ -249,6 +251,43 @@ def stock(work, card):
         ["-same", "GBA", "-folder", "ARCADE=FBNEO"])
 
 
+def unknown(work, card):
+    """No system at all: a card filled on a computer, some of it RetroPie's,
+    and formatted without a partition table."""
+    with open(card, "wb") as f:
+        f.truncate(SIZE)
+    tree = write(work/"u1", {
+        "Nintendo - Game Boy/Red.gb": GAME["red"], "Game Boy Advance (GBA)/Zelda.gba": GAME["zelda"],
+        "RetroPie/roms/snes/Mario.sfc": GAME["mario"], "RetroPie/BIOS/x.bin": b"b", "Games/Sega Mega Drive/Sonic.md": GAME["sonic"],
+        "Games/Cave.vec": b"v"*900, "Loose.gbc": GAME["metroid"], "README.md": "not a game", "Media/Music/a.mp3": SONG,
+        "Work/plan.gba.txt": "private", "Ports/Game.sh": "#!/bin/sh\n",
+    })
+    place(card, fat(work, tree, 2900), 0)
+    return ({
+        "ROMS/GB/Red.gb": GAME["red"], "ROMS/GBA/Zelda.gba": GAME["zelda"], "ROMS/SNES/Mario.sfc": GAME["mario"],
+        "ROMS/bios/x.bin": b"b", "ROMS/MD/Sonic.md": GAME["sonic"], "ROMS/VECTREX/Cave.vec": b"v"*900,
+        "ROMS/GBC/Loose.gbc": GAME["metroid"], "MEDIA/LISTEN/Music/a.mp3": SONG, "ROMS/Ports/Game.sh": b"#!/bin/sh\n",
+    }, {"1:README.md", "1:Work/plan.gba.txt"}, set(), [])
+
+
+def birdos(work, card):
+    """A birdOS card goes over as it is, with what belongs to a second card."""
+    table(card, ((16, 128, "c"), (144, 2800, "7")))
+    place(card, fat(work, write(work/"b1", {"SYSTEM": b"s"*5000}), 128), 16)
+    same = {
+        "ROMS/SNES/Mario.sfc": GAME["mario"], "MEDIA/READ/Story.epub": BOOK,
+        "Saves/snes9x_p2/SNES/Mario.sfc/Mario.srm": SAVE["mario"],
+        "Saves/snes9x_p2/SNES/Mario.sfc@04552b55/Mario.srm": SAVE["zelda"],
+        "Saves/.games/SNES/Mario.sfc": b"0123456789abcdef\n",
+        "States/snes9x_p2/SNES/Mario.sfc@04552b55/Mario.state": b"s"*70,
+        "Bird/state/favorites.txt": b"/storage/roms/SNES/.sd2/sfc/Mario.sfc\n",
+    }
+    tree = write(work/"b2", {**same, "Bird/layout": "bird-layout-v1-A\n", "Bird/state/save-profile": "bird-saves-v1\n",
+                             "Bird/library/report.txt": "old"})
+    place(card, exfat(work, tree, 144, 2800), 144)
+    return same, {"1: all 1 files", "2:Bird/layout", "2:Bird/state/save-profile", "2:Bird/library/report.txt"}, set(), []
+
+
 def bird_image(work):
     (work/"boot/bird-releases/v1/bird").mkdir(parents=True)
     for name in ("mount-storage.sh", "SYSTEM"):
@@ -284,6 +323,15 @@ def files(card, start):
 def sum_of(path):
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def names():
+    """How the handheld reads the folder names of other cards."""
+    index = load(ROOT/"bird-library-index.py")
+    known = {a for d, aliases in index.ROM_ALIASES.items() for a in (d, *aliases)}
+    tried = known | {f"Any Console ({n})" for n in known} | {f"Nintendo - {n.title()}" for n in known} | {f"SEGA {n}" for n in known}
+    tried |= {"what", "arcade", " gba ", "Game Boy (what)", "Foo - Game Boy", "Pok\u00e9mon Mini", "Poke\u0301mon Mini", "PORTS"}
+    return json.dumps({n: index.system_for(n) or "" for n in tried})
 
 
 def main():
@@ -353,7 +401,7 @@ def main():
             backup.unlink()
             print(f"ok - {kind} to birdOS and back")
 
-        chosen = [make for make in (muos, knulli, rocknix, stock) if make.__name__ in sys.argv[1:] or not sys.argv[1:]]
+        chosen = [make for make in (muos, knulli, rocknix, stock, unknown, birdos) if make.__name__ in sys.argv[1:] or not sys.argv[1:]]
         with ThreadPoolExecutor(3) as pool:
             jobs = [pool.submit(convert, make) for make in chosen]
         failed = [job.exception() for job in jobs if job.exception()]
@@ -361,7 +409,7 @@ def main():
         if sys.argv[1:]:
             return
         out = run("go", "test", "-count=1", "-v", ".", cwd=ROOT/"converter",
-                  env={**env, "BIRD_CARDS": str(cards), "BIRD_IMAGE": str(bird)})
+                  env={**env, "BIRD_CARDS": str(cards), "BIRD_IMAGE": str(bird), "BIRD_NAMES": names()})
         assert "SKIP" not in out, out
         print("ok - cut off at many writes, finished and taken back each time")
 

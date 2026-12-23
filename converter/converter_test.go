@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -83,7 +84,11 @@ func equalUsed(t *testing.T, was, now Card) {
 
 func TestCuts(t *testing.T) {
 	cards, image := fixtures(t)
-	for _, name := range cards[:2] {
+	for _, name := range cards {
+		// Logical partitions, plain ones, and a card without a table.
+		if !strings.Contains("knulli.img muos.img unknown.img", filepath.Base(name)) {
+			continue
+		}
 		t.Run(filepath.Base(name), func(t *testing.T) {
 			t.Parallel()
 			was, err := openCard(name, false)
@@ -247,8 +252,10 @@ func TestWindow(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	for name, want := range map[string]string{"GBA": "GBA", "gba": "GBA", "Game Boy (GB)": "GB", "Super Nintendo Entertainment System (SFC)": "SNES",
-		"Nintendo - Game Boy": "GB", "Mega Drive": "MD", "what": "", "arcade": "", "PORTS": "Ports"} {
+	// What system_for, on the handheld, says to the same names.
+	var names map[string]string
+	must(t, json.Unmarshal([]byte(os.Getenv("BIRD_NAMES")), &names))
+	for name, want := range names {
 		if got := systemFor(name); got != want {
 			t.Errorf("%s: %q, not %q", name, got, want)
 		}

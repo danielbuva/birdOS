@@ -262,16 +262,13 @@ func (p *planner) file(s source) error {
 	}
 	switch m.what {
 	case "games":
-		if m.rest == "" {
-			break
-		}
 		if to := systemFor(m.system); to != "" {
 			p.game(s, to, m.system, m.rest)
 		} else {
 			p.unknown[m.system] = append(p.unknown[m.system], s)
 		}
 		return nil
-	case "loose":
+	case "loose", "stray":
 		if to := routes[strings.ToLower(path.Ext(m.rest))]; to != "" {
 			p.game(s, to, "", m.rest)
 			return nil
