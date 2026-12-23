@@ -79,16 +79,30 @@ def image(boot, kernel=None, extra=""):
     return release, bytes(disk)
 
 
-# Where the file lies on the card, read back from the card itself.
+# Where the file lies on the card, read back from the card itself. exFAT can
+# give a new file several pieces: copy it until one is whole, and keep the
+# broken ones until then so their places stay taken.
 EXTENT = r"""
-import fcntl, hashlib, os, struct
-f = open("%s", "rb"); size = os.fstat(f.fileno()).st_size
-block = struct.unpack("i", fcntl.ioctl(f, 2, bytes(4)))[0]
-at = [struct.unpack("i", fcntl.ioctl(f, 1, struct.pack("i", i)))[0] for i in range(-(-size // block))]
-assert at[0] and all(b == a + 1 for a, b in zip(at, at[1:])), "the file is in several pieces"
-part = os.stat(f.fileno()).st_dev
-start = int(open("/sys/dev/block/%%d:%%d/start" %% (os.major(part), os.minor(part))).read())
-lba = start + at[0] * (block // 512)
+import fcntl, hashlib, os, shutil, struct
+image = "%s"
+def place():
+    f = open(image, "rb"); size = os.fstat(f.fileno()).st_size
+    block = struct.unpack("i", fcntl.ioctl(f, 2, bytes(4)))[0]
+    at = [struct.unpack("i", fcntl.ioctl(f, 1, struct.pack("i", i)))[0] for i in range(-(-size // block))]
+    whole = at[0] and all(b == a + 1 for a, b in zip(at, at[1:]))
+    return whole, at[0] * (block // 512), os.stat(f.fileno()).st_dev, size
+kept = []
+for n in range(8):
+    whole, first, part, size = place()
+    if whole:
+        break
+    kept.append("%%s.%%d" %% (image, n)); os.rename(image, kept[-1])
+    shutil.copyfile(kept[-1], image); os.sync()
+for name in kept:
+    os.unlink(name)
+os.sync()
+assert whole, "the file is in several pieces"
+lba = int(open("/sys/dev/block/%%d:%%d/start" %% (os.major(part), os.minor(part))).read()) + first
 raw = open("/dev/mmcblk0", "rb"); raw.seek(lba * 512)
 print(lba, hashlib.sha256(raw.read(size)).hexdigest())
 """ % IMAGE
@@ -172,7 +186,7 @@ def main():
         raise SystemExit("needs external power and 30 %")
     keep("before.txt", "dmesg; cat /run/bird/log/init")
 
-    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} && fallocate -l {len(disk)} {IMAGE}; cat >{IMAGE} && sync", disk)
+    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
     lba, sha = ssh("python3 -", EXTENT.encode()).split()
     import hashlib
     if sha != hashlib.sha256(disk).hexdigest():
@@ -182,8 +196,12 @@ def main():
     for name, data in (("birdjump.ko", module), ("payload.bin", payload), ("start.sh", START.encode())):
         ssh(f"cat >/run/birdjump/{name}", data)
     working = boot_id()
-    ssh("sh /run/birdjump/start.sh")
+    # The restart can close the link before ssh reports: 255 is not a failure.
+    done = subprocess.run([ROOT / "bird-usb.sh", "ssh", "sh /run/birdjump/start.sh"], capture_output=True, timeout=60)
+    if done.returncode not in (0, 255):
+        raise SystemExit(f"start.sh failed: {done.stderr.decode(errors='replace').strip()[-400:]}")
     begin = time.time()
+    running = lambda: ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline")
     trialled = lambda: "bird.trial=1" in ssh("cat /proc/cmdline").split()
     if stops:
         wait(working, 60)
@@ -224,7 +242,11 @@ def main():
         if good and args.check:
             good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
         # The normal way out, so the data partition is unmounted.
-        ssh("systemctl --no-block start reboot.target")
+        # The link can close before ssh reports; wait() below proves the restart.
+        # The firmware's reset shortens the watchdog without reloading it, so with
+        # the timer still running it can miss and hang there: stop it first.
+        # Seen once on A, 2026-12-23. This order has not run on a unit.
+        ssh("devmem 0x030090b8 32 0 && systemctl --no-block start reboot.target", check=False)
         wait(trial, 90)
         if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
