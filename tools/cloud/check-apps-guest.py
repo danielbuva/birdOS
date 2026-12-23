@@ -291,7 +291,8 @@ class Machine:
              "-nic", "user,model=virtio-net-pci", "-no-reboot", *drives, "-kernel", self.image, "-initrd", self.initrd,
              "-append", f"rdinit=/init console=ttyAMA0 loglevel=4 panic=-1 bird_release=v1 {more} plan={plan}"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace")
-        guard = threading.Timer(120, process.kill)
+        began = time.monotonic()
+        guard = threading.Timer(60, process.kill)
         guard.start()
         self.said, self.at, killer = [], [], None
         for line in process.stdout:
@@ -303,7 +304,7 @@ class Machine:
                 killer.start()
         process.wait()
         guard.cancel()
-        (self.folder/"log").open("a").write("\n".join([f"== {plan} {more} {cut}", *self.said, ""]))
+        (self.folder/"log").open("a").write("\n".join([f"== {plan} {more} {cut}", *(f"{at - began:6.1f} {line}" for at, line in self.at), ""]))
         if not cut:
             self.need(any("Power down" in x for x in self.said), "it never switched off")
             self.need(not [x for x in self.said if re.search("in vain|stays open|panic|does not mount", x)], "trouble")
@@ -332,19 +333,19 @@ class Machine:
 
 def whole(m):
     """Copied onto the card, added, opened from the store, closed, opened from the menu, removed."""
-    m.boot("store:aawa,app:clock,app:clock/crash,app:clock,app:clock/leave,show,store:axaawbb,show,app:clock,off",
+    m.boot("store:aawa,app:clock,app:clock/crash,app:clock,app:clock/leave,show,store:axaawbbb,show,app:clock,off",
            "offline seed=clock-1.birdapp")
     m.says("GUEST menu store:aawa", "GUEST app clock-1 plain home=/storage/.config/bird-apps/clock opened=1",
            "GUEST menu app:clock", "GUEST app clock-1 plain", "GUEST menu app:clock/crash", "GUEST app clock-1 crash",
            "GUEST screen", "GUEST menu app:clock", "opened=4", "GUEST menu app:clock/leave", "GUEST app clock-1 leave",
-           "GUEST menu show", "GUEST list app\tclock\t1", "GUEST copy *.birdapp", "GUEST menu store:axaawbb",
+           "GUEST menu show", "GUEST list app\tclock\t1", "GUEST copy *.birdapp", "GUEST menu store:axaawbbb",
            "GUEST menu show", "GUEST list bird-apps 1", "GUEST home clock", "GUEST menu app:clock", "GUEST screen", "GUEST menu off")
     m.need(m.said.count("GUEST file clock-1.birdapp") == 1, "the package is still there after removing")
 
 
 def network(m):
     """A catalogue, a download that loses its connection twice, an update."""
-    m.boot("store:laawbb,show,app:clock,off")
+    m.boot("store:laawbbb,show,app:clock,off")
     m.need(m.installed() == ["clock-2"], "not installed")
     m.says("GUEST app clock-2 plain")
     parts = [first for path, first in Server.log if path == "/clock-2.birdapp"]
@@ -358,7 +359,7 @@ def hang(m):
     m.need(m.installed() == [], "installed half a download")
     m.says("GUEST file .get-slow-1.birdapp")
     Server.hang.discard("/slow-1.birdapp")
-    m.boot("store:daawbb,show,app:slow,off")
+    m.boot("store:daawbbb,show,app:slow,off")
     m.says("GUEST list app\tslow\t1", "GUEST app slow-1 plain")
     m.need("GUEST file .get-slow-1.birdapp" not in m.said, "the part is left over")
 
@@ -374,7 +375,7 @@ def cuts(work, image, initrd, pool, name, before, keys, press, states, finish, s
     """The power ends at `steps` moments between the last press and the end of the work."""
     start = Machine(work, name, image, initrd)
     if before:
-        start.boot("store:aawbb,off", "offline " + before)
+        start.boot("store:aawbbb,off", "offline " + before)
     shutil.copy(start.card, start.folder/"card.0")
     shutil.copy(start.storage, start.folder/"storage.0")
     seed = {"add": "offline seed=clock-1.birdapp", "update": "offline seed=clock-2.birdapp"}.get(name, "offline")
@@ -385,14 +386,14 @@ def cuts(work, image, initrd, pool, name, before, keys, press, states, finish, s
         shutil.copy(start.folder/"storage.0", m.storage)
         return m
     whole_run = fresh("all")
-    whole_run.boot(f"store:{keys}wbb,off", seed)
+    whole_run.boot(f"store:{keys}wbbb,off", seed)
     began = [t for t, line in whole_run.at if line == f"GUEST press {press}"][-1 if name != "remove" else 0]
     span = [t for t, line in whole_run.at if line == "GUEST press b"][0] - began
 
     def one(n):
         m = fresh(n)
         # The mark is the key before the work begins, 0.7 s guest time earlier.
-        m.boot(f"store:{keys}wbb,off", seed, cut=(MARK, (n + 0.5) * span * 1.05 / steps))
+        m.boot(f"store:{keys}wbbb,off", seed, cut=(MARK, (n + 0.5) * span * 1.05 / steps))
         m.check()
         m.boot("show,off")
         first = m.installed()
@@ -402,7 +403,7 @@ def cuts(work, image, initrd, pool, name, before, keys, press, states, finish, s
         copy = [x for x in m.said if x.startswith("GUEST copy clock")]
         m.need(now == finish or bool(copy) == ("seed" in seed), f"cut {n}: the copy is gone and nothing is installed")
         if now != finish:
-            m.boot(f"store:{keys}wbb,show,off", "offline")
+            m.boot(f"store:{keys}wbbb,show,off", "offline")
             m.need(m.installed() == finish, f"cut {n}: again did not end well")
         elif copy:
             m.says("GUEST list app")
