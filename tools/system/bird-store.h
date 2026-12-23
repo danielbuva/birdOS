@@ -324,10 +324,15 @@ static const char *store_write(const char *path, const char *text)
 static void store_unmount(const char *id, unsigned long number)
 {
     char path[160];
-    /* Its waiting program (bird-app-run.h) ends first. */
-    snprintf(path, sizeof(path), "/sys/fs/cgroup/system.slice/bird-hook-waiting-%s.scope", id);
-    if (!access(path, F_OK)) {
-        snprintf(path, sizeof(path), "waiting-%s", id);
+    /* Its programs that stay (bird-app-run.h) end first. */
+    static const char *const stay[] = { "waiting", "wifi" };
+    bool there = false;
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "/sys/fs/cgroup/system.slice/bird-hook-%s-%s.scope", stay[i], id);
+        there |= !access(path, F_OK);
+    }
+    if (there) {
+        snprintf(path, sizeof(path), "app-%s", id);
         pid_t pid = fork();
         if (!pid) {
             execl(STORE_SCOPE, "bird-scope", "hook", "stop", path, (char *)NULL);

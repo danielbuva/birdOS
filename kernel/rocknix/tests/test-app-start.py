@@ -120,7 +120,7 @@ class Start(unittest.TestCase):
         APPS.mkdir(parents=True)
         rows = "".join(f"row\ttools\t{w.upper()}\t{w}\n" for w in ("env", "fail", "segv", "leave", "change", "stay", "deaf"))
         cls.package("clock", rows + "row\ttools\tCLOCK\nfolder\tCREATE/Clock\non\twaiting\talarm\tbin/wait\n"
-                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\n")
+                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n")
         cls.package("movie", "row\twatch\tMOVIE\nrow\twatch\tENV\tenv\nneeds\tsound\nfolder\tWATCH/Movie\nopens\tWATCH/Movie\n", "window")
         cls.package("log", "row\ttools\tLOG\non\tafter-game\tbin/slow\n")
         cls.package("model", "row\ttools\tMODEL\nget\tsize\tSmall\ta.bin\t3\t" + "0"*64 + "\thttps://example.org/a\n"
@@ -161,7 +161,7 @@ class Start(unittest.TestCase):
         """Every path back to the menu leaves nothing running and nothing held."""
         for name in ("start", "online", "after-game"):
             subprocess.run([SCOPE, "hook", "stop", name], check=True)
-        for group in SLICE.glob("bird-hook-waiting-*"):
+        for group in SLICE.glob("bird-hook-w*"):
             (group/"cgroup.kill").write_text("1")
             until(lambda: "populated 0" in (group/"cgroup.events").read_text())
             group.rmdir()
@@ -320,8 +320,27 @@ class Start(unittest.TestCase):
         p.wait(5)
         self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
 
-    def waiting(self):
-        path = SLICE/"bird-hook-waiting-clock.scope/cgroup.events"
+    def test_wifi(self):
+        """Lives as long as the connection, whatever is opened meanwhile."""
+        self.hook("wifi")
+        self.assertFalse(self.waiting("wifi"))
+        (HOMES/"clock").mkdir(parents=True)
+        (HOMES/"clock/tunnel").touch()
+        self.hook("wifi")
+        self.assertTrue(until(lambda: "waiting" in self.hooks()))
+        self.hook("wifi")
+        self.run_app("clock")
+        self.assertTrue(self.waiting("wifi"))
+        self.assertEqual(self.hooks().count("waiting"), 1)
+        self.hook("stop", "wifi")
+        self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
+        self.hook("wifi")
+        self.assertTrue(until(lambda: self.waiting("wifi")))
+        self.hook("stop", "app-clock")
+        self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
+
+    def waiting(self, event="waiting"):
+        path = SLICE/f"bird-hook-{event}-clock.scope/cgroup.events"
         return path.exists() and "populated 1" in path.read_text()
 
     def test_waiting(self):

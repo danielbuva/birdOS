@@ -249,7 +249,8 @@ static void hook_remove(const char *name)
         usleep(5000);
 }
 
-/* SIGTERM, then after a second SIGKILL. Returns when it is gone. */
+/* SIGTERM, then SIGKILL after a second, two for a connection's program, which
+ * may have to say goodbye. Returns when it is gone. */
 static void hook_stop(const char *name)
 {
     char path[200];
@@ -262,7 +263,7 @@ static void hook_stop(const char *name)
         if (f)
             fclose(f);
         /* Often a press waits for this. */
-        for (int i = 0; i < 1000 && hook_running(name); i++)
+        for (int i = 0; i < (strncmp(name, "wifi-", 5) ? 1000 : 2000) && hook_running(name); i++)
             usleep(1000);
         if (hook_running(name))
             hook_write(name, "cgroup.kill", "1");
@@ -272,7 +273,7 @@ static void hook_stop(const char *name)
     hook_remove(name);
 }
 
-static void hook_child(const char *name)
+static void hook_child(const char *name, bool idle)
 {
     char pid[16];
     sigset_t none;
@@ -284,14 +285,20 @@ static void hook_child(const char *name)
     int null = open("/dev/null", O_RDWR | O_CLOEXEC);
     if (null >= 0 && (dup2(null, 0) < 0 || dup2(null, 1) < 0 || dup2(null, 2) < 0))
         _exit(125);
+    if (!idle)
+        return;
     setpriority(PRIO_PROCESS, 0, 19);
     syscall(SYS_ioprio_set, 1, 0, 3 << 13); /* idle */
     sched_setscheduler(0, SCHED_IDLE, &(struct sched_param){ 0 });
 }
 
-/* on ID waiting FILE PROGRAM: while HOME/FILE exists and the app itself can't
- * run, its program does. It sleeps on a kernel timer. Never waited for. */
-static void hook_waiting(const char *only)
+/* Programs that stay. Each has a group of its own, and nobody waits for them.
+ *   on ID waiting FILE PROGRAM   while HOME/FILE exists and the app itself
+ *                                can't run. It sleeps on a kernel timer
+ *   on ID wifi FILE PROGRAM      while HOME/FILE exists and Wi-Fi is on. What
+ *                                the foreground sends goes through it, so it
+ *                                isn't kept to idle time */
+static void hook_stay(const char *event, const char *only)
 {
     char open_app[APP_ID + 2] = "";
     static char list[APP_LIST_TEXT + 1];
@@ -300,29 +307,52 @@ static void hook_waiting(const char *only)
     const char *at = list;
     if (!app_list(list))
         return;
-    if (!only)
+    bool waiting = !strcmp(event, "waiting");
+    if (!only && waiting)
         load(APP_OPEN, open_app, sizeof(open_app));
     while (app_line(&at, "on", line, sizeof(line), f)) {
-        if (!f[4] || strcmp(f[2], "waiting") || (only && strcmp(f[1], only)))
+        if (!f[4] || strcmp(f[2], event) || (only && strcmp(f[1], only)))
             continue;
         /* Open right now, so it needs no stand-in until standby says so. */
         if (!only && !strcmp(f[1], open_app))
             continue;
         snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
-        snprintf(name, sizeof(name), "waiting-%s", f[1]);
+        snprintf(name, sizeof(name), "%s-%s", event, f[1]);
         if (!app_path_ok(f[3]) || access(path, F_OK) || !app_path_ok(f[4]) ||
-            package_open(&p, f[1], NULL) != PACKAGE_READY || !hook_group(name))
+            package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p) || !hook_group(name))
             continue;
         fflush(stdout);
         pid_t pid = fork();
         if (!pid) {
             setsid();
-            hook_child(name);
+            hook_child(name, waiting);
             package_exec(&p, f[4], NULL, NULL);
         }
         if (pid < 0)
             hook_remove(name);
     }
+}
+
+static void hook_waiting(const char *only)
+{
+    hook_stay("waiting", only);
+}
+
+/* Ends every group whose name begins like this. */
+static void hook_stop_all(const char *prefix)
+{
+    DIR *dir = opendir(CGROUP_SLICE);
+    struct dirent *e;
+    char name[64];
+    int length;
+    while (dir && (e = readdir(dir)))
+        if (!strncmp(e->d_name, "bird-hook-", 10) && !strncmp(e->d_name + 10, prefix, strlen(prefix)) &&
+            (length = (int)strlen(e->d_name) - 16) > 0 && length < (int)sizeof(name)) {
+            snprintf(name, sizeof(name), "%.*s", length, e->d_name + 10);
+            hook_stop(name);
+        }
+    if (dir)
+        closedir(dir);
 }
 
 static void hook_quiet(const char *id)
@@ -372,8 +402,8 @@ static _Noreturn void hook_programs(const char *event, const char *argument, int
     _exit(0);
 }
 
-/* bird-scope hook start|online|after-game [ADDRESS], or hook stop EVENT, where
- * the store also says waiting-ID.
+/* bird-scope hook start|online|after-game [ADDRESS]|waiting|wifi, or hook stop EVENT, where
+ * the store says app-ID for the programs of one app that stay.
  * Without an installed app this opens one missing file. */
 static int hook(const char *event, const char *argument)
 {
@@ -391,14 +421,21 @@ static int hook(const char *event, const char *argument)
                 hook_stop(argument);
                 return 0;
             }
-        if (argument && !strncmp(argument, "waiting-", 8) && app_id_ok(argument + 8)) {
-            hook_stop(argument);
+        if (argument && !strcmp(argument, "wifi")) {
+            hook_stop_all("wifi-");
+            return 0;
+        }
+        if (argument && !strncmp(argument, "app-", 4) && app_id_ok(argument + 4)) {
+            char name[64];
+            hook_quiet(argument + 4);
+            snprintf(name, sizeof(name), "wifi-%s", argument + 4);
+            hook_stop(name);
             return 0;
         }
         return 2;
     }
-    if (!strcmp(event, "waiting")) {
-        hook_waiting(argument);
+    if (!strcmp(event, "waiting") || !strcmp(event, "wifi")) {
+        hook_stay(event, argument);
         return 0;
     }
     for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++)
@@ -417,7 +454,7 @@ static int hook(const char *event, const char *argument)
     fflush(stdout);
     pid_t pid = fork();
     if (!pid) {
-        hook_child(event);
+        hook_child(event, true);
         hook_programs(event, argument, seconds);
     }
     if (pid > 0)

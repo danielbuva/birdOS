@@ -119,10 +119,11 @@ def parse(text, packed=False):
              and re.fullmatch(r"https://[!-~]{4,400}", url), f"bad download {label!r}")
         need(names.setdefault(inside(file).lower(), group) == group, f"two groups write {file}")
     for event, *rest in app["on"]:
-        need((event in ("start", "online", "waiting") and len(rest) == 2 and re.fullmatch(WORD, rest[0]))
+        need((event in ("start", "online", "wifi", "waiting") and len(rest) == 2 and re.fullmatch(WORD, rest[0]))
              or (event == "after-game" and len(rest) == 1), f"bad hook {event!r}")
         inside(rest[-1])
-    need(sum(event == "waiting" for event, *_ in app["on"]) <= 1, "an app has one waiting program")
+    for stays in ("waiting", "wifi"):
+        need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
         need(name == "play-log", f"unknown use {name!r}")
     need(("job" in app) == ("pick" in app), "job and pick belong together")
