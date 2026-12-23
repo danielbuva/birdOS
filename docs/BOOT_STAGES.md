@@ -229,7 +229,7 @@ unless it says measured.
 
 **What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
-**For the loader after 2**, from Codex's map of the first stage (branch `codex/loader-web`). Source and counts only, tried nowhere:
+**For the loader after 2**, from Codex's map of the first stage ([LOADER_WEB](LOADER_WEB.md)). Source and counts only, tried nowhere:
 
 - **The 2 ms after the power chip's bus reset can go** (`spl:twsi_i2c_init`). Linux's `i2c-mv64xxx` writes the same 0
   to the same register and goes on at once, on every start of every unit. The first exchange still has to be checked by its
@@ -250,7 +250,7 @@ unless it says measured.
   - the schedule check inside `udelay()`, only if no retry or error path needs it
 
   What turns out to be needed stays, with the reason written here. The RAM code isn't touched. Sites and risks are in
-  that branch's `docs/LOADER_WEB.md`, "Ranked cuts for review".
+  [LOADER_WEB](LOADER_WEB.md), "Ranked cuts for review".
 - **More handhelds may come later** (dani, 2026-12-23: "I do want birdOS to eventually support more devices"). In this
   loader and in `bird-boot`, a cut that is right only for the RG34XX-SP (hardware type, sizes, waits) is therefore a
   build choice for the device, decided at build time and not checked at start. Cuts to our own file format hold everywhere.

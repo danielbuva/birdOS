@@ -1,0 +1,268 @@
+type	item	writer	reader	site	count	wait_us	evidence	detail
+binary	source revision	bird-boot:_start	bird-boot:_start	0x4a000000	1		static	d367b012625fc47ea0ae6bee3beaeb2ee6a55f91
+cache	EL2 entry	bl31:el3_exit	bird-boot:_start	0x4a000000	1		recorded	MMU off, data cache off, instruction cache off. sctlr_el2 = 0x30c50830.
+cache	dc cisw, x11	bird-boot:leave	hardware:processor	0x4bff0090	8704		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc civac, x0	bird-boot:_start	hardware:processor	0x4a000030	1229		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc civac, x0	bird-boot:boot	hardware:processor	0x4a001784	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc civac, x1	bird-boot:boot	hardware:processor	0x4a00179c	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc cvac, x0	bird-boot:card_read	hardware:processor	0x4a001d3c	39		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc cvac, x5	bird-boot:go	hardware:processor	0x4a001470	4		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc ivac, x0	bird-boot:card_read	hardware:processor	0x4a001d60	107104		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc ivac, x0	bird-boot:card_read	hardware:processor	0x4a001ea0	566		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc ivac, x19	bird-boot:card_read	hardware:processor	0x4a001fa0	102400		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	dc ivac, x19	bird-boot:card_read	hardware:processor	0x4a002098	4704		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	ic iallu	bird-boot:_start	hardware:processor	0x4a000044	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	ic iallu	bird-boot:go	hardware:processor	0x4a001484	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	ic iallu	bird-boot:leave	hardware:processor	0x4bff00d8	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	sctlr_el2	bird-boot:_start	hardware:processor	0x4a000074	1		recorded	MMU on, data cache on, instruction cache on. sctlr_el2 = 0x30c51835.
+cache	sctlr_el2	bird-boot:leave	hardware:processor	0x4bff0024	1		recorded	MMU off, data cache off, instruction cache off. sctlr_el2 = 0x30c50830.
+cache	tlbi alle2	bird-boot:_start	hardware:processor	0x4a000048	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+cache	tlbi alle2	bird-boot:leave	hardware:processor	0x4bff00b4	1		recorded	Maintenance instruction executed. Physical cache result unknown.
+copy	executable exit routine	bird-boot:go	bird-boot:leave	0x4bff0000	1		recorded	256 bytes at 0x4a000fc0 copied to 0x4bff0000 and compared byte for byte before publication.
+copy	move 01	bird-boot:memmove	hardware:memory	0x4fa00000	1		recorded	Visit 37896, 49524 bytes requested from 0x4fa00000 to 0x4fa00000. Same address.
+copy	move 02	bird-boot:memmove	hardware:memory	0x4fa00118	1		recorded	Visit 230869838, 49260 bytes requested from 0x4fa00108 to 0x4fa00118.
+copy	move 03	bird-boot:memmove	hardware:memory	0x4fa00128	1		recorded	Visit 230903758, 49264 bytes requested from 0x4fa00114 to 0x4fa00128.
+copy	move 04	bird-boot:memmove	hardware:memory	0x4fa00130	1		recorded	Visit 230938261, 49284 bytes requested from 0x4fa00114 to 0x4fa00130.
+copy	move 05	bird-boot:memmove	hardware:memory	0x4fa00038	1		recorded	Visit 230969323, 49548 bytes requested from 0x4fa00028 to 0x4fa00038.
+copy	move 06	bird-boot:memmove	hardware:memory	0x4fa086dc	1		recorded	Visit 233635499, 15092 bytes requested from 0x4fa086d0 to 0x4fa086dc.
+copy	move 07	bird-boot:memmove	hardware:memory	0x4fa0c1de	1		recorded	Visit 234754432, 0 bytes requested from 0x4fa0c1d0 to 0x4fa0c1de.
+copy	move 08	bird-boot:memmove	hardware:memory	0x4fa08838	1		recorded	Visit 234754589, 14774 bytes requested from 0x4fa08828 to 0x4fa08838.
+copy	move 09	bird-boot:memmove	hardware:memory	0x4fa0c1fe	1		recorded	Visit 235288367, 0 bytes requested from 0x4fa0c1ee to 0x4fa0c1fe.
+copy	move 10	bird-boot:memmove	hardware:memory	0x4fa07b54	1		recorded	Visit 235288465, 18150 bytes requested from 0x4fa07b18 to 0x4fa07b54.
+copy	move 11	bird-boot:memmove	hardware:memory	0x4fa0c243	1		recorded	Visit 235826296, 0 bytes requested from 0x4fa0c23a to 0x4fa0c243.
+copy	move 12	bird-boot:memmove	hardware:memory	0x4fa07be4	1		recorded	Visit 235826428, 18219 bytes requested from 0x4fa07b18 to 0x4fa07be4.
+copy	move 13	bird-boot:memmove	hardware:memory	0x4fa0c322	1		recorded	Visit 235938076, 0 bytes requested from 0x4fa0c30f to 0x4fa0c322.
+copy	move 14	bird-boot:memmove	hardware:memory	0x4fa07b2c	1		recorded	Visit 235938190, 18442 bytes requested from 0x4fa07b18 to 0x4fa07b2c.
+copy	move 15	bird-boot:memmove	hardware:memory	0x4fa0c347	1		recorded	Visit 236050948, 0 bytes requested from 0x4fa0c336 to 0x4fa0c347.
+copy	move 16	bird-boot:memmove	hardware:memory	0x4fa07b2c	1		recorded	Visit 236051052, 18479 bytes requested from 0x4fa07b18 to 0x4fa07b2c.
+copy	move 17	bird-boot:memmove	hardware:memory	0x4fa0c36c	1		recorded	Visit 236163607, 0 bytes requested from 0x4fa0c35b to 0x4fa0c36c.
+copy	move 18	bird-boot:memmove	hardware:memory	0x4fa07b30	1		recorded	Visit 236163711, 18516 bytes requested from 0x4fa07b18 to 0x4fa07b30.
+copy	move 19	bird-boot:memmove	hardware:memory	0x4fa0c393	1		recorded	Visit 236277217, 0 bytes requested from 0x4fa0c384 to 0x4fa0c393.
+copy	move 20	bird-boot:memmove	hardware:memory	0x4fa07b2c	1		recorded	Visit 236277379, 18555 bytes requested from 0x4fa07b18 to 0x4fa07b2c.
+copy	move 21	bird-boot:memmove	hardware:memory	0x4fa0c3b5	1		recorded	Visit 236391907, 0 bytes requested from 0x4fa0c3a7 to 0x4fa0c3b5.
+copy	move 22	bird-boot:memmove	hardware:memory	0x4fa07b54	1		recorded	Visit 236392064, 18589 bytes requested from 0x4fa07b18 to 0x4fa07b54.
+copy	move 23	bird-boot:memmove	hardware:memory	0x4fa0c400	1		recorded	Visit 236507458, 0 bytes requested from 0x4fa0c3f1 to 0x4fa0c400.
+copy	move 24	bird-boot:memmove	hardware:memory	0x4fa07b54	1		recorded	Visit 236507620, 18664 bytes requested from 0x4fa07b18 to 0x4fa07b54.
+copy	move 25	bird-boot:memmove	hardware:memory	0x4fa0c44c	1		recorded	Visit 236624101, 0 bytes requested from 0x4fa0c43c to 0x4fa0c44c.
+copy	move 26	bird-boot:memmove	hardware:memory	0x4fa07b94	1		recorded	Visit 236624199, 18740 bytes requested from 0x4fa07b18 to 0x4fa07b94.
+copy	move 27	bird-boot:memmove	hardware:memory	0x4fa0c4dd	1		recorded	Visit 236741547, 0 bytes requested from 0x4fa0c4c8 to 0x4fa0c4dd.
+copy	move 28	bird-boot:memmove	hardware:memory	0x4fa07b4c	1		recorded	Visit 236741671, 18885 bytes requested from 0x4fa07b18 to 0x4fa07b4c.
+copy	move 29	bird-boot:memmove	hardware:memory	0x4fa00028	1		recorded	Visit 236753760, 32 bytes requested from 0x4fa00028 to 0x4fa00028. Same address.
+copy	move 30	bird-boot:memmove	hardware:memory	0x4fa00048	1		recorded	Visit 236753794, 44940 bytes requested from 0x4fa00048 to 0x4fa00048. Same address.
+copy	move 31	bird-boot:memmove	hardware:memory	0x4fa0afd4	1		recorded	Visit 236770728, 5437 bytes requested from 0x4fa0afd4 to 0x4fa0afd4. Same address.
+data	/reserved-memory/ramoops@58000000	bird-boot:boot	linux:entry	0x58000000	1		recorded	Unchanged. Range 0x58000000..0x58020000.
+data	/reserved-memory/secmon@40000000	bird-boot:boot	linux:entry	0x40000000	1		recorded	Unchanged. Range 0x40000000..0x40040000.
+data	EL2 entry	bl31:el3_exit	bird-boot:_start	0x4000085c	1		recorded	EL3 returned to 0x4a000000 in EL2h. Saved status 0x3c9, secure control 0x30731. Initial x0 through x30 all zero in the model.
+data	EL2 system controls	bird-boot:leave	linux:entry		1		recorded	Exit values in the model. hcr_el2 = unknown, cptr_el2 = unknown, vbar_el2 = 0x4a000800, ttbr0_el2 = 0x4a011000, tcr_el2 = 0x80813519, mair_el2 = 0xff00.
+data	Image	bird-boot:unpack	linux:entry	0x40200000	1		recorded	15368200 bytes match the independently decoded kernel. SHA-256 c090232489633a8620c4f1ac5d91621ea46fe17600c3c1be86d54f189d1ec754.
+data	Linux entry	bird-boot:leave	linux:entry	0x4bff00f4	1		recorded	Branch to 0x40200000 at EL2h, x0 = 0x4fa00000, x1 through x3 = 0. DAIF = 0x3c0. SCTLR_EL2 = 0x30c50830. No Linux instruction run.
+data	Linux entry scratch registers	bird-boot:leave	linux:entry		1		recorded	Model snapshot only. No use by Linux assumed. x4 = 0xf, x5 = 0x1c, x6 = 0x0, x7 = 0xffffffffffffffff, x8 = 0x100, x9 = 0xffffffffffffffff, x10 = 0x4, x11 = 0x2, x12 = 0x4a060e78, x13 = 0x4fa00000, x14 = 0x4a028fe8, x15 = 0x45d14f, x16 = 0x4a001390, x17 = 0xffffffb1, x18 = 0x4a031a11, x19 = 0x100, x20 = 0x40200000, x21 = 0x4fa00000, x22 = 0x0, x23 = 0x0, x24 = 0x0, x25 = 0x4a060f20, x26 = 0x0, x27 = 0x0, x28 = 0x0, x29 = 0x4a060e80, x30 = 0x4a0014ac.
+data	control tree	bl31:el3_exit	bird-boot:_start	0x4a013308	1		recorded	BL31 packed 482 bytes at 0x4a013308, SHA-256 9e66a0bbe87e80332457e3b61139bd3deb3693bcde3ff84ec01192ffdac760b2. Hash at Linux entry 9cc4025c407c3ea8c2a5d3b3add9228768c479627cfbcb8e950cb0dc8fb542e5. Linux gets a separate tree.
+data	device tree	bird-boot:boot	linux:entry	0x4fa00000	1		recorded	Build 15 dtb.img with changes listed below. 50449 bytes, SHA-256 a1a8d8901a49902c995664b8f70a43afafb4896a4ce4284066d30587b2d37702. End addresses exclusive.
+data	first-stage marks	bl31:el3_exit	bird-boot:boot	0x20068	13		recorded	Six 64-bit samples and the completion word. Reported as /chosen/bird,spl-ticks. First read at 0x4a001b54.
+data	initramfs	bird-boot:file_read	linux:entry	0x4f900000	1		recorded	0x4f900000..0x4f9c9ccc, 826572 bytes match the input. SHA-256 6797bab6502f249d0f46a2634e0ee7fbcd787cf2a629c14f76d4a1a1c54edd46.
+data	secure memory	bl31:el3_exit	bl31:entry	0x40000000	1		recorded	0x40000000..0x40040000 unchanged across EL2. SHA-256 4a037aa83a60a630e825ef6b6f55c53db3eea53b8dd6217475f621536d0f4a64. No EL2 call back into BL31.
+data	tree reservation	bird-boot:boot	linux:entry	0x4f900000	1		recorded	Reserve 826572 bytes, end 0x4f9c9ccc.
+delay	panel bus or wake guard	bird-boot:bird_panel_step	bird-boot:wait_ns	0x4a0040a0	1	0.16	recorded	1 x 0.16 us
+delay	panel bus or wake guard	bird-boot:bird_panel_step	bird-boot:wait_ns	0x4a0040cc	8	4.0	recorded	8 x 0.5 us
+delay	panel bus or wake guard	bird-boot:bird_panel_step	bird-boot:wait_ns	0x4a004104	8	4.0	recorded	8 x 0.5 us
+delay	panel bus or wake guard	bird-boot:bird_panel_step	bird-boot:wait_ns	0x4a00412c	1	0.16	recorded	1 x 0.16 us
+delay	panel bus or wake guard	bird-boot:command	bird-boot:wait_ns	0x4a003e38	146	23.36	recorded	146 x 0.16 us
+delay	panel bus or wake guard	bird-boot:command	bird-boot:wait_ns	0x4a003e80	146	23.36	recorded	146 x 0.16 us
+delay	panel bus or wake guard	bird-boot:command	bird-boot:wait_ns	0x4a003eb0	146	23.36	recorded	146 x 0.16 us
+delay	panel bus or wake guard	bird-boot:word@bird-panel.c	bird-boot:wait_ns	0x4a003da4	2619	419.04	recorded	2619 x 0.16 us
+delay	panel bus or wake guard	bird-boot:word@bird-panel.c	bird-boot:wait_ns	0x4a003dc4	2619	419.04	recorded	2619 x 0.16 us
+delay	power chip read stop	bird-boot:pmic_read.constprop.0	hardware:counter	0x4a003600	0	1	static	Retry interval per failed poll.
+delay	power chip write stop	bird-boot:cpu_voltage	hardware:counter	0x4a0037a8	0	1	static	Retry interval per failed poll.
+delay	processor clock lock retry	bird-boot:cpu_clock	hardware:counter	0x4a003964	0	1	static	Retry interval per failed poll.
+delay	processor clock stabilization	bird-boot:cpu_clock	hardware:counter	0x4a00398c	1	20	recorded	Inline deadline. 1 x 20000 ns
+delay	processor crystal clock switch	bird-boot:cpu_clock	hardware:counter	0x4a0038dc	1	1	recorded	Inline deadline. 1 x 1000 ns
+delay	two-wire byte completion	bird-boot:twi	hardware:counter	0x4a00356c	0	1	static	Retry interval per failed poll.
+delay	two-wire clock gate	bird-boot:cpu_voltage	hardware:counter	0x4a0036f4	1	2	recorded	Inline deadline. 1 x 2000 ns
+handoff	card DMA	bird-boot:card_read	linux:entry	0x4020080	42		recorded	Register 0x4020080. Entry 0x0, exit 0x0. Last write 0x0 at 0x4a002018.
+handoff	card clock	bl31:el3_exit	linux:entry	0x3001830	0		recorded	Register 0x3001830. Entry 0x8100000b, exit 0x8100000b. Inherited without an EL2 write.
+handoff	card clock gate	bl31:el3_exit	linux:entry	0x4020004	0		recorded	Register 0x4020004. Entry 0x10000, exit 0x10000. Inherited without an EL2 write.
+handoff	card control	bird-boot:card_read	linux:entry	0x4020000	70		recorded	Register 0x4020000. Entry 0x80000000, exit 0x0. Last write 0x0 at 0x4a002084.
+handoff	card reader	bird-boot:card_read	linux:entry	0x4020000	14		recorded	14 card commands, 6854656 sector bytes, 116 DMA descriptors. No card identification in EL2.
+handoff	card sectors	bird-boot:card_read	hardware:card	0x4020000	14		recorded	13388 sectors in 14 reads. 13315 file sectors, 8 partition or boot area, 56 allocation table, 8 directory, 1 duplicate kernel sector. Each sector is 512 bytes.
+handoff	card width	bl31:el3_exit	linux:entry	0x402000c	0		recorded	Register 0x402000c. Entry 0x1, exit 0x1. Inherited without an EL2 write.
+handoff	executed copy	bird-boot:go	bird-boot:leave	0x4bff0000	1		recorded	Only the 256 byte exit routine runs from its copy at 0x4bff0000. Linked at 0x4a000fc0.
+handoff	port I data	bird-boot:out	linux:entry	0x300b130	8175		recorded	Register 0x300b130. Entry unknown, exit 0xc900. Last write 0xc900 at 0x4a0045c4.
+handoff	port I mode	bird-boot:out	linux:entry	0x300b124	8176		recorded	Register 0x300b124. Entry unknown, exit 0x11001111. Last write 0x11001111 at 0x4a004618.
+handoff	processor loop	bird-boot:cpu_clock	linux:entry	0x3001000	5		recorded	Register 0x3001000. Entry 0xb8002900, exit 0xb8003a00. Last write 0xb8003a00 at 0x4a0039d4.
+handoff	processor source	bird-boot:cpu_clock	linux:entry	0x3001500	2		recorded	Register 0x3001500. Entry 0x3000301, exit 0x3000301. Last write 0x3000301 at 0x4a0039e8.
+handoff	processor supply	bird-boot:cpu_voltage	linux:entry	0x83	1		recorded	AXP717 register 0x83 from 40 to 60. Model acknowledged readback.
+handoff	unfinished count	bird-boot:boot	linux:entry	0x7000118	2		recorded	Register 0x7000118. Entry unknown, exit 0x0. Last write 0x0 at 0x4a001a60.
+handoff	watchdog mode	bird-boot:boot	linux:entry	0x30090b8	1		recorded	Register 0x30090b8. Entry unknown, exit 0xb1. Last write 0xb1 at 0x4a0016f0.
+handoff	watchdog reload	bird-boot:boot	linux:entry	0x30090b0	1		recorded	Register 0x30090b0. Entry unknown, exit 0x14af. Last write 0x14af at 0x4a001700.
+handoff	watchdog reset scope	bird-boot:boot	linux:entry	0x30090b4	1		recorded	Register 0x30090b4. Entry unknown, exit 0x1. Last write 0x1 at 0x4a0016e0.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020000	0x4a001d78	14		recorded	4 bytes per access, first 0x80000000, last 0x0.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020000	0x4a001d88	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020000	0x4a001d98	14		recorded	4 bytes per access, first 0x20, last 0x20.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020000	0x4a002020	14		recorded	4 bytes per access, first 0x20, last 0x20.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020000	0x4a002048	14		recorded	4 bytes per access, first 0x20, last 0x20.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020000	0x4a002078	14		recorded	4 bytes per access, first 0x20, last 0x20.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020038	0x4a001e78	464		recorded	4 bytes per access, first 0x0, last 0x4004.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020088	0x4a001dcc	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller read	bird-boot:card_read	hardware:0x4020088	0x4a001fec	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller write	bird-boot:card_open	hardware:0x4020038	0x4a001c40	1		recorded	4 bytes per access, first 0xffffffff, last 0xffffffff.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020000	0x4a001d84	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020000	0x4a001d94	14		recorded	4 bytes per access, first 0x20, last 0x20.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020000	0x4a001da4	14		recorded	4 bytes per access, first 0x24, last 0x24.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020000	0x4a00202c	14		recorded	4 bytes per access, first 0x24, last 0x24.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020000	0x4a002084	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020010	0x4a001e00	14		recorded	4 bytes per access, first 0x200, last 0x200.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020014	0x4a001e10	14		recorded	4 bytes per access, first 0x1000, last 0xc9e00.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020018	0x4a001e40	14		recorded	4 bytes per access, first 0x80003352, last 0x80003352.
+hardware	card controller write	bird-boot:card_read	hardware:0x402001c	0x4a001e1c	14		recorded	4 bytes per access, first 0x8000, last 0xb41e.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020038	0x4a00200c	14		recorded	4 bytes per access, first 0x4004, last 0x4004.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020080	0x4a001db4	14		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020080	0x4a001df0	14		recorded	4 bytes per access, first 0x82, last 0x82.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020080	0x4a002018	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020084	0x4a001de4	14		recorded	4 bytes per access, first 0x128053f0, last 0x128053f0.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020088	0x4a001dd4	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller write	bird-boot:card_read	hardware:0x4020088	0x4a001ff4	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	card controller write	bird-boot:card_read	hardware:0x402008c	0x4a001dc4	14		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	panel and power light pins read	bird-boot:boot	hardware:0x300b124	0x4a001648	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	panel and power light pins read	bird-boot:boot	hardware:0x300b130	0x4a001634	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	panel and power light pins read	bird-boot:get	hardware:0x300b130	0x4a004678	8		recorded	4 bytes per access, first 0xcc00, last 0xc800.
+hardware	panel and power light pins read	bird-boot:in	hardware:0x300b124	0x4a004640	1		recorded	4 bytes per access, first 0x11001111, last 0x11001111.
+hardware	panel and power light pins read	bird-boot:out	hardware:0x300b124	0x4a0045e8	8174		recorded	4 bytes per access, first 0x1000, last 0x11001011.
+hardware	panel and power light pins read	bird-boot:out	hardware:0x300b130	0x4a0045a8	8174		recorded	4 bytes per access, first 0x800, last 0xc900.
+hardware	panel and power light pins write	bird-boot:boot	hardware:0x300b124	0x4a001658	1		recorded	4 bytes per access, first 0x1000, last 0x1000.
+hardware	panel and power light pins write	bird-boot:boot	hardware:0x300b130	0x4a001640	1		recorded	4 bytes per access, first 0x800, last 0x800.
+hardware	panel and power light pins write	bird-boot:in	hardware:0x300b124	0x4a004668	1		recorded	4 bytes per access, first 0x11001011, last 0x11001011.
+hardware	panel and power light pins write	bird-boot:out	hardware:0x300b124	0x4a004618	8174		recorded	4 bytes per access, first 0x1010, last 0x11001111.
+hardware	panel and power light pins write	bird-boot:out	hardware:0x300b130	0x4a0045c4	8174		recorded	4 bytes per access, first 0x800, last 0xc900.
+hardware	power bus read	bird-boot:cpu_voltage	hardware:0x701019c	0x4a0036e0	1		recorded	4 bytes per access, first 0x10001, last 0x10001.
+hardware	power bus read	bird-boot:cpu_voltage	hardware:0x7081410	0x4a003798	1		recorded	4 bytes per access, first 0xf8, last 0xf8.
+hardware	power bus read	bird-boot:pmic_read.constprop.0	hardware:0x7081408	0x4a003698	2		recorded	4 bytes per access, first 0x28, last 0x3c.
+hardware	power bus read	bird-boot:pmic_read.constprop.0	hardware:0x7081410	0x4a0035f0	2		recorded	4 bytes per access, first 0xf8, last 0xf8.
+hardware	power bus read	bird-boot:twi	hardware:0x708140c	0x4a003560	16		recorded	4 bytes per access, first 0x48, last 0x48.
+hardware	power bus read	bird-boot:twi	hardware:0x7081410	0x4a00359c	16		recorded	4 bytes per access, first 0x8, last 0x58.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x701019c	0x4a0036ec	1		recorded	4 bytes per access, first 0x10001, last 0x10001.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x7081408	0x4a003834	1		recorded	4 bytes per access, first 0x68, last 0x68.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x7081408	0x4a00384c	1		recorded	4 bytes per access, first 0x83, last 0x83.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x7081408	0x4a003868	1		recorded	4 bytes per access, first 0x3c, last 0x3c.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x708140c	0x4a00372c	1		recorded	4 bytes per access, first 0x40, last 0x40.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x708140c	0x4a00378c	1		recorded	4 bytes per access, first 0x58, last 0x58.
+hardware	power bus write	bird-boot:cpu_voltage	hardware:0x7081414	0x4a00371c	1		recorded	4 bytes per access, first 0x28, last 0x28.
+hardware	power bus write	bird-boot:pmic_read.constprop.0	hardware:0x7081408	0x4a00363c	2		recorded	4 bytes per access, first 0x68, last 0x68.
+hardware	power bus write	bird-boot:pmic_read.constprop.0	hardware:0x7081408	0x4a003654	2		recorded	4 bytes per access, first 0x83, last 0x83.
+hardware	power bus write	bird-boot:pmic_read.constprop.0	hardware:0x7081408	0x4a00367c	2		recorded	4 bytes per access, first 0x69, last 0x69.
+hardware	power bus write	bird-boot:pmic_read.constprop.0	hardware:0x708140c	0x4a0035e0	2		recorded	4 bytes per access, first 0x58, last 0x58.
+hardware	power bus write	bird-boot:twi	hardware:0x708140c	0x4a003554	16		recorded	4 bytes per access, first 0x68, last 0x48.
+hardware	processor clock read	bird-boot:cpu_clock	hardware:0x3001000	0x4a0038fc	1		recorded	4 bytes per access, first 0xb8002900, last 0xb8002900.
+hardware	processor clock read	bird-boot:cpu_clock	hardware:0x3001000	0x4a003958	1		recorded	4 bytes per access, first 0xb0003a00, last 0xb0003a00.
+hardware	processor clock read	bird-boot:cpu_clock	hardware:0x3001000	0x4a0039ac	1		recorded	4 bytes per access, first 0xb0003a00, last 0xb0003a00.
+hardware	processor clock read	bird-boot:cpu_clock	hardware:0x3001500	0x4a0038c8	1		recorded	4 bytes per access, first 0x3000301, last 0x3000301.
+hardware	processor clock read	bird-boot:cpu_clock	hardware:0x3001500	0x4a0039dc	1		recorded	4 bytes per access, first 0x301, last 0x301.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001000	0x4a003908	1		recorded	4 bytes per access, first 0x98002900, last 0x98002900.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001000	0x4a003918	1		recorded	4 bytes per access, first 0x90002900, last 0x90002900.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001000	0x4a003938	1		recorded	4 bytes per access, first 0x90003a00, last 0x90003a00.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001000	0x4a00394c	1		recorded	4 bytes per access, first 0xb0003a00, last 0xb0003a00.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001000	0x4a0039d4	1		recorded	4 bytes per access, first 0xb8003a00, last 0xb8003a00.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001500	0x4a0038d4	1		recorded	4 bytes per access, first 0x301, last 0x301.
+hardware	processor clock write	bird-boot:cpu_clock	hardware:0x3001500	0x4a0039e8	1		recorded	4 bytes per access, first 0x3000301, last 0x3000301.
+hardware	unfinished start count read	bird-boot:boot	hardware:0x7000118	0x4a001628	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	unfinished start count read	bird-boot:boot	hardware:0x7000118	0x4a001688	1		recorded	4 bytes per access, first 0x42534601, last 0x42534601.
+hardware	unfinished start count write	bird-boot:boot	hardware:0x7000118	0x4a001684	1		recorded	4 bytes per access, first 0x42534601, last 0x42534601.
+hardware	unfinished start count write	bird-boot:boot	hardware:0x7000118	0x4a001a60	1		recorded	4 bytes per access, first 0x0, last 0x0.
+hardware	watchdog write	bird-boot:boot	hardware:0x30090b0	0x4a001700	1		recorded	4 bytes per access, first 0x14af, last 0x14af.
+hardware	watchdog write	bird-boot:boot	hardware:0x30090b4	0x4a0016e0	1		recorded	4 bytes per access, first 0x1, last 0x1.
+hardware	watchdog write	bird-boot:boot	hardware:0x30090b8	0x4a0016f0	1		recorded	4 bytes per access, first 0xb1, last 0xb1.
+policy	broken transfer or missing control tree, restart	bird-boot:boot	hardware:watchdog	0x30090b8	0	500000	static	Configured interval, no fixed delay charged to the successful run.
+policy	card budget from card_open	bird-boot:card_read	hardware:card	0x4a001c50	0	8000000	static	Timeout in us, shared by card polls. No fixed request.
+policy	card budget from card_open	bird-boot:card_read_slowly	hardware:card	0x4a0020f0	0	8000000	static	Timeout in us, shared by card polls. No fixed request.
+policy	card stall after last progress	bird-boot:card_read	hardware:card	0x4a001c50	0	1500000	static	Timeout in us, shared by card polls. No fixed request.
+policy	card stall after last progress	bird-boot:card_read_slowly	hardware:card	0x4a0020f0	0	1500000	static	Timeout in us, shared by card polls. No fixed request.
+policy	exception, restart	bird-boot:fault	hardware:watchdog	0x30090b8	0	500000	static	Configured interval, no fixed delay charged to the successful run.
+policy	failed fallback, restart before retry limit	bird-boot:uboot	hardware:watchdog	0x30090b8	0	500000	static	Configured interval, no fixed delay charged to the successful run.
+policy	fault light toggle after retry limit	bird-boot:uboot	hardware:light	0x300b130	0	250000	static	Configured interval, no fixed delay charged to the successful run.
+policy	normal watchdog, stays armed through entry	bird-boot:boot	hardware:watchdog	0x30090b8	1	16000000	recorded	Configured interval, no fixed delay charged to the successful run.
+policy	panel reset	bird-boot:left	hardware:panel	0x4a003f08	3	1000	recorded	Deadline tests, overlapping file reads. The count is tests of this guard, not full intervals waited.
+policy	panel startup	bird-boot:left	hardware:panel	0x4a003f40	24	10000	recorded	Deadline tests, overlapping file reads. The count is tests of this guard, not full intervals waited.
+policy	panel wake	bird-boot:left	hardware:panel	0x4a003f34	12	5000	recorded	Deadline tests, overlapping file reads. The count is tests of this guard, not full intervals waited.
+policy	processor supply ramp	bird-boot:cpu_clock	hardware:power-bus	0x4a003894	1	700	recorded	Minimum age since readback before switching clock. Returns early if needed, overlaps other work.
+policy	remaining panel wake guard	bird-boot:bird_panel_finish	hardware:panel	0x4a0042e0	0	5000	static	Only the remaining portion of the 5,000 us guard if the panel is still waking. Indirect target unknown.
+policy	revised panel reset	bird-boot:left	hardware:panel	0x4a0122b8	0	10000	static	Alternative linked command list in milliseconds, unused with this device tree.
+policy	revised panel startup	bird-boot:left	hardware:panel	0x4a0122ba	0	50000	static	Alternative linked command list in milliseconds, unused with this device tree.
+poll	DMA reset	bird-boot:card_read	hardware:card	0x4a002048	14		recorded	Controller reset bit must clear. Bounded by the card deadlines.
+poll	card interrupt status	bird-boot:card_read	hardware:card	0x4a001e78	464		recorded	Command done and data done or auto-stop. No fixed delay.
+poll	descriptor ownership	bird-boot:card_read	hardware:card	0x4a001eb4	566		recorded	Until the controller clears the owner bit. Each completed piece renews the stall budget.
+poll	fallback FIFO	bird-boot:card_read_slowly	hardware:card	0x4a0021b0	0		static	Wait for queued data or read errors. Uses the same card deadlines.
+poll	fallback read completion	bird-boot:card_read_slowly	hardware:card	0x4a002258	0		static	Wait for end-of-data or auto-stop, subject to error and budget checks.
+poll	panel bit timing	bird-boot:wait_ns	hardware:counter	0x4a004584	5742		recorded	Counter tests for the 160 ns and 500 ns requests recorded at the calling sites. No additional fixed delay.
+poll	power chip read stop counter	bird-boot:pmic_read.constprop.0	hardware:counter	0x4a00360c	0	1	static	Counter tests for the inline request. No additional delay.
+poll	power chip write stop counter	bird-boot:cpu_voltage	hardware:counter	0x4a0037b4	0	1	static	Counter tests for the inline request. No additional delay.
+poll	processor clock lock	bird-boot:cpu_clock	hardware:processor	0x4a003958	1	1	recorded	Bit 28, at most 5,000 retries with 1 us requests. The model locks immediately.
+poll	processor clock lock retry counter	bird-boot:cpu_clock	hardware:counter	0x4a00396c	0	1	static	Counter tests for the inline request. No additional delay.
+poll	processor clock stabilization counter	bird-boot:cpu_clock	hardware:counter	0x4a003994	20	20	recorded	Counter tests for the inline request. No additional delay.
+poll	processor crystal clock switch counter	bird-boot:cpu_clock	hardware:counter	0x4a0038e4	1	1	recorded	Counter tests for the inline request. No additional delay.
+poll	two-wire byte completion counter	bird-boot:twi	hardware:counter	0x4a003574	0	1	static	Counter tests for the inline request. No additional delay.
+poll	two-wire clock gate counter	bird-boot:cpu_voltage	hardware:counter	0x4a0036fc	2	2	recorded	Counter tests for the inline request. No additional delay.
+poll	two-wire controller	bird-boot:twi	hardware:power-bus	0x4a003560	16	1	recorded	Completion bit for start, address or byte. At most 500 retries with 1 us requests.
+poll	two-wire read stop	bird-boot:pmic_read.constprop.0	hardware:power-bus	0x4a0035f0	2	1	recorded	Wait for idle status 0xf8, at most 100 retries with 1 us requests.
+poll	two-wire write stop	bird-boot:cpu_voltage	hardware:power-bus	0x4a003798	1	1	recorded	Wait for idle status 0xf8, at most 100 retries with 1 us requests.
+read	01 partition header	bird-boot:card_read	hardware:card	0x4a018fc0	1		recorded	Sector 32768, 8 sectors, 4096 bytes to 0x4a018fc0. Command at visit 6655.
+read	02 directory cache	bird-boot:card_read	hardware:card	0x4a019fc0	1		recorded	Sector 34400, 8 sectors, 4096 bytes to 0x4a019fc0. Command at visit 8001.
+read	03 allocation table	bird-boot:card_read	hardware:card	0x4a01afc0	1		recorded	Sector 32800, 8 sectors, 4096 bytes to 0x4a01afc0. Command at visit 10623.
+read	04 extlinux/extlinux.conf	bird-boot:card_read	hardware:card	0x4a013fc0	1		recorded	Sector 34408, 1 sectors, 512 bytes to 0x4a013fc0. Command at visit 11316.
+read	05 dtb.img	bird-boot:card_read	hardware:card	0x4fa00000	1		recorded	Sector 34410, 97 sectors, 49664 bytes to 0x4fa00000. Command at visit 34358.
+read	06 allocation table	bird-boot:card_read	hardware:card	0x4a01bfc0	1		recorded	Sector 32808, 8 sectors, 4096 bytes to 0x4a01bfc0. Command at visit 152859.
+read	07 allocation table	bird-boot:card_read	hardware:card	0x4a01cfc0	1		recorded	Sector 32816, 8 sectors, 4096 bytes to 0x4a01cfc0. Command at visit 257215.
+read	08 allocation table	bird-boot:card_read	hardware:card	0x4a01dfc0	1		recorded	Sector 32824, 8 sectors, 4096 bytes to 0x4a01dfc0. Command at visit 367709.
+read	09 allocation table	bird-boot:card_read	hardware:card	0x4a01efc0	1		recorded	Sector 32832, 8 sectors, 4096 bytes to 0x4a01efc0. Command at visit 484341.
+read	10 allocation table	bird-boot:card_read	hardware:card	0x4a01ffc0	1		recorded	Sector 32840, 8 sectors, 4096 bytes to 0x4a01ffc0. Command at visit 607111.
+read	11 allocation table	bird-boot:card_read	hardware:card	0x4a020fc0	1		recorded	Sector 32848, 8 sectors, 4096 bytes to 0x4a020fc0. Command at visit 740857.
+read	12 KERNEL	bird-boot:card_read	hardware:card	0x4a013fc0	1		recorded	Sector 34508, 1 sectors, 512 bytes to 0x4a013fc0. Command at visit 809647.
+read	13 KERNEL	bird-boot:card_read	hardware:card	0x44000000	1		recorded	Sector 34508, 11602 sectors, 5940224 bytes to 0x44000000. Command at visit 2378123.
+read	14 bird-initramfs.cpio.gz	bird-boot:card_read	hardware:card	0x4f900000	1		recorded	Sector 46110, 1615 sectors, 826880 bytes to 0x4f900000. Command at visit 218197951.
+reference	alternate entry	bird-boot:_start	bird-boot:vectors	0x4a000800	0		static	Any exception taken through VBAR_EL2.
+reference	code address	bird-boot:_start	bird-boot:_start	0x4a000028	0		static	Address formation alone does not establish a call.
+reference	code address	bird-boot:_start	bird-boot:vectors	0x4a00001c	0		static	Address formation alone does not establish a call.
+reference	code address	bird-boot:file_read	bird-boot:part	0x4a002bb4	0		static	Address formation alone does not establish a call.
+reference	code address	bird-boot:go	bird-boot:leave	0x4a001420	0		static	Address formation alone does not establish a call.
+reference	code address	bird-boot:load	bird-boot:arriving	0x4a0012e4	0		static	Address formation alone does not establish a call.
+reference	code address	bird-boot:load	bird-boot:behind	0x4a001314	0		static	Address formation alone does not establish a call.
+reference	linked function pointer	bird-boot:_start	bird-boot:get	0x4a012820	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bird-boot:_start	bird-boot:in	0x4a012818	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bird-boot:_start	bird-boot:now_ns	0x4a012828	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bird-boot:_start	bird-boot:out	0x4a012810	0		static	Stored in the linked image, dispatch unknown.
+reference	linked function pointer	bird-boot:_start	bird-boot:wait_ns	0x4a012830	0		static	Stored in the linked image, dispatch unknown.
+register	control tree signature	bird-boot:_start	hardware:memory	0x4a000088	1		recorded	R 4 bytes at 0x4a013308, value 0xedfe0dd0, visit 4942.
+register	daifset	bird-boot:_start	hardware:processor	0x4a000018	1		recorded	Write 0xf at visit 2.
+register	inherited card	bl31:el3_exit	bird-boot:card_read	0x402000c	1		recorded	SPL left four-bit width and clock enabled. EL2 did not identify the card again.
+register	mair_el2	bird-boot:_start	hardware:processor	0x4a000058	1		recorded	Write 0xff00 at visit 4930.
+register	memory alias check	bird-boot:boot	hardware:memory	0x4a001780	1		recorded	W 4 bytes at 0x4f000000, value 0x42495244, visit 6075.
+register	memory alias check	bird-boot:boot	hardware:memory	0x4a001798	1		recorded	W 4 bytes at 0x8f000000, value 0x424f4f54, visit 6081.
+register	memory alias check	bird-boot:boot	hardware:memory	0x4a0017a4	1		recorded	R 4 bytes at 0x4f000000, value 0x42495244, visit 6084.
+register	memory alias check	bird-boot:boot	hardware:memory	0x4a0017cc	1		recorded	R 4 bytes at 0x8f000000, value 0x424f4f54, visit 6087.
+register	power chip bus address	bl31:el3_exit	bird-boot:cpu_voltage	0x34	1		recorded	Resident BL31 selected AXP717 at 0x34 from the small tree. EL2 addresses the same chip directly.
+register	processor supply R	bird-boot:cpu_voltage	hardware:AXP717	0x83	1		recorded	Power chip address 0x34, register 0x83, value 40, visit 5759.
+register	processor supply R	bird-boot:cpu_voltage	hardware:AXP717	0x83	1		recorded	Power chip address 0x34, register 0x83, value 60, visit 6022.
+register	processor supply W	bird-boot:cpu_voltage	hardware:AXP717	0x83	1		recorded	Power chip address 0x34, register 0x83, value 60, visit 5875.
+register	tcr_el2	bird-boot:_start	hardware:processor	0x4a000060	1		recorded	Write 0x80813519 at visit 4932.
+register	ttbr0_el2	bird-boot:_start	hardware:processor	0x4a000068	1		recorded	Write 0x4a011000 at visit 4934.
+register	vbar_el2	bird-boot:_start	hardware:processor	0x4a000020	1		recorded	Write 0x4a000800 at visit 4.
+repeat	chosen node lookup	bird-boot:boot	bird-boot:fdt_path_offset	0x4a001958	1		recorded	The panel report also looks up /chosen after node edits.
+repeat	kernel first sector	bird-boot:load	bird-boot:file_read	0x4a0012a4	2		recorded	Sector 34508 read once for the format, then again in the 11602-sector read. 512 duplicated bytes.
+repeat	panel lookup	bird-boot:bird_panel_mark	bird-boot:fdt_node_offset_by_compatible	0x4a0044b0	1		recorded	The supply edit may change node offsets. The second lookup locates the panel again.
+repeat	processor clock selection	bird-boot:cpu_clock	hardware:processor	0x3001500	1		recorded	SPL selected a processor clock. EL2 selects the crystal then the new loop after supply readback and lock.
+repeat	two-wire controller setup	bird-boot:cpu_voltage	hardware:power-bus	0x7081414	1		recorded	Power bus gate and clock are programmed again after SPL and BL31. Power chip readback still gates the clock transition.
+tree	/chosen/bird,boot-cpu	bird-boot:cpu_report	linux:entry		1		recorded	Status, old and new voltage codes and loop register [0, 40, 60, 2952804864] plus four model counter samples. 48 bytes, SHA-256 18f88708d22783b6068681c1ed6838c28f9831dfeb0de21600e6c7345ed6585e.
+tree	/chosen/bird,boot-file-bytes	bird-boot:boot	linux:entry		1		recorded	Selector, kernel, archive, tree, extra file [388, 5940049, 826572, 49524, 0] bytes. 40 bytes, SHA-256 16c08957856d95980136a17577b8710d3d2bb57494b9afef1b8215ba619fedaf.
+tree	/chosen/bird,boot-loader	bird-boot:boot	linux:entry		1		recorded	bird-boot 1 12 bytes, SHA-256 c8aa282f67a1073fbf9213549ce9412e88c8288448f9011b0454d188c3c1148f.
+tree	/chosen/bird,boot-panel	bird-boot:bird_panel_fdt	linux:entry		1		recorded	Panel state 6, four model counter fields, 185 steps. 48 bytes, SHA-256 e3e3770a3e232b2adc1d5b3608c034df193d6f08b3fec90b801fcae0442d37be.
+tree	/chosen/bird,boot-safe	bird-boot:boot	linux:entry		1		recorded	Safe mode and unfinished count [0, 1]. 8 bytes, SHA-256 cd2662154e6d76b2b2b92e70c0cac3ccf534f9b74eb5b89819ec509083d00a50.
+tree	/chosen/bird,boot-ticks	bird-boot:boot	linux:entry		1		recorded	Frequency 24000000 Hz plus 13 model slots. 112 bytes, SHA-256 cbf060e224a6dce7c6e3f1b6d4606fd72401071fcc7391593701b85bcc36eff9.
+tree	/chosen/bird,spl-ticks	bird-boot:boot	linux:entry		1		recorded	Six ordered SRAM marks at 0x20068, all before the EL2 sample. Synthetic tokens. 48 bytes, SHA-256 510d522aa2a57e8c7b29107561f58edb2c78b383cc9a587a3506b004ca18e21b.
+tree	/chosen/bootargs	bird-boot:boot	linux:entry		1		recorded	boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i607a8df quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60 190 bytes, SHA-256 1f0468b72baa996d811b2a2af507f75e398a44177d07cfe94362d5377cfcd855.
+tree	/chosen/linux,initrd-end	bird-boot:boot	linux:entry		1		recorded	0x4f9c9ccc. 8 bytes, SHA-256 357df9e101d5e089730b8b92d640f7941ec67657de8ccd408d8083063bf0b495.
+tree	/chosen/linux,initrd-start	bird-boot:boot	linux:entry		1		recorded	0x4f900000. 8 bytes, SHA-256 05d47bc39692c23b24bb0f012151ab3ae37a8312acd08f418f61faeba4a1a87b.
+tree	/memory/device_type	bird-boot:boot	linux:entry		1		recorded	memory 7 bytes, SHA-256 50b66f42fabc0cd7cffca59e23c325ec987c64d580f0deb3356882e224334e81.
+tree	/memory/reg	bird-boot:boot	linux:entry		1		recorded	0x40000000, 0x80000000. 16 bytes, SHA-256 f4973b12be23a70ac575d0aaa7e5edd07b0fa7b04e9fb596723de3f455f4526b.
+tree	/regulator-gpio-lcd-vdd/regulator-boot-on	bird-boot:bird_panel_mark	linux:entry		1		recorded	Boolean present. 0 bytes, SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.
+tree	/spi/panel@0/bird,awake-ms	bird-boot:bird_panel_mark	linux:entry		1		recorded	Synthetic counter field only. No device time established. 4 bytes, SHA-256 702a137706cb2ef04842c238c2b37fed632682838b99b0a6f504cf6b0188dafd.
+unread	RAM size word	bl31:el3_exit	unknown	0x20024	0		recorded	No EL2 read of SPL's 0x20024 word in this run. Two writes then two reads at 0x4f000000 and 0x8f000000 returned distinct words.
+unread	control tree contents after BL31	bl31:el3_exit	unknown	0x4a013310	0		static	The entry code saves the signature, then clears overlapping BSS. Linux receives the separate file. Later consumers unknown.

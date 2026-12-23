@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Short role descriptions keyed by linked symbols. Unknown additions stay unknown."""
+
+from notes import ROLES
+
+TREE = {
+    "cpu_to_fdt32": "Converts a 32-bit number to tree byte order.",
+    "fdt32_ld": "Loads a big-endian 32-bit cell from the tree.",
+    "fdt32_ld_": "Loads a big-endian 32-bit cell from the tree.",
+    "fdt64_ld_": "Loads a big-endian 64-bit number from the tree.",
+    "fdt_add_property_": "Creates room for a new property and its name.",
+    "fdt_add_reserved_memory": "Describes a reserved memory range in the device tree.",
+    "fdt_add_mem_rsv": "Adds an address and length to the memory reservation list.",
+    "fdt_add_subnode": "Adds a named child node.",
+    "fdt_add_subnode_namelen": "Adds a child with a bounded name.",
+    "fdt_address_cells": "Finds the width of a child address.",
+    "fdt_blocks_misordered_": "Tests the ordering and bounds of the tree blocks.",
+    "fdt_cells": "Looks up a cell count with its default.",
+    "fdt_check_header": "Checks the device tree header and bounds.",
+    "fdt_find_string_": "Searches the string table for an existing name.",
+    "fdt_find_add_string_": "Finds a name or appends it to the string table.",
+    "fdt_get_phandle": "Reads a node reference number.",
+    "fdt_get_property": "Returns a property record by name.",
+    "fdt_get_property_namelen": "Finds a property record with a bounded name.",
+    "fdt_get_reg_props_by_index": "Decodes an indexed register range.",
+    "fdt_header_size": "Returns the header length for this tree.",
+    "fdt_header_size_": "Selects the header length for a format version.",
+    "fdt_mem_rsv": "Locates one memory reservation.",
+    "fdt_move": "Moves a tree into a buffer with a size check.",
+    "fdt_node_check_compatible": "Checks the compatible strings on one node.",
+    "fdt_node_depth": "Finds the depth of a node below the root.",
+    "fdt_node_offset_by_compatible": "Looks for the next node with a given compatible string.",
+    "fdt_node_offset_by_phandle": "Finds the node with a given reference number.",
+    "fdt_num_mem_rsv": "Counts the memory reservations.",
+    "fdt_open_into": "Opens a tree in a writable buffer for editing.",
+    "fdt_pack": "Compacts the edited tree and sets its size.",
+    "fdt_packblocks_": "Packs the reservation, structure and string blocks.",
+    "fdt_parent_offset": "Looks up the parent of a node.",
+    "fdt_read_prop_cells": "Reads a series of property cells.",
+    "fdt_read_uint32": "Reads a 32-bit property.",
+    "fdt_read_uint32_array": "Reads an array of 32-bit property values.",
+    "fdt_rw_probe_": "Checks whether the tree can be edited in place.",
+    "fdt_setprop": "Creates or updates a named property.",
+    "fdt_setprop_placeholder": "Reserves space for a property value.",
+    "fdt_setprop_u32": "Writes a 32-bit property value.",
+    "fdt_size_cells": "Finds the width of a size in a child node.",
+    "fdt_splice_": "Moves a tree suffix to grow or shrink a block.",
+    "fdt_splice_mem_rsv_": "Changes the space used by memory reservations.",
+    "fdt_splice_struct_": "Adjusts the structure block and the following offsets.",
+    "fdt_stringlist_contains": "Checks a list of zero-terminated strings for a name.",
+    "fdt_supernode_atdepth_offset": "Locates an ancestor at the requested depth.",
+    "fdt_getprop_by_offset": "Looks up a property by its offset.",
+    "strrchr": "Finds the last occurrence of a character.",
+    "strcmp": "Compares two zero-terminated strings.",
+    "memchr": "Finds a byte inside a bounded memory range.",
+}
+
+
+def role(name, specific):
+    return specific.get(name) or TREE.get(name) or ROLES.get(name) or "unknown"

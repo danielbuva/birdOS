@@ -90,7 +90,8 @@ favorites	FAVORITES	list	favorites
 #
 # setting	store	choice	value	note
 # word: one word in the file of that name. The first choice is the one without a
-# file, and an empty value removes the file. battery: the record both battery
+# file, and an empty value removes the file. auto-sleep has no empty value: without
+# a file the kind of build decides (AUTO_SLEEP_DEFAULT in bird-launcher.c). battery: the record both battery
 # settings share (bird-battery-policy.h). tiles: one line of nine root ids.
 recent-games	word	9	9	THE LAST 9 THINGS YOU OPENED
 recent-games	word	18	18	THE LAST 18 THINGS YOU OPENED
@@ -101,7 +102,7 @@ menu-dim	word	OFF	D10	THE MENU STAYS LIT
 power-mode	word	BALANCED		FROM THE NEXT GAME
 power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, NEXT GAME
 power-mode	word	SAVER	saver	LONGER BATTERY, NEXT GAME
-auto-sleep	word	OFF		THE MENU STAYS AWAKE
+auto-sleep	word	OFF	0	THE MENU STAYS AWAKE
 auto-sleep	word	5 MIN	5	THE IDLE MENU SLEEPS, NO CABLE
 auto-sleep	word	10 MIN	10	THE IDLE MENU SLEEPS, NO CABLE
 auto-sleep	word	30 MIN	30	THE IDLE MENU SLEEPS, NO CABLE
