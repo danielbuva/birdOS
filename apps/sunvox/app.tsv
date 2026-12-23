@@ -1,0 +1,16 @@
+birdapp	1
+id	sunvox
+number	1
+version	2.1.4d
+name	SunVox
+about	Modular synth and tracker by Alexander Zolotov
+license	Freeware
+source	https://github.com/warmplace/sunvox
+start	window	bin/sunvox.sh
+row	create.music	SUNVOX
+needs	sound
+folder	CREATE/SunVox
+folder	LISTEN/SunVox
+library
+job	music
+pick	BUILD SYNTHS AND SEQUENCE FULL SONGS

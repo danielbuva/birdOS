@@ -398,6 +398,10 @@ done
 cat birdos-release.pub birdos-spare.pub > birdos-trust.pubs
 ```
 
+For `tools/system/release.sh` put an empty file named `release` in the keys folder beside them. It gives the build the
+settings people start with ([Auto sleep](RECENT_GAMES.md#going-on-after-power-off)), and two keys without it are refused.
+The development keys never get that file.
+
 Keep the spare somewhere the release key never goes, and back both up.
 
 **Replacing a lost or leaked key.** The keys a console trusts are part of its

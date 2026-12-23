@@ -67,6 +67,12 @@ for START in early return; do
 		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
 		-o "$TMP/menu-dim-host-$START"
 	"$TMP/menu-dim-host-$START"
+	# The same menu as people get it: it sleeps until someone turns that off.
+	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_RELEASE_BUILD=1 \
+		-Wno-unused-function -Wno-unused-variable "$@" \
+		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
+		-o "$TMP/menu-dim-host-$START-people"
+	"$TMP/menu-dim-host-$START-people"
 done
 
 # Recent games from play to resume, over several menus and power cuts.
@@ -79,6 +85,7 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 "$TMP/recent-games-host"
 
 build_and_run release
+build_and_run people -DBIRD_RELEASE_BUILD=1
 build_and_run profile -DBIRD_PROFILE
 build_and_run deep -DBIRD_PROFILE_DEEP
 build_and_run boot-frame -DBIRD_PROFILE \
