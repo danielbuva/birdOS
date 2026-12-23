@@ -83,7 +83,32 @@ def card(work, files, scattered):
     return image, {**starts, 'FAT': FIRST + reserved}, len(ranges['KERNEL'])
 
 
-def boot(qemu, work, image, unfinished, fault, lost, deaf, patience):
+def trial(work, image, files, lab):
+    """What trial.py puts on a unit: its files and U-Boot in one piece on the card. None of ours stay."""
+    trials = runpy.run_path(str(BOOT.parent / 'uboot-fast/jump/trial.py'))
+    folder, place = work / 'release', 5 << 20    # behind BIRD
+    (folder / 'extlinux').mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (folder / ('extlinux/extlinux.conf' if name == 'selector' else name)).write_bytes(
+            data.replace(b'APPEND ', b'APPEND bird_release=v0 ') if name == 'selector' else data)
+    trials['image'].__globals__['device_tree'] = lambda tree: tree    # its watchdog stays: nobody feeds it here
+    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes())
+    with open(image, 'r+b') as file:
+        file.seek(UBOOT_SECTOR * 512)
+        file.write(bytes(4096))
+        file.seek(place * 512)
+        file.write(disk)
+        if lab != 'way back':       # there U-Boot has to find the card's own build
+            file.seek(FIRST * 512)
+            file.write(bytes(4096))
+    payload = (work / 'lab/jump.bin').read_bytes()
+    for mark, value in ((trials['LBA'], b'bird_fat_lba=%08x' % place), (trials['UBOOT'], b'bird_uboot_at=%08x' % (place + uboot_at))):
+        assert payload.count(mark) == 1
+        payload = payload.replace(mark, value)
+    (work / 'payload').write_bytes(payload)
+
+
+def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -91,8 +116,8 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience):
         [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
-         '-device', f'loader,file={work / "bird-boot.bin"},addr={shared["PROPER"]:#x},force-raw=on',
-         '-device', f'loader,file={work / "stage"},cpu-num=0'],
+         '-device', f'loader,file={work / ("payload" if lab else "bird-boot.bin")},addr={shared["PROPER"]:#x},force-raw=on',
+         '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / "stage"},cpu-num=0'],
         stdin=subprocess.DEVNULL, env={
             **os.environ, 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
@@ -140,6 +165,7 @@ def main():
                                                      for name in ('bird-boot.bin', 'bird-boot.dtb')))
         run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector',
             '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / 'stage')
+        run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         kernel = (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
@@ -161,6 +187,8 @@ def main():
             ('an archive in pieces, so nobody leaves it', late, {'count': ran, 'late': False, 'scattered': True}, ours, 0),
             ('a late archive never arrives', late, {'lost': 'bird-initramfs.cpio.gz', 'again': True}, theirs, 0),
             ('the card stops after the jump', late, {'fault': 'bird-initramfs.cpio.gz', 'again': True}, theirs, 0),
+            ('a trial from memory', {}, {'lab': 'files'}, ours, 0),
+            ("a trial's way back to U-Boot", {}, {'lab': 'way back', 'unfinished': 1}, theirs, 0),
             ('the FAT never arrives', {}, {'lost': 'FAT'}, theirs, 1),
             ('the selector never arrives', {}, {'lost': 'selector'}, theirs, 1),
             ('the tree never arrives', {}, {'lost': 'dtb.img'}, theirs, 1),
@@ -198,8 +226,10 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + len(files[options['fault']]) // 1024 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
+            if options.get('lab'):
+                trial(work, image_file, files, options['lab'])
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
-                              options.get('deaf'), 90 if who else 100)
+                              options.get('deaf'), 90 if who else 100, options.get('lab'))
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply')}
             bad = []

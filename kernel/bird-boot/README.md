@@ -154,8 +154,14 @@ card. Add `,bird-boot` to the `items` file next to the new loader, then run
   was replayed only up to BL31's first instruction.
 - The caches. The emulator has none, so every cache operation is only
   reviewed. [birdjump](../uboot-fast/jump/README.md) starts it from RAM on A,
-  which needs no loader write: `check/jump-payload.sh UBOOT_TGZ DIRECTORY` makes
-  `jump.bin`. Linux switches the card off before it, so that payload sets the
-  card up first, as the first stage would. Without a U-Boot behind it, every
-  stop there ends in a watchdog restart into the card's own loader. The payload
-  starts Linux on the emulated board.
+  which needs no loader write. Linux switches the card off before it, so the
+  payload sets the card up first, as the first stage would. Two forms, both
+  started by [trial.py](../uboot-fast/jump/trial.py), neither run on a unit yet:
+  - **The exact one:** `check/jump-payload.sh - DIRECTORY` takes the bird-boot that
+    was built for a loader file. `trial.py --installed --times 10` starts the
+    card's own build with it. Sector 384 holds no U-Boot there, so every stop
+    ends in a watchdog restart into the card's own loader.
+  - **The lab form:** `check/jump-payload.sh UBOOT_TGZ DIRECTORY UBOOT_BIN` reads its files
+    and U-Boot from one file on the data partition ([lab.h](check/lab.h)), so a
+    trial can bring its own kernel and BIRD stays as it is. `trial.py --way-back UBOOT_BIN`
+    marks the last start as unfinished and expects U-Boot. Both ways pass on the emulated board.

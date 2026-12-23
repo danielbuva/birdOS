@@ -59,7 +59,7 @@ struct descriptor { u32 config, bytes, to, next; };
  * start that is still there.
  */
 #define MARK		0xdeadb12d
-static struct descriptor list[PIECES] __attribute__((aligned(64), section(".noinit")));
+static struct descriptor list[PIECES] NOINIT;
 
 /* Cards pause for about 250 ms at times. Both limits end well before the watchdog. */
 #define STALL		(1500 * TICKS_MS)
