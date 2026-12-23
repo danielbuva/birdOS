@@ -263,9 +263,34 @@ static bool reader_available(void)
            !access(READER_DIR "/luajit", X_OK) && filled(READER_DIR "/reader.lua");
 }
 
+#include "bird-part.h"
 #ifdef BIRD_SPLIT
 #include "bird-pack.h"
 #endif
+
+/* The parts one request needs, by where it starts from and what runs it. It
+ * is asked before provider() looks for files that a part holds. */
+static bool request_parts(const struct game *g)
+{
+    size_t n = strlen(g->path);
+    if (g->kind == 3) {
+        if (n > 12 && !strcmp(g->path + n - 12, "/KOReader.sh"))
+            part_ready("koreader");
+        return ports_ready();
+    }
+    if (!g->tuple)
+        return true;
+    const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
+                       !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
+                       !strcmp(g->tuple->program, "drastic") ? "ds" :
+                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" : NULL;
+    if (!name)
+        return true;
+    int result = part_ready(name);
+    if (result != PART_READY)
+        part_screen(name, result);
+    return result == PART_READY;
+}
 
 static bool save_paths(struct game *g)
 {
@@ -1090,7 +1115,12 @@ static int run_game(const char *request)
     unsigned long long start;
     struct timespec t;
     sigset_t set;
-    if (!requested(&g, request) || !provider(&g) ||
+    bool wanted = requested(&g, request);
+    if (!request_parts(&g)) {
+        unlink(request);
+        return 1;
+    }
+    if (!wanted || !provider(&g) ||
         load("/proc/sys/kernel/random/boot_id", text, sizeof(text)) != 37 ||
         !start_ticks(getpid(), &state, &start) || clock_gettime(CLOCK_BOOTTIME, &t))
         return DECLINED;

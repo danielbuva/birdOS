@@ -742,6 +742,10 @@ int main(int argc, char **argv)
     native = native_detect();
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
+    /* For the supervisor, before a script that uses a part's files. Ports say
+     * on the screen what is missing; save import only returns to the menu. */
+    if (argc == 3 && !strcmp(argv[1], "part"))
+        return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
     if (argc == 2 && !strcmp(argv[1], "save"))
