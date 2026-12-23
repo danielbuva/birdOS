@@ -1024,7 +1024,9 @@ static void early_mounts(void)
  * systemd-random-seed does, a per-card seed from the last boot is mixed in
  * and credited. A child does it, so PID 1 never waits on storage: it
  * replaces the seed with fresh bytes and syncs before crediting the old
- * one, so a seed is never credited twice. Without a seed it only saves
+ * one, so an orderly start never credits a seed twice. The rename itself is
+ * not synced: a power cut in the first seconds can bring the old file back,
+ * and the next start then credits it again. Without a seed it only saves
  * one for the next boot.
  *
  * That sync commits /storage's journal while the start still needs the card.
