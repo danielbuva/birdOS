@@ -135,16 +135,22 @@ cut -d. -f1 /proc/uptime | { read -r t; echo $((t + %d)) >/run/bird-trial.new; m
 : >/run/bird-trial-feeds
 cat >/run/bird-trial-feed <<'EOF'
 feed() { devmem 0x030090b0 32 0x14af; sleep 2; }
-while [ $(cut -d. -f1 /proc/uptime) -lt $(cat /run/bird-trial) ]; do feed; done
+# Only a lease that was read and is over counts. Anything unclear keeps the last one.
+lease=$(($(cut -d. -f1 /proc/uptime) + %d))
+while
+    now=$(cut -d. -f1 /proc/uptime); new=$(cat /run/bird-trial)
+    case $new in ''|*[!0-9]*) ;; *) lease=$new ;; esac
+    [ -z "$now" ] || [ "$now" -lt "$lease" ]
+do feed; done
 # Nobody renewed it. Restart in order; the shutdown ends this loop.
-echo 'bird-trial: nobody renewed the trial, restarting' >/dev/kmsg
+echo "bird-trial: not renewed, uptime $now, lease $lease, restarting" | tee /dev/kmsg >>/run/bird-data/Bird/lab/trial-ended
 systemctl --no-block start reboot.target
 for n in 1 2 3 4 5 6 7 8 9 10; do feed; done
 # The shutdown hangs. Leave the card written and read-only before the timer ends it.
 echo 1 >/proc/sys/kernel/sysrq; echo s >/proc/sysrq-trigger; sleep 1; echo u >/proc/sysrq-trigger
 EOF
 setsid sh /run/bird-trial-feed </dev/null >/dev/null 2>&1 &
-""" % FEED
+""" % (FEED, FEED)
 
 
 @contextlib.contextmanager
@@ -292,6 +298,9 @@ def main():
         if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
         print("trial passed" if good else "trial FAILED", f"and back in {selected}")
+    left = ssh(f"cat {os.path.dirname(IMAGE)}/trial-ended 2>/dev/null; rm -f {os.path.dirname(IMAGE)}/trial-ended", check=False)
+    if left:
+        print(left)
     ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
     return 0 if args.hang or good else 1
 
