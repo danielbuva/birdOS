@@ -40,13 +40,17 @@ No code of either is used.
 | `radio-player.c` | mpv over its socket, reconnect, sleep timer, stay-awake lock |
 | `radio-cli.c` | The same without a screen, for tests |
 
+Real directory answers parse (2026-12-23): 234 countries, 60 styles, 200 stations for France.
+
 Test: `./run-host-tests.sh radio`. The player part needs mpv and ffmpeg.
 
 ## Open
 
-- The screen, `app.tsv` and `build.sh`.
-- Whether format 1 promises mpv, curl and certificates (asked in "Build the birdOS app store").
+- The screen, `app.tsv` and `build.sh`. Format 1 promises mpv, curl and the root certificates
+  (app store thread, 2026-12-23), so the package holds only our program.
+- bird-standby's half of the lock is on branch `dani/project-thread-rjk1io` until build 16 is frozen.
+- Wi-Fi through `bird-phone online`, once it exists.
 - On a handheld: time from A to sound, battery drain with the lid closed, memory of the player,
   HTTPS and HLS stations with the system's mpv.
-- A real answer from the directory has not been parsed yet (the host was blocked from the
-  build machine).
+- Stations have not been played from the real internet: only the directory's host is reachable
+  from the build machine.

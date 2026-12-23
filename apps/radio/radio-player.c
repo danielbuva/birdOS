@@ -43,7 +43,11 @@ static void lease(struct radio_player *p, bool hold)
         return;
     if (hold) {
         int fd = open(p->lease_path, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-        if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) {
+        /* bird-standby looks at the lock by taking it for an instant. */
+        int locked = -1;
+        for (int i = 0; fd >= 0 && i < 20 && (locked = flock(fd, LOCK_EX | LOCK_NB)); i++)
+            usleep(1000);
+        if (fd >= 0 && locked) {
             close(fd);
             fd = -1;
         }

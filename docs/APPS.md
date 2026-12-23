@@ -5,7 +5,7 @@ the handheld (**Manage > Software > Applications**) or by copying one file to th
 (dani, 2026-12-23).
 
 State: **format 1 is a draft to build against. No app, store or key is in any build, and nothing is
-published.** Host-side tools are next; `app.py` below does not exist yet. What is firm and what may still move: [the list](#what-may-still-change).
+published.** The tool that makes packages works on a computer; the handheld's side is being written. What is firm and what may still move: [the list](#what-may-still-change).
 
 > **Build 16 is not cut yet and comes from main.** Files in `apps/` and docs may go to main. Changes to
 > base files (`supervisor.sh`, the launcher, `bird-*.c`, the updater) stay on your own branch until the coordinator says
@@ -39,10 +39,38 @@ published.** Host-side tools are next; `app.py` below does not exist yet. What i
    row	tools	TIMER	timer
    ```
 
-3. Pack it: `python3 -B tools/apps/app.py pack clock/ KEY clock-1.birdapp`.
+3. Check and pack it with [app.py](../tools/apps/app.py). A throwaway key will do:
 
-Recipes live in `apps/<id>/` on main: `app.tsv`, sources or pinned upstream links, and a
-`build.sh OUT` that fills the folder above. No built file goes into Git.
+   ```sh
+   openssl genrsa -out test.key 2048
+   python3 -B tools/apps/app.py check clock/
+   python3 -B tools/apps/app.py pack clock/ test.key clock-1.birdapp
+   ```
+
+Recipes live in `apps/<id>/` on main: `app.tsv` and a `build.sh OUT` that fills the folder above.
+`app.py build ID KEY FOLDER` does all of it in one go. No built file goes into Git.
+
+## Ours, or from upstream
+
+Core apps are our own. The others are a pinned upstream version, a few small patches and a birdOS
+wrapper, so a new version is a changed pin and not a merge (dani, 2026-12-23). `apps/<id>/upstream.tsv` says it all:
+
+```text
+upstream	1
+git	moonlight	https://github.com/example/moonlight	v6.1	<40-digit commit>
+patch	moonlight	0001-exit.patch	The exit chord ends the stream
+file	font	https://example.org/font-2.tar.gz	2	<sha256>
+```
+
+`build.sh` runs in a folder that holds each source under its name, already fetched, checked and patched, and
+installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
+
+| | |
+| --- | --- |
+| A newer version | `app.py try ID NAME v6.2` says which patches still fit, and prints the line to put in. A `file` needs its new address as one more word |
+| Every pin at once | `app.py pins`: app, kind, name, address, version, pin, number of patches. For the private upstream-watch kit |
+| Several apps for one job | Each is an app of its own with `job browser` and `pick FAST, BUT NO VIDEO` in its `app.tsv`. The store shows apps with the same `job` side by side with those lines |
+| Credit | `source` is the original project, `about` says what it is, `LICENSES/` holds its license and notices |
 
 ## app.tsv
 
@@ -60,7 +88,8 @@ Recipes live in `apps/<id>/` on main: `app.tsv`, sources or pinned upstream link
 | `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf` |
 | `library` | The app can add games or media, so the lists are read again after it |
 | `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
-| `on start FLAG PROGRAM`, `use NAME` | [Hooks](#hooks) |
+| `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
+| `on ...`, `use NAME` | [Hooks](#hooks) |
 
 An unknown line refuses the app, so an old birdOS never runs half of a newer format.
 Labels and names use the menu's letters: `A-Z 0-9 space ! % & ' ( ) * , . / : > ? -`.
@@ -71,9 +100,9 @@ use what every birdOS has. A piece that several apps and the store need, such as
 ### What every birdOS has
 
 Format 1 promises the C library, libstdc++, SDL2, EGL and GLES, the audio client libraries,
-Bash, BusyBox and Python 3. `app.py pack` lists every library your programs ask for and refuses one that is
+Bash, BusyBox, Python 3, `mpv`, `curl` and the root certificates. `app.py pack` lists every library your programs ask for and refuses one that is
 neither in `lib/` nor on that list (`tools/apps/system-1.txt`). SDL2's extras (image, mixer, ttf,
-net), curl and certificates may become optional parts, so bring them or ask first. A static program is
+net) may become optional parts, so bring them. A static program is
 the safest: it survives every birdOS update. Use musl for those. Dynamic programs must
 run on glibc 2.41, which the [system](../tools/system/README.md) has, so never build them against a newer one.
 
@@ -150,6 +179,7 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | Hook | State |
 | --- | --- |
 | `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. Low priority, 10 seconds at most, no screen. For an alarm that must be set again |
+| `on after-game PROGRAM` | After a game, once the menu is up, at low priority. It gets the game's address as its argument. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
 | Stay awake | Not a line but a lock: while an app holds an exclusive `flock` on `/run/bird/stay-awake`, closing the lid only darkens the screen. The lock ends with the app. bird-standby's half belongs to the radio thread |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
 
