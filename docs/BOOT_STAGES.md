@@ -314,9 +314,14 @@ Installed on A and C on 2026-12-23. Warm restarts, idle menu, n=6 each, median:
 
 `fsck.fat skipped` on every start after the first, so the FAT gate works on both.
 
-**What bird-init starts, and when.** One start each, from bird-init's own log: ms after
-the kernel starts, "start–end", only the start for what keeps running. Build 15's
-columns are its first start after the update.
+**What bird-init starts, and when.** One start each, from bird-init's own log:
+ms since **final PID 1's** entry, "start–end", only the start for what keeps
+running. The installed Build 15 source sets `boot_ns = now()` in
+[bird-init.c](../tools/system/bird-init.c), and `say()` subtracts it from
+CLOCK_MONOTONIC. These are not kernel-start times. Build 15's columns are
+its first start after the update, distinct from the six warm restarts above.
+Neither this origin nor these specific sessions can be mixed with the
+warm-series menu, storage, or application medians.
 
 | | Build 13, A | Build 15, A | Build 15, C |
 | --- | ---: | ---: | ---: |
@@ -343,6 +348,84 @@ columns are its first start after the update.
 
 The wait for the start-up scripts (`rocknix-autostart`) is what went. The USB link now
 starts earlier and waits longer for its controller, beside everything else.
+
+#### Re-measure step 4 before moving any work (cloud source/host)
+
+Build 15's reported median endpoints leave 291 ms (A) / 281 ms (C) from
+menu to storage, and 354.5 / 394.5 ms from storage to application ready,
+as **differences of medians only**. These are not medians of the
+same-boot intervals and neither measures the first content frame.
+The service table supports internal spans only: preparation took 58/53 ms
+on A/C, autostart 96/48 ms, coldplug 716/756 ms. Coldplug and readahead
+are not prerequisites of the native Game Boy runner's
+[contracts](../tools/system/bird-run.h); advancing them speculatively
+would repeat the rejected competing-read warmup. The existing overlay
+fast path remains selected; no service, read-ahead, file ordering or
+runtime default was changed here.
+
+The merged instrumentation buffers nine absolute CLOCK_BOOTTIME marks
+from final PID1 entry to initial scheduling and emits them after schedule.
+The updated [bird-bench.py](../bird-bench.py) optionally reads the current
+`/run/bird/log/init` and emits only numeric timing fields, no raw log.
+`native_init_*_boottime` is the absolute mark (ms); `*_since_prior` is
+the delta between consecutive recorded payloads (ms), not their
+print-time prefixes. A single exact PID1 banner and all nine ordered
+marks are required. Native service `*_start_pid1_relative` and
+`*_exit_pid1_relative` use the service log's monotonic offset; `*_duration`
+uses the actual logged duration, not subtraction of rounded log stamps.
+Incomplete, failed, stopped or multiply started services are omitted.
+Older logs can still supply complete service timings without marks.
+The report keeps optional fields only when every valid boot in a series
+has them. It computes `readiness_menu_to_storage`,
+`readiness_storage_to_application`, and
+`native_init_switch_root_to_main_entry` within each boot, before
+summarizing. The last spans the kernel printk and BOOTTIME clocks;
+interpret it only for unsuspended startup. A missing or reversed
+boundary contributes no interval.
+
+On the Mac, after the complete source-built guest acceptance for the
+exact marked build (both profiles), collect on A in the same lid/power,
+card, loader, clock, profile, save and game conditions. Build 15 itself
+does not carry the merged nine native marks; use Build 15 as the
+comparison control, and use the marked build to locate the remaining
+step. Preserve each boot/manifest identity and use separate output
+directories. For the unsuspended idle-menu warm series:
+
+```sh
+./bird-bench.py boot -n 6 --clock --settle 15 --out kernel/work/bench/build15-warm
+./bird-bench.py report --navigate-ms 0 kernel/work/bench/build15-warm/boot.jsonl
+./bird-bench.py boot -n 6 --clock --settle 15 --out kernel/work/bench/marked-warm
+./bird-bench.py report --navigate-ms 0 kernel/work/bench/build15-warm/boot.jsonl kernel/work/bench/marked-warm/boot.jsonl
+./bird-bench.py report --navigate-ms 2000 kernel/work/bench/marked-warm/boot.jsonl
+```
+
+The two `boot` commands are separate builds, not consecutive changes
+to one running image. The navigate estimates are readiness waits, not
+launch times. Separately repeat the same legitimate Game Boy title on
+fresh restarts: first selection as soon as the usable menu arrives
+(including pending storage), then another arm with selection at a fixed
+delay after both readiness gates. Record actual selection delay, first
+picture and sound, input and save/load/exit correctness. Use the existing
+[boot-to-direct-KMS journey](../tools/a53/README.md#boot-to-direct-kms-and-back)
+observer to join each launch to a same-boot `boot-sample --clock` capture
+after the run; no repeated launch is cold. Report:
+
+```sh
+python3 -B tools/a53/tune.py journey --boots boot.jsonl --launches launches.jsonl
+```
+
+Choose a single candidate only if that interval actually dominates:
+the marked handoff split (`init_mount_moves`, `init_overlays_call`,
+`init_overlays_to_switch_root` and switch-root-to-main), profile/application
+coverage, or first-game cold reads. If the latter, inspect the current
+source-built client inventory (path, size, hash and links), then actual
+read order and block attribution in the exact SYSTEM on the Mac. Distinguish
+file aliases and reads from surviving mappings; keep profiles, udev's
+early users and the core's own configuration needed by first use.
+Compare any new sort placement on the same complete fixture and both
+first and repeat launch, including the menu, storage, application,
+recoverability and save correctness. No runtime timing was measured
+in this cloud pass and no canonical fixture is available here.
 
 | Part | Proven, and how | Still owed |
 | --- | --- | --- |

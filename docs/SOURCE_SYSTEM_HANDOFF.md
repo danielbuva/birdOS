@@ -34,7 +34,9 @@ update removes them.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
-power-on, and an updater that [accepts Loader 1](ONE_BUILD_UPDATE.md#supported-loaders).
+power-on, an updater that [accepts Loader 1](ONE_BUILD_UPDATE.md#supported-loaders), a
+menu that [starts again after a crash](../ACTIVE_PATH.md#failure-and-host-repair-semantics),
+and the [CPU boost step](PROVISIONING.md#cpu-boost-step-source-only) asked once per card.
 All source only. The rest is in `git log 607a8df1..`.
 
 ## Earlier build v0.1.0-alpha.1-ie59d38d
