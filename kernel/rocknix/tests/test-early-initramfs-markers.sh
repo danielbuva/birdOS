@@ -30,6 +30,16 @@ debug_shell() {
   StartProgress spinner "Exporting storage... "
   StopProgress "done"
 }
+error() {
+  echo "*** Error in ${BOOT_STEP}: $1: $2 ***" >&2
+  debug_shell >&2
+  return 1
+}
+mount_common() {
+  mount "$1" "$2" && return 0
+  StartProgress countdown "Power off in 3s... " 3 "NOW"
+  poweroff
+}
 load_splash() { echo original; }
 set_consolefont() {
   local hres
@@ -255,6 +265,21 @@ sed -n '/^bird_console() {/,/^}/p; /^debug_shell() {/,/^}/p' "$PAYLOAD/init" |
 debug_shell
 printf 'loaded\ncursor\nspinner|Exporting storage... \ndone\n' >"$PAYLOAD/expected"
 diff -u "$PAYLOAD/expected" "$PAYLOAD/console"
+# Neither an error nor a failed mount may return into a healthy start.
+sed -n '/^error() {/,/^}/p; /^mount_common() {/,/^}/p' "$PAYLOAD/init" >"$PAYLOAD/fatal"
+cat >"$PAYLOAD/expected" <<'EOF'
+error() {
+  echo "*** Error in ${BOOT_STEP}: $1: $2 ***" >&2
+  /bird-early.sh storage-failed
+  return 1
+}
+mount_common() {
+  mount "$1" "$2" && return 0
+  /bird-early.sh storage-failed
+  while :; do sleep 3600; done
+}
+EOF
+diff -u "$PAYLOAD/expected" "$PAYLOAD/fatal"
 sed -n '/^case ".*DEBUG.*" in$/,/^esac$/p' "$PAYLOAD/init" >"$PAYLOAD/uid"
 probe() {
     echo "$1" >>"$PAYLOAD/probes"

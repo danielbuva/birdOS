@@ -321,6 +321,66 @@ What the work decided:
 - **Wayland in RetroArch.** run-content.sh joins a compositor that is still open, and
   RetroArch must then be its client. Mesa's EGL brings libwayland-client anyway, so
   the gain would be two very small libraries.
+- **RetroArch build switches (analysis, task 77).** At birdOS `706ae05`, the
+  pinned RetroArch source prepared with the `447be4c` patch series shows:
+  - `HAVE_ZARCH=1`: **needs-owner-review**. No text consumer of
+    `HAVE_ZARCH`, `HAVE_NUKLEAR` or `MENU_DRIVER_ZARCH` remains in that
+    frontend. The recipes in `tools/system/apps.sh`, `tools/system/compose.sh`
+    (load check) and `tools/retroarch/compile.sh` still pass the switch.
+    Check equal resolved configuration and objects with the switch omitted
+    before removing the stale argument; no runtime or size saving is expected.
+  - `HAVE_OVERLAY=1`: **keep**. The resolved-feature gate requires it;
+    `Makefile.common` includes overlay and LED tasks. `bird-session.h` reads
+    the user's bezel/overlay choice and disables the overlay only when selected
+    off; `run-content.sh` preserves the generic route for per-game bezels.
+    Physical controls do not make those user-facing features unnecessary.
+  - `HAVE_LANGEXTRA=1`: **keep**. `Makefile.common`, `msg_hash.c`, RGUI font
+    resources and `menu/menu_driver.c` connect it to translated labels,
+    wide glyphs and on-screen keyboard choices. The managed route uses RGUI;
+    removing extra language support requires a separate accessibility decision.
+  At birdOS `855416b`, two further explicit make switches in
+  `tools/system/apps.sh:179`, against the same prepared frontend:
+  - `HAVE_LIBRETRODB=1`: **needs-owner-review** for managed-mode
+    specialization, not global removal. The frontend's `Makefile.common:563`
+    adds seven database and two Explore objects; `menu/menu_displaylist.c:4144,
+    4339,8457` exposes Database Manager, Explore and automatic directory/file
+    scans (manual scan remains outside the guard). birdOS already owns the
+    ordinary game list. Although `tools/system/console.sh:282` creates the
+    database directory and `kernel/rocknix/system-prune.tsv:147` prunes the
+    reference database, `tools/system/bird-init.h:112` retains an overlay
+    with the user's `/storage/database`. Preserve existing databases and
+    verify Scan/Explore access before deciding whether to specialize.
+  - `HAVE_NETWORKING=1`: **keep**. The frontend's `Makefile.common:2357`
+    includes network and multiplayer discovery tasks. `tools/system/bird-session.h:136,416`
+    excludes selected netplay from the fast route and disables it only in the
+    native session. `tools/system/wrapper.py` preserves the generic launch
+    mode; `tools/system/check-system.py:238-254` checks host/connect/no-mode
+    argument handling and settings preservation (not live multiplayer).
+    An offline default is not evidence that multiplayer is dispensable.
+  At birdOS `53ef8d3`, from the pinned frontend `bdba046fa676…` and the
+  actual resolved default rootless Linux 7.0.11 control:
+  - `--disable-parport`: **proposed, needs-owner-review**. The frontend
+    `qb/config.params.sh:154` defaults PARPORT to auto; `qb/config.libs.sh:691–692`
+    checks UAPI headers, not the runtime kernel. `Makefile.common:1463–1465`
+    includes the parallel joypad object; `input/drivers_joypad/parport_joypad.c`
+    opens `/dev/parportN` and needs PPDEV operations. The resolved kernel has
+    `PARPORT=n`; `drivers/char/Kconfig` makes PPDEV depend on PARPORT,
+    and `drivers/usb/misc/Kconfig` does the same for the USS720 USB adapter.
+    This backend cannot operate with the current kernel, unlike separate
+    udev/evdev, ordinary USB HID and Bluetooth inputs. First check that
+    current `config.mk` actually contains `HAVE_PARPORT = 1`; if already off,
+    stop. Otherwise compare one scratch flag change with identical SDK,
+    objects, ELF/relocations, input preferences and ordinary gameplay with
+    built-in, USB, Bluetooth and accessible controllers. No runtime benefit
+    is established; keep the shipped settings unchanged.
+  - **Do not** remove Zstd or achievements to cut unused RVZ support. The
+    advertised `HAVE_CHEEVOS_RVZ` switch (`qb/config.params.sh:161`) does not
+    govern the selected RVZ/WIA hash object in `Makefile.common:2474–2478`;
+    its guard is `HAVE_ZSTD` inside the achievements block. Zstd also serves
+    archive and CHD content (`Makefile.common:2024–2025,2204–2206`). A distinct
+    upstream guard decision would be needed, not global feature removal.
+  Source evidence only; no resolved target SDK, build, binary comparison,
+  measured savings or device result.
 - **MIDI.** Nothing is lost: the kernel has no ALSA sequencer.
 - **Tools that stay** because a published port runs them: taskset, ss, jq, sqlite3, rsync,
   swapon, mkswap and pw-metadata. Disk repair tools stay for the owner's data. The kiosk copy and

@@ -311,3 +311,686 @@ the start it could take what the game needs, about 12 MB less for a 512 KB game 
 
 So do the hash first, as a small patch of its own that needs no index. Then the buffer. The record is
 worth building for correct answers and for [birdOS's own way to play games](PLAYING_GAMES.md), not for speed.
+
+### Ordinary fresh-state controls on two additional cores (task 69, host/QEMU-user)
+
+Source prep `4d117eb` (ProSystem) and `f32b283` (Fake-08, identical prepared tree), exact
+locked sources, Debian AArch64 GCC/G++14.2 with private target
+libraries, QEMU-user 10.0.13. Existing original MARIA scan/color
+and Lua-counter fixtures only. Fresh processes, same negotiated
+reference, 120 warm calls then 240 observed rows; ordinary play,
+write, fresh read and reset. All eight processes closed normally.
+
+| Core | Play vs write | Write vs fresh read | Fresh read vs reset |
+| --- | --- | --- | --- |
+| ProSystem | 240/240 identical | 240/240 identical | 0/240 identical |
+| Fake-08 | 240/240 identical | 0/240 identical (video matches 120) | 0/240 identical |
+
+ProSystem had 128 distinct video observations and 125,760 stereo
+sample frames per arm; Fake-08 had 120 distinct video observations
+in play/write/read and 88,200 samples per arm. Both fixtures were
+silent and do not exercise meaningful audio or input progress.
+These are ordinary callback comparisons, not exact full-machine,
+render-device, physical or per-frame runahead validation. Fake-08
+volatile state continuity remains unproven; no behavior/state-format
+change, no added allowlist member. Use an original active-input,
+non-silent progression fixture before any fuller claim.
+
+### Ordinary TIC-80 additional controls (task 69)
+
+Pinned TIC-80 root/submodule sources prepared with the exact lock,
+rootless Debian CMake 3.31.6 and AArch64 GCC/G++14.2 private
+cross toolchain with the existing selected build switches.
+The built libretro ELF was 1,907,112 bytes. QEMU-user 10.0.13,
+original ordinary Lua counter and persistent-counter cartridges,
+same observer and fresh-process four arms as above. No canonical
+SDK or device claim.
+
+| Authored fixture | Play vs write | Write vs fresh read | Fresh read vs reset |
+| --- | ---: | ---: | ---: |
+| Volatile counter | 240/240 | 0/240 | 0/240 |
+| Persistent counter | 240/240 | 240/240 | 240/240 |
+
+All eight ordinary runs completed, each with 220 distinct video
+observations and 176,400 audio samples, no nonzero audio. The
+persistent counter matching reset does **not** establish independent
+full VM resume; the volatile counter fresh-read mismatch remains.
+No allowlist or state-format change, no general core compatibility
+claim. Add original active-input, non-silent progress coverage before
+a fuller continuity decision.
+
+### Original active TIC-80 control (task 69, QEMU-user)
+
+**Verified**, 2026-12-22, source at `71205b1` with test-only fixture
+addition. All 14 exact pinned root and submodule archives plus vendor
+archive verified; current CMake recipe selections, rootless Debian
+CMake 3.31.6 / AArch64 GCC 14.2 / binutils 2.44. Built libretro ELF
+1,907,112 bytes, SHA-256
+`cef845d0264b8d77be13f27832dcbf1dcd81336e5a35a9acc0ecd3a6763dc04f`.
+QEMU-user 10.0.13 and exact pinned frontend header. No canonical
+SDK, release or physical claim.
+
+The opt-in `replay-fixtures.py --active-tic80` adds an original volatile
+Lua motion/input/sound cart, leaving the default eight files and
+optional active Fake-08 unchanged. It includes an authored palette,
+triangle waveform and sound-effects bank. SHA-256 of `Test.active.tic`
+is `257854c0b25eab83416cb65b9b1fbec36f3c894bba3bc694ae168ba118441525`.
+No third-party program or persistent-memory (`pmem`) use. Separate
+fresh processes and data folders, 120 warm calls, 600 observed calls:
+
+| Control | Distinct video digests | Sound-active observations | Pressed replies | Stereo frames / nonzero pairs |
+| --- | ---: | ---: | ---: | --- |
+| A pulse (TIC B) | 600 | 600 | 80 | 441000 / 440938 |
+| Idle | 232 | 600 | 0 | 441000 / 440945 |
+
+Every picture and audio row differed between idle and pulse: real
+moving picture, input-dependent progress and nonzero sound, not the
+earlier silent counter. Ordinary 240-call play/write/fresh-read/reset
+all closed normally with the genuine 1,024-byte state file unchanged
+after the read. Write matched play 240/240 in picture, audio and all
+rows. Fresh read matched 0/240 in all three, as did reset; fresh read
+matched 230/240 full rows against reset. The writer and uninterrupted
+play each observed 176,400 stereo frames, 176,376 nonzero pairs, 32
+pressed replies and 240 distinct pictures. The fresh read produced
+176,400 frames, 174,899 nonzero pairs and 238 sound-active observations.
+
+This gap has a source explanation, distinct from a transport or
+durability failure: pinned `src/system/libretro/tic80_libretro.c`
+implements the regular libretro state callbacks as copying only the
+1 KiB cartridge persistent-memory array; volatile Lua counters, the
+rest of volatile machine state and sound continuation are not included.
+`src/tic.h` defines that array's size. A successful state file and
+fresh import therefore do not establish full VM resume. Preserve
+ordinary cartridge persistence, do not advertise exact volatile resume
+on this evidence, and hand any change in VM-state ownership to the
+core/frontend owner. No shipped behavior or allowlist changed.
+
+### Original active Fake-08 control (task 69, QEMU-user)
+
+The opt-in `replay-fixtures.py --active-fantasy` fixture preserves the
+eight original cartridge files byte-for-byte and adds a moving display,
+input-driven progress indicator, original triangle tone, and ordinary
+cartridge data. On the same rootless AArch64 GCC/G++14.2 core and
+QEMU-user 10.0.13, three 240-call runs closed successfully: fresh idle,
+fresh held-input, and idle reopen from the latter's disposable home.
+The authored fixture SHA-256 is
+`fdcba677109c6600dd0032efd426c65f22a02db40002de216494b928d0253d49`.
+
+| Control | Input queries | Pressed replies | Distinct video digests | Stereo frames / nonzero |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh idle | 840 | 0 | 120 | 88200 / 88180 |
+| Fresh held input | 840 | 120 | 120 | 88200 / 88180 |
+| Idle reopen | 840 | 0 | 120 | 88200 / 88180 |
+
+Fresh idle versus held-input and fresh idle versus reopen matched
+0/240 video rows; held-input versus reopen matched 240/240 video
+rows. Audio matched in all three controls. Separate disposable homes
+contained different ordinary cartridge-data bytes. This demonstrates
+meaningful input, picture and non-silent audio and a distinct reopened
+picture on this authored workload. It does not establish exact
+serialized VM resume, durable power-loss safety, direction-control
+coverage or player-facing device performance; no state format or
+allowlist changed.
+
+### Original active DOSBox Pure control (task 69, host/QEMU-user)
+
+**Verified**, 2026-12-22, source at `86fdfbd` plus the test-only original
+FrameDOS fixture and optional capture-size requery. Exact locked
+DOSBox Pure `b9f8bc68`, current recipe, Debian AArch64 GCC/G++14.2 and
+binutils 2.44, QEMU-user 10.0.13. Stripped ELF 2,831,312 bytes,
+SHA-256 `7f569eedb1705e00a47a99497d4f3cda33ac627a31dd12440b0fb09b2660a45c`.
+The pinned Makefile supplies its own release `CFLAGS`; the recipe's
+environment A53 flags are not a proven effective `MAKE_CPUFLAGS` setting.
+Keep the current recipe in this comparison; no new code-generation flag.
+
+FrameDOS is an original 216-byte 8086 COM demo in a deterministic
+single-executable ZIP (SHA-256
+`221d9f390f13b306e8f42b3cf32c969c8f39b30ee241ab911f5f1ed3486182a0`),
+with moving VGA bars, a BIOS keyboard progress counter and ordinary PC
+speaker sound; no BIOS image, game download, disk writes or wall-clock input
+in the program. The pinned DOSBox generic port-zero mapping sends X to
+Space (A is Alt); use `pulse:512` with the explicit connected joypad.
+Separate private process and directory for each run, 120 warm calls
+then 600 observed calls:
+
+| Control | Distinct picture digests | Sound-active observations | Pressed replies | Stereo sample frames |
+| --- | ---: | ---: | ---: | ---: |
+| X pulse | 600 | 600 | 80 | 410922 |
+| Idle | 153 | 600 | 0 | 410922 |
+
+Every one of the 600 picture and audio rows differed from idle: this
+is meaningful content, input and sound, not the earlier silent COM
+control. Ordinary play/write/read/reset with 240 observed calls found
+a real remaining gap. The default observer queried 141,463 bytes at
+load then ordinary capture returned an error. A separate explicit
+capture-time requery offered 120,591 bytes; the genuine writer completed,
+and the fresh reader accepted those exact untouched bytes. This is a
+diagnostic of the size contract, not a production fix or reason to
+alter other core defaults. With the requery:
+
+| Compare with uninterrupted play | Picture equal / 240 | Audio equal / 240 | All recorded rows equal / 240 |
+| --- | ---: | ---: | ---: |
+| Ordinary save writer | 240 | 240 | 240 |
+| Fresh read | 0 | 0 | 0 |
+| Fresh read with one priming call | 1 | 0 | 0 |
+| Reset | 0 | 0 | 0 |
+
+All these runs with a genuine saved state returned normally. Play/save
+each produced 164,369 stereo sample frames; unprimed fresh read 163,583
+and reset 164,368. The saved bytes stayed unchanged on both reads.
+The integrated opt-in `BIRD_CORE_REQUERY_STATE=1` and independent
+rebuild of the same fixture ZIP repeated the result with initial
+capacity 141,463 and capture capacity 141,519 bytes: the write matched
+all 240 rows, the fresh read accepted the unchanged file and matched
+zero picture and audio rows. Do not assume a fixed capacity from one
+ordinary session.
+The normal current core **does not establish exact continuation** on
+this active authored fixture. No state-format/allowlist change, no
+actual frontend or device timing claim. Needs the canonical frontend
+to check state-capacity negotiation and active VGA/audio/pad resume;
+investigate ordinary restore ownership before changing the core.
+
+The pinned source's emulation-continues path clears the cached
+serialization size outside rewind; its ordinary keyboard restore
+also intentionally clears queued input and reconciles currently held
+keys. These are ownership facts, not an explanation of all divergence.
+A second zero-input play/write/read control with the same moving VGA
+program and tone, capture-time requery and fresh process produced
+153 distinct pictures per arm; write matched all 240 rows, read matched
+zero picture and audio rows despite the unchanged accepted state.
+The fresh-read divergence therefore is not explained solely by the
+active button pulse. Do not turn off keyboard reconciliation or change
+the save format to make the cloud probe pass.
+
+### Task 92: proposed libretro-only cheat-database work elimination
+
+The **unselected** [experimental patch](../tools/system/snes9x-cheat-db-experimental.patch)
+was dry-run checked against the exact prepared pinned Snes9x source.
+`libretro/Makefile` supplies `__LIBRETRO__`; the ROM SHA value's only
+reader is the standalone cheat database importer. Its GTK/Qt/Win32
+callers are outside that selected frontend; ordinary libretro cheat
+APIs and file loading are separate. The proposal guards both digest
+calls and the standalone-only importer with that build distinction,
+so a future accidental libretro caller fails to build rather than
+quietly using an uncomputed digest. Non-libretro import, CRC/checksum,
+content checks, and all signed distribution verification remain intact.
+There is no change to the selected recipe or installed system.
+
+Needs owner/Mac: compare exact baseline and candidate using the same
+SDK, normal authored workloads (including different ordinary ROM sizes),
+metadata/CRC, picture, sound, input, save/reload and ordinary cheats;
+also check standalone cheat database import. Collect matched instruction
+counts and guest memory, not hardware latency estimates. No validation
+beyond exact-source patch application is claimed. The buffer ownership
+and initialization proposal remains separate.
+
+### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
+
+Rootless current prepared Gearsystem and Beetle PCE Fast binaries
+(`8498db0d720c1332f8f9d01f2cd6d10e9362c7a28c04e13ca1458eef92ff5f77`
+and `41792d824b699bbbf35a89fdae1698a5a0cabbca1f73828b5e43379eb2a962db`),
+Debian AArch64 GCC/G++14.2, QEMU-user 10.0.13. Use the existing
+`check-runahead.py`, its original `Frame.sms`/`Frame.pce` diagnostics,
+and normal `restore`, `ahead` and `preempt` comparisons. All eighteen
+240-frame matched comparisons completed successfully; all five output
+classes (picture, audio, battery, RAM and sampled state) matched.
+
+| Input seed / warm-up | Gearsystem comparisons | PCE Fast comparisons | Button changes per comparison |
+| --- | ---: | ---: | ---: |
+| 7 / 90 | 3/3 | 3/3 | 25 |
+| 29 / 120 | 3/3 | 3/3 | 34 |
+| 113 / 121 | 3/3 | 3/3 | 35 |
+
+Every comparison observed 240 pictures and 240 sound observations,
+and passed the existing meaningful activity floor. This is stronger
+ordinary scene coverage for the same two original programs, **not**
+18 distinct games or a 10-game compatibility result. The local
+repository contains a second independent authored Sega diagnostic
+(with Game Gear variant) but no ten-game legally attributable
+collection for either core. No third-party ROM was acquired. Needs
+Mac: repeat against integrated binaries and independently licensed
+additional games, keeping normal picture/sound/state and save checks.
+
+### Task 90: independent licensed homebrew (QEMU-user)
+
+**Verified**, 2026-12-22, pinned current recipe at `1486b30` with the
+ordinary observer's test-only `pulse:MASK` extension. Fresh rootless
+Debian AArch64 GCC 14.2 / QEMU-user 10.0.13 builds reproduced the two
+core ELF hashes in the preceding table exactly. Acquired only the
+creators' normal HuCard/Sega cartridge ROM releases, not commercial
+games, CD discs, BIOS or user files. Record the observed artifact
+identity (not a claim about rights to redistribute a complete release).
+
+| Creator release, license | ROM bytes | SHA-256 of the ROM tested |
+| --- | ---: | --- |
+| [Balloon Master v0.2.2-beta](https://github.com/joergsf4/balloon-master/releases/tag/v0.2.2-beta), [MIT](https://github.com/joergsf4/balloon-master/blob/v0.2.2-beta/LICENSE), creator describes original code/graphics/music | 262144 | `25ff474107fdfb879b11a65c696a4e29c31b1a8f4ca9939ef52ac1e54429ae13` |
+| [Primates 0.5](https://github.com/retcon85/sms-primates/releases/tag/0.5), [Apache-2.0](https://github.com/retcon85/sms-primates/blob/0.5/LICENSE) | 65536 | `a612d97732ecb3ec27c1eb65d06ed5dd984ecdeab7fca60514497f72caf456ae` |
+| [Waternet v1.0](https://github.com/joyrider3774/waternet/releases/tag/v1.0), [MIT](https://github.com/joyrider3774/waternet/blob/v1.0/LICENSE), SMS | 65536 | `6ef398f3e1eed47ec64e540657012c518f11ba0ad11fedf85d87bec4ea4c14d9` |
+| Same Waternet release, GG (not a distinct game) | 65536 | `ab9f288e2b556263cddd7856deb67269cfe08ac1e6729ca9e44c5e2c19bb1d8c` |
+| [PCE_Blox creator build archive](https://github.com/dshadoff/PCE_Blox/blob/48ce57974ef482d7ac4f7c20a656eb1bae22f753/build/20220408.zip), [MIT](https://github.com/dshadoff/PCE_Blox/blob/48ce57974ef482d7ac4f7c20a656eb1bae22f753/LICENSE), including credited MagicKit library | 41472 | `912fa0883fc070fbca0fcd6e05d7383d4d7a0084dc64807603267ad49de20d79` |
+
+Waternet's embedded license matched the release-tag text; only the
+specified ROM entries were extracted, no bundled artwork. PCE_Blox
+archive matched the creator's pinned Git blob `80abc9d3acc2c46956c27c3db93f17995639417a`,
+and the license blob `93fbb5c45a61a4213d8199f9d71f6003f18ddde5`.
+The PCE source enters the ordinary cartridge game after reset; no
+System Card is needed. These are four independently authored titles
+across five ROM variants, not ten titles per core. No ROMs committed.
+
+Existing `check-runahead.py`, 600 observed calls, 180 warm-up, seed 29,
+state interval 20, ordinary `restore/ahead/preempt` (PCE mask `0x1f1`,
+Gearsystem default). All five compared output classes matched wherever
+observed. The existing activity gate was applied unchanged; its picture
+count is not an independent proof of which level or screen was active.
+
+| Title | Picture-change observations (restore/ahead/preempt) | Sound observations (range) | Activity gate |
+| --- | --- | --- | --- |
+| Balloon Master | 495/495/492 | 600 | 3/3 pass |
+| Primates | 149/149/149 | 549 | 3/3 pass |
+| Waternet SMS | 7/7/7 | 554 | 0/3; below 30-picture floor |
+| Waternet GG | 38/38/38 | 555–557 | 3/3 pass |
+| PCE_Blox | 67/67/67 | 400 | 3/3 pass |
+
+The focus retry for Waternet SMS (seed 113, mask `0xf1`, same duration)
+increased the changed-picture observations to 22 in all three modes;
+all byte comparisons still exact but the activity floor still failed.
+Do not call this a passing run-ahead check. Separate ordinary pulse and
+idle observations show why title-specific input matters: the default A
+pulse was static in both Waternet builds; the B pulse (`pulse:1`, eight
+calls per 60) yielded 20 distinct picture digests on SMS and 23 on GG,
+439/410 sound-active frames and every picture row different from idle.
+The original A pulse remains unchanged for existing fixtures. Primates
+showed 36 distinct picture digests and 228 sound-active frames with A
+pulse (idle audio silent); Balloon Master had two distinct picture
+digests and 600 sound-active frames with 254 picture rows different
+from idle. PCE_Blox pulse yielded 28 distinct picture digests and 292
+picture rows different from idle, but **zero** nonzero audio frames:
+its picture/state result is not a mid-music validation.
+
+For authentic older-reader/writer evidence, independently prepared a
+Gearsystem root with just the nine continuity-patch source files reverted
+(pre-continuity ELF SHA-256
+`62b7e72798413558149b5d6be970e07548a1154e4a797bba925c40d90a572fab`).
+Fresh disposable process and directory for each ordinary play/write/read;
+240 continuation calls, ordinary A pulse for Balloon/Primates, B pulse
+for both Waternet variants. Select warm-ups with audible first old frame
+(180, except Primates 507). No edited or injected states. Both authentic
+cross-version directions were accepted for every variant; each matched
+its writer's picture 240/240. The new same-version controls matched all
+callback rows and each input state file remained unchanged after reading.
+
+| ROM | Old/new state bytes | Old play sound-active frames | Old→new audio vs old play (of 240) | New→old audio vs new play (of 240) |
+| --- | --- | ---: | ---: | ---: |
+| Balloon Master SMS | 213448 / 213816 | 240 | 0 | 0 |
+| Primates SMS | 213448 / 213816 | 196 | 10 | 10 |
+| Waternet SMS | 213448 / 213816 | 145 | 62 | 62 |
+| Waternet GG | 213454 / 213822 | 153 | 59 | 59 |
+
+As in the original controls, legacy states do not preserve the prior
+audio path: old→new differs from the new own-version uninterrupted
+control; new→old matches the old reader's own restored audio across all
+240 rows. The sound-active observations above are output, not a claim
+to identify music composition or hardware latency. Needs more
+independently licensed PCE games with sound, wider actual gameplay,
+and a confirmed active Waternet SMS run-ahead workload; no production
+flag or save format change, no release or physical test.
+
+Next source-only candidates, not counted as runs: [Tunnel](https://github.com/liamhays/tunnel)
+(GPL-3, GG, SDCC/devkitSMS), [225](https://github.com/pineberryfox/225)
+(MIT, GG, GBDK), [Land on My Base](https://github.com/retcon85/sms-land-on-my-base)
+(Apache-2.0, SMS), [freem_pong](https://github.com/freem/freem_pong)
+(Unlicense, PCE, ca65/ld65) and [MAPeD prototype](https://github.com/0x8BitDev/MAPeD-SPReD/tree/b6f0abf7bdd7084c88c40a81539d3969ed78c8ec/samples/pce/game_prototype/huc)
+(MIT, PCE, HuC/PCEAS). Recheck exact source and asset notices before
+acquisition. The [240p Test Suite HuCard](https://artemiourbina.itch.io/240p-test-suite)
+is a separate licensed display/audio diagnostic, not a playable title
+for the ten-game count. Do not use derivative commercial ports or
+noncommercial assets as unrestricted distribution evidence.
+
+### Task 84: valid cross-version Gearsystem/PCE states (QEMU-user)
+
+The optional `check-continuity.py --compat` mode uses only states
+actually generated by each build. Separate disposable directories,
+normal authored content, 120/121 warm-up calls and 240 measured calls
+per continuation. The pre-continuity roots were independently extracted
+from verified locked archives with the same ordinary options as the
+patched roots; the source differences were exactly the relevant
+continuity patch files. Debian AArch64 GCC/G++14.2, QEMU-user 10.0.13.
+
+| Core / scenarios | Pre-continuity state bytes | Patched state bytes | Pre→patched accepted | Patched→pre accepted |
+| --- | ---: | ---: | ---: | ---: |
+| Gearsystem SMS (2) | 180649 | 181017 | 2/2 | 2/2 |
+| Gearsystem GG (2) | 180655 | 181023 | 2/2 | 2/2 |
+| PCE Fast (2) | 80581 | 80867 | 2/2 | 2/2 |
+
+For all six scenarios each cross-version read matched its writer's
+uninterrupted picture for 240/240 calls, but audio matched 0/240.
+The pre-continuity receiving core's own normal read and new→old read
+matched picture and audio for all 240 calls; old→new did not regain
+sound that was absent in the old state. Gearsystem old states were
+silent after reading; PCE retained non-silent but differing audio.
+The patched same-version play/write/read controls matched all complete
+observed rows, 240/240 in each scenario. Both generated state files
+remained byte-identical on read; this is **format acceptance and picture
+continuation, not exact cross-version full-state/audio fidelity**.
+No format/default changes or rejection of malformed data claimed.
+Needs Mac: exact integrated binaries and broader ordinary title/save
+coverage, using the same supported-state controls.
+
+### Task 92: first ordinary candidate comparison (QEMU-user)
+
+The unselected cheat-database experiment now builds in a clean separate
+root with Debian AArch64 GCC/G++14.2 and the same recipe options as its
+baseline. All 845 ordinary source-file identities were checked; exactly
+the three proposal files differ. The resulting ELF is 2,436,776 bytes
+versus 2,436,920 bytes (144 bytes smaller, same build/strip treatment).
+No installed recipe changed.
+
+On the existing 32 KiB original `Frame.sfc` diagnostic, QEMU-user
+10.0.13, fresh ordinary play, write and read arms per binary all
+closed. Each arm observed 240 distinct pictures, 127,949 nonzero stereo
+frames, 3,840 input queries and 32 pressed replies. Baseline versus
+candidate matched **240/240 entire callback rows on each arm**. Both
+normal generated states were 823,407 bytes and byte-identical
+(SHA-256 `15aea29ca9ebc2dd2bb8e29563a2fde2f3e9a631b309f409be5965146cdb9560`).
+
+This is one normal authored workload, not a speed claim or coverage of
+large titles, standalone importer, cheat operations, CRC metadata or
+actual installed frontend path. Keep the candidate unselected until
+those normal comparisons and matched instruction/memory observations
+are available. No buffer-architecture change accompanies it.
+
+### Further authentic state pairs (task 84, QEMU-user)
+
+Rootless Debian AArch64 GCC 14.2 and independent exact pre-continuity
+source preparation, same ordinary options; the intended continuity
+patch is the only source change (13 files in Genesis, 25 in Gambatte).
+The existing Gambatte input refusal fix stays in both builds.
+
+Genesis Plus GX: all six ordinary MD/SMS/GG × two warm-up scenarios
+completed. Source and receiving states are 1,036,288 bytes; all twelve
+cross-version reads accepted, video 240/240 and audio 0/240 versus
+writer's uninterrupted play. All new→old reads match the old reader's
+normal read picture/audio for 240/240 calls; patched same-version
+play/write/read full callback controls match. This extends format and
+picture continuation evidence, not exact legacy audio fidelity.
+
+Gambatte: the first ordinary GB scenario's pinned→patched read
+accepted, picture 240/240, audio 0/240, patched own controls exact.
+The reverse authentic-state read explicitly refused in the existing
+observer (normal process failure, not a crash); the optional matrix
+stopped without covering the remaining scenarios. This establishes
+that the read was refused, not that a running game would be untouched.
+No synthetic/damaged state input or production state-format change.
+Needs Mac: exact integrated binaries and supported-state compatibility.
+
+### Task 92: bounded load dispatch attempt
+
+The test-only non-PIE observer and existing bounded QEMU-user trace
+reader were tried on the normal authored Snes9x workload, with the
+same original baseline and unselected candidate as above. The stream
+hit the existing record limit before producing a complete matched
+comparison. No partial count was accepted; no cap was raised, and the
+existing boot/menu/production paths remain unchanged. The ordinary
+callback/state comparison and 144-byte ELF difference remain valid;
+load instruction cost, memory and standalone/cheat checks remain open.
+
+The updated ordinary compatibility runner `65ac133` distinguishes only
+an explicit older-reader refusal from a completed continuation, leaving
+same-version and old→new strict. On the same independently prepared
+Gambatte pair, all four GB/GBC × 120/121 warm-up scenarios completed:
+old→new accepted and matched 240/240 video rows with legacy audio
+0/240, while all four authentic new→old reads explicitly refused
+before any observed continuation. Generated state bytes were unchanged
+on disk. In all four scenarios patched same-version controls matched.
+This is supported-format acceptance/refusal evidence, not proof of
+unchanged in-memory state after a declined read or a device claim.
+
+
+### Ordinary WonderSwan active content (task 69)
+
+**Host/guest-user, exact selected Beetle WonderSwan pin `2aeb47d3`.**
+Two creator releases exercised privately without a commercial BIOS:
+[SWANFRAME 0.1.0](https://github.com/RegionallyFamous/swansong-core/releases/tag/swanframe-v0.1.0),
+an original five-song animated player under GPL-3.0-or-later, 131,072-byte
+standalone ROM SHA-256
+`94d6d2cb4a436796a154dbae1293629a67d27ba75c3f2c2aecbcc77d08b8802c`;
+[144p Test Suite 0.2.4](https://github.com/asiekierka/240p-test-ws/releases/tag/v0.2.4),
+GPL-3.0-or-later project with separate asset notices not exhaustively
+audited, 131,072-byte standalone ROM SHA-256
+`0705d10ddcfd078486613f66665e0035d44291a7f526d4d972f65ef083d1695f`.
+The publisher release hashes matched; no ROM files retained or published.
+These are active diagnostics, not a representative commercial library.
+Actual normal music, picture and button witnesses and 2bpp/4bpp modes
+are in [the startup experiment](BOOT_TO_GAME_HANDOFF.md#wonderswan-tile-decoding-table-task-78-host-and-arm64-qemu-user).
+
+Fresh ordinary writer (SWANFRAME warm 120, 144p warm 600) and reader,
+240 following callbacks, valid same-core 69,639-byte states; no malformed
+states. Both the default and the unselected table experiment closed
+normally and had exactly identical respective write and read callback
+rows. Separate-start raw state files differed by a single byte each;
+`WSwan_RTCReset` seeds `CurrentTime` from the wall clock and
+`WSwan_RTCStateAction` saves it. A planned independent paired launch in
+the same natural clock second per fixture (no clock override or
+normalization) generated raw states byte-identical across the two arms:
+SWANFRAME SHA `8f606df7367d1c04c4e54b73c8356e3e2354b112e176563a99024001d68360ab`,
+144p SHA `6d907ea9bf1605b0cf52e8e54fef3f2260ac5c8c513f9e6891e8b4fa2c19d3ed`.
+Ordinary matched writer rows also exact.
+
+| Fresh read vs uninterrupted writer (both arms) | Picture rows | Sound rows | Complete rows |
+| --- | ---: | ---: | ---: |
+| SWANFRAME | 240/240 | 0/240; first at call 120 | 0/240 |
+| 144p Test Suite | 240/240 | 210/240; first at call 611 | 210/240 |
+
+The diagnostic is normally silent; sound digest divergence is not proof
+of audible music loss there. Active SWANFRAME confirms an ordinary
+continuation gap already present in the selected core, not caused by the
+table variant. From `mednafen/wswan/sound.c:399–440`, PSG state saves
+registers, counters and sample positions but not the two blip buffers,
+sample-cache/output-tail values or all HyperVoice and timestamp fields;
+reset (`:445–479`) clears those separately. These missing values are
+candidate explanations for sound continuity, not individually isolated
+causes. Do not change state format or allowlist on this evidence.
+Report only; no default, public artifact or hardware change.
+
+
+### Ordinary Virtual Boy gameplay (task 69)
+
+**Host/guest-user:** actual selected Beetle VB pin
+`8f837ebc077afdd6652efb2827fd8308a07113ca`, rootless AArch64
+GCC/G++14.2, pinned frontend header, explicit pinned version string,
+QEMU-user 10.0.13. Stripped ELF 226,192 bytes, SHA-256
+`c81050209545cda120f335da83da0230a4e9f7e177d153b975d31b8ae20bb568`.
+Creator's [Virtualcraft v1.0.1](https://github.com/supermochi64/virtualcraft/releases/tag/v1.0.1)
+standalone 2 MiB ROM matched the published SHA-256
+`dab4adbbee38f0584283979f313d4b6d505728ac247f09dd6d57da808c56dcac`.
+[Source at `49bfe4a`](https://github.com/supermochi64/virtualcraft/tree/49bfe4a75f248d5088e102bac8842408090fb615)
+licenses original code, graphics/font and music MIT;
+[CREDITS](https://github.com/supermochi64/virtualcraft/blob/v1.0.1/CREDITS.md)
+attributes block sounds to Minetest under CC BY-SA 3.0, CC BY 3.0 and
+CC0. No commercial BIOS or ROMs, and no artifact redistribution.
+
+An ordinary one-time Start press at calls 120–127 (title only accepts
+Start after 20 vblanks; `src/title.c:94–131`), then directional movement
+and short A/B presses from 240 onward, was compared with idle. Actual
+local software-frame capture at call 300 confirmed idle was still the
+Virtualcraft title/“Press Start” screen while active was inside the
+3D world with crosshair, grass and inventory. Call 600 shows the
+cobblestone selection. Capture and separate allocator-observed runs
+matched all ordinary active callback rows; no screenshot is retained.
+
+| 720 calls | Distinct picture digests | Sound-active | Pressed observations |
+| --- | ---: | ---: | ---: |
+| Active | 116 | 575 | 488 |
+| Idle | 131 | 575 | 0 |
+
+591 picture rows and 436 audio rows differed between active and idle.
+Title animation is not a gameplay witness by itself; the local captures
+establish the active scene. A genuine normal game-state write after
+call 480 and fresh reader both closed normally, state 395,675 bytes,
+SHA `146fcc19b02b3225a856259ba1f1901c78e48abce73a8fffb327958c85de711c`.
+Following 240 callbacks: video 240/240 exact, audio and complete rows
+0/240, first audio difference at call 480. This is output digest
+non-equivalence, not a subjective auditory-quality measurement.
+`mednafen/vb/vsu.c:477–519` serializes waveform/channel registers,
+positions, dividers and counters, but not `last_output`, `last_ts` or
+the two Blip accumulator/buffer states; `libretro.cpp:1967–1998`
+recomputes next event timestamps but does not serialize the two `sbuf`
+buffers. Those are plausible sources of the observed ordinary audio
+continuity gap, not isolated causes. Report only; preserve current
+state/allowlist, no core change and no hardware claim.
+
+
+### Original active NGP diagnostic (task 69)
+
+**Host and guest-user.** No clearly licensed creator ROM with all linked
+libraries established was found, so built an original ordinary geometry,
+input and generated-tone diagnostic, using MIT startup and the 65-byte
+open polling Z80 driver from [NgpCraft base template](https://github.com/Tixul/NgpCraft_base_template/blob/5ef0b7e3dd8da4af7297f78e6e3d9fbde0dfe719/src/audio/sounds.c)
+with the full MIT notice in the fixture. No vendor libraries, commercial
+BIOS/font, proprietary art, samples or ROM. Toolchain from exact
+[NgpCraft commit `de310fdf`](https://github.com/Tixul/NgpCraft_Toolchain/tree/de310fdf8921bed0da2da1ad14c4b643644d038c),
+source tar.gz SHA `f3510129b6d998c4ba552b3f2d92f065b8130c349d67f716284f44dd99117ddf`;
+CLI 0.1.0-alpha, `--lib none --size 128K -j 1`, original C source.
+Separate project/cache roots produced equal bytes twice for each 128 KiB
+ROM, and the reusable [verified-source builder](../tools/a53/frame-roms/build-ngp.py)
+and [source](../tools/a53/frame-roms/FrameNGP.c) reproduce both exact
+hashes: sound-active `e51585c7d723f634aad3eabd55d6b25a31e392f8437f38ae3ecd3cfc398a877d`,
+silent geometry control `30624a81822f0c7eebd1b3eaed5795e3d7420322531baf01165893b61e1c407d`.
+This verifies this small program, not the experimental compiler generally.
+No generated ROM in Git.
+
+Actual selected Beetle NGP pin `139fe34c8dfc5585d6ee1793a7902bca79d544de`
+with the selected flash/lineage patches applied by the source recipe,
+Debian AArch64 GCC/G++14.2, frontend header SHA `d45613a8…` and explicit
+pinned revision. Stripped 416,416-byte core SHA
+`8664761ec175a921f3eb2ca286fbd244d044e9a671a28b23218c1758854ba4ff`;
+QEMU-user 10.0.13. `libretro.c` installs internal HLE BIOS and handles
+normal palette, input and audio path; no outside BIOS. The open Z80
+polling driver writes normal PSG tone/attenuation commands from the
+original diagnostic. The selected core maps libretro B to console A;
+initial Right+libretro A diagnostic was Right+console B, so the actual
+A/tone test uses `pulse:129` (Right + libretro B).
+
+| 720 ordinary callbacks | Distinct pictures | Sound-active | Pressed |
+| --- | ---: | ---: | ---: |
+| Geometry idle | 21 | 0 | 0 |
+| Geometry Right+A | 90 | 0 | 96 |
+| Audio idle | 21 | 393 | 0 |
+| Audio Right+A | 90 | 401 | 96 |
+
+Both active inputs change 719/720 picture rows versus idle; audio
+variant changes 316/720 sound rows. Separate allocator observer matches
+all ordinary rows. A genuine normal state after 180 calls is 31,785 B,
+SHA `a9cbbbed33ea8c033177e5c992c7a8789aa34e376a92cdd196bff877c84a7e3c`;
+writer and independent reader close normally, following 240 rows video
+240/240, audio and whole rows 103/240 (first audio difference call 192).
+No cartridge flash was written by this diagnostic; fixed SAVE_RAM is
+not exposed, so no inference about core-owned saves.
+
+Actual `check-runahead.py --rom` with the verified diagnostic, ordinary
+states (`--slow`), seed 29, warm180, 600 calls, state interval20 and
+`--keys 0x9f`; existing activity gate met, all modes exit nonexact:
+
+| Mode | Picture differences / compared | Audio differences / compared | State differences / compared |
+| --- | ---: | ---: | ---: |
+| Restore | 0/600 | 491/600 | 0/30 |
+| Ahead | 0/516 | 368/516 | 0/30 |
+| Preempt | 0/516 | 389/516 | 0/29 |
+
+RAM bytes (16,384) exact across all ordinary compared rows; battery
+counter has zero bytes, not a persistence pass. First sound divergences
+at observed calls 2, 2 and 32 respectively. `mednafen/ngp/sound.cpp:91–130`
+serializes DAC and T6W28 oscillator registers/phases but not the stereo
+Blip buffer's fractional/pending output, explicitly clears it on load,
+and resets last DAC values to current DAC values. This explains the
+source-level omission, not an isolated causal patch or audible quality
+judgment. Retain current state policy/allowlist and flash ownership;
+report only. No default, release or hardware claim.
+
+### Original active Lynx diagnostic (task 69)
+
+**Experimental, host build and ARM64 QEMU-user execution, not device
+timing.** Original GPL-2.0-or-later [diagnostic source](../tools/a53/frame-roms/FrameLynx.c)
+uses the open cc65 static TGI and joystick drivers, draws a moving
+square and independent bar, and generates a square tone using the
+console audio channel. No external BIOS, commercial content or
+generated ROM is included. Verified Debian snapshot package
+`cc65_2.19-2_amd64.deb`, SHA
+`b3923a7a4a434e3cefc9a1e444b3b799893341b006c708a2ec3eb1ff91ef8b0f`:
+the binary reports V2.18; this is not an upstream source compiler build.
+Two independent clean builds matched in both variants (3940 B audio
+and 3820 B silent). Exact hashes in [builder](../tools/a53/frame-roms/build-lynx.py).
+
+Actual selected Handy pin `fca239207e9c111da3e85d2faf0b1b9d7524e498`,
+source archive SHA `0e73ed43f7a2768130e110ef6a84d7df8850976daa328405f5e89a2d6db4cb96`,
+selected emuelec/battery patches, Debian AArch64 GCC/G++ 14.2,
+frontend header SHA `d45613a8…`. Stripped core 805,560 B, SHA
+`7bb6d2744e01ba1f77f39f97af1156f08ecfb6f7796c8d0ccaa37a39945b38c7`.
+QEMU-user 10.0.13; internal HLE fallback was used, external BIOS absent.
+Right+A uses libretro mask 384 in this selected core.
+
+| 720 ordinary callbacks | Distinct pictures | Audible | Pressed |
+| --- | ---: | ---: | ---: |
+| Silent idle | 69 | 0 | 0 |
+| Silent Right+A | 622 | 0 | 96 |
+| Audio idle | 69 | 717 | 0 |
+| Audio Right+A | 622 | 717 | 96 |
+
+Active vs idle changes 715/720 picture rows in both variants; audio
+variant changes 685/720 audio rows. The separate allocator observer
+matches ordinary rows. Fresh normal state writer and reader close
+normally; state 134,422 B, SHA
+`163d8cd33b00d0228a501f4ac777bc3d1ac8ecc3a8b82d3e79995c98d694f900`.
+Following 240 callbacks match 239/240 pictures, 0/240 audio/full rows.
+This shows ordinary replay is not exact, not a judgment about perceived
+audio or a failure to preserve saves.
+
+The existing ordinary slow restore/ahead/preempt comparison meets the
+activity gate in each 600-callback mode but is nonexact:
+
+| Mode | Picture differences / compared | Audio differences / compared | State differences / compared |
+| --- | ---: | ---: | ---: |
+| Restore | 600/600 | 600/600 | 0/30 |
+| Ahead | 0/516 | 515/516 | 0/30 |
+| Preempt | 0/516 | 487/516 | 0/29 |
+
+65,536 B system RAM matches compared ordinary frames in all three
+modes. SAVE_RAM exposes zero bytes; cartridge persistence is untested.
+Equal serialized bytes are not proof that output is exact. Preserve
+current state policy and existing allowlist; no default or production
+change. Needs Mac: native SYSTEM matched gameplay, sound, ordinary
+state replay and actual provider-owned persistence on the handheld.
+
+### Ordinary PokeMini gameplay (task 69, partial)
+
+**Experimental, host build and ARM64 QEMU-user, not device timing.**
+Selected PokeMini `19095803f1434eb980db6e4004187a4b786e20b6`, exact
+locked source SHA `ddc19868e876ed4f6edff5e9f5b3801c0d77cf53885f404bdf250c2173ee8126`
+with the selected battery patch, AArch64 GCC/G++ 14.2, frontend header
+SHA `d45613a8…`; stripped core 339,808 B, SHA
+`3e19bd38a382eca50ea0a7e545faf4f41a2798e7d29bf67dd7ab1a5a03526b73`.
+QEMU-user 10.0.13, built-in FreeBIOS, no outside firmware.
+
+Creator's [Pokémon Mini Ambulation](https://github.com/InkboxSoftware/pokemonMiniAmbulation/tree/7dbd476e04126b004ae78eaab61af1600a3b3876)
+MIT repository contains the S1C88 assembly, tile data/converter and
+credits jvsTSX for the vector header. Creator-committed 61,512 B game
+matched Git blob `7b746560913fa57a574b81af2aca4478035b432f` and SHA
+`ea85ed891c27a9b07a130ff36162451be4bd8f95885b424a8d1836a12e19ad8b`.
+The creator's Windows build uses `cc88` and `srec_cat`; the ROM was
+not independently rebuilt. No ROM, assets or binary committed.
+
+720 ordinary input callbacks: idle four distinct pictures, Right
+pulses 51 distinct pictures and 96 pressed calls; 662/720 pictures
+change versus idle. All sample rows are silent in both arms; this is
+not a music-continuity workload. Separate glibc allocator observer
+matches all active rows. Ordinary fresh state write/read succeeds
+(state 44,014 B, SHA
+`2a633c635a02d3a73a0b0b0db4f90b25c042dbb94ae12af28bd8f96e1e738b26`);
+238/240 subsequent picture/full rows match, first two pictures differ,
+240/240 silent audio rows match. State serializes the LCD digital and
+analog picture arrays, but not the history used by LCD decay; frontend
+60 Hz phase and audio staging are also outside the serialized machine
+state. These are candidate explanations, not isolated causal changes.
+Real sound activity is required before claiming complete replay or
+running the existing active-audio acceptance gate. No fixed SAVE_RAM
+or provider-owned save persistence result. Retain default and policy.

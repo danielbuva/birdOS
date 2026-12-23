@@ -9,21 +9,26 @@ import hashlib
 import os
 from pathlib import Path
 import re
-import resource
+import selectors
 import shlex
-import shutil
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 ACTIONS = ("move", "wrap", "page", "select", "back")
 FRAME_BYTES = 720 * 480 * 4
 # One trace at a time. A failed/truncated trace is not a count.
-MAX_TRACE_BYTES = 128 * 1024 * 1024
+MAX_TRACE_BYTES = 1024 * 1024 * 1024
+MAX_TRACE_RECORDS = 10_000_000
+MAX_TRACE_LINE = 4096
+MAX_STDOUT_BYTES = 16384
 TRACE_TIMEOUT = 90
 # QEMU -d exec log: Trace <vcpu>: <host address> [<cs base>/<guest PC>/...]
 TRACE_LINE = re.compile(rb"^Trace\s+\d+:\s+\S+\s+\[[0-9a-fA-F]+/([0-9a-fA-F]+)/")
 MARKERS = ("measure_begin", "measure_end")
+DISPATCH_PREFIX = b"bird-action-dispatch:"
+DISPATCH_RESULT = re.compile(rb"^bird-action-dispatch: 1 1 ([0-9]{1,8}) (-|[0-9]{1,8})\n$")
 
 
 def run(args, **kwargs):
@@ -42,34 +47,35 @@ def marker_addresses(nm, executable, symbols=MARKERS):
     return found
 
 
-def trace_count(trace, marks, barrier=None):
+def trace_count(source, marks, barrier=None):
     """Count complete one-instruction TB log records between marker entries."""
     visits = [0, 0]
     active = False
     instructions = 0
     to_barrier = None
-    with trace.open("rb") as source:
-        for line in source:
-            if not line.startswith(b"Trace "):
-                continue
-            match = TRACE_LINE.match(line)
-            if not match:
-                raise ValueError("unrecognized QEMU exec trace record")
-            pc = int(match[1], 16)
-            if pc == marks[MARKERS[0]]:
-                if active or visits[0]:
-                    raise ValueError("multiple begin marker executions")
-                visits[0] += 1
-                active = True
-            elif pc == marks[MARKERS[1]]:
-                if not active or visits[1]:
-                    raise ValueError("end marker without one begin")
-                visits[1] += 1
-                active = False
-            elif active:
-                if barrier is not None and pc == barrier and to_barrier is None:
-                    to_barrier = instructions
-                instructions += 1
+    for line in source:
+        if not line.endswith(b"\n"):
+            raise ValueError("incomplete QEMU trace record")
+        if not line.startswith(b"Trace "):
+            continue
+        match = TRACE_LINE.match(line)
+        if not match:
+            raise ValueError("unrecognized QEMU exec trace record")
+        pc = int(match[1], 16)
+        if pc == marks[MARKERS[0]]:
+            if active or visits[0]:
+                raise ValueError("multiple begin marker executions")
+            visits[0] += 1
+            active = True
+        elif pc == marks[MARKERS[1]]:
+            if not active or visits[1]:
+                raise ValueError("end marker without one begin")
+            visits[1] += 1
+            active = False
+        elif active:
+            if barrier is not None and pc == barrier and to_barrier is None:
+                to_barrier = instructions
+            instructions += 1
     if visits != [1, 1] or active or not instructions:
         raise ValueError("incomplete marked instruction interval")
     if barrier is not None and to_barrier is None:
@@ -77,8 +83,92 @@ def trace_count(trace, marks, barrier=None):
     return instructions, to_barrier
 
 
-def trace_limit():
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_TRACE_BYTES, MAX_TRACE_BYTES))
+def dispatch_count(source, marks, barrier=None):
+    """Require one bounded plugin report from the single ordinary fixture action."""
+    del marks  # The plugin receives the same distinct nm addresses at launch.
+    result = None
+    for line in source:
+        if not line.startswith(DISPATCH_PREFIX):
+            continue
+        match = DISPATCH_RESULT.fullmatch(line)
+        if not match or result is not None:
+            raise ValueError("invalid or multiple marked dispatch reports")
+        count = int(match[1])
+        before = None if match[2] == b"-" else int(match[2])
+        if not 0 < count < MAX_TRACE_RECORDS:
+            raise ValueError("marked dispatch count outside record limit")
+        if ((barrier is None) != (before is None) or
+                (before is not None and not 0 <= before < count)):
+            raise ValueError("invalid barrier dispatch count")
+        result = count, before
+    if result is None:
+        raise ValueError("missing marked dispatch report")
+    return result
+
+
+def stream_trace(command, marks, barrier=None, *, timeout=TRACE_TIMEOUT,
+                 max_bytes=MAX_TRACE_BYTES, max_records=MAX_TRACE_RECORDS,
+                 parser=trace_count, cwd=None, env=None):
+    """Read QEMU stderr incrementally; require complete output and child exit."""
+    deadline = time.monotonic() + timeout
+    stdout = bytearray()
+    stderr_tail = bytearray()
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          cwd=cwd, env=env) as child:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(child.stdout, selectors.EVENT_READ, "stdout")
+                selector.register(child.stderr, selectors.EVENT_READ, "trace")
+
+                def records():
+                    size = count = 0
+                    pending = b""
+                    while selector.get_map():
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not (ready := selector.select(remaining)):
+                            raise subprocess.TimeoutExpired(command, timeout)
+                        for key, _ in ready:
+                            chunk = os.read(key.fd, 65536)
+                            if not chunk:
+                                selector.unregister(key.fileobj)
+                                continue
+                            if key.data == "stdout":
+                                stdout.extend(chunk)
+                                if len(stdout) > MAX_STDOUT_BYTES:
+                                    raise RuntimeError("QEMU fixture stdout at size limit")
+                                continue
+                            size += len(chunk)
+                            if size >= max_bytes:
+                                raise RuntimeError("QEMU trace at byte limit; no count accepted")
+                            stderr_tail.extend(chunk)
+                            del stderr_tail[:-4096]
+                            lines = (pending + chunk).split(b"\n")
+                            pending = lines.pop()
+                            if len(pending) >= MAX_TRACE_LINE:
+                                raise ValueError("QEMU trace line at size limit")
+                            for line in lines:
+                                count += 1
+                                if count >= max_records:
+                                    raise RuntimeError("QEMU trace at record limit; no count accepted")
+                                if len(line) >= MAX_TRACE_LINE:
+                                    raise ValueError("QEMU trace line at size limit")
+                                yield line + b"\n"
+                    if pending:
+                        raise ValueError("incomplete QEMU trace record")
+
+                result = parser(records(), marks, barrier)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout)
+            status = child.wait(timeout=remaining)
+            if status:
+                raise subprocess.CalledProcessError(status, command,
+                                                    output=bytes(stdout), stderr=bytes(stderr_tail))
+            return result, bytes(stdout)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
 
 
 def main():
@@ -86,13 +176,23 @@ def main():
     parser.add_argument("--cc", default=os.environ.get("CC", "clang"),
                         help="compiler and target options, shell-like quoting")
     parser.add_argument("--cflags", default="", help="additional compiler flags")
-    parser.add_argument("--qemu", help="QEMU user binary supporting -one-insn-per-tb")
+    parser.add_argument("--qemu", help="QEMU user binary supporting the selected trace or dispatch plugin")
+    parser.add_argument("--dispatch-plugin", type=Path,
+                        help="locally built launcher-action-dispatch.so from matching QEMU header")
     parser.add_argument("--nm", default="nm")
+    parser.add_argument("--action", choices=ACTIONS, action="append",
+                        help="measure only selected actions (default: all five)")
     parser.add_argument("--barrier-proxy", action="store_true",
                         help="also count a no-inline profiled trace to barrier entry")
     args = parser.parse_args()
     if args.barrier_proxy and not args.qemu:
         parser.error("--barrier-proxy requires --qemu")
+    if args.dispatch_plugin:
+        if not args.qemu:
+            parser.error("--dispatch-plugin requires --qemu")
+        args.dispatch_plugin = args.dispatch_plugin.resolve()
+        if not args.dispatch_plugin.is_file() or "," in str(args.dispatch_plugin):
+            parser.error("--dispatch-plugin requires an existing path without commas")
     cc = shlex.split(args.cc)
     flags = ["-std=c11", "-O1", "-Wno-unused-function", "-Wno-unused-variable",
              *shlex.split(args.cflags)]
@@ -102,8 +202,6 @@ def main():
     print("compile:", shlex.join([*cc, *flags]), flush=True)
     with tempfile.TemporaryDirectory(prefix="bird-launcher-actions-") as directory:
         tmp = Path(directory)
-        if args.qemu and shutil.disk_usage(tmp).free < 2 * MAX_TRACE_BYTES:
-            raise RuntimeError("need 256 MiB free temporary space for bounded trace")
         release = tmp / "release"
         profile = tmp / "profile"
         for exe, extra in ((release, []), (profile, ["-DBIRD_PROFILE"])):
@@ -119,40 +217,49 @@ def main():
             proxy_marks = marker_addresses(
                 args.nm, proxy, (*MARKERS, "bird_profile_note_barrier"))
         def trace_action(exe, action, output, symbols, barrier=None):
-            trace = tmp / "exec.log"
-            run([args.qemu, "-one-insn-per-tb", "-d", "exec,nochain",
-                 "-D", trace, exe, action, output], preexec_fn=trace_limit)
-            if trace.stat().st_size >= MAX_TRACE_BYTES:
-                raise RuntimeError("QEMU trace at size limit; no count accepted")
-            result = trace_count(trace, symbols, barrier)
-            trace.unlink()
-            return result
-        for action in ACTIONS:
+            if args.dispatch_plugin:
+                options = (f"{args.dispatch_plugin},begin={symbols[MARKERS[0]]:#x},"
+                           f"end={symbols[MARKERS[1]]:#x}")
+                if barrier is not None:
+                    options += f",barrier={barrier:#x}"
+                return stream_trace([args.qemu, "-plugin", options, exe, action, output],
+                                    symbols, barrier, parser=dispatch_count,
+                                    max_bytes=MAX_STDOUT_BYTES, max_records=32)
+            return stream_trace([args.qemu, "-one-insn-per-tb", "-d", "exec,nochain",
+                                 exe, action, output], symbols, barrier)
+        for action in args.action or ACTIONS:
             profile_raw = tmp / "profile.raw"
             release_raw = tmp / "release.raw"
             run([*runner, profile, action, profile_raw])
-            if args.qemu:
-                instructions, _ = trace_action(release, action, release_raw, marks)
-                print(f"{action} marked_guest_instructions={instructions}", flush=True)
-            else:
-                run([release, action, release_raw])
+            ordinary = run([*runner, release, action, release_raw], stdout=subprocess.PIPE)
             pixels = release_raw.read_bytes()
             if len(pixels) != FRAME_BYTES or pixels != profile_raw.read_bytes():
                 raise RuntimeError(f"{action}: profile/release pixels differ")
+            if args.qemu:
+                traced_raw = tmp / "traced.raw"
+                (instructions, _), traced_stdout = trace_action(release, action, traced_raw, marks)
+                if pixels != traced_raw.read_bytes() or traced_stdout != ordinary.stdout:
+                    raise RuntimeError(f"{action}: traced/ordinary fixture output differs")
+                traced_raw.unlink()
+                print(f"{action} marked_guest_instruction_dispatches={instructions}", flush=True)
             if args.barrier_proxy:
                 proxy_raw = tmp / "proxy.raw"
-                _, before = trace_action(proxy, action, proxy_raw, proxy_marks,
-                                         proxy_marks["bird_profile_note_barrier"])
+                proxy_plain = run([*runner, proxy, action, proxy_raw], stdout=subprocess.PIPE)
                 if pixels != proxy_raw.read_bytes():
+                    raise RuntimeError(f"{action}: ordinary barrier proxy pixels differ")
+                proxy_raw.unlink()
+                (_, before), proxy_stdout = trace_action(proxy, action, proxy_raw, proxy_marks,
+                                                        proxy_marks["bird_profile_note_barrier"])
+                if pixels != proxy_raw.read_bytes() or proxy_stdout != proxy_plain.stdout:
                     raise RuntimeError(f"{action}: barrier proxy pixels differ")
                 proxy_raw.unlink()
-                print(f"{action} profiled_noinline_to_barrier_guest_instructions={before}",
+                print(f"{action} profiled_noinline_to_barrier_guest_instruction_dispatches={before}",
                       flush=True)
             print(f"{action} pixels_sha256={hashlib.sha256(pixels).hexdigest()}",
                   flush=True)
             profile_raw.unlink()
             release_raw.unlink()
-    print("all five actions passed exact framebuffer comparison")
+    print("all selected actions passed exact framebuffer comparison")
 
 
 if __name__ == "__main__":

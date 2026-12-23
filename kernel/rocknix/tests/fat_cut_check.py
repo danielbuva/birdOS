@@ -3,12 +3,14 @@
 A dirty FAT flag is not a license to repair arbitrary filesystem damage.
 Never pass a device or an owner image. The observed source images remain
 unchanged unless the caller explicitly opts into dirty-byte normalization.
+The optional FSInfo accounting proof is observation-only.
 """
 import hashlib
 from pathlib import Path
 import runpy
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,7 +34,90 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def check_cut(disks, *, normalize=False):
+DIRTY = "FAT dirty bit only"
+# Accounting may include clearing the same dirty flag; DIRTY means no
+# accounting fields changed.
+ACCOUNTING = "FAT FSInfo accounting only"
+
+
+def fsinfo_fields(source, size):
+    """Return only validated FAT32 reserved-sector accounting field ranges."""
+    source.seek(0)
+    boot = source.read(512)
+    if len(boot) != 512 or boot[510:512] != b"\x55\xaa" or boot[22:24] != b"\0\0":
+        return ()
+    bps = struct.unpack_from("<H", boot, 11)[0]
+    reserved = struct.unpack_from("<H", boot, 14)[0]
+    info, backup = struct.unpack_from("<HH", boot, 48)
+    if bps not in (512, 1024, 2048, 4096) or not 0 < info < reserved or reserved * bps > size:
+        return ()
+
+    def info_offset(sector):
+        source.seek(sector * bps)
+        record = source.read(512)
+        if (len(record) != 512 or
+                record[:4] != b"RRaA" or record[484:488] != b"rrAa" or
+                record[508:512] != b"\0\0\x55\xaa"):
+            return None
+        # The two advisory counters, not the signature or reserved bytes.
+        return sector * bps + 488
+
+    primary = info_offset(info)
+    if primary is None:
+        return ()
+    fields = [(primary, 8)]
+    if backup not in (0, 0xffff):
+        # Accept a backup FSInfo only if the declared backup boot has the
+        # same BPB and its distinct companion sector has the full signatures.
+        if backup == info or backup + info >= reserved:
+            return ()
+        source.seek(backup * bps)
+        copy = source.read(512)
+        if len(copy) != 512 or copy[510:512] != b"\x55\xaa" or copy[11:64] != boot[11:64]:
+            return ()
+        secondary = info_offset(backup + info)
+        if secondary is None:
+            return ()
+        fields.append((secondary, 8))
+    return fields
+
+
+def accounting_only(flash, checked, checked_digest):
+    """Exact digest equivalence except known dirty byte and validated FSInfo fields."""
+    size = flash.stat().st_size
+    if checked.stat().st_size != size:
+        return False
+    with flash.open("rb") as original, checked.open("rb") as repaired:
+        fields = fsinfo_fields(original, size)
+        if not fields:
+            return False
+        original.seek(0)
+        expected = hashlib.sha256()
+        changed = False
+        for offset, count in [(65, 1), *fields]:
+            while original.tell() < offset:
+                buf = original.read(min(1 << 20, offset - original.tell()))
+                if not buf:
+                    return False
+                expected.update(buf)
+            old = original.read(count)
+            repaired.seek(offset)
+            new = repaired.read(count)
+            if len(old) != count or len(new) != count:
+                return False
+            if offset == 65:
+                if old not in (b"\0", b"\1") or new != b"\0":
+                    return False
+            else:
+                changed |= old != new
+            expected.update(new)
+        for buf in iter(lambda: original.read(1 << 20), b""):
+            expected.update(buf)
+    return changed and expected.hexdigest() == checked_digest
+
+
+def check_cut(disks, *, normalize=False, allow_fsinfo=False):
+    require(not (normalize and allow_fsinfo), "FSInfo accounting proof is observation-only")
     flash, data = map(Path, disks)
     regular(flash)
     regular(data)
@@ -45,7 +130,8 @@ def check_cut(disks, *, normalize=False):
     print(f"FAT read-only fsck status={status.returncode}\n{status.stdout}{status.stderr}", flush=True)
     with flash.open("rb") as f:
         prefix = f.read(66)
-        require(status.returncode == 1 and len(prefix) == 66 and prefix[65] == 1 and
+        require(status.returncode == 1 and len(prefix) == 66 and
+                (prefix[65] == 1 or (allow_fsinfo and prefix[65] == 0)) and
                 prefix[22:24] == b"\0\0", "unexpected FAT32 damage: " + status.stdout + status.stderr)
         expected = hashlib.sha256(prefix[:65] + b"\0")
         for buf in iter(lambda: f.read(1 << 20), b""):
@@ -58,10 +144,16 @@ def check_cut(disks, *, normalize=False):
         else:
             shutil.copyfile(flash, checked)
         result = subprocess.run(["fsck.fat", "-a", checked], capture_output=True, text=True)
-        require(result.returncode in (0, 1) and digest(checked) == expected.hexdigest(),
-                "unhandled FAT32 changes after interruption: " + status.stdout + status.stderr +
-                result.stdout + result.stderr)
+        diagnostic = ("unhandled FAT32 changes after interruption: " + status.stdout + status.stderr +
+                      result.stdout + result.stderr)
+        require(result.returncode in (0, 1), diagnostic)
+        actual = digest(checked)
+        if prefix[65] == 1 and actual == expected.hexdigest():
+            classification = DIRTY
+        else:
+            require(allow_fsinfo and accounting_only(flash, checked, actual), diagnostic)
+            classification = ACCOUNTING
         subprocess.run(["fsck.fat", "-n", checked], check=True, stdout=subprocess.DEVNULL)
         if normalize:
             checked.replace(flash)  # caller's explicitly disposable volume copy only
-    return "FAT dirty bit only"
+    return classification

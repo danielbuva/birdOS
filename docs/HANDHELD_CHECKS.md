@@ -7,7 +7,7 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum, 70% cap and C's CPU mask.
 
-Reviewed 2026-12-22 against `main` at e6a8e6fe. A and C ran build 13 (e59d38d) and B
+Reviewed 2026-12-22 when development [paused](../DEV_PLAN.md#paused-resume-here). A and C ran build 13 (e59d38d) and B
 build 12. Everything that landed after e59d38d is **source only**: see
 [what the next build brings](SOURCE_SYSTEM_HANDOFF.md#on-main-not-in-build-13). Trials
 are off by default and stay out of an ordinary build.
@@ -54,6 +54,7 @@ Times are guesses.
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
+   Not on A: its previous build [does not start](SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22).
 4. Turn it on and choose a game before the first second is over. It starts, and
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.
@@ -131,7 +132,7 @@ Watch for these:
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
 2. Not covered on build 11: sound in DraStic and in a real PSP game (PPSSPP only opened a dummy file), a game queued before boot, headphones in and out during play, lid closed (muted) and open (same level), USB and Bluetooth headsets.
-3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`. First check that the patch took: in a RetroArch game `chrt -p` or `/proc/PID/task/*/sched` shows its `data-loop.0` at real-time 83 (normal on build 12). The defaults change only after this passes; the code is on branch `dani/project-thread-sp3we6` ([what to watch](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
+3. RetroArch: [press to sound](AUDIO_SESSION.md#measuring-it-on-a-unit) at 64, 48 and 40 ms and SDL's default against 1024 samples, speaker and headphones, then pause, fast-forward and rewind. Needs the first build with this `bird-pipewire.patch`. First check that the patch took: in a RetroArch game `chrt -p` or `/proc/PID/task/*/sched` shows its `data-loop.0` at real-time 83 (normal on build 12). The defaults change only after this passes; the code is `tools/system/sound-48ms.patch` ([what to watch](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 4. Tools > Bluetooth with Bluetooth off: first frame, D-pad, B returns to the same row. Switch it on, pair a classic pad and the 8BitDo, switch the pad off and on (the row follows), B during a search, X twice forgets.
 5. Atari 2600 and Spectrum 128K: play, leave, resume, listen to the first second for a click.
 6. Core parking (21d896c), after it passed on B: with the lid closed all four cores stay online, and waking is no slower. Read only, change no CPU state by hand.
@@ -141,7 +142,7 @@ Watch for these:
 10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes. On build 13 on C the GBA games opened with their saves and Box86 starts. C has no PlayStation or DS game and no port, so the rest needs B.
 
 ## 3. On B (speed and power)
-- **B1 Kiosk timing:** [FRAME_LATENCY](FRAME_LATENCY.md) "Device checks" 1 to 5. `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`, `15`, with `BIRD_KIOSK_COMMIT_LEAD_MS=0` against unset, at rest and with four busy loops. Reject if `refreshes_without_new_frame` or `discarded` rise. Then PPSSPP, DraStic, OpenBOR, and leaving a game.
+- **B1 Kiosk timing:** the fixed early commit [failed under load](FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) (builds 12 and 13 have it). Left: the adaptive version, [`kiosk.sh`](GAMING_STACK.md#resume-here), then a PPSSPP, a DraStic and an OpenBOR game, and leaving a game.
 - **B2 Tools rows:** MENU DIMMING agrees with `bird-dim status` and OFF keeps the menu lit past a minute. POWER cycles balanced, performance, saver; the file `Bird/state/power-mode` holds the word, or is gone for balanced; the next game logs `Bird power mode=`. Both values still show after coming back from Bluetooth, and RECENT GAMES and IMPORT SAVES, the last two rows, are on a second page inside the panel (build 12 on C failed both: the values were gone after Problem report and the row was drawn below the panel; fixed in build 13: seen on C, the values after a tool still to do). `bird-nav-latency.py` and boot unchanged.
 - **B2b Import saves row:** the last row of Tools. With no `Bird/choices.txt` it shows and opens the tool (passed on build 13 on C). With a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, it and PORTMASTER are gone, no gap is left, and the rows are still right on the first frame after a game. Opening Tools and moving in it cost the same as before.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
@@ -255,7 +256,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Left: holding the power key |
-| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks |
+| Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Tools > Update, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

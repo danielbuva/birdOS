@@ -415,7 +415,7 @@ and 20 injected presses each. Late means more than 25 ms after the picture befor
 | GBA V-Rally 3 | 59.95 | 0 | 41.8 ms |
 | PS1 Vagrant Story | 59.95 | 0 | 36.3 ms |
 | N64 Super Mario 64 | 29.95, **at half speed** | | 92.9 ms |
-| Dreamcast Crazy Taxi | 59.9 | 1 | 44.0 ms |
+| Dreamcast Crazy Taxi | 59.9 screen updates, 34.2 pictures | 1 | 44.0 ms |
 | Dreamcast Soulcalibur | 38.25 | 397 | 62.1 ms |
 | N64 F-Zero X | 18.95 | 379 | 140.4 ms |
 
@@ -423,6 +423,46 @@ Super Mario 64's own counters in memory show 15 game frames and 30 screen
 updates a second in the castle grounds, where the console has 30 and 60 (two
 launches). Pictures a second alone do not show that a core runs slow, and a
 sound underrun count of 0 does not either.
+
+**Game speed**, from sound samples made per second: Crazy Taxi and Soulcalibur
+100% (one run each), Super Mario 64 50% and F-Zero X 26% (three runs each).
+
+**CPU time a picture (G3)**, two passes each. Asking for 936 MHz gives 720.
+
+| Game | 1416 MHz | 1200 | 1008 | 720 |
+| --- | ---: | ---: | ---: | ---: |
+| GB | 2.1 ms | 2.3 | 2.6 | 3.3 |
+| GBA | 6.7 ms | 7.6 | 8.9 | 11.9 |
+| SNES | 8.3 ms | 9.4 | 10.8 | 16.5, and only 50 to 52 pictures a second |
+
+GB and GBA hold full speed at every clock. The other classes are not done.
+
+**Memory of the game alone (PSS)**: GB 43 MB, GBA 53, SNES 62, MD 54, PS1 78,
+Super Mario 64 138, Crazy Taxi 150, Soulcalibur 157, F-Zero X 162. PSP 155 and DS
+72, both in menus. **Press to speaker (G4)**, test programs, 40 presses, no gaps:
+RetroArch 52.7 and 54.1 ms, SDL 130.1 and 128.6 ms.
+
+**Context switches and interrupts a second (G7)**, one launch each, averaged over a
+run that stepped through 1416, 1200, 1008 and 720 MHz with tracing on, so only a
+rough picture. These runs also had the `GET_STATUS` stall below. A repeat of GB,
+GBA and SNES was within 15%.
+
+| Game | Switches | Interrupts |
+| --- | ---: | ---: |
+| GB Kirby | 4,986 | 4,181 |
+| GBA V-Rally 3 | 5,223 | 4,354 |
+| SNES Yoshi's Island | 4,896 | 4,201 |
+| MD Batman & Robin | 4,916 | 4,191 |
+| PS1 Vagrant Story | 5,135 | 4,181 |
+| N64 Super Mario 64 | 5,557 | 4,448 |
+| N64 F-Zero X | 5,190 | 4,306 |
+| Dreamcast Crazy Taxi | 6,717 | 5,094 |
+| Dreamcast Soulcalibur | 5,799 | 4,724 |
+| PSP, in a menu | 8,317 | 5,969 |
+| DS, in a menu | 13,976 | 8,910 |
+
+**Still missing:** PSP and DS in play, a port, G3 for the other classes, G5 (a
+person has to pull the cable) and G6 (thirty minutes of heat).
 
 Do not ask RetroArch for `GET_STATUS` while measuring: 5 of 5 launches that did
 stopped for 2.8 to 2.9 s and read 64 MB from the card, 0 of 5 without.
@@ -499,9 +539,17 @@ has passed yet.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 
-B, 1416 MHz, balanced, 2026-12-22. Build 12 and the build before it ship the
-same two cores byte for byte. The fixes are **not in a build**: their code is in
-`tools/system/`, used by no recipe until they pass on B.
+B, 1416 MHz, balanced, 2026-12-22, against build 12. **Nothing here is in a build
+or in main's recipes.** The finished code is on the branch `claude/project-thread-cjmaol`,
+marked unfinished because checks are missing. [Resume here](#resume-here).
+
+| Speed, from sound samples | Build 12 | With the fixes | Runs |
+| --- | ---: | ---: | --- |
+| Super Mario 64 | 50% | **100%** | 3 / 2 |
+| Mario Kart 64 | not measured, 90% without the repeat fix | **99%** | 1 |
+| F-Zero X | 26% | **56 to 57%** | 3 / 4 |
+| Soulcalibur | 100%, 38.2 to 39.1 pictures a second | 100%, **57.5 to 57.6 pictures** | 3 / 3, speed 1 / 1 |
+| Crazy Taxi | 100%, 34.2 pictures | **98.6%**, 40.9 pictures | 1 / 1 |
 
 **F-Zero X runs at about a quarter speed** (15 to 19 pictures a second by scene;
 its race clock moved 3.8 s in 15.3 s). It already draws at the N64's own
@@ -533,33 +581,71 @@ read 0.4 ms against 15.0, and the GPU 98.8% busy at 600 MHz. Every picture read
 back was compared with the old path: 0 differed in F-Zero X (525), Super Mario
 64 (400) and Mario Kart 64's demo races (1,325; its trackside screen was not
 seen). Super Mario 64 goes from 15.0 to 20.0 game frames a second, 50% to 67% of
-full speed. Left: repeat timing without the tracer, sound and saves.
+full speed with these two alone.
 
-**What still holds Super Mario 64 at 67%.** The game makes a picture for every
-second refresh. The core draws the unchanged picture again in between, and
-RetroArch queues it like a new one (trace on B). The GPU needs 27 to 30 ms a
-picture and full speed allows 33.3, so the work fits, but the repeat waits for
-it, takes a place in the queue and rounds two refreshes up to three. With screen
-sync off, as a diagnosis, it reached 89%. Being built: a repeat that draws and
-queues nothing, and holds the next flip back so that each picture still gets its
-two refreshes.
+**The same picture was drawn twice.** Super Mario 64 makes a picture for every
+second refresh. GLideN64 drew the unchanged one again in between, and RetroArch
+queued it like a new one. The GPU needs 27 to 30 ms a picture and full speed
+allows 33.3, so the work fits, but the repeat waited for it, took a place in the
+queue and rounded two refreshes up to three. Two patches, needed together:
+
+- `mupen-repeat.patch`: the core says "same picture" when the buffer, the video
+  registers and the picture's place are unchanged and nothing drew into it. In
+  any doubt, and every fourth time, it draws.
+- `bird-repeat.patch` and the gate in `bird-pace.h`: RetroArch then draws and
+  queues nothing, and holds the next flip back so that each picture keeps its
+  refreshes. A menu, message, shader, pause or fast forward draws as before.
+
+All 1,251 pictures of Super Mario 64 then stayed for exactly two refreshes. In
+Mario Kart 64 584 of 619 did, 31 stayed for four. F-Zero X has no repeats. With
+skipping off, 364 of 367 repeats in Super Mario 64 and 475 of 478 in Mario Kart
+64 equalled the picture before. The other three come 7 to 24 pictures after the
+start in both games, probably RetroArch's message about the loaded position,
+which the real fix never skips. Not confirmed.
 
 With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
 scene gives 34.4 a second. The copy now costs less than one picture a second, so
 turning it off, which breaks games that read their picture back, is not worth it.
 
-**Soulcalibur** shows 37 to 42 pictures a second and drops the rest: Flycast
-starts a new picture before the drawing thread is done. The emulation thread is
-at about 90% of a core in a heavy scene, so 60 may not be reachable.
+Holding the GPU at full clock gains nothing in F-Zero X either: 33.4 to 34.0
+pictures a second against 33.4 to 33.8 on automatic (one launch each, copy fixes
+only). It was at 600 MHz and 99% busy both ways.
 
-- `flycast-wait.patch`: wait for the picture instead of dropping it. As a
-  setting it gave 46.9 and 45.7 a second against 38.5 to 42.5, and press to
-  picture 54 to 57 ms against 59 to 65. The recipe renames the option to
-  `flycast2021_wait_for_render`, so a card that saved the old one as "disabled"
-  gets the new default without a migration.
-- `flycast-range.patch`: give each draw its lowest and highest index. Without
-  it Mesa scans every index list, 21% of the drawing thread at 340 draws a
-  picture. Draw calls fell from 12.8 to 6.2 µs in a light scene.
+**Soulcalibur** drops pictures: Flycast starts a new one before the drawing
+thread is done. Three runs each in the same fight:
+
+| | Pictures a second | Slowest 5% of gaps from |
+| --- | --- | --- |
+| Shipped | 38.2, 39.1, 38.5 | 33 to 34 ms |
+| `flycast-range.patch` | 56.0, 57.3, 57.5 | 22 to 26 ms |
+| `flycast-wait.patch` | 46.4, 46.1, 45.7 | 28 ms |
+| Both | 57.6, 57.5, 57.6 | 22 to 23 ms |
+
+- `flycast-range.patch` does nearly all of it: it gives each draw its lowest and
+  highest index. Without it Mesa scans every index list through slow memory.
+- `flycast-wait.patch` waits for the picture instead of dropping it. The recipe
+  renames the option to `flycast2021_wait_for_render`, so a card that saved the
+  old one as "disabled" gets the new default without a migration.
+
+### Resume here
+
+Paused on 2026-12-22 at dani's word. Units A, B and C are untouched by all this.
+
+**Repeat a measurement:** `tools/a53/gaming-trial/README.md` on the branch. It
+says how to build each part, put it in front of the installed one on B in memory,
+load the same scene and take it all back. `lab.sh`, which does the putting and
+taking back, is new and has not run on a unit.
+
+| Fix | State | Next |
+| --- | --- | --- |
+| N64: `mesa-readpixels`, `mupen-blit`, `mupen-repeat`, `bird-repeat` patches | Works on B. Read-back pictures identical in three games. Volume message, menu, pause, fast forward and states drew correctly in Super Mario 64 (one run) | `n64-proof.sh` (one run settles the three pictures), then `n64.sh`: press to picture, save on exit, pictures, Mario Kart 64, and Vagrant Story and Crazy Taxi as controls. One PSP game with the new driver. Then all four land together |
+| Dreamcast: `flycast-range`, `flycast-wait` patches | Speed proven in Soulcalibur | Repeat Crazy Taxi's speed first: 98.6% may be a loss. If the wait causes it, land the range patch alone. Then sound, saves, pictures (`dreamcast.sh`) |
+| [Kiosk timing](FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) | Adaptive version written, host tests only | `kiosk.sh`. **Decide before the next build:** builds 12 and 13 have the fixed early commit, which repeats pictures under load. If the adaptive one fails, set `KIOSK_COMMIT_LEAD_MS` to 0 |
+| Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
+| [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [PipeWire 1.6.12](PIPEWIRE_UPDATE.md), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. PipeWire's trial build stops on the Mac: linking WirePlumber finds no `/usr/lib64/libc_nonshared.a` |
+
+To land: merge the branch into `main`. Its recipes, fixtures and records already
+hold all of the above, so take out what has not passed.
 
 **Option names, checked on B's cores.** `retroarch-core-options.cfg` ships 12
 Dreamcast lines as `flycast_…`, but the core reads only `flycast2021_…`, so none

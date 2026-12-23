@@ -4348,6 +4348,36 @@ static int run_tool_row_tests(void) {
     ok &= check(tool_row[selection] == TOOL_RECENT,
                 "a removed Import saves row stayed selected");
 
+    /* An ordinary update can add Import saves while leaving PortMaster and
+     * the dependent 32-bit part out. The new tool is reachable and its
+     * shifted row still hands off the correct action, not its row number. */
+    ok &= check(open_tools_with_choices(
+                    "bird-choices 1\narcade\n-compat32\nds\nkoreader\n"
+                    "-portmaster-runtime\nppsspp\n-save-import\n") &&
+                    tools_hidden == (PORTS | SAVES),
+                "the initial optional tool choices were not reflected");
+    selection = tools_count - 1U;
+    ok &= check(tool_row[selection] == TOOL_RECENT,
+                "the last setting was not Recent games before adding a tool");
+    reset_fake_file(FAKE_FD,
+                    "bird-choices 1\narcade\n-compat32\nds\nkoreader\n"
+                    "-portmaster-runtime\nppsspp\nsave-import\n", 0);
+    refresh_tool_rows();
+    ok &= check(tools_hidden == PORTS && tool_row[selection] == TOOL_RECENT &&
+                    tools_count == TOOLS_COUNT - 1U,
+                "adding Import saves changed the selected setting or PortMaster");
+    {
+        struct navigation_batch batch;
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, 1, 1U);
+        ok &= check(tool_row[selection] == TOOL_IMPORT_SAVES &&
+                        !strcmp(current_selected_text(), "IMPORT SAVES"),
+                    "the added Import saves row was not reachable");
+        reset_fake_file(FAKE_FD, 0, 0);
+        ok &= check(select_current() == ACTION_IMPORT_SAVES,
+                    "the added Import saves row handed off the wrong tool");
+    }
+
     /* Nothing is read before the card is up. */
     storage_ready = 0;
     (void)set_tools_hidden(0U, 0U);

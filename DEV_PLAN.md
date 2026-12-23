@@ -182,6 +182,49 @@ Validate add, omit, upgrade and re-enable paths, including shared dependencies.
 Keep saves and preferences when a component is removed. Preserve existing
 installs and distinguish planned options from published support.
 
+## Paused: resume here
+
+dani paused development on 2026-12-22 at a safe stopping point. Nothing was
+consolidated and no new build was made. Start with this section, then the note
+of the piece you pick up.
+
+**Installed:** A and C run build 13 (`e59d38d`), B build 12 (`f50566a`). A's
+other build slot holds a trial that does not start. While A runs build 13, L2+R2 at
+power-on offers that trial: don't accept it. Only if A is stuck in the trial, L2+R2 and
+then A goes back to build 13. dani can't press buttons
+on the units for now, so ask before anything that needs hands.
+
+**Before the next build:**
+
+1. The kiosk timing. `main` and builds 12 and 13 wait with a fixed lead of 3 ms, which
+   [repeats pictures under load](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3).
+   Pass the new timing on B, or set the lead to 0.
+2. It must contain 0a39e6b4, on `main`, or
+   [Bluetooth headphones stay silent](docs/AUDIO_SESSION.md#bluetooth-headsets).
+3. No install before its complete start passes in the guest. Then B first, C, A.
+
+| Open piece | Where it stands | Resume note |
+| --- | --- | --- |
+| Faster start: zstd kernel, card checks, smaller kernel, early panel | On a branch. The zstd kernel started A from memory with the menu 90 ms sooner | `docs/BOOT_STAGES.md` on `dani/project-thread-1yozu7`, "Paused: resume here" |
+| Failed-start message, storage step, trials from memory | The message is on `main`, guest-tested. The rest needs guards first | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
+| N64, Dreamcast and kiosk timing | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
+| Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#where-this-stopped) |
+| PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
+| Faster loader start | Built, on no card. Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
+| Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
+| DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
+| Checks on the units | One list | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
+
+**Branches that stay until their work lands:**
+
+- `dani/project-thread-1yozu7`: the faster start.
+- `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
+- `claude/project-thread-cjmaol`: the game fixes (e6bc0026). Don't merge it as it is.
+
+**Host tests:** all of them on 065b74f4, 2026-12-22, Linux: 151 passed, none failed,
+10 skipped for missing inputs; two of those passed later. Up to 9292b2e7 only the 24 tests its
+changes touch were run again, and passed. The Mac still owes `test-bird-update.py` before a build.
+
 ## Current state
 
 | State | What it is |
@@ -299,12 +342,15 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | --- | --- | --- |
 | C restarted once by itself | 2026-12-14, C | [Cause unknown](docs/C_RESTART.md). Core parking, the first suspect, is off since build 12 |
 | A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), not installed. Answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
+| A start without its storage shows a menu that opens nothing | A, a trial packed wrongly | Fixed on `main` (16f06d2): a message, then off. Not installed |
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
-| N64 games run slow (Super Mario 64 at half speed, F-Zero X at a quarter) and Soulcalibur shows about 38 pictures a second | B | [Causes known](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures), fixes being checked on B |
+| N64 games run slow (Super Mario 64 at half speed, F-Zero X at a quarter) and Soulcalibur shows about 38 pictures a second | B | Fixes work on B (100%, 56% and 57.5 pictures), checks left. On a branch: [resume here](docs/GAMING_STACK.md#resume-here) |
+| Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [A better timing](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) is written, not run |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
+| If storage fails to mount, the menu stays but does nothing | A, 2026-12-22, with a trial packed wrongly | Fixed on `main` (16f06d2a: a message, then power off), guest only, not installed |
 | A unit with the revised panel would probably stay dark | Inferred, no unit | [Setup must pick the display tree](docs/PROVISIONING.md#which-panel-source-and-host-only) |
 | Low Energy pads can pair late or not at all | 8BitDo Ultimate 2 | [Open](docs/BLUETOOTH_LE_PAIRING.md) |
 
@@ -315,8 +361,8 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | Files in `tools/system/` | Fix | Waits on |
 | --- | --- | --- |
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
-| `flycast-range.patch`, `flycast-wait.patch` | [Soulcalibur](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) shows more pictures | Timed runs on B, a picture comparison and a second game |
-| `mupen-blit.patch`, `mesa-readpixels.patch` | [F-Zero X](docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures) copies on the GPU. Both are needed: twice the pictures in F-Zero X on B, all identical | Repeat timing, sound and saves on B |
+| `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [Speed in Crazy Taxi, sound, saves, pictures](docs/GAMING_STACK.md#resume-here) |
+| `mupen-blit.patch`, `mesa-readpixels.patch`, and on branch `claude/project-thread-cjmaol` `mupen-repeat.patch`, `bird-repeat.patch` | Super Mario 64 at full speed instead of half. All four belong together | [Save on exit, pictures, two control games](docs/GAMING_STACK.md#resume-here) |
 | `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested, Bluetooth too | The unattended trial on B, then a full build |
 | `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | The unattended trial on B, headphones by a person |
 

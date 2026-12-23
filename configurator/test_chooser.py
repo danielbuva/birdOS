@@ -5,6 +5,8 @@ import hashlib
 import io
 import json
 import os
+import random
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -75,6 +77,13 @@ class Chooser(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def route(self, route):
+        # WebKit routes the user-selected local image's generated blob URL;
+        # Chromium may decode it without routing. It is browser-local data,
+        # not an HTTP request. Leave only this same-origin image decode to
+        # the engine; every network URL is still fixture-fulfilled or refused.
+        if (route.request.resource_type == "image" and
+                route.request.url.startswith("blob:" + BASE)):
+            return route.continue_()
         # Fulfill only named, local fixtures. Even release metadata never leaves the browser.
         u = urlsplit(route.request.url)
         if u.hostname == "localhost":
@@ -212,6 +221,88 @@ class Chooser(unittest.TestCase):
             self.assertEqual(fixed["packs"], [])
             saved.write_text(json.dumps(VECTORS["legacy-addon"]))
             self.assertNotEqual(subprocess.run([CHECK, "check-selection", saved], capture_output=True).returncode, 0)
+
+    def test_source_choice_matrix_matches_canonical_checker(self):
+        # Source choices are separate from the seven published-card parts.
+        # Exercise real checkbox selection and download, not fabricated plans.
+        ids = self.catalog["source"]["options"]
+        opts = {o["id"]: o for o in self.catalog["options"]}
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(opts[name]["status"] == "supported" for name in ids))
+        self.open("#source=packs&languages=all&options=")
+        self.assertCountEqual(self.page.locator("#groups input").evaluate_all(
+            "elements => elements.map(e => e.value)"), ids)
+        rng = random.Random(80)
+        cases = [set(), set(ids)] + [{i} for i in ids]
+        cases += [{i for i in ids if rng.getrandbits(1)} for _ in range(3)]
+
+        def closure(requested):
+            selected = set(requested)
+            while True:
+                required = selected | {d for i in selected for d in opts[i]["requires"]}
+                self.assertLessEqual(required, set(ids))
+                if required == selected:
+                    return selected
+                selected = required
+
+        def size_text(n):
+            if not n:
+                return "0 B"
+            if n >= 1_000_000_000:
+                d = (n + 50_000_000) // 100_000_000
+                return f"{d//10}.{d%10} GB"
+            if n >= 100_000_000:
+                return f"{(n + 500_000)//1_000_000} MB"
+            if n >= 1_000_000:
+                d = (n + 50_000) // 100_000
+                return f"{d//10}.{d%10} MB"
+            return f"{max(1, (n + 500)//1000)} KB"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "bird-selection.json"
+            def check_download(profile, selected, packs):
+                saved.write_bytes(self.download("bird-selection.json"))
+                expected = dict(schema=self.catalog["source"]["schema"], profile=profile,
+                                options=sorted(selected), languages="all")
+                self.assertEqual(json.loads(saved.read_bytes()), expected)
+                result = json.loads(subprocess.check_output([CHECK, "check-selection", saved]))
+                self.assertEqual(result["plan"], expected)
+                self.assertEqual(result["packs"], sorted(packs))
+
+            for requested in cases:
+                with self.subTest(requested=sorted(requested)):
+                    # Independent scenarios start from a fresh document.
+                    # Rapidly replaying all 30 scenarios in one document can
+                    # exceed WebKit's History API rate limit, unlike one plan.
+                    self.page.goto("about:blank")
+                    self.open("#source=packs&languages=all&options=")
+                    expect(self.page.locator("#groups input:checked")).to_have_count(0)
+                    for name in sorted(requested):
+                        self.option(name).check()
+                    selected = closure(requested)
+                    self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                        "elements => elements.map(e => e.value)")), selected)
+                    packs = {part for name in selected for part in opts[name]["packs"]}
+                    # Shared providers count once. Catalog sizes are reference
+                    # estimates, not an actual constructed source image.
+                    n = sum(self.catalog["packs"][p].get("download_bytes") or
+                            (42 * self.catalog["packs"][p]["bytes"] + 50)//100 for p in packs)
+                    expect(self.page.locator("#sum-size")).to_have_text(f"About {size_text(n)} of packs")
+                    expect(self.page.locator("#sum-detail")).to_have_text(
+                        f"{len(selected)} choices · {len(packs)} packs · excludes base system")
+                    check_download("packs", selected, packs)
+
+            # All fixed profiles export their explicit fixed plan rather than
+            # silently importing optional choices; returning preserves the UI.
+            for profile in self.catalog["source"]["profiles"]:
+                if profile != "packs":
+                    self.page.locator(f'[data-profile="{profile}"]').click()
+                    expect(self.page.locator("#groups")).to_be_hidden()
+                    check_download(profile, set(), set())
+            self.page.locator('[data-profile="packs"]').click()
+            self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                "elements => elements.map(e => e.value)")), selected)
+            check_download("packs", selected, packs)
 
     def test_settings_without_a_zip_and_keyboard_focus(self):
         self.open()
@@ -456,7 +547,7 @@ class Chooser(unittest.TestCase):
             self.page.evaluate("document.getElementById('plan-status').textContent = ''")
         self.assertEqual(set(self.requests), {"index.html", "plans.js", "compose.js", "catalog.json"})
 
-    def card(self):
+    def card(self, varied=False):
         """A made-up build: base, a cluster the page edits, and one part per choice."""
         parts, packs, at = [], {}, 0
 
@@ -475,16 +566,203 @@ class Chooser(unittest.TestCase):
         ids = [c["part"] for c in self.offer["choices"]]
         # Edited cluster: a bitmap byte, one directory entry per part, 200 bytes for the choices.
         add(b"base" * 1000)
+        # The matrix needs distinguishable download sizes even after KB
+        # rounding. Keep the small original fixture for the PSP/retry check.
+        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(4096 * (n+1))
+                         if varied else (pack.encode() * 3000)[:3000])
+                  for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
-            packs[pack] = dict(bytes=3000, entries=[4001 + n], bits=[4000, n, 1])
+            packs[pack] = dict(bytes=len(bodies[pack]), entries=[4001 + n], bits=[4000, n, 1])
         add(b"\xff" + b"\x85" * len(ids) + b" " * 199 + b"\n", plain=True)
         for pack in ids:
-            add((pack.encode() * 3000)[:3000], pack=pack)
+            add(bodies[pack], pack=pack)
         plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 200], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
         self.offer.update(self.public, download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
         return ids
+
+    def choice_fixture(self):
+        ids = self.card(varied=True)
+        # Exercise every catalog choice in the test, including held choices.
+        # Neither the actual offer file nor its public visibility changes.
+        self.offer["hidden"] = []
+        return ids
+
+    def clear_choices(self):
+        button = self.page.locator("#groups button")
+        if button.inner_text() == "All":
+            button.click()
+        expect(button).to_have_text("None")
+        button.click()
+        expect(button).to_have_text("All")
+        expect(self.page.locator("#groups input:checked")).to_have_count(0)
+
+    def test_choice_matrix_uses_exact_parts_and_sizes(self):
+        ids = self.choice_fixture()
+        choices = {c["id"]: c for c in self.offer["choices"]}
+        plan = json.loads(self.files["card/card.json"])
+        self.open()
+        self.assertEqual(self.page.locator("#groups input").evaluate_all(
+            "els => els.map(e => e.value)"), list(choices))
+        # Every singleton (including dependencies), neither/every part, and
+        # reproducible mixed requests. Dependency closure comes from catalog.
+        rng = random.Random(80)
+        cases = [set(), set(choices)] + [{name} for name in choices]
+        cases += [{name for name in choices if rng.getrandbits(1)} for _ in range(6)]
+        for case in cases:
+            with self.subTest(requested=sorted(case)):
+                self.clear_choices()
+                selected = set(case)
+                while True:
+                    required = selected | {dep for name in selected
+                                           for dep in choices[name]["requires"]}
+                    if required == selected:
+                        break
+                    selected = required
+                for name in choices:
+                    if name in case:
+                        self.option(name).check()
+                self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+                    "els => els.map(e => e.value)")), selected)
+                wanted = {choices[name]["part"] for name in selected}
+                self.assert_choice_download(ids, plan, wanted)
+
+    def assert_choice_download(self, ids, plan, wanted):
+        # The browser only assembles the selected fixture bytes; this does not
+        # establish an installable image or replace signed-build verification.
+        parts = [p for p in plan["parts"] if not p.get("pack") or p["pack"] in wanted]
+        requested_bytes = sum(p["bytes"] for p in parts)
+        # All fixtures are smaller than 1 MB; JS's Math.round is
+        # half-up for these positive values.
+        self.assertLess(requested_bytes, 1_000_000)
+        expect(self.page.locator("#sum-size")).to_have_text(
+            f"{max(1, (requested_bytes + 500)//1000)} KB to download")
+        self.requests.clear()
+        compressed = self.download(".img.gz")
+        expect(self.page.locator("#status")).to_contain_text("Saved your card image")
+        raw = gzip.decompress(compressed)
+        self.assertEqual(len(raw), plan["raw"])
+        self.assertEqual(raw[:4000], b"base" * 1000)
+        # Test the bytes the choice writes and leaves untouched, not
+        # only whether the browser saved a file.
+        allocation = (0xff << len(ids)) & 0xff
+        allocation |= sum(1 << i for i, part in enumerate(ids) if part in wanted)
+        self.assertEqual(raw[4000], allocation)
+        self.assertEqual(raw[4001:4001+len(ids)], bytes(
+            0x85 if part in wanted else 0x05 for part in ids))
+        text = "bird-choices 1\n" + "".join(
+            f"{'' if part in wanted else '-'}{part}\n" for part in sorted(ids))
+        start, length = plan["choices"]
+        self.assertEqual(raw[start:start+length], text.ljust(length-1).encode() + b"\n")
+        at = start + length
+        for row in plan["parts"]:
+            pack = row.get("pack")
+            if pack:
+                body = (gzip.decompress(self.files["card/" + row["file"]])
+                        if pack in wanted else bytes(row["raw"]))
+                self.assertEqual(raw[at:at+len(body)], body, pack)
+                at += len(body)
+        self.assertEqual(at, len(raw))
+        self.assertCountEqual(
+            [r for r in self.requests if r.startswith("card/")],
+            ["card/" + row["file"] for row in parts])
+
+    def assert_choice_tree(self, choices, selected):
+        # Compare roles, name prefixes and checked states from the actual
+        # ARIA snapshot, not presentation text, layout or heading nesting.
+        # Names include dynamic size/description text which may differ.
+        snapshot = self.page.locator("#groups").aria_snapshot()
+        rows = [line.strip() for line in snapshot.splitlines()
+                if re.match(r"^\s*- checkbox(?:\s|$)", line)]
+        self.assertEqual(len(rows), len(choices), snapshot)
+        for choice in choices:
+            prefix = '- checkbox "' + choice["name"]
+            matching = [line for line in rows if line.startswith(prefix)]
+            self.assertEqual(len(matching), 1, snapshot)
+            attrs = matching[0].rsplit('"', 1)[-1]
+            self.assertEqual("[checked]" in attrs, choice["id"] in selected, snapshot)
+        action = "None" if len(selected) == len(choices) else "All"
+        self.assertIn(f'- button "{action}"', [line.strip() for line in snapshot.splitlines()],
+                      snapshot)
+
+    def test_public_download_all_still_omits_held_parts(self):
+        # Unlike the all-seven fixture, this keeps the real public visibility
+        # mask. A made-up published release must not fetch hidden packs.
+        ids = self.card(varied=True)
+        choices = self.offer["choices"]
+        visible = {c["id"] for c in choices if c["id"] not in self.offer["hidden"]}
+        wanted = {c["part"] for c in choices if c["id"] in visible}
+        self.assertLess(wanted, set(ids))
+        self.open()
+        self.assertEqual(set(self.page.locator("#groups input").evaluate_all(
+            "els => els.map(e => e.value)")), visible)
+        visible_choices = [c for c in choices if c["id"] in visible]
+        self.clear_choices()
+        self.assert_choice_tree(visible_choices, set())
+        self.page.locator("#groups").get_by_role("button", name="All", exact=True).click()
+        self.assertEqual(set(self.page.locator("#groups input:checked").evaluate_all(
+            "els => els.map(e => e.value)")), visible)
+        self.assert_choice_tree(visible_choices, visible)
+        self.assert_choice_download(ids, json.loads(self.files["card/card.json"]), wanted)
+
+    def test_choices_are_operable_by_keyboard_with_accessible_names(self):
+        self.choice_fixture()
+        choices = self.offer["choices"]
+        self.open()
+        self.clear_choices()
+        group = self.page.locator("#groups")
+        button = group.get_by_role("button", name="All", exact=True)
+        button.focus()
+        selected = set()
+        self.assert_choice_tree(choices, selected)
+        # Tab moves through real labeled checkboxes in visible order; Space
+        # toggles the focused option without losing focus. Role/name and
+        # checked queries use the browser's accessibility semantics.
+        for choice in choices:
+            name = re.compile("^" + re.escape(choice["name"]))
+            checkbox = group.get_by_role("checkbox", name=name)
+            expect(checkbox).to_have_count(1)
+            self.page.keyboard.press("Tab")
+            expect(checkbox).to_be_focused()
+            self.page.keyboard.press("Space")
+            expect(checkbox).to_be_focused()
+            expect(group.get_by_role("checkbox", name=name, checked=True)).to_have_count(1)
+            selected.add(choice["id"])
+            self.assert_choice_tree(choices, selected)
+        expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
+        group.get_by_role("button", name="None", exact=True).focus()
+        self.page.keyboard.press("Space")
+        expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
+        group.get_by_role("button", name="All", exact=True).focus()
+        self.page.keyboard.press("Enter")
+        expect(group.get_by_role("checkbox", checked=True)).to_have_count(len(choices))
+        self.assert_choice_tree(choices, {c["id"] for c in choices})
+        self.page.keyboard.press("Space")
+        expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
+        self.assert_choice_tree(choices, set())
+        # Selecting only the dependent by keyboard pulls in its required part;
+        # removing the requirement also clears the dependent.
+        compat = group.get_by_role("checkbox", name=re.compile("^32-bit ports"))
+        portmaster = group.get_by_role("checkbox", name=re.compile("^PortMaster"))
+        compat.focus()
+        self.page.keyboard.press("Space")
+        expect(compat).to_be_checked()
+        expect(portmaster).to_be_checked()
+        self.assert_choice_tree(choices, {"port-compat", "portmaster"})
+        portmaster.focus()
+        self.page.keyboard.press("Space")
+        expect(compat).not_to_be_checked()
+        expect(portmaster).not_to_be_checked()
+        self.assert_choice_tree(choices, set())
+        self.assertIn('- button "Download"', self.page.locator("#download").aria_snapshot().splitlines())
+        # The ready-to-download action must also have an accessible name and
+        # be activatable by keyboard in the offline fixture.
+        with self.page.expect_download() as event:
+            self.page.get_by_role("button", name="Download", exact=True).focus()
+            self.page.keyboard.press("Enter")
+        self.assertTrue(event.value.suggested_filename.endswith(".img.gz"))
 
     def test_download_a_card_made_from_choices(self):
         ids = self.card()

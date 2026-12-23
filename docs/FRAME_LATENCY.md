@@ -222,6 +222,142 @@ The first version of this table was too low for hotkeys and the pad: the lab's
 pad was refused by RetroArch, so it measured a handheld without buttons. Gambatte's
 core was 1,555,000 then, for a reason nobody looked for.
 
+**Analysis, task 91:** the published Gambatte rows are not a matched
+regression pair. Between `31234fd` and `6d332ab`, the Gambatte archive lock,
+its source-option generation and build flags, and the authored Game Boy
+source and embedded fixture generator are unchanged in the repository.
+The QEMU frame-cost script and plugin are byte-identical; their defaults
+are 120 skipped and 120 measured frames. These are repository facts, not
+proof of the actual binary, settings or frame range used by either run.
+The recorded frontend differs (patches through bird-pipewire versus
+bird-exact), and the latter measurement repaired the lab pad's refusal
+by reporting a device number (`frame-unit.c`). The two summaries name
+the same substitute GCC 14.2, Mesa 24.0.9, 48 kHz and two-image unthreaded
+path, but contain no matched core/ROM digest, final effective settings,
+per-frame raw counts or callback digest. The core increase of 494,000
+(about 31.8%) instructions per frame is unexplained; neither the pad
+correction nor the frontend patches alone establish its cause.
+
+To reconcile, use one identical core and one authored ROM with recorded
+SHA-256s, one compiler/flags/library set, a fresh disposable profile and
+identical frame windows. Compare old/new frontend with the old/new pad
+shim as separate factors, keeping the configured input and run-ahead
+settings explicit. Repeat each arm, retain raw frame counts and symbol
+attribution, record the actual accepted pad state and independently
+check same video/audio/RAM evolution with the existing core observer.
+If content or frame evolution differs, do not attribute the difference
+to instruction efficiency. If necessary vary core binaries or flags
+separately after reproducing both measurements; current main also has
+a later Gambatte state-continuity patch (`ae751bc`) that was not part
+of these rows. These are translated guest instruction counts, not
+physical timing. No new run in this analysis.
+
+**Verified core-only matched slice, task 91 (2026-12-22).** This
+does not reproduce the older full-front-end rows above. Exact locked
+current Gambatte and Genesis Plus GX source preparations at `d42ef12`;
+independent pre-continuity roots differed from them only in the
+25 and 13 respective continuity patch files. The earlier Gambatte
+refused-state handling and generated options stayed identical.
+Debian AArch64 GCC14.2, same rootless flags/headers, dynamic source-built
+QEMU-user10.0.13 and [single-frame ordinary dispatch observer](CORE_COMPILER_FLAGS.md#matched-normal-core-dispatch-not-full-frontend-timing-task-41).
+Current ELF digests match the baseline outputs in that PGO section;
+old Gambatte SHA-256 `0e831eec8e8f6f876a3507d760c4dd710b6fea618e1f3f8b1256e95e1b3c7757`,
+old Genesis `02d50a70f1bd5c6e1e12fb521f4c826b13c0751276d89d2296cfa253c5588bce`.
+
+Each arm ran the same original held-out program normally for 120 warm
+and 240 observed calls, identical pulse schedule, no save/read in the
+ordinary comparison. Only count the single calls at indices 120/135
+where the complete ordinary reference matched. The Color program did
+**not** match: picture 240/240, audio and all rows 190/240, so no matched
+dispatch comparison is accepted for that scene. The other three
+ordinary rows match in every picture, sound and observed callback field
+for all 240 calls. The actual marked counts include core and callback
+digest work, not a frontend or hardware instruction retirement count.
+
+| Core diagnostic / frame index | Pre-continuity | Current | Delta |
+| --- | ---: | ---: | ---: |
+| Gambatte Pair 120 | 1,582,337 | 1,582,333 | -4 |
+| Gambatte Pair 135 | 1,581,936 | 1,581,932 | -4 |
+| Genesis SMS 120 | 2,809,918 | 2,809,918 | 0 |
+| Genesis SMS 135 | 2,811,157 | 2,811,157 | 0 |
+| Genesis GG 120 | 1,439,403 | 1,439,403 | 0 |
+| Genesis GG 135 | 1,439,958 | 1,439,958 | 0 |
+
+Source attribution: the Gambatte continuity patch does change some
+ordinary work, including `libretro.cpp`'s frame-balance arithmetic,
+the 15-bit noise LFSR catch-up correction in `channel4.cpp` and
+preserving the pending LYC interrupt when rebasing the cycle counter
+in `video.cpp`. Other changes record/restore state and initialization.
+Those correctness changes can change audio even without saving; the
+Color mismatch is not an efficiency comparison or a reason to revert
+them. Genesis's normal core-frame body is unchanged: its patch changes
+state/audio-buffer bookkeeping and layout/init/shutdown; ordinary
+matched counts do not show a per-frame cost in these two diagnostics.
+This does not attribute effects in other games, nor explain the prior
+1.555M→2.049M unmatched full-frontend numbers. Keep all correctness
+changes. Matched full frontend, remaining cores and broader ordinary
+scenes still open; no production or hardware change.
+
+**Further matched slice:** exact independently prepared Gearsystem/PCE
+Fast roots differ by just the nine files of their respective state
+patches. The rebuilt current ELF hashes match the earlier builds in
+[the core continuity evidence](RETROARCH_LATENCY.md#task-90-multiple-ordinary-inputstarting-scene-controls-qemu-user).
+Pre-continuity Gearsystem SHA-256
+`62b7e72798413558149b5d6be970e07548a1154e4a797bba925c40d90a572fab`;
+pre-continuity PCE Fast
+`6071338626c536d66d5c9546f1633516c9c5c423fbd073b540ff43adf40d700c`.
+Same rootless compiler, original Sega SMS/GG and PCE diagnostics,
+ordinary play 120 warm + 240 observed calls. All three current versus
+old ordinary picture/audio/full-row comparisons are 240/240.
+
+| Core diagnostic / frame index | Pre-continuity | Current | Delta |
+| --- | ---: | ---: | ---: |
+| PCE 120 | 3,057,155 | 3,057,155 | 0 |
+| PCE 135 | 3,050,351 | 3,050,351 | 0 |
+| Gearsystem SMS/GG | not accepted | not accepted | — |
+
+The first Gearsystem marked SMS run returned an invalid dispatch
+report; the counter refused it. The cause (single-vCPU/interval/count
+requirement) is not isolated. No retry around the marked scope, no
+raised limit or partial count. GG's independently completed ordinary
+output comparison remains valid, but no dispatch number inferred.
+Gearsystem's patch adds state-size counting and audio/PSG/filter-tail
+restore methods; PCE adds PSG/CD/ADPCM/blip-tail continuity and keeps
+the state-layout allocation after a size query. Neither patch changes
+the ordinary frame execution bodies. The exact paired PCE counts
+therefore add a useful normal-work control, distinct from a measured
+save/query cost or any device timing. Snes9x/Yabasanshiro and full
+frontend comparison remain unmeasured.
+
+**Snes9x selected build and Saturn scope.** The current Snes9x recipe
+selects a ROM-load patch, not a state-continuity patch; ordinary frame
+bodies are not changed by that selected patch. A fresh verified
+current-source rootless AArch64 GCC14.2 link needed the target zlib
+headers/library (Debian signed ARM64 1.3.1), which were absent in the
+first build attempt. The actual selected build then linked, SHA-256
+`a8e84c5a9e3383fd3a36d6ca3d61dad14efe0fb47af903376052c4064b189ed1`.
+Original `Frame.sfc`, SHA-256
+`24a01d0fc5a461f703e51e8aa28a408dacdcb6b8c6c2a4c9537856e2dae2cd3f`,
+120 warm/240 normal calls, pulse input: 240 distinct picture digests,
+240 sound-active observations and 32 pressed replies. The selected
+current build's confirmed ordinary marked rows at indices 120/135
+count 6,888,413 and 6,886,073 guest dispatches. This is an unpaired
+current baseline, not a before/after continuity claim. Keep the
+selected load checks; no old load regression reproduced here.
+
+The Saturn/Yabasanshiro state change does affect ordinary work (the
+default follow sound thread polls during normal play, and cold/new
+dynamic compilation preserves the emulated memory-cycle counter).
+Other changes restore interrupt and sound continuation. The separate
+sound-thread patch must remain in both arms of any comparison.
+The existing authored headless CPU/sound probe uses dummy display
+callbacks; the selected recipe's ARM64 dynarec/GLES renderer and real
+frontend context are not established by that probe. A headless
+ordinary CPU/audio comparison has a useful but narrower contract:
+same follow mode, separate cold/warm execution and exact output,
+no pretend full-frame rendering or device-timing claim. Matched
+Saturn runtime and full frontend remain open.
+
 The frontend is small. At one instruction per cycle 200,000 of them are 0.14 ms at
 1416 MHz (**model**), so none of this is worth a millisecond. It is worth battery,
 because it runs 60 times a second in every game.
@@ -433,9 +569,15 @@ new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 
 / 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
 time and sometimes not, and each change repeats or drops a picture.
 
-Being tried on B: a kiosk that waits only while pictures make it, and goes back
-to committing at once when one lands a refresh late. If it does not pass, the
-lead goes back to 0. Steps 4 to 6 are open.
+**Written, not run on a unit:** a kiosk that waits only while pictures make it, and
+goes back to committing at once when one lands a refresh late (branch
+`claude/project-thread-cjmaol`, host tests pass). Its run is
+[the next step](GAMING_STACK.md#resume-here). If it does not pass, the lead goes
+back to 0. **Builds 12 and 13 and `main` have the fixed lead of 3**, so a kiosk
+game that needs 12 ms or more can repeat pictures under load. For comparison,
+Mario Kart DS at lead 0: press to picture 39.5 and 39.8 ms (40 presses each), 13
+and 39 pictures shown twice in 30 s. No game has been measured at lead 3. Steps 4
+to 6 are open.
 
 ## What is left, in order
 
@@ -451,3 +593,26 @@ lead goes back to 0. Steps 4 to 6 are open.
    over) is the case this change helps most.
 5. Scanout: a 120 Hz or matched mode halves or aligns the last step, if a
    person confirms the panel takes it.
+
+### Additional authored scene coverage needed (task 83, analysis)
+
+Source review at `eb8237c`. The existing translated-guest table
+covers one original diagnostic per core, not a distribution of game
+workloads or line-ready costs. Keep the checked-in frame ROM sources
+and existing observer/profiler; author and hash distinct scenes
+before counting them as new coverage: quiet control, ordinary tile
+churn, dense and overlapping sprites, raster scroll, multilayer/
+window or console equivalent, sustained sound, CPU/IRQ and ordinary
+DMA work, and mixed active-input render/audio. These are workload
+profiles to implement and verify, not ten already tested games.
+
+Require actual changing picture, appropriate audio/progress evidence
+and exact final output in matched normal runs. First attribute core
+symbol groups when available; retain unknown/inlined or ambiguous
+groups as unattributed. Do not infer line readiness from total
+translated-block size, a host trace, or an idle picture. Existing
+QEMU-user dispatch evidence for the launcher is a different
+instrumentation interval; a frame or scanline study needs proper
+markers, thread attribution and a supported bounded counting path.
+No player implementation, core timing change or hardware result
+follows from this proposed coverage.

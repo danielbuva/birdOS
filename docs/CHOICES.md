@@ -289,29 +289,87 @@ that.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### Launch integrity boundary (task 44, analysis / needs owner review)
+### Launch integrity boundary (task 44, owner decision / implementation open)
 
-The optional-part signed description now supplies the authorized size,
-digest and dependency set. The existing signed-install/repair path
-checks those identities, and the older selected-core mount path
-checks the archive before first use and reuses the verified mount.
-The unsigned choice file selects a subset; it is not an executable
-authority in its own right.
+The owner decided optional parts should have the same
+install/repair/Keep verification policy as SYSTEM, with no new
+trust model and no whole-archive launch read. The older
+selected-core mount path and its existing full integrity check
+remain unchanged. The unsigned choice file selects a subset,
+not executable authority.
 
-A signed size or a previous installation check is not an independent
-verification of the mutable bytes presented at a later launch. Keep
-existing integrity verification until the launch owner can use
-an authenticated backing object whose identity remains valid for
-execution. A candidate for avoiding a whole-archive first-use read
-is lazy block authentication with an owner-approved signed integrity
-root, rather than treating size as authentication. This needs an
-explicit storage/trust and kernel compatibility decision: the
-rootless default kernel config at `e10b1b5` does not enable filesystem
-verity. No boot parser, trust model, partition, launcher or
-verification change follows from this proposal.
+The signed part description and ordinary selection/install/add-later
+fixture now verify on the host. The new launch route is not yet
+implemented here. Its proposed size/header-only check does not
+independently establish the executable bytes currently presented
+by mutable media, so retain existing integrity checks; do not
+trade verification or recovery for latency. The previously
+suggested authenticated backing is not an adopted architecture,
+and no kernel, signing, partition, launcher or verification change
+follows from this note.
 
-Measure matched first-use/reuse latency and memory, no new boot/menu
-work, ordinary selected and omitted-part behavior, shared dependencies,
-failure/repair and offline recovery. Preserve verified provider identity,
-metadata and save ownership. A legitimate signed host fixture is a
-composition/verification check, not proof of an authenticated mount.
+Measure matched first-use/reuse behavior, preserved provider
+identity and metadata, shared dependencies, ordinary omissions,
+error reporting and offline repair with the launch owner.
+No new boot/menu work, production signature or handheld claim.
+
+### Browser choice checks (task 80, host)
+
+The normal local fixture now checks 15 deterministic valid
+composition cases (empty, all, seven singleton closures and six
+mixed sets), exact fetched part bytes and size accounting,
+allocation metadata, padded choices, and included versus omitted
+payloads. A separate public-mask test confirms All doesn't include
+held parts. Keyboard Tab/Space/Enter and accessible names/checked
+states, All/None and dependency propagation are exercised on the
+same local fixture.
+
+Verified on rootless Chromium at `f32b283` plus the test-only
+change: three browser tests passed in 7.101 s. Firefox executable
+is unavailable in this environment and explicitly skipped. Role/
+name queries exercise accessibility-tree semantics, not a real
+screen-reader session. The synthetic published-release fixture does
+not publish, authorize installation or replace signed-build checks.
+Production choices and held options unchanged.
+
+**Expanded host browser coverage, `9625435`:** in a clean x86-64 cloud
+VM, Playwright 1.62 WebKit 26.5 and signed Debian Chromium
+156.0.8078.149 ran the full 17-test offline chooser suite. WebKit's
+first run was 16/17: unlike Chromium, it routes the user-selected
+local PNG's `blob:http://localhost/…` image request through the test
+fixture. The fixture returned HTTP 404, before its real decoder could
+read the file. A focused re-run captured the local image-route event
+and selected 434,155-byte PNG. Corrected only the fixture routing for
+same-origin browser-local image blobs, keeping all HTTP/other resource
+requests fixture-fulfilled or refused. Existing color/shelf round-trip
+then passed with the expected background-kind marker and static-base
+length. Full reruns both
+17/17 (WebKit 28.030 s, Chromium 13.627 s), including choice matrix,
+keyboard and accessibility snapshot, source-plan/pack composition,
+and joined download. Current synthetic joined gzip 426 compressed /
+25,208 raw bytes; bsdcat byte comparison passed (last member ISIZE
+3000). No site production code, download policy or deployment changed.
+Firefox's prior SWGL launch limitation remains, and real Safari/card
+writing and assistive-device trials remain separate.
+
+**Source-plan matrix (task 80, host, `3b6fe97`):** independent from
+the seven card-part choices above, all 25 currently supported source
+checkboxes are selected individually, plus none, all and three seeded
+mixed sets. Every real browser download is compared with the canonical
+Python `tools/system/build.sh check-selection` output, exact sorted
+options, shared pack union, unchanged language/profile/schema, and
+reference compressed-size/count display. All 25 share 17 distinct
+providers; no claim of 65 general catalog options being configurable in
+this route. The three fixed profiles export empty option/pack lists with
+all languages; returning to the selectable profile preserves the last
+selection. This is 30 valid matrix cases plus four profile/return
+exports, not constructed source SYSTEM images or release inputs.
+
+The first WebKit aggregate exceeded its History API rate limit when all
+30 independent cases were rapidly replayed in one document. Each case
+now starts with a fresh normal page and tests actual user selection,
+leaving the browser's limit and production history behavior intact.
+Full current chooser runs: WebKit 26.5 **18/18 in 39.442 s**; Chromium
+156.0.8078.149 **18/18 in 24.429 s**. Both also pass joined gzip and
+libarchive byte checks. No production website or default changed;
+Firefox and real assistive-technology/device interaction remain open.
