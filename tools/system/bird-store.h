@@ -289,8 +289,9 @@ static bool store_lines(const struct app_package *p, const struct store_app *a,
         if (!store_put(out, used, lines, text))
             return false;
     }
-    for (int hook = 0; hook < 2; hook++)
-        for (at = p->text; (n = app_line(&at, hook ? "use" : "on", line, sizeof(line), field)); ) {
+    static const char *const others[] = { "on", "use", "opens" };
+    for (size_t i = 0; i < sizeof(others) / sizeof(*others); i++)
+        for (at = p->text; (n = app_line(&at, others[i], line, sizeof(line), field)); ) {
             snprintf(text, sizeof(text), "%s\t%s\t%s%s%s%s%s\n", field[0], a->id, field[1], n > 2 ? "\t" : "",
                      n > 2 ? field[2] : "", n > 3 ? "\t" : "", n > 3 ? field[3] : "");
             if (!store_put(out, used, lines, text))

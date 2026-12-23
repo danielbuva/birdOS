@@ -515,6 +515,7 @@ run_content() {
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"
 	uptime_now
+	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
 	# 129, 130 and 143: something ended the session, such as a shutdown.
 	case "$result" in
 		129|130|143) ;;
@@ -618,6 +619,29 @@ run_sleep() {
 	return 0
 }
 
+# A row of an installed app, or the store itself (docs/APPS.md). The request is
+# the address the menu wrote.
+APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
+run_app() {
+	local address= result=0
+	IFS= read -r address 2>/dev/null <"$REQUEST" || :
+	if [ "$address" = store ]; then
+		rm -f "$REQUEST"
+		"$APP_STORE" || printf 'bird app store failed; returning to launcher\n'
+		# What it added may have something to wait for.
+		"$CONTENT_CLIENT" hook waiting </dev/null &
+		return 0
+	fi
+	transition_boost
+	"$CONTENT_CLIENT" app "$REQUEST" || result=$?
+	transition_boost
+	wait_content_cleanup
+	printf 'bird app result=%s uptime=' "$result"
+	uptime_now
+	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	return 0
+}
+
 consume_handoff_action() {
 	if rm -f "$HANDOFF_ACTION"; then
 		return 0
@@ -650,6 +674,7 @@ dispatch_handoff_action() {
 		20) consume_handoff_action && run_problem_report ;;
 		21) consume_handoff_action && run_wifi ;;
 		22) consume_handoff_action && run_sleep ;;
+		23) consume_handoff_action && run_app ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -662,7 +687,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -925,21 +950,39 @@ start_library_index() {
 	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
 }
 
-# PortMaster adds and removes ports, and the menu reads the catalogue as it
-# starts. When the folder's names changed, bring the catalogue up to date first
-# (0.54 s on C). Otherwise the menu waits for nothing.
+# An installed app's own work: an alarm to set again, a timer to wait for. A
+# card without apps pays one lookup. It runs at idle priority, so it does not
+# wait for a game to end.
+INSTALLED_APPS=${BIRD_INSTALLED_APPS:-/storage/bird-data/Bird/apps/installed.tsv}
+start_app_hooks() {
+	[ -s "$INSTALLED_APPS" ] || return 0
+	(
+		trap - TERM HUP INT
+		sleep "$LIBRARY_INDEX_DELAY"
+		exec "$CONTENT_CLIENT" hook start
+	) >/dev/null 2>&1 </dev/null &
+}
+
+# The menu reads the catalogue as it starts, so this comes before it (0.54 s
+# on C) and only when something changed. An app says so with one file.
+LIBRARY_CHANGED=${BIRD_LIBRARY_CHANGED:-/run/bird/library-changed}
+renew_library() {
+	rm -f "$LIBRARY_CHANGED"
+	[ -r "$LIBRARY_INDEX" ] && [ ! -e "$LIBRARY_INDEX_DISABLE" ] || return 0
+	timeout 10 python3 "$LIBRARY_INDEX" /storage/bird-data \
+		>"$LIBRARY_INDEX_LOG" 2>&1 </dev/null
+	printf 'bird library index after=%s result=%s uptime=' "$1" "$?"
+	uptime_now
+}
+
+# PortMaster adds and removes ports. When the folder's names changed, bring the
+# catalogue up to date first. Otherwise the menu waits for nothing.
 run_portmaster() {
 	local before after result=0
 	before=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
 	run_content --portmaster || result=$?
 	after=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
-	if [ "$before" != "$after" ] && [ -r "$LIBRARY_INDEX" ] &&
-		[ ! -e "$LIBRARY_INDEX_DISABLE" ]; then
-		timeout 10 python3 "$LIBRARY_INDEX" /storage/bird-data \
-			>"$LIBRARY_INDEX_LOG" 2>&1 </dev/null
-		printf 'bird library index after=portmaster result=%s uptime=' "$?"
-		uptime_now
-	fi
+	[ "$before" = "$after" ] || renew_library portmaster
 	return "$result"
 }
 
@@ -948,6 +991,7 @@ run_portmaster() {
 wait_content_cleanup
 start_save_adoption
 start_library_index
+start_app_hooks
 
 if load_early_launcher; then
 	if accept_early_frame "$EARLY_LAUNCHER_PID"; then
@@ -1045,6 +1089,7 @@ while :; do
 		20) run_problem_report ;;
 		21) run_wifi ;;
 		22) run_sleep ;;
+		23) run_app ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

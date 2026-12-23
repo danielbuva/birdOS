@@ -173,7 +173,7 @@ static bool app_whole(const char *text, const char *first)
 {
     size_t n = strlen(first), lines = 0;
     const char *at = text + n, *line = at;
-    char end[24];
+    char end[32];
     if (strncmp(text, first, n))
         return false;
     for (; *at; at = strchr(at, '\n') + 1) {

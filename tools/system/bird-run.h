@@ -162,6 +162,7 @@ static bool start_ticks(int pid, char *state, unsigned long long *start)
 }
 
 /* Same record and limits as load_launch_request. */
+static bool package_opens(const char *title);
 static bool requested(struct game *g, const char *request)
 {
     char text[8192], *line[5], *p = text;
@@ -198,6 +199,10 @@ static bool requested(struct game *g, const char *request)
     bool script = length > 3 && !strcmp(title + length - 3, ".sh");
     if (!title[n] || script != (g->kind == 3))
         return false;
+    if (g->kind >= 6 && package_opens(title)) {
+        g->app = PACKAGE;
+        return true;
+    }
     if (g->kind >= 6) {
 #ifdef BIRD_SPLIT
         /* Only the signed option map may authorize a packed player. */
@@ -760,6 +765,11 @@ static void forget(const char *unit)
     if (load(RECORD, text, sizeof(text)) > 0 && strstr(text, line))
         while (unlink(RECORD) && errno != ENOENT)
             usleep(250000);
+    /* Nobody else collects the group of a program that ended by itself. This
+     * refuses while anything is left in it. */
+    char path[160];
+    if (native && native_path(unit, NULL, path, sizeof(path)))
+        rmdir(path);
     session_unlock(lock);
 }
 
@@ -861,7 +871,7 @@ static void child(struct game *g, int gate)
             _exit(125);
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
-        package_exec(g->package, g->package->program, g->package->word, id);
+        package_exec(g->package, g->package->program, *g->path ? g->path : g->package->word, id);
     }
     snprintf(extra[0], sizeof(*extra), "INVOCATION_ID=%s", id);
     snprintf(extra[1], sizeof(*extra), "BIRD_PROVIDER_ID=%s", g->provider);
@@ -1147,6 +1157,7 @@ static int own_signals(void)
     return sigprocmask(SIG_BLOCK, &set, NULL) ? -1 : signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
 }
 
+static int run_package(const char *id, const char *word, const char *path);
 static int run_game(const char *request)
 {
     static struct game g;
@@ -1154,6 +1165,10 @@ static int run_game(const char *request)
     char text[256];
     struct timespec t;
     bool wanted = requested(&g, request);
+    if (g.app == PACKAGE) {
+        unlink(request);
+        return run_package(package_opener, NULL, g.path);
+    }
     if (!request_parts(&g)) {
         unlink(request);
         return 1;
@@ -1243,25 +1258,15 @@ static int package_session(struct game *g, struct scope *s)
     return result == DECLINED ? 1 : result;
 }
 
-/* bird-scope app REQUEST: one line, the address of a menu row. */
-static int run_app(const char *request)
+/* word: the menu row's, "" for the plain one. Without a word it opens path. */
+static int run_package(const char *id, const char *word, const char *path)
 {
     static struct game g = { .app = PACKAGE, .kiosk_fd = -1 };
     static struct package p;
     struct scope s = {0};
-    char text[256], id[APP_ID + 2];
+    char text[256];
     struct timespec t;
-    ssize_t n = load(request, text, 64);
-    unlink(request);
-    if (n < 2 || text[n - 1] != '\n')
-        return 2;
-    text[n - 1] = 0;
-    char *word = strchr(text, '/');
-    if (word)
-        *word++ = 0;
-    if (!app_id_ok(text) || (word && !app_word(word, strlen(word))))
-        return 2;
-    int why = package_open(&p, text, word ? word : "");
+    int why = package_open(&p, id, word);
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
                     "%s NEEDS A PART OF BIRDOS" : "%s IS DAMAGED", why == PACKAGE_PART ?
@@ -1273,6 +1278,7 @@ static int run_app(const char *request)
         return 1;
     }
     g.package = &p;
+    snprintf(g.path, sizeof(g.path), "%s", path ? path : "");
     if (!package_folders(&p) || !named(&g, &t) || (g.signals = own_signals()) < 0) {
         package_say(&p, "%s CAN NOT START", "THE CARD COULD NOT BE WRITTEN.");
         return 1;
@@ -1291,8 +1297,7 @@ static int run_app(const char *request)
     printf("app=%s word=%s mount=%s kind=%s\n", p.id, p.word, p.dir, p.window ? "window" : "screen");
     hook_quiet(p.id);
     unlink(APP_CHANGED);
-    snprintf(id, sizeof(id), "%s", p.id);
-    store(APP_OPEN, id);
+    store(APP_OPEN, p.id);
     int result = package_session(&g, &s);
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
@@ -1322,6 +1327,23 @@ static int run_app(const char *request)
     while (unlink(g.lease) && errno != ENOENT)
         usleep(250000);
     return result;
+}
+
+/* bird-scope app REQUEST: one line, the address of a menu row. */
+static int run_app(const char *request)
+{
+    char text[64];
+    ssize_t n = load(request, text, sizeof(text));
+    unlink(request);
+    if (n < 2 || text[n - 1] != '\n')
+        return 2;
+    text[n - 1] = 0;
+    char *word = strchr(text, '/');
+    if (word)
+        *word++ = 0;
+    if (!app_id_ok(text) || (word && !app_word(word, strlen(word))))
+        return 2;
+    return run_package(text, word ? word : "", NULL);
 }
 
 static bool package_sound(const struct package *p)

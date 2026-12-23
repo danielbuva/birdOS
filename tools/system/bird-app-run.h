@@ -23,13 +23,13 @@ struct package {
 
 enum { PACKAGE_READY, PACKAGE_ABSENT, PACKAGE_DAMAGED, PACKAGE_PART, PACKAGE_UNFINISHED };
 
-/* Mount one installed app. word is NULL for a hook, which has no row. */
+/* Mount one installed app. word is NULL for a hook or a file, without a row. */
 static int package_open(struct package *p, const char *id, const char *word)
 {
     static char list[APP_LIST_TEXT + 1];
     char path[256], line[1200], address[APP_ID + APP_ADDRESS + 2], *f[APP_FIELDS];
-    unsigned long number;
-    uint64_t bytes;
+    unsigned long number = 0;
+    uint64_t bytes = 0;
     const char *at;
     int n;
     snprintf(p->id, sizeof(p->id), "%s", id);
@@ -92,6 +92,26 @@ out:
     return result;
 }
 
+/* A file in Listen, Watch or Read that an installed app opens. Without such an
+ * app this is one missing file or a short read. */
+static char package_opener[APP_ID + 1];
+static bool package_opens(const char *title)
+{
+    static char list[APP_LIST_TEXT + 1];
+    char line[600], *f[APP_FIELDS];
+    const char *at = list;
+    if (!app_list(list))
+        return false;
+    while (app_line(&at, "opens", line, sizeof(line), f)) {
+        size_t n = f[2] ? strlen(f[2]) : 0;
+        if (n && app_id_ok(f[1]) && !strncmp(title, f[2], n) && title[n] == '/') {
+            snprintf(package_opener, sizeof(package_opener), "%s", f[1]);
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Its private folder, and those of the person it named. */
 static bool package_folders(const struct package *p)
 {
@@ -146,7 +166,7 @@ static _Noreturn void package_exec(const struct package *p, const char *program,
     static const char *const own[] = { "HOME=", "PATH=" };
     static const char *const display[] = { "WAYLAND_DISPLAY=", "SDL_VIDEODRIVER=", "SWAYSOCK=" };
     const char *env[sizeof(profile) / sizeof(*profile) + 12];
-    char extra[10][400], path[400];
+    char extra[10][400], path[380];
     size_t n = 0, m = 0;
     for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++) {
         bool skip = false;
@@ -273,14 +293,20 @@ static void hook_child(const char *name)
  * run, its program does. It sleeps on a kernel timer. Never waited for. */
 static void hook_waiting(const char *only)
 {
+    char open_app[APP_ID + 2] = "";
     static char list[APP_LIST_TEXT + 1];
     static struct package p;
     char line[600], path[300], name[64], *f[APP_FIELDS];
     const char *at = list;
     if (!app_list(list))
         return;
+    if (!only)
+        load(APP_OPEN, open_app, sizeof(open_app));
     while (app_line(&at, "on", line, sizeof(line), f)) {
         if (!f[4] || strcmp(f[2], "waiting") || (only && strcmp(f[1], only)))
+            continue;
+        /* Open right now, so it needs no stand-in until standby says so. */
+        if (!only && !strcmp(f[1], open_app))
             continue;
         snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
         snprintf(name, sizeof(name), "waiting-%s", f[1]);
@@ -346,7 +372,8 @@ static _Noreturn void hook_programs(const char *event, const char *argument, int
     _exit(0);
 }
 
-/* bird-scope hook start|online|after-game [ADDRESS], or hook stop EVENT.
+/* bird-scope hook start|online|after-game [ADDRESS], or hook stop EVENT, where
+ * the store also says waiting-ID.
  * Without an installed app this opens one missing file. */
 static int hook(const char *event, const char *argument)
 {
@@ -364,6 +391,10 @@ static int hook(const char *event, const char *argument)
                 hook_stop(argument);
                 return 0;
             }
+        if (argument && !strncmp(argument, "waiting-", 8) && app_id_ok(argument + 8)) {
+            hook_stop(argument);
+            return 0;
+        }
         return 2;
     }
     if (!strcmp(event, "waiting")) {
