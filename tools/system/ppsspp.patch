@@ -1,5 +1,5 @@
 diff --git a/Common/Serialize/Serializer.cpp b/Common/Serialize/Serializer.cpp
-index 868231d..9499a5e 100644
+index 868231d..34fab93 100644
 --- a/Common/Serialize/Serializer.cpp
 +++ b/Common/Serialize/Serializer.cpp
 @@ -17,0 +18 @@
@@ -36,21 +36,60 @@ index 868231d..9499a5e 100644
 @@ -520,0 +506,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
 +	if (!BirdPublishState(pFile, complete, undo))
 +		return ERROR_BAD_FILE;
+@@ -524,0 +512,2 @@ CChunkFileReader::Error CChunkFileReader::SaveFile(const Path &filename, const s
++
++#include "bird-psp-write.h"
 diff --git a/Common/Serialize/Serializer.h b/Common/Serialize/Serializer.h
-index e15ffd9..e3a1794 100644
+index e15ffd9..1f94099 100644
 --- a/Common/Serialize/Serializer.h
 +++ b/Common/Serialize/Serializer.h
-@@ -281 +281 @@ public:
+@@ -35,0 +36 @@
++#include <cstdint>
+@@ -281 +282 @@ class CChunkFileReader
 -	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class)
 +	static Error Save(const Path &filename, const std::string &title, const char *gitVersion, T& _class, const char *undo = nullptr)
-@@ -289 +289 @@ public:
+@@ -289 +290 @@ class CChunkFileReader
 -			error = SaveFile(filename, title, gitVersion, buffer, sz);
 +			error = SaveFile(filename, title, gitVersion, buffer, sz, undo);
-@@ -336 +336 @@ private:
+@@ -318,0 +320,18 @@ class CChunkFileReader
++	// A complete state file, not compressed, straight into RAM (bird-psp-write.h).
++	template<class T>
++	static bool BirdSave(const std::string &file, const std::string &title, const char *gitVersion, T &_class, uint64_t *total)
++	{
++		u8 *ptr = nullptr;
++		PointerWrap p(&ptr, PointerWrap::MODE_MEASURE);
++		_class.DoState(p);
++		size_t size = p.Offset();
++		u8 *data = p.error == PointerWrap::ERROR_NONE ? BirdMap(file, title, gitVersion, size, total) : nullptr;
++		if (!data)
++			return false;
++		p.RewindForWrite(data);
++		_class.DoState(p);
++		bool ok = p.error == PointerWrap::ERROR_NONE && p.CheckAfterWrite();
++		return BirdUnmap(data, *total) && ok;
++	}
++	static int BirdWriteSave(const char *id);
++
+@@ -336 +355 @@ class CChunkFileReader
 -	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz);
 +	static Error SaveFile(const Path &filename, const std::string &title, const char *gitVersion, u8 *buffer, size_t sz, const char *undo);
+@@ -337,0 +357,3 @@ class CChunkFileReader
++	static u8 *BirdMap(const std::string &file, const std::string &title, const char *gitVersion, size_t size, uint64_t *total);
++	static bool BirdUnmap(u8 *data, uint64_t total);
++	static bool BirdWritePoint(const std::string &claim);
+diff --git a/Core/HW/MediaEngine.cpp b/Core/HW/MediaEngine.cpp
+index f5bf6a0..0f91123 100644
+--- a/Core/HW/MediaEngine.cpp
++++ b/Core/HW/MediaEngine.cpp
+@@ -233,0 +234,6 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
++#ifdef USE_FFMPEG
++		// FFmpeg's bundled 3.0 read 0 as the end. Newer ones ask again at
++		// once, forever. The next read clears this after a refill.
++		if (size <= 0)
++			return AVERROR_EOF;
++#endif
 diff --git a/Core/SaveState.cpp b/Core/SaveState.cpp
-index 37c12ca..cdf4ec5 100644
+index 37c12ca..285c445 100644
 --- a/Core/SaveState.cpp
 +++ b/Core/SaveState.cpp
 @@ -17,0 +18 @@
@@ -161,13 +200,62 @@ index 37c12ca..cdf4ec5 100644
 @@ -967 +956 @@ int g_screenshotFailures;
 -		File::CreateFullPath(GetSysDirectory(DIRECTORY_SAVESTATE));
 +		File::CreateFullPath((GetSysDirectory(DIRECTORY_SAVESTATE) / "bird"));
-diff --git a/Core/HW/MediaEngine.cpp b/Core/HW/MediaEngine.cpp
---- a/Core/HW/MediaEngine.cpp
-+++ b/Core/HW/MediaEngine.cpp
-@@ -233,0 +234,6 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
-+#ifdef USE_FFMPEG
-+		// FFmpeg's bundled 3.0 read 0 as the end. Newer ones ask again at
-+		// once, forever. The next read clears this after a refill.
-+		if (size <= 0)
-+			return AVERROR_EOF;
-+#endif
+@@ -994,0 +984,2 @@ int g_screenshotFailures;
++
++#include "bird-psp-resume.h"
+diff --git a/Core/SaveState.h b/Core/SaveState.h
+index c8400ba..2cbadc6 100644
+--- a/Core/SaveState.h
++++ b/Core/SaveState.h
+@@ -43,0 +44,4 @@ namespace SaveState {
++	// Go on where the game was left (bird-psp-resume.h).
++	bool BirdResume();
++	void BirdLeave();
++
+diff --git a/Core/Util/PortManager.cpp b/Core/Util/PortManager.cpp
+index 0b963a9..761fe7c 100644
+--- a/Core/Util/PortManager.cpp
++++ b/Core/Util/PortManager.cpp
+@@ -43,0 +44,2 @@
++#include <chrono>
++#include <condition_variable>
+@@ -47,0 +50,2 @@ std::thread upnpServiceThread;
++static std::mutex upnpWakeLock;
++static std::condition_variable upnpWake;
+@@ -480 +484,5 @@ int upnpService(const unsigned int timeout) {
+-		sleep_ms(g_Config.bEnableUPnP ? 1 : 500, "upnp-poll");
++		// Closing the emulator waits for this thread, so it must not sleep through that.
++		{
++			std::unique_lock<std::mutex> wait(upnpWakeLock);
++			upnpWake.wait_for(wait, std::chrono::milliseconds(g_Config.bEnableUPnP ? 1 : 500), [] { return !upnpServiceRunning; });
++		}
+@@ -536 +544,5 @@ void __UPnPShutdown() {
+-		upnpServiceRunning = false;
++		{
++			std::lock_guard<std::mutex> guard(upnpWakeLock);
++			upnpServiceRunning = false;
++		}
++		upnpWake.notify_all();
+diff --git a/SDL/SDLMain.cpp b/SDL/SDLMain.cpp
+index 7c138de..fb3aaf7 100644
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -67,0 +68 @@ SDLJoystick *joystick = NULL;
++#include "Common/Serialize/Serializer.h"
+@@ -854,0 +856,2 @@ static std::atomic<int> emuThreadState((int)EmuThreadState::DISABLED);
++namespace SaveState { void BirdLeave(); }  // X11 has other plans for the names in its header
++
+@@ -866,0 +870 @@ static void EmuThreadFunc(GraphicsContext *graphicsContext) {
++	SaveState::BirdLeave();
+@@ -1405 +1409,2 @@ int main(int argc, char *argv[]) {
+-		}
++		} else if (!strcmp(argv[i], "--bird-write-save") && i + 1 < argc)
++			return CChunkFileReader::BirdWriteSave(argv[i + 1]);
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index 8b987cd..4c587e1 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -395 +395,2 @@ void EmuScreen::bootComplete() {
+-		AutoLoadSaveState();
++		if (!SaveState::BirdResume())
++			AutoLoadSaveState();

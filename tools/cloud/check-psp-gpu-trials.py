@@ -30,6 +30,7 @@ FILES = {
         "Common/GPU/OpenGL/GLFeatures.cpp", "Common/GPU/OpenGL/GLRenderManager.cpp",
         "Common/GPU/OpenGL/GLMemory.cpp"),
 }
+HEADERS = [f"bird-{h}.h" for h in ("save", "close", "psp", "psp-job", "psp-write", "psp-resume")]
 
 
 def sha(path):
@@ -245,7 +246,7 @@ def main():
         shutil.copytree(original, prepared)
         bird = SYSTEM / "ppsspp.patch"
         apply(prepared, bird, "--unidiff-zero")
-        for h in ("bird-save.h", "bird-psp.h"):
+        for h in HEADERS:
             shutil.copy2(SYSTEM / h, prepared / h)
         checks = (index_policy, wait_policy, fence_policy)
         for (name, files), policy in zip(FILES.items(), checks):
@@ -260,7 +261,7 @@ def main():
             merged.write_bytes(bird.read_bytes() + b"\n" + patch.read_bytes())
             shutil.copytree(original, composed)
             apply(composed, merged, "--unidiff-zero")
-            for h in ("bird-save.h", "bird-psp.h"):
+            for h in HEADERS:
                 shutil.copy2(SYSTEM / h, composed / h)
             compare_files = set(files)
             for line in merged.read_text().splitlines():
