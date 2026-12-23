@@ -790,7 +790,7 @@ assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es
 assert langs["selection"]("lt,el,gl,nb,bg") == (
     {"C","lt_LT","el","gl","nb_NO","bg_BG"}, {"en_US","lt-LT","gr_EL","gl_ES","no_NO","bg_BG"})
 assert langs["selection"]("eo,az,da,ro-MD") == ({"C","eo","da","ro_MD"}, {"en_US","az_AZ","da_DK","ro_RO"})
-assert len(langs["CATALOGS"]) == 52
+assert len(langs["CATALOGS"]) == 54
 for bad in ("", "en,", "es,es", "all,fr", "../es", "*", "ja/es"):
     try:
         langs["selection"](bad)
