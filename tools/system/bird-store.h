@@ -1,0 +1,803 @@
+/* What the app store does to the card (docs/APPS.md). The screen is
+ * bird-store.c.
+ *
+ * The packages in Bird/apps are the truth and installed.tsv is made from
+ * them, so every cut in the middle ends in one of two whole states:
+ *   add     the hidden file is checked and synced, then gets its real name,
+ *           then the list names it, then an older version goes
+ *   remove  the package goes, then the list
+ * store_index() finishes whatever a cut left. It runs when the store opens.
+ *
+ * Every function returns 0, or what to say on the screen. */
+#include "bird-app.h"
+#include <dirent.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/mount.h>
+#include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <time.h>
+
+typedef unsigned char u8;
+typedef unsigned int u32;
+typedef unsigned long long u64;
+#include "bird-sign.h"
+
+#define STORE_MARGIN (16ull << 20)  /* always left free on the games drive */
+#define STORE_PARTIAL ".get-"
+#define STORE_CACHE STORAGE "/.cache/bird-store"
+#define STORE_CATALOGUE STORE_CACHE "/apps.tsv"
+#define STORE_CATALOGUE_TEXT (256 << 10)
+#ifndef STORE_URL
+#define STORE_URL "https://github.com/danielbuva/birdOS/releases/download/apps/apps.tsv"
+#endif
+#ifndef STORE_PROTO
+#define STORE_PROTO "=https"
+#endif
+#ifndef STORE_SCOPE
+#define STORE_SCOPE "/usr/bin/bird-scope"
+#endif
+#ifndef STORE_CURL
+#define STORE_CURL "/usr/bin/curl"
+#endif
+
+#define SAY_STOPPED "STOPPED"
+#define SAY_CARD "THE CARD COULD NOT BE WRITTEN"
+#define SAY_SPACE "NOT ENOUGH FREE SPACE"
+#define SAY_DAMAGED "THE FILE IS DAMAGED"
+#define SAY_UNTRUSTED "NOT SIGNED BY BIRDOS"
+#define SAY_OLDER "A NEWER ONE IS INSTALLED"
+#define SAY_SAME "ALREADY INSTALLED"
+#define SAY_FULL "TOO MANY APPS"
+#define SAY_NETWORK "THE CONNECTION WAS LOST"
+
+/* Called during long work. False stops it: the person pressed B. */
+typedef bool (*store_progress)(const char *what, u64 done, u64 total);
+static store_progress store_tick;
+
+/* Tests stop at the Nth change to the card, as a lost battery would. */
+static void store_change(void)
+{
+#ifdef STORE_TEST
+    static int count;
+    const char *stop = getenv("STORE_CUT");
+    if (stop && ++count == atoi(stop))
+        _exit(91);
+#endif
+}
+
+static int store_unlink(const char *path) { store_change(); return unlink(path); }
+static int store_rename(const char *from, const char *to) { store_change(); return rename(from, to); }
+
+static bool store_sync(const char *path)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    store_change();
+    bool ok = fd >= 0 && !syncfs(fd);
+    if (fd >= 0)
+        close(fd);
+    return ok;
+}
+
+static bool store_folders(const char *path, mode_t mode)
+{
+    char at[512];
+    if (strlen(path) >= sizeof(at))
+        return false;
+    strcpy(at, path);
+    for (char *p = at + 1; ; p++) {
+        char c = *p;
+        if (c && c != '/')
+            continue;
+        *p = 0;
+        if (mkdir(at, c ? 0755 : mode) && errno != EEXIST)
+            return false;
+        *p = c;
+        if (!c)
+            return true;
+    }
+}
+
+static u64 store_free(void)
+{
+    struct statvfs v;
+    return statvfs(DATA, &v) ? 0 : (u64)v.f_bavail * v.f_frsize;
+}
+
+/* ---- trust ---- */
+static struct key store_keys[3];
+static int store_key_count;
+
+/* One to three PEM public keys, the only form openssl writes for RSA with
+ * exponent 65537. They belong to the signed build. */
+static bool store_trust(const char *path)
+{
+    static const char begin[] = "-----BEGIN PUBLIC KEY-----\n", end[] = "-----END PUBLIC KEY-----";
+    static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char text[8192];
+    store_key_count = 0;
+    if (app_load(path, text, sizeof(text)) <= 0)
+        return false;
+    for (char *at = text; (at = strstr(at, begin)); ) {
+        u8 der[600];
+        size_t n = 0;
+        u32 bits = 0;
+        int have = 0;
+        char *stop = strstr(at += sizeof(begin) - 1, end);
+        if (!stop || store_key_count == 3)
+            return (store_key_count = 0);
+        for (; at < stop; at++) {
+            const char *digit = strchr(digits, *at);
+            if (*at == '\n' || *at == '=')
+                continue;
+            if (!digit)
+                return (store_key_count = 0);
+            bits = bits << 6 | (u32)(digit - digits);
+            if ((have += 6) >= 8) {
+                have -= 8;
+                if (n == sizeof(der))
+                    return (store_key_count = 0);
+                der[n++] = (u8)(bits >> have);
+            }
+        }
+        if (n < 294 || (n - 38 != 256 && n - 38 != 384 && n - 38 != 512) || der[32] || !(der[33] & 0x80) ||
+            memcmp(der + n - 5, "\2\3\1\0\1", 5) || memcmp(der + 4, "\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\1\1\1", 13))
+            return (store_key_count = 0);
+        store_keys[store_key_count].bytes = (u32)(n - 38);
+        memcpy(store_keys[store_key_count++].modulus, der + 33, n - 38);
+    }
+    return store_key_count > 0;
+}
+
+static bool store_signed(const struct app_package *p)
+{
+    struct sha s;
+    u8 digest[32];
+    sha_start(&s);
+    sha_add(&s, (const u8 *)p->text, p->text_bytes);
+    sha_end(&s, digest);
+    for (int i = 0; i < store_key_count; i++)
+        if (signed_by(&store_keys[i], digest, p->signature, p->signature_bytes))
+            return true;
+    return false;
+}
+
+/* ---- packages ---- */
+struct store_app {
+    char id[APP_ID + 1], version[16], name[20];
+    unsigned long number;
+};
+
+static bool store_about(const struct app_package *p, struct store_app *a)
+{
+    char number[12];
+    memset(a, 0, sizeof(*a));
+    return app_value(p->text, "id", a->id, sizeof(a->id)) && app_id_ok(a->id) &&
+           app_value(p->text, "number", number, sizeof(number)) && (a->number = app_number(number)) &&
+           app_value(p->text, "version", a->version, sizeof(a->version)) &&
+           app_value(p->text, "name", a->name, sizeof(a->name));
+}
+
+static bool store_hex(const u8 digest[32], const char *hex)
+{
+    char text[65];
+    for (int i = 0; i < 32; i++)
+        snprintf(text + 2 * i, 3, "%02x", digest[i]);
+    return !strcmp(text, hex);
+}
+
+/* Read bytes of from, and copy them when to is a file. */
+static const char *store_hash(int from, int to, u64 bytes, const char *what, struct sha *s)
+{
+    static u8 buffer[1 << 18];
+    for (u64 done = 0; done < bytes; ) {
+        size_t want = bytes - done < sizeof(buffer) ? (size_t)(bytes - done) : sizeof(buffer);
+        ssize_t n = pread(from, buffer, want, (off_t)done);
+        if (n <= 0)
+            return SAY_DAMAGED;
+        if (s)
+            sha_add(s, buffer, (u64)n);
+        if (to >= 0) {
+            store_change();
+            if (write(to, buffer, (size_t)n) != n)
+                return errno == ENOSPC ? SAY_SPACE : SAY_CARD;
+        }
+        done += (u64)n;
+        if (store_tick && !store_tick(what, done, bytes))
+            return SAY_STOPPED;
+    }
+    return NULL;
+}
+
+/* Signature, format and every byte of the image. */
+static const char *store_check(int fd, struct app_package *p, struct store_app *a)
+{
+    char hex[68];
+    struct sha s;
+    u8 digest[32];
+    if (!app_read(fd, p))
+        return SAY_DAMAGED;
+    if (!store_signed(p))
+        return SAY_UNTRUSTED;
+    if (!store_about(p, a) || !app_value(p->text, "sha256", hex, sizeof(hex)))
+        return SAY_DAMAGED;
+    /* What the card holds, not what is still in memory. */
+    posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+    sha_start(&s);
+    const char *why = store_hash(fd, -1, p->image_bytes, "CHECKING", &s);
+    sha_end(&s, digest);
+    return why ? why : store_hex(digest, hex) ? NULL : SAY_DAMAGED;
+}
+
+/* Bird/apps/<id>-<number>.birdapp */
+static bool store_name(const char *name, char id[APP_ID + 1], unsigned long *number)
+{
+    char text[APP_ID + 12];
+    size_t n = strlen(name);
+    if (n <= 8 || n - 8 >= sizeof(text) || strcmp(name + n - 8, ".birdapp"))
+        return false;
+    memcpy(text, name, n - 8);
+    text[n - 8] = 0;
+    char *dash = strrchr(text, '-');
+    if (!dash || !(*number = app_number(dash + 1)))
+        return false;
+    *dash = 0;
+    if (!app_id_ok(text))
+        return false;
+    strcpy(id, text);
+    return true;
+}
+
+/* ---- the list ---- */
+struct store_found { char id[APP_ID + 1]; unsigned long number; };
+
+static int store_order(const void *a, const void *b)
+{
+    const struct store_found *x = a, *y = b;
+    int c = strcmp(x->id, y->id);
+    return c ? c : x->number < y->number ? 1 : -1;
+}
+
+static bool store_put(char *out, size_t *used, int *lines, const char *text)
+{
+    size_t n = strlen(text);
+    if (*used + n + 16 > APP_LIST_TEXT)
+        return false;
+    memcpy(out + *used, text, n + 1);
+    *used += n;
+    ++*lines;
+    return true;
+}
+
+/* The lines of one package. */
+static bool store_lines(const struct app_package *p, const struct store_app *a,
+                        char *out, size_t *used, int *lines, int *rows)
+{
+    char line[600], text[700], name[20], *field[APP_FIELDS];
+    const char *at = p->text;
+    int n;
+    for (n = 0; a->name[n]; n++)
+        name[n] = a->name[n] >= 'a' && a->name[n] <= 'z' ? (char)(a->name[n] - 32) : a->name[n];
+    name[n] = 0;
+    snprintf(text, sizeof(text), "app\t%s\t%lu\t%s\t%llu\t%s\n", a->id, a->number, a->version,
+             (unsigned long long)p->file_bytes, name);
+    if (!store_put(out, used, lines, text))
+        return false;
+    while ((n = app_line(&at, "row", line, sizeof(line), field))) {
+        if (n < 3 || n > 4 || ++*rows > APP_MOST)
+            return false;
+        snprintf(text, sizeof(text), "row\t%s%s%s\t%s\t%s\n", a->id, n == 4 ? "/" : "", n == 4 ? field[3] : "",
+                 field[1], field[2]);
+        if (!store_put(out, used, lines, text))
+            return false;
+    }
+    static const char *const others[] = { "on", "use", "opens" };
+    for (size_t i = 0; i < sizeof(others) / sizeof(*others); i++)
+        for (at = p->text; (n = app_line(&at, others[i], line, sizeof(line), field)); ) {
+            snprintf(text, sizeof(text), "%s\t%s\t%s%s%s%s%s\n", field[0], a->id, field[1], n > 2 ? "\t" : "",
+                     n > 2 ? field[2] : "", n > 3 ? "\t" : "", n > 3 ? field[3] : "");
+            if (!store_put(out, used, lines, text))
+                return false;
+        }
+    return true;
+}
+
+static const char *store_write(const char *path, const char *text)
+{
+    char temp[512];
+    const char *slash = strrchr(path, '/');
+    size_t n = strlen(text);
+    snprintf(temp, sizeof(temp), "%.*s/.new-%s", (int)(slash - path), path, slash + 1);
+    store_change();
+    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+    if (fd < 0)
+        return SAY_CARD;
+    bool ok = write(fd, text, n) == (ssize_t)n && !fsync(fd);
+    if (close(fd) || !ok || store_rename(temp, path)) {
+        unlink(temp);
+        return SAY_CARD;
+    }
+    return NULL;
+}
+
+static void store_unmount(const char *id, unsigned long number)
+{
+    char path[160];
+    /* Its waiting program (bird-app-run.h) ends first. */
+    snprintf(path, sizeof(path), "/sys/fs/cgroup/system.slice/bird-hook-waiting-%s.scope", id);
+    if (!access(path, F_OK)) {
+        snprintf(path, sizeof(path), "waiting-%s", id);
+        pid_t pid = fork();
+        if (!pid) {
+            execl(STORE_SCOPE, "bird-scope", "hook", "stop", path, (char *)NULL);
+            _exit(127);
+        }
+        if (pid > 0)
+            waitpid(pid, NULL, 0);
+    }
+    snprintf(path, sizeof(path), APP_MOUNTS "/%s-%lu", id, number);
+    if (!umount2(path, MNT_DETACH))
+        rmdir(path);
+}
+
+/* Make the list agree with the packages, and finish what a cut left behind. */
+static const char *store_index(void)
+{
+    static struct app_package p;
+    static char old[APP_LIST_TEXT + 1], text[APP_LIST_TEXT + 1];
+    struct store_found found[APP_MOST * 3];
+    size_t count = 0, used;
+    int lines = 0, rows = 0, apps = 0;
+    char path[512];
+    if (!store_folders(APP_DIR, 0755))
+        return SAY_CARD;
+    if (!app_list(old))
+        *old = 0;
+    DIR *dir = opendir(APP_DIR);
+    struct dirent *e;
+    if (!dir)
+        return SAY_CARD;
+    while ((e = readdir(dir)))
+        if (count < sizeof(found) / sizeof(*found) && store_name(e->d_name, found[count].id, &found[count].number))
+            count++;
+    closedir(dir);
+    qsort(found, count, sizeof(*found), store_order);
+    strcpy(text, "bird-apps 1\n");
+    used = strlen(text);
+    const char *problem = NULL, *kept = "";
+    for (size_t i = 0; i < count; i++) {
+        struct store_app a;
+        unsigned long number = 0;
+        uint64_t bytes = 0;
+        if (!strcmp(found[i].id, kept))
+            continue;  /* older than one that is whole */
+        app_file(path, sizeof(path), found[i].id, found[i].number);
+        int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0)
+            continue;
+        /* One the list already names was checked when it came. */
+        const char *why = NULL;
+        if (*old && app_find(old, found[i].id, &number, &bytes) && number == found[i].number) {
+            if (!app_read(fd, &p) || p.file_bytes != bytes || !store_about(&p, &a))
+                why = SAY_DAMAGED;
+        } else {
+            why = store_check(fd, &p, &a);
+        }
+        close(fd);
+        if (why && !strcmp(why, SAY_STOPPED))
+            return why;
+        if (why || strcmp(a.id, found[i].id) || a.number != found[i].number)
+            continue;
+        size_t before = used;
+        int lines_before = lines, rows_before = rows;
+        if (apps == APP_MOST || !store_lines(&p, &a, text, &used, &lines, &rows)) {
+            text[used = before] = 0;
+            lines = lines_before;
+            rows = rows_before;
+            problem = SAY_FULL;
+            continue;
+        }
+        apps++;
+        kept = found[i].id;
+    }
+    snprintf(text + used, sizeof(text) - used, "end\t%d\n", lines);
+    if (strcmp(text, old)) {
+        const char *why = store_write(APP_LIST, text);
+        if (why || !store_sync(APP_DIR))
+            return why ? why : SAY_CARD;
+    }
+    /* Only now that the list names the newer one. */
+    for (size_t i = 0; i < count; i++) {
+        unsigned long number;
+        uint64_t bytes;
+        if (app_find(text, found[i].id, &number, &bytes) && found[i].number < number) {
+            store_unmount(found[i].id, found[i].number);
+            app_file(path, sizeof(path), found[i].id, found[i].number);
+            store_unlink(path);
+        }
+    }
+    return problem;
+}
+
+/* ---- adding ---- */
+static void store_partial(char *path, size_t size, const char *id, unsigned long number)
+{
+    snprintf(path, size, APP_DIR "/" STORE_PARTIAL "%s-%lu.birdapp", id, number);
+}
+
+/* Would the list still hold everything? Asked before a new app gets its name,
+ * so it can never push out one that is already there. */
+static bool store_fits(const struct app_package *p, const struct store_app *a)
+{
+    static char old[APP_LIST_TEXT + 1], text[APP_LIST_TEXT + 1];
+    char line[600], *field[APP_FIELDS], id[APP_ADDRESS + 1];
+    size_t used = 12;
+    int lines = 0, rows = 0, apps = 1;
+    if (!app_list(old))
+        return true;
+    for (const char *at = old + used; *at; at = strchr(at, '\n') + 1) {
+        const char *one = at;
+        size_t n = strcspn(at, "\n") + 1;
+        char key[8];
+        if (n >= sizeof(line) || sscanf(at, "%7[a-z]\t", key) != 1 || app_line(&one, key, line, sizeof(line), field) < 3)
+            continue;
+        snprintf(id, sizeof(id), "%.*s", (int)strcspn(field[1], "/"), field[1]);
+        if (!strcmp(id, a->id))
+            continue;
+        used += n;
+        rows += !strcmp(key, "row");
+        apps += !strcmp(key, "app");
+    }
+    return apps <= APP_MOST && used < APP_LIST_TEXT && store_lines(p, a, text, &used, &lines, &rows);
+}
+
+/* A checked hidden file becomes the app. */
+static const char *store_publish(const char *partial, const struct store_app *a)
+{
+    static struct app_package p;
+    static char text[APP_LIST_TEXT + 1];
+    struct store_app now;
+    char path[512];
+    unsigned long number;
+    uint64_t bytes;
+    int fd = open(partial, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return SAY_CARD;
+    store_change();
+    const char *why = fsync(fd) ? SAY_CARD : store_check(fd, &p, &now);
+    close(fd);
+    if (!why && (strcmp(now.id, a->id) || now.number != a->number))
+        why = SAY_DAMAGED;
+    if (!why && !store_fits(&p, a))
+        why = SAY_FULL;
+    if (why) {
+        if (strcmp(why, SAY_STOPPED))
+            store_unlink(partial);
+        return why;
+    }
+    app_file(path, sizeof(path), a->id, a->number);
+    if (store_rename(partial, path) || !store_sync(APP_DIR))
+        return SAY_CARD;
+    why = store_index();
+    /* Another app may be the one that doesn't fit. */
+    if (app_list(text) && app_find(text, a->id, &number, &bytes) && number == a->number)
+        return NULL;
+    store_unlink(path);
+    return why ? why : SAY_CARD;
+}
+
+/* 0 when this number may be installed. */
+static const char *store_newer(const struct store_app *a)
+{
+    static char text[APP_LIST_TEXT + 1];
+    unsigned long number;
+    uint64_t bytes;
+    if (!app_list(text) || !app_find(text, a->id, &number, &bytes))
+        return NULL;
+    return number == a->number ? SAY_SAME : number > a->number ? SAY_OLDER : NULL;
+}
+
+/* From a file somebody copied to the card. It goes once the app is in. */
+static const char *store_add(const char *source)
+{
+    static struct app_package p;
+    struct store_app a;
+    char partial[512];
+    int from = open(source, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (from < 0)
+        return SAY_DAMAGED;
+    const char *why = !app_read(from, &p) ? SAY_DAMAGED : !store_signed(&p) ? SAY_UNTRUSTED :
+                      !store_about(&p, &a) ? SAY_DAMAGED : store_newer(&a);
+    if (!why && store_free() < p.file_bytes + STORE_MARGIN)
+        why = SAY_SPACE;
+    if (!why && !store_folders(APP_DIR, 0755))
+        why = SAY_CARD;
+    if (!why) {
+        store_partial(partial, sizeof(partial), a.id, a.number);
+        store_change();
+        int to = open(partial, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+        why = to < 0 ? SAY_CARD : store_hash(from, to, p.file_bytes, "COPYING", NULL);
+        if (to >= 0 && close(to) && !why)
+            why = SAY_CARD;
+        if (why)
+            store_unlink(partial);
+        else
+            why = store_publish(partial, &a);
+    }
+    close(from);
+    if (!why)
+        store_unlink(source);
+    return why;
+}
+
+/* ---- the network ---- */
+/* One https file to path, continuing what is there. Only size is known here:
+ * the caller checks the bytes. */
+static const char *store_curl(const char *url, const char *path, u64 bytes, const char *what)
+{
+    struct stat st;
+    int status = 0;
+    for (int attempt = 0; attempt < 4; attempt++) {
+        if (attempt)
+            for (int i = 0; i < 10 * attempt; i++) {
+                if (store_tick && !store_tick("TRYING AGAIN", 0, 0))
+                    return SAY_STOPPED;
+                usleep(100000);
+            }
+        if (bytes && !stat(path, &st) && (u64)st.st_size == bytes)
+            return NULL;
+        if (bytes && !stat(path, &st) && (u64)st.st_size > bytes)
+            store_unlink(path);
+        char most[24];
+        snprintf(most, sizeof(most), "%llu", bytes ? bytes : (u64)STORE_CATALOGUE_TEXT);
+        store_change();
+        pid_t pid = fork();
+        if (!pid) {
+            sigset_t none;
+            sigemptyset(&none);
+            sigprocmask(SIG_SETMASK, &none, NULL);
+            int null = open("/dev/null", O_RDWR);
+            dup2(null, 0);
+            dup2(null, 1);
+            /* bytes known: go on where the last try stopped. */
+            execl(STORE_CURL, "curl", "-q", "-fsSL", "--proto", STORE_PROTO, "--proto-redir", STORE_PROTO,
+                  "-A", "birdOS", "--connect-timeout", "15", "--speed-limit", "1", "--speed-time", "20",
+                  "--max-filesize", most, "-o", path, "--url", url, bytes ? "-C" : NULL, "-", (char *)NULL);
+            _exit(127);
+        }
+        if (pid < 0)
+            return SAY_NETWORK;
+        while (waitpid(pid, &status, WNOHANG) == 0) {
+            u64 done = stat(path, &st) ? 0 : (u64)st.st_size;
+            if ((store_tick && !store_tick(what, done, bytes)) || (bytes && done > bytes)) {
+                kill(pid, SIGTERM);
+                waitpid(pid, &status, 0);
+                if (bytes && done > bytes) {
+                    store_unlink(path);
+                    return SAY_DAMAGED;
+                }
+                return SAY_STOPPED;
+            }
+            usleep(50000);
+        }
+        int code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+        if (!code && !stat(path, &st) && (!bytes || (u64)st.st_size == bytes))
+            return NULL;
+        if (code == 33 || code == 36 || code == 63)  /* it can't go on in the middle, or is too long */
+            store_unlink(path);
+        else if (code == 23)
+            return store_free() < STORE_MARGIN ? SAY_SPACE : SAY_CARD;
+        else if (code == 22)
+            return "IT IS NOT THERE ANY MORE";
+        else if (code == 127)
+            return "THIS CARD HAS NO WI-FI PART";
+    }
+    return SAY_NETWORK;
+}
+
+/* Fetch one file with a known size and hash into its hidden name. A continued
+ * file that turns out wrong is fetched once more from its beginning. */
+static const char *store_fetch(const char *url, const char *path, u64 bytes, const char *hex)
+{
+    struct stat st;
+    u64 have = stat(path, &st) ? 0 : (u64)st.st_size;
+    if (bytes > have && store_free() < bytes - have + STORE_MARGIN)
+        return SAY_SPACE;
+    for (;;) {
+        struct sha s;
+        u8 digest[32];
+        const char *why = store_curl(url, path, bytes, "DOWNLOADING");
+        if (why)
+            return why;
+        int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0)
+            return SAY_CARD;
+        sha_start(&s);
+        why = store_hash(fd, -1, bytes, "CHECKING", &s);
+        sha_end(&s, digest);
+        close(fd);
+        if (why || store_hex(digest, hex))
+            return why;
+        store_unlink(path);
+        if (!have)
+            return SAY_DAMAGED;
+        have = 0;
+    }
+}
+
+/* The list of all apps. The last whole one stays until a new one is whole. */
+static const char *store_refresh(void)
+{
+    static char text[STORE_CATALOGUE_TEXT + 1];
+    if (!store_folders(STORE_CACHE, 0755))
+        return SAY_CARD;
+    unlink(STORE_CACHE "/.get");
+    const char *why = store_curl(STORE_URL, STORE_CACHE "/.get", 0, "LOOKING FOR APPS");
+    if (!why && (app_load(STORE_CACHE "/.get", text, sizeof(text)) <= 0 || !app_whole(text, "bird-catalogue\t1\n")))
+        why = SAY_DAMAGED;
+    if (!why && rename(STORE_CACHE "/.get", STORE_CATALOGUE))
+        why = SAY_CARD;
+    unlink(STORE_CACHE "/.get");
+    return why;
+}
+
+struct store_offer {
+    struct store_app app;
+    u64 bytes;
+    char hex[65], url[400];
+};
+
+static bool store_offered(const char *catalogue, const char *id, struct store_offer *o)
+{
+    char line[1200], *f[APP_FIELDS];
+    const char *at = catalogue;
+    int n;
+    while ((n = app_line(&at, "app", line, sizeof(line), f)))
+        if (n == 11 && !strcmp(f[1], id)) {
+            memset(o, 0, sizeof(*o));
+            snprintf(o->app.id, sizeof(o->app.id), "%s", f[1]);
+            snprintf(o->app.version, sizeof(o->app.version), "%s", f[3]);
+            snprintf(o->app.name, sizeof(o->app.name), "%s", f[6]);
+            snprintf(o->hex, sizeof(o->hex), "%s", f[5]);
+            snprintf(o->url, sizeof(o->url), "%s", f[10]);
+            o->app.number = app_number(f[2]);
+            o->bytes = strtoull(f[4], NULL, 10);
+            return app_id_ok(o->app.id) && o->app.number && o->bytes && strlen(f[10]) < sizeof(o->url);
+        }
+    return false;
+}
+
+/* Hidden files of other versions of this app. */
+static void store_sweep(const char *id, unsigned long number)
+{
+    DIR *dir = opendir(APP_DIR);
+    struct dirent *e;
+    char found[APP_ID + 1], path[512];
+    unsigned long n;
+    while (dir && (e = readdir(dir)))
+        if (!strncmp(e->d_name, STORE_PARTIAL, sizeof(STORE_PARTIAL) - 1) &&
+            store_name(e->d_name + sizeof(STORE_PARTIAL) - 1, found, &n) && !strcmp(found, id) && n != number) {
+            store_partial(path, sizeof(path), found, n);
+            store_unlink(path);
+        }
+    if (dir)
+        closedir(dir);
+}
+
+static const char *store_download(const struct store_offer *o)
+{
+    char partial[512];
+    const char *why = store_newer(&o->app);
+    if (!why && !store_folders(APP_DIR, 0755))
+        why = SAY_CARD;
+    if (why)
+        return why;
+    store_sweep(o->app.id, o->app.number);
+    store_partial(partial, sizeof(partial), o->app.id, o->app.number);
+    why = store_fetch(o->url, partial, o->bytes, o->hex);
+    return why ? why : store_publish(partial, &o->app);
+}
+
+/* ---- extra files ---- */
+/* f: get GROUP LABEL FILE SIZE SHA256 URL, from a signed app.tsv. */
+static bool store_extra_there(const char *id, char *const f[])
+{
+    char path[512];
+    struct stat st;
+    snprintf(path, sizeof(path), APP_FILES "/%s/%s", id, f[3]);
+    return app_path_ok(f[3]) && !stat(path, &st) && S_ISREG(st.st_mode) &&
+           (u64)st.st_size == strtoull(f[4], NULL, 10);
+}
+
+static const char *store_extra(const char *id, char *const f[])
+{
+    char path[512], partial[600], beside[512];
+    struct stat st;
+    u64 bytes = strtoull(f[4], NULL, 10);
+    if (!app_path_ok(f[3]) || !bytes)
+        return SAY_DAMAGED;
+    if (store_extra_there(id, f))
+        return NULL;
+    snprintf(path, sizeof(path), APP_FILES "/%s/%s", id, f[3]);
+    char *slash = strrchr(path, '/');
+    *slash = 0;
+    bool ok = store_folders(path, 0755);
+    *slash = '/';
+    if (!ok)
+        return SAY_CARD;
+    snprintf(partial, sizeof(partial), "%.*s/" STORE_PARTIAL "%s", (int)(slash - path), path, slash + 1);
+    /* Copied to the card beside the package: check it and take it over. */
+    snprintf(beside, sizeof(beside), DATA "/%s", slash + 1);
+    if (!lstat(beside, &st) && S_ISREG(st.st_mode) && (u64)st.st_size == bytes) {
+        store_unlink(partial);
+        if (store_rename(beside, partial))
+            return SAY_CARD;
+    }
+    const char *why = store_fetch(f[6], partial, bytes, f[5]);
+    if (why)
+        return why;
+    int fd = open(partial, O_RDWR | O_CLOEXEC);
+    store_change();
+    ok = fd >= 0 && !fsync(fd);
+    if (fd >= 0)
+        close(fd);
+    if (ok)
+        unlink(path);
+    return ok && !store_rename(partial, path) && store_sync(APP_DIR) ? NULL : SAY_CARD;
+}
+
+/* ---- removing ---- */
+static bool store_clear(const char *path)
+{
+    struct stat st;
+    char at[1024];
+    struct dirent *e;
+    if (lstat(path, &st))
+        return errno == ENOENT;
+    if (!S_ISDIR(st.st_mode))
+        return !store_unlink(path);
+    DIR *dir = opendir(path);
+    bool ok = dir;
+    while (ok && (e = readdir(dir)))
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+            ok = (size_t)snprintf(at, sizeof(at), "%s/%s", path, e->d_name) < sizeof(at) && store_clear(at);
+    if (dir)
+        closedir(dir);
+    store_change();
+    return ok && !rmdir(path);
+}
+
+/* The package and what can be fetched again. Settings only when asked, and the
+ * person's own folders never. */
+static const char *store_remove(const char *id, bool settings)
+{
+    char path[512], found[APP_ID + 1];
+    unsigned long number;
+    struct dirent *e;
+    bool ok = true;
+    if (!app_id_ok(id))
+        return SAY_DAMAGED;
+    store_sweep(id, 0);
+    DIR *dir = opendir(APP_DIR);
+    while (dir && (e = readdir(dir)))
+        if (store_name(e->d_name, found, &number) && !strcmp(found, id)) {
+            store_unmount(id, number);
+            app_file(path, sizeof(path), id, number);
+            ok &= !store_unlink(path);
+        }
+    if (dir)
+        closedir(dir);
+    if (!ok || !store_sync(APP_DIR))
+        return SAY_CARD;
+    const char *why = store_index();
+    if (why && strcmp(why, SAY_FULL))
+        return why;
+    snprintf(path, sizeof(path), APP_FILES "/%s", id);
+    ok = store_clear(path);
+    if (settings) {
+        snprintf(path, sizeof(path), APP_HOMES "/%s", id);
+        ok &= store_clear(path);
+    }
+    return ok ? NULL : SAY_CARD;
+}

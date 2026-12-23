@@ -272,6 +272,13 @@ def show(app):
         print(f"mounted size: {int(app['size'])/1e6:.2f} MB")
 
 
+def installed(app, size):
+    """Its lines in Bird/apps/installed.tsv, as the store writes them (bird-store.h)."""
+    return ["\t".join(["app", app["id"], app["number"], app["version"], str(size), app["name"].upper()]),
+            *("\t".join(["row", address(app, r[2:]), r[0], r[1]]) for r in app["row"]),
+            *("\t".join([key, app["id"], *v]) for key in ("on", "use", "opens") for v in app[key])]
+
+
 # ---- upstream ----
 def upstream(app_id):
     """apps/ID/upstream.tsv: what we take from others, at which version, with which patches."""
