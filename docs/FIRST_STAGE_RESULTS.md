@@ -1,0 +1,462 @@
+# First loader stage on the RG34XX-SP
+
+**Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
+[Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
+saved for review. Loader 2's DMA reads and quiet BL31 passed the host
+checks. The full build with short card waits is in progress.
+The installed and accepted loader remains `fe50103b`. No card or handheld
+is involved in this run.
+
+## Evidence
+
+The endpoint is the first **U-Boot proper** marker on the ARM counter. The
+[earlier B runs](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22) used each
+firmware's own marker. Keep cold starts separate. Emulation checks order,
+placement and error paths. It cannot measure latency.
+
+| Evidence | What | Result |
+| --- | --- | --- |
+| Measured | B, birdOS `fe50103b`, [dani and Claude's bench record](LPDDR3.md) | 371.8 ms median on 60 restarts. Five power-ons by dani gave 491.5 ms [489.9–508.3] |
+| Measured | B, PaperPlane 0.1.0, [dani and Claude's SSH record](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22) | 169 ms [168.7–169.4] on 12 restarts. One power-on gave 285 ms |
+| Counted | Rebuilt `fe50103b` on the Mac | 474,169 bytes. A 40,960-byte SPL followed by a 433,209-byte FIT |
+| Counted | SPL header and link offsets | 37,560 bytes through the linked end, including the 96-byte eGON header. 3,400 bytes remain in the ROM read |
+| Counted | Embedded images, SPL replay | 848 sectors in 2 reads. All 431,209 payload bytes copied one byte at a time |
+| Counted | Saved SPL bus reset | Two linked sites request 20,000 µs, one on the setup path and one on bus recovery. Setup executes one reset in each register replay |
+| Counted | `fit-direct` in isolation | 475,136 bytes. 849 sectors in 5 reads. Only the 35,848-byte control DTB moves, 8 bytes at a time |
+| Counted | QEMU SD cases | 29 baseline and 53 direct, including each read failed separately in all 7 SD modes and a preinitialized control |
+| Counted | Register replay of rebuilt `50e09ff4` | 42 starts from `_main` to BL31 or `hang`, with each read partly corrupted in each mode |
+| Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
+| Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
+| Counted | Loader 1, two identical full builds | 475,136 bytes, 37,800 through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
+| Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
+| Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
+| Counted | Loader 1 plus SPL DMA, same scripted card | 39,440 SPL bytes used, 1,520 spare. 84,587 instruction visits, 512 FIFO words and 432,640 bytes via 15 descriptors. Still 849 sectors |
+| Counted | Linked SPL `7a2c0421` | 42 RAM trace pairs, 42 SD register cases and 174 extra DMA replays passed |
+| Counted | Quiet BL31, 41,065 bytes | Four changed instructions. Normal UART writes fell from 231 bytes to zero. With the tree missing the 30-byte diagnostic remains |
+| Counted | BL31 reference ELF | 36,864 bytes of text. LLVM and the A53 optimizer agree on 936 branch targets, 367 backward targets and 266 call targets |
+| Counted | A53 visits from `bl31_main` to GIC setup with a ready UART, excluding two extension calls | 19,839 to 5,091, same 5,091 outside the logger |
+| Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
+| Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
+| Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
+| Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
+| Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
+| Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
+| Estimate | [Direct reads alone](LOADER_START.md#the-estimate) | 55 to 125 ms saved on an ordinary start |
+| Estimate | B restart targets from the [brief](FIRST_STAGE_BRIEF.md#goal) | About 157 ms for Loader 1 and towards 100 ms for Loader 2 |
+
+## Step 0 — reproduce the accepted loader
+
+The [build recipe](../kernel/uboot-fast/README.md#build) uses the pinned
+compiler, U-Boot and TF-A archives and ROCKNIX patches from the Mac.
+Running it unchanged in this worktree gave
+`fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe`.
+`cmp` matched the saved file byte for byte. Both ROCKNIX reference checks
+passed. The saved loader passed [FEL placement](../kernel/uboot-fast/check/fel-image.py) and
+[SD replay](../kernel/uboot-fast/check/spl-read.py). I also failed each read
+in each card mode and the preinitialized control. All stopped as expected.
+
+The linked SPL reports `_end - _start = 0x9258` at file offset `0x170`.
+The bytes after `0x60 + 0x9258` are all zero. This gives a different used
+length from the brief. Keep the 40,960-byte limit and check each linked
+image independently. The FIT starts at LBA 96.
+
+## Loader 1
+
+### Direct reads
+
+I checked the existing [`fit-direct` proposal](LOADER_START.md#trial-on-b)
+(`50e09ff40a20570e951d15e61e0a71d0408a615fa9a2654c60ee8e656c3fd7ff`)
+against `fe50103b`. The SPL, BL31 and proper matched byte for byte. Only
+`fit,align` and `fit,external-offset` changed in the control DTB. The old
+embedded layout put each part four bytes off an eight-byte boundary. Sector
+alignment now lets the same SPL read the executables directly.
+
+The expanded SD replay found BL31 at `0x40000000`, proper at `0x4a000000`
+and its tree at `0x4a056838`. Either header failure, a BL31 failure or a
+proper failure returned an error. SPL ignores a failed tree read, but the
+last sector of proper cleared even a pre-existing DTB header. Withholding
+that sector tail in a negative control made the check fail. FEL placement
+passed. The rebuild matched the saved proposal byte for byte.
+
+For the second check, `spl-read.py --linked` takes a package directory.
+It first matches the ELF to the SPL on disk, then runs both U-Boot
+drivers against simulated I²C and Sunxi MMC registers. Only after the
+linked DRAM code returns does the test replace the RAM address probes
+with the actual scratch and load windows. The card supplies words through
+the FIFO and an optional late CRC error with half of a read corrupted.
+All seven choices of bus width and speed (including rejections) gave the
+expected clock divisors and placement. Read failures reached the same
+endpoints as in the QEMU test. I checked that restoring a stale tree
+header or corrupting any one of the three images makes the test fail.
+
+### Power bus reset in SPL
+
+The previous builder applied `twsi-reset-2ms` in proper's tree. An independent
+SPL build used only 0110 and 0103. The new `spl:twsi-reset-2ms` item targets
+that independent build. It needs `package`. The builder now saves the
+selected SPL's ELF next to the loader. The
+[comparison](../kernel/uboot-fast/README.md#build) reproduces the flat
+image before it uses any ELF symbol and requires the accepted SPL as
+its reference.
+
+Adding just that item to the direct-read recipe gave
+`e8dcdf41d677e97fceb9d57cd9ca9c125e07278fb222d62e30dd1c0138491100`.
+The whole FIT is identical. Only three words differ in the SPL, the
+eGON checksum and two delay arguments. Disassembly at `0x25a88`
+(recovery) and `0x25cc4` (setup) gave the same sequence in both places.
+
+```asm
+str wzr, [x19, #24]
+mov x0, #2000          // d280fa00, previously d289c400 for 20000
+bl  0x24fbc            // udelay
+```
+
+The packaged SPL `536a6490` passed against the accepted `029319b0`.
+The comparison includes seven RAM geometries for each type, three
+slow strap responses and a refused LPDDR3 supply, with STOP idle and
+with its poll exhausted. Six more cases run the linked I²C driver down
+to the registers, including a bus error that forces the recovery reset
+and a rejected write to the RAM rail. All register accesses, PMIC
+operations, RAM probes, geometry attempts, other delays and final sizes
+matched. An unchanged delay and a stale ELF each failed their checks.
+FEL placement and the 42 SD register replays also passed. A real PMIC's
+readiness remains a question for B.
+
+### Instruction cache during card setup and reads
+
+The SPL-only build with `spl:card-icache` and the same FIT gave
+`2522a4d973c5a600cc958d530bdaf8a524a2f949d9d7f806b38584b553b2d0ee`.
+The [patch](../kernel/uboot-fast/jump/patches/card-icache.patch) brackets
+`spl_mmc_load`. Starting at the card method keeps the live DRAM and FEL
+paths outside it. A single exit restores the register even on an error.
+There are no page tables or data-cache changes.
+
+On both RAM types the [linked trace](../kernel/uboot-fast/check/spl_cache.py)
+gave this order. Addresses below belong to this intermediate SPL `c799c798`.
+
+```text
+22dcc  board_init_f returned, RAM trained
+23e50  DSB SY, IC IALLU, DSB SY, ISB
+23e60  MRS, ORR #0x1000, MSR SCTLR_EL3 at 23e68, ISB
+       LBA 96+1, 96+3, 792+81, 99+693, 873+71
+23e80  DSB SY, MRS, AND ~0x1000, MSR SCTLR_EL3 at 23e8c, ISB
+23e94  IC IALLU, DSB SY, ISB
+40000000  BL31 entry
+```
+
+The [A53 manual](https://documentation-service.arm.com/static/5e9075f9c8052b1608761519#page=68)
+describes IC IALLU. At the last invalidation the test already finds the
+final executable bytes in RAM. All MMC accesses require I set and M and
+C clear. The register replay checks the executed instructions against
+the linked sequence, modeling SCTLR_EL3 because Unicorn lacks it. An
+[independent QEMU guest](../kernel/uboot-fast/check/spl-cache.S) runs the
+same wrapper at EL3 and reads the register in place of the callee. Only
+bit 12 changes and all bits return to their initial values for success
+and error. Omitting the final invalidate or the clear failed the tests.
+
+All 42 RAM trace pairs, 42 SD register cases and FEL placement passed.
+The simulated FEL path reached `return_to_fel` at `0x22d1c` on both RAM
+types without touching MMC or cache controls. This proves the sequence.
+Stale instruction behavior still needs B.
+
+### Six stage marks
+
+Previously the first sample came from U-Boot proper. The new
+[patch](../kernel/uboot-fast/jump/patches/stage-marks.patch) keeps that
+sample and [the old ABI](BOOT_CONTRACT.md#boot-report-abi-verified).
+On the first Loader 1 build (`3fa22401`) the sample instructions are
+
+```text
+200e4  entry, MRRC CNTPCT in AArch32
+22ff0  after PMIC and rail settling, before sunxi_dram_init
+23010  after that call returned and stored the live RAM size
+23d2c  after mmc_init
+23bf4  after blk_dread, overwritten for each of five reads before any copy
+2325c  jump_to_image, before completion word, DSB SY and branch
+```
+
+The ROM format and mode switch need branches at `0x20000` and `0x20060`.
+The next instruction reads the [physical counter](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1539).
+The [entry guest](../kernel/uboot-fast/check/spl-entry.S) ran the actual
+branches, sample and FEL register save, bracketing the sample with
+independent reads and checking SP, LR and CPSR. The SoC-specific rest of
+the RMR switch matches the old bytes. A separate AArch64 replay consumes
+the guest's eight bytes, injects ordered 64-bit counter values at the five
+mark sites and checks every access to the record. The final read stamp
+is cleared on failure. Neither a failed read nor FEL publishes a complete
+record. RAM traces, cache sequence, all SD modes and FEL placement passed.
+
+**SRAM lifetime.** Both instruction sets skip the zero-filled space
+`[0x20068,0x200e0)`. The record uses `[0x20068,0x200a0)`. Every ROM load
+replaces that entire range. In U-Boot's `include/sunxi_image.h`,
+the ROM media word, RAM size, FEL fields and name pool all fit in the
+96-byte header below it. The displacement at `0x200e0` still points
+at the separate FEL save area (`0x291c0` here). The SPL stack begins at
+`0x52a00` and moves to `0x4fe00000`. The BSS starts at `0x4ff80000`.
+TF-A maps SRAM, but its H616 `platform.mk` selects `SUNXI_BL31_IN_DRAM`.
+Its `common/include/platform_def.h` places BL31 including its writable
+sections and stacks in `[0x40000000,0x40040000)`. The SRAM overwrite in
+the other branch is absent. The board code in proper uses the header
+for RAM size, boot source, FEL and DT name. Only the new fixup reads
+the record. Its test maps this SRAM page read-only.
+
+The [handoff check](../kernel/uboot-fast/check/spl_marks.py) matched both
+ELFs to the packaged bytes. It ran the tick part of `ft_board_setup` and
+linked libfdt on birdOS's 49,444-byte Linux DTB (`cd9d2648`) with
+the configured 12 KiB pad. It also ran `fdt_initrd` with sample bounds,
+`fdt_shrink_to_minimum` and the late fixups in `boot_jump_linux`, with
+device teardown and print calls stubbed out. At the EL2 switch, x0
+pointed to the fixed-up tree and x4 to `0x40200000`. The same six values
+emerged from `/chosen/bird,spl-ticks` in the bench. Other properties
+in that node, including the last writes through cached property pointers,
+were identical with and without the record.
+I checked both old and new proper with each SRAM layout, a missing
+completion word, a zero first tick and each duplicated tick. The
+`c14b54f` bench reader gave identical results on both trees. The new
+reader reproduced all old metrics. All 72 bench tests passed, including
+`boot` over a simulated transport. No Linux or device boot was run.
+
+### Linked code review
+
+I ran the [A53 optimizer](../tools/a53/README.md#split-u-boot-text)
+on each linked step. I compared all direct branch targets with LLVM
+disassembly for the accepted SPL and Loader 1. They agree on 813 and
+815 distinct non-call targets respectively, 335 backward targets each,
+and 191 and 192 call targets. The 896-byte legacy MMC command function
+keeps its length. Both versions of proper also agree with LLVM.
+`ft_board_setup` grows from 72 to 200 bytes within existing link
+alignment. [Profiles](../tools/a53/profiles.json) refer to whole ELFs.
+An ELF match is a byte check only.
+
+The [new first-stage reader](../tools/a53/first_stage.py) shows which
+work remains after `fit-direct`. With the same synthetic four-bit card,
+`memcpy` accounts for 2,587,670 instruction visits in the accepted build
+and 27,295 in Loader 1. The legacy Sunxi command function now accounts
+for 715,988 visits, about 90% of the observed path. All five builds
+request 6,310 µs in post-RAM delays. The timer functions are modeled.
+There is no measurement of bus time or instruction fetch latency.
+I also ran the newly supported embedded layout through 21 SD register
+cases using the exact accepted bytes and the matching direct-build ELF.
+
+The optimizer now ranks the first proper marker and reports its change
+between clocked boot groups. It can compare individual intervals when
+both groups have complete marks. I used synthetic groups to test the
+reader, including overlap, a missing record, stale saved metrics and
+duplicate boot IDs. No new device samples exist.
+
+The independent repeat matched both ELFs, the configuration, item list,
+FIT, proper payload and whole loader. Its own 42 RAM pairs and 42 card
+cases passed, this time using a second RG34XX-SP Linux DTB (49,010 bytes,
+`f3a42739`) for the final handoff. The copy for review matched both
+builds and passed the FEL file check. The saved `fe50103b` still matches.
+
+## Decision for dani on Loader 1
+
+**Trial on A approved and passed, A keeps it (dani, 2026-12-23).** Results are in
+[BOOT_STAGES](BOOT_STAGES.md). B, C and new cards keep `fe50103b`. What was asked:
+approve or decline a trial of this exact file on B alone. Declining leaves `fe50103b` in place. A trial gives no approval for
+production or another unit.
+
+- `~/birdOS/kernel/work/loader/first-stage-1/loader.bin`, 475,136 bytes
+- SHA-256 `3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533`
+- With the [pinned inputs](../kernel/uboot-fast/README.md#build), run
+  from this branch with a fresh output directory for each build.
+
+```sh
+OUT=$PWD/kernel/work/loader/one-a sh kernel/uboot-fast/jump/build.sh \
+    first-stage-1=harness-watchdog,ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe,package,fit-direct,0110,0103,spl:twsi-reset-2ms,spl:card-icache,spl:stage-marks,stage-marks
+shasum -a 256 kernel/work/loader/one-a/first-stage-1/loader.bin
+```
+
+**Reason to try it.** Direct FIT reads, a shorter SPL bus reset and
+cached instructions during card work could put B ahead of the 169 ms
+comparison. The extra marks separate these costs. BL31 and the direct
+control DTB are unchanged. Proper only gains the optional reporting path.
+Both full builds matched byte for byte. The linked and guest proofs
+above cover live RAM setup, read faults, cache order, the FEL layout
+and the handoff. B's real power chip, clocks, caches and card still
+need the [trial and recovery plan](#trial-and-recovery-on-b).
+
+**Risks.** A slow PMIC, stale instructions, a counter problem at entry
+or a failed firmware read could leave the screen dark before safe mode
+can help. A failed final tree read reaches BL31 with no usable tree.
+A slow card could lose the gain on the three extra reads. The marks
+could be absent even on a working start. Updates require `fe50103b`.
+
+## Loader 2
+
+### Card controller reads
+
+I built the SPL with `spl:card-idma` added to Loader 1 and joined it to
+Loader 1's exact FIT. The intermediate SHA-256 is
+`6691e5553539c844ccb0e393a2371a59dcbab21a22610d2add1c3800ba596b52`.
+The [patch](../kernel/uboot-fast/jump/patches/card-idma.patch) targets the
+legacy MMC0 driver. Proper's streaming driver uses a different interface
+and maintains a data cache. Here the MMU and data cache stay off. The
+CPU negotiates the card and reads the two small headers through the FIFO.
+Only the three aligned CMD18 payload reads use the controller.
+
+The [H616 manual, §5.3.3.4](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=356)
+describes the chains. Use explicit lengths up to 32 KiB to avoid a
+zero size. DLBA and both addresses in each descriptor use word units as
+in proper. Only the last descriptor requests completion. The
+[status bits](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=381),
+command and auto-stop completion, a clean response and ownership of
+every descriptor must agree. The SPL checks for late errors on shutdown.
+
+**Live memory.** The ELF puts the twelve-entry table at
+`[0x4ff80040,0x4ff80100)`, between `mmc_devices` and `mmc_host` in
+the cleared DRAM BSS. The stack and allocator are below `0x4fe00000`.
+The [register replay](../kernel/uboot-fast/check/spl_idma.py) reads
+the actual chains, checks every field and follows the links before
+allowing a write. The three successive requests reuse the table.
+
+```text
+2 entries   [40000000,4000a200)   BL31, before it starts
+11 entries  [4a000000,4a056a00)   proper, including its final sector tail
+2 entries   [4a056840,4a05f640)   tree staging in that tail and free RAM
+```
+
+Proper ends at `0x4a056838`. Its sector tail leaves eight zero bytes
+before the staging area, even on a failed tree read. The final copy
+moves the tree down those eight bytes. The header scratch below
+`0x4a000000`, allocator, stack and other BSS objects stay clear. The
+test poisons each destination and watches for premature CPU accesses.
+
+**Failure.** There is a 1,500 ms deadline for a whole DMA command.
+Each reset poll has a 10 ms limit. The SPL masks interrupts, disables
+and resets DMA, then aborts an issued read with CMD12 while the card
+clock runs. The abort has 100 ms for the command and 600 ms overall
+including card busy. A failed host reset escalates to MMC0's own
+[bus reset](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=99).
+If even that cannot confirm shutdown the SPL halts without reusing
+RAM. Otherwise it identifies the card again and requires the same CID,
+capacity, addressing mode and sector size. One full retry and the
+remaining reads use the CPU with a shared five-second polling budget
+starting at re-identification. These limits come from the linked code.
+
+Each payload recovered after CRC, bus error, stalled transfer and missing
+ownership return in each SD mode. With the responsive scripted card,
+the retry command always started within the test's 2,300 ms simulated
+bound, including a stalled abort. Separate cases exercised every
+interrupt error bit, early and missing completion indications, a hung
+reset, changed or lost media and a bad FIFO during retry. The permanent
+reset failure halted inside the driver. The table test rejected all 44
+single-field corruptions of the longest chain. FEL, live RAM trace
+comparison, cache order, SRAM marks and the Linux tree handoff passed.
+
+**Optimizer.** `spl-card-idma` has 36,328 bytes of text. A53 and LLVM
+agree on 860 distinct branch targets, 359 backward and 195 call targets.
+The legacy command function grew from 896 to 2,172 bytes. Its visits
+fell from 715,988 to 7,106 in the successful model. That model completes
+one descriptor per poll. Real polling costs remain unknown. The largest
+remaining group is `memcpy` at 27,295 visits. The 6,310 µs of explicit
+post-RAM waits are unchanged.
+
+### Quiet BL31
+
+The [named item](../kernel/uboot-fast/jump/patches/quiet-bl31.py)
+starts from the same verified TF-A 2.12.0 as every ordinary build,
+`431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673`.
+Dropping the global logging level would also change diagnostics and
+code layout. The item replaces just four calls in a copy, producing
+`68d1d8d46f4d7bf62250fb3925ec7537156d2010a72c9b5d0e66d217d263050a`.
+LLVM disassembly differed only at these addresses. The complete files
+match outside those words, including rodata, function tables and vectors.
+
+```text
+40001548  940019fe  bl 40007d40  -> d503201f nop   build version
+4000155c  940019f9  bl 40007d40  -> d503201f nop   build date
+40001658  940019ba  bl 40007d40  -> d503201f nop   SoC
+400016cc  9400199d  bl 40007d40  -> d503201f nop   model
+```
+
+The [replay](../kernel/uboot-fast/check/bl31.py) runs early console
+registration, then `bl31_main` through the control tree search and
+notices, stopping before GIC setup. It skips the two architectural
+extension calls, supplies SoC ID `0x1823` and models a ready 16550.
+It executes TF-A's own libfdt, formatter and transmitter and counts CR
+and LF. On both sides BL31 found this proper's tree at `0x4a056838`.
+With an absent tree the call at `0x4000177c` remained live. On both
+paths the non-logger instruction sequence, callee-saved registers,
+global data, SoC register and UART configuration matched.
+
+The pinned reference ELF reproduced all 41,065 bytes. The H616 platform
+chooses native PSCI. I compared the SMC dispatcher, CPU-on and system
+entry points, platform callbacks and PMIC code. The 176-byte native
+table at `0x40009268` still points to `sunxi_pwr_domain_on` at
+`0x40007ad8`, `sunxi_system_reset` at `0x40007ca4` and
+`sunxi_system_off` at `0x40007c88`. The CPU-on call to
+`sunxi_cpu_on`, watchdog reset writes, reset failure log and power-off
+call to `sunxi_power_down` are byte-identical. This checks the code and
+dispatch table. Only the proposed trial can establish actual board behavior.
+
+For this first comparison I placed the quiet bytes in a copy of the
+DMA experiment's FIT. The 16 changed bytes gave the whole file
+`dfa5959c2aa623cd97f3de4ea5aafcc50d0c6351f4ec2673aa3db03d332040b2`.
+Replaying the linked SPL with each RAM type and feeding the resulting
+RAM contents to the console check produced zero UART bytes. The three
+unchanged native pointers above were checked from the table itself.
+The complete `jump/build.sh` build matched that file, its SPL ELF, both
+other ELFs and the item list. The proper payload and configuration
+matched Loader 1. All 42 RAM pairs, 42 SD cases, 174 additional DMA
+cases, cache, FEL and handoff checks passed. The A53 SPL counts stayed
+identical. The BL31 counts changed only in the logger.
+
+### Short card waits
+
+The A53 reader now splits work at entry to the first `h_spl_load_read`.
+Before any change the linked DMA SPL requests 2,000, 1,000, 10, 300,
+1,000 and 2,000 µs in that order with an immediately ready card. These
+cover the power cycle, host reset, two hardware reset waits and the
+waits around CMD0. Each busy reply to ACMD41 adds another 1,000 µs.
+Re-identification after a forced DMA error repeated the full sequence.
+
+## Trial and recovery on B
+
+Use this plan separately for each approved digest. Do not combine a
+loader trial with any other change. The files are offline proposals.
+
+1. On the same B, card, system and power conditions, record 20 restarts
+   with `fe50103b` using `bird-bench.py boot -n 20 --clock`. Save B's
+   [RAM training record](../kernel/uboot-fast/check/dram-training.py).
+   Check the first proper marker (`uboot_init_f`), usable menu, clock
+   and service health. For cold starts use the five by dani with
+   `fe50103b` in the table above. Keep those samples separate.
+2. Only with dani's approval, follow the [card rules](../kernel/uboot-fast/README.md#writing-a-card)
+   and [strap checks](LPDDR3.md#before-writing-a-unit). Require stable
+   power and write margin, B's SID, CID and capacity, PH6 high, set 15,
+   1.1 V and 2 GiB. Verify B's two matching 16 MiB prefix reads and the
+   saved `fe50103b` loader on the Mac before any write. Check the
+   approved SHA-256 and the entire prefix readback before restarting.
+3. Repeat the 20 restarts and training check with the candidate. Have
+   dani make five power-ons. Record all six marks and compare the first
+   proper marker, median and range, separately for each kind of start.
+   Require every start to reach a usable menu, earlier non-overlapping
+   ranges in both groups, normal `bird,boot-safe` (`0 1`), the same rail
+   and RAM size, and unchanged training within the [existing gate tolerance](../kernel/uboot-fast/README.md#after-a-write).
+   Keep slow starts in the results. Missing marks leave the split unproven.
+4. Run a further 60 supervised restarts for the shorter I²C wait.
+   Require 60 returns with the same health checks and training record.
+   This cannot qualify an LPDDR3 board.
+5. Stop on the first failure or loss of power margin. Restore B's
+   verified `fe50103b` prefix under the same write rules when safe.
+   If dark, dani puts B's card in the Mac reader for that restore.
+   Recheck the full prefix, the menu and RAM. Return to `fe50103b`
+   after the trial for normal updates. Adoption needs a separate decision.
+
+## Host checks
+
+I split the requested host-test selection to keep the brief's ban on
+running `bird-fel.sh`, even with a stand-in. The image tests and digest
+check in `test-uboot-fel.py` passed (13 cases). I did not run the ten
+helper cases that invoke that script. The loader image check itself
+reads a file on the Mac.
+
+Of the other suites, nine passed and three skipped on this Mac. The
+LPDDR3, CPU-idle and sleep source builds need a native cross GCC and
+SWIG. The latter two also need the sleep inputs. With Homebrew's
+libfdt available, Apple Clang 21 treats the existing 16-byte panel
+magic initializer as an error under `-Werror`. The unchanged panel
+fixture passed all 68,270 checks when rerun with
+`-Wno-error=unterminated-string-initialization`.

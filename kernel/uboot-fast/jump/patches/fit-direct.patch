@@ -2,7 +2,9 @@ Put the FIT's three images behind its header, each on its own card sector.
 SPL then reads BL31 and U-Boot proper straight to their final address. With
 the images inside the header it read everything into a buffer first and copied
 it out with the caches off, one byte at a time since they sat 4 bytes off.
-Only the FIT changes, not SPL.
+Apply when making the FIT in the U-Boot proper tree. The SPL stays identical.
+SPDX-License-Identifier: GPL-2.0+
+
 --- a/arch/arm/dts/sunxi-u-boot.dtsi
 +++ b/arch/arm/dts/sunxi-u-boot.dtsi
 @@ -44,6 +44,8 @@

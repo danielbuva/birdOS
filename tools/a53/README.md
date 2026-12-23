@@ -33,6 +33,7 @@ phase lead keeps this table true.
 | Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | `bird-play` itself brings `--arm play` in step 1 |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
+| [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
@@ -110,6 +111,16 @@ usable menu, then storage and applications after it. Firmware and SD reads share
 interval. The launcher interval includes input. Don't sum overlapping
 intervals or treat these numbers as isolated CPU profiles.
 
+With firmware ticks the ranking includes the counter to the first proper
+marker. With `--after`, compare that marker even across the introduction
+of [SPL marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified).
+For each group the reader uses the raw device tree cells. It reports the
+median change and whether the ranges overlap. It only compares the seven
+intervals within the marker when every boot on both sides has a complete
+record. Keep restarts and power-ons separate and record the exact loader
+digest with each capture. This is advisory. The trial still needs the
+training and recovery checks in the [results](../../docs/FIRST_STAGE_RESULTS.md).
+
 ### Charge and workload observations
 
 After verifying the enrolled pair and the [lab conditions](../../DEV_WORKFLOW.md#screen-off-charging),
@@ -180,6 +191,53 @@ It compares the actual block boundaries and decoded Image with the last
 input the loader can see before transfer completion.
 
 ## Split U-Boot text
+
+For a `package` build the two ELFs can be reviewed independently.
+`layout.py` compares the complete linked ELF to the named profile.
+The [package checks](../../kernel/uboot-fast/README.md#build) bind those
+symbols to the bytes in the loader. SPL text starts after the eGON
+header and includes the entry code and its reserved data. The ROM read
+also includes read-only data, initialized data and trailing padding.
+
+```sh
+python3 -B tools/a53/layout.py spl-fe50103b "$REFERENCE/spl.elf" --detail
+python3 -B tools/a53/layout.py spl-first-stage-1 "$CANDIDATE/spl.elf" --detail
+python3 -B tools/a53/layout.py proper-stage-marks "$CANDIDATE/u-boot.elf" --detail
+python3 -B tools/a53/first_stage.py "$CANDIDATE" --against "$REFERENCE"
+```
+
+The last command uses the [linked SPL replay](../../kernel/uboot-fast/check/spl_card.py)
+with the same LPDDR4 model and a four-bit high-speed SDHC card on both
+sides. It accepts the exact `fe50103b` package or a direct FIT. It checks
+the ELF against the packaged bytes and verifies the loaded data. It counts
+visits to instruction addresses in the SPL after `board_init_f` returns
+until BL31, including loops. `hottest` groups these by linked function.
+This omits work replaced by model hooks, including timer loops.
+`requested_delays_us` sums the `udelay` arguments in that interval.
+`before_read_visits` counts visits before the first instruction of
+`h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
+all later work through handoff. The matching delay totals and ordered
+`before_read_waits_us` list distinguish setup waits from reads.
+`fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
+excluding the short data replies during card setup. `fit_dma_bytes` counts
+the bytes written by the simulated controller through the linked SPL's
+descriptor tables. The two must account for exactly the sectors requested.
+`descriptors` counts the entries actually used. For the first DMA change,
+compare the `spl-card-idma` profile with `spl-first-stage-1`. The model
+advances the engine one buffer per poll. Actual poll counts depend on
+the card. None of these counts model cache misses or device latency.
+
+The same command replays the [BL31 notices](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31)
+separately for the reference and quiet images. The profile keys cover
+the complete SPL ELF and the flat BL31 in the FIT. `bl31_setup_visits`
+counts instruction visits from `bl31_main` to the first GIC setup, omitting
+two architectural extension calls. `bl31_notice_calls` counts executed
+calls to the logger and `bl31_uart_bytes` counts writes to the 16550 data
+register, including CR and LF. The UART is immediately ready in the model.
+For the symbols used to check the change, run
+`python3 -B tools/a53/layout.py bl31-reference "$CANDIDATE/bl31-reference.elf" --detail`.
+That ELF describes the original ROCKNIX image. The linked check verifies
+the four replacements separately against the actual FIT.
 
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only

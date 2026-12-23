@@ -11,6 +11,27 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def compare_first_stage(bench, before, after):
+    """Compare validated clocked groups. Re-read the cells, never saved SPL metrics."""
+    def samples(rows):
+        return [bench.parse_uboot_ticks(row["uboot_ticks"], row["sysboot_sizes"]) for row in rows]
+
+    old, new = samples(before), samples(after)
+    print(f"Counter to proper's first marker, ms. Before n={len(old)}, after n={len(new)}")
+    results = {}
+    for key in ("uboot_init_f", *bench.SPL_INTERVALS):
+        if not all(key in sample for sample in old + new):
+            print("  SPL comparison unavailable, need all six marks on every boot in both groups.")
+            break
+        a, b = ([row[key] for row in group] for group in (old, new))
+        delta = median(b) - median(a)
+        relation = "earlier" if max(b) < min(a) else "later" if min(b) > max(a) else "overlap"
+        results[key] = dict(delta_ms=delta, ranges=relation)
+        print(f"  {key:22} {median(a):8.3f} [{min(a):.3f}, {max(a):.3f}] -> "
+              f"{median(b):8.3f} [{min(b):.3f}, {max(b):.3f}] {delta:+.3f}  {relation}")
+    return results
+
+
 def profile(path, after=None):
     """Rank observed intervals. They can overlap and are not pure CPU costs."""
     sys.path.insert(0, str(ROOT))
@@ -29,12 +50,16 @@ def profile(path, after=None):
                "render": ("usable", "launcher_start", "launcher start to usable"),
                "storage": ("storage_ready", "usable", "usable menu to storage ready"),
                "apps": ("application_ready", "storage_ready", "storage ready to application ready")}
-    if any(any((r.get("uboot_ticks") or {}).values()) for r in rows):
+    firmware = any(any((r.get("uboot_ticks") or {}).values()) for r in rows)
+    if firmware:
         bench.stage_report(rows)
-        signals.update(decode=("uboot_booti_to_decompressed", None, "booti through decode"),
+        signals.update(loader=("uboot_init_f", None, "counter to proper's first marker"),
+                       decode=("uboot_booti_to_decompressed", None, "booti through decode"),
                        pipeline=("uboot_kernel_load", None, "kernel file interval"))
     if after and any(any((r.get("uboot_ticks") or {}).values()) for r in candidate):
         bench.stage_report(candidate)
+        if firmware:
+            compare_first_stage(bench, rows, candidate)
     costs = {}
     for name, (key, since, label) in signals.items():
         timings = []

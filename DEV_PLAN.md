@@ -207,7 +207,7 @@ go back to build 13. C has no older build. The next build must contain the
 | Dreamcast pictures and sound | N64 is on `main`. Two Dreamcast patches wait: the sound got worse with them | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | 48 ms sound buffer | A patch on `main` that no build uses | [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
-| Faster loader start | One part built, on no card. A Codex run is to finish the first stage on its own branch ([brief](docs/FIRST_STAGE_BRIEF.md)). Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
+| Faster loader start | Loader 1 (`3fa22401`) stays on A by dani's decision of 2026-12-23: menu at 690 ms after a restart, 900 before. B, C and new cards keep `fe50103b`. Loader 2 is at Codex | [First-stage results](docs/FIRST_STAGE_RESULTS.md) |
 | Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
 | Checks on the units | One list | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
