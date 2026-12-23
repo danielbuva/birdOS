@@ -42,8 +42,8 @@ the single fixes first.
 
 - **Mesa copies on the GPU**, [`1a9bd6af`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/1a9bd6af) (MIT).
   24.0.9 does every `glCopyImageSubData` with the CPU and waits for the GPU
-  first. This is the cause under [mupen-blit.patch](../tools/system/mupen-blit.patch),
-  for every program. Backport the one change with its list of formats that must
+  first. It was behind the slow Super Mario 64 of the N64 core before ParaLLEl, and
+  holds for every program. Backport the one change with its list of formats that must
   not use it, not a new Mesa.
 - **Mesa keeps buffers mapped**, nuubOS [Mesa 0004](https://github.com/baf93/nuubOS/blob/7be237d/patches/packages/mesa3d/25.0.6/0004-panfrost-keep-cached-BOs-mapped.patch).
   Present in 24.0.9: `panfrost_bo_unreference` unmaps each time. They gained 8

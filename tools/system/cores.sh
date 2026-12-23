@@ -89,10 +89,12 @@ cores_prepare_source() {
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
             sed -i 's/"_gdrom_fast_loading"/"_disc_fast_loading"/' core/libretro/libretro.cpp core/libretro/libretro_core_options{,_intl}.h
             recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0 ;;
-        # Copy pictures on the GPU, and don't draw the same one again.
+        # ParaLLEl N64. It keeps the name of the core before it, which every card's
+        # catalogue and saves use. Without Angrylion, which has no license file, and
+        # without the two parts that need Vulkan.
         mupen64plus_next)
-            recipe_patch "$recipe/mupen-blit.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/mupen-repeat.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/parallel-angrylion.patch" -p1 --fuzz=0
+            rm -r mupen64plus-video-angrylion mupen64plus-video-paraLLEl mupen64plus-rsp-paraLLEl ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
         stella|fuse|gearsystem) recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0 ;;
@@ -115,8 +117,6 @@ cores_build_source_edits() {
             # Restore the matching allocation, draw and deletion methods.
             sed -i '/^void PostProcessor::Init()/,$ {s|/\*||g; s|\*/||g;}' core/rend/gles/postprocess.cpp
             echo '53c6c56a7374f323a7085f73faf7ff12935b039e060a1ec4087160bc27aeb547  core/rend/gles/postprocess.cpp' | sha256sum -c - ;;
-        mupen64plus_next)
-            sed -i '/include <string>/a #include <cstdint>' mupen64plus-rsp-paraLLEl/rsp_disasm.{cpp,hpp} ;;
     esac
 }
 # The source-preparation audit can source these exact functions without
@@ -267,9 +267,10 @@ one() (
             cores_build_source_edits "$core"
             args=(platform=H700 LDFLAGS_END=-Wl,--no-undefined ARCH=aarch64 HAVE_OPENMP=0 HAVE_LTCG=0 FORCE_GLES=1 GIT_VERSION="${sha:0:7}") ;;
         mupen64plus_next)
-            export CFLAGS="$CFLAGS -DHAVE_UNISTD_H -Wno-error=incompatible-pointer-types"
-            cores_build_source_edits "$core"
-            args=(platform=H700 GL_LIB=-lGLESv2 GLES3=1 "GIT_VERSION=\" ${sha:0:7}\"") ;;
+            output=parallel_n64_libretro
+            metadata=$output
+            args=(platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 HAVE_THR_AL=0
+                  "GIT_VERSION=\" ${sha:0:7}\"") ;;
         vecx) args=(-f Makefile.libretro HAS_GPU=1 HAS_GLES=1) ;;
         yabasanshiro)
             export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"

@@ -28,7 +28,7 @@ SOUND = "PipeWire service / device output"
 def metadata_name(core):
     if core.startswith("beetle_"):
         return "mednafen_" + core.removeprefix("beetle_")
-    return {"flycast2021": "flycast"}.get(core, core)
+    return {"flycast2021": "flycast", "mupen64plus_next": "parallel_n64"}.get(core, core)
 
 
 def licenses(archive, expected, cores):
@@ -111,8 +111,8 @@ def inventory(info, system=None, build=None, readelf="readelf"):
             "mgba": ("CMake libretro target; DISABLE_THREADING, no worker threads", "CMakeLists.txt#L1112"),
             "flycast2021": ("ARM64 dynarec; GLES forced; OpenMP disabled",
                             "flycast2021-lr/patches/aarch64/000-platform.patch"),
-            "mupen64plus_next": ("AArch64 dynarec; H700 GLES3",
-                                 "mupen64plus-nx-lr/patches/000-platform.patch"),
+            "mupen64plus_next": ("ParaLLEl N64: Ari64 AArch64 dynarec; GLES; gln64 renderer; no Angrylion, no Vulkan",
+                                 "Makefile.common"),
             "pcsx_rearmed": ("ari64 dynarec, NEON GPU; graphics on the emulation thread, the threaded option is not compiled in",
                              "pcsx_rearmed-lr/patches/aarch64/"),
             "yabasanshiro": ("rockpro64 path enables ARM dynarec and forces GLES",

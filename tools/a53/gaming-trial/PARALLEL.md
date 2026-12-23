@@ -1,12 +1,12 @@
 # ParaLLEl N64 as a trial core
 
-**State: run on A on 2026-12-23 from memory, three games, see below.** Not in the build,
-not in `cores.lock`. The question is whether it can replace Mupen64Plus-Next, for every
-game or only where that one falls below full speed (F-Zero X).
+**State: run on A on 2026-12-23 from memory, three games, see below.** The recipe that puts it
+in place of Mupen64Plus-Next is written and waits for twelve more games. It has been built on
+x86 only.
 
 - **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
   `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
-- **Patch:** `parallel-angrylion.patch`, `patch -p1 --fuzz=0`. After it these folders are
+- **Patch:** [parallel-angrylion.patch](../../system/parallel-angrylion.patch), `patch -p1 --fuzz=0`. After it these folders are
   deleted before the build, so nothing in them can be compiled: `mupen64plus-video-angrylion`,
   `mupen64plus-video-paraLLEl`, `mupen64plus-rsp-paraLLEl`.
 - **Build,** in the SDK of the installed build, with `CFLAGS` and `CXXFLAGS` `-mcpu=cortex-a53 -O2`
@@ -17,8 +17,9 @@ make platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0
   HAVE_THR_AL=0 "GIT_VERSION=\" 7c5fcd0\"" CC=… CXX=… AR=…
 ```
 
-- **Options:** `parallel-n64-gfxplugin = "gln64"`, `parallel-n64-gfxplugin-accuracy = "veryhigh"`,
-  `parallel-n64-screensize = "640x480"` (then `320x240`), `parallel-n64-rspplugin = "auto"`.
+- **Options:** none needed. With the patch the core's own defaults are what the trial set: gln64,
+  640x480, automatic RSP, Expansion Pak on. The patch also puts a Controller Pak in port 1, as our
+  settings do for the present core. Without it, games that save only there could not save.
 - **Core info:** `parallel_n64_libretro.info` is in the pinned `info.tgz`.
 
 ## On A: three games
@@ -48,12 +49,16 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 
 ## What the switch needs
 
-- **Battery saves stay found.** `run-content.sh` names both folders after the core, so a plain switch would
-  look for saves in a new, empty folder and the player's progress would seem gone. N64 must keep
-  `Saves/mupen64plus_next_p2`, for both cores, so that going back works too. Only once saves with real
-  progress have passed in both directions.
-- **States get their own folder,** `States/parallel_n64_p2_s1`. The two cores can misread each other's. A game
+- **It keeps the name `mupen64plus_next`.** Folders, every card's catalogue, the pack and the going-back
+  build use that name. So battery saves stay in `Saves/mupen64plus_next_p2`, and going back finds
+  what was saved since. Only once saves with real progress have passed in both directions.
+- **States get format 2,** `States/mupen64plus_next_p2_s2`. The two cores can misread each other's. A game
   with only an old position then starts from its battery save, and the old position stays on the card.
+- **ROCKNIX's three patches are not used.** Two no longer apply to this revision. That is why
+  `cores.lock` names the package `parallel-n64`, not `parallel-n64-lr`.
+- **After the first build:** regenerate `docs/GAMING_INVENTORY.md`, set the pack size, take
+  `ParaLLEl N64.opt` out of `console.sh` (nothing reads it), and drop the parts of
+  `GAMING_STACK.md` and `build.sh` about the two patches of the core before it.
 
 ## What the patch does
 
