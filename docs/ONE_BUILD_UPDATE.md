@@ -600,10 +600,11 @@ This passed on a host and in emulated consoles, and then went to A and C as buil
 
 | Check | Result |
 | --- | --- |
-| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps passed. With the two-loader updater 16, because one cut left [a kernel's space unowned](#power-cuts-between-two-writes) |
-| `check-rescue-guest.py`, the same | 15 of 15 |
+| `check-update-writes.py`, a cut after every card write, with the [power-cut fix](#power-cuts-between-two-writes) | All seven runs passed |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | Being run again with the fix. Before it 16 of 17: one cut left a kernel's space unowned |
+| `check-rescue-guest.py`, the same | 15 of 15 on Linux 7.0.11 |
 | The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
-| The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22. Its code has not changed since |
+| The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22, before the power-cut fix |
 
 ### Installing it, one handheld at a time
 
@@ -658,8 +659,8 @@ changes, accept the older digests as well.
 - **By hand:** a real power cut, the picture the right way up, the printed buttons, and
   L2+R2 on a unit ([checks owed](HANDHELD_CHECKS.md)).
 
-To run the emulated checks: an Ubuntu 24.04 arm64 kernel 6.8 `Image`, its modules `cqhci`,
-`sdhci`, `sdhci-pci`, `nls_iso8859-1` and `exfat` in that order, a static arm64 BusyBox, and
+To run the emulated checks: a Linux 7.0.11 `Image` made
+[as described](../tools/cloud/README.md#update-writes), a static arm64 BusyBox, and
 for the updater an unpacked arm64 Python 3.12 with OpenSSL. The scripts that fetch these
 and play the cards as they are sit in the project's files, under `update-guests`.
 
