@@ -64,6 +64,7 @@
       "tools/system/h700-power.patch",
       "tools/system/h700-usb.patch",
       "tools/system/h700-pll.patch",
+      "tools/system/h700-pll-search.patch",
       "tools/system/h700-codec.patch",
       "tools/system/h700-uart.patch",
       "tools/system/axp717-reason.patch",
