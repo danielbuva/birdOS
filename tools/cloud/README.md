@@ -300,6 +300,17 @@ above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
 `--keep DIR` leaves the cards and logs.
 
+With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
+
+```sh
+tools/cloud/update-writes-docker.sh PUBLIC_KEYS NEW_BUNDLE [OLD_BUNDLE]
+```
+
+NEW_BUNDLE is installed beside OLD_BUNDLE with this checkout's updater, taken back, installed
+again, kept and repaired with its own rescue tool. The bundles are mounted read-only and every
+card is emulated. A build up to 15 fails the rescue tool's runs, because its tool has the
+[old fault](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
+
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs

@@ -21,7 +21,7 @@ only what the task needs:
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
-| Making the menu interchangeable, from the early start on (proposal) | [FRONTENDS](docs/FRONTENDS.md) |
+| Making the menu interchangeable: the contract, adding a frontend and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
