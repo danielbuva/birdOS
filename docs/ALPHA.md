@@ -152,9 +152,9 @@ From here nobody should have to reflash, so these must be final first.
 
 | Open | Kind |
 | --- | --- |
-| The loader. It is never part of an update. It should carry the [restart fix](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss) that `fe50103b` lacks, and be tried cold, on other cards and on both memory types | dani's decision, then large |
-| The BIRD size. An update cannot change it | dani's decision |
-| What happens when a new build hangs before its rescue check. Today that needs a card reader | dani's decision, with the loader |
+| The loader. It is never part of an update. It should carry the [restart fix](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss) that `fe50103b` lacks, and be tried cold, on other cards and on both memory types. Recommended design: our first stage and `bird-boot`, with U-Boot for failed starts | Open: dani's decision, then large |
+| The BIRD size. An update cannot change it. Recommended: 128 MiB or less; smaller sizes are being worked out | Open: dani's decision |
+| What happens when a new build hangs before its rescue check. Today that needs a card reader. Recommended: the loader tries a new build once and falls back | Open: dani's decision, with the loader |
 | The release keys and how a lost or leaked one is replaced | Set at alpha, to be confirmed |
 | The save recovery messages never show in normal play ([decision 3](../DEV_PLAN.md#decisions-for-dani)) | Medium |
 | A lawyer's answers on DraStic's save hook, non-commercial cores and AI-written code ([list](DISTRIBUTION_READINESS.md#licence-duties-once-images-are-published)) | Only dani |
