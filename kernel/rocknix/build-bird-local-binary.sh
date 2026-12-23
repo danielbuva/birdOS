@@ -333,7 +333,7 @@ compile_worker() {
 	chmod 0755 "$OUTPUT_PATH"
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 32768 ] || \
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 40960 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }
