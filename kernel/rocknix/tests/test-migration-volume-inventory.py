@@ -13,6 +13,7 @@ spec = importlib.util.spec_from_file_location("migration_knulli_fixture",
 dual = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dual)
 CLI = dual.CLI.with_name("inventory_volumes.py")
+RECOVERY = CLI.with_name("recover_volume.py")
 
 
 class VolumeInventory(unittest.TestCase):
@@ -45,6 +46,35 @@ class VolumeInventory(unittest.TestCase):
         self.assertNotEqual(
             next(r["sha256"] for r in volumes["SD1", 3]["files"] if r["path"] == dual.SAVE),
             next(r["sha256"] for r in volumes["SD2", 1]["files"] if r["path"] == dual.SAVE))
+        self.assertEqual(archive_hashes, {p.name: dual.f.digest(p) for p in fixture.backup.glob("*.img")})
+        fixture.unchanged()
+
+        # The inactive SD1 SHARE can be recovered independently. A preview
+        # never creates the output, and applying never copies SD2's progress.
+        import subprocess
+        target = fixture.root / "old-share"
+        command = [sys.executable, "-B", str(RECOVERY), str(fixture.backup), str(target),
+                   "--workdir", str(fixture.root), "--role", "SD1", "--partition", "3",
+                   "--extent-sha256", volumes["SD1", 3]["extent_sha256"]]
+        different = subprocess.run(command[:-1] + [volumes["SD2", 1]["extent_sha256"], "--apply"],
+                                   capture_output=True, text=True)
+        self.assertNotEqual(different.returncode, 0)
+        self.assertFalse(target.exists())
+        preview = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertFalse(target.exists())
+        self.assertFalse(json.loads(preview.stdout)["selected_data"])
+        applied = subprocess.run(command + ["--apply"], capture_output=True, text=True)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        report = json.loads(applied.stdout)
+        self.assertFalse(report["selected_data"])
+        self.assertFalse(report["installed"])
+        self.assertEqual({str(p.relative_to(target)): p.read_bytes()
+                          for p in target.rglob("*") if p.is_file()}, dual.CONTENT["SD1"])
+        for row in report["original_recovery"]["files"]:
+            self.assertEqual(row["status"], "restored")
+        existing = subprocess.run(command + ["--apply"], capture_output=True, text=True)
+        self.assertNotEqual(existing.returncode, 0)
         self.assertEqual(archive_hashes, {p.name: dual.f.digest(p) for p in fixture.backup.glob("*.img")})
         fixture.unchanged()
 

@@ -241,6 +241,24 @@ the report. The verified original raw images remain the complete recovery
 reference, and this inventory does not authorize a physical flash or
 inactive-save import.
 
+To retrieve one explicitly reviewed original volume into a new separate
+directory, use its role, actual partition number, and extent SHA-256
+from that inventory:
+```sh
+python3 tools/migration/recover_volume.py scratch/pair-backup scratch/old-share \
+  --workdir scratch/private --role SD1 --partition 3 --extent-sha256 <inventory-sha256>
+# After reviewing the preview, repeat with --apply.
+```
+The complete backup is verified before projection and again around
+recovery. The extracted extent must match the selected inventory digest.
+Recovery reuses the verified original-tree publisher rather than the
+active SHARE migration adapter. Existing output directories are
+refused; retry to a new directory if an operation fails. Original
+regular filenames and bytes remain separate even when another volume
+contains the same path. Held or nonregular metadata is reported and
+the original raw archive remains the recovery authority. This is not
+a physical disk restore or a provider save import.
+
 To preview original organization and artwork relationships:
 ```sh
 python3 tools/migration/migrate.py metadata scratch/verified-backup
