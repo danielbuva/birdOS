@@ -518,11 +518,12 @@ int kit_button_of(int code)
     case BTN_DPAD_DOWN: return KIT_DOWN;
     case BTN_DPAD_LEFT: return KIT_LEFT;
     case BTN_DPAD_RIGHT: return KIT_RIGHT;
-    /* The driver names buttons by place; these are the printed letters. */
     case BTN_EAST: return KIT_A;
     case BTN_SOUTH: return KIT_B;
-    case BTN_NORTH: return KIT_X;
-    case BTN_WEST: return KIT_Y;
+    /* Printed letters, not the kernel's idea of them (REGRESSION_BASELINES.md, Favorites).
+     * The input tester says the opposite: HANDHELD_CHECKS.md, app kit. */
+    case BTN_WEST: return KIT_X;
+    case BTN_NORTH: return KIT_Y;
     case BTN_TL: return KIT_L1;
     case BTN_TR: return KIT_R1;
     case BTN_TL2: return KIT_L2;
