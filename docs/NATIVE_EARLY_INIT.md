@@ -108,3 +108,35 @@ light with picture, usable menu, storage readiness, first-game and failure
 screen correctness, including poweroff/restart. No new installed loader
 or card state is required. Reject if slower or any repair/rescue path
 regresses. The complete native migration and archive reduction remain open.
+
+## Boot audit follow-up: source release inventory (host)
+
+The [Build 15 audit](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7986011042)
+observed that an otherwise ordinary source-build release selected the
+complete shell verifier rather than the native fast path. The shell
+continued to verify it. The source overlay now selects a separately built
+native worker whose immutable input inventory header is generated from
+the same tracked `tools/system/card.py::INPUT_PATHS` that binds the
+existing shell and emits the manifest. Legacy mode stays unchanged.
+Schema, file validation, digest checks, hook/runtime sequencing and
+the shell fallback are unchanged. No inventory is taken from the card
+to configure the verifier, and there is no new trust authority.
+
+Host GCC 14.2: the actual source recipe's extracted manifest-row emitter
+creates an ordinary source-shaped fixture. Python manifest validation,
+the shell-only path, native hook/runtime and combined path all accept it;
+both native operations return success in the observed combined path.
+Each of the ten ordinary missing-input cases is refused by both checks.
+The existing legacy verifier regression and focused source-system,
+native-entry and marker checks also pass (6/6 wrappers). This is a
+generated real-recipe shape, not a canonical full SYSTEM build.
+Clang/LLD 19.1.7 built both static ARM64 worker variants using the
+production worker build entrypoint; the legacy executable is byte-identical
+to its pre-change build (8,472 B, SHA-256
+`01797982cb32c9285130dc7ad8717b88b1c3f3036e39e218f7bded9bb5f0b410`).
+The source worker is 7,696 B, SHA-256
+`fd34d0ed1796eaca7974867fd0f836f0fa49db81b86f0b3d787427f5771c330e`.
+No device execution or new timing. Owner canonical boot guest and
+release acceptance on both profiles remain required; confirm the native
+worker actually selects the fast path and the normal verified recovery
+fallback still works before timing A.

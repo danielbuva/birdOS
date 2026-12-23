@@ -290,9 +290,13 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
 for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-release-verify bird-wait-tf1; do
+	WORKER_COMPONENT=$WORKER
+	if [ "$SOURCE_OVERLAY" = 1 ] && [ "$WORKER" = bird-release-verify ]; then
+		WORKER_COMPONENT=bird-release-verify-source
+	fi
 	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
-		--build "$WORKER" --object "$WORK/$WORKER.o" \
+		--build "$WORKER_COMPONENT" --object "$WORK/$WORKER.o" \
 		--output "$PAYLOAD/opt/bird/$WORKER"
 done
 
