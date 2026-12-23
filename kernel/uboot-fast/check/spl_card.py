@@ -365,7 +365,10 @@ def check_linked(folder, linux_dtb=None, compat=None):
                     else:
                         tree = boot.images["fdt-1"][0]
                         print("Using the control DTB as a fixture. Supply --linux-dtb for the Linux tree.")
-                    spl_marks.handoff(folder, boot, tree, compat)
+                    if "bird-boot" in items:
+                        print("bird-boot passes the marks on. See tools/cloud/check-bird-boot.py.")
+                    else:
+                        spl_marks.handoff(folder, boot, tree, compat)
     if cache:
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "

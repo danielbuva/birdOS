@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import random
+import runpy
 import shutil
 import struct
 import subprocess
@@ -184,6 +185,44 @@ class BirdBoot(unittest.TestCase):
         image = (out / 'bird-boot.bin').read_bytes()
         self.assertLess(len(image), 100_000)
         self.assertEqual(struct.unpack_from('<QQ', image, 8), (0x4a000000, len(image)))
+        self.assertEqual(len(image) % 64, 8)    # the tree is read next to its place, see link.ld
+        self.assertEqual((out / 'uboot.bin').read_bytes(), uboot.read_bytes())
+
+    def test_package(self):
+        package = runpy.run_path(str(BOOT / 'package.py'))
+        tree = runpy.run_path(str(BOOT / 'tree.py'))['tree']()
+        self.assertLess(len(tree), 512)
+        found, _ = package['nodes'](tree)
+        chip, = (props for name, props in found.items() if name.endswith('/pmic@34'))
+        self.assertIn(b'x-powers,axp717', chip['compatible'])
+
+        parts = {'uboot': os.urandom(4096), 'atf': os.urandom(41065), 'fdt-1': os.urandom(35000)}
+        loader = os.urandom(40960) + fit(parts)
+        proper = package['uboot'](loader)
+        self.assertEqual(proper, parts['uboot'] + parts['fdt-1'])
+        program = os.urandom(64 * 1200 + 8)
+        out = package['join'](loader, program, tree, proper)
+        self.assertEqual(out[:40960], loader[:40960])
+        self.assertEqual(package['images'](out)[0], {'uboot': program, 'atf': parts['atf'], 'fdt-1': tree})
+        self.assertTrue(out[(package['UBOOT_SECTOR'] - 16) * 512:].startswith(proper))
+        for bad in ((program, proper + b'x'), (program + b'x', proper), (os.urandom(200008), proper)):
+            with self.assertRaises(AssertionError):
+                package['join'](loader, bad[0], tree, bad[1])
+
+
+def fit(parts):
+    """A minimal FIT with its data behind it, as build.sh packs a loader."""
+    strings = b'data-offset\0data-size\0'
+    node = lambda name, inside: struct.pack('>I', 1) + (name + b'\0').ljust(len(name) // 4 * 4 + 4, b'\0') + inside + struct.pack('>I', 2)
+    inside, data = b'', b''
+    for name, part in parts.items():
+        numbers = struct.pack('>8I', 3, 4, 0, len(data), 3, 4, 12, len(part))
+        inside += node(name.encode(), numbers)
+        data += part.ljust(-(-len(part) // 512) * 512, b'\0')
+    body = node(b'', node(b'images', inside)) + struct.pack('>I', 9)
+    size = 56 + len(body) + len(strings)
+    head = struct.pack('>10I', 0xd00dfeed, size, 56, 56 + len(body), 40, 17, 16, 0, len(strings), len(body)) + bytes(16)
+    return (head + body + strings).ljust(-(-size // 4) * 4, b'\0') + data
 
 
 if __name__ == '__main__':
