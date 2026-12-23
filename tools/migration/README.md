@@ -348,6 +348,37 @@ verified SHA-256. [MustardOS storage binding](https://github.com/MustardOS/inter
 may use SD2 rather than SD1. This command does not infer last active
 storage or combine stale copies. No physical device operation.
 
+For MinUI and NextUI, a raw save is named in a flat system-tag
+directory, not by its historical core. The read-only review identifies
+the current stock launcher and exact source ROM filename, but requires
+a separate explicit declaration of the core that actually made the save:
+```sh
+python3 tools/migration/migrate.py minarch-preview scratch/verified-backup scratch/birdos-target scratch/core-routes.tsv
+# After confirming the historical provider, repeat with e.g. --source-core GB=gambatte.
+```
+The initial reviewed path is a plain full-ROM-name `.sav` or `.rtc`
+under `Saves/<TAG>` for the pinned rg35xxplus MinUI or H700 NextUI
+stock launcher. A current stock script and present core binary are
+evidence of current configuration, not proof of the previous writer.
+The user-declared historical provider must agree with that evidence
+and the target route. Override launchers with unreviewed bytes do not
+fall back to stock. Duplicate basenames within a tag, playlist/archive
+alternate names, differing games or saves, and other formats are
+retained. In particular NextUI's `.srm` can be compressed or raw;
+this review does not guess its format or decompress it. No save is
+published by this command.
+
+MinUI source: pinned [raw SRAM/RTC filename and reads/writes](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c#L385-L475),
+[tag save directory](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/minarch/minarch.c#L2938-L2945),
+[custom launcher priority](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/workspace/all/common/utils.c#L75-L107),
+and [GB stock launcher](https://github.com/shauninman/MinUI/blob/dbf89435a5179788418ff3573042cf9c7e75d9e0/skeleton/SYSTEM/rg35xxplus/paks/Emus/GB.pak/launch.sh).
+NextUI source: pinned [save formats and raw/optional compressed writer](https://github.com/LoveRetro/NextUI/blob/b6ec1343c0a2636ddaf2502fde52cff237c67377/workspace/all/minarch/ma_saves.c#L19-L103),
+[alternate archive/game names](https://github.com/LoveRetro/NextUI/blob/b6ec1343c0a2636ddaf2502fde52cff237c67377/workspace/all/minarch/ma_game.c#L19-L74),
+and [H700 GB stock launcher](https://github.com/LoveRetro/NextUI/blob/b6ec1343c0a2636ddaf2502fde52cff237c67377/skeleton/SYSTEM/h700/paks/Emus/GB.pak/launch.sh).
+Only fixed launcher content hashes and provider names are retained
+as source evidence, not upstream implementation code. These are host
+projection checks, not actual handheld or core-build compatibility.
+
 To preview original organization and artwork relationships:
 ```sh
 python3 tools/migration/migrate.py metadata scratch/verified-backup

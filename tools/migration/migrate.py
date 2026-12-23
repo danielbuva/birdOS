@@ -21,6 +21,7 @@ from selection import recommend_selection
 from metadata_preview import preview_metadata
 from pickles_preview import preview_pickles
 from pickles_import import import_pickles
+from minarch_preview import preview_minarch
 from recover import recover_original
 
 
@@ -81,6 +82,11 @@ def prepare_parser():
     pickles_copy.add_argument("routes", type=Path)
     pickles_copy.add_argument("--apply", action="store_true", help="publish reviewed same-provider raw saves")
     pickles_copy.add_argument("--expected-plan", help="exact plan SHA-256 from reviewed preview")
+    minarch = subparsers.add_parser("minarch-preview")
+    minarch.add_argument("backup", type=Path)
+    minarch.add_argument("target", type=Path)
+    minarch.add_argument("routes", type=Path)
+    minarch.add_argument("--source-core", action="append", default=[], help="confirm historical TAG=CORE writer")
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
@@ -126,6 +132,14 @@ def main(argv=None):
             if args.apply and not args.expected_plan:
                 raise MigrationError("review Pickles import first and supply its exact --expected-plan SHA-256")
             result(import_pickles(args.backup, args.target, args.routes, apply=args.apply, expected_plan=args.expected_plan))
+        elif args.command == "minarch-preview":
+            declarations = {}
+            for value in args.source_core:
+                tag, sep, core = value.partition("=")
+                if not sep or not tag or not core or tag in declarations:
+                    raise MigrationError("use one explicit historical provider declaration per TAG=CORE")
+                declarations[tag] = core
+            result(preview_minarch(args.backup, args.target, args.routes, declarations))
         elif args.command == "restore":
             if detect(args.target)["firmware"] != "birdos":
                 raise MigrationError("target needs a recognized birdOS data layout marker")
