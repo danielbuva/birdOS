@@ -438,10 +438,33 @@ and keeps a work directory that is already empty. One with something left in it 
 [check-overlay-upper.py](../tools/cloud/check-overlay-upper.py) repeats it in about ten seconds. It also uses
 the mounted overlay, leaves its work directory dirty and checks the file system afterwards.
 
-**Why it may matter (a hypothesis, not measured on a unit with the patch).** On A `bird-mounts` takes 80 to 150 ms
-instead of about 45 in roughly one start of six, with either menu. Waiting for the journal of a file on
-the card would look like that. Still owed: the complete guest start, then alternating starts on A with the
-`bird-mounts` time of each.
+**Why it matters.** On A `bird-mounts` took 79 to 164 ms instead of about 45 in 12 of 77 starts on 2026-12-23,
+and all 12 had applications ready late: median 890 ms, against 790 in the other 65. In every one of them the random
+numbers were late as well, see the next section. Still owed: the complete guest start, then alternating starts on A.
+
+## Random numbers before PID 1
+
+`trng=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**.
+
+PipeWire and WirePlumber can't go on until the kernel's random numbers are ready. Today that waits for
+[bird-init's seed](SUPERVISOR.md): the old one is credited only once a new one is safely on the card, so the
+audio start waits for one `fsync` through ext4, the loop device, exFAT and the card. On A that ends 670 to 780 ms after Linux
+starts. With 700 ms or later 12 of 23 starts had slow mounts, with less none of 54. The likely reason, not
+proven: that `fsync` commits `/storage`'s journal, and the overlay mounts of the same moment, which also write there, wait for it.
+
+The H700 has its own generator, in the crypto engine whose driver we already load as a module.
+Built in, with its generator switched on, it fills the pool in one request of the driver's probe. `/chosen/rng-seed`
+from the loader would do the same, but needs a loader file and the same generator.
+
+| Guest | Random numbers ready | `getrandom()` in PID 1 |
+| --- | --- | --- |
+| The engine answers | with the driver's probe, 600 ms before PID 1 | 0.2 ms |
+| The engine never answers | as before, nothing waits for it, it gives up after 3 s | 837 ms, the kernel's own way without a seed |
+
+The kernel file grows by 5.8 KB (0.25 ms). [check-random-ready.py](../tools/cloud/check-random-ready.py) repeats both.
+The seed still comes from the card and is mixed in. With the pool already ready nobody needs to wait for its
+replacement, so that write can move behind the start (bird-init, on the start-up branch).
+Still owed: that the real engine answers on A, how long its probe takes, the complete guest start and the start on A.
 
 ## Three-level page tables
 

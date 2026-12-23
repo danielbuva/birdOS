@@ -15,6 +15,7 @@ All of them need base pieces that wait for build 16: app rows, `bird-phone` and 
 | [RomM](#romm) | Saves and the game library on your own RomM server | Written |
 | [Own cloud](#own-cloud) | Saves on your own Nextcloud, NAS or other WebDAV server | Written |
 | [Tailscale](#tailscale) | Reaching a home server from outside | Written. Upstream 1.106.8 without a patch, and our screens |
+| [Second SD card](../apps/backup/README.md) | A backup without Wi-Fi | Written |
 | [Syncthing](#syncthing) | Your own devices, without a server | Written. Upstream 2.2.0 without a patch, and our screens |
 
 Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
