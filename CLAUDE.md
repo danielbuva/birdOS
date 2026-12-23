@@ -78,6 +78,7 @@ only what the task needs:
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
+| How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |
 | Hardware tuning | [tools/a53](tools/a53/README.md) |
 | Cloud VM builds and tests | [tools/cloud](tools/cloud/README.md) |
 | Behavior that must not regress | [DEVICE_PROFILE.md](DEVICE_PROFILE.md), [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
