@@ -6,9 +6,16 @@
  *   bird-playtime report   totals as tab-separated lines
  *   bird-playtime left     seconds left today; exit 10 when time is up
  *
+ *
+ * With PLAYTIME_LIBRARY the screen (screen.c) and the base's limit program
+ * include this file for the same counting.
+ *
  * The journal and the limit are the base's files on the card (Bird/state).
  * The totals are this app's own, in its home on ext4 (docs/APPS.md).
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -369,9 +376,11 @@ static bool save_totals(void)
     return ok;
 }
 
-/* Move finished boots into the totals. The totals remember which boots they
- * hold, so a power cut between the two writes cannot count one twice. */
-static void fold(const char *journal, size_t size)
+/* Set where a game is about to start: count, but write nothing. */
+static bool read_only;
+
+/* Count the finished boots the totals don't hold yet. */
+static bool add_finished(void)
 {
     bool added = false;
     for (size_t i = 0; i < events.n; i++) {
@@ -384,7 +393,14 @@ static void fold(const char *journal, size_t size)
         PUSH(totals.folded, boot);
         added = true;
     }
-    if (added && !save_totals())
+    return added;
+}
+
+/* Move finished boots into the totals. The totals remember which boots they
+ * hold, so a power cut between the two writes cannot count one twice. */
+static void fold(const char *journal, size_t size)
+{
+    if (add_finished() && !save_totals())
         return;
     if (size < TRIM_BYTES)
         return;
@@ -425,9 +441,17 @@ static void read_now(void)
     now_epoch = (value = getenv("BIRD_PLAYTIME_EPOCH")) ? atoll(value) : (long long)time(NULL);
 }
 
+/* Count again from the files, for a program that stays on for a while. */
+static void forget_all(void)
+{
+    totals.days.n = totals.titles.n = totals.title_days.n = totals.folded.n = 0;
+    events.n = 0;
+}
+
 static void collect(void)
 {
     size_t size = 0;
+    forget_all();
     /* Two readers at once would fold the same boot twice. */
     int lock = open(file_path("playtime.lock"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock < 0 || flock(lock, LOCK_EX)) {
@@ -436,7 +460,9 @@ static void collect(void)
     }
     load_totals();
     char *journal = load_journal(&size);
-    if (journal)
+    if (journal && read_only)
+        add_finished();
+    else if (journal)
         fold(journal, size);
     close(lock);
     /* The running boot is added in memory only. */
@@ -445,7 +471,9 @@ static void collect(void)
     free(journal);
 }
 
-struct limits { int daily, bedtime, morning; };
+/* code: up to four buttons of the app kit, none when 0. sleep: at the limit
+ * the handheld sleeps instead of only saying so. */
+struct limits { int daily, bedtime, morning, sleep; char code[8]; };
 
 static int clock_value(const char *s)
 {
@@ -456,7 +484,7 @@ static int clock_value(const char *s)
 /* daily=MINUTES, bedtime=HHMM, morning=HHMM. Missing or 0 minutes: off. */
 static struct limits limits(void)
 {
-    struct limits l = { 0, -1, 7 * 60 };
+    struct limits l = { 0, -1, 7 * 60, 0, "" };
     char line[64];
     FILE *f = fopen(file_path("play-limit"), "r");
     if (!f)
@@ -468,13 +496,37 @@ static struct limits limits(void)
             l.bedtime = clock_value(line + 8);
         else if (!strncmp(line, "morning=", 8))
             l.morning = clock_value(line + 8);
+        else if (!strncmp(line, "sleep=", 6))
+            l.sleep = atoi(line + 6);
+        else if (!strncmp(line, "code=", 5))
+            snprintf(l.code, sizeof(l.code), "%.*s", (int)strcspn(line + 5, "\n"), line + 5);
     }
     fclose(f);
     return l;
 }
 
+/* Time someone allowed on top, for one day: "YYYYMMDD SECONDS UNTIL". UNTIL
+ * lets a game be started during bedtime too. */
+struct extra { long seconds; long long until; };
+
+static struct extra extra(void)
+{
+    struct extra x = { 0, 0 };
+    int date = 0;
+    long seconds = 0;
+    long long until = 0;
+    FILE *f = fopen(file_path("play-extra"), "r");
+    if (!f)
+        return x;
+    if (fscanf(f, "%d %ld %lld", &date, &seconds, &until) == 3 &&
+        date == (now_epoch >= PLAUSIBLE ? date_of(now_epoch, NULL) : 0))
+        x = (struct extra){ seconds, until };
+    fclose(f);
+    return x;
+}
+
 /* Seconds until a limit is reached, 0 when it is, -1 without one. */
-static long seconds_left(void)
+static long __attribute__((unused)) seconds_left(void)
 {
     struct limits l = limits();
     long left = -1;
@@ -483,7 +535,7 @@ static long seconds_left(void)
         /* Without a clock only this boot can be told apart from before. */
         int today = clock ? date_of(now_epoch, NULL) : 0;
         long used = clock ? day_of(today)->screen : now_up;
-        left = l.daily * 60L - used;
+        left = l.daily * 60L + extra().seconds - used;
         if (left < 0)
             left = 0;
     }
@@ -495,12 +547,16 @@ static long seconds_left(void)
         int until = (l.bedtime - now + 1440) % 1440;
         bool night = (now - l.bedtime + 1440) % 1440 < (l.morning - l.bedtime + 1440) % 1440;
         long bed = night ? 0 : until * 60L - tm.tm_sec;
+        long long allowed = extra().until - now_epoch;
+        if (allowed > bed && allowed <= 3600)
+            bed = allowed;
         if (left < 0 || bed < left)
             left = bed;
     }
     return left;
 }
 
+#ifndef PLAYTIME_LIBRARY
 static void report(void)
 {
     bool clock = now_epoch >= PLAUSIBLE;
@@ -544,3 +600,4 @@ int main(int argc, char **argv)
     printf("%ld\n", left);
     return left ? 0 : TIME_UP;
 }
+#endif
