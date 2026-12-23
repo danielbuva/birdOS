@@ -88,6 +88,8 @@ static int app_line(const char **at, const char *key, char *buffer, size_t size,
         buffer[n] = 0;
         char *next = buffer;
         int count = 0;
+        for (int i = 0; i < APP_FIELDS; i++)
+            field[i] = NULL;
         while (next && count < APP_FIELDS)
             field[count++] = strsep(&next, "\t");
         if (!next && !strcmp(field[0], key))
