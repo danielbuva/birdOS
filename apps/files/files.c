@@ -481,6 +481,9 @@ static const char *amount(unsigned long long n)
 static void add_entry(int folder, const char *name)
 {
     struct stat info;
+    /* A path cut short could name another file, so such a name isn't shown. */
+    if (strlen(here) + strlen(name) + 2 > FILES_PATH)
+        return;
     if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) || (!S_ISDIR(info.st_mode) && !S_ISREG(info.st_mode)))
         return;
     if (entry_count % 256 == 0) {
