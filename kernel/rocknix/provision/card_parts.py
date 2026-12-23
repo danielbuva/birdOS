@@ -139,7 +139,9 @@ def about(data, clusters, length, file):
         wait[group] = min(wait.get(group, int(size)), int(size))
     return app["id"], dict(name=app["name"], about=app["about"], place=app["row"][0][0], license=app["license"],
                            source=app["source"], needs=[n[0] for n in app["needs"]], later=sum(wait.values()),
-                           job=app.get("job"), pick=app.get("pick"), lines=tool.installed(app, length))
+                           job=app.get("job"), pick=app.get("pick"), lines=tool.installed(app, length),
+                           # A theme says so, and the page lists it apart.
+                           **({"menu": app["menu"]} if app.get("menu") else {}))
 
 
 def split(image, out, name, pack_directory, choices, tiles, apps=None):

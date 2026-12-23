@@ -634,18 +634,19 @@ class Chooser(unittest.TestCase):
         ids = self.card()
         plan = json.loads(self.files["card/card.json"])
         self.assertFalse(self.offer["parts"]["apps"])
-        at, raw = plan["raw"], b"\x85\x85\xff" + b" " * 1000
-        plan.update(raw=at + len(raw), list=[at + 3, 1000], apps={})
+        at, raw = plan["raw"], b"\x85\x85\x85\xff" + b" " * 1000
+        plan.update(raw=at + len(raw), list=[at + 4, 1000], apps={})
         self.files["card/list"] = raw
         plan["parts"].append(dict(file="list", bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), raw=len(raw), at=at))
         for n, (app, name, more) in enumerate((("tiny", "Tiny Web", {"pick": "FAST, BUT NO VIDEO", "later": 5_000_000}),
-                                               ("aweb", "A Web", {"pick": "OPENS EVERY PAGE"}))):
+                                               ("aweb", "A Web", {"pick": "OPENS EVERY PAGE"}),
+                                               ("night", "Night", {"menu": "1", "job": None, "needs": []}))):
             body = gzip.compress(app.encode() * 1000, mtime=0)
             self.files["card/" + app] = body
             plan["parts"].append(dict(file=app, bytes=len(body), sha256=hashlib.sha256(body).hexdigest(),
                                       raw=len(app) * 1000, pack="app:" + app))
             plan["raw"] += len(app) * 1000
-            plan["apps"][app] = {"bytes": len(app) * 1000, "entries": [at + n], "bits": [at + 2, n, 1], "name": name,
+            plan["apps"][app] = {"bytes": len(app) * 1000, "entries": [at + n], "bits": [at + 3, n, 1], "name": name,
                                  "about": "A browser", "needs": ["wifi"], "later": 0, "job": "web",
                                  "lines": [f"app\t{app}\t1\t1.0\t{len(app) * 1000}\t{name.upper()}", f"row\t{app}\ttools\tWEB"], **more}
         data = json.dumps(plan).encode()
@@ -668,11 +669,17 @@ class Chooser(unittest.TestCase):
         out = gzip.decompress(self.download(".img.gz"))
         self.assertIn("card/tiny", self.requests)
         self.assertNotIn("card/aweb", self.requests)
-        self.assertEqual(out[at:at + 3], b"\x85\x05\xfd")
-        text = out[at + 3:at + 1003].decode()
+        self.assertEqual(out[at:at + 4], b"\x85\x05\x05\xf9")
+        text = out[at + 4:at + 1004].decode()
         self.assertTrue(text.startswith("bird-apps 1\napp\ttiny\t1\t1.0\t4000\tTINY WEB\nrow\ttiny\ttools\tWEB\npad\t"))
         self.assertTrue(text.endswith("  \nend\t3\n"))
-        self.assertEqual(out[at + 1003:], b"tiny" * 1000 + bytes(4000))
+        self.assertEqual(out[at + 1004:], b"tiny" * 1000 + bytes(4000) + bytes(5000))
+        # A theme stands apart and is counted as one.
+        theme = self.page.locator("#theme-list input")
+        self.assertEqual(theme.evaluate_all("els => els.map(e => e.value)"), ["night"])
+        theme.check()
+        expect(self.page.locator("#sum-detail")).to_contain_text("1 app · 1 theme")
+        theme.uncheck()
         boxes.nth(1).uncheck()
         self.assertNotIn("apps=", self.page.url)
 

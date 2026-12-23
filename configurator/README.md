@@ -43,6 +43,10 @@ Under the choices, "How installing works" gives the four steps of
 computer. Change both together. A download shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
 
+Apps in the image ([APPS](../docs/APPS.md)) are listed while `parts.apps` is on. A
+package with a `menu` line is a theme and gets a section of its own. It goes onto the
+card the same way, and the person picks it on the handheld.
+
 Unhide an option only when it changes what ends up on the card. The
 release page workflow leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
