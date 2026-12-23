@@ -61,6 +61,15 @@ nothing on balance: it starts about 67 ms later after Linux begins, but Linux be
 
 With [the other ideas](LOADER_STUDY.md#how-low-it-can-go) the usable menu would come at about 0.32 to 0.36 s after a restart instead of today's 0.63 on A (E). It replaces the row "a start kernel of 3 MB".
 
+**`bird-boot`'s side, read by its owner:** nothing stops one read of 3.9 MB. It needs about 60 list entries, 5.9 MB already goes through one command on A,
+and the archive's place allows 32 MB. What the prototype has to keep to:
+
+- Archive and late code lie in one run of sectors. `bird-boot` waits for any other file as before, so the updater has to place this one in one piece too.
+- Unpacking 7.4 MB takes about 73 ms on one core (E, at the optimizer's 102 MB/s). It fits beside the 129 ms of arrival only if it goes along piece by piece.
+- The mark in each piece finds data that never came, not damaged data. The late code needs its own checksum, checked before its pages are switched on. One per piece lets early pieces be used early.
+- A waiting fault uses the same 3 s limit as the archive and ends in the same restart.
+- Data and instruction caches are cleared for the late region before anything in it runs.
+
 ### Has anyone done it?
 
 - **Fetching kernel code on demand: yes, as research.** [Cold code swapping](https://www.academia.edu/28754364/Linux_Kernel_Compaction_through_Cold_Code_Swapping)
