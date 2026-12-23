@@ -476,10 +476,12 @@ is on a handheld yet. Run again on 2026-12-23:
 | The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
 | The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22. Its code has not changed since |
 
-### Installing it on B, C, then A
+### Installing it, one handheld at a time
 
 Build with `release.sh` as it is, FOLLOWS 3, a build number no card has seen. It signs
-without `--packs`, so every card gets everything.
+without `--packs`, so every card gets everything. Its complete guest start has to pass
+before any handheld gets it. `KERNEL` in the build must start with the bytes `28 b5 2f fd`
+(zstd). A card that is written fresh needs none of the steps below.
 
 1. Note the running build, the battery (at least 30%, or 20% while charging) and free
    space: twice the update file plus 64 MB, beside the file itself. List the sizes and
@@ -502,6 +504,8 @@ without `--packs`, so every card gets everything.
    - Only the old and the new build are in `Bird/runtime` and `bird-releases`, no
      `.installing` folder, no `Bird/incoming/update`, and the update file is gone.
    - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
+     Measure from the second start: the first one after an update checks all of BIRD
+     ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
 6. On C only, once: Tools > Update, B, then A goes back to build 13. Check it started,
    copy the file again and install again.
 7. After all checks on a unit: Tools > Update, A keeps the build and deletes the old one.
