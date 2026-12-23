@@ -16,7 +16,8 @@
    "source": false,
    "background": false,
    "styles": false,
-   "menu": true
+   "menu": true,
+   "apps": false
   },
   "base_bytes": 171024384,
   "choices": [

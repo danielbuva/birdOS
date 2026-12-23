@@ -150,6 +150,12 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# RetroArch's six overlays on /storage without a write to it at each start. Off
+# until the complete guest and A have run it.
+known_upper=0
+if [ "$known_upper" = 1 ]; then
+    recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
@@ -259,6 +265,18 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# The kernel's own names and the exports no module of this build uses: about 0.5
+# of 5.9 MB that every start reads before the menu. Crash logs then hold
+# addresses, and kernel-names.py puts the names back from this build's
+# System.map. BUG and WARN lose their file and line the same way. MODVERSIONS
+# stays: a kernel tried from memory must not load modules that don't fit it.
+# Off until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
+nameless=0
+if [ "$nameless" = 1 ]; then
+    absent+=' KALLSYMS DEBUG_BUGVERBOSE'
+    for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
+    scripts/config --enable TRIM_UNUSED_KSYMS
+fi
 # Three-level page tables, one step less on a deep TLB miss and two pages less
 # for each process. Off until B has played on it
 # (docs/KERNEL_SPECIALIZATION.md#three-level-page-tables).
@@ -284,6 +302,7 @@ done
 for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
     ! grep -q "^CONFIG_$option=" .config || { echo "$option is still enabled" >&2; exit 1; }
 done
+[ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.

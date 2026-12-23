@@ -36,6 +36,20 @@ static const struct part { const char *name, *path, *title; } parts[] = {
     { "save-import", "/usr/lib/bird-import", "SAVE IMPORT" },
 };
 
+/* As bird-init does for SYSTEM's loop: squashfs reads whole blocks itself, so
+ * read-ahead only queues blocks nobody asked for (docs/SUPERVISOR.md). Left
+ * on, a start from a part would be slower than the same start from SYSTEM. */
+static void no_read_ahead(int number)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "/sys/block/loop%d/queue/read_ahead_kb", number);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0 || write(fd, "0", 1) != 1)
+        printf("Bird part read-ahead stays on loop=%d\n", number);
+    if (fd >= 0)
+        close(fd);
+}
+
 static bool mount_archive(int fd, const char *dir)
 {
     int control = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
@@ -54,6 +68,8 @@ static bool mount_archive(int fd, const char *dir)
     bool ok = !ioctl(loop, LOOP_CONFIGURE, &setup) &&
               !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
     close(loop);
+    if (ok)
+        no_read_ahead(number);
     return ok;
 }
 

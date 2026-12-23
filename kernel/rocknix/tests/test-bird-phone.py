@@ -7,6 +7,7 @@ import hmac
 import http.client
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -38,6 +39,9 @@ def until(test, seconds=20):
 def main():
     if sys.platform != "linux":
         print("SKIP: netlink and inotify are Linux's")
+        sys.exit(77)
+    if not shutil.which(CC):
+        print(f"SKIP: no {CC} on this host")
         sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-phone.") as temporary:
         temporary = Path(temporary)

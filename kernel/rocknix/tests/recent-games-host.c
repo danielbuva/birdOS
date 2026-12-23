@@ -303,8 +303,8 @@ static void at_song(void) {
     active_media_category = 0U;
     selection = 1U;
 }
-static void one_page(void) { expect(recent_shown() == 9U && !recent_pages(), "not one screen"); }
-static void two_pages(void) { expect(recent_shown() == 18U && recent_pages(), "not two screens"); }
+static void one_page(void) { expect(recent_shown() == 9U && !view_has_pages(), "not one screen"); }
+static void two_pages(void) { expect(recent_shown() == 18U && view_has_pages(), "not two screens"); }
 static void four_pages(void) { expect(recent_shown() == 36U, "not four screens"); }
 static void label_off(void) { expect(!strcmp(current_selected_text(), "RECENT LIST: OFF"), "wrong label"); }
 static void label_9(void) { expect(!strcmp(current_selected_text(), "RECENT LIST: 9"), "wrong label"); }
@@ -685,6 +685,190 @@ static void by_letter(void) {
     run(script, 0);
 }
 
+/* Rows that installed apps bring (docs/MENU.md). */
+#define APPS "installed.tsv"
+static void on_row(u32 page, const char *label) {
+    expect(view == VIEW_MENU && menu_page == page && !strcmp(current_selected_text(), label),
+           label);
+}
+static u32 app(const char *address) {
+    return find_item(address, (u32)strlen(address));
+}
+static void open_page(u32 page) { (void)go_to_menu_page(page, 0U); }
+static void at_tools(void) { open_page(MENU_NODE_TOOLS); }
+static void at_music(void) { open_page(MENU_NODE_CREATE_MUSIC); }
+static void at_favorites(void) { view = VIEW_FAVORITES; selection = 0U; }
+static void press_y(void) { key(BTN_NORTH, 1); key(BTN_NORTH, 0); }
+static void press_r1(void) { key(H700_BTN_TR, 1); key(H700_BTN_TR, 0); }
+static void on_clock(void) { on_row(MENU_NODE_TOOLS, "CLOCK"); }
+static void on_timer(void) { on_row(MENU_NODE_TOOLS, "TIMER"); }
+static void on_kerf(void) { on_row(MENU_NODE_CREATE_MUSIC, "KERF"); }
+static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_CREATE,
+                                      "an emptied page did not lead back to its root"); }
+static void no_apps(void) {
+    expect(menu_node_count == MENU_NODE_COUNT, "a row without an app");
+    expect(!menu_node_leads_somewhere(MENU_NODE_TOOLS) && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
+               !menu_node_leads_somewhere(MENU_NODE_CREATE_MUSIC), "a page without anything on it");
+}
+static void rows_in_place(void) {
+    u32 clock = app("app:clock"), radio = app("app:radio"), manager = app("app:manager");
+    expect(menu_node_count == MENU_NODE_COUNT + 6U, "the wrong number of app rows");
+    expect(app("app:clock/timer") != ITEM_NONE && app("app:broken") == ITEM_NONE, "the wrong rows");
+    /* A page this build does not have, and one nothing may be put on. */
+    expect(menu_node[app("app:kerf") & ITEM_INDEX].parent == MENU_NODE_CREATE_MUSIC &&
+               menu_node[app("app:later") & ITEM_INDEX].parent == MENU_NODE_TOOLS &&
+               menu_node[manager & ITEM_INDEX].parent == MENU_NODE_MANAGE_CONTENT, "on the wrong page");
+    expect(item_can_be_recent(clock) && item_can_be_favorite(clock) && item_can_be_favorite(radio) &&
+               !item_can_be_recent(manager) && !item_can_be_favorite(manager), "wrong lists");
+}
+/* An app on Listen comes before the albums, and the albums still open. */
+static void listen_starts_with_radio(void) {
+    media_section = CATALOG_MEDIA_SECTION_LISTEN;
+    view = VIEW_MEDIA_CATEGORIES;
+    selection = 0U;
+    expect(!strcmp(current_selected_text(), "RADIO") && current_count() == 1U + catalog.listen_count &&
+               item_on_row(1U) == (ITEM_CATEGORY | catalog.listen_first) &&
+               item_on_row(current_count()) == ITEM_NONE, "Listen has the wrong rows");
+}
+static void first_album(void) {
+    expect(view == VIEW_MEDIA_CATEGORIES && selection == 1U, "not back on the album");
+}
+static void in_album(void) {
+    expect(view == VIEW_MEDIA_ENTRIES && active_media_category == catalog.listen_first, "the wrong album opened");
+}
+static void on_radio(void) {
+    expect(view == VIEW_MEDIA_CATEGORIES && selection == 0U, "not back on RADIO");
+}
+static void like_a_full_picture(void) {
+    static u32 now[sizeof(pixels) / 4U];
+    memcpy(now, pixels, sizeof(pixels));
+    draw_screen();
+    expect(!memcmp(now, pixels, sizeof(pixels)), "the screen differs from a full picture");
+}
+static void on_tenth(void) { on_row(MENU_NODE_TOOLS, "APP 9"); expect(view_has_pages(), "no second page"); }
+static void on_last(void) { on_row(MENU_NODE_TOOLS, "APP 31"); }
+static void favorite_clock(void) {
+    expect(favorites_loaded && favorite_rows() == 1U && favorite_item(0U) == app("app:clock"), "CLOCK is no favorite");
+}
+static void press_up(void) { key(BTN_DPAD_UP, 1); key(BTN_DPAD_UP, 0); }
+static void redraw(void) { draw_screen(); }
+static void nothing_left_but_games(void) {
+    expect(favorites_loaded && !favorite_rows() && recent_count == 2U, "a removed app is still in a list");
+}
+static void nothing_left(void) {
+    expect(favorites_loaded && !favorite_rows() && recent_loaded && recent_count == 1U,
+           "a removed app is still in a list");
+}
+static int holds(const char *name, const char *text) {
+    struct file *f = find(name, 0);
+    if (!f || f->size >= sizeof(f->data)) return 0;
+    f->data[f->size] = 0;
+    return strstr(f->data, text) != 0;
+}
+static void app_line(char *text, size_t size, const char *address, const char *page, const char *label) {
+    size_t used = strlen(text);
+    snprintf(text + used, size - used, "row\t%s\t%s\t%s\n", address, page, label);
+}
+
+static void installed_apps(void) {
+    static const char apps[] =
+        "bird-apps 1\n"
+        "app\tclock\t1.0\tsomething the menu does not read\n"
+        "row\tclock\ttools.clock\tCLOCK\n"
+        "row\tclock/timer\ttools\tTIMER\n"
+        "on\tboot\tclock\n"
+        "row\tkerf\tcreate.music.trackers\tKERF\n"
+        "row\tradio\tlisten\tRADIO\n"
+        "row\tmanager\tmanage.content\tMANAGER\n"
+        "row\tlater\tquit\tLATER\n";
+    static const char *const broken[] = {
+        "row\tclock\ttools\tTWICE\n", "row\tportmaster\ttools\tA FIXED NAME\n",
+        "row\tBroken\ttools\tX\n", "row\tbroken\ttools\n", "row\tbroken\ttools\t\n",
+        "row\tbroken\ttools\tsmall\n", "row\tbroken\ttools\tMORE THAN 18 LETTERS\n",
+        "row\tbroken\ttools\tX\tY\n", "row\tbroken/\ttools\tX\n", "row\t/broken\ttools\tX\n",
+        "row\tbroken/a/b\ttools\tX\n", "row\t\ttools\tX\n", "row\n", "\n",
+        "row\tbroken-broken-broken-broken-broken-broken\ttools\tX\n",
+    };
+    static char text[8193];
+    size_t used;
+    u32 lines = 8U;
+
+    scenario = "no app";
+    new_card();
+    RUN(0, {5000, no_apps}, {6000, no_apps}, {6001, done});
+
+    scenario = "installed apps";
+    snprintf(text, sizeof(text), "%s", apps);
+    for (u32 i = 0; i < sizeof(broken) / sizeof(broken[0]); i++, lines++)
+        strcat(text, broken[i]);
+    used = strlen(text);
+    snprintf(text + used, sizeof(text) - used, "end\t%u\n", lines);
+    put(APPS, text);
+    RUN(ACTION_OPEN_APP, {5000, rows_in_place}, {6000, at_tools}, {6001, on_clock}, {6002, press_y},
+        {6003, favorite_clock}, {6004, press_down}, {6005, on_timer}, {6006, press_a});
+    expect(holds("bird-launch-request", "clock/timer\n") && find("bird-launch-request", 0)->size == 12U,
+           "the request does not say which app");
+    expect(holds("favorites.txt", "app:clock\n") && holds(LOG, "app:clock/timer\n"), "not saved by address");
+    RUN(ACTION_OPEN_APP, {5000, on_timer}, {5001, like_a_full_picture}, {5002, favorite_clock},
+        {6000, at_music}, {6001, on_kerf}, {6002, press_a});
+    expect(holds("bird-launch-request", "kerf\n"), "the wrong app was asked for");
+    RUN(ACTION_OPEN_APP, {5000, on_kerf}, {6000, listen_starts_with_radio}, {6001, press_down},
+        {6002, press_a}, {6003, in_album}, {6004, press_b}, {6005, first_album},
+        {6006, listen_starts_with_radio}, {6007, press_a});
+    RUN(0, {5000, on_radio}, {6000, press_b}, {6001, press_menu}, {6002, done});
+    play(0);
+
+    scenario = "half a list of apps";
+    text[used] = 0;
+    for (u32 i = 0; i < 5U; i++) {
+        text[used] = 0;
+        strcat(text, (const char *[]){ "", "end\t", "end\t99\n", "end\t23", "end\t23\nrow\n" }[i]);
+        put(APPS, text);
+        restart();
+        RUN(0, {6000, no_apps}, {6001, done});
+    }
+
+    /* The app is gone, and so are its row and entries. Its lines stay. */
+    scenario = "a removed app";
+    put(APPS, "bird-apps 1\nend\t0\n");
+    restart();
+    RUN(0, {6000, nothing_left}, {6001, at_favorites}, {6002, press_b}, {6003, done});
+    play(1);
+    expect(holds("favorites.txt", "app:clock\n") && holds(LOG, "app:clock/timer\n"), "a line of the person is lost");
+    snprintf(text, sizeof(text), "%send\t8\n", apps);
+    put(APPS, text);
+    RUN(0, {6000, favorite_clock}, {6001, done});
+
+    /* Removed while its menu was away, as the store does. */
+    scenario = "an app removed from its own page";
+    RUN(ACTION_OPEN_APP, {6000, at_music}, {6001, press_a});
+    put(APPS, "bird-apps 1\nend\t0\n");
+    RUN(0, {5000, music_gone}, {5001, like_a_full_picture}, {6000, no_apps}, {6001, nothing_left_but_games},
+        {6002, done});
+    put(APPS, text);
+    RUN(ACTION_OPEN_APP, {6000, at_tools}, {6001, press_down}, {6002, press_a});
+    put(APPS, "bird-apps 1\nrow\tkerf\tcreate.music\tKERF\nrow\tclock\ttools\tCLOCK\nend\t2\n");
+    /* The star comes with the next move, as for every other row. */
+    RUN(0, {5000, on_clock}, {6000, favorite_clock}, {6001, press_down}, {6002, like_a_full_picture},
+        {6003, done});
+
+    scenario = "more apps than fit a page";
+    snprintf(text, sizeof(text), "bird-apps 1\n");
+    for (u32 i = 0; i < 40U; i++) {
+        char address[16], label[16];
+        snprintf(address, sizeof(address), "app-%u", i);
+        snprintf(label, sizeof(label), "APP %u", i);
+        app_line(text, sizeof(text), address, "tools", label);
+    }
+    strcat(text, "end\t40\n");
+    put(APPS, text);
+    RUN(ACTION_OPEN_APP, {6000, at_tools}, {6001, press_r1}, {6002, on_tenth}, {6004, press_a});
+    RUN(0, {5000, on_tenth}, {5001, like_a_full_picture}, {6000, press_down}, {6001, like_a_full_picture},
+        {6002, at_tools}, {6003, redraw}, {6004, press_r1}, {6005, like_a_full_picture}, {6006, at_tools},
+        {6007, redraw}, {6008, press_up}, {6009, on_last}, {6010, like_a_full_picture}, {6011, done});
+    printf("ok - installed apps bring their rows, and leave nothing in the menu when they go\n");
+}
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
@@ -696,6 +880,7 @@ int main(void) {
     brightness_chord();
     damaged_logs();
     long_log();
+    installed_apps();
     power_cuts();
     go_on_after_power_off();
     by_letter();

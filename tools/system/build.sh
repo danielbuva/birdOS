@@ -165,10 +165,14 @@ case "$cmd" in
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
                 -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro")
+        # The app store draws with the app kit (docs/APPS.md).
+        extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
-        done ;;
+        done
+        # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
+        extra+=(-v "$repo/tools/phone:/phone:ro" -v "$repo/apps/kit:/kit:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in

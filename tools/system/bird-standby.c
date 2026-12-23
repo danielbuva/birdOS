@@ -632,6 +632,8 @@ static void report(void)
     fclose(f);
 }
 
+#include "bird-amp.h"
+
 static void park(void)
 {
     if (*saved.cpu)
@@ -641,6 +643,8 @@ static void park(void)
     for (unsigned i = 0; i < 3 && !waking(); i++)
         if (saved.parked & (1u << i))
             set_level(online[i], 0);
+    if (!waking())
+        amp_off();
 }
 
 static void unpark(void)
@@ -681,6 +685,7 @@ static bool restore(void)
     record("restored");
     set_level(GREEN, saved.green);
     set_level(RED, saved.red);
+    amp_back();
     unmute();
     if (!panel || !ok)
         return false;

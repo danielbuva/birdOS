@@ -14,9 +14,9 @@ listen	LISTEN	list	listen
 read	READ	list	read
 watch	WATCH	list	watch
 create	CREATE	page
-create.art	ART	later
-create.music	MUSIC	later
-create.writing	WRITING	later
+create.art	ART	apps
+create.music	MUSIC	apps
+create.writing	WRITING	apps
 tools	TOOLS	page
 tools.files	FILES	later
 tools.web	WEB	later
