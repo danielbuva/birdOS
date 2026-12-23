@@ -547,6 +547,24 @@ processor's CRC instruction ([gearsystem-start.patch](../tools/system/gearsystem
 byte, 512 KB start 4 ms sooner on a Game Gear and 2 ms on a PC Engine, not measured on a unit. 3,000 random pieces give the same sums as
 the plain definition, on ARM in QEMU, with the instruction and without. RetroArch's own sum has used it already.
 
+### Atari 2600: 61 hidden pictures before the first
+
+Stella tells PAL from NTSC by playing 61 pictures of the game before it shows one, and drew them clock by clock.
+[stella-start.patch](../tools/system/stella-start.patch) stops when the pictures left cannot change the answer
+(after 36 of an ordinary game) and draws none of them. In play an object that draws nothing moves on in one step
+and playfield and background go four pixels at a time. The sound's batch is taken from Stella 8.
+
+| Instructions on x86, millions | Before | Now |
+| --- | --- | --- |
+| Start and first picture, 4 KB program | 939 | 83 |
+| Start and first picture, 32 to 64 KB programs | 845 to 1,179 | 108 to 440 |
+| One picture in play, light and heavy program | 8.6 and 19.1 | 4.7 and 14.9 |
+
+On a unit that should be most of a second sooner, not measured yet. Pictures, sound, memory and saved positions are
+the same in the project's five test programs, 40 random ones and 48 that write to every register of the picture chip
+at random, and positions go both ways. The answer is the same in 140 programs that change their picture height
+midway. `check-continuity.py stella` passes built for the A53 in QEMU.
+
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
 Rootless current prepared Gearsystem and Beetle PCE Fast binaries

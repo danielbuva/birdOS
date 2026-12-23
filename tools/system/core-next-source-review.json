@@ -568,7 +568,8 @@
     "license": "GPL-2.0 (License.txt, referenced by emulator source); separately bundled notices",
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/stella-lr/patches/001-aarch64.patch",
-      "tools/system/stella-state.patch"
+      "tools/system/stella-state.patch",
+      "tools/system/stella-start.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "9401f12e95980e5912ea1c91f68c40bb04b7847d379b2ad52ff76e88ecb6e991"

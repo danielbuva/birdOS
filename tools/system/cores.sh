@@ -124,7 +124,8 @@ cores_prepare_source() {
         # Gearsystem's sound chip.
         stella|fuse|gearsystem)
             recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0
-            if [[ $core = gearsystem ]]; then recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0; fi ;;
+            if [[ $core = gearsystem ]]; then recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0; fi
+            if [[ $core = stella ]]; then recipe_patch "$recipe/stella-start.patch" -p1 --fuzz=0; fi ;;
         # A sound thread that can sleep, off by default.
         yabasanshiro)
             sed -i 's/\r$//' yabause/src/yabause.c

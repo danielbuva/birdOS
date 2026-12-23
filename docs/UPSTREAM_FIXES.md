@@ -91,6 +91,7 @@ One core at a time.
 | Beetle PCE Fast | Faster tile cache and memory fixes |
 | Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
 | Genesis Plus GX | Mega CD timing and checks on damaged states |
+| Stella | Version 8, due in December: about 10% less work for picture and sound, a game that jams the CPU no longer hangs the core, SaveKey and AtariVox saves, Star Raiders' keypad. Its states are new, so ours need a new number and [our sound block](../tools/system/stella-state.patch) a new version. Keep [our start](../tools/system/stella-start.patch): version 8 still plays all 61 pictures |
 | Beetle VB | Load leak, faster drawing and memory access (December, after ROCKNIX's version) |
 | Nestopia | Sound accuracy and state fixes |
 | NeoCD | Sound driver fixes and fewer environment look-ups |
