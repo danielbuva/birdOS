@@ -20,6 +20,7 @@ import sync_screen as S  # noqa: E402
 PHONE = """#!/bin/sh
 case $1 in
 online) echo x >>"$HOME/wifi"; [ ! -e "$HOME/no-wifi" ] || exit 78; echo "ready 10.0.0.2 locked"; cat >/dev/null ;;
+ask) grep -q "^text.address.Address of your RomM" "$2" && printf "address\\t%s\\n" "$LAB" ;;
 esac
 """
 
@@ -76,9 +77,10 @@ class Screens(T.Server):
         bin_.mkdir(exist_ok=True)
         (bin_/"bird-phone").write_text(PHONE)
         (bin_/"bird-phone").chmod(0o755)
-        old = {k: os.environ.get(k) for k in ("PATH", "HOME")}
-        self.addCleanup(lambda: os.environ.update(old))
-        os.environ.update(PATH=f"{bin_}:{old['PATH']}", HOME=str(self.home))
+        old = os.environ["HOME"]
+        self.addCleanup(lambda: os.environ.update(HOME=old))
+        os.environ["HOME"] = str(self.home)
+        S.PHONE = str(bin_/"bird-phone")
         S.DATA, S.RUN = self.one.data, self.one.run
         S.ROUTES = (ROOT/"kernel/rocknix/stock-root/run-content.sh",)
 
@@ -108,15 +110,17 @@ class Screens(T.Server):
         self.put(self.one, T.GAME, T.save(1))
         self.lab.add(3, T.save(2), "phone", core="gambatte")
 
+        os.environ["LAB"] = self.lab.address
+
         def allow():
             self.lab.allowed = True
-        who = self.person(("CONNECT TO ROMM", row(0)), ("ADDRESS OF YOUR ROMM", "text\t" + self.lab.address),
+        who = self.person(("CONNECT TO ROMM", row(0)), ("ADDRESS OF YOUR ROMM", "back"), ("CONNECT TO ROMM", row(1)),
                           ("ABCD-2345", allow), ("AFTER A GAME", "yes"), ("DONE", "back"), ("SYNC NOW", "back"),
                           signed_in=False)
         self.assertIn(("SENT", "1", "RECEIVED", "1"), [tuple(map(str, p[4:8])) for p in who.pages])
         self.assertEqual(self.path(self.one, T.CLOCKED).read_bytes(), T.save(2))
         state = self.state()
-        self.assertTrue(state["after"])
+        self.assertTrue(state["after"] and (self.home/"auto").exists())
         self.assertEqual((self.home/"sign-in.json").stat().st_mode & 0o777, 0o600)
         self.assertNotIn("secret", str(who.pages))
 
@@ -177,9 +181,12 @@ class Screens(T.Server):
     def test_get_a_game(self):
         number = self.lab.add_game(1, "New One.gba", {"New One.gba": T.save(5, 90000)})
         self.lab.add(number, T.save(6), "phone")
+        os.environ["BIRD_CHANGED"] = str(self.home/"changed")
+        self.addCleanup(os.environ.pop, "BIRD_CHANGED")
         who = self.person(("SYNC NOW", row(1)), ("GET GAMES", row(1)), ("Game Boy Advance", row(0)), ("Game Boy Advance", "back"),
                           ("GET GAMES", "back"), ("SYNC NOW", "back"))
         self.assertIn("HERE", [p for p in who.pages if "New One" in p][-1])
+        self.assertTrue((self.home/"changed").exists())
         self.assertEqual((self.one.data/"ROMS/GBA/New One.gba").read_bytes(), T.save(5, 90000))
         self.assertEqual(self.path(self.one, "GBA/New One.gba").read_bytes(), T.save(6))
 
@@ -187,7 +194,7 @@ class Screens(T.Server):
         T.engine.write_state(self.home/"sign-in.json", {
             "origin": self.lab.address, "token": "secret", "device": "one", "after": True, **state})
         before = self.wifi()
-        self.assertEqual(S.after_game(romm_app.Romm, title), 0)
+        self.assertEqual(S.in_background(romm_app.Romm, title), 0)
         return self.wifi() - before
 
     def test_after_a_game(self):
@@ -204,7 +211,11 @@ class Screens(T.Server):
         self.put(self.one, T.GAME, T.save(3))
         self.assertEqual(self.after(address), 1)
         self.assertEqual(self.path(self.one, T.GAME).read_bytes(), T.save(3))
-        self.assertEqual(self.state()["waiting"], 1)        # the row in the menu says so
+        self.assertEqual(self.state()["waiting"], 1)        # the app's first row says so
+        self.lab.add(2, T.save(4), "phone")
+        self.assertEqual(self.after(None), 1)               # Wi-Fi came on for something else
+        self.assertEqual(self.path(self.one, T.OTHER).read_bytes(), T.save(4))
+        self.assertEqual(self.path(self.one, T.GAME).read_bytes(), T.save(3))
 
 
 if __name__ == "__main__":

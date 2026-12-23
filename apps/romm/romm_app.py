@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """RomM: sign in to a person's own server, keep saves in step, fetch games."""
+import os
+from pathlib import Path
 import time
 
-from sync_screen import App, Trouble, after_game, day, handheld, start  # noqa: F401 (bin/romm uses two)
+from sync_screen import App, Trouble, handheld, in_background, start  # noqa: F401 (bin/romm* use two)
 
 LETTERS_FROM = 300              # a longer list opens by first letter
 
@@ -33,7 +35,7 @@ class Romm(App):
             if pick[1] == 0:
                 typed = self.screen.text("ADDRESS OF YOUR ROMM", "192.168.1.20:8080", old)
             else:
-                typed = (self.on_phone("ROMM", ("text", "Address of your RomM", old)) or {}).get("Address of your RomM")
+                typed = (self.on_phone("ROMM", ("text", "address", "Address of your RomM", old)) or {}).get("address")
             if typed and typed.strip():
                 return typed
 
@@ -163,6 +165,8 @@ class Romm(App):
             def job(note):
                 card, store = self.card(), self.store()
                 title = store.download(card, number, folder, note)
+                if changed := os.environ.get("BIRD_CHANGED"):
+                    Path(changed).touch()       # the menu reads its lists again
                 note("Getting its save", 1, 1)
                 try:            # the game counts, its save comes with the next sync too
                     from sync_engine import Sync

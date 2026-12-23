@@ -22,7 +22,7 @@ DATA = Path("/storage/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
-PHONE = "bird-phone"
+PHONE = "/flash/bird/bird-phone"
 SAVING = 30                     # seconds a finished game may still be writing
 
 
@@ -153,6 +153,11 @@ class App:
         from sync_engine import write_state
         self.state.update(more)
         write_state(self.path, self.state)
+        # birdOS starts the hooks only while their file exists.
+        if self.state.get("token") and self.state.get("after"):
+            (self.home/"auto").touch()
+        else:
+            (self.home/"auto").unlink(missing_ok=True)
 
     # -- waiting for something, with a way out
     def work(self, job, *first, title=None):
@@ -255,7 +260,8 @@ class App:
             self.wifi = None
 
     def on_phone(self, title, *fields):
-        """Typing on a phone instead: {name: text}, or None. bird-phone draws
+        """Typing on a phone instead, with bird-phone's form lines
+        (kind, name, label, text so far): {name: text}, or None. It draws
         its own screen, so ours steps aside for it."""
         program = shutil.which(PHONE)
         if not program:
@@ -535,12 +541,13 @@ def start(app, program):
     return 0
 
 
-def after_game(app, title):
-    """The hook after a game: this one save, no screen, and nothing to answer."""
+def in_background(app, title=None):
+    """The hooks: one save after its game, or all of them when Wi-Fi is on for
+    something else anyway. No screen, and nothing to answer."""
     home = Path(os.environ["HOME"])
     prefix = "/storage/roms/"
     running = app(None, home)
-    if not (title.startswith(prefix) and running.state.get("token") and running.state.get("after")):
+    if not (running.state.get("token") and running.state.get("after") and (title is None or title.startswith(prefix))):
         return 0
     from sync_engine import playing
     with open(home/"lock", "w") as lock:
@@ -554,16 +561,19 @@ def after_game(app, title):
                 return 0
             time.sleep(0.5)
         try:
-            title = title.removeprefix(prefix)
             card = running.card()
             card.finish()
-            if title.split("/")[0] not in card.routes or not running.worth(card, title):
-                return 0            # Wi-Fi stays off when nothing changed
+            if title:
+                title = title.removeprefix(prefix)
+                if title.split("/")[0] not in card.routes or not running.worth(card, title):
+                    return 0        # Wi-Fi stays off when nothing changed
             wifi = subprocess.Popen([shutil.which(PHONE) or PHONE, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             try:
                 if wifi.stdout.readline().startswith(b"ready"):
-                    result = running.sync_of(card).run([title])
-                    if result.asked:
+                    result = running.sync_of(card).run([title] if title else None)
+                    if title is None:
+                        running.remember(last=int(time.time()), waiting=len(result.asked))
+                    elif result.asked:
                         running.remember(waiting=max(1, running.state.get("waiting") or 0))
                     print(f"sent {len(result.sent)}, received {len(result.fetched)}, to choose {len(result.asked)}, "
                           f"failed {len(result.failed)}")

@@ -6,7 +6,7 @@ for a sync after each game.
 
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
 made-up games. Older RomM versions and https with a real certificate were not tried.
-It also needs three base pieces that wait for build 16: app rows, `bird-phone` and the after-game hook.
+It also needs three base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
 
 | Way | For | State |
 | --- | --- | --- |
@@ -42,8 +42,8 @@ What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`
 By hand, and after a game if the person said yes. The hook first compares the save with the last agreed one, so a game
 without new progress never turns Wi-Fi on. If both sides changed, the row says "1 TO CHOOSE" and nothing interrupts.
 
-Open: getting newer saves at start or while charging. Until then, sync by hand before going on with a game from
-another device. Forgetting it loses nothing, it only leads to the question.
+With the same yes, all saves are compared when Wi-Fi comes on for something else, such as the store or the radio.
+Before going on with a game from another device, sync by hand. Forgetting it loses nothing, it only leads to the question.
 
 ## RomM
 
