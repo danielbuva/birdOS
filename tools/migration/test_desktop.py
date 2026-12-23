@@ -7,7 +7,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from desktop import DesktopError, FIRMWARES, REVIEW_ACTIONS, Workflow, call_cli, report_lines, separate
+from desktop import (DesktopError, FIRMWARES, REVIEW_ACTIONS, ImageRehearsal, Workflow,
+                     call_cli, report_lines, separate)
 
 
 class DesktopWorkflowTest(unittest.TestCase):
@@ -105,6 +106,43 @@ class DesktopWorkflowTest(unittest.TestCase):
             w.failed("volume-apply")
             self.assertFalse(w.ready("volume-preview"))
 
+    def test_simulated_whole_card_rehearsal_separate_paths_and_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, seed, second = (root / name for name in ("source.img", "seed.img", "second.img"))
+            for path in (source, seed, second):
+                path.write_bytes(path.name.encode())
+            backup, output, private = root / "backup", root / "result.img", root / "private"
+            private.mkdir()
+            digest = hashlib.sha256(seed.read_bytes()).hexdigest()
+            w = Workflow(rehearsal=ImageRehearsal(str(source), str(seed), digest, str(backup), str(output)))
+            self.assertTrue(w.ready("rehearse-card"))
+            self.assertFalse(w.ready("rehearse-knulli"))
+            self.assertEqual(w.arguments("rehearse-card"),
+                             ["rehearse-card", str(source), str(seed), digest, str(backup), str(output)])
+            w.rehearsal = ImageRehearsal(str(source), str(seed), digest, str(backup), str(source))
+            with self.assertRaises(DesktopError):
+                w.arguments("rehearse-card")
+            w.rehearsal = ImageRehearsal(str(source), str(source), digest, str(backup), str(output))
+            with self.assertRaises(DesktopError):
+                w.arguments("rehearse-card")
+            w.rehearsal = ImageRehearsal(str(source), str(seed), digest, str(backup), str(output),
+                                         knulli=True, sd2=str(second), workspace=str(private))
+            self.assertEqual(w.arguments("rehearse-knulli")[-4:],
+                             ["--workdir", str(private), "--sd2", str(second)])
+            report = {"simulated": True, "verified": True, "source_and_seed_unchanged": True,
+                      "original_image_preserved": True, "outside_extent_byte_exact": True,
+                      "all_presented_roles_preserved": True, "inactive_data_not_merged": True,
+                      "seed_sha256": digest, "backup": str(backup), "output": str(output)}
+            w.completed("rehearse-knulli", report)
+            self.assertEqual(w.verified, str(backup))
+            self.assertIsNone(w.rehearsal)
+            self.assertIn("no physical disk flashed", "\n".join(report_lines("rehearse-knulli", report)))
+            w = Workflow(rehearsal=ImageRehearsal(str(source), str(seed), digest, str(backup), str(output),
+                                                  knulli=True, sd2=str(second), workspace=str(private)))
+            w.completed("rehearse-knulli", {**report, "all_presented_roles_preserved": False})
+            self.assertIsNone(w.verified)
+
     def test_restore_requires_current_verified_backup(self):
         w = Workflow(backup='/tmp/backup', target='/tmp/target')
         self.assertFalse(w.ready('restore'))
@@ -135,7 +173,7 @@ class DesktopWorkflowTest(unittest.TestCase):
     def test_busy_blocks_every_operation(self):
         w = Workflow('/tmp/source', 'muos', '/tmp/backup', '/tmp/target',
                      ('/tmp/source', 'muos'), '/tmp/backup', busy=True)
-        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'volume-inventory', 'volume-preview', 'volume-apply', 'restore', 'inspect-image', *REVIEW_ACTIONS):
+        for action in ('plan', 'backup', 'verify', 'recommend', 'metadata', 'volume-inventory', 'volume-preview', 'volume-apply', 'rehearse-card', 'rehearse-knulli', 'restore', 'inspect-image', *REVIEW_ACTIONS):
             with self.subTest(action=action):
                 self.assertFalse(w.ready(action))
                 with self.assertRaises(DesktopError):

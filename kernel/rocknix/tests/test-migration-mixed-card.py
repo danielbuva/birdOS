@@ -101,9 +101,12 @@ class MixedCard(unittest.TestCase):
 
     def success(self, kind):
         self.prepare(kind)
-        result = self.run_card()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        receipt = json.loads(result.stdout)
+        from desktop import Workflow, ImageRehearsal, call_cli
+        wizard = Workflow(rehearsal=ImageRehearsal(str(self.source), str(self.seed), self.seed_sha,
+                                                   str(self.backup), str(self.output)))
+        receipt = call_cli(wizard.arguments("rehearse-card")[1:], cli=CLI)
+        wizard.completed("rehearse-card", receipt)
+        self.assertEqual(wizard.verified, str(self.backup))
         self.assertTrue(receipt["verified"])
         self.assertTrue(receipt["original_image_preserved"])
         self.assertTrue(receipt["outside_extent_byte_exact"])

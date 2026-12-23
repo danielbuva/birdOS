@@ -18,6 +18,9 @@ CLI = Path(__file__).resolve().with_name("migrate.py")
 LAYOUT_PROBE = Path(__file__).resolve().with_name("layout_probe.py")
 VOLUME_INVENTORY = Path(__file__).resolve().with_name("inventory_volumes.py")
 VOLUME_RECOVERY = Path(__file__).resolve().with_name("recover_volume.py")
+CARD_REHEARSAL = Path(__file__).resolve().with_name("simulate_card.py")
+KNULLI_REHEARSAL = Path(__file__).resolve().with_name("simulate_knulli.py")
+REHEARSAL_ACTIONS = ("rehearse-card", "rehearse-knulli")
 FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
 REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply")
 
@@ -84,6 +87,57 @@ def route_identity(value):
     return (str(route.resolve()), *identity(info), digest.hexdigest())
 
 
+@dataclass(frozen=True)
+class ImageRehearsal:
+    source: str
+    seed: str
+    seed_sha256: str
+    backup: str
+    output: str
+    knulli: bool = False
+    sd2: str = ""
+    workspace: str = ""
+
+    def arguments(self):
+        source = ordinary_image_path(self.source)
+        seed = ordinary_image_path(self.seed)
+        second = ordinary_image_path(self.sd2) if self.sd2 else ""
+        if (not isinstance(self.seed_sha256, str) or len(self.seed_sha256) != 64 or
+                any(c not in "0123456789abcdef" for c in self.seed_sha256)):
+            raise DesktopError("Enter the reviewed SHA-256 of the prepared seed image.")
+        if self.sd2 and not self.knulli:
+            raise DesktopError("A second source image requires the configured KNULLI SHARE workflow.")
+        paths = [source, seed]
+        if second:
+            paths.append(second)
+        files = [Path(path) for path in paths]
+        if len({(p.stat().st_dev, p.stat().st_ino) for p in files}) != len(files):
+            raise DesktopError("Source, seed and second source must be distinct regular images.")
+        for value in (self.backup, self.output):
+            path = Path(value)
+            if (not value or path.exists() or path.is_symlink() or not path.parent.is_dir()
+                    or path.parent.is_symlink()):
+                raise DesktopError("Choose new backup and output paths in existing directories.")
+            resolved = path.resolve()
+            if any(base == resolved or base in resolved.parents for base in
+                   (Path("/dev"), Path("/proc"), Path("/sys"))):
+                raise DesktopError("Device and kernel pseudo-filesystem destinations are not supported.")
+            paths.append(str(resolved))
+        if self.knulli:
+            path = Path(self.workspace)
+            if not self.workspace or not path.is_dir() or path.is_symlink():
+                raise DesktopError("Choose a separate private workspace for KNULLI SHARE selection.")
+            paths.append(str(path.resolve()))
+        if not all(separate(a, b) for i, a in enumerate(paths) for b in paths[i + 1:]):
+            raise DesktopError("Source images, backup, output and workspace must be separate.")
+        args = [source, seed, self.seed_sha256, self.backup, self.output]
+        if self.knulli:
+            args.extend(["--workdir", self.workspace])
+            if second:
+                args.extend(["--sd2", second])
+        return args
+
+
 @dataclass
 class Workflow:
     source: str = ""
@@ -106,6 +160,7 @@ class Workflow:
     volume_target: str = ""
     volume_review: tuple | None = None
     pending_volume: tuple | None = None
+    rehearsal: ImageRehearsal | None = None
 
     def invalidate_review(self):
         self.save_review = self.favorites_review = self.pending_review = None
@@ -124,6 +179,8 @@ class Workflow:
     def ready(self, action):
         if self.busy:
             return False
+        if action in REHEARSAL_ACTIONS:
+            return bool(self.rehearsal and self.rehearsal.knulli == (action == "rehearse-knulli"))
         if action == "inspect-image":
             return bool(self.image)
         if action == "plan":
@@ -158,6 +215,12 @@ class Workflow:
     def arguments(self, action):
         if not self.ready(action):
             raise DesktopError("Complete the previous step before continuing.")
+        if action in REHEARSAL_ACTIONS:
+            if any(not separate(path, dest)
+                   for path in (self.source, self.target, self.backup)
+                   for dest in (self.rehearsal.backup, self.rehearsal.output)):
+                raise DesktopError("Rehearsal output and backup must be separate from current active folders.")
+            return [action, *self.rehearsal.arguments()]
         if action == "inspect-image":
             return [action, ordinary_image_path(self.image)]
         if action in ("plan", "backup"):
@@ -213,6 +276,23 @@ class Workflow:
         return ["favorites", self.backup, self.target] + (["--apply"] if action.endswith("-apply") else [])
 
     def completed(self, action, result):
+        if action in REHEARSAL_ACTIONS:
+            valid = (self.rehearsal is not None and result.get("simulated") is True
+                     and result.get("verified") is True and result.get("source_and_seed_unchanged") is True
+                     and result.get("original_image_preserved") is True
+                     and result.get("outside_extent_byte_exact") is True
+                     and result.get("seed_sha256") == self.rehearsal.seed_sha256
+                     and result.get("backup") == str(Path(self.rehearsal.backup).resolve())
+                     and result.get("output") == str(Path(self.rehearsal.output).resolve())
+                     and (action != "rehearse-knulli" or
+                          (result.get("all_presented_roles_preserved") is True
+                           and result.get("inactive_data_not_merged") is True)))
+            if valid and self.rehearsal:
+                self.backup = self.verified = self.rehearsal.backup
+                self.invalidate_review()
+                self.volume_inventory_key = None
+                self.volume_options = ()
+            self.rehearsal = None
         if action == "volume-inventory":
             self.volume_inventory_key = None
             self.volume_options = ()
@@ -271,6 +351,8 @@ class Workflow:
             self.pending_review = None
 
     def failed(self, action):
+        if action in REHEARSAL_ACTIONS:
+            self.rehearsal = None
         if action in ("volume-inventory", "volume-preview", "volume-apply"):
             self.volume_inventory_key = None
             self.volume_options = ()
@@ -441,6 +523,23 @@ def volume_report(report):
 
 
 def report_lines(action, report):
+    if action in REHEARSAL_ACTIONS:
+        rows = report.get("partition_restore", {}).get("files", [])
+        counts = Counter(row.get("status", "unknown") for row in rows)
+        lines = ["Regular-image rehearsal only — no physical disk flashed.",
+                 f"Source filesystem: {report.get('source_filesystem', 'unknown')}",
+                 f"Target filesystem: {report.get('target_filesystem', 'unknown')}",
+                 f"Verified new image: {report.get('verified') is True}",
+                 f"Original image preserved: {report.get('original_image_preserved') is True}",
+                 f"Output SHA-256: {report.get('output_sha256', 'unavailable')}"]
+        if action == "rehearse-knulli":
+            lines.append(f"All presented source roles preserved: {report.get('all_presented_roles_preserved') is True}")
+            selected = report.get("selection", {}).get("selected", {})
+            lines.append(f"Configured SHARE: {selected.get('role')} partition {selected.get('partition')}")
+        lines.extend(f"• {status}: {count:,}" for status, count in sorted(counts.items()))
+        lines.append("Keep the verified backup. Held files remain available for separate review and recovery. "
+                     "Seed SHA-256 is not production authentication.")
+        return lines
     if action == "volume-inventory":
         return volume_report(report)
     if action in ("volume-preview", "volume-apply"):
@@ -576,6 +675,53 @@ def main():
             state.image = value
             start("inspect-image")
 
+    def choose_rehearsal():
+        source_path = filedialog.askopenfilename(parent=root, title="Choose simulated source card image",
+                                                  filetypes=[("Image files", "*.img *.raw *.bin"), ("All files", "*")])
+        if not source_path:
+            return
+        knulli = messagebox.askyesnocancel(
+            "Source layout", "Is this a KNULLI card with configured SHARE selection?\n"
+            "Yes: use its boot setting and any second card.\n"
+            "No: use a single recognized data extent.", parent=root)
+        if knulli is None:
+            return
+        sd2 = workspace = ""
+        if knulli:
+            extra = messagebox.askyesnocancel("KNULLI SD2", "Is a second source card part of this setup?", parent=root)
+            if extra is None:
+                return
+            if extra:
+                sd2 = filedialog.askopenfilename(parent=root, title="Choose simulated KNULLI SD2 image")
+                if not sd2:
+                    return
+            workspace = filedialog.askdirectory(parent=root, mustexist=True, title="Choose separate private workspace")
+            if not workspace:
+                return
+        seed = filedialog.askopenfilename(parent=root, title="Choose prepared birdOS seed image")
+        if not seed:
+            return
+        digest = simpledialog.askstring("Seed SHA-256", "Enter the independently reviewed seed SHA-256 (not authentication):",
+                                        parent=root)
+        if digest is None:
+            return
+        parent = filedialog.askdirectory(parent=root, mustexist=True, title="Choose where to keep the entire original backup")
+        if not parent:
+            return
+        name = simpledialog.askstring("New backup", "New backup folder name:", initialvalue="birdOS-card-backup", parent=root)
+        if name is None:
+            return
+        if not name or Path(name).name != name or name in (".", "..") or "/" in name or "\\" in name:
+            messagebox.showerror("Backup folder", "Use a new folder name, not a path.", parent=root)
+            return
+        output = filedialog.asksaveasfilename(parent=root, title="New simulated card image",
+                                              initialfile="birdOS-migrated.img", defaultextension=".img")
+        if not output:
+            return
+        state.rehearsal = ImageRehearsal(source_path, seed, digest.strip().lower(), str(Path(parent) / name),
+                                         output, knulli=knulli, sd2=sd2, workspace=workspace)
+        start("rehearse-knulli" if knulli else "rehearse-card")
+
     def choose_routes():
         value = filedialog.askopenfilename(parent=root, title="Choose reviewed route file from target build")
         set_folder("routes", value)
@@ -628,6 +774,9 @@ def main():
     ttk.Label(source, text="Image inspection is read-only and separate from folder selection.", wraplength=460).grid(row=2, column=0, sticky="w", pady=(5, 0))
     controls["choose_image"] = ttk.Button(source, text="Inspect simulated image…", command=choose_image)
     controls["choose_image"].grid(row=2, column=1, sticky="e", pady=(5, 0))
+
+    controls["choose_rehearsal"] = ttk.Button(source, text="Rehearse whole-card migration…", command=choose_rehearsal)
+    controls["choose_rehearsal"].grid(row=3, column=0, columnspan=2, sticky="w", pady=(5, 0))
 
     backup = block("2. Keep a verified backup", 3, "backup")
     controls["new_backup"] = ttk.Button(backup, text="New backup…", command=choose_new_backup)
@@ -763,6 +912,11 @@ def main():
             status.set(str(exc))
             refresh()
             return
+        if action in REHEARSAL_ACTIONS and not messagebox.askyesno(
+                "Simulated migration only", f"Keep a verified backup in:\n{state.rehearsal.backup}\n"
+                f"Create a new regular image:\n{state.rehearsal.output}\n"
+                "The source and seed remain unchanged. No physical cards are written.", parent=root):
+            return
         if action == "volume-apply" and not messagebox.askyesno(
                 "Recover original volume", f"Recover the reviewed original files into this new folder?\n"
                 f"{state.volume_target}\nThe active installation and verified backup remain unchanged.", parent=root):
@@ -775,7 +929,7 @@ def main():
         if action in ("backup", "verify", "restore", "save-apply", "favorites-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"inspect-image": "Inspecting ordinary image read-only…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "rehearse-card": "Verifying backup and rehearsing migration…", "rehearse-knulli": "Checking configured SHARE and rehearsing migration…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
@@ -785,6 +939,8 @@ def main():
                     value = call_cli(args[1:], cli=VOLUME_INVENTORY)
                 elif action in ("volume-preview", "volume-apply"):
                     value = call_cli(args[1:], cli=VOLUME_RECOVERY)
+                elif action in REHEARSAL_ACTIONS:
+                    value = call_cli(args[1:], cli=KNULLI_REHEARSAL if action == "rehearse-knulli" else CARD_REHEARSAL)
                 else:
                     value = call_cli(args)
                 results.put((action, value, None))
@@ -808,8 +964,10 @@ def main():
             render(error)
         else:
             state.completed(action, value)
+            if action in REHEARSAL_ACTIONS:
+                labels["backup"].set(state.backup or "Choose a folder…")
             last_report = value
-            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "rehearse-card": "Rehearsal complete. Review the image and backup report.", "rehearse-knulli": "Configured SHARE rehearsal complete. Review both source roles.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)

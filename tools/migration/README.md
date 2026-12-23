@@ -192,6 +192,16 @@ MBR/GPT fixtures with a uniquely recognized FAT32/ext4/exFAT source
 data partition and a uniquely marked birdOS FAT32 or fresh exFAT target
 data partition. Supported paths are FAT32→FAT32 and FAT32/ext4/exFAT→exFAT;
 other combinations stop without output:
+The optional desktop wizard's **Rehearse whole-card migration…** action
+uses these same regular-image backends. Choose a known single-data source,
+or configured KNULLI SHARE with SD1 and SD2 if present; give a prepared
+seed image and its independently reviewed SHA-256, then select a new
+backup directory and new output image. The seed digest checks bytes, not
+production authenticity. The app confirms the simulation before
+creating anything and selects the backup for further review only after
+the backend verifies the new image and original escrow. It never flashes
+a physical card and never auto-merges inactive saves.
+
 ```sh
 python3 tools/migration/simulate_card.py scratch/source-card.img scratch/seed-card.img     EXPECTED_SEED_SHA256 scratch/backup scratch/new-card.img
 ```

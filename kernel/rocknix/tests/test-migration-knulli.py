@@ -129,9 +129,15 @@ class DualKnulli(unittest.TestCase):
 
     def success(self, setting, active):
         self.prepare(setting)
-        result = self.run_driver()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        receipt = json.loads(result.stdout)
+        from desktop import Workflow, ImageRehearsal, call_cli
+        private = self.root / "private"
+        private.mkdir()
+        wizard = Workflow(rehearsal=ImageRehearsal(str(self.sd1), str(self.seed), self.before[self.seed],
+                                                   str(self.backup), str(self.output), knulli=True,
+                                                   sd2=str(self.sd2), workspace=str(private)))
+        receipt = call_cli(wizard.arguments("rehearse-knulli")[1:], cli=CLI)
+        wizard.completed("rehearse-knulli", receipt)
+        self.assertEqual(wizard.verified, str(self.backup))
         self.assertTrue(receipt["all_presented_roles_preserved"])
         self.assertTrue(receipt["inactive_data_not_merged"])
         self.assertEqual(receipt["selection"]["selected"]["role"], active)
