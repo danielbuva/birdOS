@@ -21,6 +21,7 @@ only what the task needs:
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
+| Making the menu interchangeable, from the early start on (proposal) | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
