@@ -100,7 +100,7 @@ class Screen(unittest.TestCase):
         """Build 12 had no core-routes.tsv, so the tool always stopped with ERRNO 2."""
         script = HERE.parent/"stock-root/run-content.sh"
         routes = screen.ios.read_routes(script)
-        self.assertEqual(len(routes), 47)
+        self.assertEqual(len(routes), 49)
         for folder, core in (("A2600", "stella"), ("GBA", "mgba"), ("DREAMCAST", "flycast2021")):
             self.assertEqual(routes[folder], (core, core+"_p2"))
         self.assertNotIn("NDS", routes)

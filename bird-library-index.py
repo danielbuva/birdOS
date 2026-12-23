@@ -118,7 +118,9 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "SATURN": ("sega saturn",),
     "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd"),
     "SG1000": ("sg-1000", "sega sg-1000"),
+    "SGB": ("super game boy", "supergameboy"),
     "SNES": ("sfc", "super nintendo", "super famicom", "supernintendo"),
+    "SUPERVISION": ("supa", "watara", "watara supervision"),
     "TIC80": ("tic-80",),
     "VB": ("virtualboy", "virtual boy"),
     "VECTREX": (),
@@ -149,7 +151,9 @@ def unique_extension_routes(
 
 
 ROM_ROUTES = unique_extension_routes(
-    [(system.directory, system.extensions) for system in CATALOG.SYSTEMS]
+    # A loose Game Boy game belongs in GB. SGB is a folder people choose.
+    [(system.directory, system.extensions if system.directory != "SGB" else (".sgb",))
+     for system in CATALOG.SYSTEMS]
 )
 MEDIA_ROUTES = unique_extension_routes(
     [(kind.directory, kind.extensions) for kind in CATALOG.MEDIA_KINDS]

@@ -1,0 +1,109 @@
+From a loaded state or a game: keep the copy unit, sampled sound and the ROM bank
+inside their memory, and refuse a state with impossible cycle counts. birdOS, for
+potator 227c5f6. The copy unit wrote past its 8 KB with a plain game.
+
+--- a/common/memorymap.c
++++ b/common/memorymap.c
+@@ -45,7 +45,8 @@
+ void memorymap_init(void)
+ {
+     lowerRam = (uint8*)malloc(0x2000);
+-    upperRam = (uint8*)malloc(0x2000);
++    // The last picture line may start 32 bytes before the end and is 41 long.
++    upperRam = (uint8*)calloc(1, 0x2000 + 16);
+     regs     = (uint8*)malloc(0x2000);
+ }
+ 
+@@ -144,10 +145,10 @@
+                 int i;
+                 for (i = 0; i < dma.length; i++) {
+                     if (dma.cpu2vram) {
+-                        upperRam[dma.vaddr + i] = Rd6502(dma.caddr + i);
++                        upperRam[(dma.vaddr + i) & 0x1fff] = Rd6502(dma.caddr + i);
+                     }
+                     else {
+-                        Wr6502(dma.caddr + i, upperRam[dma.vaddr + i]);
++                        Wr6502(dma.caddr + i, upperRam[(dma.vaddr + i) & 0x1fff]);
+                     }
+                 }
+                 dma.caddr = 0;
+@@ -310,7 +311,7 @@
+     data += 0x2000;
+ 
+     READ_BUF_uint8(ibank, data);
+-    lowerRomBank = programRom + ibank * 0x4000;
++    lowerRomBank = programRom + (ibank * 0x4000u) % programRomSize;
+ 
+     READ_BUF_BOOL(dma_finished, data);
+     READ_BUF_BOOL(timer_shot,   data);
+@@ -336,6 +337,11 @@
+     return programRom;
+ }
+ 
++uint32 memorymap_getRomSize(void)
++{
++    return programRomSize;
++}
++
+ const uint8 *memorymap_getLowerRomBank(void)
+ {
+     return lowerRomBank;
+--- a/common/memorymap.h
++++ b/common/memorymap.h
+@@ -28,6 +28,7 @@
+ uint8 *memorymap_getUpperRamPointer(void);
+ uint8 *memorymap_getRegisters(void);
+ const uint8 *memorymap_getRomPointer(void);
++uint32 memorymap_getRomSize(void);
+ const uint8 *memorymap_getLowerRomBank(void);
+ const uint8 *memorymap_getUpperRomBank(void);
+ 
+--- a/common/sound.c
++++ b/common/sound.c
+@@ -120,7 +120,7 @@
+             uint8 sample;
+             uint16 addr = m_dma.start + (uint16)m_dma.pos / 2;
+             if (addr >= 0x8000 && addr < 0xc000) {
+-                sample = memorymap_getRomPointer()[(addr & 0x3fff) | m_dma.ca14to16];
++                sample = memorymap_getRomPointer()[((addr & 0x3fff) | m_dma.ca14to16) % memorymap_getRomSize()];
+             }
+             else {
+                 sample = Rd6502(addr);
+@@ -369,4 +369,13 @@
+ #define X(type, member) READ_BUF_##type(m_dma.member, data);
+     EXPAND_DMA
+ #undef X
++
++    if (!(m_noise.pos >= 0.0 && m_noise.pos < 64.0))
++        m_noise.pos = 0.0;
++    if (!(m_noise.step >= 0.0 && m_noise.step < 64.0))
++        m_noise.step = 0.0;
++    if (!(m_dma.pos >= 0.0 && m_dma.pos < 65536.0))
++        m_dma.pos = 0.0;
++    if (!(m_dma.step >= 0.0 && m_dma.step < 64.0))
++        m_dma.step = 1.0;
+ }
+--- a/common/watara.c
++++ b/common/watara.c
+@@ -187,6 +187,21 @@
+         return FALSE;
+     }
+ 
++    // The processor's cycle counts of a damaged state would run for minutes.
++    // They follow 7 registers, and the last one follows 2 flags.
++    {
++        const uint8 *cpu = data + memorymap_save_state_buf_size() +
++                           sound_save_state_buf_size() + timer_save_state_buf_size() + 7;
++        int32 period, count, backup;
++        READ_BUF_int32(period, cpu);
++        READ_BUF_int32(count, cpu);
++        cpu += 2;
++        READ_BUF_int32(backup, cpu);
++        if (period != 256 || count < -0x10000 || count > 0x10000 ||
++            backup < -0x10000 || backup > 0x10000)
++            return FALSE;
++    }
++
+     memorymap_load_state_buf(data);
+     data += memorymap_save_state_buf_size();
+ 

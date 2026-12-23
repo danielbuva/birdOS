@@ -140,7 +140,7 @@ provenance. `--check-inputs` hashes **top-level locks only**. It accepts
 multiple caches by repeating the flag, never downloads replacements and
 exits nonzero on missing or different bytes. Keep the separate Buildroot,
 provider-extension, port-library, license and rights checks. The fixed
-profiles still build all 35 cores. The current `system-packs` path also
+profiles still build all 36 cores. The current `system-packs` path also
 builds everything before splitting; the smaller projection is not an
 instruction to skip dependencies. An empty core request means skip that
 step, **not** invoke `cores` with no arguments (which builds all).
@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 13 | ≈0.0 MB | 13 |
+| ours | 14 | ≈0.0 MB | 14 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 30 | ≈476 MB | 4 |
@@ -430,6 +430,7 @@ portmaster-runtime, which waits for task 44.
 | bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
+| Menu languages | ? | The menu, only when another language is chosen | ours | Its words, 2 KB each |
 | Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 

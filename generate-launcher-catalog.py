@@ -90,7 +90,10 @@ SYSTEMS = (
     System("SATURN", "SEGA SATURN", (".chd", ".cue"), "RETROARCH", "yabasanshiro_libretro.so"),
     System("SEGACD", "SEGA CD", (".chd", ".cue", ".m3u"), "RETROARCH", "genesis_plus_gx_libretro.so"),
     System("SG1000", "SG-1000", (".zip", ".sg"), "RETROARCH", "gearsystem_libretro.so"),
+    # The same games as in GB, drawn by mGBA as a Super Game Boy with its border.
+    System("SGB", "SUPER GAME BOY", (".zip", ".gb", ".gbc", ".sgb"), "RETROARCH", "mgba_libretro.so"),
     System("SNES", "SNES", (".zip", ".sfc", ".smc", ".fig", ".bs"), "RETROARCH", "snes9x_libretro.so"),
+    System("SUPERVISION", "WATARA SUPERVISION", (".zip", ".sv", ".bin"), "RETROARCH", "potator_libretro.so"),
     System("TIC80", "TIC-80", (".tic",), "RETROARCH", "tic80_libretro.so"),
     System("VB", "VIRTUAL BOY", (".zip", ".vb"), "RETROARCH", "beetle_vb_libretro.so"),
     System("VECTREX", "VECTREX", (".zip", ".vec"), "RETROARCH", "vecx_libretro.so"),

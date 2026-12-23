@@ -65,7 +65,9 @@ Ports	ports portmaster portmaster
 SATURN	saturn retroarch yabasanshiro
 SEGACD	segacd retroarch genesis_plus_gx
 SG1000	sg-1000 retroarch gearsystem
+SGB	sgb retroarch mgba
 SNES	snes retroarch snes9x
+SUPERVISION	supervision retroarch potator
 TIC80	tic-80 retroarch tic80
 VB	virtualboy retroarch beetle_vb
 VECTREX	vectrex retroarch vecx

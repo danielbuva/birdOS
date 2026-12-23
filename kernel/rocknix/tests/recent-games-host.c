@@ -38,7 +38,7 @@ static struct card {
     struct file file[16];
     /* What the last menu did to the card, by file operation. */
     u32 log_opens, log_reads, log_writes, renames, syncs, setting_reads;
-    u32 picture_opens, picture_reads;
+    u32 picture_opens, picture_reads, language_opens;
     int cut_at, mutations; /* lose power after this many changes */
     u32 torn;              /* and keep only this much of the last write */
     int garbage;           /* fill the lost part with old card contents */
@@ -115,6 +115,7 @@ static long open_card(const char *path, long flags, int in_run) {
     struct file *f;
     int is_log = !strcmp(name, LOG);
     if (is_log) card->log_opens++;
+    if (!strcmp(name, "language") || !strcmp(name, "en")) card->language_opens++;
     if (!strcmp(name, "recent-games")) card->setting_reads += !(flags & O_CREAT);
     if (strstr(path, "/scraper/")) card->picture_opens++;
     f = find(name, (flags & O_CREAT) != 0);
@@ -322,7 +323,7 @@ static void run(const struct step *script, int want) {
     pid_t pid;
     card->log_opens = card->log_reads = card->log_writes = card->renames = 0;
     card->syncs = card->setting_reads = 0;
-    card->picture_opens = card->picture_reads = 0;
+    card->picture_opens = card->picture_reads = card->language_opens = 0;
     card->mutations = 0;
     fflush(stdout);
     pid = fork();
@@ -1068,6 +1069,81 @@ static void game_pictures(void) {
     printf("ok - a game's picture opens beside the list, and costs nothing without one\n");
 }
 
+/* The menu in another language (docs/MENU.md, Languages). */
+static void put_languages(void) {
+    static const char *const names[] = {"en", "es", "pt"};
+    for (u32 i = 0U; i < 3U; i++) {
+        char path[512];
+        struct file *f = find(names[i], 1);
+        FILE *file;
+        snprintf(path, sizeof(path), "%s/%s", BIRD_TEST_LANGUAGES, names[i]);
+        file = fopen(path, "rb");
+        expect(file != 0, "no language file");
+        f->size = f->synced = (u32)fread(f->data, 1, sizeof(f->data), file);
+        fclose(file);
+    }
+}
+static void at_language(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_LANGUAGE); draw_screen(); }
+static void at_dimming(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_HARDWARE_DISPLAY, MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING); draw_screen(); }
+static void speaks(const char *play, const char *back) {
+    expect(!strcmp(menu_node[MENU_NODE_PLAY].label, play) && !strcmp(menu_word[WORD_BACK], back), "the wrong language");
+    like_a_full_picture();
+}
+static void in_english(void) { speaks("PLAY", "BACK"); }
+static void in_spanish(void) { speaks("JUGAR", "VOLVER"); }
+static void in_brazil(void) { speaks("JOGAR", "VOLTAR"); }
+static void english_row(void) { expect(!strcmp(current_selected_text(), "LANGUAGE: ENGLISH"), "wrong label"); }
+static void spanish_row(void) { expect(!strcmp(current_selected_text(), "IDIOMA: ESPA" "lOL"), "wrong label"); }
+static void spanish_off(void) { expect(!strcmp(current_selected_text(), "ATENUAR MENk: NO"), "wrong value"); }
+static void saved_spanish(void) { expect(holds("language", "es"), "the language was not saved"); }
+static void nothing_saved(void) { expect(!find("language", 0), "English needs no file"); }
+static void no_language_read(void) { expect(!card->language_opens, "a menu after an app asked for its language"); }
+static void not_saved(void) {
+    expect(setting_failed && !strcmp(selected_note(), "SETTING NOT SAVED"), "a language that can't be read was taken");
+}
+
+static void languages(void) {
+    struct file *f;
+    scenario = "languages";
+    new_card();
+    put_languages();
+    RUN(0, {6000, in_english}, {6001, at_language}, {6002, english_row}, {6003, press_a}, {6004, spanish_row},
+        {6005, in_spanish}, {6006, saved_spanish}, {6007, press_b}, {6008, in_spanish}, {6009, press_b}, {6010, in_spanish},
+        {6011, at_dimming}, {6012, press_a}, {6013, spanish_off}, {6014, in_spanish}, {6015, done});
+    /* After an app it is right from the first picture, without asking the card. */
+    RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
+    RUN(0, {0, in_spanish}, {6000, in_spanish}, {6001, no_language_read}, {6002, at_language}, {6003, press_a},
+        {6004, in_brazil}, {6005, press_a}, {6006, in_english}, {6007, english_row}, {6008, nothing_saved}, {6009, done});
+    RUN(ACTION_INPUT_TESTER, {6000, at_tester}, {6001, press_a});
+    RUN(0, {0, in_english}, {6000, no_language_read}, {6001, done});
+    /* A cold start draws first and asks the card behind the picture. */
+    put("language", "pt");
+    restart();
+    RUN(0, {0, in_english}, {6000, in_brazil}, {6001, done});
+    restart();
+    RUN(0, {0, at_dimming}, {6000, in_brazil}, {6001, done});
+    /* A word nobody knows, a file of another build, half a file and none. */
+    put("language", "xx");
+    restart();
+    RUN(0, {6000, in_english}, {6001, done});
+    for (u32 damage = 0U; damage < 3U; damage++) {
+        put_languages();
+        put("language", "es");
+        f = find("es", 0);
+        if (damage == 0U) f->data[9] ^= 1;
+        else if (damage == 1U) f->size /= 2U;
+        else f->name[0] = 0;
+        restart();
+        RUN(0, {6000, in_english}, {6001, at_language}, {6003, press_a}, {6004, in_brazil}, {6005, done});
+    }
+    f = find("language", 0);
+    f->name[0] = 0;
+    restart();
+    RUN(0, {6000, at_language}, {6001, press_a}, {6002, not_saved}, {6003, english_row}, {6004, in_english},
+        {6005, nothing_saved}, {6006, done});
+    printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
+}
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
@@ -1081,6 +1157,7 @@ int main(void) {
     long_log();
     installed_apps();
     game_pictures();
+    languages();
     power_cuts();
     go_on_after_power_off();
     by_letter();

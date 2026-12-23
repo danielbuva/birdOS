@@ -56,6 +56,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Smoother, quicker games.** Less delay between a button and the picture.
 - **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
   files, and they land in the right folder. It never replaces a save without asking.
+- **The menu in Spanish and Brazilian Portuguese.**
 - **Better battery life** in the menu, in games and in standby.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.

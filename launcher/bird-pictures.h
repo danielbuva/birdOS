@@ -215,7 +215,9 @@ static __attribute__((noinline, minsize)) void panel_details(int y, u32 value) {
         (void)append_number(players, 0U, picture_about.players);
         length = append_gap(line, length);
         length = append_field(line, length, players, sizeof(players));
-        length = append_field(line, length, picture_about.players == 1U ? " PLAYER" : " PLAYERS", 8U);
+        length = append_field(line, length, " ", 1U);
+        length = append_field(line, length, menu_word[picture_about.players == 1U
+                                                          ? WORD_PLAYER : WORD_PLAYERS], 12U);
     }
     if (length) (void)panel_line(y, line, length, value);
 }

@@ -332,6 +332,8 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import
 install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
+# The menu's words in other languages, read by the menu when one is chosen (docs/MENU.md).
+python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -360,7 +362,8 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    -I/tmp/phone -I/phone -I/kit -o usr/bin/bird-phone /phone/bird-phone.c /kit/bird-kit.c /kit/qrcodegen.c
+    -I/tmp/phone -I/phone -I/kit/apps/kit -o usr/bin/bird-phone /phone/bird-phone.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
