@@ -335,9 +335,11 @@ EOF
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define CONFIG "./system.cfg"
+#define STAY_ON "./stay-on"
 #define POWER "/mock"
 #define SYSTEMCTL "systemctl"
 static const char *status, *tv;
@@ -347,7 +349,10 @@ static bool exists(const char *path) {
     assert(!strcmp(path, "/run/bird-powerstate/charge-ready"));
     return native;
 }
+static int charge = 50;
 static int value(const char *path) {
+    if (!strcmp(path, "/mock/battery/capacity"))
+        return charge;
     assert(!strcmp(path, "/mock/axp20x-usb/online"));
     return online;
 }
@@ -364,7 +369,7 @@ EOF
     sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
         -e '/^struct snapshot {/,/^};/p' -e '/^static bool wake_input(/,/^}/p' \
         -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
-        -e '/^static bool hdmi(/,/^}/p' "$worker" >>standby.c
+        -e '/^static bool hdmi(/,/^}/p' -e '/^static bool stay_on(/,/^}/p' "$worker" >>standby.c
     cat >>standby.c <<'EOF'
 static struct snapshot saved, disk;
 static int pad_index = -1, grabs[64], retries;
@@ -396,6 +401,19 @@ static void interval(int expected, const char *replace) {
         assert(write(fd, replace, strlen(replace)) == (ssize_t)strlen(replace));
     }
     close(fd);
+}
+/* An app holds the lock, shared with others, and only while it lives. */
+static void check_stay_on(void) {
+    assert(!stay_on());
+    int fd = open(STAY_ON, O_RDWR | O_CREAT, 0600);
+    assert(fd >= 0 && !stay_on() && !flock(fd, LOCK_SH) && stay_on());
+    charge = 10;
+    assert(!stay_on());
+    charge = -1;
+    assert(!stay_on());
+    charge = 50;
+    close(fd);
+    assert(!stay_on());
 }
 static void check_sticks(void) {
     assert(wake_input("axp20x-pek") && wake_input("gpio-keys-lid"));
@@ -431,6 +449,7 @@ static void check_sticks(void) {
     interval(0, NULL); /* a different controller at the same index */
 }
 int main(void) {
+    check_stay_on();
     check_sticks();
     assert(!hdmi()); /* the panel's display tree has no connector */
     tv = "disconnected";

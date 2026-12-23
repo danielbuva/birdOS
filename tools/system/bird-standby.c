@@ -33,6 +33,7 @@
 #define READY RUN "/bird-suspend-resume-ready"
 #define WAKE RUN "/standby.wake"
 #define STATE RUN "/standby.state"
+#define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
@@ -49,6 +50,7 @@
 #define GREEN "/sys/class/leds/green:power/brightness"
 #define RED "/sys/class/leds/red:status/brightness"
 #define INPUT "/dev/input"
+#define STAY_ON_AGAIN 300000    /* ms until it is asked again */
 #define VERSION 0x424c5303
 
 enum policy { STOCK, GUARD, NATIVE };
@@ -696,6 +698,18 @@ static bool saves_complete(void)
     return !closedir(dir) && ok;
 }
 
+/* An app that must ring holds a shared lock while its time is near (docs/APPS.md). The
+ * kernel drops it with the app. Below 10% a clean switch-off is worth more than an alarm. */
+static bool stay_on(void)
+{
+    int fd = open(STAY_ON, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    bool held = flock(fd, LOCK_EX | LOCK_NB) && errno == EWOULDBLOCK;
+    close(fd);
+    return held && value(POWER "/battery/capacity") > 10;
+}
+
 #include "bird-deep.h"
 
 static bool poweroff(enum policy policy)
@@ -747,7 +761,9 @@ static bool standby(enum policy policy, struct settings s)
     int64_t limit = 0;
     unsigned refused = 0;
     while (!waking()) {
-        if (s.timed && !remaining(end)) {
+        if (s.timed && !remaining(end) && stay_on())
+            end = now() + STAY_ON_AGAIN;
+        else if (s.timed && !remaining(end)) {
             /* Sleep deeply instead of powering off, for a while. A cable
              * starts that while over. */
             if (!limit || value(POWER "/axp20x-usb/online") == 1)
