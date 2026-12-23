@@ -1,0 +1,77 @@
+# Saves and games in step with a server
+
+One set of rules, several ways to connect. Each way is an app of its own, added in the configurator or
+the store, with a row under **Manage > Content > Saves**. Nothing runs unless a person opens it, or asked
+for a sync after each game.
+
+State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
+made-up games. Older RomM versions and https with a real certificate were not tried.
+It also needs three base pieces that wait for build 16: app rows, `bird-phone` and the after-game hook.
+
+| Way | For | State |
+| --- | --- | --- |
+| [RomM](#romm) | Saves and the game library on your own RomM server | Written |
+| WebDAV | Saves on your own cloud or NAS (Nextcloud and most NAS boxes) | Next |
+| Tailscale | Reaching a home server from outside | Planned. Upstream, pinned, with a birdOS wrapper |
+| Syncthing | Your own devices, without a server | Planned. The same |
+
+Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
+
+## The rules
+
+[sync_engine.py](../tools/apps/sync/sync_engine.py) is the only place that decides. A way to connect lists,
+fetches and sends.
+
+- **Three facts decide**: the save here, the save there, and the one both last agreed on, each as an MD5.
+  Never a clock, because a handheld's clock can be wrong. Dates are only shown.
+- Only one side changed: the other side gets it. Both changed: the person picks, with date and device. Nothing
+  is replaced until then.
+- **Nothing is deleted, on either side.** A save removed on one side stays on the other.
+- **A replaced save is kept** in `Bird/sync/kept/`, 20 for each game, and comes back with "Older saves".
+- An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
+- A save written by another emulator is always asked about first.
+- A power cut at any step leaves the old save or the new one. The new file is complete under another name
+  and a note on ext4 says what goes where, before the first rename. The next run ends what was begun.
+- Never beside a running game, and not before its save is on the card.
+
+What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock.
+**Not yet:** save states (another build or emulator may not read them), DS, PSP, Dreamcast memory cards and ports.
+
+## When it runs
+
+By hand, and after a game if the person said yes. The hook first compares the save with the last agreed one, so a game
+without new progress never turns Wi-Fi on. If both sides changed, the row says "1 TO CHOOSE" and nothing interrupts.
+
+Open: getting newer saves at start or while charging. Until then, sync by hand before going on with a game from
+another device. Forgetting it loses nothing, it only leads to the question.
+
+## RomM
+
+- **Signing in:** type the address, scan a QR code, say yes on the phone (RomM 5). No password on the handheld. Older
+  servers use a pairing code made on their website. The token lies in the app's private folder, mode 0600.
+- A redirect is never followed, so the token only reaches the address the person typed. An address on the internet
+  without https is asked about. A certificate must be valid. One made at home is refused for now.
+- **Saves** go to the slot `autosave`, as in [Grout](https://github.com/rommapp/grout) (MIT), so other
+  handhelds with it see the same ones. Slots a person named are left alone. The clock goes to a slot of its own, `birdos-clock`.
+- **Games** match by file name. A game that RomM doesn't have is listed, because its save stays only here.
+- **Get games** shows the library by system. A download that stops goes on later. Size and hash are checked, then it
+  gets its name. Several discs get one `.m3u`. The game's save comes along.
+- RomM is AGPL. We speak its web interface and copied nothing.
+
+## For another way to connect
+
+A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `have` and `put`;
+[sync_romm.py](../tools/apps/sync/sync_romm.py) is the example. The screens are in
+[sync_screen.py](../tools/apps/sync/sync_screen.py). Work runs in a child process, so B answers at once,
+and ending the child is as safe as a power cut. Each package carries its own copy of these files.
+
+Tests: `./run-host-tests.sh sync`.
+
+## On a handheld
+
+1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
+2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.
+3. Start a game while the after-game sync runs: the game must not start later than without it.
+4. Pull the power during a sync, ten times. Every save is the old or the new one, and "Older saves" has the old one.
+5. Get a disc game of 500 MB or more, stop it with B, go on.
+6. Play a game with a synced-in save and go on from its resume point.

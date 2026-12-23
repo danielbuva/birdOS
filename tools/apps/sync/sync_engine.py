@@ -137,21 +137,23 @@ def read_state(path, default):
     return value if isinstance(value, type(default)) else default
 
 
-def playing(run=RUN):
-    """A game is open, or its save is still on the way to the card."""
+def playing(run=RUN, own=()):
+    """A game is open, or its save is still on the way to the card. `own` is
+    the lease of the app that asks."""
     try:
         names = os.listdir(run)
     except FileNotFoundError:
         return False
-    return any(n.startswith("content-runner-") or
+    return any((n.startswith("content-runner-") and n not in own) or
                (n.startswith("unsaved-") and os.path.exists(run/n/"job")) for n in names)
 
 
 class Card:
     """The games and saves on the birdOS card."""
 
-    def __init__(self, data, routes, index, home, run=RUN):
+    def __init__(self, data, routes, index, home, run=RUN, own=()):
         ios.profile(data)
+        self.own = own
         self.data, self.routes, self.index, self.home, self.run = data, routes, index, home, run
         self.library = ios.Library(data, index)
         self.kept = data/"Bird/sync/kept"
@@ -246,6 +248,30 @@ class Card:
             at = at.parent
         return path
 
+    def kept_titles(self):
+        """Games with older saves, the last one replaced first."""
+        if not self.kept.is_dir():
+            return []
+        when = {}
+        for path in ios.walk(self.kept):
+            if path.suffix in MAIN:
+                title = path.parent.relative_to(self.kept).as_posix()
+                when[title] = max(when.get(title, 0), path.stat().st_ctime)
+        return sorted((t for t in when if t.split("/")[0] in self.routes), key=when.get, reverse=True)
+
+    def copies(self, title):
+        """[(name, date, "here" or "there")] of one game, newest first."""
+        found = [(p.name, p.stat().st_mtime, p.stem.split("-")[-2]) for p in ios.walk(ios.safe(self.kept, title))
+                 if p.suffix in MAIN]
+        return sorted(found, key=lambda c: c[1], reverse=True)
+
+    def restore(self, title, name):
+        """An older save becomes the current one, and the current one is kept."""
+        ios.check("/" not in name, "bad name")
+        path = ios.safe(self.kept, f"{title}/{name}")
+        item = self.look(self.item(title, path.suffix))
+        self.replace(item, path.read_bytes(), path.stat().st_mtime)
+
     def prune(self, item):
         """Old copies go only after the new ones are on the card."""
         folder = self.kept/item.title
@@ -265,7 +291,7 @@ class Card:
         ios.check(data and len(data) <= LARGEST and not blank(data), "not a usable save")
         with open(self.run/"save-adopt.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if playing(self.run):
+            if playing(self.run, self.own):
                 raise Busy
             before = item.here
             if self.look(item).here != before:
@@ -321,7 +347,7 @@ class Card:
         if note:
             with open(self.run/"save-adopt.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                if playing(self.run):
+                if playing(self.run, self.own):
                     raise Busy
                 self.settle(note)
 
@@ -335,6 +361,11 @@ class Result:
     failed: list = field(default_factory=list)      # (item, reason)
     left: list = field(default_factory=list)        # nothing to do, with the reason in .why
     same: int = 0
+
+
+def agreed(home, item):
+    """What this game's save was when both sides last had the same, or None."""
+    return read_state(home/"agreed.json", {}).get("saves", {}).get(item.title + "|" + item.suffix)
 
 
 class Sync:

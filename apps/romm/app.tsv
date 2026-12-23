@@ -1,0 +1,13 @@
+birdapp	1
+id	romm
+number	1
+version	1.0
+name	RomM
+about	Saves and games from your own RomM server
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/romm
+row	manage.content.saves	ROMM
+needs	wifi
+library
+on	after-game	bin/romm-after

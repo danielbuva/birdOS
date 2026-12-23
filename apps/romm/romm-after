@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -B
+"""After a game: its save, when the person asked for that (on after-game)."""
+import os
+import sys
+
+app = os.environ.get("BIRD_APP") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, app + "/py")
+import romm_app
+
+sys.exit(romm_app.after_game(romm_app.Romm, sys.argv[1] if len(sys.argv) > 1 else ""))
