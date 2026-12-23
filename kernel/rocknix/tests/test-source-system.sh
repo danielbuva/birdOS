@@ -486,7 +486,7 @@ static const char bird_no_analog[] = "n64", bird_no_runahead[] = "n64", bird_no_
 static const char *const bird_ratios[] = {"4/3", "16/9", "", "", "", "", "", "", "", "", "",
                                            "", "", "", "", "", "", "", "", "", "", "", "core"};
 EOF
-    cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-session.c" -o session
+    cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -I"$OLDPWD/apps/achievements/emulator" "$OLDPWD/$dir/check-session.c" -o session
     ./session
     sed -n '/^+enum bird_resume_phase$/,/^+}$/s/^+//p' "$OLDPWD/$dir/bird-resume.patch" >resume-api.h
     sed -n '/^+enum bird_pair_result$/,/^+void bird_slot_end/s/^+//p' "$OLDPWD/$dir/bird-pair.patch" >pair-api.h

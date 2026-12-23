@@ -105,7 +105,8 @@ list, so N64, Dreamcast and PSP are measured first.
 
 ## What the emulators need
 
-On branch `dani/project-thread-5dxwgz` until build 16 is frozen. The changed files compile for ARM. No whole emulator was built.
+On branch `dani/project-thread-5dxwgz` until build 16 is frozen. There both patches
+apply in the recipe's order and the changed files compile for ARM. No whole emulator was built.
 
 - **RetroArch**: [the patch](../apps/achievements/emulator/) answers from the card, skips hashing and pictures. `bird-session.h`
   switches achievements on only when `bird_cheevos_on()`, always casual, without leaderboards, sound or account message.
