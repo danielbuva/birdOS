@@ -369,3 +369,42 @@ review:** full H700 matched recipe packed-size/module inventory and
 canonical SYSTEM diagnostic/recovery workflow, including consumers
 that use direct proc reads or extract config from Image. Do not select
 the modular normal recipe until that interface change is accepted.
+
+### Matched H700 recipe links for IKCONFIG (host)
+
+The actual normal recipe at `2f43382` (source-verified Linux 7.0.11 and
+ROCKNIX archives, both panels, default switches off) was prepared with
+`kernel.sh --prepare-only` and resolved using its exact normal config
+block, rootless Debian GCC14.2/binutils 2.44 instead of the canonical
+SDK. KALLSYMS and MODVERSIONS are unchanged, no export trim and the
+sun8i crypto engine remains the original module. The first scratch
+config attempt failed due to an incorrect local path, then a clean
+matched preparation was used; no numbers from that failure.
+
+| H700-linked output | Raw bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| built-in control Image | 15,302,664 | 8,103,884 | 5,954,143 |
+| IKCONFIG=m Image | 15,237,128 | 8,065,411 | 5,915,636 |
+| stripped configs.ko | 44,168 | 39,708 | 39,105 |
+
+Actual kernel delta −65,536 raw, −38,473 LZ4, −38,507 Zstd bytes;
+the separately compressed module adds slightly more bytes than the
+removed Image payload, not a calculation of total SYSTEM size. Exact
+resolved `diffconfig` only IKCONFIG y→m, built-in inventory only removes
+`kernel/kernel/configs.ko`; both raw DTBs byte-identical and match
+recipe hashes. Exact config extraction from control Image and stripped
+candidate module, candidate Image no config. Controls config SHA
+`fef661f71a0d30d3ca8a3937c68fb15cce7cac58cedcfafc1c394166307c9f25`
+and `623d63beed171200700ecf92d719208d3a7ca9efe42949df65ce4d832c959527`;
+Images `307193728633fcc182420540d73e81b7e04c4b002cfb9702659641cb721eaa91`
+and `bde873bae2101edf83a94e11963c0301563c9afd4c318772739c5b33eedbe91e`;
+stripped module SHA-256
+`69b56018d73849e7f30fa5e368e9bdd24e61ecda36c88aecc123b94052bfe84d`.
+No full SYSTEM, H700 guest boot, physical latency or production
+selection. On-request virtual diagnostic behavior proven above is
+separate from these H700-linked bytes. Owner approval of the changed
+plain proc/extraction interface, full canonical SYSTEM and recovery
+still decide acceptance. New board 7992153881 confirms build-15 static
+BPF search but not every libc-mediated syscall; preserve current BPF
+behavior pending whole-system functional/security compatibility. Keep
+`CRYPTO_DEV_SUN8I_CE` as requested; other thread's trials untouched.
