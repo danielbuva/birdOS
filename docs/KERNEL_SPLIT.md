@@ -1,5 +1,96 @@
 # How much Linux has to arrive before the menu?
 
+**State, 2026-12-23: analysis only, nothing here is built.** Two studies on one page. First our review and the finer split dani asked for,
+then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
+
+## Verdict
+
+| Split | Kernel read before Linux | Saves | Verdict |
+| --- | ---: | ---: | --- |
+| Today's kernel without names, with branch.py | 208 ms | | Written, off |
+| Whole parts: [Dot's set](BOOT_STAGES.md#modules-in-the-smaller-kernel), then the file systems below | 188, then 177 to 179 | 21, then 10 | **Don't build the file systems.** The risk of late storage for 10 ms |
+| **By function: what no start ever ran comes after the jump** | **88 ms** | **120** | **Worth a prototype in the emulator**, after `bird-boot` and the late archive have run on A |
+
+All E, at 23.8 MB/s, from packed copies of one real kernel with ranges zeroed. dani's question was right: only a fifth of the code runs before
+the menu, but that fifth is spread over nearly every part, so moving whole parts misses most of it.
+
+**Review of Codex's numbers.** Packing the same kernel again gave 5,581,185 and 5,340,434 bytes against its 5,578,457 and 5,337,925, so within 0.05% (M).
+Its trace agrees with [our audit](BOOT_AUDIT.md): 2.4 of 11.0 MB of code before the menu against 2.1 of 10.6. The byte model errs low:
+for Dot's set it gives 494 KB where a real build saved 666, so 10 ms may be 14. That changes no decision. A real build of the file-system split was started here
+and stopped, because the finer split makes it pointless. Its proposal would not hold storage back if the modules load beside the wait for the card. Loaded one
+after another on the way to storage, they would eat the 10 ms. Its rule to keep anything that might be reached is right for modules, where a miss is a crash.
+It is not needed where a miss only waits.
+
+## The finer split
+
+| What comes after the jump | Before the jump | ms, E | After it | ms, E |
+| --- | ---: | ---: | ---: | ---: |
+| Nothing | 4.96 MB | 208 | | |
+| **Code that ran in no part of a whole start**, up to applications and after | **2.10 MB** | **88** | 3.07 MB | 129 |
+| The same, and Dot's set left out | 2.07 MB | 87 | 2.59 MB | 109 |
+| All code that did not run before the menu | 1.62 MB | 68 | 3.51 MB | 147 |
+| With names and crash details still in: never-run code and untouched constants | 2.33 MB | 98 | 3.48 MB | 146 |
+
+- **It makes Dot's set worth 1 ms instead of 21**, and names 10 instead of 26. No feature has to go, and no fixed device number changes, because nothing becomes a module.
+- The second row is the one to build. It costs 20 ms against the fourth and keeps everything a start is known to use, including the way to storage.
+- "Ran" is from the emulator: Codex's six starts and the audit's one whole start. Real cards, RAM types and panels will use a few functions more. They then wait once,
+  and the next build has them in front.
+
+### How it would work
+
+1. **One kernel, ordered.** The linker puts the late functions into a region of whole pages at the end of the code. The build then cuts the packed file there. The complete `KERNEL`
+   stays on the card for U-Boot, so the way back needs nothing new.
+2. **Archive and late code are one file in one read.** After the jump nobody can give the card a second command. The archive comes first, because Linux needs it at about 60.
+3. **The late pages are marked as not there.** Code that runs into one lands in the kernel's fault handler, which waits until the pages have come and goes on. Nobody checks anything in normal running.
+4. **A free core unpacks** the 7.4 MB into place while the bytes arrive, then switches the pages on. The unpacker, the fault handler, the interrupt and restart paths have to be in front,
+   and the unpacker may take no lock and no memory. If no core gets to it, the one that waits does it.
+5. **If the bytes don't come or are wrong,** the unit restarts and U-Boot starts the complete kernel, as already written for the [late archive](../tools/system/late-archive.patch).
+
+### How much fits behind the jump
+
+The archive is 0.83 MB, 35 ms. What limits the rest is not memory but who touches the card's controller first:
+
+| Limit | At, A | Room for late code, no margin | Saves about |
+| --- | ---: | ---: | ---: |
+| The card driver resets the controller, nothing else changed | 97 | 1.48 MB, so 1.2 with a margin | 50 ms |
+| The driver waits. Then the start stands still at its last step, because `boot-order.patch` waits for every driver there, and unused clocks go off right after | about 128 | 2.2 MB | 90 ms |
+| **That step no longer waits for the card, and the card's clock is held on purpose** | none before the menu | all 3.07 MB, there at about 164 | **120 ms** |
+
+**So the ceiling of 1.2 MB or 50 ms is right as long as Linux stays as it is, and one more small patch removes it.** Letting the card driver wait costs storage
+nothing on balance: it starts about 67 ms later after Linux begins, but Linux begins 120 ms sooner. So storage would still be ready about 50 ms sooner after switching on (E).
+
+With [the other ideas](LOADER_STUDY.md#how-low-it-can-go) the usable menu would come at about 0.32 to 0.36 s after a restart instead of today's 0.63 on A (E). It replaces the row "a start kernel of 3 MB".
+
+### Has anyone done it?
+
+- **Fetching kernel code on demand: yes, as research.** [Cold code swapping](https://www.academia.edu/28754364/Linux_Kernel_Compaction_through_Cold_Code_Swapping)
+  did it in Linux 2.4 on x86 with exactly this kind of page fault, to save memory. [Overlays](https://www2.cs.arizona.edu/~debray/Publications/overlays.html) did the same without page faults.
+- **Ordering a kernel by a profile: yes, in products,** for speed in use, such as [Android's AutoFDO kernels](https://android-developers.googleblog.com/2026/03/BoostingAndroid%20PerformanceIntroducingAutoFDO.html).
+- **Starting a Linux whose own code is still arriving from the card: we found nobody.** Rockchip lets only the archive arrive late. So nothing can be copied and the proof is ours.
+
+### What could go wrong
+
+- **Linux patches its own code early.** 8,346 of 12,423 processor-specific places and 493 of 966 switches lie in late functions (M). Writing there before the pages have come is lost or crashes.
+  The first kind can be settled when we build, since we have one chip. The second needs a list that is applied on arrival. This is the hardest part.
+- **A wait with interrupts off.** Up to about 0.15 s in the worst case, only during the start. Slow, not wrong, unless the code that ends the wait needs what the waiter holds. Hence the rules for the unpacker.
+- **Write protection.** Linux seals its code early. The late region has to be sealed after it is filled, and never be writable and executable at once.
+- **Everything after a jump into a half-loaded kernel is harder to look at.** A crash in the first 0.15 s may have no code to report itself.
+- It rests on two things no handheld has run yet: `bird-boot` in the loader and the late archive.
+
+### Steps, each able to stop it
+
+1. Order a real kernel and measure its packed halves. Stop below 80 ms.
+2. In the emulator deliver the late half after a set delay, from 0 to 300 ms. Count who waits and how long. The menu must not wait at 164.
+3. Damaged, missing and stopped reads, both panels, L2+R2, a queued game, the way back to U-Boot.
+4. A, from memory, after the late archive alone has passed there. Loader writes stay dani's decision.
+
+### Repeat the count
+
+`python3 -B tools/kernel-split/fine.py KERNEL_FOLDER inventory.tsv linux-functions.csv`, with the kernel and report named below and the
+[audit's](BOOT_AUDIT.md) function table. Its nameless model leaves out all export records, so it starts 52 KB below Codex's.
+
+## Codex's study: whole file systems as modules
+
 **Recommend one experiment. Send ext4 with JBD2, SquashFS and overlayfs as
 ordinary Linux modules in the read that continues after the jump.** Put them
 after the early archive, independent of SYSTEM. Load them from verified RAM

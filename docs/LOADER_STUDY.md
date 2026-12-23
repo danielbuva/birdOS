@@ -103,7 +103,7 @@ Counted from the [audit's trace](BOOT_AUDIT.md) of build 15: functions that run 
 This is a lower bound and not a target: error paths and rare hardware never ran in the emulator, and tables come on top.
 
 A start kernel of about 3 MB packed is a guess at what is practical. It would take 126 ms to read instead of 250, or 209 with the
-two size cuts that are already written. What moves out (sound, GPU, USB, network, media, HID) can follow in the stream of idea 1 and
+two size cuts that are already written. **Now counted function by function: 2.1 MB, 88 ms, without moving any part out** ([KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split)). What moves out (sound, GPU, USB, network, media, HID) can follow in the stream of idea 1 and
 be in RAM before Linux has found the card, so a game need not wait longer. Fixed device numbers need a rule of their own then.
 
 ### The stage split itself
