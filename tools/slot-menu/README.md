@@ -66,6 +66,53 @@ drawing alter about 300 edge pixels while cartridges fade.
 **In the emulated handheld** (build with `-DSLOT_COPY`, because its framebuffer is watched page by page and
 several cores writing to it wait for the watcher): no processor time and no wake-up in 4 s of standing still.
 
+## Worth taking over for a menu of our own
+
+dani, 2026-12-23: the menu stays in the early start, and this is kept as a reference for building our own.
+The ideas below are free to use. The code is GPL-3.0-or-later and slot's pictures are not ours, so a menu
+under birdOS's own license writes its own code and draws its own art.
+
+**Motion** (`slot-scene.h`)
+
+| What | Value |
+| --- | --- |
+| Row of covers | critically damped spring, 16 per second, solved exactly for any time step, so a late picture never changes the path |
+| Neighbours | 0.78 of the size, growing with the distance to the middle |
+| Holding a direction | 400 ms, then steps of 110, 85, 65 and 50 ms |
+| Name under the row | in 200 ms, still 1,200 ms, out 800 ms |
+| Overlay | opens in 420 ms, closes in 320 ms, choice inside it moves in 180 ms |
+| Refusal | 300 ms, 6 px, 14 shakes a second |
+| Starting a game | cover goes in for 450 ms while the game already loads |
+
+A press never waits for a movement: it changes the target, and the spring carries on from where it is. After a
+pause, set the clock before reading the buttons. Otherwise a tap counts as a held button and an
+overlay opens without its movement.
+
+**Loading pictures**
+
+- Early archive: only what the first view shows, plus one step to each side. Everything else is on the card.
+- Stay on that first view at power-on. Going back to the last place costs card reads at the worst moment.
+- Between storage ready and `application-contract-ready` read nothing unless somebody presses a button.
+- After that read one picture at a time at idle priority, nearest first, small shared pictures before covers.
+- Map the file and ask `mincore` before drawing. Show a plain cover until the picture is in memory.
+- Answer the storage signal before anything else, and open every directory needed later at that moment: after the root
+  moves, old paths are dead.
+- Write the saved place only while nothing moves.
+
+**What cost time, and what helped**
+
+| Cost | Answer |
+| --- | --- |
+| Early archive: the wood was 473 KB packed | five of eight colour bits: 203 KB, no work for the program, not visible side by side |
+| 300 ms and 65 ms later applications | the card rules above |
+| 31 ms later storage | answer the signal at once, not with the next picture |
+| Up to 150 ms gaps in motion | names and chips read ahead, never first touched while a picture is due |
+| Large moving overlays, 17 to 23 ms a picture on one core | three cores take rows from the top; nothing is drawn under an opaque part; a shadow and its cover in one pass |
+| Waiting for a helper core by spinning | look briefly, then sleep in the kernel |
+
+Drawing straight into the panel's buffer right after the vertical blank worked on A: no tearing was measured in the shelf,
+no second buffer, no extra frame of delay. The rows must stay ahead of the beam, about 32 us each.
+
 ## Compared with the original
 
 | Part | State |
