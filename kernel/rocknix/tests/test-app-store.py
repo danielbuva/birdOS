@@ -4,6 +4,7 @@
 Real packages from tools/apps/app.py, a real curl against a local server that
 drops connections, and a stop at every single change to the card."""
 import functools
+import hashlib
 import http.server
 import importlib.util
 import os
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 if sys.platform != "linux" or not all(map(shutil.which, ("mksquashfs", "openssl", "curl"))):
@@ -23,12 +25,15 @@ ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
 A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
+spec = importlib.util.spec_from_file_location("try_app", ROOT/"apps/kit/try_app.py")
+APP = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(APP)
 CUT = 91
 
 
 class Server(http.server.BaseHTTPRequestHandler):
     """Static files with ranges. `drop` ends that many answers halfway."""
-    folder, drop, asked, ranges = None, 0, [], True
+    folder, drop, asked, ranges, hang = None, 0, [], True, False
 
     def log_message(self, *args):
         pass
@@ -47,6 +52,10 @@ class Server(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data) - first))
         self.end_headers()
         body = data[first:]
+        if self.hang:
+            self.wfile.write(body[:len(body)//2])
+            while self.hang:
+                time.sleep(0.05)
         if type(self).drop:
             type(self).drop -= 1
             body = body[:len(body)//2]
@@ -79,12 +88,13 @@ class Store(unittest.TestCase):
         (cls.at/"cmdline").write_text("quiet bird_release=v1-iabc rw\n")
         defines = dict(DATA=cls.card, STORAGE=cls.storage, APP_MOUNTS=cls.at/"mounts", STORE_CMDLINE=cls.at/"cmdline",
                        STORE_RELEASES=cls.at/"releases", STORE_URL=cls.url+"/apps.tsv", STORE_PROTO="=http",
-                       STORE_CURL=shutil.which("curl"))
+                       STORE_CURL=shutil.which("curl"), STORE_PHONE=cls.at/"phone", STORE_REQUEST=cls.at/"request")
         cls.tool = cls.at/"bird-store"
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-DSTORE_TEST",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                         *(f'-D{k}="{v}"' for k, v in defines.items()), f"-I{ROOT/'tools/system'}",
-                        f"-I{ROOT/'launcher'}", "-o", cls.tool, ROOT/"tools/system/bird-store.c"], check=True)
+                        f"-I{ROOT/'launcher'}", f"-I{ROOT/'apps/kit'}", "-o", cls.tool, ROOT/"tools/system/bird-store.c",
+                        ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c"], check=True)
         cls.model = b"model" * 100000
         cls.packages = cls.at/"packages"
         cls.packages.mkdir()
@@ -297,7 +307,6 @@ class Store(unittest.TestCase):
             path.unlink()
 
     def test_extra_files(self):
-        import hashlib
         (self.web/"m.bin").write_bytes(self.model)
         digest = hashlib.sha256(self.model).hexdigest()
         self.assertEqual(self.run_tool("add", self.copy(self.package("chat", 1, more="".join(
@@ -312,6 +321,134 @@ class Store(unittest.TestCase):
         self.assertEqual(self.run_tool("remove", "chat"), 0)
         self.assertFalse((self.card/"Bird/app-files/chat").exists())
         (self.web/"m.bin").unlink()
+
+    # ---- the screen ----
+    def screen(self, phone="echo 'ready 192.0.2.1 open'; read x"):
+        (self.at/"phone").write_text("#!/bin/sh\n" + phone + "\n")
+        (self.at/"phone").chmod(0o755)
+        self.app = APP.App([self.tool], stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.close)
+        time.sleep(0.6)
+
+    def close(self):
+        if self.app.process.returncode is None:
+            self.app.press("b")
+            self.app.press("b")
+            self.assertEqual(self.app.end(), 0, self.app.process.stderr.read())
+        self.app.process.stderr.close()
+
+    def look(self, name):
+        """For a person: BIRD_SHOTS=folder keeps the pictures."""
+        if os.environ.get("BIRD_SHOTS"):
+            self.app.shot(Path(os.environ["BIRD_SHOTS"])/f"store-{name}.png")
+
+    def until(self, check, seconds=6):
+        end = time.monotonic() + seconds
+        while not check():
+            self.assertLess(time.monotonic(), end, "nothing happened")
+            time.sleep(0.02)
+        time.sleep(0.3)
+
+    def release(self, *packages):
+        folder = self.at/"release"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        for package in packages:
+            shutil.copy(package, folder)
+            shutil.copy(package, self.web)
+        A.catalogue(folder, self.url, self.web/"apps.tsv")
+
+    def test_screen_add_open_remove(self):
+        self.release(self.two, self.photos)
+        self.screen()
+        self.until(lambda: (self.storage/".cache/bird-store/apps.tsv").exists())
+        self.look("list")
+        self.app.press("a")
+        self.look("app")
+        self.app.press("a")
+        self.until(lambda: "clock" in self.installed())
+        self.look("added")
+        self.app.press("a")
+        self.assertEqual(self.app.end(), 23)
+        self.assertEqual((self.at/"request").read_text(), "clock\n")
+        (self.storage/".config/bird-apps/clock").mkdir(parents=True)
+        self.screen()
+        self.app.press("a")
+        self.look("installed")
+        self.app.press("x")
+        self.look("remove")
+        self.app.press("a")
+        self.look("settings")
+        self.app.press("a")
+        self.until(lambda: self.installed() == {})
+        self.assertTrue((self.storage/".config/bird-apps/clock").exists())
+        self.look("removed")
+
+    def test_screen_without_wifi(self):
+        self.screen("exit 78")
+        self.look("empty")
+        self.close()
+        self.copy(self.one)
+        self.copy(self.package("evil", 1, "bad"))
+        self.screen("exit 78")
+        self.look("copied")
+        self.app.press("a")
+        self.app.press("a")
+        self.until(lambda: "clock" in self.installed())
+        self.assertFalse((self.card/self.one.name).exists())
+        self.assertEqual(set(self.installed()), {"clock"})
+        self.app.press("b")
+
+    def test_screen_update_and_choice(self):
+        files = {name: name.encode() * n for name, n in (("small", 20000), ("big", 900000))}
+        for name, data in files.items():
+            (self.web/(name + ".bin")).write_bytes(data)
+        more = "job\tchat\npick\tWORKS WITHOUT WI-FI\n" + "".join(
+            f"get\tmodel\t{name.title()} model\t{name}.bin\t{len(data)}\t{hashlib.sha256(data).hexdigest()}\t"
+            f"https://example.org/{name}.bin\n" for name, data in files.items())
+        new = self.package("chat", 2, more=more)
+        other = self.package("talk", 1, more="job\tchat\npick\tNEEDS AN ACCOUNT\nneeds\twifi\n")
+        self.assertEqual(self.run_tool("add", self.copy(self.package("chat", 1))), 0)
+        # The downloads lie on the card, as somebody without Wi-Fi would do it.
+        for name, data in files.items():
+            (self.card/(name + ".bin")).write_bytes(data)
+        self.release(new, other)
+        self.screen()
+        self.until(lambda: (self.storage/".cache/bird-store/apps.tsv").exists())
+        self.look("update")
+        self.app.press("a")
+        self.look("update-app")
+        self.app.press("a")
+        self.until(lambda: self.installed().get("chat") == 2)
+        self.look("which")
+        self.app.press("down")
+        self.app.press("a")
+        kept = self.card/"Bird/app-files/chat"
+        self.until(lambda: (kept/"big.bin").exists())
+        self.look("complete")
+        self.app.press("y")
+        self.app.press("a")
+        self.until(lambda: not (kept/"big.bin").exists())
+        self.assertEqual([p.name for p in kept.iterdir()], ["small.bin"])
+
+    def test_screen_stop(self):
+        """B ends a download that hangs, and what came is kept."""
+        self.release(self.two)
+        self.screen()
+        self.until(lambda: (self.storage/".cache/bird-store/apps.tsv").exists())
+        Server.hang = True
+        self.addCleanup(setattr, Server, "hang", False)
+        self.app.press("a")
+        self.app.press("a")
+        time.sleep(1)
+        self.look("download")
+        began = time.monotonic()
+        self.app.press("b")
+        self.app.press("b")
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(self.names(), [".get-clock-2.birdapp", "installed.tsv"])
 
 
 if __name__ == "__main__":

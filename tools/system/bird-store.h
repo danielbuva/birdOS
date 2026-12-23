@@ -35,6 +35,9 @@ typedef unsigned long long u64;
 #ifndef STORE_PROTO
 #define STORE_PROTO "=https"
 #endif
+#ifndef STORE_SCOPE
+#define STORE_SCOPE "/usr/bin/bird-scope"
+#endif
 #ifndef STORE_CURL
 #define STORE_CURL "/usr/bin/curl"
 #endif
@@ -123,24 +126,24 @@ static bool store_trust(const char *path)
         int have = 0;
         char *stop = strstr(at += sizeof(begin) - 1, end);
         if (!stop || store_key_count == 3)
-            return store_key_count = 0;
+            return (store_key_count = 0);
         for (; at < stop; at++) {
             const char *digit = strchr(digits, *at);
             if (*at == '\n' || *at == '=')
                 continue;
             if (!digit)
-                return store_key_count = 0;
+                return (store_key_count = 0);
             bits = bits << 6 | (u32)(digit - digits);
             if ((have += 6) >= 8) {
                 have -= 8;
                 if (n == sizeof(der))
-                    return store_key_count = 0;
+                    return (store_key_count = 0);
                 der[n++] = (u8)(bits >> have);
             }
         }
         if (n < 294 || (n - 38 != 256 && n - 38 != 384 && n - 38 != 512) || der[32] || !(der[33] & 0x80) ||
             memcmp(der + n - 5, "\2\3\1\0\1", 5) || memcmp(der + 4, "\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\1\1\1", 13))
-            return store_key_count = 0;
+            return (store_key_count = 0);
         store_keys[store_key_count].bytes = (u32)(n - 38);
         memcpy(store_keys[store_key_count++].modulus, der + 33, n - 38);
     }
@@ -321,6 +324,18 @@ static const char *store_write(const char *path, const char *text)
 static void store_unmount(const char *id, unsigned long number)
 {
     char path[160];
+    /* Its waiting program (bird-app-run.h) ends first. */
+    snprintf(path, sizeof(path), "/sys/fs/cgroup/system.slice/bird-hook-waiting-%s.scope", id);
+    if (!access(path, F_OK)) {
+        snprintf(path, sizeof(path), "waiting-%s", id);
+        pid_t pid = fork();
+        if (!pid) {
+            execl(STORE_SCOPE, "bird-scope", "hook", "stop", path, (char *)NULL);
+            _exit(127);
+        }
+        if (pid > 0)
+            waitpid(pid, NULL, 0);
+    }
     snprintf(path, sizeof(path), APP_MOUNTS "/%s-%lu", id, number);
     if (!umount2(path, MNT_DETACH))
         rmdir(path);

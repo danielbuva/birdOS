@@ -627,10 +627,15 @@ run_app() {
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
 	if [ "$address" = store ]; then
 		rm -f "$REQUEST"
-		"$APP_STORE" || printf 'bird app store failed; returning to launcher\n'
+		"$APP_STORE" || result=$?
 		# What it added may have something to wait for.
 		"$CONTENT_CLIENT" hook waiting </dev/null &
-		return 0
+		# 23: open the app whose address it left.
+		if [ "$result" -ne 23 ]; then
+			printf 'bird app store result=%s\n' "$result"
+			return 0
+		fi
+		result=0
 	fi
 	transition_boost
 	"$CONTENT_CLIENT" app "$REQUEST" || result=$?

@@ -389,6 +389,12 @@ rm "$ADDS"
 app clock "client app $REQUEST;"
 app store 'store;client hook waiting;'
 [ ! -e "$REQUEST" ]
+printf '%s\n' '#!/bin/sh' "echo clock >$REQUEST" 'exit 23' >"$APP_STORE"
+: >"$CALLS"
+echo store >"$REQUEST"
+run_app >/dev/null
+wait
+[ "$(sort "$CALLS" | tr '\n' ';')" = "client app $REQUEST;client hook waiting;" ]
 REQUEST=$APP_REQUEST
 unset -f timeout app
 

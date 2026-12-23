@@ -4,6 +4,7 @@
  * and the developer link. Nothing of it runs while it is closed. */
 #define _GNU_SOURCE
 #include "bird-store.h"
+#include "bird-store-screen.h"
 
 #ifndef STORE_CMDLINE
 #define STORE_CMDLINE "/proc/cmdline"
@@ -80,6 +81,8 @@ int main(int argc, char **argv)
     store_tick = print_progress;
     if (!own_trust())
         fputs("no app key in this build\n", stderr);
+    if (argc == 1)
+        return screen();
     if (argc == 2 && !strcmp(verb, "index"))
         why = store_index();
     else if (argc == 2 && !strcmp(verb, "list"))
