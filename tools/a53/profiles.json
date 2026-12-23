@@ -11,6 +11,12 @@
     "scope": "Linked SPL with 2 ms TWSI reset, I-cache during card work and marks. Proposal for B, host and guest only.",
     "evidence": "docs/FIRST_STAGE_RESULTS.md#linked-code-review"
   },
+  "spl-card-idma": {
+    "sha256": "7c69d5afb9029daa01c1bc06897ee0556d6d03ac9aab62062db8c49b47c2ecb9",
+    "recipe": "Loader 1 SPL plus spl:card-idma, pinned GCC 15.2.0",
+    "scope": "Legacy MMC0 IDMA, uncached data and one PIO recovery. Intermediate host review only.",
+    "evidence": "docs/FIRST_STAGE_RESULTS.md#card-controller-reads"
+  },
   "proper-stage-marks": {
     "sha256": "b1ded96b313c8c0b4efccacefb7eb8f39a84a973a1d6b0b20a0bf611898cc530",
     "recipe": "U-Boot 2026.01 proper from first-stage-1 with stage-marks, pinned GCC 15.2.0",

@@ -2,7 +2,8 @@
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
-saved for review. Next is Loader 2's card controller. The installed and
+saved for review. Loader 2's DMA reads passed on the host. Quiet BL31
+is next. The installed and
 accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
@@ -28,6 +29,9 @@ placement and error paths. It cannot measure latency.
 | Counted | Loader 1, two identical full builds | 475,136 bytes, 37,800 through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
 | Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
 | Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
+| Counted | Loader 1 plus SPL DMA, same scripted card | 39,440 SPL bytes used, 1,520 spare. 84,587 instruction visits, 512 FIFO words and 432,640 bytes via 15 descriptors. Still 849 sectors |
+| Counted | Linked SPL `7a2c0421` | 42 RAM trace pairs, 42 SD register cases and 174 extra DMA replays passed |
+| Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
 | Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
@@ -271,6 +275,76 @@ or a failed firmware read could leave the screen dark before safe mode
 can help. A failed final tree read reaches BL31 with no usable tree.
 A slow card could lose the gain on the three extra reads. The marks
 could be absent even on a working start. Updates require `fe50103b`.
+
+## Loader 2
+
+### Card controller reads
+
+I built the SPL with `spl:card-idma` added to Loader 1 and joined it to
+Loader 1's exact FIT. The intermediate SHA-256 is
+`6691e5553539c844ccb0e393a2371a59dcbab21a22610d2add1c3800ba596b52`.
+The [patch](../kernel/uboot-fast/jump/patches/card-idma.patch) targets the
+legacy MMC0 driver. Proper's streaming driver uses a different interface
+and maintains a data cache. Here the MMU and data cache stay off. The
+CPU negotiates the card and reads the two small headers through the FIFO.
+Only the three aligned CMD18 payload reads use the controller.
+
+The [H616 manual, §5.3.3.4](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=356)
+describes the chains. Use explicit lengths up to 32 KiB to avoid a
+zero size. DLBA and both addresses in each descriptor use word units as
+in proper. Only the last descriptor requests completion. The
+[status bits](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=381),
+command and auto-stop completion, a clean response and ownership of
+every descriptor must agree. The SPL checks for late errors on shutdown.
+
+**Live memory.** The ELF puts the twelve-entry table at
+`[0x4ff80040,0x4ff80100)`, between `mmc_devices` and `mmc_host` in
+the cleared DRAM BSS. The stack and allocator are below `0x4fe00000`.
+The [register replay](../kernel/uboot-fast/check/spl_idma.py) reads
+the actual chains, checks every field and follows the links before
+allowing a write. The three successive requests reuse the table.
+
+```text
+2 entries   [40000000,4000a200)   BL31, before it starts
+11 entries  [4a000000,4a056a00)   proper, including its final sector tail
+2 entries   [4a056840,4a05f640)   tree staging in that tail and free RAM
+```
+
+Proper ends at `0x4a056838`. Its sector tail leaves eight zero bytes
+before the staging area, even on a failed tree read. The final copy
+moves the tree down those eight bytes. The header scratch below
+`0x4a000000`, allocator, stack and other BSS objects stay clear. The
+test poisons each destination and watches for premature CPU accesses.
+
+**Failure.** There is a 1,500 ms deadline for a whole DMA command.
+Each reset poll has a 10 ms limit. The SPL masks interrupts, disables
+and resets DMA, then aborts an issued read with CMD12 while the card
+clock runs. The abort has 100 ms for the command and 600 ms overall
+including card busy. A failed host reset escalates to MMC0's own
+[bus reset](https://linux-sunxi.org/images/2/24/H616_User_Manual_V1.0_cleaned.pdf#page=99).
+If even that cannot confirm shutdown the SPL halts without reusing
+RAM. Otherwise it identifies the card again and requires the same CID,
+capacity, addressing mode and sector size. One full retry and the
+remaining reads use the CPU with a shared five-second polling budget
+starting at re-identification. These limits come from the linked code.
+
+Each payload recovered after CRC, bus error, stalled transfer and missing
+ownership return in each SD mode. With the responsive scripted card,
+the retry command always started within the test's 2,300 ms simulated
+bound, including a stalled abort. Separate cases exercised every
+interrupt error bit, early and missing completion indications, a hung
+reset, changed or lost media and a bad FIFO during retry. The permanent
+reset failure halted inside the driver. The table test rejected all 44
+single-field corruptions of the longest chain. FEL, live RAM trace
+comparison, cache order, SRAM marks and the Linux tree handoff passed.
+
+**Optimizer.** `spl-card-idma` has 36,328 bytes of text. A53 and LLVM
+agree on 860 distinct branch targets, 359 backward and 195 call targets.
+The legacy command function grew from 896 to 2,172 bytes. Its visits
+fell from 715,988 to 7,106 in the successful model. That model completes
+one descriptor per poll. Real polling costs remain unknown. The largest
+remaining group is `memcpy` at 27,295 visits. The 6,310 µs of explicit
+post-RAM waits are unchanged.
 
 ## Trial and recovery on B
 

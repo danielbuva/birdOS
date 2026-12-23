@@ -97,6 +97,13 @@ python3 -B kernel/uboot-fast/check/spl-read.py --linked "$CANDIDATE"
 For the [A53 work comparison](../../tools/a53/README.md#split-u-boot-text)
 keep both package directories until the report has run.
 
+For `spl:card-idma`, the linked check also decodes the actual MMC0
+descriptor chains. It verifies destinations and word addresses before
+each transfer, watches for CPU access to a live buffer, then checks
+placement and completion. Injected errors cover setup, transfer, shutdown
+and a single retry through the FIFO, including changed media and a failed
+reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
+
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
 check also runs the AArch32 entry in QEMU, follows the record through

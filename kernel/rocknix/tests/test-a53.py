@@ -876,8 +876,15 @@ class Profile(unittest.TestCase):
         self.assertEqual(report["hottest"], {"outer": 8, "inner": 99, "other": 5})
         self.assertEqual(report["fit_fifo_words"], 384)
         self.assertEqual(report["requested_delays_us"], 3000)
+        mixed = first_stage.summarize(hits, symbols, 849, 512, [], 432640, 15)
+        self.assertEqual((mixed["descriptors"], mixed["fit_dma_bytes"]), (15, 432640))
         with self.assertRaisesRegex(ValueError, "FIFO"):
             first_stage.summarize(hits, symbols, 3, 385, [])
+        with self.assertRaisesRegex(ValueError, "FIFO"):
+            first_stage.summarize(hits, symbols, 849, 512, [], 432639, 15)
+        for invalid in (0, 1, 13, 846):
+            with self.assertRaisesRegex(ValueError, "descriptor"):
+                first_stage.summarize(hits, symbols, 849, 512, [], 432640, invalid)
 
     @staticmethod
     def boots(prefix, first, read):

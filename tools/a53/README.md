@@ -214,8 +214,13 @@ until BL31, including loops. `hottest` groups these by linked function.
 This omits work replaced by model hooks, including timer loops.
 `requested_delays_us` sums the `udelay` arguments in that interval.
 `fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
-excluding the short data replies during card setup. None of these counts
-model a cache miss, the time waiting for the card or device latency.
+excluding the short data replies during card setup. `fit_dma_bytes` counts
+the bytes written by the simulated controller through the linked SPL's
+descriptor tables. The two must account for exactly the sectors requested.
+`descriptors` counts the entries actually used. For the first DMA change,
+compare the `spl-card-idma` profile with `spl-first-stage-1`. The model
+advances the engine one buffer per poll. Actual poll counts depend on
+the card. None of these counts model cache misses or device latency.
 
 Run `python3 -B tools/a53/layout.py b-safe-proper PATH/TO/u-boot.elf --detail`
 on the linked control, before stripping. The original report saw only

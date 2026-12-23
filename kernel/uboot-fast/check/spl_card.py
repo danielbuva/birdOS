@@ -15,6 +15,7 @@ from unicorn import arm64_const as reg
 
 from spl_image import Package
 import spl_cache
+import spl_idma
 import spl_marks
 
 dram = import_module("spl-dram")
@@ -24,7 +25,7 @@ ATF, PROPER = 0x40000000, 0x4a000000
 
 
 class Boot(dram.TwsiBoard):
-    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False):
+    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None):
         self.pkg, self.fel = pkg, fel
         self.images, blocks = sd.layout(pkg.fit)
         self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
@@ -37,12 +38,14 @@ class Boot(dram.TwsiBoard):
                     raise ValueError("embedded replay needs the accepted loader")
                 break
             self.expected.append((96 + sector, (len(data) + 511) // 512))
-        self.caps, self.fail, self.busy = caps, fail, busy
+        self.caps, self.fail, self.busy, self.fault = caps, fail, busy, fault
         self.app = False
         self.polls = 0
+        self.inits = 0
         self.fifo = []
         self.host = defaultdict(int)
         self.transfers = []
+        self.attempts = []
         self.refusals = []
         super().__init__(pkg, low=low)
         assert self.result == "done" and self.pmic[0x85] == (70 if low else 60)
@@ -50,6 +53,7 @@ class Boot(dram.TwsiBoard):
 
     def instrument(self):
         self.cache = spl_cache.Trace(self)
+        self.dma = spl_idma.Engine(self) if "bird_des" in self.sym else None
         self.marks = spl_marks.Marks(self) if "bird_spl_record" in self.sym else None
         if self.fel:
             # The ROM helper replaces eGON.BT0 so sunxi_get_boot_device()
@@ -69,15 +73,28 @@ class Boot(dram.TwsiBoard):
         uc.mem_map(0x4fd00000, 0x100000)
         uc.mem_map(0x4ff80000, 0x1000)
         uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
+        entry = self.sym["h_spl_load_read"]
+        uc.hook_add(unicorn.UC_HOOK_CODE, self.request, begin=entry, end=entry)
         self.calls[self.sym["get_timer"]] = self.timer
         halt = self.sym["return_to_fel" if self.fel else "hang"]
         uc.hook_add(unicorn.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=halt, end=halt)
         uc.emu_start(self.end_address, ATF, count=6_000_000)
         self.pc = uc.reg_read(reg.UC_ARM64_REG_PC)
+        if self.dma and self.dma.unstoppable:
+            assert self.pc == self.sym["hang"] and self.dma.hard_resets == 1
+            assert not any(self.uc.mem_read(spl_marks.RECORD + 48, 8))
+            return
         self.cache.finish(self.fel)
         if self.marks:
             self.marks.check()
         self.cache.events.append(f"{self.pc:#x} stop")
+
+    def request(self, uc, pc, size, data):
+        # One call into the block layer may issue two hardware commands.
+        lba, count = self.expected[len(self.transfers)]
+        assert (self.x(1), self.x(2)) == (lba * 512, count * 512)
+        self.transfers.append((lba, count))
+        self.destination = self.x(3)
 
     def timer(self):
         # Deterministic progress for polling and timeout tests only.
@@ -90,7 +107,13 @@ class Boot(dram.TwsiBoard):
             return super().read(uc, offset, size, data)
         assert size == 4
         self.cache.mmc()
+        if self.dma and r == 0x38:
+            self.dma.progress()
         if r == 0x3c:  # FIFO level in 32-bit words, or empty
+            if self.dma:
+                status = self.dma.status(len(self.fifo))
+                if status is not None:
+                    return status
             return min(32, len(self.fifo)) << 17 if self.fifo else 4
         if r == 0x200:
             assert self.host[0] & (1 << 31) and self.fifo
@@ -99,10 +122,14 @@ class Boot(dram.TwsiBoard):
 
     def write(self, uc, offset, size, value, data):
         r = offset + 0x01000000 - MMC
+        if self.dma and offset + 0x01000000 == spl_idma.BGR:
+            self.dma.bus_reset(value)
         if not 0 <= r < 0x1000:
             return super().write(uc, offset, size, value, data)
         assert size == 4
         self.cache.mmc()
+        if self.dma and self.dma.write(r, value):
+            return
         if r == 0:
             if value & 2:
                 assert not self.fifo, "reset with unconsumed FIFO"
@@ -132,7 +159,15 @@ class Boot(dram.TwsiBoard):
         self.host[0x38] = 4  # command done
         response = [0] * 4
         buf = None
-        if index in (0, 2, 7):
+        if index == 0:
+            self.inits += 1
+            if self.dma and self.dma.changed("lost-card"):
+                self.host[0x38] = 0  # second identification gets no response
+        elif index == 2 and self.dma:
+            response = self.dma.cid()
+        elif index == 12 and self.dma:
+            self.dma.abort(cmd)
+        elif index in (2, 7):
             pass
         elif index == 3:
             response[0] = 1 << 16
@@ -148,6 +183,8 @@ class Boot(dram.TwsiBoard):
             # Same synthetic SDHC as the callback control in spl-read.c.
             blocks = 123473920 // 1024 - 1
             response = [0x400e0032, 0x5b590000 | (blocks >> 16), (blocks << 16) & 0xffffffff, 0x02400001]
+            if self.dma and self.dma.changed("capacity"):
+                response[2] ^= 1 << 16
         elif index == 51:
             buf = bytes([2, 5 if self.caps & sd.WIDE else 1, 0x80]) + bytes(5)
         elif index == 6 and not size:
@@ -170,12 +207,19 @@ class Boot(dram.TwsiBoard):
             assert (index == 18) == (size > 512) == bool(cmd & (1 << 12))  # auto-stop
             width, mhz, _ = sd.MODES[self.caps]
             assert self.settings == (width, 0x8100000b if mhz == 50 else 0x8100010b)
-            assert (arg, size // 512) == self.expected[len(self.transfers)]
-            self.transfers.append((arg, size // 512))
+            assert (arg, size // 512) == self.transfers[-1]
+            using_dma = bool(self.host[0] & 32)
+            self.attempts.append((len(self.transfers), using_dma))
             self.cache.events.append(f"LBA {arg}+{size // 512}")
             start = (arg - 96) * 512
             buf = self.fit[start:start + size]
-            if len(self.transfers) == self.fail:
+            if using_dma:
+                assert self.dma and index == 18
+                self.dma.issue(cmd, buf)
+                return
+            if self.dma:
+                self.dma.pio()
+            if len(self.transfers) == self.fail and not (self.dma and self.dma.mode in spl_idma.BAD_PIO):
                 # A late data CRC error, with half an image already present.
                 self.host[0x38] |= 0x80
                 buf = buf[:size // 2] + bytes(size // 2)
@@ -192,8 +236,15 @@ class Boot(dram.TwsiBoard):
         if self.fel:
             assert self.pc == self.sym["return_to_fel"] and not self.host
             return
-        assert self.polls == self.busy + 1
-        assert self.refusals == list(sd.MODES[self.caps][2])
+        if self.dma:
+            self.dma.check()
+            if self.dma.unstoppable:
+                return
+        else:
+            assert self.attempts == [(n, False) for n in range(1, len(self.transfers) + 1)]
+        setups = self.inits - int(bool(self.dma and self.dma.changed("lost-card")))
+        assert self.polls == self.busy + setups
+        assert self.refusals == list(sd.MODES[self.caps][2]) * setups
         assert self.transfers == self.expected[:self.fail or None] and not self.fifo
         if 1 <= self.fail <= 4:
             assert self.pc == self.sym["hang"], hex(self.pc)
@@ -216,6 +267,7 @@ def check_linked(folder, linux_dtb=None):
     items = (folder / "items").read_text().strip().split(",")
     assert bool(cache) == ("spl:card-icache" in items)
     assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
+    assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
     if "bird_spl_record" in pkg.sym:
         pkg.entry = spl_marks.entry(pkg)
     if cache:
@@ -230,6 +282,10 @@ def check_linked(folder, linux_dtb=None):
             boot.check()
             if cache and caps == sd.BOTH and not fail:
                 print(" -> ".join(boot.cache.events))
+                if boot.dma:
+                    print("MMC0 descriptors at", hex(boot.dma.base))
+                    for part, n, dest, end in boot.dma.tables:
+                        print(f"  read {part}: {n} descriptors -> [{dest:#x}, {end:#x})")
                 if boot.marks:
                     if linux_dtb:
                         tree = linux_dtb.read_bytes()
@@ -242,3 +298,5 @@ def check_linked(folder, linux_dtb=None):
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "
           "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")
+    if "bird_des" in pkg.sym:
+        spl_idma.faults(Boot, pkg, sd)
