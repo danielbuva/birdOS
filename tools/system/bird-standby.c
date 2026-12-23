@@ -774,12 +774,12 @@ static bool saves_complete(void)
 }
 
 /* The game that is running, for the next start: the last line of the log the
- * menu keeps (docs/RECENT_GAMES.md). Only RetroArch opens a game where it was
- * left, and it can't do that for DOS. */
+ * menu keeps (docs/RECENT_GAMES.md). RetroArch and PPSSPP open a game where
+ * it was left, but RetroArch can't do that for DOS. */
 static bool last_game(char *line, size_t size)
 {
     char osd[16];
-    if (!exists(SESSION) || !get(OSD, osd, sizeof(osd)) || strcmp(osd, "retroarch"))
+    if (!exists(SESSION) || !get(OSD, osd, sizeof(osd)))
         return false;
     int fd = open(CHOICES "/recent.txt", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
@@ -795,6 +795,8 @@ static bool last_game(char *line, size_t size)
     char *start = strrchr(line, '\n');
     start = start ? start + 1 : line;
     memmove(line, start, strlen(start) + 1);
+    if (strcmp(osd, "retroarch"))
+        return !strncmp(line, "/storage/roms/PSP/", 18);
     return !strncmp(line, "/storage/roms/", 14) && strncmp(line, "/storage/roms/DOS/", 18);
 }
 

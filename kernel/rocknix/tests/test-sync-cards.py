@@ -174,7 +174,7 @@ class Handhelds(D.Base):
         return [sorted(i.name for i in part) for part in (result.sent, result.fetched, result.asked)] + [[w for _, w in result.failed]]
 
     def psp(self, card, folder, seed, title="Star Rally", kind="MS", extra=()):
-        top = card.data/"ROMS/PSP"/folder
+        top = card.data/"ROMS/PSP/PSP/SAVEDATA"/folder
         shutil.rmtree(top, ignore_errors=True)
         top.mkdir(parents=True)
         for name, data in {"PARAM.SFO": sfo(CATEGORY=kind, TITLE=title), "DATA.BIN": save(seed), **dict(extra)}.items():
@@ -193,7 +193,7 @@ class Handhelds(D.Base):
         return {cards.vmu_name(n): vmu.get(n) for n in vmu.files}
 
     def files(self, card, folder):
-        return {p.name: p.read_bytes() for p in (card.data/"ROMS/PSP"/folder).iterdir()}
+        return {p.name: p.read_bytes() for p in (card.data/"ROMS/PSP/PSP/SAVEDATA"/folder).iterdir()}
 
 
 class Ways(Handhelds):
@@ -287,7 +287,7 @@ class Ways(Handhelds):
             self.lab.files["/birdOS/saves/PSP/ULUS10064.zip"] = bad
             self.assertEqual(len(self.go(one).failed), 1)
             self.assertEqual(self.files(one, "ULUS10064DATA00"), mine)
-        self.assertEqual([p.name for p in (one.data/"ROMS/PSP").iterdir() if p.is_dir()], ["ULUS10064DATA00"])
+        self.assertEqual([p.name for p in (one.data/"ROMS/PSP/PSP/SAVEDATA").iterdir() if p.is_dir()], ["ULUS10064DATA00"])
 
     def test_dreamcast(self):
         one, two = self.card("one"), self.card("two")

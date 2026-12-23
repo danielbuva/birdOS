@@ -63,8 +63,9 @@ static const char *const wifi_page_names[3] = {"ABC", "#+=", "abc"};
 static const char *const wifi_action_names[4] = {"", "SPACE", "DELETE", "JOIN"};
 
 static char *const *wifi_envp;
-static const char *wifi_argv[6];
+static const char *wifi_argv[7];
 static struct wifi_network wifi_networks[WIFI_MAX_NETWORKS];
+static struct wifi_network wifi_saved[WIFI_MAX_NETWORKS];
 static char wifi_output[WIFI_OUTPUT_MAX];
 
 #include "bird-wifi-radio.h"
@@ -157,7 +158,7 @@ static int wifi_password_ok(const char *password, int length, int security) {
 /* Run bird-network.sh with one command. Returns its exit status, or -1 if it
  * could not run or was killed. Its answer is in wifi_output. */
 static int wifi_helper(const char *command, const char *hex, const char *kind,
-                       const char *input, int input_length) {
+                       const char *extra, const char *input, int input_length) {
     int out_pipe[2];
     int in_pipe[2] = {-1, -1};
     int status = 0;
@@ -170,7 +171,8 @@ static int wifi_helper(const char *command, const char *hex, const char *kind,
     wifi_argv[2] = command;
     wifi_argv[3] = hex;
     wifi_argv[4] = hex ? kind : 0;
-    wifi_argv[5] = 0;
+    wifi_argv[5] = hex && kind ? extra : 0;
+    wifi_argv[6] = 0;
     if (syscall6(59, (long)out_pipe, O_CLOEXEC, 0, 0, 0, 0) < 0) return -1;
     if (input && syscall6(59, (long)in_pipe, O_CLOEXEC, 0, 0, 0, 0) < 0) {
         sys_close(out_pipe[0]);
@@ -234,7 +236,12 @@ struct wifi_screen {
     int page;
     int key_row;
     int key_column;
-    int hidden;
+    int hidden;          /* the password shows as stars */
+    int unseen;          /* the chosen network hides its name */
+    int naming;          /* the keyboard asks for that name */
+    int more_count;      /* rows on the MORE page: one, and the saved networks */
+    int more_selected;
+    int more_top;
     int message_looking; /* "LOOKING FOR NETWORKS" is on screen */
     long services;       /* the running wifi-start, or 0 */
     int services_up;
@@ -247,6 +254,8 @@ struct wifi_screen {
 #define WIFI_VIEW_LIST 0
 #define WIFI_VIEW_KEYBOARD 1
 #define WIFI_VIEW_MESSAGE 2
+#define WIFI_VIEW_MORE 3
+#define WIFI_VIEW_ASK 4
 
 /* Bring up what joining needs, beside the screen. */
 static void wifi_services_start(struct wifi_screen *screen, int picked) {
@@ -365,7 +374,7 @@ static void wifi_draw_list(struct wifi_screen *screen) {
     for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++)
         wifi_show_row(screen, index);
     wifi_list_status(screen);
-    label_text(50, 440, "A JOIN   Y SCAN AGAIN   B BACK", 2, WIFI_COLOR_BAR);
+    label_text(50, 440, "A JOIN  X MORE  Y SCAN AGAIN  B BACK", 2, WIFI_COLOR_BAR);
 }
 
 static void wifi_list_move(struct wifi_screen *screen, int step) {
@@ -424,6 +433,64 @@ static void wifi_grow_list(struct wifi_screen *screen) {
     }
 }
 
+/* The MORE page: a network that hides its name, and the saved ones. */
+static void wifi_draw_more_row(const struct wifi_screen *screen, int index) {
+    int y = WIFI_ROW_Y + (index - screen->more_top) * WIFI_ROW_H;
+    int selected = index == screen->more_selected;
+    u32 text = selected ? WIFI_COLOR_BAR_TEXT : COLOR_TEXT;
+    rectangle(50, y, 620, WIFI_ROW_H - 4, selected ? COLOR_ACTIVE : WIFI_COLOR_BACKGROUND);
+    if (index == 0) {
+        label_text(62, y + 7, "JOIN A HIDDEN NETWORK", 3, text);
+        return;
+    }
+    wifi_draw_name(62, y + 7, &wifi_saved[index - 1], 27, 3, text);
+    label_text(658 - 5 * 12, y + 12, "SAVED", 2, selected ? WIFI_COLOR_BAR_TEXT : COLOR_MUTED);
+}
+
+static void wifi_draw_more(struct wifi_screen *screen) {
+    int index;
+    screen->view = WIFI_VIEW_MORE;
+    wifi_clear();
+    for (index = screen->more_top;
+         index < screen->more_count && index < screen->more_top + WIFI_LIST_ROWS; index++)
+        wifi_draw_more_row(screen, index);
+    label_text(50, 440, screen->more_selected ? "A FORGET   B BACK" : "A JOIN   B BACK", 2, WIFI_COLOR_BAR);
+}
+
+static void wifi_more_move(struct wifi_screen *screen, int step) {
+    int count = screen->more_count;
+    screen->more_selected = (screen->more_selected + step + count) % count;
+    if (screen->more_selected < screen->more_top) screen->more_top = screen->more_selected;
+    if (screen->more_selected >= screen->more_top + WIFI_LIST_ROWS)
+        screen->more_top = screen->more_selected - WIFI_LIST_ROWS + 1;
+    wifi_draw_more(screen);
+}
+
+static void wifi_open_more(struct wifi_screen *screen) {
+    int status = wifi_helper("wifi-saved", 0, 0, 0, 0, 0);
+    screen->message_looking = 0;
+    screen->more_count = 1 + (status == 0 ? wifi_parse_scan(wifi_output, string_length(wifi_output),
+                                                            wifi_saved, WIFI_MAX_NETWORKS) : 0);
+    if (screen->more_selected >= screen->more_count) screen->more_selected = screen->more_count - 1;
+    screen->more_top = screen->more_selected < WIFI_LIST_ROWS
+        ? 0 : screen->more_selected - WIFI_LIST_ROWS + 1;
+    wifi_draw_more(screen);
+}
+
+/* Back from a page of its own: the list, or what stands in for it. */
+static void wifi_back_to_list(struct wifi_screen *screen) {
+    if (screen->count) {
+        wifi_draw_list(screen);
+        return;
+    }
+    screen->view = WIFI_VIEW_MESSAGE;
+    screen->message_looking = screen->radio.scanning;
+    if (screen->radio.scanning)
+        wifi_message("LOOKING FOR NETWORKS", 0, 0, "X MORE   B BACK", COLOR_TEXT);
+    else
+        wifi_message("NO NETWORKS FOUND", 0, 0, "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
+}
+
 static void wifi_key_box(int row, int column, int *x, int *y, int *width) {
     *y = WIFI_KEYS_Y + row * (WIFI_KEY_H + WIFI_KEY_GAP);
     if (row < 4) {
@@ -447,7 +514,8 @@ static void wifi_draw_key(const struct wifi_screen *screen, int row, int column)
         char c = wifi_keys[screen->page][row * 10 + column];
         if (c != ' ') label_character(x + (width - 15) / 2, y + 7, (u8)c, 3, text);
     } else {
-        const char *name = column == 0 ? wifi_page_names[screen->page] : wifi_action_names[column];
+        const char *name = column == 0 ? wifi_page_names[screen->page]
+            : column == 3 && screen->naming ? "NEXT" : wifi_action_names[column];
         label_text(x + (width - string_length(name) * 12) / 2, y + 14, name, 2, text);
     }
 }
@@ -459,7 +527,7 @@ static void wifi_draw_password(const struct wifi_screen *screen) {
     rectangle(50, 104, 620, 46, WIFI_COLOR_KEY);
     for (index = 0; index < visible; index++)
         label_character(62 + index * 18, 112,
-                            screen->hidden ? (u8)'*' : (u8)screen->password[first + index],
+                            screen->hidden && !screen->naming ? (u8)'*' : (u8)screen->password[first + index],
                             3, COLOR_TEXT);
     rectangle(62 + visible * 18, 112, 3, 27, COLOR_ACTIVE);
 }
@@ -485,14 +553,22 @@ static void wifi_draw_keyboard(struct wifi_screen *screen, const struct wifi_net
     int column;
     screen->view = WIFI_VIEW_KEYBOARD;
     wifi_clear();
-    label_text(50, 76, "PASSWORD FOR", 2, COLOR_MUTED);
-    wifi_draw_name(50 + 13 * 12, 76, network, 38, 2, COLOR_TEXT);
+    if (screen->naming) {
+        label_text(50, 76, "THE NAME OF THE HIDDEN NETWORK", 2, COLOR_MUTED);
+    } else {
+        label_text(50, 76, "PASSWORD FOR", 2, COLOR_MUTED);
+        wifi_draw_name(50 + 13 * 12, 76, network, 38, 2, COLOR_TEXT);
+    }
     wifi_draw_password(screen);
     for (row = 0; row < 5; row++)
         for (column = 0; column < (row < 4 ? 10 : 4); column++)
             wifi_draw_key(screen, row, column);
-    wifi_keyboard_status(screen, 0);
-    label_text(50, 440, "A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN", 2, WIFI_COLOR_BAR);
+    wifi_keyboard_status(screen, screen->naming ? "CAPITALS AND SPACES COUNT"
+                                 : screen->unseen && !screen->password_length
+                                       ? "LEAVE IT EMPTY FOR AN OPEN NETWORK" : 0);
+    label_text(50, 440, screen->naming ? "A TYPE  B DELETE  Y PAGE  START NEXT"
+                                       : "A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN",
+               2, WIFI_COLOR_BAR);
 }
 
 static void wifi_redraw_keys(const struct wifi_screen *screen) {
@@ -520,8 +596,9 @@ static void wifi_key_move(struct wifi_screen *screen, u16 code) {
 }
 
 static void wifi_type(struct wifi_screen *screen, char c) {
-    if (screen->password_length >= WIFI_PASSWORD_MAX) {
-        wifi_keyboard_status(screen, "THAT'S THE LONGEST A PASSWORD CAN BE");
+    if (screen->password_length >= (screen->naming ? WIFI_SSID_MAX : WIFI_PASSWORD_MAX)) {
+        wifi_keyboard_status(screen, screen->naming ? "THAT'S THE LONGEST A NAME CAN BE"
+                                                    : "THAT'S THE LONGEST A PASSWORD CAN BE");
         return;
     }
     screen->password[screen->password_length++] = c;
@@ -606,7 +683,7 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
             radio->link_until = radio_now() + RADIO_LINK_LIMIT_NS;
             if (screen->message_looking) {
                 screen->message_looking = 0;
-                wifi_message("NO NETWORKS FOUND", 0, 0, "Y SCAN AGAIN   B BACK", COLOR_TEXT);
+                wifi_message("NO NETWORKS FOUND", 0, 0, "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
             } else if (screen->view == WIFI_VIEW_LIST) {
                 wifi_list_status(screen);
             }
@@ -635,14 +712,14 @@ static int wifi_scan(struct wifi_screen *screen) {
     screen->selected = 0;
     screen->top = 0;
     screen->view = WIFI_VIEW_MESSAGE;
-    wifi_message("LOOKING FOR NETWORKS", 0, 0, "B BACK", COLOR_TEXT);
+    wifi_message("LOOKING FOR NETWORKS", 0, 0, "X MORE   B BACK", COLOR_TEXT);
     if (radio_open(&screen->radio)) {
         screen->message_looking = 1;
         radio_ask(&screen->radio);
         return 0;
     }
     wifi_message("LOOKING FOR NETWORKS", 0, "TURNING WI-FI ON", 0, COLOR_TEXT);
-    status = wifi_helper("wifi-scan", 0, 0, 0, 0);
+    status = wifi_helper("wifi-scan", 0, 0, 0, 0, 0);
     wifi_drain_input(screen->input);
     screen->count = status == 0
         ? wifi_parse_scan(wifi_output, string_length(wifi_output), wifi_networks, WIFI_MAX_NETWORKS)
@@ -658,7 +735,7 @@ static int wifi_scan(struct wifi_screen *screen) {
         return 0;
     }
     if (screen->count == 0) {
-        wifi_message("NO NETWORKS FOUND", 0, 0, "Y SCAN AGAIN   B BACK", COLOR_TEXT);
+        wifi_message("NO NETWORKS FOUND", 0, 0, "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
         return 0;
     }
     wifi_draw_list(screen);
@@ -669,11 +746,11 @@ static int wifi_scan(struct wifi_screen *screen) {
 static int wifi_join(struct wifi_screen *screen, const struct wifi_network *network) {
     static const char *const kinds[3] = {"open", "psk", "sae"};
     int status;
+    int security = screen->unseen && !screen->password_length ? WIFI_OPEN : network->security;
     wifi_message("CONNECTING TO", network, "THIS CAN TAKE UP TO 30 SECONDS", 0, COLOR_TEXT);
     wifi_services_wait(screen);
-    status = wifi_helper("wifi-join", network->hex, kinds[network->security],
-                         network->security == WIFI_OPEN ? 0 : screen->password,
-                         screen->password_length);
+    status = wifi_helper("wifi-join", network->hex, kinds[security], screen->unseen ? "hidden" : 0,
+                         security == WIFI_OPEN ? 0 : screen->password, screen->password_length);
     wifi_drain_input(screen->input);
     screen->view = WIFI_VIEW_MESSAGE;
     if (status == 0) {
@@ -682,11 +759,61 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
         return 1;
     }
     wifi_message("COULDN'T CONNECT TO", network,
-                 network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET BIRDOS IN"
+                 screen->unseen ? "CHECK THE NAME AND THE PASSWORD"
+                 : network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET BIRDOS IN"
                                                 : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER",
                  network->security == WIFI_OPEN ? "B BACK" : "A TRY AGAIN   B BACK",
                  COLOR_DANGER);
     return 0;
+}
+
+static void wifi_ask_text(struct wifi_screen *screen, const struct wifi_network *network) {
+    screen->password_length = 0;
+    screen->password[0] = '\0';
+    screen->page = 0;
+    screen->key_row = 0;
+    screen->key_column = 0;
+    wifi_draw_keyboard(screen, network);
+}
+
+/* The typed name becomes the chosen network, and its password is next. */
+static void wifi_take_name(struct wifi_screen *screen) {
+    static const char digits[] = "0123456789ABCDEF";
+    struct wifi_network *chosen = &screen->chosen;
+    int index;
+    for (index = 0; index < screen->password_length; index++) {
+        u8 c = (u8)screen->password[index];
+        chosen->ssid[index] = c;
+        chosen->hex[index * 2] = digits[c >> 4];
+        chosen->hex[index * 2 + 1] = digits[c & 15];
+    }
+    chosen->hex[index * 2] = '\0';
+    chosen->ssid_length = (u8)index;
+    chosen->security = WIFI_PSK;
+    chosen->in_use = 0;
+    screen->naming = 0;
+    screen->radio.scanning = 0;
+    screen->radio.link_until = 0;
+    wifi_services_start(screen, 1);
+    wifi_ask_text(screen, chosen);
+}
+
+static void wifi_forget(struct wifi_screen *screen) {
+    const struct wifi_network *network = &wifi_saved[screen->more_selected - 1];
+    int index;
+    int status;
+    wifi_message("FORGETTING", network, 0, 0, COLOR_TEXT);
+    wifi_services_wait(screen);
+    status = wifi_helper("wifi-forget", network->hex, 0, 0, 0, 0);
+    wifi_drain_input(screen->input);
+    if (status) {
+        screen->view = WIFI_VIEW_ASK;
+        wifi_message("COULDN'T FORGET", network, 0, "A TRY AGAIN   B BACK", COLOR_DANGER);
+        return;
+    }
+    for (index = 0; index < screen->count; index++)
+        if (radio_same(network, &wifi_networks[index])) wifi_networks[index].in_use = 0;
+    wifi_open_more(screen);
 }
 
 static void wifi_session(struct wifi_screen *screen) {
@@ -700,9 +827,12 @@ static void wifi_session(struct wifi_screen *screen) {
             if (connected) {
                 if (code == BIRD_BUTTON_A || code == BIRD_BUTTON_B) return;
             } else if (code == BIRD_BUTTON_B) {
-                if (network && screen->count) wifi_draw_list(screen);
-                else return;
+                if (!network) return;
+                wifi_back_to_list(screen);
                 network = 0;
+            } else if (code == BIRD_BUTTON_X && !network) {
+                screen->more_selected = 0;
+                wifi_open_more(screen);
             } else if (code == BIRD_BUTTON_Y && !network) {
                 (void)wifi_scan(screen);
             } else if (code == BIRD_BUTTON_A && network && network->security != WIFI_OPEN) {
@@ -714,20 +844,35 @@ static void wifi_session(struct wifi_screen *screen) {
                 wifi_list_move(screen, code == BTN_DPAD_UP ? -1 : 1);
             else if (code == BIRD_BUTTON_Y)
                 (void)wifi_scan(screen);
+            else if (code == BIRD_BUTTON_X) {
+                screen->more_selected = 0;
+                wifi_open_more(screen);
+            }
             else if (code == BIRD_BUTTON_A) {
                 network = wifi_choose(screen);
                 if (!network) continue;
-                if (network->security == WIFI_OPEN) {
-                    connected = wifi_join(screen, network);
-                } else {
-                    screen->password_length = 0;
-                    screen->password[0] = '\0';
-                    screen->page = 0;
-                    screen->key_row = 0;
-                    screen->key_column = 0;
-                    wifi_draw_keyboard(screen, network);
-                }
+                screen->unseen = 0;
+                if (network->security == WIFI_OPEN) connected = wifi_join(screen, network);
+                else wifi_ask_text(screen, network);
             }
+        } else if (screen->view == WIFI_VIEW_MORE) {
+            if (code == BIRD_BUTTON_B) {
+                wifi_back_to_list(screen);
+            } else if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
+                wifi_more_move(screen, code == BTN_DPAD_UP ? -1 : 1);
+            } else if (code == BIRD_BUTTON_A && screen->more_selected) {
+                screen->view = WIFI_VIEW_ASK;
+                wifi_message("FORGET", &wifi_saved[screen->more_selected - 1],
+                             "ITS PASSWORD HAS TO BE TYPED AGAIN TO JOIN", "A FORGET   B KEEP", COLOR_TEXT);
+            } else if (code == BIRD_BUTTON_A) {
+                screen->unseen = 1;
+                screen->naming = 1;
+                network = &screen->chosen;
+                wifi_ask_text(screen, network);
+            }
+        } else if (screen->view == WIFI_VIEW_ASK) {
+            if (code == BIRD_BUTTON_B) wifi_draw_more(screen);
+            else if (code == BIRD_BUTTON_A) wifi_forget(screen);
         } else {
             if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN || code == BTN_DPAD_LEFT ||
                 code == BTN_DPAD_RIGHT) {
@@ -736,14 +881,15 @@ static void wifi_session(struct wifi_screen *screen) {
                        (code == BIRD_BUTTON_A && screen->key_row == 4 && screen->key_column == 0)) {
                 screen->page = (screen->page + 1) % 3;
                 wifi_redraw_keys(screen);
-            } else if (code == BIRD_BUTTON_X) {
+            } else if (code == BIRD_BUTTON_X && !screen->naming) {
                 screen->hidden ^= 1;
                 wifi_draw_password(screen);
             } else if (code == BIRD_BUTTON_B) {
                 if (screen->password_length) wifi_delete(screen);
                 else {
                     network = 0;
-                    wifi_draw_list(screen);
+                    screen->naming = 0;
+                    wifi_back_to_list(screen);
                 }
             } else if (code == BIRD_BUTTON_A && screen->key_row < 4) {
                 char c = wifi_keys[screen->page][screen->key_row * 10 + screen->key_column];
@@ -753,7 +899,10 @@ static void wifi_session(struct wifi_screen *screen) {
             } else if (code == BIRD_BUTTON_A && screen->key_column == 2) {
                 wifi_delete(screen);
             } else if (code == BTN_START || (code == BIRD_BUTTON_A && screen->key_column == 3)) {
-                if (!wifi_password_ok(screen->password, screen->password_length,
+                if (screen->naming) {
+                    if (screen->password_length) wifi_take_name(screen);
+                } else if (!(screen->unseen && !screen->password_length) &&
+                           !wifi_password_ok(screen->password, screen->password_length,
                                       network->security))
                     wifi_keyboard_status(screen, network->security == WIFI_PSK
                                                      ? "USE 8 TO 63 CHARACTERS"

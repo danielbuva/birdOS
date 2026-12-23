@@ -194,7 +194,9 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## For another frontend
 
-Include the generated header, or read the `.tsv` when it isn't C. Keep these the same:
+Include the generated header and [bird-menu-tree.h](../launcher/bird-menu-tree.h), which works out the rows of
+a page on this card and holds the rules of point 1. Read the `.tsv` when it isn't C. How to add a frontend and check it:
+[FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
 
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
 2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
