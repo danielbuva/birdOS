@@ -156,7 +156,7 @@ Write it only after B14, and keep Wayland as the language programs speak, so por
 
 ## Keeping up with the originals
 
-A private folder on dani's Mac, outside this repository, lists every part with its source, which of its files
-matter here, what we changed and what to look for. It reads the pins from this repository and shows only commits
+**Prepared, not on the Mac yet.** A private folder on dani's Mac, outside this repository, will list every part with its source, which of its files
+matter here, what we changed and what to look for. Its script reads the pins from this repository and shows only commits
 nobody has judged yet. Any agent can run it. Verdicts that lead to a change go to
 [UPSTREAM_FIXES](UPSTREAM_FIXES.md) as before, with the check that proves them.
