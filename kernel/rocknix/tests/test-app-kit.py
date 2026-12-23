@@ -105,6 +105,80 @@ class Kit(unittest.TestCase):
         app.process.stdout.close()
         self.assertEqual(app.end(), 0)
 
+    def wait_light(self, app, level, dimmed):
+        for _ in range(100):
+            text = app.light.read_text().strip()
+            if text == str(level) and (app.run / "menu-dim").exists() == dimmed:
+                return
+            time.sleep(0.02)
+        self.fail(f"light {text}, not {level}")
+
+    def test_quiet_panel_dims(self):
+        app = try_app.App([self.demo], env={"KIT_DIM_AFTER": "300"})
+        self.wait_light(app, 25, True)
+        self.assertEqual((app.run / "menu-dim").read_text(), "900\n")
+        app.press("down")                               # lights it and still moves
+        self.wait_pixel(app, 52, 82 + 44, ACTIVE)
+        self.wait_light(app, 25, True)
+        # A volume key takes the record away and lights the panel: a new minute.
+        (app.run / "menu-dim").unlink()
+        app.light.write_text("500\n")
+        time.sleep(0.1)
+        self.assertEqual(app.light.read_text(), "500\n")
+        self.wait_light(app, 25, True)
+        app.press("b")
+        self.assertEqual(app.process.wait(5), 0)
+        self.assertEqual(app.light.read_text(), "500\n")
+        self.assertFalse((app.run / "menu-dim").exists())
+        app.end()
+
+    def test_dimming_is_the_persons_choice(self):
+        app = try_app.App([self.demo], env={"KIT_DIM_AFTER": "200"})
+        (app.folder / "dimming").write_text("D10")
+        time.sleep(0.6)
+        self.assertEqual(app.light.read_text(), "900\n")
+        app.press("down")
+        (app.folder / "dimming").write_text("D11")
+        self.wait_light(app, 25, True)
+        app.process.terminate()                         # leaves a lit panel
+        self.assertEqual(app.process.wait(5), 0)
+        self.assertEqual(app.light.read_text(), "900\n")
+        app.end()
+
+    def test_standby_owns_the_light(self):
+        app = try_app.App([self.demo], env={"KIT_DIM_AFTER": "400"})
+        self.wait_pixel(app, 52, 82, ACTIVE)
+        (app.run / "standby.state").touch()
+        time.sleep(0.8)
+        self.assertEqual(app.light.read_text(), "900\n")
+        (app.run / "standby.state").unlink()
+        self.wait_light(app, 25, True)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
+    def test_ticking_app_dims_and_can_light(self):
+        source = self.folder / "show.c"
+        source.write_text('#include "bird-kit.h"\nint main(void) { if (!kit_open(0)) return 1;'
+                          'for (int i = 0;; i++) { if (kit_wait(20).type == KIT_QUIT) return 0;'
+                          'if (i == 40) { kit_light(); kit_page("NEXT"); } } }\n')
+        app = try_app.App([build(self.folder, "show", str(source))], env={"KIT_DIM_AFTER": "300"})
+        self.wait_light(app, 25, True)
+        self.wait_light(app, 900, False)
+        self.wait_light(app, 25, True)
+        app.process.kill()                              # the next menu finds the record
+        app.process.wait()
+        self.assertEqual((app.run / "menu-dim").read_text(), "900\n")
+        app.end()
+
+    def test_a_qr_code_stays_lit_longer(self):
+        app = try_app.App([self.ask, "qr", "SCAN", "http://10.0.0.1/", "", ""],
+                          env={"KIT_DIM_AFTER": "200"}, stdout=subprocess.DEVNULL)
+        time.sleep(0.7)
+        self.assertEqual(app.light.read_text(), "900\n")
+        self.wait_light(app, 25, True)
+        app.press("b")
+        app.end()
+
     def test_ask_types_and_edits(self):
         app = try_app.App([self.ask, "ask", "NAME", "", "b"], stdout=subprocess.PIPE)
         self.wait_pixel(app, 55, 162, ACTIVE)

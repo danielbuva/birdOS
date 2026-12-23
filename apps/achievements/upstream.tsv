@@ -1,0 +1,3 @@
+upstream	1
+file	rcheevos	https://codeload.github.com/RetroAchievements/rcheevos/tar.gz/1433173220a7eaede6a9ed7a18e94117be1821e0	v12.5.0	da635153d2dab228f3a3ef672bae56a7a6e5f57f1aacd420133521c5d3768cec
+file	chdr	https://codeload.github.com/rtissera/libchdr/tar.gz/72db197125ab29f1ef3bec4066884ec0e10851c8	0.3.0	e4978b4701cba7e429789c8db51af32c8b0032f85f51c140def49556eafd867d

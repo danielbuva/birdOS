@@ -625,6 +625,7 @@ static void look(bool show)
                     next = kit_now() + 200;     /* not ready: the old one stays a little longer */
                     continue;
                 }
+                kit_light();
                 go(at);
                 next = kit_now() + 5000;
             } else if (e.type == KIT_PRESS) {
