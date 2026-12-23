@@ -439,31 +439,8 @@ scripts that bypass RetroArch still own their native paths. Keep
 ROMS/savestates for legacy cards. Do not opt existing cards into
 this profile by writing a marker. Import former ext4 and adjacent
 saves only with confirmed ownership, a backup and provider testing.
-Second-card ingestion, per-core serialization compatibility, standalone
-providers and theme export remain open. Reserve a separate source
-namespace for removable libraries, mounted after first frame, with
-no automatic deletion on removal.
+Per-core serialization compatibility, standalone providers and theme
+export remain open.
 
-## Optional TF2 experiment
-
-The fixed single-card binds avoided discovery before input. Keep them.
-The local secondary.py maintenance helper runs only on request after
-the application marker. On a separate exFAT content volume with ROMS or
-MEDIA, use --mark PATH once to create Bird/library-id. It refuses a
-recognized OS layout or existing ID. A cloned library retains its save
-identity. Assign unrelated libraries separate IDs.
-
-On the v1 save trial, run the trusted helper from RAM at an idle menu
-with --attach. It checks the fixed TF2 controller and p1, mounts read-only,
-and binds supported RetroArch and MPV folders under TF2-<library UUID>
-in both DATA and application views. BIOS, executable ports and native
-providers remain on TF1. The index lock excludes concurrent indexing.
-A forced refresh and Quit → Reload make changes visible. Use --detach at
-idle before removal, then reload. No hotplug daemon or boot hook is
-installed. An interrupted maintenance session may require reboot and
-re-index. Never pull a card during content.
-
-Tests simulate the two directory views and removal with duplicate
-names. Physical TF2 naming, mount propagation, hot removal, mixed
-save routing and add/remove timings remain unverified. The helper
-is a trial tool. Keep it outside the production payload.
+Games on a card in the second slot, and whose save it is when two games
+share a name: [SECOND_CARD](SECOND_CARD.md).

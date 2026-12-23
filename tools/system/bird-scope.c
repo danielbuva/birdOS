@@ -764,6 +764,9 @@ int main(int argc, char **argv)
                 return !adopted(&tuples[i], argv[3]);
         return 1;
     }
+    /* For the script: the title a game's saves go by, and what to open. */
+    if (argc == 3 && !strcmp(argv[1], "owner"))
+        return print_owner(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "environment")) {
         for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++)
             puts(profile[i]);

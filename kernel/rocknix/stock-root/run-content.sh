@@ -86,7 +86,8 @@ retroarch_save_profile() {
 	[ "$(<"$RAD_DATA/Bird/state/save-profile")" = bird-saves-v1 ] || return 1
 	[[ $RAD_ROM == /storage/roms/*/* ]] || return 1
 	[[ $RAD_CORE =~ ^[a-zA-Z0-9_]+$ ]] || return 1
-	RAD_TITLE=${RAD_ROM#/storage/roms/}
+	# bird-scope found it out: another card's game can share a name.
+	RAD_TITLE=${BIRD_SAVE_TITLE:-${RAD_ROM#/storage/roms/}}
 	case "/$RAD_TITLE/" in
 		*'//'*|*'/../'*|*'/./'*|*'"'*|*'\'*|*[[:cntrl:]]*) return 1 ;;
 	esac
@@ -2629,6 +2630,16 @@ run_selected() {
 		1|2|4|5)
 			[ -n "$BIRD_EMULATOR" ] || return 1
 			[ "$BIRD_CORE" != fmsx ] || prepare_fmsx_bios || return 1
+			local OWNED
+			unset BIRD_SAVE_TITLE
+			# A second card's game (docs/SECOND_CARD.md), or one that
+			# met a namesake from there. OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+				[[ $BIRD_EMULATOR != OpenBOR ]]; then
+				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
+				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
+				CONTENT=${OWNED#*$'\n'}
+			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&

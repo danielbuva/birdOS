@@ -668,6 +668,7 @@ def in_background(app, title=None):
     running = app(None, home)
     if not (running.state.get("token") and running.state.get("after") and (title is None or title.startswith(prefix))):
         return 0
+    from import_os_saves import plain_title
     from sync_engine import playing
     with open(home/"lock", "w") as lock:
         try:
@@ -683,7 +684,7 @@ def in_background(app, title=None):
             card = running.card()
             card.finish()
             if title:
-                title = title.removeprefix(prefix)
+                title = plain_title(title.removeprefix(prefix))
                 if title.split("/")[0] not in card.routes or not running.worth(card, title):
                     return 0        # Wi-Fi stays off when nothing changed
             running.titles = [title] if title else None
