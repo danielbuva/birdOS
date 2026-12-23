@@ -149,6 +149,10 @@ refuses it. With dani's go-ahead for A, from this checkout:
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
 
+These steps passed in the emulated console, power cuts included, with
+[stand-ins for both loaders](ONE_BUILD_UPDATE.md#supported-loaders) and small test builds, not with build 16. After a power
+loss, start with step 1 again if A still runs build 15. If it runs the new build, go to step 3.
+
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator.
 
