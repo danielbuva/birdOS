@@ -112,8 +112,7 @@
     .bar button { font-size: .9rem; padding: .6rem .75rem; }
     .opt .sz { white-space: normal; text-align: right; max-width: 6rem; }
   }
-  .addon-load[hidden], .presets[hidden], #background[hidden], #shelf[hidden], #shelf-preview[hidden], #shelf-shapes[hidden] { display: none; }
-  #shelf-preview { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 2; border-radius: 8px; margin-top: .6rem; }
+  .addon-load[hidden], .presets[hidden], #background[hidden] { display: none; }
   .pill.owned { color: var(--accent); }
   .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
   .bg-modes label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
@@ -267,16 +266,6 @@
     <p class="meta">Want a whole built-in theme? <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml">Request one</a>.</p>
   </section>
 
-  <section class="card" id="shelf" hidden>
-    <h3>Menu style</h3>
-    <div class="bg-modes" id="shelf-modes" role="radiogroup" aria-label="Menu style">
-      <label><input type="radio" name="shelf" value="list" checked> List (birdOS default)</label>
-    </div>
-    <div class="bg-modes" id="shelf-shapes" role="radiogroup" aria-label="Cartridge shape" hidden></div>
-    <img id="shelf-preview" alt="Preview of the cartridge shelf" hidden>
-    <p class="meta" id="shelf-note">Games, systems, favorites and media as a list.</p>
-  </section>
-
   <h2 class="section" id="install-title">How installing works</h2>
   <p class="lede">birdOS runs from its own memory card. Nothing on your console is changed.</p>
   <p class="note phone-only">Writing a card needs a computer. Copy the link and open this page there.</p>
@@ -335,7 +324,7 @@
   var sourceMode = false, sourceProfile = "native", languages = "all";
   var drafts = { fresh: selected, addon: new Set(), source: new Set() };
   var original = { fresh: null, source: null };
-  var fileRead = 0, needsPicture = false, needsMenu = false;
+  var fileRead = 0, needsPicture = false;
   // The home tiles in order, and the menu rows this card leaves out.
   var tiles = [], hide = new Set();
   // Add-on mode: what the card already has, from its bird-config.json.
@@ -434,7 +423,6 @@
   // The config is also the inventory for future add-ons. Never list a pack
   // as installed when this release cannot supply it.
   function downloadProblem() {
-    if (!addMode && needsMenu) return "This file records only a cartridge shape. Choose a menu style below.";
     if (!addMode && (needsPicture || (bg.mode === "custom" && !bg.img)))
       return "Pictures aren't in the settings file. Choose your picture or another background below.";
     if (!addMode && customBackground() && !THEME) return "Menu layout unavailable. Check the connection or choose the default.";
@@ -447,9 +435,6 @@
       (missing.length > 4 ? " and " + (missing.length - 4) + " more" : "") + ".";
     if (newPacks(selected).reduce(function (bytes, id) { return bytes + manifest.packs[id].bytes; }, 0) > 0xffffffff)
       return "These packs need a larger archive than the browser supports. Choose a smaller set.";
-    var shelf = addMode ? card && card.menu && card.menu !== "list" : shelfInfo();
-    if (shelf && ["music", "movies", "books"].some(function (id) { return selected.has(id); }))
-      return "The cartridge menu only shows games. Edit the plan to use the list menu or omit media and books.";
     if (Array.from(selected).some(function (id) { return byId[id].status !== "supported"; }))
       return "Untested options are for plans only. Leave them out to download packs.";
     return "";
@@ -465,7 +450,7 @@
     var button = $("download");
     button.textContent = manifest ? "Download packs" : "Download plan";
     button.disabled = downloading || empty || !!problem;
-    if ($("save-settings")) $("save-settings").disabled = needsPicture || needsMenu || (bg.mode === "custom" && !bg.img);
+    if ($("save-settings")) $("save-settings").disabled = needsPicture || (bg.mode === "custom" && !bg.img);
     if (!downloading && (!keepMessage || problem)) $("status").textContent = problem || missingManifest;
     return !button.disabled;
   }
@@ -1113,7 +1098,6 @@
     $("share").hidden = addMode;
     $("background").hidden = next !== "fresh" || !offer.parts.background;
     $("menu-layout").hidden = next !== "fresh" || !offer.parts.menu;
-    $("shelf").hidden = next !== "fresh" || !shelves.length;
     $("changes").textContent = $("plan-status").textContent = $("status").textContent = "";
     $("save-settings").hidden = sourceMode;
     $("open-plan").textContent = sourceMode ? "Open bird-selection.json" : "Open bird-config.json";
@@ -1269,30 +1253,9 @@
   }
 
   function applyCard(cfg) {
-    var menu = cfg.menu || "list", id = "list", variant = "";
-    if (menu !== "list") {
-      var shelf = shelves.find(function (t) {
-        if (t.id === menu) return true;
-        return (t.variants || []).some(function (v) {
-          if (t.id + "-" + v.id !== menu) return false;
-          variant = v.id;
-          return true;
-        });
-      });
-      if (shelf) id = shelf.id;
-      // Older variants stored only a shape ("gb"), shared by several
-      // shelves. There is no safe way to guess the original artwork.
-      else if (!shelves.some(function (t) {
-        return (t.variants || []).some(function (v) { return v.id === menu; });
-      })) throw new Error("That menu style is unavailable. Keep your original file");
-    }
     presetId = cfg.preset;
     selected = new Set(cfg.options);
     setMenu(cfg);
-    needsMenu = id === "list" && menu !== "list";
-    shelfId = id; shelfShape = variant;
-    document.querySelectorAll('input[name=shelf]').forEach(function (r) { r.checked = !needsMenu && r.value === id; });
-    showShelf();
     if (cfg.backgroundColor && cfg.backgroundColor !== "none") bg.color = $("bg-color").value = cfg.backgroundColor;
     setMode(cfg.backgroundColor ? (cfg.backgroundColor === "none" ? "none" : "color") : "default");
     needsPicture = cfg.background === "bird-theme" && !cfg.backgroundColor;
@@ -1333,7 +1296,7 @@
     if (!f) return;
     var status = $(addMode ? "addon-status" : "plan-status");
     if (f.size > (sourceMode ? 8192 : 65536)) { status.textContent = "That file is too large for a plan. Choose the JSON file, not the zip."; return; }
-    Promise.all([f.arrayBuffer(), sourceMode ? null : shelfReady]).then(function (values) {
+    Promise.all([f.arrayBuffer()]).then(function (values) {
       if (token === fileRead) loadCardConfig(new TextDecoder("utf-8", {fatal:true, ignoreBOM:sourceMode}).decode(values[0]));
     }).catch(function (e) {
       if (token === fileRead) status.textContent = "Couldn't open this file. " + e.message + ". Your choices are unchanged.";
@@ -1378,12 +1341,6 @@
         "   (the launcher fills the color itself and skips the background file)");
       lines.push("");
     }
-    if (!addMode && shelfInfo()) {
-      lines.push("The cartridge menu shows games only. Use List to reach media and books.");
-      lines.push("Menu style: " + shelfInfo().name + ". BIRD-DATA/Bird/themes/cart.birdtheme",
-        "requires a compatible launcher built with BIRD_CART_THEME=1;",
-        "without that, or without the file, the menu stays a list.", "");
-    }
     lines.push("Selected:");
     catalog.options.forEach(function (o) {
       if (sel.has(o.id)) lines.push("  - " + o.name + (o.status === "untested" ? " (untested)" : ""));
@@ -1410,7 +1367,7 @@
       preset: addMode && card ? card.preset : presetId,
       add: d.add, remove: d.del,
       background: addMode && card ? card.background || "default" : customBackground() ? "bird-theme" : "default",
-      menu: addMode && card ? card.menu || "list" : (shelfInfo() ? shelfInfo().id : "list"),
+      menu: "list",
       dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
       options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
       packs: Array.from(packsFor(sel)).sort()
@@ -1537,8 +1494,8 @@
     var suffix = addon ? "addon-" + addedOptions().map(function (o) { return o.id; }).join("-").slice(0, 60)
                        : presetId + (config.add.length + config.remove.length ? "-custom" : "");
     var i = 0;
-    var start = addon ? Promise.resolve() : Promise.all([themeEntries(), shelfEntries()])
-      .then(function (parts) { entries = entries.concat(parts[0], parts[1]); });
+    var start = addon ? Promise.resolve() : themeEntries()
+      .then(function (files) { entries = entries.concat(files); });
     downloading = true;
     btn.disabled = true;
     function next() {
@@ -1575,85 +1532,7 @@
     });
   }
 
-  // ---------- Menu style (cartridge shelf packs, configurator/build-shelves.py) ----------
-  var shelves = [], shelfId = "list", shelfShape = "";
-  function shelfTheme() { return shelves.find(function (x) { return x.id === shelfId; }) || null; }
-  // The pack to ship: the theme itself, or one of its variants (every system on one cartridge).
-  function shelfInfo() {
-    var t = shelfTheme();
-    if (!t || !shelfShape) return t;
-    var v = (t.variants || []).find(function (x) { return x.id === shelfShape; });
-    return v ? Object.assign({}, v, { id: t.id + "-" + v.id, licence: t.licence }) : t;
-  }
-  function initShelves() {
-    return fetch("shelves/index.json").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (idx) {
-      shelves = idx.shelves || [];
-      var modes = $("shelf-modes");
-      shelves.forEach(function (x) {
-        var label = el("label", {}, " " + x.name);
-        label.prepend(el("input", { type: "radio", name: "shelf", value: x.id }));
-        modes.append(label);
-      });
-      modes.addEventListener("change", function (e) {
-        needsMenu = false; shelfId = e.target.value; shelfShape = "";
-        showShelf();
-        if (catalog && !sourceMode && !addMode) updateDownload();
-      });
-      $("shelf-shapes").addEventListener("change", function (e) { shelfShape = e.target.value; showShelf(); });
-      $("shelf").hidden = addMode || sourceMode || !shelves.length;
-      showShelf();
-    }).catch(function () { shelves = []; $("shelf").hidden = true; });
-  }
-  function showShelf() {
-    var info = shelfInfo(), theme = shelfTheme(), img = $("shelf-preview"), shapes = $("shelf-shapes");
-    shapes.replaceChildren();
-    var variants = theme && theme.variants || [];
-    shapes.hidden = !variants.length;
-    [{ id: "", label: "each system on its own cartridge" }].concat(variants).forEach(function (v) {
-      var input = el("input", { type: "radio", name: "shelf-shape", value: v.id });
-      input.checked = v.id === shelfShape;
-      var label = el("label", {}, " " + v.label.charAt(0).toUpperCase() + v.label.slice(1));
-      label.prepend(input);
-      shapes.append(label);
-    });
-    img.hidden = !info;
-    if (!info) { $("shelf-note").textContent = "Games, systems, favorites and media as a list."; return; }
-    img.src = "shelves/" + info.preview;
-    $("shelf-note").textContent = "Its own menu: the device starts on a shelf of cartridges. L and R switch between Favorites and each system, " +
-      "left and right pick a game, Start opens Settings. Games only for now: Listen, Read and Watch are not in this style yet. " +
-      "One file on the card (" + size(info.bytes) + "). Licence: " + info.licence + ". " + shelfPerf(info.perf);
-  }
-  // Each theme says what it costs (dani, 2026-12-14): boot, memory, speed.
-  function shelfPerf(perf) {
-    if (!perf) return "";
-    var boot = perf.early_image
-      ? "Cartridges are the very first frame: the startup image grows by " + size(perf.gzip_bytes) + " compressed. "
-      : "Too big for the startup image (" + size(perf.gzip_bytes) + " compressed), so the cartridges appear once the card is read, about half a second after the first frame. ";
-    var d = perf.device;
-    if (!d) return boot + "Speed on the device: not measured yet.";
-    var parts = [];
-    if (d.boot_usable_ms) parts.push("usable " + d.boot_usable_ms + " ms after power-on" +
-      (d.default_boot_usable_ms ? " (list menu: " + d.default_boot_usable_ms + " ms)" : ""));
-    if (d.pss_mb) parts.push(d.pss_mb + " MB memory" + (d.default_pss_mb ? " (list menu: " + d.default_pss_mb + " MB)" : ""));
-    if (d.move_ms) parts.push(d.move_ms + " ms per move");
-    if (d.shelf_switch_ms) parts.push(d.shelf_switch_ms + " ms to switch shelves");
-    return boot + "Measured on the RG34XX-SP" + (d.measured ? " on " + d.measured : "") +
-      (d.release ? " (" + d.release + ")" : "") + ": " + parts.join(", ") + ".";
-  }
-  function shelfEntries() {
-    var info = shelfInfo();
-    if (addMode || !info) return Promise.resolve([]);
-    return fetch("shelves/" + info.file).then(function (r) {
-      if (!r.ok) throw new Error(info.id + ": HTTP " + r.status);
-      return r.arrayBuffer();
-    }).then(function (buf) {
-      return checkedEntry("BIRD-DATA/Bird/themes/cart.birdtheme", buf, info)
-        .then(function (entry) { return [entry]; });
-    });
-  }
-
   // ---------- Start ----------
-  var shelfReady = null;
   $("mode-new").addEventListener("click", function () { if (catalog && view() !== "fresh") setView("fresh"); });
   $("mode-add").addEventListener("click", function () { if (catalog && !addMode) setView("addon"); });
   $("mode-source").addEventListener("click", function () { if (catalog && !sourceMode) setView("source"); });
@@ -1758,7 +1637,6 @@
     $("mode-add").hidden = !offer.parts.add;
     $("mode-source").hidden = !offer.parts.source;
     if (offer.parts.background) initBackground();
-    if (offer.parts.styles) shelfReady = initShelves();
     var link = location.hash || location.pathname + location.search;
     setMenu({});
     setView("fresh"); // sets up the page, then the link decides

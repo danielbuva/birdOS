@@ -29,6 +29,30 @@ the emulated checks. It is on no card, and that needs dani's yes for the exact f
    awake loses its mark, and Linux starts it as before.
 6. A last look for a bus error, caches written back and off, then Linux at EL2.
 
+## Leaving while the archive still arrives
+
+**Experiment, off, on no unit. The next loader file (`next-b`) is built from `5939d035` and doesn't have it.** The card's
+controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
+beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
+comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
+
+- **It happens only if the selector says `bird.unfinished=1` and `bird.archive=late`**, and the archive is one piece on
+  the card. Otherwise bird-boot waits as before. A build may say the second word only if its kernel has
+  [`late-archive.patch`](../../tools/system/late-archive.patch) (`late_archive=1` in `kernel.sh`), because an older kernel
+  would unpack what isn't there yet. The updater doesn't write these words yet.
+- **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
+  `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
+- **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
+  stale cache lines. The card's driver waits for the same point, because it resets the controller.
+- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. The count is still there, so U-Boot starts
+  next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
+- **Emulated board:** Linux waited and got a whole archive, an archive in pieces is not left behind, and both a lost archive
+  and a card that stops after the jump lead to U-Boot. **It can't show** what a real cache holds, or whether Linux's clock
+  driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has, and by C's times the read
+  is over before.
+- **Owed on A before it is switched on:** one start whose read is cut off on purpose, before anything is mounted. The boot ROM then has to
+  read a card that was stopped in the middle of a transfer.
+
 ## Differences from U-Boot at the jump
 
 Found by [the map of both](../../docs/LOADER_WEB.md#bird-boot) and judged one by one.
@@ -83,8 +107,8 @@ tools/cloud/check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_
 ```
 
 The host test reads real FAT32 cards, whole, scattered and with 4,000 random
-damages. The emulated check has twenty starts: seven that bird-boot
-finishes, ten that U-Boot finishes and three where nothing can start.
+damages. The emulated check has twenty-four starts: nine that bird-boot
+finishes, twelve that U-Boot finishes and three where nothing can start.
 `ONLY=REGEX` picks some of them. Emulated times say nothing about speed.
 
 ## A smaller kernel file

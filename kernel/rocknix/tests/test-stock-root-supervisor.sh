@@ -454,33 +454,52 @@ uptime_now() { echo 1.00; }
 
 # Its own later program follows a menu that wrote its name and left properly.
 # choose NAME ACTION: what starts next.
-eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 choose() {
 	(
-		FRONTENDS=$TMP/frontends FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
+		FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
+		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py
 		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
 		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
 		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
 		choose_launcher >/dev/null
+		settle_launcher >/dev/null
 		printf '%s\n' "$LAUNCHER"
 	)
 }
-mkdir -p "$TMP/frontends/folder"
-printf '#!/bin/sh\n' >"$TMP/frontends/shelf"
+# An added theme's program comes from its mounted package. Without it the next
+# start is put right, and then there may be one.
+printf '%s\n' '#!/bin/sh' '[ "$1" = menu ] && [ -s "$TMP/theme-$2" ] && cat "$TMP/theme-$2"' >"$TMP/menus"
+printf '%s\n' 'import sys; open(__file__ + ".ran", "a").write(sys.argv[1] + "\n")' >"$TMP/themes.py"
+chmod 0755 "$TMP/menus"
+export TMP
 printf '#!/bin/sh\n' >"$TMP/outside"
-printf 'not a program\n' >"$TMP/frontends/notes"
-chmod 0755 "$TMP/frontends/shelf" "$TMP/outside"
-[ "$(choose 'shelf\n' '10\n')" = "$TMP/frontends/shelf" ]
-for NAME in none '' 'shelf' 'gone\n' 'notes\n' 'folder\n' '../outside\n' '/outside\n' '.\n' 'shelf\nshelf\n' 'SHELF\n'; do
+printf 'not a program\n' >"$TMP/notes"
+chmod 0755 "$TMP/outside"
+for NAME in outside shelf; do echo "$TMP/outside" >"$TMP/theme-$NAME"; done
+echo "$TMP/notes" >"$TMP/theme-notes"
+[ "$(choose 'shelf\n' '10\n')" = "$TMP/outside" ]
+for NAME in none '' 'shelf' 'gone\n' 'notes\n' '../outside\n' '/outside\n' '.\n' 'shelf\nshelf\n' 'SHELF\n'; do
 	[ "$(choose "$NAME" '10\n')" = /ours ]
 done
 # It crashed, or its action is not whole.
 for ACTION in none '' '10' '99\n'; do
 	[ "$(choose 'shelf\n' "$ACTION")" = /ours ]
 done
-grep -A1 -Fx 'choose_launcher' "$SUPERVISOR" | grep -Fqx 'service_handoff_action'
+[ "$(sort -u "$TMP/themes.py.ran")" = renew ]
+rm "$TMP/themes.py.ran"
+echo "$TMP/outside" >"$TMP/theme-added"
+[ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
+[ ! -e "$TMP/themes.py.ran" ]
+# Removed while the handheld runs, with the page it opened.
+echo "$TMP/no-more" >"$TMP/theme-added"
+[ "$(choose 'added\n' '10\n')" = /ours ]
+[ "$(cat "$TMP/themes.py.ran")" = renew ]
+rm "$TMP/themes.py.ran"
+grep -A2 -Fx 'choose_launcher' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'choose_launcher service_handoff_action settle_launcher '
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
+LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
 mkdir "$PORTS_FOLDER"
@@ -524,6 +543,17 @@ echo store >"$REQUEST"
 run_app >/dev/null
 wait
 [ "$(sort "$CALLS" | tr '\n' ';')" = "client app $REQUEST;client hook waiting;" ]
+# A theme's row asks about that theme, and only a yes restarts.
+printf '%s\n' '#!/bin/sh' '[ "$1" != app ] || exit 24' >"$CONTENT_CLIENT"
+printf '%s\n' 'import os, sys' 'open(os.environ["CALLS"], "a").write("themes " + sys.argv[1] + "\n")' \
+	'sys.exit(int(open(__file__ + ".answer").read()))' >"$THEMES"
+request_reboot() { echo reboot >>"$CALLS"; }
+export CALLS
+echo 0 >"$THEMES.answer"
+app plain 'themes plain;'
+echo 10 >"$THEMES.answer"
+app plain 'themes plain;reboot;'
+unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
 

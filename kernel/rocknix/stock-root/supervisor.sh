@@ -717,6 +717,18 @@ run_sleep() {
 	return 0
 }
 
+# A theme's row (docs/FRONTENDS.md): start with its menu from now on, or with
+# ours again. It asks, writes the start file and wants a restart.
+THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
+run_theme() {
+	local result=0
+	python3 -B "$THEMES" "$1" || result=$?
+	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
+	uptime_now
+	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
 # A row of an installed app, or the store itself (docs/APPS.md). The request is
 # the address the menu wrote.
 APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
@@ -728,15 +740,21 @@ run_app() {
 		"$APP_STORE" || result=$?
 		# What it added may have something to wait for.
 		"$CONTENT_CLIENT" hook waiting </dev/null &
+		settle_launcher
 		# 23: open the app whose address it left.
 		if [ "$result" -ne 23 ]; then
 			printf 'bird app store result=%s\n' "$result"
 			return 0
 		fi
 		result=0
+		IFS= read -r address 2>/dev/null <"$REQUEST" || :
 	fi
 	transition_boost
 	"$CONTENT_CLIENT" app "$REQUEST" || result=$?
+	if [ "$result" -eq 24 ]; then
+		run_theme "$address"
+		return 0
+	fi
 	transition_boost
 	wait_content_cleanup
 	printf 'bird app result=%s uptime=' "$result"
@@ -821,16 +839,34 @@ service_handoff_action() {
 # Another menu than ours (docs/FRONTENDS.md) writes its name into the marker of
 # its first frame. If it left with an action, its own program for later follows.
 # After a crash, or without that program, it is ours. Ours writes no name.
-FRONTENDS=${BIRD_FRONTENDS:-/usr/lib/bird-frontends}
 OUR_LAUNCHER=$LAUNCHER
+MENU_NAME=
+MENU_PROGRAM=
 choose_launcher() {
 	[ -s "$FIRST_FRAME" ] && read_completed_handoff_action &&
 		read_single_line_file "$FIRST_FRAME" || return 0
 	case "$SINGLE_LINE_VALUE" in *[!a-z0-9-]*) return 0 ;; esac
-	[ -f "$FRONTENDS/$SINGLE_LINE_VALUE" ] &&
-		[ -x "$FRONTENDS/$SINGLE_LINE_VALUE" ] || return 0
-	LAUNCHER=$FRONTENDS/$SINGLE_LINE_VALUE
-	printf 'bird menu=%s\n' "$SINGLE_LINE_VALUE"
+	MENU_NAME=$SINGLE_LINE_VALUE
+	printf 'bird menu=%s\n' "$MENU_NAME"
+	# An added theme. Its package is mounted beside what was just opened.
+	exec {MENU_PROGRAM}< <("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null)
+}
+
+# Before a menu starts again: the theme's own program, or ours when the theme
+# was updated or removed since the start. Then the next start is put right too.
+settle_launcher() {
+	local program=
+	if [ -n "$MENU_PROGRAM" ]; then
+		IFS= read -r program <&"$MENU_PROGRAM" || :
+		exec {MENU_PROGRAM}<&-
+		MENU_PROGRAM=
+		LAUNCHER=$program
+	fi
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ ! -x "$LAUNCHER" ] || return 0
+	python3 -B "$THEMES" renew || :
+	LAUNCHER=$("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null) || LAUNCHER=
+	[ -x "$LAUNCHER" ] || LAUNCHER=$OUR_LAUNCHER
+	printf 'bird menu=%s next=%s\n' "$MENU_NAME" "$LAUNCHER"
 }
 
 archive_early_launcher() {
@@ -1137,6 +1173,7 @@ else
 fi
 choose_launcher
 service_handoff_action
+settle_launcher
 
 # A menu that crashed or never drew starts again. The third time in a row ends
 # in a message and a power off, never in a loop. A minute of use or a normal
@@ -1153,7 +1190,7 @@ menu_crashed() {
 	esac
 	# Another menu gets one crash. Ours stays until the next start.
 	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
-		printf 'bird menu=%s stopped, back to ours\n' "${LAUNCHER##*/}"
+		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :

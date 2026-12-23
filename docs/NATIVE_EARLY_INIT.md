@@ -361,3 +361,53 @@ source profiles including a mismatching kernel module tree, and run
 complete native/legacy handoff and update/recovery guests before a
 normal recipe integration. Measure actual first-app stage on the same
 hardware if choosing the change; no timing projection from cloud.
+
+
+## Current storage handoff parity (guest; board evening queue item 1)
+
+Against `343933b8` and the current generated early shell after
+`0b766b4b` / `8e04ef6c`, the native dispatcher already enters the exact
+same boot-step body as the shell. The menu takes `/storage` concurrently
+with the next init steps; the generated loop joins the acknowledgement
+before `prepare_sysroot` and owns the disarm. The native helper alone
+cannot disarm. No runtime logic, verification, mount sequence, release
+policy or production selection changed in this review.
+
+The previous isolated guest called `root-ready` synchronously and wrote
+its own disarm marker. That did not test the current contract. The revised
+`tools/cloud/check-native-early-init.py --storage-anchor` runs the exact
+rewritten loop body with fixture-only mount/storage/update functions.
+A real tmpfs mount is moved into the disposable guest's `/sysroot/storage`;
+a stand-in launcher opens the original file before acknowledgement,
+waits for the intermediate update step, and reads the same open fd after
+the move. The actual PID1 loop, not the fixture, writes the disarm. Four
+fresh cases per mode cover successful overlap/move, no acknowledgement
+(timeout and launcher retirement), an actual failed mount move, and a
+`prepare_sysroot` success result without the expected moved directory.
+The last three must leave the watchdog armed. Run all three modes: native
+entry, intentional native-to-shell fallback, and plain shell without the
+native helper. No image or physical card is involved.
+
+**Host:** five focused wrappers passed (native early init, early markers,
+stock-root storage, source system, documentation links), GCC 14.2 with
+actual BusyBox 1.37.0. **Guest:** 12/12 fresh QEMU 10.0.13 TCG ARM64 `virt`
+Cortex-A53 starts passed (4 per mode). Debian signed archive packages,
+Linux 6.12.117 (`0c57da85…`), BusyBox 1.37.0 (`7d93682b…`), exact pinned
+ROCKNIX template `3473415a…` and source-overlay rewrite `0c58377d…`.
+The existing Clang/LLD 19.1.7 worker remains byte-identical at 5,472 B
+(`d03800fb…`), FIFO helper 1,480 B (`6ffa74a9…`). This is neither a
+complete source SYSTEM boot nor a latency measurement.
+
+**Recommendation (needs-owner-review):** keep one shell-based production
+path and retire the opt-in native experiment rather than ship a second
+switch. It shares the expensive continuation, currently adds a native
+worker and a second dispatch/fallback path, and still has no matched
+physical end-to-end latency win. This guest establishes the storage
+contract, not a reason to replace the shell. If the owner wants one
+last comparison before deleting the experiment, perform the existing
+full-source guest on both profiles (including recovery/update failure)
+and matched from-memory A application-ready/first-game intervals; require
+an actual improvement with no failure or latency regression. Keep the
+existing shared improvements that eliminate applet processes separately.
+Neither the switch nor the normal recipe is changed here, pending owner
+selection.

@@ -1,6 +1,9 @@
-# Launcher themes
+# Pictures and chrome of our own menu
 
-A theme decides what the menu looks like around its content: the background
+This page is about our menu's look, which is fixed when a build is made. A **theme that a person adds, chooses and removes**
+is a whole menu of its own in a package, without a separate build: [FRONTENDS](../docs/FRONTENDS.md#choosing-one-and-keeping-it) (dani, 2026-12-23).
+
+Here a theme decides what the menu looks like around its content: the background
 picture, any static decoration over it, and the chrome the launcher paints.
 Themes are **build-time only**. The launcher has no runtime theme parser, image
 decoder or alpha blending; `firmware/generate-launcher-theme.py` compiles one

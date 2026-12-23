@@ -744,6 +744,8 @@ int main(int argc, char **argv)
         return run_game(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "app"))
         return run_app(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "menu"))
+        return menu_program(argv[2]);
     if ((argc == 3 || argc == 4) && !strcmp(argv[1], "hook"))
         return hook(argv[2], argc == 4 ? argv[3] : NULL);
     /* For the supervisor, before a script that uses a part's files. Ports say

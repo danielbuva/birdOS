@@ -37,6 +37,7 @@ static struct choice choice;
 static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
 static bool panel_started;
+static bool leave_archive;		/* Linux waits for it, not this program */
 static u8 text[4096] __attribute__((aligned(64), section(".noinit")));
 
 static void watchdog(u32 mode)
@@ -117,9 +118,36 @@ static int two_gigabytes(void)
 	return *low == 0x42495244 && *high == 0x424f4f54;
 }
 
+/* What the card sends, and the controller's list behind it. */
+static u64 archive_whole(void)
+{
+	return (archive.bytes + SECTOR - 1) & ~(SECTOR - 1);
+}
+
+static u64 archive_list(void)
+{
+	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
+}
+
 static u64 archive_at(void)
 {
-	return (ARCHIVE_END - archive.bytes) & ~0xfffffUL;
+	return (ARCHIVE_END - (leave_archive ? archive_whole() + archive_list() : archive.bytes)) & ~0xfffffUL;
+}
+
+/* The whole word, anywhere in the arguments. */
+static bool says(const char *want)
+{
+	const char *at = choice.arguments;
+	u32 n = strlen(want);
+
+	for (;; at++) {
+		if (!memcmp(at, want, n) && (at[n] == ' ' || !at[n]))
+			return true;
+		while (*at && *at != ' ')
+			at++;
+		if (!*at)
+			return false;
+	}
 }
 
 static int load(void)
@@ -161,11 +189,21 @@ static int load(void)
 	kind = unpack_kind(text);
 	if (!kind)
 		return ODD;
+	/*
+	 * A failure after the jump leads to U-Boot only through the count, so the
+	 * build must clear it itself. A file in pieces needs somebody for the next.
+	 */
+	leave_archive = says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
 	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
 	ticks[T_KERNEL] = counter();
-	if ((err = file_read(&archive, archive_at(), behind)))
+	if (leave_archive)
+		err = card_leave(archive.at[0].sector, archive_at(), archive.at[0].sectors,
+				 archive_at() + archive_whole());
+	else
+		err = file_read(&archive, archive_at(), behind);
+	if (err)
 		return err;
 	ticks[T_ARCHIVE] = ticks[T_TREE] = ticks[T_BOOTI] = counter();
 	return OK;
@@ -178,22 +216,6 @@ static bool bus_error(void)
 
 	asm volatile("dsb sy; isb; mrs %0, isr_el1" : "=r" (pending));
 	return pending >> 8 & 1;
-}
-
-/* The whole word, anywhere in the arguments. */
-static bool says_it_runs(const char *at)
-{
-	static const char want[] = "bird.unfinished=1";
-	u32 n = sizeof(want) - 1;
-
-	for (;; at++) {
-		if (!memcmp(at, want, n) && (at[n] == ' ' || !at[n]))
-			return true;
-		while (*at && *at != ' ')
-			at++;
-		if (!*at)
-			return false;
-	}
 }
 
 static int placed(u64 bytes)
@@ -273,7 +295,7 @@ static int tell_linux(void)
 	cells[1] = cpu_to_fdt64(0x80000000);
 	err = fdt_setprop_string(tree, node, "device_type", "memory") ||
 	      fdt_setprop(tree, node, "reg", cells, 16) ||
-	      fdt_add_mem_rsv(tree, at, archive.bytes);
+	      fdt_add_mem_rsv(tree, at, leave_archive ? archive_whole() + archive_list() : archive.bytes);
 	node = fdt_path_offset(tree, "/chosen");
 	if (err || node < 0)
 		return ODD;
@@ -291,6 +313,9 @@ static int tell_linux(void)
 	cells[3] = cpu_to_fdt64(tree_bytes);
 	cells[4] = 0;
 	if (err || fdt_setprop(tree, node, "bird,boot-file-bytes", cells, 5 * 8))
+		return ODD;
+	cells[0] = cpu_to_fdt64(archive_whole());
+	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
 		return ODD;
 	if (panel_started)
 		tell_panel(tree);
@@ -379,6 +404,8 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
 		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
 	}
+	if (!err && leave_archive)
+		err = card_going();
 	/* Masked here, as Linux wants it. Linux would die of it without a word. */
 	if (!err && bus_error())
 		err = BROKEN;
@@ -396,7 +423,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	 * before it says it runs leaves the count, and U-Boot starts next. Builds
 	 * that can't say so don't have the word, and would end there every time.
 	 */
-	if (!says_it_runs(choice.arguments))
+	if (!says("bird.unfinished=1"))
 		writel(0, COUNT);
 	go(KERNEL, TREE, 0, 0, 0);
 }

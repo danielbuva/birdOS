@@ -1,0 +1,115 @@
+# How the H700's Cortex-A53 behaves
+
+What our processor does with real instructions, so that a change to code starts
+from a rule and not from a guess. Every number says how it is known:
+**measured** on a handheld, **emulated** (counts, not speed) or **estimated**.
+The tools never change a build. A change goes into the source or the recipe,
+where it can be read and rebuilt without them.
+
+Measured on A, core 3, 1416 MHz, 2026-12-23, best of five, with
+[core_model.py](../tools/a53/README.md#what-the-core-does-with-short-sequences).
+A Cortex-A53 r0p4 (`410fd034`), four cores, 32 KB instruction and data caches.
+
+## Rules for code
+
+Two instructions start in a cycle if they need different units.
+
+| Rule | Measured |
+| --- | --- |
+| **Start a loop or a jump target on an 8-byte address.** After a taken branch the core fetches one aligned pair. A target in the second half of a pair wastes one start. 16, 32 or 64 bytes bring nothing more | One cycle each time round for a loop with an even number of instructions, at every length from 4 to 16. This explains the old finding that a shift of four bytes changed a copy loop by 20%: it was one cycle in five |
+| **A taken branch costs about 2.3 cycles**, 3.2 to a target off the grid. Only the branch taken last is free, so a simple loop pays nothing and a loop with a second taken branch pays for both | 16 jumps in a row, all predicted |
+| A wrong guess costs about 9 cycles more | estimated from a random branch |
+| One load or store a cycle. **`ldr x` starts beside any other instruction.** GCC 14's own table says it can't | 1.0 cycle for `ldr` and `add` |
+| **`ldp x, x` takes the port for two cycles and leaves one start unused.** Two `ldr` cost the same and leave both free. `stp x, x` takes one cycle and pairs | `ldp` and `add` 2.0, `ldp` twice 4.0, `stp` and `add` 1.0 |
+| `ldr q` costs what `ldp x, x` costs. `str q` takes one cycle | 2.0 and 1.0 |
+| One multiply or shift by a register a cycle. A 64-bit multiply takes two. `stp` and a store with an index register can't start beside them: all of these read three registers | 2.0 for each such pair |
+| 128-bit vector arithmetic: one a cycle, beside an integer instruction. 64-bit vector and scalar float: two a cycle | 2.0 and 1.0 for two |
+| An access that crosses 8 bytes costs one cycle more for a load. For a store it is 16 bytes | 2.0 against 1.0 |
+| A load of what was just stored waits one cycle, from two narrower stores two | |
+
+How many cycles after its maker a reader can start:
+
+| Result of | plain ALU, compare, `csel` | shift, bit field, extended or shifted operand, multiply | address |
+| --- | --- | --- | --- |
+| `add`, `and`, `mov`, shift by register | 1 | 1 | 2 |
+| bit field, `csel`, shifted operand | 1 | 2 | 3 |
+| load, multiply, vector to integer | 2 | 3 | 3 |
+| second register of `ldp` | 3 | 4 | 4 |
+| base register after `[x], #8` | | | 2 |
+
+Data to be stored is needed last: a store can follow any of these makers in the
+next cycle. Integer vector add to add 2, shift or permute 1 to 2, integer
+multiply 3 to 4, float add or multiply 4, multiply-add 8 and to its next sum 4.
+
+## Memory
+
+| Where the data is | Cycles for a load that waits for the last one |
+| --- | --- |
+| First-level cache, to 32 KB | 3 |
+| Second-level cache, **to 1 MB** | 13 to 16 |
+| RAM | 284 (200 ns) |
+
+Measured with a random ring of 64-byte lines. **The second-level cache holds
+1 MB.** The device tree and so Linux say 256 KB. Code larger than 32 KB run in
+order costs 60% more. An indirect branch whose targets repeat in order is
+guessed right even with one shared branch: splitting an interpreter's dispatch
+saves 3 cycles for each step, not a wrong guess.
+
+## What it changed
+
+| Code | Before | After | State |
+| --- | --- | --- | --- |
+| [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
+| Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
+| Gambatte trained with a profile | 1,505 | 1,036 (31% fewer), and 1,508 to 1,043 on a cartridge outside the training | measured alone on A, same output. Not in a recipe |
+| Genesis Plus GX linked with LLD | 3,338 | 3,264 (2.2% fewer) | measured alone on A, same output. Not in a recipe |
+
+### Why the cores wait
+
+Measured with [`why`](../tools/a53/README.md#why-a-program-takes-its-cycles),
+share of all user cycles. "Interlock" is an instruction that waits for another
+one's result.
+
+| Core | interlock | address | load | queue empty | instruction cache | starts something |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gambatte | 15.7% | 1.6% | 0.8% | 8.7% | 0.4% | 72.5% |
+| Genesis Plus GX, Mega Drive | 13.0% | 12.1% | 4.0% | 1.7% | 0.6% | 68.3% |
+| Genesis Plus GX, Master System | 15.4% | 10.8% | 2.7% | 1.2% | 0.2% | 68.6% |
+| Nestopia | 13.0% | 7.6% | 2.5% | 2.4% | 0.7% | 73.5% |
+| Beetle PCE Fast | 14.6% | 8.6% | 1.3% | 2.8% | 0.2% | 72.5% |
+
+So caches cost these cores little. The order of instructions costs 17 to 26%.
+
+## System unpacks faster
+
+`zstd_registers=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no
+build**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
+largest function of a start ([BOOT_AUDIT](BOOT_AUDIT.md)). GCC kept its state
+in memory because one helper takes its address.
+[zstd-registers.patch](../tools/system/zstd-registers.patch) adds a loop with
+the state in registers for all but the last few sequences.
+
+[check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
+frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
+against both buffers. 480,000 decodes agreed (emulated). It also rejects three
+decoders broken on purpose.
+
+Owed before it is switched on: the guest's count to applications ready, memory,
+then ten against ten starts on A from memory with the same kernel otherwise.
+Part of the unpacking runs beside other work, so only applications ready
+decides. Also the time to a first game, which unpacks the most.
+
+## A kernel for this processor only
+
+`only_a53=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no build**.
+Our kernel supports features of later processors: signed return addresses,
+branch targets, protection keys, shadow stacks, activity monitors, hardware
+access flags and others. This A53 has none of them, and 78,500 instructions do
+nothing. [bird-only-a53.config](../kernel/rocknix/trim/bird-only-a53.config)
+names the thirteen options and [expected/only-a53.tsv](../kernel/rocknix/trim/expected/only-a53.tsv)
+every symbol that may change. Stack, read-only data and software PAN
+protection stay. On plain 7.0.11 with our configuration the Image is
+262,144 bytes smaller and the packed one 25,135 (0.4%).
+
+Owed: the packed size beside the loader's branch filter, the complete guest
+with a game and a clean power-off (two options touch page tables), then A.

@@ -94,6 +94,7 @@ installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
 | `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
 | `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
 | `on ...`, `use NAME` | [Hooks](#hooks) |
+| `menu 1` | This is a [theme](FRONTENDS.md#choosing-one-and-keeping-it): a whole menu for the start. It has one row, on `manage.appearance.themes`, and needs a second signature |
 
 An unknown line refuses the app, so an old birdOS never runs half of a newer format.
 Labels and names use the menu's letters: `A-Z 0-9 space ! % & ' ( ) * , . / : > ? -`.

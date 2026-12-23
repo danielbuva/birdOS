@@ -736,12 +736,25 @@ static int check_layout(void) {
     return 0;
 }
 
+/* The start archive with an added theme (offline.plain_selector): the text after
+ * /bird-menu/RELEASE/ is one plain name and .cpio.gz. */
+static int theme_archive(const char *s) {
+    int n = 0, end = 0;
+    while (s[n] > ' ') n++;
+    end = n - 8;
+    if (end < 4 || end > 34 || !same_bytes(s + end, ".cpio.gz", 8)) return 0;
+    for (int i = 0; i < end; i++)
+        if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return 0;
+    return 1;
+}
 /* The release a readable selector starts. 0 when it is missing or torn. */
+static int themed; /* that selector starts it with an added theme */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
+    themed = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -757,6 +770,11 @@ static const char *selected(void) {
         int found = 0;
         join(path, "/bird-releases/", name, files[f], 0);
         for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+        if (f == 2 && !found) {
+            join(path, "/bird-menu/", name, "/", 0);
+            for (long i = 0; i < n; i++) found += starts(text + i, path) && theme_archive(text + i + length(path));
+            themed = found == 1;
+        }
         if (found != 1) return 0;
     }
     return name;
@@ -1003,6 +1021,28 @@ static int previous(void) {
     join(path, data, "/Bird/runtime/", o.name, ".");
     return !load(&target, path) && same(target.release, o.name) && target.number < number;
 }
+/* The running build started with a theme: its own description, now in `target`.
+ * Selecting it writes the start file as it was signed, with our menu. */
+static int with_theme(void) {
+    char path[PATH_BYTES];
+    const char *active = selected();
+    if (!active || !themed) return 0;
+    join(path, data, "/Bird/runtime/", active, ".");
+    return !load(&target, path) && same(target.release, active);
+}
+/* Before that: our menu starts from the build's own archive, which a start with
+ * a theme never reads. Damaged, it would take away the last start that works. */
+static int check_own(void) {
+    char path[PATH_BYTES];
+    int status = check_layout();
+    join(path, flash, "/bird-releases/", target.release, "/bird-initramfs.cpio.gz");
+    for (int i = 0; !status && i < target.count; i++) {
+        const struct file *f = &target.files[i];
+        if (f->boot && same(f->name, "bird-initramfs.cpio.gz") && !matches(path, f->size, f->digest))
+            status = refuse("damaged: ", f->name);
+    }
+    return status;
+}
 /* Check the previous build completely. Changes nothing. */
 static int check_previous(void) {
     char root[PATH_BYTES], path[PATH_BYTES];
@@ -1093,6 +1133,9 @@ int main(int argc, char **argv) {
         if (!status) puts(target.release);
     } else if (argc == 4 && same(argv[1], "revert")) {
         status = previous() ? check_previous() : 1;
+        if (!status) status = select_build(&target) ? 0 : 2;
+    } else if (argc == 4 && same(argv[1], "plain")) {
+        status = with_theme() ? check_own() : 1;
         if (!status) status = select_build(&target) ? 0 : 2;
     } else if (argc == 2 && same(argv[1], "choice")) {
         struct event events[8];
@@ -1208,13 +1251,12 @@ static long gamepad(void) {
     return -1;
 }
 /* Without an answer continue to the computer, as card mode always did. */
-static int ask(void) {
+static int ask(const char *question, const char *name, const char *keys) {
     long fd = gamepad();
     u64 start = now();
     int answer = 0;
     if (fd < 0) return 0;
-    screen("GO BACK TO THE PREVIOUS BUILD?", target.release,
-           "A  GO BACK   B  CONNECT TO A COMPUTER", "SAVES AND SETTINGS ARE KEPT");
+    screen(question, name, keys, "SAVES AND SETTINGS ARE KEPT");
     while (!answer && now() - start < 60) {
         struct { int fd; u16 events, revents; } wait = { (int)fd, 1, 0 };
         long second[2] = { 1, 0 };
@@ -1227,22 +1269,30 @@ static int ask(void) {
     sys_close(fd);
     return answer == 'A';
 }
+/* Writes the start file of `target` once `status` says it may start. */
+static int switch_to_target(int status, const char *failed) {
+    if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
+        status = broken("could not write the selector", 0);
+    note(status ? "result: not switched" : "result: ok", 0);
+    publish_report(0);
+    if (status) {
+        long seconds[2] = { 5, 0 };
+        screen(failed, "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
+        call(101, (long)seconds, 0, 0, 0, 0);
+    }
+    return status;
+}
 static int offer(void) {
     int status = REFUSED;
     if (!card_is_free() || !attach_both(0)) return REFUSED;
-    if (previous() && ask()) {
+    if (with_theme() && ask("START WITH THE BIRDOS MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
+        note("menu of ", target.release);
+        status = switch_to_target(check_own(), "COULD NOT CHANGE THE MENU");
+    } else if (previous() && ask("GO BACK TO THE PREVIOUS BUILD?", target.release,
+                                 "A  GO BACK   B  CONNECT TO A COMPUTER")) {
         note("switch back to ", target.release);
         screen("CHECKING THE PREVIOUS BUILD", target.release, "KEEP THE DEVICE ON", 0);
-        status = check_previous();
-        if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
-            status = broken("could not write the selector", 0);
-        note(status ? "result: not switched" : "result: ok", 0);
-        publish_report(0);
-        if (status) {
-            long seconds[2] = { 5, 0 };
-            screen("COULD NOT GO BACK", "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
-            call(101, (long)seconds, 0, 0, 0, 0);
-        }
+        status = switch_to_target(check_previous(), "COULD NOT GO BACK");
     }
     if (sync_volume(flash) < 0 || !detach(flash)) status = status ? status : BROKEN;
     detach(data);

@@ -533,3 +533,9 @@ observed unchanged identities; no scheduler wakeup count, latency,
 physical battery or GPU measurement follows. Retain the existing richer
 play-trace sampling when perf/trace access is appropriate. Do not install
 this observer into SYSTEM or add work to boot.
+
+## Themes
+
+`check-themes-guest.py` chooses an added [theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) on a FAT and exFAT card.
+Every start boots the archive that the card's own selector names. It covers going back, a crash in the start and later, an update and
+a removal of the theme, a damaged archive and power cuts while choosing. About five minutes.

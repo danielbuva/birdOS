@@ -145,6 +145,12 @@ system, app or page. Not on the roots, and under Manage and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
 
+## Themes
+
+**Manage > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
+A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+show this page like any other.
+
 ## Tiles
 
 **Manage > Appearance > Home tiles** changes any of the nine. There are ten roots: the nine

@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Start with an added theme's menu, or with ours again (docs/FRONTENDS.md).
+
+themes.py ID       Manage > Appearance > Themes: ask, then change the start
+themes.py renew    after the chosen theme was updated or removed
+
+A theme is an app package (docs/APPS.md) with the line "menu 1". Its folder
+early/ holds the menu for the start: the program `menu` and its files, listed in
+early.tsv. That list is signed with a key of the build itself, because the apps
+key must not be able to change what a start runs. This makes a second start
+archive from the build's own one: every part of it except our menu, then the
+theme's files, and those only at /opt/bird/bird-launcher and in /opt/bird/theme.
+The selector then names that archive. No theme brings an /init, a check, a key
+or a tool of the start.
+
+Our archive and the build's folder are never written. Exit 10 asks for a restart.
+"""
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import zlib
+
+import offline as u
+
+CONTRACTS = ("1",)  # What a menu may expect of this build's start.
+ARCHIVE = "bird-initramfs.cpio.gz"
+MENU = "opt/bird/bird-launcher"
+FILES = "opt/bird/theme"
+OURS = {MENU, "opt/bird/launcher-base.xrgb"}  # Only our menu reads these.
+UNPACKED_LIMIT = 8 << 20
+GROWTH_LIMIT = 2 << 20  # Packed, over our own archive: about 88 ms more start.
+FILE = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}")
+SCOPE = "/usr/bin/bird-scope"
+
+
+# ---- the start archive ----
+def pieces(data):
+    """(bytes as stored, unpacked) of each gzip file in a row. Linux unpacks them
+    one after the other and skips zeros between them."""
+    at, found = 0, []
+    while at < len(data):
+        if not data[at]:
+            at += 1
+            continue
+        u.require(data[at:at+2] == b"\x1f\x8b", "this version's start can not hold a theme")
+        unpack = zlib.decompressobj(31)
+        body = unpack.decompress(data[at:], 64 << 20)
+        u.require(unpack.eof, "damaged start archive")
+        end = len(data) - len(unpack.unused_data)
+        found.append((data[at:end], body))
+        at = end
+    return found
+
+
+def entries(body):
+    """(path, whole entry) of a newc cpio, without its end mark."""
+    at = 0
+    while True:
+        head = body[at:at+110]
+        u.require(len(head) == 110 and head[:6] == b"070701", "damaged start archive")
+        size, name_size = int(head[54:62], 16), int(head[94:102], 16)
+        name = body[at+110:at+109+name_size].decode()
+        data = at + (110 + name_size + 3 & ~3)
+        end = data + (size + 3 & ~3)
+        u.require(end <= len(body), "damaged start archive")
+        if name == "TRAILER!!!":
+            return
+        yield name.removeprefix("./"), body[at:end]
+        at = end
+
+
+def entry(name, mode, data=b"", number=0):
+    head = b"070701" + b"".join(b"%08X" % n for n in (
+        number, mode, 0, 0, 1, 1767225600, len(data), 0, 0, 0, 0, len(name)+1, 0))
+    out = head + name.encode() + b"\0"
+    out += bytes(-len(out) % 4) + data
+    return out + bytes(-len(out) % 4)
+
+
+def packed(parts):
+    body = b"".join(parts) + entry("TRAILER!!!", 0)
+    return gzip.compress(body + bytes(-len(body) % 512), 9, mtime=0)
+
+
+def with_theme(archive, files):
+    """The signed archive with files (name: bytes) of a theme for our menu's."""
+    out, had = [], set()
+    for stored, body in pieces(archive):
+        listed = list(entries(body))
+        ours = OURS & {name for name, _ in listed}
+        u.require(not any(name == FILES or name.startswith(FILES+"/") for name, _ in listed)
+                  and not ours & had, "damaged start archive")
+        had |= ours
+        out.append(packed(whole for name, whole in listed if name not in OURS) if ours else stored)
+    u.require(MENU in had, "this version's start can not hold a theme")
+    theme = [entry(FILES, 0o40755, number=1)]
+    for number, (name, data) in enumerate(sorted(files.items()), 2):
+        where, mode = (MENU, 0o100755) if name == "menu" else (f"{FILES}/{name}", 0o100644)
+        theme.append(entry(where, mode, data, number))
+    out.append(packed(theme))
+    joined = b"".join(part + bytes(-len(part) % 512) for part in out[:-1]) + out[-1]
+    u.require(len(joined) <= len(archive) + GROWTH_LIMIT, "the theme is too big")
+    return joined
+
+
+# ---- packages ----
+def listing(theme, number, files, contract=CONTRACTS[0]):
+    """early.tsv: what the build's key signs."""
+    lines = [("bird-theme", contract), ("id", theme), ("number", number),
+             *(("file", name, len(body), hashlib.sha256(body).hexdigest()) for name, body in sorted(files.items()))]
+    return "".join("\t".join(map(str, line)) + "\n" for line in lines).encode()
+
+
+def early(folder, theme, number, keys):
+    """What the theme puts into the start: exactly the files its signed list names."""
+    text, signature = ((u.regular(folder/name)).read_bytes() for name in ("early.tsv", "early.sig"))
+    u.require(len(text) <= 16 << 10 and len(signature) <= 512, "the theme is damaged")
+    u.check_signature(text, signature, keys)
+    first, *lines = [line.split("\t") for line in text.decode("ascii").splitlines()]
+    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, "it needs another version of birdos")
+    files, total = {}, 0
+    for line in lines[2:]:
+        u.require(len(line) == 4 and line[0] == "file" and FILE.fullmatch(line[1]), "the theme is damaged")
+        path = u.regular(folder/"early"/line[1])
+        total += path.stat().st_size
+        u.require(total <= UNPACKED_LIMIT, "the theme is too big")
+        files[line[1]] = path.read_bytes()
+    # The same text again from what was read: every size, digest, the id and the number.
+    u.require(listing(theme, number, files, first[1]) == text and files.get("menu", b"")[:4] == b"\x7fELF",
+              "the theme is damaged")
+    return files
+
+
+def installed(data, theme):
+    """The number of an installed app, or None."""
+    try:
+        lines = (data/"Bird/apps/installed.tsv").read_text().splitlines()
+    except FileNotFoundError:
+        return None
+    numbers = [f[2] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme] and len(f) == 6]
+    return numbers[0] if len(numbers) == 1 and re.fullmatch("[1-9][0-9]{0,8}", numbers[0]) else None
+
+
+def mounted(theme):
+    """The folder of an installed package, mounted by whoever mounts all of them."""
+    out = subprocess.run([SCOPE, "menu", theme], stdout=subprocess.PIPE, check=True, text=True).stdout.strip()
+    return next(p for p in Path(out).parents if (p/"app.tsv").is_file())
+
+
+# ---- the choice ----
+def chosen(flash):
+    """(id, number) of the theme the next start shows, or None for our menu."""
+    theme = u.plain_selector(flash/u.SELECTOR)[1]
+    return tuple(theme.rsplit("-", 1)) if theme else None
+
+
+def signed(flash, data, release):
+    """The build's description, once the selector and the archive agree with it.
+    Its other files were checked at the start and are not read here."""
+    boot = flash/"bird-releases"/u.release_id(release)
+    desc = u.read_description(*u.described(data, release), boot/"update/trust.pubs")
+    u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release, "restart first")
+    u.require(u.record(boot/u.SELECTOR) == desc["boot"][u.SELECTOR]
+              and u.plain_selector(flash/u.SELECTOR)[0] == (boot/u.SELECTOR).read_bytes(), "damaged selector")
+    u.require(u.record(boot/ARCHIVE) == desc["boot"][ARCHIVE], "damaged start archive")
+    return boot, desc
+
+
+def write(content, target, scratch, work):
+    work.mkdir(parents=True, exist_ok=True)
+    source = work/"theme-file"
+    source.write_bytes(content)
+    try:
+        u.publish(source, target, [len(content), hashlib.sha256(content).hexdigest()], scratch)
+    finally:
+        source.unlink()
+
+
+def use(flash, data, release, theme, work, *, folder=mounted):
+    """Start this build with an installed theme from now on. The archive is whole
+    on the card before the selector names it, so a cut leaves the old choice."""
+    boot, desc = signed(flash, data, release)
+    number = installed(data, theme)
+    u.require(number, "the theme is not installed")
+    files = early(folder(theme), theme, number, boot/"update/trust.pubs")
+    content = with_theme((boot/ARCHIVE).read_bytes(), files)
+    name = f"{theme}-{number}"
+    target = flash/u.THEMES/release/f"{name}.cpio.gz"
+    u.check_selector_scratch(flash)
+    u.ready(flash)
+    # The next build must still fit beside this one. Its room is taken already
+    # while two are on the card.
+    later = 0 if len(u.stored_builds(data)) > 1 else sum(size for size, _ in desc["boot"].values())
+    u.require(u.shutil.disk_usage(flash).free >= len(content) + later + u.MARGIN, "no room on the boot drive")
+    # From here to the new selector nothing may tidy: it names no archive yet.
+    write(content, target, flash/"bird-releases"/u.SCRATCH, work)
+    plain = (boot/u.SELECTOR).read_bytes()
+    ours = f"/bird-releases/{release}/{ARCHIVE}".encode()
+    u.require(plain.count(ours) == 1, "damaged selector")
+    write(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()),
+          flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
+    u.tidy(flash)
+
+
+def leave(flash, data, release, work):
+    """Our menu again: the selector as the build signed it, then the archive goes."""
+    boot, desc = signed(flash, data, release)
+    u.check_selector_scratch(flash)
+    u.ready(flash)
+    write((boot/u.SELECTOR).read_bytes(), flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    u.require(u.record(flash/u.SELECTOR) == desc["boot"][u.SELECTOR], "the choice failed")
+    u.tidy(flash)
+
+
+def renew(flash, data, release, work, theme=None, *, folder=mounted):
+    """Make the start fit the theme's installed number and this build. A theme
+    that is gone, or does not work here, gives our menu and the reason."""
+    now = chosen(flash)
+    theme = theme or now and now[0]
+    if not theme or now and now == (theme, installed(data, theme)):
+        return None
+    try:
+        use(flash, data, release, theme, work, folder=folder)
+        return None
+    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, subprocess.SubprocessError) as error:
+        if chosen(flash):
+            leave(flash, data, release, work)
+        return str(error)
+
+
+def run(card, argv):
+    from handheld import RESTART, check_files, check_loader
+    console, work = card.console, card.work
+    name = "THE THEME"
+    try:
+        if argv == ["renew"]:
+            why = card.change(renew, card.running, work)
+            print(f"bird theme: renewed: {why or 'fits'}", flush=True)
+            return 0
+        theme, = argv
+        now = chosen(card.flash)
+        check_files(card.volume, card.data)
+        check_loader(card.disk)
+        lines = (card.data/"Bird/apps/installed.tsv").read_text().splitlines()
+        name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme])
+        if now and now[0] == theme:
+            if not console.ask("GO BACK TO THE BIRDOS MENU?", "", "THE HANDHELD RESTARTS", "",
+                               "A  GO BACK", "B  KEEP "+name):
+                return 0
+            u.require(card.charged(), "charge the battery first")
+            console.show("ONE MOMENT", "DO NOT TURN OFF")
+            card.change(leave, card.running, work)
+        else:
+            if not console.ask(f"USE {name}?", "", "THE HANDHELD RESTARTS", "", "A  USE IT", "B  CANCEL"):
+                return 0
+            u.require(card.charged(), "charge the battery first")
+            console.show("ONE MOMENT", "DO NOT TURN OFF")
+            card.change(use, card.running, theme, work)
+        console.show("RESTARTING")
+        return RESTART
+    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, json.JSONDecodeError,
+            subprocess.SubprocessError) as error:
+        print(f"bird theme: {error}", flush=True)
+        if argv != ["renew"]:
+            console.tell(f"{name} CAN NOT BE USED", str(error))
+        return 1
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    from handheld import Card
+    sys.exit(run(Card(), sys.argv[1:]))

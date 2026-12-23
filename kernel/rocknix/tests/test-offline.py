@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
+import themes
 import components
 import trial_update
 import kernel_trial
@@ -24,6 +25,17 @@ def put(root, name, data):
     path = root/name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
+
+def archive(version):
+    """Two parts in a row, as a build's: the common tools, then our scripts and menu."""
+    base = themes.packed([themes.entry("usr/bin/busybox", 0o100755, b"busybox"+version.encode())])
+    ours = [themes.entry("init", 0o100755, b"#!/bin/sh\n"), themes.entry("opt/bird", 0o40755),
+            themes.entry("bird-release-loader.sh", 0o100644, f"BIRD_LOADER_RELEASE={version}\n".encode()),
+            themes.entry("opt/bird/bird-launcher", 0o100755, b"our menu"*99),
+            themes.entry("opt/bird/launcher-base.xrgb", 0o100644, b"our picture"*99),
+            themes.entry("opt/bird/bird-card-keys", 0o100755, b"keys")]
+    return base + bytes(-len(base) % 512) + themes.packed(ours)
 
 
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS):
@@ -36,7 +48,7 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, path, (path+version).encode())
     if kernel is not None:
         put(boot, "KERNEL", kernel)
-    put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode(), mtime=0))
+    put(boot, "bird-initramfs.cpio.gz", archive(version))
     put(boot, "mount-storage.sh", f"# {version}\nSTORAGE_IMAGE=/birddata/{u.STORAGE}\n".encode())
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",

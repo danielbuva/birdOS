@@ -54,7 +54,7 @@ manage.appearance.tiles.8	TILE 8	setting	tile-8
 manage.appearance.tiles.9	TILE 9	setting	tile-9
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.frontends	FRONTENDS	later
-manage.appearance.themes	THEMES	later
+manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
 manage.hardware.display	DISPLAY	page
 manage.hardware.display.dimming	MENU DIMMING	setting	menu-dim

@@ -154,7 +154,7 @@ var birdPlans = (function () {
       (typeof plan.menu === "string" && /^[a-z0-9][a-z0-9-]{0,95}$/.test(plan.menu)), "Invalid menu");
     requirePlan(catalog.offer.parts.background || !plan.background || plan.background === "default",
       "Menu backgrounds aren't available yet");
-    requirePlan(catalog.offer.parts.styles || !plan.menu || plan.menu === "list",
+    requirePlan(!plan.menu || plan.menu === "list",
       "Other menu styles aren't available yet");
     requirePlan(plan.tiles === undefined || validTiles(plan.tiles, catalog.menu),
       "Home needs nine different tiles, Manage and Quit among them");

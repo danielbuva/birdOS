@@ -150,6 +150,22 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# Linux may start while the card still copies the early archive, if the loader
+# and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
+# does it yet. With another loader nothing waits.
+late_archive=0
+if [ "$late_archive" = 1 ]; then
+    recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
+fi
+# SYSTEM unpacks 28% faster on A with zstd's sequence decoder kept in registers
+# (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts from memory
+# on A show applications ready sooner. An AArch64 builder also runs the comparison.
+zstd_registers=0
+if [ "$zstd_registers" = 1 ]; then
+    cp -r lib/zstd "$checks/zstd-before"
+    recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
+    [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
+fi
 # RetroArch's six overlays on /storage without a write to it at each start
 # (docs/KERNEL_SPECIALIZATION.md#overlays-without-a-write).
 known_upper=1
@@ -294,6 +310,18 @@ if [ "$va39" = 1 ]; then
     scripts/diffconfig .config.va48 .config | sed 's/^ //; s/ -> / /; s/ /\t/g' |
         diff <(grep -v '^#' /integration/trim/expected/va39.tsv) -
 fi
+# Without support for processor features the Cortex-A53 does not have. Pointer
+# authentication alone puts two instructions that do nothing into almost every
+# function. Off until the complete guest and A have run it
+# (docs/CORTEX_A53.md#a-kernel-for-this-processor-only).
+only_a53=0
+if [ "$only_a53" = 1 ]; then
+    cp .config .config.any
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-only-a53.config
+    make olddefconfig
+    scripts/diffconfig .config.any .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
+        diff <(grep -v '^#' /integration/trim/expected/only-a53.tsv) -
+fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
@@ -340,6 +368,12 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
+if [ "$only_a53" = 1 ]; then
+    for file in vmlinux $(find . -name '*.ko'); do
+        signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
+        test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
+    done
+fi
 make INSTALL_MOD_PATH="$out" INSTALL_MOD_STRIP=1 modules_install
 cp "$driver" "$out/"
 cp "$out/lib/modules/7.0.11/modules.builtin" "$out/"

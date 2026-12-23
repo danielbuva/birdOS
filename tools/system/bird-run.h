@@ -1278,6 +1278,8 @@ static int package_session(struct game *g, struct scope *s)
     return result == DECLINED ? 1 : result;
 }
 
+enum { PACKAGE_IS_MENU = 24 }; /* no exit status of an app's or a signal's */
+
 /* word: the menu row's, "" for the plain one. Without a word it opens path. */
 static int run_package(const char *id, const char *word, const char *path)
 {
@@ -1293,6 +1295,9 @@ static int run_package(const char *id, const char *word, const char *path)
                     "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
         return 1;
     }
+    /* Opening a theme's row means choosing it: the supervisor asks. */
+    if (package_menu(&p))
+        return PACKAGE_IS_MENU;
     if (!package_whole(&p)) {
         package_say(&p, "%s IS NOT COMPLETE", "ITS DOWNLOADS ARE MISSING.\nFINISH THEM IN THE APP STORE.");
         return 1;
@@ -1346,7 +1351,7 @@ static int run_package(const char *id, const char *word, const char *path)
         package_say(&p, "%s STOPPED", "IT ENDED BY ITSELF. WHAT YOU\nSAVED IN IT IS STILL THERE.");
     while (unlink(g.lease) && errno != ENOENT)
         usleep(250000);
-    return result;
+    return result == PACKAGE_IS_MENU ? 1 : result;
 }
 
 /* bird-scope app REQUEST: one line, the address of a menu row. */

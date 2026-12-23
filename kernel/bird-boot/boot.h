@@ -65,6 +65,10 @@ enum { OK = 0, ODD = -1, BROKEN = -2 };
 /* card.c */
 typedef void arrived_fn(u64 bytes, u64 to_come);
 int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived);
+int card_leave(u32 sector, u64 to, u32 sectors, u64 at);
+int card_going(void);
+#define LIST_ENTRY	16
+#define LIST_PIECE	0x10000UL
 int card_read_slowly(u32 sector, u64 to, u32 sectors);
 void card_open(void);
 

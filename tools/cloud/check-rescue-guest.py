@@ -383,11 +383,24 @@ def main(kernel, busybox, *modules):
         after_update = expected(tree)
         went_back = {**after_update, "f/"+u.SELECTOR: intact["f/"+u.SELECTOR]}
 
+        # The same card with an added theme chosen: that is asked about first.
+        with_theme = work/"with-theme"
+        shutil.copytree(updated, with_theme, ignore=shutil.ignore_patterns("storage.ext4"))
+        put(with_theme/"data", u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
+        put(with_theme/"boot", f"{u.THEMES}/v2/plain-1.cpio.gz", b"an archive")
+        selector = with_theme/"boot"/u.SELECTOR
+        signed = selector.read_bytes()
+        selector.write_bytes(re.sub(rb"(?m)^( *INITRD) \S+$", rb"\1 /bird-menu/v2/plain-1.cpio.gz", signed))
+        assert u.plain_selector(selector) == (signed, "plain-1")
+        chosen = expected(with_theme)
+        our_menu = {**chosen, "f/"+u.SELECTOR: after_update["f/"+u.SELECTOR]}
+
         guest = Guest(work, kernel, busybox, modules, public)
         broken = guest.card("broken", damaged)
         newer = guest.card("newer", updated)
         stranger = guest.card("stranger", foreign)
         no_tool = guest.card("no-tool", toolless)
+        themed = guest.card("themed", with_theme)
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
@@ -424,6 +437,8 @@ def main(kernel, busybox, *modules):
                 ("repair-without-tool", no_tool, "repair", repaired, intact),
                 ("go-back", newer, "A", ("reboot", "previous build selected"), went_back),
                 ("keep-new", newer, "B", ("poweroff", "leaving: unplugged"), after_update),
+                ("our-menu", themed, "A", ("reboot", "previous build selected"), our_menu),
+                ("keep-theme", themed, "B", ("poweroff", "leaving: unplugged"), chosen),
                 ("foreign-key", stranger, "repair", ("poweroff", "card update: 1"), untouched)]
         # One stop inside each write and after each point of no return.
         cuts = {"system-writing": "+data/Bird/runtime/v1/.bird-write", "system-renamed": f"+data/Bird/runtime/v1/{u.SYSTEM}",

@@ -185,7 +185,8 @@ class Clock(unittest.TestCase):
         self.until(lambda: any(l.startswith("snooze") for l in self.saved()))
         when = int([l for l in self.saved() if l.startswith("snooze")][0].split("\t")[1])
         self.assertAlmostEqual(when - time.time(), 540, delta=3)
-        self.assertIn(f"real {when}\n", (self.home / "waiting").read_text())
+        # The waiter writes this a moment after it saved the alarm.
+        self.until(lambda: f"real {when}\n" in (self.home / "waiting").read_text())
 
     def test_nobody_answers(self):
         self.data("zone\tUTC", f"alarm\t1\t7\t30\t0\t{int(time.time())}", f"snooze\t{int(time.time()) - 1}\t3")
