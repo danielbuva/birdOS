@@ -31,7 +31,7 @@ cat >"$TMP/bin/nmcli" <<'EOF'
 STATE=$BIRD_WIFI_TEST_STATE
 printf '%s\n' "$*" >>"$STATE/nmcli"
 case "$*" in
-	'radio wifi on'|'device set wlan0 managed yes') exit 0 ;;
+	'radio wifi on'|'device set wlan0 managed yes'|'device set wlan0 autoconnect no managed yes') exit 0 ;;
 	'-w 5 device wifi rescan ifname wlan0') exit 0 ;;
 	'-t -f IN-USE,SIGNAL,SECURITY,SSID-HEX device wifi list ifname wlan0 --rescan no')
 		# As on the handheld: nothing to list until the scan has ended.
@@ -44,6 +44,8 @@ case "$*" in
 		cp "$3" "$STATE/loaded"
 		;;
 	'-w 30 connection up uuid '*' ifname wlan0')
+		# IWD would use its own copy and never look at the new password.
+		[ -z "$(ls -A "$BIRD_IWD_STATE_DIR" 2>/dev/null)" ] || printf 'iwd copy\n' >>"$STATE/ups-with-copy"
 		[ "$BIRD_WIFI_TEST_MODE" != join-fail ] || exit 4
 		# As on the handheld: a profile that also connects by itself is
 		# cancelled by this "up", and the join fails.
@@ -114,6 +116,7 @@ run() {
 		BIRD_NM_POLICY_DIR="$CASE/nm-conf.d" \
 		BIRD_NM_CONNECTIONS_DIR="$CASE/conn" \
 		BIRD_UUID_PATH="$CASE/uuid" \
+		BIRD_IWD_STATE_DIR="$CASE/iwd" BIRD_IWD_ASIDE_DIR="$CASE/aside" \
 		BIRD_UPTIME_PATH="$CASE/uptime" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
 		BIRD_SDIO_BUS="$CASE/sdio" \
@@ -226,6 +229,49 @@ printf '%s\n' 'wrongpass' | run join-fail join-fail 1 wifi-join "$(hex Hi)" psk
 	fail 'failed profile removed'
 grep -Fxq 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e "$TMP/join-fail/state/deleted" || fail 'failed profile unloaded'
 [ ! -s "$TMP/join-fail/out" ] || fail 'failed join prints nothing'
+
+# IWD's copy of an older password steps aside while the new one is tried, and
+# stop brings it back only when the new one failed. Other networks' copies
+# always come back. Names are plain or "=" and hex.
+for name in Hi 'Hi ;\'; do
+	case "$name" in Hi) copy=Hi.psk ;; *) copy="=$(hex "$name" | tr A-F a-f).psk" ;; esac
+	for mode in join-fail ready; do
+		dir=aside-$mode-$(hex "$name")
+		mkdir -p "$TMP/$dir/iwd"
+		printf 'old\n' >"$TMP/$dir/iwd/$copy"
+		printf 'other\n' >"$TMP/$dir/iwd/Other.psk"
+		run "$dir" "$mode" 0 wifi-start picked
+		[ -z "$(ls -A "$TMP/$dir/iwd")" ] || fail 'a pick moves every copy aside'
+		if [ "$mode" = ready ]; then want=0; else want=1; fi
+		printf '%s\n' 'newpassword' | run "$dir" "$mode" "$want" wifi-join "$(hex "$name")" psk
+		[ ! -e "$TMP/$dir/state/ups-with-copy" ] || fail "IWD's copy in the way: $dir"
+		# The fake services never report a stop, so this one ends unresolved.
+		run "$dir" "$mode" 1 stop
+		[ ! -e "$TMP/$dir/aside" ] || fail "copy left aside: $dir"
+		grep -Fxq other "$TMP/$dir/iwd/Other.psk" || fail 'another copy is back'
+		if [ "$mode" = ready ]; then
+			[ ! -e "$TMP/$dir/iwd/$copy" ] || fail 'the old copy is gone after a join'
+		else
+			grep -Fxq old "$TMP/$dir/iwd/$copy" || fail 'the old copy is back after a failure'
+		fi
+	done
+done
+
+# Without a wifi-start before it, a join moves only its own network's copy.
+mkdir -p "$TMP/aside-one/iwd"
+printf 'old\n' >"$TMP/aside-one/iwd/Hi.psk"
+printf 'other\n' >"$TMP/aside-one/iwd/Other.psk"
+printf '%s\n' 'newpassword' | run aside-one join-fail 1 wifi-join "$(hex Hi)" psk
+[ "$(ls "$TMP/aside-one/iwd")" = Other.psk ] || fail 'only the joined copy steps aside'
+
+# wifi-start brings the services up and prints nothing.
+run start-only ready 0 wifi-start
+[ ! -s "$TMP/start-only/out" ] || fail 'wifi-start prints nothing'
+grep -Fxq 'device set wlan0 managed yes' "$TMP/start-only/state/nmcli" || fail 'a saved network may connect'
+run start-picked ready 0 wifi-start picked
+grep -Fxq 'device set wlan0 autoconnect no managed yes' "$TMP/start-picked/state/nmcli" || \
+	fail 'a picked network comes first'
+[ -e "$TMP/start-only/network-request" ] || fail 'wifi-start holds the network request'
 
 # One quick failure is not the password's: the join asks again by itself.
 printf '%s\n' 'rightpass' | run join-quick-fail join-quick-fail 0 wifi-join "$(hex Hi)" psk
