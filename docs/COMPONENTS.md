@@ -257,7 +257,7 @@ Standalone, wireless and firmware separation remain open.
 ## Load map
 
 Every process, library and data folder of SYSTEM: who starts or opens it, when, and
-a first verdict. It is the input to roadmap phase 5. The verdicts are proposals. None
+a first verdict. It is the input to phase 5, whose order is in [OWN_STACK](OWN_STACK.md). The verdicts are proposals. None
 of them has changed the recipe or a default.
 
 | Verdict | Meaning |
@@ -410,7 +410,7 @@ portmaster-runtime, which waits for task 44.
 | ours | 10 | ≈0.0 MB | 10 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
-| part | 29 | ≈476 MB | 3 |
+| part | 30 | ≈476 MB | 4 |
 | remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
@@ -446,6 +446,7 @@ portmaster-runtime, which waits for task 44.
 | PortMaster | ≈24.1 MB | Library > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
 | Box64, Box86 | ? | x86 ports, through binfmt or the port's script | part | Already the compat32 part |
 | Old port libraries | 40.6 MB | PortMaster's control.txt offers the folder to downloaded ports. No birdOS program opens it | part | In the base today. Belongs with portmaster-runtime |
+| What ports expect everywhere | ? | Downloaded ports: OpenAL for sound and PortMaster's own setup screen, zip to prepare games, SDL2_gfx. No birdOS program opens them | part | In the base, because ports with their own library path skip compat. Goes with portmaster-runtime once a part may bring shared files |
 | gptokeyb, oga_controls | ? | OpenBOR starts gptokeyb; PortMaster copies oga_controls | own | Two pad-to-key helpers for one built-in pad. OpenBOR can read the pad itself |
 | list-guid, control-gen | ? | list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody | remove | control-gen's one caller was replaced. Move list-guid to the PortMaster part |
 | SDL2 | ≈2.0 MB | PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start | keep | The kiosk games' toolkit. Drop its X11 half with XWayland |

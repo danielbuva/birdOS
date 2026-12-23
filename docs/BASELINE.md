@@ -4,7 +4,7 @@ What later phases are compared with. Build 12 is v0.1.0-alpha.1-if50566a,
 installed on A, B and C on 2026-12-22 with identical bytes. Unless a row says
 otherwise the numbers are from **C**, 2 GB, on external power at 70%, menu idle
 and volume 0. Repeat a row under the same conditions before calling a
-difference real.
+difference real. Build 15 starts sooner: [its times](BOOT_STAGES.md#what-build-15-brought).
 
 | Area | What | Build 12 | Before |
 | --- | --- | ---: | ---: |

@@ -97,6 +97,10 @@ The emulator does not model time, the real card or RAM.
 
 ## Trial on B
 
+**The trial moves to A** (2026-12-23), because PaperPlane stays on B. Read A for B in the
+steps here and in the request above. It still needs dani's approval of the exact file. The five power-ons in step 4 are B's, so take
+A's own with `fe50103b` first.
+
 First rebuild the file on the Mac. This is the item list of the
 [loader page](../kernel/uboot-fast/README.md#build) plus `fit-direct`:
 

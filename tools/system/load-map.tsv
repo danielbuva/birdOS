@@ -31,9 +31,10 @@ PPSSPP	-	part	bird-scope, PSP	Already the ppsspp part	usr/bin/ppsspp usr/bin/sta
 DraStic	-	part	bird-scope through start_drastic.sh, DS	Already the ds part. DSperate is the planned replacement	usr/config/drastic/* usr/lib/libdrastouch.so usr/bin/start_drastic.sh
 OpenBOR	-	keep	bird-scope, OpenBOR	About 0.7 MB packed, too small for a part	usr/bin/OpenBOR usr/bin/start_OpenBOR.sh usr/config/openbor/*
 KOReader	-	part	bird-scope, Read	Already the koreader part. Carries its own libraries	usr/lib/koreader/*
-PortMaster	-	part	Library > PortMaster, and once to prepare ports	Already the portmaster-runtime part	usr/config/PortMaster/* usr/bin/start_portmaster.sh
+PortMaster	-	part	Library > PortMaster, and once to prepare ports	Already the portmaster-runtime part	usr/config/PortMaster/* usr/bin/start_portmaster.sh usr/lib/bird-portmaster/*
 Box64, Box86	-	part	x86 ports, through binfmt or the port's script	Already the compat32 part	usr/bin/box64 usr/bin/box86 usr/bin/bash-x64 usr/bin/bash-x86 usr/share/box64/* usr/share/box86/* usr/config/box*.box*rc etc/box*.box*rc etc/binfmt.d/*
 Old port libraries	-	part	PortMaster's control.txt offers the folder to downloaded ports. No birdOS program opens it	In the base today. Belongs with portmaster-runtime	usr/lib/compat/*
+What ports expect everywhere	-	part	Downloaded ports: OpenAL for sound and PortMaster's own setup screen, zip to prepare games, SDL2_gfx. No birdOS program opens them	In the base, because ports with their own library path skip compat. Goes with portmaster-runtime once a part may bring shared files	usr/lib/libopenal.so.* usr/lib/libSDL2_gfx-1.0.so.* usr/bin/zip
 gptokeyb, oga_controls	-	own	OpenBOR starts gptokeyb; PortMaster copies oga_controls	Two pad-to-key helpers for one built-in pad. OpenBOR can read the pad itself	usr/bin/gptokeyb usr/bin/oga_controls* usr/lib/inputfilter.so usr/config/gptokeyb/*
 list-guid, control-gen	-	remove	list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody	control-gen's one caller was replaced. Move list-guid to the PortMaster part	usr/bin/list-guid usr/bin/control-gen* usr/bin/controller_*
 SDL2	sdl2	keep	PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start	The kiosk games' toolkit. Drop its X11 half with XWayland	usr/lib/libSDL2-2.0.so*

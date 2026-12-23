@@ -28,6 +28,12 @@ mkdir -p "$CARD/MEDIA/LISTEN/aw"
 : >"$CARD/MEDIA/LISTEN/Album/Song.mp3"
 python3 "$ROOT/bird-library-index.py" --no-normalize \
 	--catalog "$TMP/card.catalog" "$CARD" >/dev/null
+# The same card after two games were added, one of them above the others.
+: >"$CARD/ROMS/SNES/Aardvark.sfc"
+mkdir "$CARD/ROMS/GB"
+: >"$CARD/ROMS/GB/Tiny.gb"
+python3 "$ROOT/bird-library-index.py" --no-normalize --force \
+	--catalog "$TMP/grown.catalog" "$CARD" >/dev/null
 python3 "$ROOT/generate-launcher-catalog.py" \
 	--from-inventory "$ROOT/launcher/library.inventory.tsv" \
 	--output "$TMP/same.h" --binary-output "$TMP/same.catalog" >/dev/null
@@ -42,6 +48,7 @@ build_and_run() {
 	"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		-DBIRD_TEST_CARD_CATALOG=\"$TMP/card.catalog\" \
+		-DBIRD_TEST_GROWN_CATALOG=\"$TMP/grown.catalog\" \
 		-DBIRD_TEST_SAME_CATALOG=\"$TMP/same.catalog\" \
 		"$ROOT/kernel/rocknix/tests/launcher-runtime-host.c" \
 		-o "$TMP/launcher-runtime-host-$NAME"
@@ -51,6 +58,7 @@ build_and_run() {
 # The whole event loop, as the early and the returning launcher.
 for START in early return; do
 	set --
+	[ "$START" = early ] || set -- -DBIRD_TEST_LIST=\"$TMP/grown.catalog\"
 	[ "$START" = return ] || set -- \
 		-DSTORAGE_READY_SIGNAL='"/run/bird/bird-storage-ready"' \
 		-DHANDOFF_ACTION_PATH='"/run/bird/bird-launch-action"'

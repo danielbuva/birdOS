@@ -1,11 +1,12 @@
 QEMU 8.2.2: a throwaway Allwinner H700 board for check-boot-order.py. It gives
 the kernel what it touches before /init and times each power-chip byte
-(H700_SLOW multiplies that). Not a general H700 model.
+(H700_SLOW multiplies that). Its panel reports what it is told, for
+check-panel-wake.py. Not a general H700 model.
 Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,427 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -41,6 +42,178 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +static struct arm_boot_info binfo;
 +static QEMUTimer *adc_timer;
 +
++/*
++ * The panel's side of its bus: an NV3052C on port I, as much as its driver can
++ * see. SCK PI9, SDA PI10, CS PI8, reset PI14, supply PI15. H700_PANEL=FILE
++ * writes a line for each step and each broken rule. H700_PANEL_AWAKE=1 starts
++ * with the panel as a loader left it: supplied, out of reset and awake.
++ */
++#define PI_CFG 0x300b120
++#define PI_DAT 0x300b130
++#define REG(a) regs[((a) - RBASE) >> 2]
++enum { CS = 8, SCK, SDA, RST = 14, VDD };
++static struct {
++    FILE *log;
++    uint32_t level;                 /* what the pins carry, one bit each */
++    int64_t reset_low, reset_high, woke, asked_at;
++    QEMUTimer *timer;
++    unsigned asked;                 /* sleep, wake, on or off, until it is sure */
++    unsigned bits, value, answer, answer_bit;
++    uint32_t sum;                   /* FNV-1a of the commands since reset */
++    bool heard, reading, on;
++} pan;
++
++static void pan_say(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
++static void pan_say(const char *fmt, ...)
++{
++    va_list ap;
++
++    if (!pan.log) return;
++    fprintf(pan.log, "%.3f ", (pan.asked ? pan.asked_at : qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL)) / 1e6);
++    va_start(ap, fmt); vfprintf(pan.log, fmt, ap); va_end(ap);
++    fputc('\n', pan.log);
++    fflush(pan.log);
++}
++
++static bool pan_out(int pin)
++{
++    return ((REG(PI_CFG + 4 * (pin / 8)) >> (pin % 8 * 4)) & 15) == 1;
++}
++
++static uint32_t pan_read(void)
++{
++    uint32_t w = 0xffffffff;
++    int pin;
++
++    for (pin = 0; pin < 32; pin++) {
++        if (pan_out(pin) && !(REG(PI_DAT) >> pin & 1)) w &= ~(1u << pin);
++    }
++    if (pan.reading && !(pan.answer_bit < 8 && (pan.answer >> (7 - pan.answer_bit) & 1))) w &= ~(1u << SDA);
++    return w;
++}
++
++/*
++ * On the maker's own register pages 0x10, 0x11, 0x28 and 0x29 are registers.
++ * They always bring a value there, and the commands never do.
++ */
++static void pan_do(void *o)
++{
++    int64_t now = pan.asked_at;
++
++    switch (pan.asked) {
++    case 0x11:
++        pan.woke = now;
++        pan_say("wake, sum %08x", pan.sum);
++        break;
++    case 0x29:
++        pan.on = true;
++        pan_say("picture on, %.1f ms after the wake", (now - pan.woke) / 1e6);
++        if (!pan.woke) pan_say("BAD picture on while asleep");
++        break;
++    case 0x28: case 0x10:
++        pan.on = false;
++        pan_say(pan.asked == 0x28 ? "picture off" : "sleep");
++        break;
++    }
++    pan.asked = 0;
++}
++
++static void pan_word(int64_t now)
++{
++    unsigned v = pan.value & 0xff;
++
++    if (pan.value >> 8) {
++        pan.asked = 0;
++        timer_del(pan.timer);
++    } else {
++        pan_do(NULL);
++        if (v == 0x11 || v == 0x29 || v == 0x28 || v == 0x10) {
++            pan.asked = v;
++            pan.asked_at = now;
++            timer_mod(pan.timer, now + 3000000);
++        }
++        /* The host only reads it by letting go of the data line. */
++        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= 5000000 ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
++                     v == 0x0f ? 0xc0 : 0;
++    }
++    pan.sum = (pan.sum ^ pan.value) * 16777619u;
++    pan.bits = pan.value = 0;
++    pan.heard = true;
++}
++
++/* Called after every write to port I. */
++static void pan_pins(void)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    uint32_t was = pan.level, is = pan_read(), up, down;
++
++    /* Before the driver takes them the reset and supply pins float low. */
++    if (!pan_out(VDD)) is &= ~(1u << VDD);
++    if (!pan_out(RST)) is &= ~(1u << RST);
++    up = is & ~was; down = was & ~is;
++    pan.level = is;
++    if (up >> VDD & 1) pan_say("supply on");
++    if (down >> VDD & 1) { pan_say("supply off"); pan.woke = 0; pan.on = false; }
++    if (down >> RST & 1) { pan_say("reset"); pan.reset_low = now; pan.woke = 0; pan.on = false; }
++    if (up >> RST & 1) {
++        pan_say("out of reset");
++        if (!(is >> VDD & 1)) pan_say("BAD released without supply");
++        if (now - pan.reset_low < 1000000) pan_say("BAD reset too short");
++        pan.reset_high = now;
++        pan.sum = 2166136261u;
++    }
++    if (down >> CS & 1) {
++        pan.bits = pan.value = 0;
++        if (is >> SCK & 1) pan_say("BAD clock high at chip select");
++        if (!(is >> RST & 1) || now - pan.reset_high < 10000000) pan_say("BAD command too soon after reset");
++    }
++    if (up >> CS & 1) {
++        if (pan.bits && !pan.reading) pan_say("BAD frame ends inside a word");
++        pan.reading = pan.heard = false;
++    }
++    if (is >> CS & 1) return;
++    if (pan.heard && !pan_out(SDA) && !pan.reading) { pan.reading = true; pan.answer_bit = 0; pan.bits = 0; }
++    if (pan.reading) {
++        if (up >> SCK & 1) pan.bits = 1;
++        if (down >> SCK & 1 && pan.bits) pan.answer_bit++;
++    } else if (up >> SCK & 1) {
++        pan.value = pan.value << 1 | (is >> SDA & 1);
++        if (++pan.bits == 9) pan_word(now);
++    }
++}
++
++static void pan_start(void)
++{
++    const char *name = getenv("H700_PANEL");
++
++    if (name) pan.log = fopen(name, "w");
++    pan.timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, pan_do, NULL);
++    if (getenv("H700_PANEL_AWAKE")) {
++        REG(PI_CFG + 4) = 0x11777111;
++        REG(PI_DAT) = 1u << CS | 1u << RST | 1u << VDD;
++        pan.level = pan_read();
++        pan.woke = 1;
++        pan.reset_high = -1000000000;
++        pan.sum = 2166136261u;
++    }
++}
++
++/* The LCD controller's picture interrupt, 60 a second. Without it every change of picture waits 10 s. */
++#define TCON_GINT0 0x6511004
++#define TCON_SPI 0x40
++static QEMUTimer *tcon_timer;
++static void tcon_irq(void)
++{
++    uint32_t w = REG(TCON_GINT0);
++    qemu_set_irq(spi_in[TCON_SPI], (w >> 31 & w >> 15 & 1) != 0);
++}
++static void tcon_tick(void *o)
++{
++    if (REG(TCON_GINT0) >> 31) REG(TCON_GINT0) |= 1u << 15;
++    tcon_irq();
++    timer_mod(tcon_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 16666667);
++}
++
 +static uint64_t rd(void *o, hwaddr off, unsigned size)
 +{
 +    uint64_t a = RBASE + off;
@@ -54,10 +227,10 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    /* port data: pulled up, except the card-detect PF6 */
 +    case 0x300b010: case 0x300b034: case 0x300b058: case 0x300b07c:
 +    case 0x300b0a0: case 0x300b0c4: case 0x300b0e8: case 0x300b10c:
-+    case 0x300b130:
 +        w = 0xffffffff;
 +        if ((a & ~3ULL) == 0x300b0c4) w &= ~(1u << 6);
 +        break;
++    case PI_DAT: w = pan_read(); break;
 +    /* IOMMU self-clearing bits */
 +    case 0x30f0080: case 0x30f0090: case 0x30f0098: case 0x30f00a8:
 +        w = 0; break;
@@ -103,6 +276,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +            return;
 +        }
 +        *w = v;
++        if (a >= PI_CFG && a <= PI_DAT) pan_pins();
++        if (a == TCON_GINT0) tcon_irq();
 +        if (a == 0x5070004 && (v & (1 << 16))) {
 +            *w &= ~(1 << 16);
 +            timer_mod(adc_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 20000);
@@ -174,6 +349,9 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    R(0x3001500) = 0x03000001;
 +    R(0x7000000) = 0x4000 | 1 | (1 << 8);
 +    R(0x3000024) = 0x1823; R(0x7010250) = 0x10;
++    pan_start();
++    tcon_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tcon_tick, NULL);
++    tcon_tick(NULL);
 +    memory_region_init_io(io, NULL, &reg_ops, NULL, "h700-regs", RSIZE);
 +    memory_region_add_subregion_overlap(sys, RBASE, io, -10);
 +    adc_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, adc_done, NULL);

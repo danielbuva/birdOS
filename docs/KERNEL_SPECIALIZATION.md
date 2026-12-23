@@ -332,7 +332,8 @@ before `/init`. On C, with the canonical build:
 
 ### First light
 
-**Source analysis and two opt-in trials. No unit has run either.** The menu
+**Source analysis and two opt-in trials. The early wake [passes on the emulated
+board](../tools/cloud/README.md#boot-order-guest), no unit has run either.** The menu
 draws into memory about 0.14 s into the kernel, but the panel needs longer to
 show it. The original panel's controller is an NV3052C, set up over a GPIO
 serial bus by the generic `panel-mipi` driver with the values of its panel

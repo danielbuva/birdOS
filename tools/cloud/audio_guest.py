@@ -13,8 +13,8 @@ instruction advances the guest's clock by 2 ns, so a busy host changes
 nothing and repeated boots differ little.
 
 The guest is Ubuntu 25.04's kernel, PipeWire 1.2.7 and WirePlumber 0.5.8 with
-birdOS's codec profile and WirePlumber settings; SYSTEM has 1.2.8
-and 0.5.5. pipewire_build.sh builds those and the waiting 1.6.12.
+birdOS's codec profile and WirePlumber settings; SYSTEM has 1.6.12
+and 0.5.14, which pipewire_build.sh builds.
 snd-dummy stands in for the codec. Emulated times compare the two arms with
 each other and nothing else.
 

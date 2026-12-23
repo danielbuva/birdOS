@@ -1,9 +1,10 @@
 #!/bin/bash
-# Legacy port ABIs only. No new headers or runtime search paths in the base.
+# Legacy port ABIs for usr/lib/compat, and in base/ the three pieces that ports
+# expect any system to have. No new headers or runtime search paths in the base.
 set -euo pipefail
 export SOURCE_DATE_EPOCH=1794939800 BR2_DL_DIR=/work/cache
 deps=(cairo pango libgpg-error libgcrypt xlib_libXfixes mpg123 libvdpau speex
-      libtheora lame libgsm openjpeg wavpack)
+      libtheora lame libgsm openjpeg wavpack zip sdl2_gfx)
 opts=(BR2_PACKAGE_CAIRO_PNG=y BR2_PACKAGE_CAIRO_ZLIB=y)
 for p in "${deps[@]}"; do opts+=("BR2_PACKAGE_${p^^}=y"); done
 if [[ $1 == fetch-providers ]]; then
@@ -49,7 +50,26 @@ mkdir gomp
         --enable-shared --disable-static --disable-multilib --enable-tls
     make -j4
 )
-mkdir -p out/lib out/licenses/gcc
+# PortMaster's LOVE runtime, its patcher and its opening picture need OpenAL.
+# Play through PipeWire only and leave out the 3D headphone tables. The removed
+# line waits for a step that builds those tables.
+(
+    mkdir openal
+    tar -xzf /inputs/providers/openal-soft.tgz --strip-components=1 -C openal
+    cd openal
+    sed -i '/^add_dependencies(${IMPL_TARGET} ${HRTF_DATA_TARGETS})$/d' CMakeLists.txt
+    cmake -S . -B build -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+        -DALSOFT_{UTILS,EXAMPLES,TESTS,INSTALL_CONFIG,INSTALL_HRTF_DATA}=OFF \
+        -DALSOFT_{INSTALL_AMBDEC_PRESETS,EMBED_HRTF_DATA,RTKIT,DLOPEN}=OFF \
+        -DALSOFT_{UPDATE_BUILD_VERSION,BACKEND_ALSA,BACKEND_OSS}=OFF \
+        -DALSOFT_BACKEND_{PULSEAUDIO,WAVE,SDL2,SNDIO,JACK,PORTAUDIO}=OFF \
+        -DALSOFT_{NO_CONFIG_UTIL,BACKEND_PIPEWIRE,REQUIRE_PIPEWIRE}=ON
+    ninja -C build -j4
+)
+mkdir -p out/lib out/base/{bin,lib} out/licenses/{gcc,openal-soft}
+cp openal/{COPYING,BSD-3Clause,LICENSE-pffft} out/licenses/openal-soft/
 cp "$gcc"/COPYING{3,.RUNTIME} out/licenses/gcc
 cp -a root/legal-info/licenses/. out/licenses/
 lib=root/target/usr/lib
@@ -81,6 +101,24 @@ for name in libtheoradec.so.1 libtheoraenc.so.1 libgsm.so.1 libmp3lame.so.0 libo
     aarch64-linux-strip --strip-unneeded "$dest"
     test "$(patchelf --print-soname "$dest")" = "$name"
     test -z "$(patchelf --print-rpath "$dest")"
+done
+for name in libopenal.so.1 libSDL2_gfx-1.0.so.0; do
+    src=$lib/$name
+    if [[ $name = libopenal.so.1 ]]; then src=openal/build/$name; fi
+    dest=out/base/lib/$name
+    cp -L "$src" "$dest"
+    patchelf --remove-rpath "$dest"
+    aarch64-linux-strip --strip-unneeded "$dest"
+    test "$(patchelf --print-soname "$dest")" = "$name"
+    test -z "$(patchelf --print-rpath "$dest")"
+done
+cp root/target/usr/bin/zip out/base/bin/
+aarch64-linux-strip out/base/bin/zip
+# The base already has everything these three load.
+for file in out/base/{bin,lib}/*; do
+    for need in $(patchelf --print-needed "$file"); do
+        test -e "/base/root/target/usr/lib/$need" || test -e "/base/root/target/lib/$need"
+    done
 done
 (cd out && find . -type f -print0 | sort -z | xargs -0 sha256sum >../manifest.sha256)
 mv manifest.sha256 out/

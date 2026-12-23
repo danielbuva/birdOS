@@ -52,107 +52,6 @@ struct wifi_network {
     char hex[WIFI_SSID_MAX * 2 + 1];
 };
 
-/* Printable ASCII, 5x9: capitals, digits and punctuation from the birdOS
- * label face (themes/cart-bird/pixel_font.py, GPL-2.0-or-later), lower case and the last
- * five symbols drawn for this screen. Rows 7 and 8 are below the baseline. */
-static const u8 wifi_font[95][9] = {
-    { 0,  0,  0,  0,  0,  0,  0,  0,  0}, /*   */
-    { 4,  4,  4,  4,  4,  0,  4,  0,  0}, /* ! */
-    {10, 10,  0,  0,  0,  0,  0,  0,  0}, /* " */
-    {10, 10, 31, 10, 31, 10, 10,  0,  0}, /* # */
-    { 4, 15, 20, 14,  5, 30,  4,  0,  0}, /* $ */
-    {25, 25,  2,  4,  8, 19, 19,  0,  0}, /* % */
-    {12, 18, 20,  8, 21, 18, 13,  0,  0}, /* & */
-    { 4,  4,  0,  0,  0,  0,  0,  0,  0}, /* ' */
-    { 4,  8,  8,  8,  8,  8,  4,  0,  0}, /* ( */
-    { 8,  4,  4,  4,  4,  4,  8,  0,  0}, /* ) */
-    { 0, 21, 14, 31, 14, 21,  0,  0,  0}, /* 0x2a */
-    { 0,  4,  4, 31,  4,  4,  0,  0,  0}, /* + */
-    { 0,  0,  0,  0,  0,  0,  4,  8,  0}, /* , */
-    { 0,  0,  0, 30,  0,  0,  0,  0,  0}, /* - */
-    { 0,  0,  0,  0,  0,  0,  4,  0,  0}, /* . */
-    { 1,  1,  2,  4,  8, 16, 16,  0,  0}, /* 0x2f */
-    {14, 17, 19, 21, 25, 17, 14,  0,  0}, /* 0 */
-    { 4, 12,  4,  4,  4,  4, 14,  0,  0}, /* 1 */
-    {14, 17,  1,  6,  8, 16, 31,  0,  0}, /* 2 */
-    {30,  1,  1, 14,  1,  1, 30,  0,  0}, /* 3 */
-    { 2,  6, 10, 18, 31,  2,  2,  0,  0}, /* 4 */
-    {31, 16, 30,  1,  1, 17, 14,  0,  0}, /* 5 */
-    {14, 16, 16, 30, 17, 17, 14,  0,  0}, /* 6 */
-    {31,  1,  2,  4,  8,  8,  8,  0,  0}, /* 7 */
-    {14, 17, 17, 14, 17, 17, 14,  0,  0}, /* 8 */
-    {14, 17, 17, 15,  1,  1, 14,  0,  0}, /* 9 */
-    { 0,  0,  4,  0,  0,  4,  0,  0,  0}, /* : */
-    { 0,  0,  0,  4,  0,  0,  4,  8,  0}, /* ; */
-    { 2,  4,  8, 16,  8,  4,  2,  0,  0}, /* < */
-    { 0,  0, 30,  0, 30,  0,  0,  0,  0}, /* = */
-    {16,  8,  4,  2,  4,  8, 16,  0,  0}, /* > */
-    {14, 17,  1,  6,  4,  0,  4,  0,  0}, /* ? */
-    {14, 17, 23, 21, 23, 16, 15,  0,  0}, /* @ */
-    {14, 17, 17, 31, 17, 17, 17,  0,  0}, /* A */
-    {30, 17, 17, 30, 17, 17, 30,  0,  0}, /* B */
-    {14, 17, 16, 16, 16, 17, 14,  0,  0}, /* C */
-    {30, 17, 17, 17, 17, 17, 30,  0,  0}, /* D */
-    {31, 16, 16, 30, 16, 16, 31,  0,  0}, /* E */
-    {31, 16, 16, 30, 16, 16, 16,  0,  0}, /* F */
-    {14, 17, 16, 23, 17, 17, 15,  0,  0}, /* G */
-    {17, 17, 17, 31, 17, 17, 17,  0,  0}, /* H */
-    {14,  4,  4,  4,  4,  4, 14,  0,  0}, /* I */
-    { 7,  2,  2,  2,  2, 18, 12,  0,  0}, /* J */
-    {17, 18, 20, 24, 20, 18, 17,  0,  0}, /* K */
-    {16, 16, 16, 16, 16, 16, 31,  0,  0}, /* L */
-    {17, 27, 21, 21, 17, 17, 17,  0,  0}, /* M */
-    {17, 25, 21, 19, 17, 17, 17,  0,  0}, /* N */
-    {14, 17, 17, 17, 17, 17, 14,  0,  0}, /* O */
-    {30, 17, 17, 30, 16, 16, 16,  0,  0}, /* P */
-    {14, 17, 17, 17, 21, 18, 13,  0,  0}, /* Q */
-    {30, 17, 17, 30, 20, 18, 17,  0,  0}, /* R */
-    {15, 16, 16, 14,  1,  1, 30,  0,  0}, /* S */
-    {31,  4,  4,  4,  4,  4,  4,  0,  0}, /* T */
-    {17, 17, 17, 17, 17, 17, 14,  0,  0}, /* U */
-    {17, 17, 17, 17, 17, 10,  4,  0,  0}, /* V */
-    {17, 17, 17, 21, 21, 27, 17,  0,  0}, /* W */
-    {17, 17, 10,  4, 10, 17, 17,  0,  0}, /* X */
-    {17, 17, 10,  4,  4,  4,  4,  0,  0}, /* Y */
-    {31,  1,  2,  4,  8, 16, 31,  0,  0}, /* Z */
-    {12,  8,  8,  8,  8,  8, 12,  0,  0}, /* [ */
-    {16, 16,  8,  4,  2,  1,  1,  0,  0}, /* 0x5c */
-    {12,  4,  4,  4,  4,  4, 12,  0,  0}, /* ] */
-    { 4, 10,  0,  0,  0,  0,  0,  0,  0}, /* ^ */
-    { 0,  0,  0,  0,  0,  0, 30,  0,  0}, /* _ */
-    { 8,  4,  0,  0,  0,  0,  0,  0,  0}, /* ` */
-    { 0,  0, 14,  1, 15, 17, 15,  0,  0}, /* a */
-    {16, 16, 30, 17, 17, 17, 30,  0,  0}, /* b */
-    { 0,  0, 15, 16, 16, 16, 15,  0,  0}, /* c */
-    { 1,  1, 15, 17, 17, 17, 15,  0,  0}, /* d */
-    { 0,  0, 14, 17, 31, 16, 15,  0,  0}, /* e */
-    { 6,  8,  8, 30,  8,  8,  8,  0,  0}, /* f */
-    { 0,  0, 15, 17, 17, 17, 15,  1, 14}, /* g */
-    {16, 16, 30, 17, 17, 17, 17,  0,  0}, /* h */
-    { 4,  0, 12,  4,  4,  4, 14,  0,  0}, /* i */
-    { 2,  0,  6,  2,  2,  2,  2, 18, 12}, /* j */
-    {16, 16, 18, 20, 24, 20, 18,  0,  0}, /* k */
-    {12,  4,  4,  4,  4,  4, 14,  0,  0}, /* l */
-    { 0,  0, 26, 21, 21, 21, 21,  0,  0}, /* m */
-    { 0,  0, 30, 17, 17, 17, 17,  0,  0}, /* n */
-    { 0,  0, 14, 17, 17, 17, 14,  0,  0}, /* o */
-    { 0,  0, 30, 17, 17, 17, 30, 16, 16}, /* p */
-    { 0,  0, 15, 17, 17, 17, 15,  1,  1}, /* q */
-    { 0,  0, 22, 25, 16, 16, 16,  0,  0}, /* r */
-    { 0,  0, 15, 16, 14,  1, 30,  0,  0}, /* s */
-    { 8,  8, 30,  8,  8,  8,  6,  0,  0}, /* t */
-    { 0,  0, 17, 17, 17, 17, 15,  0,  0}, /* u */
-    { 0,  0, 17, 17, 17, 10,  4,  0,  0}, /* v */
-    { 0,  0, 17, 17, 21, 21, 10,  0,  0}, /* w */
-    { 0,  0, 17, 10,  4, 10, 17,  0,  0}, /* x */
-    { 0,  0, 17, 17, 17, 17, 15,  1, 14}, /* y */
-    { 0,  0, 31,  2,  4,  8, 31,  0,  0}, /* z */
-    { 2,  4,  4,  8,  4,  4,  2,  0,  0}, /* { */
-    { 4,  4,  4,  4,  4,  4,  4,  0,  0}, /* | */
-    { 8,  4,  4,  2,  4,  4,  8,  0,  0}, /* } */
-    { 0,  0,  8, 21,  2,  0,  0,  0,  0}, /* ~ */
-};
-
 /* Three pages of ten by four. The symbol page holds every printable symbol;
  * the space is a key of its own in the bottom row. */
 static const char wifi_keys[3][41] = {
@@ -169,27 +68,6 @@ static struct wifi_network wifi_networks[WIFI_MAX_NETWORKS];
 static char wifi_output[WIFI_OUTPUT_MAX];
 
 #include "bird-wifi-radio.h"
-
-static void wifi_draw_character(int x, int y, u8 c, int scale, u32 color) {
-    const u8 *rows = wifi_font[(c >= 0x20U && c < 0x7fU ? c : '?') - 0x20U];
-    int row;
-    int column;
-    for (row = 0; row < 9; row++)
-        for (column = 0; column < 5; column++)
-            if (rows[row] & (1U << (4 - column)))
-                rectangle(x + column * scale, y + row * scale, scale, scale, color);
-}
-
-static void wifi_draw_bytes(int x, int y, const u8 *text, int length, int scale,
-                            u32 color) {
-    int index;
-    for (index = 0; index < length; index++)
-        wifi_draw_character(x + index * 6 * scale, y, text[index], scale, color);
-}
-
-static void wifi_draw_text(int x, int y, const char *text, int scale, u32 color) {
-    wifi_draw_bytes(x, y, (const u8 *)text, string_length(text), scale, color);
-}
 
 static int wifi_hex_value(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -406,32 +284,32 @@ static void wifi_services_wait(struct wifi_screen *screen) {
 static void wifi_clear(void) {
     rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, WIFI_COLOR_BACKGROUND);
     rectangle(50, 18, 620, 46, WIFI_COLOR_BAR);
-    wifi_draw_text(66, 26, "TOOLS / WI-FI", 3, WIFI_COLOR_BAR_TEXT);
+    label_text(66, 26, "TOOLS / WI-FI", 3, WIFI_COLOR_BAR_TEXT);
 }
 
 static void wifi_line(int y, const char *text, int scale, u32 color) {
     rectangle(0, y - 4, BIRD_DEVICE_FB_WIDTH, 9 * scale + 8, WIFI_COLOR_BACKGROUND);
-    wifi_draw_text(50, y, text, scale, color);
+    label_text(50, y, text, scale, color);
 }
 
 /* The name as far as it fits in columns of 6 * scale, ending in "..." when cut. */
 static void wifi_draw_name(int x, int y, const struct wifi_network *network,
                            int columns, int scale, u32 color) {
     if (network->ssid_length <= columns) {
-        wifi_draw_bytes(x, y, network->ssid, network->ssid_length, scale, color);
+        label_bytes(x, y, network->ssid, network->ssid_length, scale, color);
         return;
     }
-    wifi_draw_bytes(x, y, network->ssid, columns - 3, scale, color);
-    wifi_draw_text(x + (columns - 3) * 6 * scale, y, "...", scale, color);
+    label_bytes(x, y, network->ssid, columns - 3, scale, color);
+    label_text(x + (columns - 3) * 6 * scale, y, "...", scale, color);
 }
 
 static void wifi_message(const char *first, const struct wifi_network *network,
                          const char *second, const char *help, u32 color) {
     wifi_clear();
-    wifi_draw_text(50, 150, first, 3, color);
+    label_text(50, 150, first, 3, color);
     if (network) wifi_draw_name(50, 200, network, 34, 3, COLOR_TEXT);
-    if (second) wifi_draw_text(50, 260, second, 2, COLOR_MUTED);
-    if (help) wifi_draw_text(50, 440, help, 2, WIFI_COLOR_BAR);
+    if (second) label_text(50, 260, second, 2, COLOR_MUTED);
+    if (help) label_text(50, 440, help, 2, WIFI_COLOR_BAR);
 }
 
 static void wifi_draw_row(const struct wifi_screen *screen, int index) {
@@ -449,7 +327,7 @@ static void wifi_draw_row(const struct wifi_screen *screen, int index) {
     wifi_draw_name(62, y + 7, network, (560 - 62 - tag_width - (tag_width ? 12 : 0)) / 18,
                    3, text);
     if (tag_width)
-        wifi_draw_text(560 - tag_width, y + 12, tag, 2,
+        label_text(560 - tag_width, y + 12, tag, 2,
                        selected ? WIFI_COLOR_BAR_TEXT
                                 : (network->in_use ? COLOR_TESTED : COLOR_MUTED));
     for (bar = 0; bar < 4; bar++) {
@@ -487,7 +365,7 @@ static void wifi_draw_list(struct wifi_screen *screen) {
     for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++)
         wifi_show_row(screen, index);
     wifi_list_status(screen);
-    wifi_draw_text(50, 440, "A JOIN   Y SCAN AGAIN   B BACK", 2, WIFI_COLOR_BAR);
+    label_text(50, 440, "A JOIN   Y SCAN AGAIN   B BACK", 2, WIFI_COLOR_BAR);
 }
 
 static void wifi_list_move(struct wifi_screen *screen, int step) {
@@ -567,10 +445,10 @@ static void wifi_draw_key(const struct wifi_screen *screen, int row, int column)
     rectangle(x, y, width, WIFI_KEY_H, selected ? COLOR_ACTIVE : WIFI_COLOR_KEY);
     if (row < 4) {
         char c = wifi_keys[screen->page][row * 10 + column];
-        if (c != ' ') wifi_draw_character(x + (width - 15) / 2, y + 7, (u8)c, 3, text);
+        if (c != ' ') label_character(x + (width - 15) / 2, y + 7, (u8)c, 3, text);
     } else {
         const char *name = column == 0 ? wifi_page_names[screen->page] : wifi_action_names[column];
-        wifi_draw_text(x + (width - string_length(name) * 12) / 2, y + 14, name, 2, text);
+        label_text(x + (width - string_length(name) * 12) / 2, y + 14, name, 2, text);
     }
 }
 
@@ -580,7 +458,7 @@ static void wifi_draw_password(const struct wifi_screen *screen) {
     int index;
     rectangle(50, 104, 620, 46, WIFI_COLOR_KEY);
     for (index = 0; index < visible; index++)
-        wifi_draw_character(62 + index * 18, 112,
+        label_character(62 + index * 18, 112,
                             screen->hidden ? (u8)'*' : (u8)screen->password[first + index],
                             3, COLOR_TEXT);
     rectangle(62 + visible * 18, 112, 3, 27, COLOR_ACTIVE);
@@ -607,14 +485,14 @@ static void wifi_draw_keyboard(struct wifi_screen *screen, const struct wifi_net
     int column;
     screen->view = WIFI_VIEW_KEYBOARD;
     wifi_clear();
-    wifi_draw_text(50, 76, "PASSWORD FOR", 2, COLOR_MUTED);
+    label_text(50, 76, "PASSWORD FOR", 2, COLOR_MUTED);
     wifi_draw_name(50 + 13 * 12, 76, network, 38, 2, COLOR_TEXT);
     wifi_draw_password(screen);
     for (row = 0; row < 5; row++)
         for (column = 0; column < (row < 4 ? 10 : 4); column++)
             wifi_draw_key(screen, row, column);
     wifi_keyboard_status(screen, 0);
-    wifi_draw_text(50, 440, "A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN", 2, WIFI_COLOR_BAR);
+    label_text(50, 440, "A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN", 2, WIFI_COLOR_BAR);
 }
 
 static void wifi_redraw_keys(const struct wifi_screen *screen) {

@@ -89,6 +89,14 @@ if [ "$DIRECT_FAT" = yes ]; then
     read -r _ _ after _ </sys/block/loop1/stat
     [ "$((after - before))" -ge 4096 ]
     [ "$((after - before))" -lt 5120 ]
+    if "$B" grep -q BIRDFATSEAL /usr/sbin/fsck.vfat; then
+        # That clean check left a seal. An unchanged BIRD must cost one
+        # table (2048), the folders and a little read-ahead, not the full check.
+        /usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/tmp/sealed 2>&1
+        "$B" grep -q 'fsck.fat skipped' /tmp/sealed
+        read -r _ _ again _ </sys/block/loop1/stat
+        [ "$((again - after))" -lt 3072 ]
+    fi
 fi
 if [ -x /lib/ld-musl-aarch64.so.1 ]; then
     # Exercise the fallback separately from the direct-path I/O check.
@@ -271,9 +279,10 @@ echo "$$" >/run/bird/started
     data.extend(record("test-panel/bl_power", b"4\n"))
     if handoff is not None:
         # A timeout must never masquerade as the final success poweroff.
-        if early.count(b"$BUSYBOX poweroff -f") != 1:
+        # The exit also keeps the guest from reaching the restart after it.
+        early, count = re.subn(rb"\$BUSYBOX poweroff (?:-n -f &|-f)(?=\n)", b"exit 1", early)
+        if count != 1 or b"poweroff" in early:
             raise ValueError("unexpected watchdog shutdown path")
-        early = early.replace(b"$BUSYBOX poweroff -f", b"exit 1")
         launcher += b"""read -r signal </run/bird/bird-storage-ready
 [ "$signal" = ready ] || exit 1
 echo ready >/run/bird/bird-storage-anchor-ready

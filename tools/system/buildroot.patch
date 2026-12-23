@@ -145,3 +145,29 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 +LIBXKBCOMMON_PRE_BUILD_HOOKS += LIBXKBCOMMON_BIRD_COMPOSE
 +
  $(eval $(meson-package))
+--- a/package/pipewire/pipewire.hash
++++ b/package/pipewire/pipewire.hash
+@@ -2 +2 @@
+-sha256  7670f617220cc053948fc8f2c1ff788192479ef5d4f373d878ac8a7cab76a71c  pipewire-1.2.8.tar.bz2
++sha256  21f8e48f8cd0eaf9ade514c5088c267317d2e99c947277841a8480e721147e23  pipewire-1.6.12.tar.bz2
+--- a/package/pipewire/pipewire.mk
++++ b/package/pipewire/pipewire.mk
+@@ -7 +7 @@
+-PIPEWIRE_VERSION = 1.2.8
++PIPEWIRE_VERSION = 1.6.12
+@@ -73 +73 @@
+-	-Dsystemd=enabled \
++	-Dlibsystemd=enabled \
+@@ -79 +79 @@
+-	-Dsystemd=disabled \
++	-Dlibsystemd=disabled \
+--- a/package/wireplumber/wireplumber.hash
++++ b/package/wireplumber/wireplumber.hash
+@@ -2 +2 @@
+-sha256  4926399cffe3da12f1338e1feec53ef944e86ae7c719384bff87490d7e3edbc7  wireplumber-0.5.5.tar.bz2
++sha256  2807a9d1e97075ba10f8b7b8156e31175817d620fa7fc84442b5474123eff5db  wireplumber-0.5.14.tar.bz2
+--- a/package/wireplumber/wireplumber.mk
++++ b/package/wireplumber/wireplumber.mk
+@@ -7 +7 @@
+-WIREPLUMBER_VERSION = 0.5.5
++WIREPLUMBER_VERSION = 0.5.14

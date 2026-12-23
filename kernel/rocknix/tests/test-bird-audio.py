@@ -27,6 +27,13 @@ assert modules[-2:] == ["libpipewire-module-bird-audio", "libpipewire-module-pro
 for name in ("rt", "protocol-native", "metadata", "client-node", "client-device", "access", "adapter"):
     assert "libpipewire-module-" + name in modules[:-2], name
 assert "module-always-sink" in conf    # clients that come before the card
+# Upstream raised these to 256, which doubles a Pulse client's least delay.
+for key in ("req", "frag", "quantum"):
+    assert re.search(rf"pulse\.min\.{key}\s*=\s*128/48000", conf), key
+# The fixes no release has, and the smaller tables, must reach the build and its fingerprint.
+compose = (SYSTEM / "compose.sh").read_text()
+for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch"):
+    assert (SYSTEM / name).is_file() and compose.count(name) == 2, name
 assert conf.count("{") == conf.count("}") and conf.count("[") == conf.count("]")
 
 header = (SYSTEM / "bird-audio.h").read_text()

@@ -8,7 +8,7 @@ A newer version is not a reason. Each row names the fault, and each verdict asks
 does birdOS have it, does the fix reach the cause, what does it cost in latency,
 memory and battery, in that order, and is there a better way? Earlier decisions
 stay where they are: [Mesa](MESA.md), [inherited patches](UPSTREAM_PATCHES.md),
-[security](UPSTREAM_SECURITY_REVIEW.md), [PipeWire](PIPEWIRE_UPDATE.md).
+[security](UPSTREAM_SECURITY_REVIEW.md), [PipeWire](AUDIO_SESSION.md#pipewire-1612).
 
 ## Where we slipped
 

@@ -148,9 +148,11 @@ PortMaster is an explicit network boundary: its selected session may acquire
 Wi-Fi, resolver and time services, then release them before returning. Saved
 network configuration is used only by that direct scoped session; network setup
 never enters offline boot. The currently accepted provider is the official
-`2026.07.28-1212` managed inventory. Its runtime-generated Python caches are
-never trusted as provider code: every PortMaster, Port and KOReader execution
-uses a fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. Shutdown
+`2026.07.28-1212` managed inventory. Python caches found on the games partition
+are never trusted as provider code: every Port and KOReader execution uses a
+fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. PortMaster
+itself keeps its compiled files in `/storage/.cache/portmaster-pycache`, on the
+system's own partition, and starts them afresh after a power cut. Shutdown
 from the birdOS menu follows the normal [shutdown path](ACTIVE_PATH.md#boot-and-runtime-sequence).
 
 The active boot path has no animation or startup sound while earliest
