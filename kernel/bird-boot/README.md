@@ -48,7 +48,10 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
 - **Emulated board:** Linux waited and got a whole archive, an archive in pieces is not left behind, and both a lost archive
   and a card that stops after the jump lead to U-Boot. **It can't show** what a real cache holds, or whether Linux's clock
-  driver disturbs a running read. By C's times the read is over before that driver starts.
+  driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has, and by C's times the read
+  is over before.
+- **Owed on A before it is switched on:** one start whose read is cut off on purpose, before anything is mounted. The boot ROM then has to
+  read a card that was stopped in the middle of a transfer.
 
 ## Differences from U-Boot at the jump
 

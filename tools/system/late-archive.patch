@@ -7,6 +7,9 @@ estimate. Linux waits before it unpacks, and the card's driver before it
 resets the controller. A read that failed restarts the unit, and the count of
 unfinished starts leads to U-Boot. A loader that waited itself leaves no
 bird,late-archive, and then nothing here waits.
+It needs boot-order.patch: nobody in Linux uses the card's clock yet, and
+unused clocks go off at late_initcall_sync. deferred_probe_settle waits for
+the card's probe before that, and the probe waits for the archive.
 tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 
 --- a/drivers/mmc/host/Makefile
@@ -22,7 +25,7 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
  obj-$(CONFIG_MMC_BCM2835)	+= bcm2835.o
 --- /dev/null
 +++ b/drivers/mmc/host/bird-archive.c
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,117 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: the early archive may still be on its way when Linux starts.
@@ -96,8 +99,11 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 +	}
 +	if (readl(mmc + IDST) & IDST_ERRORS || readl(mmc + RESPONSE) & CARD_ERRORS)
 +		return "the card reports an error";
-+	/* Lines fetched ahead of the controller hold what was there before. */
-+	dcache_inval_poc(at, at + bytes);
++	/*
++	 * Lines fetched ahead of the controller hold what was there before, in
++	 * the archive and in the list behind it.
++	 */
++	dcache_inval_poc(at, (unsigned long)(list + pieces));
 +	for (i = 0; i < pieces; i++) {
 +		u64 end = min_t(u64, bytes, (i + 1ull) * PIECE);
 +
