@@ -211,3 +211,51 @@ power, thermal or actual user capability acceptance. No combined cut
 or new default is selected. The two groups still need canonical
 first-app and real power/GPU governor behavior, including any owner
 power-management integration, before selection.
+
+## Cumulative candidate links (host, experimental; Dec 23)
+
+For the board's new normal-setting review queue, retain the prior
+individual evidence and link a cumulative sequence rather than adding
+isolated savings. Exact recipe parent `48db0551`, pinned prepared
+Linux 7.0.11, native clock-search patch, rootless Clang/LLD 19.1.7.
+Each step adds only the named group's previous option removals to the
+previous candidate; no selector is promoted in this document.
+
+| Cumulative candidate | Image bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| control | 15,259,656 | 7,998,280 | 5,815,959 |
+| clockchips (VC3/VC5) | 15,257,608 | 7,991,262 | 5,811,062 |
+| + input (polled GPIO / ADC joystick) | 15,257,608 | 7,987,858 | 5,809,087 |
+| + MHU (Meson platform mailbox) | 15,257,608 | 7,987,115 | 5,807,957 |
+| + legacy A33/H5 MBUS devfreq | 15,190,024 | 7,984,188 | 5,805,654 |
+
+All five links completed. The resolved config and built-in module
+inventory show only the intended six driver removals, one or two
+per step. All four modified recipe variants passed the existing
+focused inventory and selector tests. Total LZ4 reduction 14,092 B,
+Zstd 10,305 B and Image 69,632 B: host size evidence only. The cloud
+VM was reprovisioned after links and before cumulative guest replay;
+its temporary binaries and QEMU build were not retained. Do not
+report the previous isolated 234 strict starts as cumulative proof.
+The code recipe remains unchanged, including its isolated selectors.
+
+**Replay gate:** start from the exact control recipe (or a freshly
+matched current control). In a disposable prepared kernel tree,
+apply these cumulative Kconfig removals in order using `scripts/config
+--disable` and `make olddefconfig`, preserving all other recipe
+settings and build identity. Save the control and each linked Image;
+compare exact `scripts/diffconfig`, `modules.builtin`, both panel DTBs
+and compressed byte sizes. Use the existing `check-boot-order.py
+--all-devices` with the same H700 QEMU 8.2.2 patch and both final panel
+DTBs: control plus four cumulative Images, three speeds, three repeats
+per panel (90 starts). If all match, select each group in a separate
+review commit; canonical SYSTEM/device gates still apply. Current
+main's unrelated changes must be held equal between arms. Do not
+modify KALLSYMS, TRIM_UNUSED_KSYMS or MODVERSIONS: another owner.
+
+**Retained, not selected:** SDAM, MDIO and thermal-MMIO have neutral
+or worse compressed size and no measured latency gain; further
+accessory or thermal proof is required. The devfreq-event/passive
+groups remain isolated and need power/GPU behavior proof. No generic
+network, crypto, trace, recovery, accessibility or hardware support
+cuts based solely on apparent absence from the normal boot.
