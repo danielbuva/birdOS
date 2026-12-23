@@ -1,0 +1,68 @@
+# Clock
+
+Clock, alarms, timer and stopwatch in one app, with one row each for clock, stopwatch and timer under Tools.
+State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
+
+## What was there
+
+| | Does | Leaves out |
+| --- | --- | --- |
+| [TimeUtils](https://community.muos.dev/t/timeutils-clock-countdown-timer-stopwatch/198) (muOS) | Clock, countdown, stopwatch | Its page says nothing of ringing after leaving it, or of sleep |
+| [Clock](https://onionui.github.io/docs/4.2/apps/clock) (Onion) | Sets the date and time | Everything else |
+| birdOS so far | Keeps UTC, corrected over Wi-Fi | No way to set a time or a city |
+
+Nothing found rings while a game runs. That is the part worth building, so this is our own code, with
+the system's time-zone rules and audio library under it.
+
+## What a person gets
+
+- **It rings in a game, in the menu and with the lid closed.** The game goes on and shows one line. A volume key stops it, and
+  for an alarm volume up means nine more minutes. Opening the lid stops it too.
+- **It can't ring when the handheld is off**, and the alarm page says so. Whatever was missed is shown on the clock's page.
+- Eight alarms, once or on chosen days, by the city's own time, across summer time and trips.
+- A timer that keeps counting through a restart. A stopwatch with 99 laps that runs on after leaving.
+- Setting city, date and time, 12 or 24 hours. The clock chip gets the time in UTC, as before. The city counts for this
+  app only, the rest of birdOS stays in UTC.
+- It starts gently and vibrates. It follows the volume, so at volume 0 it only vibrates.
+
+An alarm nobody stops rings for five minutes, three more times nine minutes apart, and is then noted as missed. A timer
+rings for two minutes.
+
+## What it costs
+
+| When | Cost |
+| --- | --- |
+| Nothing is set | Nothing: no process, no file that is read at start |
+| A stopwatch runs | Nothing: it is a start time in `/run/bird/clock-stopwatch` |
+| An alarm or timer waits | One static process asleep on a kernel timer. 80 KB of its own memory (x86-64 host build), no wakeups |
+| It rings | One process, the audio library loaded only then |
+
+## How it works
+
+`clock.c` is the screen, `clock-data.c` what is remembered, `ring.c` sound and answers, `clock-wait.c` the waiting.
+
+- `HOME/clock.tsv` holds everything. `HOME/waiting` holds only the next times and exists only while something is to ring.
+  Both are written beside the old file, synced and renamed.
+- birdOS starts `clock-wait` through the hook `on waiting` whenever that file exists and the app itself can't run: after it
+  ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterwards itself again.
+- A timer counts on the clock that nobody can set. After a restart its end as a date is used.
+- **Asleep:** standby mutes the speaker, so ringing unmutes it and mutes it again if the lid is still closed.
+- **Staying asleep:** standby switches off after 15 minutes. While something is due within a day, `clock-wait` holds a shared lock on
+  `/run/bird/stay-on`, and standby then stays asleep, unless the battery is at 10% or less. That half is a change to `bird-standby.c`
+  on the branch `dani/project-thread-egzfad`, held until build 16 is frozen.
+- More than 10 minutes late counts as missed, for example after the handheld was off.
+
+**Waking a switched-off handheld:** the kernel can set the chip's alarm, and its driver has a wake setting, but nothing shows that
+the power chip of this handheld turns on from it. [Check K3](#on-a-handheld) decides. Until then nothing promises it.
+
+`zones.h` is made by `zones.py` from tzdata's `zone1970.tab`.
+
+## On a handheld
+
+- **K1** The clock opens and all four pages work. Time from A in the menu to the first picture.
+- **K2** Start a one-minute timer, then a game with RetroArch, then a port: the sound is over the game, the line is readable, and the volume key
+  stops it without changing the volume. Again in the menu.
+- **K3** Read-only for the card: `echo +120 > /sys/class/rtc/rtc0/wakealarm`, then power off. Does it turn on?
+- **K4** With the standby change: a 20-minute timer, lid closed. It rings, and opening the lid stops it. Battery level before and after eight
+  hours asleep with an alarm set, unplugged.
+- **K5** Set the date, switch off, wait a minute, start without Wi-Fi: is it still right?

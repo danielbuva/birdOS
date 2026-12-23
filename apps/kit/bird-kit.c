@@ -3,7 +3,9 @@
  * It draws the way birdOS's own screens do: straight to the panel's memory,
  * with the letters of launcher/bird-label.h and the keyboard of the Wi-Fi
  * screen. An app has no compositor under it, so there is nothing to start. */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include <dirent.h>
@@ -1119,6 +1121,10 @@ int kit_choose(const char *title, const char *const *items, int count)
             selected = (selected + count - 1) % count;
         if (e.code == KIT_DOWN && count)
             selected = (selected + 1) % count;
+        if (e.code == KIT_LEFT && count)
+            selected = selected > rows ? selected - rows : 0;
+        if (e.code == KIT_RIGHT && count)
+            selected = selected + rows < count ? selected + rows : count - 1;
         if (selected < top) top = selected;
         if (selected >= top + rows) top = selected - rows + 1;
     }
