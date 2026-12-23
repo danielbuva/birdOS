@@ -43,6 +43,7 @@ class Boot(dram.TwsiBoard):
             self.expected.append((96 + sector, (len(data) + 511) // 512))
         self.caps, self.fail, self.busy, self.fault = caps, fail, busy, fault
         self.setup_case = setup_case
+        self.landed = getattr(pkg, "landed", False)
         self.app = False
         self.polls = 0
         self.inits = 0
@@ -324,6 +325,7 @@ def check_linked(folder, linux_dtb=None, compat=None):
     assert bool(cache) == ("spl:card-icache" in items)
     assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
     assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
+    pkg.landed = "spl:card-landed" in items    # the replay sees whether the marks are there
     assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
@@ -352,6 +354,7 @@ def check_linked(folder, linux_dtb=None, compat=None):
             if caps == sd.BOTH and not fail:
                 print(" -> ".join(boot.cache.events))
                 if boot.dma:
+                    tables = boot.dma.tables
                     print("MMC0 descriptors at", hex(boot.dma.base))
                     for part, n, dest, end in boot.dma.tables:
                         print(f"  read {part}: {n} descriptors -> [{dest:#x}, {end:#x})")
@@ -368,6 +371,6 @@ def check_linked(folder, linux_dtb=None, compat=None):
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "
           "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")
     if "bird_des" in pkg.sym:
-        spl_idma.faults(Boot, pkg, sd)
+        spl_idma.faults(Boot, pkg, sd, tables, pkg.landed)
     if "bird_full_waits" in pkg.sym:
         spl_waits.scripts(Boot, pkg, sd)

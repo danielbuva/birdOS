@@ -59,13 +59,17 @@ To use another picture for a game, put a PNG there and open the scraper again. J
 
 ## The index
 
-`picture-index.py` makes `picture-index.bin` on a computer in about 20 seconds. It fetches file **names** from Git,
+`picture-index.py` makes `picture-index.bin` on a computer. It fetches file **names** from Git,
 no pictures, and keeps each collection's commit. New pictures reach people with a new version of the app.
 
 ## Fetching
 
 - `thumbnails.libretro.com` first, because it exists for this. The same files at GitHub second, pinned to the
-  index's commit. "Not found" tries the other one. A host that fails or asks for a pause is left alone for as
+  index's commit. "Not found" tries the other one, and after two such pictures the other one is asked first.
+  That matters today: on 23 December 2026 libretro's server answers but holds no files, and
+  [its maintainers are restoring it](https://forums.libretro.com/t/thumbnail-server-down/51676). Everything
+  works through GitHub meanwhile. How many pictures GitHub gives one address in an hour isn't known; when it asks for a
+  pause, the app waits and goes on. A host that fails or asks for a pause is left alone for as
   long as it says, or 60 seconds, and the other one goes on alone.
 - Wi-Fi is asked for through `bird-phone online` only once a picture is missing, and let go with the last one.
   Without a saved network the app offers the Wi-Fi screen. If the network goes, it tries again by itself.

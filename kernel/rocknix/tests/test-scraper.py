@@ -71,7 +71,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.asked, self.special, self.delay = [], {}, 0.0
+        self.asked, self.special, self.delay, self.empty = [], {}, 0.0, False
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, args=(0.02,), daemon=True).start()
 
@@ -92,6 +92,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.server.asked.append(path)
             answers = self.server.special.get(name, [])
             answer = answers.pop(0) if len(answers) > 1 else answers[0] if answers else 200
+        if self.server.empty and path.count("/") == 3:      # libretro's own server, up and without a file
+            answer = 404
         time.sleep(self.server.delay)
         body = answer if isinstance(answer, bytes) else png(400, 600, color_of(name)) if answer == 200 else b"no"
         self.send_response(200 if isinstance(answer, bytes) else answer)
@@ -373,6 +375,14 @@ class Scraper(unittest.TestCase):
         count = len(self.server.asked)
         self.assertEqual(self.run_once()["without"], "5")
         self.assertEqual(len(self.server.asked), count)     # and it isn't asked again
+
+    def test_first_server_is_empty(self):
+        """It is asked a few times, not for every game."""
+        self.server.empty, self.server.delay = True, 0.02
+        self.games({"GBA": {f"Game Number {i} (USA).gba": b"x" for i in range(1, 101)}})
+        self.run_once()
+        self.assertEqual(len([e for e in self.table("GBA")[0].values() if e[2]]), 100)
+        self.assertLess(len([p for p in self.server.asked if p.count("/") == 3]), 25)
 
     def test_asked_to_slow_down(self):
         self.server.special = {"Game Number 1 (USA)": [429, 429, 200]}
