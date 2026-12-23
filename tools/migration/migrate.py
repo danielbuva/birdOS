@@ -20,6 +20,7 @@ from settings import import_settings
 from selection import recommend_selection
 from metadata_preview import preview_metadata
 from pickles_preview import preview_pickles
+from pickles_import import import_pickles
 from recover import recover_original
 
 
@@ -74,6 +75,11 @@ def prepare_parser():
     pickles.add_argument("backup", type=Path)
     pickles.add_argument("target", type=Path)
     pickles.add_argument("routes", type=Path)
+    pickles_copy = subparsers.add_parser("pickles-import")
+    pickles_copy.add_argument("backup", type=Path)
+    pickles_copy.add_argument("target", type=Path)
+    pickles_copy.add_argument("routes", type=Path)
+    pickles_copy.add_argument("--apply", action="store_true", help="publish reviewed same-provider raw saves")
     sub = subparsers.add_parser("restore")
     sub.add_argument("backup", type=Path)
     sub.add_argument("target", type=Path, help="existing simulated birdOS data projection")
@@ -115,6 +121,8 @@ def main(argv=None):
             result(preview_metadata(args.backup))
         elif args.command == "pickles-preview":
             result(preview_pickles(args.backup, args.target, args.routes))
+        elif args.command == "pickles-import":
+            result(import_pickles(args.backup, args.target, args.routes, apply=args.apply))
         elif args.command == "restore":
             if detect(args.target)["firmware"] != "birdos":
                 raise MigrationError("target needs a recognized birdOS data layout marker")

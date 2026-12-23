@@ -316,6 +316,23 @@ rotated backups, legacy saves, core-owned files and Pickles metadata
 remain in the original backup. A reviewable record is not an automatic
 import, a core-build compatibility decision, or release authentication.
 
+For an explicitly prepared, quiescent birdOS v1 DATA projection, use
+the existing save owner's additional conflict review and publication:
+```sh
+python3 tools/migration/migrate.py pickles-import scratch/verified-backup scratch/birdos-target scratch/core-routes.tsv
+# Review the result; repeat with --apply to publish only matching raw memory saves.
+```
+The desktop bridge stages only reviewable raw Pickles objects in a
+private directory for the existing importer. It requires that importer's
+planned destination to equal the exact reviewed game destination; its
+normal cross-owner conflict, no-replace, readback and retry behavior
+remain in control. Before applying, the bridge rechecks selected source
+and target ROM identities, source checksums, route and namespace. It
+does not stage any rotated copies, legacy muOS progress or save states.
+This host-only path does not demonstrate that a real handheld/core
+will consume the resulting raw bytes; matching core provider is not
+proof of identical memory serialization semantics across versions.
+
 Source-backed at [Pickles paths](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/core/paths.h#L6-L10),
 [core and exact content parent](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/core/core.c#L210-L248),
 [raw memory regions and path construction](https://github.com/MustardOS/frontend/blob/4968ac87a4884324b5c295174a537d356ac9ff1a/retro/state/persistent.c#L550-L605),

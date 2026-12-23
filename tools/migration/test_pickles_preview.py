@@ -11,6 +11,7 @@ import zlib
 from adapters import classifier
 from core import backup, inventory, verify_backup
 from pickles_preview import preview_pickles
+from pickles_import import import_pickles
 
 CLI = Path(__file__).with_name("migrate.py")
 
@@ -100,6 +101,51 @@ class PicklesPreview(unittest.TestCase):
         self.assertEqual(result["status"], "retained")
         self.assertIn("existing managed save differs", result["reason"])
         self.assertEqual(original.read_bytes(), b"new progress")
+
+    def prepare_save_target(self):
+        (self.target / "Saves").mkdir()
+        (self.target / "States").mkdir()
+        self.put(self.target, "Bird/state/save-profile", b"bird-saves-v1\n")
+
+    def test_explicit_owner_import_and_repeat_no_merge(self):
+        self.prepare_save_target()
+        self.put(self.target, "ROMS/GB/Else/Game.gb", b"other same-named game")
+        sram = self.save("gambatte", "GB/Sub", "Game", ".srm", b"current battery")
+        rtc = self.save("gambatte", "GB/Sub", "Game", ".rtc", b"current clock")
+        self.put(self.source, sram + ".bk0", b"old battery")
+        self.put(self.source, "MUOS/save/file/Gambatte/Game.srm", b"older legacy")
+        self.put(self.source, "MUOS/pickles/state/gambatte/GB/Sub/Game/slot.state", b"state")
+        manifest = self.prepare()
+        preview = import_pickles(self.archive, self.target, self.route)
+        self.assertEqual({row["status"] for row in preview["items"]}, {"planned"})
+        self.assertEqual(list((self.target / "Saves").iterdir()), [])
+        result = subprocess.run([sys.executable, "-B", str(CLI), "pickles-import",
+                                 str(self.archive), str(self.target), str(self.route), "--apply"],
+                                capture_output=True, text=True, check=True)
+        report = json.loads(result.stdout)
+        self.assertEqual({row["status"] for row in report["items"]}, {"copied"})
+        files = {p.relative_to(self.target).as_posix(): p.read_bytes()
+                 for p in (self.target / "Saves").rglob("*") if p.is_file()}
+        self.assertEqual(files, {"Saves/gambatte_p2/GB/Sub/Game.gb/Game.srm": b"current battery",
+                                 "Saves/gambatte_p2/GB/Sub/Game.gb/Game.rtc": b"current clock"})
+        self.assertEqual(list((self.target / "States").iterdir()), [])
+        self.assertEqual({row["status"] for row in import_pickles(
+            self.archive, self.target, self.route, apply=True)["items"]}, {"unchanged"})
+        self.assertEqual(verify_backup(self.archive), manifest)
+
+    def test_owner_conflict_holds_other_managed_progress(self):
+        self.prepare_save_target()
+        self.save("gambatte", "GB/Sub", "Game", ".srm", b"current battery")
+        old = self.put(self.target, f"Saves/gambatte_p1_{'1'*64}_{'2'*64}/GB/Sub/Game.gb/Game.srm",
+                       b"existing progress")
+        self.prepare()
+        review = preview_pickles(self.archive, self.target, self.route)
+        self.assertEqual(review["items"][0]["status"], "reviewable")
+        report = import_pickles(self.archive, self.target, self.route, apply=True)
+        self.assertEqual(report["items"][0]["status"], "retained")
+        self.assertEqual(report["items"][0]["owner_status"], "conflict")
+        self.assertEqual(old.read_bytes(), b"existing progress")
+        self.assertFalse((self.target / "Saves/gambatte_p2").exists())
 
     def test_different_restored_rom_held(self):
         sram = self.save("gambatte", "GB/Sub", "Game", ".srm", b"battery")
