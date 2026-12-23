@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from check import validate
-from query import Map
+from query import DEFAULT, Map, slow
 
 
 def page(m, out):
@@ -20,6 +20,7 @@ def page(m, out):
         "order": m.order,
         "total": total,
         "events": events,
+        "slow": slow(m.rows),
     }
     template = Path(__file__).with_name("page.html").read_text(encoding="utf-8")
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace(
@@ -31,7 +32,7 @@ def page(m, out):
 
 
 if __name__ == "__main__":
-    m = Map(sys.argv[1] if len(sys.argv) > 1 else "0a16e23f")
+    m = Map(sys.argv[1] if len(sys.argv) > 1 else DEFAULT)
     page(
         m,
         Path(__file__).resolve().parents[2]

@@ -171,6 +171,7 @@ class Trace:
     def __init__(self, text, rec):
         self.text = text
         self.events = []
+        self.positions = []
         self.own = Counter()
         self.inclusive = Counter()
         self.called = Counter()
@@ -225,6 +226,7 @@ class Trace:
         self.called[to] += 1
         self.stack.append((to, now, ret, row))
         self.events.append(row)
+        self.positions.append(now)
 
     def finish(self, frame, now, outcome):
         fn, start, _, row = frame
@@ -232,6 +234,7 @@ class Trace:
         row[3:5] = now - start, outcome
 
     def leave(self, fn, pc, to, dest, now):
+        self.positions.append(now)
         self.events.append(
             [key(fn, pc, "return", to, dest), len(self.stack), 0, 0, "", 0]
         )
@@ -372,7 +375,7 @@ def links(trace):
             set(),
         ]
     for k, v in sorted(stats.items()):
-        yield [*k, *v[:-1], own[k], ", ".join(sorted(v[-1]))]
+        yield [*k, *v[:-1], own[k], ", ".join(sorted(v[-1])) or "none"]
 
 
 # Compact context for alternative paths seen in the linked guards and tables.

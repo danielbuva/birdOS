@@ -1,4 +1,7 @@
 type	item	writer	reader	site	count	wait_us	evidence	detail
+cache	SCTLR_EL3	spl:spl_mmc_load_image	hardware:processor	0x23f08	1		recorded	MMU off, data cache off, instruction cache on.
+cache	SCTLR_EL3	spl:spl_mmc_load_image	hardware:processor	0x23f2c	1		recorded	MMU off, data cache off, instruction cache off.
+cache	entry	spl:header	hardware:processor	0x20000	1		inferred	Modeled reset with MMU, data and instruction caches off.
 data	RAM ready at 0x20078	spl:sunxi_board_init	proper:ft_board_setup	0x23014	1		inferred	store recorded. Later reader from the stage mark contract.
 data	RAM size	spl:sunxi_board_init	proper:dram_init	0x23054	1		inferred	4096 MiB stored in the ROM header at 0x20024. Later reader outside trace.
 data	atf	spl:h_spl_load_read	bl31:entry	0x40000000	1		inferred	41065 bytes verified at destination. Card sector 792. Reader outside trace. SHA-256 68d1d8d46f4d7bf62250fb3925ec7537156d2010a72c9b5d0e66d217d263050a.
@@ -71,6 +74,7 @@ hardware	card commands	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020018	0x285c8	
 hardware	card commands	spl:sunxi_mmc_send_cmd_legacy	hardware:0x4020018	0x28844	16		recorded	ordinal=command number, 1=0, 2=8, 3=55, 4=41, 5=2, 6=3, 7=9, 8=7, 9=55, 12=55, 13=6, 15=16, 17=16, 19=16, 21=16, 23=16
 hardware	instruction cache	spl:spl_mmc_load_image	bl31:entry	SCTLR_EL3	1		recorded	model checks enable during loading and restoration before handoff
 hardware	power bus	spl:twsi_i2c_init	spl:twsi_wait.constprop.0	0x7081400	1		inferred	two-wire power controller bus
+hardware	power bus soft reset	spl:twsi_i2c_init	spl:__twsi_i2c_set_bus_speed	0x25db0	1		recorded	Write zero at 0x7081418, then 2000 us requested before next controller write at 0x7081414.
 hardware	processor supply	spl:axp_set_dcdc2	spl:clock_set_pll1	0x84	1		inferred	power chip register value 44
 hardware	selected card	spl:mmc_init	spl:mmc_bread	0x4020000	1		recorded	4 data lines, divider 0x8100000b. State after handoff unknown.
 hardware	serial clock	spl:clock_init_uart	spl:ns16550_init	0x300190c	1		inferred	serial device requires a clock

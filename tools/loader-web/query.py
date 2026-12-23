@@ -6,9 +6,23 @@ import argparse
 import csv
 import json
 from collections import Counter, defaultdict, deque
+from decimal import Decimal
 from pathlib import Path
 
+# Fixed order in both the native recorder and the tables.
+METRICS = (
+    "sram_loads",
+    "sram_stores",
+    "dram_loads",
+    "dram_stores",
+    "reg_loads",
+    "reg_stores",
+    "card_bytes",
+    "wait_us",
+)
+COLUMNS = [scope + "_" + k for scope in ("own", "inclusive") for k in METRICS[:-1]]
 MAPS = Path(__file__).resolve().parents[2] / "docs/loader-web"
+DEFAULT = "3b970cbb"
 FORWARD = {
     "entry",
     "call",
@@ -80,6 +94,8 @@ class Map:
         self.calls = read(self.folder, "calls")
         self.state = read(self.folder, "state")
         self.order = read(self.folder, "order")
+        self.root = self.order[0]["caller"]
+        self.entry = self.order[0]["callee"]
         self.graph = defaultdict(list)
         for c in sorted(self.calls, key=lambda c: int(c["first"] or 10**15)):
             if c["type"] in FORWARD and c["callee"] in self.nodes:
@@ -91,15 +107,29 @@ class Map:
                 self.possible.setdefault(s["writer"], []).append(s["reader"])
 
     def check(self, x):
-        x = self.aliases.get(x, x)
-        if x not in self.nodes:
+        matches = self.matches(x)
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous id {x!r}: " + ", ".join(matches))
+        if not matches:
             raise ValueError(f"unknown id {x!r} in {self.folder.name}")
-        return x
+        return matches[0]
+
+    def matches(self, x):
+        if x in self.nodes or x in self.aliases:
+            return [self.aliases.get(x, x)]
+        # Include aliases and file-qualified duplicates, never substring matches.
+        return sorted(
+            {
+                self.aliases.get(k, k)
+                for k in (*self.nodes, *self.aliases)
+                if x in (k.split("@", 1)[0], k.split(":", 1)[-1].split("@", 1)[0])
+            }
+        )
 
     def route(self, a, b):
         # Prefer a witnessed chain. A shortest path through a union of call
         # sites can splice together two unrelated invocations of a helper.
-        stack = ["rom:entry"]
+        stack = [self.root]
         for e in expand(self.order):
             if e["type"] not in FORWARD:
                 continue
@@ -122,8 +152,8 @@ class Map:
     def without(self, x):
         """Observed domination, plus direct and state dependencies outside the cut."""
         under, outside = set(), set()
-        stack = ["rom:entry"]
-        saved = int(self.nodes["spl:header"]["inclusive"]) if x == "rom:entry" else 0
+        stack = [self.root]
+        saved = int(self.nodes[self.entry]["inclusive"]) if x == self.root else 0
         for e in expand(self.order):
             if e["type"] not in FORWARD:
                 continue
@@ -136,7 +166,7 @@ class Map:
             else:
                 outside.add(stack[-1])
         gone = under - outside
-        possible = path(self.possible, "rom:entry", avoid=x)
+        possible = path(self.possible, self.root, avoid=x)
         yield {
             "root": x,
             "observed_instructions": saved,
@@ -185,7 +215,7 @@ class Map:
             yield {"disappears": key, "other_possible_path": key in possible}
         for key in sorted(under & outside):
             yield {"still_used": key}
-        for key in sorted(path(self.possible, "rom:entry") - possible - under):
+        for key in sorted(path(self.possible, self.root) - possible - under):
             yield {"possible_only": key}
 
     def tree(self, x, depth):
@@ -207,6 +237,8 @@ class Map:
     def run(self, cmd, args, depth):
         if cmd == "diff":
             return diff(Map(args[0]), Map(args[1]))
+        if cmd == "slow":
+            return slow(self.rows)
         if cmd == "waits":
             return [s for s in self.state if s["type"] in ("delay", "poll", "policy")]
         if cmd in ("repeated", "unread-state"):
@@ -239,11 +271,95 @@ class Map:
                 "own",
                 "inclusive",
                 "wait_us",
+                "inclusive_wait_us",
+                *COLUMNS,
                 "verdict",
                 "reason",
             )
         )
         return [{k: self.nodes[x][k] for k in fields}]
+
+
+def review(r):
+    """Editorial ordering of likely bottlenecks. No conversion between units."""
+    x = r["id"]
+    wait = Decimal(r["wait_us"])
+    dram = int(r["own_dram_loads"]) + int(r["own_dram_stores"])
+    regs = int(r["own_reg_loads"]) + int(r["own_reg_stores"])
+    card = int(r["own_card_bytes"])
+    # The first rows name particular work visible in these linked builds.
+    # Use relative order inside each class only. Unknown costs are kept.
+    if card:
+        return 0, -card, "card transfer"
+    if x == "spl:mctl_core_init":
+        return 1, -wait, "live training (dani decides)"
+    if x == "spl:sunxi_mmc_send_cmd_legacy":
+        return 2, -regs, "card commands and polls"
+    if x == "spl:ns16550_putc":
+        return 3, -regs, "serial transmit"
+    if wait >= 1000:
+        return 4, -wait, "fixed wait"
+    if x == "spl:memcpy":
+        return 5, -dram, "uncached copy"
+    if wait:
+        return 6, -wait, "fixed wait"
+    if regs:
+        return 7, -regs, "register traffic"
+    if dram:
+        return 8, -dram, "DRAM traffic"
+    return 9, -int(r["own"]), "other work"
+
+
+def slow(rows):
+    ran = (r for r in rows if r["state"] == "ran")
+    ordered = sorted(ran, key=lambda r: (*review(r)[:2], r["id"]))
+    return [
+        {
+            "rank": i,
+            "id": r["id"],
+            "wait_us": r["wait_us"],
+            "dram": int(r["own_dram_loads"]) + int(r["own_dram_stores"]),
+            "registers": int(r["own_reg_loads"]) + int(r["own_reg_stores"]),
+            "card_bytes": int(r["own_card_bytes"]),
+            "instructions": int(r["own"]),
+            "reason": review(r)[2],
+        }
+        for i, r in enumerate(ordered, 1)
+    ]
+
+
+def changes(a, b):
+    """Show the useful totals before shifted addresses and event ordinals."""
+    if a.entry == b.entry and a.rows != b.rows:
+        for name, field in (
+            ("instructions", "inclusive"),
+            ("events", None),
+            *((k, "inclusive_" + k) for k in METRICS),
+        ):
+
+            def value(m, field=field):
+                return (
+                    Decimal(m.nodes[m.entry][field])
+                    if field
+                    else sum(int(r["count"]) for r in m.calls)
+                )
+
+            x, y = value(a), value(b)
+            yield {
+                "metric": name,
+                "before": str(x),
+                "after": str(y),
+                "delta": str(y - x),
+            }
+        for key in ("ran", "can run", "not reachable"):
+            old, new = [{r["id"] for r in m.rows if r["state"] == key} for m in (a, b)]
+            if old != new:
+                yield {
+                    "state": key,
+                    "added": sorted(new - old),
+                    "removed": sorted(old - new),
+                }
+    yield from diff(a, b)
 
 
 def diff(a, b):
@@ -292,6 +408,7 @@ def main():
         "cost": 1,
         "without": 1,
         "waits": 0,
+        "slow": 0,
         "repeated": 0,
         "diff": 2,
         "source": 1,
@@ -300,7 +417,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("command", choices=sizes)
     p.add_argument("ids", nargs="*")
-    p.add_argument("--loader", default="0a16e23f")
+    p.add_argument("--loader", default=DEFAULT)
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--depth", type=int, default=2)
     p.add_argument("--json", action="store_true")
@@ -310,8 +427,11 @@ def main():
             f"{a.command} expects {sizes[a.command]} arguments and nonnegative limits"
         )
     try:
-        m = Map(a.ids[0] if a.command == "diff" else a.loader)
-        rows = m.run(a.command, a.ids, a.depth)
+        if a.command == "diff":
+            rows = list(changes(Map(a.ids[0]), Map(a.ids[1])))
+        else:
+            m = Map(a.loader)
+            rows = m.run(a.command, a.ids, a.depth)
     except (OSError, KeyError, ValueError) as e:
         p.error(str(e))
     shown = rows[: a.limit]
@@ -321,8 +441,27 @@ def main():
     else:
         if not rows:
             print("No matches.")
-        for row in shown:
-            print("  ".join(f"{k}={v}" for k, v in row.items() if v != ""))
+        if a.command == "slow" and shown:
+            print("Likely time drivers · review order · own counts · no elapsed time")
+            fields = list(shown[0])
+            widths = [max(len(k), *(len(str(r[k])) for r in shown)) for k in fields]
+            for r in [dict(zip(fields, fields)), *shown]:
+                print(
+                    "  ".join(
+                        str(r[k]).ljust(w)
+                        if k in ("id", "reason")
+                        else str(r[k]).rjust(w)
+                        for k, w in zip(fields, widths)
+                    ).rstrip()
+                )
+        else:
+            for row in shown:
+                hide = COLUMNS if a.command in ("callers", "callees") else ()
+                print(
+                    "  ".join(
+                        f"{k}={v}" for k, v in row.items() if v != "" and k not in hide
+                    )
+                )
         if omitted:
             print(f"... {omitted} rows omitted")
 

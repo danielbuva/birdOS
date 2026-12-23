@@ -35,6 +35,48 @@ class Queries(unittest.TestCase):
         self.assertGreater(body["omitted"], 0)
         self.assertIn("rows omitted", self.cli("waits", "--limit", "0").stdout)
 
+    def test_slow(self):
+        result = self.cli("slow", "--json", "--limit", "5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)["rows"]
+        self.assertEqual([r["rank"] for r in rows], list(range(1, 6)))
+        self.assertEqual(rows[0]["card_bytes"], 434688)
+        reset = next(r for r in rows if r["id"] == "spl:twsi_i2c_init")
+        self.assertEqual(reset["wait_us"], "2000")
+        self.assertEqual(reset["instructions"], 23)
+        self.assertEqual(reset["registers"], 3)
+        self.assertEqual(rows[-1]["dram"], 9067)
+
+    def test_names(self):
+        self.assertEqual(self.m.check("memcpy"), "spl:memcpy")
+        self.assertEqual(self.m.check("console_puts_select.part.0"), "spl:fputs.part.0")
+        with self.assertRaisesRegex(ValueError, "ambiguous id.*bl31:entry.*rom:entry"):
+            self.m.check("entry")
+        self.assertEqual(
+            self.cli("cost", "entry", "--loader", "3b970cbb").returncode, 2
+        )
+
+    def test_final(self):
+        m = Map("3b970cbb")
+        self.assertEqual(validate(m), (110845, 7694))
+        self.assertEqual(m.nodes["spl:puts"]["state"], "can run")
+        self.assertEqual(m.nodes[m.entry]["inclusive_wait_us"], "7754")
+        self.assertEqual(m.nodes[m.entry]["inclusive_reg_stores"], "2079")
+        self.assertEqual(m.nodes["spl:twsi_i2c_init"]["inclusive_wait_us"], "2010")
+        self.assertEqual(len([s for s in m.state if s["type"] == "cache"]), 3)
+        m.nodes["spl:memcpy"]["own_dram_stores"] = "0"
+        with self.assertRaisesRegex(ValueError, "dram_stores"):
+            validate(m)
+
+    def test_diff_overview(self):
+        run = self.cli("diff", "0a16e23f", "3b970cbb", "--limit", "12", "--json")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        rows = json.loads(run.stdout)["rows"]
+        self.assertEqual(rows[0]["delta"], "-1587")
+        self.assertEqual(rows[1]["delta"], "-167")
+        self.assertEqual(len(rows[10]["removed"]), 6)
+        self.assertEqual(rows[10]["removed"], rows[11]["added"])
+
     def test_invalid(self):
         result = self.cli("cost", "spl:not-a-function")
         self.assertEqual(result.returncode, 2)

@@ -11,12 +11,14 @@ from tempfile import TemporaryDirectory
 
 from check import check
 from graph import UNKNOWN, Text, Trace, links, reachability
-from query import MAPS, Map
+from query import COLUMNS, MAPS, Map
 from replay import ROOT, Package, Recorder, Replay, compare_reference, sha
+from traffic import Traffic, spl_snapshots
 
 WORK = ROOT / "kernel/work/loader-web"
 KNOWN = {
-    "0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4": "cca62faa6ebbdc7e6630d473eeb3b41eee7a0625454fc927114eba8b63c5b48f"
+    "0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4": "cca62faa6ebbdc7e6630d473eeb3b41eee7a0625454fc927114eba8b63c5b48f",
+    "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": "150444ac23d80d92f06b68915965b2a08d00d838939e74b8719cb75eb829dd67",
 }
 
 
@@ -57,6 +59,7 @@ def collect(folder, hashes):
     ]
     boot = Replay(pkg, rec)
     trace = Trace(text, rec)
+    trace.traffic = Traffic(trace, spl_snapshots(boot, trace))
     calls = list(links(trace))
     raw = (
         json.dumps(
@@ -113,6 +116,7 @@ def render(folder, hashes):
                 hex(addr) if addr else UNKNOWN,
                 trigger,
                 ",".join(sorted(text.aliases.get(addr, []))) or "none",
+                *trace.traffic.columns(fn),
             ]
         )
     baseline, delta = compare_reference(folder, boot)
@@ -125,12 +129,14 @@ def render(folder, hashes):
     boot.reference = baseline, by_function
     result = {
         "functions.tsv": table(
-            "id stage source state called own inclusive wait_us purpose verdict reason address trigger aliases",
+            "id stage source state called own inclusive wait_us purpose verdict reason address trigger aliases "
+            + " ".join(COLUMNS + ["inclusive_wait_us"]),
             rows,
         ),
         "calls.tsv": table(
-            "caller site type callee target count first evidence condition inclusive wait_us own outcome",
-            calls,
+            "caller site type callee target count first evidence condition inclusive wait_us own outcome "
+            + " ".join(COLUMNS + ["own_wait_us", "inclusive_wait_us"]),
+            (row + trace.traffic.columns(tuple(row[:5]), site=True) for row in calls),
         ),
         "order.tsv": table(
             "first depth caller site type callee target wait_us inclusive own outcome repeat span",

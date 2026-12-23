@@ -37,6 +37,7 @@ code,.mono,.label,.value,td:first-child{font-family:ui-monospace,Menlo,monospace
 .stats{grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:18px 0}
 .value{font-size:24px;letter-spacing:-.8px;display:block;font-variant-numeric:tabular-nums}
 .columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.columns>div{min-width:0}
 .columns h2{margin-top:0}
 .between{justify-content:space-between}
 button,input,select,.button{background:white;border:1px solid #b8c4bf;border-radius:6px;padding:9px 13px;min-width:0}
@@ -61,6 +62,11 @@ td.number{text-align:right;font-variant-numeric:tabular-nums}
 .align{display:flex;justify-content:space-between;gap:16px}
 .event{font-size:20px;line-height:1.6;overflow-wrap:anywhere}
 .crumb{margin-bottom:22px;font-size:14px}
+.overview th,.overview td:not(:first-child){white-space:nowrap}
+.overview th:not(:first-child),.overview td:not(:first-child){text-align:right}
+.overview td:first-child{min-width:185px}
+@media(min-width:1040px){.overview{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+@media(max-width:1039px){.overview{grid-template-columns:1fr}}
 @media(max-width:740px){.grid,.columns{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}
 header{gap:10px}.card{padding:16px}main{padding-top:26px}nav{gap:2px}nav a{padding:5px 8px}
 td,th{padding:10px 4px}.wide{min-width:610px}.event{font-size:16px}.mono{font-size:13px}}
@@ -82,7 +88,8 @@ const step=n=>n?'<a href="#order/'+n+'">#'+num(n)+'</a>':'—';
 const rows=(head,body,wide=false)=>body.length?'<div class="scroller"><table class="'+(wide?'wide':'')+'"><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>':'<p class="muted">None in this map.</p>';
 const tr=(cells,attr='')=>'<tr '+attr+'>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
 const stats=items=>'<div class="stats">'+items.map(([v,k])=>'<div><b class="value">'+num(v)+'</b><small>'+k+'</small></div>').join('')+'</div>';
-const byCost=(a,b)=>b.own-a.own || a.id.localeCompare(b.id);
+const rank=new Map(d.slow.map(r=>[r.id,r.rank]));
+const byCost=(a,b)=>(rank.get(a.id)||Infinity)-(rank.get(b.id)||Infinity)||a.id.localeCompare(b.id);
 const seq=[], paths=new Map(), stack=['rom:entry'];
 for(let i=0;i<d.order.length;){
  const block=d.order[i],span=+block.span;
@@ -95,13 +102,13 @@ for(let i=0;i<d.order.length;){
 const delay=d.state.filter(s=>['delay','poll','policy'].includes(s.type));
 const waiting=new Set(delay.map(s=>s.writer));
 function stages(){
- const hot=[...ran].sort(byCost).slice(0,5);
+ const hot=d.slow.slice(0,6);
  view.innerHTML=label('Loader 2   /   '+d.digest+'   /   Unicorn replay')+
  '<h1>From ROM to secure firmware</h1><p class="lead">Follow the first stage from the card image at <code>0x20000</code> to the jump at <code>0x40000000</code>. Counts describe one modeled boot.</p>'+
  '<div class="grid"><div class="card">'+label('01  /  Boundary')+'<strong>Boot ROM</strong><p>Closed on-chip code</p><small>Internal calls unknown</small></div>'+
  '<a class="card active" href="#functions">'+label('02  /  Recorded')+'<strong>First stage ↗</strong><p>'+num(d.total)+' instructions · '+ran.length+' entries ran</p><small>Open all '+functions.length+' functions and assembly entries →</small></a>'+
  '<div class="card">'+label('03  /  Boundary')+'<strong>BL31</strong><p>Secure firmware</p><small>Trace stops before entry</small></div></div>'+
- '<div class="columns"><div><h2>Most instructions in one function</h2>'+rows(['Function','Own','Share'],hot.map(x=>tr([link(x.id),num(x.own),((x.own/d.total)*100).toFixed(1)+'%<span class="bar" style="width:'+100*x.own/hot[0].own+'%"></span>'])))+'</div>'+
+ '<div class="columns overview"><div><h2>Likely time drivers</h2><p class="muted">Review order · own counts</p>'+rows(['Function','Wait (µs)','DRAM','Registers','Card bytes','Instructions'],hot.map(x=>tr([link(x.id)+'<br><small>'+e(x.reason)+'</small>',num(x.wait_us),num(x.dram),num(x.registers),num(x.card_bytes),num(x.instructions)])),true)+'</div>'+
  '<div><h2>Explore the run</h2>'+rows(['Start here','Inspect'],[
  tr(['<a href="#order/1">First transfer →</a>',num(d.events)+' events in execution order']),
  tr(['<a href="#functions/waits">Waits →</a>','Explicit delays and hardware polls']),
@@ -150,6 +157,7 @@ function detail(id){
  view.innerHTML='<div class="crumb"><a href="#functions">← Functions</a> · '+e(n.state)+' · <code>'+e(n.address)+'</code></div><h1>'+e(id)+'</h1><p class="lead">'+e(n.purpose)+'</p><code>'+e(n.source)+'</code>'+
  (n.aliases==='none'?'':' · Also '+e(n.aliases))+
  stats([[n.called,'Entries'],[n.own,'Own instructions'],[n.inclusive,'Inclusive instructions'],[n.wait_us,'Delay requested (µs)']])+
+ rows(['Data accesses','SRAM reads / writes','DRAM reads / writes','Register reads / writes','Card bytes','Wait (µs)'],['own','inclusive'].map(k=>tr([k,...['sram','dram','reg'].map(region=>num(n[k+'_'+region+'_loads'])+' / '+num(n[k+'_'+region+'_stores'])),num(n[k+'_card_bytes']),num(n[k==='own'?'wait_us':'inclusive_wait_us'])])),true)+
  label(kind)+'<div class="path">'+path.map(link).join(' → ')+'</div>'+
  (n.state==='ran'?'':'<p>'+e(n.trigger)+'</p>')+'<div class="note">Verdict · <b>'+e(n.verdict)+'</b> · '+e(n.reason)+'</div>'+
  '<div class="columns"><div><h2>Called by</h2>'+endpoints('callee')+'</div><div><h2>Calls next</h2>'+endpoints('caller')+'</div></div>'+

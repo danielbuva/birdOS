@@ -4,9 +4,10 @@
 
 import sys
 from collections import Counter, defaultdict
+from decimal import Decimal
 from hashlib import sha256
 
-from query import FORWARD, Map, expand
+from query import DEFAULT, FORWARD, METRICS, Map, expand
 
 
 def require(test, why):
@@ -16,6 +17,28 @@ def require(test, why):
 
 def edge(row):
     return tuple(row[k] for k in ("caller", "site", "type", "callee", "target"))
+
+
+def check_traffic(m):
+    """Verify both directions for each component, including shared callees."""
+    for k in METRICS:
+        local, incoming, children = Counter(), Counter(), Counter()
+        parse = Decimal if k == "wait_us" else int
+        for c in m.calls:
+            own, tree = (parse(c[p + k]) for p in ("own_", "inclusive_"))
+            require(0 <= own <= tree, f"{k} edge {edge(c)}")
+            if c["type"] == "return" or not int(c["count"]):
+                require(tree == 0, f"spurious {k} at {edge(c)}")
+            local[c["callee"]] += own
+            incoming[c["callee"]] += tree
+            children[c["caller"]] += tree
+        for x, r in m.nodes.items():
+            own = parse(r[k if k == "wait_us" else "own_" + k])
+            tree = parse(r["inclusive_" + k])
+            require(own == local[x] and tree == incoming[x], f"{k} input {x}")
+            if x != m.root:
+                require(tree == own + children[x], f"{k} subtree {x}")
+        require(children[m.root] == sum(local.values()), f"{k} stage sum")
 
 
 def validate(m):
@@ -49,14 +72,14 @@ def validate(m):
         first.setdefault(k, event["first"])
         counts[k] += 1
         edge_cost[k] += int(event["inclusive"])
-        edge_wait[k] += int(event["wait_us"])
+        edge_wait[k] += Decimal(event["wait_us"])
         by_edge[k] += int(event["own"])
         if event["outcome"]:
             outcomes[k].add(event["outcome"])
         caller, _site, typ, callee, target = k
         require(caller in m.nodes and callee in m.nodes, f"unmapped {k}")
         require(
-            caller == (stack[-1]["callee"] if stack else "rom:entry"),
+            caller == (stack[-1]["callee"] if stack else m.root),
             f"wrong caller {k}",
         )
         depth = int(event["depth"])
@@ -87,7 +110,7 @@ def validate(m):
             called[callee] += 1
             inclusive[callee] += int(event["inclusive"])
             children[caller] += int(event["inclusive"])
-            waits[caller] += int(event["wait_us"])
+            waits[caller] += Decimal(event["wait_us"])
     require(stack and stack[-1]["type"] == "handoff", "missing handoff")
     require(
         all(e["outcome"] == "handoff to " + stack[-1]["callee"] for e in stack),
@@ -108,7 +131,7 @@ def validate(m):
         )
         require(
             int(link["inclusive"]) == edge_cost[k]
-            and int(link["wait_us"]) == edge_wait[k],
+            and Decimal(link["wait_us"]) == edge_wait[k],
             f"edge cost {k}",
         )
         require(
@@ -116,9 +139,19 @@ def validate(m):
             f"edge outcome {k}",
         )
         require((link["evidence"] == "recorded") == bool(counts[k]), f"evidence {k}")
+    # Inline waits have no callee. An explicit request and its inline
+    # implementation must never be charged twice.
+    for row in m.state:
+        if (
+            row["type"] == "delay"
+            and row["evidence"] == "recorded"
+            and row["reader"] == "hardware:counter"
+        ):
+            waits[row["writer"]] += Decimal(row["wait_us"])
+    check_traffic(m)
     total = 0
     for x, r in m.nodes.items():
-        if r["stage"] != "spl":
+        if r["state"] == "boundary":
             continue
         require((r["state"] == "ran") == bool(called[x]), f"coverage {x}")
         require(
@@ -130,14 +163,14 @@ def validate(m):
             and int(r["own"]) >= 0,
             f"own {x}",
         )
-        require(int(r["wait_us"]) == waits[x], f"delay {x}")
+        require(Decimal(r["wait_us"]) == waits[x], f"delay {x}")
         total += int(r["own"])
-    require(total == children["rom:entry"], "stage sum")
+    require(total == children[m.root], "stage sum")
     for row in m.state:
         require(row["writer"] in m.nodes, f"unknown writer {row['writer']}")
     require(
         sum(
-            int(r["wait_us"])
+            Decimal(r["wait_us"])
             for r in m.state
             if r["type"] == "delay" and r["evidence"] == "recorded"
         )
@@ -170,4 +203,4 @@ def check(m):
 
 
 if __name__ == "__main__":
-    check(Map(sys.argv[1] if len(sys.argv) > 1 else "0a16e23f"))
+    check(Map(sys.argv[1] if len(sys.argv) > 1 else DEFAULT))

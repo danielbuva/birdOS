@@ -297,6 +297,12 @@ def describe(fn, text, status):
             "needed",
             "Live memory setup and verification. Any change to training: dani decides.",
         )
+    if name == "twsi_i2c_init":
+        return (
+            purpose,
+            "question",
+            "Keep power bus setup. The minimum delay between controller reset and programming the divider is unknown.",
+        )
     if name == "memmove":
         return (
             purpose,
@@ -307,7 +313,15 @@ def describe(fn, text, status):
         return (
             purpose,
             "question",
-            "Drop the banner call site only. Preserve diagnostics.",
+            (
+                "Drop the banner call site only. Preserve diagnostics."
+                if any(
+                    text.owner[pc] == "spl:preloader_console_init"
+                    and text.owner[dest] == "spl:puts"
+                    for pc, (dest, _) in text.direct.items()
+                )
+                else "Keep the remaining serial error paths."
+            ),
         )
     if name.startswith(("fit_", "spl_fit_", "fdt_", "nextprop_")):
         return (
@@ -581,6 +595,57 @@ def waits(boot, trace):
 
 def state(boot, trace):
     yield from waits(boot, trace)
+    assert boot.cache.initial & 0x1005 == 0 and boot.cache.control == boot.cache.initial
+    yield [
+        "cache",
+        "entry",
+        HEADER,
+        "hardware:processor",
+        "0x20000",
+        1,
+        "",
+        "inferred",
+        "Modeled reset with MMU, data and instruction caches off.",
+    ]
+    for line in boot.cache.events:
+        if "MSR I=" in line:
+            pc, _, flag = line.split()
+            yield [
+                "cache",
+                "SCTLR_EL3",
+                trace.text.owner[int(pc, 16)],
+                "hardware:processor",
+                pc,
+                1,
+                "",
+                "recorded",
+                "MMU off, data cache off, instruction cache "
+                + ("on" if flag == "I=1" else "off")
+                + ".",
+            ]
+    reset = [
+        (i, addr)
+        for i, op, addr, _, value in boot.rec.memory
+        if op == "W" and addr == 0x7081418 and value == 0
+    ]
+    for i, addr in reset:
+        pc = boot.rec.pcs[i - 1]
+        j, following = next(
+            (p, a)
+            for p, op, a, *_ in boot.rec.memory
+            if p > i and op == "W" and 0x7081400 <= a < 0x7081420
+        )
+        yield [
+            "hardware",
+            "power bus soft reset",
+            trace.text.owner[pc],
+            trace.text.owner[boot.rec.pcs[j - 1]],
+            hex(pc),
+            1,
+            "",
+            "recorded",
+            f"Write zero at {addr:#x}, then {sum(n for k, n in boot.rec.args.items() if i < k < j)} us requested before next controller write at {following:#x}.",
+        ]
     costs = [
         ev
         for ev in trace.events
@@ -1060,6 +1125,7 @@ def repeats(boot, trace):
 def summary(boot, trace, hashes, log, rows, calls):
     states = Counter(row[3] for row in rows if row[1] == "spl")
     never = [row[0] for row in rows if row[3] == "not reachable"]
+    ram_r, ram_w, dram_r, dram_w, reg_r, reg_w, card, _ = trace.traffic.below[HEADER]
     lines = [
         f"# spl:header → bl31:entry · {hashes['loader.bin'][:8]}",
         "",
@@ -1083,6 +1149,9 @@ def summary(boot, trace, hashes, log, rows, calls):
         f"- spl:header · {states['ran']} ran, {states['can run']} possible only, {states['not reachable']} with no path found. Includes assembly entries. Boundaries excluded.",
         f"- spl:header · {len(trace.text.unresolved)} unexecuted register branches have unknown targets. Function pointers are possible entries only.",
         f"- spl:header · {len(trace.events):,} transfer events. The order file repeats identical blocks at most 256 events long. No recorded exception or secure monitor call.",
+        f"- spl:header · CPU loads / stores by target, SRAM {ram_r:,} / {ram_w:,}, DRAM {dram_r:,} / {dram_w:,}, registers {reg_r:,} / {reg_w:,}. Card requests {card:,} bytes.",
+        "- spl:spl_mmc_load_image · MMU and data cache off throughout. Instruction cache on inside the card wrapper only.",
+        f"- spl:preloader_console_init · {trace.called['spl:ns16550_putc']} calls to spl:ns16550_putc. Serial initialization remains.",
         f"- spl:udelay · {len(boot.rec.args)} requests totaling {sum(trace.wait.values()):,} microseconds. Polls and model counter steps are separate.",
         "",
         "| Branch below spl:_main | Entries | Own instructions | Inclusive instructions | Direct delay requests (µs) |",
@@ -1120,9 +1189,14 @@ def summary(boot, trace, hashes, log, rows, calls):
     ]
     for fn, count in sorted(delta.items()):
         lines.append(f"- {fn} · {count:+,} instruction visits relative to that reader.")
-    lines += ["", "### spl:header · largest exclusive costs", ""]
-    for fn, n in trace.own.most_common(8):
-        lines.append(f"- {fn} · {n:,} own. Inclusive counts overlap.")
+    lines += [
+        "",
+        "### spl:header · likely time drivers in review order (opinion)",
+        "",
+        "- spl:h_spl_load_read · card transfer. spl:mctl_core_init · live training. spl:sunxi_mmc_send_cmd_legacy · card commands and polling.",
+        "- spl:twsi_i2c_init · longest fixed request outside training. spl:memcpy · uncached copies. Use `q slow` for all signals side by side.",
+        "- spl:header · poll lengths and traffic costs on hardware are unknown. No predicted duration.",
+    ]
     lines += ["", "### spl:udelay · direct request totals by caller", ""]
     for fn, n in trace.wait.most_common():
         if n:
@@ -1161,10 +1235,17 @@ def summary(boot, trace, hashes, log, rows, calls):
         cuts.append(
             "spl:preloader_console_init → spl:puts · remove only the banner. Preserve serial errors. BOOT_AUDIT 8."
         )
+    if trace.wait["spl:twsi_i2c_init"]:
+        cuts.append(
+            f"spl:twsi_i2c_init → spl:udelay · {trace.wait['spl:twsi_i2c_init']:,} µs after soft reset before divider setup and power-chip access. The comparison with 20,000 µs tests ordering only. Minimum safe delay unknown. Keep recovery separate. Absent from BOOT_AUDIT."
+        )
     if any(dst != src for _, dst, src, _ in boot.moves):
         cuts.append(
             "spl:load_simple_fit → spl:memmove · align the control tree destination with its transfer. Preserve the exact location expected by the next stage."
         )
+    cuts.append(
+        "spl:spl_mmc_load → spl:h_spl_load_read · avoid rereading the first sector if the header and continuation can share a buffer."
+    )
     positions = [x[-1] for x in boot.rec.properties if x[3] == "data-position"]
     if positions and not any(positions):
         cuts.append(
@@ -1172,7 +1253,6 @@ def summary(boot, trace, hashes, log, rows, calls):
         )
     cuts.extend(
         [
-            "spl:spl_mmc_load → spl:h_spl_load_read · avoid rereading the first sector if the header and continuation can share a buffer.",
             "spl:udelay → spl:schedule · investigate calls before spl:cyclic_register. Preserve later callback service.",
             "spl:board_init_f → spl:sunxi_sram_init · remove empty hooks only where the linked result is unused.",
         ]

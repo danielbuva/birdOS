@@ -2,7 +2,7 @@
 
 - spl:header · loader.bin SHA-256 `0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4`
 - spl:_start · spl.elf SHA-256 `cca62faa6ebbdc7e6630d473eeb3b41eee7a0625454fc927114eba8b63c5b48f`
-- spl:header · raw JSON SHA-256 `02a6abf059a9a15cccaccfa2e50a63e99436079aee85da0a6ad3a2e41baf5129`. Recreate with `python3 -B tools/loader-web/build.py PACKAGE`.
+- spl:header · raw JSON SHA-256 `7475e676fa590c1d84033c2524d7f26ffb1845a970d6662465d51d42dc17b268`. Recreate with `python3 -B tools/loader-web/build.py PACKAGE`.
 - rom:entry · closed ROM. Host simulation only. No device timings or installation claim. See [method and legend](../../LOADER_WEB.md).
 
 ## spl:header · successful path in order
@@ -20,6 +20,9 @@
 - spl:header · 201 ran, 57 possible only, 2 with no path found. Includes assembly entries. Boundaries excluded.
 - spl:header · 13 unexecuted register branches have unknown targets. Function pointers are possible entries only.
 - spl:header · 7,861 transfer events. The order file repeats identical blocks at most 256 events long. No recorded exception or secure monitor call.
+- spl:header · CPU loads / stores by target, SRAM 5,016 / 4,110, DRAM 15,232 / 11,489, registers 1,268 / 2,132. Card requests 434,688 bytes.
+- spl:spl_mmc_load_image · MMU and data cache off throughout. Instruction cache on inside the card wrapper only.
+- spl:preloader_console_init · 53 calls to spl:ns16550_putc. Serial initialization remains.
 - spl:udelay · 109 requests totaling 7,754 microseconds. Polls and model counter steps are separate.
 
 | Branch below spl:_main | Entries | Own instructions | Inclusive instructions | Direct delay requests (µs) |
@@ -52,16 +55,11 @@
 - spl:udelay · +102 instruction visits relative to that reader.
 - spl:usec_to_tick · +72 instruction visits relative to that reader.
 
-### spl:header · largest exclusive costs
+### spl:header · likely time drivers in review order (opinion)
 
-- spl:memcpy · 27,555 own. Inclusive counts overlap.
-- spl:fdt_next_tag · 12,723 own. Inclusive counts overlap.
-- spl:fdt_offset_ptr · 10,596 own. Inclusive counts overlap.
-- spl:sunxi_mmc_send_cmd_legacy · 7,106 own. Inclusive counts overlap.
-- spl:mctl_core_init · 6,807 own. Inclusive counts overlap.
-- spl:strlen · 5,080 own. Inclusive counts overlap.
-- spl:fdt_get_property_namelen_ · 2,671 own. Inclusive counts overlap.
-- spl:schedule · 2,220 own. Inclusive counts overlap.
+- spl:h_spl_load_read · card transfer. spl:mctl_core_init · live training. spl:sunxi_mmc_send_cmd_legacy · card commands and polling.
+- spl:twsi_i2c_init · longest fixed request outside training. spl:memcpy · uncached copies. Use `q slow` for all signals side by side.
+- spl:header · poll lengths and traffic costs on hardware are unknown. No predicted duration.
 
 ### spl:udelay · direct request totals by caller
 
@@ -149,10 +147,11 @@
 ### spl:board_init_f · ranked review, opinions only
 
 1. spl:preloader_console_init → spl:puts · remove only the banner. Preserve serial errors. BOOT_AUDIT 8.
-2. spl:load_simple_fit → spl:memmove · align the control tree destination with its transfer. Preserve the exact location expected by the next stage.
-3. spl:load_simple_fit → spl:fit_image_get_data_position · 3 misses, 6,792 inclusive instructions. Only omit the search if the package guarantees offsets.
+2. spl:twsi_i2c_init → spl:udelay · 2,000 µs after soft reset before divider setup and power-chip access. The comparison with 20,000 µs tests ordering only. Minimum safe delay unknown. Keep recovery separate. Absent from BOOT_AUDIT.
+3. spl:load_simple_fit → spl:memmove · align the control tree destination with its transfer. Preserve the exact location expected by the next stage.
 4. spl:spl_mmc_load → spl:h_spl_load_read · avoid rereading the first sector if the header and continuation can share a buffer.
-5. spl:udelay → spl:schedule · investigate calls before spl:cyclic_register. Preserve later callback service.
-6. spl:board_init_f → spl:sunxi_sram_init · remove empty hooks only where the linked result is unused.
+5. spl:load_simple_fit → spl:fit_image_get_data_position · 3 misses, 6,792 inclusive instructions. Only omit the search if the package guarantees offsets.
+6. spl:udelay → spl:schedule · investigate calls before spl:cyclic_register. Preserve later callback service.
+7. spl:board_init_f → spl:sunxi_sram_init · remove empty hooks only where the linked result is unused.
 
 - spl:header · unknown real poll lengths, alternate card responses and electrical margins. See [cut dependencies](../../LOADER_WEB.md).

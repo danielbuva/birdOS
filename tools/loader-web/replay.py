@@ -49,18 +49,16 @@ class Recorder:
         )
 
     def access(self, cpu, op, addr, size, value, data):
-        if (
-            0x1000000 <= addr < 0xA000000 or BASE <= addr < BASE + SIZE
-        ) or 0x4FF80000 <= addr < 0x4FF81000:
-            self.memory.append(
-                (
-                    len(self.pcs),
-                    "R" if op == u.UC_MEM_READ else "W",
-                    addr,
-                    size,
-                    value if op == u.UC_MEM_WRITE else None,
-                )
+        # Host mem_write / mem_read and controller DMA do not trigger guest hooks.
+        self.memory.append(
+            (
+                len(self.pcs),
+                "R" if op == u.UC_MEM_READ else "W",
+                addr,
+                size,
+                value if op == u.UC_MEM_WRITE else None,
             )
+        )
 
 
 def entry(pkg, rec):
