@@ -208,7 +208,7 @@ on the units for now, so ask before anything that needs hands.
 | Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
 | N64 and Dreamcast speed | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
-| PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
+| 48 ms sound buffer | A patch on `main` that no build uses | [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | One part built, on no card. A Codex run is to finish the first stage on its own branch ([brief](docs/FIRST_STAGE_BRIEF.md)). Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
 | Deep sleep | After the loader start | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | DSperate instead of DraStic | One partial run on B, slower than DraStic so far. The comparison on the screen is owed | [DSPERATE](docs/DSPERATE.md) |
@@ -361,7 +361,6 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | `h700-sticks.patch`, `h700-sticks-users.patch` | [Sticks rest without a reader](docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged), guest-tested | A measured power saving |
 | `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [Speed in Crazy Taxi, sound, saves, pictures](docs/GAMING_STACK.md#resume-here) |
 | `mupen-blit.patch`, `mesa-readpixels.patch`, and on branch `claude/project-thread-cjmaol` `mupen-repeat.patch`, `bird-repeat.patch` | Super Mario 64 at full speed instead of half. All four belong together | [Save on exit, pictures, two control games](docs/GAMING_STACK.md#resume-here) |
-| `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested, Bluetooth too | The unattended trial on B, then a full build |
 | `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | A value per system: heavy games stall longer than 64 ms already. Then a trial on a unit, headphones by a person |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no

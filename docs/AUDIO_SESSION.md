@@ -58,8 +58,8 @@ keep `pipewire-pulse` running, and the WirePlumber saving stays.
 
 [audio_guest.py](../tools/cloud/audio_guest.py) boots Ubuntu's arm64 PipeWire
 1.2.7 and WirePlumber 0.5.8 on an emulated Cortex-A53 with a dummy card
-carrying the codec's controls. SYSTEM has PipeWire 1.2.8 and WirePlumber
-0.5.5. The WirePlumber arm includes the day's [trim](IDLE_MEMORY.md). No D-Bus, warm page cache, December 21, 2026, n=3 boots, first sound
+carrying the codec's controls. SYSTEM had PipeWire 1.2.8 and WirePlumber
+0.5.5 then. The WirePlumber arm includes the day's [trim](IDLE_MEMORY.md). No D-Bus, warm page cache, December 21, 2026, n=3 boots, first sound
 n=15. Median and range. Emulated times show direction only.
 
 | | WirePlumber | birdOS |
@@ -109,6 +109,24 @@ and 4 to 5% in `pipewire` on both.
 The guest's clock counts instructions: on the host's clock some runs broke up, more of them on 1.6.12.
 Nothing here covers the radio, delay, AAC, aptX, LDAC, a headset's own volume or
 its buttons.
+
+### Two units
+
+[headset-trial.sh](../tools/system/headset-trial.sh) tries it over the real radio with nobody
+there: a second unit is the headset. C may be the headset, which only listens, but never
+the unit under test, whose cores are all kept busy. No unit has run it yet. Build its tone in the SDK, put both files in
+one folder on each unit, and start the headset first. Both remove the bond and switch
+Bluetooth back by themselves:
+
+```sh
+aarch64-birdos-linux-gnu-gcc -O2 -std=gnu11 -o check-tone tools/system/check-tone.c -lpulse-simple -lpulse
+sh headset-trial.sh ear              # the headset: prints its address and waits
+sh headset-trial.sh play ADDRESS     # the unit under test
+```
+
+The headset prints `peak= gaps= jumps= hz=` for a minute whose second half has every core of the
+other unit busy. Pass: the default output becomes the headset at the speaker's volume and
+returns to the speaker afterwards, gaps and jumps are 0, and hz is 439 to 441.
 
 ## The switch in bird-init
 
@@ -379,6 +397,108 @@ On the unit, menu stopped as for a RetroArch trial, a disposable config, volume 
    pause and after fast-forward. One port with no size of its own.
 6. A Bluetooth or USB headset at 48: it must sound as it does at 64.
 7. CPU time of `pipewire` over a minute at 64 and 48, and battery voltage over ten minutes, ABBA.
+
+## PipeWire 1.6.12
+
+For [two security faults](UPSTREAM_SECURITY_REVIEW.md) PipeWire went from 1.2.8
+to 1.6.12 with three patches, and WirePlumber, which only serves Bluetooth
+headsets, from 0.5.5 to 0.5.14: 0.5.5 does not compile against it with GCC 14.
+bird-audio.c is the same for both. What
+else moved:
+
+- `pulse.min.req`, `.frag` and `.quantum` went from 128 to 256 frames upstream.
+  A Pulse client that asks for the least delay then waited behind up to 671
+  frames instead of 214. `bird.conf` keeps 128.
+- `client-rt.conf` no longer exists; every client reads `client.conf`.
+- The codec plugin interface is version 16. AAC now encodes at a variable rate,
+  so its reference sums in `apps.sh` changed. aptX and LDAC are bit-identical.
+
+Emulated guest, both built from source with GCC 14 and the birdOS session,
+December 22, 2026, instruction-counted clock so host load does not count. Not
+device latency:
+
+| Median and range, n=3 boots | 1.2.8 | 1.6.12 with our patches |
+| --- | ---: | ---: |
+| Pulse socket | 329 ms (328–331) | 328 ms (328–329) |
+| Speaker is the default output | 367 ms (366–370) | 368 ms (368–368) |
+| Process CPU to two seconds after ready | 337 ms (333–337) | 339 ms (338–339) |
+| CPU per second of 48 kHz sound | 6.8 ms (6.1–7.0) | 6.9 ms (6.4–7.2) |
+| CPU per second of 44.1 kHz sound | 27.0 ms (26.1–28.3) | 28.4 ms (27.8–29.5) |
+| Frames waiting at the codec, least delay | 180 (179–181) | 176 (169–199) |
+| First sound, Pulse client, n=15 | 101 ms (83–104) | 83 ms (82–103) |
+| First sound, ALSA client, n=15 | 78 ms (77–93) | 77 ms (76–92) |
+| PSS | 10719 KiB | 10893 KiB |
+| Context switches in five idle seconds | 0 | 0 |
+
+**First sound.** Plain 1.6.12 was 4 to 16 ms later. For each new stream the
+server cleared four tables of 674 KB, 183 KB in 1.2.8: about 400 page faults
+instead of 150, and 27 ms of server CPU instead of 20.
+[pipewire-tables.patch](../tools/system/pipewire-tables.patch) sizes them for 16
+blocks per buffer instead of 256 and puts the channel limit back to 1.2.8's 64.
+A second measurement of 12 starts each gave 75, 89 and 73 ms for an ALSA client
+on 1.2.8, plain and patched 1.6.12, and 79, 84 and 79 ms for a Pulse client.
+
+**Memory.** Plain 1.6.12 held 276 KiB more, patched about 170. Half of that is
+program code, which the kernel can drop, and half is written memory: larger
+nodes and tables. No unused module is behind it. The process also keeps
+600 to 800 KiB freed after start-up, on both versions. `malloc_trim` returns it,
+but the next first sound then takes about 150 more page faults, so it stays:
+latency comes before memory.
+
+A 997 Hz tone recorded from the speaker's monitor is the same on 1.2.8 and
+patched 1.6.12: level -6.02 dBFS, noise and distortion -89 dB when resampled
+from 44.1 kHz and -92 dB at 48 kHz (the 16-bit limit), no gaps in 1.8 s.
+
+**On A**, December 23, 2026: build 13 with the trial's files mounted over it, order
+1.2.8, 1.6.12, 1.6.12, 1.2.8. Built with the pinned SDK.
+
+| | 1.2.8 | 1.6.12 |
+| --- | ---: | ---: |
+| Speaker back after the switch, n=1 | 1.8 s | 1.4 s |
+| Game Boy, start to first sound, median and range, n=6 | 257 ms (246–264) | 253 ms (242–261) |
+| PSS 30 s after a switch, n=1 | 8389 KiB | 8591 KiB |
+| CPU time in a minute of that game, n=2 | 0.44, 0.46 s | 0.44, 0.47 s |
+| Crazy Taxi, 5 minutes, busy cores in the last: gaps | 0 | 0 |
+| The same: CPU time, card underrun counter | 4.81 s, 85 ms | 4.86 s, 32 ms |
+
+Then a recorder that counts 2 ms or more of one unchanging value with audible sound beside it,
+one 60 s run each, after the first 20 s:
+
+| Breaks a minute, sound lost a minute | 1.2.8 | 1.6.12 |
+| --- | ---: | ---: |
+| Super Mario 64 with the waiting N64 patches, full speed | 0 | 0 |
+| Crazy Taxi, full speed | 2, 18 ms | 2, 11 ms |
+| Soulcalibur, fight | 2, 48 ms | 2, 18 ms |
+| Soulcalibur from its start | 14 and 15, 1.25 and 1.20 s | 15, 1.19 s |
+| Super Mario 64 as shipped, half speed | 1409, 29.9 s | 1351, 29.9 s |
+
+**The choppy sound dani heard on A that night is the same on both versions.** Super Mario 64 as shipped runs at half
+speed, so half its sound is missing. Soulcalibur has short stalls of its own, cause still open. In the first 20 s, while a position loads, both versions
+break up, neither always more than the other. In Super Mario 64 at full speed the card's underrun counter
+never rose and at least 9.5 and 9.2 ms stayed queued. It rose on 1.2.8 in a silent minute of Kirby.
+
+The saved volume held. MPV, PPSSPP, DraStic and an SDL test program each opened a stream, and
+sound worked after switching back. Not settled: memory after longer use (9069 against 9815 KiB, but after
+different use, so not comparable), a real port, Bluetooth, and the new version's own log, which was not kept.
+[The checks owed](HANDHELD_CHECKS.md#2-on-c-first-install-safety-and-sound) are item 11.
+
+**First full build with it.** Use new volumes (`BIRD_SOURCE_VOLUME=bird-source-pw1612`, 32-bit adds
+`-armhf`) and the full stage list of the [source handoff](SOURCE_SYSTEM_HANDOFF.md). `base` applies all
+three patches without fuzz. The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
+AAC differs, run the probe twice, check that it repeats and take the new sums. aptX or
+LDAC differing is a fault. The 32-bit client library was not built in the cloud.
+
+**Owed: Bluetooth on real units.** It has only played in the guest. Once A and C both run the build, run
+[the two-unit check](#two-units) with the after-install checks. If it fails, take 1.6.12 out again.
+
+**To undo it**, revert its one commit on `main` and build in a volume pair other than the 1.6.12 one:
+
+```sh
+git revert "$(git log -1 --format=%H --grep='^PipeWire 1.6.12 and WirePlumber 0.5.14' origin/main)"
+```
+
+That brings back 1.2.8, its archive locks and the waiting patch. The headset fix (0a39e6b4) and
+the 48 ms change are separate commits and stay.
 
 ## On C
 

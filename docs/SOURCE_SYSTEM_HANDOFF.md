@@ -106,8 +106,7 @@ because birdjump parks CPUs.
 **The next build** is number 15 or higher and follows floor 3. It starts from an empty
 volume pair and takes only `cache` from `bird-source-rc4`. Order: A, then C. B keeps PaperPlane.
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
-passed with the installed loader in the emulator. When the Mac is quiet,
-`tools/system/pipewire-locks.sh bird-source-rc4` gives the two sums the PipeWire trial needs.
+passed with the installed loader in the emulator.
 
 ## Installed build v0.1.0-alpha.1-if50566a
 

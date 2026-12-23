@@ -20,9 +20,10 @@ static void encode(const struct media_codec *c, unsigned rate, unsigned format)
         .media_type = SPA_MEDIA_TYPE_audio, .media_subtype = SPA_MEDIA_SUBTYPE_raw,
         .info.raw = { .format = format, .rate = rate, .channels = 2 },
     };
-    int size = c->fill_caps(c, 0, caps);
+    void *extra = NULL;
+    int size = c->fill_caps(c, 0, NULL, caps);
     assert(size > 0);
-    size = c->select_config(c, 0, caps, size, &pref, NULL, config);
+    size = c->select_config(c, 0, caps, size, &pref, NULL, config, &extra);
     assert(size > 0);
     void *props = c->init_props ? c->init_props(c, 0, NULL) : NULL;
     void *state = c->init(c, 0, config, size, &pcm, props, sizeof(dst));
@@ -57,6 +58,7 @@ static void encode(const struct media_codec *c, unsigned rate, unsigned format)
     free(samples);
     c->deinit(state);
     if (props) c->clear_props(props);
+    if (extra) c->free_config_data(c, extra);
 }
 
 int main(int argc, char **argv)

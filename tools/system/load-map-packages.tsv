@@ -2,7 +2,7 @@
 # on the patched tree with each defconfig. The 64-bit list adds providers.sh's
 # libogg libvorbis libvpx sdl2_image sdl2_mixer sdl2_ttf sdl2_net.
 # Refresh: tools/system/load-map.py --packages packages64.json packages32.json
-# inputs 5599a83f96d73ca6bf8379ffc5b17de4c395958d88815b38c3e56f36af40dc72
+# inputs bbfc63a411bc6765bd0f95334dda360f26a01a5d49ab7ab7db9dcf2127e85396
 # abi	package	version
 64	alsa-lib	1.2.13
 64	alsa-utils	1.2.13
@@ -77,7 +77,7 @@
 64	openssh	9.9p2
 64	opus	1.4
 64	pcre2	10.49
-64	pipewire	1.2.8
+64	pipewire	1.6.12
 64	pixman	0.44.2
 64	popt	1.19
 64	pulseaudio	17.0
@@ -102,7 +102,7 @@
 64	util-linux-libs	2.40.4
 64	wayland	1.23.1
 64	wayland-protocols	1.41
-64	wireplumber	0.5.5
+64	wireplumber	0.5.14
 64	wlroots	0.19.3
 64	xapp_xkbcomp	1.4.6
 64	xcb-proto	1.15.2
@@ -171,7 +171,7 @@
 32	mesa3d	24.0.9
 32	ncurses	6.4-20230603
 32	pcre2	10.49
-32	pipewire	1.2.8
+32	pipewire	1.6.12
 32	pulseaudio	17.0
 32	readline	8.2
 32	sdl2	2.30.12

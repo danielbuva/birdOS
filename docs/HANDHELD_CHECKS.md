@@ -68,6 +68,7 @@ Times are guesses.
    loudness. The same for each headset.
    Bluetooth needs a build with the [headset fixes](AUDIO_SESSION.md#bluetooth-headsets):
    builds 11 to 13 are silent. It starts at the saved volume, on AAC and on SBC.
+   Two units can check the radio without a person ([how](AUDIO_SESSION.md#two-units)).
    After the speaker has passed at 48 ms (section 2, item 3): a heavy game on the
    headphones at 64 and 48 ms, listening for crackles.
 
@@ -140,6 +141,10 @@ Watch for these:
 8. Saves after an update ([contract](DATA_V1.md#managed-core-ownership)). Build 12 on C and B, 2026-12-22: made-up GBA and GB battery files and half-way GBA, GB, 2600 and Spectrum games came over, opened and resumed, with every old file unchanged. B's 79 new files came with no "could not". Build 13 on C, back to 12 and forward again: every file unchanged. Still owed: a real in-game save, and, with a person, a power cut on B within 10 seconds of the first menu after an install.
 9. A game queued before boot has sound at the saved volume ([start-up](AUDIO_SESSION.md#start-up)). Needs a person: USB is up too late to queue one. The rest of build 12's start-up is [measured](BASELINE.md).
 10. After the 32-bit emulators were removed: one GBA, PlayStation and DS game open with their saves, a PortMaster port with a 32-bit binary and one Box86 port start with sound, and one port that uses RetroArch (2048) starts. Old `.dsv` files keep their hashes. On build 13 on C the GBA games opened with their saves and Box86 starts. C has no PlayStation or DS game and no port, so the rest needs B.
+11. PipeWire 1.6.12 ([what passed on A](AUDIO_SESSION.md#pipewire-1612)), on any unit with the first build that has it:
+    - Memory after use, against build 13: the same steps on both after a fresh restart (30 s at the menu, three Game Boy starts, five minutes of one game, MPV for a minute, 30 s at the menu), then PSS of `pipewire`, twice each. Pass: at most 250 KiB more at both menu readings.
+    - One real port has sound, and the log of `pipewire` has no error.
+    - Bluetooth, once A and C both run the build, with A playing and C as the headset: [the two-unit check](AUDIO_SESSION.md#two-units). If it fails, [undo the update](AUDIO_SESSION.md#pipewire-1612).
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** done on A. [No clear gain in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), so it is off on `main`. Left for later: a port that draws a steady 60 a second.
