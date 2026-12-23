@@ -333,7 +333,7 @@ def menu(offered: dict) -> dict:
     tool = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
-    nodes = tool.live(*tool.parse(tool.SOURCE.read_text()))[1:]
+    nodes = tool.live(*tool.parse(tool.SOURCE.read_text())[:2])[1:]
     if not MENU_KEEP <= {n.id for n in nodes}:
         raise SystemExit("menu: a row that must stay is gone")
 

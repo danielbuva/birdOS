@@ -25,7 +25,7 @@ Every item costs nothing at boot, in the menu or in a game while nobody uses it.
 | 6 | **Settings on the handheld** | **Written:** sleep and power-off times as menu rows (same branch), buttons as the [Shortcuts app](../apps/shortcuts/README.md), time zone in the [clock](../apps/clock/README.md) |
 | 7 | **Browser on the handheld** | See [below](#the-browser-and-the-file-manager) |
 | 8 | **Saves in step with a computer** | Theirs is Syncthing. dani asked for RomM, own cloud, Syncthing and Tailscale on 2026-12-23: [SYNC](SYNC.md). Also offer "Download all saves" and "Put saves back" on the transfer page |
-| 9 | **Achievements, languages** | Optional, when someone asks. See the table |
+| 9 | **Achievements, languages** | **Written:** [achievements](ACHIEVEMENTS.md) as an app, the [menu in two more languages](MENU.md#languages) |
 
 Before any of these counts as a win, finish what is written but not proven on a handheld: Wi-Fi, Bluetooth
 pads, HDMI, recent games and Import saves. PaperPlane ships its versions of the first four today.
@@ -170,7 +170,7 @@ package on `main`, in no build) or *none*.
 | Recent games | 20, each with its last picture | *Source:* up to 36, drawn from memory, no picture | Pictures after 3 |
 | Save sync | Syncthing, paused in games | *Apps:* [Syncthing, RomM, own cloud](SYNC.md), backup to a second card. *Source:* Import saves from muOS, Knulli and ROCKNIX | **Ours is better** once in a build |
 | Achievements | Built into its RetroArch, no screen of its own | None offered | **9.** An app that also works [without Wi-Fi](ACHIEVEMENTS.md). Written, in no build |
-| Languages | English, Spanish, Portuguese, Chinese | English, by our own contract | **9.** Texts as one file chosen on the page. Chinese needs another font |
+| Languages | English, Spanish, Portuguese, Chinese | English. *Source:* [Spanish and Brazilian Portuguese](MENU.md#languages) for the menu | Level but for Chinese and the screens outside the menu |
 | Wi-Fi | Join, forget, stays on | *Installed:* join. *Source:* forget and hidden networks | Level. Ours off in games stays |
 | Bluetooth pads and headphones | Yes | *Installed*, no pad paired from the screen yet | Prove ours |
 | HDMI with sound | Yes | *Source*, never on a TV | Prove ours |
@@ -213,10 +213,9 @@ saved moment from the beginning. Ours then stays in the menu.
 - **Save and switch off before the battery is empty.** [Onion](https://onionui.github.io/docs/4.1/features) does it below 4%. We only warn, and
   a dead battery costs what came after the last background save. The held-button path does all of it already, so
   `bird-powerstate` only has to call it. It needs the real end of our gauge first ([B32](HANDHELD_CHECKS.md)): a number that is wrong by a few percent would end games too soon.
-- **Languages.** The first picture is drawn before the card can be read, so a language can't be a file on BIRD-DATA. The menu's texts are
-  one generated table, so it would be a table for each language, chosen in the configurator. Our letters have no accents yet, and
-  Chinese needs a font of its own. Wait until someone asks.
-
+- **Chinese.** The menu now speaks [Spanish and Brazilian Portuguese](MENU.md#languages). Chinese characters need at least 12 by 12 dots, so it takes
+  a second way to draw text, a font with a fitting license, and someone who reads it to check the words.
+- **Languages outside the menu:** Wi-Fi, updates, messages and the apps speak English only.
 - **Updates over Wi-Fi.** Ours are signed files that Manage > Software > Updates already checks. Fetching one needs a public place to
   fetch from, and nothing is published yet. It belongs to [the updater](ONE_BUILD_UPDATE.md).
 

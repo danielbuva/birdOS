@@ -317,6 +317,12 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-system-language",
+    "name": "Language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-system-information",
     "name": "Information",
     "root": "manage",

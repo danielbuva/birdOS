@@ -470,6 +470,7 @@ struct ui_resume_state {
     /* The installed apps whose node numbers this record uses. */
     u32 app_rows_tag;
     u32 favorite_exit;
+    u32 language; /* a choice of the setting, or LANGUAGE_UNKNOWN */
     u8 home_tile[(MENU_TILES + 3U) & ~3U];
 };
 
@@ -663,12 +664,18 @@ static char reserve_text[20];
 static int tile_word_fd = -1;
 #endif
 static int tile_base_ready;
+/* The texts on screen, once the card has said which. */
+#define LANGUAGE_UNKNOWN 0xffU
+static u32 language = LANGUAGE_UNKNOWN;
+static int use_language(u32 choice);
 /* A place opened from Favorites: row + 1, and the page B goes back from. */
 static u32 favorite_exit;
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
-/* Index by printable byte. Unassigned slots have the blank glyph's rows. */
-static const struct glyph font['Z' - ' ' + 1] = {
+/* Index by printable byte. Unassigned slots have the blank glyph's rows. The
+ * small letters stand for the letters with a mark that other languages need, in
+ * the order of ACCENTED in generate-launcher-menu.py. No name holds one. */
+static const struct glyph font['m' - ' ' + 1] = {
     ['!' - ' '] = {{4, 4, 4, 4, 4, 0, 4}},
     ['%' - ' '] = {{17, 18, 4, 8, 19, 17, 0}},
     ['&' - ' '] = {{12, 18, 20, 8, 21, 18, 13}},
@@ -719,7 +726,22 @@ static const struct glyph font['Z' - ' ' + 1] = {
     ['X' - ' '] = {{17, 17, 10, 4, 10, 17, 17}},
     ['Y' - ' '] = {{17, 17, 10, 4, 4, 4, 4}},
     ['Z' - ' '] = {{31, 1, 2, 4, 8, 16, 31}},
+    ['a' - ' '] = {{4, 14, 17, 31, 17, 17, 17}}, /* Á */
+    ['b' - ' '] = {{4, 14, 17, 31, 17, 17, 17}}, /* À */
+    ['c' - ' '] = {{10, 14, 17, 31, 17, 17, 17}}, /* Â */
+    ['d' - ' '] = {{22, 14, 17, 31, 17, 17, 17}}, /* Ã */
+    ['e' - ' '] = {{4, 31, 16, 30, 16, 16, 31}}, /* É */
+    ['f' - ' '] = {{10, 31, 16, 30, 16, 16, 31}}, /* Ê */
+    ['g' - ' '] = {{4, 14, 4, 4, 4, 4, 14}}, /* Í */
+    ['h' - ' '] = {{4, 14, 17, 17, 17, 17, 14}}, /* Ó */
+    ['i' - ' '] = {{10, 14, 17, 17, 17, 17, 14}}, /* Ô */
+    ['j' - ' '] = {{22, 14, 17, 17, 17, 17, 14}}, /* Õ */
+    ['k' - ' '] = {{4, 17, 17, 17, 17, 17, 14}}, /* Ú */
+    ['l' - ' '] = {{22, 17, 25, 21, 19, 17, 17}}, /* Ñ */
+    ['m' - ' '] = {{14, 17, 16, 16, 17, 14, 4}}, /* Ç */
 };
+/* What the first twelve of those have above the seven rows of every letter. */
+static const u8 font_mark[] = {2, 8, 4, 13, 2, 4, 2, 2, 4, 13, 2, 13};
 
 #ifdef BIRD_PROFILE
 enum bird_profile_render_reason {
@@ -3141,6 +3163,7 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->hidden_high = (u32)(menu_hidden >> 32);
     state->app_rows_tag = app_rows_tag;
     state->favorite_exit = favorite_exit;
+    state->language = language;
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
         state->home_tile[i] = i < MENU_TILES ? home_tile[i] : 0U;
     state->view = view;
@@ -3427,6 +3450,10 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
         if ((hidden >> node & 1U) &&
             (node >= MENU_NODE_COUNT || !menu_node[node].parent)) goto invalid;
     if (!tiles_are_valid(state.home_tile)) goto invalid;
+    /* English is what the program holds, so only another language is a read. */
+    if (state.language < menu_setting[SETTING_LANGUAGE].count &&
+        (!state.language || use_language(state.language)))
+        language = state.language;
     menu_hidden = hidden;
     for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = state.home_tile[i];
     if (state.view == VIEW_MENU) {
@@ -3746,6 +3773,7 @@ static u32 qualify_frame_resume(
     if (state->ui.magic != current.magic ||
         state->ui.catalog_tag != current.catalog_tag ||
         state->ui.app_rows_tag != current.app_rows_tag ||
+        state->ui.language != current.language ||
         state->ui.view != current.view ||
         state->ui.selection != current.selection)
         return FRAME_RECOVERY_MISMATCH;
@@ -4336,6 +4364,21 @@ static inline int take_glyph_run(u32 *bits, int *column) {
     return length;
 }
 
+static __attribute__((noinline, minsize)) void draw_mark(
+    int x, int y, char c, int scale_x, int scale_y, u32 value, int turned) {
+    u32 bits = (u32)font_mark[c - 'a'] << 27;
+    while (bits) {
+        int column;
+        int length = take_glyph_run(&bits, &column);
+        if (turned)
+            rectangle(x - scale_x, y + (5 - column - length) * scale_x,
+                      scale_x, length * scale_x, value);
+        else
+            rectangle(x + column * scale_x, y - scale_y,
+                      length * scale_x, scale_y, value);
+    }
+}
+
 /* Share the run loop across the menu, help labels and battery text. */
 static __attribute__((noinline)) void draw_character_scaled(
     int x, int y, char c, int scale_x, int scale_y, u32 value) {
@@ -4349,6 +4392,8 @@ static __attribute__((noinline)) void draw_character_scaled(
                       length * scale_x, scale_y, value);
         }
     }
+    if ((u32)(u8)c - 'a' < sizeof(font_mark))
+        draw_mark(x, y, c, scale_x, scale_y, value, 0);
 }
 
 static void draw_character(int x, int y, char c, int scale, u32 value) {
@@ -4808,6 +4853,8 @@ static void draw_character_rotated_ccw(int x, int y, char c, int scale,
                       scale, length * scale, value);
         }
     }
+    if ((u32)(u8)c - 'a' < sizeof(font_mark))
+        draw_mark(x, y, c, scale, scale, value, 1);
 }
 
 static void draw_text_vertical(int x, int y, const char *text, int scale,
@@ -5001,7 +5048,7 @@ static void draw_content_rows(const struct launcher_palette *palette,
     u32 first = viewport_first(view, selection);
     /* An empty list is left as soon as it is known to be empty. */
     if (!count)
-        draw_item_text(MENU_TEXT_X, MENU_CONTENT_Y + 56, "LOADING",
+        draw_item_text(MENU_TEXT_X, MENU_CONTENT_Y + 56, menu_word[WORD_LOADING],
                        palette->primary);
     if (end > MENU_PAGE_ROWS) end = MENU_PAGE_ROWS;
     for (u32 i = start; i < end && first + i < count; i++)
@@ -5046,7 +5093,7 @@ static int draw_control_group(int x, char button, const char *label,
 
 static int page_control_width(void) {
     return 20 + MENU_CONTROL_TEXT_GAP + 20 + MENU_CONTROL_TEXT_GAP +
-           4 * 6 * MENU_LABEL_SCALE;
+           (int)string_length(menu_word[WORD_PAGE]) * 6 * MENU_LABEL_SCALE;
 }
 
 static int draw_page_control(int x,
@@ -5055,8 +5102,8 @@ static int draw_page_control(int x,
     x += 20 + MENU_CONTROL_TEXT_GAP;
     draw_shoulder_button(x, MENU_HELP_Y, 'R', palette);
     x += 20 + MENU_CONTROL_TEXT_GAP;
-    draw_text(x, MENU_HELP_Y, "PAGE", MENU_LABEL_SCALE, palette->primary);
-    return x + 4 * 6 * MENU_LABEL_SCALE;
+    draw_text(x, MENU_HELP_Y, menu_word[WORD_PAGE], MENU_LABEL_SCALE, palette->primary);
+    return x + (int)string_length(menu_word[WORD_PAGE]) * 6 * MENU_LABEL_SCALE;
 }
 
 /* What pressing A on an item would start, if anything. */
@@ -5108,11 +5155,11 @@ static int item_can_be_favorite(u32 item) {
 static const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
-    if (current_selection_matches_pending()) return "CANCEL";
+    if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
     if (view != VIEW_MENU)
-        return item != ITEM_NONE && item >= ITEM_NODE ? "OPEN" : "PLAY";
+        return menu_word[item != ITEM_NONE && item >= ITEM_NODE ? WORD_OPEN : WORD_PLAY];
     if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
-    return kind == MENU_KIND_SETTING ? "CHANGE" : "SELECT";
+    return menu_word[kind == MENU_KIND_SETTING ? WORD_CHANGE : WORD_SELECT];
 }
 
 static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
@@ -5139,23 +5186,29 @@ static void draw_pending_status(const struct launcher_palette *palette) {
 
     if (pending_launch.kind == PENDING_LAUNCH_NONE) {
         const char *note = selected_note();
+        /* The strip has two spare rows below the text. Letters with a mark need
+         * them, and the languages show their own note in English too. */
+        int low = (language && language != LANGUAGE_UNKNOWN) ||
+                  (view == VIEW_MENU && menu_node[selected_node()].kind == MENU_KIND_SETTING &&
+                   menu_node[selected_node()].target == SETTING_LANGUAGE);
         if (note)
-            draw_text(MENU_FOOTER_X + 20, MENU_STATUS_Y, note,
+            draw_text(MENU_FOOTER_X + 20, MENU_STATUS_Y + (low ? 2 : 0), note,
                       MENU_LABEL_SCALE, palette->muted);
         return;
     }
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
-        prefix = "REPLACE // ";
-        prefix_length = 11U;
+        prefix = menu_word[WORD_REPLACE];
         value = palette->primary;
     } else {
-        prefix = "QUEUED // ";
-        prefix_length = 10U;
+        prefix = menu_word[WORD_QUEUED];
         value = palette->muted;
     }
     name = pending_launch_name(&pending_launch);
     x = MENU_FOOTER_X + 20;
+    prefix_length = (u32)string_length(prefix) + 4U;
     draw_text(x, MENU_STATUS_Y, prefix, MENU_LABEL_SCALE, value);
+    draw_text(x + (int)(prefix_length - 4U) * 6 * MENU_LABEL_SCALE,
+              MENU_STATUS_Y, " // ", MENU_LABEL_SCALE, value);
     draw_text_limited(
         x + (int)prefix_length * 6 * MENU_LABEL_SCALE,
         MENU_STATUS_Y, name, MENU_LABEL_SCALE, value,
@@ -5167,25 +5220,25 @@ static void draw_help(const struct launcher_palette *palette) {
     const char *action = selected_action();
     int paged = view_has_pages();
     int favorite_action = selected_can_be_favorite();
-    const char *favorite_label = view == VIEW_FAVORITES ? "DEL" : "FAV";
+    const char *favorite_label = menu_word[view == VIEW_FAVORITES ? WORD_UNFAVORITE : WORD_FAVORITE];
     int show_back = view != VIEW_MENU || menu_page;
     int width;
     int x;
 
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
-        width = control_group_width("REPLACE") + gap +
-                control_group_width("KEEP");
+        width = control_group_width(menu_word[WORD_REPLACE]) + gap +
+                control_group_width(menu_word[WORD_KEEP]);
         x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
             MENU_HELP_X_OFFSET;
-        x = draw_control_group(x, 'A', "REPLACE", palette) + gap;
-        (void)draw_control_group(x, 'B', "KEEP", palette);
+        x = draw_control_group(x, 'A', menu_word[WORD_REPLACE], palette) + gap;
+        (void)draw_control_group(x, 'B', menu_word[WORD_KEEP], palette);
         return;
     }
     width = action ? control_group_width(action) : -gap;
     if (paged) width += page_control_width() + gap;
     if (favorite_action)
         width += control_group_width(favorite_label) + gap;
-    if (show_back) width += control_group_width("BACK") + gap;
+    if (show_back) width += control_group_width(menu_word[WORD_BACK]) + gap;
     x = MENU_FOOTER_X + (MENU_TOP_BAR_WIDTH - width) / 2 +
         MENU_HELP_X_OFFSET;
     if (paged) {
@@ -5195,7 +5248,7 @@ static void draw_help(const struct launcher_palette *palette) {
         x = draw_control_group(x, 'A', action, palette) + gap;
     if (favorite_action)
         x = draw_control_group(x, 'Y', favorite_label, palette) + gap;
-    if (show_back) (void)draw_control_group(x, 'B', "BACK", palette);
+    if (show_back) (void)draw_control_group(x, 'B', menu_word[WORD_BACK], palette);
 }
 
 static void redraw_pending_status_region(
@@ -5841,7 +5894,7 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     else if (index == SETTING_CHARGE_LIMIT)
         (void)append_text(text, append_number(text, length, value), "%");
     else if (index == SETTING_PASSTHROUGH)
-        (void)append_text(text, length, value ? "ON" : "OFF");
+        (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
     else if (index == SETTING_RECENT_GAMES && value)
         (void)append_number(text, length, value);
     else
@@ -5953,6 +6006,47 @@ static __attribute__((noinline, minsize)) void show_setting(u32 node, u32 value)
     draw_setting();
 }
 
+/* Every text comes from the language's own file, English too: the menu may
+ * hold another one by now. */
+static __attribute__((noinline, minsize)) int use_language(u32 choice) {
+    static const char folder[] = LIVE_ROOT "/usr/share/bird-menu/";
+    const char *name = menu_setting[SETTING_LANGUAGE].choice[choice].value;
+    char path[sizeof(folder) + 16U];
+    (void)append_text(path, append_text(path, 0U, folder), name[0] ? name : "en");
+    if (!read_menu_language(path)) {
+        log_text("menu_language result=unreadable\n");
+        return 0;
+    }
+    language = choice;
+    /* Rows that show a value are put together again from the new words. */
+    for (u32 i = 0U; i < SETTING_COUNT; i++) setting_text[i][0] = 0;
+    reserve_text[0] = 0;
+    reset_selected_text_scroll();
+    pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+    return 1;
+}
+
+static void show_view(void);
+
+/* The whole screen reads differently, so all of it is drawn, before the card
+ * is written as with every setting. */
+static __attribute__((noinline, minsize)) void change_language(u32 node, u32 previous, u32 value) {
+    int known = use_language(value), failed = 1;
+    if (known) {
+        (void)set_setting_value(node, value);
+        show_view();
+        failed = write_setting(SETTING_LANGUAGE, value);
+    }
+    log_text(failed ? "setting menu_language result=failed\n"
+                    : "setting menu_language result=ready\n");
+    if (!failed) return;
+    if (known) (void)use_language(previous);
+    setting_failed = 1;
+    pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+    (void)set_setting_value(node, previous);
+    show_view();
+}
+
 static __attribute__((noinline, minsize)) void change_setting(int direction) {
     u32 node = selected_node();
     u32 index = menu_node[node].target;
@@ -5975,6 +6069,10 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     }
     for (u32 i = 0U; i < MENU_TILES; i++) tiles[i] = home_tile[i];
     value = next_setting_value(index, previous, direction);
+    if (index == SETTING_LANGUAGE) {
+        change_language(node, previous, value);
+        return;
+    }
     show_setting(node, value);
     failed = write_setting(index, value);
     log_text("setting ");
@@ -6004,10 +6102,10 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
     if (view != VIEW_MENU) return 0;
-    if (node->kind == MENU_KIND_INFO) return "KEEPS HEAVY GAMES SMOOTH";
+    if (node->kind == MENU_KIND_INFO) return menu_word[WORD_RESERVE_NOTE];
     if (node->kind != MENU_KIND_SETTING || !storage_ready) return 0;
-    if (setting_failed) return "SETTING NOT SAVED";
-    if (!setting_text[node->target][0]) return "BATTERY SERVICE UNAVAILABLE";
+    if (setting_failed) return menu_word[WORD_NOT_SAVED];
+    if (!setting_text[node->target][0]) return menu_word[WORD_NO_BATTERY];
     return menu_setting[node->target].choice[
         node->target == SETTING_RECENT_GAMES
             ? recent_choice(setting_value[node->target])
@@ -6063,7 +6161,10 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
     if (!mib || mib > 999U) return;
     (void)append_text(reserve_text,
                       append_number(reserve_text,
-                                    append_text(reserve_text, 0U, "RAM RESERVE: "),
+                                    append_text(reserve_text,
+                                                append_text(reserve_text, 0U,
+                                                            menu_node[selected_node()].label),
+                                                ": "),
                                     mib), " MB");
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
     draw_selection_update(selection, viewport_first(view, selection));
@@ -6080,6 +6181,15 @@ static void read_card_menu(void) {
     if (!storage_ready) return;
     read_installed_apps();
     read_menu_from_card();
+    if (language != LANGUAGE_UNKNOWN) return;
+    language = read_setting(SETTING_LANGUAGE);
+    if (!language) return;
+    if (!use_language(language)) {
+        language = 0U;
+        return;
+    }
+    if (view == VIEW_MENU) (void)go_to_menu_page(menu_page, menu_row[selection]);
+    show_view();
 }
 
 static __attribute__((noinline)) void dismiss_pending_replacement(void) {

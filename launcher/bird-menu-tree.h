@@ -314,6 +314,35 @@ static __attribute__((noinline, minsize)) void read_app_rows(void) {
     }
 }
 
+/* Puts every text of the menu in one language (docs/MENU.md, Languages). The
+ * file belongs to one build: any other one leaves all as it was. The texts in
+ * use stay whole while the next ones are read. Rows of installed apps keep the
+ * name they brought. */
+static __attribute__((noinline, minsize, unused)) int read_menu_language(const char *path) {
+    static char texts[2][MENU_TEXT_BYTES + 1U];
+    static u32 side;
+    char *at = texts[side];
+    long size = read_small_file(path, at, sizeof(texts[0]));
+    u32 id = 0U, count = 0U;
+    if (size <= 12 || !string_starts_with(at, "BIRDMENU")) return 0;
+    for (u32 i = 12U; i-- > 8U;) id = id << 8 | (u8)at[i];
+    for (long i = 12; i < size; i++) count += !at[i];
+    if (id != MENU_TEXT_IDENTITY || count != MENU_TEXT_COUNT || at[size - 1])
+        return 0;
+    side ^= 1U;
+    at += 12;
+#define NEXT_TEXT(slot) do { slot = at; while (*at++) {} } while (0)
+    for (u32 i = 0U; i < MENU_NODE_COUNT; i++) NEXT_TEXT(menu_node[i].label);
+    for (u32 i = 0U; i < SETTING_COUNT; i++)
+        for (u32 j = 0U; j < menu_setting[i].count; j++) {
+            NEXT_TEXT(menu_setting[i].choice[j].label);
+            NEXT_TEXT(menu_setting[i].choice[j].note);
+        }
+    for (u32 i = 0U; i < WORD_COUNT; i++) NEXT_TEXT(menu_word[i]);
+#undef NEXT_TEXT
+    return 1;
+}
+
 /* Once the card is there. The second call does nothing. */
 static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
     char text[4097];
