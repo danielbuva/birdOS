@@ -1,7 +1,7 @@
 # On the unit, lab.sh on, mode run.so:/run/bird-lab/probe2.so. argv: GAME LABEL STEP...   One N64 game from power-on, driven by the game's own clock (sound samples made), so
 # two cores of different speed get the same presses at the same game moments. SRM=none starts without a battery save, SRM=FILE with that one, else with srm0/ (taken by n64cmp.sh).
 # Steps: @S wait until game second S   +S wait S more   CODE press   dCODE uCODE hold, release   s:NAME picture   m:S measure S game seconds with sound   p:N N times START in play and
-# START in the pause, for press.py   c:S every S game seconds a picture until the next @   Results: n64cmp.jsonl, n-LABEL-NAME.gz, snd-LABEL.f32.gz, srm-LABEL (the battery save it left)
+# START in the pause, for press.py   c:S every S game seconds a picture until the next @, also during m   Results: n64cmp.jsonl, n-LABEL-NAME.gz, snd-LABEL.f32.gz, srm-LABEL (the battery save it left)
 import glob, gzip, hashlib, json, mmap, os, random, shutil, struct, subprocess as sp, sys, time
 game, label = sys.argv[1:3]; steps = sys.argv[3:]; sys.path.insert(0, '/run/bird-lab'); sys.argv = ['pace2.py', game, '1', 'f1416']
 import pace2 as p, grab
@@ -42,7 +42,7 @@ def body(out):
         elif k.isdigit(): p.key(int(k), 1); until(g()+.1); p.key(int(k), 0)
         elif k == 'm':
             raw = open(L+f'snd-{label}.f32', 'wb'); q = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=float32le', '--rate=48000', '--channels=2'], env=E, stdout=raw, stderr=sp.DEVNULL)
-            a, c, t, st = now(), cpu(), time.monotonic(), r('/proc/stat').splitlines()[0].split()[1:9]; until(g()+float(v)); b, d, u, su = now(), cpu(), time.monotonic(), r('/proc/stat').splitlines()[0].split()[1:9]
+            a, c, t, st = now(), cpu(), time.monotonic(), r('/proc/stat').splitlines()[0].split()[1:9]; until(g()+float(v), every); b, d, u, su = now(), cpu(), time.monotonic(), r('/proc/stat').splitlines()[0].split()[1:9]
             q.terminate(); q.wait(); raw.close(); dt = u-t; w = [int(y)-int(x) for x, y in zip(st, su)]
             mem = {l.split(':')[0]: int(l.split()[1])//1024 for l in r(f'/proc/{pid}/smaps_rollup').splitlines()[1:] if l.split(':')[0] in ('Rss', 'Pss')}; mem['free'] = int([l for l in r('/proc/meminfo').splitlines() if 'MemAvailable' in l][0].split()[1])//1024
             out['m'].append(dict(real=round(dt, 2), mono=[t, u], speed=round((b[0]-a[0])/rate/dt*100, 1), runs=round((b[1]-a[1])/dt, 1), pictures=round((b[2]-a[2])/dt, 1), repeats=round((b[3]-a[3])/dt, 1), idle=round((w[3]+w[4])/sum(w)*100), mem=mem,
