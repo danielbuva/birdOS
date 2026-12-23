@@ -19,7 +19,8 @@ from layout import STORAGE
 # The one supported loader, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
 LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
 LOADER_BYTES = 474_169
-# The largest LZ4 kernel measured on a handheld. This loader's own limit is higher.
+# The largest stored kernel measured on a handheld, an LZ4 one. The zstd
+# kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
 CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700",
                 layout="bird-layout-v1-A", state=1, packs=1, kernel="7.0.11",
@@ -301,6 +302,12 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
                        ("storage.root_device", "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE)):
         require([line for line in contract if line.startswith(key+"\t")] ==
                 [key+"\tstring\t"+value], "wrong device or ABI")
+    if signed is None:
+        # The early start mounts what this line names. A signed build that is
+        # already on a card keeps passing, so an update can still replace it.
+        root = "/dev/mmcblk0p5" if slot else "/birddata/"+STORAGE
+        require([x for x in (boot/"mount-storage.sh").read_text().splitlines()
+                 if x.startswith("STORAGE_IMAGE=")] == ["STORAGE_IMAGE="+root], "wrong storage image in mount-storage.sh")
     options = []
     if needs is not None:
         check_needs(needs)

@@ -85,8 +85,8 @@ def compose(work, release, hdmi, profile="console-full"):
     card.mkdir(parents=True)
     bird = card / "bird"
     bird.mkdir()
-    for name in (*dev["RUNTIME_FILES"], "bird-hwdb.sh", "portmaster-provider.manifest.tsv"):
-        install(STOCK / name, bird / name, name in dev["SCRIPT_RUNTIME_FILES"] or name == "bird-hwdb.sh")
+    for name in (*dev["RUNTIME_FILES"], "portmaster-provider.manifest.tsv"):
+        install(STOCK / name, bird / name, name in dev["SCRIPT_RUNTIME_FILES"])
     native_player(bird / "bird-mpv-player.sh")
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
@@ -109,7 +109,7 @@ def compose(work, release, hdmi, profile="console-full"):
         raise ValueError("unexpected supervisor release")
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))
     dev["verify_selector_for_release"]((card / "extlinux/extlinux.conf").read_bytes(), release)
-    for name in ("bird-launcher", "bird-pidwait", "bird-policy-check", "bird-fixed-controls",
+    for name in ("bird-launcher", "bird-pidwait", "bird-fixed-controls",
                  "bird-powerstate", "bird-input-tester", "bird-mpv-controls"):
         subprocess.run(["sh", INTEGRATION / "build-bird-local-binary.sh", "--build",
                         "final-launcher" if name == "bird-launcher" else name,
@@ -119,7 +119,7 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/card/bird/boot-frame.contract", bird / "boot-frame.contract")
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
-    install(work / "linux/Image.lz4", card / "KERNEL", True)
+    install(work / "linux/Image.zst", card / "KERNEL", True)
     display(card, work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()

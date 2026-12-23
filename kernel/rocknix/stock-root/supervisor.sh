@@ -459,6 +459,12 @@ run_content() {
 	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
 	result=$CONTENT_DECLINED
+	# Tools > PortMaster runs the script alone, so its part is mounted here.
+	if [ "$1" = --portmaster ] && [ -x "$CONTENT_CLIENT" ]; then
+		"$CONTENT_CLIENT" part ports
+		# 1 means it cannot start, and the screen has said why.
+		[ "$?" -ne 1 ] || return 0
+	fi
 	if [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
 		result=$?
@@ -528,7 +534,9 @@ run_bluetooth() {
 # Tools > Import saves (docs/DATA_V1.md#saves-from-muos-knulli-or-rocknix).
 # A card made without that choice has no program, and the menu comes back.
 run_import_saves() {
-	if [ ! -r "$IMPORT_SAVES" ]; then
+	if [ -x "$CONTENT_CLIENT" ] && ! "$CONTENT_CLIENT" part save-import; then
+		printf 'bird import saves part unavailable\n'
+	elif [ ! -r "$IMPORT_SAVES" ]; then
 		printf 'bird import saves not on this card\n'
 	elif ! python3 -B "$IMPORT_SAVES"; then
 		printf 'bird import saves failed; returning to launcher\n'

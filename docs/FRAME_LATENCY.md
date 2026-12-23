@@ -479,6 +479,9 @@ refresh: up to **33.3 ms** for a game that hands over right after frame-done.
 The simple structure was why it existed: it can never commit while a flip is
 pending and needs no timing.
 
+**Off on `main` since 2026-12-23, on in builds 12 and 13.** The change below is
+right with a test program and [showed no clear gain in games](#the-kiosk-that-waits-only-while-it-helps-a-build-13).
+
 **After (source, host).** A finished flip still sends frame-done at once, so
 games get the whole refresh to draw. The commit now waits until 3 ms before
 the next predicted refresh, taken from the last presentation time
@@ -500,7 +503,7 @@ So the kiosk path loses **one refresh, 16.7 ms**, for every game that draws in
 time. The model replays both policies for every hand-over time in 0.1 ms steps
 ([check-kiosk-pace.c](../kernel/rocknix/tests/check-kiosk-pace.c)): no buffer
 is shown later, and every buffer before the deadline is shown one refresh
-sooner. None of this is measured on a unit yet.
+sooner.
 
 **Costs and risks.**
 
@@ -515,10 +518,8 @@ sooner. None of this is measured on a unit yet.
   every picture, not only while a bar is up. [FRAME_PATH](FRAME_PATH.md) has a
   change that ends that. The lead is provisional until measured.
 
-This is not an option in the configurator: no user loses anything by it. For
-the device comparison only, `BIRD_KIOSK_COMMIT_LEAD_MS` set on a kiosk
-started by hand picks another lead, and `0` restores commit-at-once. The
-launch path passes a fixed environment and never sets it.
+For trials only, `BIRD_KIOSK_COMMIT_LEAD_MS=3` set on a kiosk started by hand
+turns the waiting on. The launch path passes a fixed environment and never sets it.
 
 ## Device checks
 
@@ -530,7 +531,7 @@ with a build that has this kiosk. Keep the CPU at 1416 MHz.
    its smoke client, from `tools/a53/kiosk-latency.c` plus the sysroot's
    `gen/xdg-shell-protocol.c`. It never goes into SYSTEM.
 2. Start `bird-kiosk` by hand with the launch environment from `kiosk_start`
-   in bird-run.h, once with `BIRD_KIOSK_COMMIT_LEAD_MS=0` and once without.
+   in bird-run.h, once with `BIRD_KIOSK_COMMIT_LEAD_MS=3` and once without.
    Under each, run `kiosk-latency --frames 1200` with `--work 0`, `8`, `12`
    and `15`, alternating old and new. It prints one JSON line.
    - Expect `commit_to_presented_ms` p50 near 33 minus the work before and
@@ -569,19 +570,64 @@ new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 
 / 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
 time and sometimes not, and each change repeats or drops a picture.
 
-**Written, not run on a unit:** a kiosk that waits only while pictures make it, and
-goes back to committing at once when one lands a refresh late (branch
-`claude/project-thread-cjmaol`, host tests pass). Its run is
-[the next step](GAMING_STACK.md#resume-here). If it does not pass, the lead goes
-back to 0. **Builds 12 and 13 and `main` have the fixed lead of 3**, so a kiosk
-game that needs 12 ms or more can repeat pictures under load. For comparison,
-Mario Kart DS at lead 0: press to picture 39.5 and 39.8 ms (40 presses each), 13
-and 39 pictures shown twice in 30 s. No game has been measured at lead 3. Steps 4
-to 6 are open.
+Builds 12 and 13 have this fixed lead of 3, so a kiosk game that needs 12 ms or
+more can repeat pictures under load there. For comparison, Mario Kart DS at lead
+0: press to picture 39.5 and 39.8 ms (40 presses each), 13 and 39 pictures shown
+twice in 30 s.
+
+### The kiosk that waits only while it helps (A, build 13)
+
+In source, switched off (`KIOSK_COMMIT_LEAD_MS` 0). The kiosk waits only while pictures
+make the deadline, and goes back to committing at once when one lands a refresh
+late. Run from memory on A, 1416 MHz, 1200 pictures a run, two runs each. Lost is
+repeats plus discards.
+
+| Drawing time | Hand-over to scanout, lead 0 | Adaptive | Lost, lead 0 | Adaptive |
+| --- | ---: | ---: | --- | --- |
+| At rest, 0 ms | 33.0, 33.0 ms | 16.6, 16.6 ms | 0, 0 | 0, 1 |
+| 8 ms | 25.0, 25.0 ms | 8.6, 8.6 ms | 0, 0 | 1, 1 |
+| 12 ms | 21.0, 21.0 ms | 4.6, 4.6 ms | 0, 0 | 1, 0 |
+| 15 ms | 18.0, 18.0 ms | 2.8, 18.0 ms | 0, 0 | 0, 0 |
+| Four busy loops, 0 ms | 32.9, 32.9 ms | 32.9, 32.9 ms | 0, 0 | 3, 1 |
+| 8 ms | 24.9, 24.8 ms | 24.7, 23.9 ms | 0, 0 | 0, 3 |
+| 12 ms | 18.8, 20.0 ms | 18.0, 20.8 ms | 0, 0 | 0, 0 |
+| 15 ms | 13.6, 12.3 ms | 13.7, 12.7 ms | 16, 17 | 13, 11 |
+
+It keeps the whole gain at rest up to 12 ms, and under full load gives it up
+instead of losing pictures: at most 3 in 1200, where the fixed lead lost up to 363.
+Real-time priority 1 changed nothing at rest and was worse at 15 ms under load
+(27 and 25 lost against 19 and 22), so the kiosk stays at normal priority. With the
+volume bar moving at 12 ms of drawing it lost 0 and 8, against 0 and 0.
+
+**In real games it gains too little to ship.** Same race, accelerator held, 40
+presses a launch, on A, 2026-12-23. Press is the button to the first picture handed
+over after it.
+
+| Launch | Press, median | Slowest tenth from | Worst | Pictures in 30 s | Shown for 1 / 2 / 3 / 4 refreshes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Mario Kart DS, lead 0 | 40.3 ms | 47.6 ms | 50.7 ms | 1,638 | 1477 / 161 / 0 / 0 |
+| | 40.3 ms | 52.1 ms | 58.1 ms | 1,437 | 1079 / 354 / 4 / 0 |
+| | 33.9 ms | 66.3 ms | 71.8 ms | 1,394 | 1045 / 294 / 55 / 0 |
+| Mario Kart DS, adaptive | 35.4 ms | 71.0 ms | 84.7 ms | 1,189 | 745 / 283 / 158 / 3 |
+| | 30.3 ms | 52.6 ms | 61.5 ms | 1,550 | 1308 / 235 / 7 / 0 |
+| | 35.2 ms | 49.3 ms | 61.4 ms | 1,412 | 1025 / 387 / 0 / 0 |
+| WipEout Pulse, lead 0 | 134.6 ms | 157.6 ms | 170.5 ms | 444 | 0 / 0 / 19 / 388, 37 longer |
+| WipEout Pulse, adaptive | 136.4 ms | 170.9 ms | 181.6 ms | 449 | 0 / 0 / 48 / 354, 47 longer |
+
+Mario Kart DS may gain about 5 ms, but one launch varies more than that, and the
+slowest presses are no better. WipEout gains nothing. A game that gains needs a
+steady drawing time under one refresh, which neither has. So the wait is off, and
+the next try is a port that draws a steady 60 a second, then the camera check
+above. The menu came back after every launch.
+
+**Two bigger problems showed up.** WipEout Pulse draws about 15 pictures a second in
+this race, and Mario Kart DS 40 to 55 with the CPU about 75% idle. Both cost more
+than any kiosk timing can win back. They are
+[on the list after the next install](GAMING_STACK.md#resume-here).
 
 ## What is left, in order
 
-1. Install this kiosk and run the checks above.
+1. Why WipEout Pulse and Mario Kart DS miss pictures (above). Then the kiosk's wait with a steady port.
 2. RetroArch: the [late reading trial](#trial-on-b-check-b6),
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which

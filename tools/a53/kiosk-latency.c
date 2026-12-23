@@ -7,8 +7,8 @@
 // and reports press to presented for the first frame drawn after it.
 //
 // Run the same binary under the kiosk twice, once with
-// BIRD_KIOSK_COMMIT_LEAD_MS=0 (the old commit-at-once) and once without
-// (the build default). See docs/FRAME_LATENCY.md. Prints one JSON line.
+// BIRD_KIOSK_COMMIT_LEAD_MS=3 (wait for the deadline) and once without
+// (the build default, commit at once). See docs/FRAME_LATENCY.md. Prints one JSON line.
 // Uses shm buffers, so the kiosk composites them with the GPU; a game's
 // EGL buffer may be scanned out directly (zero_copy in the output).
 #define _POSIX_C_SOURCE 200809L

@@ -165,6 +165,33 @@ def boot_target(source, work, card, providers, storage, release):
                     work, "--handoff", "--packs" if release == SPLIT else "--native"], check=True)
 
 
+def start_release(source, work, card, runtime, *, storage=None):
+    """Start a finished release in the guest: its own early archive, hooks and
+    SYSTEM, with STORAGE where a card has it. The other start checks run before
+    finalize_layout and cannot see a fault it leaves in these files."""
+    release = offline.selected(card / offline.SELECTOR)
+    fixture = work / "fixture"
+    fixture.mkdir(parents=True)
+    (fixture / "card").symlink_to(card.resolve())
+    (fixture / "deploy-manifest.tsv").symlink_to((card / "deploy-manifest.tsv").resolve())
+    for name in ("early", "linux", "bird-init-check"):
+        (work / name).symlink_to((source / name).resolve())
+    root = work / "console-multilib"
+    root.mkdir()
+    (root / "SYSTEM").symlink_to((runtime / offline.SYSTEM).resolve())
+    (root / "STORAGE").symlink_to((storage or source / "console-multilib/STORAGE").resolve())
+    archive = (card / "bird-initramfs.cpio.gz").read_bytes()
+    base = (source / "early/base.cpio.gz").read_bytes()
+    prefix = base + bytes(-len(base) % 512)
+    if not archive.startswith(prefix):
+        raise ValueError("unexpected early archive")
+    overlay = work / "overlay/card"
+    overlay.mkdir(parents=True)
+    (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
+    subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
+                    work, "--handoff", "--multilib", "--release", release], check=True)
+
+
 def native_boot(source, tmp, *, request=None):
     """Exercise the layout and PID 1 without even constructing full providers."""
     runpy.run_path(str(Path(__file__).with_name("check-boot.py")))["validate"](source)

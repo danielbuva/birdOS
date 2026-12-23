@@ -464,25 +464,69 @@ affects storage readiness, not necessarily the menu. No 2 KiB layout has been
 tested, and 128 MiB with 2 KiB clusters has too few clusters for FAT32.
 An update cannot resize BIRD, so this choice is fixed once reflashing ends.
 
-## Where this stopped
+## Ready for the next build
 
-Development paused on 2026-12-22 with nothing half done. Everything below is on
-`main`, and none of it is on a handheld: A and C run build 13, B build 12.
+Everything here is on `main` and passes on a host and in emulated consoles. None of it
+is on a handheld yet. Run again on 2026-12-23:
 
-- **Tested on a host and in emulated consoles:** signed optional parts, the counter
-  while unpacking, a faster keep, and the kernel's place on BIRD.
-- **The rescue tool with parts** passed all 12 cases twice: with parts only in the
-  waiting build, and in both. The five cases that an emulator stall had skipped
-  (stops at kernel writing, tree complete, selector writing, cleanup, bundle gone)
-  are included. That run used `check-rescue-guest.py` with `sign_build(packs=...)`,
-  a `choices.txt`, a missing part and a damaged one. The script is not in the
-  repository but in the project's files, under `update-guests`. `check-update-guest.py` and `check-rescue-guest.py` cover the rest.
-- **To run the emulated checks again:** an Ubuntu 24.04 arm64 kernel 6.8 `Image`, its
-  modules `cqhci`, `sdhci`, `sdhci-pci`, `nls_iso8859-1` and `exfat` in that order, a
-  static arm64 BusyBox, and for the updater an unpacked arm64 Python 3.12 with OpenSSL.
-- **Next:** sign the next build with `--packs`, install it on C through Tools > Update
-  and run the [checks owed](HANDHELD_CHECKS.md). Then the placement comparison and
-  L2+R2 on a disposable card.
+| Check | Result |
+| --- | --- |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps pass |
+| `check-rescue-guest.py`, the same | 15 of 15 |
+| The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
+| The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22. Its code has not changed since |
+
+### Installing it, one handheld at a time
+
+Build with `release.sh` as it is, FOLLOWS 3, a build number no card has seen. It signs
+without `--packs`, so every card gets everything. Its complete guest start has to pass
+before any handheld gets it. `KERNEL` in the build must start with the bytes `28 b5 2f fd`
+(zstd). A card that is written fresh needs none of the steps below.
+
+1. Note the running build, the battery (at least 30%, or 20% while charging) and free
+   space: twice the update file plus 64 MB, beside the file itself. List the sizes and
+   sums of saves and settings.
+2. Copy the `.birdupdate` file to the top folder of BIRD-DATA over SSH, never through
+   macOS on BIRD.
+3. Tools > Update, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
+   every press, because the first question depends on the card:
+   - "KEEP THIS NEW VERSION?" means an older build is still beside the running one.
+     A deletes it and goes on.
+   - "INSTALL THIS UPDATE?" A installs. On A this comes at once: the trial that does not
+     start is newer than build 13, so it is not offered, and the install removes it.
+4. The number under "INSTALLING" rises while it unpacks. The unit restarts by itself.
+5. Check:
+   - `/proc/cmdline` names the new release, and the menu, a game and its save work.
+   - `grep 'bird update' /storage/bird-data/Bird/log/stock-root-supervisor-*.log` says
+     `kernel pieces: 1` and `result=10`. More pieces is only slower, not a fault.
+   - The same count, read again from the card:
+     `cd /flash/bird-releases/RELEASE/update && python3 -B -c 'import offline, pathlib; print(offline.kernel_pieces(pathlib.Path("..")))'`
+   - Only the old and the new build are in `Bird/runtime` and `bird-releases`, no
+     `.installing` folder, no `Bird/incoming/update`, and the update file is gone.
+   - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
+     Measure from the second start: the first one after an update checks all of BIRD
+     ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
+6. On C only, once: Tools > Update, B, then A goes back to build 13. Check it started,
+   copy the file again and install again.
+7. After all checks on a unit: Tools > Update, A keeps the build and deletes the old one.
+   Time it: it no longer reads the old build. L2+R2 cannot go back after this.
+
+If a unit does not come up, stop there and don't touch the next one. Holding L2+R2 at
+power-on and pressing A goes back, and needs a person.
+
+### What waits, and why
+
+- **Optional parts.** Installing them works, and [the launch path](CHOICES.md) that loads
+  one is built, but no handheld has run it. Signing with `--packs` waits until launches
+  from a part are measured on one. Until then every card gets everything.
+- **Fresh against updated start-up:** no longer needed. One piece is what a fresh card has.
+- **By hand:** a real power cut, the picture the right way up, the printed buttons, and
+  L2+R2 on a unit ([checks owed](HANDHELD_CHECKS.md)).
+
+To run the emulated checks: an Ubuntu 24.04 arm64 kernel 6.8 `Image`, its modules `cqhci`,
+`sdhci`, `sdhci-pci`, `nls_iso8859-1` and `exfat` in that order, a static arm64 BusyBox, and
+for the updater an unpacked arm64 Python 3.12 with OpenSSL. The scripts that fetch these
+and play the cards as they are sit in the project's files, under `update-guests`.
 
 ## Order of work
 
@@ -509,8 +553,7 @@ Each step is useful alone and needs neither deferred decision.
 3. **Move the USB slot** to owner data. Check that B and C manifests match.
 4. **Rescue tool.** *Host and guest stages done 2026-12-21*, see
    [rescue tool](#rescue-tool). Next: L2+R2 on a disposable card.
-5. **Placement**: [done in the emulated console](#installing-a-build). Left: the
-   fresh-versus-updated boot comparison on C.
+5. **Placement**: [done in the emulated console](#installing-a-build).
 6. **Physical tests** on a disposable card: power cuts around the switch and
    accept, full and fragmented volumes, a SYSTEM that will not mount and a
    kernel that will not start.

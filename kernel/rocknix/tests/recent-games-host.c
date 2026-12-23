@@ -364,7 +364,8 @@ static void from_play_to_resume(void) {
 
     scenario = "after a tool";
     RUN(ACTION_INPUT_TESTER, {6000, at_recent_row}, {6001, press_menu}, {6002, list_open},
-        {6003, press_menu}, {6004, on_tools}, {6005, press_down}, {6006, press_down}, {6007, press_a});
+        {6003, press_menu}, {6004, on_tools}, {6005, press_down}, {6006, press_down}, {6007, press_down},
+        {6008, press_a});
     put("recent-games", "2\n");
     want(2, (u32[]){1, 2});
     RUN(0, {6000, on_tools}, {6001, press_menu}, {6002, list_open}, {6003, done});

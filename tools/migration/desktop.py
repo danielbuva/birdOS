@@ -596,6 +596,11 @@ def metadata_report(report):
         lines.append(f"PaperPlane media: {len(games)} game records; "
                      + ", ".join(f"{kind}: {count}" for kind, count in sorted(assets.items())))
         lines.append(f"Unassociated media files: {len(report.get('paperplane_unassociated', []))}")
+    for profile in report.get("coverplayer", []):
+        files = profile["files"]
+        rows = Counter(row.get("status") for file in files for row in file["entries"])
+        lines.append(f"CoverPlayer ({profile['profile']}): {len(files)} state files; "
+                     + ", ".join(f"{kind}: {count}" for kind, count in sorted(rows.items())))
     lines.append(f"Held metadata records: {len(report.get('retained', []))}")
     lines.append("Save the report for exact source order and object identities. Original metadata remains in backup.")
     return lines

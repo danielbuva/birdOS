@@ -216,14 +216,20 @@ static void read_settings(void)
     }
     if (!strstr(settings, "system.hostname"))
         scripts("system.cfg has no host name");
+    /* Fixed for this device, once each. bird-storage-policy.sh puts back the
+     * suspend ones (bird-suspend-policy.generated.sh). */
+    static const char *const only[][2] = {
+        { "system.suspendmode", "off" }, { "system.suspend.enable", "1" },
+        { "system.suspend.enable_timed_shutdown", "1" }, { "system.suspend.park_cores", "0" },
+        { "clouddrive.mounted", "0" } };
     unsigned times;
     char value[64];
-    const char *found = setting("system.suspendmode", value, sizeof value, &times);
-    if (!found || times != 1 || strcmp(found, "off"))
-        scripts("system.suspendmode");
-    found = setting("clouddrive.mounted", value, sizeof value, &times);
-    if (!found || times != 1 || strcmp(found, "0"))
-        scripts("clouddrive.mounted");
+    const char *found;
+    for (size_t i = 0; i < COUNT(only); i++) {
+        found = setting(only[i][0], value, sizeof value, &times);
+        if (!found || times != 1 || strcmp(found, only[i][1]))
+            scripts(only[i][0]);
+    }
     /* One saved level. None, or several that disagree, is for bird-volume.sh. */
     static const char *const keys[] = { "system.audio.volume", "audio.volume", "global.audio.volume" };
     unsigned levels = 0;
@@ -432,7 +438,7 @@ static void finish(void)
         scripts("profiles are not prepared");
     if (any(CONFIG "autostart", "", ""))
         scripts("a hook of the owner's");
-    if (!access(path("/run/bird/hwdb.pending"), F_OK) || !access(path(DEV "prewarm-retroarch"), F_OK) ||
+    if (!access(path(DEV "prewarm-retroarch"), F_OK) ||
         (!stat(path("/storage/roms/pico-8"), &st) &&
          access(path("/storage/roms/pico-8/.disable_splore"), F_OK) &&
          access(path("/storage/roms/pico-8/Splore.png"), F_OK)))

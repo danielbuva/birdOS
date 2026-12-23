@@ -629,7 +629,21 @@ thread is done. Three runs each in the same fight:
 
 ### Resume here
 
-Paused on 2026-12-22 at dani's word. Units A, B and C are untouched by all this.
+Work continues since 2026-12-23. The runs are on A, because B's card carries
+PaperPlane.
+
+**First after the next build is installed:** the [full-memory trial](IDLE_MEMORY.md#the-trial),
+then DSperate, then PaperPlane's cores as the bar (dani, 2026-12-23). They are being
+measured on B in the same games and scenes as ours. For every game where birdOS is
+behind in speed, late pictures or press to picture under load, find out why in this order:
+
+1. Settings: resolution, frame skip, threads, queue, core options. Same settings first,
+   or the comparison says nothing about the core.
+2. Core version and patches, then compiler flags and link options.
+3. The path around it: driver, clocks, display, sound.
+
+Take the cause, not the file: check the license, keep accuracy and saves, and prove
+the change on our own unit. Where birdOS leads, leave the core alone.
 
 **Repeat a measurement:** `tools/a53/gaming-trial/README.md` on the branch. It
 says how to build each part, put it in front of the installed one on B in memory,
@@ -640,7 +654,10 @@ taking back, is new and has not run on a unit.
 | --- | --- | --- |
 | N64: `mesa-readpixels`, `mupen-blit`, `mupen-repeat`, `bird-repeat` patches | Works on B. Read-back pictures identical in three games. Volume message, menu, pause, fast forward and states drew correctly in Super Mario 64 (one run) | `n64-proof.sh` (one run settles the three pictures), then `n64.sh`: press to picture, save on exit, pictures, Mario Kart 64, and Vagrant Story and Crazy Taxi as controls. One PSP game with the new driver. Then all four land together |
 | Dreamcast: `flycast-range`, `flycast-wait` patches | Speed proven in Soulcalibur | Repeat Crazy Taxi's speed first: 98.6% may be a loss. If the wait causes it, land the range patch alone. Then sound, saves, pictures (`dreamcast.sh`) |
-| [Kiosk timing](FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) | Adaptive version written, host tests only | `kiosk.sh`. **Decide before the next build:** builds 12 and 13 have the fixed early commit, which repeats pictures under load. If the adaptive one fails, set `KIOSK_COMMIT_LEAD_MS` to 0 |
+| [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
+| **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
+| Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
+| WipEout Pulse | About 15 pictures a second in a race on A | Dot reads PPSSPP on branch `dot/psp-rate`. Captures on a handheld come from this work |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [PipeWire 1.6.12](PIPEWIRE_UPDATE.md), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. PipeWire's trial build stops on the Mac: linking WirePlumber finds no `/usr/lib64/libc_nonshared.a` |
 
@@ -932,9 +949,9 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    Next [late reading](FRAME_LATENCY.md#late-reading), built and off (check B6).
 4. One sound path: [installed](AUDIO_SESSION.md). Its smaller buffers wait for a
    measurement on C.
-5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
-   now commits just before the refresh, one refresh sooner in the model
-   ([frame latency](FRAME_LATENCY.md)); its device checks come next.
+5. Kiosk presentation, then SDL2, for standalone emulators and ports. Committing
+   just before the refresh [gained nothing clear in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13)
+   and is off.
 6. Profile table in the launch owner with CPU and GPU limits: the three
    [modes are in source](#modes-in-the-launch-owner), balanced unchanged.
    Tools > POWER chooses one. Next their B checks.

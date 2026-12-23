@@ -26,6 +26,9 @@ NM_POLICY_DIR=${BIRD_NM_POLICY_DIR:-/run/NetworkManager/conf.d}
 NM_CONNECTIONS_DIR=${BIRD_NM_CONNECTIONS_DIR:-/storage/.config/NetworkManager/system-connections}
 UUID_PATH=${BIRD_UUID_PATH:-/proc/sys/kernel/random/uuid}
 SYNC_PROGRAM=${BIRD_SYNC_PROGRAM:-/usr/bin/sync}
+# IWD's own copies of passwords that worked, in RAM until the next restart.
+IWD_STATE_DIR=${BIRD_IWD_STATE_DIR:-/var/lib/iwd}
+IWD_ASIDE_DIR=${BIRD_IWD_ASIDE_DIR:-/run/bird/wifi-aside}
 
 # Fixed production audit anchors; host fixtures override only the executable:
 # /usr/bin/nmcli -w 30 connection up
@@ -34,7 +37,7 @@ SYNC_PROGRAM=${BIRD_SYNC_PROGRAM:-/usr/bin/sync}
 mkdir -p "${FLAG%/*}" "${LOG%/*}"
 # Tools > Wi-Fi reads its one answer on fd 3. Everything else goes to the log.
 case "${1:-}" in
-	wifi-scan|wifi-join) exec 3>&1 ;;
+	wifi-scan|wifi-start|wifi-join) exec 3>&1 ;;
 esac
 exec >>"$LOG" 2>&1
 printf 'Bird network log shareability=private-raw path=%s\n' "$LOG"
@@ -261,7 +264,7 @@ recover_automatic_wifi() {
 # again, so the radio is on only while the screen is open. Answers go to
 # fd 3. The log never gets a network name or a password.
 wifi_stack_ready() {
-	local state status=1
+	local state status=1 automatic=${1:-}
 	for _ in $(seq 1 300); do
 		status=0
 		state=$(bounded_command 0.5s "$SYSTEMCTL_PROGRAM" is-active \
@@ -288,10 +291,113 @@ wifi_stack_ready() {
 	printf 'Bird network step=wifi-radio-on status=%s\n' "$status"
 	[ "$status" -eq 0 ] || return 1
 	status=0
-	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" managed yes || \
-		status=$?
+	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" \
+		${automatic:+autoconnect "$automatic"} managed yes || status=$?
 	printf 'Bird network step=wifi-device-managed status=%s\n' "$status"
 	[ "$status" -eq 0 ]
+}
+
+# The screen lists networks itself, then has this bring up what a join needs.
+# "picked" says that a network was chosen already: a saved one must not connect
+# first then, or IWD stops looking and never sees the chosen one.
+wifi_start() {
+	local automatic=
+	if [ "${1:-}" = picked ]; then
+		automatic=no
+		iwd_copies_aside "$IWD_STATE_DIR"/*.psk "$IWD_STATE_DIR"/*.open || :
+	fi
+	"$BASH" "$0" start-interactive 3>&- || \
+		printf 'Bird network step=wifi-start-interactive status=%s\n' "$?"
+	wifi_stack_ready "$automatic"
+}
+
+# NetworkManager joins only what IWD has seen, and IWD just started. A saved
+# network may also be connecting; cancelling that jams the radio (wifi_join).
+wait_until_joinable() {
+	local hex=$1 state result=timeout round
+	for ((round = 1; round <= 50; round++)); do
+		state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
+			device show "$WIFI_DEV" 2>/dev/null) || state=
+		case "${state%% *}" in
+			4?|5?|6?|7?|8?|9?) ;;
+			*)
+				if bounded_command 1s "$NMCLI_PROGRAM" -t -f SSID-HEX device wifi list \
+					ifname "$WIFI_DEV" --rescan no 2>/dev/null | grep -Fqix "$hex"; then
+					result=seen
+					break
+				fi
+				# Refused while a scan runs, so ask now and then.
+				[ "$((round % 5))" -ne 1 ] || bounded_command 6s "$NMCLI_PROGRAM" -w 5 \
+					device wifi rescan ifname "$WIFI_DEV" >/dev/null 2>&1 || :
+				;;
+		esac
+		"$USLEEP_PROGRAM" 200000
+	done
+	printf 'Bird network step=wifi-joinable result=%s rounds=%s\n' "$result" "$round"
+}
+
+# IWD joins a network it knows with its own copy of the password and never asks
+# for the new one. A mistyped password then "worked" and replaced the right one
+# in the saved profile (C, 2026-12-23). It also connects to a known network by
+# itself as it starts, and then no longer looks for the one that was picked. So
+# its copies step aside once a network is picked, and "stop" brings back all
+# but the one a join replaced.
+iwd_copies_aside() {
+	local file moved=0
+	for file in "$@"; do
+		[ -f "$file" ] || continue
+		(umask 077; mkdir -p "$IWD_ASIDE_DIR") && mv -f "$file" "$IWD_ASIDE_DIR/" || {
+			printf '%s\n' 'Bird network step=wifi-iwd-aside status=1'
+			return 1
+		}
+		moved=1
+	done
+	# A running IWD follows its directory by itself, in a moment.
+	[ "$moved" = 0 ] || "$USLEEP_PROGRAM" 300000
+}
+
+iwd_copies_back() {
+	local file
+	[ -d "$IWD_ASIDE_DIR" ] || return 0
+	for file in "$IWD_ASIDE_DIR"/*; do
+		[ -f "$file" ] && [ ! -e "$IWD_STATE_DIR/${file##*/}" ] || continue
+		mv "$file" "$IWD_STATE_DIR/" || return 1
+	done
+	rm -rf "$IWD_ASIDE_DIR"
+}
+
+# IWD names its file after the network, or "=" and hex for other characters.
+iwd_copy_name() {
+	local hex=${1,,} byte character
+	IWD_COPY=
+	for ((byte = 0; byte < ${#hex}; byte += 2)); do
+		printf -v character '%b' "\\x${hex:byte:2}"
+		IWD_COPY+=$character
+	done
+	[[ $IWD_COPY =~ ^[A-Za-z0-9\ _-]+$ ]] || IWD_COPY="=$hex"
+}
+
+# "nmcli device wifi rescan" only asks for a scan and returns at once. The
+# list is complete when IWD's scan, which starts up to 5 s later while the
+# radio is new and lasts about 5 s, has ended. "wifi list --rescan yes" is no
+# substitute: on C it answered empty when cold and then hit its own 15 s limit.
+# Bounded to about 8 s without a scan and 16 s in all.
+wait_for_scan() {
+	local state seen=0 result=timeout round
+	for ((round = 1; round <= 60; round++)); do
+		state=$(bounded_command 0.5s "$IWCTL_PROGRAM" station "$WIFI_DEV" show 2>/dev/null) || state=
+		if [[ $state =~ Scanning[[:space:]]+yes ]]; then
+			seen=1
+		elif [ "$seen" = 1 ] && [[ $state =~ Scanning[[:space:]]+no ]]; then
+			result=finished
+			break
+		elif [ "$seen" = 0 ] && [ "$round" -ge 30 ]; then
+			result=not-started
+			break
+		fi
+		"$USLEEP_PROGRAM" 200000
+	done
+	printf 'Bird network step=wifi-scan-wait result=%s rounds=%s\n' "$result" "$round"
 }
 
 # One line per network: in-use (0/1), signal, open|psk|sae|other, SSID hex.
@@ -323,6 +429,7 @@ wifi_scan() {
 		"$USLEEP_PROGRAM" 500000
 	done
 	printf 'Bird network step=wifi-rescan status=%s\n' "$status"
+	wait_for_scan
 	status=0
 	line=$(bounded_command 4s "$NMCLI_PROGRAM" -t -f IN-USE,SIGNAL,SECURITY,SSID-HEX \
 		device wifi list ifname "$WIFI_DEV" --rescan no 2>/dev/null) || status=$?
@@ -371,7 +478,7 @@ wifi_keyfile_string() {
 # password never costs the network that already worked.
 wifi_join() {
 	local hex=${1:-} kind=${2:-} password= uuid ssid= byte file temp status=0
-	local old old_uuid state connected LC_ALL=C
+	local old old_uuid state connected try began LC_ALL=C
 	if ! [[ $hex =~ ^([0-9A-Fa-f]{2}){1,32}$ ]]; then
 		printf 'Bird network wifi-join result=invalid reason=ssid\n'
 		return 2
@@ -431,12 +538,39 @@ wifi_join() {
 		return 1
 	fi
 	password=
+	# Loading an autoconnect profile makes NetworkManager connect at once, and
+	# our "up" then cancelled that attempt. Cancelled in the middle of the
+	# radio's authentication, every later attempt failed too until the stack
+	# restarted, before the password was ever checked (C, 2026-12-23). Only
+	# "up" may connect here. This lasts until the stack stops; the profile
+	# keeps autoconnect for PortMaster.
+	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || status=$?
+	printf 'Bird network step=wifi-autoconnect-off status=%s\n' "$status"
+	wait_until_joinable "$hex"
+	state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
+		device show "$WIFI_DEV" 2>/dev/null) || state=
+	if [ "${state%% *}" = 100 ]; then
+		bounded_command 4s "$NMCLI_PROGRAM" device disconnect "$WIFI_DEV" >/dev/null 2>&1 || :
+	fi
+	iwd_copy_name "$hex"
+	iwd_copies_aside "$IWD_STATE_DIR/$IWD_COPY.psk" "$IWD_STATE_DIR/$IWD_COPY.open" || :
+	status=0
 	bounded_command 4s "$NMCLI_PROGRAM" connection load "$file" || status=$?
 	printf 'Bird network step=wifi-profile-load status=%s\n' "$status"
 	if [ "$status" -eq 0 ]; then
-		bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
-			uuid "$uuid" ifname "$WIFI_DEV" || status=$?
-		printf 'Bird network step=wifi-connection-up status=%s\n' "$status"
+		# A refused password takes IWD's 5 s handshake limit. A quicker
+		# failure never got that far (seen once in about 12 joins on C),
+		# so ask again instead of blaming the password.
+		for try in 1 2 3; do
+			status=0
+			began=$SECONDS
+			bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
+				uuid "$uuid" ifname "$WIFI_DEV" || status=$?
+			printf 'Bird network step=wifi-connection-up status=%s try=%s seconds=%s\n' \
+				"$status" "$try" "$((SECONDS - began))"
+			[ "$status" -ne 0 ] && [ "$((SECONDS - began))" -lt 4 ] || break
+			"$USLEEP_PROGRAM" 500000
+		done
 	fi
 	connected=0
 	if [ "$status" -eq 0 ]; then
@@ -451,6 +585,7 @@ wifi_join() {
 		printf 'Bird network wifi-join result=failed reason=no-connection status=%s\n' "$status"
 		return 1
 	fi
+	rm -f "$IWD_ASIDE_DIR/$IWD_COPY.psk" "$IWD_ASIDE_DIR/$IWD_COPY.open"
 	for old in "$NM_CONNECTIONS_DIR"/bird-wifi-*.nmconnection; do
 		[ "$old" != "$file" ] && [ -f "$old" ] || continue
 		grep -Fxq "ssid=$ssid" "$old" || continue
@@ -768,6 +903,7 @@ case "${1:-}" in
 			"$IWD_STATE" "$RESOLVED_STATE" "$TIMESYNC_STATE" \
 			"$RFKILL_SERVICE_STATE" "${STOP_UNIT_QUERY_STATUS:-unknown}" \
 			"${RADIO_QUERY_STATUS:-unknown}"
+		iwd_copies_back || printf '%s\n' 'Bird network step=wifi-iwd-back status=1'
 		if [ "$STOP_CONFIRMED" -ne 1 ]; then
 			printf '%s\n' 'Bird network release unresolved request=retained'
 			exit 1
@@ -786,6 +922,12 @@ case "${1:-}" in
 		wifi_scan
 		exit $?
 		;;
+	wifi-start)
+		printf 'Bird network wifi-start start uptime='
+		cut -d ' ' -f 1 "$UPTIME_PATH"
+		wifi_start "${2:-}"
+		exit $?
+		;;
 	wifi-join)
 		printf 'Bird network wifi-join start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
@@ -793,7 +935,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-join SSID_HEX open|psk|sae}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae}\n' "$0" >&2
 		exit 2
 		;;
 esac

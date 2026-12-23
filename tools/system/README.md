@@ -851,7 +851,7 @@ hardware, from RAM, without a restart or a card write:
 ```sh
 mkdir kernel/work/trial
 BIRD_SOURCE_VOLUME=<volume> tools/system/trial.sh compose kernel/work/trial
-python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --system kernel/work/trial --ram 512
+python3 -B tools/system/check-boot.py kernel/work/trial kernel/work/trial/fixture --ram 512
 python3 -B tools/system/check-system.py kernel/work/trial --handoff --multilib
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh send kernel/work/trial Replay.gb
 BIRD_TRIAL_RUN="<identity-checked runner>" tools/system/trial.sh run source 20 'systemctl --failed'
@@ -1673,8 +1673,9 @@ and coordinate schema or ownership changes here before changing a reader.
   1.5.7 `--single-thread -19` gave 6262637 bytes twice, one frame,
   8 MiB window, no dictionary, SHA prefix `b294a64c6351`. Decompression
   matched the Image byte for byte. This is a packaging comparison.
-  Keep LZ4 until the loader, size and integrity checks, manifest
-  consumers and recovery path all support a coordinated transition.
+  The kernel stage now writes both, and the card gets `Image.zst`
+  ([state](../../docs/BOOT_STAGES.md#next-boot-work)). `Image.lz4` stays for the
+  guest's test firmware.
 
 The signed selection round trip passed with real SquashFS on arm64
 Linux and the Mac. For the configurator owner, reselecting media

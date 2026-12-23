@@ -31,12 +31,13 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
     put(boot, u.SELECTOR, selector.encode())
-    for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh", "mount-storage.sh",
+    for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())
     if kernel is not None:
         put(boot, "KERNEL", kernel)
     put(boot, "bird-initramfs.cpio.gz", u.gzip.compress(f"BIRD_LOADER_RELEASE={version}\n".encode(), mtime=0))
+    put(boot, "mount-storage.sh", f"# {version}\nSTORAGE_IMAGE=/birddata/{u.STORAGE}\n".encode())
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
         b"dtb.compatible\tstring\tanbernic,rg34xx-sp\nkernel.release\tstring\t7.0.11\n"
@@ -101,6 +102,22 @@ class UpdateFixture(unittest.TestCase):
 
 
 class Update(UpdateFixture):
+    def test_storage_image_must_be_the_cards(self):
+        # A trial packed by hand once kept the source path. It started to a
+        # menu that opened nothing.
+        for line in ("STORAGE_IMAGE=/birddata/MUOS/runtime/ROCKNIX-STORAGE", "# none",
+                     f"STORAGE_IMAGE=/birddata/{u.STORAGE}\nSTORAGE_IMAGE=/dev/mmcblk0p5"):
+            boot = self.bundle/"boot"
+            old = u.record(boot/"mount-storage.sh")
+            put(boot, "mount-storage.sh", (line + "\n").encode())
+            size, sha = u.record(boot/"mount-storage.sh")
+            manifest = (boot/"deploy-manifest.tsv").read_text().replace(
+                f"mount-storage.sh\t644\t{old[0]}\t{old[1]}", f"mount-storage.sh\t644\t{size}\t{sha}")
+            put(boot, "deploy-manifest.tsv", manifest.encode())
+            put(boot, ".complete", u.record(boot/"deploy-manifest.tsv")[1].encode())
+            with self.assertRaisesRegex(ValueError, "wrong storage image"):
+                u.validate(boot, self.bundle/"runtime")
+
     def test_dependencies(self):
         new = u.verify(self.bundle, self.pub)["target"]
         self.assertIn("wifi", new["options"])

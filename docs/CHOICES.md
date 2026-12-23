@@ -270,7 +270,7 @@ a part that can be left out becomes a choice.
 | 1 | Cut and join the image | Alpha thread | Done on a host |
 | 2 | Change the updater and rescue tool to accept any signed set | Update thread | Done in the emulated console, not on a unit |
 | 3 | Build SYSTEM without the packs, the packs from the same build, and launch routes that are the same for every choice | Dot writes and checks the recipe, the Mac builds | - |
-| 4 | Launch path: mount without hashing, a message for a missing pack | Dot, then Mac on C | Step 3 |
+| 4 | Launch path: mount without hashing, a message for a missing pack | Written and host-tested, then Mac on C | Step 3 |
 | 5 | Measure on C: first and second launch of PSP, books and arcade against today's build, plus memory | Mac | Step 4 |
 | 6 | Full image with every pack, cut into parts, written to card A with a few sets | Mac | Steps 2 to 4 |
 | 7 | Connect the page to the parts | Alpha thread | Done with a made-up build, in Chromium. Turned on with one entry in `options.json` once step 6 exists |
@@ -289,29 +289,30 @@ that.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### Launch integrity boundary (task 44, owner decision / implementation open)
+### The launch path (task 44, built, on no unit)
 
-The owner decided optional parts should have the same
-install/repair/Keep verification policy as SYSTEM, with no new
-trust model and no whole-archive launch read. The older
-selected-core mount path and its existing full integrity check
-remain unchanged. The unsigned choice file selects a subset,
-not executable authority.
+[`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
+the first launch that needs it, before anything looks for its files. It stays
+mounted until power-off. A build that isn't split pays one `lstat` when such a
+game or tool starts, and nothing at boot or in the menu.
 
-The signed part description and ordinary selection/install/add-later
-fixture now verify on the host. The new launch route is not yet
-implemented here. Its proposed size/header-only check does not
-independently establish the executable bytes currently presented
-by mutable media, so retain existing integrity checks; do not
-trade verification or recovery for latency. The previously
-suggested authenticated backing is not an adopted architecture,
-and no kernel, signing, partition, launcher or verification change
-follows from this note.
+| Start | Parts |
+| --- | --- |
+| A book | `koreader` |
+| PSP, DS | `ppsspp`, `ds` |
+| FBNeo, MAME 2003-Plus | `arcade` |
+| A port, or Tools > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |
+| Tools > Import saves | `save-import` |
 
-Measure matched first-use/reuse behavior, preserved provider
-identity and metadata, shared dependencies, ordinary omissions,
-error reporting and offline repair with the launch owner.
-No new boot/menu work, production signature or handheld claim.
+A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,
+and launch checks only that it is a regular file of the signed size whose
+`pack.tsv` names this part and build. A change to its bytes that keeps the size
+and header is not caught at launch. A missing or damaged part says so on the
+screen until A or B, and the game doesn't start. Import saves only returns to
+the menu and logs why.
+
+The host test (`test-bird-part.py`) replaces the loop mount, so a real mount
+and each part's first launch are still owed on a Mac build and C.
 
 ### Browser choice checks (task 80, host)
 

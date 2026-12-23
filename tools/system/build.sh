@@ -294,7 +294,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
-            -C /work/boot firmware linux/{Image,Image.lz4,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
+            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
     init_check
     if [[ $# = 1 ]]; then
@@ -366,7 +366,7 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         exit 0
     fi
     for ram in 512 1024 2048; do
-        python3 -B "$here/check-boot.py" "$guest" "$fixture" --system "$guest" --ram "$ram"
+        python3 -B "$here/check-boot.py" "$guest" "$fixture" --ram "$ram"
     done
     python3 -B "$repo/kernel/rocknix/tests/test-hdmi-off-dtb.py" "$guest"
     python3 -B "$repo/kernel/rocknix/tests/test-boot-terminals.py" --guest "$guest" "$fixture"

@@ -594,7 +594,7 @@ static const char *menu_item[6] = {
 static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
 /* Menu dimming, Power and Recent games change in place; their labels show the value once
  * the card has been read. The other rows leave the menu. */
-#define TOOLS_COUNT 11U
+#define TOOLS_COUNT 12U
 #define TOOL_PORTMASTER 1U
 #define TOOL_BLUETOOTH 4U
 #define TOOL_PROBLEM_REPORT 5U
@@ -603,11 +603,14 @@ static const char *play_item[2] = {"SYSTEMS", "FAVORITES"};
 #define TOOL_POWER_MODE 8U
 #define TOOL_RECENT 9U
 #define TOOL_IMPORT_SAVES 10U
+/* A row that only tells: the memory the kernel holds back (docs/IDLE_MEMORY.md). */
+#define TOOL_RESERVE 11U
 static const char *tools_item[TOOLS_COUNT] = {"INPUT TESTER", "PORTMASTER",
                                               "BATTERY", "UPDATE", "BLUETOOTH",
                                               "PROBLEM REPORT", "WI-FI",
                                               "MENU DIMMING", "POWER MODE",
-                                              "RECENT GAMES", "IMPORT SAVES"};
+                                              "RECENT GAMES", "IMPORT SAVES",
+                                              "RAM RESERVE"};
 /* The optional part a row needs (docs/CHOICES.md). A card made without it has
  * no such row. Wi-Fi and Bluetooth aren't parts yet, so no card can leave
  * them out and their rows always show. */
@@ -618,7 +621,7 @@ static const char *const tool_part[TOOLS_COUNT] = {
     [TOOL_IMPORT_SAVES] = "save-import",
 };
 /* The tool on each visible row. Every row shows until the card says less. */
-static u8 tool_row[TOOLS_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+static u8 tool_row[TOOLS_COUNT] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 static u32 tools_count = TOOLS_COUNT;
 static u32 tools_hidden;
 static const char *quit_item[3] = {"RELOAD", "REBOOT", "SHUTDOWN"};
@@ -3992,9 +3995,16 @@ static const char *empty_media_text(void) {
     return "NOTHING TO WATCH YET";
 }
 
+static void clear_reserve_note(void);
+
+/* Rows that stay in the menu when pressed. */
 static int tool_is_setting(u32 tool) {
     return tool == TOOL_MENU_DIM || tool == TOOL_POWER_MODE ||
-           tool == TOOL_RECENT;
+           tool == TOOL_RECENT || tool == TOOL_RESERVE;
+}
+
+static int reserve_row_selected(void) {
+    return view == VIEW_TOOLS && tool_row[selection] == TOOL_RESERVE;
 }
 
 static u32 current_count(void) {
@@ -4692,7 +4702,13 @@ static void draw_pending_status(const struct launcher_palette *palette) {
     u32 value;
     int x;
 
-    if (pending_launch.kind == PENDING_LAUNCH_NONE) return;
+    if (pending_launch.kind == PENDING_LAUNCH_NONE) {
+        if (reserve_row_selected())
+            draw_text(MENU_TOP_BAR_X + 20, MENU_STATUS_Y,
+                      "KEEPS HEAVY GAMES SMOOTH", MENU_LABEL_SCALE,
+                      palette->muted);
+        return;
+    }
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
         prefix = "REPLACE // ";
         prefix_length = 11U;
@@ -4739,7 +4755,7 @@ static void draw_help(const struct launcher_palette *palette) {
         return;
     }
     if (current_selection_matches_pending()) action = "CANCEL";
-    width = control_group_width(action);
+    width = reserve_row_selected() ? -gap : control_group_width(action);
     if (paged) width += page_control_width() + gap;
     if (favorite_action)
         width += control_group_width(favorite_label) + gap;
@@ -4749,7 +4765,8 @@ static void draw_help(const struct launcher_palette *palette) {
     if (paged) {
         x = draw_page_control(x, palette) + gap;
     }
-    x = draw_control_group(x, 'A', action, palette) + gap;
+    if (!reserve_row_selected())
+        x = draw_control_group(x, 'A', action, palette) + gap;
     if (favorite_action)
         x = draw_control_group(x, 'Y', favorite_label, palette) + gap;
     if (show_back) (void)draw_control_group(x, 'B', "BACK", palette);
@@ -5337,6 +5354,55 @@ static void refresh_tool_settings(void) {
     if (recent_loaded) set_recent_label();
 }
 
+/* Free pages the kernel keeps back: every zone's low and high marks, which
+ * is what MemAvailable leaves out. It follows the RAM size, so it is read from
+ * the handheld rather than written here. 0 if it can't be read. */
+static __attribute__((noinline)) u32 read_reserve_mib(void) {
+    char text[8192];
+    u32 length = 0U, pages = 0U;
+    long count;
+    int fd = (int)fixed_open("/proc/zoneinfo", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0U;
+    while (length < sizeof(text) - 1U &&
+           (count = sys_read(fd, text + length,
+                             sizeof(text) - 1U - length)) > 0)
+        length += (u32)count;
+    sys_close(fd);
+    text[length] = 0;
+    for (const char *line = text; *line; line++) {
+        const char *at = line;
+        u32 value = 0U;
+        if (line != text && line[-1] != '\n') continue;
+        while (*at == ' ') at++;
+        if (string_starts_with(at, "low ")) at += 4;
+        else if (string_starts_with(at, "high ")) at += 5;
+        else continue;
+        while (*at == ' ') at++;
+        while (*at >= '0' && *at <= '9')
+            value = value * 10U + (u32)(*at++ - '0');
+        pages += value;
+    }
+    return (pages + 128U) / 256U; /* 4 KiB pages */
+}
+
+/* Once a launcher, on the first Tools screen. */
+static int set_reserve_label(void) {
+    static char label[] = "RAM RESERVE:    MB";
+    u32 mib, at = 13U;
+    if (tools_item[TOOL_RESERVE] == label) return 0;
+    mib = read_reserve_mib();
+    if (!mib || mib > 999U) return 0;
+    if (mib >= 100U) label[at++] = (char)('0' + mib / 100U);
+    if (mib >= 10U) label[at++] = (char)('0' + mib / 10U % 10U);
+    label[at++] = (char)('0' + mib % 10U);
+    label[at++] = ' ';
+    label[at++] = 'M';
+    label[at++] = 'B';
+    label[at] = 0;
+    tools_item[TOOL_RESERVE] = label;
+    return 1;
+}
+
 /* The parts this card was made with (docs/CHOICES.md): a header, then one a
  * line, -name when left out, padded with spaces. A part that isn't listed is
  * on the card. */
@@ -5373,10 +5439,13 @@ static __attribute__((noinline)) u32 read_tools_hidden(void) {
  * start can change the rows. */
 static void refresh_tool_rows(void) {
     u32 hidden;
+    int changed;
     if (!storage_ready) return;
     hidden = read_tools_hidden();
-    if (hidden == tools_hidden) return;
-    selection = set_tools_hidden(hidden, tool_row[selection]);
+    changed = hidden != tools_hidden;
+    if (changed) selection = set_tools_hidden(hidden, tool_row[selection]);
+    changed |= set_reserve_label();
+    if (!changed) return;
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
     draw_content_and_status_update();
 }
@@ -5447,6 +5516,7 @@ static void draw_tool_setting(void) {
  * failed write puts the saved value back. */
 static void change_tool_setting(u32 index) {
     int failed;
+    if (index == TOOL_RESERVE) return;
     if (!storage_ready) {
         selected_status = "SETTINGS WAIT FOR THE CARD";
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -5868,6 +5938,7 @@ static void stage_selection_move(struct navigation_batch *batch,
                                  int direction, u32 steps) {
     u32 count = current_count();
     int cancel_help_was_visible = 0;
+    int note_was_visible = reserve_row_selected();
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
         BIRD_PROFILE_CANCEL_SELECTION();
     else
@@ -5887,6 +5958,9 @@ static void stage_selection_move(struct navigation_batch *batch,
     if (pending_launch.kind != PENDING_LAUNCH_NONE &&
         cancel_help_was_visible != current_selection_matches_pending())
         pending_render_invalid |= RENDER_INVALID_HELP;
+    if (note_was_visible != reserve_row_selected())
+        pending_render_invalid |= RENDER_INVALID_PENDING_STATUS |
+                                  RENDER_INVALID_HELP;
     batch->event_count++;
     BIRD_PROFILE_NAVIGATION_EVENT();
     selected_status = "DIRECT EVDEV INPUT READY";
@@ -5914,12 +5988,19 @@ static void move_selection(int direction, u32 steps) {
     commit_navigation_batch(&batch);
 }
 
+/* Before leaving Tools, so its line under the list goes with it. */
+static void clear_reserve_note(void) {
+    if (reserve_row_selected())
+        pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+}
+
 static __attribute__((noinline)) void open_recent(void) {
     recent_origin.view = view;
     recent_origin.selection = selection;
     recent_origin.active_system = active_system;
     recent_origin.active_media_category = active_media_category;
     recent_origin.media_section = media_section;
+    clear_reserve_note();
     view = VIEW_RECENT;
     selection = 0U;
     selected_status = "RECENT GAMES";
@@ -6000,6 +6081,7 @@ static int handle_back(void) {
         return 0;
     }
     if (view == VIEW_TOOLS) {
+        clear_reserve_note();
         view = VIEW_MAIN;
         selection = 4U;
         selected_status = "DIRECT FRAMEBUFFER READY";

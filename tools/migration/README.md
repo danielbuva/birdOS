@@ -434,6 +434,27 @@ the portable relationship report only after matching restored game and
 asset bytes. The original lists, artwork, metadata and unmatched objects
 remain in backup.
 
+**Verified source / host:** CoverPlayer (KNULLI stable and test launchers)
+uses separate [XDG state roots](https://github.com/heilmic/CoverPlayer/blob/350dd4ecf15dd745f56399abdcd2982cf74ac353/packaging/knulli/CoverPlayer.sh#L8-L11)
+and [test root](https://github.com/heilmic/CoverPlayer/blob/350dd4ecf15dd745f56399abdcd2982cf74ac353/packaging/knulli/CoverPlayer-Test.sh),
+with [SDL's organization/application suffix](https://github.com/libsdl-org/SDL/blob/release-2.32.10/src/filesystem/unix/SDL_sysfilesystem.c#L281-L324).
+Its [state writer](https://github.com/heilmic/CoverPlayer/blob/350dd4ecf15dd745f56399abdcd2982cf74ac353/src/persistence/file_progress_store.cpp#L13-L35),
+[collections and bookmarks](https://github.com/heilmic/CoverPlayer/blob/350dd4ecf15dd745f56399abdcd2982cf74ac353/src/persistence/file_progress_store.cpp#L65-L123)
+and [progress versions 1–3](https://github.com/heilmic/CoverPlayer/blob/350dd4ecf15dd745f56399abdcd2982cf74ac353/src/persistence/file_progress_store.cpp#L153-L205)
+are represented by a read-only preview. The application uses the exact
+[track path as media identity](https://github.com/heilmic/CoverPlayer/blob/350dd4ecf15dd745f56399abdcd2982cf74ac353/src/app/application.cpp#L814-L820).
+Match only verified `/userdata/` inventory paths, retain decimal positions,
+completion, bookmark ordering, language and collection roots, and keep
+the two profiles separate. An existing v2 collection file takes precedence
+even when empty. Unmatched/external tracks, unreviewed rows, and app state
+are explicitly held. The default `audiobooks/` MP3 and cover bytes map to
+`MEDIA/LISTEN/audiobooks/`; this does not install CoverPlayer, validate audio
+decoding, or translate player state to a different app. Application state
+is recoverable from its original verified objects. The ext4 SHARE simulation
+checks exact audio restoration to a separate target and unchanged source
+image and backup. muOS storage-role resolution and actual destination player
+compatibility require separate review.
+
 A first reverse-content adapter can reuse the same verified backup
 without changing its stored mapping. It matches canonical game systems
 to a unique existing KNULLI system directory and maps portable games,

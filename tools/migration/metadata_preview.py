@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 from adapters import classifier, _index
 from core import MigrationError, _portable, _relative, _root, verify_backup
 from favorites import _list_system, _source_game, MAX_GAMELIST_BYTES
+from coverplayer_preview import preview_coverplayer
 
 MAX_LIST_BYTES = 4 * 1024 * 1024
 ASSET_TAGS = ("image", "video", "marquee", "thumbnail", "fanart", "titleshot",
@@ -272,6 +273,8 @@ def preview_metadata(backup_dir):
               "retained": held, "installed": False,
               "notice": "Portable relationships only. Original objects retained; future destination "
                         "adapter must verify restored game and asset identities before publication."}
+    if preview.kind == "knulli":
+        result["coverplayer"] = preview_coverplayer(preview.archive, preview.records, _read_verified)
     if preview.kind == "paperplane":
         result["paperplane_media"], result["paperplane_unassociated"] = _paperplane_media(preview)
     return result

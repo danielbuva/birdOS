@@ -1,16 +1,24 @@
 # Wi-Fi
 
-State: **Tools > Wi-Fi is installed since build 12, tested on the host only.
-Nobody has joined a network with it on a handheld.** Until that
-happens Wi-Fi stays in the configurator's `hidden` list
+State: **Tools > Wi-Fi is installed since build 12, but builds 12 and 13 answer
+"No networks found" to the first scan.** The script read the list before the scan had ended.
+They also refused correct passwords. Both are fixed in source, not installed yet.
+With the fixed script on C from RAM (2026-12-23), dani joined a WPA2 network
+at the first try in 6 s. Afterwards `bird-network.sh start`, as PortMaster runs
+it, connected with the saved network by itself in 5.0 s, with an address, name
+lookup and HTTPS working (n=1 each). With the growing list and the new join steps, also from RAM
+on C, dani joined at the first try in 7 s (n=1). A real join picked within
+the first 2 s is not confirmed yet. Until the installed build passes the same
+Wi-Fi stays in the configurator's `hidden` list
 ([what it needs](CHOICES.md#before-an-option-appears-on-the-page)) and
-[ALPHA.md](ALPHA.md) keeps saying there is no way to join a network.
+[ALPHA.md](ALPHA.md) keeps saying joining is barely tested.
 
 ## What a person does
 
 1. Tools > Wi-Fi. The screen says "Looking for networks" while the radio
-   starts, then lists nearby networks: the connected one first, then by
-   signal. Open networks say OPEN. Enterprise (802.1X), WEP and OWE networks
+   starts, then adds nearby networks as they are found: the connected one
+   first, then by signal. The highlight stays on its network while the list
+   grows, and a network can be picked before the scan has ended. Open networks say OPEN. Enterprise (802.1X), WEP and OWE networks
    are greyed out with "This one needs a sign-in birdOS can't do yet".
 2. A on a network. An open one connects at once. Otherwise an on-screen
    keyboard asks for the password: three pages (lower case, upper case,
@@ -18,7 +26,7 @@ happens Wi-Fi stays in the configurator's `hidden` list
    DELETE and JOIN. A types, B deletes, Y changes page, X hides the
    password, START joins. B on an empty password goes back to the list.
 3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the
-   password and try again", where A brings the keyboard back with the
+   password, or move closer to the router", where A brings the keyboard back with the
    password still typed.
 4. Leaving the screen turns the radio off again before the menu returns.
    PortMaster uses the saved network automatically from then on.
@@ -30,22 +38,42 @@ happens Wi-Fi stays in the configurator's `hidden` list
 | Menu entry | `launcher/bird-launcher.c` | Tools > WI-FI, after Problem report and before the two settings rows (Import saves stays last). Exits with action 21 |
 | Supervisor | `kernel/rocknix/stock-root/supervisor.sh` `run_wifi` | Runs `bird-input-tester --wifi`, then `bird-network.sh stop`. Returns at once on a card without NetworkManager |
 | Screen | `launcher/bird-wifi-screen.h`, inside `bird-input-tester` | List, keyboard, messages. Runs `bird-network.sh` and reads its one answer |
-| Radio work | `kernel/rocknix/stock-root/bird-network.sh` `wifi-scan`, `wifi-join` | Starts the stack the way PortMaster's interactive start does, scans, writes and connects a profile |
+| List | `launcher/bird-wifi-radio.h`, inside the same program | Asks the kernel for scans over nl80211, without iwd, NetworkManager or `iw`. Channels 1, 6 and 11 first, then the other 2.4 GHz and non-DFS 5 GHz ones, then 12, 13 and DFS |
+| Radio work | `kernel/rocknix/stock-root/bird-network.sh` `wifi-start`, `wifi-join`, `wifi-scan` | Starts the stack behind the list, writes and connects a profile. `wifi-scan` is the slower list, used only when the kernel can't be asked |
+
+`wifi-start` begins once the list is in or a network is picked. `wifi-start picked`
+keeps NetworkManager and IWD from connecting to a saved network by themselves,
+since IWD then stops looking for the picked one. `wifi-join` first waits until
+NetworkManager lists the network (about 15 s at most, rescanning now and then).
+
+IWD joins a network it knows with its own copy of the password and never asks
+for the new one, so a mistyped password "worked" on C and replaced the right
+one in the saved profile. IWD's copies in `/var/lib/iwd` (tmpfs) now step aside
+to `/run/bird/wifi-aside` for a join, and `stop` brings them back, except the
+one a successful join replaced.
 
 `wifi-scan` prints one line per network, `in-use<TAB>signal<TAB>open|psk|sae|other<TAB>SSID hex`,
-strongest entry per name, at most 32. Names travel as hex, so any byte in a
+strongest entry per name, at most 32. `nmcli device wifi rescan` returns at
+once, so the script then watches IWD's `Scanning` state until the scan has
+ended, for at most about 16 s. Names travel as hex, so any byte in a
 name is safe and no name ever appears in a command, a log or an escape.
 
 `wifi-join SSID_HEX open|psk|sae` reads the password on stdin. It writes a
 NetworkManager keyfile, mode 0600, to
 `/storage/.config/NetworkManager/system-connections/bird-wifi-UUID.nmconnection`
 (ROCKNIX's `[keyfile] path`), with the name as a byte list and the password
-escaped the way NetworkManager's own writer does. It loads that one file,
-connects with `nmcli -w 30 connection up`, and accepts the result only when
+escaped the way NetworkManager's own writer does. It turns off automatic
+connection on `wlan0` for this session, loads that one file, connects with `nmcli -w 30 connection up`, and accepts the result only when
 `wlan0` is connected (state 100) **to that profile**. Then it replaces older
 `bird-wifi-*` profiles for the same name and syncs the file and its
 directory. On failure it removes the new profile, so a mistyped password
-never costs a network that already worked. WPA3-only networks use SAE;
+never costs a network that already worked. Automatic connection has to be off:
+loading the profile otherwise starts a connection that our `up` cancels. On C
+(build 13) that jammed the radio in the middle of authentication, and correct
+passwords were refused without the router being asked, until the stack
+restarted. NetworkManager reports that and a wrong password with the same
+words, so the screen can't tell them apart. A failure within 4 s never reached
+the password check, so the script tries again, three times at most. WPA3-only networks use SAE;
 WPA2/WPA3 transition networks use WPA-PSK.
 
 ## Against the priorities
@@ -54,11 +82,18 @@ WPA2/WPA3 transition networks use WPA-PSK.
   file read until a person picks Tools > Wi-Fi. The menu gains one item.
   Leaving the screen waits for `bird-network.sh stop` (it confirms the
   stack and radio are down, normally well under a second; measure on C).
+- **Time to the list.** On C from RAM (2026-12-23, build 13, n=2 opens): first
+  names after 1.2 s, all seven rows of the screen after 1.2 and 2.2 s. The
+  fixed script alone took 11.3 s, because IWD scans only about 5 s after it
+  starts. A network picked in the first seconds is known to the services 7 to
+  11 s after they start, mostly while the password is typed; an open network
+  picked that early waits for it. Leaving: 0.06 s to close, stack down after
+  0.3 to 0.4 s.
 - **Memory.** No resident process. The screen is part of the on-demand
-  input tester: 9,920 bytes more on disk, nothing resident when closed.
+  input tester: 16,752 bytes more on disk, nothing resident when closed.
 - **Battery.** The radio and the network stack run only while the screen is
   open, as they already do around PortMaster.
-- **Storage.** 9,920 bytes in `bird-input-tester` and about 9 KB of shell.
+- **Storage.** 16,752 bytes in `bird-input-tester` and about 14 KB of shell.
   A build with `-DBIRD_NO_WIFI` is byte for byte the input tester without
   this work (checked by `test-wifi-screen-c.sh`).
 - **Correctness and data.** The password never appears in argv, the log or
@@ -95,7 +130,9 @@ WPA2/WPA3 transition networks use WPA-PSK.
   Where `nmcli` exists it also reads the written profile with
   `nmcli --offline` and checks it holds the same name and password
   (passes with NetworkManager 1.46; the device has 1.51.4).
-- `kernel/rocknix/tests/test-wifi-screen-c.sh`: drives the real screen with
+  Also IWD's copies stepping aside and coming back, and `wifi-start`.
+- `kernel/rocknix/tests/test-wifi-screen-c.sh`: a simulated kernel feeds the
+  growing list (truncated answers, busy radio, security kinds). It also drives the real screen with
   scripted presses and a fake helper, checks the arguments, that the password
   goes only to stdin, the keyboard covers every printable character, and the
   AArch64 builds with and without Wi-Fi.
@@ -103,10 +140,10 @@ WPA2/WPA3 transition networks use WPA-PSK.
 
 ## Needs C (or B)
 
-1. Tools > Wi-Fi on a fresh card: the list appears, and `network-latest.log`
-   shows the wifi-scan steps. Time from A to the list.
-2. Join a WPA2 network, then a wrong password (message, the old profile
-   still in `system-connections`), then an open network if one is near.
+1. Tools > Wi-Fi in the first build with the fix: the first names appear within
+   about 2 s and the list fills while it is on screen.
+2. Join a WPA2 network, once picked within 2 s of opening the screen, then a wrong password (message, the old profile
+   still in `system-connections`, also for a network that is already saved), then an open network if one is near.
 3. `nmcli -g GENERAL.STATE,GENERAL.CON-UUID device show wlan0` prints two
    lines on 1.51.4 (the join check depends on it).
 4. After leaving the screen: radio soft-blocked, NetworkManager and iwd

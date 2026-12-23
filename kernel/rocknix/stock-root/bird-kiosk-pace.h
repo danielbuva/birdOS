@@ -23,10 +23,11 @@
 #include <stdlib.h>
 #include <time.h>
 
-/* How long before the predicted refresh the commit starts. It covers the
- * timer's millisecond rounding, waking the kiosk, a GPU composite when the
- * OSD is up and the atomic commit. Provisional until measured on a unit. */
-#define KIOSK_COMMIT_LEAD_MS 3
+/* How long before the predicted refresh the commit starts. 0 never waits: the
+ * build's setting until a game shows a clear gain (docs/FRAME_LATENCY.md).
+ * Trials set 3, which covers the timer's millisecond rounding, waking the
+ * kiosk, a GPU composite when the OSD is up and the atomic commit. */
+#define KIOSK_COMMIT_LEAD_MS 0
 #define KIOSK_COMMIT_LEAD_MAX_MS 15
 
 /* Pictures in a row that must be in time before the kiosk waits for them: at

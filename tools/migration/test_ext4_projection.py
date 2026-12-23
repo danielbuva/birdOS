@@ -30,7 +30,7 @@ class Ext4ProjectionTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def image(self):
+    def image(self, extra=None):
         source = self.root / "source"
         source.mkdir()
         entries = {
@@ -39,6 +39,7 @@ class Ext4ProjectionTests(unittest.TestCase):
             "saves/gb/Cloud Game.srm": b"test-only save",
             "system/readme.txt": b"sample configuration",
         }
+        entries.update(extra or {})
         for relative, value in entries.items():
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,6 +83,35 @@ class Ext4ProjectionTests(unittest.TestCase):
         with self.assertRaises(Ext4ProjectionError):
             project_ext4(image, output)
         self.assertEqual(digest(image), before)
+
+    def test_coverplayer_audio_and_state_from_regular_share_image(self):
+        from adapters import classifier
+        from core import backup, inventory, restore, verify_backup
+        from metadata_preview import preview_metadata
+        audio = "audiobooks/My Book/first.mp3"
+        state = "system/configs/coverplayer/CoverPlayer/CoverPlayer/progress-v1.txt"
+        content = b"original test-only audio bytes"
+        progress = b'COVERPLAYER_PROGRESS 3\nLAST "/userdata/audiobooks/My Book/first.mp3"\nROOT "/userdata/audiobooks"\n"/userdata/audiobooks/My Book/first.mp3" 7.25 0\n'
+        image, _ = self.image({audio: content, state: progress})
+        original = digest(image)
+        source = self.root / "projected"
+        project_ext4(image, source)
+        manifest = inventory(source, classifier("knulli"), firmware="knulli")
+        archive = self.root / "backup"
+        backup(source, archive, manifest)
+        shutil.rmtree(source)
+        report = preview_metadata(archive)
+        row = report["coverplayer"][0]["files"][0]["entries"][0]
+        self.assertEqual(row["position_seconds"], "7.25")
+        self.assertEqual(row["source_sha256"], hashlib.sha256(content).hexdigest())
+        target = self.root / "fresh-target"
+        target.mkdir()
+        restore(archive, target)
+        self.assertEqual((target / "MEDIA/LISTEN" / audio).read_bytes(), content)
+        self.assertFalse((target / state).exists())
+        self.assertEqual((archive / "objects" / hashlib.sha256(progress).hexdigest()).read_bytes(), progress)
+        self.assertEqual(verify_backup(archive), manifest)
+        self.assertEqual(digest(image), original)
 
     def test_read_only_fsck_nonclean_result_refuses_projection(self):
         image, _ = self.image()

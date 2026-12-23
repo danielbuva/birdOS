@@ -454,6 +454,11 @@ int main(void) {
                         framebuffer[140U * BIRD_DEVICE_FB_WIDTH + 90U] == 0x00240a12U,
                     "problem report screen did not draw its title and panel");
         draw_report_result(0);
+        draw_part_result("ARCADE", 0);
+        ok &= check(framebuffer[60U * BIRD_DEVICE_FB_WIDTH + 90U] == 0x00efe2d9U &&
+                        framebuffer[140U * BIRD_DEVICE_FB_WIDTH + 90U] == 0x00240a12U,
+                    "missing part screen did not draw its title and panel");
+        draw_part_result("BOOKS", 1);
     }
 
     if (!ok) return 1;

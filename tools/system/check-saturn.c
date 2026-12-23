@@ -84,7 +84,7 @@ void __wrap_ScspClock(u64 n)
    clocked = 0;
    if (step && batch) ScspLockThread();
 }
-int __real_YabThreadStart(unsigned, void *(*), void *);
+int __real_YabThreadStart(unsigned, void *(*)(void *), void *);
 int __wrap_YabThreadStart(unsigned id, void *(*f)(void *), void *arg)
 {
    if (id == YAB_THREAD_SCSP) started = 1;

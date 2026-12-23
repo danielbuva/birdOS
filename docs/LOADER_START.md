@@ -143,6 +143,7 @@ and voltages stay as they are.
 | Instructions come uncached from on-chip memory: nothing turns the instruction cache on | Turn it on after RAM setup, so that training runs as today | Unknown, helps the card loop below most |
 | The CPU moves the card data itself, 4 bytes per step, about 108,000 steps | Let the card controller write to RAM | Unknown. At best the card's own 18 ms remain |
 | Fixed card waits of 6 ms, and up to 1 ms between readiness checks | Shorter waits as in [card-quick](../kernel/uboot-fast/jump/patches/card-quick.patch). Here the card was just used by the boot ROM, but no failure history exists for it | Up to about 6 ms |
+| **Resetting the power chip's I2C bus waits 20 ms.** The source comment says 2 ms, and PaperPlane has the same wait | [twsi-reset-2ms](../kernel/uboot-fast/jump/patches/twsi-reset-2ms.patch), written, in no loader | 18 ms, from the linked code |
 | The header sector is read twice | Keep the first copy | Under 1 ms |
 | The first stage is padded from 37,840 to 40,960 bytes, which the ROM reads too | Smaller padding. It also moves everything behind it | Unknown, small |
 
@@ -165,9 +166,18 @@ still list as waste. Source only: none of them was built or timed here.
 | 2004-no-kernel-move | `kernel_addr_r` 0x40200000, so `booti` runs the Image where it lands | Already here: `jump/build.sh` sets 0x40200000 |
 | 2005-lz4-word-copies | U-Boot's LZ4 built without strict alignment, fixed-size copies inlined | Already replaced: our stream decoder decodes while the card reads, and zstd is a choice |
 
+**Measured on B, 2026-12-22:** after a power-on PaperPlane reaches U-Boot proper
+285 ms after the counter starts (n=1), `fe50103b` 492 ms (n=5). On restarts it is 169
+against 372. Its parts are read straight to
+their address and its first stage has the instruction cache on
+([steps](PAPERPLANE_BOOT.md#their-first-stage-step-by-step)). `fit-direct` alone has not run.
+
 PaperPlane is GPL-3.0-or-later, but its THIRD_PARTY.md says its U-Boot changes
 keep their GPL-2.0 terms, the same as U-Boot. Check each patch's own header
 before copying it.
+
+**Proposed 2026-12-23:** try `fit-direct`, the instruction cache and the 2 ms wait as
+[one file](PAPERPLANE_BOOT.md#1-one-first-stage-loader), so dani is needed once.
 
 A new first stage still needs dani's approval of its exact digest, as above.
 Deep sleep's loader ([DEEP_SLEEP](DEEP_SLEEP.md)) is the next time the first

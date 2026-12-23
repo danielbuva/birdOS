@@ -21,10 +21,49 @@ FDT_NOP = 4
 FDT_END = 9
 
 
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def zstd_content_size(frame: bytes) -> int:
+    """The decoded size a zstd frame declares. The loader decodes one frame,
+    block by block, straight to the Linux address, so refuse what it would
+    not take: a dictionary, a missing size or anything after the frame."""
+    if len(frame) < 6 or frame[:4] != ZSTD_MAGIC:
+        raise ValueError("kernel is not a zstd frame")
+    descriptor = frame[4]
+    if descriptor & 0x08 or descriptor & 0x03:
+        raise ValueError("zstd kernel uses a reserved bit or a dictionary")
+    single = descriptor & 0x20
+    width = (0 if not single else 1, 2, 4, 8)[descriptor >> 6]
+    if not width:
+        raise ValueError("zstd kernel does not declare its size")
+    at = 5 + (0 if single else 1)
+    if len(frame) < at + width:
+        raise ValueError("zstd kernel header is cut short")
+    return int.from_bytes(frame[at:at + width], "little") + (256 if width == 2 else 0)
+
+
+def decode_kernel(frame: bytes, output_limit: int) -> bytes:
+    """Decode the stored kernel, LZ4 or zstd, as the loader tells them apart:
+    by the first four bytes."""
+    if frame[:4] != ZSTD_MAGIC:
+        return lz4.parse_lz4_frame(frame, output_limit=output_limit).output
+    import subprocess
+    size = zstd_content_size(frame)
+    if not 0 < size <= output_limit:
+        raise ValueError("uncompressed kernel does not fit before the staging buffer")
+    # The reference decoder stops with an error on a bad checksum or on
+    # bytes after the one frame that are not another frame.
+    image = subprocess.run(["zstd", "-q", "-d", "-c"], input=frame, stdout=subprocess.PIPE, check=True).stdout
+    if len(image) != size:
+        raise ValueError("zstd kernel holds more than one frame or the wrong size")
+    return image
+
+
 def validate_kernel(frame: bytes, temporary: int, compressed_bound: int) -> int:
     if not 0 < len(frame) <= compressed_bound or LINUX_LOAD + compressed_bound > temporary:
         raise ValueError("compressed kernel does not fit the staging window")
-    return validate_image(lz4.parse_lz4_frame(frame, output_limit=temporary - LINUX_LOAD).output, temporary)
+    return validate_image(decode_kernel(frame, temporary - LINUX_LOAD), temporary)
 
 
 def validate_image(image: bytes, temporary: int) -> int:

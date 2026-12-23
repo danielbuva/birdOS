@@ -283,7 +283,7 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
-for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-wait-tf1; do
+for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-release-verify bird-wait-tf1; do
 	CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 		sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 		--build "$WORKER" --object "$WORK/$WORKER.o" \
@@ -602,7 +602,7 @@ for MARKER in card_mode release_loader release_loader_done done; do
 	[ "$(grep -Fc "printf \"bird-init step=$MARKER\\n\" >/dev/kmsg || :" "$PAYLOAD/init")" = 1 ] || \
 		fail "init marker count changed: $MARKER"
 done
-for MARKER in storage_image storage_policy storage_namespace storage_services storage_done; do
+for MARKER in storage_image storage_namespace storage_done; do
 	[ "$(grep -Fxc "printf 'bird-init step=$MARKER\\n' >/dev/kmsg || :" \
 		"$ROOT/kernel/rocknix/stock-root/mount-storage.sh")" = 1 ] || \
 		fail "storage marker count changed: $MARKER"
@@ -718,6 +718,8 @@ cmp "$PAYLOAD/opt/bird/bird-fat-check" "$VERIFY/opt/bird/bird-fat-check" || \
 	fail 'verified card file-name check changed'
 cmp "$PAYLOAD/opt/bird/bird-sha256" "$VERIFY/opt/bird/bird-sha256" || \
 	fail 'verified batch SHA-256 helper changed'
+cmp "$PAYLOAD/opt/bird/bird-release-verify" "$VERIFY/opt/bird/bird-release-verify" || \
+	fail 'verified release check changed'
 cmp "$PAYLOAD/opt/bird/bird-wait-tf1" "$VERIFY/opt/bird/bird-wait-tf1" || \
 	fail 'verified TF1 wait helper changed'
 cmp "$LAUNCHER" "$VERIFY/opt/bird/bird-launcher" || \

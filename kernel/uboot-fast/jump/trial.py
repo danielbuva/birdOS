@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Start an installed but not selected build once, from memory (A and B only).
+
+  trial.py BOOT PAYLOAD OUT          start the build in BOOT (its boot/ tree)
+  trial.py BOOT PAYLOAD OUT --hang   the same, but nobody feeds the watchdog
+
+The card's selector keeps naming the working build, so any restart returns to
+it. BOOT's exact KERNEL and early archive start. Only the device tree differs:
+its watchdog node is disabled, so Linux's driver never stops the 16 s timer
+that birdjump started. This program feeds the timer over USB. A hang anywhere
+before the USB link is up, or in the system later, restarts the handheld into
+the working build. Nobody has to press a button.
+
+Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
+PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
+"""
+import argparse, os, re, runpy, shlex, struct, subprocess, sys, tempfile, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+LBA = b"bird_fat_lba=11111111"
+IMAGE = "/run/bird-data/Bird/lab/trial.img"
+NODE = "/soc/watchdog@30090a0"
+FEED = 45  # Seconds one feeding lasts. The Mac renews it while all is well.
+
+
+def ssh(command, data=None, check=True, timeout=600):
+    done = subprocess.run([ROOT / "bird-usb.sh", "ssh", command], input=data, capture_output=True, timeout=timeout)
+    if check and done.returncode:
+        raise SystemExit(f"on the unit: {command[:60]}: {done.stderr.decode(errors='replace').strip()[-400:]}")
+    return done.stdout.decode(errors="replace").strip()
+
+
+def device_tree(blob):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "board.dtb"
+        path.write_bytes(blob)
+        subprocess.run(["fdtput", "-t", "s", path, NODE, "status", "disabled"], check=True)
+        if subprocess.check_output(["fdtget", path, NODE, "status"], text=True).strip() != "disabled":
+            raise SystemExit("the watchdog node is still enabled")
+        return path.read_bytes()
+
+
+def image(boot):
+    """A one-piece FAT volume with what the loader reads. Nothing else uses it."""
+    fat32 = runpy.run_path(str(ROOT / "kernel/rocknix/trim/check-release-boot.py"))["fat32_prefix"]
+    disk = fat32(b"BIRDTRIAL"[:8], cluster=2)
+    reserved, sectors = 32, 1016
+    root, free = reserved + 2 * sectors, 3
+    selector = (boot / "extlinux/extlinux.conf").read_text()
+    release, = re.findall(r"\bbird_release=(\S+)", selector)
+    append, = re.findall(r"^\s*APPEND .*$", selector, re.M)
+    conf = f"LABEL BIRD\n  LINUX /KERNEL\n  INITRD /INITRD\n  FDT /BOARD.DTB\n{append}\n".encode()
+    rows = b""
+    for name, data in ((b"KERNEL     ", (boot / "KERNEL").read_bytes()),
+                       (b"INITRD     ", (boot / "bird-initramfs.cpio.gz").read_bytes()),
+                       (b"BOARD   DTB", device_tree((boot / "dtb.img").read_bytes())),
+                       (b"TRIAL   CON", conf)):
+        count = max(1, (len(data) + 1023) // 1024)
+        first, free = free, free + count
+        for i in range(first, free):
+            for table in (reserved, reserved + sectors):
+                struct.pack_into("<I", disk, table * 512 + 4 * i, i + 1 if i < free - 1 else 0xfffffff)
+        at = (root + (first - 2) * 2) * 512
+        disk.extend(bytes(max(0, at + count * 1024 - len(disk))))
+        disk[at:at + len(data)] = data
+        rows += struct.pack("<11sB8xH4xHI", name, 0x20, first >> 16, first & 0xffff, len(data))
+    disk[root * 512 + 32:root * 512 + 32 + len(rows)] = rows
+    return release, bytes(disk)
+
+
+# Where the file lies on the card, read back from the card itself.
+EXTENT = r"""
+import fcntl, hashlib, os, struct
+f = open("%s", "rb"); size = os.fstat(f.fileno()).st_size
+block = struct.unpack("i", fcntl.ioctl(f, 2, bytes(4)))[0]
+at = [struct.unpack("i", fcntl.ioctl(f, 1, struct.pack("i", i)))[0] for i in range(-(-size // block))]
+assert at[0] and all(b == a + 1 for a, b in zip(at, at[1:])), "the file is in several pieces"
+part = os.stat(f.fileno()).st_dev
+start = int(open("/sys/dev/block/%%d:%%d/start" %% (os.major(part), os.minor(part))).read())
+lba = start + at[0] * (block // 512)
+raw = open("/dev/mmcblk0", "rb"); raw.seek(lba * 512)
+print(lba, hashlib.sha256(raw.read(size)).hexdigest())
+""" % IMAGE
+
+START = r"""set -eu
+cd /run/birdjump
+grep -q 'rg34xx-sp' /proc/device-tree/compatible
+dmesg | grep -q 'All CPU(s) started at EL2'
+insmod ./birdjump.ko payload=/run/birdjump/payload.bin
+p=/sys/devices/system/cpu/cpufreq/policy0
+echo userspace >$p/scaling_governor; echo 1008000 >$p/scaling_setspeed
+for c in 1 2 3; do echo 0 >/sys/devices/system/cpu/cpu$c/online; done
+[ "$(cat /sys/devices/system/cpu/online)" = 0 ]; [ "$(cat $p/scaling_cur_freq)" = 1008000 ]
+sync; echo 1 >/sys/module/birdjump/parameters/armed
+systemctl --no-block start reboot.target
+"""
+
+# Refuses when Linux's driver has the timer: then a hang would not restart.
+FEEDER = r"""[ -e /sys/class/watchdog/watchdog0 ] && exit 3
+[ $(($(devmem 0x030090b8 32) & 1)) = 1 ] || exit 4
+devmem 0x030090b0 32 0x14af
+cut -d. -f1 /proc/uptime | { read -r t; echo $((t + %d)) >/run/bird-trial.new; mv /run/bird-trial.new /run/bird-trial; }
+[ -e /run/bird-trial-feeds ] && exit 0
+: >/run/bird-trial-feeds
+setsid sh -c 'while [ $(cut -d. -f1 /proc/uptime) -lt $(cat /run/bird-trial) ]; do devmem 0x030090b0 32 0x14af; sleep 2; done' </dev/null >/dev/null 2>&1 &
+""" % FEED
+
+
+def boot_id():
+    try:
+        return ssh("cat /proc/sys/kernel/random/boot_id", check=False, timeout=8)
+    except subprocess.TimeoutExpired:
+        return ""
+
+
+def wait(previous, limit):
+    end = time.time() + limit
+    while time.time() < end:
+        now = boot_id()
+        if now and now != previous:
+            return now
+        time.sleep(.3)
+    raise SystemExit(f"no link after {limit} s")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("boot", type=Path)
+    parser.add_argument("payload", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--hang", action="store_true", help="never feed: the restart must come by itself")
+    parser.add_argument("--check", help="shell command that must pass in the trial")
+    parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
+    args = parser.parse_args()
+    module = Path(os.environ.get("BIRDJUMP_KO", HERE / "birdjump.ko")).read_bytes()
+    payload = args.payload.read_bytes()
+    if payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
+        raise SystemExit("not a trial payload")
+    release, disk = image(args.boot)
+    # Never on C, whose CPUs must stay as they are.
+    if os.environ.get("BIRD_USB_SLOT") not in ("1", "2"):
+        raise SystemExit("trials from memory run on A and B only")
+    selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
+    if selected == release:
+        raise SystemExit("the card already selects this build: a restart would not leave it")
+    same = "cd /flash/bird-releases/%s && sha256sum KERNEL bird-initramfs.cpio.gz deploy-manifest.tsv" % shlex.quote(release)
+    ours = subprocess.check_output(["shasum", "-a", "256", "KERNEL", "bird-initramfs.cpio.gz", "deploy-manifest.tsv"],
+                                   cwd=args.boot, text=True).split()
+    if ssh(same).split() != ours:
+        raise SystemExit("the build on the card is another one")
+    args.out.mkdir(parents=True)
+    keep = lambda name, command: (args.out / name).write_text(ssh(command, check=False) + "\n")
+    battery, power = ssh("cat /sys/class/power_supply/battery/capacity /sys/class/power_supply/axp20x-usb/online").split()
+    if int(battery) < 30 or power != "1":
+        raise SystemExit("needs external power and 30 %")
+    keep("before.txt", "dmesg; cat /run/bird/log/init")
+
+    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} && fallocate -l {len(disk)} {IMAGE}; cat >{IMAGE} && sync", disk)
+    lba, sha = ssh("python3 -", EXTENT.encode()).split()
+    import hashlib
+    if sha != hashlib.sha256(disk).hexdigest():
+        raise SystemExit("the card holds other bytes than were sent")
+    payload = payload.replace(LBA, b"bird_fat_lba=%08x" % int(lba))
+    ssh("mkdir -p /run/birdjump")
+    for name, data in (("birdjump.ko", module), ("payload.bin", payload), ("start.sh", START.encode())):
+        ssh(f"cat >/run/birdjump/{name}", data)
+    working = boot_id()
+    ssh("sh /run/birdjump/start.sh")
+    begin = time.time()
+    trial = wait(working, 60)
+    running = lambda: ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline")
+    if running() != release:
+        raise SystemExit(f"{running()} answered instead: the trial did not come up")
+    print(f"{release} answered after {time.time() - begin:.0f} s")
+    if args.hang:
+        wait(trial, 90)
+        took = time.time() - begin
+        if running() != selected:
+            raise SystemExit("restarted into another build")
+        print(f"not fed: back in {selected} {took:.0f} s after the start")
+    else:
+        ssh(FEEDER)
+        good, end = False, time.time() + args.minutes * 60
+        while time.time() < end:
+            if boot_id() != trial:
+                raise SystemExit("the trial restarted")
+            ssh(FEEDER)
+            time.sleep(10)
+        keep("trial.txt", "dmesg; cat /run/bird/log/init; ps")
+        ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
+        good = "application-contract-ready" in ready and len(ready.split()) >= 2
+        if good and args.check:
+            good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
+        # The normal way out, so the data partition is unmounted.
+        ssh("systemctl --no-block start reboot.target")
+        wait(trial, 90)
+        if running() != selected:
+            raise SystemExit("restarted into another build")
+        print("trial passed" if good else "trial FAILED", f"and back in {selected}")
+    ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
+    return 0 if args.hang or good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

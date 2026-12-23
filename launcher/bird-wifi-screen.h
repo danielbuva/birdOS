@@ -4,9 +4,12 @@
  * Included by bird-input-tester.c, so it shares that program's syscalls,
  * framebuffer and gamepad discovery and adds no binary, process or service
  * of its own. A build without Wi-Fi defines BIRD_NO_WIFI and carries none of
- * it. The radio work belongs to bird-network.sh: "wifi-scan" prints one line
- * per network and "wifi-join" saves and connects one profile, reading the
- * password on stdin so it never appears in a command line or a log. The
+ * it. The list comes straight from the kernel (bird-wifi-radio.h) and grows
+ * while the scan runs. bird-network.sh does the rest: "wifi-start" brings up
+ * the services once a network is picked or the scan has ended, and "wifi-join"
+ * saves and connects one profile, reading the password on stdin so it never
+ * appears in a command line or a log. "wifi-scan" lists through the services
+ * when the kernel can't be asked, as after a failed driver start. The
  * supervisor stops the network when this screen exits, so the radio is on
  * only while the screen is open. Nothing here runs at boot or in the menu.
  */
@@ -164,6 +167,8 @@ static char *const *wifi_envp;
 static const char *wifi_argv[6];
 static struct wifi_network wifi_networks[WIFI_MAX_NETWORKS];
 static char wifi_output[WIFI_OUTPUT_MAX];
+
+#include "bird-wifi-radio.h"
 
 static void wifi_draw_character(int x, int y, u8 c, int scale, u32 color) {
     const u8 *rows = wifi_font[(c >= 0x20U && c < 0x7fU ? c : '?') - 0x20U];
@@ -352,6 +357,11 @@ struct wifi_screen {
     int key_row;
     int key_column;
     int hidden;
+    int message_looking; /* "LOOKING FOR NETWORKS" is on screen */
+    long services;       /* the running wifi-start, or 0 */
+    int services_up;
+    struct wifi_radio radio;
+    struct wifi_network chosen; /* the list may move while a password is typed */
     int password_length;
     char password[WIFI_PASSWORD_MAX + 1];
 };
@@ -359,6 +369,39 @@ struct wifi_screen {
 #define WIFI_VIEW_LIST 0
 #define WIFI_VIEW_KEYBOARD 1
 #define WIFI_VIEW_MESSAGE 2
+
+/* Bring up what joining needs, beside the screen. */
+static void wifi_services_start(struct wifi_screen *screen, int picked) {
+    long pid;
+    if (screen->services || screen->services_up) return;
+    wifi_argv[0] = "bash";
+    wifi_argv[1] = WIFI_HELPER;
+    wifi_argv[2] = "wifi-start";
+    wifi_argv[3] = picked ? "picked" : 0;
+    wifi_argv[4] = 0;
+    pid = syscall6(220, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
+    if (pid == 0) {
+        long null = sys_open("/dev/null", O_RDWR);
+        (void)syscall6(24, null, 0, 0, 0, 0, 0);
+        (void)syscall6(24, null, 1, 0, 0, 0, 0);
+        (void)syscall6(24, null, 2, 0, 0, 0, 0);
+        (void)syscall6(221, (long)WIFI_SHELL, (long)wifi_argv, (long)wifi_envp, 0, 0, 0);
+        sys_exit(127);
+    }
+    if (pid > 0) screen->services = pid;
+}
+
+/* The start must have ended before a join, a new scan or the stop on exit. */
+static void wifi_services_wait(struct wifi_screen *screen) {
+    int status = 0;
+    long result;
+    if (!screen->services) return;
+    do {
+        result = syscall6(260, screen->services, (long)&status, 0, 0, 0, 0);
+    } while (result == -EINTR);
+    screen->services = 0;
+    screen->services_up = result > 0 && status == 0;
+}
 
 static void wifi_clear(void) {
     rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, WIFI_COLOR_BACKGROUND);
@@ -420,8 +463,21 @@ static void wifi_list_status(const struct wifi_screen *screen) {
     const struct wifi_network *network = &wifi_networks[screen->selected];
     wifi_line(400, network->security == WIFI_OTHER
                        ? "THIS ONE NEEDS A SIGN-IN BIRDOS CAN'T DO YET"
-                       : (network->security == WIFI_OPEN ? "OPEN NETWORK, NO PASSWORD" : ""),
+                       : (network->security == WIFI_OPEN
+                              ? "OPEN NETWORK, NO PASSWORD"
+                              : (screen->radio.scanning ? "STILL LOOKING..." : "")),
               2, COLOR_MUTED);
+}
+
+/* What each row shows, so a growing list redraws only the rows that changed. */
+static struct wifi_network wifi_shown[WIFI_LIST_ROWS];
+static int wifi_shown_selected[WIFI_LIST_ROWS];
+
+static void wifi_show_row(const struct wifi_screen *screen, int index) {
+    int row = index - screen->top;
+    radio_copy(&wifi_shown[row], &wifi_networks[index], sizeof(wifi_shown[row]));
+    wifi_shown_selected[row] = index == screen->selected;
+    wifi_draw_row(screen, index);
 }
 
 static void wifi_draw_list(struct wifi_screen *screen) {
@@ -429,7 +485,7 @@ static void wifi_draw_list(struct wifi_screen *screen) {
     screen->view = WIFI_VIEW_LIST;
     wifi_clear();
     for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++)
-        wifi_draw_row(screen, index);
+        wifi_show_row(screen, index);
     wifi_list_status(screen);
     wifi_draw_text(50, 440, "A JOIN   Y SCAN AGAIN   B BACK", 2, WIFI_COLOR_BAR);
 }
@@ -445,9 +501,49 @@ static void wifi_list_move(struct wifi_screen *screen, int step) {
         wifi_draw_list(screen);
         return;
     }
-    wifi_draw_row(screen, previous);
-    wifi_draw_row(screen, screen->selected);
+    wifi_show_row(screen, previous);
+    wifi_show_row(screen, screen->selected);
     wifi_list_status(screen);
+}
+
+static void wifi_update_rows(struct wifi_screen *screen, int shown) {
+    int index;
+    for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++) {
+        int row = index - screen->top;
+        if (row < shown && radio_same(&wifi_shown[row], &wifi_networks[index]) &&
+            wifi_shown[row].signal == wifi_networks[index].signal &&
+            wifi_shown[row].in_use == wifi_networks[index].in_use &&
+            wifi_shown[row].security == wifi_networks[index].security &&
+            wifi_shown_selected[row] == (index == screen->selected))
+            continue;
+        wifi_show_row(screen, index);
+    }
+    wifi_list_status(screen);
+}
+
+/* Take in what the radio heard. The highlight stays on its network, so a
+ * press always means the name the person was looking at. */
+static void wifi_grow_list(struct wifi_screen *screen) {
+    struct wifi_network held;
+    int before = screen->count;
+    int top = screen->top;
+    int index;
+    if (before) radio_copy(&held, &wifi_networks[screen->selected], sizeof(held));
+    if (!radio_collect(&screen->radio, wifi_networks, &screen->count)) return;
+    radio_sort(wifi_networks, screen->count);
+    if (before)
+        for (index = 0; index < screen->count; index++)
+            if (radio_same(&held, &wifi_networks[index])) screen->selected = index;
+    if (screen->selected < screen->top) screen->top = screen->selected;
+    if (screen->selected >= screen->top + WIFI_LIST_ROWS)
+        screen->top = screen->selected - WIFI_LIST_ROWS + 1;
+    if (screen->message_looking) {
+        screen->message_looking = 0;
+        wifi_draw_list(screen);
+    } else if (screen->view == WIFI_VIEW_LIST) {
+        if (screen->top != top) wifi_draw_list(screen);
+        else wifi_update_rows(screen, before - top < WIFI_LIST_ROWS ? before - top : WIFI_LIST_ROWS);
+    }
 }
 
 static void wifi_key_box(int row, int column, int *x, int *y, int *width) {
@@ -596,8 +692,77 @@ static u16 wifi_next_press(int input) {
     }
 }
 
+/* The next press, while the list grows by itself. */
+static u16 wifi_wait_press(struct wifi_screen *screen) {
+    struct wifi_radio *radio = &screen->radio;
+    for (;;) {
+        static const struct timespec often = {0, 100000000L};
+        static const struct timespec seldom = {0, 500000000L};
+        struct pollfd poll[2];
+        long result;
+        int ended = 0;
+        if (!radio->scanning && !radio->link_until) return wifi_next_press(screen->input);
+        poll[0].fd = screen->input;
+        poll[1].fd = radio->events;
+        poll[0].events = poll[1].events = POLLIN;
+        poll[0].revents = poll[1].revents = 0;
+        result = sys_ppoll(poll, 2, radio->scanning ? &often : &seldom);
+        if (result == -EINTR) continue;
+        if (result < 0) return 0;
+        if (poll[0].revents) {
+            struct input_event event;
+            if (!(poll[0].revents & POLLIN)) return 0;
+            result = sys_read(screen->input, &event, sizeof(event));
+            if (result == -EINTR || result == -EAGAIN) continue;
+            if (result != sizeof(event)) return 0;
+            if (event.type == EV_KEY && event.value == 1) return event.code;
+            continue;
+        }
+        if (poll[1].revents) ended = radio_event(radio);
+        if (radio->scanning) {
+            wifi_grow_list(screen);
+            radio_step(radio, ended);
+            if (radio->scanning) continue;
+            /* Everything was heard. A saved network now connects by itself. */
+            wifi_services_start(screen, 0);
+            radio->link_until = radio_now() + RADIO_LINK_LIMIT_NS;
+            if (screen->message_looking) {
+                screen->message_looking = 0;
+                wifi_message("NO NETWORKS FOUND", 0, 0, "Y SCAN AGAIN   B BACK", COLOR_TEXT);
+            } else if (screen->view == WIFI_VIEW_LIST) {
+                wifi_list_status(screen);
+            }
+        } else {
+            wifi_grow_list(screen);
+            if (screen->count && wifi_networks[0].in_use) radio->link_until = 0;
+            if (radio_now() > radio->link_until) radio->link_until = 0;
+        }
+    }
+}
+
+/* A network was picked: its password comes first, the services meanwhile. */
+static const struct wifi_network *wifi_choose(struct wifi_screen *screen) {
+    radio_copy(&screen->chosen, &wifi_networks[screen->selected], sizeof(screen->chosen));
+    if (screen->chosen.security == WIFI_OTHER) return 0;
+    screen->radio.scanning = 0;
+    screen->radio.link_until = 0;
+    wifi_services_start(screen, 1);
+    return &screen->chosen;
+}
+
 static int wifi_scan(struct wifi_screen *screen) {
     int status;
+    wifi_services_wait(screen);
+    screen->count = 0;
+    screen->selected = 0;
+    screen->top = 0;
+    screen->view = WIFI_VIEW_MESSAGE;
+    wifi_message("LOOKING FOR NETWORKS", 0, 0, "B BACK", COLOR_TEXT);
+    if (radio_open(&screen->radio)) {
+        screen->message_looking = 1;
+        radio_ask(&screen->radio);
+        return 0;
+    }
     wifi_message("LOOKING FOR NETWORKS", 0, "TURNING WI-FI ON", 0, COLOR_TEXT);
     status = wifi_helper("wifi-scan", 0, 0, 0, 0);
     wifi_drain_input(screen->input);
@@ -606,6 +771,7 @@ static int wifi_scan(struct wifi_screen *screen) {
         : 0;
     screen->selected = 0;
     screen->top = 0;
+    screen->services_up = status == 0;
     screen->view = WIFI_VIEW_MESSAGE;
     if (status != 0) {
         wifi_message(status == 69 ? "WI-FI DIDN'T START" : "COULDN'T LOOK FOR NETWORKS", 0,
@@ -626,6 +792,7 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
     static const char *const kinds[3] = {"open", "psk", "sae"};
     int status;
     wifi_message("CONNECTING TO", network, "THIS CAN TAKE UP TO 30 SECONDS", 0, COLOR_TEXT);
+    wifi_services_wait(screen);
     status = wifi_helper("wifi-join", network->hex, kinds[network->security],
                          network->security == WIFI_OPEN ? 0 : screen->password,
                          screen->password_length);
@@ -638,7 +805,7 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
     }
     wifi_message("COULDN'T CONNECT TO", network,
                  network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET BIRDOS IN"
-                                                : "CHECK THE PASSWORD AND TRY AGAIN",
+                                                : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER",
                  network->security == WIFI_OPEN ? "B BACK" : "A TRY AGAIN   B BACK",
                  COLOR_DANGER);
     return 0;
@@ -649,7 +816,7 @@ static void wifi_session(struct wifi_screen *screen) {
     int connected = 0;
     (void)wifi_scan(screen);
     for (;;) {
-        u16 code = wifi_next_press(screen->input);
+        u16 code = wifi_wait_press(screen);
         if (!code) return;
         if (screen->view == WIFI_VIEW_MESSAGE) {
             if (connected) {
@@ -670,10 +837,9 @@ static void wifi_session(struct wifi_screen *screen) {
             else if (code == BIRD_BUTTON_Y)
                 (void)wifi_scan(screen);
             else if (code == BIRD_BUTTON_A) {
-                network = &wifi_networks[screen->selected];
-                if (network->security == WIFI_OTHER) {
-                    network = 0;
-                } else if (network->security == WIFI_OPEN) {
+                network = wifi_choose(screen);
+                if (!network) continue;
+                if (network->security == WIFI_OPEN) {
                     connected = wifi_join(screen, network);
                 } else {
                     screen->password_length = 0;
@@ -724,6 +890,10 @@ static void wifi_session(struct wifi_screen *screen) {
 static void wifi_application(char *const *envp) {
     static struct wifi_screen screen;
     wifi_envp = envp;
+    screen.radio.command = -1;
+    screen.radio.events = -1;
+    screen.services = 0;
+    screen.services_up = 0;
     screen.input = open_gamepad();
     if (screen.input < 0) return;
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
@@ -734,6 +904,8 @@ static void wifi_application(char *const *envp) {
     framebuffer = sys_mmap(framebuffer_fd, BIRD_DEVICE_FB_MAPPING_BYTES);
     if ((long)framebuffer >= 0) {
         wifi_session(&screen);
+        wifi_services_wait(&screen);
+        radio_close(&screen.radio);
         (void)sys_munmap((void *)framebuffer, BIRD_DEVICE_FB_MAPPING_BYTES);
     }
     sys_close(framebuffer_fd);
