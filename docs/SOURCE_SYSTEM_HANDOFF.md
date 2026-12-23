@@ -157,15 +157,15 @@ three loaders. The Supervision core's file is 62,376 bytes, 28,672 as a pack.
 | KERNEL | `6c5e45af02f5f02b1b89799fb356b813218290b5fbbb28fa2d1410b12cd5ed16` |
 | The `.birdupdate` file | `80f230094e8a57ba9963c4181d1a036cf448331eb51cf2cfeaa17c5244495c10` |
 
-**Don't run Keep with build 17 either, until the safer deletion is on `main`.** After a cut during Keep, 17
+**Don't use Keep in build 17's own Tools > Update.** The safer deletion is on `main`, so run `bird-update.py accept`
+from there: no cut in it leaves shared blocks ([numbers](ONE_BUILD_UPDATE.md#two-files-on-one-block), emulator only). After a cut during Keep, 17
 finishes on the handheld with every save right ([half of the fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). But a later disk check on a computer can still
-cost saves: in the worst case tried, `fsck.exfat -y` emptied `ROMS/GBA`, 60 of 120 saves. `bird-update.py accept` is
-the same step, so step 1 below waits too. **If power is ever cut during a Keep, copy the saves off over USB or
+cost saves: in the worst case tried, `fsck.exfat -y` emptied `ROMS/GBA`, 60 of 120 saves. **If power is ever cut during a Keep, copy the saves off over USB or
 Wi-Fi before that card goes into any computer.** macOS may check it by itself.
 
 **The L2+R2 repair in 16 and 17 can't replace a damaged system file on the games partition.** A missing one works, and
 saves aren't touched. The ways out are going back to the old build with L2+R2, or `offline.py build-repair` from `main`
-under Linux with a card reader. The build after 17 gets the fix.
+under Linux with a card reader. The fix is on `main` and in build 18's commits. `bird-update.py` has no repair.
 
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
@@ -178,15 +178,14 @@ and its `-armhf` pair hold its stages and the checked downloads.
 | The `.birdupdate` file | `f9b01c4182ca865ca0898755ab6275f15da268d7467a043fc3450166be41a958` |
 
 **A takes it over USB, not from Tools > Update.** A has Loader 2, and build 15's updater
-refuses it. With dani's go-ahead for A, from a checkout of `main` at b2ebed39 or later:
+refuses it. With dani's go-ahead for A, from a checkout of `main` that has `offline.erase`:
 
 1. `BIRD_USB_SLOT=1 ./bird-update.py accept KEY.pub`. This deletes build 13, which A still holds.
-   An install refuses while a second old build is there.
+   An install refuses while a second old build is there. A power cut here costs at most build 13's space until a
+   disk check. Copy the saves off before that check all the same.
 2. `BIRD_USB_SLOT=1 ./bird-update.py install BUNDLE KEY.pub`, then restart A.
-3. Check it. Keep it only with the safer deletion (above), then over USB. Later
-   updates on A work there as usual. Losing power while the old build is deleted can, at 4 of 151 cut points in the
-   emulator, leave a fault with builds 15 and 16 that makes the updater refuse until a computer's disk check.
-   **Copy the saves off the card before any such repair:** it can empty saves.
+3. Check it. Keep it with `bird-update.py accept` again, not in Tools > Update. Later updates on A work in
+   Tools > Update from the build on that has the safer deletion itself.
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
