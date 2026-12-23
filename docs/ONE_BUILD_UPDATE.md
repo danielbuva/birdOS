@@ -100,7 +100,7 @@ add about 650 compressed bytes to the archive. The 24 KB tool adds none.
 | 2. Check | Signature, build number, layout, loader, epochs, installed files, space on both volumes | Nothing written |
 | 3. Stage | Write SYSTEM and packs to DATA, then the boot tree to BIRD, under temporary names. Flush, reread, rename | Old build runs. A retry reuses only identical files |
 | 4. Place | Part of step 3: give KERNEL, archive and DTB one piece each on BIRD when any hole fits | Old build runs |
-| 5. Switch | Recheck both builds, then replace the selector last | Old or new build runs. A torn FAT entry needs a reader |
+| 5. Switch | Recheck both builds, then replace the selector last | [Old or new build runs](#power-cuts-between-two-writes). A torn FAT sector needs a reader |
 | 6. Try | Restart into the new build and use it | [Switch back](#switching-back) |
 | 7. Accept | Verify the new build, then delete the old trees and the incoming copy | Repeat accept |
 
@@ -217,8 +217,8 @@ signed description on the card. An image without it cannot take updates.
 back, cancel, refusals, low battery and space, a damaged file, a replaced key
 and a death at every write.
 [check-update-guest.py](../tools/cloud/check-update-guest.py) runs it on an
-emulated card with real buttons and power cuts, with an Ubuntu kernel and
-Python rather than ours.
+emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
+2026-12-23) and Ubuntu's Python rather than ours.
 
 ### Supported loaders
 
@@ -364,7 +364,7 @@ and selections, low space and ambiguous names.
 [check-rescue-guest.py](../tools/cloud/check-rescue-guest.py) runs the shipped
 AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
 buttons, and power cuts inside each write and after each point of no return.
-The kernel there is Ubuntu 6.8, not ours, and USB export is not emulated.
+The kernel there is Linux 7.0.11 without our other drivers, and USB export is not emulated.
 
 **Rare standstills in these guests came from the emulator, not from birdOS.**
 About one run in fifty stopped for good, always at another point. One was caught
@@ -432,27 +432,68 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 
 ### Power cuts between two writes
 
-Found 2026-12-23 in the emulated console, **not fixed yet**. Every write of one install was
-logged and BIRD was checked after each one, about 4,700 states, with Ubuntu's kernel 6.8.
-Linux's FAT driver does not replace a file in one step on the card. Three moments, each only
-one to three writes long, are not safe:
+**Fixed in source on 2026-12-23, in no build yet.** Builds up to 15 have the fault, in their
+own go back too. Linux's FAT driver does not replace a file in one step on the card. A rename
+over an existing file first marks the old one's blocks free, and names the new ones one to
+three writes later. A power cut between the two, and then `fsck.fat -p -a`, the check at every
+start, left an **empty `extlinux.conf`: no start, and no help from L2+R2, only a card reader**.
+In the same way a new build's folder, or a kernel, could belong to nobody for a moment.
 
-| Moment | What a power cut leaves |
-| --- | --- |
-| The selector is replaced (install, go back) | `extlinux.conf` still names its old block, which is already marked free. `fsck.fat -p -a`, the check at every start, then empties the file. **After that the card has no start file, and L2+R2 can't help. It needs a card reader** |
-| `.v2.installing` gets its final name | The new build's folder points nowhere. The start-up check removes it and turns its contents into `FSCK*.REC` files. The old build is untouched, installing again works |
-| A new file gets its final name | Its space belongs to nobody. For `KERNEL` that is the whole kernel, kept as `FSCK0000.REC`, which nothing deletes |
+What [offline.py](../kernel/rocknix/provision/offline.py) (install, go back, keep, repair) and
+[bird-rescue](../launcher/bird-rescue.c) (repair, go back) do now:
 
-The start itself was not emulated, only the check's repair of the same bytes. The
-order of writes was the same on an empty and on a nearly full BIRD. A real card may differ.
-This is older than the two-loader change, and is in the installed builds.
+- **Exchange, then delete.** A file that exists on BIRD swaps its name with the new one
+  (`renameat2`, `RENAME_EXCHANGE`), which frees nothing. After a sync the old file is deleted
+  under the scratch name. Both selectors are in the folder `extlinux`, whose few entries share one sector,
+  so the card takes the swap in one write.
+- **No second way.** Before the first change to BIRD two empty files are exchanged there.
+  If the system refuses, the update stops with "this system can not replace a file safely"
+  and nothing has changed.
+- **One sync for everything**, not the folder first. The folder alone put a name on the card
+  before the blocks it names.
+- **Tidy first.** Every run deletes what a cut left: the scratch files, and the `FSCK*.REC` files
+  in which the check at start keeps blocks without an owner.
 
-**Proposal**, tried only on the guest's copy of `offline.py`: replace an existing file with
-`renameat2(RENAME_EXCHANGE)`, sync the volume, then delete the old one under the scratch name.
-And leave out the `sync_dir` before each `sync_volume`, which sends the unfinished entry to the
-card first. In the same log the selector was then whole after every write, and at most 127
-blocks of 512 bytes were ever unowned. A start file that is already
-empty would need the running build to write it again, before the next restart.
+[check-update-writes.py](../tools/cloud/check-update-writes.py) proves it with Linux 7.0.11 and
+the updater and rescue tool as they are. It logs every card write of a run, then takes the
+card as a power cut after each of them would leave it, for file tables and folders after each
+512-byte sector. Each time the loader's three files, and after the start-up check the whole
+selected build on both volumes, must be there, and installing and keeping the update afterwards
+must end with exactly the right files:
+
+| Run | Cut points | Lost blocks, at most | Really started, twice each |
+| --- | --- | --- | --- |
+| Install | 51,424 | 65 KiB | 15: 9 old build, 6 new |
+| Install on a nearly full BIRD | 52,170 | 65 KiB | 15: 9 old, 6 new |
+| Go back, from Tools > Update or over USB | 16 | 0 | 14: 6 old, 8 new |
+| Install again after going back | 25,687 | 0 | 14: 8 old, 6 new |
+| Keep | 151 | 4 MB, the build being deleted | 3: all new |
+| Rescue tool, go back | 16 | 0 | 14: 6 old, 8 new |
+| Rescue tool, repair | 21,492 | 0 | 1, the repaired build |
+
+All of them passed on 2026-12-23. The real starts are the first and last write, every write
+while both selectors exist, and the one that loses most. Each goes through
+our own U-Boot proper on the emulated handheld ([README](../tools/cloud/README.md#update-writes)),
+Linux 7.0.11 and the early archive's own check of BIRD, which then hashes the whole build. Not in it:
+the first stage, BL31, birdOS's full kernel and the real builds' files. The Python was Ubuntu's; ours
+uses glibc 2.41, which has the same call.
+
+The code before the fix fails the same check. After a cut at one of three writes of a go back
+the card starts once, the check at that start empties the file, and the next start finds
+nothing. Its install could leave the whole kernel without an owner, and nothing ever deleted that.
+
+What the check can't show: a real card may lose what it only cached, or tear a sector.
+
+**A folder Linux can't delete.** The entry of a new file on exFAT can span two sectors, and the
+second may follow much later. A cut between them leaves a file without a name: Linux neither
+lists it nor deletes its folder. No build or save is touched, but every later update stopped
+with "Directory not empty". That was 3 to 368 of about 51,400 cut points, different in every run,
+all while the update was unpacked. Such a folder now goes out of the way, to `Bird/incoming/.lost-1`, where a computer's
+disk check can repair it.
+
+A start file that is already empty needs a card reader, or the running build writing it again
+before the next restart. The Mac's older card sync (`bird-card-apply.sh`) still renames over the
+selector. Card mode uses it only for builds without the rescue tool.
 
 ### Two files on one block
 
