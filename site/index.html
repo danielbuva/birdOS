@@ -124,6 +124,15 @@
   .bg-tools { display: flex; gap: .8rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; font-size: .9rem; color: var(--muted); }
   .bg-tools input[type=range] { flex: 1 1 8rem; accent-color: var(--accent); }
   .bg-tools[hidden] { display: none; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .7rem 0 .5rem; }
+  .tiles select { font: inherit; width: 100%; padding: .55rem .4rem; border: 1px solid var(--line);
+                  border-radius: 8px; background: var(--bg); color: var(--fg); }
+  @media (max-width: 34rem) { .tiles select { font-size: .85rem; padding: .6rem .2rem; } }
+  #menu-layout summary { cursor: pointer; margin-top: .8rem; font-weight: 500; }
+  .rows { columns: 2 15rem; margin-top: .5rem; }
+  .rows div { break-inside: avoid; margin-bottom: .6rem; }
+  .rows label { display: block; padding: .12rem 0; cursor: pointer; }
+  .rows input { accent-color: var(--accent); margin: 0 .4rem 0 0; }
   .feedback { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; }
   .feedback a { display: block; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; color: inherit; }
   .feedback a:hover { border-color: var(--accent); text-decoration: none; }
@@ -205,6 +214,20 @@
     <p class="meta" id="included-untried" style="margin-top:.6rem"></p>
   </section>
 
+  <section class="card" id="menu-layout" hidden>
+    <h3>Menu <button type="button" id="menu-usual">Usual order</button></h3>
+    <p class="meta">The nine entries of the home screen, in reading order. Picking one that is already there swaps the two.
+      You can change them later under Manage &gt; Appearance &gt; Home tiles.</p>
+    <div class="tiles" id="tiles" role="group" aria-label="Home screen"></div>
+    <p class="meta" id="tile-spare" aria-live="polite"></p>
+    <details>
+      <summary>Menu rows<span id="rows-count"></span></summary>
+      <p class="meta">Untick what you don't want to see. It only leaves the menu, nothing is removed.
+        To bring a row back later, delete its line in Bird/choices.txt on the card. Updates and Shutdown always stay.</p>
+      <div class="rows" id="rows"></div>
+    </details>
+  </section>
+
   <section class="card" id="background" hidden>
     <h3>Menu background</h3>
     <div class="bg-modes" role="radiogroup" aria-label="Menu background">
@@ -278,6 +301,8 @@
   var drafts = { fresh: selected, addon: new Set(), source: new Set() };
   var original = { fresh: null, source: null };
   var fileRead = 0, needsPicture = false, needsMenu = false;
+  // The home tiles in order, and the menu rows this card leaves out.
+  var tiles = [], hide = new Set();
   // Add-on mode: what the card already has, from its bird-config.json.
   var addMode = false, owned = null, ownedPacks = new Set(), card = null;
   var downloading = false;
@@ -523,6 +548,73 @@
     groupRows.forEach(function (update) { update(users); });
   }
 
+  // ---------- Menu ----------
+  function rootName(id) { return catalog.menu.roots.find(function (r) { return r.id === id; }).name; }
+  function menuParts() {
+    // A hidden page takes its rows with it, so they need no line of their own.
+    var out = {}, rows = catalog.menu.rows.filter(function (r) { return hide.has(r.id) && !rowAbove(r); });
+    if (tiles.join() !== catalog.menu.tiles.join()) out.tiles = tiles.slice();
+    if (rows.length) out.hide = rows.map(function (r) { return r.id; });
+    return out;
+  }
+  function rowAbove(row) {
+    return catalog.menu.rows.some(function (r) { return hide.has(r.id) && row.id.startsWith(r.id + "-"); });
+  }
+  function setMenu(from) {
+    tiles = (offer.parts.menu && from.tiles || catalog.menu.tiles).slice();
+    hide = new Set(offer.parts.menu && from.hide || []);
+  }
+  function renderMenu() {
+    if (!offer.parts.menu) return;
+    var box = $("tiles"), list = $("rows");
+    if (!box.childElementCount) {
+      tiles.forEach(function (_, at) {
+        var pick = el("select", { "aria-label": "Tile " + (at + 1) });
+        catalog.menu.roots.forEach(function (r) { pick.append(el("option", { value: r.id }, r.name)); });
+        pick.addEventListener("change", function () {
+          tiles = birdPlans.changeTile(tiles, at, pick.value);
+          render();
+        });
+        box.append(pick);
+      });
+      catalog.menu.roots.forEach(function (root) {
+        var rows = catalog.menu.rows.filter(function (r) { return r.root === root.id; });
+        if (!rows.length) return;
+        var group = el("div", { role: "group", "aria-label": root.name });
+        group.append(el("strong", null, root.name));
+        rows.forEach(function (r) {
+          var label = el("label", { style: "margin-left:" + r.depth * 1.4 + "rem" });
+          var cb = el("input", { type: "checkbox", value: r.id });
+          cb.addEventListener("change", function () {
+            if (cb.checked) hide.delete(r.id); else hide.add(r.id);
+            render();
+          });
+          label.append(cb, document.createTextNode(r.name));
+          group.append(label);
+        });
+        list.append(group);
+      });
+    }
+    box.querySelectorAll("select").forEach(function (pick, at) {
+      pick.value = tiles[at];
+      // The one without a tile can't take the place of Manage or Quit.
+      pick.querySelectorAll("option").forEach(function (o) {
+        o.disabled = !birdPlans.validTiles(birdPlans.changeTile(tiles, at, o.value), catalog.menu);
+      });
+    });
+    list.querySelectorAll("input").forEach(function (cb) {
+      var row = catalog.menu.rows.find(function (r) { return r.id === cb.value; });
+      cb.disabled = rowAbove(row);
+      cb.checked = !cb.disabled && !hide.has(row.id);
+    });
+    var spare = catalog.menu.roots.find(function (r) { return !tiles.includes(r.id); }).id;
+    $("tile-spare").textContent = rootName(spare) + " has no tile. You find it at the end of " +
+      (spare === "favorites" ? "Play." : "Manage.");
+    var left = (menuParts().hide || []).length;
+    $("rows-count").textContent = left ? " (" + left + " hidden)" : "";
+    $("menu-usual").hidden = !menuParts().tiles;
+  }
+
   function matchingPreset() {
     return catalog.presets.find(function (p) {
       return p.options.length === selected.size && p.options.every(function (i) { return selected.has(i); });
@@ -550,18 +642,22 @@
     if (exact) presetId = exact.id;
     renderPresets();
     renderGroups();
+    renderMenu();
+    var menu = menuParts();
     var t = totals(selected);
     var d = diffFromPreset();
     var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
     var changes = d.add.length + d.del.length;
     if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
+    if (menu.tiles || menu.hide) label += " · own menu";
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
     if (!offer.parts.zip) $("sum-detail").textContent = label + (offer.download ? "" : " · preview");
     else $("sum-detail").textContent = label + " · " + systems + " systems" +
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
-    var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "");
-    history.replaceState(null, "", changes || presetId !== "standard" ? hash : location.pathname + location.search);
+    var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
+      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "");
+    history.replaceState(null, "", changes || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     updateDownload();
   }
 
@@ -593,7 +689,15 @@
       if (!preset || add.concat(del).some(function (i) {
         return !byId[i] || !["supported", "untested"].includes(byId[i].status);
       })) throw new Error("Unknown preset or feature in this link");
+      var layout = {}, rows = q.get("hide") ? q.get("hide").split(",") : [];
+      if (offer.parts.menu) {
+        if (q.has("tiles")) layout.tiles = q.get("tiles").split(",");
+        if (layout.tiles && !birdPlans.validTiles(layout.tiles, catalog.menu)) throw new Error("Unknown home tiles in this link");
+        // A row that is gone from the menu needs no hiding.
+        layout.hide = rows.filter(function (id) { return catalog.menu.rows.some(function (r) { return r.id === id; }); });
+      }
       if (addMode || sourceMode) setView("fresh");
+      setMenu(layout);
       presetId = p;
       selected = new Set(preset.options);
       add.forEach(function (i) { closureAdd(i); });
@@ -921,6 +1025,7 @@
     $("groups").hidden = addMode && !card;
     $("share").hidden = addMode;
     $("background").hidden = next !== "fresh" || !offer.parts.background;
+    $("menu-layout").hidden = next !== "fresh" || !offer.parts.menu;
     $("shelf").hidden = next !== "fresh" || !shelves.length;
     $("changes").textContent = $("plan-status").textContent = $("status").textContent = "";
     $("save-settings").hidden = sourceMode;
@@ -1072,6 +1177,7 @@
           "Pack estimates: " + size(get) + " added, " + size(omit) + " omitted.");
       }
     }
+    if (!sourceMode && JSON.stringify(menuParts()) !== JSON.stringify(cardMenu(baseline))) lines.push("Menu changed.");
     box.textContent = (lines.join(" ") || "Same features as the saved plan.") + " No card data is changed.";
   }
 
@@ -1095,6 +1201,7 @@
     }
     presetId = cfg.preset;
     selected = new Set(cfg.options);
+    setMenu(cfg);
     needsMenu = id === "list" && menu !== "list";
     shelfId = id; shelfShape = variant;
     document.querySelectorAll('input[name=shelf]').forEach(function (r) { r.checked = !needsMenu && r.value === id; });
@@ -1203,6 +1310,12 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
   }
 
+  function cardMenu(cfg) {
+    var out = {};
+    if (cfg.tiles) out.tiles = cfg.tiles;
+    if (cfg.hide) out.hide = cfg.hide;
+    return out;
+  }
   function settings(sel, release) {
     var d = diffFromPreset(addMode && card && card.preset || presetId);
     var config = {
@@ -1217,7 +1330,7 @@
     };
     var color = addMode ? card.backgroundColor : bg.mode === "none" ? "none" : bg.mode === "color" ? bg.color : null;
     if (color) config.backgroundColor = color;
-    return config;
+    return Object.assign(config, addMode && card ? cardMenu(card) : menuParts());
   }
   // ---------- The card image, joined from the parts of one build ----------
   function getImage() {
@@ -1228,7 +1341,7 @@
       return crypto.subtle.digest("SHA-256", buf).then(function (h) {
         if (hex(h) !== offer.download.sha256) throw new Error();
         var plan = JSON.parse(new TextDecoder().decode(buf));
-        if (plan.name !== offer.download.release || !offer.choices.every(function (c) { return plan.packs[c.part]; }))
+        if (plan.name !== offer.download.release || !plan.tiles || !offer.choices.every(function (c) { return plan.packs[c.part]; }))
           throw new Error();
         return plan;
       });
@@ -1248,7 +1361,10 @@
     downloading = true;
     updateDownload(true);
     status.textContent = "Downloading…";
-    return birdCompose.compose(image, parts, birdPlans.choiceFile(Object.keys(image.packs), parts), function (file) {
+    return birdCompose.compose(image, parts, {
+      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
+      tiles: tiles.join(" ") + "\n"
+    }, function (file) {
       return fetch("card/" + file).then(function (r) {
         if (!r.ok) throw new Error(file + ": HTTP " + r.status);
         return r.arrayBuffer();
@@ -1451,6 +1567,7 @@
     $("changes").textContent = "Left out untested choices and anything that needed them.";
     render();
   });
+  $("menu-usual").addEventListener("click", function () { tiles = catalog.menu.tiles.slice(); render(); });
   $("languages").addEventListener("change", function () {
     if (document.querySelector("input[name=languages]:checked").value === "all") languages = "all";
     else {
@@ -1531,6 +1648,7 @@
     if (offer.parts.background) initBackground();
     if (offer.parts.styles) shelfReady = initShelves();
     var link = location.hash || location.pathname + location.search;
+    setMenu({});
     setView("fresh"); // sets up the page, then the link decides
     history.replaceState(null, "", link);
     fromHash();

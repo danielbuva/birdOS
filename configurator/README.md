@@ -23,7 +23,7 @@ stays complete, so switching something on is one line there.
 | --- | --- |
 | `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
-| `parts` | `zip`, the older ZIP of packs, and `add`, `source`, `background` and `styles`, which need it. All off |
+| `parts` | `zip`, the older ZIP of packs, and `add`, `source`, `background` and `styles`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
 | `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
 | `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
 
@@ -41,6 +41,18 @@ site and `check-card.py` refuses a missing, changed or oversized file.
 Unhide an option only when it changes what ends up on the card. The
 release page workflow leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
+
+## Home tiles and menu rows
+
+`build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
+catalog, so a new row appears here by itself. The page sets the nine tiles and leaves out
+rows, which end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
+([what they mean](../docs/MENU.md#tiles)). The link and `bird-config.json` (`tiles`, `hide`)
+carry them too. The older ZIP only has them in that file.
+
+- Manage and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
+- A row of a part in `hidden`, such as Wi-Fi, isn't listed.
+- Tested on a host only, like the menu itself. `"menu": false` in `parts` takes it off the page.
 
 ## Which choices belong here
 

@@ -4,7 +4,7 @@
     "comment": "What the public page shows now. A part or option that is off stays out of the page, its links and its opened files. Turn one on only when it changes what ends up on the card. download is null until dani says go, then {release, sha256} of the card.json in that release. choices are the parts one build can leave out (docs/CHOICES.md); bytes are measured sizes, replaced by the real ones once there is a download.",
     "stage": "alpha",
     "download": null,
-    "parts": {"zip": false, "add": false, "source": false, "background": false, "styles": false},
+    "parts": {"zip": false, "add": false, "source": false, "background": false, "styles": false, "menu": true},
     "base_bytes": 171024384,
     "choices": [
       {"id": "books", "part": "koreader", "bytes": 47534080, "name": "Book reader (KOReader)", "desc": "EPUB and PDF.", "covers": ["books"]},

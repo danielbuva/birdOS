@@ -160,15 +160,17 @@ A full image is built once, with every pack in one piece on BIRD-DATA.
 gzip parts. [compose.js](../site/compose.js) checks and joins them:
 
 - A chosen pack is copied as it is. An omitted one becomes zeros.
-- Only the clusters that list the packs, mark used space or hold the choices are
-  edited. Omitted packs become ordinary free space. No file system code runs in
+- Only the clusters that list the packs, mark used space or hold the choices and
+  home tiles are edited. Omitted packs become ordinary free space. No file system code runs in
   the browser and nothing is recompressed.
 - The choices go into `Bird/choices.txt` on BIRD-DATA: a first line `bird-choices 1`,
   then one line for every part in the image, sorted by part name: its name when
   chosen, `-name` when left out. A chosen part's needs are chosen too. An update
   installs a part with no line
   ([the rule](#what-an-update-keeps)). Spaces fill the rest of the reserved 4 KiB, so
-  ignore trailing space.
+  ignore trailing space. Lines for [hidden menu rows](MENU.md#tiles) follow the parts.
+- The nine home tiles go into `Bird/state/home-tiles`, in a reserved 128 bytes. The full
+  image must hold both files as spaces and a newline before it is cut.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

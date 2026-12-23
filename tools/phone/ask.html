@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>birdOS</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0a0e14;color:#e8ecf0;font:17px/1.45 system-ui,sans-serif}
+main{max-width:28rem;margin:auto;padding:1rem}
+h1{font-size:1.2rem;background:#efe2d9;color:#240a12;padding:.5rem 1rem;border-radius:.4rem;margin:0 0 1rem}
+form{display:flex;flex-direction:column;gap:1rem}
+label{display:flex;flex-direction:column;gap:.3rem}
+input,select{font:1.05rem system-ui,sans-serif;min-height:2.9rem;padding:.5rem .7rem;border:1px solid #26313d;border-radius:.4rem;background:#141b24;color:inherit}
+button{font:600 1.05rem system-ui,sans-serif;min-height:2.9rem;border:0;border-radius:.4rem;background:#f4bb44;color:#240a12}
+a{color:#f4bb44}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #efe2d9;outline-offset:2px}
+#say{color:#ff8a7a}
+#say:empty{display:none}
+</style>
+<main><h1 id="title">birdOS</h1><p id="say" role="alert"></p><form id="form"></form></main>
+<script>/*SCRIPT*/</script>
+</html>

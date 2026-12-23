@@ -15,7 +15,8 @@
    "add": false,
    "source": false,
    "background": false,
-   "styles": false
+   "styles": false,
+   "menu": true
   },
   "base_bytes": 171024384,
   "choices": [
@@ -133,6 +134,199 @@
    "music",
    "movies",
    "books"
+  ]
+ },
+ "menu": {
+  "roots": [
+   {
+    "id": "play",
+    "name": "Play"
+   },
+   {
+    "id": "listen",
+    "name": "Listen"
+   },
+   {
+    "id": "read",
+    "name": "Read"
+   },
+   {
+    "id": "watch",
+    "name": "Watch"
+   },
+   {
+    "id": "create",
+    "name": "Create"
+   },
+   {
+    "id": "tools",
+    "name": "Tools"
+   },
+   {
+    "id": "recent",
+    "name": "Recent"
+   },
+   {
+    "id": "manage",
+    "name": "Manage"
+   },
+   {
+    "id": "quit",
+    "name": "Quit"
+   },
+   {
+    "id": "favorites",
+    "name": "Favorites"
+   }
+  ],
+  "tiles": [
+   "play",
+   "listen",
+   "read",
+   "watch",
+   "create",
+   "tools",
+   "recent",
+   "manage",
+   "quit"
+  ],
+  "fixed": [
+   "manage",
+   "quit"
+  ],
+  "rows": [
+   {
+    "id": "menu-play-systems",
+    "name": "Systems",
+    "root": "play",
+    "depth": 0
+   },
+   {
+    "id": "menu-play-ports",
+    "name": "Ports",
+    "root": "play",
+    "depth": 0
+   },
+   {
+    "id": "menu-play-ports-installed",
+    "name": "Installed",
+    "root": "play",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-content",
+    "name": "Content",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-content-recent",
+    "name": "Recent list",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance",
+    "name": "Appearance",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-appearance-tiles",
+    "name": "Home tiles",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-hardware",
+    "name": "Hardware",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-hardware-display",
+    "name": "Display",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-hardware-display-dimming",
+    "name": "Menu dimming",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-tester",
+    "name": "Input tester",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-hardware-battery",
+    "name": "Battery",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-hardware-battery-limit",
+    "name": "Charge limit",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-passthrough",
+    "name": "Passthrough",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-power",
+    "name": "Power",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-system",
+    "name": "System",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-information",
+    "name": "Information",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-information-reserve",
+    "name": "RAM reserve",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-system-diagnostics",
+    "name": "Diagnostics",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-diagnostics-report",
+    "name": "Problem report",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-quit-sleep",
+    "name": "Sleep",
+    "root": "quit",
+    "depth": 0
+   },
+   {
+    "id": "menu-quit-restart",
+    "name": "Restart",
+    "root": "quit",
+    "depth": 0
+   }
   ]
  },
  "groups": [

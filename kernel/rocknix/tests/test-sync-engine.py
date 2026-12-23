@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""The sync rules, a cut at every step of a replacement, and the RomM client
+against a small stand-in that behaves like RomM 5.5.2 where it matters."""
+import contextlib
+import hashlib
+import http.server
+import json
+import os
+from pathlib import Path
+import random
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+from urllib.parse import parse_qs, urlsplit
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(REPO/"tools/apps/sync"), str(REPO/"kernel/rocknix/provision")]
+sys.dont_write_bytecode = True
+import import_os_saves as ios  # noqa: E402
+import sync_engine as engine  # noqa: E402
+import sync_romm as romm  # noqa: E402
+
+GAME, OTHER, CLOCKED = "GBA/Test Quest (USA).gba", "GBA/shelf/Sky Racer.gba", "GB/Block Drop.gb"
+ROUTES = ios.read_routes(REPO/"kernel/rocknix/stock-root/run-content.sh")
+INDEX = ios.load_index()
+
+
+def save(seed, size=8192):
+    return random.Random(seed).randbytes(size)
+
+
+class Cut(BaseException):
+    """The power went."""
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.top = Path(tempfile.mkdtemp(prefix="bird-sync-"))
+        self.addCleanup(shutil.rmtree, self.top)
+
+    def card(self, name, games=(GAME, OTHER, CLOCKED)):
+        data = self.top/name
+        for folder in ("Saves", "States", "Bird/state", "ROMS", "run", "home"):
+            (data/folder).mkdir(parents=True, exist_ok=True)
+        (data/"Bird/state/save-profile").write_bytes(b"bird-saves-v1\n")
+        for game in games:
+            (data/"ROMS"/game).parent.mkdir(parents=True, exist_ok=True)
+            (data/"ROMS"/game).write_bytes(b"game")
+        return engine.Card(data, ROUTES, INDEX, data/"home", data/"run")
+
+    def put(self, card, title, data, clock=None):
+        path = self.path(card, title)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        if clock:
+            path.with_suffix(".rtc").write_bytes(clock)
+
+    def path(self, card, title):
+        return card.data/card.item(title, ".srm").path
+
+    def kept(self, card):
+        return {p.read_bytes() for p in card.kept.rglob("*") if p.is_file()}
+
+
+class Rules(unittest.TestCase):
+    def test_every_case(self):
+        a, b, c = "a", "b", "c"
+        S, F, A, E, R = engine.SEND, engine.FETCH, engine.ASK, engine.SAME, engine.REST
+        for here, there, base, want in (
+                (None, None, None, R), (a, None, None, S), (None, a, None, F), (a, a, None, E),
+                (a, b, None, A),            # first meeting, two saves
+                (b, a, a, S), (a, b, a, F), (b, c, a, A), (b, b, a, E),
+                (a, None, a, R),            # removed there: keep ours, don't bring it back
+                (b, None, a, S), (None, a, a, F), (None, b, a, F), (None, None, a, R)):
+            self.assertEqual(engine.decide(here, there, base)[0], want, (here, there, base))
+        # Another emulator's save never replaces ours, or fills a gap, unasked.
+        for here, base in ((a, a), (None, None), (a, None)):
+            self.assertEqual(engine.decide(here, b, base, True)[0], A)
+        self.assertEqual(engine.decide(b, a, a, True)[0], S)
+
+    def test_never_replaces_an_unseen_change(self):
+        """Over all states: a side is only overwritten when it is what both agreed on, or empty."""
+        for here in (None, "a", "b", "c"):
+            for there in (None, "a", "b", "c"):
+                for base in (None, "a", "b", "c"):
+                    action, _ = engine.decide(here, there, base)
+                    if action == engine.FETCH:
+                        self.assertIn(here, (None, base))
+                    if action == engine.SEND:
+                        self.assertIn(there, (None, base))
+
+    def test_blank(self):
+        for data, want in ((b"", True), (bytes(99), True), (b"\xff"*99, True), (b"\1"*99, False),
+                           (bytes(98)+b"\1", False), (b"\xff"*98+b"\0", False)):
+            self.assertEqual(engine.blank(data), want)
+
+
+class Replace(Base):
+    def cuts(self, exfat):
+        """Run a replacement, cut before and after every change to the disk."""
+        old, new, step = save(1), save(2), 0
+        while True:
+            card = self.card(f"cut-{exfat}-{step}")
+            self.put(card, GAME, old, b"old clock")
+            item = card.look(card.item(GAME, ".srm"))
+            count = [0]
+            real = {n: getattr(os, n) for n in ("write", "fsync", "replace", "rename", "unlink", "utime")}
+
+            def wrap(name):
+                def call(*args, **kw):
+                    count[0] += 1
+                    if count[0] == 2*step + 1:
+                        raise Cut
+                    if name == "replace" and exfat and "Saves" in str(args[1]) and count[0] == 2*step + 2:
+                        # The old name is gone, the new one never arrived.
+                        with contextlib.suppress(FileNotFoundError):
+                            real["unlink"](args[1])
+                            real["unlink"](args[0])
+                        raise Cut
+                    out = real[name](*args, **kw)
+                    count[0] += 1
+                    if count[0] == 2*step + 2:
+                        raise Cut
+                    return out
+                return call
+            try:
+                for name in real:
+                    setattr(os, name, wrap(name))
+                card.replace(item, new, 1e9, (b"new clock", 1e9))
+                done = True
+            except Cut:
+                done = False
+            finally:
+                for name in real:
+                    setattr(os, name, real[name])
+            path = self.path(card, GAME)
+            # At any moment: the old or new save is whole, or finish() has all it needs.
+            after = engine.Card(card.data, ROUTES, INDEX, card.home, card.run)
+            after.finish()
+            data = path.read_bytes()
+            self.assertIn(data, (old, new), f"step {step}")
+            if data == new:
+                self.assertIn(old, self.kept(card), f"step {step}: old save not kept")
+                self.assertEqual(path.with_suffix(".rtc").read_bytes(), b"new clock")
+            self.assertFalse((card.home/"replacing.json").exists())
+            again = after.look(after.item(GAME, ".srm"))
+            after.replace(again, new, 1e9)
+            self.assertEqual(path.read_bytes(), new)
+            if done:
+                return step
+            step += 1
+
+    def test_a_cut_at_every_step(self):
+        self.assertGreater(self.cuts(False), 20)
+
+    def test_a_cut_while_exfat_swaps(self):
+        self.assertGreater(self.cuts(True), 20)
+
+    def test_progress_after_a_cut_stays(self):
+        card = self.card("a")
+        self.put(card, GAME, save(3))
+        card.stage.mkdir(parents=True)
+        (card.stage/"0").write_bytes(save(2))
+        engine.write_state(card.journal, [["0", card.item(GAME, ".srm").path, engine.md5(save(2)), engine.md5(save(1))]])
+        card.finish()
+        self.assertEqual(self.path(card, GAME).read_bytes(), save(3))
+
+    def test_not_beside_a_game(self):
+        card = self.card("a")
+        self.put(card, GAME, save(1))
+        item = card.look(card.item(GAME, ".srm"))
+        for name in ("content-runner-1.state", "unsaved-1/job"):
+            busy = card.run/name
+            busy.parent.mkdir(exist_ok=True)
+            busy.touch()
+            with self.assertRaises(engine.Busy):
+                card.replace(item, save(2), 1)
+            busy.unlink()
+        self.put(card, GAME, save(3))       # changed since it was compared
+        with self.assertRaises(engine.Busy):
+            card.replace(item, save(2), 1)
+        self.assertEqual(self.path(card, GAME).read_bytes(), save(3))
+
+    def test_kept_copies_are_bounded(self):
+        card = self.card("a")
+        for n in range(engine.KEEP + 5):
+            self.put(card, GAME, save(n))
+            os.utime(self.path(card, GAME), (1e9 + n, 1e9 + n))
+            card.replace(card.look(card.item(GAME, ".srm")), save(1000 + n), 1e9 + n)
+        kept = self.kept(card)
+        self.assertEqual(len(kept), engine.KEEP)
+        self.assertIn(save(engine.KEEP + 4), kept)
+
+
+class Romm(http.server.BaseHTTPRequestHandler):
+    """Only what the client relies on, checked against 5.5.2 with live runs."""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, value, status=200, head=()):
+        body = value if isinstance(value, bytes) else json.dumps(value).encode()
+        self.send_response(status)
+        for name, text in head:
+            self.send_header(name, text)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_one(self):
+        lab = self.server.lab
+        at = urlsplit(self.path)
+        query = {k: v[-1] for k, v in parse_qs(at.query).items()}
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        lab.calls.append((self.command, at.path, dict(query)))
+        if lab.drop and re.search(lab.drop, at.path):
+            self.close_connection = True
+            self.connection.close()
+            return
+        if at.path == "/api/heartbeat":
+            return self.answer({"SYSTEM": {"VERSION": "5.5.2"}})
+        if at.path == "/moved/api/heartbeat":
+            return self.answer(b"", 302, [("Location", "http://elsewhere.example/api/heartbeat")])
+        if at.path == "/api/auth/device/init":
+            return self.answer({"device_code": "d", "user_code": "ABCD2345", "interval": 0.05, "expires_in": 5,
+                                "verification_path_complete": "/pair/device?user_code=ABCD2345"})
+        if at.path == "/api/auth/device/token":
+            if not lab.allowed:
+                return self.answer({"detail": "authorization_pending"}, 400)
+            return self.answer({"access_token": "secret", "device_id": "one", "scopes": romm.SCOPES})
+        if self.headers.get("Authorization") != "Bearer secret":
+            return self.answer({"detail": "Forbidden"}, 403)
+        if at.path == "/api/platforms":
+            return self.answer([{"id": 1, "slug": "gba", "fs_slug": "gba", "rom_count": 2, "display_name": "Game Boy Advance"},
+                                {"id": 2, "slug": "gb", "fs_slug": "gb", "rom_count": 1, "display_name": "Game Boy"},
+                                {"id": 3, "slug": "switch", "fs_slug": "switch", "rom_count": 9, "display_name": "Switch"},
+                                {"id": 4, "slug": "psx", "fs_slug": "psx", "rom_count": 1, "display_name": "PlayStation"}])
+        if at.path == "/api/roms":
+            rows = [r for r in lab.roms if "platform_ids" not in query or r["platform_id"] == int(query["platform_ids"])]
+            if "updated_after" in query:
+                rows = [r for r in rows if r["updated_at"] > query["updated_after"]]
+            start = int(query["offset"])
+            return self.answer({"items": [{k: v for k, v in r.items() if k != "files"}
+                                          for r in rows[start:start + int(query["limit"])]]})
+        if at.path == "/api/saves" and self.command == "GET":
+            return self.answer([s for s in lab.saves if str(s["rom_id"]) == query.get("rom_id", str(s["rom_id"]))])
+        if at.path == "/api/saves":
+            return self.answer(*lab.upload(query, body))
+        if found := re.fullmatch(r"/api/saves/(\d+)(/content|/downloaded)?", at.path):
+            entry = next((s for s in lab.saves if s["id"] == int(found[1])), None)
+            if not entry:
+                return self.answer({"detail": "gone"}, 404)
+            if found[2] == "/content":
+                return self.answer(lab.bytes[entry["id"]])
+            if found[2]:
+                lab.seen[json.loads(body)["device_id"]].add(entry["id"])
+            return self.answer(entry)
+        if found := re.fullmatch(r"/api/roms/(\d+)", at.path):
+            rom = next(r for r in lab.roms if r["id"] == int(found[1]))
+            return self.answer({**rom, "files": [{k: v for k, v in f.items() if k != "data"} for f in rom["files"]]})
+        if found := re.fullmatch(r"/api/roms/(\d+)/files/content/.+", at.path):
+            data = next(f["data"] for r in lab.roms for f in r.get("files", ()) if f["id"] == int(found[1]))
+            start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            if lab.cut:                     # the line drops after this many bytes
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data[:lab.cut])
+                self.close_connection = True
+                return
+            if start:
+                return self.answer(data[start:], 206, [("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")])
+            return self.answer(data)
+        self.answer({"detail": "?"}, 404)
+
+    do_GET = do_POST = do_DELETE = handle_one
+
+
+class Lab:
+    def __init__(self, games):
+        self.roms = [{"id": n, "platform_id": 1 if g.startswith("GBA") else 2, "fs_name": Path(g).name,
+                      "fs_name_no_ext": Path(g).stem, "updated_at": f"2026-01-01T00:00:{n:02}+00:00"}
+                     for n, g in enumerate(games, 1)]
+        self.saves, self.bytes, self.calls, self.drop = [], {}, [], None
+        self.allowed, self.cut = False, 0
+        self.seen = {"one": set(), "two": set(), "phone": set()}
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Romm)
+        self.server.lab = self
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+        self.address = f"http://127.0.0.1:{self.server.server_port}"
+
+    def add_game(self, platform, name, files, md5=True):
+        number = len(self.roms) + 1
+        self.roms.append({
+            "id": number, "platform_id": platform, "fs_name": name, "fs_name_no_ext": Path(name).stem if "." in name else name,
+            "updated_at": f"2026-01-01T00:01:{number:02}+00:00", "fs_size_bytes": sum(map(len, files.values())),
+            "files": [{"id": number * 100 + n, "file_name": f, "file_size_bytes": len(data), "category": None, "data": data,
+                       "missing_from_fs": False, "updated_at": "2026-01-01T00:00:00Z", "last_modified": None,
+                       "md5_hash": hashlib.md5(data).hexdigest() if md5 else ""} for n, (f, data) in enumerate(files.items())]})
+        return number
+
+    def add(self, rom, data, device, slot="autosave", core="mgba", suffix=".srm", name=None, digest=True):
+        number = len(self.saves) + 1
+        self.saves.append({"id": number, "rom_id": rom, "slot": slot, "emulator": core, "file_name": name or f"x{suffix}",
+                           "file_extension": suffix[1:], "file_size_bytes": len(data), "missing_from_fs": False,
+                           "content_hash": hashlib.md5(data).hexdigest() if digest else None,
+                           "updated_at": f"2026-02-01T00:{number // 60:02}:{number % 60:02}Z"})
+        self.bytes[number] = data
+        self.seen[device].add(number)
+        return self.saves[-1]
+
+    def upload(self, query, body):
+        head, _, rest = body.partition(b"\r\n\r\n")
+        edge = body.split(b"\r\n", 1)[0]
+        data = rest[:rest.rindex(b"\r\n" + edge)]
+        name = re.search(rb'filename="([^"]*)"', head)[1].decode()
+        slot = [s for s in self.saves if s["rom_id"] == int(query["rom_id"]) and s["slot"] == query["slot"]]
+        if slot and query["overwrite"] == "false" and slot[-1]["id"] not in self.seen[query["device_id"]]:
+            return {"detail": "Slot has a newer save since your last sync"}, 409
+        stem, dot, suffix = name.rpartition(".")
+        return (self.add(int(query["rom_id"]), data, query["device_id"], query["slot"], query["emulator"], dot + suffix,
+                         f"{stem} [2026-02-01_00-00-00]{dot}{suffix}"),)
+
+
+class Server(Base):
+    def setUp(self):
+        super().setUp()
+        os.environ["no_proxy"] = "*"
+        self.lab = Lab([GAME, OTHER, CLOCKED])
+        self.addCleanup(self.lab.server.server_close)
+        self.addCleanup(self.lab.server.shutdown)
+        self.one, self.two = self.card("one"), self.card("two")
+
+    def sync(self, card, token="secret"):
+        store = romm.Romm(self.lab.address, token, card.data.name, card.home)
+        self.addCleanup(store.web.close)
+        return engine.Sync(card, store, card.home)
+
+    def run_(self, card, titles=None):
+        result = self.sync(card).run(titles)
+        self.assertEqual(result.failed, [])
+        return tuple(len(x) for x in (result.sent, result.fetched, result.asked)) + (result.same,)
+
+    def test_two_handhelds(self):
+        self.put(self.one, GAME, save(1))
+        self.put(self.one, CLOCKED, save(2), b"clock")
+        self.assertEqual(self.run_(self.one), (2, 0, 0, 0))
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 2))
+        self.assertEqual(self.run_(self.two), (0, 2, 0, 0))
+        self.assertEqual(self.path(self.two, GAME).read_bytes(), save(1))
+        self.assertEqual(self.path(self.two, CLOCKED).with_suffix(".rtc").read_bytes(), b"clock")
+        # The clock must never look like a save to another client.
+        self.assertEqual({s["slot"] for s in self.lab.saves if s["file_extension"] == "rtc"}, {"birdos-clock"})
+        self.put(self.two, GAME, save(3))
+        self.assertEqual(self.run_(self.two, [GAME]), (1, 0, 0, 0))
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
+        self.assertIn(save(1), self.kept(self.one))
+
+    def test_both_changed(self):
+        for mine in (True, False):
+            with self.subTest(mine=mine):
+                self.put(self.one, GAME, save(10))
+                self.sync(self.one).run()
+                self.sync(self.two).run()
+                self.put(self.one, GAME, save(11 + mine))
+                self.put(self.two, GAME, save(21 + mine))
+                self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+                sync = self.sync(self.two)
+                asked = sync.run().asked
+                self.assertEqual([i.title for i in asked], [GAME])
+                self.assertEqual(self.path(self.two, GAME).read_bytes(), save(21 + mine))
+                sync.answer(asked[0], mine)
+                self.assertEqual(self.path(self.two, GAME).read_bytes(), save((21 if mine else 11) + mine))
+                self.assertIn(save((11 if mine else 21) + mine), self.kept(self.two))
+                self.assertEqual(self.run_(self.two), (0, 0, 0, 1))
+                self.assertEqual(self.run_(self.one), (0, int(mine), 0, int(not mine)))
+
+    def test_somebody_is_quicker(self):
+        self.put(self.one, GAME, save(1))
+        self.sync(self.one).run()
+        self.put(self.one, GAME, save(2))
+        sync = self.sync(self.one)
+        upload = sync.store.upload
+
+        def late(*args):
+            self.lab.add(1, save(3), "phone")
+            sync.store.upload = upload
+            return upload(*args)
+        sync.store.upload = late
+        result = sync.run()
+        self.assertEqual((len(result.asked), len(result.sent)), (1, 0))
+        self.assertEqual(self.lab.bytes[len(self.lab.saves)], save(3))
+
+    def test_the_server_forgot_what_we_hold(self):
+        """A run cut between saving and reporting must not block this game for good."""
+        self.put(self.one, GAME, save(1))
+        self.sync(self.one).run()
+        self.lab.seen["one"].clear()
+        self.put(self.one, GAME, save(2))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+
+    def test_another_emulator(self):
+        self.put(self.one, GAME, save(1))
+        self.sync(self.one).run()
+        self.lab.add(1, save(2), "phone", core="gpsp")
+        sync = self.sync(self.one)
+        asked = sync.run().asked
+        self.assertEqual(asked[0].why, "other core")
+        sync.answer(asked[0], False)
+        self.lab.add(1, save(3), "phone", core="gpsp")
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 0))     # the person said yes to this one
+        self.lab.add(1, save(4, 512), "phone", core="gpsp")
+        self.assertEqual(self.run_(self.one), (0, 0, 1, 0))     # but not to another size
+
+    def test_other_slots_and_kinds_are_left_alone(self):
+        self.lab.add(1, save(1), "phone", slot="my backup")
+        self.lab.add(1, save(2), "phone", suffix=".zip")
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 0))
+        self.lab.add(1, save(3), "phone", slot=None, digest=False)
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 0))
+
+    def test_damaged_or_blank_from_the_server(self):
+        self.put(self.one, GAME, save(1))
+        self.sync(self.one).run()
+        for data in (save(2), bytes(8192)):
+            entry = self.lab.add(1, data, "phone")
+            if data == save(2):
+                self.lab.bytes[entry["id"]] = save(9)
+            result = self.sync(self.one).run()
+            self.assertEqual((len(result.failed), len(result.fetched)), (1, 0))
+            self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+
+    def test_connection_lost(self):
+        self.put(self.one, GAME, save(1))
+        for drop in ("platforms", "saves"):
+            self.lab.drop = drop
+            with self.assertRaises(romm.Offline):
+                self.sync(self.one).run()
+            self.lab.drop = None
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.lab.drop = "content"
+        with self.assertRaises(romm.Offline):
+            self.sync(self.two).run()
+        self.assertFalse(self.path(self.two, GAME).exists())
+        self.lab.drop = None
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+
+    def test_little_talk(self):
+        self.put(self.one, GAME, save(1))
+        self.sync(self.one).run()
+        self.lab.calls.clear()
+        self.sync(self.one).run([GAME])
+        self.assertEqual([c[:2] for c in self.lab.calls], [("GET", "/api/saves")])
+        self.lab.calls.clear()
+        self.sync(self.one).run()
+        self.assertEqual(len(self.lab.calls), 3)
+
+    def test_another_server_starts_over(self):
+        self.put(self.one, GAME, save(1))
+        self.sync(self.one).run()
+        store = romm.Romm(self.lab.address, "secret", "phone", self.one.home)
+        self.assertEqual(engine.Sync(self.one, store, self.one.home).base, {})
+
+    def test_signed_out(self):
+        self.put(self.one, GAME, save(1))
+        with self.assertRaises(romm.ServerError):
+            self.sync(self.one, "old").run()
+
+    def test_download(self):
+        store, card = self.sync(self.one).store, self.one
+        self.assertEqual([s[1:] for s in store.shelves(card)],
+                         [("Game Boy", "GB", 1), ("Game Boy Advance", "GBA", 2), ("PlayStation", "PS", 1)])
+        number = self.lab.add_game(1, "New: One.gba", {"New: One.gba": save(5, 700000)})
+        self.lab.add(number, save(6), "phone")
+        games = {g[1]: g for g in store.games(card, "1")}
+        self.assertEqual(games[Path(GAME).stem][3], GAME)
+        self.assertEqual(games["New: One"], (number, "New: One", 700000, None))
+        # Cut in the middle, then the rest and no more.
+        self.lab.cut = 300000
+        with self.assertRaises(romm.Offline):
+            store.download(card, number, "GBA")
+        self.assertFalse(any(p.name.startswith("New") for p in (card.data/"ROMS/GBA").iterdir()))
+        self.lab.cut, seen = 0, []
+        title = store.download(card, number, "GBA", lambda *a: seen.append(a))
+        self.assertEqual(title, "GBA/New_ One.gba")
+        self.assertGreater(seen[0][1], 290)
+        self.assertEqual((card.data/"ROMS"/title).read_bytes(), save(5, 700000))
+        self.assertFalse(list((card.data/"ROMS").rglob(".bird*")))
+        # Its save comes too, although the card can't spell the name the same way.
+        self.assertEqual(self.run_(card, [title]), (0, 1, 0, 0))
+        self.assertEqual(self.path(card, title).read_bytes(), save(6))
+
+    def test_download_discs(self):
+        store, card = self.sync(self.one).store, self.one
+        store.shelves(card)
+        discs = {f"Epic (Disc {n}).chd": save(n, 5000) for n in (1, 2)}
+        number = self.lab.add_game(4, "Epic", discs)
+        for _ in range(2):          # twice is once
+            self.assertEqual(store.download(card, number, "PS"), "PS/Epic/Epic.m3u")
+        self.assertEqual((card.data/"ROMS/PS/Epic/Epic.m3u").read_text(), "Epic (Disc 1).chd\nEpic (Disc 2).chd\n")
+
+    def test_download_refusals(self):
+        store, card = self.sync(self.one).store, self.one
+        store.shelves(card)
+        with self.assertRaisesRegex(ValueError, "can't play 7z"):
+            store.download(card, self.lab.add_game(1, "A.7z", {"A.7z": b"x"}), "GBA")
+        for name in ("../../Saves/x.gba", ".hidden.gba"):
+            number = self.lab.add_game(1, "B.gba", {name: b"xx"})
+            try:
+                store.download(card, number, "GBA")
+            except ValueError:
+                pass
+        self.assertEqual([p for p in card.data.rglob("*x.gba") if p.parent.name != "GBA"], [])
+        number = self.lab.add_game(1, "C.gba", {"C.gba": save(1)})
+        self.lab.roms[-1]["files"][0]["md5_hash"] = "0" * 32
+        with self.assertRaisesRegex(ValueError, "damaged"):
+            store.download(card, number, "GBA")
+        self.assertFalse((card.data/"ROMS/GBA/C.gba").exists())
+        self.lab.roms[-1]["files"][0]["file_size_bytes"] = 1 << 60
+        with self.assertRaisesRegex(ValueError, "room"):
+            store.download(card, number, "GBA")
+
+    def test_an_older_save_comes_back(self):
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        self.run_(self.two)
+        self.put(self.two, GAME, save(2))
+        self.run_(self.two)
+        self.run_(self.one)
+        self.assertEqual(self.one.kept_titles(), [GAME])
+        (name, _, who), = self.one.copies(GAME)
+        self.assertEqual(who, "here")
+        self.one.restore(GAME, name)
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+        self.assertIn(save(2), self.kept(self.one))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+
+    def test_addresses(self):
+        self.assertEqual(romm.candidates(" romm.home/ "),
+                         ["https://romm.home", "http://romm.home", "http://romm.home:8080"])
+        self.assertEqual(romm.candidates("http://10.0.0.2:3000"), ["http://10.0.0.2:3000"])
+        for bad in ("", "ftp://x", "https://me:pw@x"):
+            with self.assertRaises(ValueError):
+                romm.candidates(bad)
+        self.assertEqual(romm.find_server(self.lab.address), (self.lab.address, (5, 5)))
+        self.lab.calls.clear()
+        with self.assertRaises(romm.ServerError):       # never follow to another host
+            romm.find_server(self.lab.address + "/moved")
+        self.assertFalse(romm.exposed("http://192.168.1.4"))
+        self.assertFalse(romm.exposed("http://100.101.102.103"))
+        self.assertTrue(romm.exposed("http://8.8.8.8"))
+        self.assertFalse(romm.exposed("https://8.8.8.8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

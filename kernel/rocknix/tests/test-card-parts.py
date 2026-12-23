@@ -39,14 +39,15 @@ from layout import geometry  # noqa: E402
 RELEASE = "v0.1.0-alpha.1-i0000000"
 PACKS = f"Bird/runtime/{RELEASE}/packs"
 CHOICES = "Bird/choices.txt"
+TILES = "Bird/state/home-tiles"
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
-const [dir, out, chosen, text] = process.argv.slice(2);
+const [dir, out, chosen, text, tiles] = process.argv.slice(2);
 (async () => {
   const plan = JSON.parse(await readFile(dir + '/card.json'));
   const read = async f => { const b = await readFile(dir + '/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   let last = 0, sum = 0;
-  const blob = await birdCompose.compose(plan, chosen ? chosen.split(',') : [], text, read, (n, all) => { last = n; sum = all; });
+  const blob = await birdCompose.compose(plan, chosen ? chosen.split(',') : [], {choices: text, tiles}, read, (n, all) => { last = n; sum = all; });
   if (last !== sum) throw new Error('progress');
   await writeFile(out, Buffer.from(await blob.arrayBuffer()));
 })().catch(e => { console.error(e.message); process.exit(3); });
@@ -110,18 +111,20 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
         (data/PACKS/f"{pack}.birdpack").write_bytes(body)
     (data/PACKS).parent.joinpath("SYSTEM").write_bytes(rng.randbytes(4 << 20))
     (data/CHOICES).write_bytes(b" "*4095 + b"\n")
+    (data/TILES).parent.mkdir(parents=True, exist_ok=True)
+    (data/TILES).write_bytes(b" "*127 + b"\n")
     parts = geometry("A", (144 + 2048)*2048)
     assemble_files(work, parts, work/"full.img", host_fs=True, grow=True)
 
     card_parts.CHUNK = 2 << 20  # make several parts of one pack
-    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES)
+    plan = card_parts.split(work/"full.img", work/"parts", "birdOS-fixture", PACKS, CHOICES, TILES)
     assert set(plan["packs"]) == set(bodies)
     assert sum(p["raw"] for p in plan["parts"]) == (work/"full.img").stat().st_size
     (work/"run.js").write_text((ROOT/"site/compose.js").read_text() + NODE)
 
-    def compose(chosen, text="", ok=True):
+    def compose(chosen, text="", ok=True, tiles=""):
         out = work/"chosen.img.gz"
-        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text],
+        result = subprocess.run(["node", work/"run.js", work/"parts", out, ",".join(chosen), text, tiles],
                                 capture_output=True, text=True)
         assert (result.returncode == 0) == ok, result.stderr
         if not ok:
@@ -144,10 +147,12 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     fixed = prefix_digest(work/"full.img", start)
     for chosen in ([], ["games"], ["books", "small"], ["a-pack-with-a-rather-long-name"]):
         text = "choices " + " ".join(chosen) + "\n"
-        image = compose(chosen, text)
+        tiles = "quit " + " ".join(chosen) + "\n"
+        image = compose(chosen, text, tiles=tiles)
         want = {k: v for k, v in everything.items()
                 if not k.startswith(PACKS) or Path(k).stem in chosen}
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
+        want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"
         excludes(image, [body[:4096] for pack, body in bodies.items() if pack not in chosen])
@@ -161,6 +166,7 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
 
     assert "isn't in this version" in compose(["nothing"], ok=False)
     assert "Too many" in compose([], "x"*5000, ok=False)
+    assert "Too many" in compose([], tiles="x"*129, ok=False)
     victim = next(p for p in plan["parts"] if p.get("pack") == "games")
     body = bytearray((work/"parts"/victim["file"]).read_bytes())
     body[50] ^= 1

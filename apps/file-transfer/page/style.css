@@ -1,0 +1,34 @@
+:root{color-scheme:dark;--back:#0a0e14;--card:#141b24;--line:#26313d;--text:#e8ecf0;--dim:#93a1af;--bar:#efe2d9;--ink:#240a12;--go:#f4bb44;--bad:#ff8a7a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--back);color:var(--text);font:17px/1.45 system-ui,sans-serif}
+main{max-width:44rem;margin:auto;padding:1rem}
+header{display:flex;align-items:baseline;justify-content:space-between;background:var(--bar);color:var(--ink);padding:.5rem 1rem;border-radius:.4rem;margin-bottom:1rem}
+h1{font:700 1.2rem ui-monospace,monospace;margin:0;letter-spacing:.05em}
+h2{font-size:1rem;margin:0}
+section{margin:0 0 1rem}
+#drop{border:2px dashed var(--line);border-radius:.6rem;padding:1.5rem 1rem;text-align:center}
+#drop.over{border-color:var(--go);background:var(--card)}
+.big{font-size:1.2rem;margin:0 0 1rem}
+.dim{color:var(--dim);font-size:.9rem}
+.row{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;align-items:center}
+#card .row{justify-content:flex-start}
+button,.button{font:600 1rem/1.2 system-ui,sans-serif;min-height:2.75rem;padding:.65rem 1.1rem;border:0;border-radius:.4rem;background:var(--go);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
+.quiet{background:var(--line);color:var(--text)}
+button:focus-visible,.button:focus-within,select:focus-visible,input:focus-visible{outline:3px solid var(--bar);outline-offset:2px}
+button:disabled{opacity:.5}
+.button input{position:absolute;width:1px;height:1px;opacity:0}
+#door{display:flex;flex-direction:column;gap:.8rem;align-items:flex-start}
+input,select{font:1rem system-ui,sans-serif;min-height:2.75rem;padding:.5rem .7rem;border:1px solid var(--line);border-radius:.4rem;background:var(--card);color:var(--text);max-width:100%}
+#code{font:700 1.5rem ui-monospace,monospace;letter-spacing:.12em;width:13rem;text-transform:uppercase}
+#wrong,.why{color:var(--bad);margin:0}
+.item{background:var(--card);border-radius:.4rem;padding:.75rem 1rem;margin-bottom:.5rem;display:flex;gap:.4rem 1rem;align-items:center;flex-wrap:wrap}
+.item>div:first-child{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
+.item.ask{border-left:4px solid var(--go)}
+.item p{margin:0}
+progress{width:100%;height:1rem;accent-color:var(--go)}
+#now{overflow-wrap:anywhere;margin:0 0 .4rem}
+#shelf{margin-top:.8rem}
+#shelf .item{padding:.4rem .8rem}
+#shelf button{min-height:2.4rem;padding:.4rem .7rem;font-weight:400}
+#shelf button.name{background:none;color:var(--text);text-align:left;padding-left:0}

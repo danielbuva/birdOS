@@ -8,6 +8,7 @@
 
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
+#define BIRD_TILE_WORD 1 /* in no build yet, but it stays tested */
 #define STORAGE_ANCHOR_MARKER "/run/bird/bird-storage-anchor-ready"
 #define STORAGE_READY_SIGNAL "/run/bird/bird-storage-ready"
 #define HANDOFF_ACTION_PATH "/run/bird/bird-launch-action"
@@ -109,12 +110,28 @@ static int check(int condition, const char *message) {
     return 0;
 }
 
+/* The clock's battery-backed word that holds the home tiles. */
+#define FAKE_WORD_FD 77
+static u32 fake_tile_word;
+static int fake_tile_word_there;
+static unsigned fake_tile_word_reads, fake_tile_word_writes;
+
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
     (void)a0;
     (void)a3;
     (void)a4;
     (void)a5;
+    if (number == 56 && !strcmp((const char *)a1, TILE_WORD_PATH))
+        return fake_tile_word_there ? FAKE_WORD_FD : -EIO_LINUX;
+    if ((number == 67 || number == 68) && a0 == FAKE_WORD_FD) {
+        if (a2 != 4 || a3) return -EIO_LINUX;
+        if (number == 67) memcpy((void *)a1, &fake_tile_word, 4U);
+        else memcpy(&fake_tile_word, (const void *)a1, 4U);
+        if (number == 67) fake_tile_word_reads++;
+        else fake_tile_word_writes++;
+        return 4;
+    }
     if (fake_syscall_trace_count < FAKE_SYSCALL_TRACE_MAX)
         fake_syscall_trace[fake_syscall_trace_count++] = number;
     if (number == 233) {
@@ -4334,9 +4351,16 @@ static int run_card_menu_tests(void) {
         {"bird-choices 1\n-menu-manage\n-menu-quit\n", 0U},
     };
     struct ui_resume_state resume;
-    u8 tile[MENU_TILES];
+    u8 tile[MENU_TILES], tile_seen[MENU_TILES];
     int ok = 1;
 
+    {
+        /* A longer line must not look behind the end of the name. */
+        static const char name[16] = "GB";
+        ok &= check(line_is("GB", 2U, name) && !line_is("GBxx", 4U, name) &&
+                        !line_is("G", 1U, name) && !line_is("GC", 2U, name),
+                    "a longer line passed for a shorter name");
+    }
     memset(padded, ' ', sizeof(padded) - 2U);
     {
         static const char some[] =
@@ -4381,6 +4405,10 @@ static int run_card_menu_tests(void) {
         static const struct { const char *text; u8 first, fifth; } tiles[] = {
             {"favorites listen read watch play tools recent manage quit\n",
              MENU_NODE_FAVORITES, MENU_NODE_PLAY},
+            /* As the release page fills its fixed room. */
+            {"quit listen read watch favorites tools recent manage play\n"
+             "                                                                  \n",
+             MENU_NODE_QUIT, MENU_NODE_FAVORITES},
             /* Refused whole: Quit is missing, one is there twice, one is
              * unknown, one is short. */
             {"play listen read watch create tools recent manage favorites\n", 0, 0},
@@ -4396,6 +4424,49 @@ static int run_card_menu_tests(void) {
                             home_tile[4] == (tiles[i].fifth ? tiles[i].fifth : tile[4]),
                         "the home tiles did not follow their file");
         }
+    }
+    /* The clock's word makes the first picture right, the card's file decides. */
+    {
+        static const u32 garbage[] = {0U, 1U, 0xffffffffU, 0x5aa5a55aU, 0x9U};
+        static const u8 usual[MENU_TILES] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+        struct startup_work_state work;
+        struct frame_resume_state frame;
+        u8 changed[MENU_TILES];
+        fake_tile_word_there = 1;
+        reset_fake_file(FAKE_FD, "quit favorites read watch play tools recent manage listen\n", 0);
+        read_home_tiles();
+        memcpy(changed, home_tile, sizeof(changed));
+        ok &= check(changed[0] == MENU_NODE_QUIT && fake_tile_word_writes == 1U,
+                    "the tiles of the card were not remembered");
+        memcpy(home_tile, usual, sizeof(usual));
+        prepare_startup_resume(&work, &frame, 1);
+        ok &= check(fake_tile_word_reads == 1U &&
+                        !memcmp(home_tile, changed, sizeof(changed)) &&
+                        menu_row[0] == MENU_NODE_QUIT && on_node(MENU_NODE_HOME, MENU_NODE_QUIT),
+                    "the first menu of a start does not have the changed tiles");
+        /* Another card, whose tiles are the usual ones, corrects both. */
+        reset_fake_file(-2, 0, 0);
+        read_home_tiles();
+        ok &= check(!memcmp(home_tile, usual, sizeof(usual)),
+                    "remembered tiles outlived the card they came from");
+        memcpy(home_tile, changed, sizeof(changed));
+        recall_home_tiles();
+        ok &= check(!memcmp(home_tile, usual, sizeof(usual)),
+                    "the word still has the tiles of the other card");
+        /* A flat battery, or anything else that wrote there. */
+        for (u32 i = 0U; i < sizeof(garbage) / sizeof(garbage[0]); i++) {
+            fake_tile_word = garbage[i];
+            recall_home_tiles();
+            ok &= check(!memcmp(home_tile, usual, sizeof(usual)),
+                        "a word that holds no tiles changed Home");
+        }
+        fake_tile_word_there = 0;
+        tile_word_fd = -1;
+        recall_home_tiles();
+        remember_home_tiles();
+        ok &= check(!memcmp(home_tile, usual, sizeof(usual)),
+                    "tiles depend on the clock's word");
+        fake_tile_word_there = 1;
     }
     /* Create has no tile now, and there is nothing in it yet. Without the
      * tile of Listen, Listen is the last row of Manage. */
@@ -4425,6 +4496,11 @@ static int run_card_menu_tests(void) {
                     strstr(fake_rename_new_path, "home-tiles") != 0 &&
                     !strcmp(current_selected_text(), "TILE 5: TOOLS"),
                 "a tile did not swap with the next root");
+    memcpy(tile_seen, home_tile, sizeof(tile_seen));
+    recall_home_tiles();
+    ok &= check(!memcmp(tile_seen, home_tile, sizeof(tile_seen)) &&
+                    fake_tile_word != 0x9U,
+                "a tile changed on the handheld was not remembered");
     (void)select_current();
     ok &= check(home_tile[4] == MENU_NODE_RECENT && home_tile[5] == MENU_NODE_TOOLS &&
                     home_tile[6] == MENU_NODE_CREATE,
@@ -4447,6 +4523,9 @@ static int run_card_menu_tests(void) {
         (void)select_current();
         ok &= check(!memcmp(before, home_tile, sizeof(before)),
                     "tiles that were not saved stayed changed");
+        recall_home_tiles();
+        ok &= check(!memcmp(before, home_tile, sizeof(before)),
+                    "tiles that were not saved were remembered");
     }
     for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
     menu_hidden = 0U;

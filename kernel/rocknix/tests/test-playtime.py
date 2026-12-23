@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Playtime totals from the journal (docs/PLAYTIME.md)."""
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+# 2026-12-22 12:00:00 UTC
+NOON = 1797940800
+GBA = "/storage/roms/GBA/A Game.gba"
+PSX = "/storage/roms/PSX/Other.chd"
+
+
+def line(kind, boot, up, epoch, rest=""):
+    return f"\n{kind} {boot} {up} {epoch}{' ' + rest if rest else ''}\n"
+
+
+class Card:
+    def __init__(self, binary, directory):
+        self.binary, self.state = binary, Path(directory)
+
+    def log(self, *lines):
+        with open(self.state / "play-log", "a") as log:
+            log.write("".join(lines))
+
+    def run(self, verb, boot="ffffffff", up=0, epoch=NOON):
+        env = dict(os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(self.state), BIRD_HOME=str(self.state),
+                   BIRD_PLAYTIME_BOOT=boot, BIRD_PLAYTIME_UPTIME=str(up),
+                   BIRD_PLAYTIME_EPOCH=str(epoch))
+        return subprocess.run([self.binary, verb], env=env, text=True, capture_output=True)
+
+    def report(self, **now):
+        result = self.run("report", **now)
+        assert result.returncode == 0, result.stderr
+        games, days = {}, {}
+        for row in result.stdout.splitlines():
+            field = row.split("\t")
+            if field[0] == "day":
+                days[int(field[1])] = (int(field[2]), int(field[3]))
+            else:
+                total, today, week, sessions, last = map(int, field[1:6])
+                games[field[7]] = dict(total=total, today=today, week=week,
+                                       sessions=sessions, last=last, system=field[6])
+        return games, days
+
+
+def main():
+    with tempfile.TemporaryDirectory() as work:
+        binary = os.path.join(work, "bird-playtime")
+        subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-Wall",
+                        "-Wextra", "-Werror", "-O1", "-o", binary,
+                        str(ROOT / "apps/playtime/playtime.c")], check=True)
+
+        def card(name):
+            path = os.path.join(work, name)
+            os.mkdir(path)
+            return Card(binary, path)
+
+        # A game with a sleep inside it, then a clean power-off.
+        c = card("sleep")
+        c.log(line("g", "aaaaaaaa", 100, NOON, GBA), line("s", "aaaaaaaa", 400, NOON + 300),
+              line("w", "aaaaaaaa", 1000, NOON + 900), line("e", "aaaaaaaa", 1100, NOON + 1000, "0"),
+              line("q", "aaaaaaaa", 1200, NOON + 1100))
+        games, days = c.report()
+        assert games[GBA]["total"] == 400 and games[GBA]["sessions"] == 1, games
+        assert games[GBA]["system"] == "GBA" and games[GBA]["today"] == 400
+        assert days[20261222] == (600, 400), days
+        # Read again: the boot is in the totals once, not twice.
+        assert c.report() == (games, days)
+
+        # An empty battery: the game lasts until the last mark.
+        c = card("cut")
+        c.log(line("g", "aaaaaaaa", 100, NOON, GBA), line("a", "aaaaaaaa", 700, NOON + 600),
+              "\ng aaaaaaaa 900 17979")
+        games, days = c.report()
+        assert games[GBA]["total"] == 600 and days[20261222] == (700, 600), (games, days)
+
+        # Lid closed and never opened again: no time after the sleep.
+        c = card("asleep")
+        c.log(line("g", "aaaaaaaa", 100, NOON, GBA), line("s", "aaaaaaaa", 160, NOON + 60),
+              line("e", "aaaaaaaa", 1060, NOON + 960, "0"))
+        games, _ = c.report()
+        assert games[GBA]["total"] == 60, games
+
+        # The clock starts wrong and is set during the boot: all of it moves.
+        c = card("clock")
+        c.log(line("g", "aaaaaaaa", 100, 100, GBA), line("e", "aaaaaaaa", 400, 400, "0"),
+              line("g", "aaaaaaaa", 500, NOON, PSX), line("e", "aaaaaaaa", 600, NOON + 100, "0"))
+        games, days = c.report()
+        assert games[GBA]["today"] == 300 and 0 not in days, (games, days)
+        # A clock that is never right still counts, without a day.
+        c = card("noclock")
+        c.log(line("g", "aaaaaaaa", 100, 100, GBA), line("e", "aaaaaaaa", 400, 400, "0"))
+        games, days = c.report()
+        assert games[GBA]["total"] == 300 and games[GBA]["today"] == 0 and days[0] == (400, 300)
+
+        # Across midnight.
+        c = card("midnight")
+        start = NOON + 12 * 3600 - 100
+        c.log(line("g", "aaaaaaaa", 100, start, GBA), line("e", "aaaaaaaa", 400, start + 300, "0"))
+        _, days = c.report(epoch=start + 3600)
+        assert days[20261222][1] == 100 and days[20261223][1] == 200, days
+
+        # The running boot counts up to now and stays in the journal.
+        c = card("live")
+        c.log(line("g", "ffffffff", 100, NOON, GBA))
+        games, _ = c.report(up=160, epoch=NOON + 60)
+        assert games[GBA]["total"] == 60, games
+        games, _ = c.report(up=220, epoch=NOON + 120)
+        assert games[GBA]["total"] == 120 and games[GBA]["sessions"] == 1, games
+
+        # Books and apps are screen time, not playtime.
+        c = card("media")
+        c.log(line("g", "aaaaaaaa", 0, NOON, "/storage/media/READ/a.epub"),
+              line("e", "aaaaaaaa", 60, NOON + 60, "0"),
+              line("g", "aaaaaaaa", 60, NOON + 60, "app:portmaster"),
+              line("e", "aaaaaaaa", 90, NOON + 90, "0"))
+        games, days = c.report()
+        assert games == {} and days[20261222] == (90, 0), (games, days)
+
+        # A long journal is cut down to the running boot.
+        c = card("trim")
+        for i in range(600):
+            c.log(line("g", f"{i:08x}", 0, NOON, GBA), line("e", f"{i:08x}", 10, NOON + 10, "0"))
+        c.log(line("g", "ffffffff", 0, NOON, PSX))
+        games, _ = c.report(up=10)
+        assert games[GBA]["total"] == 6000 and games[GBA]["sessions"] == 600
+        assert (c.state / "play-log").stat().st_size < 200
+        games, _ = c.report(up=10)
+        assert games[GBA]["total"] == 6000 and games[PSX]["total"] == 10, games
+
+        # Unknown totals are never overwritten.
+        c = card("unknown")
+        (c.state / "playtime-totals").write_text("bird-playtime 9\n")
+        assert c.run("report").returncode == 1
+        assert (c.state / "playtime-totals").read_text() == "bird-playtime 9\n"
+
+        # Limits.
+        c = card("limits")
+        assert c.run("left").stdout == "-1\n"
+        (c.state / "play-limit").write_text("daily=60\n")
+        c.log(line("q", "aaaaaaaa", 3000, NOON))
+        assert c.run("left", up=100).stdout == "500\n"
+        result = c.run("left", up=700)
+        assert result.stdout == "0\n" and result.returncode == 10, result
+        (c.state / "play-limit").write_text("bedtime=2100\nmorning=0700\n")
+        assert c.run("left", epoch=NOON + 8 * 3600).stdout == "3600\n"
+        for night in (9 * 3600, 12 * 3600, 18 * 3600):
+            assert c.run("left", epoch=NOON + night).returncode == 10, night
+        assert c.run("left", epoch=NOON + 19 * 3600).returncode == 0
+        # A wrong clock never locks anyone out at bedtime.
+        assert c.run("left", epoch=100).stdout == "-1\n"
+    print("playtime ok")
+
+
+if __name__ == "__main__":
+    main()
