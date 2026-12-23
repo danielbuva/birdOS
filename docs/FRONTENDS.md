@@ -281,6 +281,5 @@ open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise":
 | What | Proof |
 | --- | --- |
 | The runs above | A |
-| Every single card write of a choice, cut | `check-update-writes.py`, by its owner |
 | A real second menu. Its look is dani's to choose. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) and the menu tree | The same checks, then A |
 | Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |

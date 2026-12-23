@@ -282,7 +282,8 @@ four cores.
 ## Update writes
 
 [check-update-writes.py](check-update-writes.py) loses power after every single card write of
-an install, a go back, a keep and a repair, and checks what the loader, the check at start and
+an install, a go back, a keep and a repair, the same with an added
+[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one. It checks what the loader, the check at start and
 the next update make of each card
 ([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
 to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst

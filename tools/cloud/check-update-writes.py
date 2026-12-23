@@ -9,16 +9,18 @@ usage: check-update-writes.py [--only NAME,...] [--keep DIR]
 
 KERNEL, PYTHON_ROOT, BUSYBOX and the modules are as for check-update-guest.py.
 Each case (install, install on a BIRD full of holes, go back, install again,
-keep, and the rescue tool's repair and go back) runs once in a guest that logs
-its card writes. The host replays the log. After every write, and every sector
+keep, and the rescue tool's repair and go back, then the same with an added theme
+chosen, and choosing, changing, renewing and leaving one) runs once in a guest
+that logs its card writes. The host replays the log. After every write, and every sector
 of a write to a file table or folder, it takes the card as a power cut would
 leave it and asks:
 
   the loader  the selector names a complete build and the three files the
-              loader reads are whole, before anything checks the card
+              loader reads are whole, before anything checks the card. With a
+              theme that is the archive made for it
   /init       the same after its `fsck.fat -p -a`, for every file of the build
-              on BIRD and BIRD-DATA, with no more than LOST bytes lost (one file of
-              the new build on its way, or the old build being deleted, can be
+              on BIRD and BIRD-DATA, with no more than LOST bytes lost (one new file
+              on its way, or the old build being deleted, can be
               more; the owner's next step has to give that back)
   the owner   installing and keeping the update afterwards ends with exactly
               the files of an undisturbed one. From the worst cards of an
@@ -35,7 +37,8 @@ DOSFSTOOLS is the pinned source. The first stage and BL31 are not in it.
 
 --new takes a real signed build in place of the small ones, with its own updater,
 which bird-update.py of this checkout starts, and its own rescue tool.
---old is the build it updates. Without it a small one stands in, and the rescue
+--old is the build it updates. The cases with a theme need a build's private key
+and are left out. Without --old a small build stands in, and the rescue
 tool can't go back to that, because it is signed with a key of its own. The
 card's loader is random bytes, and the updater is told that they are a loader
 the build is signed for. With --start the build's own kernel, device tree and
@@ -56,6 +59,7 @@ import json
 import mmap
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import struct
@@ -68,6 +72,7 @@ update_guest = importlib.import_module("check-update-guest")
 rescue_guest = update_guest.rescue_guest
 u, run, MIB = rescue_guest.u, rescue_guest.run, rescue_guest.MIB
 rescue, card_map = rescue_guest.rescue, importlib.import_module("card_map")
+themes = importlib.import_module("themes")
 FAT_AT, FAT_SIZE = rescue_guest.FAT_AT, rescue_guest.FAT_SIZE
 DATA_AT = FAT_AT + FAT_SIZE
 LOST = MIB  # A lost kernel would be more.
@@ -88,6 +93,7 @@ mkdir -p /flash /birddata
 mount -t vfat -o ro,noatime ${card}p1 /flash; mount -t exfat -o ro ${card}p2 /birddata
 for a in $(cat /proc/cmdline); do case $a in bird_release=*) release=${a#*=};; esac; done
 echo "RUNNING $release $(cat /release)"
+echo "MENU $(tail -n 1 /opt/bird/bird-launcher)"
 cd /flash/bird-releases/$release &&
 	[ "$(sha256sum deploy-manifest.tsv | cut -d' ' -f1)" = "$(cat .complete)" ] &&
 	sed -n 's/^file\t\([^\t]*\)\t[^\t]*\t[^\t]*\t\(.*\)$/\2  \1/p' deploy-manifest.tsv | sha256sum -c - >/sums.txt 2>&1 &&
@@ -97,6 +103,41 @@ cd /; umount /flash; umount /birddata; sync
 echo END
 while :; do sleep 1; done
 """
+
+# A theme's step with the updater's files, as Tools > Themes and the app store
+# take it after their questions (themes.run). SCOPE stands for bird-scope, which
+# mounts a package and names a file in it.
+THEME = """import sys
+sys.path.insert(0, "/run/bird-update/tool")
+import themes
+from handheld import Card
+step, _, theme = sys.argv[1].partition("-")
+card = Card()
+why = card.change({"use": themes.use, "renew": themes.renew, "leave": themes.leave}[step], card.running,
+                  *[theme] * (step == "use"), card.work)
+if why:
+    sys.exit(why)
+"""
+SCOPE = """#!/bin/sh
+number=$(sed -n "s/^app\t$2\t\\([0-9]*\\)\t.*/\\1/p" /storage/bird-data/Bird/apps/installed.tsv)
+echo "/link/themes/$2-$number/bin/menu"
+"""
+THEMES = "plain-1", "plain-2", "other-7"
+# Another zlib packs the same archive into other bytes. Unpacked, the guest and
+# this host make one file, which can be compared.
+STORED = """
+
+def stored(body, level=0, mtime=0):
+    out = bytearray(bytes.fromhex("1f8b08000000000000ff"))
+    for at in range(0, len(body), 65535):
+        part = body[at:at+65535]
+        out += struct.pack("<BHH", at+65535 >= len(body), len(part), len(part) ^ 65535) + part
+    return bytes(out) + struct.pack("<II", zlib.crc32(body), len(body))
+
+
+gzip = type("gzip", (), dict(compress=staticmethod(stored)))
+"""
+exec(STORED, vars(themes))
 
 
 def replace(boot, name, body):
@@ -162,9 +203,44 @@ class Dress:
         (self.root/"release").write_text(f"BIRD_LOADER_RELEASE={name}\n")
         names = subprocess.run(["find", ".", "-print0"], cwd=self.root, check=True, capture_output=True).stdout
         archive = run("cpio", "-0o", "-H", "newc", "--quiet", cwd=self.root, input=names, stdout=subprocess.PIPE).stdout
-        replace(boot, "bird-initramfs.cpio.gz", gzip.compress(archive, mtime=0))
+        replace(boot, "bird-initramfs.cpio.gz", gzip.compress(archive, mtime=0) + themes.packed([  # Two parts, as a real one.
+            themes.entry("opt", 0o40755), themes.entry("opt/bird", 0o40755),
+            themes.entry(themes.MENU, 0o100755, b"our menu\nours\n")]))
         selector = (boot/u.SELECTOR).read_text().rstrip("\n")
         replace(boot, u.SELECTOR, (selector+" console=ttyS0,115200 panic=5\n").encode())
+
+
+# ---- themes ----
+def write_apps(data, *names):
+    """The app store's list, with these themes on it."""
+    lines = ["app\t{}\t{}\t1.0\t1000\tTheme".format(*name.rsplit("-", 1)) for name in names]
+    rescue_guest.put(data, "Bird/apps/installed.tsv",
+                     "".join(line+"\n" for line in ("bird-apps 1", *lines, f"end\t{len(lines)}")).encode())
+
+
+def make_themes(work, builds):
+    """The packages in work/themes, and {build+theme: (its start file, its archive)}."""
+    noise, made = random.Random(3), {}
+    for name in THEMES:
+        folder, (theme, number) = work/"themes"/name, name.rsplit("-", 1)
+        files = {"menu": b"\x7fELF of a menu\n%s\n" % name.encode(), "picture.xrgb": noise.randbytes(200000)}
+        for path, body in files.items():
+            rescue_guest.put(folder, "early/"+path, body)
+        rescue_guest.put(folder, "app.tsv", b"")
+        rescue_guest.put(folder, "early.tsv", themes.listing(theme, number, files))
+        run("openssl", "dgst", "-sha256", "-sign", work/"release", "-out", folder/"early.sig", folder/"early.tsv")
+        for build in builds:
+            boot = work/build/"boot"
+            archive = themes.with_theme((boot/themes.ARCHIVE).read_bytes(), files)
+            selector = (boot/u.SELECTOR).read_bytes().replace(
+                f"/bird-releases/{build}/{themes.ARCHIVE}".encode(), f"/{u.THEMES}/{build}/{name}.cpio.gz".encode())
+            made[f"{build}+{name}"] = tuple((len(x), hashlib.sha256(x).hexdigest()) for x in (selector, archive))
+    return made
+
+
+def choose(work, tree, theme):
+    themes.use(tree/"boot", tree/"data", u.selected(tree/"boot"/u.SELECTOR), theme, work/f"run-{os.getpid()}",
+               folder=lambda name: work/"themes"/f"{name}-{themes.installed(tree/'data', name)}")
 
 
 # ---- reading a card image without mounting it ----
@@ -201,12 +277,12 @@ class Fat:
 
     def load(self):
         self.fat = memoryview(bytes(self.view[self.table:self.table+self.length])).cast("I")
-        self.files, self.folders, self.used = {}, set(), set()  # path: (size, runs)
+        self.files, self.folders, self.used, self.damaged = {}, set(), set(), set()  # path: (size, runs)
         waiting = [("", self.root)]
         while waiting:
             folder, first = waiting.pop()
-            if not first:  # What fsck.fat makes of a folder whose blocks are gone. Linux finds it empty.
-                self.folders.add(folder)
+            if not first:  # What one pass of fsck.fat makes of a folder whose blocks are gone.
+                self.damaged.add(folder)  # Linux makes BIRD read-only when it meets one.
                 continue
             runs = self.chain(first)
             if runs is None or first in self.used:
@@ -264,6 +340,15 @@ class Data(card_map.Volume):
     def content(self, runs):
         self.listed.append(runs)
         return super().content(runs)
+
+
+def check_fat(volume):
+    """early-fatseal.c: until a pass has nothing to repair."""
+    for _ in range(4):
+        p = subprocess.run(["fsck.fat", "-p", "-a", str(volume)], capture_output=True, text=True, errors="replace")
+        if p.returncode != 1:
+            break
+    assert not p.returncode, p.stdout+p.stderr
 
 
 class Card:
@@ -332,8 +417,7 @@ class Card:
                 if part != ZEROS:
                     f.seek(at)
                     f.write(part)
-        p = subprocess.run(["fsck.fat", "-p", "-a", str(self.copy)], capture_output=True, text=True, errors="replace")
-        assert p.returncode in (0, 1), p.stdout+p.stderr
+        check_fat(self.copy)
         with self.copy.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             with memoryview(m) as view:
                 fat = Fat(view)
@@ -410,9 +494,10 @@ def states(card, log):
 # ---- what each cut has to leave ----
 def look(job):
     """Replay one case. Returns its report and the writes worth starting from."""
-    name, image, log, work, builds, allowed, want = job
+    name, image, log, work, builds, allowed, want, theme, made = job
     descriptions = {n: json.loads((work/n/"build.json").read_bytes()) for n in builds}
     selectors = {tuple(d["boot"][u.SELECTOR]): n for n, d in descriptions.items()}
+    selectors.update((selector, label) for label, (selector, _) in made.items())
     repairing = name.startswith("repair")
     large = {tuple(row): work/n/tree/path for n, d in descriptions.items() for tree in ("boot", "runtime")
              for path, row in d[tree].items() if row[0] > MIB}
@@ -427,13 +512,20 @@ def look(job):
         found = "/"+u.SELECTOR in volume.files and card.record(volume, FAT_AT, "/"+u.SELECTOR)
         return selectors.get(found or ())
 
-    def whole(volume, release, names):
+    def whole(volume, label, names):
+        release, _, chosen_theme = label.partition("+")
         for path in names:
+            if chosen_theme and names is LOADED and path == themes.ARCHIVE:
+                at = f"/{u.THEMES}/{release}/{chosen_theme}.cpio.gz"
+                if at not in volume.files or card.record(volume, FAT_AT, at) != made[label][1]:
+                    return at
+                continue
             at = f"/bird-releases/{release}/{path}"
             if at not in volume.files or card.record(volume, FAT_AT, at) != tuple(descriptions[release]["boot"][path]):
                 return path
 
-    def whole_data(release):
+    def whole_data(label):
+        release = label.partition("+")[0]
         base = "/Bird/runtime/"+release
         for path, row in descriptions[release]["runtime"].items():
             at = f"{base}/{path}"
@@ -448,18 +540,20 @@ def look(job):
         nonlocal fat, most, previous
         if boot and tables:
             fat = card.checked()
+        if fat.damaged:
+            return f"damaged folders after the check: {sorted(fat.damaged)}"
         before, after = build(card.boot), build(fat)
         if before != after or after not in allowed:
             return f"selector {before}, after the check {after}"
         if not repairing:
-            for bad in (whole(card.boot, after, LOADED), whole(fat, after, descriptions[after]["boot"]),
-                        whole_data(after)):
+            for bad in (whole(card.boot, after, LOADED), whole(fat, after, LOADED),
+                        whole(fat, after, descriptions[after.partition("+")[0]]["boot"]), whole_data(after)):
                 if bad:
                     return f"{after} lost {bad}"
         lost = sum(size for path, (size, _) in fat.files.items() if re.fullmatch(r"/FSCK\d{4}\.REC", path))
-        # Installing it can be a file on its way to its folder, in keep the deleted
+        # Installing or choosing it can be a file on its way to its folder, in keep the deleted
         # build. recover() sees that the next step gives the space back.
-        if lost > LOST and name != "keep" and not name.startswith("install"):
+        if lost > LOST and not re.search("install|keep|choose|change|renew", name):
             return f"{lost} bytes lost"
         if lost > most:
             most, chosen["most lost"] = lost, number
@@ -501,7 +595,7 @@ def look(job):
             if mark not in seen:
                 seen.add(mark)
                 with tempfile.TemporaryDirectory(dir=SHM) as temp:
-                    problem = recover(card, fat, Path(temp), work, builds, repairing, want, large)
+                    problem = recover(card, fat, Path(temp), work, builds, name, want, large, theme)
                 if problem:
                     problems.append(f"write {number}, going on: {problem}")
         if len(problems) > 20:
@@ -517,12 +611,17 @@ def look(job):
     return name, report, problems, chosen, last
 
 
-def recover(card, fat, root, work, builds, repairing, want, large):
-    """Do what the owner would, with the updater on plain folders."""
+def recover(card, fat, root, work, builds, name, want, large, theme):
+    """Do what the owner would, with the updater on plain folders. A theme that
+    the cut took back is chosen again."""
     card.extract(fat, root, large)
     flash, data, public = root/"boot", root/"data", work/"release.pub"
     try:
-        if repairing:
+        if theme and not name.startswith("repair"):
+            u.installed_build(flash, data, public)
+        if theme and len(builds) == 1 and not name.startswith("repair"):
+            pass
+        elif name.startswith("repair"):
             u.repair_build(flash, data, work/builds[0], public)
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
             shutil.rmtree(data/"Bird/log", ignore_errors=True)
@@ -530,6 +629,8 @@ def recover(card, fat, root, work, builds, repairing, want, large):
             u.install_build(flash, data, work/builds[1], public)
             u.accept_build(flash, data, public)
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
+        if theme:
+            choose(work, root, theme)
     except (OSError, ValueError) as error:
         return f"{type(error).__name__}: {error}"
     found = update_guest.expected(root)
@@ -557,6 +658,16 @@ def cards(work, image, log, wanted, name):
     return jobs
 
 
+def check_bird(card):
+    """What /init does before BIRD is mounted at any start."""
+    part = card.with_suffix(".bird")
+    run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={FAT_AT//MIB}", f"count={FAT_SIZE//MIB}", "conv=sparse",
+        "status=none")
+    check_fat(part)
+    run("dd", f"if={part}", f"of={card}", "bs=1M", f"seek={FAT_AT//MIB}", "conv=notrunc", "status=none")
+    part.unlink()
+
+
 def talk(card):
     """Let a real build's kernel say what it does, in the same number of bytes."""
     with card.open("r+b") as f, mmap.mmap(f.fileno(), DATA_AT) as m:
@@ -567,7 +678,7 @@ def talk(card):
 
 
 def started(text, real):
-    """The build that runs, "" while it may still come, None if it went wrong."""
+    """The build that runs, and +THEME, "" while it may still come, None if it went wrong."""
     if real:
         running = re.search(r"Kernel command line:.*?\bbird_release=(\S+)", text)
         if "Kernel panic" in text:
@@ -576,9 +687,10 @@ def started(text, real):
     if "\nEND" not in text:
         return ""
     running = re.search(r"^RUNNING (\S+) BIRD_LOADER_RELEASE=(\S+)$", text, re.M)
-    whole = (running and running[1] == running[2] and "\nWHOLE\n" in text
+    menu = re.search(r"^MENU (\S+)$", text, re.M)
+    whole = (running and running[1] == running[2] and menu and "\nWHOLE\n" in text
              and re.search(r"^CHECKED [01]$", text, re.M))
-    return running[1] if whole else None
+    return (running[1] if menu[1] == "ours" else f"{running[1]}+{menu[1]}") if whole else None
 
 
 def start(options, work, jobs):
@@ -697,6 +809,9 @@ def main():
             tree, public = update_guest.prepare(work, dress=dress)
         old, new = both
         flash, data = tree/"boot", tree/"data"
+        made = {} if options.new else make_themes(work, both)
+        if made:
+            write_apps(data, "plain-1", "other-7")
         (data/"Bird/incoming").mkdir()  # As every card has it after its first update.
         intact = update_guest.expected(tree)
         after = work/"after"
@@ -708,6 +823,15 @@ def main():
         installed = {**kept, **{k: v for k, v in intact.items() if f"/{old}/" in k or f"/{old}.build" in k}}
 
         guest = update_guest.Guest(work, kernel, python, busybox, modules, link=(work/new, public))
+        if made:
+            shutil.copytree(work/"themes", guest.root/"link/themes")
+            (guest.root/"link/theme.py").write_text(THEME)
+            scope = guest.root/"usr/bin/bird-scope"
+            scope.write_text(SCOPE)
+            scope.chmod(0o755)
+            with (guest.root/"link/tool/themes.py").open("a") as f:
+                f.write(STORED)
+            guest.archive()
         if options.new:
             # The updater is NEW's own, as on a handheld. Its card has no loader.
             with (guest.root/"link/tool/handheld.py").open("a") as f:
@@ -730,9 +854,13 @@ def main():
 
         jobs, only = [], set((options.only or "").split(","))
 
-        def case(name, source, act, builds, allowed, want):
-            """Run one step on a copy of a card, and keep the card from before it."""
-            after = {"install": {"go-back", "install-again", "keep", "rescue-go-back"}, "go-back": {"install-again"}}
+        def case(name, source, act, builds, allowed, want, theme=None):
+            """Run one step on a copy of a card, and keep the card from before it.
+            theme: the owner then wants this one."""
+            after = {"install": {"go-back", "install-again", "keep", "rescue-go-back"}, "go-back": {"install-again"},
+                     "theme-choose": {"theme-change", "theme-leave", "theme-rescue", "theme-install", "theme-keep",
+                                      "theme-go-back"},
+                     "theme-install": {"theme-keep", "theme-go-back"}}
             if options.only and only.isdisjoint({name, *after.get(name, ())}):
                 return None
             card = work/name
@@ -741,7 +869,7 @@ def main():
             text = act(card)
             log[0] = None
             assert "RESULT 0\n" in text or "LEAVE reboot\n" in text, update_guest.told(text)
-            jobs.append((name, source, work/(name+".log"), work, builds, allowed, want))
+            jobs.append((name, source, work/(name+".log"), work, builds, allowed, want, theme, made))
             print(f"ran {name}", flush=True)
             return card
 
@@ -760,13 +888,63 @@ def main():
         case("keep", updated, link("accept"), both, (new,), kept)
         if options.old or not options.new:
             case("rescue-go-back", updated, lambda card: rescuer.boot(card, "A", release=new), both, both, kept)
-        (after/"boot/bird-releases"/new/"KERNEL").write_bytes(b"rot")
-        (after/"boot/bird-releases"/new/".complete").unlink()
-        (after/"data/Bird/runtime"/new/u.SYSTEM).unlink()
-        os.truncate(after/"data"/u.STORAGE, len(update_guest.STORAGE_SEED))
-        shutil.copytree(work/new, after/"data/Bird/incoming"/new)
+        kept_tree = after
+        if made:
+            kept_tree = work/"kept"
+            shutil.copytree(after, kept_tree, ignore=shutil.ignore_patterns("storage.ext4"))
+
+        def damage(tree):
+            (tree/"boot/bird-releases"/new/"KERNEL").write_bytes(b"rot")
+            (tree/"boot/bird-releases"/new/".complete").unlink()
+            (tree/"data/Bird/runtime"/new/u.SYSTEM).unlink()
+            os.truncate(tree/"data"/u.STORAGE, len(update_guest.STORAGE_SEED))
+            shutil.copytree(work/new, tree/"data/Bird/incoming"/new)
+        damage(after)
         damaged = guest.card("damaged", after)
         case("repair", damaged, lambda card: rescuer.boot(card, "repair", release=new), (new,), (new,), kept)
+
+        # The steps to take again on the real volumes after a cut, and what they leave.
+        again_with = {**{name: (["install"], installed) for name in ("install", "install-holes", "install-again")},
+                      "keep": (["accept"], kept)}
+        if made:
+            def themed(name, source, theme, apps=("plain-1", "other-7")):
+                """A tree with a theme chosen, and its files."""
+                copy = work/f"tree-{name}"
+                shutil.copytree(source, copy, ignore=shutil.ignore_patterns("storage.ext4"))
+                rescue_guest.put(copy/"data", u.STORAGE, update_guest.STORAGE_SEED)
+                write_apps(copy/"data", *apps)
+                choose(work, copy, theme)
+                return copy, update_guest.expected(copy)
+
+            one = lambda *labels: tuple("v1"+label for label in labels)
+            _, plain = themed("plain", tree, "plain")
+            _, other = themed("other", tree, "other")
+            chosen = case("theme-choose", fresh, link("theme-use-plain"), (old,), one("", "+plain-1"), plain, "plain")
+            again_with["theme-choose"] = ["theme-use-plain"], plain
+            case("theme-change", chosen, link("theme-use-other"), (old,), one("+plain-1", "+other-7"), other, "other")
+            again_with["theme-change"] = ["theme-use-other"], other
+            case("theme-leave", chosen, link("theme-leave"), (old,), one("+plain-1", ""), plain, "plain")
+            again_with["theme-leave"] = ["theme-leave"], intact
+            case("theme-rescue", chosen, lambda card: rescuer.boot(card, "A", release=old), (old,),
+                 one("+plain-1", ""), plain, "plain")
+            updated_app = themed("renew", tree, "plain")[0]
+            write_apps(updated_app/"data", "plain-2", "other-7")
+            _, renewed = themed("renewed", tree, "plain", ("plain-2", "other-7"))
+            case("theme-renew", guest.card("updated-app", updated_app), link("theme-renew"), (old,),
+                 one("+plain-1", "+plain-2"), renewed, "plain")
+            # Renewing one that fits writes nothing: what a cut left goes with the next choice or update.
+            again_with["theme-renew"] = ["theme-renew", "theme-use-plain"], renewed
+            _, final = themed("final", kept_tree, "plain")
+            start_files = {k: v for k, v in final.items() if k == "f/"+u.SELECTOR or k.startswith(f"f/{u.THEMES}/")}
+            two = case("theme-install", chosen, link("install"), both, ("v1+plain-1", "v2", "v2+plain-1"), final, "plain")
+            again_with["theme-install"] = ["install", "theme-use-plain"], {**installed, **start_files}
+            case("theme-keep", two, link("accept"), both, ("v2+plain-1",), final, "plain")
+            again_with["theme-keep"] = ["accept"], final
+            case("theme-go-back", two, link("revert"), both, ("v2+plain-1", "v1"), final, "plain")
+            rotten, _ = themed("rotten", kept_tree, "plain")
+            damage(rotten)
+            case("repair-theme", guest.card("rotten", rotten), lambda card: rescuer.boot(card, "repair", release=new),
+                 (new,), ("v2+plain-1", "v2"), final, "plain")
 
         if options.only:
             jobs = [job for job in jobs if job[0] in only]
@@ -781,21 +959,24 @@ def main():
                 for problem in problems:
                     print("  ", problem, flush=True)
                 failed |= bool(problems)
-                if name.startswith("install") or name == "keep":
+                if name in again_with:
                     # Play on, then the same step again, by the updater on the
                     # real volumes. No save may be lost.
                     wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first"))}
                     def again(job):
                         number, card = job
+                        check_bird(card)
                         # A leftover folder may list the same new files. They count where they belong.
                         played = {k: v for k, v in rescue_guest.files(guest.boot(card, "play"))[0].items()
                                   if k.startswith("d/ROMS/") and "/played" in k}
-                        want = {**(kept if name == "keep" else installed), **played}
-                        text = guest.press(card, "", "tool link=" + ("accept" if name == "keep" else "install"))
+                        steps, left = again_with[name]
+                        want = {**left, **played}
+                        texts = [guest.press(card, "", f"tool link={step}") for step in steps]
+                        text = texts[-1]
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k}
                         bad = [k for k in found.keys() | want.keys() if found.get(k) != want.get(k)]
                         card.unlink()
-                        return number, len(played) == 120 and "RESULT 0\n" in text and not bad, bad[:5], text
+                        return number, len(played) == 120 and all("RESULT 0\n" in t for t in texts) and not bad, bad[:5], text
 
                     with ThreadPoolExecutor(1 if options.new else 3) as guests:  # 4 GB each with real builds.
                         for number, good, bad, text in guests.map(again, cards(work, job[1], job[2], wanted, name)):

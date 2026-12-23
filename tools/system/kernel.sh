@@ -98,6 +98,7 @@ cp "$recipe/axp717-charge.h" drivers/power/supply/
 recipe_patch "$recipe/h700-usb.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
+recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0

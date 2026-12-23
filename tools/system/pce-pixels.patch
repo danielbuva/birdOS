@@ -1,0 +1,51 @@
+Choose between background and sprite without a branch, and look colors up four at a time.
+--- a/mednafen/pce_fast/vdc.c
++++ b/mednafen/pce_fast/vdc.c
+@@ -684,20 +684,36 @@
+    }
+ }
+ 
+-static INLINE void MixBGSPR(const uint32 count_in, const uint8 *bg_linebuf_in, const uint16 *spr_linebuf_in, uint16_t *target_in)
+-{   
+-   unsigned int x;
+-   for(x = 0; x < count_in; x++)
+-   {
+-      const uint32 bg_pixel = bg_linebuf_in[x];
+-      const uint32 spr_pixel = spr_linebuf_in[x];
+-      uint32 pixel = bg_pixel;
++static INLINE uint32 MixPixel(const uint32 bg_pixel, const uint32 spr_pixel)
++{
++   return (((spr_pixel & SPR_HPMASK) || !(bg_pixel & 0x0F)) ? spr_pixel : bg_pixel) & 0x1FF;
++}
+ 
+-      if ((spr_pixel & SPR_HPMASK) || !(bg_pixel & 0x0F))
+-         pixel = spr_pixel;
++/* Which layer a pixel comes from is hard to guess, so choose for 16 pixels at a time
++ * without a branch (the compiler uses vector instructions), then look the
++ * colors up four at a time, so that the lookups overlap. */
++static INLINE void MixBGSPR(const uint32 count, const uint8 *bg_linebuf, const uint16 *spr_linebuf, uint16_t *target)
++{
++   const uint16 *const colors = vce.color_table_cache;
++   uint16 index[16];
++   unsigned int x = 0, n;
++
++   for(; x + 16 <= count; x += 16)
++   {
++      for(n = 0; n < 16; n++)
++         index[n] = MixPixel(bg_linebuf[x + n], spr_linebuf[x + n]);
++      for(n = 0; n < 16; n += 4)
++      {
++         uint64_t in, out;
+ 
+-      target_in[x] = vce.color_table_cache[pixel & 0x1FF];
++         __builtin_memcpy(&in, index + n, 8);
++         out = colors[in & 0xFFFF] | ((uint64_t)colors[(in >> 16) & 0xFFFF] << 16) |
++            ((uint64_t)colors[(in >> 32) & 0xFFFF] << 32) | ((uint64_t)colors[in >> 48] << 48);
++         __builtin_memcpy(target + x + n, &out, 8);
++      }
+    }
++   for(; x < count; x++)
++      target[x] = vce.color_table_cache[MixPixel(bg_linebuf[x], spr_linebuf[x])];
+ }
+ 
+ static void MixBGOnly(const uint32 count, const uint8 *bg_linebuf, uint16_t *target)

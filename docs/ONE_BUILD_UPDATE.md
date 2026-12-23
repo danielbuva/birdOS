@@ -492,6 +492,22 @@ The code before the fix fails the same check. After a cut at one of three writes
 the card starts once, the check at that start empties the file, and the next start finds
 nothing. Its install could leave the whole kernel without an owner, and nothing ever deleted that.
 
+**With an added theme**, on `main` after build 17, at every card write too (guest, small builds, 2026-12-23):
+
+| Run | Cut points | Really started, twice each |
+| --- | --- | --- |
+| Choose a theme | 3,348 | 15: 9 our menu, 6 the theme |
+| Change to another | 3,396 | 14: 8 old, 6 new |
+| Renew an updated one | 3,394 | 14: 7 old, 7 new |
+| Back to our menu, in Themes | 28 | 18: 8 the theme, 10 ours |
+| Back to our menu, with L2+R2 | 16 | 14: 8 the theme, 6 ours |
+| Install a build, the theme chosen | 54,939 | 29: 10 old with the theme, 12 new with our menu, 7 new with the theme |
+| Keep, go back | 100, 28 | not started |
+| Rescue tool, repair | 22,105 | 1, the repaired build |
+
+Every cut leaves the old or the new choice, with its archive whole. After an install that is cut between the new
+start file and the theme's, the new build starts with our menu, and the theme has to be chosen again.
+
 What the check can't show: a real card may lose what it only cached, or tear a sector.
 
 **A folder without blocks on BIRD.** When Linux removes a folder on FAT, the file table reaches the
@@ -543,11 +559,15 @@ before it fills the file, on the handheld and over USB. That cut the dangerous s
 of 51,392 cut points of an install over USB to 7 of 51,452. From each of those 7, with 120 new
 saves made first, the next install finished and no save was lost.
 
-`Bird/.lost-1` can still share blocks with a save made after the cut. Before a computer's disk
-check, copy the saves off the card. Never delete that folder by hand.
+**`Bird/.lost-1` can still share blocks with saves made after the cut. Copy the saves to a computer
+before any repair of that card.** A disk checker gives a shared block to one side and empties the other. With build
+17's updater, a cut in "keep" and 120 new saves, `fsck.exfat` sided with `.lost-1` and emptied the whole
+folder `ROMS/GBA`, 60 saves (guest, small builds). macOS's and Windows' checkers were not tried. macOS may check a
+card on its own. Never delete that folder by hand.
 
 **Keeping the new build** had the same fault while it deleted the old one, for 4 of 151 cut points.
-Nothing was lost, but build 16's updater then stops until a computer's disk check. After build 16
+All 120 new saves were still right on the handheld, but build 16's updater then stops, and the repair it asks for
+emptied one save at two of the four. So copy the saves to a computer before any repair. After build 16
 the old build is renamed to `Bird/runtime/.NAME.deleting` first, which counts as temporary. From
 every such cut point tried, "keep" then finished and no save was lost.
 
@@ -572,7 +592,10 @@ them with the marks. It only reads, and believes a fault only if a second look a
 **Source only, in no build yet:**
 
 - **The updater** runs it before it asks, installs, keeps or goes back, and stops with
-  "check the card on a computer first". So does `bird-update.py`.
+  "copy saves off, then check on a computer". So does `bird-update.py`. The copy matters: a disk checker gives a shared
+  block to one of the two files and empties the other. With build 16's updater, after a cut in "keep" and 120 new saves, all
+  120 were right until the repair, then `fsck.exfat` emptied one at two of four cut points (guest, small builds).
+  Builds up to 17 still say "check the card on a computer first".
 - **After every start** it runs in the background after the library list, before old logs are
   deleted. A small file (up to 16 MB, so every ordinary save) whose mark is missing is
   written again on blocks of its own. Any other fault keeps the old logs and is written

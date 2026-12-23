@@ -224,7 +224,7 @@ unless it says measured.
 | 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) paused for the split by function, about 120 ms (idea 3 below) |
 | 7 | **Small early archive with a native `/init`** | 2 to 3 ms (estimate). The 15 to 28 were for a smaller archive, which this isn't, and go to the late archive | A, from memory | Dot. **The shell `/init` stays.** The [native one](NATIVE_EARLY_INIT.md) is on main, off, and adds 2 KB. Once the late archive runs on A, eight starts with each: under 2 ms sooner to the usable menu, it is removed. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later, storage and profiles in one `bird-ready` | **85 ms to applications (measured on A)**: 715 ms against 800, n=8 each, and no late start among the 8 | the next build | **On main, installed nowhere** since 2026-12-23. The kernel part alone gives about 20 ms, `bird-ready` alone 30 |
-| 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
+| 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture up to 0.3 s sooner than the current plan, about 0.05 to 0.1 s sooner than with the kernel split. The usable menu about 15 ms later either way ([study](MENU_BEFORE_LINUX.md), estimates) | the split's result | **Not now** (2026-12-23): it makes the menu later. Looked at again only if the split stops |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
 **The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
@@ -234,16 +234,22 @@ unless it says measured.
    `panel_early=1`. Today the menu is usable at about 130 ms of kernel time and the picture comes at 263 (260 to 263, n=5), so
    **a person waits 133 ms for a menu that is ready.** With the loader's wake the picture should come at the first mode switch,
    near 130, with every wait kept. The panel's own status proves it is awake. It stays off until dani has watched it once.
+   The film must also show whether the light flashes: `bird-early.sh` turns the backlight on by itself, before the panel
+   driver's second 120 ms wait is over.
 2. **Linux waits for the archive** instead of the loader, 35 ms. Holds up: written and passing on the emulated board. It needs the word
    `bird.unfinished=1` in the selector, so it can't come before that.
 3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
    gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
    `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
+   - **Step 1 is done** (Dot, 040b936, host link): 74.6 ms less to read with the branch filter, 81.7 without. The 120 were a model;
+     Dot keeps more in front on purpose. Step 2 goes on.
    - **Dot's set of modules is paused**, not dropped. It gives 21 to 28 ms alone and about 1 after the split, so it is
      the way on if the split stops at one of its steps.
    - **Late code is handled like a module that arrives:** Linux already has the routines that settle processor-specific places and switches for a
      module when it is loaded. The late half needs the same at its arrival, not a patching method of its own.
    - **It must cost games nothing:** after the arrival the kernel's code is mapped in blocks as large as today's, and hot functions stay in front.
+   - **The panel's wake must fit before the jump.** On the revised panel it goes out only 15 to 25 ms before the planned jump at about 170 ms (estimate),
+     and a shorter read would make `bird-boot` wait for it. Then Linux has to send the rest. Picture-on is Linux's work in any case.
    - Late code needs a checksum of its own before anything in it runs, and reads of constants inside it wait like jumps into it.
 4. **BIRD and the data partition as two lines** instead of one, 30 to 50 ms to applications
    ([study](APPS_READY_PATH.md#what-could-change-ranked)). After build 18's marks from A, which show what is left there.
@@ -251,6 +257,16 @@ unless it says measured.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz.
 6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
+
+**Linux's own work before the menu** ([study](LINUX_BEFORE_MENU.md), gains on A are estimates unless it says measured), in the order it gets done:
+
+- **The display clock's search, 10 ms in every ordinary start** (the difference is measured on A). [Written](../tools/system/h700-pll-search.patch), on main
+  for build 18. A start from memory can't show it, so it shows only once 18 is installed.
+- **`fw_devlink=off`, about 8 ms.** One word on the command line, tried on A from memory in build 18's slot, after 18's own eight
+  starts. It goes in only if the device numbers and HDMI stay the same, and suspend order and unused supplies have been looked at.
+- **A device tree without disabled nodes and `__symbols__`, 6 to 8 ms.** Here, after `next-b`, because `bird-boot`'s edits and the overlays use the tree.
+- **Pin interrupts on demand and work in the wait for the power chip, about 5 ms each.** Dot, after the kernel split's step 2.
+- Not waiting for all page records, 10 to 15 ms: last, it has the highest risk.
 
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 

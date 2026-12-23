@@ -54,6 +54,8 @@ cores_prepare_source() {
     case "$core" in
         gambatte|beetle_pce_fast|nestopia|genesis_plus_gx) bash "$recipe/core-options.sh" "$core" ;;
     esac
+    # The -pixels patches keep the output and let the color lookups overlap: see
+    # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
@@ -73,18 +75,23 @@ cores_prepare_source() {
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0 ;;
         puae2021) recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0 ;;
         nestopia)
-            sed -i 's/\r$//' source/core/NstApu.cpp
-            recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0 ;;
+            sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp
+            recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0 ;;
         # FM busy time, bus refresh, pads and the sound still on its way.
         genesis_plus_gx)
-            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] libretro/libretro.c
-            recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0 ;;
+            sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c libretro/libretro.c
+            recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0 ;;
         # Each channel's last level and the sound still on its way. Look before a load.
         beetle_pce_fast)
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
-            recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend.
-        snes9x) recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0 ;;
+        snes9x)
+            recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
