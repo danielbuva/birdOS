@@ -142,7 +142,8 @@ dani's idea of the same day: download a port's files on the handheld itself. **T
 that job**, since the phone's own browser already opens itch.io, signs in and pays, and the page puts the ZIP in the right
 place. What is left for a browser on the handheld is the person without a phone or computer at hand.
 
-So: transfer first, files second, browser third. Try Cog first, as an optional part that loads nothing until it is opened. It passes
+So: transfer first, files second, browser third. The [browser](../apps/browser/README.md) is WPE WebKit with a layer of our own instead of
+Cog, as an optional app that loads nothing until it is opened. It passes
 if it downloads one port from itch.io with only the buttons, stays inside 1 GB and hands the ZIP to the
 same sorting rules. PaperPlane has a file manager, but no browser.
 

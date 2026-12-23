@@ -9,6 +9,11 @@
     const zoom = () => 720 / innerWidth;
     const off = el => el.disabled || el.getAttribute('aria-disabled') === 'true';
 
+    // Sites also mark whole sections of a page so that a keyboard can scroll them. Those are no buttons.
+    const REAL = 'a,button,input,select,textarea,summary,iframe,area,[contenteditable]';
+    const section = el => !el.matches(REAL) && (el.offsetHeight > innerHeight / 2 && el.offsetWidth > innerWidth / 2 ||
+        !el.matches('label,[role=button],[role=link],[role=option]') && el.querySelector(TARGETS) !== null);
+
     // The part of a target that is on screen and really gets the click: a link over two lines has two boxes.
     function* boxes(el) {
         let frame = el.getClientRects();
@@ -36,7 +41,7 @@
             box.el.getRootNode().host && box.el.getRootNode().host.contains(el));
     }
     function* all(root = document) {
-        for (const el of root.querySelectorAll(TARGETS)) if (!off(el)) yield* boxes(el);
+        for (const el of root.querySelectorAll(TARGETS)) if (!off(el) && !section(el)) yield* boxes(el);
         for (const el of root.querySelectorAll('*')) if (el.shadowRoot) yield* all(el.shadowRoot);
     }
     const say = b => { const z = zoom(); return [b.x, b.y, b.l, b.t, b.r - b.l, b.b - b.t].map(v => Math.round(v * z)).join(' '); };
@@ -75,7 +80,7 @@
         near(x, y, reach) {
             const z = zoom(); x /= z; y /= z; reach /= z;
             const under = top(x, y), target = under && under.closest(TARGETS);
-            if (target && !off(target))
+            if (target && !off(target) && !section(target))
                 for (const b of boxes(target)) if (x >= b.l && x <= b.r && y >= b.t && y <= b.b) return say({...b, x, y});
             let best = null, least = reach;
             for (const b of all()) {
