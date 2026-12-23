@@ -59,11 +59,29 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 | Paper Mario | 66.6% | 100% | 1299, then 0 | Right. Today's core draws the boxes wrong |
 
 - **So gln64 can't replace our core for every game.** It fits game by game, after a look at the pictures. Glide64 and
-  Rice are in the same core and come next (`glide640`, `rice640` in `n64cmp.sh`).
+  Rice are in the same core (`glide640`, `rice640` in `n64cmp.sh`), see below.
 - **Why Star Fox 64 is dark:** gln64 ignores the console's gamma switch (`VI_STATUS` bit 3). Today's pictures are about the
   square root of ParaLLEl's values. A square root at the end of each frame could fix it. Not built.
 - `parallel-n64-gfxplugin-accuracy` does nothing for gln64. Only Glide64 reads it.
 - ParaLLEl writes shader files and `gles2n64.conf` into the card's bios folder. `n64cmp.sh` lays a folder in memory over it.
+
+## The four renderers
+
+2026-12-23, one run each. Speed, then sound breaks a minute. Today is Mupen64Plus-Next. Openings and menus, except
+the first four games.
+
+| | today | gln64 | Glide64 | Rice |
+| --- | --- | --- | --- | --- |
+| F-Zero X | right, 53%, 1730 | outline, 97%, 50 | cars pink, 97%, 105 | thin lines, 97%, 48 |
+| Super Mario 64 | right, 100%, 0 | **right, 100%, 0** | right, 100%, 0 | cap and hills dark, 100%, 0 |
+| Mario Kart 64 | right, 94%, 271 | **right, 100%, 0** | right, 33%, 739 | logo dark, 99%, 33 |
+| Star Fox 64, first mission | right, 93%, 238 | too dark, 97%, 169 | title only | too dark, ships lit wrong, 99%, 19 |
+| Super Smash Bros. | about 49% in the opening | **right, 95 to 97%, 348** | not run | parts missing, stops |
+| Diddy Kong Racing | **mostly right, 95 to 99%, 49** | blue screen | logo right | crashes |
+| Perfect Dark | right, 91%, 484 | torn | 16 steps a second, black | nearly right, 100%, 0 |
+| Paper Mario | boxes wrong, 67%, 1299 | **right, 100%, 0** | not run | letters smeared, 100%, 0 |
+
+No renderer fits all. Rice shades lit objects wrongly. Star Fox 64's 100% further up is its opening, not play.
 
 ## What the switch needs
 

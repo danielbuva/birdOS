@@ -1,11 +1,12 @@
-# On the unit, shadow.sh on (saves, positions and logs in memory), nothing over the programs. argv: OUT N LABEL=SYSTEM/FILE...   How long a game takes to start.
-# Every game N times cold and N times warm by turns. Cold drops only that file's pages (posix_fadvise), warm reads it whole first. A start is fresh: the position of the last
-# one is deleted, or put back with RESUME=1 (the first launch then only makes one). LOOK=1: one more start each, not for timing, that keeps the pictures at `buffer` and `picture`.
+# On the unit, shadow.sh on (saves, positions and logs in memory), nothing over the programs. argv: OUT N LABEL=SYSTEM/FILE[=PROGRAM,...]...   How long a game takes to start.
+# Every game N times each way, by turns. system: the first start of its system, the game and the PROGRAMs (its core, or the emulator and its libraries) out of memory. new: only the
+# game. again: all of it read before. Out means those files' own pages (posix_fadvise); for system also the pages of the packed SYSTEM file under them, or the core would only be unpacked
+# again and not read. A start is fresh: the position of the last one is deleted, or put back with RESUME=1 (the first launch then only makes one). LOOK=1: one more start each, not for timing, that keeps the pictures at `buffer` and `picture`.
 # From the launch request, ms: session = the game's own scope is up, buffer = the panel scans out a buffer that is not the menu's, picture = the first of those that is not
-# one plain color, sound = the sound card runs. leave = Select + Start down to the menu's process. cached = share of the file in memory just before the request.
+# one plain color, sound = the sound card runs. leave = Select + Start down to the menu's process. cached, core = share of the game and of the PROGRAMs in memory just before the request.
 import ctypes, fcntl, glob, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, threading, time, zlib
 P = '/run/bird/'; REC = P+'content-session.pid'; L = os.path.dirname(os.path.abspath(__file__))+'/'; S = '/storage/bird-data/States/'; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
-out, N = sys.argv[1], int(sys.argv[2]); jobs = [x.split('=', 1) for x in sys.argv[3:]]; RESUME, LOOK = os.environ.get('RESUME'), os.environ.get('LOOK'); now = time.monotonic; held = set()
+out, N = sys.argv[1], int(sys.argv[2]); jobs = [(x.split('=')+[''])[:3] for x in sys.argv[3:]]; RESUME, LOOK = os.environ.get('RESUME'), os.environ.get('LOOK'); now = time.monotonic; held = set()
 def r(p, d=''):
     try: return open(p, errors='replace').read().strip()
     except OSError: return d
@@ -57,12 +58,15 @@ busy = lambda: os.path.exists(REC) or glob.glob(P+'content-runner-*.state')
 claims = lambda: glob.glob(P+'unsaved-*')+glob.glob(P+'done-*')+glob.glob(P+'saving-*')
 sounds = lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status')
 menu = lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == 'bird-launcher']
-def once(label, rel, kind):
+def once(label, rel, progs, kind):
     f = '/storage/roms/'+rel; find = lambda: glob.glob(S+'*/'+glob.escape(rel)+'/*.state.auto*'); fix = L+'fix-'+label; o = dict(label=label, kind=kind, mb=round(os.path.getsize(f)/1e6, 1), heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
-    if kind != 'first':
+    if kind != 'make':
         for x in find(): os.unlink(x)
         if RESUME: shutil.copytree(fix, S, dirs_exist_ok=True)
-    cache(f, kind != 'cold'); time.sleep(1); o['cached'] = cached(f); w = Panel({} if LOOK else None); w.start(); time.sleep(.3); t0 = now(); o['mono'] = round(t0*1000, 1)
+    progs = [x for x in progs.split(',') if x]; cache(f, kind in ('again', 'make'))
+    for x in progs: cache(x, kind != 'system')
+    if kind == 'system': cache('/flash/SYSTEM', False)
+    time.sleep(1); o['cached'] = cached(f); o['core'] = [cached(x) for x in progs]; o['packed'] = cached('/flash/SYSTEM'); o['zip'] = f.endswith('.zip'); w = Panel({} if LOOK else None); w.start(); time.sleep(.3); t0 = now(); o['mono'] = round(t0*1000, 1)
     for n, b in (('bird-launch-request', f'1\nx\nG\n{f}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
     e = r(P+'initramfs-launcher.pid')   # only the first start after a boot has one
     if e and 'bird-launcher' in r(f'/proc/{e}/comm'): os.kill(int(e), signal.SIGTERM); o['by'] = 'menu'
@@ -83,11 +87,14 @@ def once(label, rel, kind):
         rec = r(REC)
         if rec: u, v = (re.search('^%s=(.*)' % k, rec, re.M)[1] for k in ('unit', 'invocation_id')); o['stopped'] = True; sp.run(['bird-scope', 'stop', u, v], capture_output=True, timeout=30)
         wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
-    if kind == 'first' and RESUME:
+    if kind == 'make' and RESUME:
         for x in find(): d = fix+'/'+os.path.relpath(x, S); os.makedirs(os.path.dirname(d), exist_ok=True); shutil.copyfile(x, d)
         assert os.path.isdir(fix), 'no position to go on from'
     print(json.dumps(o), file=open(out, 'a')); time.sleep(2); return 'error' not in o
-for label, rel in jobs:
+KINDS = ('system', 'new', 'again')
+for label, rel, progs in jobs:
     if RESUME or LOOK:
-        if not once(label, rel, 'first'): continue
-    for i in range(N): all([once(label, rel, k) for k in (('cold', 'warm'), ('warm', 'cold'))[i % 2]])
+        if not once(label, rel, progs, 'make'): continue
+    for i in range(N):
+        for k in KINDS[i % 3:]+KINDS[:i % 3]:
+            if progs or k != 'system': once(label, rel, progs, k)
