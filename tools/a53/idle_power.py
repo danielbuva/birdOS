@@ -1,25 +1,38 @@
 #!/usr/bin/env python3
-"""Compare the menu's battery draw between settings, on the handheld itself.
+"""What each menu setting draws from the battery, in milliwatts, on the handheld.
 
-The power chip has no discharge current reading (current_now only follows its
-charger channel's offset), so arms are compared by battery voltage: more draw
-pulls it lower. It also falls as the battery drains, which the ABBA order
-cancels. Differences under about 1 mV are noise.
+The power chip cannot measure the current that leaves the battery. It measures
+battery voltage, which more draw pulls lower, and the current that enters it.
+So this runs in two parts, and a person only unplugs and plugs in once:
 
-The cable feeds the console, so nothing can be learned while it is plugged in.
-Start this over SSH, unplug, leave the menu alone and plug in again after the
-time it prints. It changes one setting at a time, in ABBA order, and puts every
-value back. Menu dimming is off meanwhile. A cable, low battery, closed lid, game or changed screen ends it.
+1. Unplugged. Each setting is switched on and off every few seconds, in ABBA
+   order. The battery's own fall is the same for both, so what is left is the
+   setting's voltage. A minute per setting, as before, drowned in that fall.
+2. Plugged into a computer and charging. The port gives a fixed current, so
+   what the console leaves over goes into the battery, where the chip measures
+   it. Switching the first setting there gives its current and its voltage: the
+   battery's resistance, which turns part 1 into milliwatts.
 
-    systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py OUT.json ARM...
+Without part 2, or when the charging current does not follow the load, the
+answer stays in millivolts and says why. Start it over SSH at the menu with 40
+to 60% battery, unplug, leave it alone, plug in at the time it prints. The screen
+changes brightness and goes dark meanwhile. Every setting goes back at the end.
+A low battery, closed lid, game or changed screen ends it.
 
-An ARM is `base` or NAME=VALUE. poll is the stick interval in ms, floor the
-lowest CPU clock in kHz. rest=1 lets idle cores 1 to 3 lose power, with the
+    systemd-run --unit=bird-idle-power python3 /tmp/idle_power.py OUT.json light=25 ARM...
+    python3 /tmp/idle_power.py asleep    # read only: what has power now
+
+An ARM is NAME=VALUE, compared with the settings as they are. Put a large one
+first, such as light. light is the raw brightness, dark=1 the backlight off as in
+standby, governor the CPU governor, floor the lowest CPU clock in kHz, poll
+the stick interval in ms. rest=1 lets idle cores 1 to 3 lose power, with the
 menu kept on core 0 so that a press never waits for one (IDLE_POWER.md). It needs
-the trial loader and kernel, never on unit C. Only ordinary runtime settings.
+the trial loader and kernel, never on unit C. Only ordinary runtime settings: nothing
+here touches charging or a voltage.
 """
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -31,6 +44,8 @@ CPU = "sys/devices/system/cpu/cpufreq/policy0/"
 BATTERY = "sys/class/power_supply/battery/"
 LIGHT = "sys/class/backlight/backlight/"
 MINIMUM = 20  # percent
+SETTLE, MEASURE, STEP = 2, 4, .25  # seconds
+CALIBRATE = 30  # blocks of part 2
 
 
 class Stop(Exception):
@@ -45,13 +60,14 @@ class Console:
         if len(pads) != 1:
             raise SystemExit("expected one built-in pad")
         self.knobs = {"poll": pads[0] / "poll",
+                      "governor": self.root / CPU / "scaling_governor",
                       "floor": self.root / CPU / "scaling_min_freq"}
         self.original = {k: p.read_text().strip() for k, p in self.knobs.items()}
         self.states = [self.root / f"sys/devices/system/cpu/cpu{n}/cpuidle/state1" for n in (1, 2, 3)]
         self.disabled = [(p / "disable").read_text().strip() for p in self.states if p.exists()]
         self.menu = {}
         self.dims = False
-        self.screen = self.light()
+        self.lit = self.screen = self.light()
 
     def dim(self, verb):
         """The menu's own dimming. Builds before it have no such command."""
@@ -67,22 +83,36 @@ class Console:
         if self.dim("status").startswith("on "):
             self.dims = True
             self.dim("off")
-        self.screen = self.light()
+        self.lit = self.screen = self.light()
 
     def light(self):
         return self.read(LIGHT + "brightness"), self.read(LIGHT + "bl_power")
 
+    def show(self, level, power):
+        """The panel needs a tenth of full brightness to light up again, so
+        dark is refused below that and needs no strike here."""
+        for name, value in (("brightness", level), ("bl_power", power)):
+            if self.read(LIGHT + name) != value:
+                (self.root / LIGHT / name).write_text(value + "\n")
+        self.screen = level, power
+
     def arm(self, text):
         """Parse one arm and refuse a value the kernel would not take."""
-        if text == "base":
-            return {}
         name, _, value = text.partition("=")
         if name == "rest" and len(self.disabled) < 3:
             raise SystemExit("rest needs the trial loader and kernel")
-        allowed = {"poll": {"0", "3", "5", "10"}, "rest": {"0", "1"},
+        full = int(self.read(LIGHT + "max_brightness"))
+        if name == "dark" and int(self.light()[0]) * 10 < full:
+            raise SystemExit("dark needs at least 10% brightness")
+        allowed = {"poll": {"0", "3", "5", "10"}, "rest": {"1"}, "dark": {"1"},
+                   "governor": {"performance", "ondemand"},
+                   "light": {str(n) for n in range(25, full + 1)},
                    "floor": set(self.read(CPU + "scaling_available_frequencies").split())}
         if name not in allowed or value not in allowed[name]:
             raise SystemExit(f"unknown arm {text}")
+        now = {**self.original, "light": self.light()[0]}
+        if now.get(name) == value:
+            raise SystemExit(f"{text} is the setting already")
         return {name: value}
 
     def apply(self, arm):
@@ -92,8 +122,9 @@ class Console:
                 path.write_text(value + "\n")
             if path.read_text().strip() != value:
                 raise Stop(f"{name} did not take {value}")
+        self.show(arm.get("light", self.lit[0]), "4" if "dark" in arm else self.lit[1])
         if self.disabled:
-            self.rest(arm.get("rest") == "1")
+            self.rest("rest" in arm)
 
     def rest(self, on):
         """Menu first onto core 0, then the cores. Back in the other order."""
@@ -130,15 +161,17 @@ class Console:
         self.free_menu()
         for name, path in self.knobs.items():
             path.write_text(self.original[name] + "\n")
+        self.show(*self.lit)
         if self.dims:
             self.dim("on")
 
-    def unplugged(self):
-        return self.read("sys/class/power_supply/axp20x-usb/online") == "0"
+    def plugged(self):
+        return self.read("sys/class/power_supply/axp20x-usb/online") != "0"
 
-    def check(self):
-        if not self.unplugged() or self.read(BATTERY + "status") != "Discharging":
-            raise Stop("not on battery")
+    def check(self, cable):
+        want = "Charging" if cable else "Discharging"
+        if self.plugged() != cable or self.read(BATTERY + "status") != want:
+            raise Stop("not charging" if cable else "not on battery")
         if int(self.read(BATTERY + "capacity")) < MINIMUM:
             raise Stop("battery low")
         run = self.root / "run"
@@ -159,90 +192,169 @@ class Console:
         for line in self.read("proc/stat").splitlines():
             if line.startswith("ctxt "):
                 found["context switches"] = int(line.split()[1])
+        for n, state in enumerate(self.states, 1):
+            if self.disabled:
+                found[f"core {n} without power, us"] = int((state / "time").read_text())
         return found
 
-    def without_power(self):
-        """Microseconds each of cores 1 to 3 has spent without power."""
-        return [int((state / "time").read_text()) for state in self.states] if self.disabled else []
-
     def sample(self):
-        """Battery voltage in millivolts."""
-        return int(self.read(BATTERY + "voltage_now")) / 1000
+        """Battery millivolts, and what the chip says in milliamps."""
+        return [int(self.read(BATTERY + name)) / 1000 for name in ("voltage_now", "current_now")]
 
 
-def window(console, arm, settle, seconds, step, sleep, clock):
+def window(console, arm, cable, rates, sleep, clock):
+    """Mean voltage and current reading with one arm applied."""
     console.apply(arm)
-    sleep(settle)
-    console.check()
-    before, down, start, volts = console.counters(), console.without_power(), clock(), []
-    while clock() - start < seconds:
-        sleep(step)
-        console.check()
-        volts.append(console.sample())
-    elapsed = clock() - start
-    after, up = console.counters(), console.without_power()
-    rates = {k: round((v - before.get(k, 0)) / elapsed, 2) for k, v in after.items()}
-    return {"mean_mv": round(statistics.fmean(volts), 2), "samples": len(volts),
-            "min_mv": min(volts), "max_mv": max(volts),
-            "without_power_pct": [round((b - a) / elapsed / 1e4, 1) for a, b in zip(down, up)],
-            "temperature_mc": int(console.read("sys/class/thermal/thermal_zone0/temp")),
-            "per_second": {k: v for k, v in sorted(rates.items(), key=lambda x: -x[1]) if v >= .1}}
+    sleep(SETTLE)
+    console.check(cable)
+    before, start, samples = console.counters(), clock(), []
+    while clock() - start < MEASURE:
+        sleep(STEP)
+        samples.append(console.sample())
+    elapsed, after = clock() - start, console.counters()
+    console.check(cable)
+    rates["seconds"] = rates.get("seconds", 0) + elapsed
+    for name, value in after.items():
+        rates[name] = rates.get(name, 0) + value - before.get(name, 0)
+    return [statistics.fmean(x) for x in zip(*samples)]
 
 
-def summary(windows, names):
-    """Each arm against the first, round by round. Above zero draws less."""
-    arms = {}
-    for w in windows:
-        arms.setdefault(w["arm"], []).append(w["mean_mv"])
-    out = {}
-    for name, values in arms.items():
-        over = [a - b for a, b in zip(values, arms.get(names[0], []))]
-        out[name] = {"windows": len(values)}
-        if over and name != names[0]:
-            out[name] |= {"over_first_mv": round(statistics.fmean(over), 2),
-                          "range_mv": [round(min(over), 2), round(max(over), 2)]}
+def block(console, arm, cable, rates, sleep, clock):
+    """Off, on, on, off. A steady fall of the battery cancels exactly.
+    Returns what the arm adds to voltage and current, and the off level."""
+    off, on, on2, off2 = (window(console, a, cable, rates[bool(a)], sleep, clock)
+                          for a in ({}, arm, arm, {}))
+    return {"mv": (on[0] + on2[0] - off[0] - off2[0]) / 2,
+            "ma": (on[1] + on2[1] - off[1] - off2[1]) / 2,
+            "off_mv": (off[0] + off2[0]) / 2, "off_ma": (off[1] + off2[1]) / 2}
+
+
+def mean(values):
+    """The mean and its 95% margin."""
+    if len(values) < 2:
+        return statistics.fmean(values), math.inf
+    return statistics.fmean(values), 2 * statistics.stdev(values) / math.sqrt(len(values))
+
+
+def per_second(rates):
+    found = {k: round(v / rates["seconds"], 1) for k, v in rates.items() if k != "seconds"}
+    return {k: v for k, v in sorted(found.items(), key=lambda x: -x[1]) if v >= .1}
+
+
+def summary(result):
+    """Milliwatts each arm adds to the draw, or why there are none."""
+    out, parts = {}, result["blocks"]
+    ohm = None
+    if len(result["charging"]) >= 4:
+        ma, ma_margin = mean([b["ma"] for b in result["charging"]])
+        mv, mv_margin = mean([b["mv"] for b in result["charging"]])
+        if abs(ma) > 5 * ma_margin and abs(mv) > 3 * mv_margin and ma * mv > 0:
+            ohm = mv / ma
+            wrong = math.hypot(ma_margin / ma, mv_margin / mv)
+            out["battery"] = {"milliohm": round(ohm * 1000), "margin": round(ohm * 1000 * wrong)}
+        else:
+            out["no_milliwatts"] = "the charging current did not follow the load"
+    else:
+        out["no_milliwatts"] = "no part 2: " + result["ended"]
+    for name, blocks in parts.items():
+        if not blocks:
+            continue
+        mv, margin = mean([b["mv"] for b in blocks])
+        out[name] = {"blocks": len(blocks), "adds_mv": round(mv, 2), "margin_mv": round(margin, 2)}
+        if ohm:
+            volts = statistics.fmean(b["off_mv"] for b in blocks) / 1000
+            draw = -mv / ohm * volts  # lower voltage is more draw
+            out[name] |= {"adds_mw": round(draw),
+                          "margin_mw": round(math.hypot(margin / ohm * volts, draw * wrong))}
     return out
 
 
-def run(console, names, out, rounds, settle=15, seconds=60, step=2, wait=900,
-        sleep=time.sleep, clock=time.monotonic):
+def run(console, names, out, blocks, calibrate=CALIBRATE, wait=900, sleep=time.sleep, clock=time.monotonic):
     arms = {n: console.arm(n) for n in names}
-    result = {"screen": console.screen, "governor": console.read(CPU + "scaling_governor"),
-              "original": console.original, "windows": [], "ended": "complete"}
+    rates = {n: ({}, {}) for n in names}
+    result = {"screen": console.lit, "original": console.original,
+              "blocks": {n: [] for n in names}, "charging": [], "ended": "complete"}
+
+    def until(cable, seconds, why):
+        start = clock()
+        while console.plugged() != cable or console.read(BATTERY + "status") != \
+                ("Charging" if cable else "Discharging"):
+            if clock() - start > seconds:
+                raise Stop(why)
+            sleep(1)
+
     try:
         console.keep_lit()
-        result["screen"] = console.screen
-        start = clock()
-        while not console.unplugged():
-            if clock() - start > wait:
-                raise Stop("the cable stayed in")
-            sleep(1)
-        for i in range(rounds):
+        result["screen"] = console.lit
+        until(False, wait, "the cable stayed in")
+        sleep(30)  # the battery settles fastest just after the cable leaves
+        for i in range(blocks):
             for name in names if i % 2 == 0 else names[::-1]:
-                result["windows"].append(
-                    {"arm": name, **window(console, arms[name], settle, seconds, step, sleep, clock)})
+                result["blocks"][name].append(block(console, arms[name], False, rates[name], sleep, clock))
+        console.apply({})
+        until(True, wait, "it was not charging within 15 minutes")
+        sleep(30)
+        for i in range(calibrate):
+            result["charging"].append(block(console, arms[names[0]], True, ({}, {}), sleep, clock))
     except Stop as reason:
         result["ended"] = str(reason)
     finally:
         console.restore()
-        result["summary"] = summary(result["windows"], names)
+        result["per_second"] = {n: {"off": per_second(a), "on": per_second(b)}
+                                for n, (a, b) in rates.items() if a and b}
+        result["summary"] = summary(result)
         Path(out).write_text(json.dumps(result, indent=1) + "\n")
     return result
+
+
+def asleep(root="/"):
+    """What has power now. Reads only."""
+    root = Path(root)
+
+    def text(path):
+        try:
+            return path.read_text().strip()
+        except OSError:
+            return ""
+
+    lines = []
+    for status in sorted(root.glob("sys/devices/platform/**/power/runtime_status")):
+        state = text(status)
+        if state in ("active", "suspended") and (status.parents[1] / "driver").exists():
+            lines.append(f"{state:10}{status.parents[1].name}")
+    for supply in sorted(root.glob("sys/class/regulator/*/state")):
+        users = text(supply.with_name("num_users"))
+        lines.append(f"{text(supply):10}{text(supply.with_name('name'))}, {users} users, "
+                     f"{text(supply.with_name('microvolts')) or '?'} uV")
+    for pcm in sorted(root.glob("proc/asound/card*/pcm*p/sub0/status")):
+        lines.append(f"{(text(pcm).splitlines() or ['?'])[0]:18}{pcm.parts[-4]}")
+    for radio in sorted(root.glob("sys/class/rfkill/*/soft")):
+        lines.append(f"{'off' if text(radio) == '1' else 'on':10}{text(radio.with_name('name'))} radio")
+    for clock in text(root / "sys/kernel/debug/clk/clk_summary").splitlines()[3:]:
+        word = clock.split()
+        if len(word) > 4 and word[1].isdigit() and word[1] != "0":
+            lines.append(f"{'clock on':10}{word[0]} {word[4]} Hz")
+    return lines
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("out")
-    p.add_argument("arms", nargs="+")
-    p.add_argument("--rounds", type=int, default=6)
+    p.add_argument("arms", nargs="*")
+    p.add_argument("--blocks", type=int, default=12, help="per arm, 24 seconds each")
     args = p.parse_args()
-    if len(set(args.arms)) != len(args.arms) or args.rounds < 2 or args.rounds % 2:
-        p.error("name each arm once and use an even number of rounds")
+    if args.out == "asleep":
+        print("\n".join(asleep()))
+        return
+    if not args.arms or len(set(args.arms)) != len(args.arms) or args.blocks < 4:
+        p.error("name each arm once and use at least four blocks")
     # Losing SSH with the cable must not end it. A stop still restores.
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit("stopped")))
-    print(f"unplug now. Plug in again after {len(args.arms) * args.rounds * 75 // 60 + 1} minutes.", flush=True)
-    result = run(Console(), args.arms, args.out, args.rounds)
+    minutes = math.ceil(len(args.arms) * args.blocks * 4 * (SETTLE + MEASURE) * 1.05 / 60 + 1)
+    print(f"unplug now. Plug into a computer after {minutes} minutes and leave it "
+          f"for another {math.ceil(CALIBRATE * 4 * (SETTLE + MEASURE) * 1.05 / 60 + 1)}.", flush=True)
+    result = run(Console(), args.arms, args.out, args.blocks)
     print(result["ended"], json.dumps(result["summary"]))
 
 
