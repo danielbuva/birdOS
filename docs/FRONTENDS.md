@@ -37,7 +37,7 @@ The interface exists. It is spread over the launcher, `bird-early.sh` and `super
 | --- | --- | --- | --- |
 | Start | No arguments. `/dev/fb0` (720x480 XRGB8888) and the pad's event node exist | Static, no libraries, GPU, sound, network or card | Runs from SYSTEM or a part |
 | Usable | Create `/run/bird/bird-first-frame-ready` after input is open and the first frame is complete. A menu that isn't ours writes its name into it, one line of `a-z`, `0-9` and `-` | yes | yes, within 20 s |
-| Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/storage`, write `bird-storage-anchor-ready` within 0.5 s. **Then the root moves and every path stops working for this process.** Only folders it holds open stay good, `/run/bird` too | yes | already mounted |
+| Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/storage`, write `bird-storage-anchor-ready` within 0.5 s. **From that answer on `/storage` moves, soon after the root does, and every path stops working for this process.** Only folders it holds open stay good, `/run/bird` too | yes | already mounted |
 | Library | Read `library.catalog` ([format](LIBRARY_INDEX.md)) | yes | yes, or an export of it. No scan of its own |
 | Menu structure | One tree that almost all frontends inherit (dani, 2026-12-23): [`menu.tsv`](../launcher/menu.tsv) and the C tables generated from it. Our menu uses it, the slot menu does not yet. What another frontend must keep: [MENU](MENU.md#for-another-frontend) | the generated C tables | the same tables, or the `.tsv` when it isn't C |
 | Open something | Write `bird-launch-request`, then exit with 10. Tools and power are 11 to 21. The early kind also writes `bird-launch-action` | yes | through a small helper |
