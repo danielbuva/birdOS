@@ -318,3 +318,54 @@ module back on the critical startup path. Any adoption requires the
 owner to accept the changed direct-read/extraction interface. No packed
 size or real latency claim for any of these new options until linked
 recipe-specific controls and individual candidate builds exist.
+
+### IKCONFIG on-request diagnostics (host and guest, experimental)
+
+An isolated virt-only Linux 7.0.11 pair uses the existing
+`grow-guest.config` + `first-game-guest.config` baseline with module
+unload enabled in both arms, GCC14.2, same build identity. Resolved
+`diffconfig` is exactly `IKCONFIG y -> m`; the proc support remains y.
+`kernel/configs.ko` is the candidate's only new module needed for this
+fixture. No changes to the active recipe or another owner's symbols.
+
+| Fixture output | Raw bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| built-in Image | 7,677,960 | 3,823,009 | 2,857,115 |
+| modular Image | 7,677,960 | 3,810,088 | 2,843,435 |
+| configs.ko (unstripped fixture) | 19,176 | 15,136 | 14,566 |
+
+With LZ4 1.10.0 `-9 -T1` and Zstd 1.5.7 `-19 -T1 --check`,
+the fixture Image compressed delta is −12,921 / −13,680 bytes
+respectively. The independent compressed fixture module costs slightly
+more than that reduction; not a SYSTEM compression/installed-cost
+measurement, nor the full H700 kernel's packed size. Raw Image stays
+the same size because of alignment, not absence of a changed payload.
+Control resolved config SHA-256
+`e075b5a159a98fcbf231da8873acb574d84f5127b7152a45d8ddc768914370e3`,
+candidate `7f83569be88f843322bf1a2489d8cc94ed93a252987f16abb04b9e62fff87235`;
+Images `ab61789bfcc3b35b14dfbc4d935c47ba43f2d420583eb6f9130f36b70d1809f2`
+and `f37439765d0ce954e5f8107462c3321fd48f4444f2a64c5de8b263e143e343ba`.
+Module SHA-256 `846c1c492db6e9e066841ae5c6edbddec856b456d9bee1159d1006cc77ebed57`.
+
+**Host:** actual pinned `scripts/extract-ikconfig` exactly reproduces
+control configuration from built-in Image and candidate from uncompressed
+configs.ko; candidate Image alone no longer yields config. **Guest:**
+QEMU 10.0.13 ARM64 virt, authenticated Debian static BusyBox, control
+plain `/proc/config.gz` exact; candidate proc absent before explicit
+`modprobe configs`, exact candidate bytes after request, `modprobe -r`
+removes proc entry, subsequent explicit load restores exact bytes.
+No disk or network; all inputs byte-hash unchanged. Two independent
+fresh guest starts, no physical performance claim.
+
+Use the actual linked files and resolved kernel release to repeat:
+
+```sh
+python3 -B tools/cloud/check-ikconfig-guest.py CONTROL_IMAGE CONTROL_CONFIG MODULE_IMAGE MODULE_CONFIG CONFIGS_KO AARCH64_BUSYBOX KERNEL_RELEASE
+```
+
+The harness requires exact resolved-config equality except the single
+option, and uses the existing initramfs archive helper. **Needs owner
+review:** full H700 matched recipe packed-size/module inventory and
+canonical SYSTEM diagnostic/recovery workflow, including consumers
+that use direct proc reads or extract config from Image. Do not select
+the modular normal recipe until that interface change is accepted.
