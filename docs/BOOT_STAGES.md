@@ -1,7 +1,8 @@
 # Every boot stage, questioned
 
 **An investigation, 2026-12-22, with some of it built since. Nothing here is
-installed. Development is paused: [resume here](#paused-resume-here).** dani asked
+installed. What is in the next build and what comes after it:
+[next boot work](#next-boot-work).** dani asked
 for every stage from power-on to the menu to be judged as necessary, movable or
 removable, after PaperPlane, another H700 system, claimed a start in 1.3 s
 without an initramfs. This page collects numbers that other pages own and adds
@@ -191,9 +192,9 @@ install risk.
 | # | Change | Expected gain | Evidence | Risk | Without a person? | Touches |
 | ---: | --- | ---: | --- | --- | --- | --- |
 | G1 | **bird-ready and the short device replay** | about 0.45 s | Measured isolated on C | Low. On main already | Yes | Final build |
-| G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 73 checks. On a branch, not in a build | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
+| G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 73 checks. In the next build | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
 | G3 | **Release check beside the mounts, not before them** | small | The check already runs beside the DATA mount, and its hashing mostly reads `bird/` files that are used straight after. Little is left to overlap | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
-| G4 | **Release check in one native process** ([bird-release-verify.c](../kernel/rocknix/stock-root/bird-release-verify.c)) in front of the shell checks, which still decide every failure | about 45 ms | Estimate from the 51 ms of shell, awk and stat measured on C. Host test: 867 damaged releases, never accepts what the shell refuses. On a branch | Low | Guest yes | Early `/init` |
+| G4 | **Release check in one native process** ([bird-release-verify.c](../kernel/rocknix/stock-root/bird-release-verify.c)) in front of the shell checks, which still decide every failure | about 45 ms | Estimate from the 51 ms of shell, awk and stat measured on C. Host test: 867 damaged releases, never accepts what the shell refuses. In the next build | Low | Guest yes | Early `/init` |
 | G5 | **Storage set-up**, 102 ms | the supervisor thread's | Measured split | | Yes | bird-init |
 
 If 1 and 2 held their estimates, the menu in memory would come at about
@@ -226,27 +227,32 @@ powered and returns without the kernel read, the driver set-up or the menu's
 start. It is a separate piece of work with its own decisions, and it does not
 replace a fast power-on: a flat battery and an update still end in one.
 
-## Paused: resume here
+## Next boot work
 
-Paused 2026-12-22 on branch `dani/project-thread-1yozu7`. None of this is on
-main or on a unit. Every part needs a complete guest start (the real SYSTEM,
-bird-init, storage and the USB link) before a unit, then a start on A from
-memory with birdjump, then C. No loader goes on a card until dani approves
-that exact file.
+On main since 2026-12-23. The first three are **in the next build**, installed
+on no unit. The rest is saved here, in no build, and is the first work after it.
+Each part passes a complete guest start (the real SYSTEM, bird-init, storage and
+the USB link) before a unit. No loader goes on a card until dani approves that
+exact file.
 
-| Part | Done | Proven, and how | Not done | Next step |
-| --- | --- | --- | --- | --- |
-| **zstd kernel** | Recipe in kernel.sh, size limits, loader check, CI digest | **On A, from memory**: menu 90 ms sooner, 5 starts each. Guest: 108 cases with the installed loader | A start from the card. Update, rollback and rescue with a zstd KERNEL | **First step when work resumes.** The updater on main now writes KERNEL in one piece (53998ed2, all emulated cases passed, not yet on a handheld), so nothing blocks this: merge the recipe, do a complete guest start, then a start directly from the card. A split file loses about 190 ms |
-| **FAT gate** (G2) | early-fatseal.c, early.sh | **Host**: 73 checks with the real fsck.fat. **Guest**: it worked, but read each table twice | Guest start after the fix that reads them once, expected near 4,200 sectors. Time on a unit | Repeat the complete guest start, then time it on A |
-| **Release check** (G4) | bird-release-verify.c, loader and post-flash hooks | **Host**: 867 damaged releases, same result as the shell | Its kernel hashing (AF_ALG) has never run: the cloud has none | Complete guest start with a good and a damaged release, then time it on A |
-| **Smaller kernel** (2) | Module list below | **Size only**, cloud GCC build | Not in the recipe. No start, no check of who loads what | Settle the open rows below, add the list to kernel.sh, guest start with a game, Wi-Fi and USB |
-| **Panel 1**, kernel wake (3) | h700-panel-early.patch, `panel_early=1`, off by default | Compiles | Never run | On A: five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then someone films it |
-| **Panel 2**, loader wake (4) | [Loader source](../kernel/uboot-fast/panel/README.md) and the kernel side (`bird,awake-ms`) | **Host model** of the panel's bus, compiles into the loader | Never started, emulated or real | Card replay test with the patch, a start on the emulated board, then from memory on A. It needs Panel 1 proven first |
-| **Panel 3**, loader picture | Design below | Nothing | All of it | After Panel 2 |
+| Part | State | Proven, and how | Still owed |
+| --- | --- | --- | --- |
+| **zstd kernel** (1) | In the next build | **On A, from memory**: menu 90 ms sooner, 5 starts each. Guest: 108 cases with the installed loader | A start from the card. KERNEL must be in one piece there, else the start loses about 190 ms: the updater places it and reports `kernel_pieces` |
+| **FAT gate** (G2) | In the next build | **Host**: 73 checks with the real fsck.fat. **Guest**: it worked, but read each table twice | The complete guest start with the version that reads them once, about 4,200 sectors expected on a changed card. Time on a unit |
+| **Release check** (G4) | In the next build | **Host**: 867 damaged releases, same result as the shell. **Guest**: the device build on an Ubuntu 6.8 arm64 kernel, hashing in the kernel (AF_ALG), accepts an intact release and refuses five damaged ones. Without AF_ALG it leaves the decision to the shell | The complete guest start. Time on a unit |
+| **Panel 1**, wake at driver start (3) | Patch, `panel_early=0` | Compiles | On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
+| **Panel 2**, loader wake (4) | [Source](../kernel/uboot-fast/panel/README.md), in no loader | **Host model** of the panel's bus, compiles into the loader | Card replay with the patch, a start on the emulated board, from memory on A. After Panel 1 |
+| **Panel 3**, loader picture | [Design](#panel-3-the-loader-shows-the-menus-background) | Nothing | All of it, after Panel 2 |
+| **Smaller kernel** (2) | [Module list](#modules-in-the-smaller-kernel), not in the recipe | **Size only**, cloud GCC build | The open rows, then a guest start with a game, Wi-Fi and USB |
+| **Small early archive** (6, 7), **first stage** (9) | Not started | | One combined loader (fit-direct, Panel 2, and 3 if ready) saves dani a session |
 
-Untouched: the small early archive with a native `/init` (6 and 7), splitting
-the first stage's 451 ms (9), and one combined loader (fit-direct with Panel 2,
-and 3 if ready) for a single session with dani.
+To take one of the first three out of a build: install `Image.lz4` instead of
+`Image.zst` in card.py, link `fsck.vfat` to `fsck.fat` in early.sh, or leave
+`bird-release-verify` out of the early archive's worker list.
+
+[PaperPlane's start set](PAPERPLANE_BOOT.md#worth-taking-ranked) has more
+candidates. Its item 1 (check FAT only when its dirty bit is set) misses writes
+by a computer that clear the bit, which the FAT gate notices.
 
 ### Modules in the smaller kernel
 

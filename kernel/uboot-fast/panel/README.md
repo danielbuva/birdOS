@@ -1,7 +1,7 @@
 # The loader wakes the panel
 
-**Source and host test only. Never run on a board, never on a card. Paused
-2026-12-22, see [resume here](../../../docs/BOOT_STAGES.md#paused-resume-here).**
+**Source and host test only, in no loader. Never run on a board, never on a
+card. Next steps: [boot work](../../../docs/BOOT_STAGES.md#next-boot-work).**
 
 The panel needs 120 ms between its wake and a clean picture. This sends the
 wake while the loader reads the kernel, so that Linux finds the time already
