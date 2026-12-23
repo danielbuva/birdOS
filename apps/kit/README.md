@@ -34,6 +34,10 @@ kit_close();
 - **Your own sockets and files** go to `kit_watch`. They are served inside every wait, also while
   a question or the keyboard is open. `kit_post()` in there ends the current wait.
 - **Standby costs nothing.** A time limit stops counting down while the screen is off.
+- **The panel dims after a minute without a press**, like the menu and with the menu's own switch
+  (Manage > Hardware > Display). Any button lights it and does its job. A QR code gets five minutes.
+  Call `kit_light()` when something happens that should be seen: an alarm, the next picture of a show.
+  An app that asks nothing gets this for free. Not inside a window of its own (below).
 - **`KIT_QUIT`** means the handheld wants the app gone. Save and leave. A finished screen answers it
   with "no" and the next wait says it again.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
