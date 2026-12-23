@@ -81,6 +81,8 @@ offers cached buffers for this GPU (`PANFROST_BO_WB_MMAP` with `SYNC_BO`, driver
 library knows them since 26.x, but its OpenGL ES driver never asks for them, also not in 26.3.2 (source, read
 today). Our Mesa 24.0.9 knows nothing about them.
 
+Dot owns the source for this, after the boot steps ([board](https://github.com/danielbuva/birdOS/issues/5)). The counts and trials run on A.
+
 1. Count the time in `u_vbuf_get_minmax_index` in PPSSPP, Flycast without our patch, and one 3D port on
    A. If it is small outside Soulcalibur, stop here.
 2. Ask for cached memory for vertex lists only, and flush it before each draw. The simpler rival is to note the
