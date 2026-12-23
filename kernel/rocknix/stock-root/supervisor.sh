@@ -182,16 +182,45 @@ select_shutdown_mode() {
 APPS_LIST=${BIRD_APPS_LIST:-/storage/bird-data/Bird/apps/installed.tsv}
 PLAY_LOG=${BIRD_PLAY_LOG:-/storage/bird-data/Bird/state/play-log}
 PLAYING=${BIRD_PLAYING:-/run/bird/playing}
-play_note() {
-	local apps= up= ignored
+play_enabled() {
+	local apps=
 	{ IFS= read -r -d '' apps <"$APPS_LIST"; } 2>/dev/null || :
-	case "$apps" in *$'\tplay-log\n'*) ;; *) return 0 ;; esac
+	case "$apps" in *$'\tplay-log\n'*) return 0 ;; esac
+	return 1
+}
+play_note() {
+	local up= ignored
+	play_enabled || return 0
 	IFS='. ' read -r up ignored <"${BIRD_UPTIME_PATH:-/proc/uptime}" || return 0
 	{ printf '\n%s %s %s %(%s)T%s\n' "$1" "$BOOT_ID" "$up" -1 "${2:+ $2}" >>"$PLAY_LOG"; } 2>/dev/null || :
 	case "$1" in
 		g) printf '%s\n' "$2" >"$PLAYING" || : ;;
 		e) : >"$PLAYING" || : ;;
 	esac
+}
+
+# Screen limits, only with that app and a limit set. The gate may refuse a
+# start; the watcher sleeps beside it until the limit is near. No game is ever
+# closed. After it, finished days move into the app's totals.
+PLAY_LIMIT=${BIRD_PLAY_LIMIT:-/storage/bird-data/Bird/state/play-limit}
+PLAY_LIMITER=${BIRD_PLAY_LIMITER:-/usr/bin/bird-playlimit}
+PLAY_WATCH=
+play_limit_begin() {
+	local result=0
+	PLAY_WATCH=
+	[ -f "$PLAY_LIMIT" ] && [ -x "$PLAY_LIMITER" ] && play_enabled || return 0
+	"$PLAY_LIMITER" gate || result=$?
+	# A gate that failed for any other reason locks nobody out.
+	[ "$result" -ne 10 ] || return 1
+	"$PLAY_LIMITER" watch </dev/null >/dev/null 2>&1 &
+	PLAY_WATCH=$!
+}
+play_limit_end() {
+	[ -n "$PLAY_WATCH" ] || return 0
+	kill "$PLAY_WATCH" 2>/dev/null || :
+	wait "$PLAY_WATCH" 2>/dev/null || :
+	PLAY_WATCH=
+	nice -n 19 "$PLAY_LIMITER" fold </dev/null >/dev/null 2>&1 &
 }
 
 # A game that just closed may still be writing its state behind the menu. The
@@ -510,7 +539,10 @@ run_content() {
 		if [ "$kind" = 3 ]; then started=$(uptime_now); else port=; fi
 	fi
 	[ "$1" != --portmaster ] || address=app:portmaster
-	[ -z "$address" ] || play_note g "$address"
+	if [ -n "$address" ]; then
+		play_limit_begin || return 0
+		play_note g "$address"
+	fi
 	transition_boost
 	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
@@ -535,7 +567,10 @@ run_content() {
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
 	wait_content_cleanup
-	[ -z "$address" ] || play_note e "$result"
+	if [ -n "$address" ]; then
+		play_note e "$result"
+		play_limit_end
+	fi
 	classify_exit_status "$result"
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"

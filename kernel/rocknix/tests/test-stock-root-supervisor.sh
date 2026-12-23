@@ -255,8 +255,9 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p' "$SUPERVISOR")"
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
+PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
@@ -334,7 +335,36 @@ awk 'NF && $2 == "0a1b2c3d" && $3 ~ /^[0-9]+$/ && $4 > 1700000000 {
 	rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
 printf '%s\n' 'g:/storage/roms/GB/A Game.gb' 'e:5' 'g:app:portmaster' 'e:5' | cmp - "$TMP/marks"
 [ -f "$PLAYING" ] && [ ! -s "$PLAYING" ]
-rm -f "$APPS_LIST" "$REQUEST"
+# A limit runs the gate, a watcher that is stopped again, and the fold. A
+# refusal starts nothing and notes nothing.
+cat >"$PLAY_LIMITER" <<'EOF'
+#!/bin/sh
+echo "limiter $1" >>"$CALLS"
+[ "$1" != gate ] || exit "$(cat "$CALLS.gate")"
+[ "$1" != watch ] || exec sleep 30
+EOF
+chmod 0755 "$PLAY_LIMITER"
+: >"$PLAY_LIMIT"
+echo 0 >"$CALLS.gate"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+[ -z "$PLAY_WATCH" ]
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+	! grep -q 'limiter fold' "$CALLS" || break
+	sleep 0.1
+done
+grep -q 'limiter gate' "$CALLS" && grep -q '^runner ' "$CALLS" && grep -q 'limiter fold' "$CALLS"
+echo 10 >"$CALLS.gate"
+: >"$CALLS"
+rm "$PLAY_LOG"
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = 'limiter gate' ] && [ ! -e "$PLAY_LOG" ]
+# Without the app the limit is nobody's: nothing runs.
+rm "$APPS_LIST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+! grep -q limiter "$CALLS"
+rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"

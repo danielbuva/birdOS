@@ -14,6 +14,7 @@ bird-dev	-	ours	PID 1 at start, then resident	Writes the built-in devices' recor
 bird-scope	-	ours	Supervisor, each launch, save and return	Owns a game's processes	usr/bin/bird-scope
 bird-gain	-	ours	bird-volume.sh, boot and each volume key	Sets volume without pactl	usr/bin/bird-gain
 bird-standby, bird-dim	-	ours	Lid, power key, menu dimming	Software standby	usr/bin/bird-standby usr/bin/bird-dim
+bird-playlimit	-	ours	supervisor.sh, only with the playtime app and a limit set	Screen limits	usr/bin/bird-playlimit
 bird-crashlog	-	ours	PID 1 after the coldplug, Manage > System > Diagnostics	Crash log	usr/bin/bird-crashlog
 bird-ready	-	ours	PID 1, before a game can start	Checks the settings files and sets the fixed controls. Runs the scripts only for a repair	usr/bin/bird-ready
 bird-bluetooth	-	ours	PID 1 once after the coldplug, Manage > Network > Bluetooth	Switch and pairing. Stays in the base when Bluetooth becomes a part	usr/bin/bird-bluetooth usr/lib/tmpfiles.d/bird-bluetooth.conf usr/lib/modprobe.d/bird-bluetooth.conf
