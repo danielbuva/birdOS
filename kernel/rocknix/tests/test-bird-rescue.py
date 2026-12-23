@@ -122,6 +122,36 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(status, DONE)
         self.assertGreater(cuts, 30)
 
+    @unittest.skipUnless(sys.platform == "linux", "exchanging two files is Linux's")
+    def test_on_fat_files_are_exchanged_and_a_cut_leaves_nothing(self):
+        fat = dict(BIRD_RESCUE_FAT=str(self.flash))
+        leftovers = [self.flash/name for name in ("extlinux/"+u.SCRATCH, "bird-releases/"+u.SCRATCH,
+                                                  "bird-releases/"+u.GAP, "FSCK0000.REC", "fsck0001.rec")]
+        plain = self.flash/"FSCK0000.TXT"
+        plain.write_bytes(b"not the check's")
+        for cut in range(1, 400):
+            self.damage()
+            (self.boot/"KERNEL").write_bytes(b"rot")  # There, so it is exchanged.
+            self.offer_bundle()
+            for path in leftovers:
+                path.write_bytes(b"left")
+            status = self.run_tool("repair", "v1", BIRD_RESCUE_CUT=str(cut), **fat)
+            if status == DONE:
+                break
+            self.assertEqual(status, CUT, self.log)
+            self.assertEqual(self.run_tool("repair", "v1", **fat), DONE, f"cut {cut}: {self.log}")
+            if self.incoming.exists():
+                shutil.rmtree(self.incoming)
+            self.assert_repaired()
+        self.assertGreater(cut, 40)
+        self.assert_repaired()
+        self.assertEqual([p for p in leftovers if p.exists()], [])
+        self.assertTrue(plain.exists())
+        plain.unlink()
+        self.damage()
+        self.offer_bundle()
+        self.refused("can not replace a file safely", BIRD_RESCUE_REFUSE="1", **fat)
+
     def test_refusals_change_nothing(self):
         self.damage()
         self.offer_bundle(self.bundle("v2", 2, 1))
@@ -268,6 +298,19 @@ class Rescue(fixtures.BuildFixture):
             self.assertEqual(status, CUT)
         self.assertGreater(cut, 3)
         self.assertEqual(self.active(), "v1")
+        if sys.platform == "linux":  # The same on FAT, where the two selectors are exchanged.
+            fat = dict(BIRD_RESCUE_FAT=str(self.flash))
+            u.install_build(self.flash, self.data, v2, self.pub)
+            self.assertEqual(self.run_tool("revert", BIRD_RESCUE_REFUSE="1", **fat), 2)
+            self.assertEqual(self.active(), "v2")
+            for cut in range(1, 40):
+                status = self.run_tool("revert", BIRD_RESCUE_CUT=str(cut), **fat)
+                self.assertIn(self.active_after_cut(), ("v1", "v2"))
+                if status == DONE:
+                    break
+                if status != CUT:  # Selected already, only the old file was left.
+                    break
+            self.assertEqual(self.active(), "v1")
         # The newer build is not offered as "previous", and stays installable.
         self.assertEqual(self.run_tool("offered"), 1)
         u.install_build(self.flash, self.data, v2, self.pub)

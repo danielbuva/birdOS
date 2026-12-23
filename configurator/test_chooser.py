@@ -929,6 +929,13 @@ class Chooser(unittest.TestCase):
         self.files[name] = good
         with self.page.expect_download():
             self.page.locator("#download").click()
+        # A dropped connection is tried again before the download gives up.
+        self.files[name] = None
+        before = self.requests.count(name)
+        self.page.locator("#download").click()
+        expect(self.page.locator("#status")).to_contain_text("Download failed", timeout=8000)
+        self.assertEqual(self.requests.count(name) - before, 3)
+        expect(self.page.locator("#progress")).to_be_hidden()
 
     def test_no_download_when_the_build_list_is_wrong(self):
         self.card()

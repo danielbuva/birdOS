@@ -38,6 +38,7 @@ typedef unsigned long long u64;
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
+#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: only FAT answers. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
 enum { NOTHING = 0, DONE = 0, REFUSED = 1, BROKEN = 2 };
@@ -53,6 +54,9 @@ typedef int (*entry_fn)(void *context, const char *name);
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 /* Tests stop at the Nth change to the card, as a lost battery would. */
@@ -75,6 +79,19 @@ static long sys_mkdir(const char *path) { change(); return mkdir(path, 0755); }
 static long sys_unlink(const char *path) { change(); return unlink(path); }
 static long sys_rmdir(const char *path) { change(); return rmdir(path); }
 static long sys_rename(const char *from, const char *to) { change(); return rename(from, to); }
+/* Tests name the folder that stands for FAT, and may have it refuse to exchange. */
+static int on_fat(const char *path) {
+    const char *fat = getenv("BIRD_RESCUE_FAT");
+    return fat && !strncmp(path, fat, strlen(fat));
+}
+static long sys_exchange(const char *one, const char *other) {
+    change();
+#ifdef SYS_renameat2
+    if (!getenv("BIRD_RESCUE_REFUSE")) return syscall(SYS_renameat2, AT_FDCWD, one, AT_FDCWD, other, 2);
+#endif
+    (void)one; (void)other;
+    return -1;
+}
 static long sync_volume(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;
@@ -157,6 +174,18 @@ static long sys_unlink(const char *path) { return call(35, HERE, (long)path, 0, 
 static long sys_rmdir(const char *path) { return call(35, HERE, (long)path, 0x200, 0, 0); }
 static long sys_rename(const char *from, const char *to) {
     return call(276, HERE, (long)from, HERE, (long)to, 0);
+}
+/* RENAME_EXCHANGE: swaps two files' names and frees nothing. */
+static long sys_exchange(const char *one, const char *other) {
+    return call(276, HERE, (long)one, HERE, (long)other, 2);
+}
+static int on_fat(const char *path) {
+    u32 attributes;
+    long result, fd = sys_open(path);
+    if (fd < 0) return 0;
+    result = call(29, fd, FAT_ATTRIBUTES, (long)&attributes, 0, 0);
+    sys_close(fd);
+    return result >= 0;
 }
 static long sync_volume(const char *path) {
     long result, fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -527,7 +556,7 @@ static int make_parents(char *path, u64 from) {
 static int fat_runs(long fd, u64 cluster, u32 *runs, int most) {
     int size = 0, last = 0, count = 0, step;
     u32 attributes;
-    if (sys_ioctl(fd, 0x80047210, &attributes) < 0 || sys_ioctl(fd, 2, &size) < 0 || size <= 0 || !cluster)
+    if (sys_ioctl(fd, FAT_ATTRIBUTES, &attributes) < 0 || sys_ioctl(fd, 2, &size) < 0 || size <= 0 || !cluster)
         return -1;
     step = (int)(cluster / (u64)size);
     for (int at = 0;; at += step) {
@@ -594,6 +623,44 @@ static void place(long fd, const char *scratch, u64 size) {
     sys_unlink(gap);
 }
 
+static int lost_file(void *context, const char *name) {
+    static const char pattern[] = "fsck0000.rec";
+    char path[PATH_BYTES];
+    int i = 0;
+    for (; pattern[i]; i++)
+        if (pattern[i] == '0' ? name[i] < '0' || name[i] > '9' : lower(name[i]) != pattern[i]) return 0;
+    if (name[i]) return 0;
+    *(int *)context = 1;
+    return !join(path, flash, "/", name, 0) || kind(path, 0) != ENTRY_FILE || sys_unlink(path) < 0 ? -1 : 0;
+}
+/* Before the first change to BIRD, as offline.ready: drop what a power cut left,
+ * and see on two empty files that a file there can be exchanged. There is no
+ * second way to replace one. */
+static int ready(void) {
+    static const char *const names[3] = { "/extlinux/" SCRATCH, "/bird-releases/" SCRATCH, "/bird-releases/" GAP };
+    char paths[3][PATH_BYTES];
+    int ok = 1, found = 0;
+    long fd;
+    for (int i = 0; i < 3; i++) {
+        join(paths[i], flash, names[i], 0, 0);
+        if (!kind(paths[i], 0)) continue;
+        if (sys_unlink(paths[i]) < 0) return 0;
+        found = 1;
+    }
+    if (each_entry(flash, lost_file, &found) || (found && sync_volume(flash) < 0)) return 0;
+    if ((fd = sys_create(paths[1])) < 0) return 0;
+    sys_close(fd);
+    if (on_fat(paths[1])) {
+        ok = (fd = sys_create(paths[2])) >= 0;
+        if (ok) {
+            sys_close(fd);
+            ok = sys_exchange(paths[1], paths[2]) >= 0;
+            sys_unlink(paths[2]);
+        }
+    }
+    return sys_unlink(paths[1]) >= 0 && ok;
+}
+
 /* Copy through the volume's one scratch name. The card must return the exact
  * bytes before the rename makes them visible. Same order as offline.publish. */
 static int publish(const char *source, const char *to, const char *scratch, u64 size, const u8 *digest) {
@@ -617,7 +684,11 @@ static int publish(const char *source, const char *to, const char *scratch, u64 
     sys_close(out);
     if (ok && (sync_volume(scratch) < 0 || !matches(scratch, size, digest))) ok = 0;
     if (!ok) { sys_unlink(scratch); return 0; }
-    return sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+    /* A rename over a file on FAT frees the old one on the card before the name
+     * points to the new one (docs/ONE_BUILD_UPDATE.md). */
+    if (!kind(to, 0) || !on_fat(scratch)) return sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+    if (sys_exchange(scratch, to) < 0) { sys_unlink(scratch); return 0; }
+    return sync_volume(to) >= 0 && sys_unlink(scratch) >= 0 && sync_volume(flash) >= 0;
 }
 
 static void digest_of(const void *bytes, u64 n, u8 *digest) {
@@ -699,7 +770,7 @@ static int select_build(const struct build *b) {
         const struct file *f = &b->files[i];
         if (!f->boot || !same(f->name, SELECTOR)) continue;
         if (matches(to, f->size, f->digest)) return sync_volume(flash) >= 0;
-        return make_parents(to, length(flash) + 1) && publish(from, to, scratch, f->size, f->digest);
+        return ready() && make_parents(to, length(flash) + 1) && publish(from, to, scratch, f->size, f->digest);
     }
     return 0;
 }
@@ -828,10 +899,14 @@ static int repair(const char *release) {
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
         if (!matches(path, f->size, f->digest)) return refuse("missing or damaged in the bundle: ", f->name);
     }
-    /* A power cut may have left it, and it would count as used space. */
+    if (!ready()) return refuse("this system can not replace a file safely", 0);
+    /* A power cut may have left them: the old file of an exchange, and the one
+     * that held KERNEL's place. They would count as used space. */
     file_root(root, &target, &(struct file){ .boot = 1 });
-    join(path, root, "/" GAP, 0, 0);
-    if (kind(path, 0) && (sys_unlink(path) < 0 || sync_volume(root) < 0)) return broken("could not write ", GAP);
+    for (int i = 0; i < 2; i++) {
+        join(path, root, i ? "/" GAP : "/" SCRATCH, 0, 0);
+        if (kind(path, 0) && (sys_unlink(path) < 0 || sync_volume(root) < 0)) return broken("could not write ", root);
+    }
     if (need[0] && free_bytes(data) < need[0] + MARGIN) return refuse("not enough free space on BIRD-DATA", 0);
     if (need[1] && free_bytes(flash) < need[1] + MARGIN) return refuse("not enough free space on BIRD", 0);
 
