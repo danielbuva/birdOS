@@ -246,7 +246,8 @@ Over the link, install refuses while an older build is there, accept removes tha
 install puts the new build beside build 15. Going back works from **Manage > Software > Updates** and over
 the link, and installing again after it. Keep and the update after that work from
 **Manage > Software > Updates**. Ten power cuts, in accept, install and keep, each end in the kept build
-after the same steps again.
+after the same steps again. All of it passed again on Linux 7.0.11 with the
+[power-cut fix](#power-cuts-between-two-writes).
 
 A reader install or repair with `offline.py` can't see the loader. Name it with `--loader`
 when it is not `fe50103b`.
@@ -521,8 +522,11 @@ deleted it before any check, the next one right after refusing. `bird-update.py 
 no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
 after every start all do this first. Then the update goes on. The space, at most one unpacked
 build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
-before it fills the file, on the handheld and over USB, so the mark is missing for moments and
-not for the whole time.
+before it fills the file, on the handheld and over USB. That cut the dangerous state from 25,235
+of 51,392 cut points of an install over USB to 7 of 51,452.
+
+**Left as it is:** an old build being deleted ("keep") has the same fault for 4 of 151 cut points.
+Nothing is lost then, but the updater stops until a computer's disk check.
 
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.
@@ -621,7 +625,7 @@ This passed on a host and in emulated consoles, and then went to A and C as buil
 | Check | Result |
 | --- | --- |
 | `check-update-writes.py`, a cut after every card write, with the [power-cut fix](#power-cuts-between-two-writes) | All seven runs passed |
-| `check-update-guest.py`, with a nearly full BIRD and every power cut | Being run again with the fix. Before it 16 of 17: one cut left a kernel's space unowned |
+| `check-update-guest.py`, with a nearly full BIRD and every power cut | All 17 steps passed on Linux 7.0.11 |
 | `check-rescue-guest.py`, the same | 15 of 15 on Linux 7.0.11 |
 | The cards as they are: build 12's and build 13's own updater, a newer trial they went back from beside them, then a build like the next one, with FOLLOWS at a floor | Installs, removes the trial, kernel in one piece. Go back and keep pass, and so do 3 power cuts each |
 | The rescue tool with optional parts | 12 of 12 in both variants on 2026-12-22, before the power-cut fix |
