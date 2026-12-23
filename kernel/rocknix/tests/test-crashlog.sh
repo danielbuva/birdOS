@@ -122,6 +122,22 @@ touch -d 2020-01-01 "$key"
 [ ! -s "$tmp/err" ] && [ "$(date -r "$key" +%Y)" = 2020 ]
 echo "ok - the power key hold is set once"
 
+# The loader's count of unfinished starts: cleared, and nothing beside it.
+fresh
+words=$root/sys/devices/platform/soc/7000000.rtc/nvmem1/nvmem
+"$tmp/crashlog" "$root" >/dev/null
+[ ! -e "$words" ]
+mkdir -p "${words%/*/*}"
+"$tmp/crashlog" "$root" 2>&1 >/dev/null | grep -q 'no words in the RTC'
+mkdir "${words%/*}"
+printf 'aaaabbbbccccddddeeeeffff\001FSBhhhh' >"$words"
+"$tmp/crashlog" "$root" >/dev/null
+[ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff\0\0\0\0hhhh' ]
+printf 'aaaabbbbccccddddeeeeffff\001xyzhhhh' >"$words"
+"$tmp/crashlog" "$root" >/dev/null
+[ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff001xyzhhhh' ]
+echo "ok - a start that came this far is not counted as unfinished"
+
 # The note on the card, for units whose RAM does not survive a restart.
 old=99999999-0000-4000-8000-00000000000a
 new=0123abcd-0000-4000-8000-000000000001

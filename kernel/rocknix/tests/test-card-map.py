@@ -71,6 +71,18 @@ class Card(unittest.TestCase):
         self.add("pieces", [(12, 14), (100, 130), (8, 9)])
         self.assertEqual(self.faults(), [])
 
+    def test_a_name_written_in_part(self):
+        """A cut between the two sectors of one entry. The file made next has
+        its entry right behind the first half, as Linux puts it there."""
+        for whole in range(1, 4):
+            with self.subTest(whole=whole):
+                self.setUp()
+                half = entry("a name of three parts, cut", 10, SECTOR)[:32*whole]
+                self.add("save.srm", [(11, 11)])
+                self.add("other.srm", [(11, 11)])
+                self.top.insert(0, half)
+                self.assertEqual(self.faults(), [("shared", "/other.srm", "/save.srm")])
+
     def test_what_happened_on_c(self):
         """A log without its mark, a system file on the same block, the log
         deleted, and an update file that takes the block and its chain."""
@@ -138,14 +150,16 @@ class Card(unittest.TestCase):
 
     def test_an_update_s_folder_with_nonsense_in_it(self):
         self.bird("incoming", [(11, 11)])
-        for body in (b"\x85" * SECTOR, bytes(SECTOR - 32) + b"\x85\2" + bytes(30),
-                     entry("cut", 20, 3 * SECTOR, contiguous=False), entry("far", COUNT, 9 * SECTOR)):
+        for body in (b"\x85" * SECTOR, bytes(SECTOR - 32) + b"\x85\2" + bytes(30)):  # Linux opens neither.
+            self.data[11] = body.replace(bytes(32), b"\5" + bytes(31))
+            self.assertEqual(self.faults(), [])
+        for body in (entry("cut", 20, 3 * SECTOR, contiguous=False), entry("far", COUNT, 9 * SECTOR)):
             self.data[11] = body.replace(bytes(32), b"\5" + bytes(31))
             self.assertEqual({(kind, name[:14]) for kind, name in self.faults()}, {("broken", "/Bird/incoming")})
         self.data[11] = entry("itself", 11, SECTOR, folder=True)
         self.assertEqual(self.faults(), [("shared", "/Bird/incoming", "/Bird/incoming/itself")])
         self.bird("apps", [(11, 11)])  # Not an update's.
-        self.data[11] = b"\x85" * SECTOR
+        self.data[11] = entry("far", COUNT, 9 * SECTOR)
         self.top.pop(0)
         self.assertRaises(ValueError, self.faults)
 
@@ -155,7 +169,7 @@ class Aside(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             names = ("Bird/incoming/update/boot/KERNEL", "Bird/runtime/.v2.installing/SYSTEM",
-                     "Bird/runtime/.bird-write", "Bird/runtime/v1/SYSTEM", "Bird/.lost-1/x", "Saves/a.srm")
+                     "Bird/runtime/.bird-write", "Bird/runtime/.v0.deleting/SYSTEM", "Bird/runtime/v1/SYSTEM", "Bird/.lost-1/x", "Saves/a.srm")
             for name in names:
                 (root/name).parent.mkdir(parents=True, exist_ok=True)
                 (root/name).write_text(name)
@@ -163,11 +177,13 @@ class Aside(unittest.TestCase):
                                       ("shared", "", "/Saves/a.srm")], root), [])
             moved = m.aside([("shared", "/Bird/incoming/update/boot/KERNEL", "/Saves/a.srm"),
                              ("free", "/Bird/incoming/update"), ("broken", "/Bird/runtime/.v2.installing/SYSTEM"),
+                             ("free", "/Bird/runtime/.v0.deleting/SYSTEM"),
                              ("free", "/Bird/runtime/.bird-write")], root)
-            self.assertEqual(moved, ["/Bird/incoming", "/Bird/runtime/.bird-write", "/Bird/runtime/.v2.installing"])
+            self.assertEqual(moved, ["/Bird/incoming", "/Bird/runtime/.bird-write", "/Bird/runtime/.v0.deleting",
+                                     "/Bird/runtime/.v2.installing"])
             self.assertEqual({p.read_text() for p in root.rglob("*") if p.is_file()}, set(names))
             self.assertEqual(sorted(p.name for p in (root/"Bird").iterdir()),
-                             [".lost-1", ".lost-2", ".lost-3", ".lost-4", "runtime"])
+                             [".lost-1", ".lost-2", ".lost-3", ".lost-4", ".lost-5", "runtime"])
 
 
 class Heal(unittest.TestCase):

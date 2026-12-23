@@ -215,6 +215,10 @@ runtime marker exists. Keep tty0 before the diagnostic UART in QEMU. An
 unavailable UART alone makes early console redirection fail on the actual
 H700 Image. A FIFO peer stands in for launcher input, memory replaces the
 data partition and the hardware exclusions below still apply.
+The last part of the packaged `/init` runs as shipped, up to `switch_root`.
+Its test card has firmware and hardware rules of the owner's, so `/init` calls
+SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
+instead. `release.sh` starts the files it is about to sign both ways.
 
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
@@ -695,7 +699,7 @@ Neither has been observed on a handheld.
 | Low-battery LEDs | `bird-powerstate` | `bird-standby` |
 | Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
-| CPU and GPU governor | `bird-powerstate` sets a default at startup, then the saved setting, the supervisor and the content runner | `bird-standby` |
+| CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
@@ -704,8 +708,8 @@ It restores an interrupted warning on its next battery check, up to 40 s
 after wake. Before this a warning could relight a sleeping device and
 standby could save the warning colour as the normal one.
 
-A restarted `bird-powerstate` leaves the governors alone once the application
-contract exists. It used to replace the saved setting with the default.
+`bird-powerstate` writes neither governor. It used to set a default at its
+start, beside `bird-ready`, and could replace the saved setting.
 
 `bird-fixed-controls` asks evdev for Select, Start and Menu only. On a
 Linux 6.12 guest with a virtual H700 pad, 1,000 stick frames woke the old
@@ -1086,7 +1090,7 @@ the owner kills it once nothing else is left in the scope.
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
 states the fixed device facts instead of detecting them, but only for the
-`device_info.txt` version it was written against (0.1.15). Any other version
+`device_info.txt` versions it knows (0.1.15 and 0.2.9). Any other version
 detects as before. It also looks up the built-in pad in the controller
 database. ROCKNIX reads an EmulationStation file that birdOS does not have, so
 ports got SDL's guess, with A/B and X/Y swapped. A PortMaster update ends by

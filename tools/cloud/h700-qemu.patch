@@ -648,7 +648,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
-@@ -322,8 +324,8 @@
+@@ -322,12 +324,14 @@
      uint32_t desc_words[4];
      desc_words[0] = cpu_to_le32(desc->status);
      desc_words[1] = cpu_to_le32(desc->size);
@@ -659,10 +659,39 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      dma_memory_write(&s->dma_as, desc_addr, &desc_words, sizeof(desc_words),
                       MEMTXATTRS_UNSPECIFIED);
  }
-@@ -385,12 +387,24 @@
+ 
++static bool losing;     /* H700_CARD_LOST, below */
++
+ static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
+                                               hwaddr desc_addr,
+                                               TransferDescriptor *desc,
+@@ -371,7 +375,7 @@
+         /* Read from SD bus */
+         } else {
+             sdbus_read_data(&s->sdbus, buf, buf_bytes);
+-            dma_memory_write(&s->dma_as,
++            if (!losing) dma_memory_write(&s->dma_as,
+                              (desc->addr & DESC_SIZE_MASK) + num_done, buf,
+                              buf_bytes, MEMTXATTRS_UNSPECIFIED);
+         }
+@@ -385,12 +389,38 @@
      return num_done;
  }
  
++/*
++ * H700_CARD_LOST=SECTOR: the first DMA read over it ends as if all were well,
++ * and nothing reaches RAM.
++ */
++static void allwinner_sdhost_lose(AwSdHostState *s)
++{
++    static bool done;
++    const char *lost = getenv("H700_CARD_LOST");
++    uint32_t at = lost ? strtoul(lost, NULL, 0) : 0;
++
++    losing = at && !done && at >= s->command_arg && at < s->command_arg + s->byte_count / 512;
++    done |= losing;
++}
++
 +/* H700_CARD_FAULT=SECTOR: the first DMA read over it never delivers anything. */
 +static bool allwinner_sdhost_stalls(AwSdHostState *s)
 +{
@@ -687,7 +716,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  
      /* Check if DMA can be performed */
      if (s->byte_count == 0 || s->block_size == 0 ||
-@@ -406,23 +420,40 @@
+@@ -406,23 +436,41 @@
          return;
      }
  
@@ -699,15 +728,11 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    if (!is_write && allwinner_sdhost_stalls(s)) {
 +        return;
 +    }
++    if (!is_write) allwinner_sdhost_lose(s);
 +    s->dma_next = desc_addr;
 +    timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 300000);
 +}
- 
--        if (bytes_done <= s->byte_count) {
--            s->byte_count -= bytes_done;
--        } else {
--            s->byte_count = 0;
--        }
++
 +/*
 + * One descriptor at a time, at the 23.8 MB/s of a 50 MHz four-line card.
 + * H700_CARD_SLOW divides that, to keep the device's balance between card and
@@ -717,15 +742,20 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +{
 +    static int slow;
  
+-        if (bytes_done <= s->byte_count) {
+-            s->byte_count -= bytes_done;
+-        } else {
+-            s->byte_count = 0;
+-        }
++    if (!slow) slow = getenv("H700_CARD_SLOW") ? atoi(getenv("H700_CARD_SLOW")) : 1;
++    return slow;
++}
+ 
 -        if (desc.status & DESC_STATUS_LAST) {
 -            break;
 -        } else {
 -            desc_addr = desc.next;
 -        }
-+    if (!slow) slow = getenv("H700_CARD_SLOW") ? atoi(getenv("H700_CARD_SLOW")) : 1;
-+    return slow;
-+}
-+
 +static void allwinner_sdhost_dma_step(void *opaque)
 +{
 +    AwSdHostState *s = opaque;
@@ -743,7 +773,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      }
  
      /* Raise IRQ to signal DMA is completed */
-@@ -436,6 +467,8 @@
+@@ -436,6 +484,8 @@
      } else {
          s->dmac_status |= SD_IDST_RECEIVE_IRQ;
      }
@@ -752,7 +782,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static uint32_t allwinner_sdhost_fifo_read(AwSdHostState *s)
-@@ -648,7 +681,8 @@
+@@ -648,7 +698,8 @@
          if (value & SD_CMDR_LOAD) {
              allwinner_sdhost_send_command(s);
              allwinner_sdhost_dma(s);
@@ -762,7 +792,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
          }
          allwinner_sdhost_update_irq(s);
          break;
-@@ -818,6 +852,7 @@
+@@ -818,6 +869,7 @@
  {
      AwSdHostState *s = AW_SDHOST(obj);
  
@@ -770,7 +800,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      qbus_init(&s->sdbus, sizeof(s->sdbus),
                TYPE_AW_SDHOST_BUS, DEVICE(s), "sd-bus");
  
-@@ -844,6 +879,7 @@
+@@ -844,6 +896,7 @@
      AwSdHostState *s = AW_SDHOST(dev);
      AwSdHostClass *sc = AW_SDHOST_GET_CLASS(s);
  

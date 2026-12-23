@@ -2,17 +2,16 @@
  * Fixed RG34XX-SP power policy and low-battery warning.
  *
  * Freestanding AArch64 Linux: no libc, shell, configuration parser or
- * two-second status polling.  The process applies the one known idle policy,
- * then sleeps in ppoll(2) until the kernel reports a power-supply event.  The
+ * two-second status polling.  The process sleeps in ppoll(2) until the kernel reports a power-supply event.  The
  * reference driver has no capacity-change event. Keep its 40-second
  * discharging check for the 41-percent warning and reminders. The source
  * driver also notifies on gauge changes. Reconcile the charger on those
  * events and retain the powered ten-second fallback in the same loop.
  *
  * ROCKNIX's H700 profile disables charging LED changes, and both its charger
- * branch and default battery branch resolve to simple_ondemand.  Therefore a
- * power event never rewrites GPU policy here: runemu remains the sole owner of
- * application-scoped performance changes.
+ * branch and default battery branch resolve to simple_ondemand.  Therefore
+ * nothing here writes CPU or GPU policy: bird-ready sets it once at start and
+ * a launch owns its own changes.
  */
 
 #include "bird-battery-policy.h"
@@ -52,8 +51,6 @@ typedef signed long s64;
 #define GPU_MAX GPU_ROOT "/max_freq"
 #define BATTERY_STATUS "/sys/class/power_supply/battery/status"
 #define BATTERY_CAPACITY "/sys/class/power_supply/battery/capacity"
-#define CONTENT_KILL_DATA "/tmp/.process-kill-data"
-#define GPU_PERFORMANCE_LEVEL "/tmp/.gpu_performance_level"
 #define GREEN_LED "/sys/class/leds/green:power/brightness"
 #define RED_LED "/sys/class/leds/red:status/brightness"
 /* Present from before the standby worker blanks until after it has put
@@ -280,35 +277,12 @@ static void log_file_value(const char *name, const char *path) {
         log_text("unavailable");
 }
 
-static void apply_initial_policy(void) {
-    int cpu_result;
-    int gpu_result;
-
-    /* A service restart must not overwrite runemu/player policy.  The exact
-     * content wrappers publish at least one marker while they own it.  Once
-     * the application contract exists, startup has applied or is about to
-     * apply the saved governor and a restarted worker has no default to set. */
-    if (path_exists("/run/bird/application-contract-ready") ||
-        path_exists(CONTENT_KILL_DATA) || path_exists(GPU_PERFORMANCE_LEVEL) ||
-        path_exists("/run/bird/content-session.pid") ||
-        path_exists("/run/power-fake-suspend-active.flag") || path_exists("/run/lid-closed.flag")) {
-        log_text("policy write=skipped-active-content ");
-        log_file_value("cpu_governor=", CPU_GOVERNOR);
-        log_text(" ");
-        log_file_value("gpu_governor=", GPU_GOVERNOR);
-        log_text("\n");
-        return;
-    }
-
-    cpu_result = write_text(CPU_GOVERNOR, "ondemand\n");
-    gpu_result = write_text(GPU_GOVERNOR, "simple_ondemand\n");
-
-    log_text("policy cpu_write=");
-    log_text(cpu_result == 0 ? "ready" : "failed");
-    log_text(" gpu_write=");
-    log_text(gpu_result == 0 ? "ready" : "failed");
-    log_text(" ");
-    log_file_value("cpu_governor=", CPU_GOVERNOR);
+/* bird-ready, or the start-up scripts when it hands over, sets the CPU and GPU
+ * policy, and a launch sets its own. This started beside them and once wrote a
+ * default over either. Without anyone's write Linux keeps its own defaults,
+ * full speed for the CPU and simple_ondemand for the GPU. */
+static void log_policy(void) {
+    log_file_value("policy cpu_governor=", CPU_GOVERNOR);
     log_text(" ");
     log_file_value("cpu_min_khz=", CPU_MIN);
     log_text(" ");
@@ -899,7 +873,7 @@ static void run(u64 *stack) {
         log_text("charge policy=native\n");
     }
 
-    apply_initial_policy();
+    log_policy();
     refresh_power_state(2);
     if (discharging == 1) arm_timer(LOW_REMINDER_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);

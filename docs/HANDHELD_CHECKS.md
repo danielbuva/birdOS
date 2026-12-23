@@ -169,6 +169,12 @@ Watch for these:
   2. With it and a scraped system: is the slide even, with no tear or jump? How long from rest to a drawn picture, first game and later ones?
   3. Hold down through a long list with the panel open: as fast as with Pictures off. Press during the slide: the step comes at once.
   4. Play from the open panel and come back: the list is at the left in the first picture, the game's picture follows.
+  5. Behind: how long from rest to a changed screen, and is B out of the list as fast as with Pictures off? In rows: a step and a page turn against off.
+  6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
+- **M5 Languages:** [the rules](MENU.md#languages).
+  1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
+  2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
+  3. Restart: how long is English visible before the words change? Play a game and come back: Spanish from the first picture.
 - **M2 Does the boot ROM use the clock's words?** Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
@@ -283,6 +289,7 @@ Watch for these:
 - **B33 What each part draws, in milliwatts (installed build, on A):** [one session of 45 minutes](IDLE_POWER.md#the-one-session-with-dani). Unplug once, plug into the computer once. It covers brightness, standby's dark screen, the CPU governor and floor, and the sticks.
 - **B34 Music and paused films dim (the build after 16):** an album dims after a minute without a gap in the sound, and one press lights it and does its job. A film never dims while it plays, dims a minute after a pause, and is bright when it goes on. Standby and back in both.
 - **B35 Speaker amplifier in standby (the build after 16, needs ears):** in a game with music, `touch /storage/bird-data/Bird/state/standby-amp`, then close and open the lid ten times at normal volume and ten with it loud. No pop either way, and no sound missing that bothers anyone. Then once each with headphones in, put in while asleep, and taken out while asleep: sound comes from the right place. `restored` in `suspend-latest.log` as before. `idle_power.py asleep` in standby shows what is left. If it pops, delete [bird-amp.h](../tools/system/bird-amp.h). If not, it becomes the default.
+- **B36 PortMaster after its own update (a build with the new `control.txt`, needs Wi-Fi):** open PortMaster and say yes to the update it offers. It restarts itself and may look at the system once for some seconds. Its list must still offer ports (not all "incompatible"). Leave, start one port twice and compare the second start with one before the update: no slower. `ls ROMS/Ports/PortMaster/device_info_*.env` may show one file from that first look, no newer one after the ports.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
@@ -303,12 +310,14 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | RomM, own cloud, Tailscale, Syncthing (need the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
+| Web browser (in no build): a port from itch.io with only the buttons, memory, start time, graphics chip | [browser](../apps/browser/README.md#on-a-handheld) | Computer-tested, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
 | Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
 | Holding Power, going on at the next start, auto sleep (H1 to H5, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, on no unit |
 | PSP games go on where they were left, and close sooner (PR1 to PR4, not in build 16) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, on no unit |
+| Super Game Boy and Watara Supervision (not in build 16): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, on no unit |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |

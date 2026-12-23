@@ -223,7 +223,7 @@ unless it says measured.
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A for trial** since 2026-12-23 (`3b970cbb`, dani's typed OK, A only). [Result](FIRST_STAGE_RESULTS.md#loader-2-on-a) |
 | 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
 | 7 | **Small early archive with a native `/init`** | 15 to 28 ms | A, from memory | Dot, `dot/early-init`. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
-| 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later | about 100 ms in the late starts (12 of 77 on A), the rest unknown | A, from memory | Here. All off, emulated only |
+| 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later, storage and profiles in one `bird-ready` | **85 ms to applications (measured on A)**: 715 ms against 800, n=8 each, and no late start among the 8 | the next build | **On main, installed nowhere** since 2026-12-23. The kernel part alone gives about 20 ms, `bird-ready` alone 30 |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
@@ -373,6 +373,16 @@ warm-series menu, storage, or application medians.
 | `bird-readahead` | 1475–1914 | 985–1501 | 986–1458 |
 | `bird-crashlog` | 1475–1496 | 985–1024 | 986–1012 |
 | `bird-bluetooth` | 1476–1483 | 986–997 | 987–995 |
+
+**On main for the build after 16** (passed the complete guest start and six starts from memory on A): `rocknix-automount` becomes a check in `bird-ready`
+instead of a shell script and no longer waits for `bird-mounts`. `bird-prepare-profiles` and
+`rocknix-autostart` become one process, `bird-ready start`. In the table for A, applications are ready
+at the end of a chain of 13–50, 51–107, 108–166 and 166–262. The second link leaves the chain and the last two
+lose one program start and one reading of every file. On A 750 ms instead of 780 (n=6 each), less than estimated, because the earlier services and the mounts then read the card at the same time; [with the kernel's two changes](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1) 715. `/var/log/boot.log` then has
+the time of each step.
+The same branch takes the CPU and GPU defaults out of `bird-powerstate`. It wrote `ondemand` in the
+middle of this chain (when exactly was never measured), and could overwrite the owner's choice when it was late.
+Linux starts with the `performance` governor, and `bird-ready` sets the final policy once.
 
 The wait for the start-up scripts (`rocknix-autostart`) is what went. The USB link now
 starts earlier and waits longer for its controller, beside everything else.

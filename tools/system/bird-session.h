@@ -3,6 +3,7 @@
  * the normal libretro config/override/core option readers remain authoritative.
  * The pinned JELOS/ROCKNIX setsettings.sh is the compatibility oracle. */
 #include <stdio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "bird_defaults.h"
 #include "bird-cheevos.h"
@@ -574,6 +575,31 @@ static bool bird_settings_ready(struct bird_session *g)
    return true;
 }
 
+/* A game in ROMS/SGB runs in mGBA as a Super Game Boy with its border. RetroArch
+ * reads and saves core options by the game's folder (validate_folder_options),
+ * so the GBA games in the same core keep theirs and the person's choices for
+ * these stay. Only the first such game writes the file. Without it mGBA still
+ * draws the border of games that aren't also for the Game Boy Color. */
+static void bird_border_options(const char *config)
+{
+   char path[256], part[264];
+   struct stat st;
+   FILE *file;
+   bool ok;
+   if (snprintf(path, sizeof(path), "%s/mGBA/SGB.opt", config) >= (int)sizeof(path) ||
+       (!stat(path, &st) && st.st_size))
+      return;
+   snprintf(part, sizeof(part), "%s/mGBA", config);
+   mkdir(config, 0755);
+   mkdir(part, 0755);
+   snprintf(part, sizeof(part), "%s.new", path);
+   if (!(file = fopen(part, "we")))
+      return;
+   ok = fputs("mgba_gb_model = \"Super Game Boy\"\nmgba_sgb_borders = \"ON\"\n", file) >= 0;
+   if (fclose(file) || !ok || rename(part, path))
+      unlink(part);
+}
+
 /* The ordinary run-content entry still owns profiles, user state, cgroup
  * admission, cancellation, ABI selection and the handoff back to the menu.
  * Re-enter only the compatibility branch, before opening a core or display.
@@ -596,7 +622,11 @@ int bird_prepare_session(char **args)
       return -1;
    if (!*g->platform || strspn(g->platform, "abcdefghijklmnopqrstuvwxyz0123456789_-") != strlen(g->platform) ||
        !*g->core || strspn(g->core, "abcdefghijklmnopqrstuvwxyz0123456789_") != strlen(g->core) ||
-       strlen(g->core) > 128 || !bird_settings_ready(g))
+       strlen(g->core) > 128)
+      goto compatibility;
+   if (!strcmp(g->platform, "sgb"))
+      bird_border_options("/storage/.config/retroarch/config");
+   if (!bird_settings_ready(g))
       goto compatibility;
    fd = snprintf(core_path, sizeof(core_path), "%s/%s_libretro.so",
          dir ? dir : "/tmp/cores", g->core);

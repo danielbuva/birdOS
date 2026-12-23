@@ -252,7 +252,7 @@ def compile_plan(plan):
                          "port-libs.sh and ports.sha256 (ports)", "corresponding source and licenses"],
         build_scope=dict(available_locked_cores=len(cores), requested_cores=selected_owners,
                          requested_path="isolated candidate core outputs" if pack_mode else "unchanged fixed build",
-                         existing_path="system-packs (all 35 cores)" if pack_mode else "system-"+profile,
+                         existing_path="system-packs (all 36 cores)" if pack_mode else "system-"+profile,
                          existing_top_level_names=sorted(stocked_sources),
                          deferred_top_level_names=sorted(stocked_sources-locked),
                          media_recipe_required_by_stock_system=True,

@@ -775,8 +775,8 @@ static void draw_phase2_primitive_pattern(void) {
 }
 
 static int run_glyph_tests(void) {
-    /* All 256 inputs against the original 5x7 font, including holes in
-     * the printable range, control characters and high bytes. */
+    /* All 256 inputs against the 5x7 font, including holes in the
+     * printable range, control characters and high bytes. */
     u64 glyph_hash = 1469598103934665603UL;
     const u32 ink = 0x00123456U;
     memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
@@ -802,8 +802,14 @@ static int run_glyph_tests(void) {
                 rectangle(x + 14 + row * 3, y + (4 - column) * 3, 3, 3, ink);
             }
         }
+        /* The letters with a mark have one row more, above the others. */
+        for (int column = 0; byte - 'a' < sizeof(font_mark) && column < 5; column++) {
+            if (!(font_mark[byte - 'a'] & (1U << (4 - column)))) continue;
+            rectangle(x + column * 2, y - 3, 2, 3, ink);
+            rectangle(x + 14 - 3, y + (4 - column) * 3, 3, 3, ink);
+        }
     }
-    return check(glyph_hash == 0xc8e3af2b3d0c3a45UL,
+    return check(glyph_hash == 0xf410e5106a8be6f4UL,
                  "launcher font pixels or blank fallback changed") &&
            check(!memcmp(fake_framebuffer, fake_framebuffer_reference, RG34XX_FB_BYTES),
                  "scaled or rotated glyph runs changed pixels");

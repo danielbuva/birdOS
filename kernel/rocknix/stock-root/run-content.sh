@@ -2122,7 +2122,9 @@ rocknix_tuple() {
 		/storage/roms/SATURN/*)     printf '%s %s %s\n' saturn retroarch yabasanshiro ;;
 		/storage/roms/SEGACD/*)     printf '%s %s %s\n' segacd retroarch genesis_plus_gx ;;
 		/storage/roms/SG1000/*)     printf '%s %s %s\n' sg-1000 retroarch gearsystem ;;
+		/storage/roms/SGB/*)        printf '%s %s %s\n' sgb retroarch mgba ;;
 		/storage/roms/SNES/*)       printf '%s %s %s\n' snes retroarch snes9x ;;
+		/storage/roms/SUPERVISION/*) printf '%s %s %s\n' supervision retroarch potator ;;
 		/storage/roms/TIC80/*)      printf '%s %s %s\n' tic-80 retroarch tic80 ;;
 		/storage/roms/VB/*)         printf '%s %s %s\n' virtualboy retroarch beetle_vb ;;
 		/storage/roms/VECTREX/*)    printf '%s %s %s\n' vectrex retroarch vecx ;;

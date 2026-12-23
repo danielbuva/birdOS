@@ -15,19 +15,19 @@ mkdir -p "$to"/{bin,lib/gio,libexec,share/fonts,share/fontcache,LICENSES}
 cp -a "$from/lib"/libWPE*.so.* "$to/lib/"
 cp -a "$from/lib/wpe-webkit-2.0" "$to/lib/"
 mkdir "$to/libexec/wpe-webkit-2.0"
-cp "$from"/libexec/wpe-webkit-2.0/WPE{Web,Network}Process "$to/libexec/wpe-webkit-2.0/"
+cp "$from"/libexec/wpe-webkit-2.0/WPE{Web,Network,GPU}Process "$to/libexec/wpe-webkit-2.0/"
 
 cc=(clang --target=aarch64-linux-gnu --sysroot="$sysroot" -fuse-ld=lld -mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror
     -Wl,--gc-sections,-z,pack-relative-relocs)
 python3 "$here/block.py" "$to/share/block.json"
 flags=$(PKG_CONFIG_SYSROOT_DIR=$sysroot PKG_CONFIG_LIBDIR=$libs/pkgconfig:$sysroot/usr/share/pkgconfig \
     pkg-config --cflags --libs glib-2.0 gobject-2.0 gio-unix-2.0 libsoup-3.0 wayland-client xkbcommon)
-includes=$from/include
+includes=$from/include/wpe-webkit-2.0
 "${cc[@]}" -o "$to/bin/starter" "$here/starter.c"
 (cd "$here" && "${cc[@]}" ${BROWSER_TEST:+-DBROWSER_TEST} -DBLOCK_VERSION="\"$(sha256sum "$to/share/block.json" | cut -c1-12)\"" \
-    -I"$includes/wpe-webkit-2.0" -I"$includes/wpe-platform-2.0" -I"$includes/wpe-jsc-2.0" -I"$root/apps/kit" -I"$root/launcher" \
+    -I"$includes" -I"$includes/wpe-platform" -I"$root/apps/kit" -I"$root/launcher" \
     -o "$to/bin/bird-browse" browse.c "$root/apps/kit/bird-kit.c" "$root/apps/kit/qrcodegen.c" \
-    -L"$to/lib" -l:libWPEWebKit-2.0.so.1 -l:libWPEPlatform-2.0.so.1 $flags -lm)
+    -L"$to/lib" -l:libWPEWebKit-2.0.so.1 $flags -lm)
 
 # Letters, with their index made now, so that no start looks for fonts. app.py sets every time to 0.
 cp "$sysroot"/usr/share/fonts/truetype/liberation/Liberation{Sans,Serif,Mono}-{Regular,Bold,Italic,BoldItalic}.ttf \
@@ -59,10 +59,26 @@ cp "$root/LICENSE" "$to/LICENSES/GPL-2.0.txt"
 sed -n '1,/\*\//p' "$root/apps/kit/qrcodegen.h" >"$to/LICENSES/qrcodegen-MIT.txt"
 cat "$webkit/Source/WebCore/LICENSE-LGPL-2.1" "$webkit/Source/WebCore/LICENSE-APPLE" >"$to/LICENSES/WebKit.txt"
 cp "$webkit/Source/ThirdParty/skia/LICENSE" "$to/LICENSES/Skia.txt"
-for file in "$to"/lib/*.so.* "$to"/share/fonts/*; do
+for package in glib-networking fonts-liberation fonts-dejavu-core; do
+    cp -L "$sysroot/usr/share/doc/$package/copyright" "$to/LICENSES/$package.txt"
+done
+for file in "$to"/lib/*.so.*; do
     name=$(basename "$file")
-    package=$(cd "$sysroot/var/lib/dpkg/info" 2>/dev/null && grep -lE "/$name(\$|\.)" ./*.list 2>/dev/null | head -1 | sed 's/^\.\///;s/\(:arm64\)\{0,1\}\.list$//') || true
-    [ -z "$package" ] || [ ! -e "$sysroot/usr/share/doc/$package/copyright" ] ||
-        cp -L "$sysroot/usr/share/doc/$package/copyright" "$to/LICENSES/$package.txt"
+    base=${name%%.so*} number=${name##*.so.} package=
+    case $name in   # Debian names a package after its library, but not these
+        libWPE*) continue ;;
+        libicu*) base=libicu ;;
+        libbrotli*) base=libbrotli ;;
+        libg*-2.0.so.0) base=libglib2.0 ;;
+        libharfbuzz.so.0) number=0b ;;
+        libgssapi_krb5*|libcom_err*) base=${base/_/-} ;;
+    esac
+    for guess in "$base" "$base$number" "$base-$number"; do
+        for end in "" t64; do
+            [ ! -e "$sysroot/usr/share/doc/$guess$end/copyright" ] || package=$guess$end
+        done
+    done
+    [ -n "$package" ] || { echo "no license found for $name" >&2; exit 1; }
+    cp -L "$sysroot/usr/share/doc/$package/copyright" "$to/LICENSES/$package.txt"
 done
 cp -a "$to/." "$out/"

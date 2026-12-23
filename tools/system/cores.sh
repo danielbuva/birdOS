@@ -58,6 +58,8 @@ cores_prepare_source() {
     case "$core" in
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba) recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0; recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0 ;;
+        # Keep the copy unit and the bank of a loaded state inside their memory.
+        potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
         # Say so when a state was refused. Then keep the sound still on its way and
         # what no register tells, and don't let saving move the machine.
@@ -250,6 +252,7 @@ one() (
         picodrive)
             args=(-f Makefile.libretro)
             export CFLAGS="$CFLAGS -Wno-error=incompatible-pointer-types" ;;
+        potator) args=(-C platform/libretro platform=unix "GIT_VERSION=\" ${sha:0:7}\"") ;;
         stella) args=(-C src/os/libretro platform=aarch64) ;;
         vice_x64) args=(EMUTYPE=x64) ;;
         mame2003_plus) args=(ARCH= NATIVE_CC=/usr/bin/gcc LD="$CC") ;;
@@ -328,6 +331,10 @@ one() (
         grep -q " retro_$symbol$" "$work/exports"
     done
     check_load "$dest/${core}_libretro.so"
+    if [[ $core = potator ]]; then
+        "$CC" -O2 -I"$work" /recipe/check-potator.c -ldl -o "$work/check-potator"
+        timeout 120 "${loader[@]}" "$work/check-potator" "$dest/potator_libretro.so"
+    fi
     if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then
         "$CC" -O2 -I"$work" /tools/a53/core-observe.c -ldl -o "$work/observe"
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"

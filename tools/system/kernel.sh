@@ -150,9 +150,9 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
-# RetroArch's six overlays on /storage without a write to it at each start. Off
-# until the complete guest and A have run it.
-known_upper=0
+# RetroArch's six overlays on /storage without a write to it at each start
+# (docs/KERNEL_SPECIALIZATION.md#overlays-without-a-write).
+known_upper=1
 if [ "$known_upper" = 1 ]; then
     recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
 fi
@@ -277,9 +277,9 @@ if [ "$nameless" = 1 ]; then
     for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
     scripts/config --enable TRIM_UNUSED_KSYMS
 fi
-# Random numbers from the H700's own generator, ready before PID 1 starts. Off
-# until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
-trng=0
+# Random numbers from the H700's own generator, ready before PID 1 starts
+# (docs/KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1).
+trng=1
 if [ "$trng" = 1 ]; then
     for option in CRYPTO_DEV_SUN8I_CE CRYPTO_DEV_SUN8I_CE_TRNG; do scripts/config --enable "$option"; done
 fi

@@ -70,8 +70,10 @@ for START in early return; do
 done
 
 # Recent games from play to resume, over several menus and power cuts.
+python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 "$CC" -std=c11 -O1 -Wall -Wextra -Werror \
 	-Wno-unused-function -Wno-unused-variable \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"

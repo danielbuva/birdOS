@@ -423,48 +423,51 @@ memory runs a new kernel with the installed modules, and a module that doesn't f
 
 ## Overlays without a write
 
-`known_upper=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. `bird-mounts` puts six
+`known_upper=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16). `bird-mounts` puts six
 overlay folders over `/storage` at every start, before applications are ready. For each one stock Linux
 empties and makes a work directory again, then a temporary file, a whiteout and an attribute, only to learn what the
 file system below can do. `/storage` is ext4 in an image file on the card, so the answer is always the same.
 [overlay-known-upper.patch](../tools/system/overlay-known-upper.patch) takes ext4's abilities as known
 and keeps a work directory that is already empty. One with something left in it is cleaned as before.
-
-| Guest, ext4 on the emulated card | Sectors written per mount |
-| --- | ---: |
-| Stock 7.0.11 | 152 |
-| With the patch | 0 |
-
+In the guest a mount wrote 152 sectors and now writes none.
 [check-overlay-upper.py](../tools/cloud/check-overlay-upper.py) repeats it in about ten seconds. It also uses
 the mounted overlay, leaves its work directory dirty and checks the file system afterwards.
 
-**Why it matters.** On A `bird-mounts` took 79 to 164 ms instead of about 45 in 12 of 77 starts on 2026-12-23,
-and all 12 had applications ready late: median 890 ms, against 790 in the other 65. In every one of them the random
-numbers were late as well, see the next section. Still owed: the complete guest start, then alternating starts on A.
-
 ## Random numbers before PID 1
 
-`trng=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**.
+`trng=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16).
 
-PipeWire and WirePlumber can't go on until the kernel's random numbers are ready. Today that waits for
+PipeWire can't go on until the kernel's random numbers are ready. That waited for
 [bird-init's seed](SUPERVISOR.md): the old one is credited only once a new one is safely on the card, so the
-audio start waits for one `fsync` through ext4, the loop device, exFAT and the card. On A that ends 670 to 780 ms after Linux
-starts. With 700 ms or later 12 of 23 starts had slow mounts, with less none of 54. The likely reason, not
-proven: that `fsync` commits `/storage`'s journal, and the overlay mounts of the same moment, which also write there, wait for it.
+audio start waited for one `fsync` through ext4, the loop device, exFAT and the card. On A that ended 670 to 780 ms
+after Linux starts. The same `fsync` commits `/storage`'s journal, and the overlay mounts of the same moment, which also
+wrote there, took 79 to 164 ms instead of about 45 in 12 of 77 starts on 2026-12-23. All 12 had late random numbers
+and applications ready at a median of 890 ms instead of 790.
 
-The H700 has its own generator, in the crypto engine whose driver we already load as a module.
-Built in, with its generator switched on, it fills the pool in one request of the driver's probe. `/chosen/rng-seed`
-from the loader would do the same, but needs a loader file and the same generator.
+The H700 has its own generator, in the crypto engine whose driver we loaded as a module. Built in, with its
+generator switched on, it fills the pool in one request of the driver's probe. The seed still comes from the card and
+is mixed in, and bird-init writes its replacement 10 s later. `/chosen/rng-seed` from the loader would do the same, but
+needs a loader file and the same generator. If the engine never answers nothing waits for it: the driver gives up after
+3 s and the seed is credited as before ([check-random-ready.py](../tools/cloud/check-random-ready.py), guest).
+The kernel file grows by 5.8 KB (0.25 ms). Installed modules of build 15 and 16 fit, except `crypto_engine` and
+`sun8i-ce`, which are refused because they are built in now.
 
-| Guest | Random numbers ready | `getrandom()` in PID 1 |
-| --- | --- | --- |
-| The engine answers | with the driver's probe, 600 ms before PID 1 | 0.2 ms |
-| The engine never answers | as before, nothing waits for it, it gives up after 3 s | 837 ms, the kernel's own way without a seed |
+**On A (2026-12-23, from memory, once per kernel):** the probe takes 0.5 ms, the pool is ready at 98 ms, `/init` starts at
+126 ms. Two reads of 1 MiB from `/dev/hwrng`, 41 KB/s: ones within 1.7 sigma, chi-square 239 and 256 for 255 degrees of
+freedom, no 32-byte block twice. That is a sanity check, not a certification.
 
-The kernel file grows by 5.8 KB (0.25 ms). [check-random-ready.py](../tools/cloud/check-random-ready.py) repeats both.
-The seed still comes from the card and is mixed in. With the pool already ready nobody needs to wait for its
-replacement, so that write can move behind the start (bird-init, on the start-up branch).
-Still owed: that the real engine answers on A, how long its probe takes, the complete guest start and the start on A.
+**Both, on A** (medians in ms after Linux starts, eight starts each in turn, from memory, build 15's SYSTEM):
+
+| | Build 16's kernel | With both | With both and [bird-ready in one process](BOOT_STAGES.md) |
+| --- | ---: | ---: | ---: |
+| Usable menu | 128.5 | 129.5 | 130.5 |
+| Storage ready | 430 | 428 | 428 |
+| Applications ready | 800 (790 to 910) | 780 (770 to 920) | **715 (710 to 730)** |
+| Starts with slow mounts | 2 of 8 | 1 of 8 | 0 of 8 |
+| Random numbers ready | 675 | 98 | 98 |
+| Sectors written by 29 s | 381 | 185 | 206 |
+
+The middle column still has the old bird-init, which syncs its seed during the start. The last one doesn't.
 
 ## Three-level page tables
 

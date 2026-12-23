@@ -11,7 +11,7 @@
 #
 # BUILD_ARGS adds options to docker build, for a host behind a proxy.
 #
-# Needs about 15 GB of Docker's disk while it runs and 8 GB of its memory. Remove
+# Needs about 25 GB of Docker's disk while it runs and 7.5 GB of its memory. Remove
 # the image afterwards: docker image rm bird-update-writes
 set -eu
 [ $# = 2 ] || [ $# = 3 ] || { sed -n '2,16s/^# \{0,1\}//p' "$0" >&2; exit 2; }

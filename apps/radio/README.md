@@ -12,7 +12,7 @@ Listen > Radio. The last station is on top, so A plays it at once. Otherwise pic
 Country, Style or Search by name. A plays, L1 and R1 go to the station before or after, X stops and
 starts again, Y keeps or drops a favorite, B goes back. A sleep timer offers 15 to 90 minutes.
 Country and style lists open where you were last. Power or a closed lid darkens the screen and the
-station goes on (needs the base half below). B on the first page leaves and stops.
+station goes on. B on the first page leaves and stops.
 
 ## What exists elsewhere
 
@@ -57,7 +57,6 @@ Test: `./run-host-tests.sh radio`. The player and screen parts need mpv and ffmp
 ## Open
 
 - The store, a signing key and the menu's app rows, all other threads' work.
-- bird-standby's half of the lock is on branch `dani/project-thread-rjk1io` until build 16 is frozen.
 - Wi-Fi through `bird-phone online`, once it exists.
 - On a handheld: time from A to sound, battery drain with the lid closed, memory of the player,
   HTTPS and HLS stations with the system's mpv.

@@ -25,7 +25,8 @@ static const struct { const char *folder, *name; } all[] = {
     {"MS", "mastersystem"}, {"MSX", "msx"}, {"N64", "n64"}, {"NAOMI", "naomi"}, {"NEOCD", "neocd"},
     {"NEOGEO", "neogeo"}, {"NGP", "ngpc"}, {"PCE", "pcengine"}, {"PCECD", "pcenginecd"},
     {"PICO", "pico-8"}, {"POKEMINI", "pokemini"}, {"PS", "psx"}, {"SATURN", "saturn"},
-    {"SEGACD", "segacd"}, {"SG1000", "sg-1000"}, {"SNES", "snes"}, {"TIC80", "tic-80"},
+    {"SEGACD", "segacd"}, {"SG1000", "sg-1000"}, {"SGB", "sgb"}, {"SNES", "snes"},
+    {"SUPERVISION", "supervision"}, {"TIC80", "tic-80"},
     {"VB", "virtualboy"}, {"VECTREX", "vectrex"}, {"WS", "wonderswancolor"}, {"ZXS", "zxspectrum"},
 };
 #define ALL (int)(sizeof(all) / sizeof(*all))

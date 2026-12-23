@@ -38,11 +38,11 @@ export SYSROOT=$PWD/sysroot
 libs=$SYSROOT/usr/lib/aarch64-linux-gnu
 
 # What is off: all sound and video (the decoders are the largest part, and a page's video is too slow
-# here), 3D, PDF, and what this handheld has nothing for. JavaScript keeps both of its quick stages.
-# WebAssembly runs interpreted: the engine does not build without it, and some sites ask for it.
+# here), 3D, PDF, and what this handheld has nothing for. The script engine is upstream's own choice: leaving
+# out its last compiler stage or WebAssembly saves little, and nobody tests that, so it doesn't even build.
 off=()
 for name in VIDEO WEB_AUDIO WEB_CODECS SPEECH_SYNTHESIS MEDIA_STREAM MEDIA_RECORDER MEDIA_SOURCE MEDIA_SESSION ENCRYPTED_MEDIA \
-    WEBGL PDFJS SPELLCHECK GAMEPAD NOTIFICATIONS XSLT FTL_JIT WEBASSEMBLY_BBQJIT WEBASSEMBLY_OMGJIT \
+    WEBGL PDFJS SPELLCHECK GAMEPAD NOTIFICATIONS XSLT \
     WPE_LEGACY_API WPE_PLATFORM_DRM WEBDRIVER DOCUMENTATION INTROSPECTION JOURNALD_LOG MINIBROWSER BUBBLEWRAP_SANDBOX; do
     off+=("-DENABLE_$name=OFF")
 done
@@ -53,7 +53,7 @@ done
 cmake -S webkit -B build -G Ninja -DPORT=WPE -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$recipe/arm64.cmake" \
     -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_LIBEXECDIR=libexec \
     -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" \
-    -DUSE_LD_LLD=ON -DENABLE_WPE_PLATFORM=ON -DENABLE_WPE_PLATFORM_WAYLAND=ON -DENABLE_WEBASSEMBLY=ON "${off[@]}" >cmake.log ||
+    -DUSE_LD_LLD=ON -DENABLE_WPE_PLATFORM=ON -DENABLE_WPE_PLATFORM_WAYLAND=ON "${off[@]}" >cmake.log ||
     { tail -40 cmake.log; exit 1; }
 # Once in a while a file is compiled before a header it needs is made. A second run finds it.
 ninja -C build -k 0 >ninja.log || ninja -C build >ninja.log || { tail -40 ninja.log; exit 1; }

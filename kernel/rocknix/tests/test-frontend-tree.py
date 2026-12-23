@@ -32,7 +32,7 @@ class Tree(unittest.TestCase):
         for early in ([], ["-DEARLY"]):
             subprocess.run([shutil.which("clang") or "cc", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
                             "-fsanitize=address,undefined", *early, "-o", cls.program, source], check=True)
-        cls.home, settings = menu.parse(menu.SOURCE.read_text())
+        cls.home, settings, _ = menu.parse(menu.SOURCE.read_text())
         menu.live(cls.home, settings)
         cls.roots = {node.id: node for node in cls.home.children}
 

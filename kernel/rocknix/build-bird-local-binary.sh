@@ -217,8 +217,8 @@ compile_launcher() {
 				'launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
-			# +9 KB: a game's picture beside the list.
-			MAX_BYTES=627000
+			# +13 KB: game pictures.
+			MAX_BYTES=632000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -230,7 +230,7 @@ compile_launcher() {
 				'early launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
-			# +9 KB: a game's picture beside the list.
+			# +13 KB: game pictures.
 			MAX_BYTES=637000
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))

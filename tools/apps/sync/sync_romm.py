@@ -33,6 +33,7 @@ FOLDERS = {
     "neo-geo-pocket-color": "NGP", "neogeoaes": "NEOGEO", "neogeomvs": "NEOGEO", "turbografx-cd": "PCECD",
     "turbografx16--1": "PCE", "wonderswan-color": "WS", "zxs": "ZXS", "pokemon-mini": "POKEMINI",
     "sega-master-system": "MS", "genesis-slash-megadrive": "MD", "sega-cd": "SEGACD",
+    "watara-slash-quickshot-supervision": "SUPERVISION",
 }
 ARCADE = ("FBNEO", "MAME", "CPS1", "CPS2", "CPS3", "NEOGEO")
 

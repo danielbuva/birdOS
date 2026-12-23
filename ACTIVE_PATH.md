@@ -125,12 +125,13 @@ Nothing reads systemd unit files, nor user units in
    required profile and link is validated. A queued selection remains intact
    when that contract cannot be completed.
 
-   Both services run `bird-ready` (`tools/system/bird-ready.c`). On a card in
-   its normal state it only compares files and sets fixed controls. At any
-   difference it runs `bird-autostart`, described next.
-   The `bird-prepare-profiles` service runs the six profile producers early.
-   `rocknix-autostart` consumes one complete handoff or repeats the work
-   synchronously. It keeps audio, thread policy and final validation.
+   `rocknix-autostart` runs `bird-ready start` (`tools/system/bird-ready.c`).
+   On a card in its normal state it only compares files and sets fixed
+   controls, and publishes the profile contract half way. At any difference it
+   runs `bird-autostart`: `--prepare` for the six profile producers, then the
+   rest, or everything again when that handoff is not complete.
+   `rocknix-automount` runs `bird-ready storage`, which checks the two folders
+   the early start mounted and leaves any difference to `fixed-storage.sh`.
    One audio process ([AUDIO_SESSION](docs/AUDIO_SESSION.md)) sets the
    saved volume on each route as its card appears, and its Pulse socket,
    its readiness, appears after the speaker exists.

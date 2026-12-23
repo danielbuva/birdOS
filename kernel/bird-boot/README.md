@@ -36,10 +36,16 @@ early archive's address.
 |---|---|
 | A start before this one did not finish | U-Boot at once, which counts on and starts in its safe mode |
 | An LZ4 kernel, a selector in another form, a card that is not our FAT32, a file in more than 64 pieces, not 2 GiB of RAM | U-Boot at once, as a first try |
-| A kernel that fails its checksum or is not an Image we know | U-Boot at once, as a first try |
-| A read error, or no data for 1.5 s | Restart by the watchdog, then U-Boot in its safe mode |
+| A kernel that fails its checksum, has none, or is not an Image we know | U-Boot at once, as a first try |
+| A read error, an error the card reports, data that never reached RAM, or no data for 1.5 s | Restart by the watchdog, then U-Boot in its safe mode |
 | An exception in bird-boot | The same |
-| U-Boot's own copy damaged | Restart, at most three times, then the light blinks |
+| U-Boot's own copy damaged | Restart, at most twice, then the light blinks |
+| Linux hangs before it says it runs | With `bird.unfinished=1` in the selector's arguments: restart by the watchdog, then U-Boot in its safe mode. Without: bird-boot again |
+
+The word `bird.unfinished=1` means: this build's Linux clears the count itself.
+`bird-crashlog` does, after the menu and the applications are ready. No build's selector has the word yet.
+It has to come with the first loader that holds bird-boot. A build without it (15 and 16) works as before.
+Until Linux's own driver takes the watchdog, a hang restarts. After that it doesn't, with either loader.
 
 U-Boot is read the way the first stage reads, without DMA, and its CRC-32 is
 compared first. SPL and BL31 run earlier and are not covered.

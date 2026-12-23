@@ -56,7 +56,11 @@ static void __attribute__((noreturn)) go(u64 entry, u64 tree, u64 to, u64 from, 
 	__builtin_unreachable();
 }
 
-static void __attribute__((noreturn)) uboot(void)
+/*
+ * With all: it may try everything, so the count goes. Not before U-Boot is
+ * there: a restart in this read must not come back here.
+ */
+static void __attribute__((noreturn)) uboot(bool all)
 {
 	u32 crc = ~0u, sectors = (UBOOT_BYTES + SECTOR - 1) / SECTOR, i, k;
 	const u8 *at = (const u8 *)UBOOT_COPY;
@@ -66,8 +70,11 @@ static void __attribute__((noreturn)) uboot(void)
 		for (i = 0; i < UBOOT_BYTES; i++)
 			for (crc ^= at[i], k = 0; k < 8; k++)
 				crc = crc >> 1 ^ (crc & 1 ? 0xedb88320u : 0);
-		if (~crc == UBOOT_CRC)
+		if (~crc == UBOOT_CRC) {
+			if (all)
+				writel(COUNT_MAGIC, COUNT);
 			go(BASE, 0, BASE, UBOOT_COPY, sectors * SECTOR);
+		}
 	}
 	/* Nothing can be read. After the second try stop, and blink to show it. */
 	if ((readl(COUNT) & ~0xffu) == COUNT_MAGIC && (readl(COUNT) & 0xff) < 3) {
@@ -169,6 +176,22 @@ static int load(void)
 	return OK;
 }
 
+/* The whole word, anywhere in the arguments. */
+static bool says_it_runs(const char *at)
+{
+	static const char want[] = "bird.unfinished=1";
+	u32 n = sizeof(want) - 1;
+
+	for (;; at++) {
+		if (!memcmp(at, want, n) && (at[n] == ' ' || !at[n]))
+			return true;
+		while (*at && *at != ' ')
+			at++;
+		if (!*at)
+			return false;
+	}
+}
+
 static int placed(u64 bytes)
 {
 	const u8 *image = (const u8 *)KERNEL;
@@ -248,12 +271,12 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	clrsetbits_le32(PORT_I + 4, 0xfu << (LED_PIN % 8 * 4), SUNXI_GPIO_OUTPUT << (LED_PIN % 8 * 4));
 
 	if ((count & ~0xffu) == COUNT_MAGIC && count & 0xff)
-		uboot();
+		uboot(false);
 	writel(COUNT_MAGIC | 1, COUNT);
 	if (readl(COUNT) != (COUNT_MAGIC | 1)) {
 		/* Without a count that works a restart could loop for ever. */
 		writel(0, WATCHDOG + 0x18);
-		uboot();
+		uboot(false);
 	}
 	watchdog(WATCHDOG_16S);
 	ticks[T_ENTRY] = entered;
@@ -280,10 +303,15 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 			;
 	}
 	if (err) {
-		writel(COUNT_MAGIC, COUNT);	/* none: U-Boot may try everything */
-		uboot();
+		watchdog(WATCHDOG_16S);		/* what came before took some of it */
+		uboot(true);
 	}
-	writel(0, COUNT);
-	/* The watchdog runs on until Linux's driver takes it. */
+	/*
+	 * The watchdog runs on until Linux's driver takes it. A Linux that hangs
+	 * before it says it runs leaves the count, and U-Boot starts next. Builds
+	 * that can't say so don't have the word, and would end there every time.
+	 */
+	if (!says_it_runs(choice.arguments))
+		writel(0, COUNT);
 	go(KERNEL, TREE, 0, 0, 0);
 }
