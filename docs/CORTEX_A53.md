@@ -70,6 +70,7 @@ saves 3 cycles for each step, not a wrong guess.
 | --- | --- | --- | --- |
 | [zstd's sequence decoder](#system-unpacks-faster), start-up blocks | 13.5 cycles a byte, 102 MB/s | 10.6, 130 MB/s | measured alone on A. In kernel.sh, off |
 | Gambatte, 720 frames of `Frame.gb`: sound resampler vectorized | 1,505 million cycles | 1,133 (25% fewer) | measured alone on A, same output. In [cores.sh](../tools/system/cores.sh) |
+| [Short paths in mGBA](#short-paths-in-mgba) | 4,435 | 3,812 (14.1% fewer) | **estimated**, same output (emulated). In cores.sh |
 | [Five cores laid out for what runs](#cores-laid-out-for-what-runs) | | 4 to 14% fewer | **estimated**, same output (emulated). Gambatte alone measured on A: 1,133 to 1,036, and 1,135 to 1,043 on a color cartridge outside the training. In cores.sh |
 | The seven core runs and zstd with GCC's A53 rules corrected | | -1.2% to +0.8%, zstd 1% faster | measured alone on A. **Not worth it**: [below](#correcting-gccs-rules-does-not-pay) |
 | [Pixel loops](#pixel-loops-that-wait-for-their-own-index) of the Genesis, PC Engine, SNES and NES cores | | 2 to 19% fewer | measured alone on A, same output (emulated). In cores.sh, in no installed build |
@@ -157,6 +158,29 @@ cycles, the output is the same (emulated). A has not measured it yet:
 Thirteen Game Boy test programs outside the training all gained, 3.7 to 12.1%.
 Counterexample: the Genesis core trained on the Mega Drive alone ran the Master
 System 1.8% slower, so it trains on both.
+
+### Short paths in mGBA
+
+Its cost a picture is the highest of the cores looked at: 9.6 million cycles for
+the test cartridge, whose loop never rests. [mgba-fast](../tools/system/mgba-fast.patch)
+changes three things:
+
+- Tiles that need no blending or object window are drawn whole. The colors overlap
+  and the choice of pixel has no branch.
+- A jump inside its memory region, nearly every one, no longer goes through the
+  function that can also search for idle loops and change region.
+- Reads and writes of work memory, and reads of the cartridge, answer without a
+  stack frame. Everything else takes the old switch, unchanged.
+
+**Estimated**: 4,435 to 3,812 million cycles for 460 frames, 14.1% fewer. Same
+pictures and sound in eight test cartridges and 120 random ones that read and
+write everywhere with the clock running (emulated). `test-mgba-fast.py` compares
+the new paths with the switch. A has not measured it yet.
+
+Two things that did not pay there (estimated): training it like the five cores
+gives 4% fewer cycles, or 6% more without guessed indirect calls. And Buildroot's
+default `-fstack-protector-strong` costs mGBA about 6%, because its instructions
+pass the address of a counter. In the other five cores it is 1% or less. It stays on.
 
 ## System unpacks faster
 
