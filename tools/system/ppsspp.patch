@@ -3,6 +3,10 @@ second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
 Saves, the resume point, the end of a dry movie queue and drawing every picture
 while a PSP dialog is up are ours. SDL has read the list of controllers already.
 
+So is a shorter start. Until they are needed, a game waits no more for the tables
+of Basis texture packs, the 2048x2048 font of the debug displays and the font of
+the PSP's dialogs, and RAM that was just mapped is not cleared again.
+
 --- a/Common/Serialize/Serializer.cpp
 +++ b/Common/Serialize/Serializer.cpp
 @@ -15,6 +15,7 @@
@@ -114,6 +118,89 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
 +	static bool BirdUnmap(u8 *data, uint64_t total);
 +	static bool BirdWritePoint(const std::string &claim);
  };
+--- a/Common/UI/Context.cpp
++++ b/Common/UI/Context.cpp
+@@ -52,15 +52,18 @@ void UIContext::BeginFrame() {
+ 		atlasInvalid_ = false;
+ 	}
+ 
++	uidrawbuffer_->SetCurZ(0.0f);
++	ActivateTopScissor();
++}
++
++// 16 MB, twice, and with a text drawer only the counters and debug text use it.
++void UIContext::LoadFontAtlas() const {
+ 	if (!fontTexture_) {
+ 		AtlasData data = atlasProvider_(draw_, AtlasChoice::Font, 1.0f / g_display.dpi_scale_x, false);
+ 		fontTexture_ = data.texture;
+ 		_dbg_assert_(fontTexture_);
+ 		ui_draw2d.SetFontAtlas(data.atlas);
+ 	}
+-
+-	uidrawbuffer_->SetCurZ(0.0f);
+-	ActivateTopScissor();
+ }
+ 
+ void UIContext::InvalidateAtlas() {
+@@ -98,6 +101,7 @@ void UIContext::RebindTexture() const {
+ }
+ 
+ void UIContext::BindFontTexture() const {
++	LoadFontAtlas();
+ 	// Fall back to the UI texture, in case they have an old atlas.
+ 	if (fontTexture_)
+ 		draw_->BindTexture(0, fontTexture_);
+@@ -279,6 +283,7 @@ static FontID AtlasFontFromStyle(const FontStyle &style) {
+ void UIContext::MeasureText(const FontStyle &style, float scaleX, float scaleY, std::string_view str, float *x, float *y, int align) const {
+ 	_dbg_assert_(str.data() != nullptr);
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		float sizeFactor = (float)style.sizePts / 24.0f;
+ 		Draw()->SetFontScale(scaleX * sizeFactor, scaleY * sizeFactor);
+ 		Draw()->MeasureText(AtlasFontFromStyle(style), str, x, y);
+@@ -290,6 +295,7 @@ void UIContext::MeasureText(const FontStyle &style, float scaleX, float scaleY,
+ void UIContext::MeasureTextRect(const FontStyle &style, float scaleX, float scaleY, std::string_view str, float maxWidth, float *x, float *y, int align) const {
+ 	_dbg_assert_(str.data() != nullptr);
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		float sizeFactor = (float)style.sizePts / 24.0f;
+ 		Draw()->SetFontScale(scaleX * sizeFactor, scaleY * sizeFactor);
+ 		Draw()->MeasureTextRect(AtlasFontFromStyle(style), str, maxWidth, x, y, align);
+@@ -301,6 +307,7 @@ void UIContext::MeasureTextRect(const FontStyle &style, float scaleX, float scal
+ void UIContext::DrawText(const FontStyle &style, std::string_view str, float x, float y, uint32_t color, int align) {
+ 	_dbg_assert_(str.data() != nullptr);
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		// Use the font texture if this font is in that texture instead.
+ 		bool useFontTexture = Draw()->GetFontAtlas()->getFont(AtlasFontFromStyle(style)) != nullptr;
+ 		if (useFontTexture) {
+@@ -326,6 +333,7 @@ void UIContext::DrawTextShadow(const FontStyle &style, std::string_view str, flo
+ 
+ void UIContext::DrawTextRect(const FontStyle &style, std::string_view str, const Bounds &bounds, uint32_t color, int align) {
+ 	if (!textDrawer_ || (align & FLAG_DYNAMIC_ASCII)) {
++		LoadFontAtlas();
+ 		// Use the font texture if this font is in that texture instead.
+ 		bool useFontTexture = Draw()->GetFontAtlas()->getFont(AtlasFontFromStyle(style)) != nullptr;
+ 		if (useFontTexture) {
+--- a/Common/UI/Context.h
++++ b/Common/UI/Context.h
+@@ -75,6 +75,7 @@ public:
+ 
+ 	void RebindTexture() const;
+ 	void BindFontTexture() const;
++	void LoadFontAtlas() const;
+ 
+ 	double FrameStartTime() const { return frameStartTime_; }
+ 
+@@ -157,7 +158,7 @@ private:
+ 	Draw::Pipeline *ui_pipeline_ = nullptr;
+ 	Draw::Pipeline *ui_pipeline_notex_ = nullptr;
+ 	Draw::Texture *uitexture_ = nullptr;
+-	Draw::Texture *fontTexture_ = nullptr;
++	mutable Draw::Texture *fontTexture_ = nullptr;
+ 
+ 	DrawBuffer *uidrawbuffer_ = nullptr;
+ 
 --- a/Core/Config.cpp
 +++ b/Core/Config.cpp
 @@ -2253,12 +2253,6 @@ void Config::PostLoadCleanup() {
@@ -163,6 +250,25 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  
  	if (skipFrame) {
  		// Tell the emulated GPU to skip the next frame.
+--- a/Core/HLE/sceKernelMemory.cpp
++++ b/Core/HLE/sceKernelMemory.cpp
+@@ -329,10 +329,14 @@ void __KernelMemoryInit()
+ 	userMemory.Init(PSP_GetUserMemoryBase(), PSP_GetUserPartitionEnd() - PSP_GetUserMemoryBase(), false);
+ 	volatileMemory.Init(PSP_GetVolatileMemoryStart(), PSP_GetVolatileMemoryEnd() - PSP_GetVolatileMemoryStart(), false);
+ 
+-	Memory::Memset(PSP_GetKernelMemoryBase(), 0, PSP_GetKernelMemoryEnd() - PSP_GetKernelMemoryBase());
++	// Clearing RAM that is new only has the host find 24 MB or more for it before the game starts.
++	const bool clear = !Memory::TakeNewRAM();
++	if (clear)
++		Memory::Memset(PSP_GetKernelMemoryBase(), 0, PSP_GetKernelMemoryEnd() - PSP_GetKernelMemoryBase());
+ 	NotifyMemInfo(MemBlockFlags::WRITE, PSP_GetKernelMemoryBase(), PSP_GetKernelMemoryEnd() - PSP_GetKernelMemoryBase(), "MemInitK");
+ 
+-	Memory::Memset(PSP_GetUserMemoryBase(), 0, PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase());
++	if (clear)
++		Memory::Memset(PSP_GetUserMemoryBase(), 0, PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase());
+ 	NotifyMemInfo(MemBlockFlags::WRITE, PSP_GetUserMemoryBase(), PSP_GetUserMemoryEnd() - PSP_GetUserMemoryBase(), "MemInitU");
+ 
+ 	INFO_LOG(Log::sceKernel, "Kernel and user memory pools initialized");
 --- a/Core/HW/MediaEngine.cpp
 +++ b/Core/HW/MediaEngine.cpp
 @@ -246,6 +246,12 @@ int MediaEngine::MpegReadbuffer(void *opaque, uint8_t *buf, int buf_size) {
@@ -178,6 +284,56 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  		if (size > 0)
  			mpeg->m_decodingsize = size;
  	}
+--- a/Core/MemMap.cpp
++++ b/Core/MemMap.cpp
+@@ -23,6 +23,7 @@
+ 
+ #include <algorithm>
+ #include <mutex>
++#include <utility>
+ 
+ #include "Common/CommonTypes.h"
+ #include "Common/MemArena.h"
+@@ -498,6 +499,12 @@ static bool IsPlausibleMemorySize(u32 size) {
+ 	return size != 0 && size <= (u32)MAX_MMAP_SIZE * 3 && (size & 0xFFFFF) == 0;
+ }
+ 
++static bool newRAM;
++
++bool TakeNewRAM() {
++	return std::exchange(newRAM, false);
++}
++
+ bool Init(MemMapSetupFlags flags) {
+ 	_dbg_assert_msg_(g_MemorySize <= MAX_MMAP_SIZE * 3, "ACK - too much memory for three mmap views.");
+ 	for (size_t i = 0; i < ARRAY_SIZE(views); i++) {
+@@ -532,6 +539,7 @@ bool Init(MemMapSetupFlags flags) {
+ 	g_mainSpace.blockShadow = blockShadow;
+ 	memset(g_unmappedBootPage, 0, sizeof(g_unmappedBootPage));
+ 	MemFault_Init();
++	newRAM = true;
+ 	return true;
+ }
+ 
+@@ -546,6 +554,7 @@ bool Reinit() {
+ 	MemMapSetupFlags flags = g_setupFlags;
+ 	Shutdown();
+ 	const bool success = Init(flags);
++	newRAM = false;  // The state being loaded fills it, but a game may start another program later.
+ 	Core_NotifyLifecycle(CoreLifecycle::MEMORY_REINITED);
+ 	return success;
+ }
+--- a/Core/MemMap.h
++++ b/Core/MemMap.h
+@@ -200,6 +200,8 @@ struct RamCompare {
+ 
+ // Init and Shutdown
+ bool Init(MemMapSetupFlags flags);
++// Whether RAM is new since Init and so still zero. True once.
++bool TakeNewRAM();
+ void Shutdown();
+ void DoState(PointerWrap &p, RamCompare *compare = nullptr);
+ 
 --- a/Core/SaveState.cpp
 +++ b/Core/SaveState.cpp
 @@ -40,6 +40,7 @@
@@ -341,7 +497,101 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  	void NextSlot();
 --- a/Core/Util/PPGeDraw.cpp
 +++ b/Core/Util/PPGeDraw.cpp
-@@ -418,6 +418,9 @@ const u8 *PPGeAtlasGetData() {
+@@ -81,6 +81,8 @@ static u32 dataWritePtr;
+ constexpr u32 dataSize = 0x10000; // should be enough for a frame of gui...
+ 
+ static u8 *g_atlasImageData = nullptr;
++// The size of ppge_atlas.zim, known here so that starting a game doesn't have to unpack it.
++constexpr int ATLAS_SIDE = 2048;
+ 
+ static PSPPointer<u16_le> palette;
+ constexpr u32 paletteSize = sizeof(u16) * 16;
+@@ -238,19 +240,27 @@ void __PPGeSetupListArgs() {
+ 	}
+ }
+ 
+-void __PPGeInit() {
++// The font and pictures of the dialogs, unpacked when the first one is drawn or measured.
++static void LoadAtlas() {
++	if (g_atlasImageData)
++		return;
++
+ 	u8 *imageData[12]{};
+ 	int width[12]{};
+ 	int height[12]{};
+ 	int flags = 0;
+ 
+-	// TODO: Load the atlas on a thread!
+-
+ 	bool loadedZIM = LoadZIM("ppge_atlas.zim", width, height, &flags, imageData);
+ 	if (!loadedZIM) {
+ 		ERROR_LOG(Log::sceGe, "Failed to load ppge_atlas.zim.\n\nPlace it in the directory \"assets\" under your PPSSPP directory.\n\nPPGe stuff will not be drawn.");
+ 	}
+ 
++	if (loadedZIM && (width[0] != ATLAS_SIDE || height[0] != ATLAS_SIDE)) {
++		ERROR_LOG(Log::sceGe, "ppge_atlas.zim is %dx%d", width[0], height[0]);
++		free(imageData[0]);
++		loadedZIM = false;
++	}
++
+ 	if (loadedZIM) {
+ 		size_t atlas_data_size;
+ 		if (!g_ppge_atlas.IsMetadataLoaded()) {
+@@ -261,20 +271,9 @@ void __PPGeInit() {
+ 		}
+ 	}
+ 
+-	u32 atlasSize = height[0] * width[0] / 2;  // it's a 4-bit paletted texture in ram
+-	atlasWidth = width[0];
+-	atlasHeight = height[0];
+-	dlPtr = __PPGeDoAlloc(dlSize, false, "PPGe Display List");
+-	dataPtr = __PPGeDoAlloc(dataSize, false, "PPGe Vertex Data");
+-	__PPGeSetupListArgs();
+-	palette = __PPGeDoAlloc(paletteSize, false, "PPGe Texture Palette");
+-	Memory::Memcpy(palette.ptr, (const void *)paletteData, paletteSize, "PPGe Palette");
+-
++	g_atlasImageData = new u8[g_ppgeAtlasFakeSize]{};
+ 	if (loadedZIM) {
+ 		const u32_le *imagePtr = (u32_le *)imageData[0];
+-		_dbg_assert_(!g_atlasImageData);
+-		g_atlasImageData = new u8[atlasSize];
+-		g_ppgeAtlasFakeSize = atlasSize;
+ 
+ 		// Palettize to 4-bit, the easy way.
+ 		for (int i = 0; i < width[0] * height[0] / 2; i++) {
+@@ -289,6 +288,18 @@ void __PPGeInit() {
+ 
+ 		free(imageData[0]);
+ 	}
++}
++
++void __PPGeInit() {
++	_dbg_assert_(!g_atlasImageData);
++	g_ppgeAtlasFakeSize = ATLAS_SIDE * ATLAS_SIDE / 2;  // it's a 4-bit paletted texture in ram
++	atlasWidth = ATLAS_SIDE;
++	atlasHeight = ATLAS_SIDE;
++	dlPtr = __PPGeDoAlloc(dlSize, false, "PPGe Display List");
++	dataPtr = __PPGeDoAlloc(dataSize, false, "PPGe Vertex Data");
++	__PPGeSetupListArgs();
++	palette = __PPGeDoAlloc(paletteSize, false, "PPGe Texture Palette");
++	Memory::Memcpy(palette.ptr, (const void *)paletteData, paletteSize, "PPGe Palette");
+ 
+ 	// We can't create it here, because Android needs it on the right thread.
+ 	// Avoid creating ever on headless just to be safe.
+@@ -296,7 +307,7 @@ void __PPGeInit() {
+ 	textDrawer = nullptr;
+ 	textDrawerImages.clear();
+ 
+-	INFO_LOG(Log::sceGe, "PPGe drawing library initialized. DL: %08x Data: %08x Atlas (%i) Args: %08x", dlPtr, dataPtr, atlasSize, listArgs.ptr);
++	INFO_LOG(Log::sceGe, "PPGe drawing library initialized. DL: %08x Data: %08x Atlas (%i) Args: %08x", dlPtr, dataPtr, g_ppgeAtlasFakeSize, listArgs.ptr);
+ }
+ 
+ void __PPGeDoState(PointerWrap &p)
+@@ -415,13 +426,19 @@ void __PPGeShutdown() {
+ }
+ 
+ const u8 *PPGeAtlasGetData() {
++	LoadAtlas();
  	return g_atlasImageData;
  }
  
@@ -351,7 +601,13 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  void PPGeBegin() {
  	if (!dlPtr)
  		return;
-@@ -469,6 +472,7 @@ void PPGeEnd()
+ 
++	LoadAtlas();
++
+ 	// Reset write pointers to start of command and data buffers.
+ 	dlWritePtr = dlPtr;
+ 	dataWritePtr = dataPtr;
+@@ -469,6 +486,7 @@ void PPGeEnd()
  
  	if (dataWritePtr > dataPtr) {
  		// We actually drew something
@@ -359,7 +615,15 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  		gpu->EnableInterrupts(false);
  		NotifyMemInfo(MemBlockFlags::WRITE, dlPtr, dlWritePtr - dlPtr, "PPGe ListCmds");
  		u32 list = hleCall(sceGe_user, u32, sceGeListEnQueue, currentMIPS, dlPtr, dlWritePtr, -1, listArgs.ptr);
-@@ -1495,7 +1499,15 @@ void PPGeImage::SetTexture() {
+@@ -793,6 +811,7 @@ void PPGeMeasureText(float *w, float *h, std::string_view text, float scale, int
+ 		return;
+ 	}
+ 
++	LoadAtlas();
+ 	if (!g_ppge_atlas.IsMetadataLoaded() || g_ppge_atlas.num_fonts < 1) {
+ 		if (w)
+ 			*w = 0;
+@@ -1495,7 +1514,15 @@ void PPGeImage::SetTexture() {
  	}
  }
  
@@ -435,6 +699,57 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  	}
  }
  
+--- a/GPU/Common/ReplacedTexture.cpp
++++ b/GPU/Common/ReplacedTexture.cpp
+@@ -16,6 +16,7 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
+ #include <algorithm>
++#include <mutex>
+ #include <new>
+ 
+ #include "ppsspp_config.h"
+@@ -689,6 +690,10 @@ ReplacedTexture::LoadLevelResult ReplacedTexture::LoadLevelData(VFSFileReference
+ 		buffer.resize(vfs_->Read(openFile, &buffer[0], buffer.size()));
+ 		closeFile();
+ 
++		// Builds its tables: more work than the rest of starting a game, so not before a pack needs them.
++		static std::once_flag basisuInitialized;
++		std::call_once(basisuInitialized, [] { basist::basisu_transcoder_init(); });
++
+ 		basist::ktx2_transcoder transcoder;
+ 		if (!transcoder.init(buffer.data(), (int)buffer.size())) {
+ 			WARN_LOG(Log::TexReplacement, "Error reading KTX file");
+--- a/GPU/Common/TextureReplacer.cpp
++++ b/GPU/Common/TextureReplacer.cpp
+@@ -22,7 +22,6 @@
+ #include <memory>
+ #include <png.h>
+ 
+-#include "ext/basis_universal/basisu_transcoder.h"
+ #include "ext/xxhash.h"
+ 
+ #include "Common/Data/Format/IniFile.h"
+@@ -51,19 +50,10 @@ static const std::string NEW_TEXTURE_DIR = "new/";
+ static const int VERSION = 1;
+ static const double MAX_CACHE_SIZE = 4.0;
+ 
+-// basisu only needs to be initialized once, to build some tables. This global is enough to track that.
+-// Doesn't need to be deinited.
+-static bool basisu_initialized = false;
+-
+ static void ScanForHashNamedFiles(VFSBackend *dir, std::map<ReplacementCacheKey, std::map<int, std::string>> *filenameMap);
+ static void ComputeAliasMap(std::unordered_map<ReplacementCacheKey, std::string> *aliases, const std::map<ReplacementCacheKey, std::map<int, std::string>> &filenameMap);
+ 
+ TextureReplacer::TextureReplacer(Draw::DrawContext *draw) {
+-	if (!basisu_initialized) {
+-		basist::basisu_transcoder_init();
+-		basisu_initialized = true;
+-	}
+-
+ 	// We don't want to keep the draw object around, so extract the info we need.
+ 	// In tests, draw may be null; formats then just default to unsupported.
+ 	if (draw) {
 --- a/SDL/SDLJoystick.cpp
 +++ b/SDL/SDLJoystick.cpp
 @@ -23,19 +23,7 @@ SDLJoystick::SDLJoystick(bool init_SDL ) : registeredAsEventHandler(false) {
@@ -489,6 +804,18 @@ while a PSP dialog is up are ours. SDL has read the list of controllers already.
  	TimeInit();
  
  	CommandLineOptions cmdLineOptions;
+--- a/UI/DebugOverlay.cpp
++++ b/UI/DebugOverlay.cpp
+@@ -392,8 +392,7 @@ void DrawCrashDump(UIContext *ctx, const Path &gamePath) {
+ 	int y = 20 + System_GetPropertyFloat(SYSPROP_DISPLAY_SAFE_INSET_TOP);
+ 
+ 	ctx->Flush();
+-	if (ctx->Draw()->GetFontAtlas()->getFont(ubuntu24))
+-		ctx->BindFontTexture();
++	ctx->BindFontTexture();
+ 	ctx->Draw()->SetFontScale(1.1f, 1.1f);
+ 	ctx->Draw()->DrawTextShadow(ubuntu24, sy->T_cstr("Game crashed"), x, y, 0xFFFFFFFF);
+ 
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
 @@ -492,7 +492,7 @@ void EmuScreen::bootComplete() {
