@@ -1233,6 +1233,9 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     """Delete every other build. Irreversible: run only after the new build passed."""
     active = installed_build(flash, data, public)
     tidy(flash)
+    for left in (data/"Bird/runtime").glob(".*.deleting"):
+        clear(left)
+    (data/"Bird/runtime"/SCRATCH).unlink(missing_ok=True)
     for name in stored_builds(data):
         if name == active["release"]:
             continue
@@ -1245,11 +1248,21 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
             candidates = [(root, retirement_files(root, desc[key], content=False), desc[key])
                           for root, key in zip(roots, ("boot", "runtime"))]
             for root, present, tree in candidates:
+                # On exFAT a cut can leave files whose blocks are marked free.
+                # Under this name they count as temporary (card_map.OURS).
+                if root == roots[1] and present is not None:
+                    doomed = root.with_name(f".{name}.deleting")
+                    os.rename(root, doomed)
+                    root = doomed
+                    sync_volume(data)
                 retire(root, present, checkpoint, tree)
         else:
             require(not any(os.path.lexists(r) for r in roots), "undescribed build trees")
         for path in files:
-            path.unlink()
+            scratch = path.with_name(SCRATCH)
+            os.replace(path, scratch)
+            sync_volume(data)
+            scratch.unlink()
             checkpoint("cleanup")
         sync_volume(data)
     return dict(action="accepted", release=active["release"])

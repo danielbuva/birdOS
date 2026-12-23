@@ -306,10 +306,11 @@ With **real signed builds** it is one command, on the Mac too. It needs Docker a
 tools/cloud/update-writes-docker.sh PUBLIC_KEYS NEW_BUNDLE [OLD_BUNDLE]
 ```
 
-NEW_BUNDLE is installed beside OLD_BUNDLE with this checkout's updater, taken back, installed
+NEW_BUNDLE is installed beside OLD_BUNDLE with its own updater, played on, taken back, installed
 again, kept and repaired with its own rescue tool. The bundles are mounted read-only and every
-card is emulated. A build up to 15 fails the rescue tool's runs, because its tool has the
-[old fault](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
+card is emulated. The last line of a pass is `PASS`, and no line begins with `FAIL`. A build up
+to 15 fails: its updater and its rescue tool have the
+[old faults](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
 
 ## Play trace guest
 

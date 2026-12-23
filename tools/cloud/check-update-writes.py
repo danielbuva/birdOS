@@ -32,8 +32,8 @@ with the early archive's own check of BIRD. IMAGE needs the H616 card, clock and
 power-chip drivers, vfat and exfat. DTB is the RG35XX-SP's from the same tree.
 DOSFSTOOLS is the pinned source. The first stage and BL31 are not in it.
 
---new takes a real signed build in place of the small ones, with the updater of
-this checkout, as bird-update.py sends it, and the build's own rescue tool.
+--new takes a real signed build in place of the small ones, with its own updater,
+which bird-update.py of this checkout starts, and its own rescue tool.
 --old is the build it updates. Without it a small one stands in, and the rescue
 tool can't go back to that, because it is signed with a key of its own. The
 card's loader is random bytes, and the updater is told that they are a loader
@@ -708,8 +708,7 @@ def main():
 
         guest = update_guest.Guest(work, kernel, python, busybox, modules, link=(work/new, public))
         if options.new:
-            for name, source in update_guest.handheld.parts().items():
-                shutil.copy(source, guest.root/"link/tool"/name)
+            # The updater is NEW's own, as on a handheld. Its card has no loader.
             with (guest.root/"link/tool/handheld.py").open("a") as f:
                 f.write(f"\n\ndef check_loader(disk):\n    return {described['loaders'][0]!r}\n")
             guest.archive()
@@ -779,7 +778,7 @@ def main():
                 for problem in problems:
                     print("  ", problem, flush=True)
                 failed |= bool(problems)
-                if name.startswith("install"):
+                if name.startswith("install") or name == "keep":
                     # Play on, then the same step again, by the updater on the
                     # real volumes. No save may be lost.
                     wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first"))}
@@ -788,17 +787,17 @@ def main():
                         # A leftover folder may list the same new files. They count where they belong.
                         played = {k: v for k, v in rescue_guest.files(guest.boot(card, "play"))[0].items()
                                   if k.startswith("d/ROMS/") and "/played" in k}
-                        want = {**installed, **played}
-                        text = guest.press(card, "", "tool link=install")
+                        want = {**(kept if name == "keep" else installed), **played}
+                        text = guest.press(card, "", "tool link=" + ("accept" if name == "keep" else "install"))
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k}
                         bad = [k for k in found.keys() | want.keys() if found.get(k) != want.get(k)]
                         card.unlink()
                         return number, len(played) == 120 and "RESULT 0\n" in text and not bad, bad[:5], text
 
-                    with ThreadPoolExecutor(3) as guests:
+                    with ThreadPoolExecutor(1 if options.new else 3) as guests:  # 4 GB each with real builds.
                         for number, good, bad, text in guests.map(again, cards(work, job[1], job[2], wanted, name)):
                             aside = ", leftovers moved aside" if "moved out of the way" in text else ""
-                            print("ok" if good else "FAIL", f"{name}: installed again after write {number}{aside}",
+                            print("ok" if good else "FAIL", f"{name}: done again after write {number}{aside}",
                                   "" if good else (bad, update_guest.told(text)), flush=True)
                             failed |= not good
                 if options.start:
