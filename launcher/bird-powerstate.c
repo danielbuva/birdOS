@@ -148,6 +148,24 @@ static long sys_bind(int fd, const struct sockaddr_nl *address, u32 length) {
 }
 
 static void sys_exit(int status) __attribute__((noreturn));
+
+/* The playtime journal (docs/PLAYTIME.md). */
+#define PL_OPEN(path, flags) ((int)sys_open(path, flags, 0644))
+#define PL_READ(fd, buf, n) sys_read(fd, buf, n)
+#define PL_WRITE(fd, buf, n) sys_write(fd, buf, n)
+#define PL_CLOSE(fd) sys_close(fd)
+#define PL_SYNC(fd) ((void)(fd))
+#define PL_APPEND (O_WRONLY | 02000 /* O_APPEND */ | O_CREAT)
+static void pl_now(long long *uptime, long long *epoch) {
+    struct timespec up = {0, 0}, wall = {0, 0};
+    syscall6(113, CLOCK_BOOTTIME, (long)&up, 0, 0, 0, 0);
+    syscall6(113, 0 /* CLOCK_REALTIME */, (long)&wall, 0, 0, 0, 0);
+    *uptime = up.sec;
+    *epoch = wall.sec;
+}
+#define PL_NOW(up, epoch) pl_now(up, epoch)
+#include "bird-playlog.h"
+
 static void sys_exit(int status) {
     syscall6(93, status, 0, 0, 0, 0, 0);
     for (;;) {}
@@ -410,6 +428,10 @@ static void refresh_power_state(int log_mode) {
     capacity = read_integer(BATTERY_CAPACITY);
     now_low = discharging == 1 && capacity >= 0 && capacity <= LOW_PERCENT;
     low_state = now_low;
+
+    /* One mark per percent, so an empty battery costs at most that much of
+     * the playtime record. */
+    if (old_capacity >= 0 && capacity != old_capacity) bird_playlog('a', 0);
 
     if (!now_low && was_low && flash_phase) restore_leds();
 

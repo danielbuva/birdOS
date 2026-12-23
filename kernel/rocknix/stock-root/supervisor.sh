@@ -175,6 +175,83 @@ select_shutdown_mode() {
 	fi
 }
 
+# The playtime journal (docs/PLAYTIME.md): "g" a start, "e" its end, "q" a
+# shutdown. Written only while an installed app says "use play-log", and with
+# builtins, so no launch waits for another program. Without apps it is one
+# failed open. /run/bird/playing holds the address while something runs.
+APPS_LIST=${BIRD_APPS_LIST:-/storage/bird-data/Bird/apps/installed.tsv}
+PLAY_LOG=${BIRD_PLAY_LOG:-/storage/bird-data/Bird/state/play-log}
+PLAYING=${BIRD_PLAYING:-/run/bird/playing}
+# The installed list is read once for each start of something: without apps
+# that is the one failed open it costs.
+APPS_TEXT=
+read_apps() {
+	APPS_TEXT=
+	{ IFS= read -r -d '' APPS_TEXT <"$APPS_LIST"; } 2>/dev/null || :
+}
+play_enabled() {
+	case "$APPS_TEXT" in *$'\tplay-log\n'*) return 0 ;; esac
+	return 1
+}
+play_note() {
+	local up= ignored
+	play_enabled || return 0
+	IFS='. ' read -r up ignored <"${BIRD_UPTIME_PATH:-/proc/uptime}" || return 0
+	{ printf '\n%s %s %s %(%s)T%s\n' "$1" "$BOOT_ID" "$up" -1 "${2:+ $2}" >>"$PLAY_LOG"; } 2>/dev/null || :
+	case "$1" in
+		g) printf '%s\n' "$2" >"$PLAYING" || : ;;
+		e) : >"$PLAYING" || : ;;
+	esac
+}
+
+# Screen limits, only with that app and a limit set. The gate may refuse a
+# start; the watcher sleeps beside it until the limit is near. No game is ever
+# closed. After it, finished days move into the app's totals.
+PLAY_LIMIT=${BIRD_PLAY_LIMIT:-/storage/bird-data/Bird/state/play-limit}
+PLAY_LIMITER=${BIRD_PLAY_LIMITER:-/usr/bin/bird-playlimit}
+PLAY_WATCH=
+play_limit_begin() {
+	local result=0
+	PLAY_WATCH=
+	play_enabled && [ -f "$PLAY_LIMIT" ] && [ -x "$PLAY_LIMITER" ] || return 0
+	"$PLAY_LIMITER" gate || result=$?
+	# A gate that failed for any other reason locks nobody out.
+	[ "$result" -ne 10 ] || return 1
+	"$PLAY_LIMITER" watch </dev/null >/dev/null 2>&1 &
+	PLAY_WATCH=$!
+}
+play_limit_end() {
+	[ -n "$PLAY_WATCH" ] || return 0
+	kill "$PLAY_WATCH" 2>/dev/null || :
+	wait "$PLAY_WATCH" 2>/dev/null || :
+	PLAY_WATCH=
+	nice -n 19 "$PLAY_LIMITER" fold </dev/null >/dev/null 2>&1 &
+}
+
+# What installed apps do after a game, such as syncing saves (docs/APPS.md,
+# "on after-game"). Started once the next menu is up and stopped before
+# anything else runs. Standby stops it too (bird-standby.c).
+AFTER_GAME=
+AFTER_PID=
+after_game_start() {
+	local address=$AFTER_GAME
+	AFTER_GAME=
+	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
+	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
+	"$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 &
+	AFTER_PID=$!
+}
+after_game_stop() {
+	[ -n "$AFTER_PID" ] || return 0
+	if kill -0 "$AFTER_PID" 2>/dev/null; then
+		# The starter first, so it can't start anything behind the stop.
+		kill "$AFTER_PID" 2>/dev/null || :
+		wait "$AFTER_PID" 2>/dev/null || :
+		"$CONTENT_CLIENT" hook stop after-game || :
+	fi
+	AFTER_PID=
+}
+
 # A game that just closed may still be writing its state behind the menu. The
 # screen is already dark. A save that failed keeps its claim, so the second
 # check refuses and lights the panel again.
@@ -246,6 +323,8 @@ request_reboot() {
 		backlight_power 4
 		transition_boost
 	fi
+	read_apps
+	play_note q
 	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -270,6 +349,8 @@ request_poweroff() {
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
 	[ "$SHUTDOWN_MODE" = ordered ] || transition_boost
+	read_apps
+	play_note q
 	finish_saves || return $?
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -477,7 +558,7 @@ port_notice() {
 }
 
 run_content() {
-	local result kind= port= started= ignored
+	local result kind= port= started= ignored address=
 	if [ "$1" = "$REQUEST" ]; then
 		{
 			IFS= read -r kind
@@ -485,7 +566,14 @@ run_content() {
 			IFS= read -r ignored
 			IFS= read -r port
 		} 2>/dev/null <"$REQUEST"
+		address=$port
 		if [ "$kind" = 3 ]; then started=$(uptime_now); else port=; fi
+	fi
+	[ "$1" != --portmaster ] || address=app:portmaster
+	read_apps
+	if [ -n "$address" ]; then
+		play_limit_begin || return 0
+		play_note g "$address"
 	fi
 	transition_boost
 	# The source system starts games and ports in one process. It
@@ -511,6 +599,16 @@ run_content() {
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
 	wait_content_cleanup
+	if [ -n "$address" ]; then
+		play_note e "$result"
+		play_limit_end
+	fi
+	# A game or a port that ended by itself. 129, 130 and 143: something ended
+	# the session, such as a shutdown.
+	case "$result:$address" in
+		129:*|130:*|143:*) ;;
+		*:/storage/roms/*) AFTER_GAME=$address ;;
+	esac
 	classify_exit_status "$result"
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"
@@ -1073,9 +1171,11 @@ while :; do
 		menu_crashed
 		continue
 	fi
+	after_game_start
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
 	case "$RESULT" in
