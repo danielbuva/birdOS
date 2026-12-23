@@ -14,9 +14,9 @@ listen	LISTEN	list	listen
 read	READ	list	read
 watch	WATCH	list	watch
 create	CREATE	page
-create.art	ART	later
-create.music	MUSIC	later
-create.writing	WRITING	later
+create.art	ART	apps
+create.music	MUSIC	apps
+create.writing	WRITING	apps
 tools	TOOLS	page
 tools.files	FILES	later
 tools.web	WEB	later
@@ -39,7 +39,7 @@ manage.storage.cards	SD CARDS	later
 manage.storage.backup	BACKUP & RESTORE	later
 manage.software	SOFTWARE	page
 manage.software.applications	APPLICATIONS	page
-manage.software.applications.store	APP STORE	later
+manage.software.applications.store	APP STORE	open	app:store
 manage.software.updates	UPDATES	open	update
 manage.appearance	APPEARANCE	page
 manage.appearance.tiles	HOME TILES	page

@@ -216,8 +216,9 @@ compile_launcher() {
 			validate_binary "$OUTPUT_PATH" 'launcher is not static AArch64' \
 				'launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
-			MAX_BYTES=610000
-			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=670000
+			# +8 KB: rows of installed apps.
+			MAX_BYTES=618000
+			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
@@ -227,8 +228,9 @@ compile_launcher() {
 			validate_binary "$OUTPUT_PATH" 'early launcher is not static AArch64' \
 				'early launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
-			MAX_BYTES=620000
-			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=680000
+			# +8 KB: rows of installed apps.
+			MAX_BYTES=628000
+			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
 				fail 'early launcher exceeded its binary budget'

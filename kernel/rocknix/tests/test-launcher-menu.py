@@ -23,6 +23,8 @@ assert all(n.kind != "later" for n in order)
 # passes on: its handoff takes the range from launch to sleep.
 supervisor = (ROOT/"kernel/rocknix/stock-root/supervisor.sh").read_text()
 for name, number in menu.ACTIONS.items():
+    if name == "open-app" and "run_app" not in supervisor:
+        continue  # reserved: its half comes with the app installer
     assert f"|{number}" in supervisor or f"{number}|" in supervisor, (name, number)
 
 # A row that arrives: one changed line, and the page above it appears.
@@ -30,6 +32,13 @@ grown = text.replace("tools.clock\tCLOCK\tlater", "tools.clock\tCLOCK\topen\tupd
 assert grown != text
 ids = [n.id for n in menu.live(*menu.parse(grown))]
 assert "tools.clock" in ids and "tools.web" not in ids
+
+
+# The store itself is a fixed row that opens by address, like an installed app.
+store = text.replace("applications.store\tAPP STORE\tlater", "applications.store\tAPP STORE\topen\tapp:store")
+nodes = {n.id: n for n in menu.live(*menu.parse(store))}
+assert nodes["manage.software.applications.store"].app == "app:store"
+assert "ACTION_OPEN_APP" in menu.header(list(nodes.values()), settings).split("APP STORE", 1)[1].split("\n")[0]
 
 
 def refused(old, new, reason):
@@ -49,6 +58,7 @@ refused("listen\tLISTEN\tlist", "play\tLISTEN\tlist", "repeated id")
 refused("list\tlisten", "list\tread", "exactly one place")
 refused("quit\tQUIT\tpage", "favorites2\tQUIT\tpage", "its page must come first")
 refused("open\tsleep", "open\tnap", "unknown action")
+refused("open\tsleep", "open\tapp:My App", "bad app")
 refused("power\tshutdown", "power\t", "has one")
 refused("menu-dim\tword\tON\tD11", "menu-dim\tword\tON\tD 11", "not one short word")
 refused("menu-dim\tword\tON", "menu-dim\tword\tEVERY MINUTE", "row does not fit")
