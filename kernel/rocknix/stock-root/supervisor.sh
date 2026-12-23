@@ -720,6 +720,21 @@ service_handoff_action() {
 	return 0
 }
 
+# Another menu than ours (docs/FRONTENDS.md) writes its name into the marker of
+# its first frame. If it left with an action, its own program for later follows.
+# After a crash, or without that program, it is ours. Ours writes no name.
+FRONTENDS=${BIRD_FRONTENDS:-/usr/lib/bird-frontends}
+OUR_LAUNCHER=$LAUNCHER
+choose_launcher() {
+	[ -s "$FIRST_FRAME" ] && read_completed_handoff_action &&
+		read_single_line_file "$FIRST_FRAME" || return 0
+	case "$SINGLE_LINE_VALUE" in *[!a-z0-9-]*) return 0 ;; esac
+	[ -f "$FRONTENDS/$SINGLE_LINE_VALUE" ] &&
+		[ -x "$FRONTENDS/$SINGLE_LINE_VALUE" ] || return 0
+	LAUNCHER=$FRONTENDS/$SINGLE_LINE_VALUE
+	printf 'bird menu=%s\n' "$SINGLE_LINE_VALUE"
+}
+
 archive_early_launcher() {
 	[ -f "$EARLY_LOG" ] && cp -f "$EARLY_LOG" "$LOG_DIR/early-initramfs-latest.log"
 	rm -f "$EARLY_PID"
@@ -1022,6 +1037,7 @@ if load_early_launcher; then
 else
 	archive_early_launcher
 fi
+choose_launcher
 service_handoff_action
 
 # A menu that crashed or never drew starts again. The third time within a
@@ -1036,6 +1052,14 @@ menu_crashed() {
 		first-frame-timeout:*) ;;
 		*:129|*:130|*:143) exit 1 ;;
 	esac
+	# Another menu gets one crash. Ours stays until the next start.
+	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
+		printf 'bird menu=%s stopped, back to ours\n' "${LAUNCHER##*/}"
+		LAUNCHER=$OUR_LAUNCHER
+		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
+			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+		return 0
+	fi
 	now=$(uptime_now)
 	now=${now%%.*}
 	case "$now" in *[!0-9]*|'') now=$MENU_CRASHED_AT ;; esac

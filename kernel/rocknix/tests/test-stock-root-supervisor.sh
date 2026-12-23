@@ -323,7 +323,7 @@ sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
-MENU_CRASH_TEXT=text INPUT_TESTER=screen
+MENU_CRASH_TEXT=text INPUT_TESTER=screen LAUNCHER=/ours OUR_LAUNCHER=/ours
 timeout() { echo "screen $1 $3" >>"$CALLS"; }
 request_poweroff() { echo off >>"$CALLS"; return 74; }
 crashes() {
@@ -348,8 +348,44 @@ for LAUNCHER_RESULT in 129 130 143; do
 	HEALTH_REASON=first-frame-timeout
 	crashes '' 100
 done
+# Another menu gets one crash, then ours comes, with a fresh count.
+HEALTH_REASON= LAUNCHER_RESULT=139 LAUNCHER=/other/shelf
+crashes 'screen 60s --notice;' 100 101 102
+[ "$LAUNCHER" = /ours ]
+LAUNCHER=/other/shelf
+crashes 'screen 60s --notice;screen 60s --notice;off;' 100 101 102 103
+LAUNCHER=/other/shelf LAUNCHER_RESULT=143
+! (menu_crashed) || exit 1
 unset -f timeout
 uptime_now() { echo 1.00; }
+
+# Its own later program follows a menu that wrote its name and left properly.
+# choose NAME ACTION: what starts next.
+eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+choose() {
+	(
+		FRONTENDS=$TMP/frontends FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
+		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
+		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
+		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
+		choose_launcher >/dev/null
+		printf '%s\n' "$LAUNCHER"
+	)
+}
+mkdir -p "$TMP/frontends/folder"
+printf '#!/bin/sh\n' >"$TMP/frontends/shelf"
+printf '#!/bin/sh\n' >"$TMP/outside"
+printf 'not a program\n' >"$TMP/frontends/notes"
+chmod 0755 "$TMP/frontends/shelf" "$TMP/outside"
+[ "$(choose 'shelf\n' '10\n')" = "$TMP/frontends/shelf" ]
+for NAME in none '' 'shelf' 'gone\n' 'notes\n' 'folder\n' '../outside\n' '/outside\n' '.\n' 'shelf\nshelf\n' 'SHELF\n'; do
+	[ "$(choose "$NAME" '10\n')" = /ours ]
+done
+# It crashed, or its action is not whole.
+for ACTION in none '' '10' '99\n'; do
+	[ "$(choose 'shelf\n' "$ACTION")" = /ours ]
+done
+grep -A1 -Fx 'choose_launcher' "$SUPERVISOR" | grep -Fqx 'service_handoff_action'
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p' "$SUPERVISOR")"
 LIBRARY_CHANGED=$TMP/changed
