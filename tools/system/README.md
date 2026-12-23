@@ -656,7 +656,7 @@ Neither has been observed on a handheld.
 | Low-battery LEDs | `bird-powerstate` | `bird-standby` |
 | Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
-| CPU and GPU governor | `bird-powerstate` sets a default at startup, then the saved setting, the supervisor and the content runner | `bird-standby` |
+| CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
@@ -665,8 +665,8 @@ It restores an interrupted warning on its next battery check, up to 40 s
 after wake. Before this a warning could relight a sleeping device and
 standby could save the warning colour as the normal one.
 
-A restarted `bird-powerstate` leaves the governors alone once the application
-contract exists. It used to replace the saved setting with the default.
+`bird-powerstate` writes neither governor. It used to set a default at its
+start, beside `bird-ready`, and could replace the saved setting.
 
 `bird-fixed-controls` asks evdev for Select, Start and Menu only. On a
 Linux 6.12 guest with a virtual H700 pad, 1,000 stick frames woke the old
