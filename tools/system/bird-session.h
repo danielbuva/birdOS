@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include "bird_defaults.h"
+#include "bird-cheevos.h"
 
 #define BIRD_RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
 #define BIRD_SYSTEM_CONFIG "/storage/.config/system/configs/system.cfg"
@@ -439,7 +440,31 @@ static bool bird_session_apply(config_file_t *conf)
    if (!strcmp(BIRD_VALUE("retroarch.menu_driver"), "rgui"))
       BIRD_PUT("menu_linear_filter", "true");
    BIRD_PUT("fps_show", BIRD_VALUE("showFPS"));
-   BIRD_PUT("cheevos_enable", "false");
+   /* The achievements app, when it is on. No game waits for it, and nothing
+    * of it uses the network (docs/ACHIEVEMENTS.md). */
+   if (bird_cheevos_on())
+   {
+      BIRD_PUT("cheevos_enable", "true");
+      BIRD_PUT("cheevos_username", bird_cheevos_user());
+      BIRD_PUT("cheevos_token", BC_TOKEN);
+      BIRD_PUT("cheevos_hardcore_mode_enable", "false");
+      BIRD_PUT("cheevos_test_unofficial", "false");
+      BIRD_PUT("cheevos_start_active", "false");
+      BIRD_PUT("cheevos_badges_enable", "false");
+      BIRD_PUT("cheevos_verbose_enable", "false");
+      BIRD_PUT("cheevos_auto_screenshot", "false");
+      BIRD_PUT("cheevos_unlock_sound_enable", "false");
+      BIRD_PUT("cheevos_challenge_indicators", "false");
+      BIRD_PUT("cheevos_richpresence_enable", "false");
+      BIRD_PUT("cheevos_visibility_summary", "1"); /* games that have some */
+      BIRD_PUT("cheevos_visibility_account", "false");
+      BIRD_PUT("cheevos_visibility_lboard_start", "false");
+      BIRD_PUT("cheevos_visibility_lboard_submit", "false");
+      BIRD_PUT("cheevos_visibility_lboard_cancel", "false");
+      BIRD_PUT("cheevos_visibility_lboard_trackers", "false");
+   }
+   else
+      BIRD_PUT("cheevos_enable", "false");
    if (bird_off(BIRD_VALUE("ai_service_enabled")))
       BIRD_PUT("ai_service_enable", "false");
    else

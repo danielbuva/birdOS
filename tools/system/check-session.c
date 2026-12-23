@@ -13,7 +13,7 @@ struct config_entry_list { char key[80], data[512], *value; };
 typedef struct {
    uint8_t flags;
    unsigned n;
-   struct config_entry_list entries[80];
+   struct config_entry_list entries[96];
 } config_file_t;
 static struct config_entry_list *config_get_entry(config_file_t *c, const char *k)
 {
@@ -29,7 +29,7 @@ static void config_set_string(config_file_t *c, const char *k, const char *v)
    if (fail_write)
       return;
    if (!e) {
-      assert(c->n < 80);
+      assert(c->n < 96);
       e = &c->entries[c->n++];
       assert(strlen(k) < sizeof(e->key));
       strcpy(e->key, k);
@@ -59,6 +59,9 @@ struct retro_keybind {
    bool valid;
 };
 #include "bird-session.h"
+static bool cheevos;
+bool bird_cheevos_on(void) { return cheevos; }
+const char *bird_cheevos_user(void) { return "Somebody"; }
 
 static bool load(FILE *file, const char *platform, const char *core)
 {
@@ -306,6 +309,23 @@ int main(int argc, char **argv)
    cfg = (config_file_t){0};
    fail_write = true;
    assert(!bird_session_apply(&cfg));
+   fail_write = false;
+   /* Achievements: off unless the app is on, and then casual and quiet. */
+   assert(accepted("global.smooth=0", "gb", "gambatte"));
+   cfg = (config_file_t){0};
+   config_set_string(&cfg, "cheevos_enable", "true");
+   assert(bird_session_apply(&cfg));
+   EXPECT("cheevos_enable", "false");
+   assert(!config_get_entry(&cfg, "cheevos_token"));
+   cheevos = true;
+   config_set_string(&cfg, "cheevos_hardcore_mode_enable", "true");
+   assert(bird_session_apply(&cfg));
+   EXPECT("cheevos_enable", "true");
+   EXPECT("cheevos_username", "Somebody");
+   EXPECT("cheevos_token", "card");
+   EXPECT("cheevos_hardcore_mode_enable", "false");
+   EXPECT("cheevos_badges_enable", "false");
+   cheevos = false;
    /* Bluetooth has no helper to pause around a game. */
    assert(accepted("controllers.bluetooth.enabled=1", "gb", "gambatte"));
    const char *reject[] = {"", "broken", "gb[\"Test.gb\"].autosave=1", "gb.netplay=1",
