@@ -9,6 +9,8 @@
  *   bird_panel_fdt()    before the jump. Marks the tree if the panel says it
  *                       is awake. It never waits for a panel that is not
  *                       there yet: then Linux does all of it, as before.
+ *   bird_panel_result() the same without the tree, for bird-boot, which has
+ *                       the places ready before the panel answers.
  */
 #include <bird_panel_hook.h>
 #include <bird_safe.h>
@@ -73,21 +75,22 @@ static int get(void *io, int pin)
 	return readl(PORT_I_DATA) >> pin & 1;
 }
 
-void bird_panel_start(const void *fdt)
+bool bird_panel_start(const void *fdt)
 {
 	int which;
 
 	if (bird_safe || mode[sizeof(mode) - 2] != '1' || fdt_check_header(fdt))
-		return;
+		return false;
 	which = bird_panel_which(fdt);
 	if (which < 0)
-		return;
+		return false;
 	panel.io = (struct bird_panel_io){ out, in, get, now_ns, wait_ns, NULL };
 	if (which ? bird_panel_file(&panel, bird_panel_revised, sizeof(bird_panel_revised)) :
 		    bird_panel_file(&panel, bird_panel_original, sizeof(bird_panel_original)))
-		return;
+		return false;
 	stats[0] = counter();
 	bird_panel_poll();
+	return true;
 }
 
 void bird_panel_poll(void)
@@ -103,6 +106,26 @@ void bird_panel_poll(void)
 	stats[4]++;
 }
 
+static void report(fdt64_t *cells)
+{
+	int i;
+
+	cells[0] = cpu_to_fdt64(panel.state);
+	for (i = 0; i < 5; i++)
+		cells[i + 1] = cpu_to_fdt64(stats[i]);
+}
+
+/* Milliseconds since the wake, or -1 for a panel that is Linux's to start. */
+int bird_panel_result(void *cells)
+{
+	/* At most the 5 ms before the panel may be asked. Anything earlier is Linux's. */
+	if (panel.state == BIRD_PANEL_WOKEN)
+		bird_panel_finish(&panel);
+	stats[2] = counter();
+	report(cells);
+	return panel.state == BIRD_PANEL_AWAKE ? (int)((now_ns(NULL) - panel.woke_ns) / 1000000) : -1;
+}
+
 void bird_panel_fdt(void *blob)
 {
 	fdt64_t cells[6];
@@ -110,16 +133,11 @@ void bird_panel_fdt(void *blob)
 
 	if (!stats[0])
 		return;
-	/* At most the 5 ms before the panel may be asked. Anything earlier is Linux's. */
-	if (panel.state == BIRD_PANEL_WOKEN)
-		bird_panel_finish(&panel);
-	stats[2] = counter();
-	if (panel.state == BIRD_PANEL_AWAKE &&
-	    bird_panel_mark(blob, (now_ns(NULL) - panel.woke_ns) / 1000000))
+	i = bird_panel_result(cells);
+	if (i >= 0 && bird_panel_mark(blob, i)) {
 		panel.state = BIRD_PANEL_FAILED;
-	cells[0] = cpu_to_fdt64(panel.state);
-	for (i = 0; i < 5; i++)
-		cells[i + 1] = cpu_to_fdt64(stats[i]);
+		report(cells);
+	}
 	/* Looked up after the mark, which moves nodes. */
 	i = fdt_path_offset(blob, "/chosen");
 	if (i >= 0)

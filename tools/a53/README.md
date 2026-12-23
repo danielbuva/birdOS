@@ -318,6 +318,12 @@ Keep a separate capture for each pairing, loader, release, set of overrides,
 core, workload and probe configuration. The release ID alone cannot
 identify a bind mount. “First observed” means the start of this capture.
 Start before the first launch of the boot for a cold launch observation.
+For optional coldplug/read-ahead log overlap bounds, collect the matching
+clocked bird-bench sample after the first launch's `buffers` observation.
+Only new native PID 1 marks, a unique successful service start/exit and
+a bounded <=1 ms suspend gap qualify. The lower/upper bounds are logged
+service lifetime overlap, not resource contention or a latency estimate.
+Missing/old or ambiguous samples leave these measurements absent.
 Each launch line is one JSON object with these fields.
 
 * Copy the full `boot_id` from the device and `session_token` from

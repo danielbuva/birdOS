@@ -235,19 +235,18 @@ absent+=' MQ_IOSCHED_KYBER IOSCHED_BFQ'
 # page fault through one shared buffer and holds it during the card read, so
 # programs starting together waited for each other (docs/SD_CARD.md).
 absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
-# Isolated boot-audit trials, not a new default. Only one hardware-specific
-# group per Image so a changed device number or first-use regression can be
-# attributed and undone. See docs/BOOT_AUDIT_DEPENDENCIES.md.
+# Normal boot-audit cuts (review candidate; see BOOT_AUDIT_DEPENDENCIES.md).
+# Remaining isolated groups stay opt-in so each change can be attributed.
+absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5'
+absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC'
+absent+=' PLATFORM_MHU'
+absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ'
 boot_cut_group=none
 case "$boot_cut_group" in
     none) ;;
-    input) absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC' ;;
-    clockchips) absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5' ;;
-    mhu) absent+=' PLATFORM_MHU' ;;
     sdam) absent+=' NVMEM_SPMI_SDAM' ;;
     mdio) absent+=' MDIO_SUN4I' ;;
     thermal) absent+=' THERMAL_MMIO' ;;
-    mbus) absent+=' ARM_SUN8I_A33_MBUS_DEVFREQ' ;;
     devfreq-event) absent+=' PM_DEVFREQ_EVENT' ;;
     devfreq-passive) absent+=' DEVFREQ_GOV_PASSIVE' ;;
     *) echo "unknown boot cut group: $boot_cut_group" >&2; exit 2 ;;

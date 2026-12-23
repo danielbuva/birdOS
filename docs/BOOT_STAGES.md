@@ -227,6 +227,22 @@ unless it says measured.
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture near 0.3 s. The usable menu does not move | dani at A | Here, inside `bird-boot` |
 | 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
 
+**What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of
+instructions says little here, because most of the time is the card's):
+
+| Piece | Time | Decision |
+| --- | --- | --- |
+| Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
+| RAM training | 22 ms on A | Stays, live on every start. A change is dani's |
+| Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
+| `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
+| `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |
+| Power chip's bus reset | 2 ms | Written, in the next loader file |
+| First stage moves U-Boot's tree by eight bytes | about 1 ms (estimate) | Gone with `bird-boot` |
+| BL31 sets up the power chip's bus twice | 0.2 ms | Stays: turning off uses the same path |
+| `bird-boot` reads the kernel's first sector twice | a few tenths of a ms (estimate) | Stays: it decides about U-Boot before the panel is touched |
+| Everything else on the map | far below 1 ms each | Not before the next file has run on A |
+
 **What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
 **For the loader after 2**, from Codex's map of the first stage ([LOADER_WEB](LOADER_WEB.md)). Source and counts only, tried nowhere:

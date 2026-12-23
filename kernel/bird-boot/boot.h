@@ -83,7 +83,8 @@ int choice_parse(const char *text, u32 bytes, struct choice *choice);
 /* cpu.c */
 void cpu_voltage(void);
 void cpu_clock(void);
-int cpu_report(void *tree, int chosen);
+#define CPU_REPORT	48
+void cpu_report(void *to);
 
 /* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */

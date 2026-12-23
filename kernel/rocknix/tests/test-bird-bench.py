@@ -127,7 +127,8 @@ ActiveEnterTimestampMonotonic=5760421"""
                         bird_prepare_profiles_duration=57)
         log = banner + "".join(marks) + service
         result = read(log)
-        self.assertEqual(result, dict(services, **{
+        self.assertEqual(result, dict(services, origin_lower_if_unsuspended=399.01,
+                                      origin_upper_if_unsuspended=400.011, **{
             label.replace("-", "_") + "_boottime": us / 1000
             for label, us in zip(labels, times)
         }, **{
@@ -135,6 +136,15 @@ ActiveEnterTimestampMonotonic=5760421"""
             for label, before, after in zip(labels[1:], times, times[1:])
         }))
         self.assertEqual(read(banner + service), services)  # Build 15/older.
+        # Impossible print/event order has no offset bound. The existing
+        # independently absolute stage metrics remain available.
+        impossible = log.replace("0.030 boot-mark initial-schedule-done", "0.001 boot-mark initial-schedule-done")
+        self.assertNotIn("origin_lower_if_unsuspended", read(impossible))
+        sample = device["native_clock_sample"]
+        with patch("time.clock_gettime_ns", side_effect=[9_000_000_000, 8_999_900_000, 9_000_100_000]):
+            self.assertEqual(sample(), dict(clock_observed_boottime=9000, suspend_gap_upper=.2))
+        with patch("time.clock_gettime_ns", side_effect=[9_000_000_000, 9_000_200_000, 9_000_100_000]):
+            self.assertEqual(sample(), {})
         for bad in (marks[:-1], marks + [marks[0]], [marks[1], marks[0], *marks[2:]],
                     [*marks[:1], marks[1].replace("410010", "399999"), *marks[2:]],
                     [marks[0].replace("400010", "0"), *marks[1:]],

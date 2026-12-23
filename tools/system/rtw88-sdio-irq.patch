@@ -1,0 +1,68 @@
+From: Alastair D'Silva <alastair@d-silva.org>
+Subject: rtw88: SDIO use chip-family-specific interrupt handling on 7.0.11
+
+Upstream a468dc94161afa06d53373dd81e13dbe95565fd4 (GPL-2.0 OR BSD-3-Clause).
+Retain old 8051 behavior; adapt 3081 handler with the preceding lifetime
+guard. No new chip enablement, clock or power-policy change.
+---
+--- a/drivers/net/wireless/realtek/rtw88/sdio.c
++++ b/drivers/net/wireless/realtek/rtw88/sdio.c
+@@ -1102,6 +1102,36 @@
+ 	} while (total_rx_bytes < SZ_64K && hisr & REG_SDIO_HISR_RX_REQUEST);
+ }
+ 
++static void rtw_sdio_handle_interrupt_8051(struct rtw_dev *rtwdev, u32 hisr)
++{
++	if (hisr & REG_SDIO_HISR_TXERR)
++		rtw_sdio_tx_err_isr(rtwdev);
++	if (hisr & REG_SDIO_HISR_RX_REQUEST) {
++		hisr &= ~REG_SDIO_HISR_RX_REQUEST;
++		rtw_sdio_rx_isr(rtwdev);
++	}
++
++	rtw_write32(rtwdev, REG_SDIO_HISR, hisr);
++}
++
++static void rtw_sdio_handle_interrupt_3081(struct rtw_dev *rtwdev, u32 hisr)
++{
++	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
++
++	rtw_sdio_disable_interrupt(rtwdev);
++	rtw_write32(rtwdev, REG_SDIO_HISR, hisr);
++
++	if (hisr & REG_SDIO_HISR_TXERR)
++		rtw_sdio_tx_err_isr(rtwdev);
++	if (hisr & REG_SDIO_HISR_RX_REQUEST)
++		rtw_sdio_rx_isr(rtwdev);
++
++	mutex_lock(&rtwsdio->irq_lock);
++	if (rtwsdio->running)
++		rtw_sdio_enable_interrupt(rtwdev);
++	mutex_unlock(&rtwsdio->irq_lock);
++}
++
+ static void rtw_sdio_handle_interrupt(struct sdio_func *sdio_func)
+ {
+ 	struct ieee80211_hw *hw = sdio_get_drvdata(sdio_func);
+@@ -1122,16 +1152,13 @@
+ 	rtwsdio->irq_thread = current;
+ 
+ 	hisr = rtw_read32(rtwdev, REG_SDIO_HISR);
+-
+-	if (hisr & REG_SDIO_HISR_TXERR)
+-		rtw_sdio_tx_err_isr(rtwdev);
+-	if (hisr & REG_SDIO_HISR_RX_REQUEST) {
+-		hisr &= ~REG_SDIO_HISR_RX_REQUEST;
+-		rtw_sdio_rx_isr(rtwdev);
++	if (hisr) {
++		if (rtw_chip_wcpu_8051(rtwdev))
++			rtw_sdio_handle_interrupt_8051(rtwdev, hisr);
++		else
++			rtw_sdio_handle_interrupt_3081(rtwdev, hisr);
+ 	}
+ 
+-	rtw_write32(rtwdev, REG_SDIO_HISR, hisr);
+-
+ 	rtwsdio->irq_thread = NULL;
+ }
+ 

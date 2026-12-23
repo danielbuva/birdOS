@@ -118,6 +118,38 @@ def active_scope(record, token, boot):
     return invocation
 
 
+def boot_work_overlap(metrics, select, buffers):
+    """Conservative overlap of logged service intervals; not CPU or IO use.
+
+    Require a clock observation at/after the measured first launch and
+    <=1 ms total possible suspend. Old captures and incomplete service
+    invocations supply no bound, not zero. The before/after log times
+    are millisecond floors, whereas entry marks use microsecond floors.
+    """
+    get = lambda name: metrics.get("native_init_" + name)
+    low, high, observed, gap = (get(name) for name in (
+        "origin_lower_if_unsuspended", "origin_upper_if_unsuspended",
+        "clock_observed_boottime", "suspend_gap_upper"))
+    if (not ordered([low, high]) or not ordered([0, gap, 1])
+            or not ordered([select, buffers, observed])):
+        return {}
+    low = max(0, low - gap)
+    high += gap
+    result = {}
+    for service, label in (("bird_coldplug", "coldplug"), ("bird_readahead", "readahead")):
+        start = get(service + "_start_pid1_relative")
+        end = get(service + "_exit_pid1_relative")
+        if not ordered([start, end]) or low + end > observed:
+            continue
+        # Earliest end and latest start yield the guaranteed common
+        # interval; latest end and earliest start give a possible bound.
+        minimum = max(0, min(buffers, low + end) - max(select, high + start + 1))
+        maximum = max(0, min(buffers, high + end + 1) - max(select, low + start))
+        result[label + " log overlap lower"] = minimum
+        result[label + " log overlap upper"] = maximum
+    return result
+
+
 def intervals(metrics, launch, invocations=None):
     """One state-resume trace. No inference of photon, PCM onset or CPU use."""
     e = launch["events"]
@@ -192,6 +224,8 @@ def intervals(metrics, launch, invocations=None):
         "provider return to menu": e["menu"] - s["provider-returned"],
         "exit to menu": e["menu"] - e["exit"],
     }
+    if launch.get("index") == 0:
+        spans.update(boot_work_overlap(metrics, select, e["buffers"]))
     if marked:
         # Use only the observer's clock. Directory events and pidfd
         # readiness can be delivered together after the underlying work.
@@ -251,6 +285,8 @@ def report(bench, boots, launches):
         if kind == "first":
             kind = "first observed"
         print(f"{kind}, {timing}, settings={settings}, n={len(rows)}. Software observations, median [min, max] ms")
+        if any("coldplug log overlap lower" in r or "readahead log overlap lower" in r for r in rows):
+            print("Boot-work overlap bounds refer to logged service lifetime, not contention or CPU work.")
         for key in rows[0]:
             if not all(key in r for r in rows):
                 continue

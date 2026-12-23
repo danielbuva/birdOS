@@ -337,6 +337,23 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		cmdline = 0
 		next
 	}
+	# UTS release from the live kernel is identical to uname -r for an
+	# ordinary Linux personality. Keep the same module compatibility
+	# check and use the original uname for unusual or failed proc reads.
+	$0 == "  if [ ! -d \"/sysroot/usr/lib/kernel-overlays/base/lib/modules/$(uname -r)/\" -a -f \"/sysroot/usr/lib/systemd/systemd\" ]; then" {
+		print "  local BIRD_PERSONALITY= BIRD_KERNEL_RELEASE= BIRD_RELEASE_EXTRA="
+		print "  if { IFS= read -r BIRD_PERSONALITY && ! IFS= read -r BIRD_RELEASE_EXTRA && [ -z \"$BIRD_RELEASE_EXTRA\" ]; } 2>/dev/null </proc/self/personality &&"
+		print "      [ \"$BIRD_PERSONALITY\" = 00000000 ] &&"
+		print "      { IFS= read -r BIRD_KERNEL_RELEASE && ! IFS= read -r BIRD_RELEASE_EXTRA && [ -z \"$BIRD_RELEASE_EXTRA\" ]; } 2>/dev/null </proc/sys/kernel/osrelease; then"
+		print "    case \"$BIRD_KERNEL_RELEASE\" in"
+		print "      \"\"|*[!a-zA-Z0-9._+-]*) BIRD_KERNEL_RELEASE=$(uname -r) || : ;;"
+		print "    esac"
+		print "  else"
+		print "    BIRD_KERNEL_RELEASE=$(uname -r) || :"
+		print "  fi"
+		print "  if [ ! -d \"/sysroot/usr/lib/kernel-overlays/base/lib/modules/$BIRD_KERNEL_RELEASE/\" -a -f \"/sysroot/usr/lib/systemd/systemd\" ]; then"
+		next
+	}
 	# Usually /proc/net/pnp contains just #MANUAL. Preserve the two grep
 	# filters and truncate stale resolver data even when pnp is absent.
 	/^grep .* \/proc\/net\/pnp .* > \/etc\/resolv.conf$/ {
@@ -644,6 +661,8 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run tmpfs mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime 0 0
 EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
+[ "$(grep -Fxc '  if [ ! -d "/sysroot/usr/lib/kernel-overlays/base/lib/modules/$BIRD_KERNEL_RELEASE/" -a -f "/sysroot/usr/lib/systemd/systemd" ]; then' "$PAYLOAD/init")" = 1 ] || \
+	fail 'live kernel release comparison changed'
 [ "$(grep -Fxc 'fi >/etc/resolv.conf' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init")" = 1 ] || \
 	fail 'early resolver or console font rewrite missing'

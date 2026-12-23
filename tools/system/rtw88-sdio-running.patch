@@ -1,0 +1,104 @@
+From: Alastair D'Silva <alastair@d-silva.org>
+Subject: rtw88: SDIO track normal start/stop state on 7.0.11
+
+Upstream 07eb79021ca55a388fe1bde5b29d33b1772bd1da (GPL-2.0 OR BSD-3-Clause).
+Old pin has ordinary work_struct and existing purge helper, not delayed
+work, 8723BS support or the newer per-queue stopped bookkeeping.
+---
+--- a/drivers/net/wireless/realtek/rtw88/sdio.c
++++ b/drivers/net/wireless/realtek/rtw88/sdio.c
+@@ -677,6 +677,8 @@
+ {
+ 	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
+ 
++	mutex_init(&rtwsdio->irq_lock);
++	rtwsdio->running = false;
+ 	rtwsdio->irq_mask = REG_SDIO_HIMR_RX_REQUEST | REG_SDIO_HIMR_CPWM1;
+ }
+ 
+@@ -749,17 +751,45 @@
+ 	return 0;
+ }
+ 
++static void rtw_sdio_purge_tx_queues(struct rtw_dev *rtwdev)
++{
++	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
++	int i;
++
++	for (i = 0; i < RTK_MAX_TX_QUEUE_NUM; i++)
++		ieee80211_purge_tx_queue(rtwdev->hw, &rtwsdio->tx_queue[i]);
++}
++
+ static int rtw_sdio_start(struct rtw_dev *rtwdev)
+ {
++	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
++
+ 	rtw_sdio_enable_rx_aggregation(rtwdev);
++	rtw_sdio_purge_tx_queues(rtwdev);
++
++	sdio_claim_host(rtwsdio->sdio_func);
++	mutex_lock(&rtwsdio->irq_lock);
++	rtwsdio->running = true;
+ 	rtw_sdio_enable_interrupt(rtwdev);
++	mutex_unlock(&rtwsdio->irq_lock);
++	sdio_release_host(rtwsdio->sdio_func);
+ 
+ 	return 0;
+ }
+ 
+ static void rtw_sdio_stop(struct rtw_dev *rtwdev)
+ {
++	struct rtw_sdio *rtwsdio = (struct rtw_sdio *)rtwdev->priv;
++
++	sdio_claim_host(rtwsdio->sdio_func);
++	mutex_lock(&rtwsdio->irq_lock);
++	rtwsdio->running = false;
+ 	rtw_sdio_disable_interrupt(rtwdev);
++	mutex_unlock(&rtwsdio->irq_lock);
++	sdio_release_host(rtwsdio->sdio_func);
++
++	cancel_work_sync(&rtwsdio->tx_handler_data->work);
++	rtw_sdio_purge_tx_queues(rtwdev);
+ }
+ 
+ static void rtw_sdio_deep_ps_enter(struct rtw_dev *rtwdev)
+@@ -1082,6 +1112,13 @@
+ 	rtwdev = hw->priv;
+ 	rtwsdio = (struct rtw_sdio *)rtwdev->priv;
+ 
++	mutex_lock(&rtwsdio->irq_lock);
++	if (!rtwsdio->running) {
++		mutex_unlock(&rtwsdio->irq_lock);
++		return;
++	}
++	mutex_unlock(&rtwsdio->irq_lock);
++
+ 	rtwsdio->irq_thread = current;
+ 
+ 	hisr = rtw_read32(rtwdev, REG_SDIO_HISR);
+@@ -1260,6 +1297,13 @@
+ 	rtwdev = work_data->rtwdev;
+ 	rtwsdio = (struct rtw_sdio *)rtwdev->priv;
+ 
++	mutex_lock(&rtwsdio->irq_lock);
++	if (!rtwsdio->running) {
++		mutex_unlock(&rtwsdio->irq_lock);
++		return;
++	}
++	mutex_unlock(&rtwsdio->irq_lock);
++
+ 	if (!rtw_fw_feature_check(&rtwdev->fw, FW_FEATURE_TX_WAKE))
+ 		rtw_sdio_deep_ps_leave(rtwdev);
+ 
+--- a/drivers/net/wireless/realtek/rtw88/sdio.h
++++ b/drivers/net/wireless/realtek/rtw88/sdio.h
+@@ -155,6 +155,9 @@
+ 	bool sdio3_bus_mode;
+ 
+ 	void *irq_thread;
++	bool running;
++	/* Protect running state and enabling interrupts. */
++	struct mutex irq_lock;
+ 
+ 	struct workqueue_struct *txwq;
+ 	struct rtw_sdio_work_data *tx_handler_data;

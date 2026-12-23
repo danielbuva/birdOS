@@ -198,6 +198,17 @@ def bird_init_timings(log):
                 result[label.replace("-", "_") + "_boottime"] = us / 1000
             for label, before, after in zip(labels[1:], times, times[1:]):
                 result[label.replace("-", "_") + "_since_prior"] = (after - before) / 1000
+            # A mark occurs before its rounded print timestamp. Bound
+            # the monotonic origin from all buffered prints, not by
+            # assuming main-entry coincides exactly with boot_ns. A later
+            # reader must account for the bounded suspend gap separately.
+            prints = [int(m[1]) * 1000 + int(m[2]) for m in marks]
+            low = max(0, max(us / 1000 - (printed + 1)
+                             for us, printed in zip(times, prints)))
+            high = (times[0] + 1) / 1000
+            if prints == sorted(prints) and low <= high:
+                result["origin_lower_if_unsuspended"] = low
+                result["origin_upper_if_unsuspended"] = high
 
     # A stopped, restarted, failed, or partial service is not a clean
     # initial activation. Require exactly one start and one successful
@@ -224,6 +235,21 @@ def bird_init_timings(log):
             # two rounded log lines (which include the logging overhead).
             result[key + "_duration"] = int(end[3])
     return result
+
+
+def native_clock_sample():
+    # BOOTTIME - MONOTONIC bounds total suspend before this observation.
+    # Collected offline with the boot sample; no resident worker or boot IO.
+    try:
+        before = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+        mono = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+        after = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    except (AttributeError, OSError):
+        return {}
+    if not 0 <= mono <= after or not 0 <= before <= after:
+        return {}
+    return dict(clock_observed_boottime=before / 1_000_000,
+                suspend_gap_upper=(after - mono) / 1_000_000)
 
 
 def read_bird_init_timings(path):
@@ -537,6 +563,8 @@ def collect(proc):
             sample["release_steps_ms"] = release_steps(kernel_log)
         sample["systemd_ms"] = systemd_timings()
         sample["native_init_ms"] = read_bird_init_timings(NATIVE_INIT_LOG_PATH)
+        if "origin_lower_if_unsuspended" in sample["native_init_ms"]:
+            sample["native_init_ms"].update(native_clock_sample())
     state = subprocess.run(["systemctl", "is-system-running"], capture_output=True,
                            text=True).stdout.strip()
     failed = subprocess.check_output(
