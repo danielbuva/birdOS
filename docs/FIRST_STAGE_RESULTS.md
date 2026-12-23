@@ -42,7 +42,7 @@ placement and error paths. It cannot measure latency.
 | Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
 | Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
 | Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
-| Counted | Loader 2, two identical full builds | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
+| Counted | Loader 2, two identical full builds | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 47 setup scripts passed |
 | Counted | A53 placement stores, all four negotiated modes | Accepted 431,209 byte stores. Loader 2 made 4,481 eight-byte stores, all for the control tree. Its 434,688 transferred bytes include 3,415 outside the payloads |
 | Counted | Loader 2 SD data frames, excluding commands and gaps | 884,658 clocks on four lines, 3,492,786 on one. Accepted 883,616 and 3,488,672 respectively |
 | Counted | Separate pinned source builds for the RAM fixture | Four 40,960-byte SPLs. Seven geometries for both types, three slow strap replies and one refused voltage. The quiet strap SPL reproduced the accepted `029319b0` |
@@ -468,9 +468,12 @@ attempt and needed four more replies, and one that first succeeded on
 the last full poll. A silent card, one busy through both attempts and
 a stuck controller reset all reached `hang` without a firmware request
 or a completed record. A reset clearing on poll 75, a failed first
-reset, a stuck clock update and individual command faults exercised
-the recovery paths. These are synthetic inputs. The scripts check
-ordering, reset writes, poll limits and actual delay arguments.
+reset and a host with residual configuration exercised the setup path.
+I then failed each of the fourteen commands and each of the six clock
+updates separately, including the final switch. Every isolated fault
+led to one complete second setup with all fourteen commands and the
+original waits. These are synthetic inputs. The scripts check ordering,
+reset writes, poll limits and actual delay arguments.
 
 The A53 optimizer and LLVM agree on 870 branch targets, 360 backward
 targets and 196 call targets in 36,628 bytes of text. The SPL now uses

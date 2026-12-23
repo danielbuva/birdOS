@@ -72,6 +72,10 @@ class Boot(dram.TwsiBoard):
         uc = self.uc
         uc.hook_del(self.count_hook)
         self.cache.events.append(f"{self.end_address:#x} board_init_f returned")
+        if self.setup_case == "inherited":
+            # Synthetic residual state. The actual ROM handoff is unknown.
+            self.regs[CLOCK], self.regs[spl_idma.BGR] = 0x8100000b, 0x10001
+            self.host.update({0xc: 1, 0x10: 512, 0x1c: 95, 0x20: 0xabcdef01})
         uc.mem_unmap(ATF, 1 << 32)
         uc.mem_map(ATF, 0x40000)
         uc.mem_map(PROPER - 0x1000, 0x81000)
