@@ -34,6 +34,7 @@ screen. A dot in the id puts a row on the page before it.
 | `setting` | Changes the value in place |
 | `info` | Nothing. The row shows a fact |
 | `power` | Restart or shut down |
+| `apps` | A page that has no rows of its own and shows once an [installed app](#rows-of-installed-apps) is on it |
 | `later` | Not built yet. Kept here as the agreed place, never shown |
 
 `part` names the [optional part](CHOICES.md) a row needs. `recent` means opening it counts
@@ -43,7 +44,8 @@ After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.gener
 refuses a label that would not fit, a tenth row on a page, an unknown action or a row
 without its page. The menu parses nothing at run time.
 
-- **A new app:** give its `later` row a kind, a target and, if it needs one, a part. Add the
+- **An app a person installs** needs no line here: [it brings its own](#rows-of-installed-apps).
+- **A new app in the base system:** give its `later` row a kind, a target and, if it needs one, a part. Add the
   action's number in the generator and its line in
   [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh). The pages above it appear by
   themselves.
@@ -51,6 +53,30 @@ without its page. The menu parses nothing at run time.
   the second half of the file. No code.
 - **A new category** under Listen, Read or Watch is a folder on the card. A new system is a
   ROM folder. Neither needs this file.
+
+## Rows of installed apps
+
+State: on main after build 16, host-tested, in no installed build. The store's own row stays `later` until dani opens it.
+
+The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
+`launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
+stays there as a plan; the app that fills it brings the real row.
+
+- **Where:** any page, and Listen, Read and Watch. Not Quit, Home or Home tiles. A page name this
+  build doesn't have leads to the nearest page above it, otherwise to Tools. Create has the pages
+  Art, Music and Writing for this, hidden while empty.
+- **Order:** after a page's fixed rows, in the order of the file. On Listen, Read and Watch apps
+  come first, before the albums, because there can be many of those. Past nine rows L1 and R1 turn pages.
+- **When it is read:** once a start, behind the first picture, together with the other card files.
+  Coming back from a game or an app the card is there already, so the file is read before the picture and the
+  row is right at once. Without apps that is one failed open. It is never read while the menu is on the
+  screen, so only something that runs in place of the menu may change it.
+- **A** writes the app's address and a newline to `/run/bird/bird-launch-request` and leaves with
+  action 23, the same for every app. A fixed row does that too with the kind `open` and a target such as `app:store`.
+- **Recent and Favorites** hold `app:` and the address. Under Manage neither does, as for settings.
+- **A removed app** takes its row, its Recent and Favorites entries and a page it leaves empty with it.
+  The lines stay in the person's files and count again after a reinstall.
+- **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
 
 ## Settings are rows, not apps
 
@@ -74,7 +100,7 @@ when the file does.
 | `/storage/roms/...`, `/storage/media/...` | A game, a song, a book, a film |
 | `system:GBA` | A system |
 | `listen:Name`, `read:Name`, `watch:Name` | An album or category |
-| `app:portmaster` | An app |
+| `app:portmaster`, `app:clock/timer` | An app, or one of several rows of an installed one |
 | `menu-play-ports` | A page of this tree |
 
 Playlists will get a line of their own once the catalogue has them. It has none today.
@@ -153,7 +179,8 @@ Include the generated header, or read the `.tsv` when it isn't C. Keep these the
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
 2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
 3. The files of the settings.
-4. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
+4. The rows of installed apps, with their rules.
+5. Exit status as the action. Node numbers hold within one build only: keep them in `/run`,
    never on the card.
 
 The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the tree yet.
@@ -185,3 +212,7 @@ Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger
 One step in a list writes the same pixels with the same two system calls. Opening Home
 writes three more rows. A start reads two small files behind the first picture, and no game
 start or return reads more than before.
+
+Rows of installed apps, against 9e6d9a00: the early menu grows by 0.9 KB compressed and the other by
+1.3 KB, 3 KB of each uncompressed, and 8 KB of memory is touched only by a card with a list of apps. A cold start
+does nothing more before its first picture. A return from a game does one more file open before it.

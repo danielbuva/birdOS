@@ -4368,6 +4368,18 @@ static int run_card_menu_tests(void) {
         memcpy(padded, some, sizeof(some) - 1U);
     }
     padded[sizeof(padded) - 2U] = '\n';
+    /* Until the card is there nothing of it is asked for, apps included. */
+    {
+        int ready = storage_ready;
+        storage_ready = 0;
+        app_rows_read = 0;
+        reset_fake_file(FAKE_FD, "bird-apps 1\nrow\tclock\ttools\tCLOCK\nend\t1\n", 0);
+        read_card_menu();
+        ok &= check(fake_open_calls == 0U && !app_rows_read && menu_node_count == MENU_NODE_COUNT,
+                    "the menu asked for apps before the card was there");
+        storage_ready = ready;
+        app_rows_read = 1; /* recent-games-host.c has their tests */
+    }
     for (unsigned i = 0; i < sizeof(cards) / sizeof(cards[0]); i++)
         ok &= check(hidden_by(cards[i].choices) == cards[i].hidden,
                     "the menu did not follow the card's choices");
@@ -4771,7 +4783,7 @@ static int run_menu_tree_tests(void) {
         ok &= check(action == app[i].action && action_preserves_frame(action) == !power,
                     "a row handed off the wrong action or lost its return screen");
         /* Apps head Recent like a game does. Settings screens don't. */
-        ok &= check(recent_count == (menu_node[app[i].node].app != 0) &&
+        ok &= check(recent_count == (menu_node[app[i].node].recent) &&
                         (!recent_count || recent_items[0] == (ITEM_NODE | app[i].node)),
                     "the wrong rows count as activity");
         reset_fake_file(FAKE_FD, 0, 0);

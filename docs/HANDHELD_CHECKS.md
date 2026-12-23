@@ -160,6 +160,10 @@ Watch for these:
   4. Quit > Sleep: the screen goes dark, power wakes it on the same row, and closing the lid during it is harmless.
   5. Home tiles: swap two, put Favorites on the fifth. Create is then absent from Manage while it is empty. Restart: how long after the first picture do the tiles change?
   6. Y on a song, an album, a system and PortMaster, then Favorites. B from each returns to Favorites. Restart: all are there.
+- **M3 Rows of installed apps (once on `main`):** [the rules](MENU.md#rows-of-installed-apps).
+  1. Without apps, against the build before: first picture, step in a list and return from a game, no change expected.
+  2. With 32 rows in the list: the same three, and how long after a cold start the rows come.
+  3. Open an app, come back to its row, find it in Recent, press Y on it. Remove it: row and entries are gone. Install it again: they are back.
 - **M2 Does the boot ROM use the clock's words?** Read only: copy the boot ROM with `sunxi-fel` and search it for 0x07000100 to 0x0700013c. Until then [the tiles stay out of them](MENU.md#the-first-picture).
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
@@ -288,14 +292,16 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Playtime (needs the recorder hooks, not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
 | File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
-| RomM (needs the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against a real server, on no unit |
+| RomM, own cloud, Tailscale, Syncthing (need the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against real servers and programs on a PC, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
 | Holding Power, going on at the next start, auto sleep (H1 to H5, branch `dani/project-thread-1loey3`, after build 16) | On that branch: docs/RECENT_GAMES.md | Host-tested, on no unit |
+| Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
 | Shortcuts app (P1, P2, needs the same branch) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
+| Apps and the app store (A1 to A7, not in build 16) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
 | Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
 | LittleGPTracker app | [apps/lgpt](../apps/lgpt/README.md#owed-on-a-handheld) | Built, on no unit |

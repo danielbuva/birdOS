@@ -143,6 +143,7 @@ class App:
     SERVER = "SERVER"
     ALONE = "GAME NOT ON SERVER"    # why some saves have no place there
     HINT = ""
+    LEAVE = "SIGN OUT"
 
     def __init__(self, screen, home):
         self.screen, self.home = screen, home
@@ -315,6 +316,12 @@ class App:
     def store(self):
         raise NotImplementedError
 
+    def before(self, note):
+        """In the working process, before anything is compared."""
+
+    def after(self, note):
+        """And once all is done. What it returns is said to the person."""
+
     def sync_of(self, card):
         from sync_engine import Sync
         return Sync(card, self.store(), self.home)
@@ -341,6 +348,7 @@ class App:
 
             def told(action, n=0, all=0, name=""):
                 note(f"{words[action]} {name}" if n else "Comparing", max(0, n - 1), all)
+            self.before(note)
             sync = self.sync_of(self.card())
             result = sync.run(titles, told)
             for item in result.asked[:20]:      # one short question each
@@ -348,6 +356,7 @@ class App:
                     sync.store.describe(item)
                 except (OSError, ValueError):
                     pass
+            result.note = self.after(note) or ""
             return result
         try:
             result = self.work(job)
@@ -359,6 +368,8 @@ class App:
         self.remember(last=int(time.time()), waiting=len(result.asked))
         if result.asked:
             self.conflicts(result)
+        if result.note:
+            self.screen.message(self.TITLE, result.note)
         self.report(result)
         return result
 
@@ -411,6 +422,7 @@ class App:
                 continue
 
             def job(note):
+                self.before(note)
                 sync, done = self.sync_of(self.card()), []
                 for n, item in enumerate(chosen, 1):
                     note(item.name, n, len(chosen))
@@ -423,6 +435,7 @@ class App:
                         done.append((item.title, explain(error)))
                         if isinstance(error, OSError):
                             break
+                self.after(note)
                 return done
             self.settled()
             self.online()
@@ -492,7 +505,7 @@ class App:
                  else day(self.state["last"]) if self.state.get("last") else "", self.sync),
                 ("SYNC AFTER A GAME", "ON" if after else "OFF", lambda: self.remember(after=not after)),
                 ("OLDER SAVES", "", self.older),
-                ("SIGN OUT", "", self.leave)]
+                (self.LEAVE, "", self.leave)]
 
     def typed(self, title, *fields):
         """Text for each (name, label, so far, "text" or "secret"), typed here
@@ -654,8 +667,11 @@ def in_background(app, title=None):
             try:
                 if wifi.stdout.readline().startswith(b"ready"):
                     running.joined = time.monotonic()
-                    running.knock(running.server())
+                    if running.server():
+                        running.knock(running.server())
+                    running.before(lambda *a: None)
                     result = running.sync_of(card).run([title] if title else None)
+                    running.after(lambda *a: None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))
                     elif result.asked:
@@ -663,6 +679,7 @@ def in_background(app, title=None):
                     print(f"sent {len(result.sent)}, received {len(result.fetched)}, to choose {len(result.asked)}, "
                           f"failed {len(result.failed)}")
             finally:
+                running.offline()
                 wifi.stdin.close()
                 wifi.wait()
         except Exception as error:

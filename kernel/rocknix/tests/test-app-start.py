@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""Starting an app and its hooks (bird-app-run.h in bird-scope), for real.
+
+The real client, real packages mounted from squashfs, real cgroups and signals,
+in a private mount namespace on this computer. Stand-ins: the kiosk, the
+message screen, bird-phone and bird-init's socket."""
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def skip(why):
+    print("SKIP:", why)
+    sys.exit(77)
+
+
+if sys.platform != "linux" or os.geteuid() or not all(map(shutil.which, ("mksquashfs", "openssl", "unshare"))):
+    skip("needs root on Linux, mksquashfs and openssl")
+if not Path("/usr/include/systemd/sd-bus.h").exists():
+    skip("needs libsystemd-dev")
+if "BIRD_TEST_ROOT" not in os.environ:
+    # The system's fixed paths, without touching this computer's.
+    with tempfile.TemporaryDirectory() as temp:
+        script = '''set -e
+mount -t tmpfs none "$1"; cd "$1"
+for d in usr etc dev proc; do mkdir $d; mount --rbind /$d $d; done
+for d in bin sbin lib lib64; do [ ! -e /$d ] || { mkdir $d; mount --rbind /$d $d; }; done
+mkdir -p src tmp sys/fs/cgroup run/bird var/log var/run/0-runtime-dir flash/bird storage/.config storage/bird-data/Bird/log storage/bird-data/MEDIA
+ln -s bird-data/MEDIA storage/media
+mount --rbind "$2" src
+mkdir cg; mount -t cgroup2 none cg; mkdir cg/bird-test-$$; mount --bind cg/bird-test-$$ sys/fs/cgroup
+[ -e sys/fs/cgroup/cgroup.kill ]; trap 'find cg/bird-test-$$ -depth -type d -exec rmdir {} +' EXIT
+'''
+        if subprocess.run(["unshare", "-m", "sh", "-c", script, "sh", temp, ROOT], stderr=subprocess.DEVNULL).returncode:
+            skip("needs mounts and cgroup2")
+        sys.exit(subprocess.run(["unshare", "-mp", "--fork", "--kill-child", "sh", "-c", script + '''
+umount -l proc; mount -t proc none proc
+TMPDIR=/tmp BIRD_TEST_ROOT=1 chroot . "$3" -B /src/kernel/rocknix/tests/test-app-start.py''',
+                                 "sh", temp, ROOT, sys.executable]).returncode)
+
+spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
+A = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(A)
+RUN, SCOPE, REQUEST = Path("/run/bird"), "/tmp/bird-scope", Path("/run/bird/bird-launch-request")
+APPS, HOMES = Path("/storage/bird-data/Bird/apps"), Path("/storage/.config/bird-apps")
+SLICE, SAID, OUT = Path("/sys/fs/cgroup/system.slice"), Path("/tmp/said"), Path("/tmp/out")
+PROGRAM = '''#!/bin/bash
+echo "log line from $0"
+case "$1" in /*) echo "$1" >/tmp/out; exit ;; esac
+case "${1:-none}" in
+env) { pwd; echo "$@"; env; } >/tmp/out ;;
+fail) exit 3 ;;
+segv) kill -SEGV $$ ;;
+leave) (trap '' HUP; sleep 100) & echo $! >/tmp/out ;;
+change) : >"$BIRD_CHANGED" ;;
+stay) trap 'echo term >>/tmp/out; exit 0' TERM; echo up >/tmp/out; while :; do sleep 0.02; done ;;
+deaf) trap '' TERM; echo up >/tmp/out; while :; do sleep 0.02; done ;;
+*) echo "plain" >/tmp/out ;;
+esac
+'''
+HOOK = '''#!/bin/bash
+echo "${0##*/} $*" >>/tmp/hooks
+'''
+WAIT = '''#!/bin/bash
+echo "waiting $HOME" >>/tmp/hooks
+exec sleep 1000
+'''
+
+
+def until(check, seconds=5):
+    end = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.005)
+    return True
+
+
+def script(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+class Start(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run(["openssl", "genrsa", "-out", "/tmp/key", "2048"], check=True, stderr=subprocess.DEVNULL)
+        Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n')
+        subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
+                        f"-I{ROOT}/tools/system", '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"',
+                        "-o", SCOPE, f"{ROOT}/tools/system/bird-scope.c", "-lsystemd"], check=True)
+        script(Path("/tmp/screen"), '#!/bin/sh\nprintf "%s|" "$@" >>/tmp/said\n')
+        script(Path("/tmp/phone"), '#!/bin/sh\necho "phone $*" >>/tmp/hooks\nrm -f /run/bird/network-request\n')
+        script(Path("/flash/bird/bird-kiosk"), '#!/bin/bash\necho "$BIRD_KIOSK_LISTEN" >/tmp/kiosk\n'
+               '[ -e /tmp/no-kiosk ] && exit 1\n: >/run/bird/kr; mv /run/bird/kr /run/bird/kiosk-ready\n'
+               'exec sleep 1000\n')
+        script(Path("/flash/bird/bird-volume.sh"), "#!/bin/sh\n")
+        cls.init = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        cls.init.bind("/run/bird/init.sock")
+
+        def answer():
+            while True:
+                text, sender = cls.init.recvfrom(200)
+                cls.init.sendto(b"running", sender)
+        threading.Thread(target=answer, daemon=True).start()
+        cls.lines = {}
+        APPS.mkdir(parents=True)
+        rows = "".join(f"row\ttools\t{w.upper()}\t{w}\n" for w in ("env", "fail", "segv", "leave", "change", "stay", "deaf"))
+        cls.package("clock", rows + "row\ttools\tCLOCK\nfolder\tCREATE/Clock\non\twaiting\talarm\tbin/wait\n"
+                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n")
+        cls.package("movie", "row\twatch\tMOVIE\nrow\twatch\tENV\tenv\nneeds\tsound\nfolder\tWATCH/Movie\nopens\tWATCH/Movie\n", "window")
+        cls.package("log", "row\ttools\tLOG\non\tafter-game\tbin/slow\n")
+        cls.package("model", "row\ttools\tMODEL\nget\tsize\tSmall\ta.bin\t3\t" + "0"*64 + "\thttps://example.org/a\n"
+                    "get\tsize\tBig\tb.bin\t5\t" + "0"*64 + "\thttps://example.org/b\n")
+        cls.package("part", "row\ttools\tPART\nneeds\tpart\tdoes-not-exist\n")
+
+    @classmethod
+    def package(cls, name, more, kind="screen"):
+        folder = Path("/tmp/src-" + name)
+        (folder/"LICENSES").mkdir(parents=True)
+        (folder/"LICENSES/x").write_text("GPL\n")
+        script(folder/"bin/run", PROGRAM)
+        script(folder/"bin/hook", HOOK)
+        script(folder/"bin/wait", WAIT)
+        script(folder/"bin/slow", "#!/bin/bash\ntrap '' TERM\necho \"slow $*\" >>/tmp/hooks\nwhile [ -e /tmp/slow ]; do sleep 0.02; done\n")
+        (folder/"app.tsv").write_text(
+            f"birdapp\t1\nid\t{name}\nnumber\t1\nversion\t1.0\nname\t{name.title()}\nabout\tTest\n"
+            f"license\tGPL-2.0-or-later\nsource\thttps://example.org/\nstart\t{kind}\tbin/run\n{more}")
+        out = APPS/f"{name}-1.birdapp"
+        A.pack(folder, "/tmp/key", out)
+        cls.lines[name] = [f"app\t{name}\t1\t1.0\t{out.stat().st_size}\t{name.upper()}"] + [
+            f"{key}\t{name}\t{rest}" for key, rest in (line.split("\t", 1) for line in more.splitlines())
+            if key in ("on", "opens")]
+        shutil.rmtree(folder)
+
+    def setUp(self):
+        for path in (SAID, OUT, Path("/tmp/hooks"), Path("/tmp/no-kiosk"), Path("/tmp/slow"), RUN/"library-changed",
+                     Path("/tmp/kiosk")):
+            path.unlink(missing_ok=True)
+        shutil.rmtree(HOMES, ignore_errors=True)
+        shutil.rmtree("/storage/bird-data/Bird/app-files", ignore_errors=True)
+        (RUN/"application-contract-ready").write_text(
+            "contract_revision=bird-application-v1\npublished_uptime=1.0\n")
+        lines = [line for app in self.lines.values() for line in app]
+        (APPS/"installed.tsv").write_text("\n".join(["bird-apps 1", *lines, f"end\t{len(lines)}", ""]))
+
+    def tearDown(self):
+        """Every path back to the menu leaves nothing running and nothing held."""
+        for name in ("start", "online", "after-game"):
+            subprocess.run([SCOPE, "hook", "stop", name], check=True)
+        for group in SLICE.glob("bird-hook-w*"):
+            (group/"cgroup.kill").write_text("1")
+            until(lambda: "populated 0" in (group/"cgroup.events").read_text())
+            group.rmdir()
+        self.assertEqual([p.name for p in SLICE.glob("*.scope")], [])
+        self.assertEqual([p.name for p in RUN.iterdir() if p.name.startswith("content-runner-") or p.name in
+                          ("app-open", "osd-target", "content-session.pid", "kiosk-ready", "standby.scope")], [])
+
+    def start(self, address):
+        REQUEST.write_text(address + "\n")
+        return subprocess.Popen([SCOPE, "app", REQUEST], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+
+    def run_app(self, address, expect=0, said=None):
+        p = self.start(address)
+        error = p.communicate(timeout=20)[1]
+        self.assertEqual(p.returncode, expect, error)
+        self.assertNotIn("Sanitizer", error)
+        self.assertFalse(REQUEST.exists())
+        text = SAID.read_text() if SAID.exists() else ""
+        self.assertIn(said, text) if said else self.assertEqual(text, "")
+
+    def test_runs(self):
+        self.run_app("clock/env")
+        text = OUT.read_text().splitlines()
+        self.assertEqual(text[:2], ["/run/bird/apps/clock-1", "env"])
+        env = dict(line.split("=", 1) for line in text[2:] if "=" in line)
+        self.assertEqual((env["HOME"], env["BIRD_APP"], env["BIRD_FILES"], env["BIRD_ROMS"]),
+                         (str(HOMES/"clock"), "/run/bird/apps/clock-1", "/storage/bird-data/Bird/app-files/clock",
+                          "/storage/bird-data/ROMS"))
+        self.assertTrue(env["PATH"].startswith("/run/bird/apps/clock-1/bin:"))
+        self.assertNotIn("WAYLAND_DISPLAY", env)
+        self.assertNotIn("LD_LIBRARY_PATH", env)
+        self.assertEqual((HOMES/"clock").stat().st_mode & 0o777, 0o700)
+        self.assertTrue(Path("/storage/bird-data/MEDIA/CREATE/Clock").is_dir())
+        self.assertIn("log line from", Path("/storage/bird-data/Bird/log/app-clock.log").read_text())
+        self.assertFalse(Path("/tmp/kiosk").exists())
+        self.run_app("clock")
+        self.assertEqual(OUT.read_text(), "plain\n")
+        self.assertEqual(Path("/proc/mounts").read_text().count("/run/bird/apps/clock-1 "), 1)
+
+    def test_window(self):
+        self.run_app("movie/env")
+        self.assertIn("WAYLAND_DISPLAY=wayland-1\n", OUT.read_text())
+        self.assertTrue(Path("/tmp/kiosk").exists())
+        Path("/tmp/no-kiosk").touch()
+        self.run_app("movie", 1, "MOVIE STOPPED")
+
+    def test_opens(self):
+        """A file in the app's folder starts the app, any other the usual player."""
+        def play(path):
+            REQUEST.write_text(f"6\n\nTitle\n{path}\n")
+            return subprocess.run([SCOPE, "run", REQUEST], stdout=subprocess.DEVNULL, timeout=20).returncode
+        self.assertEqual(play("/storage/media/WATCH/Movie/A b...m3u"), 0)
+        self.assertEqual(OUT.read_text(), "/storage/media/WATCH/Movie/A b...m3u\n")
+        self.assertFalse(REQUEST.exists())
+        OUT.unlink()
+        for path in ("WATCH/Movies/x.mkv", "WATCH/Movie/../x.mkv", "WATCH/x.mkv"):
+            self.assertEqual(play("/storage/media/" + path), 75)
+            self.assertFalse(OUT.exists())
+        REQUEST.unlink()
+
+    def test_crash(self):
+        self.run_app("clock/fail", 3, "CLOCK STOPPED")
+        SAID.unlink()
+        self.run_app("clock/segv", 139, "CLOCK STOPPED")
+
+    def test_cannot_start(self):
+        self.run_app("clock/other", 1, "CLOCK IS NOT ON THIS CARD")
+        self.run_app("radio", 1, "RADIO IS NOT ON THIS CARD")
+        self.run_app("part", 1, "PART NEEDS A PART")
+        self.run_app("model", 1, "MODEL IS NOT COMPLETE")
+        files = Path("/storage/bird-data/Bird/app-files/model")
+        files.mkdir(parents=True)
+        (files/"b.bin").write_text("12")
+        self.run_app("model", 1, "MODEL IS NOT COMPLETE")
+        (files/"b.bin").write_text("12345")
+        SAID.unlink()
+        self.run_app("model")
+        for bad in ("../x", "clock/../x", "Clock", "", "x" * 60):
+            self.run_app(bad, 2)
+        package = APPS/"log-1.birdapp"
+        whole = package.read_bytes()
+        try:
+            package.write_bytes(whole[:-5])
+            self.run_app("log", 1, "LOG IS DAMAGED")
+        finally:
+            package.write_bytes(whole)
+
+    def test_leaves_nothing(self):
+        """What it put in the background ends with it, as does Wi-Fi."""
+        (RUN/"network-request").touch()
+        p = self.start("clock/leave")
+        self.assertEqual(p.communicate(timeout=3)[1], "")
+        self.assertEqual(p.returncode, 0)
+        self.assertFalse(Path(f"/proc/{OUT.read_text().strip()}").exists())
+        self.assertTrue(until(lambda: "phone off" in Path("/tmp/hooks").read_text()))
+
+    def test_ended(self):
+        for word, status in (("stay", 143), ("deaf", 143)):
+            with self.subTest(word):
+                OUT.unlink(missing_ok=True)
+                p = self.start("clock/" + word)
+                self.assertTrue(until(lambda: OUT.exists() and OUT.read_text()))
+                p.terminate()
+                p.communicate(timeout=20)
+                self.assertEqual(p.returncode, status)
+                self.assertFalse(SAID.exists())
+
+    def test_owner_killed(self):
+        p = self.start("clock/stay")
+        self.assertTrue(until(lambda: OUT.exists() and OUT.read_text()))
+        p.kill()
+        p.wait()
+        subprocess.run([SCOPE, "recover"], check=True, stdout=subprocess.DEVNULL)
+
+    def test_changed(self):
+        self.run_app("clock/change")
+        self.assertTrue((RUN/"library-changed").exists())
+        self.run_app("clock")
+        self.assertFalse((RUN/"library-changed").exists())
+
+    def hooks(self):
+        return Path("/tmp/hooks").read_text() if Path("/tmp/hooks").exists() else ""
+
+    def hook(self, *args, expect=0):
+        self.assertEqual(subprocess.run([SCOPE, "hook", *args], timeout=20).returncode, expect)
+
+    def test_flagged_hooks(self):
+        self.hook("start")
+        self.hook("online")
+        self.assertEqual(self.hooks(), "")
+        (HOMES/"clock").mkdir(parents=True)
+        (HOMES/"clock/arm").touch()
+        self.hook("start")
+        self.assertEqual(self.hooks(), "hook \n")
+        (HOMES/"clock/sync").touch()
+        self.hook("online")
+        self.assertEqual(self.hooks(), "hook \nhook \n")
+        self.hook("nonsense", expect=2)
+        (APPS/"installed.tsv").unlink()
+        self.hook("start")
+        self.assertEqual(self.hooks(), "hook \nhook \n")
+
+    def test_after_game(self):
+        self.hook("after-game", "gb/Some Game.gb")
+        self.assertEqual(self.hooks(), "slow gb/Some Game.gb\n")
+        Path("/tmp/slow").touch()
+        p = subprocess.Popen([SCOPE, "hook", "after-game", "x"])
+        self.assertTrue(until(lambda: "slow x" in self.hooks()))
+        began = time.monotonic()
+        self.hook("stop", "after-game")
+        self.assertLess(time.monotonic() - began, 1.6)
+        p.wait(5)
+        self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
+
+    def test_wifi(self):
+        """Lives as long as the connection, whatever is opened meanwhile."""
+        self.hook("wifi")
+        self.assertFalse(self.waiting("wifi"))
+        (HOMES/"clock").mkdir(parents=True)
+        (HOMES/"clock/tunnel").touch()
+        self.hook("wifi")
+        self.assertTrue(until(lambda: "waiting" in self.hooks()))
+        self.hook("wifi")
+        self.run_app("clock")
+        self.assertTrue(self.waiting("wifi"))
+        self.assertEqual(self.hooks().count("waiting"), 1)
+        self.hook("stop", "wifi")
+        self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
+        self.hook("wifi")
+        self.assertTrue(until(lambda: self.waiting("wifi")))
+        self.hook("stop", "app-clock")
+        self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
+
+    def waiting(self, event="waiting"):
+        path = SLICE/f"bird-hook-{event}-clock.scope/cgroup.events"
+        return path.exists() and "populated 1" in path.read_text()
+
+    def test_waiting(self):
+        (HOMES/"clock").mkdir(parents=True)
+        self.hook("waiting")
+        self.assertFalse(self.waiting())
+        (HOMES/"clock/alarm").touch()
+        self.hook("start")
+        self.assertTrue(until(lambda: "waiting" in self.hooks()))
+        self.assertTrue(self.waiting())
+        self.hook("waiting")  # never two
+        # The app takes over, and standby gives it back while it is frozen.
+        p = self.start("clock/stay")
+        self.assertTrue(until(OUT.exists))
+        self.assertFalse(self.waiting())
+        subprocess.run([SCOPE, "pause"], check=True)
+        self.assertTrue(until(self.waiting))
+        subprocess.run([SCOPE, "resume"], check=True)
+        self.assertFalse(self.waiting())
+        # Another game leaves it alone.
+        p.terminate()
+        p.communicate(timeout=20)
+        self.assertTrue(until(self.waiting))
+        self.run_app("log")
+        self.assertTrue(self.waiting())
+        self.assertEqual(self.hooks().count("waiting"), 3)
+        (HOMES/"clock/alarm").unlink()
+        self.run_app("clock")
+        self.assertFalse(self.waiting())
+
+
+if __name__ == "__main__":
+    unittest.main()
