@@ -213,6 +213,10 @@ visits to instruction addresses in the SPL after `board_init_f` returns
 until BL31, including loops. `hottest` groups these by linked function.
 This omits work replaced by model hooks, including timer loops.
 `requested_delays_us` sums the `udelay` arguments in that interval.
+`before_read_visits` counts visits before the first instruction of
+`h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
+all later work through handoff. The matching delay totals and ordered
+`before_read_waits_us` list distinguish setup waits from reads.
 `fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
 excluding the short data replies during card setup. `fit_dma_bytes` counts
 the bytes written by the simulated controller through the linked SPL's

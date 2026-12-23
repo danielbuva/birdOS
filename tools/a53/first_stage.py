@@ -20,6 +20,18 @@ def profile_name(digest):
                 "unreviewed")
 
 
+def split_work(visits, delays, first_request):
+    """Split the same replay at entry to the block reader, before any sectors."""
+    if first_request is None:
+        raise ValueError("missing first read")
+    before, waits = first_request
+    if not 0 < before < visits or not 0 <= waits <= len(delays):
+        raise ValueError("missing or inconsistent first read")
+    return dict(before_read_visits=before, read_to_bl31_visits=visits - before,
+                before_read_waits_us=delays[:waits], before_read_delay_us=sum(delays[:waits]),
+                read_to_bl31_delay_us=sum(delays[waits:]))
+
+
 def summarize(hits, functions, sectors, fifo_words, delays, dma_bytes=0, descriptors=0):
     """Count observed instruction addresses once, including unlabelled code."""
     pending = dict(hits)
@@ -56,12 +68,19 @@ def measure(folder):
             # board_init_f returned. Observe only the card path to BL31.
             self.hits = Counter()
             self.words = 0
-            first = len(self.trace)
+            self.delays = []
+            self.first_request = None
             self.uc.hook_add(unicorn.UC_HOOK_CODE, self.visit, begin=BASE, end=BASE + SIZE - 1)
             super().load()
-            self.delays = [value for kind, value, *_ in self.trace[first:] if kind == "delay"]
+
+        def udelay(self):
+            if self.result == "done":
+                self.delays.append(self.x(0))
+            super().udelay()
 
         def visit(self, cpu, pc, size, data):
+            if self.first_request is None and pc == self.sym["h_spl_load_read"]:
+                self.first_request = sum(self.hits.values()), len(self.delays)
             self.hits[pc] += 1
 
         def read(self, uc, offset, size, data):
@@ -83,6 +102,7 @@ def measure(folder):
     report = summarize(boot.hits, elf["functions"], sum(n for _, n in boot.transfers),
                        boot.words, boot.delays, boot.dma.bytes if boot.dma else 0,
                        sum(n for _, n, _, _ in boot.dma.tables) if boot.dma else 0)
+    report.update(split_work(report["pc_visits"], boot.delays, boot.first_request))
     return dict(loader=hashlib.sha256(blob).hexdigest(), elf=elf["sha256"],
                 spl_profile=profile_name(elf["sha256"]), bl31=bl31_hash,
                 bl31_profile=profile_name(bl31_hash), **notices,

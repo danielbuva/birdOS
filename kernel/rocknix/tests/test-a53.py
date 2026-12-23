@@ -867,6 +867,18 @@ class Layout(unittest.TestCase):
             self.assertIn("remeasure", layout.summary("worker", layout.inspect(path/"worker"), profile))
 
 class Profile(unittest.TestCase):
+    def test_first_read_splits_spl_visits_and_delay_arguments(self):
+        waits = [2000, 1000, 10, 300, 1000, 2000, 17]
+        result = first_stage.split_work(90, waits, (37, 6))
+        self.assertEqual(result["before_read_visits"], 37)
+        self.assertEqual(result["read_to_bl31_visits"], 53)
+        self.assertEqual(result["before_read_waits_us"], waits[:6])
+        self.assertEqual(result["before_read_delay_us"], 6310)
+        self.assertEqual(result["read_to_bl31_delay_us"], 17)
+        for bad in (None, (0, 0), (91, 0), (36, -1), (80, 8)):
+            with self.assertRaisesRegex(ValueError, "first read"):
+                first_stage.split_work(90, waits, bad)
+
     def test_flat_bl31_profiles_require_the_whole_digest(self):
         reference = "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673"
         self.assertEqual(first_stage.profile_name(reference), "bl31-rocknix")

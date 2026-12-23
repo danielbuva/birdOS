@@ -3,7 +3,8 @@
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
 saved for review. Loader 2's DMA reads passed on the host. Quiet BL31
-passed the serial replay and PSCI symbol check. The full build is running.
+passed the serial replay and PSCI symbol check. Its full build is pending.
+The short card waits are at the source-test stage.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -35,6 +36,7 @@ placement and error paths. It cannot measure latency.
 | Counted | Quiet BL31, 41,065 bytes | Four changed instructions. Normal UART writes fell from 231 bytes to zero. With the tree missing the 30-byte diagnostic remains |
 | Counted | BL31 reference ELF | 36,864 bytes of text. LLVM and the A53 optimizer agree on 936 branch targets, 367 backward targets and 266 call targets |
 | Counted | A53 visits from `bl31_main` to GIC setup with a ready UART, excluding two extension calls | 19,839 to 5,091, same 5,091 outside the logger |
+| Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
 | Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
@@ -395,6 +397,15 @@ DMA experiment's FIT. The 16 changed bytes gave the whole file
 Replaying the linked SPL with each RAM type and feeding the resulting
 RAM contents to the console check produced zero UART bytes. The three
 unchanged native pointers above were checked from the table itself.
+
+### Short card waits
+
+The A53 reader now splits work at entry to the first `h_spl_load_read`.
+Before any change the linked DMA SPL requests 2,000, 1,000, 10, 300,
+1,000 and 2,000 µs in that order with an immediately ready card. These
+cover the power cycle, host reset, two hardware reset waits and the
+waits around CMD0. Each busy reply to ACMD41 adds another 1,000 µs.
+Re-identification after a forced DMA error repeated the full sequence.
 
 ## Trial and recovery on B
 
