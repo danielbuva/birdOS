@@ -1,0 +1,90 @@
+# Saturn independent upstream patch review (experimental)
+
+Board #5 item B6. These patch files are not selected by the recipe.
+Each applies separately after the locked YabaSanshiro source
+`39535a6abcad5abf9f71c8b2a7975f005ee12ed6`, archive SHA-256
+`56aa4dc17f1c9e61e60274a66c71b33371786688df001ac0ca56569d94cc8b3b`,
+normal CRLF normalization and selected `saturn-sound.patch`, then
+`saturn-state.patch`. Source files are GPL-2.0-or-later. Preserve the
+[nuubOS exact upstream revision](https://github.com/baf93/nuubOS/tree/7be237d327576ab97c873c89740e2e602ea515cb/package/libretro/libretro-yabasanshiro)
+original attribution; the 0004 adaptation retains our state handoff.
+No 0003 branding, 0005 pipeline delay or subsequent patches are selected.
+
+| Upstream | exact Git blob | Review patch |
+| --- | --- | --- |
+| 0001 | `a61c093d079e2d161b448424c1960405403979ec` | [atlas](../tools/system/saturn-nuub-atlas.patch) |
+| 0002 | `1b4b99b9d3a23085fe9d1b37a8e5bf2d88d45c22` | [dirty bitmap](../tools/system/saturn-nuub-dirty-bitmap.patch) |
+| 0004 | `48c958973d766916cad1388e8e15259c22bb40d0` | [SCSP backoff](../tools/system/saturn-nuub-scsp-idle.patch) |
+
+## Independent host checks (verified)
+
+```sh
+python3 -B tools/cloud/check-saturn-upstream.py LOCKED_TARBALL --include GLES_HEADER_DIR --work-parent SCRATCH
+```
+
+The [check script](../tools/cloud/check-saturn-upstream.py) enforces
+archive digest, exact selected state/sound patches and separate trial
+copies (zero fuzz; 0002 has two harmless -2 line offsets). No production
+source tree edited. Source extraction selects only the actual Yabause
+subtree; no third-party game/BIOS or bundle publication. Host checks ran
+on Linux, GCC/G++ and Mesa llvmpipe LLVM 19.1.7 software GLES3.
+
+* **0001 atlas:** actual pinned texture-manager functions compiled from
+  each selected source, real software GLES3 context. Authored RGBA
+  pixels match normal full/partial retained updates, double push,
+  teardown/reinit and ten queued real sampling draws (one readback
+  after ring wraps). Height growth retained expected pixels in both.
+  Independent width-growth oracle found 88 differing pixels in the old
+  flat PBO-copy path, zero in the candidate row-wise copy. The fixture
+  stubs only the unrelated color-RAM and rotation-sync functions; it
+  does not prove concurrent VDP rotation or a full Saturn game image.
+  One mapped PBO + one texture becomes one cached memory atlas + four
+  textures: nominal 2→5 ×4wh bytes, +3 MiB at 512², +12 MiB at 1024²,
+  +48 MiB at 2048², before driver tiling/retired allocations. Rotation
+  does not prove no wait if more than four uploads remain in flight.
+  If incorrect, stale texture generation or wrong resize stride produces
+  visible corruption; verify real VDP1/VDP2 scene, sprite, growth,
+  reinit/resume and queued GPU uploads. Memory tradeoff needs owner data.
+* **0002 dirty bitmap:** actual patched C++ `CompileBlocks::setDirty`
+  methods with fixture insertion and the same reset lookup clearing
+  (not actual generated code). Both ordinary and candidate produce
+  four invalidations, four self-modification records IDs 11/22/33/55;
+  overlap, odd/even alias, end-of-high-RAM, stale/empty list, failed
+  compile entry, reset retaining parent lists and reinsertion covered.
+  Nonempty list always has a set bit. Source has two parent insertions
+  (normal and delay opcode) and both call `noteParent`. Do not clear
+  bitmap on reset alone; parent lists survive existing Init. Stale bits
+  may cost slow path, not skip a populated list. Memory cost +64 KiB,
+  actual JIT cache misses/latency not measured. Incorrect false-negative
+  invalidation executes stale emulated instructions; needs actual high
+  work-RAM compile, self-modification, delayed opcode and saved/restored
+  state in both directions on target, not merely this fixture.
+* **0004 async SCSP:** exact pinned follow loop with authored
+  counter/stop/restore inputs, no threaded audio or scheduler simulation.
+  63, 64 and 80 idle-read cases, stop on read 64 and restored counter
+  all retain identical timeline/pending-cycle observations. Candidate
+  asks for 0, 1, 17, 0 and 1 idle sleeps respectively, control 0.
+  `follow_from` atomic handling, lock, batch/realtime paths stay intact;
+  count saturates and resets on follow. A 50 µs sleep request is not a
+  scheduler bound. Wrong backoff can starve audio or hang stop/restore;
+  run actual existing diagnostics (including follow with slow SH2 clock),
+  IRQ-sensitive cases, save/back/fresh load and both-direction restore.
+
+Host checks do not alter state schema or serialization implementation,
+except that compiled-code invalidation and scheduler timing can affect
+behavior. Actual game state bytes and backwards compatibility are not
+established by these narrow oracles. No throughput, physical latency,
+energy or GPU memory consumption inferred from host/software rendering.
+
+## Canonical integration question (needs owner review)
+
+Current `cores.sh:266` requests `platform=rockpro64`. A dry-run of the
+locked source Makefile emits ARM32-specific flags and `USE_ARM_DRC` for
+that branch, although the production state checker is ARM64. The pinned
+source separately supports `arm64_cortex_a53_gles3` with AArch64 dynarec
+and Cortex-A53 flags. Ask the owner which canonical toolchain/normalization
+is used before treating an independent build as recipe equivalence (board
+7992141852). Do not edit their production recipe. Build actual source
+control and each trial with matched AArch64 flags and explicit locked
+revision, use existing `check-saturn` target-object diagnostics rather
+than duplicating whole-core testing. No core is selected by this review.
