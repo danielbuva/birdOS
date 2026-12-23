@@ -233,14 +233,29 @@ case "${1:-}" in
 			printf '%s\n' 'Bird final-root storage FIFO missing' >>"$LOG"
 		fi
 		COUNT=0
-		while [ "$COUNT" -lt 500 ]; do
+		READY=no
+		# The opt-in native archive has an immutable shell continuation.
+		# Keep this process's FIFO open and its disarm/timeout authority;
+		# native code only waits for the same nonempty marker.
+		if [ -x /bird-init-shell ]; then
+			/init --bird-native-wait-storage
+			case "$?" in
+				0) READY=yes ;;
+				2) COUNT=500 ;;
+			esac
+		fi
+		while [ "$READY" != yes ] && [ "$COUNT" -lt 500 ]; do
 			if [ -s "$STORAGE_MARKER" ]; then
-				printf '%s\n' storage-anchor-ready >"$WATCHDOG_DISARM"
-				exit 0
+				READY=yes
+				break
 			fi
 			$BUSYBOX usleep 1000
 			COUNT=$((COUNT + 1))
 		done
+		if [ "$READY" = yes ]; then
+			printf '%s\n' storage-anchor-ready >"$WATCHDOG_DISARM"
+			exit 0
+		fi
 		printf 'Bird final-root storage timeout wait_ms=%s uptime=' "$COUNT" >>"$LOG"
 		$BUSYBOX cut -d ' ' -f 1 /proc/uptime >>"$LOG"
 		log_leds root-timeout >>"$LOG" 2>&1

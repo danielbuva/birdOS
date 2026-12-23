@@ -203,7 +203,8 @@ cmp "$TMP/expected-bind-failure" "$EVENTS"
 INIT_REWRITE=$TMP/init-rewrite.awk
 awk '
 	BEGIN { quote = sprintf("%c", 39) }
-	$0 == "awk " quote { copy = 1; next }
+	$0 == "awk " quote ||
+	$0 == "awk -v source_overlay=\"${SOURCE_OVERLAY:-0}\" " quote { copy = 1; next }
 	copy && index($0, quote " \"$OFFICIAL_INIT\" >") == 1 { exit }
 	copy { print }
 ' "$EARLY_BUILDER" >"$INIT_REWRITE"

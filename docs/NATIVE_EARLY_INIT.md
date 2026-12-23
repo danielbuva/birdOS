@@ -177,3 +177,51 @@ source-built SYSTEM boot guest for both profiles, one normal source case
 and real configured module/firmware overrides (fallback); then A matched
 warm/cold handoff intervals, preserve USB/accessory and recovery
 functionality. The audit's time saving remains an estimate.
+
+## Boot audit: native storage anchor wait (experimental, host)
+
+The board's remaining 153 shell operations have no supplied per-process
+CSV in this environment. Do not infer that the current opt-in native
+initial dispatch replaced all of them. One independently testable
+follow-up is `bird-early.sh root-ready` after successful prepare_sysroot.
+It used one external BusyBox usleep per iteration of a 500 × 1 ms
+storage acknowledgement loop. In the opt-in native archive only, the
+existing /init binary now accepts a read-only non-PID1 operation:
+statx on the same fixed storage marker, nanosleep between checks, no
+mount, card writes, new service, process killing or disarm authority.
+The shell still owns the FIFO (including keeping its descriptor open
+through acknowledgement), ready signal, the exact watchdog disarm
+text, and all timeout diagnostics/retirement. Legacy/default start
+still takes its original shell wait; lack of native helper support
+or a wait failure falls back to it. The native timeout returns to the
+same shell timeout handling, without a second readiness dispatch.
+This is the same nominal 500-poll budget, not an assertion that the
+old per-process overhead and new wall-clock deadline are identical;
+owner must check delayed acknowledgement and failure recovery before
+promoting the option.
+
+**Host:** exact C model covers immediate/delayed acknowledgement,
+last eligible poll, timeout, unavailable/incomplete statx, interrupted
+or failed wait and empty marker. Four real BusyBox ash shell cases
+with a private FIFO verify a single ready signal and exact disarm
+on native, legacy and fallback success, and no disarm on timeout.
+Existing 19 startup model cases and the markers/brightness/storage
+host wrappers remain green; the storage test's AWK extraction now
+recognizes the source-overlay variable added by finding 2. Static
+ARM64 executable built with Debian Clang/LLD 19.1.7, 5,472 bytes
+(SHA-256 `d03800fb2b29b502531a7cb5ae1d425e8a222f834d9a3b3c281ccb6af5ed1a3a`).
+This is +384 bytes vs the earlier 5,088-byte native worker, not the
+compressed archive cost. We did not demonstrate lower latency on A,
+or boot the complete canonical SYSTEM.
+
+Remaining safe slices before any whole-native transition: consider
+batching the four committed storage namespace mounts after the
+existing namespace check (stop on the first failure, never replay
+a partially completed batch); then the exact pinned final mount-move
+sequence. Keep FAT gate, device discovery, rescue/update/restore,
+signed release verification, overlays fallback, failed-card watchdog,
+and BusyBox switch_root until each actual implementation and failure
+path is independently covered. Owner canonical guest in both profiles
+plus recovery/power-cut tests and matched A from-memory runs remain
+required. No changes to the menu program or early archive piece
+boundaries.
