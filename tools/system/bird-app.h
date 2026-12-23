@@ -193,7 +193,7 @@ static bool app_list(char text[APP_LIST_TEXT + 1])
 
 static void app_file(char *path, size_t size, const char *id, unsigned long number)
 {
-    snprintf(path, size, APP_DIR "/%s-%lu.birdapp", id, number);
+    snprintf(path, size, APP_DIR "/%.*s-%lu.birdapp", APP_ID, id, number);
 }
 
 /* An installed app by its id: number and file size as they were checked. */
