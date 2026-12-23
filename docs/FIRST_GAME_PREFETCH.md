@@ -231,3 +231,28 @@ bounded cancel worker with the late `dd` control, not an early scan.
 Include a matched 128 KiB `dd` control to isolate cancellation from
 chunk size; current shipped 256 KiB `dd` remains the baseline. Reject
 if any earlier gate or immediate/delayed provider interval regresses.
+
+### Distinct late cancellation trial harness (experimental, host)
+
+```sh
+python3 -B tools/cloud/check-first-game-prefetch.py IMAGE AARCH64_STATIC_BUSYBOX --candidate late-cancel --runs 6
+```
+
+The existing disposable guest harness now has three late arms: shipped
+256 KiB dd, 128 KiB dd (same 128 KiB user-space chunk as the worker), and
+the existing cancellation-aware worker. All use the same idle I/O and
+nice priority and 20 MiB cap after the same boot-files gate. Four cohorts
+(queued before worker, immediate, delayed 500 ms, and no selection)
+rotate the three arms across six groups each (72 cold guest starts).
+No-selection has no request or provider timing; integrity is checked
+after the warmup interval. `late_wait_observed_ms` measures the time
+until the guest observes the completed wait, potentially after provider
+reads, not the precise background process exit. Worker status/bytes,
+pre-existing marker zero-byte cancellation and idle full cap are
+required. All guest input hashes must match; no card writes. Historical
+early arms are retained only to reproduce previous rejected results.
+
+**Host:** same real inotify worker tests pass, plus balanced cohort,
+strict duplicate/missing/out-of-order serial rejection, expected queued
+and idle worker status, and synthetic old-arm parser cases. No new guest
+numbers yet; build and run the above before a performance conclusion.
