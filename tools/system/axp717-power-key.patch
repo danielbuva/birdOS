@@ -1,0 +1,108 @@
+RG34XX-SP power key times. Apply after axp717-reason.patch, before boot-order.patch.
+The AXP717 keeps the hold that starts it and the hold that cuts power in
+REG 26H. Mainline reads and writes the older chips' 36H, so its "startup" and
+"shutdown" attributes are wrong here. Bits 1:0 are the start: 128 ms, 512 ms,
+1 s or 2 s. Bits 3:2 are the cut: 4, 6, 8 or 10 s. Nothing is written at probe.
+--- a/drivers/input/misc/axp20x-pek.c
++++ b/drivers/input/misc/axp20x-pek.c
+@@ -31,6 +31,7 @@
+ #define AXP20X_PEK_SHUTDOWN_MASK	(0x03)
+ 
+ struct axp20x_info {
++	unsigned int reg;
+ 	const struct axp20x_time *startup_time;
+ 	unsigned int startup_mask;
+ 	const struct axp20x_time *shutdown_time;
+@@ -64,6 +65,13 @@ static const struct axp20x_time axp221_startup_time[] = {
+ 	{ .time = 3000, .idx = 3 },
+ };
+ 
++static const struct axp20x_time axp717_startup_time[] = {
++	{ .time = 128,  .idx = 0 },
++	{ .time = 512,  .idx = 1 },
++	{ .time = 1000, .idx = 2 },
++	{ .time = 2000, .idx = 3 },
++};
++
+ static const struct axp20x_time shutdown_time[] = {
+ 	{ .time = 4000,  .idx = 0 },
+ 	{ .time = 6000,  .idx = 1 },
+@@ -72,6 +80,7 @@ static const struct axp20x_time shutdown_time[] = {
+ };
+ 
+ static const struct axp20x_info axp20x_info = {
++	.reg = AXP20X_PEK_KEY,
+ 	.startup_time = startup_time,
+ 	.startup_mask = AXP20X_PEK_STARTUP_MASK,
+ 	.shutdown_time = shutdown_time,
+@@ -79,12 +88,22 @@ static const struct axp20x_info axp20x_info = {
+ };
+ 
+ static const struct axp20x_info axp221_info = {
++	.reg = AXP20X_PEK_KEY,
+ 	.startup_time = axp221_startup_time,
+ 	.startup_mask = AXP20X_PEK_STARTUP_MASK,
+ 	.shutdown_time = shutdown_time,
+ 	.shutdown_mask = AXP20X_PEK_SHUTDOWN_MASK,
+ };
+ 
++/* The two fields sit in another register, and at other bits. */
++static const struct axp20x_info axp717_info = {
++	.reg = AXP717_PEK_KEY,
++	.startup_time = axp717_startup_time,
++	.startup_mask = GENMASK(1, 0),
++	.shutdown_time = shutdown_time,
++	.shutdown_mask = GENMASK(3, 2),
++};
++
+ static ssize_t axp20x_show_attr(struct device *dev,
+ 				const struct axp20x_time *time,
+ 				unsigned int mask, char *buf)
+@@ -93,7 +112,7 @@ static ssize_t axp20x_show_attr(struct device *dev,
+ 	unsigned int val;
+ 	int ret, i;
+ 
+-	ret = regmap_read(axp20x_pek->axp20x->regmap, AXP20X_PEK_KEY, &val);
++	ret = regmap_read(axp20x_pek->axp20x->regmap, axp20x_pek->info->reg, &val);
+ 	if (ret != 0)
+ 		return ret;
+ 
+@@ -155,7 +174,7 @@ static ssize_t axp20x_store_attr(struct device *dev,
+ 	}
+ 
+ 	idx <<= ffs(mask) - 1;
+-	ret = regmap_update_bits(axp20x_pek->axp20x->regmap, AXP20X_PEK_KEY,
++	ret = regmap_update_bits(axp20x_pek->axp20x->regmap, axp20x_pek->info->reg,
+ 				 mask, idx);
+ 	if (ret != 0)
+ 		return -EINVAL;
+@@ -321,6 +340,9 @@ static int axp20x_pek_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	axp20x_pek->info = (struct axp20x_info *)match->driver_data;
++	/* Its cell keeps the older chips' name, so the match cannot tell. */
++	if (axp20x_pek->axp20x->variant == AXP717_ID)
++		axp20x_pek->info = (struct axp20x_info *)&axp717_info;
+ 
+ 	platform_set_drvdata(pdev, axp20x_pek);
+ 
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -222,6 +222,7 @@ static const struct regmap_range axp717_writeable_ranges[] = {
+ 	regmap_reg_range(AXP717_PMU_FAULT, AXP717_MODULE_EN_CONTROL_1),
+ 	regmap_reg_range(AXP717_MIN_SYS_V_CONTROL, AXP717_BOOST_CONTROL),
+ 	regmap_reg_range(AXP717_VSYS_V_POWEROFF, AXP717_VSYS_V_POWEROFF),
++	regmap_reg_range(AXP717_PEK_KEY, AXP717_PEK_KEY),
+ 	regmap_reg_range(AXP717_IRQ0_EN, AXP717_IRQ4_EN),
+ 	regmap_reg_range(AXP717_IRQ0_STATE, AXP717_IRQ4_STATE),
+ 	regmap_reg_range(AXP717_TS_PIN_CFG, AXP717_TS_PIN_CFG),
+--- a/include/linux/mfd/axp20x.h
++++ b/include/linux/mfd/axp20x.h
+@@ -129,6 +129,7 @@ enum axp20x_variants {
+ #define AXP717_MODULE_EN_CONTROL_2	0x19
+ #define AXP717_BOOST_CONTROL		0x1e
+ #define AXP717_VSYS_V_POWEROFF		0x24
++#define AXP717_PEK_KEY			0x26
+ #define AXP717_IRQ0_EN			0x40
+ #define AXP717_IRQ1_EN			0x41
+ #define AXP717_IRQ2_EN			0x42

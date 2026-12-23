@@ -63,7 +63,7 @@ row is from another unit or is an estimate, it says so.
 
 | # | Stage | Time | Needed? |
 | ---: | --- | ---: | --- |
-| 0 | Power key held until the SoC leaves reset | unknown, in no log | The power chip's key time is a setting. **Measure first** |
+| 0 | Power key held until the SoC leaves reset | unknown, in no log | The power chip's hold time is a setting: 1 s by default, 128 ms at the shortest. [Source only](POWER_KEY.md) |
 | 1 | Boot ROM: finds the card at 400 kHz, reads the 40 KiB first stage | inside row 5 | Yes. It is in the chip |
 | 2 | First stage: clocks, rails, RAM type, geometry and read calibration | inside row 5 | Yes, live at every start (dani's rule) |
 | 3 | First stage: sets the card up again, reads 433 KB with the CPU moving each word, then copies 431 KB one byte at a time, without caches | inside row 5. The copy alone 60 to 128 ms (estimate, [LOADER_START](LOADER_START.md)) | **The reading is needed, the copy is not** |
