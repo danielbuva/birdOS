@@ -890,6 +890,35 @@ whose size is no power of two (mGBA copies it), and one pirate cartridge starts 
 what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
 instead of 752. Owed on A: cold and warm starts, memory, a Pokémon game's clock and battery, resume.
 
+### What a RetroArch start leaves out
+
+2026-12-23, host only, **not on main and on no unit**. On A at 1416 MHz a Game Boy game shows its first picture
+241 ms after the press when everything is in memory. About half of that was work no game asked for.
+[bird-lean.patch](../tools/system/bird-lean.patch) takes it out for every RetroArch system:
+
+| Before, at every start | Now |
+| --- | --- |
+| All 35 core descriptions read and parsed, twice | One. The rest when a menu page asks about another core |
+| The core opened, asked its name, closed, opened again | Opened once |
+| Five searches for pads, keys and mice by libudev, about 1,500 opened files | `bird-dev`'s records, about 30 ([bird-udev.h](../tools/system/bird-udev.h)) |
+| Keyboard layouts compiled, 31 files, on the panel | Only with a keyboard that has letters or digits |
+| 256 letters drawn for each of four fonts, and the 2 MB font file read four times | Letters when a text needs them, the file mapped once |
+| 14 icons read, unpacked and uploaded, 3.6 MB | When the first message, indicator or volume bar is about to show |
+| A second connection to PipeWire for a microphone | When a core opens a microphone |
+
+A full start on the x86 host, against a headless screen: 387 opened files before, 304 now (this host has no input
+devices, so the search isn't in there), and 45 million instructions in FreeType became 7. The menu, a message, a saved
+state, pause, fast-forward and the volume bar look the same to the pixel in both builds.
+[check-input.py](../tools/system/check-input.py) played 340 scripts with pads, a keyboard and a mouse that come and
+go, and both builds read the same in every frame. A pad's place as player one follows libudev's order
+([test](../kernel/rocknix/tests/test-bird-udev.py)).
+
+**Needs a unit:** the time, ten warm starts each; a USB keyboard typing in the menu's search, plugged in before and
+after the start; two pads; the message after saving a position.
+
+**Left in, with a reason:** Mesa's own search for the display device (ten walks through `/sys/dev/char`, about 30 ms of the
+trace, in libdrm), 27 shared libraries (about 24 ms), PipeWire's ten client modules.
+
 ### Arcade games: names, files and graphics
 
 2026-12-23, host only, **not on main and on no unit**. From loading FBNeo to its first picture, before and now,

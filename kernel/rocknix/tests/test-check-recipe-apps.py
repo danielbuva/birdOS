@@ -47,9 +47,9 @@ def archive(path, members):
 PATCHES = """
 h700-pad bird-session bird-resume bird-publish bird-exit rewind bird-media
 bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
-bird-pipewire bird-pace bird-exact bird-input bird-repeat bird-arrive
+bird-pipewire bird-pace bird-exact bird-input bird-repeat bird-arrive bird-lean
 """.split()
-HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev".split()
 
 with tempfile.TemporaryDirectory() as tmp:
     checkout = Path(tmp) / "checkout"
@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # The achievements app keeps its patch and headers beside its own source.
     cheevos = checkout / "cheevos"
     (cheevos / "emulator").mkdir(parents=True)
-    following = previous.replace("stage=bird-arrive", "stage=achievements")
+    following = previous.replace("stage=bird-lean", "stage=achievements")
     (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", previous, following))
     (cheevos / "emulator/bird-cheevos.h").write_text("cheevos fixture\n")
     (cheevos / "store.h").write_text("store fixture\n")

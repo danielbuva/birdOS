@@ -69,10 +69,11 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-input.patch"
     recipe_git_apply "$recipe/bird-repeat.patch"
     recipe_git_apply "$recipe/bird-arrive.patch"
+    recipe_git_apply "$recipe/bird-lean.patch"
     recipe_git_apply "$cheevos/emulator/retroarch.patch"
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" .
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
 }
