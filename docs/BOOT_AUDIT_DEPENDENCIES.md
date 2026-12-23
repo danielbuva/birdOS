@@ -1,0 +1,107 @@
+# Boot audit dependency disposition (analysis, 2026-12-23)
+
+Board [expanded audit](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7986910066):
+37 review-cut, 74 review-behind-menu (including repeated names), one
+device-tree population. The build-15 instruction counts are not time.
+This inventory uses the actual Linux 7.0.11 recipe-resolved config and
+linked System.map of the clock-search trial (base `052f0c0b`, review
+`4c84ee22`) and both final DTBs. It classifies the named starts, not
+every software package. No active configuration is changed by this page.
+
+**Keep** means a concrete consumer or important compatibility/protection
+gate; **hold** means evidence is insufficient for removal/relocation;
+**candidate** means existing source evidence supports an isolated
+experiment, NOT that complete guest or board acceptance has passed.
+Do not trade a shorter boot for later first app, power/safety, accessibility,
+network/security, recovery or a changed device number.
+
+## 37 review-cut starts
+
+| Exact starts | Kernel config / source owner | Disposition |
+| --- | --- | --- |
+| `em_netlink_init` | ENERGY_MODEL + NET; kernel/power/em_netlink.c | Keep energy domain event API and scheduler/thermal/devfreq consumers. |
+| `spmi_init` | SPMI; drivers/spmi/spmi.c | Hold generic bus; board PMIC is I2C, not proof no external consumer. |
+| `qrtr_proto_init`, `qrtr_tun_init` | QRTR, QRTR_TUN; net/qrtr/af_qrtr.c, tun.c | Hold: Qualcomm transport not on either DT; tunnel registers MISC_DYNAMIC_MINOR, hence can shift others. |
+| `mdio_bus_init`, `fixed_mdio_bus_init` | MDIO_BUS, FIXED_PHY; drivers/net/phy/mdio_bus.c, fixed_phy.c | Keep shared PHY/virtual fixed-link and external USB/Ethernet routes. |
+| `pktsched_init`, `blackhole_init` | NET_SCHED; net/sched/sch_api.c, sch_blackhole.c | Keep normal queueing incl. selected fq_codel. |
+| `nexthop_init` | INET; net/ipv4/nexthop.c | Keep routing; common inet registration. |
+| `cuse_init` | CUSE, FUSE_FS; fs/fuse/cuse.c | Hold; fixed misc minor 203, module alias exists, but dynamic PortMaster/application consumer coverage incomplete. Keep FUSE and /dev/fuse. |
+| `md4_mod_init`, `crypto_md5_mod_init`, `sm3_generic_mod_init`, `des_generic_mod_init`, `sm4_init`, `michael_mic_init` | CRYPTO_MD4/MD5/SM3_GENERIC/DES/SM4_GENERIC/MICHAEL_MIC; crypto/*.c | Keep encryption/legacy network and provider compatibility. SUN8I_SS also selects DES. |
+| `asymmetric_key_init`, `x509_key_init`, `pkcs8_key_init`, `load_system_certificate_list` | ASYMMETRIC_KEY_TYPE, X509_CERTIFICATE_PARSER, PKCS8_PRIVATE_KEY_PARSER, SYSTEM_TRUSTED_KEYRING; crypto/asymmetric_keys/, certs/system_keyring.c | Keep all trust and signature checks, including signed Wi-Fi regulatory DB. |
+| `gicv5_iwb_platform_driver_init` | ARM_GIC_V5; arch/arm64/Kconfig, drivers/irqchip | Hold; arch selection restores hidden option on olddefconfig. Do not modify shared IRQ/arch dispatch. |
+| `uleds_misc_init`, `ntsync_misc_init` | LEDS_USER, NTSYNC; drivers/leds/uleds.c, drivers/misc/ntsync.c | Keep userspace LEDs/Windows compatibility; both MISC_DYNAMIC_MINOR, removal can renumber later devices. |
+| `vc3_driver_init`, `vc5_driver_init` | COMMON_CLK_VC3/VC5; drivers/clk/clk-versaclock*.c | Candidate: dedicated Renesas/IDT clock ICs absent from both board DTs. Preserve H616 clock provider. |
+| `blackhole_netdev_init` | NET; drivers/net/loopback.c | Keep invalidated-destination network core, used by inet blackhole device. |
+| `sun4i_mdio_driver_init` | MDIO_SUN4I; drivers/net/mdio/mdio-sun4i.c | Candidate: legacy A10-compatible MDIO node absent, not shared MDIO_BUS/FIXED_PHY. |
+| `gpio_keys_polled_driver_init`, `adc_joystick_driver_init` | KEYBOARD_GPIO_POLLED, JOYSTICK_ADC; drivers/input/keyboard/gpio_keys_polled.c, joystick/adc-joystick.c | Candidate: both DTs use IRQ keys and rocknix-singleadc-joypad. Keep GPIO/IIO/GPADC/HID and force feedback. |
+| `dt_cpufreq_platdrv_init` | CPUFREQ_DT, CPUFREQ_DT_PLATDEV; drivers/cpufreq/cpufreq-dt*.c | Keep H700's actual Allwinner NVMEM-selected OPP driver. |
+| `arch_timer_mmio_acpi_drv_init` | ARM_ARCH_TIMER; drivers/clocksource/arm_arch_timer_mmio.c | Hold source guard proposal; ACPI is off, shared timer must remain. Needs clocksource/time checks, not config-only removal. |
+| `platform_mhu_driver_init` | PLATFORM_MHU; drivers/mailbox/platform_mhu.c | Candidate: Meson GXBB mailbox only; no node in either DT. |
+| `stm_core_init` | STM; drivers/hwtracing/stm/core.c | Hold isolated candidate: no selected STM sources/protocols, but trace compatibility/configfs and full device numbers must be preserved. |
+| `sdam_driver_init` | NVMEM_SPMI_SDAM; drivers/nvmem/qcom-spmi-sdam.c | Candidate: Qualcomm SDAM only, no matching DT; retain shared NVMEM and SPMI. |
+| `gact_init_module`, `mirred_init_module` | NET_ACT_GACT/MIRRED; net/sched/act_*.c | Keep traffic control/policy and normal network capabilities. |
+| `ip_auto_config` | IP_PNP; net/ipv4/ipconfig.c | Hold: local-card boot ordinarily returns after proc registration; preserve custom/recovery IP capability pending owner decision. |
+
+## 74 review-behind-menu starts
+
+| Exact starts | Kernel config / source owner | Disposition |
+| --- | --- | --- |
+| `inet_frag_wq_init`, `inet_init`, `inet_blackhole_dev_init`, `tcp_congestion_default` | INET; net/ipv4/inet_fragment.c, af_inet.c, devinet.c, tcp_cong.c | Keep shared IPv4/route/default BBR. Native PID1 starts loopback for RetroArch command traffic and local sockets. |
+| `genl_init`, `net_dev_init`, `netdev_genl_init`, `sock_diag_init` | NET; net/netlink/genetlink.c, net/core/{dev,netdev-genl,sock_diag}.c | Keep generic netlink and network devices; bird-dev AF_NETLINK and network services. |
+| `thermal_init`, `ths_driver_init` | THERMAL, SUN8I_THERMAL; drivers/thermal/ | Keep H616 thermal/cooling, safety throughout boot. |
+| `usb_common_init`, `usb_init`, `usb_udc_init`, `usb_roles_init` | USB_COMMON, USB, USB_GADGET, USB_ROLE_SWITCH; drivers/usb/ | Keep USB recovery/card export, attached accessories and gadget role readiness. |
+| `usb_phy_generic_init` | NOP_USB_XCEIV; drivers/usb/phy/phy-generic.c | Keep: active Sunxi MUSB driver programmatically registers it at sunxi.c:764, despite no DT compatible. |
+| `usb_conn_driver_init`, `usb_extcon_driver_init` | USB_CONN_GPIO, EXTCON_USB_GPIO; drivers/usb/common/usb-conn-gpio.c, drivers/extcon/extcon-usb-gpio.c | Hold: no matching static nodes; runtime role/PHY and recovery path must be tested before changing. |
+| `sun4i_usb_phy_driver_init`, `musb_driver_init`, `sunxi_musb_driver_init`, `gadget_cfs_init` | PHY_SUN4I_USB, USB_MUSB_HDRC, USB_MUSB_SUNXI, USB_CONFIGFS; drivers/phy/allwinner/, drivers/usb/{musb,gadget} | Keep active USB PHY/MUSB and signed repair/export (bird-usb-link.sh, bird-card-mode.sh). |
+| `cec_devnode_init`, `cec_gpio_pdrv_init` | CEC_CORE, CEC_GPIO; drivers/media/cec/ | Keep CEC core; hold GPIO specific provider pending accessory/overlays, no matching static node. |
+| `devfreq_init`, `devfreq_simple_ondemand_init`, `devfreq_performance_init`, `devfreq_powersave_init`, `devfreq_userspace_init` | PM_DEVFREQ and four governors; drivers/devfreq/ | Keep Panfrost's selected cooling/simple_ondemand and birdOS selectable performance/powersave/userspace paths. |
+| `devfreq_event_init`, `devfreq_passive_init` | PM_DEVFREQ_EVENT, DEVFREQ_GOV_PASSIVE; drivers/devfreq/ | Candidate config experiments only; no selected event subdriver or current Panfrost passive use. Retain event/thermal provider if any consumer. |
+| `init_soundcore`, `alsa_sound_init`, `alsa_timer_init`, `alsa_pcm_init`, `snd_soc_init` | SOUND, SND, SND_TIMER, SND_PCM, SND_SOC; sound/sound_core.c, sound/core/, sound/soc/ | Keep first-app PCM, sound class/major/timers, ASoC, exact sound IDs. |
+| `alsa_seq_device_init`, `alsa_seq_init`, `alsa_seq_dummy_init` | SND_SEQ_DEVICE, SND_SEQUENCER, SND_SEQ_DUMMY; sound/core/seq/ | Keep MIDI/UMP, USB MIDI v2 and applications; dummy-through candidate only after proving module autoload & enumeration. |
+| `alsa_sound_last_init` | SND built-in; sound/last.c | Hold: boot-list logging only, but diagnostic contract and simple owner review required. |
+| `tc_filter_init` | NET_CLS; net/sched/cls_api.c | Keep packet policy, not startup-only work. |
+| `ethnl_init` | ETHTOOL_NETLINK; net/ethtool/netlink.c | Keep supported adapter/link configuration and diagnostics. |
+| `af_unix_init` | UNIX; net/unix/af_unix.c | Keep supervisor, D-Bus, local application IPC. |
+| `netdev_led_trigger_init` | LEDS_TRIGGER_NETDEV; drivers/leds/trigger/ledtrig-netdev.c | Hold: accessible user/accessory indicator may use it. |
+| `dw8250_platform_driver_init` | SERIAL_8250_DW; drivers/tty/serial/8250/8250_dw.c | Keep boot/BT UART and numbering. |
+| `sun4i_tv_platform_driver_init` | DRM_SUN4I; drivers/gpu/drm/sun4i/sun4i_tv.c | Hold separate old A10 TV encoder source split; never drop shared DRM. |
+| `sun8i_dw_hdmi_init` | DRM_SUN8I_DW_HDMI; drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c | Keep HDMI connected-at-boot and stable card/display IDs. |
+| `snd_dw_hdmi_driver_init` (AHB, GP, I2S: three linked registrations) | DRM_DW_HDMI_AHB_AUDIO/GP_AUDIO/I2S_AUDIO; drivers/gpu/drm/bridge/synopsys/ | Keep until owner verifies actual hardware config selects route; not just static DT label. |
+| `panfrost_driver_init` | DRM_PANFROST; drivers/gpu/drm/panfrost/ | Keep first-app GPU and devfreq/thermal; owner readiness explicitly waits. |
+| `thermal_mmio_driver_init` | THERMAL_MMIO; drivers/thermal/thermal_mmio.c | Candidate: Amazon AL-only match absent on both boards; retain THS, thermal core, cooling. |
+| `hid_init`, `hid_generic_init` | HID, HID_GENERIC; drivers/hid/ | Keep USB/BT controllers/accessibility. |
+| `sun8i_a33_mbus_driver_init` | ARM_SUN8I_A33_MBUS_DEVFREQ; drivers/devfreq/sun8i-a33-mbus.c | Candidate: dedicated H5/A64 matches only, both actual H700 DTs lack these; retain memory clocks/interconnect and GPU. |
+| `sun20i_gpadc_driver_init` | SUN20I_GPADC; drivers/iio/adc/sun20i-gpadc-iio.c | Keep actual analog controller input and IIO. |
+| `hdmi_codec_driver_init`, `sun4i_codec_driver_init`, `sun4i_i2s_driver_init` | SND_SOC_HDMI_CODEC, SND_SUN4I_CODEC, SND_SUN4I_I2S; sound/soc/{codecs,sunxi}/ | Keep internal and HDMI audio/connected first-app identities. |
+| `sun4i_spdif_driver_init` | SND_SUN4I_SPDIF; sound/soc/sunxi/sun4i-spdif.c | Hold dedicated disabled node experiment, preserve IEC958/USB/HDMI and owner audio proof. |
+| `nf_conntrack_standalone_init`, `nf_log_syslog_init`, `nf_nat_init`, `xt_init`, `tcpudp_mt_init`, `xt_nat_init`, `nf_defrag_init` (IPv4 and IPv6) | NF_CONNTRACK, NF_LOG_SYSLOG, NF_NAT, NETFILTER_XTABLES (including TCP/UDP matcher), NETFILTER_XT_NAT, NF_DEFRAG_IPV4/IPV6; net/netfilter/, net/{ipv4,ipv6}/netfilter/ | Keep firewall, address translation, packet policy, logging and ordering; no changes to protections. |
+| `sysctl_ipv4_init`, `inet_diag_init`, `tcp_diag_init`, `inet6_init`, `packet_init` | SYSCTL, INET_DIAG/INET_TCP_DIAG, IPV6, PACKET; net/{ipv4,ipv6,packet}/ | Keep configuration, diagnostics and dual-stack/network accessory compatibility. |
+| `tcp_bpf_v4_build_proto`, `udp_bpf_v4_build_proto` | NET_SOCK_MSG, BPF_SYSCALL; net/ipv4/{tcp_bpf,udp_bpf}.c | Keep stable socket/BPF functionality and protections. |
+
+## Device tree population (analysis)
+
+`of_platform_default_populate_init` is the 112th listed start
+(drivers/of/platform.c, OF). Both exact overlaid DTBs match the recipe
+(cd9d26485537…, 2b9331a65045…); each has 266 nodes, 104 with compatible
+properties, 79 effectively enabled and 25 effectively disabled. The
+existing population code skips nodes without required compatible, known
+skipped or previously populated nodes, and refuses unavailable devices
+(including parent bus recursion). Disabled DT nodes do not each create a
+platform device. Conversely, the active MUSB generic PHY is created
+programmatically, not from a matching DT. Do not infer board capability
+from a count, delete symbols/aliases/overlays, or remove enabled nodes
+without verified consumers. Both panel variants, HDMI branch, crashlog,
+DRAM supply, UART1/BT and thermal overlays must continue to match.
+
+## Experiment gate
+
+Use isolated configs and compare full actually linked Image/compressed
+bytes, module inventory, DTB hashes; do not apply a group by default.
+The pinned H700 QEMU model is the next gate for both panel trees and
+three PMIC bus speeds, before complete source SYSTEM guest boot/recovery
+and owner hardware/accessory tests. Compare complete char/block classes,
+`/proc/devices`, `/proc/misc`, tty/DRM/audio/input identities, not just
+whether /init starts. Preserve the fixed 23 built-in contract, stable
+input event0–4, codec, GPU and display, MMC and serial, plus attached USB/
+BT/accessibility, HDMI/audio, Wi-Fi, offline repair and crashlog.
+Do not make an absence-of-source evidence claim about downloaded ports.
