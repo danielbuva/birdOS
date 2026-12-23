@@ -28,6 +28,7 @@
 #define ACTION_PROBLEM_REPORT 20
 #define ACTION_WIFI 21
 #define ACTION_SLEEP 22
+#define ACTION_OPEN_APP 23
 
 #define MENU_INFO_RESERVE 0U
 
@@ -60,45 +61,49 @@
 #define MENU_NODE_FAVORITES 10U
 #define MENU_NODE_PLAY_SYSTEMS 11U
 #define MENU_NODE_PLAY_PORTS 12U
-#define MENU_NODE_MANAGE_CONTENT 13U
-#define MENU_NODE_MANAGE_SOFTWARE 14U
-#define MENU_NODE_MANAGE_APPEARANCE 15U
-#define MENU_NODE_MANAGE_HARDWARE 16U
-#define MENU_NODE_MANAGE_NETWORK 17U
-#define MENU_NODE_MANAGE_SYSTEM 18U
-#define MENU_NODE_QUIT_SLEEP 19U
-#define MENU_NODE_QUIT_RESTART 20U
-#define MENU_NODE_QUIT_SHUTDOWN 21U
-#define MENU_NODE_PLAY_PORTS_INSTALLED 22U
-#define MENU_NODE_PLAY_PORTS_PORTMASTER 23U
-#define MENU_NODE_MANAGE_CONTENT_SAVES 24U
-#define MENU_NODE_MANAGE_CONTENT_RECENT 25U
-#define MENU_NODE_MANAGE_SOFTWARE_UPDATES 26U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES 27U
-#define MENU_NODE_MANAGE_HARDWARE_DISPLAY 28U
-#define MENU_NODE_MANAGE_HARDWARE_TESTER 29U
-#define MENU_NODE_MANAGE_HARDWARE_BATTERY 30U
-#define MENU_NODE_MANAGE_NETWORK_WIFI 31U
-#define MENU_NODE_MANAGE_NETWORK_BLUETOOTH 32U
-#define MENU_NODE_MANAGE_SYSTEM_INFORMATION 33U
-#define MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS 34U
-#define MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT 35U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_1 36U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_2 37U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_3 38U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_4 39U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_5 40U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_6 41U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_7 42U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_8 43U
-#define MENU_NODE_MANAGE_APPEARANCE_TILES_9 44U
-#define MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING 45U
-#define MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT 46U
-#define MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH 47U
-#define MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER 48U
-#define MENU_NODE_MANAGE_SYSTEM_INFORMATION_RESERVE 49U
-#define MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT 50U
-#define MENU_NODE_COUNT 51U
+#define MENU_NODE_CREATE_ART 13U
+#define MENU_NODE_CREATE_MUSIC 14U
+#define MENU_NODE_CREATE_WRITING 15U
+#define MENU_NODE_MANAGE_CONTENT 16U
+#define MENU_NODE_MANAGE_SOFTWARE 17U
+#define MENU_NODE_MANAGE_APPEARANCE 18U
+#define MENU_NODE_MANAGE_HARDWARE 19U
+#define MENU_NODE_MANAGE_NETWORK 20U
+#define MENU_NODE_MANAGE_SYSTEM 21U
+#define MENU_NODE_QUIT_SLEEP 22U
+#define MENU_NODE_QUIT_RESTART 23U
+#define MENU_NODE_QUIT_SHUTDOWN 24U
+#define MENU_NODE_PLAY_PORTS_INSTALLED 25U
+#define MENU_NODE_PLAY_PORTS_PORTMASTER 26U
+#define MENU_NODE_MANAGE_CONTENT_SAVES 27U
+#define MENU_NODE_MANAGE_CONTENT_RECENT 28U
+#define MENU_NODE_MANAGE_SOFTWARE_UPDATES 29U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES 30U
+#define MENU_NODE_MANAGE_HARDWARE_DISPLAY 31U
+#define MENU_NODE_MANAGE_HARDWARE_TESTER 32U
+#define MENU_NODE_MANAGE_HARDWARE_BATTERY 33U
+#define MENU_NODE_MANAGE_NETWORK_WIFI 34U
+#define MENU_NODE_MANAGE_NETWORK_BLUETOOTH 35U
+#define MENU_NODE_MANAGE_SYSTEM_INFORMATION 36U
+#define MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS 37U
+#define MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT 38U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_1 39U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_2 40U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_3 41U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_4 42U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_5 43U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_6 44U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_7 45U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_8 46U
+#define MENU_NODE_MANAGE_APPEARANCE_TILES_9 47U
+#define MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING 48U
+#define MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT 49U
+#define MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH 50U
+#define MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER 51U
+#define MENU_NODE_MANAGE_SYSTEM_INFORMATION_RESERVE 52U
+#define MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT 53U
+#define MENU_NODE_COUNT 54U
+#define MENU_APPS 32U
 #define MENU_PAGE_MAX 9U
 #define MENU_TILES 9U
 #define MENU_ROOTS 10U /* nodes 1 to this */
@@ -108,12 +113,13 @@ struct menu_node {
     const char *label;
     const char *key;  /* its name in choices.txt */
     const char *part; /* the optional part it needs, or 0 */
-    const char *app;  /* its line in recent.txt if opening it counts, or 0 */
+    const char *app;  /* the address of an app, or 0 */
     unsigned char kind;
     unsigned char target; /* a list, an action, a setting or an info */
     unsigned char parent;
     unsigned char first; /* its rows are neighbours */
     unsigned char count;
+    unsigned char recent; /* opening it counts as activity */
 };
 
 struct menu_choice {
@@ -126,58 +132,62 @@ struct menu_setting {
     unsigned count;
 };
 
-static const struct menu_node menu_node[MENU_NODE_COUNT] = {
-    [MENU_NODE_HOME] = {"HOME", 0, 0, 0, MENU_KIND_PAGE, 0, 0, 1, 10},
-    [MENU_NODE_PLAY] = {"PLAY", "menu-play", 0, 0, MENU_KIND_PAGE, 0, 0, 11, 2},
-    [MENU_NODE_LISTEN] = {"LISTEN", "menu-listen", 0, 0, MENU_KIND_LIST, MENU_LIST_LISTEN, 0, 0, 0},
-    [MENU_NODE_READ] = {"READ", "menu-read", 0, 0, MENU_KIND_LIST, MENU_LIST_READ, 0, 0, 0},
-    [MENU_NODE_WATCH] = {"WATCH", "menu-watch", 0, 0, MENU_KIND_LIST, MENU_LIST_WATCH, 0, 0, 0},
-    [MENU_NODE_CREATE] = {"CREATE", "menu-create", 0, 0, MENU_KIND_PAGE, 0, 0, 0, 0},
-    [MENU_NODE_TOOLS] = {"TOOLS", "menu-tools", 0, 0, MENU_KIND_PAGE, 0, 0, 0, 0},
-    [MENU_NODE_RECENT] = {"RECENT", "menu-recent", 0, 0, MENU_KIND_LIST, MENU_LIST_RECENT, 0, 0, 0},
-    [MENU_NODE_MANAGE] = {"MANAGE", "menu-manage", 0, 0, MENU_KIND_PAGE, 0, 0, 13, 6},
-    [MENU_NODE_QUIT] = {"QUIT", "menu-quit", 0, 0, MENU_KIND_PAGE, 0, 0, 19, 3},
-    [MENU_NODE_FAVORITES] = {"FAVORITES", "menu-favorites", 0, 0, MENU_KIND_LIST, MENU_LIST_FAVORITES, 0, 0, 0},
-    [MENU_NODE_PLAY_SYSTEMS] = {"SYSTEMS", "menu-play-systems", 0, 0, MENU_KIND_LIST, MENU_LIST_SYSTEMS, 1, 0, 0},
-    [MENU_NODE_PLAY_PORTS] = {"PORTS", "menu-play-ports", 0, 0, MENU_KIND_PAGE, 0, 1, 22, 2},
-    [MENU_NODE_MANAGE_CONTENT] = {"CONTENT", "menu-manage-content", 0, 0, MENU_KIND_PAGE, 0, 8, 24, 2},
-    [MENU_NODE_MANAGE_SOFTWARE] = {"SOFTWARE", "menu-manage-software", 0, 0, MENU_KIND_PAGE, 0, 8, 26, 1},
-    [MENU_NODE_MANAGE_APPEARANCE] = {"APPEARANCE", "menu-manage-appearance", 0, 0, MENU_KIND_PAGE, 0, 8, 27, 1},
-    [MENU_NODE_MANAGE_HARDWARE] = {"HARDWARE", "menu-manage-hardware", 0, 0, MENU_KIND_PAGE, 0, 8, 28, 3},
-    [MENU_NODE_MANAGE_NETWORK] = {"NETWORK", "menu-manage-network", 0, 0, MENU_KIND_PAGE, 0, 8, 31, 2},
-    [MENU_NODE_MANAGE_SYSTEM] = {"SYSTEM", "menu-manage-system", 0, 0, MENU_KIND_PAGE, 0, 8, 33, 2},
-    [MENU_NODE_QUIT_SLEEP] = {"SLEEP", "menu-quit-sleep", 0, 0, MENU_KIND_OPEN, ACTION_SLEEP, 9, 0, 0},
-    [MENU_NODE_QUIT_RESTART] = {"RESTART", "menu-quit-restart", 0, 0, MENU_KIND_POWER, ACTION_REBOOT, 9, 0, 0},
-    [MENU_NODE_QUIT_SHUTDOWN] = {"SHUTDOWN", "menu-quit-shutdown", 0, 0, MENU_KIND_POWER, ACTION_SHUTDOWN, 9, 0, 0},
-    [MENU_NODE_PLAY_PORTS_INSTALLED] = {"INSTALLED", "menu-play-ports-installed", 0, 0, MENU_KIND_LIST, MENU_LIST_PORTS, 12, 0, 0},
-    [MENU_NODE_PLAY_PORTS_PORTMASTER] = {"PORTMASTER", "menu-play-ports-portmaster", "portmaster-runtime", "app:portmaster", MENU_KIND_OPEN, ACTION_PORTMASTER, 12, 0, 0},
-    [MENU_NODE_MANAGE_CONTENT_SAVES] = {"SAVES", "menu-manage-content-saves", 0, 0, MENU_KIND_PAGE, 0, 13, 35, 1},
-    [MENU_NODE_MANAGE_CONTENT_RECENT] = {"RECENT LIST", "menu-manage-content-recent", 0, 0, MENU_KIND_SETTING, SETTING_RECENT_GAMES, 13, 0, 0},
-    [MENU_NODE_MANAGE_SOFTWARE_UPDATES] = {"UPDATES", "menu-manage-software-updates", 0, 0, MENU_KIND_OPEN, ACTION_UPDATE, 14, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES] = {"HOME TILES", "menu-manage-appearance-tiles", 0, 0, MENU_KIND_PAGE, 0, 15, 36, 9},
-    [MENU_NODE_MANAGE_HARDWARE_DISPLAY] = {"DISPLAY", "menu-manage-hardware-display", 0, 0, MENU_KIND_PAGE, 0, 16, 45, 1},
-    [MENU_NODE_MANAGE_HARDWARE_TESTER] = {"INPUT TESTER", "menu-manage-hardware-tester", 0, "app:input-tester", MENU_KIND_OPEN, ACTION_INPUT_TESTER, 16, 0, 0},
-    [MENU_NODE_MANAGE_HARDWARE_BATTERY] = {"BATTERY", "menu-manage-hardware-battery", 0, 0, MENU_KIND_PAGE, 0, 16, 46, 3},
-    [MENU_NODE_MANAGE_NETWORK_WIFI] = {"WI-FI", "menu-manage-network-wifi", "wifi", 0, MENU_KIND_OPEN, ACTION_WIFI, 17, 0, 0},
-    [MENU_NODE_MANAGE_NETWORK_BLUETOOTH] = {"BLUETOOTH", "menu-manage-network-bluetooth", "bluetooth", 0, MENU_KIND_OPEN, ACTION_BLUETOOTH, 17, 0, 0},
-    [MENU_NODE_MANAGE_SYSTEM_INFORMATION] = {"INFORMATION", "menu-manage-system-information", 0, 0, MENU_KIND_PAGE, 0, 18, 49, 1},
-    [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS] = {"DIAGNOSTICS", "menu-manage-system-diagnostics", 0, 0, MENU_KIND_PAGE, 0, 18, 50, 1},
-    [MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT] = {"IMPORT SAVES", "menu-manage-content-saves-import", "save-import", 0, MENU_KIND_OPEN, ACTION_IMPORT_SAVES, 24, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_1] = {"TILE 1", "menu-manage-appearance-tiles-1", 0, 0, MENU_KIND_SETTING, SETTING_TILE_1, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_2] = {"TILE 2", "menu-manage-appearance-tiles-2", 0, 0, MENU_KIND_SETTING, SETTING_TILE_2, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_3] = {"TILE 3", "menu-manage-appearance-tiles-3", 0, 0, MENU_KIND_SETTING, SETTING_TILE_3, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_4] = {"TILE 4", "menu-manage-appearance-tiles-4", 0, 0, MENU_KIND_SETTING, SETTING_TILE_4, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_5] = {"TILE 5", "menu-manage-appearance-tiles-5", 0, 0, MENU_KIND_SETTING, SETTING_TILE_5, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_6] = {"TILE 6", "menu-manage-appearance-tiles-6", 0, 0, MENU_KIND_SETTING, SETTING_TILE_6, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_7] = {"TILE 7", "menu-manage-appearance-tiles-7", 0, 0, MENU_KIND_SETTING, SETTING_TILE_7, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_8] = {"TILE 8", "menu-manage-appearance-tiles-8", 0, 0, MENU_KIND_SETTING, SETTING_TILE_8, 27, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES_9] = {"TILE 9", "menu-manage-appearance-tiles-9", 0, 0, MENU_KIND_SETTING, SETTING_TILE_9, 27, 0, 0},
-    [MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING] = {"MENU DIMMING", "menu-manage-hardware-display-dimming", 0, 0, MENU_KIND_SETTING, SETTING_MENU_DIM, 28, 0, 0},
-    [MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT] = {"CHARGE LIMIT", "menu-manage-hardware-battery-limit", 0, 0, MENU_KIND_SETTING, SETTING_CHARGE_LIMIT, 30, 0, 0},
-    [MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH] = {"PASSTHROUGH", "menu-manage-hardware-battery-passthrough", 0, 0, MENU_KIND_SETTING, SETTING_PASSTHROUGH, 30, 0, 0},
-    [MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER] = {"POWER", "menu-manage-hardware-battery-power", 0, 0, MENU_KIND_SETTING, SETTING_POWER_MODE, 30, 0, 0},
-    [MENU_NODE_MANAGE_SYSTEM_INFORMATION_RESERVE] = {"RAM RESERVE", "menu-manage-system-information-reserve", 0, 0, MENU_KIND_INFO, MENU_INFO_RESERVE, 33, 0, 0},
-    [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT] = {"PROBLEM REPORT", "menu-manage-system-diagnostics-report", 0, 0, MENU_KIND_OPEN, ACTION_PROBLEM_REPORT, 34, 0, 0},
+/* The launcher fills the last ones with the rows of installed apps. */
+static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {
+    [MENU_NODE_HOME] = {"HOME", 0, 0, 0, MENU_KIND_PAGE, 0, 0, 1, 10, 0},
+    [MENU_NODE_PLAY] = {"PLAY", "menu-play", 0, 0, MENU_KIND_PAGE, 0, 0, 11, 2, 0},
+    [MENU_NODE_LISTEN] = {"LISTEN", "menu-listen", 0, 0, MENU_KIND_LIST, MENU_LIST_LISTEN, 0, 0, 0, 0},
+    [MENU_NODE_READ] = {"READ", "menu-read", 0, 0, MENU_KIND_LIST, MENU_LIST_READ, 0, 0, 0, 0},
+    [MENU_NODE_WATCH] = {"WATCH", "menu-watch", 0, 0, MENU_KIND_LIST, MENU_LIST_WATCH, 0, 0, 0, 0},
+    [MENU_NODE_CREATE] = {"CREATE", "menu-create", 0, 0, MENU_KIND_PAGE, 0, 0, 13, 3, 0},
+    [MENU_NODE_TOOLS] = {"TOOLS", "menu-tools", 0, 0, MENU_KIND_PAGE, 0, 0, 0, 0, 0},
+    [MENU_NODE_RECENT] = {"RECENT", "menu-recent", 0, 0, MENU_KIND_LIST, MENU_LIST_RECENT, 0, 0, 0, 0},
+    [MENU_NODE_MANAGE] = {"MANAGE", "menu-manage", 0, 0, MENU_KIND_PAGE, 0, 0, 16, 6, 0},
+    [MENU_NODE_QUIT] = {"QUIT", "menu-quit", 0, 0, MENU_KIND_PAGE, 0, 0, 22, 3, 0},
+    [MENU_NODE_FAVORITES] = {"FAVORITES", "menu-favorites", 0, 0, MENU_KIND_LIST, MENU_LIST_FAVORITES, 0, 0, 0, 0},
+    [MENU_NODE_PLAY_SYSTEMS] = {"SYSTEMS", "menu-play-systems", 0, 0, MENU_KIND_LIST, MENU_LIST_SYSTEMS, 1, 0, 0, 0},
+    [MENU_NODE_PLAY_PORTS] = {"PORTS", "menu-play-ports", 0, 0, MENU_KIND_PAGE, 0, 1, 25, 2, 0},
+    [MENU_NODE_CREATE_ART] = {"ART", "menu-create-art", 0, 0, MENU_KIND_PAGE, 0, 5, 0, 0, 0},
+    [MENU_NODE_CREATE_MUSIC] = {"MUSIC", "menu-create-music", 0, 0, MENU_KIND_PAGE, 0, 5, 0, 0, 0},
+    [MENU_NODE_CREATE_WRITING] = {"WRITING", "menu-create-writing", 0, 0, MENU_KIND_PAGE, 0, 5, 0, 0, 0},
+    [MENU_NODE_MANAGE_CONTENT] = {"CONTENT", "menu-manage-content", 0, 0, MENU_KIND_PAGE, 0, 8, 27, 2, 0},
+    [MENU_NODE_MANAGE_SOFTWARE] = {"SOFTWARE", "menu-manage-software", 0, 0, MENU_KIND_PAGE, 0, 8, 29, 1, 0},
+    [MENU_NODE_MANAGE_APPEARANCE] = {"APPEARANCE", "menu-manage-appearance", 0, 0, MENU_KIND_PAGE, 0, 8, 30, 1, 0},
+    [MENU_NODE_MANAGE_HARDWARE] = {"HARDWARE", "menu-manage-hardware", 0, 0, MENU_KIND_PAGE, 0, 8, 31, 3, 0},
+    [MENU_NODE_MANAGE_NETWORK] = {"NETWORK", "menu-manage-network", 0, 0, MENU_KIND_PAGE, 0, 8, 34, 2, 0},
+    [MENU_NODE_MANAGE_SYSTEM] = {"SYSTEM", "menu-manage-system", 0, 0, MENU_KIND_PAGE, 0, 8, 36, 2, 0},
+    [MENU_NODE_QUIT_SLEEP] = {"SLEEP", "menu-quit-sleep", 0, 0, MENU_KIND_OPEN, ACTION_SLEEP, 9, 0, 0, 0},
+    [MENU_NODE_QUIT_RESTART] = {"RESTART", "menu-quit-restart", 0, 0, MENU_KIND_POWER, ACTION_REBOOT, 9, 0, 0, 0},
+    [MENU_NODE_QUIT_SHUTDOWN] = {"SHUTDOWN", "menu-quit-shutdown", 0, 0, MENU_KIND_POWER, ACTION_SHUTDOWN, 9, 0, 0, 0},
+    [MENU_NODE_PLAY_PORTS_INSTALLED] = {"INSTALLED", "menu-play-ports-installed", 0, 0, MENU_KIND_LIST, MENU_LIST_PORTS, 12, 0, 0, 0},
+    [MENU_NODE_PLAY_PORTS_PORTMASTER] = {"PORTMASTER", "menu-play-ports-portmaster", "portmaster-runtime", "app:portmaster", MENU_KIND_OPEN, ACTION_PORTMASTER, 12, 0, 0, 1},
+    [MENU_NODE_MANAGE_CONTENT_SAVES] = {"SAVES", "menu-manage-content-saves", 0, 0, MENU_KIND_PAGE, 0, 16, 38, 1, 0},
+    [MENU_NODE_MANAGE_CONTENT_RECENT] = {"RECENT LIST", "menu-manage-content-recent", 0, 0, MENU_KIND_SETTING, SETTING_RECENT_GAMES, 16, 0, 0, 0},
+    [MENU_NODE_MANAGE_SOFTWARE_UPDATES] = {"UPDATES", "menu-manage-software-updates", 0, 0, MENU_KIND_OPEN, ACTION_UPDATE, 17, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES] = {"HOME TILES", "menu-manage-appearance-tiles", 0, 0, MENU_KIND_PAGE, 0, 18, 39, 9, 0},
+    [MENU_NODE_MANAGE_HARDWARE_DISPLAY] = {"DISPLAY", "menu-manage-hardware-display", 0, 0, MENU_KIND_PAGE, 0, 19, 48, 1, 0},
+    [MENU_NODE_MANAGE_HARDWARE_TESTER] = {"INPUT TESTER", "menu-manage-hardware-tester", 0, "app:input-tester", MENU_KIND_OPEN, ACTION_INPUT_TESTER, 19, 0, 0, 1},
+    [MENU_NODE_MANAGE_HARDWARE_BATTERY] = {"BATTERY", "menu-manage-hardware-battery", 0, 0, MENU_KIND_PAGE, 0, 19, 49, 3, 0},
+    [MENU_NODE_MANAGE_NETWORK_WIFI] = {"WI-FI", "menu-manage-network-wifi", "wifi", 0, MENU_KIND_OPEN, ACTION_WIFI, 20, 0, 0, 0},
+    [MENU_NODE_MANAGE_NETWORK_BLUETOOTH] = {"BLUETOOTH", "menu-manage-network-bluetooth", "bluetooth", 0, MENU_KIND_OPEN, ACTION_BLUETOOTH, 20, 0, 0, 0},
+    [MENU_NODE_MANAGE_SYSTEM_INFORMATION] = {"INFORMATION", "menu-manage-system-information", 0, 0, MENU_KIND_PAGE, 0, 21, 52, 1, 0},
+    [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS] = {"DIAGNOSTICS", "menu-manage-system-diagnostics", 0, 0, MENU_KIND_PAGE, 0, 21, 53, 1, 0},
+    [MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT] = {"IMPORT SAVES", "menu-manage-content-saves-import", "save-import", 0, MENU_KIND_OPEN, ACTION_IMPORT_SAVES, 27, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_1] = {"TILE 1", "menu-manage-appearance-tiles-1", 0, 0, MENU_KIND_SETTING, SETTING_TILE_1, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_2] = {"TILE 2", "menu-manage-appearance-tiles-2", 0, 0, MENU_KIND_SETTING, SETTING_TILE_2, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_3] = {"TILE 3", "menu-manage-appearance-tiles-3", 0, 0, MENU_KIND_SETTING, SETTING_TILE_3, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_4] = {"TILE 4", "menu-manage-appearance-tiles-4", 0, 0, MENU_KIND_SETTING, SETTING_TILE_4, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_5] = {"TILE 5", "menu-manage-appearance-tiles-5", 0, 0, MENU_KIND_SETTING, SETTING_TILE_5, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_6] = {"TILE 6", "menu-manage-appearance-tiles-6", 0, 0, MENU_KIND_SETTING, SETTING_TILE_6, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_7] = {"TILE 7", "menu-manage-appearance-tiles-7", 0, 0, MENU_KIND_SETTING, SETTING_TILE_7, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_8] = {"TILE 8", "menu-manage-appearance-tiles-8", 0, 0, MENU_KIND_SETTING, SETTING_TILE_8, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES_9] = {"TILE 9", "menu-manage-appearance-tiles-9", 0, 0, MENU_KIND_SETTING, SETTING_TILE_9, 30, 0, 0, 0},
+    [MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING] = {"MENU DIMMING", "menu-manage-hardware-display-dimming", 0, 0, MENU_KIND_SETTING, SETTING_MENU_DIM, 31, 0, 0, 0},
+    [MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT] = {"CHARGE LIMIT", "menu-manage-hardware-battery-limit", 0, 0, MENU_KIND_SETTING, SETTING_CHARGE_LIMIT, 33, 0, 0, 0},
+    [MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH] = {"PASSTHROUGH", "menu-manage-hardware-battery-passthrough", 0, 0, MENU_KIND_SETTING, SETTING_PASSTHROUGH, 33, 0, 0, 0},
+    [MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER] = {"POWER", "menu-manage-hardware-battery-power", 0, 0, MENU_KIND_SETTING, SETTING_POWER_MODE, 33, 0, 0, 0},
+    [MENU_NODE_MANAGE_SYSTEM_INFORMATION_RESERVE] = {"RAM RESERVE", "menu-manage-system-information-reserve", 0, 0, MENU_KIND_INFO, MENU_INFO_RESERVE, 36, 0, 0, 0},
+    [MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT] = {"PROBLEM REPORT", "menu-manage-system-diagnostics-report", 0, 0, MENU_KIND_OPEN, ACTION_PROBLEM_REPORT, 37, 0, 0, 0},
 };
 
 /* Where each list lives. */

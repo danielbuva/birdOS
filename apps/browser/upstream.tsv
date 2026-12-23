@@ -1,0 +1,2 @@
+upstream	1
+file	webkit	https://wpewebkit.org/releases/wpewebkit-2.54.5.tar.xz	2.54.5	f9b8bad19d2873a5a433b2d69877319ad1d910cb10fce7d35e2ae8ac42f6f77c

@@ -1,0 +1,13 @@
+birdapp	1
+id	brattoi
+number	1
+version	0.14
+name	Brattoi
+about	A tiny AI potato. It runs on your handheld, offline.
+license	MIT
+source	https://github.com/Habbening/Brattoi
+start	window	birdos.py
+row	tools	BRATTOI
+get	help	Help answers: Granite 4.0 350M	granite-4.0-350m-Q4_0.gguf	228470176	a9db4c0ab23bb3c676f5fea5521d7a9301c577834a1cabf3430ab826fb68195a	https://huggingface.co/ibm-granite/granite-4.0-350m-GGUF/resolve/main/granite-4.0-350m-Q4_0.gguf
+get	chat	Chat: Qwen2.5 0.5B, best talker	Qwen2.5-0.5B-Instruct-Q4_0.gguf	352972352	c8cd5f37dd1235fb010c45316d4ff8af875e1a4e0ff368b4bf6cacb9053d4919	https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_0.gguf
+get	chat	Chat: SmolLM2 360M, smaller	SmolLM2-360M-Instruct-Q4_0.gguf	229733280	c3608933eb6e5763b87f769bda40c204dc158333668c7af214644fe39da58627	https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_0.gguf

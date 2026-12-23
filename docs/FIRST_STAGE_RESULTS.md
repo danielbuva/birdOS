@@ -442,6 +442,27 @@ matched Loader 1. All 42 RAM pairs, 42 SD cases, 174 additional DMA
 cases, cache, FEL and handoff checks passed. The A53 SPL counts stayed
 identical. The BL31 counts changed only in the logger.
 
+### Loader 2 on A
+
+**Measured on A, 2026-12-23**, build 15, `3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448`:
+the items below plus `spl:quiet-spl` and `restart-bl31`. One switch-on after more than a minute
+without power, then ten restarts. All came up with no failed service.
+
+| ms on the loader's counter | Loader 1 | Loader 2 |
+| --- | ---: | ---: |
+| Reading the three images | 50.8 | 20.9 to 21.1 |
+| Jump to U-Boot proper (BL31) | 28.0 | 6.6 |
+| U-Boot proper reached, restart | 160.3 | 97.8 to 98.2 |
+| U-Boot proper reached, switch-on | 177 (n=5) | 116.0 (n=1) |
+
+The short read step shows that the controller's own copying ran, and the short jump that the new
+BL31 reached RAM. What follows didn't change, kernel time: menu 139 to 141, storage 430 to 441,
+applications 790 to 810 with two of ten at 870. By this sum the menu is usable about 628 ms after a
+restart (690 with Loader 1, 900 with `fe50103b`). That total was not read off the counter.
+
+`restart-bl31` ran on the normal way, where the timer is off. A restart with it running has not
+been repeated with this loader.
+
 ### A restart that BL31 can miss
 
 **Measured on A, 2026-12-23.** The first trial from memory left the 16 s

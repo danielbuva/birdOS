@@ -60,7 +60,7 @@ def readable(value, most, what):
 
 def parse(text, packed=False):
     """app.tsv as a dict. Refuses whatever it does not know."""
-    app = dict(row=[], needs=[], folder=[], get=[], on=[], use=[], library=False)
+    app = dict(row=[], needs=[], folder=[], get=[], on=[], use=[], opens=[], library=False)
     need(text.endswith("\n") and "\r" not in text and "\0" not in text, "app.tsv needs plain lines")
     lines = text.split("\n")[:-1]
     need(lines and lines[0] == "birdapp\t1", "the first line is not 'birdapp<TAB>1'")
@@ -69,7 +69,7 @@ def parse(text, packed=False):
             key, *value = line.split("\t")
             count = {"start": (2,), "row": (2, 3), "needs": (1, 2), "get": (6,), "on": (2, 3), "library": (0,)}
             count.update({"size": (1,), "sha256": (1,)} if packed else {})
-            count.update({k: (1,) for k in (*ONCE, "folder", "use", "job", "pick") if k not in count})
+            count.update({k: (1,) for k in (*ONCE, "folder", "use", "opens", "job", "pick") if k not in count})
             need(key in count, f"unknown line {key!r}")
             need(len(value) in count[key], f"{key} has {len(value)} values")
             if key == "library":
@@ -104,8 +104,13 @@ def parse(text, packed=False):
         need((kind in ("sound", "wifi") and not rest) or (kind == "part" and rest and re.fullmatch(WORD, rest[0])),
              f"unknown need {kind!r}")
     for folder, in app["folder"]:
-        need(inside(folder).split("/")[0] in ("CREATE", "LISTEN", "READ", "WATCH", "ROMS") and "/" in folder,
-             f"folder must be inside CREATE, LISTEN, READ, WATCH or ROMS: {folder}")
+        need(inside(folder).split("/")[0] in ("CREATE", "LISTEN", "READ", "WATCH", "ROMS") and "/" in folder
+             or folder.split("/")[0] == "PHOTOS",
+             f"folder must be PHOTOS or inside CREATE, LISTEN, READ, WATCH, PHOTOS or ROMS: {folder}")
+    for folder, in app["opens"]:
+        need(any(folder == f or folder.startswith(f + "/") for f, in app["folder"]) and not folder.startswith("ROMS/"),
+             f"opens needs one of the app's own media folders: {folder}")
+        inside(folder)
     names = {}
     for group, label, file, size, digest, url in app["get"]:
         need(re.fullmatch(WORD, group), f"bad group {group!r}")
@@ -114,9 +119,11 @@ def parse(text, packed=False):
              and re.fullmatch(r"https://[!-~]{4,400}", url), f"bad download {label!r}")
         need(names.setdefault(inside(file).lower(), group) == group, f"two groups write {file}")
     for event, *rest in app["on"]:
-        need((event == "start" and len(rest) == 2 and re.fullmatch(WORD, rest[0]))
+        need((event in ("start", "online", "wifi", "waiting") and len(rest) == 2 and re.fullmatch(WORD, rest[0]))
              or (event == "after-game" and len(rest) == 1), f"bad hook {event!r}")
         inside(rest[-1])
+    for stays in ("waiting", "wifi"):
+        need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
         need(name == "play-log", f"unknown use {name!r}")
     need(("job" in app) == ("pick" in app), "job and pick belong together")
@@ -257,13 +264,20 @@ def show(app):
     print(f"start: {' '.join(app['start'])}")
     for page, label, *word in app["row"]:
         print(f"row: {page} > {label}  app:{address(app, word)}")
-    for key in ("needs", "folder", "on", "use"):
+    for key in ("needs", "folder", "opens", "on", "use"):
         for value in app[key]:
             print(f"{key}: {' '.join(value)}")
     for group, label, file, size, *_ in app["get"]:
         print(f"download: {group}: {label}, {int(size)/1e6:.1f} MB, {file}")
     if "size" in app:
         print(f"mounted size: {int(app['size'])/1e6:.2f} MB")
+
+
+def installed(app, size):
+    """Its lines in Bird/apps/installed.tsv, as the store writes them (bird-store.h)."""
+    return ["\t".join(["app", app["id"], app["number"], app["version"], str(size), app["name"].upper()]),
+            *("\t".join(["row", address(app, r[2:]), r[0], r[1]]) for r in app["row"]),
+            *("\t".join([key, app["id"], *v]) for key in ("on", "use", "opens") for v in app[key])]
 
 
 # ---- upstream ----

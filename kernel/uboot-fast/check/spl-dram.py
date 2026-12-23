@@ -368,6 +368,23 @@ def reset_sites(package, us):
           f"Delay arguments at {', '.join(found)}.")
 
 
+def without_banner(trace, accesses):
+    """The same traces without the first stage's one line, which spl:quiet-spl leaves out.
+
+    The line must be there once, in one piece, as polls and writes of the serial port only."""
+    send, poll = 0x05000000, 0x05000014
+    sent = "".join(chr(event[1]) if event[0] == send else "\0" for event in trace)
+    lines = list(re.finditer(r"\r\nU-Boot SPL [ -~]{1,60}\r\n", sent))
+    assert len(lines) == 1, "one start line"
+    first, end = lines[0].span()
+    line = [event for i, byte in enumerate(lines[0][0], first)
+            for event in ((i, "read", poll, 1, 0x60), (i, "write", send, 1, ord(byte)))]
+    at = accesses.index(line[0])
+    assert accesses[at:at + len(line)] == line, "the start line's own port accesses"
+    rest = accesses[:at] + [(event[0] - (end - first), *event[1:]) for event in accesses[at + len(line):]]
+    return trace[:first] + trace[end:], rest
+
+
 def compare(reference, candidate):
     from spl_image import ACCEPTED_SPL, Package
 
@@ -377,7 +394,10 @@ def compare(reference, candidate):
     if old.spl[:12] != new.spl[:12] or old.spl[16:96] != new.spl[16:96]:
         raise ValueError("changed eGON header apart from checksum")
     reset_sites(old, 20000)
-    reset_sites(new, 2000)
+    items = (candidate / "items").read_text().strip().split(",")
+    quiet = "spl:quiet-spl" in items
+    reset = 5 if "spl:twsi-reset-5us" in items else 2000
+    reset_sites(new, reset)
     # Check STOP both immediately idle and stuck through the full timeout.
     cases = [(shape, {"low": low}) for shape in SHAPES for low in (False, True)]
     cases += [(SHAPES[0], {"settle": us}) for us in (300, 2000, 4900)]
@@ -389,15 +409,15 @@ def compare(reference, candidate):
                for recover in (False, True) for low, fail in ((False, False), (True, False), (True, True))]
     for model, shape, options in checks:
         a, b = (model(pkg, *shape, **options) for pkg in (old, new))
-        expected = list(a.trace)
+        expected, accesses = without_banner(a.trace, a.accesses) if quiet else (list(a.trace), a.accesses)
         points = [i + 1 for i, event in enumerate(expected) if event == (TWSI + 0x18, 0)]
         assert len(points) == (2 if options.get("recover") else 1)
         for at in points:
             assert expected[at] == ("delay", 20000)
-            expected[at] = ("delay", 2000)
+            expected[at] = ("delay", reset)
         assert b.trace == expected, (shape, options, "register, geometry or delay sequence")
-        assert b.accesses == a.accesses, (shape, options, "bus or address probe sequence")
-        assert a.pmic == b.pmic and a.text == b.text and a.now - b.now == 18000 * len(points)
+        assert b.accesses == accesses, (shape, options, "bus or address probe sequence")
+        assert a.pmic == b.pmic and a.text == b.text and a.now - b.now == (20000 - reset) * len(points)
         if options.get("pmic_fails"):
             assert a.result == b.result == "panic" and a.detected is b.detected is None
         else:
@@ -406,7 +426,9 @@ def compare(reference, candidate):
             size = a.uc.mem_read(0x20024, 4)  # eGON dram_size in MiB
             assert any(size) and b.uc.mem_read(0x20024, 4) == size
     print(f"PASS SPL {new.digest[:8]}, {new.used}/{len(new.spl)} bytes, {len(checks)} traces. "
-          "LPDDR4/3, strap, bus recovery and refused supply. Only TWSI reset 20000 -> 2000 us.")
+          "LPDDR4/3, strap, bus recovery and refused supply. Only TWSI reset 20000 -> "
+          f"{reset} us"
+          + (" and no start line." if quiet else "."))
 
 
 def main():
@@ -414,7 +436,7 @@ def main():
     parser.add_argument("archive", nargs="?", type=Path, help="pinned u-boot v2026.01 tar.gz")
     parser.add_argument("--trees", type=Path, help="keep the builds here, or reuse them")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("REFERENCE", "CANDIDATE"),
-                        help="compare the accepted SPL with a package using spl:twsi-reset-2ms")
+                        help="compare the accepted SPL with a package using spl:twsi-reset-2ms or -5us")
     args = parser.parse_args()
     if args.compare:
         if args.archive or args.trees:

@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -B
+"""After a game its save, and all of them when Wi-Fi came on for something else."""
+import os
+import sys
+
+app = os.environ.get("BIRD_APP") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, app + "/py")
+import syncthing_app
+
+sys.exit(syncthing_app.in_background(syncthing_app.Syncthing, *sys.argv[1:2]))

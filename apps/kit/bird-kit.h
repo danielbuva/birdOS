@@ -76,6 +76,10 @@ int kit_button_of(int evdev_code);  /* BTN_EAST is KIT_A, and so on */
  * and kit_post() makes the current kit_wait return. */
 void kit_watch(struct pollfd *files, int count, void (*ready)(void *), void *data);
 void kit_post(void);
+/* After a minute without a press the panel dims, as at the menu, and any button lights
+ * it and does its job. A QR code gets five minutes. Call this when something happens that
+ * the person should see without a press: an alarm, the next picture. */
+void kit_light(void);
 void kit_show(void);            /* now, instead of at the next wait */
 int64_t kit_now(void);          /* milliseconds, never goes back, counts sleep */
 
@@ -159,6 +163,7 @@ struct kit_keys {
     const char *action[4];      /* the bottom row after the page key */
     int code[4];
     int actions;
+    const char *const *pages;   /* NULL, or three times 40 characters of your own */
     int page, row, column;
 };
 void kit_keys_draw(struct kit_keys *keys);

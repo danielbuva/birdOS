@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""The clock app: when things ring, on the screen, over a game and with the lid closed."""
+import os
+import pathlib
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "apps/kit"))
+sys.dont_write_bytecode = True
+from try_app import App  # noqa: E402
+
+CLOCK = ROOT / "apps/clock"
+BOOT = pathlib.Path("/proc/sys/kernel/random/boot_id")
+if not BOOT.exists() or not hasattr(time, "CLOCK_BOOTTIME"):
+    print("SKIP: the clock needs Linux timers")
+    sys.exit(77)
+CC = os.environ.get("CC", "cc")
+SAN = ["-fsanitize=address,undefined"] if subprocess.run(
+    [CC, "-fsanitize=address,undefined", "-x", "c", "-", "-o", "/dev/null"],
+    input=b"int main(void){return 0;}", capture_output=True).returncode == 0 else []
+WARN = ["-std=gnu11", "-g", "-O1", "-Wall", "-Wextra", "-Werror"]
+
+# Times are checked in a program of their own, so "now" can be anything.
+TIMES = r"""
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "clock-data.h"
+int main(int argc, char **argv)
+{
+    (void)argc;
+    clock_zone(argv[1]);
+    struct alarm a = { true, atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), 0 };
+    printf("%" PRId64 "\n", clock_alarm_next(&a, atoll(argv[2])));
+}
+"""
+
+
+class Clock(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.build = pathlib.Path(tempfile.mkdtemp(prefix="bird-clock-"))
+        (cls.build / "bin").mkdir()
+        (cls.build / "times.c").write_text(TIMES)
+        run = lambda *words: subprocess.run([CC, *WARN, *map(str, words)], check=True)
+        run(*SAN, "-o", cls.build / "bin/clock", *(CLOCK / f for f in (
+            "clock.c", "clock-data.c", "ring.c", "../kit/bird-kit.c", "../kit/qrcodegen.c")), "-lm")
+        run("-o", cls.build / "bin/clock-wait", CLOCK / "clock-wait.c")
+        run(*SAN, "-I", CLOCK, "-o", cls.build / "times", cls.build / "times.c", CLOCK / "clock-data.c")
+        pactl = cls.build / "pactl"
+        pactl.write_text('#!/bin/sh\necho "$*" >> "$HOME/pactl"\n')
+        pactl.chmod(0o755)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.build)
+
+    def setUp(self):
+        self.home = pathlib.Path(tempfile.mkdtemp(prefix="bird-clock-home-"))
+        self.run_folder = self.home / "run"
+        self.run_folder.mkdir()
+        self.pcm = self.home / "pcm"
+        os.mkfifo(self.home / "keys")
+        self.keys = os.open(self.home / "keys", os.O_RDWR)
+        self.env = {"HOME": str(self.home), "BIRD_APP": str(self.build), "CLOCK_SOUND_FILE": str(self.pcm),
+                    "CLOCK_PACTL": str(self.build / "pactl"), "CLOCK_KEYS": str(self.home / "keys"),
+                    "CLOCK_MOTOR": "/nonexistent"}
+        self.waiter = None
+
+    def tearDown(self):
+        if self.waiter and self.waiter.poll() is None:
+            self.waiter.kill()
+            self.waiter.wait()
+        os.close(self.keys)
+        shutil.rmtree(self.home)
+
+    def next(self, zone, now, hour, minute, days=0):
+        return int(subprocess.check_output([self.build / "times", zone, *map(str, (now, hour, minute, days))]))
+
+    def data(self, *lines):
+        (self.home / "clock.tsv").write_text("bird-clock 1\n" + "".join(l + "\n" for l in lines))
+
+    def saved(self):
+        return (self.home / "clock.tsv").read_text().splitlines()
+
+    def start(self, *command, **env):
+        self.waiter = subprocess.Popen(command, cwd=self.home, env={
+            **os.environ, **self.env, "KIT_RUN": str(self.run_folder), **env})
+        return self.waiter
+
+    def until(self, what, seconds=6):
+        end = time.time() + seconds
+        while time.time() < end:
+            if what():
+                return
+            time.sleep(0.02)
+        self.fail("didn't happen in time")
+
+    def key(self, code):
+        for value in (1, 0):
+            os.write(self.keys, struct.pack("<qqHHi", 0, 0, 1, code, value))
+
+    def soon(self, seconds=1):
+        """An alarm by the clock that is due in a moment, the way the app leaves it."""
+        when = int(time.time()) + seconds
+        self.data("zone\tUTC", f"alarm\t1\t7\t30\t127\t{when}")
+        (self.home / "waiting").write_text(f"bird-wait 1\nreal {when}\n")
+        return when
+
+    def test_next_alarm(self):
+        # Berlin, Saturday 2026-03-28 12:00. The clocks go forward that night.
+        now = 1774695600
+        self.assertEqual(self.next("Europe/Berlin", now, 13, 0), now + 3600)
+        self.assertEqual(self.next("Europe/Berlin", now, 12, 0), now + 23 * 3600, "never now, but tomorrow")
+        self.assertEqual(self.next("Europe/Berlin", now, 7, 0), now + 18 * 3600, "an hour shorter that night")
+        self.assertEqual(self.next("Europe/Berlin", now, 7, 0, 0x3e), now + 42 * 3600, "weekdays: Monday")
+        self.assertEqual(self.next("Europe/Berlin", now, 11, 0, 1 << 6), now + 7 * 86400 - 2 * 3600)
+        self.assertGreater(self.next("Europe/Berlin", now, 2, 30), now, "02:30 doesn't exist that night")
+        self.assertEqual(self.next("Asia/Kolkata", now, 17, 0), now + 1800)
+
+    def test_timer_rings_on_screen(self):
+        self.data("length\t1")
+        app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
+        time.sleep(0.4)
+        app.press("a")
+        self.until(lambda: (self.home / "waiting").exists(), 1)
+        self.assertRegex((self.home / "waiting").read_text(), r"^bird-wait 1\nboot \S+ \d+ \d+\n$")
+        self.until(self.pcm.exists, 3)
+        app.press("a", settle=0.3)
+        self.assertFalse((self.home / "waiting").exists())
+        size = self.pcm.stat().st_size
+        time.sleep(1.2)
+        self.assertEqual(self.pcm.stat().st_size, size, "it is silent after A")
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertFalse([l for l in self.saved() if l.startswith(("timer", "missed"))])
+
+    def test_rings_inside_a_question(self):
+        self.data("length\t1")
+        app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
+        time.sleep(0.4)
+        app.press("a", settle=0.1)
+        for button in ("l1", "l1", "a"):        # the clock's settings
+            app.press(button)
+        self.until(self.pcm.exists, 3)
+        app.press("b", settle=0.2)              # closes the question, the timer is behind it
+        app.press("a", settle=0.2)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
+    def test_waits_alone_and_rings_over_a_game(self):
+        self.soon()
+        (self.run_folder / "osd-target").write_text("kiosk\n")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as osd:
+            osd.bind(b"\0bird-kiosk-osd")
+            osd.settimeout(5)
+            waiter = self.start(self.build / "bin/clock-wait")
+            time.sleep(0.3)
+            self.assertNotEqual(subprocess.run(["flock", "-n", self.run_folder / "stay-on", "true"]).returncode, 0,
+                                "standby must not switch off")
+            self.assertEqual(osd.recv(200), b"ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES\n" %
+                             time.strftime("%H:%M", time.gmtime()).encode())
+        self.until(self.pcm.exists)
+        self.key(114)
+        # It rings every day, so it waits again: the same process, a day away.
+        command = pathlib.Path(f"/proc/{waiter.pid}/cmdline")
+        self.until(lambda: "clock-wait" in command.read_text())
+        time.sleep(0.3)
+        self.assertIsNone(waiter.poll())
+        self.assertFalse([l for l in self.saved() if l.startswith(("snooze", "missed"))])
+
+    def test_nine_more_minutes(self):
+        self.soon()
+        self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        self.key(115)
+        self.until(lambda: any(l.startswith("snooze") for l in self.saved()))
+        when = int([l for l in self.saved() if l.startswith("snooze")][0].split("\t")[1])
+        self.assertAlmostEqual(when - time.time(), 540, delta=3)
+        self.assertIn(f"real {when}\n", (self.home / "waiting").read_text())
+
+    def test_nobody_answers(self):
+        self.data("zone\tUTC", f"alarm\t1\t7\t30\t0\t{int(time.time())}", f"snooze\t{int(time.time()) - 1}\t3")
+        self.start(self.build / "bin/clock", "ring", CLOCK_RING_MS="600")
+        self.until(lambda: any(l.startswith("snooze") for l in self.saved()))
+        self.until(lambda: "alarm\t0\t7\t30\t0\t0" in self.saved())
+
+    def test_with_the_lid_closed(self):
+        self.soon()
+        (self.run_folder / "standby.state").write_text("asleep")
+        self.start(self.build / "bin/clock-wait", CLOCK_RING_MS="700")
+        self.until(self.pcm.exists)
+        said = self.home / "pactl"
+        self.until(lambda: said.exists() and len(said.read_text().splitlines()) == 2)
+        self.assertEqual([l[-1] for l in said.read_text().splitlines()], ["0", "1"], "heard, then silent again")
+
+    def test_opening_the_lid_stops_it(self):
+        self.soon()
+        (self.run_folder / "standby.state").write_text("asleep")
+        self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        (self.run_folder / "standby.state").unlink()
+        command = pathlib.Path(f"/proc/{self.waiter.pid}/cmdline")
+        self.until(lambda: "clock-wait" in command.read_text())
+        self.assertEqual((self.home / "pactl").read_text().count("\n"), 1, "standby's own unmute is left alone")
+        self.assertFalse([l for l in self.saved() if l.startswith(("snooze", "missed"))])
+
+    def test_switched_off_at_the_time(self):
+        old = int(time.time()) - 7200
+        self.data("zone\tUTC", f"alarm\t1\t7\t30\t0\t{old}", f"timer\tanother-start\t5\t{old}")
+        (self.home / "waiting").write_text(f"bird-wait 1\nreal {old}\nboot another-start 5 {old}\n")
+        self.assertEqual(self.start(self.build / "bin/clock-wait").wait(5), 0)
+        self.assertFalse(self.pcm.exists(), "hours late, ringing helps nobody")
+        self.assertFalse((self.home / "waiting").exists())
+        self.assertEqual(sorted(l for l in self.saved() if l.startswith("missed")),
+                         [f"missed\t1\t{old}", f"missed\t2\t{old}"])
+
+    def test_a_restart_keeps_a_timer(self):
+        when = int(time.time()) + 1
+        self.data(f"timer\tanother-start\t5\t{when}")
+        (self.home / "waiting").write_text(f"bird-wait 1\nboot another-start 5 {when}\n")
+        self.start(self.build / "bin/clock-wait")
+        self.until(self.pcm.exists)
+        self.key(114)
+        self.assertEqual(self.waiter.wait(5), 0)
+
+    def test_the_app_ends_the_waiting(self):
+        self.soon(3600)
+        waiter = self.start(self.build / "bin/clock-wait")
+        time.sleep(0.2)
+        waiter.send_signal(signal.SIGTERM)
+        self.assertEqual(waiter.wait(2), -signal.SIGTERM)
+        self.assertTrue((self.home / "waiting").exists())
+
+    def test_a_broken_file(self):
+        (self.home / "clock.tsv").write_bytes(b"bird-clock 1\nzone\t../../etc/passwd\nalarm\t1\t99\t99\t0\t1\n"
+                                              b"timer\t\nlength\t-5\n\xff\xfe" + b"x" * 5000)
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        time.sleep(0.4)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
+    def test_stopwatch_runs_on(self):
+        shared = {}
+        for turn in range(2):
+            app = App([str(self.build / "bin/clock"), "stopwatch"],
+                      env={**self.env, **shared, "KIT_RUN": str(self.run_folder)})
+            time.sleep(0.4)
+            if not turn:
+                app.press("a")
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+        start, before = struct.unpack("<qq", (self.run_folder / "clock-stopwatch").read_bytes()[:16])
+        self.assertGreater(start, 0)
+        self.assertEqual(before, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

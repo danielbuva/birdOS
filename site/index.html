@@ -108,7 +108,7 @@
     main { padding-top: 2rem; }
     .modes button { padding: .5rem; font-size: .9rem; }
     .bar-inner { gap: .55rem; }
-    .bar .what { flex-basis: 100%; }
+    .bar .what { flex: 1 1 9rem; }
     .bar button { font-size: .9rem; padding: .6rem .75rem; }
     .opt .sz { white-space: normal; text-align: right; max-width: 6rem; }
   }
@@ -138,6 +138,11 @@
   .feedback a:hover { border-color: var(--accent); text-decoration: none; }
   .feedback strong { display: block; color: var(--accent); }
   .feedback span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; margin-top: .1rem; }
+  .steps { padding-left: 1.3rem; margin: 0 0 .75rem; }
+  .steps li { margin-bottom: .55rem; }
+  .phone-only { display: none; }
+  @media (pointer: coarse) and (max-width: 60rem) { .phone-only { display: block; } }
+  .bar progress { flex-basis: 100%; width: 100%; height: .4rem; accent-color: var(--accent); }
   footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
   footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 </style>
@@ -214,6 +219,13 @@
     <p class="meta" id="included-untried" style="margin-top:.6rem"></p>
   </section>
 
+  <section class="card" id="apps" hidden>
+    <h3>Apps</h3>
+    <p class="meta">None is on the card unless you pick it. You can add and remove them later on the handheld,
+      under Manage &gt; Software &gt; Applications &gt; App store.</p>
+    <div id="app-list"></div>
+  </section>
+
   <section class="card" id="menu-layout" hidden>
     <h3>Menu <button type="button" id="menu-usual">Usual order</button></h3>
     <p class="meta">The nine entries of the home screen, in reading order. Picking one that is already there swaps the two.
@@ -258,6 +270,21 @@
     <p class="meta" id="shelf-note">Games, systems, favorites and media as a list.</p>
   </section>
 
+  <h2 class="section" id="install-title">How installing works</h2>
+  <p class="lede">birdOS runs from its own memory card. Nothing on your console is changed.</p>
+  <p class="note phone-only">Writing a card needs a computer. Copy the link and open this page there.</p>
+  <ol class="steps" aria-labelledby="install-title">
+    <li><strong>Get a new microSD card</strong>, 8 GB or bigger. Everything on it will be erased.</li>
+    <li><strong>Write the birdOS file to it</strong> with <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>
+      on Windows, Mac or Linux: choose <em>Use custom</em>, pick the file, pick your card. Don't unzip it first.</li>
+    <li><strong>Put the card in slot TF1</strong> with the console off, and turn it on.</li>
+    <li><strong>Add your games</strong> on a computer, in the folders under <em>ROMS</em> on the BIRD-DATA drive.
+      birdOS comes with none.</li>
+  </ol>
+  <p class="meta">To go back, put your console's own card in again.
+    <a href="https://github.com/danielbuva/birdOS/blob/main/docs/INSTALL.md">Full guide</a> ·
+    <a href="https://github.com/danielbuva/birdOS/blob/main/docs/ALPHA.md#known-problems">Known problems</a></p>
+
   <h2 class="section" id="feedback-title">Tell us what you think</h2>
   <p class="lede">Links open GitHub forms and can include the options you picked, never a picture.</p>
   <div class="feedback" aria-labelledby="feedback-title">
@@ -278,6 +305,7 @@
     <div class="what"><strong id="sum-size">…</strong><div id="sum-detail"></div></div>
     <button class="btn secondary" id="share" type="button" title="Copies options, not pictures or themes">Copy link</button>
     <button class="btn" id="download" type="button" disabled hidden>Download</button>
+    <progress id="progress" max="1" hidden aria-label="Download progress"></progress>
     <div id="status" aria-live="polite"></div>
   </div>
 </div>
@@ -329,6 +357,7 @@
       return;
     }
     $("release-title").textContent = "Latest " + offer.stage;
+    $("install-title").textContent = "Install it";
     var how = el("p", { "class": "meta" }, "Choose below, then download. ");
     how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
     body.replaceChildren(el("p", { "class": "version" }, name), how);
@@ -548,6 +577,41 @@
     groupRows.forEach(function (update) { update(users); });
   }
 
+  // ---------- Apps ----------
+  // They come with the image and not from the catalog, which knows no sizes.
+  var chosenApps = new Set();
+  function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
+  function renderApps() {
+    var all = appsOffered(), ids = Object.keys(all), box = $("app-list");
+    $("apps").hidden = !ids.length || view() !== "fresh";
+    if (!ids.length) return;
+    // Several for one job stand together, each with when to take it.
+    function key(id) {
+      var job = all[id].job;
+      return ids.filter(function (i) { return i === id || job && all[i].job === job; })
+        .map(function (i) { return all[i].name; }).sort()[0];
+    }
+    if (!box.childElementCount) {
+      ids.sort(function (a, b) { return key(a).localeCompare(key(b)) || all[a].name.localeCompare(all[b].name); });
+      ids.forEach(function (id) {
+        var a = all[id], row = el("label", { class: "opt" });
+        var cb = el("input", { type: "checkbox", value: id });
+        cb.addEventListener("change", function () {
+          if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
+          render();
+        });
+        var more = [a.about];
+        if (a.pick) more.push("Pick it for this: " + a.pick.toLowerCase());
+        if (a.needs.includes("wifi")) more.push("Needs Wi-Fi");
+        if (a.later) more.push("Fetches another " + size(a.later) + " on the handheld");
+        row.append(cb, el("span", { class: "name" }, a.name), el("span", { class: "sz" }, "+" + size(a.download)),
+          el("span", { class: "desc" }, more.join(". ") + "."));
+        box.append(row);
+      });
+    }
+    box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
+  }
+
   // ---------- Menu ----------
   function rootName(id) { return catalog.menu.roots.find(function (r) { return r.id === id; }).name; }
   function menuParts() {
@@ -642,13 +706,17 @@
     if (exact) presetId = exact.id;
     renderPresets();
     renderGroups();
+    renderApps();
     renderMenu();
-    var menu = menuParts();
+    var menu = menuParts(), all = appsOffered();
+    var apps = Array.from(chosenApps).filter(function (id) { return Object.hasOwn(all, id); }).sort();
     var t = totals(selected);
+    apps.forEach(function (id) { t.download += all[id].download; });
     var d = diffFromPreset();
     var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
     var changes = d.add.length + d.del.length;
     if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
+    if (apps.length) label += " · " + apps.length + (apps.length === 1 ? " app" : " apps");
     if (menu.tiles || menu.hide) label += " · own menu";
     var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
     $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
@@ -656,8 +724,9 @@
     else $("sum-detail").textContent = label + " · " + systems + " systems" +
       (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
     var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
-      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "");
-    history.replaceState(null, "", changes || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
+      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
+      (apps.length ? "&apps=" + apps.join(",") : "");
+    history.replaceState(null, "", changes || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     updateDownload();
   }
 
@@ -698,6 +767,8 @@
       }
       if (addMode || sourceMode) setView("fresh");
       setMenu(layout);
+      // An app that isn't offered any more is simply not there.
+      chosenApps = new Set(q.get("apps") ? q.get("apps").split(",") : []);
       presetId = p;
       selected = new Set(preset.options);
       add.forEach(function (i) { closureAdd(i); });
@@ -1355,28 +1426,53 @@
     plan.parts.forEach(function (p) { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
     catalog.sizes.base_download = sizes[""];
     Object.keys(catalog.packs).forEach(function (p) { catalog.packs[p].download_bytes = sizes[p]; });
+    Object.keys(plan.apps || {}).forEach(function (id) { plan.apps[id].download = sizes["app:" + id]; });
   }
+  // One part of the card. A dropped connection or a busy server gets two more
+  // tries, so a large download doesn't start over for one bad request.
+  function getPart(file, tries) {
+    return fetch("card/" + file).then(function (r) {
+      if (r.ok) return r.arrayBuffer();
+      var error = new Error(file + ": HTTP " + r.status);
+      error.final = r.status < 500 && r.status !== 429;
+      throw error;
+    }).catch(function (e) {
+      if (e.final || tries < 1) throw e;
+      return new Promise(function (ok) { setTimeout(ok, 1000 * (3 - tries)); })
+        .then(function () { return getPart(file, tries - 1); });
+    });
+  }
+  function keepOpen(e) { e.preventDefault(); e.returnValue = ""; }
   function downloadImage() {
-    var parts = Array.from(packsFor(selected)), status = $("status");
+    var parts = Array.from(packsFor(selected)), status = $("status"), progress = $("progress");
+    var apps = Object.keys(appsOffered()).filter(function (id) { return chosenApps.has(id); });
+    var texts = {
+      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
+      tiles: tiles.join(" ") + "\n"
+    };
+    if (image.apps) texts.list = birdCompose.apps(image, apps);
     downloading = true;
     updateDownload(true);
     status.textContent = "Downloading…";
-    return birdCompose.compose(image, parts, {
-      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
-      tiles: tiles.join(" ") + "\n"
-    }, function (file) {
-      return fetch("card/" + file).then(function (r) {
-        if (!r.ok) throw new Error(file + ": HTTP " + r.status);
-        return r.arrayBuffer();
-      });
-    }, function (done, total) {
+    progress.value = 0;
+    progress.hidden = false;
+    // Closing the page would throw away everything fetched so far.
+    window.addEventListener("beforeunload", keepOpen);
+    return birdCompose.compose(image, parts.concat(apps.map(function (id) { return "app:" + id; })), texts,
+      function (file) { return getPart(file, 2); }, function (done, total) {
+      progress.value = done / total;
       status.textContent = "Downloading… " + size(done) + " of " + size(total);
     }).then(function (blob) {
       save(blob, "birdOS-" + offer.version + ".img.gz");
       status.textContent = "Saved your card image. Write it to a card as it is, without unpacking it.";
     }, function (e) {
       status.textContent = "Download failed: " + e.message + ". Try again.";
-    }).then(function () { downloading = false; updateDownload(true); });
+    }).then(function () {
+      window.removeEventListener("beforeunload", keepOpen);
+      progress.hidden = true;
+      downloading = false;
+      updateDownload(true);
+    });
   }
   function showIncluded() {
     if (!catalog.included) return;

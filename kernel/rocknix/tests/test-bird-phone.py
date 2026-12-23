@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""bird-phone (docs/TRANSFER.md#wi-fi-for-a-job): Wi-Fi goes on once for any
+number of jobs, and off however the last one ends. And a form from the phone."""
+import fcntl
+import hashlib
+import hmac
+import http.client
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[3]
+CC = os.environ.get("CC", "clang")
+sys.path.insert(0, str(ROOT / "apps/kit"))
+checks = 0
+
+
+def check(what, true):
+    global checks
+    if not true:
+        sys.exit(f"FAIL - {what}")
+    checks += 1
+
+
+def until(test, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if test():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def main():
+    if sys.platform != "linux":
+        print("SKIP: netlink and inotify are Linux's")
+        sys.exit(77)
+    if not shutil.which(CC):
+        print(f"SKIP: no {CC} on this host")
+        sys.exit(77)
+    with tempfile.TemporaryDirectory(prefix="bird-phone.") as temporary:
+        temporary = Path(temporary)
+        log, profiles = temporary / "log", temporary / "profiles"
+        network, nmcli = temporary / "network.sh", temporary / "nmcli"
+        profiles.mkdir()
+        log.touch()
+        network.write_text(f"""#!/bin/sh
+echo "$1" >>{log}
+[ "$1" = start ] && {{ [ ! -e {temporary}/slow ] || sleep 30; [ ! -e {temporary}/broken ] || exit 69; }}
+exit 0
+""")
+        nmcli.write_text("#!/bin/sh\necho 802-11-wireless:11111111-2222\n")
+        network.chmod(0o755)
+        nmcli.chmod(0o755)
+        program = temporary / "bird-phone"
+        subprocess.run([sys.executable, ROOT / "tools/phone/make-ask.py", temporary / "ask.generated.h"], check=True, stdout=subprocess.DEVNULL)
+        paths = {"BIRD_PHONE": program, "PHONE_RUN": temporary / "run", "PHONE_NETWORK": network,
+                 "PHONE_MANAGER": temporary / "manager", "PHONE_NMCLI": nmcli, "PHONE_PROFILES": profiles, "PHONE_DEVICE": "lo",
+                 "PHONE_SCOPE": temporary / "scope"}
+        built = subprocess.run([CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", f"-I{temporary}", f"-I{ROOT}/tools/phone",
+                                f"-I{ROOT}/apps/kit", *(f'-D{k}="{v}"' for k, v in paths.items()), "-DPHONE_PORT=0",
+                                ROOT / "tools/phone/bird-phone.c", ROOT / "apps/kit/bird-kit.c", ROOT / "apps/kit/qrcodegen.c",
+                                "-o", program], capture_output=True, text=True)
+        if built.returncode:
+            sys.exit(built.stderr)
+
+        def words():
+            return log.read_text().split()
+
+        def job(**more):
+            return subprocess.Popen([program, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, **more)
+
+        check("no Wi-Fi on this card", job().wait() == 69)
+        (temporary / "manager").write_text("")
+        (temporary / "manager").chmod(0o755)
+        check("no saved network", job().wait() == 78)
+        check("nothing was started for that", words() == [])
+        (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n[wifi-security]\npsk=x\n")
+
+        first = job()
+        check("ready", first.stdout.readline() == "ready 127.0.0.1 locked\n")
+        second = job()
+        check("a second job joins it", second.stdout.readline() == "ready 127.0.0.1 locked\n" and words() == ["start"])
+        first.stdin.close()
+        check("the first ends", first.wait(20) == 0)
+        time.sleep(0.2)
+        check("Wi-Fi stays for the second", words() == ["start"])
+        second.kill()
+        second.wait()
+        check("a killed job lets go too", until(lambda: words() == ["start", "stop"]))
+        (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n")
+
+        group = subprocess.Popen(["/bin/sh", "-c", f"{program} online & sleep 60"], stdout=subprocess.PIPE, stdin=subprocess.PIPE,
+                                 text=True, start_new_session=True)
+        check("an open network says so", group.stdout.readline() == "ready 127.0.0.1 open\n")
+        os.killpg(group.pid, signal.SIGKILL)
+        group.wait()
+        check("killing a whole group turns Wi-Fi off", until(lambda: words() == ["start", "stop"] * 2))
+
+        log.write_text("")
+        for _ in range(15):
+            quick = job()
+            check("on and off in a hurry", quick.stdout.readline().startswith("ready"))
+            quick.stdin.close()
+            quick.wait()
+        check("each on has its off", until(lambda: words().count("stop") == words().count("start") and words()[-1] == "stop"))
+
+        log.write_text("")
+        (temporary / "slow").touch()
+        slow = job()
+        until(lambda: words() == ["start"])
+        slow.stdin.close()
+        check("leaving while it connects", slow.wait(20) == 0 and until(lambda: words() == ["start", "stop"]))
+        (temporary / "slow").unlink()
+        time.sleep(0.2)
+        log.write_text("")
+        (temporary / "broken").touch()
+        check("no connection", job().wait(20) == 75 and until(lambda: words() == ["start", "stop"]))
+        (temporary / "broken").unlink()
+
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
+        check("off leaves a running job alone", subprocess.run([program, "off"]).returncode == 0 and words() == ["start"])
+        kept.stdin.close()
+        kept.wait()
+        until(lambda: words() == ["start", "stop"])
+
+        (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n[ $2 = online ] || exit 0\nsleep 0.5\necho done >>{log}\n")
+        (temporary / "scope").chmod(0o755)
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
+        kept.stdin.close()
+        kept.wait()
+        check("waiting apps get their turn before Wi-Fi goes", until(lambda: words() == ["start", "hook-wifi", "hook-online", "done", "hook-stop-wifi", "stop"]))
+
+        (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n")
+        log.write_text("")
+        kept = job()
+        kept.stdout.readline()
+        check("both hooks ran", until(lambda: words() == ["start", "hook-wifi", "hook-online"]))
+        pids = subprocess.run(["pgrep", "-f", str(program)], capture_output=True, text=True).stdout.split()
+        # All at the same moment, or the keeper starts to clean up when the job goes.
+        for kill in (signal.SIGSTOP, signal.SIGKILL):
+            for pid in pids:
+                os.kill(int(pid), kill)
+        kept.wait()
+
+        def gone(pid):
+            try:
+                return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] in "ZX"
+            except (FileNotFoundError, ProcessLookupError):
+                return True
+
+        def nobody():
+            """A killed program lets go of its lock a little later, and so does the hook's.
+            One that still waits for a lock could even get it on its way out."""
+            if not all(map(gone, pids)):
+                return False
+            for name in ("users", "keeper"):
+                with open(temporary / "run" / name, "rb") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return False
+            return True
+
+        check("the locks went with their programs", until(nobody))
+        check("off cleans up after everything was killed", subprocess.run([program, "off"]).returncode == 0 and words()[3:] == ["hook-stop-wifi", "stop"])
+        (temporary / "scope").unlink()
+
+        forms(temporary, program, words, log)
+    print(f"bird-phone: ok ({checks} checks)")
+
+
+def forms(temporary, program, words, log):
+    from try_app import App
+    form = temporary / "form"
+    form.write_text("title\tSIGN IN\nnote\tJust once.\ntext\tuser\tUser name\tbird\nsecret\tpass\tPassword\nchoice\twhat\tSaves|All\n")
+    log.write_text("")
+    app = App([str(program), "ask", str(form)], stdout=subprocess.PIPE, text=True)
+    port = None
+
+    def listening():
+        nonlocal port
+        for entry in Path(f"/proc/{app.process.pid}/net/tcp").read_text().splitlines()[1:]:
+            fields = entry.split()
+            links = set()
+            for p in Path(f"/proc/{app.process.pid}/fd").iterdir():
+                try:
+                    links.add(os.readlink(p))
+                except FileNotFoundError:
+                    pass  # closed since
+            if fields[3] == "0A" and f"socket:[{fields[9]}]" in links:
+                port = int(fields[1].split(":")[1], 16)
+        return port
+
+    check("the page opens", until(listening))
+    time.sleep(0.2)
+    if os.environ.get("BIRD_SHOT"):
+        app.shot(os.environ["BIRD_SHOT"])
+    # The code is only on the screen, so the test reads it from the program's memory.
+    maps = next(l for l in Path(f"/proc/{app.process.pid}/maps").read_text().splitlines() if str(program) in l)
+    base = int(maps.split("-")[0], 16)
+    symbol = next(l.split() for l in subprocess.run(["nm", program], capture_output=True, text=True).stdout.splitlines() if l.endswith(" b code"))
+    try:
+        with open(f"/proc/{app.process.pid}/mem", "rb") as memory:
+            memory.seek(base + int(symbol[0], 16))
+            code = memory.read(8).decode()
+    except OSError:
+        print("skip - can't read another process here")
+        app.press("b")
+        app.end()
+        return
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+
+    def call(method, path, body=b"", headers=None):
+        conn.request(method, path, body or None, headers or {})
+        answer = conn.getresponse()
+        return answer.status, answer.read()
+
+    check("the page", call("GET", "/")[0] == 200)
+    salt = call("GET", "/api/hello")[1].decode()
+    first = key = hashlib.sha256(f"bird-phone 1\n{salt}\n{code}".encode()).digest()
+    for _ in range(20000):
+        key = hashlib.sha256(key + first).digest()
+    number = 0
+
+    def post(path, body=b""):
+        nonlocal number
+        digest = hashlib.sha256(body).hexdigest()
+        text = f"0123456789abcdef\n{number}\nPOST\n{path}\n{len(body)}\n{digest}"
+        mac = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()[:32]
+        number += 1
+        return call("POST", path, body, {"X-Bird": f"0123456789abcdef.{number - 1}.{mac}", "X-Body": digest, "Content-Length": str(len(body))})
+
+    check("the form comes", post("/api/open") == (200, form.read_bytes()))
+    answer = b"user\tdani\npass\tsecr\xc3\xa9t\nwhat\tAll\n"
+
+    def hide(text, nonce=b"00112233aabbccdd"):
+        stream = b"".join(hmac.new(key, b"secret\n%s\n%d" % (nonce, i), hashlib.sha256).digest() for i in range(len(text) // 32 + 1))
+        return nonce + b"." + bytes(a ^ b for a, b in zip(text, stream)).hex().encode()
+
+    check("an answer to another form is refused", post("/api/answer", hide(b"other\tx\n"))[0] == 400)
+    conn.close()
+    check("the answer arrives", post("/api/answer", hide(answer)) == (200, b"ok"))
+    check("and comes out", app.process.stdout.read().encode() == answer and app.end() == 0)
+    time.sleep(1)
+    check("Wi-Fi stays a moment", words() == ["start"])
+    check("then goes", until(lambda: words() == ["start", "stop"]))
+
+    app = App([str(program), "ask", str(form)], stdout=subprocess.PIPE, text=True)
+    until(lambda: words()[-1] == "start")
+    time.sleep(0.3)
+    app.press("b")
+    check("B leaves it", app.end() == 1)
+
+
+if __name__ == "__main__":
+    main()

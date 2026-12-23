@@ -233,14 +233,29 @@ case "${1:-}" in
 			printf '%s\n' 'Bird final-root storage FIFO missing' >>"$LOG"
 		fi
 		COUNT=0
-		while [ "$COUNT" -lt 500 ]; do
+		READY=no
+		# The opt-in native archive has an immutable shell continuation.
+		# Keep this process's FIFO open and its disarm/timeout authority;
+		# native code only waits for the same nonempty marker.
+		if [ -x /bird-init-shell ]; then
+			/init --bird-native-wait-storage
+			case "$?" in
+				0) READY=yes ;;
+				2) COUNT=500 ;;
+			esac
+		fi
+		while [ "$READY" != yes ] && [ "$COUNT" -lt 500 ]; do
 			if [ -s "$STORAGE_MARKER" ]; then
-				printf '%s\n' storage-anchor-ready >"$WATCHDOG_DISARM"
-				exit 0
+				READY=yes
+				break
 			fi
 			$BUSYBOX usleep 1000
 			COUNT=$((COUNT + 1))
 		done
+		if [ "$READY" = yes ]; then
+			printf '%s\n' storage-anchor-ready >"$WATCHDOG_DISARM"
+			exit 0
+		fi
 		printf 'Bird final-root storage timeout wait_ms=%s uptime=' "$COUNT" >>"$LOG"
 		$BUSYBOX cut -d ' ' -f 1 /proc/uptime >>"$LOG"
 		log_leds root-timeout >>"$LOG" 2>&1
@@ -260,6 +275,19 @@ case "${1:-}" in
 		;;
 	handoff)
 		if [ -s "$PID_FILE" ]; then
+			# The ordinary writer emits one positive decimal PID and
+			# newline. Use ash's own read/kill, not two applet processes.
+			# Extra data, unreadable or unusual records keep the exact
+			# old diagnostic path below.
+			PID=
+			EXTRA_PID=
+			if { IFS= read -r PID && ! IFS= read -r EXTRA_PID &&
+				[ -z "$EXTRA_PID" ]; } <"$PID_FILE"; then
+				case "$PID" in
+					*[!0-9]*|''|0*) ;;
+					*) if kill -0 "$PID" 2>/dev/null; then exit 0; fi ;;
+				esac
+			fi
 			PID=$($BUSYBOX cat "$PID_FILE")
 			case "$PID" in *[!0-9]*|'') PID= ;; esac
 			if [ -n "$PID" ] && $BUSYBOX kill -0 "$PID" 2>/dev/null; then

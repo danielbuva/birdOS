@@ -34,6 +34,10 @@ kit_close();
 - **Your own sockets and files** go to `kit_watch`. They are served inside every wait, also while
   a question or the keyboard is open. `kit_post()` in there ends the current wait.
 - **Standby costs nothing.** A time limit stops counting down while the screen is off.
+- **The panel dims after a minute without a press**, like the menu and with the menu's own switch
+  (Manage > Hardware > Display). Any button lights it and does its job. A QR code gets five minutes.
+  Call `kit_light()` when something happens that should be seen: an alarm, the next picture of a show.
+  An app that asks nothing gets this for free. Not inside a window of its own (below).
 - **`KIT_QUIT`** means the handheld wants the app gone. Save and leave. A finished screen answers it
   with "no" and the next wait says it again.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
@@ -89,6 +93,13 @@ the keyboard are answered first. A line it doesn't know gets `error`.
 
 For a shell script, one screen as arguments: `name=$(bird-ask ask RENAME "" "$old")`. Status 0 is an
 answer, 1 is back.
+
+## On a handheld
+
+- **X and Y.** The launcher and films take BTN_WEST as the printed X. The input tester and the Bluetooth page take
+  BTN_NORTH. The kit follows the launcher, whose Favorites button was accepted on a unit. Press both in `demo`: the wrong side changes.
+- Every page of `demo` on the panel: letters, colours, no torn or left-over pieces. Time from a press to the changed row.
+- Typing a 16-letter word, and a USB keyboard. Close the lid on a running progress bar: no work until it opens.
 
 ## Who else draws
 

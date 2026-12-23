@@ -1,0 +1,15 @@
+birdapp	1
+id	radio
+number	1
+version	0.1
+name	Radio
+about	Internet radio from around the world
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/radio
+row	listen	RADIO
+needs	sound
+needs	wifi
+folder	LISTEN/Radio
+opens	LISTEN/Radio
+library
