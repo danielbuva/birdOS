@@ -291,7 +291,11 @@ dispatch 3 "client run $REQUEST" "$REQUEST"
 echo 75 >"$CALLS.status"
 dispatch 5 "client run $REQUEST
 runner $REQUEST" "$REQUEST"
-dispatch 5 'runner --portmaster' --portmaster
+dispatch 5 'client part ports
+runner --portmaster' --portmaster
+# A part that cannot start has said so on the screen; the script stays off.
+echo 1 >"$CALLS.status"
+dispatch 0 'client part ports' --portmaster
 echo 137 >"$CALLS.status"
 : >"$CALLS.lease"
 dispatch 137 "client run $REQUEST
