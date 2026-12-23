@@ -309,11 +309,13 @@ noted. The table above predates that fix.
 - Not tried: real save states, SD card stalls, DraStic, USB, Bluetooth and HDMI.
 
 The code waits in [sound-48ms.patch](../tools/system/sound-48ms.patch), which no build
-reads: `git apply tools/system/sound-48ms.patch` once it has passed on a unit. [bird-ready](../tools/system/bird-ready.c)
-needs no change: it compares files on the card, and the SDL value is in SYSTEM's own profile.
+reads: `git apply tools/system/sound-48ms.patch` once it has passed on a unit.
 
-Bluetooth and USB headsets keep 64 ms until they are tested at 48. The patch does not do
-that yet: it changes the default for every output, so it can't land as it is on a speaker result alone.
+**USB and Bluetooth headsets keep today's buffers**, because 48 ms and 1024 frames are measured on
+the handheld's own outputs only. RetroArch looks at the outputs when a game starts its sound and
+stays at 64 ms if one of them is a headset (guest: 49.9 ms and 512 frames, as at 64). A port gets
+the SDL value only with no USB sound card and nothing connected over Bluetooth, a pad included. A headset connected
+during a game meets the shorter buffer until the next game.
 
 **Proposed, not shipped:**
 
@@ -323,9 +325,8 @@ that yet: it changes the default for every output, so it can't land as it is on 
 | SDL games that name no size | 4096 frames | **`SDL_AUDIO_SAMPLES=1024`** | 512 saves about 20 ms more but leaves the game's callback 8 ms to be late |
 | Everything else | | No change | `PULSE_LATENCY_MSEC` would also raise the small buffers of programs that chose well, such as PPSSPP's |
 
-The SDL value belongs beside `SDL_AUDIODRIVER` in the launch environment
-([bird-run.h](../tools/system/bird-run.h) and the profile it mirrors). A game that names
-its own size keeps it. Neither is a choice for the configurator: nobody loses by it.
+[bird-run.h](../tools/system/bird-run.h) gives the SDL value to ports, the only games it starts that use SDL and may name
+no size. A game that names its own size keeps it. Neither is a choice for the configurator: nobody loses by it.
 The graph wakes more often in play: 188 times a second, from 94 for RetroArch
 and 47 for such an SDL game. Latency comes before battery, but that cost still
 needs its reading on the unit.
