@@ -362,7 +362,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | `flycast-range.patch`, `flycast-wait.patch` | Soulcalibur shows 57.5 pictures a second instead of 38.5 | [Speed in Crazy Taxi, sound, saves, pictures](docs/GAMING_STACK.md#resume-here) |
 | `mupen-blit.patch`, `mesa-readpixels.patch`, and on branch `claude/project-thread-cjmaol` `mupen-repeat.patch`, `bird-repeat.patch` | Super Mario 64 at full speed instead of half. All four belong together | [Save on exit, pictures, two control games](docs/GAMING_STACK.md#resume-here) |
 | `pipewire-1.6.12.patch` and the files it names | [PipeWire 1.6.12](docs/PIPEWIRE_UPDATE.md) with two security fixes, guest-tested, Bluetooth too | The unattended trial on B, then a full build |
-| `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | The unattended trial on B, headphones by a person |
+| `sound-48ms.patch` | [48 ms in RetroArch, 1024 frames in SDL](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers): 10 to 90 ms less from press to sound in the guest | A value per system: heavy games stall longer than 64 ms already. Then a trial on a unit, headphones by a person |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no
 O3 launcher, no OpenSSL digest in the service path, no global early-ready

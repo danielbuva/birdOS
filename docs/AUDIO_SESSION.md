@@ -317,6 +317,12 @@ stays at 64 ms if one of them is a headset (guest: 49.9 ms and 512 frames, as at
 the SDL value only with no USB sound card and nothing connected over Bluetooth, a pad included. A headset connected
 during a game meets the shorter buffer until the next game.
 
+**Left out of the build of December 23, 2026, untried on a unit.** Soulcalibur stalled for up to
+114 ms in its intro on A (build 13, PipeWire 1.2.8), so 64 ms is already too little there and 48 can only
+break up more. The patch sets one value for every core, so it can't land as it is. Next step: set 48
+only for light systems that hold full speed, such as Game Boy, and run the trial on those. Heavy
+systems (Dreamcast, N64) keep 64 or need more.
+
 **Proposed, not shipped:**
 
 | | Today | Proposed | Why not lower |
