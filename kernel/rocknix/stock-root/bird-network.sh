@@ -37,7 +37,7 @@ IWD_ASIDE_DIR=${BIRD_IWD_ASIDE_DIR:-/run/bird/wifi-aside}
 mkdir -p "${FLAG%/*}" "${LOG%/*}"
 # Tools > Wi-Fi reads its one answer on fd 3. Everything else goes to the log.
 case "${1:-}" in
-	wifi-scan|wifi-start|wifi-join) exec 3>&1 ;;
+	wifi-*) exec 3>&1 ;;
 esac
 exec >>"$LOG" 2>&1
 printf 'Bird network log shareability=private-raw path=%s\n' "$LOG"
@@ -313,16 +313,18 @@ wifi_start() {
 
 # NetworkManager joins only what IWD has seen, and IWD just started. A saved
 # network may also be connecting; cancelling that jams the radio (wifi_join).
+# A hidden name is in no list, so for that any network heard will do.
 wait_until_joinable() {
-	local hex=$1 state result=timeout round
-	for ((round = 1; round <= 50; round++)); do
+	local hex=$1 state result=timeout round rounds=50 want=(-Fqix "$1")
+	[ -z "${2:-}" ] || { rounds=25; want=(-q .); }
+	for ((round = 1; round <= rounds; round++)); do
 		state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 			device show "$WIFI_DEV" 2>/dev/null) || state=
 		case "${state%% *}" in
 			4?|5?|6?|7?|8?|9?) ;;
 			*)
 				if bounded_command 1s "$NMCLI_PROGRAM" -t -f SSID-HEX device wifi list \
-					ifname "$WIFI_DEV" --rescan no 2>/dev/null | grep -Fqix "$hex"; then
+					ifname "$WIFI_DEV" --rescan no 2>/dev/null | grep "${want[@]}"; then
 					result=seen
 					break
 				fi
@@ -472,13 +474,71 @@ wifi_keyfile_string() {
 	printf '%s' "$value"
 }
 
-# Join one network: wifi-join SSID_HEX open|psk|sae, password on stdin.
+# Remove birdOS's profiles for one name, but not the file KEEP. Profiles that
+# something else wrote are not ours.
+remove_profiles() {
+	local ssid=$1 keep=${2:-} old uuid
+	for old in "$NM_CONNECTIONS_DIR"/bird-wifi-*.nmconnection; do
+		[ "$old" != "$keep" ] && [ -f "$old" ] || continue
+		grep -Fxq "ssid=$ssid" "$old" || continue
+		uuid=$(sed -n 's/^uuid=//p' "$old")
+		# Asking a stopped NetworkManager could start it, and the radio.
+		if [ -n "$uuid" ] && { [ -n "$keep" ] || [ -e "$FLAG" ]; }; then
+			bounded_command 4s "$NMCLI_PROGRAM" connection delete uuid "$uuid" \
+				>/dev/null 2>&1 || :
+		fi
+		rm -f "$old" || return 1
+		printf '%s\n' 'Bird network step=wifi-removed-profile'
+	done
+}
+
+# The networks birdOS has saved, as wifi_scan prints them. Reads files, starts
+# nothing.
+wifi_saved() {
+	local file line byte hex
+	for file in "$NM_CONNECTIONS_DIR"/bird-wifi-*.nmconnection; do
+		[ -f "$file" ] || continue
+		while IFS= read -r line; do
+			[[ $line =~ ^ssid=([0-9]{1,3}\;){1,32}$ ]] || continue
+			hex=
+			line=${line#ssid=}
+			while [ -n "$line" ]; do
+				byte=${line%%;*}
+				line=${line#*;}
+				[ "$((10#$byte))" -le 255 ] || continue 2
+				printf -v hex '%s%02X' "$hex" "$((10#$byte))"
+			done
+			printf '0\t0\tpsk\t%s\n' "$hex" >&3
+			break
+		done <"$file"
+	done
+}
+
+# Forget one network: the profiles and IWD's copies of its password.
+wifi_forget() {
+	local hex=${1:-} ssid= byte status=0
+	if ! [[ $hex =~ ^([0-9A-Fa-f]{2}){1,32}$ ]]; then
+		printf 'Bird network wifi-forget result=invalid reason=ssid\n'
+		return 2
+	fi
+	for ((byte = 0; byte < ${#hex}; byte += 2)); do
+		ssid+="$((16#${hex:byte:2}));"
+	done
+	remove_profiles "$ssid" || status=1
+	iwd_copy_name "$hex"
+	rm -f "$IWD_STATE_DIR/$IWD_COPY".{psk,open} "$IWD_ASIDE_DIR/$IWD_COPY".{psk,open} || status=1
+	[ ! -d "$NM_CONNECTIONS_DIR" ] || bounded_command 4s "$SYNC_PROGRAM" "$NM_CONNECTIONS_DIR" || status=1
+	printf 'Bird network wifi-forget status=%s\n' "$status"
+	return "$status"
+}
+
+# Join one network: wifi-join SSID_HEX open|psk|sae [hidden], password on stdin.
 # A new profile is tried under its own name and replaces older birdOS
 # profiles for the same network only once it connected, so a mistyped
 # password never costs the network that already worked.
 wifi_join() {
-	local hex=${1:-} kind=${2:-} password= uuid ssid= byte file temp status=0
-	local old old_uuid state connected try began LC_ALL=C
+	local hex=${1:-} kind=${2:-} hidden=${3:-} password= uuid ssid= byte file temp status=0
+	local state connected try began LC_ALL=C
 	if ! [[ $hex =~ ^([0-9A-Fa-f]{2}){1,32}$ ]]; then
 		printf 'Bird network wifi-join result=invalid reason=ssid\n'
 		return 2
@@ -489,6 +549,10 @@ wifi_join() {
 		*) printf 'Bird network wifi-join result=invalid reason=security\n'; return 2 ;;
 	esac
 	exec 0</dev/null
+	if [ -n "$hidden" ] && [ "$hidden" != hidden ]; then
+		printf 'Bird network wifi-join result=invalid reason=hidden\n'
+		return 2
+	fi
 	if [ "$kind" != open ]; then
 		if ! [[ $password =~ ^[\ -~]{1,64}$ ]]; then
 			printf 'Bird network wifi-join result=invalid reason=password\n'
@@ -524,7 +588,9 @@ wifi_join() {
 		{
 			printf '%s\n' '[connection]' "id=bird-wifi-${uuid%%-*}" "uuid=$uuid" \
 				'type=wifi' 'autoconnect=true' '' '[wifi]' 'mode=infrastructure' \
-				"ssid=$ssid" ''
+				"ssid=$ssid"
+			[ -z "$hidden" ] || printf '%s\n' 'hidden=true'
+			printf '\n'
 			if [ "$kind" != open ]; then
 				printf '%s\n' '[wifi-security]' \
 					"key-mgmt=$([ "$kind" = sae ] && printf sae || printf wpa-psk)" \
@@ -546,7 +612,7 @@ wifi_join() {
 	# keeps autoconnect for PortMaster.
 	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || status=$?
 	printf 'Bird network step=wifi-autoconnect-off status=%s\n' "$status"
-	wait_until_joinable "$hex"
+	wait_until_joinable "$hex" "$hidden"
 	state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 		device show "$WIFI_DEV" 2>/dev/null) || state=
 	if [ "${state%% *}" = 100 ]; then
@@ -586,15 +652,7 @@ wifi_join() {
 		return 1
 	fi
 	rm -f "$IWD_ASIDE_DIR/$IWD_COPY.psk" "$IWD_ASIDE_DIR/$IWD_COPY.open"
-	for old in "$NM_CONNECTIONS_DIR"/bird-wifi-*.nmconnection; do
-		[ "$old" != "$file" ] && [ -f "$old" ] || continue
-		grep -Fxq "ssid=$ssid" "$old" || continue
-		old_uuid=$(sed -n 's/^uuid=//p' "$old")
-		[ -z "$old_uuid" ] || bounded_command 4s "$NMCLI_PROGRAM" connection \
-			delete uuid "$old_uuid" >/dev/null 2>&1 || :
-		rm -f "$old"
-		printf '%s\n' 'Bird network step=wifi-replaced-profile'
-	done
+	remove_profiles "$ssid" "$file"
 	status=0
 	bounded_command 4s "$SYNC_PROGRAM" "$file" "$NM_CONNECTIONS_DIR" || status=$?
 	printf 'Bird network wifi-join result=connected sync=%s\n' "$status"
@@ -931,11 +989,19 @@ case "${1:-}" in
 	wifi-join)
 		printf 'Bird network wifi-join start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
-		wifi_join "${2:-}" "${3:-}"
+		wifi_join "${2:-}" "${3:-}" "${4:-}"
+		exit $?
+		;;
+	wifi-saved)
+		wifi_saved
+		exit $?
+		;;
+	wifi-forget)
+		wifi_forget "${2:-}"
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX}\n' "$0" >&2
 		exit 2
 		;;
 esac

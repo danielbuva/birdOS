@@ -10,6 +10,9 @@
 #ifndef SAVE_PROGRAM
 #define SAVE_PROGRAM "/usr/bin/retroarch"
 #endif
+#ifndef SAVE_PSP
+#define SAVE_PSP "/usr/bin/ppsspp"
+#endif
 #ifndef SAVE_SECONDS
 #define SAVE_SECONDS 45
 #endif
@@ -60,10 +63,22 @@ static bool next_save(char id[33])
     return found;
 }
 
+/* The program that left a claim is the one that can write it. */
+static char *save_program(const char *id)
+{
+    char path[128], tag[8] = {0};
+    snprintf(path, sizeof(path), BIRD_RUN "/unsaved-%.32s/job", id);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    bool psp = fd >= 0 && read(fd, tag, sizeof(tag)) == sizeof(tag) && !memcmp(tag, "BIRDPSP1", sizeof(tag));
+    if (fd >= 0)
+        close(fd);
+    return psp ? SAVE_PSP : SAVE_PROGRAM;
+}
+
 static bool write_save(char *id)
 {
     int status = 0;
-    pid_t pid = spawn((char *const[]){ SAVE_PROGRAM, "--bird-write-save", id, NULL });
+    pid_t pid = spawn((char *const[]){ save_program(id), "--bird-write-save", id, NULL });
     int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
     struct pollfd p = { .fd = fd, .events = POLLIN };
     if (pid <= 0)

@@ -111,6 +111,14 @@ tracing, median (range) in ms:
 
 No cut may end the process before its saves are safe or handed over.
 
+## What a PSP game waited for
+
+PPSSPP keeps a thread for opening ports on a router. Without that setting it sleeps half a second at a time, and
+closing PPSSPP waits for it: 0 to 500 ms, 250 on average, at every exit. Found on a computer on 2026-12-23 with the whole
+emulator, where the wait went from 480 ms to under 1. The [patch](../tools/system/ppsspp.patch) wakes the thread. The
+same exit copies the state for the [resume point](RECENT_GAMES.md#psp-games-go-on-too), 34 ms there. A53 times are
+owed (PR1).
+
 ## Saving behind the menu
 
 **Installed on A, B and C as v6.23-ic1f945a.** On B, installed, two exits each of
@@ -134,8 +142,8 @@ what the [recovery steps](../DEV_WORKFLOW.md#recovering-a-failed-game-save)
 expect. RetroArch writes a file named `job` last, by rename. Only a claim with
 a `job` belongs to the writer. RetroArch then ends without deleting the claim.
 
-**Writer.** `retroarch --bird-write-save ID`, so one implementation owns the
-state format. `bird-scope run` starts it in `bird-save.scope` before it
+**Writer.** `retroarch --bird-write-save ID`, or `ppsspp` when the `job` starts with
+`BIRDPSP1`, so one implementation owns each state format. `bird-scope run` starts it in `bird-save.scope` before it
 drops its lease, and never waits for it. `bird-scope recover` starts a missing
 one. One queue ([bird-save-queue.h](../tools/system/bird-save-queue.h)) writes the
 claims oldest first. Each writer works beside the old state, syncs, then

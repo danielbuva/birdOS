@@ -80,7 +80,9 @@ stays there as a plan; the app that fills it brings the real row.
 
 ## Game pictures
 
-Host-tested, on no unit (M4). Once the highlight has rested for 120 ms on a game that has a picture,
+Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
+
+**Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
 [scraper](SCRAPER.md) knows: year, maker, genre, players.
 
@@ -89,10 +91,20 @@ the list slides to the left in 180 ms and a panel opens at its right with the pi
 - **Where:** in a system's games, Favorites and Recent. A song, an app or a system there leaves the panel empty.
 - **Any press ends the slide at once** and counts as always. A picture that belongs to the last game stays
   until the highlight rests again, with its own name under it.
-- **The setting** is Manage > Appearance > Pictures: beside or off. The row is there only with the scraper installed.
-  Its `part` is `app:scraper`: such a row needs that installed app. Behind the menu and small in the rows are to come.
-- **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are, never
-  scaled: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
+
+**Behind:** the picture fills the screen behind the menu, dark enough for the help line to stand out. A game without
+one brings the wallpaper back, and so does leaving the lists.
+
+**In rows:** each name has a small picture at its left and two letters less room. The names stand there before the
+pictures do, so nothing jumps. Each picture is a read of up to 2.5 KB, one for each turn of the event loop, so a press never
+waits for a page of them.
+
+For all of them:
+
+- **The row of the setting** is there only with the scraper installed.
+  Its `part` is `app:scraper`: such a row needs that installed app. The menu reads the setting with the rows of installed apps.
+- **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are
+  beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
 ## Settings are rows, not apps
@@ -194,7 +206,9 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## For another frontend
 
-Include the generated header, or read the `.tsv` when it isn't C. Keep these the same:
+Include the generated header and [bird-menu-tree.h](../launcher/bird-menu-tree.h), which works out the rows of
+a page on this card and holds the rules of point 1. Read the `.tsv` when it isn't C. How to add a frontend and check it:
+[FRONTENDS](FRONTENDS.md#adding-one). Keep these the same:
 
 1. Labels, order and trails, the hidden rows, and the rule for the root without a tile.
 2. Addresses in `favorites.txt` and `recent.txt`, and lines you don't know stay in the file.
@@ -233,11 +247,13 @@ One step in a list writes the same pixels with the same two system calls. Openin
 writes three more rows. A start reads two small files behind the first picture, and no game
 start or return reads more than before.
 
-Game pictures, against 5ac01f29: the early menu grows by 5.6 KB compressed and the other by 5.3 KB, 9 KB and 8 KB
-uncompressed. That is read on every start, so M4 measures it. Without the scraper no file is opened, nothing wakes the menu
-and a step in a list writes the same pixels as before. With it, a game costs one read of up to 39 KB and one of 512 bytes
-after the highlight rests, and a system's first game its table. Up to 2 MB of memory is touched while a panel is open. Most of
-it is given back when the list is left. These are host counts.
+Game pictures with all four choices, against 5ac01f29: the early menu grows by 8.4 KB compressed (13 KB uncompressed) and the
+other by 8.3 KB. At the [measured 42 ms for each MB](BOOT_STAGES.md#the-initramfs) of early archive that is about 0.35 ms
+of every start, an estimate until M4 measures it. Without the scraper no file is opened, nothing wakes the menu and a
+step in a list writes the same pixels as before. With it, one more small file is read with the rows of installed apps, for the
+setting. A game costs one read of up to 39 KB and, beside, one of 512 bytes, after the highlight rests. A system's first game
+costs its table. Memory touched while pictures show: up to 2 MB beside, 1.8 MB behind, 0.6 MB in rows. Most of
+it is given back when the lists are left. These are host counts.
 
 Rows of installed apps, against 9e6d9a00: the early menu grows by 0.9 KB compressed and the other by
 1.3 KB, 3 KB of each uncompressed, and 8 KB of memory is touched only by a card with a list of apps. A cold start

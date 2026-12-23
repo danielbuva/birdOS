@@ -402,6 +402,12 @@ fi
     assert "start poweroff.target" in read(calls) and note.read_text() == game + "\n"
     run_action("native", "power")
     put(hdmi, "disconnected")
+    # A PSP game goes on too.
+    psp = "/storage/roms/PSP/A game.cso"
+    play(psp, "kiosk")
+    run_action("native", "power", "hold")
+    assert "start poweroff.target" in read(calls) and note.read_text() == psp + "\n"
+    run_action("native", "power")
     # Nothing to go on with: the menu, a port, a film, DOS, and the row.
     for line, target, choice in ((None, "", "on"), (game, "kiosk", "on"),
                                  ("/storage/videos/a.mkv", "retroarch", "on"),
