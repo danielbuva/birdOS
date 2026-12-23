@@ -391,7 +391,9 @@
     "patches": [
       "tools/system/core-options.sh: generate bird-options.h and rewrite option table",
       "tools/system/cores.sh: normalize NstApu.cpp CRLF",
-      "tools/system/nestopia-state.patch"
+      "tools/system/nestopia-state.patch",
+      "tools/system/nestopia-pixels.patch",
+      "tools/system/nestopia-start.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "3a017f0f62462c47d20949561f5f6e33cc98d49b9565be38f59b25873ad1db0e"

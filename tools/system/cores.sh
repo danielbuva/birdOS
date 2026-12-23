@@ -75,9 +75,12 @@ cores_prepare_source() {
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0 ;;
         puae2021) recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0 ;;
         nestopia)
-            sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp
+            sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
+                source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
+                source/core/api/NstApiCartridge.[ch]pp
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/nestopia-start.patch" -p1 --fuzz=0 ;;
         # FM busy time, bus refresh, pads and the sound still on its way.
         genesis_plus_gx)
             sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c libretro/libretro.c

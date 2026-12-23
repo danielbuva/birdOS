@@ -107,11 +107,15 @@ with tempfile.TemporaryDirectory() as tmp:
     after_options = before.replace("stage=raw", "stage=options")
     after_state = after_options.replace("stage=options", "stage=state")
     core_archive("nestopia", "nestopia-lr", ".",
-                 {"source/core/NstApu.cpp": before.replace("\n", "\r\n"),
-                  "source/core/NstVideoFilterNone.cpp": before.replace("\n", "\r\n")}, revision)
+                 {f"source/core/{name}": before.replace("\n", "\r\n") for name in (
+                     "NstApu.cpp", "NstVideoFilterNone.cpp", "NstCartridge.cpp", "NstCartridgeInes.cpp",
+                     "NstCrc32.cpp", "NstImageDatabase.cpp", "NstImageDatabase.hpp",
+                     "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp")}, revision)
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
     (recipe / "nestopia-pixels.patch").write_text(diff("source/core/NstVideoFilterNone.cpp", before, after_options))
+    (recipe / "nestopia-start.patch").write_text("".join(
+        diff(f"source/core/{name}", before, after_options) for name in ("NstCrc32.cpp", "api/NstApiCartridge.hpp")))
 
     core_archive("fbneo", "fbneo-lr", ".",
                  {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n",

@@ -2360,81 +2360,29 @@ allowlist decision follow. Needs Mac: repeat on the exact integrated
 build, matched foreground route and meaningful non-silent workload.
 
 
-#### Nestopia baked database lifetime (task 78, analysis and rootless ARM64 QEMU-user)
+#### NES start without the whole game list
 
-Exact prepared pin `5deada54077fae87e2873f5ad9ef77e3ab7af5e1`,
-including selected core-options and state-continuity patches, and pinned
-frontend `libretro.h` SHA-256 `d45613a8f10b57171aae70ff3a2016d2084802a8bbe8c659b84dac958faa3379`.
-`libretro/nstdatabase.hpp` contains 995,104 bytes of baked XML (SHA-256
-`6b953640ddf4472c1e0f998dd7e24b2c60153ae2a3dcfde4cea292fce8b6def4`).
-This is compiled data, not by itself a measure of resident RAM.
-`libretro/libretro.cpp:1524–1569` probes `NstDatabase.xml`; on the baked
-path it copies the entire blob into a string, copies that into an
-allocated `istringstream`, and synchronously calls `database.Load` but
-never deletes the stream. `source/core/NstXml.cpp:80–110,301–380`
-constructs another 995,108-byte input array and reserves 995,104
-wide-character elements before parsing. `NstImageDatabase.cpp:973–997,
-1184–1226,1557–1595` constructs decoded records, sorted pointers and a
-string pool. The retained database serves the cartridge loader's mapper,
-RAM, region, peripheral and battery decisions (`NstCartridge.cpp:58–89`),
-so neither the database nor the user's external override should be
-removed. A build-time compiled database is a separate architectural
-proposal, not selected. The small deterministic 4,096-byte PPU lookup
-(`NstPpu.cpp:91–100,1216–1217,1238–1239`) is a much smaller candidate.
+Nestopia carries 995 KB of XML that corrects games with a wrong header. At every start it
+built a tree and a sorted list of 2,987 entries from it and kept the list and two copies of
+the text. Then it fetched the game byte by byte through a C++ stream to sum it, and summed
+it twice more for a profile that libretro never shows.
 
-**Experimental unselected patch:**
-[`nestopia-db-lifetime.patch`](../tools/system/nestopia-db-lifetime.patch)
-only gives the baked stream automatic lifetime. It preserves the input
-bytes, parser, database enablement and external XML path. Strict scratch
-patch dry run passed. Two independent rootless AArch64 GCC/G++14.2
-builds with the same Cortex-A53 recipe flags and pinned explicit Git
-version produced stripped ELFs of 2,436,216 and 2,436,224 B, control
-SHA `4b68d4c98272f990633036e9a7ad52b975c16e581796caf2d131faed2a104709`,
-candidate `dbcf6407c2298c90903169ff4107b086178bafb1b2dc7ca1b391e66eff1b3ad8`.
-Not the canonical Buildroot SDK files.
+[nestopia-start.patch](../tools/system/nestopia-start.patch) leaves the list as text. The
+game's CRC picks its entries out of it and the SHA-1 still confirms them. A list of the
+owner's own in the BIOS folder is read whole, as before. It takes the place of the patch that
+only freed one copy of the text.
 
-On Debian AArch64 glibc 2.41 and QEMU-user 10.0.13, original
-`Frame.nes` with a normal joypad pulse reached 720 callbacks, 664
-distinct picture digests, 711 audible observations, 81 pressed
-observations. Every row (including video/audio digests and input) of
-the ordinary control/candidate and both allocator observers matched.
-The new optional allocator observer in `core-observe.c` samples
-`mallinfo2()` at the existing five ordinary-play stages; no host `/proc`
-or process stop. Values are allocator-managed bytes, not RSS/PSS,
-rendered-frame timing or the handheld's memory.
+| Host, x86 | Before | After |
+| --- | --- | --- |
+| Load and first picture, 24 KB game | 161 million instructions | 13 million |
+| Load and first picture, 512 KB game | 364 million, 32 ms | 35 million, 8 ms |
+| Memory with the 512 KB game | 18.5 MB | 13.5 MB |
 
-| Stage | Live default / candidate B | Mmap default / candidate B | Mmap count default / candidate |
-| --- | ---: | ---: | ---: |
-| Metadata | 128544 / 128544 | 1716224 / 1716224 | 1 / 1 |
-| Initialized | 134224 / 134224 | 1716224 / 1716224 | 1 / 1 |
-| Loaded, first picture and call 600 | 2454704 / 2454064 | 2711552 / 1716224 | 2 / 1 |
-
-Approx. 995,328 fewer allocator mmap bytes plus 640 fewer in-use
-arena bytes from load through nominal ten emulated seconds. Arena
-capacity is unchanged (7,340,032 B). Independent fresh writer/reader
-ordinary probes compared with separate scratch allocator observers:
-all 240-frame picture/audio digests, counts and genuine 21,616-byte
-states were equal in both baked and external branches. The external
-branch used a byte-identical copy of the real baked XML as a valid
-user override; both arms had exactly the same allocator values there.
-All eight write/read pairs accepted; raw state SHA-256
-`bf15f697209569d7c1cf74ec0ff55f80bd01dc77f5a83bc902b7def236c8bbe0`.
-Ordinary unload/reload also produced 240/240 exact callback rows
-(231 distinct pictures and 231 audible observations). The ordinary
-session-memory guard rejects reload; no observed second-load heap
-claim. No timing was taken with the memory observers.
-
-**Needs-owner-review / no selected build change.** This single authored
-cartridge is not broad cartridge-database compatibility. Verify a
-representative legitimate matching cartridge and unknown title, a
-user-modified valid XML override, region/mapper/controller choices,
-input, battery saves, state and repeated normal reopening, and matched
-startup/latency and PSS on the canonical build before wiring the patch.
-The synchronous read-only stream lifecycle can be corrected without
-removing useful database semantics or changing the save format. The
-larger temporary-copy and build-time parsing opportunities remain
-separate. No hardware claim or default change.
-
+On the handheld the CRC takes the processor's own instruction, checked in QEMU, so the part
+that grows with the game should shrink further. The same: every entry for all four preferred
+regions, 400 made-up games (trainer, wrong size, cut short, with and without an entry) with
+their first saved position, and pictures and sound of two games played, reset and loaded
+again. The new core has not run on a unit.
 
 #### WonderSwan tile decoding table (task 78, host and ARM64 QEMU-user)
 
