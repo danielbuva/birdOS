@@ -143,6 +143,38 @@ class DesktopWorkflowTest(unittest.TestCase):
             w.completed("rehearse-knulli", {**report, "all_presented_roles_preserved": False})
             self.assertIsNone(w.verified)
 
+    def test_minarch_probe_and_explicit_writer_plan_binding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            route = root / "core-routes.tsv"
+            route.write_text("reviewed route fixture")
+            sha = hashlib.sha256(route.read_bytes()).hexdigest()
+            w = Workflow(backup=str(root / "backup"), target=str(root / "target"), routes=str(route))
+            w.completed("verify", {"verified": True})
+            self.assertFalse(w.ready("minarch-save-preview"))
+            self.assertEqual(w.arguments("minarch-probe")[0], "minarch-preview")
+            evidence = {"schema": "bird-migration-minarch-preview-v1", "applied": False,
+                        "routes_sha256": sha, "items": [{"source_path": "Saves/GB/Game.gb.sav",
+                                                         "current_core": "gambatte", "status": "retained"}]}
+            w.completed("minarch-probe", evidence)
+            self.assertEqual(w.minarch_suggestions, (("GB", "gambatte"),))
+            self.assertIn("current core: gambatte", "\n".join(report_lines("minarch-probe", evidence)))
+            self.assertFalse(w.ready("minarch-save-preview"))
+            w.minarch_declarations = (("GB", "mgba"),)
+            self.assertFalse(w.ready("minarch-save-preview"))
+            w.minarch_declarations = (("GB", "gambatte"),)
+            self.assertEqual(w.arguments("minarch-save-preview")[-2:], ["--source-core", "GB=gambatte"])
+            plan = "a" * 64
+            response = {"schema": "bird-migration-minarch-import-v1", "applied": False,
+                        "routes_sha256": sha, "plan_sha256": plan, "items": [{"status": "planned"}]}
+            w.completed("minarch-save-preview", response)
+            self.assertTrue(w.ready("minarch-save-apply"))
+            self.assertEqual(w.arguments("minarch-save-apply")[-3:], ["--apply", "--expected-plan", plan])
+            route.write_text("changed route")
+            with self.assertRaises(DesktopError):
+                w.arguments("minarch-save-apply")
+            self.assertFalse(w.ready("minarch-save-apply"))
+
     def test_restore_requires_current_verified_backup(self):
         w = Workflow(backup='/tmp/backup', target='/tmp/target')
         self.assertFalse(w.ready('restore'))

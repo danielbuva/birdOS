@@ -375,6 +375,12 @@ Pickles:
 python3 tools/migration/migrate.py minarch-import scratch/verified-backup scratch/birdos-target scratch/core-routes.tsv --source-core GB=gambatte
 # Repeat with --apply --expected-plan PLAN_SHA256 from the exact review.
 ```
+The desktop wizard exposes the same sequence: **Inspect MinUI-family
+saves**, **Confirm writers and preview…**, then **Apply MinUI saves**
+only after the exact plan is reviewed. Confirm only tags for which
+you know the historical writer; the stock launcher name is not
+automatic permission to copy.
+
 Only raw verified full-name candidates are privately staged for the
 existing save importer, converting the filename extension from
 `.sav` to `.srm` (not converting the bytes). Exact owner destination

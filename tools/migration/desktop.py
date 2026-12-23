@@ -23,7 +23,8 @@ KNULLI_REHEARSAL = Path(__file__).resolve().with_name("simulate_knulli.py")
 REHEARSAL_ACTIONS = ("rehearse-card", "rehearse-knulli")
 FIRMWARES = ("auto", "birdos", "muos", "knulli", "rocknix", "paperplane", "minui", "nextui", "plorp", "unknown")
 PICKLES_ACTIONS = ("pickles-save-preview", "pickles-save-apply")
-REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply", *PICKLES_ACTIONS)
+MINARCH_ACTIONS = ("minarch-probe", "minarch-save-preview", "minarch-save-apply")
+REVIEW_ACTIONS = ("save-preview", "save-apply", "favorites-preview", "favorites-apply", *PICKLES_ACTIONS, *MINARCH_ACTIONS)
 
 
 class DesktopError(RuntimeError):
@@ -163,11 +164,15 @@ class Workflow:
     pending_volume: tuple | None = None
     rehearsal: ImageRehearsal | None = None
     pickles_review: tuple | None = None
+    minarch_probe: tuple | None = None
+    minarch_suggestions: tuple = ()
+    minarch_declarations: tuple = ()
+    minarch_review: tuple | None = None
 
     def invalidate_review(self):
         self.save_review = self.favorites_review = self.pending_review = None
         self.volume_review = self.pending_volume = None
-        self.pickles_review = None
+        self.pickles_review = self.minarch_review = None
 
     def volume_inventory_current(self):
         return bool(self.backup and self.verified == self.backup and
@@ -206,7 +211,7 @@ class Workflow:
         safe_target = self.target_ready() and self.blocked_target != self.target
         if action == "favorites-preview":
             return safe_target
-        if action in ("save-preview", "pickles-save-preview"):
+        if action in ("save-preview", "pickles-save-preview", "minarch-probe"):
             return safe_target and bool(self.routes)
         if action == "save-apply":
             return bool(safe_target and self.save_review and
@@ -214,6 +219,15 @@ class Workflow:
         if action == "pickles-save-apply":
             return bool(safe_target and self.pickles_review and
                         self.pickles_review[:3] == (self.backup, self.target, self.routes))
+        if action == "minarch-save-preview":
+            return bool(safe_target and self.minarch_probe and self.minarch_suggestions
+                        and self.minarch_probe[:3] == (self.backup, self.target, self.routes)
+                        and self.minarch_declarations
+                        and len({tag for tag, _ in self.minarch_declarations}) == len(self.minarch_declarations)
+                        and all(pair in self.minarch_suggestions for pair in self.minarch_declarations))
+        if action == "minarch-save-apply":
+            return bool(self.ready("minarch-save-preview") and self.minarch_review
+                        and self.minarch_review[4] == self.minarch_declarations)
         if action == "favorites-apply":
             return safe_target and self.favorites_review == (self.backup, self.target)
         return False
@@ -263,6 +277,33 @@ class Workflow:
             raise DesktopError("Choose a separate prepared birdOS target folder.")
         if action == "restore":
             return [action, self.backup, self.target]
+        if action in MINARCH_ACTIONS:
+            try:
+                selection = (self.backup, self.target, self.routes, route_identity(self.routes))
+            except (DesktopError, OSError):
+                self.invalidate_review()
+                raise
+            args = [self.backup, self.target, self.routes]
+            if action == "minarch-probe":
+                self.invalidate_review()
+                self.minarch_probe = None
+                self.minarch_suggestions = self.minarch_declarations = ()
+                self.pending_review = selection
+                return ["minarch-preview", *args]
+            if self.minarch_probe != selection:
+                self.invalidate_review()
+                raise DesktopError("Routes changed. Inspect MinUI-family provider evidence again.")
+            declarations = self.minarch_declarations
+            for tag, core in declarations:
+                args.extend(["--source-core", f"{tag}={core}"])
+            if action == "minarch-save-preview":
+                self.invalidate_review()
+                self.pending_review = (*selection, declarations)
+                return ["minarch-import", *args]
+            if not self.minarch_review or self.minarch_review[:5] != (*selection, declarations):
+                self.invalidate_review()
+                raise DesktopError("The historical provider or route selection changed. Preview again.")
+            return ["minarch-import", *args, "--apply", "--expected-plan", self.minarch_review[5]]
         if action.startswith("save-") or action in PICKLES_ACTIONS:
             try:
                 selection = (self.backup, self.target, self.routes, route_identity(self.routes))
@@ -341,7 +382,7 @@ class Workflow:
             self.planned = (self.source, self.firmware)
         if action in ("backup", "verify"):
             self.verified = self.backup if result.get("verified") is True else None
-        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply", "pickles-save-apply"):
+        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply", "pickles-save-apply", "minarch-save-apply"):
             self.invalidate_review()
         if action == "restore":
             self.blocked_target = None if result.get("all_mapped_files_verified") is True else self.target
@@ -368,6 +409,31 @@ class Workflow:
                     isinstance(plan, str) and len(plan) == 64 and all(c in "0123456789abcdef" for c in plan)
                     and isinstance(items, list) and any(row.get("status") == "planned" for row in items)):
                 self.pickles_review = (*current, plan)
+            self.pending_review = None
+        elif action in ("minarch-probe", "minarch-save-preview"):
+            try:
+                current = (self.backup, self.target, self.routes, route_identity(self.routes))
+            except (DesktopError, OSError):
+                current = None
+            items = result.get("items")
+            if (current is not None and result.get("applied") is False and
+                    result.get("routes_sha256") == current[3][-1] and isinstance(items, list)):
+                if action == "minarch-probe" and current == self.pending_review and result.get("schema") == "bird-migration-minarch-preview-v1":
+                    pairs = set()
+                    for row in items:
+                        parts = row.get("source_path", "").split("/")
+                        core = row.get("current_core")
+                        if len(parts) == 3 and parts[0] == "Saves" and isinstance(core, str):
+                            pairs.add((parts[1], core))
+                    if len({tag for tag, _ in pairs}) == len(pairs):
+                        self.minarch_suggestions = tuple(sorted(pairs))
+                        self.minarch_probe = current
+                elif action == "minarch-save-preview" and (*current, self.minarch_declarations) == self.pending_review:
+                    plan = result.get("plan_sha256")
+                    if (result.get("schema") == "bird-migration-minarch-import-v1" and
+                            isinstance(plan, str) and len(plan) == 64 and all(c in "0123456789abcdef" for c in plan)
+                            and any(row.get("status") == "planned" for row in items)):
+                        self.minarch_review = (*current, self.minarch_declarations, plan)
             self.pending_review = None
         elif action == "favorites-preview":
             current = (self.backup, self.target)
@@ -593,14 +659,17 @@ def report_lines(action, report):
         return recommendation_report(report)
     if action == "metadata":
         return metadata_report(report)
-    if action in PICKLES_ACTIONS:
+    if action in PICKLES_ACTIONS or action in MINARCH_ACTIONS:
         rows = report.get("items", [])
         counts = Counter(row.get("status", "unknown") for row in rows)
-        lines = ["Current muOS Pickles raw save review — no states or historical copies.",
+        title = ("Current muOS Pickles raw save review" if action in PICKLES_ACTIONS
+                 else "MinUI-family raw save review — current launcher is not historical writer proof")
+        lines = [title + " — no states or historical copies.",
                  f"Plan: {report.get('plan_sha256', 'unavailable')}"]
         lines += [f"• {status}: {count:,}" for status, count in sorted(counts.items())]
         lines += [f"{row.get('status')}: {row.get('source_path')}"
                   + (f" → {row['proposed_save']}" if row.get("proposed_save") else "")
+                  + (f" [current core: {row['current_core']}]" if row.get("current_core") else "")
                   + f" — {row.get('reason', '')}" for row in rows[:200]]
         lines.append(f"Other retained source records: {len(report.get('other_retained', []))}. "
                      "Save the full report; original backup stays unchanged.")
@@ -904,6 +973,36 @@ def main():
     controls["pickles-save-apply"] = ttk.Button(compatibility, text="Apply Pickles saves",
                                                  command=lambda: start("pickles-save-apply"))
     controls["pickles-save-apply"].grid(row=3, column=2, pady=(4, 0))
+    def choose_minarch_writers():
+        if not state.minarch_probe or not state.minarch_suggestions:
+            return
+        suggested = ", ".join(f"{tag}={core}" for tag, core in state.minarch_suggestions)
+        value = simpledialog.askstring("Confirm historical writers",
+            "Only keep TAG=CORE pairs for which you know that core actually wrote the saved progress. "
+            "The current stock launcher is evidence, not historical proof.",
+            initialvalue=suggested, parent=root)
+        if value is None:
+            return
+        pairs = []
+        for part in value.split(","):
+            tag, sep, core = part.strip().partition("=")
+            if not sep or (tag, core) not in state.minarch_suggestions:
+                messagebox.showerror("Confirm source cores", "Use only reviewed TAG=CORE pairs, or cancel.", parent=root)
+                return
+            pairs.append((tag, core))
+        state.minarch_declarations = tuple(sorted(pairs))
+        state.minarch_review = None
+        start("minarch-save-preview")
+
+    controls["minarch-probe"] = ttk.Button(compatibility, text="Inspect MinUI-family saves",
+                                            command=lambda: start("minarch-probe"))
+    controls["minarch-probe"].grid(row=4, column=0, sticky="w", pady=(4, 0))
+    controls["choose_minarch_writers"] = ttk.Button(compatibility, text="Confirm writers and preview…",
+                                                      command=choose_minarch_writers)
+    controls["choose_minarch_writers"].grid(row=4, column=1, padx=4, pady=(4, 0))
+    controls["minarch-save-apply"] = ttk.Button(compatibility, text="Apply MinUI saves",
+                                                command=lambda: start("minarch-save-apply"))
+    controls["minarch-save-apply"].grid(row=4, column=2, pady=(4, 0))
     ttk.Label(shell, textvariable=status, wraplength=900).grid(row=6, column=0, sticky="ew")
     log_frame = ttk.Frame(shell)
     log_frame.grid(row=7, column=0, sticky="nsew", pady=8)
@@ -949,6 +1048,9 @@ def main():
                 enabled = not state.busy and state.volume_inventory_current() and bool(state.volume_options)
             elif key == "volume-apply":
                 enabled = state.ready(key)
+            elif key == "choose_minarch_writers":
+                enabled = (not state.busy and state.target_ready() and bool(state.minarch_suggestions)
+                           and state.minarch_probe and state.minarch_probe[:3] == (state.backup, state.target, state.routes))
             elif key == "volume_inventory":
                 enabled = not state.busy and bool(state.backup and state.verified == state.backup)
             elif key == "save":
@@ -978,10 +1080,10 @@ def main():
         state.busy = True
         if action in ("backup", "verify"):
             state.verified = None
-        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply", "pickles-save-apply"):
+        if action in ("backup", "verify", "restore", "save-apply", "favorites-apply", "pickles-save-apply", "minarch-save-apply"):
             state.invalidate_review()
         refresh()
-        status.set({"inspect-image": "Inspecting ordinary image read-only…", "rehearse-card": "Verifying backup and rehearsing migration…", "rehearse-knulli": "Checking configured SHARE and rehearsing migration…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "pickles-save-preview": "Reviewing current Pickles progress…", "pickles-save-apply": "Applying the exact reviewed Pickles plan…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
+        status.set({"inspect-image": "Inspecting ordinary image read-only…", "rehearse-card": "Verifying backup and rehearsing migration…", "rehearse-knulli": "Checking configured SHARE and rehearsing migration…", "plan": "Inspecting source…", "backup": "Backing up and verifying…", "verify": "Verifying backup…", "recommend": "Checking catalog recommendations…", "metadata": "Checking portable organization…", "volume-inventory": "Verifying and inspecting original volumes…", "volume-preview": "Reviewing original files…", "volume-apply": "Recovering to a separate folder…", "restore": "Restoring safe mappings…", "save-preview": "Reviewing compatible saves…", "save-apply": "Applying reviewed saves…", "pickles-save-preview": "Reviewing current Pickles progress…", "pickles-save-apply": "Applying the exact reviewed Pickles plan…", "minarch-probe": "Inspecting current source launchers…", "minarch-save-preview": "Reviewing explicitly confirmed raw saves…", "minarch-save-apply": "Applying exact reviewed MinUI-family plan…", "favorites-preview": "Reviewing favorites…", "favorites-apply": "Applying reviewed favorites…"}[action])
         progress.start(15)
         def worker():
             try:
@@ -1019,7 +1121,7 @@ def main():
             if action in REHEARSAL_ACTIONS:
                 labels["backup"].set(state.backup or "Choose a folder…")
             last_report = value
-            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "rehearse-card": "Rehearsal complete. Review the image and backup report.", "rehearse-knulli": "Configured SHARE rehearsal complete. Review both source roles.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "pickles-save-preview": "Review Pickles progress; no files imported." if state.pickles_review else "No eligible reviewed Pickles plan.", "pickles-save-apply": "Pickles apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
+            status.set({"inspect-image": "Image report ready; source, backup and target selection unchanged.", "rehearse-card": "Rehearsal complete. Review the image and backup report.", "rehearse-knulli": "Configured SHARE rehearsal complete. Review both source roles.", "plan": "Preview complete. Review what will be held in the backup.", "backup": "Backup verified." if state.verified else "Backup not verified.", "verify": "Backup verified." if state.verified else "Backup not verified.", "recommend": "Recommendations ready; nothing selected or downloaded.", "metadata": "Organization preview ready; nothing installed.", "volume-inventory": "Original volume inventory ready; nothing installed.", "volume-preview": "Review the separate recovery preview.", "volume-apply": "Recovery attempt complete. Review the report.", "restore": "Restore attempt complete. Review the report.", "save-preview": "Review the save proposal before applying." if state.save_review else "No eligible reviewed save proposal; inspect retained data.", "save-apply": "Save apply attempt complete. Review the report.", "pickles-save-preview": "Review Pickles progress; no files imported." if state.pickles_review else "No eligible reviewed Pickles plan.", "pickles-save-apply": "Pickles apply attempt complete. Review the report.", "minarch-probe": "Review source core evidence before confirming historical writers.", "minarch-save-preview": "Review the exact MinUI-family plan before applying." if state.minarch_review else "No eligible reviewed MinUI-family saves.", "minarch-save-apply": "MinUI-family apply attempt complete. Review the report.", "favorites-preview": "Review the favorites proposal before applying." if state.favorites_review else "No eligible reviewed favorites proposal; inspect retained data.", "favorites-apply": "Favorites apply attempt complete. Review the report."}[action])
             render("\n".join(report_lines(action, value)))
         refresh()
         root.after(80, poll)
