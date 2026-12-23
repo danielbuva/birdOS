@@ -534,14 +534,13 @@ spread and so is not ruled out. No ceiling changes.
 
 **Open for frame latency work.** At 1416 MHz Soulcalibur showed 37 pictures a
 second and F-Zero X 19 while the processor was 58% and 79% idle and sound kept
-its rhythm. Total CPU is not what limits them. The causes are below; no fix
-has passed yet.
+its rhythm. Total CPU is not what limits them. The causes and fixes are below.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 
-B, 1416 MHz, balanced, 2026-12-22, against build 12. **Nothing here is in a build
-or in main's recipes.** The finished code is on the branch `claude/project-thread-cjmaol`,
-marked unfinished because checks are missing. [Resume here](#resume-here).
+B, 1416 MHz, balanced, 2026-12-22, against build 12. **The N64 fix is on `main`
+since 2026-12-23**, for the build after 13. [It passed on A](#the-n64-fix-on-a), run
+from memory. The Dreamcast fix waits: [its sound got worse](#soulcaliburs-sound).
 
 | Speed, from sound samples | Build 12 | With the fixes | Runs |
 | --- | ---: | ---: | --- |
@@ -611,6 +610,52 @@ Holding the GPU at full clock gains nothing in F-Zero X either: 33.4 to 34.0
 pictures a second against 33.4 to 33.8 on automatic (one launch each, copy fixes
 only). It was at 600 MHz and 99% busy both ways.
 
+### The N64 fix on A
+
+A, build 13's own files against the four patches, 1416 MHz, PipeWire 1.2.8, one 60 s
+run each, 2026-12-23. The first 20 s, while the saved position loads, are left out: sound
+breaks up there with the fix too. A break is 2 ms or more of one unchanging value
+with audible sound beside it.
+
+| Game | Speed | Sound breaks a minute | Sound lost a minute |
+| --- | --- | --- | --- |
+| Super Mario 64 | 50% → **100%** | 1,409 → **0** | 29.9 s → 0 |
+| Mario Kart 64 | 56% → **99%** | 1,287 → **9** | 26.6 s → 0.7 s |
+| F-Zero X | 25% → **56%** | 892 → 1,830 | 44.9 s → 26.1 s |
+
+Below full speed the core makes too few samples, so sound has to break up whatever
+plays it. dani heard this in Super Mario 64 on A (shipped). **F-Zero X still sounds bad.**
+[ParaLLEl N64](#resume-here) is the next step for it.
+
+| Press to the first picture after it, in play | Median | Slowest tenth from | Worst | Presses |
+| --- | --- | --- | --- | --- |
+| Super Mario 64, without → with the repeat patches | 62 → 60 ms | 74 → 78 ms | 75 → 78 ms | 20 |
+| Mario Kart 64, shipped → fixed | 74 → 82 ms | 110 → 132 ms | 110 → 132 ms | 10 |
+| F-Zero X, shipped → fixed | 133 → **72 ms** | 209 → 95 ms | 209 → 95 ms | 10 |
+
+Ten presses in one launch can't tell 74 from 82 ms.
+
+- **Repeats are repeats:** of 836 pictures the core skipped in Super Mario 64 and Mario
+  Kart 64, 831 equal the one before. The other five differ only where RetroArch's "state
+  loaded" message fades, checked by eye.
+- **Saves** in Super Mario 64: a position from the fixed core loads in the shipped one and
+  the other way round, and the battery save stays the same.
+- **Behaviour** in Mario Kart 64: volume message, menu, pause, fast forward, save and load.
+- **Other systems with the new driver and RetroArch:** Vagrant Story and V-Rally 3 at 100%
+  speed with the same pictures at 12 points. V-Rally 3 had two sound breaks in a minute
+  (19 ms) against none.
+- **Open:** Soulcalibur's pictures with the new driver, by eye. It never draws the same
+  picture twice, even shipped against shipped.
+
+ROCKNIX hides the copy-image extensions from every program on the H700
+([pull request 3363](https://github.com/ROCKNIX/distribution/pull/3363)), for the same reason
+as `mupen-blit.patch`. In place of that patch it gives the same speed: 55.9% against 56.2%
+in F-Zero X, 66.7% both in Super Mario 64 (without the repeat patches). Alone, without
+our driver patch, F-Zero X stays at 33.9%. The core patch touches one program, so it stays
+until the setting shows a gain elsewhere.
+
+### Soulcalibur
+
 **Soulcalibur** drops pictures: Flycast starts a new one before the drawing
 thread is done. Three runs each in the same fight:
 
@@ -627,6 +672,28 @@ thread is done. Three runs each in the same fight:
   renames the option to `flycast2021_wait_for_render`, so a card that saved the
   old one as "disabled" gets the new default without a migration.
 
+### Soulcalibur's sound
+
+A, one 60 s run each, 2026-12-23. dani heard it choppy from power-on, shipped, at
+[full game speed](#why-soulcalibur-and-f-zero-x-show-few-pictures), so speed is not the cause.
+
+| Shipped unless noted | Breaks a minute after 20 s | Sound lost a minute | Longest |
+| --- | ---: | ---: | ---: |
+| From power-on, two runs | 14, 15 | 1.2 s | 114 ms |
+| From power-on, threaded rendering off | 255 | 4.0 s | 156 ms |
+| Fight | 2 | 48 ms | 32 ms |
+| Fight, `flycast-range.patch` | **40** | 308 ms | 57 ms |
+| Fight, both patches | **58** | 404 ms | 69 ms |
+
+- From power-on the breaks come at the same seconds of the intro. One stall longer than
+  RetroArch's 64 ms of sound fits that. What stalls is not known.
+- Threaded rendering off is the usual advice ([Flycast issue 1062](https://github.com/flyinghead/flycast/issues/1062)).
+  It is much worse here.
+- The emulator's own thread sends 512 samples (11.6 ms) at a time, drawn picture or not
+  (`audiostream.cpp`, 603814c9). `retro_run` hands over none in threaded mode.
+- Both Dreamcast patches stay out until it is known why the fight sounds worse with them.
+- 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
+
 ### Resume here
 
 Work continues since 2026-12-23. The runs are on A, because B's card carries
@@ -635,7 +702,8 @@ PaperPlane.
 **First after the next build is installed:** the [full-memory trial](IDLE_MEMORY.md#the-trial),
 then DSperate, then PaperPlane's cores as the bar (dani, 2026-12-23). They are being
 measured on B in the same games and scenes as ours. For every game where birdOS is
-behind in speed, late pictures or press to picture under load, find out why in this order:
+behind in speed, late pictures or press to picture under load ([the list](PAPERPLANE_GAMES.md)),
+find out why in this order:
 
 1. Settings: resolution, frame skip, threads, queue, core options. Same settings first,
    or the comparison says nothing about the core.
@@ -652,8 +720,7 @@ taking back, is new and has not run on a unit.
 
 | Fix | State | Next |
 | --- | --- | --- |
-| N64: `mesa-readpixels`, `mupen-blit`, `mupen-repeat`, `bird-repeat` patches | Works on B. Read-back pictures identical in three games. Volume message, menu, pause, fast forward and states drew correctly in Super Mario 64 (one run) | `n64-proof.sh` (one run settles the three pictures), then `n64.sh`: press to picture, save on exit, pictures, Mario Kart 64, and Vagrant Story and Crazy Taxi as controls. One PSP game with the new driver. Then all four land together |
-| Dreamcast: `flycast-range`, `flycast-wait` patches | Speed proven in Soulcalibur | Repeat Crazy Taxi's speed first: 98.6% may be a loss. If the wait causes it, land the range patch alone. Then sound, saves, pictures (`dreamcast.sh`) |
+| Dreamcast: `flycast-range`, `flycast-wait` patches | 57.5 pictures instead of 38.5, but [the fight's sound breaks up](#soulcaliburs-sound) | Find the stalls of the intro, then why the patches break the fight's sound. Compare PaperPlane in the same scene. Then Crazy Taxi's speed (98.6% once), saves, pictures (`dreamcast.sh`) |
 | [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
 | **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
@@ -661,8 +728,7 @@ taking back, is new and has not run on a unit.
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. |
 
-To land: merge the branch into `main`. Its recipes, fixtures and records already
-hold all of the above, so take out what has not passed.
+The branch still holds the Dreamcast recipes and the measuring scripts.
 
 **Option names, checked on B's cores.** `retroarch-core-options.cfg` ships 12
 Dreamcast lines as `flycast_…`, but the core reads only `flycast2021_…`, so none

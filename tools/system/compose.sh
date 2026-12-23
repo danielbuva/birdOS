@@ -19,7 +19,7 @@ if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=e3e8acc35da3f4ea30e1e21e41489fe02f0e0d55943b9adafa2345d8848fa55d
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -36,6 +36,7 @@ if [[ ! -f prepared ]]; then
     tar -xJf /inputs/buildroot.tar.xz --strip-components=1 -C fresh
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
+    cp /recipe/mesa-readpixels.patch fresh/package/mesa3d/0100-bird-readpixels.patch
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
