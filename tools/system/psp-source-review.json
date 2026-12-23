@@ -15,7 +15,7 @@
       "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/004-set-paths.patch",
       "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/patches/005-hide-unsupported-ui-items.patch",
       "tools/system/ppsspp.patch",
-      "tools/system/providers.sh: copy bird-save.h and bird-psp.h; normalize Git version and native-apps source prefix"
+      "tools/system/providers.sh: copy bird-save.h, bird-close.h and bird-psp*.h; normalize Git version and native-apps source prefix"
     ],
     "restriction": "none-recorded",
     "sha256": "8938e3e947292c9ff592c70b489d5b5827174065ff30a62e8587df6d8eb669ad"

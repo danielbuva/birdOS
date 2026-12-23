@@ -1218,6 +1218,7 @@ bash -n "$dir/portmaster-control.txt"
 sed -e '/^\. \/etc\/profile$/d' -e "s|^controlfolder=.*|controlfolder=$fixture|" -e "s|/proc/meminfo|$fixture/meminfo|" \
     -e "s|^SDLDBUSERFILE=.*|SDLDBUSERFILE=$fixture/db|" -e "s|/dev/input/js|$fixture/js|" \
     -e "s|/usr/bin/list-guid|$fixture/list-guid|" -e "s|/tmp/gamecontrollerdb.txt|$fixture/out|" \
+    -e "s|/proc/sys/kernel/osrelease|$fixture/osrelease|" \
     "$dir/portmaster-control.txt" >"$fixture/control.txt"
 for version in 0.1.15 0.2.0; do
     printf '%s\n' '[ -z "$DEVICE_INFO_VERSION" ] || return' "DEVICE_INFO_VERSION=\"$version\"" \
@@ -1231,6 +1232,22 @@ for version in 0.1.15 0.2.0; do
           sed -n "2,$((pads + 1))p" "$fixture/db"; } | cmp - "$fixture/seen"
         sed -n "2,$((pads + 1))p" "$fixture/db" | cmp - "$fixture/out"
     done
+done
+# The version PortMaster updates itself to looks at the whole system when it is
+# sourced, and calls every port incompatible when the abilities are missing.
+printf '%s\n' '# text' 'export DEVICE_INFO_VERSION="0.2.9"' 'touch "$controlfolder/probed"' >"$fixture/device_info.txt"
+echo 'PM_LIBRARY_PATH=$controlfolder/libs.aarch64' >"$fixture/funcs.txt"
+printf 2026.12.16-1557 >"$fixture/version"
+echo 7.0.11-bird >"$fixture/osrelease"
+for swap in 0 498000; do
+    printf 'MemTotal:  997356 kB\nSwapTotal: %s kB\n' "$swap" >"$fixture/meminfo"
+    env -u DEVICE_INFO_VERSION bash -c ". '$fixture/control.txt'; get_controls
+        echo \"\$DEVICE_INFO_VERSION \$PM_VERSION \$DEVICE_KERNEL_VERSION \$DEVICE_RAM_MB \$DEVICE_HAS_ZRAM \$LD_LIBRARY_PATH\"
+        printenv DEVICE_CAPABILITIES" >"$fixture/seen"
+    [ "$swap" = 0 ] && zram=N || zram=Y
+    printf '%s\n' "0.2.9 2026.12.16-1557 7.0.11 1024 $zram /usr/lib/compat/:$fixture/libs.aarch64" \
+        '1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide' | cmp - "$fixture/seen"
+    test ! -e "$fixture/probed"
 done
 
 # Only prepare-ports owns installation. Even a broken local directory must

@@ -189,8 +189,10 @@ def start_release(source, work, card, runtime, *, storage=None):
     overlay = work / "overlay/card"
     overlay.mkdir(parents=True)
     (overlay / "bird-initramfs.cpio.gz").write_bytes(archive[len(prefix):])
-    subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
-                    work, "--handoff", "--multilib", "--release", release], check=True)
+    # A card with files of its owner's, then the usual one without.
+    for card_kind in ([], ["--clean"]):
+        subprocess.run([sys.executable, "-B", Path(__file__).with_name("check-system.py"),
+                        work, "--handoff", "--multilib", "--release", release, *card_kind], check=True)
 
 
 def native_boot(source, tmp, *, request=None):
