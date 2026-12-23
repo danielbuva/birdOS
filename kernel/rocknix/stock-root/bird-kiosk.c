@@ -113,9 +113,10 @@ struct kiosk_output {
 	struct wl_listener present;
 	struct wl_listener request_state;
 	struct wl_listener destroy;
-	struct wl_event_source *commit_timer;
+	struct wl_event_source *deadline_timer;
 	int64_t last_present_ns;
 	int64_t refresh_ns;
+	struct kiosk_pace pace;
 };
 
 struct kiosk_keyboard {
@@ -183,22 +184,34 @@ static void publish_ready(struct kiosk *kiosk) {
 
 /* ---- output ---------------------------------------------------------- */
 
-/* The flip that ended tells clients to draw. The commit waits until just
- * before the next refresh (bird-kiosk-pace.h), so a buffer drawn in time is
- * shown one refresh sooner than when the kiosk committed straight away. */
-static void output_commit(struct kiosk_output *output) {
-	output->output->frame_pending = false;
-	struct wlr_scene_output *scene_output =
-		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
-	if (scene_output)
-		wlr_scene_output_commit(scene_output, NULL);
+/* Commit what changed. False when nothing did, so no flip will follow. */
+static bool output_commit(struct kiosk_output *output,
+		struct wlr_scene_output *scene_output) {
+	uint32_t before = output->output->commit_seq;
+	wlr_scene_output_commit(scene_output, NULL);
+	return output->output->commit_seq != before;
 }
 
-static int output_commit_timer(void *data) {
-	output_commit(data);
+/* The deadline for the coming refresh (bird-kiosk-pace.h). A picture that
+ * misses it is committed as soon as it arrives. */
+static int output_deadline(void *data) {
+	struct kiosk_output *output = data;
+	struct wlr_scene_output *scene_output =
+		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
+	if (output->pace.waits) {
+		output->output->frame_pending = false;
+		output->pace.target_ns = output->last_present_ns + output->refresh_ns;
+		if (scene_output)
+			wlr_scene_output_commit(scene_output, NULL);
+	} else if (scene_output) {
+		kiosk_pace_note(&output->pace,
+			wlr_scene_output_needs_frame(scene_output));
+	}
 	return 0;
 }
 
+/* The flip that ended tells clients to draw. A buffer drawn before the
+ * deadline is shown one refresh sooner than when the kiosk commits here. */
 static void output_frame(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct kiosk_output *output = wl_container_of(listener, output, frame);
@@ -208,16 +221,19 @@ static void output_frame(struct wl_listener *listener, void *data) {
 		return;
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
-	int delay = kiosk_commit_delay_ms(kiosk_pace_ns(&now),
-		output->last_present_ns, output->refresh_ns,
-		output->kiosk->commit_lead_ms);
-	if (delay > 0 && output->commit_timer) {
+	int delay = output->deadline_timer ? kiosk_commit_delay_ms(
+		kiosk_pace_ns(&now), output->last_present_ns, output->refresh_ns,
+		output->kiosk->commit_lead_ms) : 0;
+	if (delay > 0 && output->pace.waits) {
 		/* Client commits meanwhile join this frame, not an idle one. */
 		output->output->frame_pending = true;
-		wl_event_source_timer_update(output->commit_timer, delay);
-	} else {
-		wlr_scene_output_commit(scene_output, NULL);
+	} else if (output_commit(output, scene_output) && delay > 0 &&
+			kiosk_pace_start(&output->pace)) {
+		wl_event_source_timer_update(output->deadline_timer, 0);
+		return;
 	}
+	if (delay > 0)
+		wl_event_source_timer_update(output->deadline_timer, delay);
 	wlr_scene_output_send_frame_done(scene_output, &now);
 }
 
@@ -233,6 +249,8 @@ static void output_present(struct wl_listener *listener, void *data) {
 		output->refresh_ns = 1000000000000LL / output->output->refresh;
 	else
 		output->refresh_ns = 0;
+	kiosk_pace_shown(&output->pace, output->last_present_ns,
+		output->refresh_ns);
 }
 
 static void output_request_state(struct wl_listener *listener, void *data) {
@@ -247,8 +265,8 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	struct kiosk_output *output = wl_container_of(listener, output, destroy);
 	if (output->kiosk->panel == output->output)
 		output->kiosk->panel = NULL;
-	if (output->commit_timer)
-		wl_event_source_remove(output->commit_timer);
+	if (output->deadline_timer)
+		wl_event_source_remove(output->deadline_timer);
 	wl_list_remove(&output->frame.link);
 	wl_list_remove(&output->present.link);
 	wl_list_remove(&output->request_state.link);
@@ -283,12 +301,13 @@ static void new_output(struct wl_listener *listener, void *data) {
 		return;
 	output->kiosk = kiosk;
 	output->output = wlr_output;
+	output->pace.needed = KIOSK_PACE_FIRST;
 	output->frame.notify = output_frame;
 	wl_signal_add(&wlr_output->events.frame, &output->frame);
 	output->present.notify = output_present;
 	wl_signal_add(&wlr_output->events.present, &output->present);
-	output->commit_timer = wl_event_loop_add_timer(kiosk->loop,
-		output_commit_timer, output);
+	output->deadline_timer = wl_event_loop_add_timer(kiosk->loop,
+		output_deadline, output);
 	output->request_state.notify = output_request_state;
 	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
 	output->destroy.notify = output_destroy;

@@ -569,19 +569,38 @@ new): 1, 0 / 1, 6 at 0 ms, 0, 0 / 5, 1 at 8 ms, 0, 0 / 28, 26 at 12 ms, and 14, 
 / 218, 229 at 15 ms. A program that hands over near the deadline is sometimes in
 time and sometimes not, and each change repeats or drops a picture.
 
-**Written, not run on a unit:** a kiosk that waits only while pictures make it, and
-goes back to committing at once when one lands a refresh late (branch
-`claude/project-thread-cjmaol`, host tests pass). Its run is
-[the next step](GAMING_STACK.md#resume-here). If it does not pass, the lead goes
-back to 0. **Builds 12 and 13 and `main` have the fixed lead of 3**, so a kiosk
-game that needs 12 ms or more can repeat pictures under load. For comparison,
-Mario Kart DS at lead 0: press to picture 39.5 and 39.8 ms (40 presses each), 13
-and 39 pictures shown twice in 30 s. No game has been measured at lead 3. Steps 4
-to 6 are open.
+Builds 12 and 13 have this fixed lead of 3, so a kiosk game that needs 12 ms or
+more can repeat pictures under load there. For comparison, Mario Kart DS at lead
+0: press to picture 39.5 and 39.8 ms (40 presses each), 13 and 39 pictures shown
+twice in 30 s.
+
+### The kiosk that waits only while it helps (A, build 13)
+
+On `main` since 2026-12-23, in no build yet. The kiosk waits only while pictures
+make the deadline, and goes back to committing at once when one lands a refresh
+late. Run from memory on A, 1416 MHz, 1200 pictures a run, two runs each. Lost is
+repeats plus discards.
+
+| Drawing time | Hand-over to scanout, lead 0 | Adaptive | Lost, lead 0 | Adaptive |
+| --- | ---: | ---: | --- | --- |
+| At rest, 0 ms | 33.0, 33.0 ms | 16.6, 16.6 ms | 0, 0 | 0, 1 |
+| 8 ms | 25.0, 25.0 ms | 8.6, 8.6 ms | 0, 0 | 1, 1 |
+| 12 ms | 21.0, 21.0 ms | 4.6, 4.6 ms | 0, 0 | 1, 0 |
+| 15 ms | 18.0, 18.0 ms | 2.8, 18.0 ms | 0, 0 | 0, 0 |
+| Four busy loops, 0 ms | 32.9, 32.9 ms | 32.9, 32.9 ms | 0, 0 | 3, 1 |
+| 8 ms | 24.9, 24.8 ms | 24.7, 23.9 ms | 0, 0 | 0, 3 |
+| 12 ms | 18.8, 20.0 ms | 18.0, 20.8 ms | 0, 0 | 0, 0 |
+| 15 ms | 13.6, 12.3 ms | 13.7, 12.7 ms | 16, 17 | 13, 11 |
+
+It keeps the whole gain at rest up to 12 ms, and under full load gives it up
+instead of losing pictures: at most 3 in 1200, where the fixed lead lost up to 363.
+Real-time priority 1 changed nothing at rest and was worse at 15 ms under load
+(27 and 25 lost against 19 and 22), so the kiosk stays at normal priority. PSP and
+DS games with it are being measured. Steps 5 and 6 need a build with it.
 
 ## What is left, in order
 
-1. Install this kiosk and run the checks above.
+1. Measure games with this kiosk, then the camera check above.
 2. RetroArch: the [late reading trial](#trial-on-b-check-b6),
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which

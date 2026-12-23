@@ -640,7 +640,7 @@ taking back, is new and has not run on a unit.
 | --- | --- | --- |
 | N64: `mesa-readpixels`, `mupen-blit`, `mupen-repeat`, `bird-repeat` patches | Works on B. Read-back pictures identical in three games. Volume message, menu, pause, fast forward and states drew correctly in Super Mario 64 (one run) | `n64-proof.sh` (one run settles the three pictures), then `n64.sh`: press to picture, save on exit, pictures, Mario Kart 64, and Vagrant Story and Crazy Taxi as controls. One PSP game with the new driver. Then all four land together |
 | Dreamcast: `flycast-range`, `flycast-wait` patches | Speed proven in Soulcalibur | Repeat Crazy Taxi's speed first: 98.6% may be a loss. If the wait causes it, land the range patch alone. Then sound, saves, pictures (`dreamcast.sh`) |
-| [Kiosk timing](FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) | Adaptive version written, host tests only | `kiosk.sh`. **Decide before the next build:** builds 12 and 13 have the fixed early commit, which repeats pictures under load. If the adaptive one fails, set `KIOSK_COMMIT_LEAD_MS` to 0 |
+| [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Adaptive version on `main`, passed on A with a test program | `GAMES=1 kiosk.sh`: a PSP and a DS game |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [PipeWire 1.6.12](PIPEWIRE_UPDATE.md), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. PipeWire's trial build stops on the Mac: linking WirePlumber finds no `/usr/lib64/libc_nonshared.a` |
 

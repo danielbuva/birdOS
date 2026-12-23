@@ -196,9 +196,8 @@ on the units for now, so ask before anything that needs hands.
 
 **Before the next build:**
 
-1. The kiosk timing. `main` and builds 12 and 13 wait with a fixed lead of 3 ms, which
-   [repeats pictures under load](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3).
-   Pass the new timing on B, or set the lead to 0.
+1. The kiosk timing: done. The [adaptive one](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13)
+   passed on A and is on `main`.
 2. It must contain 0a39e6b4, on `main`, or
    [Bluetooth headphones stay silent](docs/AUDIO_SESSION.md#bluetooth-headsets).
 3. No install before its complete start passes in the guest. Then B first, C, A.
@@ -207,7 +206,7 @@ on the units for now, so ask before anything that needs hands.
 | --- | --- | --- |
 | Faster start | The zstd kernel, FAT gate and release check are on `main` for the next build. The panel, smaller kernel and loader parts are saved and in no build | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
 | Failed-start message, storage step, trials from memory | The message is on `main`, guest-tested. The rest needs guards first | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
-| N64, Dreamcast and kiosk timing | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
+| N64 and Dreamcast speed | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
 | Faster loader start | Built, on no card. Needs dani's approval of the exact file and dani's hands | [LOADER_START](docs/LOADER_START.md) |
@@ -346,7 +345,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), not installed |
 | N64 games run slow (Super Mario 64 at half speed, F-Zero X at a quarter) and Soulcalibur shows about 38 pictures a second | B | Fixes work on B (100%, 56% and 57.5 pictures), checks left. On a branch: [resume here](docs/GAMING_STACK.md#resume-here) |
-| Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [A better timing](docs/FRAME_LATENCY.md#results-on-b-build-12-steps-1-to-3) is written, not run |
+| Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [Fixed on `main`](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), in the next build |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |
 | If storage fails to mount, the menu stays but does nothing | A, 2026-12-22, with a trial packed wrongly | Fixed on `main` (16f06d2a: a message, then power off), guest only, not installed |

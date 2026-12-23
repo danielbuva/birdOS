@@ -22,8 +22,9 @@ static int failures;
 /* The panel's 60 Hz mode: 26 MHz over 813 x 533. */
 static const int64_t period = 1000000000LL * 813 * 533 / 26000000;
 /* Frame event after the flip, and the latest commit the hardware still
- * takes for the coming refresh. Both are guesses for the model. */
-static const int64_t wake = MS / 3, latch = MS / 2;
+ * takes for the coming refresh. The first is a guess. On B a picture handed
+ * over 1.6 ms before the refresh sometimes made it and sometimes not. */
+static const int64_t wake = MS / 3, latch = 3 * MS / 2;
 
 /* The refresh (index) at which a buffer submitted `submit` ns after refresh
  * 0 reaches the panel. The frame event for refresh 0 sent frame-done. */
@@ -46,6 +47,117 @@ static int shown_new(int64_t submit, int lead) {
 	while (submit > vblank - latch)
 		vblank += period;
 	return (int)(vblank / period);
+}
+
+/* A whole session on the model panel, through the same functions the kiosk
+ * calls. The client draws for work ns after each frame-done, plus up to
+ * jitter now and then, and hands over. Mode 0 commits at once, 1 always
+ * waits, 2 is the kiosk. */
+struct run { int repeats, drops, shown; int64_t delay; };
+
+static uint32_t seed;
+static uint32_t roll(void) {
+	seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+	return seed;
+}
+
+static int64_t draw(int64_t from, int64_t work, int64_t jitter, int odds) {
+	return from + MS / 10 + work +
+		(roll() % 1000 < (uint32_t)odds ? jitter : 0);
+}
+
+static struct run play(int mode, int64_t work, int64_t jitter, int odds,
+		int refreshes) {
+	struct run run = {0};
+	struct kiosk_pace pace = {.needed = KIOSK_PACE_FIRST};
+	int64_t queued = 0;	/* handed over, not committed: when */
+	int64_t arrives = 0;	/* the buffer being drawn: when it is handed over */
+	int64_t flying = 0;	/* committed: when it was handed over */
+	int lands = 0;		/* and the refresh that shows it */
+	seed = 12345;
+	for (int i = 1; i <= refreshes; i++) {
+		int64_t start = i * period, now = start + wake, end = start + period;
+		if (arrives && arrives <= now) {
+			run.drops += queued != 0;
+			queued = arrives;
+			arrives = 0;
+		}
+		if (i > 20 && !(flying && lands == i))
+			run.repeats++;
+		/* No flip has ended, so the kiosk hears nothing. */
+		if (flying && lands != i)
+			continue;
+		if (flying) {
+			if (mode == 2)
+				kiosk_pace_shown(&pace, start, period);
+			run.shown++;
+			run.delay += start - flying;
+			flying = 0;
+		}
+		bool waits = mode == 1 || (mode == 2 && pace.waits);
+		int64_t deadline = now +
+			kiosk_commit_delay_ms(now, start, period, 3) * MS;
+		if (!waits && queued) {
+			flying = queued;
+			lands = i + 1;
+			queued = 0;
+			if (mode == 2 && kiosk_pace_start(&pace))
+				continue;
+		}
+		if (!arrives)
+			arrives = draw(now, work, jitter, odds);
+		if (arrives <= deadline) {
+			run.drops += queued != 0;
+			queued = arrives;
+			arrives = 0;
+		}
+		if (mode == 2 && waits)
+			pace.target_ns = end;
+		else if (mode == 2)
+			kiosk_pace_note(&pace, queued != 0);
+		if (waits && queued) {
+			flying = queued;
+			lands = i + 1;
+			queued = 0;
+		}
+		/* Late, and nothing in flight: committed when it arrives, and the
+		 * client draws on. */
+		if (!flying && arrives && arrives <= end) {
+			flying = arrives;
+			lands = i + (arrives <= end - latch ? 1 : 2);
+			arrives = draw(arrives, work, jitter, odds);
+		}
+	}
+	return run;
+}
+
+static void check_sessions(void) {
+	const int length = 60 * 60;
+	/* A steady client: one refresh sooner, nothing repeated or dropped. */
+	for (int64_t work = 0; work <= 12 * MS; work += 3 * MS) {
+		struct run old = play(0, work, 0, 0, length);
+		struct run now = play(2, work, 0, 0, length);
+		CHECK(old.repeats == 0 && old.drops == 0);
+		CHECK(now.repeats == 0 && now.drops == 0);
+		CHECK(old.delay / old.shown - now.delay / now.shown > 15 * MS);
+	}
+	/* A client that always needs longer keeps the steady timing. */
+	struct run old = play(0, 14 * MS, 0, 0, length);
+	struct run now = play(2, 14 * MS, 0, 0, length);
+	CHECK(now.repeats == old.repeats && now.drops == old.drops);
+	CHECK(now.delay == old.delay);
+	/* One picture in fifty is late, but not for the steady timing: a fixed
+	 * wait repeats every one of them. The kiosk gives up and tries ever less
+	 * often. */
+	old = play(0, 12 * MS, 7 * MS / 2, 20, length);
+	struct run fixed = play(1, 12 * MS, 7 * MS / 2, 20, length);
+	now = play(2, 12 * MS, 7 * MS / 2, 20, length);
+	printf("late 1 in 50, one minute, repeats and drops: "
+		"at once %d %d, always waiting %d %d, kiosk %d %d\n", old.repeats,
+		old.drops, fixed.repeats, fixed.drops, now.repeats, now.drops);
+	CHECK(old.repeats + old.drops == 0);
+	CHECK(fixed.repeats + fixed.drops > 40);
+	CHECK(now.repeats + now.drops <= 8);
 }
 
 int main(void) {
@@ -89,6 +201,43 @@ int main(void) {
 		}
 	}
 	CHECK(sooner > 0);
+	/* When to wait. */
+	struct kiosk_pace pace = {.needed = KIOSK_PACE_FIRST};
+	for (int i = 0; i < KIOSK_PACE_FIRST; i++) {
+		CHECK(!kiosk_pace_start(&pace));
+		kiosk_pace_note(&pace, true);
+	}
+	CHECK(kiosk_pace_start(&pace) && pace.waits && !kiosk_pace_start(&pace));
+	kiosk_pace_note(&pace, false);
+	CHECK(!pace.waits && pace.needed == 2 * KIOSK_PACE_FIRST);
+	/* While it commits at once a late picture only restarts the count. */
+	kiosk_pace_note(&pace, true);
+	kiosk_pace_note(&pace, false);
+	CHECK(pace.in_time == 0 && pace.needed == 2 * KIOSK_PACE_FIRST);
+	for (int i = 0; i < 10; i++) {
+		pace.waits = true;
+		kiosk_pace_note(&pace, false);
+	}
+	CHECK(pace.needed == KIOSK_PACE_LAST);
+	pace.waits = true;
+	pace.in_time = KIOSK_PACE_CLEAN;
+	kiosk_pace_note(&pace, false);
+	CHECK(pace.needed == KIOSK_PACE_FIRST);
+	/* On the panel in time, not waited for, stalled, one refresh late. */
+	pace.waits = true;
+	pace.target_ns = 10 * period;
+	kiosk_pace_shown(&pace, 10 * period + MS / 10, period);
+	CHECK(pace.waits && !pace.target_ns && pace.in_time == 1);
+	kiosk_pace_shown(&pace, 12 * period, period);
+	CHECK(pace.waits && pace.in_time == 1);
+	pace.target_ns = 13 * period;
+	kiosk_pace_shown(&pace, 16 * period, period);
+	CHECK(pace.waits && pace.in_time == 1);
+	pace.target_ns = 17 * period;
+	kiosk_pace_shown(&pace, 18 * period, period);
+	CHECK(!pace.waits);
+	check_sessions();
+
 	/* With the default lead a client has at least 12 ms after frame-done. */
 	CHECK(kiosk_commit_delay_ms(wake, 1, period, KIOSK_COMMIT_LEAD_MS) >= 12);
 
