@@ -22,7 +22,11 @@ the stage's end is used, so a few ms between them can be the marks.
 
 **birdOS is C on build 13** ([log](../kernel/boot-logs/README.md#build-13-on-c-stage-by-stage)),
 except where B is named. Different units: C's first stage is about 80 ms slower
-than B's on the same loader. The same film and restarts with birdOS on B are owed.
+than B's on the same loader. PaperPlane stays on B for good as the baseline to beat (dani,
+2026-12-23), so the same film and restarts with birdOS will come from A with the finished build:
+two handhelds of one model. B's own older birdOS times are used where they exist. If PaperPlane on B no
+longer reports `pp-84dd3df9`, these numbers are for an older version. Its emulators are in
+[PAPERPLANE_GAMES](PAPERPLANE_GAMES.md).
 
 | Stage, on a restart | PaperPlane, B | birdOS, C | Faster |
 | --- | ---: | ---: | --- |
@@ -92,8 +96,8 @@ sources, both linked first stages and the runs above. Parts that other pages own
 
 | Lead | Cause | Change in birdOS | Worth | Risk | Proof |
 | --- | --- | --- | ---: | --- | --- |
-| **First stage**, 203 ms | Same U-Boot code, same card loop. Ours also copies 431 KB one byte at a time, runs without the instruction cache, and BL31 prints on the serial port | [One loader](#1-one-first-stage-loader): `fit-direct`, instruction cache, and a wait both systems have | about 215 ms (estimate) | A loader write: B can stay dark until its card is in the reader | 20 restarts and 5 power-ons on B, first marker and RAM training record |
-| **Linux start**, 166 ms against C, about 90 on B (worked out) | Only the first stage. After it we are level or faster, except for the 34 ms early archive | The zstd kernel, in the next build | 90 ms, measured on A from memory | Low | `bird-bench.py boot --clock` on B |
+| **First stage**, 203 ms | Same U-Boot code, same card loop. Ours also copies 431 KB one byte at a time, runs without the instruction cache, and BL31 prints on the serial port | [One loader](#1-one-first-stage-loader): `fit-direct`, instruction cache, and a wait both systems have | about 215 ms (estimate) | A loader write: A can stay dark until its card is in the reader | 20 restarts and 5 power-ons on A, first marker and RAM training record |
+| **Linux start**, 166 ms against C, about 90 on B (worked out) | Only the first stage. After it we are level or faster, except for the 34 ms early archive | The zstd kernel, in the next build | 90 ms, measured on A from memory | Low | `bird-bench.py boot --clock` on A |
 | **Ready for a game**, 0.75 s | [Four waits in a row](#2-ready-for-a-game). PaperPlane mounts and checks one dirty bit | Three are cut in the next build. The fourth, 0.29 s, was on no list | 0.6 s (estimate), then up to 0.29 s | Low, then medium | Kernel time of both contracts, then a game chosen before storage is ready |
 | **Memory at the menu**, about 60 MB | [44 MB is one kernel reserve](#3-memory), not use, and it stays | Only the memory really in use: sound, the Bash supervisor, kernel objects | Part of 19 MB | Low, if sound stays running | `bird-bench.py mem` 90 s after start |
 
@@ -101,7 +105,7 @@ sources, both linked first stages and the runs above. Parts that other pages own
 
 1. **Read bird-init's own log on the first start of the new build.** `/run/bird/log/init`
    already has a time for every service. It splits the 0.29 s. No build, no risk.
-2. **The first-stage loader** on B. dani approves the exact file.
+2. **The first-stage loader** on A, with A's own times taken first. dani approves the exact file.
 3. **The hand-over to SYSTEM**, once step 1 names its cause.
 4. **The first game's files**, read ahead from storage ready.
 5. **Past PaperPlane** in the first stage, then the panel and the small archive.
@@ -130,7 +134,7 @@ power chip access, so check the rails and 60 restarts.
 file, with stage marks. PaperPlane shows that the first two start on B. `fit-direct` alone
 (`50e09ff4`, [built](LOADER_START.md)) would need a second session with dani for the rest.
 Write our own cache change: turn it on after RAM training, off and invalidated before BL31.
-Expected on a B restart: 372 to about 157 ms, PaperPlane 169.
+Expected, from B's times: 372 to about 157 ms on a restart, PaperPlane 169.
 
 **Then past it**, in a second file:
 
@@ -184,7 +188,8 @@ the first game would cost latency.
 
 ### Buttons and sound in games
 
-**No lead in its source.** From its RetroArch settings, not measured:
+**No lead.** Measured since: 61 ms from press to picture in a Mega Drive game where ours took 23, though it leads on
+the N64 ([games](PAPERPLANE_GAMES.md#press-to-picture)). From its RetroArch settings:
 
 | | PaperPlane | birdOS |
 | --- | --- | --- |
@@ -246,7 +251,7 @@ BOOT_STAGES: about level for us.
 | 9 | **`loglevel=3`, no serial console by default** (their 8250 driver is a module) | `chips/h700/chip.json` 113-127, `linux.config` | Ours prints errors on a synchronous serial console before `/init`. A serial console could be a configurator option | 1 to 2 ms, plus about 7 ms per error line |
 | 10 | **`video=HDMI-A-1:d`** | `chip.json` | HDMI-on builds only | 0 to 20 ms with a cable in |
 | 11 | **`CONFIG_TRIM_UNUSED_KSYMS`** | `linux.config` | A smaller kernel, read at 42 ms per MB | a few ms |
-| 12 | **Their FIT layout ships**: external data aligned to 512 bytes, as our untried `fit-direct` | `tools/build_loader_h700.sh` 433-446 | Evidence for the fit-direct trial on B | 55 to 125 ms (LOADER_START) |
+| 12 | **Their FIT layout ships**: external data aligned to 512 bytes, as our untried `fit-direct` | `tools/build_loader_h700.sh` 433-446 | Evidence for the fit-direct trial on A | 55 to 125 ms (LOADER_START) |
 | 13 | **Shorter strap wait.** Two samples 100 us apart | loader patch 2013 | Our 0110 waits 5 ms on LPDDR3 units ([LPDDR3](LPDDR3.md) asks for a measurement first) | about 5 ms, LPDDR3 only |
 | 14 | **Guard tests on the first frame.** A census of what runs before it, and a budget test that fails if it grows | `tests/fixtures/first-frame/census.json`, `tests/unit/test_first_frame_budget.py` | Protects our 4.4 ms row 13 | 0 |
 
