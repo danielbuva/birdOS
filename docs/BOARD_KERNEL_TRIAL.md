@@ -186,3 +186,61 @@ alternating A from-memory starts/first-use with same saved data and settings;
 light with picture and usable menu separate. Reject latency, peripheral,
 save, recovery, old-card functionality or device-order regression. Do not
 promote just because compressed bytes shrink.
+
+## Boot audit follow-up: N/M clock search (experimental, host)
+
+Finding 3 in [BOOT_AUDIT](BOOT_AUDIT.md) attributes 92 million emulated
+instructions to a repeated clock search during sound readiness; this is
+not a hardware duration. The pinned Linux 7.0.11 implementation calls
+`ccu_is_better_rate` for every N/M divider pair. That helper recomputes
+the permitted rate range even though the search is pure arithmetic and
+the common clock framework serializes rate and constraint changes under
+its prepare lock (see `drivers/clk/clk.c`, `clk_core_get_boundaries`,
+`clk_core_round_rate_nolock` and `clk_set_rate_range`). The trial takes
+a local snapshot immediately before the N/M search and uses the same
+predicate for each pair. The exported helper, rate constraints, actual
+divider order, closest-rate mode, tie behavior and every other caller
+are preserved. There is no cached state between searches, change to
+clock programming, voltage, device-tree rates or allowed frequencies.
+
+**Host:** apply the exact patch to the pinned source and compile the old
+and new search bodies, not a hand-written approximation:
+
+```sh
+python3 -B tools/cloud/check-ccu-rate-range.py INPUTS/boot/linux.tar.xz
+```
+
+Optionally pass `--prepared PREPARED/boot/kernel` before applying the
+trial patch to confirm the prepared vendor sources are byte-identical
+for the four files used. GCC with undefined-behavior checking compared
+26,514 ordinary searches with identical chosen rate, n and m. The matrix
+includes exact and bounded rates, ties, both selection modes, ranges with
+no eligible candidate, changing bounds between searches, and H616
+audio/video factor ranges. Range lookups in that matrix fell from
+741,300 to 26,514. An audio search with n=12..256 and m=1..64 changes
+15,680 range queries to one; video n=12..256, m=1..2 changes 490 to one.
+These are call counts, not cycles or milliseconds on the handheld.
+
+**Other audit findings (analysis, no implementation selection):**
+
+- 13: device-tree population already avoids unavailable nodes. Both panel
+  variants have enabled nodes whose consumers must be checked; do not
+  remove a node or change numbering merely from a trace of one start.
+- 14: retain the default network randomization configuration and protection.
+- 15: keep the existing PMIC/storage early-order barrier and deferred
+  device handling. Prior driver-order experiments were not a sufficient
+  improvement. Accessory and first-game readiness need paired owner
+  observations before any further relocation.
+- 16: the CPU OPP table enumeration and actual subsequent clock
+  transitions are distinct. The pinned CPU PLL uses a separate direct
+  multiply/divide path; parent-adjusting clock searches may call back into
+  the framework. No generalized caching or CPU table changes from this
+  trial. Need a per-function/caller breakdown before another experiment.
+
+**Needs owner review:** a complete source SYSTEM build and both staged
+guest profiles, update/recovery gates, then paired A starts with identical
+selected clock rates, game/audio readiness, sound pitch and continuity,
+CPU/GPU/HDMI/accessories, both panels and stable device IDs. Measure
+`bird-ready`, playable picture and requested audio latency separately;
+retain the baseline on any regression. The cloud host comparisons do not
+verify H700 registers or physical clock stability.
