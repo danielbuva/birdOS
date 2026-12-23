@@ -140,8 +140,15 @@ the guest, with and without the owner's firmware on the card, and `offline.py bu
 all three loaders. The power-cut check with the full-size files of 15 and 16 found every install, go back and
 repair whole at each of about 3.6 million cut points. **Keep is why 16 stays off the handhelds:** after a cut there, the
 updater stops at some points and asks for a check on a computer, and in the emulator that repair emptied 1 of 120
-saves at two of four such points. Build 15 has the same fault. 17 has the
-[fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes). The steps below are for 17 too, once it is signed and checked, and need dani's go-ahead.
+saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, once it is signed and
+checked, and need dani's go-ahead.
+
+**Don't run Keep with build 17 either, until the safer deletion is on `main`.** After a cut during Keep, 17
+finishes on the handheld with every save right ([half of the fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). But a later disk check on a computer can still
+cost saves: in the worst case tried, `fsck.exfat -y` emptied `ROMS/GBA`, 60 of 120 saves. `bird-update.py accept` is
+the same step, so step 1 below waits too. **If power is ever cut during a Keep, copy the saves off over USB or
+Wi-Fi before that card goes into any computer.** macOS may check it by itself.
+
 Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
 
@@ -158,10 +165,10 @@ refuses it. With dani's go-ahead for A, from a checkout of `main` at b2ebed39 or
 1. `BIRD_USB_SLOT=1 ./bird-update.py accept KEY.pub`. This deletes build 13, which A still holds.
    An install refuses while a second old build is there.
 2. `BIRD_USB_SLOT=1 ./bird-update.py install BUNDLE KEY.pub`, then restart A.
-3. Check it, then keep it from **Manage > Software > Updates** (Tools > Update up to build 15). Later
+3. Check it. Keep it only with the safer deletion (above), then over USB. Later
    updates on A work there as usual. Losing power while the old build is deleted can, at 4 of 151 cut points in the
    emulator, leave a fault with builds 15 and 16 that makes the updater refuse until a computer's disk check.
-   **Copy the saves off the card before any such repair:** it can empty one.
+   **Copy the saves off the card before any such repair:** it can empty saves.
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
