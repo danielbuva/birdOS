@@ -260,7 +260,7 @@ class Handheld(built.BuildFixture):
         for n, digest in enumerate(digests):
             with patch.object(u, "LOADERS", {digest: digests[digest]}):
                 update = self.copy(f"v{n+2}", n+2, 1)
-            self.put_loader(self.loaders[1-n])
+            self.put_loader(self.loaders[n-1])
             status, shown = self.press()
             self.assertEqual(status, 1)
             self.assertIn("not signed for this card's loader", shown[-1])

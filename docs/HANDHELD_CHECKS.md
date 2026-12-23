@@ -266,6 +266,7 @@ Watch for these:
 - **B29 Wi-Fi under load (trial kernel, not C):** rows 3 and 4. `iw dev wlan0 get power_save`, then 100 pings and a 50 MB copy each way, with saving on and off. Then an hour of copying: no lock-up and no runaway interrupt count in `/proc/interrupts`. Wi-Fi off and on ten times.
 - **B30 Dreamcast sound and PipeWire's wake-up (one change at a time):** rows 6 and 7. The same minute of Soulcalibur and one other game: dropouts counted by PipeWire, late pictures, and dani listening. An old state opens.
 - **B31 What 70% really is (read-only, each unit):** when charging stops at 70%, unplug and leave the menu open for 30 minutes, then read `voltage_now` and `capacity` of the battery. Around 3.9 V fits 70%. Close to 4.1 V means the gauge reads low. Do not change the limit.
+- **B32 The end of the battery (read-only):** on battery in a game, log `capacity`, `voltage_now` and the time once a minute from 15% until it goes off. How long 5%, 3% and 1% last decides at which one birdOS may save the game and switch off by itself.
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 ## 4. Checks kept with their subject
@@ -283,12 +284,19 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
 | Playtime (needs the recorder hooks, not in build 16) | [PLAYTIME](PLAYTIME.md#on-a-handheld) | Host-tested, on no unit |
+| File sharing, Files and `bird-phone` (T1 to T8, in no build) | [TRANSFER](TRANSFER.md#on-a-handheld) | Host-tested, on no unit |
 | RomM (needs the app hooks, not in build 16) | [SYNC](SYNC.md#on-a-handheld) | Tested against a real server, on no unit |
 | Kerf app (needs the app format on the unit) | [apps/kerf](../apps/kerf/README.md#owed-on-a-handheld) | Built, on no unit |
 | Our own apps (in no build): the kit's X and Y, screen and typing | [app kit](../apps/kit/README.md#on-a-handheld) | Host-tested, on no unit |
 | Clock: ringing in a game and asleep, waking from off (K1 to K5) | [clock](../apps/clock/README.md#on-a-handheld) | Host-tested, on no unit |
 | Scraper (S1 to S6, needs the app format and `bird-phone` on the unit) | [SCRAPER](SCRAPER.md#on-a-handheld) | Host-tested and in an ARM emulator, on no unit |
+| Holding Power, going on at the next start, auto sleep (H1 to H5, branch `dani/project-thread-1loey3`, after build 16) | On that branch: docs/RECENT_GAMES.md | Host-tested, on no unit |
+| Shortcuts app (P1, P2, needs the same branch) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
+| Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
+| Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
+| LittleGPTracker app | [apps/lgpt](../apps/lgpt/README.md#owed-on-a-handheld) | Built, on no unit |
+| Moonlight: delay part by part, Wi-Fi, buttons, sound (M1 to M9; the decoder needs a kernel with it) | [MOONLIGHT](MOONLIGHT.md#on-a-handheld) | Tested in an emulated machine against a real PC program, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

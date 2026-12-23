@@ -3,6 +3,7 @@
 
   make-page.py OUT            the C header with the packed page
   make-page.py --parts DIR    the pieces, for the tests
+  make-page.py --tables OUT   the tables alone, for apps/files/place.py
 """
 import gzip
 import importlib.util
@@ -72,6 +73,9 @@ def page():
 
 
 def main():
+    if sys.argv[1] == "--tables":
+        Path(sys.argv[2]).write_text(json.dumps(tables(), separators=(",", ":"), ensure_ascii=False))
+        return
     if sys.argv[1] == "--parts":
         out = Path(sys.argv[2])
         (out / "sort.js").write_text(script() + "module.exports = { sortFiles, settle, zipEntries, zipOf, PlainFile, T, sha256, hmac, bytes, hex };\n")

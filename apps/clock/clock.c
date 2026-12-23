@@ -178,6 +178,7 @@ static void ring_here(enum ring what, int64_t when)
     struct tm tm;
     localtime_r(&t, &tm);
     clock_text(&data, at, sizeof(at), tm.tm_hour, tm.tm_min);
+    kit_light();
     kit_page(what == RING_ALARM ? "ALARM" : "TIMER");
     if (what == RING_ALARM)
         kit_text_center(DIGITS_Y, data.twelve ? 12 : 16, KIT_ACTIVE, at);

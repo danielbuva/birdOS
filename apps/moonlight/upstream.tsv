@@ -1,0 +1,8 @@
+upstream	1
+git	moonlight	https://github.com/moonlight-stream/moonlight-embedded	2.7.1+	4211b71b6b1e27a6922699694b75f7d87def6e6f
+patch	moonlight	patches/0001-kms.patch	Pictures go straight to the panel, from the video decoder without a copy, or decoded by the processor
+patch	moonlight	patches/0002-pulse.patch	Sound asks for 30 ms instead of up to two seconds, and skips what is late
+patch	moonlight	patches/0003-control.patch	Tells our screens what happens, and ends when a stream can't start instead of staying black
+patch	moonlight	patches/0004-build-options.patch	Builds without udev, Avahi and libuuid, which birdOS doesn't have
+git	ffmpeg	https://github.com/FFmpeg/FFmpeg	6.1.7	64f08760e20e4b48b5278f1cc1f8829f3c198f5c
+git	curl	https://github.com/curl/curl	8.24.0	e84766b621302deca6061aa5687a24e73bfaabbe

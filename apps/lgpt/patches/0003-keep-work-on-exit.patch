@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 10:54:33 +0000
+Subject: [PATCH 3/3] Keep the work in hand when the system closes the tracker
+
+---
+ sources/Application/AppWindow.cpp              |  3 +++
+ .../Persistency/PersistencyService.cpp         | 18 +++++++++++++++++-
+ .../Persistency/PersistencyService.h           |  3 +++
+ sources/Application/Views/ProjectView.cpp      |  1 +
+ 4 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/sources/Application/AppWindow.cpp b/sources/Application/AppWindow.cpp
+index 7235380..5d9289d 100644
+--- a/sources/Application/AppWindow.cpp
++++ b/sources/Application/AppWindow.cpp
+@@ -496,6 +496,9 @@ bool AppWindow::onEvent(GUIEvent &event) {
+         break;
+ 
+     case ET_SYSQUIT:
++        if (_viewData) {
++            PersistencyService::GetInstance()->SaveOnExit();
++        }
+         _shouldQuit = true;
+         break;
+ 
+diff --git a/sources/Application/Persistency/PersistencyService.cpp b/sources/Application/Persistency/PersistencyService.cpp
+index e89f9a2..0eb741e 100644
+--- a/sources/Application/Persistency/PersistencyService.cpp
++++ b/sources/Application/Persistency/PersistencyService.cpp
+@@ -43,6 +43,9 @@ void PersistencyService::Save(const char *name) {
+ 		remove(part.c_str()) ;
+ 		return ;
+ 	}
++	if (std::string(name) == "project:lgptsav.dat") {
++		DropExitSave() ;
++	}
+ 	std::string folder = target.substr(0, target.find_last_of('/') + 1) ;
+ 	fd = open(folder.empty() ? "." : folder.c_str(), O_RDONLY) ;
+ 	if (fd >= 0) {
+@@ -51,9 +54,22 @@ void PersistencyService::Save(const char *name) {
+ 	}
+ };
+ 
++void PersistencyService::SaveOnExit() {
++    Save("project:lgptsav_exit.dat");
++}
++
++void PersistencyService::DropExitSave() {
++    Path exitSave("project:lgptsav_exit.dat");
++    remove(exitSave.GetPath().c_str());
++}
++
+ bool PersistencyService::Load() {
+ 
+-	Path filename("project:lgptsav.dat") ;
++	// Work kept at the last exit is newer than the saved song: a save or a reload removes it.
++	Path filename("project:lgptsav_exit.dat") ;
++	if (access(filename.GetPath().c_str(), R_OK) != 0) {
++		filename = Path("project:lgptsav.dat") ;
++	}
+ 	PersistencyDocument doc( filename.GetPath() );
+ 
+ 	// Try opening the file
+diff --git a/sources/Application/Persistency/PersistencyService.h b/sources/Application/Persistency/PersistencyService.h
+index 410f9ca..23603cd 100644
+--- a/sources/Application/Persistency/PersistencyService.h
++++ b/sources/Application/Persistency/PersistencyService.h
+@@ -10,6 +10,9 @@ public:
+ 	PersistencyService() ;
+     void Save(const char *name = "project:lgptsav.dat");
+     bool Load() ;
++    // The work in hand when the system closed the program, kept beside the saved song.
++    void SaveOnExit() ;
++    void DropExitSave() ;
+ } ;
+ 
+ class PersistencyDocument: public TiXmlDocument {
+diff --git a/sources/Application/Views/ProjectView.cpp b/sources/Application/Views/ProjectView.cpp
+index 590b684..1e89b37 100644
+--- a/sources/Application/Views/ProjectView.cpp
++++ b/sources/Application/Views/ProjectView.cpp
+@@ -343,6 +343,7 @@ void ProjectView::OnPurgeInstruments(bool removeFromDisk) {
+ } ;
+ 
+ void ProjectView::OnLoadProject() {
++	PersistencyService::GetInstance()->DropExitSave() ;
+ 	ViewEvent ve(VET_QUIT_PROJECT) ;
+ 	SetChanged();
+ 	NotifyObservers(&ve) ;

@@ -21,7 +21,9 @@ LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
 LOADER_BYTES = 474_169
 # Every loader a card may hold: SHA-256 and length. Nothing here writes one.
 LOADERS = {LOADER: LOADER_BYTES,
-           # Loader 1, on A since 2026-12-23 (docs/FIRST_STAGE_RESULTS.md).
+           # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
+           # (docs/FIRST_STAGE_RESULTS.md).
+           "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
            "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
@@ -34,6 +36,7 @@ SELECTOR = "extlinux/extlinux.conf"
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
+FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: only FAT answers.
 PLACED = {"KERNEL", "dtb.img", "bird-initramfs.cpio.gz"}  # What the loader reads.
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
@@ -238,7 +241,6 @@ def note_choices(data, desc, wanted):
         f.flush()
         os.fsync(f.fileno())
     os.replace(temp, target)
-    sync_dir(target.parent)
     sync_volume(data)
 
 
@@ -463,22 +465,15 @@ def verify(bundle, public, *, plan=None):
     return meta
 
 
-def sync_dir(path):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def sync_volume(path):
-    # Directory fsync alone left FAT allocation chains and exFAT directory
-    # checksums stale across a VM reset. Physical writers run on Linux only.
-    if sys.platform != "linux":
-        return
-    import ctypes
+    """All of it at once. Flushing a directory first put a renamed file's entry
+    on the card before its first cluster was in it (docs/ONE_BUILD_UPDATE.md)."""
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
+        if sys.platform != "linux":  # Physical writers run on Linux only.
+            os.fsync(fd)
+            return
+        import ctypes
         if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
             code = ctypes.get_errno()
             raise OSError(code, os.strerror(code), str(path))
@@ -538,7 +533,7 @@ def place(fd, size, gap):
         libc.fallocate(to, 1, ctypes.c_long(0), ctypes.c_long(length))
 
     try:
-        fcntl.ioctl(fd, 0x80047210, bytes(4))  # FAT_IOCTL_GET_ATTRIBUTES: only FAT answers.
+        fcntl.ioctl(fd, FAT_ATTRIBUTES, bytes(4))
         cluster = os.fstat(fd).st_blksize
         allocate(fd, size)
         if len(fat_runs(fd)) <= 1:
@@ -575,6 +570,68 @@ def drop_gap(root):
         sync_volume(root)
 
 
+def on_fat(path):
+    if sys.platform != "linux":
+        return False
+    import fcntl
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.ioctl(fd, FAT_ATTRIBUTES, bytes(4))
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def exchange(one, other):
+    """Swap two files' names, freeing nothing (RENAME_EXCHANGE)."""
+    import ctypes
+    call = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if call is None or call(-100, os.fsencode(one), -100, os.fsencode(other), 2) != 0:
+        raise ValueError("this system can not replace a file safely")
+
+
+def tidy(flash):
+    """Drop what a power cut left on BIRD: the old file of an exchange, and lost
+    blocks that the check at start-up kept as files."""
+    left = [flash/"extlinux"/SCRATCH, flash/"bird-releases"/SCRATCH, flash/"bird-releases"/GAP]
+    left = [p for p in left if os.path.lexists(p)]
+    left += [p for p in flash.iterdir() if re.fullmatch(r"FSCK\d{4}\.REC", p.name, re.I)]
+    for path in left:
+        regular(path).unlink()
+    if left:
+        sync_volume(flash)
+
+
+def ready(flash):
+    """Before the first change to BIRD: tidy it, and see on two empty files that
+    a file there can be exchanged. There is no second way to replace one."""
+    tidy(flash)
+    one, other = flash/"bird-releases"/SCRATCH, flash/"bird-releases"/GAP
+    try:
+        one.touch()
+        if on_fat(one):
+            other.touch()
+            exchange(one, other)
+    finally:
+        one.unlink(missing_ok=True)
+        other.unlink(missing_ok=True)
+
+
+def clear(folder):
+    """Delete a folder. A cut can leave a file on exFAT without its name. Linux
+    does not list it and does not delete what holds it: that goes out of the way."""
+    shutil.rmtree(folder, ignore_errors=True)
+    if not os.path.lexists(folder):
+        return
+    home = next((p/"incoming" for p in folder.parents if p.name == "Bird"), None)
+    if home is None or any(not p.is_dir() for p in folder.rglob("*")):
+        shutil.rmtree(folder)  # Another reason: say it.
+    home.mkdir(exist_ok=True)
+    os.rename(folder, next(p for p in (home/f".lost-{n}" for n in range(1, 1000)) if not os.path.lexists(p)))
+
+
 def publish(source, target, expected, path):
     # A power cut can leave this reserved file. Never follow it or truncate
     # another inode. The stage and selector each own one scratch name.
@@ -597,14 +654,18 @@ def publish(source, target, expected, path):
         # Make the scratch allocation durable before moving it. Flush the
         # renamed file before reusing the same scratch entry for another file.
         sync_volume(path.parent)
-        os.replace(path, target)
+        # A rename over a file on FAT frees the old one's clusters on the card
+        # before the name points to the new ones. A cut between the two, then
+        # the check at start-up, left the selector empty.
+        exchanged = os.path.lexists(target) and on_fat(path)
+        (exchange if exchanged else os.replace)(path, target)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    sync_dir(target.parent)
-    if path.parent != target.parent:
-        sync_dir(path.parent)
     sync_volume(target.parent)
+    if exchanged:
+        path.unlink()  # The old file.
+        sync_volume(path.parent)
 
 
 def staging(dest):
@@ -711,7 +772,6 @@ def stage(source, dest, files, checkpoint):
         return
     partial = staging(dest)
     partial.mkdir(exist_ok=True)
-    sync_dir(partial.parent)
     sync_volume(partial.parent)
     if os.path.lexists(partial/SCRATCH):
         regular(partial/SCRATCH).unlink()
@@ -722,13 +782,8 @@ def stage(source, dest, files, checkpoint):
             publish(source/name, path, files[name], partial/SCRATCH)
             checkpoint("file")
     require(inventory(partial, managed=files) == files, "incomplete stage")
-    for directory in sorted(partial.rglob("*"), reverse=True):
-        if directory.is_dir():
-            sync_dir(directory)
-    sync_dir(partial)
     sync_volume(partial)
     os.rename(partial, dest)
-    sync_dir(dest.parent)
     sync_volume(dest.parent)
 
 
@@ -746,8 +801,9 @@ def retirement_files(root, files, *, content=True):
     for name, path in inventory_paths(root, managed=files):
         directories.add(path.parent)
         present[name] = identity(path)
+        # A cut while deleting, then the check at start-up, leaves files short.
         require(name in files and (record(path) == files[name] if content
-                                   else path.stat().st_size == files[name][0]), "changed retirement candidate")
+                                   else path.stat().st_size <= files[name][0]), "changed retirement candidate")
     require(all(os.access(p, os.W_OK | os.X_OK) for p in directories),
             "retirement directory is read-only")
     return present
@@ -768,9 +824,7 @@ def retire(root, present, checkpoint, files):
     allowed = owned_directories(files)
     for directory in sorted(root.rglob("*"), reverse=True):
         require(directory.relative_to(root).as_posix() in allowed, "changed retirement directory")
-        directory.rmdir()
-    root.rmdir()
-    sync_dir(root.parent)
+    clear(root)  # Only empty folders are left.
     sync_volume(root.parent)
 
 
@@ -785,6 +839,7 @@ def install(flash, data, bundle, public, *, accept=False, plan=None, checkpoint=
         sync_volume(flash)
     if accept:
         require(active == new, "new release not active")
+        tidy(flash)
         # Check both filesystems before dismantling either half of the base.
         roots = paths(flash, data, old["release"])
         candidates = [(root, retirement_files(root, old[key]), old[key])
@@ -794,6 +849,7 @@ def install(flash, data, bundle, public, *, accept=False, plan=None, checkpoint=
         return
     if active == new:
         return
+    ready(flash)
     prepare(flash, data, meta, active, capacity)
     boot, runtime = paths(flash, data, new["release"])
     checkpoint("preflight")
@@ -823,6 +879,7 @@ def revert(flash, data, bundle, public):
         return
     require(active == target["boot"][SELECTOR], "expected signed target selector")
     check_selector_scratch(flash)
+    ready(flash)
     publish(boot/SELECTOR, selector, base["boot"][SELECTOR], selector.parent/SCRATCH)
     require(current(flash, data) == base, "reversion failed")
 
@@ -886,10 +943,11 @@ def restore(flash, data, bundle, public, release, *, capacity=lambda path: shuti
             reserve(root.parent, key, needed, charged, capacity, "restoration")
         plans.append((root, key, changes, os.path.lexists(root/SCRATCH)))
 
+    ready(flash)
     for root, key, changes, interrupted in plans:
         if interrupted:
             regular(root/SCRATCH).unlink()
-            sync_dir(root)
+            sync_volume(root)
         for name in sorted(changes, key=lambda k: (k == ".complete", k)):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
@@ -924,6 +982,7 @@ def repair(flash, data, bundle, public, release):
                 sync_volume(flash)
                 return
     check_selector_scratch(flash)
+    ready(flash)
     publish(boot/SELECTOR, selector, expected["boot"][SELECTOR], selector.parent/SCRATCH)
     require(current(flash, data) == expected, "selector repair failed")
 
@@ -1089,12 +1148,13 @@ def publish_description(bundle, data, desc):
 def select_build(flash, data, desc, public):
     boot, _ = paths(flash, data, desc["release"])
     check_selector_scratch(flash)
+    ready(flash)
     # Builds before the shared save folders write elsewhere. After any switch
     # the next start looks once whether they left newer saves (bird-adopt.h).
     marker = data/"Bird/state/saves-p2"
     if os.path.lexists(marker):
         marker.unlink()
-        sync_dir(marker.parent)
+        sync_volume(marker.parent)
     publish(boot/SELECTOR, flash/SELECTOR, desc["boot"][SELECTOR], flash/"extlinux"/SCRATCH)
     require(installed_build(flash, data, public) == desc, "activation failed")
 
@@ -1112,6 +1172,7 @@ def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda
     # Before the new build is selected. The one running ignores extra lines.
     note = (lambda: note_choices(data, target, wanted)) if "packs" in target else (lambda: None)
     if active == target:
+        tidy(flash)
         note()
         add_packs(bundle, runtime, target, missing, capacity, checkpoint)
         publish_description(bundle, data, target)
@@ -1124,6 +1185,7 @@ def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda
     others = [n for n in stored_builds(data) if n not in (active["release"], target["release"])]
     require(not others, "accept or switch back the previous update first")
     check_selector_scratch(flash)
+    ready(flash)
     if runtime.exists():  # Gone back from this build earlier: it may lack a part now chosen.
         add_packs(bundle, runtime, target, missing, capacity, checkpoint)
     else:  # A cut may have staged a part that is no longer wanted.
@@ -1167,6 +1229,7 @@ def add_packs(bundle, runtime, target, names, capacity, checkpoint):
 def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     """Delete every other build. Irreversible: run only after the new build passed."""
     active = installed_build(flash, data, public)
+    tidy(flash)
     for name in stored_builds(data):
         if name == active["release"]:
             continue
@@ -1185,7 +1248,6 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
         for path in files:
             path.unlink()
             checkpoint("cleanup")
-        sync_dir(data/"Bird/runtime")
         sync_volume(data)
     return dict(action="accepted", release=active["release"])
 
@@ -1208,6 +1270,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
     """Rewrite only missing or damaged files of this exact build, then its selector."""
     target = verify_build(bundle, public, loader)
     boot, runtime = check_restore_target(flash, data, tree_of(target))
+    ready(flash)
     drop_gap(boot)
     charged = {}
     plans = []
@@ -1230,7 +1293,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
         root.mkdir(parents=True, exist_ok=True)
         if interrupted:
             regular(root/SCRATCH).unlink()
-            sync_dir(root)
+            sync_volume(root)
         for name in sorted(changes, key=lambda k: (k == ".complete", k)):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)

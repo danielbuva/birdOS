@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot a real kernel Image and device tree on an emulated RG34XX-SP.
 
-    check-boot-order.py QEMU DTB IMAGE [IMAGE...]
+    check-boot-order.py [--all-devices] QEMU DTB IMAGE [IMAGE...]
 
 QEMU is qemu-system-aarch64 8.2.2 with h700-qemu.patch. The board has the
 clocks, pins, power chip, SD slot and other registers the kernel's drivers
@@ -11,8 +11,12 @@ does, at three power-chip bus speeds: a driver order that only holds when the
 bus is fast is a race. Prints the median time of each milestone too. Those
 are emulated times. Use them to compare two kernels, never as device latency.
 Needs aarch64-linux-gnu-gcc (or CC) and cpio.
+--all-devices additionally compares every reported sysfs number/path and
+class mapping with the first image of each matched run, not just the
+fixed table. The first argument must be the control kernel.
 """
 import gzip
+import argparse
 import os
 from pathlib import Path
 import re
@@ -103,11 +107,23 @@ def boot(qemu, dtb, image, work, slow):
         guest.kill()
         guest.wait()
 
+def inventory_differences(control, observed):
+    """Exact differences of every reported number/path or class mapping."""
+    return [(name, control.get(name), observed.get(name))
+            for name in sorted(control.keys() | observed.keys())
+            if control.get(name) != observed.get(name)]
+
 
 def main():
-    if len(sys.argv) < 4:
-        sys.exit(__doc__)
-    qemu, dtb, *images = sys.argv[1:]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--all-devices", action="store_true")
+    parser.add_argument("qemu")
+    parser.add_argument("dtb")
+    parser.add_argument("images", nargs="+")
+    args = parser.parse_args()
+    qemu, dtb, images = args.qemu, args.dtb, args.images
+    if args.all_devices and len(images) < 2:
+        parser.error("--all-devices needs a control and at least one trial")
     want = {}
     for line in TABLE.read_text().splitlines():
         if line.startswith('device '):
@@ -128,9 +144,17 @@ def main():
         times = {image: [] for image in images}
         for slow in SLOW:
             for _ in range(3):
+                control = None
                 for image in images:
                     text = boot(qemu, dtb, image, work, slow)
                     have = dict(re.findall(r'^NODE (\S+) (\S+)$', text, re.M))
+                    if args.all_devices:
+                        if control is None:
+                            control = have
+                        else:
+                            for name, old, new in inventory_differences(control, have):
+                                failed = True
+                                print(f'{image}: bus x{slow}: inventory {name}: {old} -> {new}')
                     for name, path in want.items():
                         if not have.get(name, '').startswith(path):
                             failed = True
@@ -143,7 +167,8 @@ def main():
     for image, runs in times.items():
         print(image, ', '.join(f'{mark} {statistics.median(r[mark] for r in runs):.0f}'
                                for mark in MARKS), '(emulated ms)')
-    print('FAIL' if failed else f'PASS: {len(want)} built-in devices keep their numbers')
+    print('FAIL' if failed else f'PASS: {len(want)} built-in devices keep their numbers'
+          + ('; complete reported sysfs mapping matches control' if args.all_devices else ''))
     return failed
 
 

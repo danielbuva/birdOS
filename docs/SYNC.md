@@ -5,14 +5,15 @@ the store, with a row under **Manage > Content > Saves**. Nothing runs unless a 
 for a sync after each game.
 
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
-made-up games. Older RomM versions and https with a real certificate were not tried.
-It also needs three base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
+made-up games. **Own cloud is written too**, and ran against a real Nextcloud 35 and Apache 2.4. Older versions, NAS boxes and
+https with a real certificate were not tried.
+Both need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
 
 | Way | For | State |
 | --- | --- | --- |
 | [RomM](#romm) | Saves and the game library on your own RomM server | Written |
-| WebDAV | Saves on your own cloud or NAS (Nextcloud and most NAS boxes) | Next |
-| Tailscale | Reaching a home server from outside | Planned. Upstream, pinned, with a birdOS wrapper |
+| [Own cloud](#own-cloud) | Saves on your own Nextcloud, NAS or other WebDAV server | Written |
+| [Tailscale](#tailscale) | Reaching a home server from outside | Written. Upstream 1.106.8 without a patch, and our screens |
 | Syncthing | Your own devices, without a server | Planned. The same |
 
 Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
@@ -58,6 +59,34 @@ Before going on with a game from another device, sync by hand. Forgetting it los
   gets its name. Several discs get one `.m3u`. The game's save comes along.
 - RomM is AGPL. We speak its web interface and copied nothing.
 
+## Own cloud
+
+- Saves are plain files there, `birdOS/saves/GBA/Game.srm`, so a person can look at them, back them up or put one in by hand.
+- **Nextcloud:** type the address, scan, allow. The handheld gets a password of its own, which "Sign out" ends and the
+  person can take back on the website. **Others:** address, name and password, typed on the phone or here. On a home network without
+  https the password travels readable, as with every such server.
+- An unchanged file isn't read again: its ETag says so. A server without ETags is read each time.
+- A new save is uploaded under another name and moved into place, so a cut upload never becomes somebody's save. If the file there changed
+  meanwhile, the person is asked.
+- Two games with one name in different folders stay on the handheld, because there both would be one file.
+- Between two devices that write in the same instant, plain WebDAV has no lock that all servers honor. The save that loses is still on its own
+  handheld, and in "Older saves" there after the next sync.
+
+## Tailscale
+
+A row of its own under **Manage > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
+anywhere, in every app that uses Wi-Fi.
+
+- **Connect**, scan, sign in on the phone. A person's own Headscale server works too. "Devices" lists who is there, and A tries the way to it.
+- The daemon runs only while Wi-Fi is on (`on wifi`), so never in the menu or a game that doesn't use it. Off, it costs nothing.
+- Nobody can reach into the handheld (`--shields-up`). Upstream's logs to its makers are not compiled in.
+- "Whole home network" also reaches devices without Tailscale, through one that shares its network. It is off at first, because at home it is a detour.
+- Upstream's own switches for small devices cut the program from 23 MB to 17.6 MB, 6.7 MB to download. In a container on a PC
+  it held 30 MB of memory, and the first page came 1 to 6 s after the start. Its server there was Headscale 0.29. **Tailscale's own service was not
+  tried**, because this build machine can't reach it.
+- It needs the kernel module `tun`, which birdOS has today and must keep with Wi-Fi.
+- Right after Wi-Fi comes on, our sync apps wait up to 10 s for their server, so a road that is still opening isn't an error.
+
 ## For another way to connect
 
 A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `have` and `put`;
@@ -65,9 +94,12 @@ A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `ha
 [sync_screen.py](../tools/apps/sync/sync_screen.py). Work runs in a child process, so B answers at once,
 and ending the child is as safe as a power cut. Each package carries its own copy of these files.
 
-Tests: `./run-host-tests.sh sync`.
+Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/build.sh), makes every package.
 
 ## On a handheld
+
+For Tailscale: a sign-in with Tailscale's own service, a sync over a phone's hotspot, its memory and the speed of a big download, and that
+Wi-Fi off ends it.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
 2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.
