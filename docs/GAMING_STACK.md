@@ -654,7 +654,8 @@ taking back, is new and has not run on a unit.
 | --- | --- | --- |
 | N64: `mesa-readpixels`, `mupen-blit`, `mupen-repeat`, `bird-repeat` patches | Works on B. Read-back pictures identical in three games. Volume message, menu, pause, fast forward and states drew correctly in Super Mario 64 (one run) | `n64-proof.sh` (one run settles the three pictures), then `n64.sh`: press to picture, save on exit, pictures, Mario Kart 64, and Vagrant Story and Crazy Taxi as controls. One PSP game with the new driver. Then all four land together |
 | Dreamcast: `flycast-range`, `flycast-wait` patches | Speed proven in Soulcalibur | Repeat Crazy Taxi's speed first: 98.6% may be a loss. If the wait causes it, land the range patch alone. Then sound, saves, pictures (`dreamcast.sh`) |
-| [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Adaptive version on `main`, passed on A with a test program | `GAMES=1 kiosk.sh`: a PSP and a DS game |
+| [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
+| PSP and DS speed | WipEout Pulse draws about 15 pictures a second in a race, Mario Kart DS 40 to 55 with the CPU mostly idle | Find what each waits for, beside PaperPlane's numbers |
 | Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
 | [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [PipeWire 1.6.12](PIPEWIRE_UPDATE.md), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. PipeWire's trial build stops on the Mac: linking WirePlumber finds no `/usr/lib64/libc_nonshared.a` |
 
@@ -946,9 +947,9 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    Next [late reading](FRAME_LATENCY.md#late-reading), built and off (check B6).
 4. One sound path: [installed](AUDIO_SESSION.md). Its smaller buffers wait for a
    measurement on C.
-5. Kiosk presentation, then SDL2, for standalone emulators and ports. The kiosk
-   now commits just before the refresh, one refresh sooner in the model
-   ([frame latency](FRAME_LATENCY.md)); its device checks come next.
+5. Kiosk presentation, then SDL2, for standalone emulators and ports. Committing
+   just before the refresh [gained nothing clear in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13)
+   and is off.
 6. Profile table in the launch owner with CPU and GPU limits: the three
    [modes are in source](#modes-in-the-launch-owner), balanced unchanged.
    Tools > POWER chooses one. Next their B checks.

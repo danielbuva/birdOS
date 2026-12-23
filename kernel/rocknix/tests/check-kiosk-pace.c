@@ -238,8 +238,10 @@ int main(void) {
 	CHECK(!pace.waits);
 	check_sessions();
 
-	/* With the default lead a client has at least 12 ms after frame-done. */
-	CHECK(kiosk_commit_delay_ms(wake, 1, period, KIOSK_COMMIT_LEAD_MS) >= 12);
+	/* With the trial's lead a client has at least 12 ms after frame-done. The
+	 * build itself does not wait. */
+	CHECK(kiosk_commit_delay_ms(wake, 1, period, 3) >= 12);
+	CHECK(kiosk_commit_delay_ms(wake, 1, period, KIOSK_COMMIT_LEAD_MS) == 0);
 
 	if (failures)
 		return 1;
