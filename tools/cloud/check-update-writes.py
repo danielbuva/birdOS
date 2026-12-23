@@ -2,7 +2,7 @@
 """Lose power after every single card write of an update, and look what starts.
 
 usage: check-update-writes.py [--only NAME,...] [--keep DIR]
-           [--start QEMU UBOOT_DIRECTORY IMAGE DTB DOSFSTOOLS]
+           [--start QEMU UBOOT_DIRECTORY IMAGE DTB DOSFSTOOLS [--bird-boot DIRECTORY]]
            KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-writes.py --new BUNDLE --keys PUBLIC [--old BUNDLE] [--only ...] [--keep DIR]
            [--start QEMU UBOOT_DIRECTORY] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
@@ -43,7 +43,9 @@ tool can't go back to that, because it is signed with a key of its own. The
 card's loader is random bytes, and the updater is told that they are a loader
 the build is signed for. With --start the build's own kernel, device tree and
 early archive start, and count if they reach /init with nothing going wrong
-in the next 20 s. SYSTEM needs a complete guest start, not this board.
+in the next 20 s. --bird-boot starts them through bird-boot in U-Boot's place,
+with U-Boot behind it, and fails if U-Boot had to help. DIRECTORY is what
+kernel/bird-boot/build.sh made with that u-boot-dtb.bin and sector 384. SYSTEM needs a complete guest start, not this board.
 update-writes-docker.sh runs all of it in a container.
 
 A card may tear a write inside a sector or lose what it only cached. Neither is
@@ -84,7 +86,7 @@ LOADED = ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz")
 INIT = r"""#!/bin/busybox sh
 /bin/busybox --install -s /bin
 export PATH=/bin
-mount -t devtmpfs dev /dev; mount -t proc proc /proc
+mkdir -p /sys; mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
 # The board's empty slot may be counted first.
 i=0; until [ -b /dev/mmcblk0p2 ] || [ -b /dev/mmcblk1p2 ]; do i=$((i+1)); [ $i -lt 600 ] || break; usleep 100000; done
 card=/dev/mmcblk0; [ -b ${card}p2 ] || card=/dev/mmcblk1
@@ -94,6 +96,7 @@ mount -t vfat -o ro,noatime ${card}p1 /flash; mount -t exfat -o ro ${card}p2 /bi
 for a in $(cat /proc/cmdline); do case $a in bird_release=*) release=${a#*=};; esac; done
 echo "RUNNING $release $(cat /release)"
 echo "MENU $(tail -n 1 /opt/bird/bird-launcher)"
+echo "LOADER $(tr '\\0' ' ' </sys/firmware/devicetree/base/chosen/bird,boot-loader)"
 cd /flash/bird-releases/$release &&
 	[ "$(sha256sum deploy-manifest.tsv | cut -d' ' -f1)" = "$(cat .complete)" ] &&
 	sed -n 's/^file\t\([^\t]*\)\t[^\t]*\t[^\t]*\t\(.*\)$/\2  \1/p' deploy-manifest.tsv | sha256sum -c - >/sums.txt 2>&1 &&
@@ -678,7 +681,7 @@ def talk(card):
             m[at:at+5] = b"debug"
 
 
-def started(text, real):
+def started(text, real, bird_boot=None):
     """The build that runs, and +THEME, "" while it may still come, None if it went wrong."""
     if real:
         running = re.search(r"Kernel command line:.*?\bbird_release=(\S+)", text)
@@ -690,7 +693,8 @@ def started(text, real):
     running = re.search(r"^RUNNING (\S+) BIRD_LOADER_RELEASE=(\S+)$", text, re.M)
     menu = re.search(r"^MENU (\S+)$", text, re.M)
     whole = (running and running[1] == running[2] and menu and "\nWHOLE\n" in text
-             and re.search(r"^CHECKED [01]$", text, re.M))
+             and re.search(r"^CHECKED [01]$", text, re.M)
+             and (not bird_boot or "\nLOADER bird-boot" in text))
     return (running[1] if menu[1] == "ours" else f"{running[1]}+{menu[1]}") if whole else None
 
 
@@ -703,15 +707,22 @@ def start(options, work, jobs):
         said = []
         if real:
             talk(cut)
+        first = ["-device", f"loader,file={options.uboot/'u-boot-dtb.bin'},addr=0x4a000000,force-raw=on",
+                 "-device", "loader,addr=0x4a000000,cpu-num=0"]
+        if options.bird_boot:
+            with cut.open("r+b") as f:
+                f.truncate(4 << 30)  # It knows cards above 2 GB, which count in blocks.
+                f.seek(384*512)
+                f.write((options.bird_boot/"uboot.bin").read_bytes())
+            first = ["-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
+                     "-device", f"loader,file={work/'stage'},cpu-num=0"]
         for _ in range(2):
             out = cut.with_suffix(".console")
             out.unlink(missing_ok=True)
             guest = subprocess.Popen(
                 [options.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
                  "-serial", f"file:{out}", "-drive", f"if=sd,index=0,format=raw,file={cut}",
-                 "-device", f"loader,file={work/'sram'},addr=0x20000,force-raw=on",
-                 "-device", f"loader,file={options.uboot/'u-boot-dtb.bin'},addr=0x4a000000,force-raw=on",
-                 "-device", "loader,addr=0x4a000000,cpu-num=0"],
+                 "-device", f"loader,file={work/'sram'},addr=0x20000,force-raw=on", *first],
                 stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 env={**os.environ, "H700_PANEL": "/dev/null", "H700_CARD_SLOW": "1"})
             text, end, running = "", time.monotonic()+300, ""
@@ -719,7 +730,7 @@ def start(options, work, jobs):
             def listen():
                 time.sleep(0.2)
                 text = out.read_text(errors="replace").replace("\r", "") if out.exists() else ""
-                return text, started(text, real)
+                return text, started(text, real, options.bird_boot)
             try:
                 while running == "" and time.monotonic() < end and guest.poll() is None:
                     text, running = listen()
@@ -785,6 +796,7 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--keep", type=Path)
     parser.add_argument("--start", nargs="+", type=Path)
+    parser.add_argument("--bird-boot", type=Path)
     parser.add_argument("--new", type=Path)
     parser.add_argument("--old", type=Path)
     parser.add_argument("--keys", type=Path)
@@ -793,6 +805,8 @@ def main():
     kernel, python, busybox, *modules = options.inputs
     if bool(options.new) != bool(options.keys) or options.old and not options.new:
         parser.error("--new needs --keys, and --old needs both")
+    if options.bird_boot and (options.new or not options.start):
+        parser.error("--bird-boot needs --start, and the small builds, which say who started them")
     if options.start:
         if len(options.start) != (2 if options.new else 5):
             parser.error("--start needs two paths with --new, five without")
@@ -958,6 +972,13 @@ def main():
             sram = bytearray((options.uboot/"spl/sunxi-spl.bin").read_bytes())
             struct.pack_into("<I", sram, 0x24, 2048)
             (work/"sram").write_bytes(sram)
+        if options.bird_boot:
+            (work/"bird-boot").write_bytes(b"".join((options.bird_boot/f"bird-boot.{end}").read_bytes()
+                                                    for end in ("bin", "dtb")))
+            # Leaves the card selected, as our first stage does.
+            run("aarch64-linux-gnu-gcc", "-O2", "-ffreestanding", "-nostdlib", "-static", "-mgeneral-regs-only",
+                "-fno-stack-protector", "-Wl,-e,begin", "-Wl,-Ttext=0x4c000000", "-Wl,--build-id=none",
+                update_guest.ROOT/"kernel/bird-boot/check/first-stage.c", "-o", work/"stage")
         with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
             for job, (name, report, problems, chosen, last) in zip(jobs, pool.map(look, jobs)):
                 print("FAIL" if problems else "ok", report, flush=True)
