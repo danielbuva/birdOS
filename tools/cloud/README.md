@@ -349,6 +349,18 @@ python3 tools/cloud/check-loader-start.py QEMU DIRECTORY IMAGE DTB REVISED_PANEL
 
 Not in it: the boot ROM, the first stage, BL31, the pinned compiler's bytes.
 
+[bird-boot](../../kernel/bird-boot/README.md) has the same check with nine more
+ways to go wrong. The board's watchdog restarts it, and `H700_CARD_FAULT=SECTOR`
+makes a read stop. It takes about ten minutes:
+
+```sh
+python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
+```
+
+To compare what two loaders leave to Linux, `H700_STATE=FILE` writes every
+register that is not zero at the hand-over and `H700_PMIC=1` prints each write to
+the power chip.
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with

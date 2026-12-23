@@ -216,9 +216,9 @@ unless it says measured.
 
 | # | Step | Gain | Needs | Who, state |
 | ---: | --- | ---: | --- | --- |
-| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | Codex, `codex/first-stage` ([brief](FIRST_STAGE_BRIEF.md)) |
+| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | **On trial on A** since 2026-12-23 (`3fa22401`): 690 ms to the usable menu after a restart (n=20, 689 to 695), 900 before (n=15). Switch-ons not measured yet. Codex, `codex/first-stage` ([brief](FIRST_STAGE_BRIEF.md)) |
 | 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | Eyes for shorter waits. Loader part: dani at A | Here. Both parts [ready for A](#panel-1-and-2-the-panel-wakes-early) |
-| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), then source and emulator |
+| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), [source](../kernel/bird-boot/README.md). It starts Linux on the emulated board. Next: from memory on A |
 | 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game`. Timing marks are on main |
 | 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | about 55 ms, everything. Less after step 3, which reads less | dani at A, one session with 3 | Codex |
 | 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) |
@@ -268,14 +268,14 @@ and the panel's own 120 ms after it wakes. The kernel's bytes are the largest pa
 without a data cache, in at most 40 KiB, and BL31 has to run before Linux anyway. Unpacking a 15 MB
 kernel there would cost more than U-Boot does.
 
-**Instead: `bird-boot`, our own second stage in U-Boot's place.** The first stage loads it to the same address and
-BL31 enters it the same way, so neither changes. It is one program of an estimated 60 KB instead of 390, for one board:
+**Instead: [`bird-boot`](../kernel/bird-boot/README.md), our own second stage in U-Boot's place.** The first stage loads it to the same address and
+BL31 enters it the same way, so neither changes. It is one program of 79 KB instead of 390, for one board:
 
 1. Turn on the caches and count this start in the RTC word, as today's safe mode does.
 2. Read `extlinux.conf`, the kernel, archive and device tree from BIRD with the controller writing to RAM, and unpack the kernel meanwhile.
    Our [reader and zstd overlap](../kernel/uboot-fast/jump/README.md) already do this inside U-Boot.
 3. Wake the panel during that read, later show the picture.
-4. Fix up the device tree (memory size, command line, archive address, random seed, our reports), clear the RTC word, jump.
+4. Fix up the device tree (memory size, command line, archive address, our reports), clear the RTC word, jump.
 
 **Where the time goes:** U-Boot's own start is 48 ms and choosing the release 18 ms (measured on C), of which about 5 remain.
 Not reading its 390 KB saves about 14 ms with the controller writing to RAM and about 35 without. That is 65 to 95 in all (estimate).
