@@ -519,12 +519,16 @@ static void grab_inputs(void)
 /* Watch before the first read. A pending selection can publish its
  * active scope while the lid is closed. Existing jobs remain stopped
  * across input hotplug. Never poll the general service or process list. */
-static void watch(void)
+static void watch(bool pause)
 {
     events = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     if (events >= 0) {
         inputs = inotify_add_watch(events, INPUT, IN_CREATE | IN_MOVED_TO | IN_ATTRIB);
-        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE | IN_CLOSE_WRITE);
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE);
+    }
+    if (pause) {
+        grab_inputs();
+        pause_app();
     }
 }
 
@@ -565,6 +569,9 @@ static bool stay_awake(void)
  * the app lets go or dies, which closes its file and wakes us. */
 static void play_on(void)
 {
+    /* A dying app says nothing, so also listen for its file closing. */
+    if (events >= 0)
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE | IN_CLOSE_WRITE);
     pad_only = true;
     grab_inputs();
     pause_sticks();
@@ -580,6 +587,8 @@ static void play_on(void)
         }
     }
     pad_only = false;
+    if (events >= 0)
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE);
 }
 
 /* On early close keep the kernel randomness wait concurrent with
@@ -769,16 +778,17 @@ static bool standby(enum policy policy, struct settings s)
     set_level(PANEL "/bl_power", 4);
     set_level(GREEN, 0);
     set_level(RED, 0);
-    watch();
+    bool awake = stay_awake();
+    watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
-    if (stay_awake()) {
+    if (awake) {
         play_on();
         if (waking())
             return false;
+        grab_inputs();
+        pause_app();
     }
-    grab_inputs();
-    pause_app();
     boot_audio();
     mute();
     if (!waking())
