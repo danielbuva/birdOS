@@ -15,8 +15,9 @@ Nothing is published until dani says so. To install it, see
 - **Bluetooth controllers can connect late or not at all** right after pairing,
   most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
   Tools > Bluetooth, where nobody has paired a controller on a console yet.
-- **Joining Wi-Fi is untested.** Tools > Wi-Fi is there, but nobody has joined a
-  network with it on a console yet. PortMaster needs it to download games.
+- **Joining Wi-Fi is barely tested.** With the fixes for the next build, one
+  console joined one network from Tools > Wi-Fi. PortMaster needs it to download
+  games.
 - **The console may restart by itself.** We saw it once and do not know why.
 - **There is no TV output yet.**
 - **Many game systems were never tried on a console with this version.** Tell us
