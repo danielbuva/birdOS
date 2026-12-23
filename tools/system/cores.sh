@@ -57,7 +57,7 @@ cores_prepare_source() {
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
-        mgba) recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0; recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0 ;;
+        mgba) recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0; recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0; recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;

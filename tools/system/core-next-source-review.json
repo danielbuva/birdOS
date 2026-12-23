@@ -314,6 +314,7 @@
     ],
     "license": "MPL-2.0 for mGBA; separate third-party notice files",
     "patches": [
+      "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
       "tools/system/mgba-settle.patch"
     ],

@@ -861,6 +861,35 @@ time and late frames, press to picture, and sound in a 32768 Hz and a
 BIOS load if a BIOS is present. Keep the new pin unless it loses on any of
 these.
 
+### Starting while the file comes in
+
+2026-12-23, host only, **not on main and on no unit**. A GBA game waited until RetroArch had read all of
+its file (16 MB: 0.7 s from the card, [23.8 MB a second](SD_CARD.md)), unzipped it and summed it, and mGBA had
+copied it and summed it again. Now two patches and one header let it start at once:
+
+- [bird-arrive.h](../tools/system/bird-arrive.h) in RetroArch gives the core an address and fills it on a
+  thread, from a plain file or a zip. A part that isn't there yet can't be touched: whoever reads it waits for
+  exactly that part. The kernel is built without `userfaultfd`, so a signal handler does the waiting. A damaged zip or
+  an unreadable card ends RetroArch before the game can save anything.
+- It is used only for a core that says it keeps the data in place, and with no patch file beside the game.
+  [mgba-arrive.patch](../tools/system/mgba-arrive.patch) says so, and takes the sum from the zip or makes it on
+  a thread. Games with a clock or rumble also lose a second copy of the cartridge.
+
+[check-arrive.py](../tools/cloud/check-arrive.py), x86 host, files arriving at the card's speed. The machine after 1
+and 90 pictures is the same byte for byte with the old and the new core in every row:
+
+| 16 MB cartridge of our own | First picture before | Now, plain file | Now, zip |
+| --- | --- | --- | --- |
+| reads its first megabyte | 763 ms | 8 | 7 |
+| reads far parts at once | 758 | 68 | 73 |
+| Pokémon Ruby's header and sum, with clock | 765 | 729 | 7 |
+| The same header, another sum (a hack) | 765 | 715 | 7 |
+
+Without a zip, those Pokémon headers wait for the sum that tells a hack from the game. So does a file
+whose size is no power of two (mGBA copies it), and one pirate cartridge starts again when its sum shows
+what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
+instead of 752. Owed on A: cold and warm starts, memory, a Pokémon game's clock and battery, resume.
+
 ## PCSX-ReARMed version
 
 2026-12-22. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
