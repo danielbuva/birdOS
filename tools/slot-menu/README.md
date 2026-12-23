@@ -31,6 +31,8 @@ its own name, and its own art or permission.
   chip, no frame of delay. The price: a frame that wakes too late tears instead of being dropped.
 - **Buttons are read right after the blank**, in every state. No animation blocks a press.
 - **It sleeps while nothing moves**, apart from one look at the clock and battery each minute.
+- **Large pictures are shared by three cores**, rows taken from the top so the beam stays behind. The two
+  helpers sleep in the kernel otherwise. bird-launcher has no such thread and this is no reason to give it one.
 - **A game loads while its cartridge goes in.** The menu exits at once and a child ends the movement.
 
 ## Results
@@ -47,11 +49,15 @@ of five starts each, alternating:
 - The first version read about 20 cartridge pictures as soon as storage was there. Applications came
   300 ms later and storage 31 ms. The card now belongs to the start until `application-contract-ready`;
   after that one picture at a time is read at idle priority. The storage signal is answered first.
-- Third version, four starts: applications at 790, 790, 860 and 880. Today's menu had one 880 in ten.
-  Not explained; a clock lock is suspected ([audit](../../docs/BOOT_AUDIT.md), finding 3).
-- Motion, third version: scrolling had 1 late picture in about 800, drawing 6 to 7 ms on average, a press
-  drawn after 14 to 21 ms on average. Pressing inside the picker's movement: 4 late in 67, worst drawing 28 ms. The fourth
-  version draws the picker 45% cheaper on a computer. **Not measured on a unit yet.**
+- Fourth version, four starts each: usable 135.5 against 128, storage 433.5 against 430, applications 855 against
+  790. It had gone back to the last used cartridge at power-on and read its pictures while the applications loaded.
+  The fifth version stays on the first cartridge until a game has been played. **Not measured on a unit yet.**
+- Separately, in about one start of six, `bird-mounts` takes 80 to 150 ms instead of 45 and applications wait for
+  it, with either menu.
+- Motion, fourth version: 2 late pictures in 1,119 for steps, holding, letters, consoles and settings, drawing 7 to
+  8.5 ms on average for the shelf. The picker's movement does not hold 60 Hz: 7 late in 68, and 20 in 29 when
+  pressing inside it, worst drawing 23 ms. The fifth version shares pictures over 120,000 pixels between three
+  cores: 2.5 to 3 times faster on a computer. **Not measured on a unit yet.**
 - Early archive, the menu's part packed: 453,836 bytes with today's menu, 428,701 with this one
   (`split.py --light`). Unpacked 1.0 against 2.9 MB.
 
@@ -59,7 +65,8 @@ of five starts each, alternating:
 the pixels visibly different and up to 9% on see-through cartridges while they fade. Later changes to
 drawing alter about 300 edge pixels while cartridges fade.
 
-**In the emulated handheld:** no processor time and no wake-up in 4 s of standing still.
+**In the emulated handheld** (build with `-DSLOT_COPY`, because its framebuffer is watched page by page and
+several cores writing to it wait for the watcher): no processor time and no wake-up in 4 s of standing still.
 
 ## Compared with the original
 

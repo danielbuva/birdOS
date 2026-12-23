@@ -15,6 +15,11 @@
 static void row_done(int y);
 #define SLOT_ROW_DONE(y) row_done(y)
 #endif
+#include <stdint.h>
+static void wake_helpers(uint32_t *word);
+static void sleep_on(uint32_t *word, uint32_t value);
+#define SLOT_WAKE(word) wake_helpers(word)
+#define SLOT_SLEEP(word, value) sleep_on(word, value)
 #include "slot-scene.h"
 
 typedef uint64_t u64;
@@ -244,11 +249,50 @@ static int look_ahead(void)
 	return busy;
 }
 
+/* ---- helpers ---- */
+/* Two more cores for pictures that change a lot. They sleep in the kernel in between. */
+static uint8_t stacks[HANDS - 1][16384] __attribute__((aligned(16)));
+static void wake_helpers(uint32_t *word) { sc(98, (long)word, 129, HANDS - 1, 0, 0, 0); }
+static void sleep_on(uint32_t *word, uint32_t value) { sc(98, (long)word, 128, (long)value, 0, 0, 0); }
+__attribute__((noreturn, used)) static void helper(long hand)
+{
+	uint32_t seen = 0;
+	for (;;) {
+		uint32_t now = __atomic_load_n(&R.picture, __ATOMIC_ACQUIRE);
+		if (now == seen) {
+			sleep_on(&R.picture, seen);
+			continue;
+		}
+		seen = now;
+		draw_rows(&R, &R.w[hand], now);
+	}
+}
+static void start_helpers(void)
+{
+	for (long h = 1; h < HANDS; h++) {
+		register long x8 __asm__("x8") = 220, x0 __asm__("x0") = 0x50f00;	/* one process, one set of files */
+		register long x1 __asm__("x1") = (long)(stacks[h - 1] + sizeof stacks[0]);
+		register long x2 __asm__("x2") = 0, x3 __asm__("x3") = 0, x4 __asm__("x4") = 0, x9 __asm__("x9") = h;
+		__asm__ volatile("svc 0\n\tcbnz x0, 1f\n\tmov x29, xzr\n\tmov x0, x9\n\tb helper\n1:"
+				 : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x8), "r"(x9) : "memory", "cc");
+		R.helpers += x0 > 0;
+	}
+}
+
 /* ---- display ---- */
 static void show(void)
 {
 	scene_draw(&S);
+#ifdef SLOT_COPY
+	/* For emulators whose framebuffer is watched page by page: helpers would wait for the watcher. */
+	static uint8_t own[SW * SH * 4] __attribute__((aligned(64)));
+	raster_frame(&R, &S.list, 0, own, SW * 4);
+	for (int y = 0; y < SH; y++)
+		if (R.x0[y] < R.x1[y])
+			memcpy(fb + (size_t)y * stride + R.x0[y] * 4, own + y * SW * 4 + R.x0[y] * 4, (size_t)(R.x1[y] - R.x0[y]) * 4);
+#else
 	raster_frame(&R, &S.list, 0, fb, stride);
+#endif
 	__asm__ volatile("dsb st" ::: "memory");
 }
 static u64 blank_us;	/* when the last vertical blank was seen */
@@ -361,7 +405,9 @@ static void load_state(void)
 	}
 	fav_fill(&S);
 	S.tint = v.tint & 3, S.recents_show = v.recents & 1, S.mode_all = v.all & 1;
-	/* a row already moved by hand keeps its place */
+#ifndef SLOT_EARLY
+	/* Only after a game: at power-on the shelf stays where its first pictures are, because fetching
+	 * others now would take the card from the applications. */
 	for (int i = 0; i < SHELVES; i++) {
 		struct shelf *f = &S.shelf[i];
 		if (!f->index && v.index[i] < (uint32_t)f->n)
@@ -369,6 +415,7 @@ static void load_state(void)
 	}
 	if (v.at < SHELVES && !shelf_empty(&S, (int)v.at) && S.at == 0 && S.phase == PH_SHELF && !S.pick)
 		S.at = (int)v.at;
+#endif
 	saved_place = place_sum();
 }
 /* The rest of the pictures. Opened when one is needed or when the applications are up. */
@@ -493,7 +540,8 @@ static void launch(void)
 #ifndef SLOT_NO_EXIT
 	if (sc(220, 17, 0, 0, 0, 0, 0) > 0)
 		sc(94, 10, 0, 0, 0, 0, 0);
-	/* the child: display only */
+	/* the child: display only, and alone, because helpers do not follow a fork */
+	R.helpers = 0;
 	cls(in_fd);
 	while (S.phase == PH_INSERT && S.screen < 1) {
 		step_to(wait_blank());
@@ -560,6 +608,7 @@ static int application(void)
 	}
 #endif
 	read_status();
+	start_helpers();
 	show();
 	for (waited = 0; (in_fd = opn(INPUT_NODE, O_NONBLOCK)) < 0 && waited < 20000; waited++) {
 		struct ts t = { 0, 1000000 };

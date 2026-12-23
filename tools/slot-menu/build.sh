@@ -10,7 +10,7 @@ for kind in early final; do
 	flag=
 	[ $kind = final ] || flag=-DSLOT_EARLY
 	"$CLANG" --target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections \
-		-fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden \
+		-fno-stack-protector -mno-outline-atomics -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden \
 		-nostdlib -Wall -Wextra -Werror -Wno-unused-function -I "$pack" $flag "$@" \
 		-c "$here/../../launcher/slot-menu/slot-menu.c" -o "$out/slot-menu-$kind.o"
 	"$LLD" -static --gc-sections --build-id=none -z noexecstack -s -e _start -o "$out/slot-menu-$kind" "$out/slot-menu-$kind.o"

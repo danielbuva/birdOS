@@ -185,14 +185,27 @@ static void row_scale(uint8_t *d, const uint8_t *s, const struct hmap *m, int fr
 	}
 }
 
+/* Rows of one picture may be drawn by several cores. Each has its own scratch lines. */
+#define HANDS 3
+struct scratch { uint8_t line[SW * 4 + 64], a[SW * 4 + 64], b[SW * 4 + 64], c[SW * 4 + 64]; };
 struct raster {
 	/* what each of the display's buffers holds, to redraw only the difference */
 	struct list had[3];
 	uint8_t valid[3];
 	int16_t x0[SH], x1[SH];
-	uint8_t line[SW * 4 + 64], a[SW * 4 + 64], b[SW * 4 + 64], c[SW * 4 + 64];
+	struct scratch w[HANDS];
 	struct hmap map[MAX_DRAWS];
 	uint32_t pixels;	/* written by the last frame */
+	/* the picture being drawn, for the helpers */
+	int helpers;
+	uint32_t picture;	/* its number, which wakes them */
+	uint32_t claim;		/* number << 16 | next row nobody has taken */
+	uint32_t done;		/* rows finished */
+	uint32_t waiting;	/* the last helper has to say so */
+	const struct list *list;
+	uint8_t *out;
+	size_t stride;
+	int box[MAX_DRAWS][4], core[8][5], cores;
 };
 
 static void ink_row(uint8_t *d, const uint8_t *cov, int n, uint32_t rgb)
@@ -251,7 +264,7 @@ static void map_row(struct hmap *m, const struct draw *d, int x0, int x1)
 	}
 }
 
-static void turn_row(struct raster *r, const struct draw *d, int y, int x0, int x1, uint32_t al)
+static void turn_row(struct scratch *w0, const struct draw *d, int y, int x0, int x1, uint32_t al)
 {
 	const struct tex *t = d->tex;
 	float s = s_sin(d->turn), c = s_cos(d->turn), kx = t->w / d->w, ky = t->h / d->h;
@@ -259,7 +272,7 @@ static void turn_row(struct raster *r, const struct draw *d, int y, int x0, int 
 	int32_t u = (int32_t)(((dx * c + dy * s + d->w / 2) * kx - 0.5f) * 65536);
 	int32_t v = (int32_t)(((-dx * s + dy * c + d->h / 2) * ky - 0.5f) * 65536);
 	int32_t du = (int32_t)(c * kx * 65536), dv = (int32_t)(-s * ky * 65536);
-	uint8_t *o = r->a;
+	uint8_t *o = w0->a;
 	int first = x1, last = x0;
 	for (int x = x0; x < x1; x++, u += du, v += dv, o += 4) {
 		int i = u >> 16, j = v >> 16;
@@ -300,7 +313,7 @@ static void turn_row(struct raster *r, const struct draw *d, int y, int x0, int 
 			o[k] = (uint8_t)((q[k] + 8192) >> 14);
 	}
 	if (first < last)
-		row_over(r->line + first * 4, r->a + (first - x0) * 4, last - first, al, al);
+		row_over(w0->line + first * 4, w0->a + (first - x0) * 4, last - first, al, al);
 }
 
 static int same_draw(const struct draw *a, const struct draw *b)
@@ -345,14 +358,14 @@ static int core_of(const struct draw *d, const int *box, int *k, int index)
 	return k[2] - k[0] >= 48 && k[3] - k[1] >= 16;
 }
 
-static void draw_span(struct raster *r, const struct list *l, int (*box)[4], int y, int X0, int X1, int first)
+static void draw_span(struct raster *r, struct scratch *w, const struct list *l, int (*box)[4], int y, int X0, int X1, int first)
 {
 	for (int i = first; i < l->n; i++) {
 		const struct draw *d = &l->d[i];
 		int x0 = imax(X0, box[i][0]), x1 = imin(X1, box[i][2]), n = x1 - x0;
 		uint32_t al = (uint32_t)(clamp01(d->alpha) * 255 + 0.5f);
 		uint32_t cover = d->under > 0 ? (uint32_t)((1 - (1 - clamp01(d->alpha)) * (1 - clamp01(d->under))) * 255 + 0.5f) : al;
-		uint8_t *o = r->line + x0 * 4;
+		uint8_t *o = w->line + x0 * 4;
 		if (y < box[i][1] || y >= box[i][3] || n <= 0 || !cover)
 			continue;
 		if (d->op == OP_RECT) {
@@ -360,7 +373,7 @@ static void draw_span(struct raster *r, const struct list *l, int (*box)[4], int
 			continue;
 		}
 		if (d->op == OP_TURN) {
-			turn_row(r, d, y, x0, x1, al);
+			turn_row(w, d, y, x0, x1, al);
 			continue;
 		}
 		const struct tex *t = d->tex;
@@ -368,8 +381,8 @@ static void draw_span(struct raster *r, const struct list *l, int (*box)[4], int
 		if (straight(d)) {
 			int sx = x0 - (int)d->x, sy = y - (int)d->y;
 			if (t->fmt == 2) {
-				ink_row(r->a, t->px + (size_t)sy * t->w + sx, n, d->ink);
-				s = r->a;
+				ink_row(w->a, t->px + (size_t)sy * t->w + sx, n, d->ink);
+				s = w->a;
 			} else {
 				s = t->px + ((size_t)sy * t->w + (size_t)sx) * 4;
 			}
@@ -379,20 +392,20 @@ static void draw_span(struct raster *r, const struct list *l, int (*box)[4], int
 			f &= 127;
 			if (j >= t->h - 1)
 				j = t->h - 1, f = 0;
-			s = tex_row(d, r->a, j);
+			s = tex_row(d, w->a, j);
 			if (t->w > 1) {
 				const struct hmap *m = &r->map[i];
 				int s0 = m->at[x0], s1 = m->at[x1 - 1] + 2;
 				if (f) {
-					row_mix(r->c, s + s0 * 4, tex_row(d, r->b, j + 1) + s0 * 4, (s1 - s0) * 4, (uint32_t)f);
-					s = r->c - s0 * 4;
+					row_mix(w->c, s + s0 * 4, tex_row(d, w->b, j + 1) + s0 * 4, (s1 - s0) * 4, (uint32_t)f);
+					s = w->c - s0 * 4;
 				}
-				row_scale(t->fmt == 1 && al == 255 ? o : r->b, s, m, x0, n);
-				s = r->b;
+				row_scale(t->fmt == 1 && al == 255 ? o : w->b, s, m, x0, n);
+				s = w->b;
 			}
 		}
 		if (t->fmt == 1 && al == 255) {
-			if (s != r->b)
+			if (s != w->b)
 				__builtin_memcpy(o, s, (size_t)n * 4);
 		} else {
 			row_over(o, s, n, al, cover);
@@ -403,9 +416,54 @@ static void draw_span(struct raster *r, const struct list *l, int (*box)[4], int
 #ifndef SLOT_ROW_DONE
 #define SLOT_ROW_DONE(y) ((void)0)
 #endif
+#ifndef SLOT_WAKE
+#define SLOT_WAKE(word) ((void)(word))
+#define SLOT_SLEEP(word, value) ((void)(word), (void)(value))
+#endif
+static void draw_row(struct raster *r, struct scratch *w, int y)
+{
+	int X0 = r->x0[y], X1 = r->x1[y];
+	/* what lies under an opaque part is not drawn */
+	for (int x = X0, end; x < X1; x = end) {
+		int first = 0;
+		end = X1;
+		for (int c = 0; c < r->cores; c++) {	/* in drawing order: the last one is on top */
+			const int *k = r->core[c];
+			if (y < k[1] || y >= k[3] || k[2] <= x)
+				continue;
+			if (k[0] <= x)
+				first = k[4], end = imin(X1, k[2]);
+			else
+				end = imin(end, k[0]);
+		}
+		draw_span(r, w, r->list, r->box, y, x, end, first);
+	}
+	__builtin_memcpy(r->out + (size_t)y * r->stride + X0 * 4, w->line + X0 * 4, (size_t)(X1 - X0) * 4);
+	SLOT_ROW_DONE(y);
+}
+
+/* Take rows from the top until none are left, so the whole picture stays ahead of the beam.
+ * A helper that wakes late finds another number, or no rows, and goes back to sleep. */
+static void draw_rows(struct raster *r, struct scratch *w, uint32_t picture)
+{
+	for (;;) {
+		uint32_t c = __atomic_load_n(&r->claim, __ATOMIC_ACQUIRE), n = 4;
+		if (c >> 16 != (picture & 65535) || (c & 65535) >= SH)
+			return;
+		if (!__atomic_compare_exchange_n(&r->claim, &c, c + n, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
+			continue;
+		for (uint32_t y = c & 65535; y < (c & 65535) + n; y++)
+			if (r->x0[y] < r->x1[y])
+				draw_row(r, w, (int)y);
+		if (__atomic_add_fetch(&r->done, n, __ATOMIC_SEQ_CST) == SH && __atomic_load_n(&r->waiting, __ATOMIC_SEQ_CST))
+			SLOT_WAKE(&r->done);
+	}
+}
+
 static int raster_frame(struct raster *r, const struct list *l, int which, uint8_t *out, size_t stride)
 {
-	int rows = 0, box[MAX_DRAWS][4];
+	int rows = 0;
+	uint32_t pixels = 0, picture;
 	const struct list *old = &r->had[which];
 	for (int y = 0; y < SH; y++)
 		r->x0[y] = r->valid[which] ? SW : 0, r->x1[y] = r->valid[which] ? 0 : SW;
@@ -423,39 +481,32 @@ static int raster_frame(struct raster *r, const struct list *l, int which, uint8
 			for (int i = a; i < l->n - b; i++) mark(r, &l->d[i]);
 		}
 	}
-	int core[8][5], cores = 0;
+	r->cores = 0;
 	for (int i = 0; i < l->n; i++) {
 		const struct draw *d = &l->d[i];
-		draw_box(d, &box[i][0], &box[i][1], &box[i][2], &box[i][3]);
-		cores += cores < 8 && core_of(d, box[i], core[cores], i);
+		draw_box(d, &r->box[i][0], &r->box[i][1], &r->box[i][2], &r->box[i][3]);
+		r->cores += r->cores < 8 && core_of(d, r->box[i], r->core[r->cores], i);
 		if (d->op == OP_TEX && d->tex->w > 1 && d->w != 0 && !straight(d))
-			map_row(&r->map[i], d, box[i][0], box[i][2]);
+			map_row(&r->map[i], d, r->box[i][0], r->box[i][2]);
 	}
-	r->pixels = 0;
-	for (int y = 0; y < SH; y++) {
-		int X0 = r->x0[y], X1 = r->x1[y];
-		if (X0 >= X1)
-			continue;
-		/* what lies under an opaque part is not drawn */
-		for (int x = X0, end; x < X1; x = end) {
-			int first = 0;
-			end = X1;
-			for (int c = 0; c < cores; c++) {	/* in drawing order: the last one is on top */
-				const int *k = core[c];
-				if (y < k[1] || y >= k[3] || k[2] <= x)
-					continue;
-				if (k[0] <= x)
-					first = k[4], end = imin(X1, k[2]);
-				else
-					end = imin(end, k[0]);
-			}
-			draw_span(r, l, box, y, x, end, first);
-		}
-		__builtin_memcpy(out + (size_t)y * stride + X0 * 4, r->line + X0 * 4, (size_t)(X1 - X0) * 4);
-		r->pixels += (uint32_t)(X1 - X0);
-		SLOT_ROW_DONE(y);
-		rows++;
-	}
+	for (int y = 0; y < SH; y++)
+		if (r->x0[y] < r->x1[y])
+			pixels += (uint32_t)(r->x1[y] - r->x0[y]), rows++;
+	r->pixels = pixels, r->list = l, r->out = out, r->stride = stride, r->done = 0;
+	picture = r->picture + 1;
+	__atomic_store_n(&r->claim, picture << 16, __ATOMIC_RELEASE);
+	__atomic_store_n(&r->picture, picture, __ATOMIC_RELEASE);
+	if (r->helpers && pixels > 120000)
+		SLOT_WAKE(&r->picture);
+	draw_rows(r, &r->w[0], picture);
+	/* A helper may still be in its last rows. That is a few microseconds, unless something keeps it from
+	 * running, so look for a moment and then sleep: a spinning core could be the one it waits for. */
+	for (int i = 0; i < 2000 && __atomic_load_n(&r->done, __ATOMIC_SEQ_CST) < SH; i++)
+		__asm__ volatile("" ::: "memory");
+	__atomic_store_n(&r->waiting, 1, __ATOMIC_SEQ_CST);
+	for (uint32_t d; (d = __atomic_load_n(&r->done, __ATOMIC_SEQ_CST)) < SH;)
+		SLOT_SLEEP(&r->done, d);
+	__atomic_store_n(&r->waiting, 0, __ATOMIC_SEQ_CST);
 	r->had[which] = *l;
 	r->valid[which] = 1;
 	return rows;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Plays an input script through the menu's own scene and rasteriser, without a device.
- * usage: play UI.PACK CARTS.PACK SCRIPT [-c] [-d draws.txt] [-v frames.bgrx] [-2]
+ * usage: play UI.PACK CARTS.PACK SCRIPT [-c] [-d draws.txt] [-v frames.bgrx] [-2] [-h N]
+ *   -h N helpers draw along (at most 2)
  *   -c follow the original's input timing exactly   -2 two buffers in turn, as on the display
  * Prints the time and the pixels each frame took.
  */
@@ -11,6 +12,12 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <pthread.h>
+#include <linux/futex.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#define SLOT_WAKE(word) syscall(SYS_futex, word, FUTEX_WAKE_PRIVATE, 9, 0, 0, 0)
+#define SLOT_SLEEP(word, value) syscall(SYS_futex, word, FUTEX_WAIT_PRIVATE, value, 0, 0, 0)
 #include "../../launcher/slot-menu/slot-scene.h"
 
 static const uint8_t *cards;
@@ -49,6 +56,22 @@ static void describe(FILE *o, const struct scene *s)
 	}
 }
 
+static struct raster *shared;
+static void *help(void *hand)
+{
+	uint32_t seen = 0;
+	for (;;) {
+		uint32_t now = __atomic_load_n(&shared->picture, __ATOMIC_ACQUIRE);
+		if (now == seen) {
+			syscall(SYS_futex, &shared->picture, FUTEX_WAIT_PRIVATE, seen, 0, 0, 0);
+			continue;
+		}
+		seen = now;
+		draw_rows(shared, &shared->w[(long)hand], now);
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	static struct scene s;
@@ -57,6 +80,7 @@ int main(int argc, char **argv)
 	size_t n, un;
 	const uint8_t *ui;
 	FILE *script, *draws = 0, *video = 0;
+	long hand = 0;
 	int two = 0, frame = 0;
 	char line[128], a[32], b[32];
 	double sum = 0, worst = 0;
@@ -67,6 +91,11 @@ int main(int argc, char **argv)
 	for (int i = 4; i < argc; i++) {
 		if (!strcmp(argv[i], "-c")) s.compat = 1;
 		if (!strcmp(argv[i], "-2")) two = 1;
+		if (!strcmp(argv[i], "-h"))
+			for (shared = &r, r.helpers = atoi(argv[++i]); hand < r.helpers;) {
+				pthread_t t;
+				pthread_create(&t, 0, help, (void *)++hand);
+			}
 		if (!strcmp(argv[i], "-d")) draws = fopen(argv[++i], "w");
 		if (!strcmp(argv[i], "-v")) video = fopen(argv[++i], "w");
 	}
