@@ -1,0 +1,37 @@
+From: nuubOS Project <noreply@nuubos.invalid>
+Subject: SCSP idle backoff (adapted for birdOS state restore)
+
+Source: nuubOS 7be237d327576ab97c873c89740e2e602ea515cb, 0004, blob 48c958973d766916cad1388e8e15259c22bb40d0.
+GPL-2.0-or-later, as the affected source.
+Adaptation: retain exact follow_from state handling and reset saturating idle count on restore; no scheduler deadline claim.
+---
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -5756,6 +5756,10 @@
+     u64 m68k_done_counter = 0;
+     u64 m68k_integer_part = 0;
+     u64 m68k_cycle = 0;
++    /* nuubOS: back off when the asynchronous SH2 counter does not
++     * advance. The requested 50 us sleep is not a scheduling deadline.
++     * Saturate the spin count and restart it after a restored state. */
++    unsigned idle = 0;
+     do {
+       m68k_integer_part = getM68KCounter() >> SCSP_FRACTIONAL_BITS;
+       if (atomic_load(&follow_from)) {
+@@ -5764,11 +5768,16 @@
+         m68k_inc = pre_m68k_cycle % samplecnt;
+         frame = pre_m68k_cycle - m68k_inc;
+         m68k_cycle = 0;
++        idle = 0;
+         if (thread_running == 0) break;
+         continue;
+       }
+       m68k_cycle = m68k_integer_part - pre_m68k_cycle;
+       if (thread_running == 0) break;
++      if (m68k_cycle == 0) {
++        if (idle < 64) ++idle;
++        if (idle == 64) YabThreadUSleep(50);
++      }
+     } while (m68k_cycle == 0);
+ 
+     m68k_inc += m68k_cycle;
