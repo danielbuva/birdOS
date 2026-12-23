@@ -122,10 +122,11 @@ with tempfile.TemporaryDirectory() as tmp:
         "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
     (recipe / "fbneo-start.patch").write_text(diff(
         "src/dep/generated/driverlist.h", before, before.replace("stage=raw", "stage=patched")))
+    GL_FUNCTIONS = "mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h"
     core_archive("mupen64plus_next", "parallel-n64", ".",
                  {f"mupen64plus-{part}/part.c": "\n" for part in (
                      "core", "video-angrylion", "video-paraLLEl", "rsp-paraLLEl")}
-                 | {"notes.txt": before}, revision)
+                 | {"notes.txt": before, GL_FUNCTIONS: before.replace("\n", "\r\n")}, revision)
     without = before.replace("stage=raw", "stage=without")
     (recipe / "parallel-angrylion.patch").write_text(diff("notes.txt", before, without))
     started = before.replace("stage=raw", "stage=start")
@@ -136,7 +137,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-repeat.patch").write_text(diff("notes.txt", bright, again))
     known = before.replace("stage=raw", "stage=microcode")
     (recipe / "parallel-microcode.patch").write_text(diff("notes.txt", again, known))
-    (recipe / "parallel-renderer.patch").write_text(diff("notes.txt", known, before.replace("stage=raw", "stage=renderer")))
+    renderer = before.replace("stage=raw", "stage=renderer")
+    (recipe / "parallel-renderer.patch").write_text(
+        diff("notes.txt", known, renderer) + diff(GL_FUNCTIONS, before, renderer))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
 
     # The archive helper adds the distribution-test directory. Its
@@ -195,8 +198,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == before.replace("stage=raw", "stage=renderer")
-    assert sorted(p.name for p in work.glob("mupen64plus-*")) == ["mupen64plus-core", "mupen64plus-video-paraLLEl"]
+    assert (work / "notes.txt").read_text() == renderer
+    assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
+    assert sorted(p.name for p in work.glob("mupen64plus-*")) == [
+        "mupen64plus-core", "mupen64plus-video-gliden64", "mupen64plus-video-paraLLEl"]
 
     # Real CLI verifies *all* selected root/submodule archives before any
     # work directory, regardless of the first missing/mismatched one.

@@ -5,6 +5,23 @@ and the two Toukon Road games would show nothing with glN64. The present core dr
 with GLideN64, and this one still can: built for OpenGL ES 3 it holds both. The cartridge's
 own number decides, before the first picture.
 
+Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
+
+diff --git a/Makefile.common b/Makefile.common
+index 9211865..f3f97fa 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -42,6 +42,10 @@ endif
+ endif
+ 
+ INCFLAGS += -I$(VIDEODIR_GLIDE)/Glitch64/inc
++# Its own copy of glcorearb.h. A system with only OpenGL ES has none.
++ifeq ($(HAVE_GLIDEN64),1)
++INCFLAGS += -I$(VIDEODIR_GLIDEN64)/src/inc
++endif
+ endif
+ 
+ INCFLAGS += \
 diff --git a/libretro/libretro.c b/libretro/libretro.c
 index 3a5f6fa..1935cd2 100644
 --- a/libretro/libretro.c
@@ -75,3 +92,15 @@ index 80a77c2..da206d5 100644
      },
      {
          CORE_NAME "-rspplugin",
+diff --git a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
+index d4117ea..e6fc3f2 100644
+--- a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
++++ b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
+@@ -19,6 +19,7 @@
+  * nothing itself.  The GLES headers have to arrive here, before the
+  * glX -> g_glX macros below, or their prototypes expand into bogus
+  * declarations. */
++#include <stddef.h> /* ptrdiff_t, for GL/glext.h below */
+ #include <glsym/rglgen_headers.h>
+ #include <GL/glcorearb.h>
+ #elif defined(OS_MAC_OS_X)

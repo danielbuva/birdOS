@@ -111,6 +111,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-gamma.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-repeat.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-microcode.patch" -p1 --fuzz=0
+            sed -i 's/\r$//' mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
             recipe_patch "$recipe/parallel-renderer.patch" -p1 --fuzz=0
             rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         # Carry the sound still on its way to the speaker in states, and
