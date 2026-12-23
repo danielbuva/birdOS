@@ -4311,7 +4311,7 @@ static int run_tool_row_tests(void) {
         ok &= check(select_current() == ACTION_BATTERY_SETTINGS,
                     "the row after a hidden one opens the wrong tool");
         reset_navigation_batch(&batch);
-        stage_selection_move(&batch, -1, 2U);
+        stage_selection_move(&batch, -1, 3U); /* past the memory row */
         ok &= check(tool_row[selection] == TOOL_RECENT,
                     "a card without Import saves can still select its row");
     }
@@ -4356,7 +4356,7 @@ static int run_tool_row_tests(void) {
                     "-portmaster-runtime\nppsspp\n-save-import\n") &&
                     tools_hidden == (PORTS | SAVES),
                 "the initial optional tool choices were not reflected");
-    selection = tools_count - 1U;
+    selection = tools_count - 2U; /* the memory row is last */
     ok &= check(tool_row[selection] == TOOL_RECENT,
                 "the last setting was not Recent games before adding a tool");
     reset_fake_file(FAKE_FD,
@@ -4386,9 +4386,65 @@ static int run_tool_row_tests(void) {
                 "Tools read the choices before storage was ready");
     storage_ready = 1;
 
+    /* The last row only tells how much memory the kernel keeps back, read
+     * from the handheld: each zone's low and high marks, not the per-CPU
+     * lists that also have a line called high. */
     setup_test_framebuffer(1U, fake_framebuffer);
+    ok &= check(open_tools_with_choices("bird-choices 1\n"),
+                "Tools did not open for the memory row");
+    {
+        static const char zoneinfo[] =
+                    "Node 0, zone      DMA\n  pages free     9000\n"
+                    "        boost    0\n        min      5632\n"
+                    "        low      7040\n        high     8448\n"
+                    "        promo    9856\n  pagesets\n"
+                    "    cpu: 0\n              high:  567\n"
+                    "Node 0, zone   Normal\n        low      0\n"
+                    "        high     0\n";
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_read_script[0].result = 15; /* the choices, unchanged */
+        fake_read_script[0].payload = "bird-choices 1\n";
+        fake_read_script[1].result = (long)strlen(zoneinfo);
+        fake_read_script[1].payload = zoneinfo;
+        fake_read_script_count = 2U;
+    }
+    tools_item[TOOL_RESERVE] = "RAM RESERVE";
+    refresh_tool_rows();
+    ok &= check(!strcmp(tools_item[TOOL_RESERVE], "RAM RESERVE: 61 MB"),
+                "the memory row did not show this handheld's reserve");
+    {
+        struct navigation_batch batch;
+        reset_navigation_batch(&batch);
+        while (tool_row[selection] != TOOL_RESERVE)
+            stage_selection_move(&batch, -1, 1U);
+        commit_navigation_batch(&batch);
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        ok &= dirty_framebuffer_matches_full(
+            1U, "moving onto the memory row left its line undrawn");
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        fake_create_calls = 0U;
+        ok &= check(select_current() == ACTION_NONE && view == VIEW_TOOLS &&
+                        pending_launch.kind == PENDING_LAUNCH_NONE &&
+                        !fake_create_calls,
+                    "pressing the memory row did something");
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, 1, 1U);
+        commit_navigation_batch(&batch);
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+        ok &= dirty_framebuffer_matches_full(
+            1U, "the memory line stayed after moving off its row");
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        reset_navigation_batch(&batch);
+        stage_selection_move(&batch, -1, 1U);
+        commit_navigation_batch(&batch);
+    }
     reset_fake_file(FAKE_FD, 0, 0);
     (void)handle_back();
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
+    ok &= dirty_framebuffer_matches_full(
+        1U, "the memory line stayed after leaving Tools");
     return ok;
 }
 
@@ -4415,7 +4471,7 @@ static int run_phase9_menu_hierarchy_tests(void) {
     selection = 4U;
     action = select_current();
     ok &= check(action == ACTION_NONE && view == VIEW_TOOLS &&
-                    current_count() == 11U && tools_count == TOOLS_COUNT &&
+                    current_count() == 12U && tools_count == TOOLS_COUNT &&
                     strcmp(tools_item[0], "INPUT TESTER") == 0 &&
                     strcmp(tools_item[1], "PORTMASTER") == 0 &&
                     strcmp(tools_item[2], "BATTERY") == 0 &&
@@ -4426,7 +4482,8 @@ static int run_phase9_menu_hierarchy_tests(void) {
                     strncmp(tools_item[7], "MENU DIMMING", 12) == 0 &&
                     strncmp(tools_item[8], "POWER", 5) == 0 &&
                     strncmp(tools_item[9], "RECENT GAMES", 12) == 0 &&
-                    strcmp(tools_item[10], "IMPORT SAVES") == 0,
+                    strcmp(tools_item[10], "IMPORT SAVES") == 0 &&
+                    strncmp(tools_item[11], "RAM RESERVE", 11) == 0,
                 "Tools did not expose Battery, Update, Bluetooth, Problem report, Wi-Fi, the settings and Import saves after the existing tools");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);

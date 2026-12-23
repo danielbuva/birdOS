@@ -30,6 +30,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
 - **Power modes** in Tools: performance, balanced or battery saver.
+- **The memory reserve in plain view.** Tools shows how much RAM is kept back
+  so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources
   instead of a prebuilt image.
 
