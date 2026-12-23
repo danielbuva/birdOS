@@ -243,6 +243,8 @@ instructions says little here, because most of the time is the card's):
 | `bird-boot` reads the kernel's first sector twice | a few tenths of a ms (estimate) | Stays: it decides about U-Boot before the panel is touched |
 | Everything else on the map | far below 1 ms each | Not before the next file has run on A |
 
+**What could overlap or move** beyond these steps, first of all the card running on across the jump, is studied in [LOADER_STUDY](LOADER_STUDY.md). Nothing of it is built.
+
 **What each step should pick up** from the count of every instruction is ranked in the [boot audit](BOOT_AUDIT.md#findings-ranked-by-what-they-give).
 
 **For the loader after 2**, from Codex's map of the first stage ([LOADER_WEB](LOADER_WEB.md)). Source and counts only, tried nowhere:
