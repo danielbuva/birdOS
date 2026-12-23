@@ -604,7 +604,7 @@ input. The other rows used Ubuntu's arm64 systemd 255 and the data of kbd
 Build 15's real SYSTEM (296,181,760 bytes, 899 MB unpacked, 2026-12-23) was
 unpacked and rebuilt with the same options. The rebuild without changes was
 297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB.
-On branch, in no build.
+On main, in no build.
 
 | Left out | Unpacked | Why nobody misses it |
 | --- | ---: | --- |
