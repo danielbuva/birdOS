@@ -165,7 +165,7 @@ package on `main`, in no build) or *none*.
 | Updates | Two systems on the card, from a file or online, falls back by itself | *Installed:* signed file, go back, repair | Theirs is ahead online. **4** |
 | File manager | Yes | *App:* [Files](TRANSFER.md) | Level once in a build |
 | Button shortcuts | Ten, changeable in Settings | Fixed. *App:* eleven, changeable, with swap and reset | **6** |
-| Timers for screen, sleep, power-off | In Settings | *Installed:* fixed 15 minutes, dimming on or off. *Source:* auto sleep, switch-off time, go on or not | **6** |
+| Timers for screen, sleep, power-off | In Settings | *Installed:* fixed 15 minutes, dimming on or off. *Source:* auto sleep (on in release builds), switch-off time, go on or not | **6** |
 | Clock and time zone | Yes, set over the network | *App:* [clock, alarm, timer](../apps/clock/README.md) | Level once in a build |
 | Recent games | 20, each with its last picture | *Source:* up to 36, drawn from memory, no picture | Pictures after 3 |
 | Save sync | Syncthing, paused in games | *Apps:* [Syncthing, RomM, own cloud](SYNC.md), backup to a second card. *Source:* Import saves from muOS, Knulli and ROCKNIX | **Ours is better** once in a build |

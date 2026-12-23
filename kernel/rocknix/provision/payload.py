@@ -223,11 +223,13 @@ def trust_apps(public, card, rows):
     rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
 
 
-def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None):
+def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
+                    release_build=False):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
-    layout A release trusts for repairs."""
+    layout A release trusts for repairs. release_build is for people: it only
+    changes what a setting is until someone chooses (Auto sleep)."""
     overlay = work/"overlay"
     init_script = overlay/"bird-init-shell" if (overlay/"bird-init-shell").is_file() else overlay/"init"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
@@ -270,6 +272,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                  "bird-pictures.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
+    if release_build:
+        change(private/"bird-launcher.c", "#define BIRD_RELEASE_BUILD 0", "#define BIRD_RELEASE_BUILD 1")
     run(sys.executable, ROOT/"generate-device-contract.py", contract, private/"bird-device-contract.h")
     empty = work/"empty"
     empty.mkdir()

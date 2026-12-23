@@ -238,6 +238,8 @@ static void long_title(void) {
     stick();
 }
 static void sleep_after_5(void) { strcpy(auto_sleep, "5"); sleeps_at = 65000 + 5 * 60000; }
+static void chose_off(void) { strcpy(auto_sleep, "0"); }
+static void sleep_after_10(void) { sleeps_at = 65000 + 10 * 60000; }
 static void later(void) { sleeps_at = clock_ms + 6 * 60000; press_down(); }
 static void on_cable(void) { strcpy(usb, "1\n"); sleeps_at = 0; }
 static void off_cable(void) { strcpy(usb, "0\n"); sleeps_at = 65000 + 15 * 60000; }
@@ -259,6 +261,10 @@ static void took_list(void) {
 
 #define CASE(name, ...) { name, (const struct step[]){ __VA_ARGS__, { (u64)-1, done } } }
 static const struct { const char *name; const struct step *steps; } cases[] = {
+#if BIRD_RELEASE_BUILD
+    CASE("a release build sleeps by itself", {6000, sleep_after_10}, {66000, dimmed}, {664000, quiet}),
+    CASE("a release build someone keeps awake", {6000, chose_off}, {66000, dimmed}, {4000000, quiet}, {4000001, done}),
+#else
     CASE("a minute after start", {64000, lit}, {66000, dimmed}, {4000000, quiet}, {4000001, done}),
     CASE("input postpones it", {30000, press_down}, {30100, release}, {89000, lit}, {90200, dimmed}, {90201, done}),
     CASE("first press", {66000, dimmed}, {70000, press_down}, {70001, moved}, {129000, lit}, {131000, dimmed}, {131001, done}),
@@ -282,6 +288,8 @@ static const struct { const char *name; const struct step *steps; } cases[] = {
     CASE("auto sleep waits for the cable to go", {6000, sleep_after_5}, {6001, on_cable},
          {66000, dimmed}, {800000, looked_twice}, {800001, off_cable}),
     CASE("a menu that has to give up", {66000, dimmed}, {70000, break_waiting}),
+    CASE("auto sleep turned off by hand", {6000, chose_off}, {66000, dimmed}, {4000000, quiet}, {4000001, done}),
+#endif
 };
 
 int main(void) {
