@@ -304,7 +304,7 @@ done
 # special filesystems exist. After prepare_sysroot moves the complete storage
 # tree below /sysroot, init gives Bird a bounded opportunity to retain it. The
 # same Bird process remains alive while the exact special filesystems move.
-awk '
+awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	$0 == "# create directories" || $0 == "# temp mountpoint for updates" { next }
 	/^# Get a serial number if present/ { next }
 	/^\/usr\/bin\/busybox mkdir -p \/(dev|proc|sys|tmp|flash|sysroot|storage|run|update)$/ { next }
@@ -530,7 +530,13 @@ awk '
 	# BusyBox utilities can share one executable on the cold squashfs path.
 	$0 == "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup" {
 		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-enter\\n\" >/sysroot/dev/kmsg || :"
+		if (source_overlay == 1) {
+			print "if [ -r /bird-overlay-base.sh ] && . /bird-overlay-base.sh && bird_overlay_base /sysroot; then"
+			print "  [ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-direct\\n\" >/sysroot/dev/kmsg || :"
+			print "else"
+		}
 		print "/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup"
+		if (source_overlay == 1) print "fi"
 		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-exit\\n\" >/sysroot/dev/kmsg || :"
 		next
 	}
@@ -661,6 +667,10 @@ done
 
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	cp -fp "$ROOT/kernel/rocknix/stock-root/bird-overlay-base.sh" "$PAYLOAD/bird-overlay-base.sh"
+	bash -n "$PAYLOAD/bird-overlay-base.sh" || fail 'Bird direct overlay helper syntax failed'
+fi
 # bird-early.sh loads no module: the pad driver must be in the kernel.
 [ "$EMBED_JOYPAD" -eq 0 ] || fail 'this kernel has no built-in joypad driver'
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
@@ -731,6 +741,9 @@ cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 	fail 'verified early hook changed'
 cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \
 	fail 'verified release loader changed'
+if [ "$SOURCE_OVERLAY" = 1 ]; then
+	cmp "$PAYLOAD/bird-overlay-base.sh" "$VERIFY/bird-overlay-base.sh" || fail 'verified direct overlay helper changed'
+fi
 cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
 	fail 'verified card mode changed'
 cmp "$PAYLOAD/bird-card-update.sh" "$VERIFY/bird-card-update.sh" || \

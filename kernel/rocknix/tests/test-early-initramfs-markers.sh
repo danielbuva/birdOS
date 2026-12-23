@@ -486,3 +486,27 @@ check_keys 0 114 0 'event0/114 event2/114 event4/114'
 rm "$PAYLOAD/input/event5"
 printf '%s\n' gpio-keys-lid >"$PAYLOAD/name"
 check_keys 0 114 0 'event0/114 event2/114 event4/114'
+
+# Only source overlays insert the optional shortcut. The old path stays
+# intact, between the same handoff boundaries, for every fallback.
+(
+    old_payload=$PAYLOAD
+    PAYLOAD=$old_payload/source-overlay
+    mkdir "$PAYLOAD"
+    OFFICIAL_INIT=$old_payload/official
+    SOURCE_OVERLAY=1
+    . "$old_payload/rewrite"
+    sh -n "$PAYLOAD/init"
+    grep -Fqx 'if [ -r /bird-overlay-base.sh ] && . /bird-overlay-base.sh && bird_overlay_base /sysroot; then' "$PAYLOAD/init"
+    grep -Fqx '/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup' "$PAYLOAD/init"
+    sed -n 's/.*bird-handoff mark=\([a-z-]*\).*/\1/p' "$PAYLOAD/init" >"$PAYLOAD/markers"
+    cat >"$PAYLOAD/expected" <<'MARKS'
+before-handoff
+before-moves
+overlays-enter
+overlays-direct
+overlays-exit
+switch-root
+MARKS
+    diff -u "$PAYLOAD/expected" "$PAYLOAD/markers"
+)

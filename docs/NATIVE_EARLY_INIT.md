@@ -140,3 +140,40 @@ No device execution or new timing. Owner canonical boot guest and
 release acceptance on both profiles remain required; confirm the native
 worker actually selects the fast path and the normal verified recovery
 fallback still works before timing A.
+
+## Boot audit follow-up: direct base overlay (experimental)
+
+The [Build 15 audit](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7986011042)
+identified the usual overlay setup as expensive system shell startup for one
+link. Only source overlays now try the immutable early helper, before the
+unchanged original chroot fallback. Normal fast-path target is the same
+`/usr/lib/kernel-overlays/base/lib` at `/run/kernel-overlays`. The early
+helper reads kernel release through the moved proc mount, verifies the exact
+reviewed SYSTEM overlay script's digest, requires real directory ancestors
+and existing base modules/firmware, refuses a pre-existing runtime target,
+checks both ordinary user override locations, and creates only the expected
+link (no force). Symlinked, unreadable, changed/unknown or otherwise
+ambiguous paths and any failed operation go through the original chroot
+builder. Do not assume an overlay or firmware override is unnecessary.
+Nothing about card verification, rescue or storage has changed.
+
+Verified source: ROCKNIX 3e4ee585 pinned
+[script](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/sysutils/busybox/scripts/kernel-overlays-setup)
+Git blob `3d03414a730b3f81de857bfb9c6654ec32f5d4ed`; exact console recipe
+insertion of `overlay-base.sh` produces SHA-256
+`b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f`.
+If a newer SYSTEM has different script bytes, leave it to that script.
+No new card-supplied contract.
+
+Host: 18 ordinary path cases with synthetic fixture and with exact reviewed
+script digest, including actual Debian BusyBox 1.37.0 ash and applets
+(not the canonical early binary); generated source branch optional shortcut retains all
+handoff markers and original fallback; default legacy rewrite unchanged.
+`overlays-direct` is emitted only when the shortcut succeeds, between
+existing `overlays-enter` and `overlays-exit`. The expected actual
+kernel version 7.0.11 and real directory policy are deliberate conservative
+admission requirements. No cloud device timing. Needs complete
+source-built SYSTEM boot guest for both profiles, one normal source case
+and real configured module/firmware overrides (fallback); then A matched
+warm/cold handoff intervals, preserve USB/accessory and recovery
+functionality. The audit's time saving remains an estimate.
