@@ -235,7 +235,7 @@ unless it says measured.
 3. **Less kernel before the menu.** The largest gain, 28 ms for the first set of modules. The 120 ms are a ceiling from one
    trace, not a plan. Every module must be there before its first user, and device numbers must stay. The set is Dot's
    (`dot/board-kernel`), the list for more comes from the audit's trace.
-4. **BIRD's 70 files as one hashed pack**, about 50 ms to applications, none to the menu. Needs the supervisor's yes. Reading it
+4. **[BIRD's 70 files as one hashed pack](BIRD_PACK.md)**, about 50 ms to applications, none to the menu. Needs the supervisor's yes. Reading it
    in the stream of 2 is a second step: Linux would then have to take over files it didn't read.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz.
