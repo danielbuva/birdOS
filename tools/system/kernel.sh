@@ -239,10 +239,10 @@ absent+=' SQUASHFS_FILE_CACHE SQUASHFS_COMPILE_DECOMP_SINGLE'
 # Remaining isolated groups stay opt-in so each change can be attributed.
 absent+=' COMMON_CLK_VC3 COMMON_CLK_VC5'
 absent+=' KEYBOARD_GPIO_POLLED JOYSTICK_ADC'
+absent+=' PLATFORM_MHU'
 boot_cut_group=none
 case "$boot_cut_group" in
     none) ;;
-    mhu) absent+=' PLATFORM_MHU' ;;
     sdam) absent+=' NVMEM_SPMI_SDAM' ;;
     mdio) absent+=' MDIO_SUN4I' ;;
     thermal) absent+=' THERMAL_MMIO' ;;
