@@ -55,3 +55,23 @@ index 3a5f6fa..1935cd2 100644
  
     }
     if (disk_data != NULL && disk_size != 0)
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index 80a77c2..da206d5 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -139,15 +139,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+ #endif
+             { NULL, NULL },
+         },
+-#ifdef HAVE_PARALLEL
+-        "parallel"
+-#elif defined(HAVE_GLIDEN64)
+-        "gliden64"
+-#elif defined(HAVE_THR_AL)
+-        "angrylion"
+-#else
+         "gln64"
+-#endif
+     },
+     {
+         CORE_NAME "-rspplugin",
