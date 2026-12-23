@@ -71,6 +71,16 @@ does when Angrylion is built in.
 
 `mupen64plus-video-gliden64` stays in the tree: gln64 uses its `CombinerKeyJournal`.
 
+## Files it writes
+
+[parallel-files.patch](../../system/parallel-files.patch). The core kept a list of the shaders each game
+uses, so that they are built before they are needed, in `bios/ParallelN64`. They go to
+`/storage/.cache/ParallelN64` now, with the other things that can be made again. gln64 also wrote a
+settings file at the first game and read it ever after. A card would then keep the values of the version
+that wrote it, and on a full card the core crashed there. Its values are fixed now, no file is read or
+written. From the trials on A, `bios/ParallelN64` and `bios/gles2n64.conf` are left over if they reached
+the card. The trials saved to memory only, so they should not have.
+
 ## Starting a game
 
 [parallel-start.patch](../../system/parallel-start.patch), after the first one. The core read all of the
