@@ -69,6 +69,9 @@ static int scan_status;
 static int join_status;
 static int join_count;
 static int scan_count;
+static const char *saved_answer = "";
+static int forget_count;
+static char forgot[80];
 static char stdin_seen[256];
 static int stdin_length;
 static char argv_seen[8][80];
@@ -286,7 +289,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 220) {
         int index;
         if (a0 != 17) return -22;
-        for (index = 0; index < 6 && wifi_argv[index]; index++)
+        for (index = 0; index < 7 && wifi_argv[index]; index++)
             snprintf(argv_seen[index], sizeof(argv_seen[index]), "%s", wifi_argv[index]);
         argv_seen[index][0] = '\0';
         if (!strcmp(wifi_argv[2], "wifi-start")) {
@@ -298,6 +301,15 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             scan_count++;
             answer = scan_answer;
             exit_status = scan_status;
+        } else if (!strcmp(wifi_argv[2], "wifi-saved")) {
+            answer = saved_answer;
+            exit_status = 0;
+        } else if (!strcmp(wifi_argv[2], "wifi-forget")) {
+            snprintf(forgot, sizeof(forgot), "%s", wifi_argv[3]);
+            forget_count++;
+            answer = saved_answer = "0\t0\tpsk\t43616665\n";
+            answer = "";
+            exit_status = 0;
         } else {
             join_count++;
             answer = join_status == 0 ? "connected\n" : "";
@@ -583,6 +595,61 @@ int main(void) {
             }
         }
         radio_present = 0;
+    }
+
+    /* Forgetting: B keeps it, A twice forgets it, and the list no longer
+     * calls it connected. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B, /* keep */
+            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A,                /* forget the second */
+            BIRD_BUTTON_B, BIRD_BUTTON_B,
+        };
+        scan_answer = "1\t52\tpsk\t486F6D65\n0\t50\tpsk\t43616665\n";
+        scan_status = 0;
+        saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        wifi_application(envp);
+        ok &= check(forget_count == 1 && !strcmp(forgot, "486F6D65"), "the asked one is forgotten, once");
+        ok &= check(!wifi_networks[0].in_use, "and no longer shown as connected");
+        ok &= check(press_next == press_count && join_count == 0, "back through the list");
+    }
+
+    /* A hidden network: its name, then its password. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_X, BIRD_BUTTON_A,
+            BTN_START,                                          /* no name yet */
+            BIRD_BUTTON_X, BIRD_BUTTON_A, BTN_DPAD_RIGHT, BIRD_BUTTON_A, /* 12 */
+            BTN_START,
+            BIRD_BUTTON_A, BTN_START,                           /* too short */
+            BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+            BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+            BTN_START, BIRD_BUTTON_A,
+        };
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        join_status = 0;
+        wifi_application(envp);
+        ok &= check(join_count == 1 && !strcmp(argv_seen[3], "3132") && !strcmp(argv_seen[4], "psk") &&
+                        !strcmp(argv_seen[5], "hidden") && !argv_seen[6][0], "joined by its name, marked hidden");
+        ok &= check(!strcmp(stdin_seen, "11111111\n"), "its password on stdin");
+    }
+
+    /* A hidden open network that says no, with nothing in the list: B goes
+     * back to what the list says, then leaves. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_X, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
+            BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B,
+        };
+        scan_answer = "";
+        saved_answer = "";
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        join_status = 1;
+        wifi_application(envp);
+        ok &= check(join_count == 1 && !strcmp(argv_seen[4], "open") && !strcmp(argv_seen[5], "hidden") &&
+                        stdin_length == 0, "no password means open");
+        ok &= check(press_next == press_count, "back, then out");
     }
 
     /* The list scrolls past seven rows and wraps. */
