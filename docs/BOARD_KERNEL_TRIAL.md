@@ -186,3 +186,92 @@ alternating A from-memory starts/first-use with same saved data and settings;
 light with picture and usable menu separate. Reject latency, peripheral,
 save, recovery, old-card functionality or device-order regression. Do not
 promote just because compressed bytes shrink.
+
+## Boot audit follow-up: N/M clock search (experimental, host)
+
+Finding 3 in [BOOT_AUDIT](BOOT_AUDIT.md) attributes 92 million emulated
+instructions to a repeated clock search during sound readiness; this is
+not a hardware duration. The pinned Linux 7.0.11 implementation calls
+`ccu_is_better_rate` for every N/M divider pair. That helper recomputes
+the permitted rate range even though the search is pure arithmetic and
+the common clock framework serializes rate and constraint changes under
+its prepare lock (see `drivers/clk/clk.c`, `clk_core_get_boundaries`,
+`clk_core_round_rate_nolock` and `clk_set_rate_range`). The trial takes
+a local snapshot immediately before the N/M search and uses the same
+predicate for each pair. The exported helper, rate constraints, actual
+divider order, closest-rate mode, tie behavior and every other caller
+are preserved. There is no cached state between searches, change to
+clock programming, voltage, device-tree rates or allowed frequencies.
+
+**Host:** apply the exact patch to the pinned source and compile the old
+and new search bodies, not a hand-written approximation:
+
+```sh
+python3 -B tools/cloud/check-ccu-rate-range.py INPUTS/boot/linux.tar.xz
+```
+
+Optionally pass `--prepared PREPARED/boot/kernel` before applying the
+trial patch to confirm the prepared vendor sources are byte-identical
+for the four files used. GCC with undefined-behavior checking compared
+26,514 ordinary searches with identical chosen rate, n and m. The matrix
+includes exact and bounded rates, ties, both selection modes, ranges with
+no eligible candidate, changing bounds between searches, and H616
+audio/video factor ranges. Range lookups in that matrix fell from
+741,300 to 26,514. An audio search with n=12..256 and m=1..64 changes
+15,680 range queries to one; video n=12..256, m=1..2 changes 490 to one.
+These are call counts, not cycles or milliseconds on the handheld.
+
+**Other audit findings (analysis, no implementation selection):**
+
+- 13: device-tree population already avoids unavailable nodes. Both panel
+  variants have enabled nodes whose consumers must be checked; do not
+  remove a node or change numbering merely from a trace of one start.
+- 14: retain the default network randomization configuration and protection.
+- 15: keep the existing PMIC/storage early-order barrier and deferred
+  device handling. Prior driver-order experiments were not a sufficient
+  improvement. Accessory and first-game readiness need paired owner
+  observations before any further relocation.
+- 16: the CPU OPP table enumeration and actual subsequent clock
+  transitions are distinct. The pinned CPU PLL uses a separate direct
+  multiply/divide path; parent-adjusting clock searches may call back into
+  the framework. No generalized caching or CPU table changes from this
+  trial. Need a per-function/caller breakdown before another experiment.
+
+**Needs owner review:** a complete source SYSTEM build and both staged
+guest profiles, update/recovery gates, then paired A starts with identical
+selected clock rates, game/audio readiness, sound pitch and continuity,
+CPU/GPU/HDMI/accessories, both panels and stable device IDs. Measure
+`bird-ready`, playable picture and requested audio latency separately;
+retain the baseline on any regression. The cloud host comparisons do not
+verify H700 registers or physical clock stability.
+
+### Matched ARM64 kernel build (host, experimental)
+
+Using the prepared Linux 7.0.11 tree at review base 052f0c0b, the exact
+kernel recipe config, Debian Clang/LLD 19.1.7, fixed build identity and
+timestamp, baseline Image and both panel DTBs linked successfully. After
+applying the zero-fuzz patch to the same tree, the clock objects and
+complete Image relinked successfully. This is an incremental A/B build,
+not an independent two-build reproducibility claim. Config, built-in
+module inventory and both DTBs are byte-identical. No early archive,
+loader or SYSTEM changes were made in this experiment.
+
+| Host linked output | Baseline bytes | Trial bytes | Delta |
+| --- | ---: | ---: | ---: |
+| Image | 15,259,656 | 15,259,656 | 0 |
+| Image.lz4 (1.10.0, -9 -T1) | 7,998,265 | 7,998,280 | +15 |
+| Image.zst (1.5.7, -19 -T1 --check) | 5,815,627 | 5,815,959 | +332 |
+
+Image SHA-256 (baseline):
+`5c113512eaa24ef1c191a0e9ca29e5300abe3f58ff70bd69bf534a8b15e43a2c`.
+Trial:
+`cb71a4fe9a00428ef3779501d8ab4d5299530bb06d6238c9e34f2b0121b91d77`.
+Both config SHA-256:
+`e72243e64293ab089086b36f68a5260675785d5cc61567976556e5e769875721`.
+Both raw panel DTB hashes:
+`f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31`
+and `4920d5051d5d139d33cb655bdaeae24071a32889302dd7f539a8938cb0cdde91`.
+The modest size increase is a measured build cost, not a latency claim.
+The exact linked kernel has not booted a complete canonical guest or
+handheld. Integration and the physical readiness comparison remain
+owner gates.
