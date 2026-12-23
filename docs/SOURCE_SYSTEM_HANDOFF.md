@@ -143,6 +143,20 @@ updater stops at some points and asks for a check on a computer, and in the emul
 saves at two of four such points. Build 15 has the same fault. The steps below are for 17 too, once it is signed and
 checked, and need dani's go-ahead.
 
+**Build 17 is signed. Its own power-cut check has not run yet, and it is installed nowhere** (2026-12-23,
+`v0.1.0-alpha.1-i9d5b19a`, development key, floor 3). Its source is `9d5b19a8`: `84c07774` plus one fix without which
+the app store didn't compile. In the guest it started with default settings, with the owner's changed files and with a
+new card's. The signed files' recipe also started there with Game Boy, Mega Drive, Super Nintendo and Supervision test
+games in the build's own RetroArch, with sound into a silent output and no picture, and with both rows of a small installed
+app. The app was put on the card directly, not through the store. `offline.py build-verify` accepts the bundle for all
+three loaders. The Supervision core's file is 62,376 bytes, 28,672 as a pack.
+
+| Build 17 | SHA-256 |
+| --- | --- |
+| SYSTEM | `20acf47bea402e46fa14b69b104a29b97c25e0632fe7ae69450b75602827ea9d` |
+| KERNEL | `6c5e45af02f5f02b1b89799fb356b813218290b5fbbb28fa2d1410b12cd5ed16` |
+| The `.birdupdate` file | `80f230094e8a57ba9963c4181d1a036cf448331eb51cf2cfeaa17c5244495c10` |
+
 **Don't run Keep with build 17 either, until the safer deletion is on `main`.** After a cut during Keep, 17
 finishes on the handheld with every save right ([half of the fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). But a later disk check on a computer can still
 cost saves: in the worst case tried, `fsck.exfat -y` emptied `ROMS/GBA`, 60 of 120 saves. `bird-update.py accept` is
