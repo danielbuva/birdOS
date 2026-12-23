@@ -240,11 +240,11 @@ fail:
         x0 = 16, y0 = 24, s.from_w = s.from_h = 128;
     }
     s.w = s.from_w, s.h = s.from_h;
-    if (s.w > ART_SIDE || s.h > ART_SIDE) {
-        if (s.w >= s.h)
-            s.h = (s.h * ART_SIDE + s.w / 2) / s.w, s.w = ART_SIDE;
+    if (s.w > ART_WIDTH || s.h > ART_HEIGHT) {
+        if (s.w * ART_HEIGHT >= s.h * ART_WIDTH)
+            s.h = (s.h * ART_WIDTH + s.w / 2) / s.w, s.w = ART_WIDTH;
         else
-            s.w = (s.w * ART_SIDE + s.h / 2) / s.h, s.h = ART_SIDE;
+            s.w = (s.w * ART_HEIGHT + s.h / 2) / s.h, s.h = ART_HEIGHT;
         if (s.w < 8 || s.h < 8)
             goto fail;
     }

@@ -119,6 +119,12 @@ def seen(path):
 
 
 def main():
+    if sys.platform != "linux":
+        print("SKIP: the transfer server needs Linux's headers")
+        sys.exit(77)
+    if not shutil.which(CC):
+        print(f"SKIP: no {CC} on this host")
+        sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-transfer.") as temporary:
         temporary = Path(temporary)
         card = temporary / "card"

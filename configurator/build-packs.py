@@ -60,7 +60,7 @@ def portmaster_bootstrap(source: pathlib.Path, target: pathlib.Path, manifest: p
         for name, data, mode in provider.provider_files(archive, revision):
             # Both font locations and the nested Python tree are already populated.
             # Leaving do_init would repeat the font copy on first use.
-            if name in ("pylibs.zip", "resources/do_init"):
+            if name in ("pylibs.zip", "resources/do_init") or provider.other_cpu(name):
                 continue
             if not provider.excluded(name):
                 provider.add_file(managed, name, data)

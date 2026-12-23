@@ -56,8 +56,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: on the branch `dani/project-thread-84y9lo`, host-tested, in no build. It joins `main` once
-build 16 is frozen. Nothing writes the file yet; [APPS.md](APPS.md) owns its format and the installer.
+State: on main after build 16, host-tested, in no installed build. The store's own row stays `later` until dani opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
@@ -81,7 +80,7 @@ stays there as a plan; the app that fills it brings the real row.
 
 ## Game pictures
 
-Host-tested on a branch, on no unit. Once the highlight has rested for 120 ms on a game that has a picture,
+Host-tested, on no unit (M4). Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
 [scraper](SCRAPER.md) knows: year, maker, genre, players.
 

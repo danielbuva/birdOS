@@ -227,18 +227,6 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-software-applications",
-    "name": "Applications",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-software-applications-store",
-    "name": "App store",
-    "root": "manage",
-    "depth": 1
-   },
-   {
     "id": "menu-manage-appearance",
     "name": "Appearance",
     "root": "manage",

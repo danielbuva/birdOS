@@ -1,0 +1,95 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: mount an overlay without writing to its ext4 upper file system.
+
+bird-mounts makes RetroArch's six folders at every start. Each mount removed and
+made its work directory, a temporary file, a whiteout and an attribute, only
+to learn what ext4 can do: 152 sectors of journal and tables. /storage is an
+image file on the card, and a start could wait there. An empty work directory
+is now used again and ext4's abilities are taken as known. Everything else is
+cleaned and asked as before. tools/cloud/check-overlay-upper.py tests it.
+
+--- a/fs/overlayfs/super.c
++++ b/fs/overlayfs/super.c
+@@ -308,6 +308,51 @@
+ #define OVL_WORKDIR_NAME "work"
+ #define OVL_INDEXDIR_NAME "index"
+ 
++/*
++ * birdOS: the upper file system is ext4 on every card. What the probes below
++ * ask of it is always true. An empty work directory from the last mount
++ * is as good as a new one. So such a mount writes nothing. Otherwise each
++ * mount makes about fifteen changes and can wait for ext4's journal.
++ */
++static bool ovl_known_upper(struct ovl_fs *ofs)
++{
++	/* By name: ext2 has the same magic number and fewer abilities. */
++	return !strcmp(ovl_upper_mnt(ofs)->mnt_sb->s_type->name, "ext4");
++}
++
++struct ovl_entries {
++	struct dir_context ctx;
++	bool any;
++};
++
++static bool ovl_any_entry(struct dir_context *ctx, const char *name,
++			  int namelen, loff_t offset, u64 ino, unsigned int d_type)
++{
++	if (name_is_dot_dotdot(name, namelen))
++		return true;
++	container_of(ctx, struct ovl_entries, ctx)->any = true;
++	return false;
++}
++
++/* As ovl_workdir_create() makes it: a real directory, mode 0, nothing in it. */
++static bool ovl_workdir_fresh(struct ovl_fs *ofs, struct dentry *work)
++{
++	struct path path = { .mnt = ovl_upper_mnt(ofs), .dentry = work };
++	struct ovl_entries entries = { .ctx.actor = ovl_any_entry, .ctx.count = INT_MAX };
++	struct file *file;
++	int err;
++
++	if (!ovl_known_upper(ofs) || !d_is_dir(work) || d_mountpoint(work) ||
++	    (d_inode(work)->i_mode & 07777))
++		return false;
++	file = ovl_path_open(&path, O_RDONLY | O_LARGEFILE);
++	if (IS_ERR(file))
++		return false;
++	err = iterate_dir(file, &entries.ctx);
++	fput(file);
++	return !err && !entries.any;
++}
++
+ static struct dentry *ovl_workdir_create(struct ovl_fs *ofs,
+ 					 const char *name, bool persist)
+ {
+@@ -328,7 +373,7 @@
+ 
+ 		if (work->d_inode) {
+ 			end_creating_keep(work);
+-			if (persist)
++			if (persist || ovl_workdir_fresh(ofs, work))
+ 				return work;
+ 			err = -EEXIST;
+ 			if (retried)
+@@ -704,6 +749,13 @@
+ 	if (!d_type)
+ 		pr_warn("upper fs needs to support d_type.\n");
+ 
++	if (ovl_known_upper(ofs)) {
++		ofs->tmpfile = true;
++		rename_whiteout = true;
++		err = 0;
++		goto known;
++	}
++
+ 	/* Check if upper/work fs supports O_TMPFILE */
+ 	tmpfile = ovl_do_tmpfile(ofs, ofs->workdir, S_IFREG | 0);
+ 	ofs->tmpfile = !IS_ERR(tmpfile);
+@@ -759,6 +811,7 @@
+ 	} else {
+ 		ovl_removexattr(ofs, ofs->workdir, OVL_XATTR_OPAQUE);
+ 	}
++known:
+ 
+ 	/*
+ 	 * We allowed sub-optimal upper fs configuration and don't want to break

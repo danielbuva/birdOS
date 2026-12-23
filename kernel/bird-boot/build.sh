@@ -5,8 +5,8 @@
 #
 # UBOOT_TGZ is the pinned v2026.01 archive: zstd, xxhash and libfdt come from
 # there. UBOOT_BIN is the U-Boot that takes over whatever bird-boot does not
-# know, and UBOOT_SECTOR the card's sector where it will be. Writes bird-boot.bin
-# and bird-boot.elf to DIRECTORY. CROSS_COMPILE names the compiler.
+# know, and UBOOT_SECTOR the card's sector where it will be. Writes bird-boot.bin,
+# bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
 panel=$here/../uboot-fast/panel
@@ -65,5 +65,7 @@ for name in fdt fdt_ro fdt_rw fdt_wip fdt_strerror; do build "" "$s/scripts/dtc/
 $cc -nostdlib -static -Wl,--gc-sections,--defsym=BASE=0x4a000000,-z,max-page-size=4096,--build-id=none,-Map="$out/bird-boot.map" \
     -T "$here/link.ld" $objects -lgcc -o "$out/bird-boot.elf"
 $objcopy -O binary "$out/bird-boot.elf" "$out/bird-boot.bin"
+python3 -B "$here/tree.py" "$out/bird-boot.dtb"
+[ "$uboot" -ef "$out/uboot.bin" ] || cp "$uboot" "$out/uboot.bin"
 rm -rf "$out/source" "$out/headers" "$out"/*.o
 ls -l "$out/bird-boot.bin"

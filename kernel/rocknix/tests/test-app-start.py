@@ -253,12 +253,8 @@ class Start(unittest.TestCase):
         """What it put in the background ends with it, as does Wi-Fi."""
         (RUN/"network-request").touch()
         p = self.start("clock/leave")
-        # The chord ends what the first program left behind.
-        self.assertTrue(until(OUT.exists))
-        time.sleep(0.3)
-        if p.poll() is None:
-            p.terminate()
-        p.communicate(timeout=20)
+        self.assertEqual(p.communicate(timeout=3)[1], "")
+        self.assertEqual(p.returncode, 0)
         self.assertFalse(Path(f"/proc/{OUT.read_text().strip()}").exists())
         self.assertTrue(until(lambda: "phone off" in Path("/tmp/hooks").read_text()))
 

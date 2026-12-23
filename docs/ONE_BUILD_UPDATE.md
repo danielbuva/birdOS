@@ -223,8 +223,9 @@ emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 
 ### Supported loaders
 
 `LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
-a card may hold: `fe50103b`, which new cards get, and `3fa22401`
-([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), on A). A build is signed for
+a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A since
+2026-12-23) and `3fa22401`
+([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back). A build is signed for
 all of them. An install or repair needs the exact bytes of one, and a build signed for
 that one. Nothing in the updater writes a loader.
 
@@ -233,7 +234,7 @@ Two rules since build 15:
 - Builds already on the card are not asked whether they were signed for its loader. The
   running build stays a valid base, and going back stays possible, after a loader change.
 - The new build's half checks the loader, not the installed half. Builds up to 15 check it
-  first and know only `fe50103b`, so on Loader 1 **Tools > Update** refuses there before the
+  first and know only `fe50103b`, so on Loader 1 or 2 **Tools > Update** refuses there before the
   new build's code runs. Such a card takes its next update
   [over the developer link](#over-the-developer-link), whose tool brings its own updater.
 

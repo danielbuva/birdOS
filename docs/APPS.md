@@ -4,13 +4,15 @@ Nothing here is preinstalled. A person adds an app in the configurator, in the a
 the handheld (**Manage > Software > Applications**) or by copying one file to the card
 (dani, 2026-12-23).
 
-State: **format 1 is a draft to build against. No app, store or key is in any build, and nothing is
-published.** The tool that makes packages works on a computer. On the handheld's side, adding, updating, removing, starting and the
-hooks are written and tested on a computer with real packages (branch `dani/project-thread-27ss15`, on no unit). The store's screen works there too, with the same tests. What is firm and what may still move: [the list](#what-may-still-change).
+State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
+The tool that makes packages works on a computer. The handheld's side is on main after build 16: adding,
+updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
+in an ARM guest with the real start-up, on no unit. What is firm and what may still move: [the list](#what-may-still-change).
 
-> **Build 16 is not cut yet and comes from main.** Files in `apps/` and docs may go to main. Changes to
-> base files (`supervisor.sh`, the launcher, `bird-*.c`, the updater) stay on your own branch until the coordinator says
-> build 16 is frozen. So must every base hook below.
+**The store is switched off until dani says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
+Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
+beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. In the configurator it is
+`offer.parts.apps`. A card without apps pays one failed open in the menu and one lookup after it.
 
 ## An app in one minute
 
@@ -167,7 +169,7 @@ download goes on where it stopped. For adding without Wi-Fi, the same file can l
 ### Wi-Fi
 
 An app never talks to NetworkManager itself. It runs [`bird-phone`](TRANSFER.md#wi-fi-for-a-job), an idle
-file of birdOS (built and host-tested, joins the base once build 16 is frozen):
+file of birdOS (host-tested, in the build recipe after build 16):
 
 - `bird-phone online` joins the saved network, prints `ready ADDRESS open|locked` and keeps Wi-Fi on until its input closes or
   its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect. 78: no saved network yet.
@@ -221,7 +223,7 @@ end	4
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
 
-The menu's half is built by "Reorganize the birdOS menu" on its branch.
+The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
 
 ## On the card
 
@@ -285,7 +287,20 @@ list are there. After adding, A opens the app at once.
 stands first in the list as "ADD FROM CARD", and the copy is removed once the app is in. Big downloads can lie beside it.
 
 **On a new card:** the configurator puts the chosen apps and their list into the image
-([how](CHOICES.md#in-the-browser), on the same branch, switched off).
+([how](CHOICES.md#in-the-browser), switched off).
+
+## On a handheld
+Nothing here ran on a unit yet. In this order, with a test key and test packages:
+
+| | Check | Rejects it |
+| --- | --- | --- |
+| A1 | Start-up time to the menu with no app and with ten, against the same build without this | Any difference |
+| A2 | A on an app's row to its first picture, ten times, and back to the menu | Slower than a game of the same size, or the menu loses its row |
+| A3 | The store: first picture, letters, buttons, the free space it names | A press without an answer |
+| A4 | Add a small and a 100 MB app: from the drive, then over Wi-Fi. Time and what the check of the file costs | Wi-Fi stays on after closing |
+| A5 | Walk out of Wi-Fi range during a download, come back. Close the lid during another | It starts over, or never ends |
+| A6 | Hold the power button during an update. Switch on, open the store | No app, two versions, or a file system repair with loss |
+| A7 | Idle power at the menu with `on waiting` and without | A measurable difference |
 
 ## What may still change
 

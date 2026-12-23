@@ -336,6 +336,11 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+# Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/apps/playtime -o usr/bin/bird-playlimit \
+    /recipe/bird-playlimit.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -348,6 +353,14 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -o usr/bin/bird-ready /recipe/bird-ready.c
+# Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
+# file: no app, no run.
+mkdir -p /tmp/phone
+python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I/tmp/phone -I/phone -I/kit -o usr/bin/bird-phone /phone/bird-phone.c /kit/bird-kit.c /kit/qrcodegen.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.

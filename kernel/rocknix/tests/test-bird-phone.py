@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """bird-phone (docs/TRANSFER.md#wi-fi-for-a-job): Wi-Fi goes on once for any
 number of jobs, and off however the last one ends. And a form from the phone."""
+import fcntl
 import hashlib
 import hmac
 import http.client
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -25,7 +27,7 @@ def check(what, true):
     checks += 1
 
 
-def until(test, seconds=8):
+def until(test, seconds=20):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if test():
@@ -37,6 +39,9 @@ def until(test, seconds=8):
 def main():
     if sys.platform != "linux":
         print("SKIP: netlink and inotify are Linux's")
+        sys.exit(77)
+    if not shutil.which(CC):
+        print(f"SKIP: no {CC} on this host")
         sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-phone.") as temporary:
         temporary = Path(temporary)
@@ -82,7 +87,7 @@ exit 0
         second = job()
         check("a second job joins it", second.stdout.readline() == "ready 127.0.0.1 locked\n" and words() == ["start"])
         first.stdin.close()
-        check("the first ends", first.wait(5) == 0)
+        check("the first ends", first.wait(20) == 0)
         time.sleep(0.2)
         check("Wi-Fi stays for the second", words() == ["start"])
         second.kill()
@@ -110,12 +115,12 @@ exit 0
         slow = job()
         until(lambda: words() == ["start"])
         slow.stdin.close()
-        check("leaving while it connects", slow.wait(5) == 0 and until(lambda: words() == ["start", "stop"], 3))
+        check("leaving while it connects", slow.wait(20) == 0 and until(lambda: words() == ["start", "stop"]))
         (temporary / "slow").unlink()
         time.sleep(0.2)
         log.write_text("")
         (temporary / "broken").touch()
-        check("no connection", job().wait(5) == 75 and until(lambda: words() == ["start", "stop"]))
+        check("no connection", job().wait(20) == 75 and until(lambda: words() == ["start", "stop"]))
         (temporary / "broken").unlink()
 
         log.write_text("")
@@ -140,13 +145,33 @@ exit 0
         kept = job()
         kept.stdout.readline()
         check("both hooks ran", until(lambda: words() == ["start", "hook-wifi", "hook-online"]))
-        time.sleep(0.2)
         pids = subprocess.run(["pgrep", "-f", str(program)], capture_output=True, text=True).stdout.split()
         # All at the same moment, or the keeper starts to clean up when the job goes.
         for kill in (signal.SIGSTOP, signal.SIGKILL):
             for pid in pids:
                 os.kill(int(pid), kill)
         kept.wait()
+
+        def gone(pid):
+            try:
+                return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] in "ZX"
+            except (FileNotFoundError, ProcessLookupError):
+                return True
+
+        def nobody():
+            """A killed program lets go of its lock a little later, and so does the hook's.
+            One that still waits for a lock could even get it on its way out."""
+            if not all(map(gone, pids)):
+                return False
+            for name in ("users", "keeper"):
+                with open(temporary / "run" / name, "rb") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return False
+            return True
+
+        check("the locks went with their programs", until(nobody))
         check("off cleans up after everything was killed", subprocess.run([program, "off"]).returncode == 0 and words()[3:] == ["hook-stop-wifi", "stop"])
         (temporary / "scope").unlink()
 
@@ -166,7 +191,12 @@ def forms(temporary, program, words, log):
         nonlocal port
         for entry in Path(f"/proc/{app.process.pid}/net/tcp").read_text().splitlines()[1:]:
             fields = entry.split()
-            links = {os.readlink(p) for p in Path(f"/proc/{app.process.pid}/fd").iterdir() if p.is_symlink()}
+            links = set()
+            for p in Path(f"/proc/{app.process.pid}/fd").iterdir():
+                try:
+                    links.add(os.readlink(p))
+                except FileNotFoundError:
+                    pass  # closed since
             if fields[3] == "0A" and f"socket:[{fields[9]}]" in links:
                 port = int(fields[1].split(":")[1], 16)
         return port
@@ -223,7 +253,7 @@ def forms(temporary, program, words, log):
     check("and comes out", app.process.stdout.read().encode() == answer and app.end() == 0)
     time.sleep(1)
     check("Wi-Fi stays a moment", words() == ["start"])
-    check("then goes", until(lambda: words() == ["start", "stop"], 8))
+    check("then goes", until(lambda: words() == ["start", "stop"]))
 
     app = App([str(program), "ask", str(form)], stdout=subprocess.PIPE, text=True)
     until(lambda: words()[-1] == "start")

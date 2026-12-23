@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 11 | ≈0.0 MB | 11 |
+| ours | 13 | ≈0.0 MB | 13 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 43 | ≈256 MB | 6 |
 | part | 30 | ≈476 MB | 4 |
@@ -423,9 +423,11 @@ portmaster-runtime, which waits for task 44.
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
+| bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
 | bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
 | bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
 | bird-bluetooth | ? | PID 1 once after the coldplug, Manage > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
 | Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
@@ -507,9 +509,9 @@ portmaster-runtime, which waits for task 44.
 | D-Bus | ≈0.8 MB | PID 1, only for Bluetooth or the network; bird-init calls dbus-send | keep | Both daemons need it. Build without X11 |
 | Other D-Bus tools | ≈0.3 MB | Nobody | remove | Session and debugging tools |
 | Kernel module tools | ≈0.3 MB | bird-dev, bird-bluetooth and udevd, when a driver loads | keep | Links OpenSSL to print module signatures. Build without it |
-| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it |
+| Kernel modules: Wi-Fi | ? | bird-dev's coldplug, about 1 s after the menu | part | Goes with Wi-Fi, over 1 MB of memory for people who never use it. `tun` loads only for the Tailscale app |
 | Kernel modules: Bluetooth | ? | bird-bluetooth, when switched on | part | Goes with Bluetooth |
-| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, tunnels, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
+| Kernel modules: servers and discs | ? | Nobody | remove | Bridges, WireGuard, packet filters, extra TCP controls, SAS and RAID disks, CD drives and usbmon came with the reference configuration |
 | Kernel modules: USB and the rest | ? | bird-dev, when an accessory is plugged in; crash log and zram at start | keep | USB pads, drives, sound and network adapters. Later the usb-host part |
 | Bluetooth daemon | ≈2.0 MB | PID 1, when Bluetooth is switched on | part | Goes with Bluetooth |
 | Bluetooth tools | ≈3.4 MB | Nobody. bird-bluetooth pairs by itself | remove | bluetoothctl, btmon, hcitool, obexd and test tools |

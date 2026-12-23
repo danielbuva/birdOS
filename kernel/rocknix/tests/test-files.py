@@ -3,6 +3,7 @@
 putting downloads in their place, and the screen with its buttons."""
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -40,6 +41,9 @@ def build(out, card):
 def main():
     if sys.platform != "linux":
         print("SKIP: the file browser needs Linux")
+        sys.exit(77)
+    if not shutil.which(CC):
+        print(f"SKIP: no {CC} on this host")
         sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-files.") as temporary:
         temporary = Path(temporary)

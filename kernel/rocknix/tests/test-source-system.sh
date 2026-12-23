@@ -335,9 +335,11 @@ EOF
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define CONFIG "./system.cfg"
+#define STAY_ON "./stay-on"
 #define POWER "/mock"
 #define SYSTEMCTL "systemctl"
 static const char *status, *tv;
@@ -347,7 +349,10 @@ static bool exists(const char *path) {
     assert(!strcmp(path, "/run/bird-powerstate/charge-ready"));
     return native;
 }
+static int charge = 50;
 static int value(const char *path) {
+    if (!strcmp(path, "/mock/battery/capacity"))
+        return charge;
     assert(!strcmp(path, "/mock/axp20x-usb/online"));
     return online;
 }
@@ -364,7 +369,7 @@ EOF
     sed -n -e '/^enum policy /,/^};/p' -e '/^static int number(/,/^}/p' \
         -e '/^struct snapshot {/,/^};/p' -e '/^static bool wake_input(/,/^}/p' \
         -e '/^static struct settings settings(/,/^}/p' -e '/^static bool protected(/,/^}/p' \
-        -e '/^static bool hdmi(/,/^}/p' "$worker" >>standby.c
+        -e '/^static bool hdmi(/,/^}/p' -e '/^static bool stay_on(/,/^}/p' "$worker" >>standby.c
     cat >>standby.c <<'EOF'
 static struct snapshot saved, disk;
 static int pad_index = -1, grabs[64], retries;
@@ -396,6 +401,19 @@ static void interval(int expected, const char *replace) {
         assert(write(fd, replace, strlen(replace)) == (ssize_t)strlen(replace));
     }
     close(fd);
+}
+/* An app holds the lock, shared with others, and only while it lives. */
+static void check_stay_on(void) {
+    assert(!stay_on());
+    int fd = open(STAY_ON, O_RDWR | O_CREAT, 0600);
+    assert(fd >= 0 && !stay_on() && !flock(fd, LOCK_SH) && stay_on());
+    charge = 10;
+    assert(!stay_on());
+    charge = -1;
+    assert(!stay_on());
+    charge = 50;
+    close(fd);
+    assert(!stay_on());
 }
 static void check_sticks(void) {
     assert(wake_input("axp20x-pek") && wake_input("gpio-keys-lid"));
@@ -431,6 +449,7 @@ static void check_sticks(void) {
     interval(0, NULL); /* a different controller at the same index */
 }
 int main(void) {
+    check_stay_on();
     check_sticks();
     assert(!hdmi()); /* the panel's display tree has no connector */
     tv = "disconnected";
@@ -1008,7 +1027,8 @@ done
     fill() {
         rm -rf "$tree"/*
         mkdir -p etc "$lib" usr/bin usr/sbin usr/lib/udev/rules.d \
-            usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts
+            usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts \
+            usr/lib/python3.12/{ensurepip,turtledemo} usr/share/{hwdata,fonts/dejavu}
         for file in usr/bin/{udevadm,systemd-hwdb,journalctl,loginctl,busctl,systemd-cat,systemd-id128,systemd-notify} \
             "$lib"/systemd-{resolved,timesyncd,rfkill,journald,logind,sysctl,shutdown,executor}; do
             echo " 0x1 (NEEDED)             Shared library: [libsystemd-shared-256.so]" >"$file"
@@ -1030,6 +1050,8 @@ done
         touch usr/share/consolefonts/{default8x16.psfu.gz,partialfonts/none.psfu.gz,other.psfu.gz}
         touch usr/bin/{chvt,kbdinfo,psfxtable,rctest,spa-inspect,pw-cat,bsdtar,socat} usr/sbin/{genl,tc,iw} \
             usr/lib/libnl-{3,genl-3}.so.200
+        touch usr/lib/python3.12/{turtle.pyc,ensurepip/bundled.whl} usr/share/hwdata/{pci,pnp,usb}.ids \
+            usr/share/fonts/dejavu/DejaVu{Serif,Serif-Bold,Sans,SansMono,Sans-ExtraLight}.ttf
         ln -s pw-cat usr/bin/pw-play
     }
     prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
@@ -1040,10 +1062,12 @@ done
     test "$(ls usr/bin | tr '\n' ' ')" = 'other systemctl systemd-hwdb udevadm unrelated '
     test "$(sed 's/:  */:/' etc/nsswitch.conf | head -3 | tr '\n' ' ')" = 'passwd:files group:files shadow:files '
     grep -qF 'resolve [!UNAVAIL=return] files myhostname dns' etc/nsswitch.conf
-    test "$(ls usr/lib)" = "$(printf 'libnss_resolve.so.2\nsystemd\nudev')"
+    test "$(ls usr/lib)" = "$(printf 'libnss_resolve.so.2\npython3.12\nsystemd\nudev')"
+    test -z "$(ls usr/lib/python3.12)"
     test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
     test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
-    test "$(find usr/share -type f)" = usr/share/consolefonts/default8x16.psfu.gz
+    test "$(find usr/share -type f | LC_ALL=C sort)" = "$(printf 'usr/share/%s\n' consolefonts/default8x16.psfu.gz \
+        fonts/dejavu/DejaVuSans.ttf fonts/dejavu/DejaVuSansMono.ttf hwdata/pnp.ids)"
     test -z "$(ls usr/sbin)"
     # Something left still links to a library that goes, or a set has no file left.
     fill; echo ' 0x1 (NEEDED) Shared library: [libnl-3.so.200]' >usr/lib/libuser.so.1
