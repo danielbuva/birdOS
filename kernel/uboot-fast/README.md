@@ -93,6 +93,17 @@ above still requires the accepted SPL.
 python3 -B kernel/uboot-fast/check/spl-read.py --linked "$CANDIDATE"
 ```
 
+The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
+need both `spl:stage-marks` and `stage-marks`. For these packages the
+check also runs the AArch32 entry in QEMU, follows the record through
+the linked SPL and uses proper's `u-boot.elf` to run its Linux tree
+fixups. Supply the built Linux DTB for that test. Without it the test
+uses the firmware's control DTB as a fixture.
+
+```sh
+python3 -B kernel/uboot-fast/check/spl-read.py --linked --linux-dtb "$LINUX_DTB" "$CANDIDATE"
+```
+
 ## Writing a card
 
 The loader area is outside every filesystem and never part of an update.

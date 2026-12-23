@@ -187,6 +187,7 @@ def check(work, path, reviewed=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux-dtb", type=Path, help="Linux tree for the linked /chosen check")
     parser.add_argument("--linked", action="store_true",
                         help="use fit-direct build directories containing loader.bin and spl.elf")
     parser.add_argument("loader", type=Path, nargs="+",
@@ -196,8 +197,10 @@ if __name__ == "__main__":
     if args.linked:
         from spl_card import check_linked
         for folder in args.loader:
-            check_linked(folder)
+            check_linked(folder, args.linux_dtb)
         sys.exit(0)
+    if args.linux_dtb:
+        parser.error("--linux-dtb needs --linked")
     with tempfile.TemporaryDirectory() as tmp:
         build(Path(tmp))
         spl = None

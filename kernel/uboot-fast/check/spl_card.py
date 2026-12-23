@@ -14,6 +14,7 @@ from unicorn import arm64_const as reg
 
 from spl_image import Package
 import spl_cache
+import spl_marks
 
 dram = import_module("spl-dram")
 sd = import_module("spl-read")
@@ -46,6 +47,7 @@ class Boot(dram.TwsiBoard):
 
     def instrument(self):
         self.cache = spl_cache.Trace(self)
+        self.marks = spl_marks.Marks(self) if "bird_spl_record" in self.sym else None
         if self.fel:
             # The ROM helper replaces eGON.BT0 so sunxi_get_boot_device()
             # selects BOOT_DEVICE_BOARD. Stop before entering the ROM.
@@ -70,6 +72,8 @@ class Boot(dram.TwsiBoard):
         uc.emu_start(self.end_address, ATF, count=6_000_000)
         self.pc = uc.reg_read(reg.UC_ARM64_REG_PC)
         self.cache.finish(self.fel)
+        if self.marks:
+            self.marks.check()
         self.cache.events.append(f"{self.pc:#x} stop")
 
     def timer(self):
@@ -202,11 +206,15 @@ class Boot(dram.TwsiBoard):
             assert self.uc.mem_read(address or self.dtb, len(expected)) == expected, name
 
 
-def check_linked(folder):
+def check_linked(folder, linux_dtb=None):
     pkg = Package(folder)
     import_module("fel-image").check(pkg.spl + pkg.fit)
     cache = spl_cache.sites(pkg)
-    assert bool(cache) == ("spl:card-icache" in (folder / "items").read_text().strip().split(","))
+    items = (folder / "items").read_text().strip().split(",")
+    assert bool(cache) == ("spl:card-icache" in items)
+    assert ("bird_spl_record" in pkg.sym) == ("spl:stage-marks" in items)
+    if "bird_spl_record" in pkg.sym:
+        pkg.entry = spl_marks.entry(pkg)
     if cache:
         spl_cache.el3(pkg)
     for low in (False, True):
@@ -218,6 +226,14 @@ def check_linked(folder):
             boot.check()
             if cache and caps == sd.BOTH and not fail:
                 print(" -> ".join(boot.cache.events))
+                if boot.marks:
+                    if linux_dtb:
+                        tree = linux_dtb.read_bytes()
+                        print("Linux DTB:", linux_dtb)
+                    else:
+                        tree = boot.images["fdt-1"][0]
+                        print("Using the control DTB as a fixture. Supply --linux-dtb for the Linux tree.")
+                    spl_marks.handoff(folder, boot, tree)
     if cache:
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {6 * len(sd.MODES)} register replays. "

@@ -1,8 +1,8 @@
 # First loader stage on the RG34XX-SP
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
-The [baseline and first three Loader 1 changes](FIRST_STAGE_BRIEF.md#work-in-this-order)
-passed their host checks. Next are the six stage marks. The installed
+The [baseline and all four Loader 1 changes](FIRST_STAGE_BRIEF.md#work-in-this-order)
+passed their host checks. Next is the independent repeat build. The installed
 and accepted loader remains `fe50103b`. No card or handheld is involved in this run.
 
 ## Evidence
@@ -25,6 +25,8 @@ placement and error paths. It cannot measure latency.
 | Counted | Register replay of rebuilt `50e09ff4` | 42 starts from `_main` to BL31 or `hang`, with each read partly corrupted in each mode |
 | Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
 | Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
+| Counted | Loader 1 with marks, first build | 37,800 bytes through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
+| Estimate | Stage marks | Under 0.1 ms from the brief, unmeasured |
 | Estimate | Instruction cache | No isolated time estimate. The model has no cache contents or device timings |
 | Estimate | SPL reset on the normal path | 18 ms saved if the PMIC responds normally |
 | Estimate | [Direct reads alone](LOADER_START.md#the-estimate) | 55 to 125 ms saved on an ordinary start |
@@ -144,6 +146,58 @@ All 42 RAM trace pairs, 42 SD register cases and FEL placement passed.
 The simulated FEL path reached `return_to_fel` at `0x22d1c` on both RAM
 types without touching MMC or cache controls. This proves the sequence.
 Stale instruction behavior still needs B.
+
+### Six stage marks
+
+Previously the first sample came from U-Boot proper. The new
+[patch](../kernel/uboot-fast/jump/patches/stage-marks.patch) keeps that
+sample and [the old ABI](BOOT_CONTRACT.md#boot-report-abi-verified).
+On the first Loader 1 build (`3fa22401`) the sample instructions are
+
+```text
+200e4  entry, MRRC CNTPCT in AArch32
+22ff0  after PMIC and rail settling, before sunxi_dram_init
+23010  after that call returned and stored the live RAM size
+23d2c  after mmc_init
+23bf4  after blk_dread, overwritten for each of five reads before any copy
+2325c  jump_to_image, before completion word, DSB SY and branch
+```
+
+The ROM format and mode switch need branches at `0x20000` and `0x20060`.
+The next instruction reads the [physical counter](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1539).
+The [entry guest](../kernel/uboot-fast/check/spl-entry.S) ran the actual
+branches, sample and FEL register save, bracketing the sample with
+independent reads and checking SP, LR and CPSR. The SoC-specific rest of
+the RMR switch matches the old bytes. A separate AArch64 replay consumes
+the guest's eight bytes, injects ordered 64-bit counter values at the five
+mark sites and checks every access to the record. The final read stamp
+is cleared on failure. Neither a failed read nor FEL publishes a complete
+record. RAM traces, cache sequence, all SD modes and FEL placement passed.
+
+**SRAM lifetime.** Both instruction sets skip the zero-filled space
+`[0x20068,0x200e0)`. The record uses `[0x20068,0x200a0)`. Every ROM load
+replaces that entire range. In U-Boot's `include/sunxi_image.h`,
+the ROM media word, RAM size, FEL fields and name pool all fit in the
+96-byte header below it. The displacement at `0x200e0` still points
+at the separate FEL save area (`0x291c0` here). The SPL stack begins at
+`0x52a00` and moves to `0x4fe00000`. The BSS starts at `0x4ff80000`.
+TF-A maps SRAM, but its H616 `platform.mk` selects `SUNXI_BL31_IN_DRAM`.
+Its `common/include/platform_def.h` places BL31 including its writable
+sections and stacks in `[0x40000000,0x40040000)`. The SRAM overwrite in
+the other branch is absent. The board code in proper uses the header
+for RAM size, boot source, FEL and DT name. Only the new fixup reads
+the record. Its test maps this SRAM page read-only.
+
+The [handoff check](../kernel/uboot-fast/check/spl_marks.py) matched both
+ELFs to the packaged bytes. It ran the tick part of `ft_board_setup` and
+linked libfdt on birdOS's 49,444-byte Linux DTB (`cd9d2648`). The same
+six values emerged from `/chosen/bird,spl-ticks` in the bench. Other
+properties in that node were identical with and without the record.
+I checked both old and new proper with each SRAM layout, a missing
+completion word, a zero first tick and each duplicated tick. The
+`c14b54f` bench reader gave identical results on both trees. The new
+reader reproduced all old metrics. All 72 bench tests passed, including
+`boot` over a simulated transport. No Linux or device boot was run.
 
 ## Host checks
 

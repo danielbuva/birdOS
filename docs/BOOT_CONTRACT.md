@@ -285,6 +285,16 @@ sizes in `/chosen` via `bird,boot-ticks`, `bird,boot-file-bytes` and
 `bird,boot-detail`. `bird-bench.py boot` reads them when present.
 These properties are optional. The OS must behave the same without them.
 
+The [first-stage proposal](FIRST_STAGE_RESULTS.md#six-stage-marks) adds
+an optional `bird,spl-ticks` to this node. Its six big-endian 64-bit
+physical counter readings are SPL entry (the first instruction after
+the two entry branches), rails ready, RAM ready, card ready, last
+successful block read and jump to BL31. The frequency and the next
+sample still come from `bird,boot-ticks`. The bench accepts the six
+only in increasing order between zero and proper's first reading at
+24 MHz. The intervals subdivide the time to that reading. The final
+interval also includes early code in proper.
+
 ## Cold start of the candidate on B (Experimental)
 
 On 2026-12-18, with dani's approval and dani at the device, the packaged
