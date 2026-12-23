@@ -4,6 +4,7 @@ package main
 
 import (
 	_ "embed"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -34,6 +35,7 @@ var (
 	shelves = map[string]string{} // the same for media
 	cores   = map[string]string{}
 	routes  = map[string]string{} // extensions only one system uses
+	makers  *regexp.Regexp        // "Nintendo - ", in front of a console's name
 )
 
 func table(text string, fields int, use func([]string)) {
@@ -62,6 +64,9 @@ func init() {
 		case "core":
 			cores[f[3]] = f[1]
 			return
+		case "makers":
+			makers = regexp.MustCompile(f[3])
+			return
 		case "media":
 			to, media[f[1]] = shelves, k
 		default:
@@ -86,24 +91,21 @@ func init() {
 	}
 }
 
-var tag = regexp.MustCompile(`^(.*?)\s*\(([^()]+)\)$`)
+var tag = regexp.MustCompile(`\(([^()]+)\)$`)
 
-// systemFor finds birdOS's folder for another system's, "" when unsure.
+// systemFor finds birdOS's folder for another system's, "" when unsure. It
+// answers like system_for in bird-library-index.py; a test compares them.
 func systemFor(folder string) string {
-	name := strings.ToLower(strings.TrimSpace(folder))
+	name := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(folder)), "e\u0301", "é") // macOS
 	if s := folders[name]; s != "" {
 		return s
 	}
 	if m := tag.FindStringSubmatch(name); m != nil { // MinUI: Game Boy (GB)
-		if s := folders[m[2]]; s != "" {
+		if s := folders[m[1]]; s != "" {
 			return s
 		}
-		return folders[m[1]]
 	}
-	if _, after, ok := strings.Cut(name, " - "); ok { // No-Intro: Nintendo - Game Boy
-		return folders[after]
-	}
-	return ""
+	return folders[makers.ReplaceAllString(name, "")] // No-Intro: Nintendo - Game Boy
 }
 
 type match struct {
@@ -111,8 +113,8 @@ type match struct {
 }
 
 // place finds the row for a path on a card of this system.
-func place(system, path string) (match, bool) {
-	parts := strings.Split(path, "/")
+func place(system, name string) (match, bool) {
+	parts := strings.Split(name, "/")
 next:
 	for _, r := range rules {
 		if r.what == "is" || r.system != system && r.system != "any" {
@@ -125,6 +127,9 @@ next:
 					continue next
 				}
 				m.rest = strings.Join(parts[i:], "/")
+				if m.what == "stray" && !stray(m.rest) {
+					continue next
+				}
 				return m, true
 			}
 			if i >= len(parts) {
@@ -133,6 +138,10 @@ next:
 			switch p {
 			case "{system}":
 				m.system = parts[i]
+			case "{known}":
+				if m.system = parts[i]; systemFor(m.system) == "" {
+					continue next
+				}
 			case "{core}":
 				m.core = parts[i]
 			case "{set}":
@@ -156,6 +165,13 @@ next:
 		}
 	}
 	return match{}, false
+}
+
+// stray says whether a file at the top of a card is surely a game. README.md
+// is no Mega Drive game, and a .crt is more often a certificate.
+func stray(name string) bool {
+	e := strings.ToLower(path.Ext(name))
+	return !strings.Contains(name, "/") && routes[e] != "" && e != ".md" && e != ".crt"
 }
 
 var stateName = regexp.MustCompile(`(?i)\.(state([0-9]+|\.auto)?|ss[0-9]+|dss|ppst)(\.png)?$`)

@@ -192,11 +192,24 @@ type partition struct {
 	span   Span
 }
 
+// bare says whether a card is one file system without a partition table, as
+// some computers format it.
+func bare(r io.ReaderAt, first []byte) bool {
+	if string(first[3:11]) == "EXFAT   " || string(first[82:87]) == "FAT32" || string(first[54:58]) == "FAT1" {
+		return true
+	}
+	ext, err := readAt(r, 1024, sector)
+	return err == nil && first[510] != 0x55 && ext[56] == 0x53 && ext[57] == 0xef
+}
+
 // partitions reads an MBR with logical partitions, or a GPT.
 func partitions(r io.ReaderAt, size int64) ([]partition, error) {
 	mbr, err := readAt(r, 0, sector)
 	if err != nil {
 		return nil, err
+	}
+	if bare(r, mbr) {
+		return []partition{{1, 0, Span{0, size}}}, nil
 	}
 	if mbr[510] != 0x55 || mbr[511] != 0xaa {
 		return nil, errors.New("no partition table")
