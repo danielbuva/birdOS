@@ -133,18 +133,30 @@ build from memory instead is [trial.py](../kernel/uboot-fast/jump/README.md#tryi
 It has not run on a unit. The first run is a deliberate hang on A. Never use it on C,
 because birdjump parks CPUs.
 
-**The next build** is number 16 or higher and follows floor 3. `bird-source-final` and its
-`-armhf` pair hold build 15's stages and the checked downloads. Order: A, then C. B keeps PaperPlane.
-It must contain the [updater for A's loader](ONE_BUILD_UPDATE.md#supported-loaders): check that
-`offline.py build-verify --loader 3b970cbb…` passes on the bundle.
+**Build 16 is signed and on no unit** (2026-12-23, `v0.1.0-alpha.1-id003cf2`, development key, floor 3).
+Its source is `d003cf2e`: `9e69f8f` plus the [power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes),
+which changes no compiled program, so the stages up to the reader come from `9e69f8f`. Its exact files start in
+the guest, with and without the owner's firmware on the card, and `offline.py build-verify` accepts them for
+all three loaders. Still owed: the power-cut check with the full-size files of 15 and 16, and dani's go-ahead.
+Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
+and its `-armhf` pair hold its stages and the checked downloads.
+
+| Build 16 | SHA-256 |
+| --- | --- |
+| SYSTEM | `b0ce81109d505dbc034633569ed43803e0d7ec01af27260d0634b54b92fe0ab5` |
+| KERNEL | `5cf0710dd525b5a542f425d90455487ba754534d750e9faf0d8a2850ad0e8f4f` |
+| dtb.img, as in build 15 | `b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d` |
+| The `.birdupdate` file | `f9b01c4182ca865ca0898755ab6275f15da268d7467a043fc3450166be41a958` |
 
 **A takes it over USB, not from Tools > Update.** A has Loader 2, and build 15's updater
-refuses it. With dani's go-ahead for A, from this checkout:
+refuses it. With dani's go-ahead for A, from a checkout of `main` at b2ebed39 or later:
 
 1. `BIRD_USB_SLOT=1 ./bird-update.py accept KEY.pub`. This deletes build 13, which A still holds.
    An install refuses while a second old build is there.
 2. `BIRD_USB_SLOT=1 ./bird-update.py install BUNDLE KEY.pub`, then restart A.
-3. Check it, then keep it from **Tools > Update**. Later updates on A work there as usual.
+3. Check it, then keep it from **Manage > Software > Updates** (Tools > Update up to build 15). Later
+   updates on A work there as usual. Losing power while the old build is deleted can, at 4 of 151 cut points in the
+   emulator, leave a fault that makes the updater refuse until a computer's disk check. Nothing is lost.
 
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
