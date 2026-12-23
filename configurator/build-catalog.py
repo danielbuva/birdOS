@@ -345,7 +345,8 @@ def menu(offered: dict) -> dict:
     def rows(root: str, page: str, depth: int = 0) -> list:
         found = []
         for n in nodes:
-            if n.id.rpartition(".")[0] != page or n.part and n.part in untold:
+            if n.id.rpartition(".")[0] != page or n.part and (
+                    n.part in untold or n.part.startswith("app:")):
                 continue
             stays = any(k == n.id or k.startswith(n.id + ".") for k in MENU_KEEP)
             own = [] if stays else [{"id": n.key, "name": name(n.label), "root": root, "depth": depth}]
