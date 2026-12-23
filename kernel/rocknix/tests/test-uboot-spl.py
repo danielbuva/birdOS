@@ -86,6 +86,23 @@ class CardWaits(unittest.TestCase):
 
 
 class Notices(unittest.TestCase):
+    def test_tree_fixup_preserves_firmware_reservation_and_other_properties(self):
+        path = "/reserved-memory/secmon@40000000"
+        cache = "/cpus/l2-cache"
+        reserved = {"reg": struct.pack(">QQ", 0x40000000, 0x40000), "no-map": b""}
+        before = {path: reserved, cache: {"phandle": b"test"}, "/chosen": {"a": b"b"}}
+        after = {**before, cache: {**before[cache], "cache-sets": struct.pack(">I", 512),
+                                  "cache-line-size": struct.pack(">I", 64),
+                                  "cache-size": struct.pack(">I", 524288)}}
+        bl31.check_tree(before, after)
+        for key, change in ((path, {"reg": reserved["reg"]}), (cache, before[cache]),
+                            (cache, {**after[cache], "phandle": b"bad"}), ("/chosen", {})):
+            with self.assertRaises(AssertionError):
+                bl31.check_tree(before, {**after, key: change})
+        wrong = {**before, path: {**reserved, "reg": bytes(16)}}
+        with self.assertRaises(AssertionError):
+            bl31.check_tree(wrong, {**after, path: wrong[path]})
+
     def test_only_calls_to_the_logger_can_change(self):
         reference = bytearray(0x8101)
         trial = bytearray(len(reference))

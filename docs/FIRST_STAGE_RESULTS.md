@@ -1,11 +1,11 @@
 # First loader stage on the RG34XX-SP
 
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
-[Loader 1](#decision-for-dani-on-loader-1) is built twice, checked and
-saved for review. The first Loader 2 build passed the host and guest
-checks. The independent repeat build is in progress.
-The approval waits for one more item, `spl:quiet-spl`, which drops the first
-stage's banner.
+[Loader 1](#decision-for-dani-on-loader-1) and
+[Loader 2](#decision-for-dani-on-loader-2) have each been built twice,
+checked and saved for review. The [offline study](#remaining-work-before-proper)
+ranks the remaining work. Next is dani's separate decision on each
+trial on B. Neither proposal has a measured boot time.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -20,6 +20,8 @@ placement and error paths. It cannot measure latency.
 | --- | --- | --- |
 | Measured | B, birdOS `fe50103b`, [dani and Claude's bench record](LPDDR3.md) | 371.8 ms median on 60 restarts. Five power-ons by dani gave 491.5 ms [489.9–508.3] |
 | Measured | B, PaperPlane 0.1.0, [dani and Claude's SSH record](PAPERPLANE_BOOT.md#measured-on-b-2026-12-22) | 169 ms [168.7–169.4] on 12 restarts. One power-on gave 285 ms |
+| Measured | B, same [PaperPlane restart record](PAPERPLANE_BOOT.md#their-first-stage-step-by-step) | ROM 28.1 ms, clocks and rails 22.5, RAM 22.4, card setup 22.5, reads 60.3, handover 5.3, BL31 to proper 7.9 |
+| Measured | C alone, `fe50103b`, [dani's build 13 log](../kernel/boot-logs/README.md#build-13-on-c-stage-by-stage), USB restarts on external power | 451.0 ms [425.3–475.2], n=12. The difference from B's separate restart median is 79.2 ms |
 | Counted | Rebuilt `fe50103b` on the Mac | 474,169 bytes. A 40,960-byte SPL followed by a 433,209-byte FIT |
 | Counted | SPL header and link offsets | 37,560 bytes through the linked end, including the 96-byte eGON header. 3,400 bytes remain in the ROM read |
 | Counted | Embedded images, SPL replay | 848 sectors in 2 reads. All 431,209 payload bytes copied one byte at a time |
@@ -30,6 +32,7 @@ placement and error paths. It cannot measure latency.
 | Counted | SPL reset, `e8dcdf41` | 20,000 to 2,000 µs per call. 42 paired traces, including 3 with a second reset. Still 37,560 bytes used |
 | Counted | `spl:card-icache` with the same direct FIT | 37,640 bytes through the SPL end, up 80. The pad is 3,320 bytes. Two writes to SCTLR_EL3, two IC IALLU instructions |
 | Counted | Loader 1, two identical full builds | 475,136 bytes, 37,800 through the SPL end. The pad is 3,160 bytes. 10 counter reads for 6 samples on a normal start, 56 bytes of existing SRAM padding and a 48-byte property |
+| Counted | Handoff compatibility for each proposal against `fe50103b` | 4 SRAM and proper combinations plus 8 absent or malformed records. Both bench readers agree on shared metrics |
 | Counted | A53 layout of the accepted, reset, cache and marked SPLs | 34,448, 34,448, 34,528 and 34,688 bytes of linked text. The final two versions of proper both have 254,560 bytes of text across two sections |
 | Counted | A53 instruction visits after RAM setup, one successful scripted SDHC start per build | 3,353,551 accepted, 791,911 direct, 791,911 reset, 791,931 cache, 791,992 Loader 1. CPU reads from the FIFO for firmware sectors rise from 108,544 to 108,672 words |
 | Counted | Loader 1 plus SPL DMA, same scripted card | 39,440 SPL bytes used, 1,520 spare. 84,587 instruction visits, 512 FIFO words and 432,640 bytes via 15 descriptors. Still 849 sectors |
@@ -40,7 +43,21 @@ placement and error paths. It cannot measure latency.
 | Counted | A53 visits after DRAM and before the first sector request | Accepted 5,667, Loader 1 5,682, DMA 6,564. All three request 6,310 µs of delays here and none in the remaining SPL path |
 | Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
 | Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
-| Counted | Loader 2 first full build | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
+| Counted | Loader 2, two identical full builds | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 47 setup scripts passed |
+| Counted | A53 placement stores, all four negotiated modes | Accepted 431,209 byte stores. Loader 2 made 4,481 eight-byte stores, all for the control tree. Its 434,688 transferred bytes include 3,415 outside the payloads |
+| Counted | Loader 2 SD data frames, excluding commands and gaps | 884,658 clocks on four lines, 3,492,786 on one. Accepted 883,616 and 3,488,672 respectively |
+| Counted | Separate pinned source builds for the RAM fixture | Four 40,960-byte SPLs. Seven geometries for both types, three slow strap replies and one refused voltage. The quiet strap SPL reproduced the accepted `029319b0` |
+| Counted | Loader 2 payloads | 41,065 bytes of BL31, 354,360 of proper and 35,848 of control DTB. Respectively 81, 693 and 71 sectors |
+| Counted | BL31 runtime tree fixup, seven moves with identical source and destination | Accepted 158,028 bytes and 1,082,844 instruction visits in the whole fixup. Both proposals 158,340 bytes and 1,084,404 visits |
+| Counted | In-memory trial with 4,096 trailing zeros removed from the control tree | Eight fewer sectors needed. BL31 fixup 1,063,924 visits and 154,244 bytes moved in place. Same 31,746 packed bytes with either BL31 |
+| Counted | Linked card identification through speed selection, first reply ready | 14 commands at the 400 kHz setting. 2,230 frame clocks with four lines selected, 2,614 with one |
+| Counted | Inserting 54 busy ACMD41 replies in both four-line replays | 122 commands, 12,598 frame clocks. Delay requests total 60,310 µs on `fe50103b` and 3,161 µs on Loader 2 |
+| Counted | Two modeled 2 GiB LPDDR4 shapes, accepted SPL through `board_init_f` | Four and five geometry attempts. Requested delays total 25,293 and 26,596 µs. Loader 2 requests 7,293 and 8,596 µs |
+| Estimate | Sensitivity of `fe50103b` to 54 extra busy replies | 54 ms more requested waits plus 25.92 ms for the extra frames at 400 kHz. No observed poll count for either unit |
+| Estimate | B restart floor in the [brief](FIRST_STAGE_BRIEF.md) | About 68 ms for ROM, live RAM and data frames alone (28 + 22 + 18). Of the remaining 32 ms to 100, clocks and rails, ready-card setup and quiet BL31 might use about 18 (4.5 + 6 + 7.9) |
+| Estimate | Loader 2, ready four-line card | 5.575 ms of identification frames at 400 kHz plus 0.461 ms requested waits. Excludes idle clocks, turnaround and software costs |
+| Estimate | Four-line 50 MHz data frames alone | 14.44 ms for proper, 1.48 ms for its tree. Removing 64 KiB would save 2.67 ms of frame time. Removing 4 KiB would save 0.17 ms |
+| Estimate | Loader 2 frame time at the requested rate | 17.69 ms at four lines and 50 MHz, 35.39 ms at four and 25, 69.86 ms at one and 50, 139.71 ms at one and 25 |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
@@ -216,11 +233,17 @@ pointed to the fixed-up tree and x4 to `0x40200000`. The same six values
 emerged from `/chosen/bird,spl-ticks` in the bench. Other properties
 in that node, including the last writes through cached property pointers,
 were identical with and without the record.
-I checked both old and new proper with each SRAM layout, a missing
-completion word, a zero first tick and each duplicated tick. The
-`c14b54f` bench reader gave identical results on both trees. The new
-reader reproduced all old metrics. All 72 bench tests passed, including
-`boot` over a simulated transport. No Linux or device boot was run.
+
+The [compatibility check](../kernel/uboot-fast/README.md#build)
+(`spl-read.py --linked --compat`) verifies the reference loader and
+bench reader by digest. For each proposal I replayed `fe50103b` and
+the candidate from `_main` and crossed their resulting SRAM pages
+with both versions of proper. Only the marked pair added the property.
+An empty record, a missing completion word, a zero first tick and each
+duplicated tick all suppressed it. The `c14b54f` bench reader gave
+identical results on both trees. The new reader reproduced all old
+metrics. All 72 bench tests passed, including `boot` over a simulated
+transport. No Linux or device boot was run.
 
 ### Linked code review
 
@@ -454,9 +477,12 @@ attempt and needed four more replies, and one that first succeeded on
 the last full poll. A silent card, one busy through both attempts and
 a stuck controller reset all reached `hang` without a firmware request
 or a completed record. A reset clearing on poll 75, a failed first
-reset, a stuck clock update and individual command faults exercised
-the recovery paths. These are synthetic inputs. The scripts check
-ordering, reset writes, poll limits and actual delay arguments.
+reset and a host with residual configuration exercised the setup path.
+I then failed each of the fourteen commands and each of the six clock
+updates separately, including the final switch. Every isolated fault
+led to one complete second setup with all fourteen commands and the
+original waits. These are synthetic inputs. The scripts check ordering,
+reset writes, poll limits and actual delay arguments.
 
 The A53 optimizer and LLVM agree on 870 branch targets, 360 backward
 targets and 196 call targets in 36,628 bytes of text. The SPL now uses
@@ -468,11 +494,59 @@ all three ELFs used for that check. Proper and the FIT stayed unchanged.
 FEL placement, EL3 cache behavior, A32 entry, control tree placement,
 BL31 and the marks in the Linux tree at the EL2 switch passed again.
 
+The independent full build reproduced the whole file, FIT, payload,
+configuration, item list, both U-Boot ELFs and reference BL31 ELF. Its
+own replays passed against the accepted SPL and the 49,010-byte Linux
+DTB. The A53 optimizer reproduced both profiles' instruction and
+transfer counts. LLVM agreed on all the branch targets in the three
+ELFs. The copy for review matched both builds and passed FEL placement.
+The saved `fe50103b` still matches. The builds inherited two warnings
+in proper's separate Sunxi driver, an unsigned conversion in
+`bird_manual_stop` and an unused `dma`. The two proposals have the
+same proper ELF and payload.
+
 ### First-stage banner
 
 `spl:quiet-spl` leaves out the one line SPL still prints, 51 characters or
 about 4.4 ms of line time (estimate, found by the [audit](BOOT_AUDIT.md)). Error
 messages stay.
+
+## Decision for dani on Loader 2
+
+**Not asked yet (2026-12-23).** `0a16e23f` below lacks `spl:quiet-spl`, so one more
+build follows, and the trial goes on A, never B. It waits for the cause of
+[A not returning from a restart](BOOT_STAGES.md). The text below is the request as
+Codex wrote it.
+
+
+**Pending.** Approve or decline a separate trial of this exact file on
+B alone. Declining leaves `fe50103b` in place. An approval for Loader 1
+does not extend to this file or to adoption.
+
+- `~/birdOS/kernel/work/loader/first-stage-2/loader.bin`, 475,136 bytes
+- SHA-256 `0a16e23f51cd4efda67ddf63b04b5ab25ffe56ea47eb0aef2328a00e931ef1d4`
+- Use the same [pinned inputs](../kernel/uboot-fast/README.md#build)
+  from this branch and a fresh output directory for each build.
+
+```sh
+OUT=$PWD/kernel/work/loader/two-a sh kernel/uboot-fast/jump/build.sh \
+    first-stage-2=harness-watchdog,ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe,package,fit-direct,0110,0103,spl:twsi-reset-2ms,spl:card-icache,spl:stage-marks,stage-marks,spl:card-idma,quiet-bl31,spl:card-waits
+shasum -a 256 kernel/work/loader/two-a/first-stage-2/loader.bin
+```
+
+**Reason to try it.** Keep Loader 1's changes and marks. Have MMC0 move
+the three large images, silence four BL31 notices and shorten only the
+first card setup. The 100 ms restart target remains an estimate. The
+linked and guest checks cover live RAM setup, faults and bounded
+recovery, cache order, FEL, PSCI code identity and the Linux handoff.
+
+**Risks.** In addition to [Loader 1's risks](#decision-for-dani-on-loader-1),
+real MMC0 transfer, reset or completion behavior could differ from
+the model. A second setup or a CPU retry may take longer. A card that
+changes identity, DMA that cannot be stopped or corrupt firmware can
+leave B dark before safe mode. Four normal serial messages will be
+absent. Require the [B trial and return to the verified prefix](#trial-and-recovery-on-b)
+below, including the extra restarts for the shorter PMIC bus wait.
 
 ## Trial and recovery on B
 
@@ -507,6 +581,183 @@ loader trial with any other change. The files are offline proposals.
    Recheck the full prefix, the menu and RAM. Return to `fe50103b`
    after the trial for normal updates. Adoption needs a separate decision.
 
+## Remaining work before proper
+
+**What to do next, in order**
+
+1. **Localize the variance with the six marks.** The gap between
+   units is much larger than plausible byte savings. Use the approved
+   B trial first. C would need its own later authorization. The
+   [existing samples](#why-c-takes-longer) do not identify the cause.
+2. **Reduce transferred bytes.** Audit the control tree padding first,
+   then unused commands in proper. The savings on the wire are small.
+   The tree also causes repeated work inside BL31.
+3. **Keep a fresh card setup.** ROM state reuse could be worth more
+   than a small size cut. There is no demonstrated way to recover
+   the required card state safely. Measure the setup interval before
+   investing in a different handoff.
+4. **Leave overlap with RAM out.** It violates the register constraint
+   and requires a new driver path before DRAM is available.
+
+The brief's 68 ms subtotal leaves out clocks and rails, card setup,
+command gaps, FIT parsing, tree placement, BL31 and proper's entry
+code before its first mark. As a scale check on **B only**, subtract
+the shortened bus wait from the other firmware's clocks and rails
+interval, allow about 6 ms for a ready card's frames and waits here,
+and borrow its quiet BL31 interval. That would use about 18 ms of the
+32 ms, before any slow polls or the other work. This is a budget
+exercise across different builds. The marks will replace the guesses.
+
+I extended the [A53 reader](../tools/a53/README.md#split-u-boot-text)
+to replay the four possible width and clock combinations and count
+placement stores. On both the accepted and Loader 2 builds, every mode
+gave the same placement and sector counts as the other modes for that
+build. The register traces verify the selected divisors in the model.
+They tell us nothing about the clocks at B's or C's pins.
+
+In Loader 2 the calls to `memmove` still happen for all three images.
+At `0x24e5c` the linked `memcpy` compares the two addresses and returns
+immediately when they match. For the tree it takes the eight-byte loop
+at `0x24e84`. The observed stores matched the separate calculation from
+the FEL file check. FIT overhead consists of the four header sectors
+including the repeated first one, plus 1,367 bytes of sector tails.
+
+### Fewer bytes in proper and its tree
+
+Proper carries 254,560 bytes of text, 48,764 of read-only data, 8,552
+of linker lists, 7,624 of data and GOT, 31,344 of relocations and
+3,516 of gaps. I checked `llvm-size -A`, `llvm-readelf -r` and the
+flat bytes against the linked symbols. The BSS overlaps the relocation
+area in the link map and adds no card bytes. All 1,306 relocations are
+relative. The fixup loop at `0x4a002880` reads each 24-byte record.
+Removing that table would require a different relocation design.
+
+I matched text symbols by start address to the pinned sources with
+`llvm-nm -S` and `llvm-addr2line`, counting overlapping ranges once.
+This attributed 250,920 bytes. The 47,208 attributed to `lib/zstd`
+support the streaming decoder. Keep that, LZ4, the selector, safety
+and recovery paths. Start an audit with `cmd/mmc.c` and `cmd/i2c.c`
+(4,860 and 4,472 bytes). These are command handlers, distinct from the
+drivers. Trace command and recovery use before considering any cut.
+Even the two entire ranges together are only about 18 sectors. Changes
+to linked sizes need fresh placement, fault and FEL proofs.
+
+The control DTB has 168 nodes. Its 28,856 structure bytes include
+4,144 under `/__symbols__`, 992 under `/binman` and 7,496 in 26
+non-overlapping disabled subtrees. I counted tokens and padded values
+and matched the structure length exactly. References and overlays
+need checking before omitting any of those. The strings end at byte
+31,746. All 4,102 remaining bytes are zero.
+
+**First candidate for a smaller tree.** I shortened just an in-memory
+copy by 4,096 bytes and set its FDT total size to 31,752. Both the
+reference and quiet TF-A found the tree. In `sunxi_prepare_dtb` the
+call at `0x40007a38` opens it in a 64 KiB window, then TF-A checks
+the secure reservation, fixes L2 properties and packs it. The
+[optimizer](../tools/a53/README.md#split-u-boot-text) now replays this
+runtime step separately, skipping GIC and PMIC setup and supplying a
+synthetic cache geometry to exercise the edits. The original and shorter
+inputs gave four byte-identical outputs. No loader was built with the
+shorter tree. It still needs a build and all the handoff checks.
+
+**Why the tree still costs CPU work.** TF-A's `memmove` at
+`0x40004c74` copies backward a byte at a time even for identical
+addresses. All seven calls in this replay did so, including the full
+input on opening and three moves of about 30 KiB apiece during L2
+fixup. The store at `0x40004ca0` ran once per byte. The shorter input
+removed 20,480 instruction visits. Both BL31 files keep the original
+routine. SPL's earlier 8-byte placement offset protects the tree
+header on failure. Merely padding proper to the next 64-byte boundary
+would let a partial final read place a valid-looking header right at
+the target. The loadable path in U-Boot 2026.01
+`common/spl/spl_fit.c` ignores `spl_fit_append_fdt`'s return. First
+require that failure to stop the boot if revisiting alignment.
+
+### Continuing the ROM card session
+
+**No usable state contract found.** U-Boot's `include/sunxi_image.h`
+gives the ROM a boot medium field. The linked eGON path at `0x202e0`
+reads it from `0x20028`. It gives SPL the source and, with the SPL
+length, the raw sector. It gives no RCA, CID, addressing mode, card
+state, bus width or negotiated rate. A controller register alone
+cannot establish that the card agrees. A fast path would have to
+establish all of this before using a block address and before depending
+on the same-card recovery check.
+
+In a separate register replay I seeded the clock, gate, width, block
+size, last argument and response before card setup. The empty and
+preconfigured models both reset the controller and ran the same
+commands. This tests what our code uses. Neither case claims to
+describe what a real ROM leaves. The legacy path configures PF0–PF5
+in `board_mmc_init`, writes the MMC0 gate and reset release at
+`0x289fc` and `0x28a08`, selects the module clock, sets one line and
+writes 7 to GCTRL at `0x27c68`. CMD0 returns the card to idle.
+
+For a ready four-line high-speed card the actual sequence before the
+first request was CMD0, CMD8, CMD55/ACMD41, CMD2, CMD3, CMD9, CMD7,
+CMD55/ACMD51, CMD6, CMD55/ACMD6 and CMD6. The
+[optimizer](../tools/a53/first_stage.py) uses the
+[SD token format](https://users.ece.utexas.edu/~valvano/EE345M/SD_Physical_Layer_Spec.pdf#page=19)
+and the command flags in `drivers/mmc/sunxi_mmc.h`. There are fourteen
+48-bit commands, eleven 48-bit and two 136-bit responses. The 8-byte
+SCR and two 64-byte status blocks take 82, 530 and 146 more clocks.
+Only that last block uses four lines. The divider remains at the
+identification rate until the final switch succeeds. Reusing a slower
+ROM mode could cost more on the 849 data sectors than setup saves.
+
+### Overlap with live RAM setup
+
+**Excluded by the register constraint.** Even starting ACMD41 early
+would introduce pin, clock, reset and card writes before the end of
+DRAM setup. The allowed trace difference is the PMIC bus wait alone.
+Furthermore, `mmc_start_init` drives the entire SD readiness loop in
+`mmc_get_op_cond`. The later `mmc_complete_init` cannot hide that wait.
+An earlier split would need a new SRAM-only command path and a way
+to preserve and validate its state.
+
+The linked Loader 2 calls `sunxi_dram_init` at `0x23004` and finishes
+the CPU clock setup before returning to `0x22dd4`. Only then does
+`arch/arm/lib/crt0_64.S` relocate the stack and clear BSS. I observed
+SP `0x4fdffd90` at `mmc_initialize`, the device list at `0x4ff80028`,
+`mmc_host` at `0x4ff80100` and the allocated card at `0x4fd00000`.
+All are in DRAM. The existing driver cannot run in the proposed window.
+
+### Why C takes longer
+
+**Unresolved.** The two restart series used the same loader but
+different units, cards and system builds. Neither series includes
+an earlier birdOS mark. C's full range spans 49.9 ms before proper.
+Its [later selector and kernel intervals](../kernel/boot-logs/README.md#loader-n--12)
+each have a constant value to the recorded precision. A fast later
+read cannot establish the state at ROM entry or the SPL bus mode.
+
+Card readiness is the first hypothesis to check. For scale I ran
+`tools/a53/first_stage.py` with `--busy-replies 54` and again with
+zero and 1,000. Every additional CMD55/ACMD41 pair needs 192 frame
+clocks. On `fe50103b` the nominal cost of 54 extra rounds is about
+80 ms. I chose that count to test plausibility. Faster polling can
+increase the number of rounds while the card becomes ready. A change
+of bus mode is another possibility. At 50 MHz the old loader's
+one-line frame floor exceeds the four-line one by about 52 ms. The
+CPU's FIFO loop can hide some of that difference.
+
+Both boards have [2 GiB LPDDR4](LPDDR3.md). I replayed ten column
+bits with 15 row bits and two ranks, then 16 row bits and one rank.
+The extra geometry attempt accounts for 1,303 µs of explicit waits.
+These are model inputs. They neither identify either board's wiring
+nor rule out a slow calibration, a bus recovery or a longer ROM path.
+The large cold-start offset on B is a separate comparison.
+
+Compare each unit's restart groups separately with
+`tools/a53/tune.py profile`. Excess before `spl_entry` points to the
+ROM and reset path. Entry to rails covers clocks and PMIC. Rails to
+RAM covers live setup. RAM to card includes the CPU clock change,
+stack move and identification. Card to read includes the transfers.
+Read to jump covers the final tree move and cache shutdown. Jump to
+`uboot_init_f` includes BL31 and early proper. These marks locate the
+interval. Confirming a card cause would still need the negotiated
+width, rate and ready-poll count from that same start.
+
 ## Host checks
 
 I split the requested host-test selection to keep the brief's ban on
@@ -530,3 +781,12 @@ The separate MMC run with AddressSanitizer passed the 35 reference,
 35 bounded and 45 timed controller cases and the accepted SPL guest.
 All 72 bench tests passed over simulated inputs. The old and new
 readers also agreed on every shared property from Loader 2.
+
+I covered the skipped LPDDR3 source check separately. I built the
+four configurations in `spl-dram.py` one at a time with the pinned
+GCC and source archive, verified the resolved configurations and ran
+`spl-dram.py` with `--trees` on the Mac. LPDDR4, LPDDR3, strap and
+quiet strap passed, including the DTB regulator limits and the extra
+5,490 µs of requested waits on the low-strap path. This fixture
+reports the last nonzero byte. The SPL lengths above use the linker
+end, which includes the final zeros.
