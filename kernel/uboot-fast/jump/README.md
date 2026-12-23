@@ -1523,6 +1523,29 @@ qualification.
   The likely cause is the optimized memset's `dc zva`, which faults on
   Device memory while proper runs with the MMU off; not yet isolated.
 
+## Trying a build from memory
+
+`trial.py` starts a build that is on the card but not selected, on A or B only.
+It has not run on a unit yet. Any restart returns to the selected build, because
+the selector never changes. The trial's device tree disables Linux's watchdog
+driver, so the loader's 16 s timer keeps running and the Mac feeds it over USB.
+A hang before the USB link is up restarts the unit without anyone touching it.
+
+1. Build `birdjump.ko` against the kernel that is **running**, and a payload with
+   these items (`harness-watchdog` is added by itself, don't list it):
+
+   ```
+   ticks,early-caches-ticks,early-bisect-b,early-window-console,jump-tick,jump-detail,cleanup-order,stream,stream-zstd,stream-defer,blkcache-keep,cfg:CONFIG_SILENT_CONSOLE=y,cfg:CONFIG_SILENT_U_BOOT_ONLY=y,env:silent=1,cfg:CONFIG_ZSTD=y,cfg:CONFIG_ZSTD_LIB_MINIFY=n,cpu-clock,card-quick,safe,lab-fat,env:bird_fat_lba=11111111,env:bird_lab_conf=/trial.con
+   ```
+
+   `trial.py` replaces the `11111111` with the place of its own small FAT image on the card.
+2. The build must be in the card's other slot: install it, then go back to the working build.
+3. First run it with `--hang`. Nobody feeds the timer, so the unit must return by itself.
+4. Run it without `--hang`. It feeds the timer, checks the menu, then restarts normally.
+5. Remove `Bird/lab/trial.img` from BIRD-DATA afterwards.
+
+It writes that image to the data partition and nothing to BIRD or the loader area.
+
 ## Safety
 
 The module never writes storage. It refuses to arm with secondary CPUs

@@ -91,29 +91,20 @@ Its exFAT partition was flagged as not cleanly unmounted and has not been checke
 | Piece | Where it stands | Next step |
 | --- | --- | --- |
 | Failed start shows a message and switches off (16f06d2) | On `main`, not installed. Guest: a missing and a damaged storage image and a frozen data partition all ended in the message and a power off, after 18, 33 and 48 s. A healthy start still reached the final system | See it once on a unit. The restart that follows a stuck power off ran only on the host |
-| Storage step that only mounts (221a3d8, reverted in c17ee8f) | Expected to save about 54 ms on C, not measured. The change passed its guest checks. A's trial failed because I packed it by hand and left `STORAGE_IMAGE` at the path that `provision/payload.py` replaces | The three guards below, then `git revert c17ee8f` and a normal build |
+| Storage step that only mounts (221a3d8, back on `main` in 9e76aa3) | Expected to save about 54 ms on C, not measured. A's trial failed because it was packed by hand and kept `STORAGE_IMAGE` at the path that `provision/payload.py` replaces | Goes with the next build |
 | USB link waits for a late controller (bc26878) | On `main`, host-tested | Goes with the next build |
 
-**Guards before the next trial**, none built yet:
+**Guards**, on `main` since 9e76aa3: signing refuses a package whose storage path is not
+the card's, and `release.sh` starts the exact files in a guest, with their real storage
+mount, before it signs them. Builds come only from `release.sh`, never from copied files.
 
-1. Trials come only from the normal build steps, never from copied files.
-2. The build refuses a package whose storage path differs from `storage.root_device` in
-   `bird-device-contract.tsv`.
-3. A guest starts the exact packed files with the real storage mount. `check-release-boot.py`
-   replaces that mount, and `check-system.py` makes its own card, so neither saw the fault.
-   The script on `claude/project-thread-o6pfff` (`tools/system/paused/`) does this up to `switch_root`.
-
-**No trial through the updater while nobody can press a button** (agreed, not built).
-A trial starts from memory with birdjump, so the card keeps pointing at the working
-build. The loader's 16 s watchdog has to keep running in Linux: the trial's device tree
-disables the `watchdog@30090a0` node, so the kernel's driver does not stop it, and a
-trial-only program feeds it through `/dev/mem` for a limited time once the USB link is up,
-until the Mac confirms. Prove it in the guest with a hang in the loader, the kernel, the
-early archive and bird-init, and with a USB link that never comes up. The first run on a
-unit is a deliberate hang of B's installed build. birdjump parks CPUs, so never use it on C.
+**No trial through the updater while nobody can press a button.** The tool that starts a
+build from memory instead is [trial.py](../kernel/uboot-fast/jump/README.md#trying-a-build-from-memory).
+It has not run on a unit. The first run is a deliberate hang on A. Never use it on C,
+because birdjump parks CPUs.
 
 **The next build** is number 15 or higher and follows floor 3. It starts from an empty
-volume pair and takes only `cache` from `bird-source-rc4`. Order: B, C, A.
+volume pair and takes only `cache` from `bird-source-rc4`. Order: A, then C. B keeps PaperPlane.
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator. When the Mac is quiet,
 `tools/system/pipewire-locks.sh bird-source-rc4` gives the two sums the PipeWire trial needs.

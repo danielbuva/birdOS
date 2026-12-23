@@ -188,7 +188,7 @@ dani paused development on 2026-12-22 at a safe stopping point. Nothing was
 consolidated and no new build was made. Start with this section, then the note
 of the piece you pick up.
 
-**Installed:** A and C run build 13 (`e59d38d`), B build 12 (`f50566a`). A's
+**Installed:** A and C run build 13 (`e59d38d`). B keeps PaperPlane as the baseline. A's
 other build slot holds a trial that does not start. While A runs build 13, L2+R2 at
 power-on offers that trial: don't accept it. Only if A is stuck in the trial, L2+R2 and
 then A goes back to build 13. dani can't press buttons
@@ -200,12 +200,12 @@ on the units for now, so ask before anything that needs hands.
    [games gain nothing clear from it](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13).
 2. It must contain 0a39e6b4, on `main`, or
    [Bluetooth headphones stay silent](docs/AUDIO_SESSION.md#bluetooth-headsets).
-3. No install before its complete start passes in the guest. Then B first, C, A.
+3. No install before its complete start passes in the guest. Then A, then C.
 
 | Open piece | Where it stands | Resume note |
 | --- | --- | --- |
 | Faster start | The zstd kernel, FAT gate and release check are on `main` for the next build. The panel, smaller kernel and loader parts are saved and in no build | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
-| Failed-start message, storage step, trials from memory | The message is on `main`, guest-tested. The rest needs guards first | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
+| Failed-start message, storage step, trials from memory | The message, the storage step and its guards are on `main`, for the next build. The tool for trials from memory has not run on a unit | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
 | N64 and Dreamcast speed | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
 | PipeWire 1.6.12 and the 48 ms sound buffer, two separate trials | Patches on `main` that no build uses | [PIPEWIRE_UPDATE](docs/PIPEWIRE_UPDATE.md), [48 ms](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) |
