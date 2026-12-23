@@ -24,7 +24,7 @@ import sys
 
 HEAL_BYTES = 16 << 20
 END = 0xFFFFFFF8
-OURS = re.compile(r"/Bird/(incoming|runtime/\.[^/]+\.installing|runtime/\.bird-write)(?=/|$)")
+OURS = re.compile(r"/Bird/(incoming|runtime/\.[^/]+\.(?:installing|deleting)|runtime/\.bird-write)(?=/|$)")
 LOST = re.compile(r"/Bird/\.lost-\d+")
 
 

@@ -215,6 +215,10 @@ runtime marker exists. Keep tty0 before the diagnostic UART in QEMU. An
 unavailable UART alone makes early console redirection fail on the actual
 H700 Image. A FIFO peer stands in for launcher input, memory replaces the
 data partition and the hardware exclusions below still apply.
+The last part of the packaged `/init` runs as shipped, up to `switch_root`.
+Its test card has firmware and hardware rules of the owner's, so `/init` calls
+SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
+instead. `release.sh` starts the files it is about to sign both ways.
 
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.

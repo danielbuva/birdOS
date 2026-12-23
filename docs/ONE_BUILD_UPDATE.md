@@ -518,15 +518,21 @@ same files. Opening Tools > Update deleted that folder, and with it all 200 test
 deleted it before any check, the next one right after refusing. `bird-update.py install` began with the same deletion.
 
 **The rule now:** an update's own temporary files with such a fault (`Bird/incoming`,
-`Bird/runtime/.*.installing`) are never deleted. They are renamed to `Bird/.lost-1`, which frees
+`Bird/runtime/.*.installing` and `.*.deleting`) are never deleted. They are renamed to `Bird/.lost-1`, which frees
 no block, and nothing reads or deletes them again. The updater, `bird-update.py` and the check
 after every start all do this first. Then the update goes on. The space, at most one unpacked
 build, comes back with a computer's disk check. Unpacking also sets each file's length and syncs
 before it fills the file, on the handheld and over USB. That cut the dangerous state from 25,235
-of 51,392 cut points of an install over USB to 7 of 51,452.
+of 51,392 cut points of an install over USB to 7 of 51,452. From each of those 7, with 120 new
+saves made first, the next install finished and no save was lost.
 
-**Left as it is:** an old build being deleted ("keep") has the same fault for 4 of 151 cut points.
-Nothing is lost then, but the updater stops until a computer's disk check.
+`Bird/.lost-1` can still share blocks with a save made after the cut. Before a computer's disk
+check, copy the saves off the card. Never delete that folder by hand.
+
+**Keeping the new build** had the same fault while it deleted the old one, for 4 of 151 cut points.
+Nothing was lost, but build 16's updater then stops until a computer's disk check. After build 16
+the old build is renamed to `Bird/runtime/.NAME.deleting` first, which counts as temporary. From
+every such cut point tried, "keep" then finished and no save was lost.
 
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.

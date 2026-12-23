@@ -924,12 +924,38 @@ static void one_read_each(void) { expect(card->picture_reads == 2U, "more than t
 static void quiet(void) { wakeups = 0; }
 static void pictures_row(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_PICTURES);
-    expect(!strcmp(current_selected_text(), "PICTURES: BESIDE"), "no row for the pictures");
+    expect(!strncmp(current_selected_text(), "PICTURES: ", 10), "no row for the pictures");
 }
 static void no_pictures_row(void) {
     expect(node_is_hidden(MENU_NODE_MANAGE_APPEARANCE_PICTURES), "a setting without its app");
 }
 static void pictures_are_off(void) { expect(!strcmp(current_selected_text(), "PICTURES: OFF"), "not off"); }
+
+static void pictures_behind(void) { expect(!strcmp(current_selected_text(), "PICTURES: BEHIND"), "not behind"); }
+static void pictures_in_rows(void) { expect(!strcmp(current_selected_text(), "PICTURES: IN ROWS"), "not in rows"); }
+static int is_red(int x, int y) { return (at_pixel(x, y) & 0xffffU) == 0U && at_pixel(x, y) >> 16 > 80U; }
+static void large_behind(void) {
+    expect(beside == BESIDE_CLOSED && behind && is_red(0, 0) && is_red(719, 479) && is_red(300, 90) &&
+               is_red(159, 200) && is_red(165, MENU_HELP_Y) && !is_red(300, 200), "the picture is not behind the menu");
+    like_a_full_picture();
+}
+static void none_behind(void) {
+    expect(!behind && picture_item == shelf + 1U && !is_red(0, 0) && !is_red(165, MENU_HELP_Y), "the wallpaper is not back");
+    like_a_full_picture();
+}
+static int thumbs(void) {
+    int count = 0;
+    for (u32 row = 0; row < MENU_PAGE_ROWS; row++)
+        count += at_pixel(MENU_ROW_LEFT + ROW_PICTURE_X + ROW_PICTURE_WIDTH / 2,
+                          MENU_CONTENT_Y + (int)row * MENU_ROW_SPACING + 16) == 0xff0000U;
+    return count;
+}
+static void no_small_ones(void) { expect(!thumbs() && row_text_x() > MENU_TEXT_X, "small pictures before the rest"); }
+static void two_small_ones(void) {
+    expect(thumbs() == 2 && !beside && !behind, "not the two small pictures");
+    like_a_full_picture();
+}
+static void read_no_more(void) { expect(card->picture_reads == 2U, "a small picture was read twice"); }
 
 static void put_pictures(const char *system, u64 serial, int copy) {
     static u64 table[64];
@@ -963,6 +989,7 @@ static void put_pictures(const char *system, u64 serial, int copy) {
     memset(f->data, 0, f->size);
     for (u32 i = 512U; i < f->size; i += 8U) f->data[i + 1U] = (char)0xf8; /* red */
     memcpy(f->data + 0x58 * 512, &about, sizeof(about));
+    expect(art_offset(&(struct art_entry){ .at = 0x59U, .width = 100U, .height = 60U }, 1) + 300U < f->size, "short");
 }
 
 static void game_pictures(void) {
@@ -1014,7 +1041,26 @@ static void game_pictures(void) {
     RUN(0, {6000, at_shelf}, {7000, closed}, {7001, done});
     put_pictures(system, 3U, 0);
 
+    scenario = "pictures behind the menu";
+    RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_behind}, {6003, at_home_again},
+        {6003, redraw}, {6004, keep_screen}, {6005, at_shelf}, {6100, closed}, {6300, large_behind}, {6301, press_down},
+        {6350, like_a_full_picture}, {6500, none_behind}, {6501, press_up}, {6700, large_behind},
+        {6701, at_home_again}, {6702, same_screen}, {6703, redraw}, {6704, same_screen}, {6705, done});
+    RUN(ACTION_LAUNCH, {6000, at_shelf}, {7000, large_behind}, {7001, press_a});
+    RUN(0, {5000, closed}, {6000, large_behind}, {6001, at_home_again}, {6002, keep_screen}, {6003, redraw},
+        {6004, same_screen}, {6005, done});
+
+    scenario = "small pictures in the rows";
+    restart();
+    RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_in_rows}, {6003, at_shelf}, {6004, redraw}, {6004, no_small_ones},
+        {6100, no_small_ones}, {6300, two_small_ones}, {6301, press_down}, {6302, two_small_ones}, {6303, press_down},
+        {6304, press_down}, {6700, two_small_ones}, {6701, read_no_more}, {9500, like_a_full_picture},
+        {9501, at_home_again}, {9502, closed}, {9503, done});
+    RUN(ACTION_LAUNCH, {6000, at_shelf}, {7000, two_small_ones}, {7001, press_a});
+    RUN(0, {5000, no_small_ones}, {5000, like_a_full_picture}, {6000, two_small_ones}, {6001, done});
+
     scenario = "pictures switched off";
+    restart();
     RUN(0, {6000, pictures_row}, {6001, press_a}, {6002, pictures_are_off}, {6003, at_shelf_none},
         {6004, press_up}, {7000, closed}, {7001, nothing_opened}, {7002, done});
     restart();

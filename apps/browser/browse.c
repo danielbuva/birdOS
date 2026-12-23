@@ -134,7 +134,7 @@ static struct { int x, y, l, t, w, h; } target;     /* w 0: none */
 static bool by_stick, in_panel, asked, held_a, quitting, loading;
 static double sx, sy, rx, ry;       /* the sticks, -1 to 1 */
 static double zoom = 1.5;
-static bool block = true, keep;
+static bool block = true, keep, scripts = true;
 static guint moving, settling, toasting;
 static int64_t pressed_a;
 static bool focused;                /* a field of the page got the focus since A */
@@ -529,7 +529,7 @@ static char *load(const char *name)
 
 static void save_settings(void)
 {
-    char *text = g_strdup_printf("size %d\nblock %d\nkeep %d\n", (int)(zoom * 100), block, keep);
+    char *text = g_strdup_printf("size %d\nblock %d\nkeep %d\nscripts %d\n", (int)(zoom * 100), block, keep, scripts);
     save("settings", text);
     g_free(text);
 }
@@ -545,6 +545,8 @@ static void load_settings(void)
             block = value;
         if ((line = strstr(text, "keep ")) && sscanf(line, "keep %d", &value) == 1)
             keep = value;
+        if ((line = strstr(text, "scripts ")) && sscanf(line, "scripts %d", &value) == 1)
+            scripts = value;
     }
     g_free(text);
 }
@@ -573,6 +575,28 @@ static void load_pages(void)
 }
 
 /* ---- Going somewhere ---- */
+
+/* Where A was last pressed on a page, so that B comes back to the same link. Others start at the top. */
+static GHashTable *left_at;
+static void leave_mark(void)
+{
+    const char *uri = webkit_web_view_get_uri(view);
+    if (!left_at)
+        left_at = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+    if (g_hash_table_size(left_at) > 200)
+        g_hash_table_remove_all(left_at);
+    if (uri)
+        g_hash_table_replace(left_at, g_strdup(uri), GINT_TO_POINTER((int)py * W + (int)px + 1));
+}
+static void find_mark(void)
+{
+    const char *uri = webkit_web_view_get_uri(view);
+    int mark = left_at && uri ? GPOINTER_TO_INT(g_hash_table_lookup(left_at, uri)) - 1 : -1;
+    if (by_stick)
+        return;
+    px = mark < 0 ? W / 2 : mark % W;
+    py = mark < 0 ? 60 : mark / W;
+}
 
 static char *place(const char *uri)     /* "itch.io", for a title */
 {
@@ -671,6 +695,7 @@ static void on_load(WebKitWebView *v, WebKitLoadEvent event, gpointer data)
     loading = event != WEBKIT_LOAD_FINISHED;
     if (event == WEBKIT_LOAD_COMMITTED) {
         drop_target();
+        find_mark();
         char *host = place(webkit_web_view_get_uri(view));
         if (*host)
             toast(host);
@@ -886,10 +911,9 @@ static gboolean load_place(WebKitDownload *download, const char *suggested, gpoi
     struct load *l = load_of(download);
     if (!l)
         return FALSE;
-    char *safe = safe_name(suggested);
-    g_free(l->name);
+    char *safe = safe_name(suggested), *before = l->name;
     l->name = free_name(safe);
-    g_free(safe);
+    g_free(safe), g_free(before);
     struct statvfs space;
     guint64 need = webkit_uri_response_get_content_length(webkit_download_get_response(download));
     if (!statvfs("/downloads", &space) && need + (32 << 20) > (guint64)space.f_bavail * space.f_frsize) {
@@ -979,7 +1003,7 @@ static void on_download(WebKitNetworkSession *s, WebKitDownload *download, gpoin
     running();
 }
 
-static void sweep(void)     /* what a power cut left of our own unfinished files */
+static void sweep(void)     /* our own unfinished files, also those a power cut left */
 {
     DIR *dir = opendir("/downloads");
     struct dirent *e;
@@ -1225,6 +1249,7 @@ static void show_menu(void)
         int size = row_add(&rows, g_strdup("TEXT SIZE"), g_strdup_printf("%d%%", (int)(zoom * 100)));
         int down = row_add(&rows, g_strdup("DOWNLOADS"), running() ? g_strdup_printf("%d RUNNING", running()) : NULL);
         int ads = row_add(&rows, g_strdup("BLOCK ADS"), g_strdup(block ? "ON" : "OFF"));
+        int run = row_add(&rows, g_strdup("SCRIPTS"), g_strdup(scripts ? "ON" : "OFF"));
         int stay = row_add(&rows, g_strdup("STAY SIGNED IN"), g_strdup(keep ? "ON" : "OFF"));
         int help = row_add(&rows, g_strdup("BUTTONS"), NULL);
         int leave = row_add(&rows, g_strdup("LEAVE THE BROWSER"), NULL);
@@ -1233,7 +1258,8 @@ static void show_menu(void)
         kit_page(host);
         g_free(host);
         kit_list_draw(&list);
-        kit_status(list.selected == stay ? "OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE" : list.selected == ads ? "FASTER PAGES, FEWER TRACKERS" : "");
+        kit_status(list.selected == stay ? "OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE" : list.selected == ads ? "FASTER PAGES, FEWER TRACKERS" :
+            list.selected == run ? "OFF: LIGHTER, BUT MANY SITES NEED THEM" : "");
         kit_help("A OPEN   B BACK TO THE PAGE");
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_START))
@@ -1272,6 +1298,11 @@ static void show_menu(void)
             block = !block;
             apply_filter();
             save_settings();
+        } else if (at == run) {
+            scripts = !scripts;
+            g_object_set(webkit_web_view_get_settings(view), "enable-javascript-markup", scripts, NULL);
+            save_settings();
+            webkit_web_view_reload(view);
         } else if (at == stay) {
             /* Which store a page writes to is fixed when it opens, so this takes a fresh start. */
             if (keep ? kit_confirm("SIGN OUT EVERYWHERE?", "The browser forgets all sign-ins and starts again.", "FORGET", "KEEP THEM")
@@ -1574,6 +1605,7 @@ static void page_button(struct kit_event e)
         pressed_a = g_get_monotonic_time();
         if (target.w)
             send_move(target.x, target.y);
+        leave_mark();
         held_a = true;
         send_button(true);
         break;
@@ -1804,9 +1836,9 @@ static void open_web(void)
 
     WebKitSettings *settings = webkit_settings_new();
     g_object_set(settings, "enable-webgl", FALSE, "enable-webaudio", FALSE, "enable-media", FALSE, "enable-media-stream", FALSE,
-        "enable-hyperlink-auditing", FALSE, "enable-smooth-scrolling", FALSE, "enable-page-cache", TRUE,
-        "enable-back-forward-navigation-gestures", FALSE, "javascript-can-open-windows-automatically", FALSE,
-        "javascript-can-access-clipboard", FALSE, NULL);
+        "enable-smooth-scrolling", FALSE, "enable-page-cache", TRUE,
+        "javascript-can-open-windows-automatically", FALSE,
+        "javascript-can-access-clipboard", FALSE, "enable-javascript-markup", scripts, NULL);
 
     content = webkit_user_content_manager_new();
     WebKitUserScript *script = webkit_user_script_new_for_world(page_js, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
@@ -1877,8 +1909,9 @@ int main(int argc, char **argv)
     put_panel();
     web_first((gpointer)first);
     sweep();
-    in_panel = false;
     asked = !*first;
+    if (!asked)
+        panel_out();
 
     while (!quitting) {
         if (asked) {
@@ -1897,5 +1930,7 @@ int main(int argc, char **argv)
             g_main_context_iteration(NULL, TRUE);
     }
     /* Everything worth keeping was written when it changed. The jail's end takes the rest along. */
+    if (running())
+        sweep();
     _exit(0);
 }

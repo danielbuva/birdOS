@@ -36,6 +36,7 @@
 #define STATE RUN "/standby.state"
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
+#define AWAKE RUN "/stay-awake"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
 #define SYSTEMCTL "/usr/bin/systemctl"
@@ -79,7 +80,7 @@ static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cp
 static volatile sig_atomic_t wake = -1;
 static int events = -1, inputs = -1, sessions = -1;
 static int grabs[64], pad_index = -1;
-static bool paused;
+static bool paused, pad_only;
 static bool off; /* the power button is held: switch off now */
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
@@ -532,7 +533,8 @@ static void grab_inputs(void)
             continue;
         char name[256] = {0};
         if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) > 0 &&
-            !wake_input(name) && !ioctl(fd, EVIOCGRAB, 1)) {
+            !wake_input(name) && (!pad_only || !strcmp(name, BIRD_DEVICE_INPUT_NAME)) &&
+            !ioctl(fd, EVIOCGRAB, 1)) {
             grabs[index] = fd + 1;
             if (!strcmp(name, BIRD_DEVICE_INPUT_NAME) && internal_pad(fd))
                 pad_index = index;
@@ -545,15 +547,17 @@ static void grab_inputs(void)
 /* Watch before the first read. A pending selection can publish its
  * active scope while the lid is closed. Existing jobs remain stopped
  * across input hotplug. Never poll the general service or process list. */
-static void watch(void)
+static void watch(bool pause)
 {
     events = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     if (events >= 0) {
         inputs = inotify_add_watch(events, INPUT, IN_CREATE | IN_MOVED_TO | IN_ATTRIB);
         sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE);
     }
-    grab_inputs();
-    pause_app();
+    if (pause) {
+        grab_inputs();
+        pause_app();
+    }
 }
 
 static void changes(void)
@@ -574,6 +578,46 @@ static void changes(void)
     }
     if (session)
         pause_app();
+}
+
+/* An app holds this lock while its sound should go on (docs/APPS.md,
+ * "Stay awake"). Without such an app the file never exists. */
+static bool stay_awake(void)
+{
+    int fd = open(AWAKE, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    bool held = flock(fd, LOCK_SH | LOCK_NB) && errno == EWOULDBLOCK;
+    close(fd);
+    return held;
+}
+
+/* Screen off and nothing else: the app keeps running, audible and at its
+ * clock speeds, and the volume keys keep working. Ends on a wake, or when
+ * the app lets go: closing its file, as dying does, wakes us at once. */
+static void play_on(void)
+{
+    /* A dying app says nothing, so also listen for its file closing. */
+    if (events >= 0)
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE | IN_CLOSE_WRITE);
+    pad_only = true;
+    grab_inputs();
+    pause_sticks();
+    while (!waking() && stay_awake()) {
+        struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
+        /* An app may also unlock and keep its file, which says nothing. */
+        if (poll(p, 2, 5000) < 0 || p[0].revents)
+            break;
+        if (p[1].revents & POLLIN) {
+            char data[4096];
+            (void)!read(events, data, sizeof(data));
+            grab_inputs();
+            pause_sticks();
+        }
+    }
+    pad_only = false;
+    if (events >= 0)
+        sessions = inotify_add_watch(events, RUN, IN_MOVED_TO | IN_DELETE | IN_CREATE);
 }
 
 /* On early close keep the kernel randomness wait concurrent with
@@ -830,16 +874,28 @@ static bool standby(enum policy policy, struct settings s)
     /* An app's work after a game doesn't run while asleep. */
     if (exists("/sys/fs/cgroup/system.slice/bird-hook-after-game.scope"))
         run(2500, false, SCOPE, "hook", "stop", "after-game");
-    watch();
+    bool awake = !off && stay_awake();
+    watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
+    if (!off)
+        bird_playlog('s', 1); /* the screen is off, with or without sound */
+    if (awake) {
+        play_on();
+        /* Woken, or the button is now held, before the app let go. */
+        if (waking()) {
+            off = held();
+            return off && poweroff(policy, s);
+        }
+        grab_inputs();
+        pause_app();
+    }
     if (!off) {
         boot_audio();
         mute();
         if (!waking())
             park();
         pause_sticks();
-        bird_playlog('s', 1);
     }
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
     int64_t limit = 0;

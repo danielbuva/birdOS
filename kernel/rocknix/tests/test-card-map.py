@@ -155,7 +155,7 @@ class Aside(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             names = ("Bird/incoming/update/boot/KERNEL", "Bird/runtime/.v2.installing/SYSTEM",
-                     "Bird/runtime/.bird-write", "Bird/runtime/v1/SYSTEM", "Bird/.lost-1/x", "Saves/a.srm")
+                     "Bird/runtime/.bird-write", "Bird/runtime/.v0.deleting/SYSTEM", "Bird/runtime/v1/SYSTEM", "Bird/.lost-1/x", "Saves/a.srm")
             for name in names:
                 (root/name).parent.mkdir(parents=True, exist_ok=True)
                 (root/name).write_text(name)
@@ -163,11 +163,13 @@ class Aside(unittest.TestCase):
                                       ("shared", "", "/Saves/a.srm")], root), [])
             moved = m.aside([("shared", "/Bird/incoming/update/boot/KERNEL", "/Saves/a.srm"),
                              ("free", "/Bird/incoming/update"), ("broken", "/Bird/runtime/.v2.installing/SYSTEM"),
+                             ("free", "/Bird/runtime/.v0.deleting/SYSTEM"),
                              ("free", "/Bird/runtime/.bird-write")], root)
-            self.assertEqual(moved, ["/Bird/incoming", "/Bird/runtime/.bird-write", "/Bird/runtime/.v2.installing"])
+            self.assertEqual(moved, ["/Bird/incoming", "/Bird/runtime/.bird-write", "/Bird/runtime/.v0.deleting",
+                                     "/Bird/runtime/.v2.installing"])
             self.assertEqual({p.read_text() for p in root.rglob("*") if p.is_file()}, set(names))
             self.assertEqual(sorted(p.name for p in (root/"Bird").iterdir()),
-                             [".lost-1", ".lost-2", ".lost-3", ".lost-4", "runtime"])
+                             [".lost-1", ".lost-2", ".lost-3", ".lost-4", ".lost-5", "runtime"])
 
 
 class Heal(unittest.TestCase):

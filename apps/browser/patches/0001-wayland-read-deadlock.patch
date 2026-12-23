@@ -1,0 +1,15 @@
+diff --git a/Source/WebKit/WPEPlatform/wpe/wayland/WPEDisplayWayland.cpp b/Source/WebKit/WPEPlatform/wpe/wayland/WPEDisplayWayland.cpp
+index ec5a88766..bca85f898 100644
+--- a/Source/WebKit/WPEPlatform/wpe/wayland/WPEDisplayWayland.cpp
++++ b/Source/WebKit/WPEPlatform/wpe/wayland/WPEDisplayWayland.cpp
+@@ -208,7 +208,9 @@ static GRefPtr<GSource> wpeDisplayWaylandCreateEventSource(WPEDisplayWayland* di
+     eventSource.pfd.revents = 0;
+     g_source_add_poll(&eventSource.source, &eventSource.pfd);
+ 
+-    g_source_set_priority(&eventSource.source, G_PRIORITY_DEFAULT);
++    // GLib skips check() when a source of higher priority is ready. prepare() would then announce a second
++    // read, and wl_display_read_events() waits forever for the first one. So nothing may come before this.
++    g_source_set_priority(&eventSource.source, 2 * G_PRIORITY_HIGH);
+     g_source_set_can_recurse(&eventSource.source, TRUE);
+     g_source_attach(&eventSource.source, g_main_context_get_thread_default());
+ 
