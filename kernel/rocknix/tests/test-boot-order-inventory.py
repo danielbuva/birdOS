@@ -18,16 +18,15 @@ assert diff(normal, {**normal, "10:123": "/devices/misc/extra"}) == [
 print("4 matched inventory cases passed")
 
 # Exercise the exact opt-in kernel recipe block without building a kernel.
-# The default must leave the absent list unchanged; alternatives are isolated.
+# The normal audited cuts remain absent; alternatives stay isolated.
 recipe = (root / "tools/system/kernel.sh").read_text()
-start = recipe.index("boot_cut_group=none\n")
+start = recipe.index("# Normal boot-audit cuts (review candidate;")
 end = recipe.index("\nesac\n", start) + len("\nesac\n")
 block = recipe[start:end]
-assert block.startswith("boot_cut_group=none\n")
+assert block.startswith("# Normal boot-audit cuts (review candidate;")
 groups = {
     "none": "",
     "input": " KEYBOARD_GPIO_POLLED JOYSTICK_ADC",
-    "clockchips": " COMMON_CLK_VC3 COMMON_CLK_VC5",
     "mhu": " PLATFORM_MHU",
     "sdam": " NVMEM_SPMI_SDAM",
     "mdio": " MDIO_SUN4I",
@@ -40,6 +39,7 @@ for group, extra in groups.items():
     selected = block.replace("boot_cut_group=none", 'boot_cut_group="$1"', 1)
     result = subprocess.run(["bash", "-c", 'absent=baseline\n' + selected + 'printf "%s" "$absent"', "_", group],
                             capture_output=True, text=True, check=True)
-    assert result.stdout == "baseline" + extra, group
-assert subprocess.run(["bash", "-c", selected, "_", "unknown"], capture_output=True).returncode == 2
-print("11 isolated boot-cut selection cases passed")
+    assert result.stdout == 'baseline COMMON_CLK_VC3 COMMON_CLK_VC5' + extra, group
+for removed in ['clockchips', 'unknown']:
+    assert subprocess.run(["bash", "-c", selected, "_", removed], capture_output=True).returncode == 2, removed
+print("normal and remaining isolated boot-cut selection cases passed")

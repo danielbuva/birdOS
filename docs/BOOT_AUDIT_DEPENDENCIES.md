@@ -408,3 +408,53 @@ still decide acceptance. New board 7992153881 confirms build-15 static
 BPF search but not every libc-mediated syscall; preserve current BPF
 behavior pending whole-system functional/security compatibility. Keep
 `CRYPTO_DEV_SUN8I_CE` as requested; other thread's trials untouched.
+
+## Cumulative H700-model gate completed (host / guest, review selection)
+
+Repeated the four cumulative candidate groups on the actual normal recipe
+`2f43382` with GCC14.2/binutils 2.44 (rootless, not canonical SDK; control
+above). This is distinct from the earlier Clang-linked host measurements.
+Actual config diff and builtin list remove only the six intended options,
+never IKCONFIG, KALLSYMS, MODVERSIONS, crypto accelerator, trng or other
+owner switches. Both raw panel trees match the fixed recipe digests.
+
+| Candidate | Image bytes | LZ4 bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| control | 15,302,664 | 8,103,884 | 5,954,143 |
+| clocks | 15,235,080 | 8,095,130 | 5,947,540 |
+| + input | 15,233,032 | 8,091,606 | 5,944,725 |
+| + MHU | 15,233,032 | 8,091,220 | 5,944,578 |
+| + legacy MBUS devfreq | 15,233,032 | 8,088,614 | 5,941,862 |
+
+Total −69,632 raw, −15,270 LZ4, −12,281 Zstd. No summed isolated
+estimates. Exact final DTB SHA-256 original `cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26`,
+revised `2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de`.
+The signed-hash QEMU 8.2.2 source and tracked H700 model patch from the
+matched recipe revision, rootless GCC14.2 static probe, both exact final
+DTBs, five Images × three PMIC bus speeds × three starts × two panels:
+**90 strict starts passed**, all 23 fixed numbers and complete reported
+sysfs number/path/class mappings equal the matched control. No actual
+handheld/USB/hotplug/thermal/GPU or full SYSTEM timing. The model's
+subsystem timing varied, so infer no boot speed from these observations.
+
+Selections are four separate normal-setting **review** commits, not
+main. Latest source `12b5d42` retains the actual normal source/recipe
+used above; its new `known_upper` and `trng` switches are off. The
+four proposed current-source recipe configurations resolved byte-for-byte
+to each actually linked and guest-tested GCC configuration, all four
+focused selector/inventory tests passed; the retired single-group
+selectors now reject rather than offer two competing defaults. Other
+isolated groups remain opt-in as described above, with no symbol or
+crypto options edited. Actual canonical SYSTEM guests, peripherals,
+first application and recovery remain owner integration gates.
+
+**74 behind-menu and DT:** no generic driver deferral selected. The
+full earlier 112-row disposition still includes consumers of display,
+audio, USB, thermal, offline storage, security and recovery; moving
+work beyond readiness can shift it into a first game. Both final DTBs
+are about 49.4 KB (49,444/49,456 B), 266 nodes, 104 compatible properties,
+24 explicit disabled-status rows. Linux platform population already
+checks availability; disabled rows do not imply an unnecessary active
+probe. Retain phandle providers, overlay targets and optional peripheral
+compatibility. No source/device-tree deletion justified without the
+actual consumer and boot/first-app evidence; bootloader owner untouched.
