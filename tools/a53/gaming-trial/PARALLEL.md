@@ -7,14 +7,13 @@ x86 only.
 - **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
   `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
 - **Patch:** [parallel-angrylion.patch](../../system/parallel-angrylion.patch), `patch -p1 --fuzz=0`, and since then
-  the one under "Starting a game". After it these folders are
-  deleted before the build, so nothing in them can be compiled: `mupen64plus-video-angrylion`,
-  `mupen64plus-video-paraLLEl`, `mupen64plus-rsp-paraLLEl`.
+  the ones named below. After it two folders are deleted before the build, so nothing in them can be
+  compiled: `mupen64plus-video-angrylion` and `mupen64plus-rsp-paraLLEl`.
 - **Build,** in the SDK of the installed build, with `CFLAGS` and `CXXFLAGS` `-mcpu=cortex-a53 -O2`
   as in `cores.sh` (its Makefile adds `-Ofast`):
 
 ```sh
-make platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 \
+make platform=unix ARCH=aarch64 FORCE_GLES=1 GLES3=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 \
   HAVE_THR_AL=0 "GIT_VERSION=\" 7c5fcd0\"" CC=… CXX=… AR=…
 ```
 
@@ -124,9 +123,13 @@ compares gln64 with GLideN64. Before the patch all five are wrong, with the same
 on A. With it, only the pixels along edges differ. **Owed on A:** Diddy Kong Racing, Perfect Dark, Jet
 Force Gemini, Conker, Wave Race 64 and Shadows of the Empire.
 
-**Not in gln64 at all:** the programs of Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver
-Championship, Stunt Racer 64 and the two Toukon Road games. GLideN64 has them, but needs a build for
-OpenGL ES 3. Next trial: that build, with GLideN64 only for these games.
+**Not in gln64 at all** are the programs of Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver
+Championship, Stunt Racer 64 and the two Toukon Road games. The present core draws them with GLideN64. So the
+core is now built for OpenGL ES 3 (`GLES3=1`), which adds GLideN64, and
+[parallel-renderer.patch](../../system/parallel-renderer.patch) uses it when the cartridge's number is one of
+these seven. On x86 with OpenGL ES 3 each of the seven numbers gets GLideN64's picture and others gln64's.
+**Owed on A:** gln64's speed and memory in a build for ES 3 against one for ES 2 (`GLES3` left out), and
+Rogue Squadron against the present core.
 
 ## Licenses of what is compiled
 
@@ -142,7 +145,9 @@ From the headers of all sources and headers the compiler read.
 | `gles2rice` | GPL-2.0-or-later | 2 |
 | `libretro-common` | MIT, few public domain | 1 |
 | `libretro` | MIT, GPL | 14 of 20 |
-| `CombinerKeyJournal` | none in the file; GLideN64 is GPL-2.0-or-later | all |
+| `CombinerKeyJournal` | none in the file; it lies in GLideN64's folder | all |
+| `mupen64plus-video-gliden64` | "GNU General Public License version 2", says [the project](https://github.com/gonetz/GLideN64/blob/master/LICENSE); nothing in this archive | nearly all |
+| two files of `mupen64plus-video-paraLLEl` | MIT | 0 |
 | **`Graphics`** | **none stated in any file** | **all** |
 | Angrylion | not compiled | |
 
@@ -152,6 +157,10 @@ GPL-2.0-or-later for everything not listed apart, `libretro` and `gles2n64` GPL-
 **Angrylion taken out**, as here. libretro's own page says
 [GPLv2](https://docs.libretro.com/library/parallel_n64/). So the core as a whole would ship as
 GPL-3.0-or-later, like RetroArch, with its source and our patch.
+
+**To settle before a public build:** GLideN64 says version 2 and doesn't add "or later". gles2n64 is LGPL-3.0. Read
+strictly, one file can't hold both. libretro ships it that way for everyone, and GLideN64 itself holds parts of
+gles2n64. If that isn't enough, the seven games get a core of their own without gln64, about 1 MB packed.
 
 **Still thin:** `Graphics` (the shared RDP and RSP code) names no license, and Debian's file has no line for it either. No file
 read by the compiler forbids selling or commercial use. LGPL-3.0

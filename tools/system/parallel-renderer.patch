@@ -1,0 +1,57 @@
+Use GLideN64 for the few games whose graphics program glN64 has no code for.
+
+Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver Championship, Stunt Racer 64
+and the two Toukon Road games would show nothing with glN64. The present core draws them
+with GLideN64, and this one still can: built for OpenGL ES 3 it holds both. The cartridge's
+own number decides, before the first picture.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 3a5f6fa..1935cd2 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -545,6 +545,28 @@ static void core_settings_autoselect_gfx_plugin(void)
+ #endif
+ }
+ 
++/* These games bring a graphics program that only GLideN64 knows. With OpenGL ES both
++ * renderers use the same context, so the change may wait for the cartridge's header. */
++static void core_settings_renderer_for_game(void)
++{
++#if defined(HAVE_GLN64) && defined(HAVE_GLIDEN64) && defined(HAVE_OPENGLES)
++   static const char games[][3] = {
++      "IJ", /* Indiana Jones and the Infernal Machine */
++      "NA", /* Star Wars Episode I: Battle for Naboo */
++      "RS", /* Star Wars: Rogue Squadron */
++      "WO", /* World Driver Championship */
++      "R3", /* Stunt Racer 64 */
++      "TO", /* Shin Nihon Pro Wrestling: Toukon Road */
++      "T3"  /* Toukon Road 2 */
++   };
++   unsigned i;
++
++   for (i = 0; gfx_plugin == GFX_GLN64 && i < sizeof(games) / sizeof(*games); i++)
++      if (!memcmp(&ROM_HEADER.Cartridge_ID, games[i], 2))
++         gfx_plugin = GFX_GLIDEN64;
++#endif
++}
++
+ static void core_settings_autoselect_rsp_plugin(void);
+ 
+ static void core_settings_set_defaults(void)
+@@ -589,6 +611,8 @@ static void core_settings_set_defaults(void)
+ #endif
+    }
+ 
++   core_settings_renderer_for_game();
++
+    gfx_var.key = "parallel-n64-gfxplugin-accuracy";
+    gfx_var.value = NULL;
+ 
+@@ -957,6 +981,7 @@ static bool emu_step_load_data()
+             log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
+          goto load_fail;
+       }
++      core_settings_renderer_for_game();
+ 
+    }
+    if (disk_data != NULL && disk_size != 0)

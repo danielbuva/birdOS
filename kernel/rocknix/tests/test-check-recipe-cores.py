@@ -132,7 +132,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-gamma.patch").write_text(diff("notes.txt", started, bright))
     again = before.replace("stage=raw", "stage=repeat")
     (recipe / "parallel-repeat.patch").write_text(diff("notes.txt", bright, again))
-    (recipe / "parallel-microcode.patch").write_text(diff("notes.txt", again, before.replace("stage=raw", "stage=microcode")))
+    known = before.replace("stage=raw", "stage=microcode")
+    (recipe / "parallel-microcode.patch").write_text(diff("notes.txt", again, known))
+    (recipe / "parallel-renderer.patch").write_text(diff("notes.txt", known, before.replace("stage=raw", "stage=renderer")))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
 
     # The archive helper adds the distribution-test directory. Its
@@ -190,8 +192,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == before.replace("stage=raw", "stage=microcode")
-    assert [p.name for p in work.glob("mupen64plus-*")] == ["mupen64plus-core"]
+    assert (work / "notes.txt").read_text() == before.replace("stage=raw", "stage=renderer")
+    assert sorted(p.name for p in work.glob("mupen64plus-*")) == ["mupen64plus-core", "mupen64plus-video-paraLLEl"]
 
     # Real CLI verifies *all* selected root/submodule archives before any
     # work directory, regardless of the first missing/mismatched one.

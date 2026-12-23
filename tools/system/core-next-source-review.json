@@ -331,15 +331,18 @@
       "core/mupen64plus_next.tgz:mupen64plus-rsp-cxd4/COPYING, sha256:a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
       "core/mupen64plus_next.tgz:gles2n64/src/COPYING, sha256:dad2806bb6eb87bff8e7a770fd8ca1d0323a3270c9fcf8c9f070e7c77f8fb2f1",
       "core/mupen64plus_next.tgz:Graphics/rdp_coverage.c, sha256:f93371ed90b230447e18235ce285345ff6859ae74edc9b3ec5dcf988d7703c23",
+      "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/parallel-rdp/rdp_worker.c, sha256:de3bffb4489ad80e4b76f614cceac6c125d7100d92d0d26a400aec001f1b8dfc",
+      "core/mupen64plus_next.tgz:mupen64plus-video-paraLLEl/parallel-rdp/parallel-rdp/temporal_upscaler.c, sha256:83742accb7d903412a41762691d37f31157bf09776293d2d2cdcce5a2fb79ccc",
       "tools/a53/gaming-trial/PARALLEL.md",
       "Debian copyright file of the predecessor, https://metadata.ftp-master.debian.org/changelogs/main/libr/libretro-mupen64plus/stable_copyright",
-      "The archive is ParaLLEl N64, installed under the name of the core before it. The recipe removes Angrylion (no license in the archive), paraLLEl RDP and paraLLEl RSP before the build. The Graphics folder, shared RDP and RSP code, names no license in any file; libretro labels the whole core GPLv2. Keep the archive, our patch and the removal together when offering source."
+      "The archive is ParaLLEl N64, installed under the name of the core before it. The recipe removes Angrylion (no license in the archive) and paraLLEl RSP before the build. Of paraLLEl RDP it compiles two MIT files that GLideN64 uses. GLideN64's folder names no license; the project itself is GPL-2.0. The Graphics folder, shared RDP and RSP code, names no license in any file; libretro labels the whole core GPLv2. Keep the archive, our patch and the removal together when offering source."
     ],
-    "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice",
+    "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; GLideN64 GPL-2.0; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice",
     "patches": [
       "tools/system/parallel-angrylion.patch",
       "tools/system/parallel-gamma.patch",
       "tools/system/parallel-microcode.patch",
+      "tools/system/parallel-renderer.patch",
       "tools/system/parallel-repeat.patch",
       "tools/system/parallel-start.patch"
     ],

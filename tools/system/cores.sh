@@ -96,14 +96,15 @@ cores_prepare_source() {
             recipe_patch "$recipe/flycast-ahead.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
-        # without the two parts that need Vulkan.
+        # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.
         mupen64plus_next)
             recipe_patch "$recipe/parallel-angrylion.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-start.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-gamma.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-repeat.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-microcode.patch" -p1 --fuzz=0
-            rm -r mupen64plus-video-angrylion mupen64plus-video-paraLLEl mupen64plus-rsp-paraLLEl ;;
+            recipe_patch "$recipe/parallel-renderer.patch" -p1 --fuzz=0
+            rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
         stella|fuse|gearsystem) recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0 ;;
@@ -295,7 +296,7 @@ one() (
         mupen64plus_next)
             output=parallel_n64_libretro
             metadata=$output
-            args=(platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 HAVE_THR_AL=0
+            args=(platform=unix ARCH=aarch64 FORCE_GLES=1 GLES3=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 HAVE_THR_AL=0
                   "GIT_VERSION=\" ${sha:0:7}\"") ;;
         vecx) args=(-f Makefile.libretro HAS_GPU=1 HAS_GLES=1) ;;
         yabasanshiro)
