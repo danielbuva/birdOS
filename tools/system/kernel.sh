@@ -150,6 +150,12 @@ python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8
 multi=fs/squashfs/decompressor_multi.c
 sed -i 's/^#define MAX_DECOMPRESSOR\t(num_online_cpus() \* 2)$/#define MAX_DECOMPRESSOR\t2/' "$multi"
 grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
+# RetroArch's six overlays on /storage without a write to it at each start. Off
+# until the complete guest and A have run it.
+known_upper=0
+if [ "$known_upper" = 1 ]; then
+    recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
+fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
