@@ -544,6 +544,12 @@ no save was lost. Linux never opens or deletes such an entry and gives the place
 next file. The card check in build 16 skips those places too, so it can miss a file or stop with
 a fault that isn't there. It follows Linux's rule on main, for the build after 16.
 
+**A file between two folders.** At 1 of those cut points a file of the new build has left the
+staging folder's top and not reached its subfolder: 12.6 MB on BIRD without an owner. The check at
+start keeps it as `FSCK*.REC` and the next update run deletes that. Tried on that card too, no save
+lost. The normal update with build 16's updater was judged at all 1,224,931 card writes this way,
+in the guest with stand-in builds of the real sizes.
+
 [card_map.py](../kernel/rocknix/provision/card_map.py) reads every file's blocks and compares
 them with the marks. It only reads, and believes a fault only if a second look agrees.
 **Source only, in no build yet:**
