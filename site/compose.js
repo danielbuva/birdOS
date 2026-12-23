@@ -24,12 +24,28 @@ var birdCompose = (function () {
     }));
   }
 
+  // Apps are cut out of the image like packs, as app:ID.
+  function pieces(plan) {
+    var all = Object.assign({}, plan.packs);
+    Object.keys(plan.apps || {}).forEach(function (id) { all["app:" + id] = plan.apps[id]; });
+    return all;
+  }
+
+  // Bird/apps/installed.tsv for these apps (docs/APPS.md). A line nobody reads
+  // fills the room, since the last one has to be the count.
+  function apps(plan, ids) {
+    var lines = [].concat.apply([], ids.slice().sort().map(function (id) { return plan.apps[id].lines; }));
+    var text = "bird-apps 1\n" + lines.concat("pad\t").join("\n"), end = "\nend\t" + (lines.length + 1) + "\n";
+    return text.padEnd(plan.list[1] - end.length) + end;
+  }
+
   // Edits one plain part in place. All offsets are the whole image's.
   function edit(bytes, at, plan, chosen, texts) {
     function inside(offset) { return offset >= at && offset < at + bytes.length; }
-    Object.keys(plan.packs).forEach(function (id) {
+    var packs = pieces(plan);
+    Object.keys(packs).forEach(function (id) {
       if (chosen.includes(id)) return;
-      var pack = plan.packs[id];
+      var pack = packs[id];
       // exFAT marks a removed file by clearing the top bit of each entry.
       pack.entries.forEach(function (offset) { if (inside(offset)) bytes[offset - at] &= 0x7f; });
       for (var i = 0, bit = pack.bits[1]; i < pack.bits[2]; i++, bit++) {
@@ -47,11 +63,13 @@ var birdCompose = (function () {
     });
   }
 
-  // texts is { choices, tiles }: what goes into those two files of the card.
+  // chosen: packs, and apps as app:ID. texts is { choices, tiles, list }: what
+  // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
   function compose(plan, chosen, texts, read, progress) {
     if (plan.schema !== 1) fail("Unknown card format");
-    chosen.forEach(function (id) { if (!Object.hasOwn(plan.packs, id)) fail(id + " isn't in this version"); });
+    var packs = pieces(plan);
+    chosen.forEach(function (id) { if (!Object.hasOwn(packs, id)) fail(id + " isn't in this version"); });
     var bodies = {};
     Object.keys(texts).forEach(function (file) {
       bodies[file] = new TextEncoder().encode(texts[file]);
@@ -80,5 +98,5 @@ var birdCompose = (function () {
     }, Promise.resolve()).then(function () { return new Blob(out, { type: "application/gzip" }); });
   }
 
-  return { compose: compose };
+  return { compose: compose, apps: apps };
 })();

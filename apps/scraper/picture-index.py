@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
 """Make picture-index.bin: every picture libretro's collections hold, found by title,
-by a game's checksum or by an arcade short name. docs/SCRAPER.md#the-index
+by a game's checksum or by an arcade short name, and what is known about each title.
+docs/SCRAPER.md#the-index
 
   picture-index.py --work DIR --out picture-index.bin
 
 Fetches names only, no pictures: the file list of each libretro-thumbnails
 repository (a Git clone without contents, about 70 MB in DIR) and the name
-lists of libretro-database (CC BY-SA 4.0).
+lists of libretro-database (CC BY-SA 4.0). What those don't say about a game
+comes from Wikidata (CC0), asked once for each system and kept in DIR.
 """
 import argparse
 import collections
 import concurrent.futures
+import json
 import pathlib
 import re
 import struct
 import subprocess
 import sys
 import tarfile
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -31,7 +38,17 @@ SHORT = ("metadat/fbneo-split/FBNeo - Arcade Games.dat", "metadat/mame/MAME.dat"
 CRC_FOLDERS = ("metadat/no-intro", "metadat/redump", "metadat/tosec", "metadat/headered", "metadat/hacks",
                "metadat/homebrew", "metadat/libretro-dats", "dat")
 HEADER = struct.Struct("<8sIIII8x")
-SET = struct.Struct("<56s40s6I")
+SET = struct.Struct("<56s40s8I")
+FACT = struct.Struct("<IHBxIII")
+# Wikidata's name for the systems libretro's lists say little or nothing about.
+WIKIDATA = {
+    "Amstrad - CPC": "Q478829", "Commodore - 64": "Q99775", "Commodore - Amiga": "Q100047",
+    "DOS": "Q170434 Q47604",
+    "MAME": "Q192851 Q1054350 Q3338058",
+    "NEC - PC Engine CD - TurboGrafx-CD": "Q1057377", "Nintendo - Nintendo DS": "Q170323",
+    "Nintendo - Pokemon Mini": "Q1759168", "SNK - Neo Geo CD": "Q2703883", "Sega - Dreamcast": "Q184198",
+    "Sega - Mega-CD - Sega CD": "Q1047516", "Sega - Saturn": "Q200912",
+    "Sinclair - ZX Spectrum": "Q23882", "Sony - PlayStation": "Q10677", "Sony - PlayStation Portable": "Q170325"}
 
 
 def collections_used():
@@ -135,15 +152,176 @@ def dat_games(path):
             name = None
 
 
+# ---- what is known about a title ----
+
+FIELD = re.compile(r'(name|comment|genre|developer|publisher|manufacturer|releaseyear|year|users)\s+(?:"([^"]*)"|(\S+))')
+GENRES = {
+    "role-playing": "Role-playing", "role-playing (rpg)": "Role-playing", "action role-playing": "Action role-playing",
+    "platform": "Platform", "platformer": "Platform", "shoot 'em up": "Shoot'em Up", "beat 'em up": "Beat'em Up",
+    "racing": "Racing", "sports": "Sports", "simulation": "Simulation", "miscellaneous": "", "various": "", "n/a": "",
+    "video": "", "arcade": "", "single-player": "", "multiplayer": "", "indie": ""}
+
+
+def plain(text, most):
+    """ASCII, the first of several values, and never cut inside a word."""
+    text = unicodedata.normalize("NFKD", text.split(" / ")[0]).replace("\u2019", "'")
+    text = " ".join("".join(c for c in text if not unicodedata.combining(c)).split())
+    if not text.isascii() or not text.isprintable():
+        return ""
+    return text if len(text) < most else text[:most].rsplit(" ", 1)[0][:most - 1].rstrip(" ,-")
+
+
+def genre(text):
+    text = re.sub(r"( video)? games?$", "", text.strip(), flags=re.I)
+    text = GENRES.get(text.lower(), text)
+    return plain(text[:1].upper() + text[1:], 28)
+
+
+def maker(text):
+    """"Konami (Sega license)" and "[Namco] (Midway license)" are by the first."""
+    text = re.sub(r"\s*\(.*", "", text).replace("[", "").replace("]", "").strip(" ?")
+    return "" if text.lower() in ("", "<unknown>", "unknown", "bootleg", "hack", "homebrew") else plain(text, 40)
+
+
+def clean(raw):
+    """A fact from a list's own words, without what isn't known."""
+    fact = {"genre": genre(raw.get("genre", "")), "publisher": maker(raw.get("publisher", "")),
+            "developer": maker(raw.get("developer") or raw.get("manufacturer", ""))}
+    year, users = raw.get("releaseyear") or raw.get("year", ""), raw.get("users", "")
+    fact["year"] = int(year) if re.fullmatch("(19[5-9]|20[0-4])[0-9]", year) else 0
+    fact["players"] = int(users) if users.isdigit() and 0 < int(users) < 100 else 0
+    return {k: v for k, v in fact.items() if v}
+
+
+def list_facts(path):
+    """[(title, short name or None, fact)] of one of libretro's lists."""
+    found = []
+    if path.suffix == ".xml":
+        for _, node in ET.iterparse(path):
+            if node.tag in ("game", "machine"):
+                found.append((node.findtext("description") or "", node.get("name"),
+                              clean({k: node.findtext(k) or "" for k in ("year", "manufacturer")})))
+                node.clear()
+        return found
+    for block in re.split(r"(?m)^game \(", path.read_text("utf-8", "replace"))[1:]:
+        raw, file = {}, re.search(r'rom \( name "?(\w+)\.zip\b', block)
+        for line in block.split("\n"):
+            field = FIELD.match(line.strip())
+            if field:
+                raw.setdefault(field[1], field[2] if field[2] is not None else field[3])
+        found.append((raw.get("name") or raw.get("comment", ""), file and file[1], clean(raw)))
+    return found
+
+
+def wikidata(platforms, work):
+    """[(names, fact)] of every game Wikidata has for a system."""
+    kept = work / f"wikidata-{platforms.replace(' ', '-')}.json"
+    if kept.exists():
+        return json.loads(kept.read_text())
+    on = "VALUES ?on { " + " ".join("wd:" + p for p in platforms.split()) + " } ?i wdt:P400 ?on"
+
+    def ask(query):
+        request = urllib.request.Request(
+            "https://query.wikidata.org/sparql", urllib.parse.urlencode({"query": query}).encode(),
+            {"User-Agent": "picture-index/1", "Accept": "application/sparql-results+json"})
+        for turn in range(5):
+            try:
+                with urllib.request.urlopen(request, timeout=90) as answer:
+                    return [{k: v["value"].rsplit("/entity/", 1)[-1] for k, v in row.items()}
+                            for row in json.load(answer)["results"]["bindings"]]
+            except urllib.error.HTTPError as error:
+                if turn == 4 or error.code not in (429, 500, 502, 503, 504):
+                    raise
+                time.sleep(int(error.headers.get("Retry-After") or 10) if error.code == 429 else 10)
+
+    english = 'FILTER(LANG(?n) IN ("en", "mul"))'
+    names, facts = collections.defaultdict(list), collections.defaultdict(dict)
+    for row in ask(f"SELECT DISTINCT ?i ?n ?own WHERE {{ {on}. {{ ?i rdfs:label ?n BIND(1 AS ?own) }} UNION "
+                   f"{{ ?i skos:altLabel ?n BIND(0 AS ?own) }} {english} }}"):
+        names[row["i"]].append((row["own"] != "1", row["n"]))
+    # A date for another system says nothing about this one.
+    for row in ask(f"SELECT ?i (MIN(YEAR(?d)) AS ?y) WHERE {{ {on}. ?i p:P577 ?s. ?s ps:P577 ?d. "
+                   "OPTIONAL { ?s pq:P400 ?q } FILTER(!BOUND(?q) || ?q = ?on) } GROUP BY ?i"):
+        facts[row["i"]]["year"] = row.get("y", "")
+    for row in ask(f"SELECT ?i (MAX(?n) AS ?p) WHERE {{ {on}; wdt:P1873 ?n }} GROUP BY ?i"):
+        facts[row["i"]]["users"] = row["p"].split(".")[0]
+    several = collections.defaultdict(lambda: collections.defaultdict(set))
+    for word, prop in (("developer", "P178"), ("publisher", "P123"), ("genre", "P136")):
+        for row in ask(f"SELECT DISTINCT ?i ?n WHERE {{ {on}; wdt:{prop} ?v. ?v rdfs:label ?n {english} }}"):
+            several[word][row["i"]].add(row["n"])
+    for word, games in several.items():
+        common = collections.Counter(n for values in games.values() for n in values)
+        for game, values in games.items():  # of several, the one most games here have
+            good = [v for v in values if (genre if word == "genre" else maker)(v)]
+            if good:
+                facts[game][word] = min(good, key=lambda v: (-common[v], v))
+    found = [([n for _, n in sorted(names[i])], clean(fact)) for i, fact in sorted(facts.items()) if names[i]]
+    kept.with_suffix(".part").write_text(json.dumps(found))
+    kept.with_suffix(".part").rename(kept)
+    return found
+
+
+def facts_of(name, database, tool, extra):
+    """{hash of a title or short name: fact} for one collection."""
+    region = lambda title: 0 if re.search(r"\((USA|World)|USA[,)]", title) else 1 if "Europe" in title else 2
+    rows, best = [], {}
+    paths = [p for p in sorted((database).glob(f"**/{name}.dat"))]
+    if name in ARCADE:
+        paths = [database / p for p in SHORT if (database / p).exists()]
+    for path in paths:
+        for title, short, fact in list_facts(path):
+            if fact and title and "\n" not in title and "\t" not in title:
+                early = 5 if re.search(r"\((Beta|Proto|Demo|Sample)", title) else 0
+                rows.append((region(title) + early, title, short if name in ARCADE else None, fact))
+    keys = [line.split("\t") for line in tool.run([row[1] for row in rows], "keys")]
+    texts = {}                                  # two titles with one hash: neither
+
+    def put(rank, key, fact):
+        if not key or texts.setdefault(fnv(key), key) != key:
+            return
+        for field, value in fact.items():
+            old = best.setdefault(key, {}).get(field)
+            if old is None or rank < old[0] or (field == "year" and rank == old[0] and value < old[1]):
+                best[key][field] = rank, value
+    for (rank, _, short, fact), titles in zip(rows, keys):
+        for key in titles:
+            put(rank, key, fact)
+        if short:
+            put(-1, short.lower(), fact)
+    # Wikidata fills gaps, and only where one game has the name.
+    owners = collections.defaultdict(set)
+    named = [(first, n, i) for i, (names, _) in enumerate(extra) for first, n in enumerate(names) if "\n" not in n]
+    for (first, _, i), titles in zip(named, tool.run([n for _, n, _ in named], "keys")):
+        for key in titles.split("\t"):
+            owners[key].add((first > 0, i))
+    for key, games in owners.items():
+        first = min(games)[0]
+        games = {i for alias, i in games if alias == first}
+        if len(games) == 1:
+            put(9, key, extra[games.pop()][1])
+    # A short name knows its year and maker; the genre is known by title.
+    for (_, _, short, _), titles in zip(rows, keys):
+        for key in titles if short else ():
+            for field, value in best.get(key, {}).items():
+                best.get(short.lower(), {}).setdefault(field, value)
+    return {fnv(key): {field: value for field, (_, value) in fact.items()} for key, fact in best.items()}
+
+
 def table(rows):
     return b"".join(struct.pack("<II", *row) for row in sorted(rows))
 
 
-def build(sets, commits, database, tool):
+def build(sets, commits, database, tool, extra={}):
     """The file, from {collection: pictures()}. Made in two passes: the lists are
     matched to pictures with a first index that has titles only."""
-    def write(references):
-        text, body, heads = bytearray(), bytearray(), []
+    def write(references, facts={}):
+        text, body, heads, words, shared = bytearray(b"\0"), bytearray(), [], {"": 0}, None
+
+        def word(value):
+            if value not in words:
+                words[value] = len(text)
+                text.extend(value.encode() + b"\0")
+            return words[value]
         start = HEADER.size + SET.size * len(sets)
         for name in sorted(sets):
             at = {}
@@ -160,9 +338,20 @@ def build(sets, commits, database, tool):
             for rows in parts:
                 numbers += [start + len(body), len(rows)]
                 body.extend(table(rows))
+            if name in ARCADE and shared:           # one table for all of them
+                numbers += shared
+                heads.append(SET.pack(name.encode(), commits[name], *numbers))
+                continue
+            numbers += [start + len(body), len(facts.get(name, ()))]
+            shared = numbers[-2:] if name in ARCADE else shared
+            for value, fact in sorted(facts.get(name, {}).items()):
+                developer = fact.get("developer") or fact.get("publisher", "")
+                publisher = fact.get("publisher", "")
+                body.extend(FACT.pack(value, fact.get("year", 0), fact.get("players", 0), word(fact.get("genre", "")),
+                                      word(developer), word(publisher if publisher != developer else "")))
             heads.append(SET.pack(name.encode(), commits[name], *numbers))
         size = start + len(body) + len(text)
-        return HEADER.pack(b"BIRDPIX1", size, len(sets), HEADER.size, start + len(body)) + b"".join(heads) + body + text
+        return HEADER.pack(b"BIRDPIX2", size, len(sets), HEADER.size, start + len(body)) + b"".join(heads) + body + text
 
     kept, titles = {}, {}
     for name, found in sets.items():
@@ -234,7 +423,9 @@ def build(sets, commits, database, tool):
                     crcs.setdefault(crc, picture)
         crcs.pop(0, None)
         references[name] = crcs, {}
-    return write(references)
+    facts = {name: facts_of(name, database, tool, extra.get(name, [])) for name in sets if name not in ARCADE}
+    facts.update(dict.fromkeys(set(ARCADE) & set(sets), facts_of("MAME", database, tool, extra.get("MAME", []))))
+    return write(references, facts)
 
 
 def main():
@@ -258,7 +449,11 @@ def main():
         sets = dict(zip(names, pool.map(lambda n: pictures(n, args.work), names)))
     commits = {name: commit for name, (commit, _) in sets.items()}
     sets = {name: found for name, (_, found) in sets.items()}
-    data = build(sets, commits, database, Tool(args.work))
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:      # it asks for few at once
+        asked = sorted(set(WIKIDATA.values()))
+        answers = dict(zip(asked, pool.map(lambda p: wikidata(p, args.work), asked)))
+    extra = {name: answers[platforms] for name, platforms in WIKIDATA.items()}
+    data = build(sets, commits, database, Tool(args.work), extra)
     args.out.write_bytes(data)
     print(f"{args.out}: {len(data)} bytes, {sum(map(len, sets.values()))} pictures known")
 

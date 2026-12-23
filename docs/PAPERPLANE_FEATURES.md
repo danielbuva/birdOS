@@ -185,6 +185,27 @@ same sorting rules. PaperPlane has a file manager, but no browser.
 | Saves after a power cut | RetroArch writes changed ones each minute | *Installed:* checked, replaced whole, older kept | **Ours goes further.** Neither was cut off mid-write side by side |
 | Power modes | None found | *Installed* | **Ours is better** |
 
+## What ROCKNIX, Knulli and muOS offer beyond both
+
+Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-settings/),
+[ROCKNIX](https://rocknix.org/), muOS [Goose](https://muos.dev/release/archive/goose) and
+[Jacaranda](https://muos.dev/release/current/2601_0)), none of it tried. What they have and birdOS has no owner for, most useful first:
+
+| # | Feature | Who | For birdOS |
+| ---: | --- | --- | --- |
+| 1 | **Picture for each system:** shape, whole steps, smoothing | Knulli, ROCKNIX | **Written:** the [Game picture app](../apps/picture/README.md), in no build |
+| 2 | **Save and switch off at an empty battery** | Onion | Next, after [B32](HANDHELD_CHECKS.md). See [below](#still-open) |
+| 3 | **Backup to a second card** | muOS | **Written:** the [Backup app](../apps/backup/README.md), saves and states, also after each game, in no build |
+| 4 | **Warmer colours in the evening** | muOS colour filters | A row, if the display engine can do it by itself. Its colour registers need a read on a handheld first. Never a filter drawn over each frame |
+| 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
+| 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |
+| 7 | **Network play** | ROCKNIX | Wi-Fi in play costs battery and delay. Leave out for now |
+| 8 | **Screen filters, bezels** | All three | A filter starts games through the slow path and costs every frame. Leave out until our own player draws |
+
+Level or ours already: playtime, achievements, Syncthing, Tailscale, scraping, a terminal, stick test, recent games, power modes, HDMI and Bluetooth.
+All three put back the last game at the start in some form. Knulli warns that it starts games that have no
+saved moment from the beginning. Ours then stays in the menu.
+
 ## Still open
 
 - **Save and switch off before the battery is empty.** [Onion](https://onionui.github.io/docs/4.1/features) does it below 4%. We only warn, and

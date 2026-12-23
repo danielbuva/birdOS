@@ -7,14 +7,16 @@ for a sync after each game.
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
 made-up games. **Own cloud is written too**, and ran against a real Nextcloud 35 and Apache 2.4. Older versions, NAS boxes and
 https with a real certificate were not tried.
-Both need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
+**Syncthing** and **Tailscale** ran as upstream's real programs on a PC, on no handheld either.
+All of them need base pieces that wait for build 16: app rows, `bird-phone` and the hooks.
 
 | Way | For | State |
 | --- | --- | --- |
 | [RomM](#romm) | Saves and the game library on your own RomM server | Written |
 | [Own cloud](#own-cloud) | Saves on your own Nextcloud, NAS or other WebDAV server | Written |
 | [Tailscale](#tailscale) | Reaching a home server from outside | Written. Upstream 1.106.8 without a patch, and our screens |
-| Syncthing | Your own devices, without a server | Planned. The same |
+| [Second SD card](../apps/backup/README.md) | A backup without Wi-Fi | Written |
+| [Syncthing](#syncthing) | Your own devices, without a server | Written. Upstream 2.2.0 without a patch, and our screens |
 
 Google Drive, Dropbox and OneDrive would need dani to register birdOS with each of them. Not planned.
 
@@ -35,8 +37,43 @@ fetches and sends.
   and a note on ext4 says what goes where, before the first rename. The next run ends what was begun.
 - Never beside a running game, and not before its save is on the card.
 
-What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock.
-**Not yet:** save states (another build or emulator may not read them), DS, PSP, Dreamcast memory cards and ports.
+What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and
+[DS, PSP and Dreamcast saves](#ds-psp-and-dreamcast).
+**Not yet:** save states (another build or emulator may not read them) and ports.
+
+## DS, PSP and Dreamcast
+
+[sync_cards.py](../tools/apps/sync/sync_cards.py) turns each of these into the bytes of one file. The rules above stay the same.
+
+| | Here | One save is | In a store | Ways |
+| --- | --- | --- | --- | --- |
+| DS | `ROMS/NDS/Game.dsv` | That file | `NDS/Game.dsv` | All |
+| PSP | Folders such as `ROMS/PSP/ULUS10064DATA00/` | All save folders with one disc code | `PSP/ULUS10064.zip` | All |
+| Dreamcast | `ROMS/bios/dc/vmu_save_A1.bin`, shared by all games | One save on that card | `DREAMCAST/SONICADV_SYS.dci` | Own cloud, Syncthing |
+
+What others do, read in their sources on 2026-12-23: [Grout](https://github.com/rommapp/grout) (RomM on muOS, Knulli and
+others) and [Argosy](https://github.com/rommapp/argosy-launcher) (RomM on Android) pack all PSP folders of a disc code into one zip.
+We send and read the same zip, so they see our PSP saves. Neither syncs a shared Dreamcast card. Grout asks people to switch
+Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing, file by file.
+
+- **DS:** a `.dsv` is DraStic's and DeSmuME's format. A `.sav` from melonDS is left alone. If DraStic keeps its saves outside
+  `ROMS/NDS` on an old card, the app says so and touches nothing.
+- **PSP:** the disc code is read from the game's ISO, CSO or PBP, once per file. Two saves are the same when names and contents are,
+  so dates and packing don't matter. A folder is swapped whole: a cut leaves the old one, the new one or, until the app next runs, none.
+  Never a mixture. A slot only one side has is never removed, so **a slot deleted inside a game can come back.** Data that a game
+  installed, and homebrew without a disc code, stay out.
+- **Dreamcast:** sending the whole card would make two different games on two handhelds a conflict, and one of them would lose. So each
+  save travels alone and is put on the card beside the others. The card is checked before and after: if it isn't
+  exactly as expected, or is full, nothing is written and the app says why. The old save and the old card are both kept.
+  Only the first card (A1) counts. Putting a save on it moves the resume point of other Dreamcast games to a slot, as
+  [playing one does](BOOT_TO_GAME_HANDOFF.md).
+- **Dreamcast with RomM is left out.** RomM keeps every save with one game, and nothing on the card says which game a save
+  belongs to. A guess could hand one game's save to another. One card a game would solve it, but it changes how every card
+  stores Dreamcast progress, needs a move of existing saves, and splits games on several discs. That is a decision of its own.
+
+Checked on a PC: PSP and DS against a real RomM 5.5.2, also with a zip as Grout makes it. The Dreamcast code took turns with
+[KallistiOS](https://github.com/KallistiOS/KallistiOS)'s own memory card code on the same cards, 480 random changes, and both always read the same.
+No real game's save and no emulator was part of that.
 
 ## When it runs
 
@@ -87,6 +124,25 @@ anywhere, in every app that uses Wi-Fi.
 - It needs the kernel module `tun`, which birdOS has today and must keep with Wi-Fi.
 - Right after Wi-Fi comes on, our sync apps wait up to 10 s for their server, so a road that is still opening isn't an error.
 
+## Syncthing
+
+Two handhelds, or a handheld and a PC or phone, with no server between them. The other device must be on and running Syncthing at
+that moment.
+
+- **Add a device:** the handheld shows its code as a QR code, the other device adds it, and the handheld asks whether that
+  one is yours. Devices on the same Wi-Fi are listed. Then accept the folder "birdOS saves" there. A second birdOS takes it by itself.
+- **Syncthing never touches birdOS's saves.** On its own it would replace them by date, also beside a game. It keeps a copy
+  in step, `GBA/Game.srm`, in the app's private folder, and [the rules](#the-rules) stand between that copy and the real saves.
+- When two devices changed one save, Syncthing picks one by date and puts the other aside as `sync-conflict`. The app shows that
+  second version and asks. The file goes away only after the answer, and the save that lost is in "Older saves".
+- The daemon runs for the job only and ends with it. It is not a background service as on other handhelds.
+- Devices find each other through the Syncthing project's public servers, and may pass data through its relays, encrypted. These servers
+  see a device code and an address, never saves. Crash and usage reports are off, and so are its own updates.
+- The program is 31 MB, 13.5 MB to download. On a PC it held 29 MB of memory and answered 0.1 s after its start. A sync with
+  nothing to do took about 1.6 s, nearly all of it waiting for news, because Syncthing has no word for "that was all".
+- Tried between two and against a plain Syncthing on one machine. Its public servers and relays were not, because this build machine
+  can't reach them.
+
 ## For another way to connect
 
 A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `have` and `put`;
@@ -101,9 +157,14 @@ Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/bui
 For Tailscale: a sign-in with Tailscale's own service, a sync over a phone's hotspot, its memory and the speed of a big download, and that
 Wi-Fi off ends it.
 
+For Syncthing: a sync with a phone on the same Wi-Fi and with one elsewhere, the seconds and memory of it, and that no `syncthing`
+process is left after the app, after a game and after Wi-Fi off.
+
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
 2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.
 3. Start a game while the after-game sync runs: the game must not start later than without it.
 4. Pull the power during a sync, ten times. Every save is the old or the new one, and "Older saves" has the old one.
 5. Get a disc game of 500 MB or more, stop it with B, go on.
-6. Play a game with a synced-in save and go on from its resume point.
+6. A DS, a PSP and a Dreamcast game: save, sync, change it on a second handheld, sync back, load. For Dreamcast also with a second
+   game's save on the card, which must still load.
+7. Play a game with a synced-in save and go on from its resume point.
