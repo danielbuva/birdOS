@@ -29,6 +29,7 @@ only what the task needs:
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
+| What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
