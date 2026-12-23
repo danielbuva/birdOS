@@ -258,6 +258,7 @@ rm -f "$STATE"
 eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p' "$SUPERVISOR")"
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
+port_notice() { echo "$1:$2" >>"$TMP/noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
 CONTENT_CLIENT=$TMP/client RUNNER=$TMP/runner CALLS=$TMP/calls CONTENT_LEASE=$CONTENT_STATE_DIR/content-runner-native.state
@@ -302,6 +303,22 @@ dispatch 137 "client run $REQUEST
 client recover" "$REQUEST"
 rm "$CONTENT_CLIENT"
 dispatch 5 "runner $REQUEST" "$REQUEST"
+# Only a port hands its script and start time to the notice, and an ended
+# session shows none.
+noticed() {
+	rm -f "$TMP/noticed"
+	run_content "$REQUEST" >/dev/null || :
+	[ "$(cat "$TMP/noticed" 2>/dev/null)" = "$1" ]
+}
+printf '3\n-\nTower\n/storage/roms/Ports/Tower.sh\n' >"$REQUEST"
+noticed '/storage/roms/Ports/Tower.sh:1.00'
+printf '1\ngambatte\nGame\n/storage/roms/GB/Game.gb\n' >"$REQUEST"
+noticed ':'
+rm "$REQUEST"
+noticed ':'
+sed -i.bak 's/exit 5/exit 143/' "$RUNNER"
+noticed ''
+sed -i.bak 's/exit 143/exit 5/' "$RUNNER"
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p' "$SUPERVISOR")"
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
@@ -376,6 +393,25 @@ INPUT_TESTER=$TMP/fake-report-tester CRASHLOG=$TMP/fake-crashlog
 CRASHLOG=$TMP/missing-crashlog
 [ "$(run_problem_report 2>/dev/null)" = 'bird problem report failed' ]
 [ "$(cat "$TMP/report-tester.args")" = '1:--problem-report' ]
+# A port that did not run is explained once. Everything else returns at once.
+awk '/^port_notice\(\) \{/,/^}/; /^uptime_now\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/notice.sh"
+(
+	# shellcheck source=/dev/null
+	. "$TMP/notice.sh"
+	PORT_NOTICE=$TMP/port-notice PORT_NOTICE_PROGRAM=$TMP/notice.py
+	BIRD_UPTIME_PATH=$TMP/notice-uptime
+	printf 'import sys\nprint("shown", *sys.argv[1:])\n' >"$PORT_NOTICE_PROGRAM"
+	echo plain >"$TMP/plain.sh"
+	echo 'harbourmaster runtime_check x' >"$TMP/runtime.sh"
+	echo '110.40 1.00' >"$BIRD_UPTIME_PATH"
+	[ "$(port_notice "$TMP/plain.sh" 100.90)" = "shown $TMP/plain.sh 100.90" ]
+	[ -z "$(port_notice "$TMP/plain.sh" 90.00)" ]
+	[ -n "$(port_notice "$TMP/runtime.sh" 90.00)" ]
+	[ -z "$(port_notice "$TMP/runtime.sh" 40.00)" ]
+	[ -z "$(port_notice '' '')" ]
+	echo 'replaced PortMaster-old' >"$PORT_NOTICE"
+	[ -n "$(port_notice '' '')" ] && [ ! -e "$PORT_NOTICE" ]
+)
 grep -Fq 'bird input tester result=%s class=%s uptime=' "$SUPERVISOR"
 grep -Fq 'wait_content_cleanup' "$SUPERVISOR"
 grep -Fq 'early_launcher_adoptable' "$SUPERVISOR"

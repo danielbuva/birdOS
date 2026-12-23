@@ -453,8 +453,39 @@ wait_content_cleanup() {
 	fi
 }
 
+# Say on the screen why a port did not run (bird-port-notice.py): it closed at
+# once without its game files, its runtime is missing, or prepare-ports.sh left
+# word. A port that ran, or that the player left, returns straight to the menu.
+PORT_NOTICE=${BIRD_PORT_NOTICE:-/run/bird/port-notice}
+PORT_NOTICE_PROGRAM=${BIRD_PORT_NOTICE_PROGRAM:-/flash/bird/bird-port-notice.py}
+port_notice() {
+	local port=$1 started=$2 now elapsed
+	if [ ! -s "$PORT_NOTICE" ]; then
+		[ -n "$port" ] && [ -n "$started" ] || return 0
+		now=$(uptime_now)
+		case "$now$started" in *[!0-9.]*) return 0 ;; esac
+		elapsed=$((${now%.*} - ${started%.*}))
+		# PortMaster's own attempt to fetch a runtime can take a while.
+		[ "$elapsed" -le 10 ] || {
+			[ "$elapsed" -le 60 ] && grep -qs runtime_check "$port"
+		} || return 0
+	fi
+	python3 -B "$PORT_NOTICE_PROGRAM" "$port" "$started" ||
+		printf 'bird port notice failed; returning to launcher\n'
+	rm -f "$PORT_NOTICE"
+}
+
 run_content() {
-	local result
+	local result kind= port= started= ignored
+	if [ "$1" = "$REQUEST" ]; then
+		{
+			IFS= read -r kind
+			IFS= read -r ignored
+			IFS= read -r ignored
+			IFS= read -r port
+		} 2>/dev/null <"$REQUEST"
+		if [ "$kind" = 3 ]; then started=$(uptime_now); else port=; fi
+	fi
 	transition_boost
 	# The source system starts games and ports in one process. It
 	# declines anything else before changing it.
@@ -483,6 +514,11 @@ run_content() {
 	printf 'bird content result=%s class=%s uptime=' \
 		"$result" "$CONTENT_EXIT_CLASS"
 	uptime_now
+	# 129, 130 and 143: something ended the session, such as a shutdown.
+	case "$result" in
+		129|130|143) ;;
+		*) port_notice "$port" "$started" ;;
+	esac
 	return "$result"
 }
 

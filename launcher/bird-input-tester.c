@@ -1435,11 +1435,41 @@ static int open_gamepad(void) {
                          O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 }
 
+#include "bird-label.h"
+
+/* One page of a message whose lines are already wrapped to fit
+ * (bird-port-notice.py). Returns whether another page follows. */
+#define NOTICE_ROWS 13
+static int draw_notice(const char *title, const char *text, int page) {
+    const u32 paper = 0x00efe2d9U;
+    int row = -page * NOTICE_ROWS;
+    int more;
+    rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
+    rectangle(48, 40, 624, 48, paper);
+    label_text(62, 51, title, 3, 0x00240a12U);
+    while (*text && row < NOTICE_ROWS) {
+        int length = 0;
+        while (text[length] && text[length] != '\n') length++;
+        if (row >= 0)
+            label_bytes(48, 112 + row * 24, (const u8 *)text, length, 2, paper);
+        text += length + (text[length] == '\n');
+        row++;
+    }
+    more = *text != 0;
+    draw_text(48, 444, more ? "A NEXT PAGE   B BACK" : "A OR B BACK", 2, paper);
+#ifndef BIRD_HOST_TEST
+    __asm__ volatile("dmb ishst" ::: "memory");
+#endif
+    return more;
+}
+
 #include "bird-wifi-screen.h"
 
 #ifndef BIRD_HOST_TEST
 /* Shows the result until A or B, then returns to the menu. */
-static void result_application(const char *name, int part) {
+static void result_application(const char *name, int part, const char *text) {
+    int page = 0;
+    int more = 0;
     struct pollfd poll;
     int input = open_gamepad();
     if (input < 0) return;
@@ -1450,7 +1480,8 @@ static void result_application(const char *name, int part) {
     }
     framebuffer = sys_mmap(framebuffer_fd, BIRD_DEVICE_FB_MAPPING_BYTES);
     if ((long)framebuffer >= 0) {
-        if (part) draw_part_result(name, part == 2);
+        if (text) more = draw_notice(name, text, page);
+        else if (part) draw_part_result(name, part == 2);
         else draw_report_result(name);
         for (;;) {
             struct input_event event;
@@ -1464,8 +1495,10 @@ static void result_application(const char *name, int part) {
             result = sys_read(input, &event, sizeof(event));
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result != sizeof(event)) break;
-            if (event.type == EV_KEY && event.value == 1 &&
-                (event.code == BIRD_BUTTON_A || event.code == BIRD_BUTTON_B))
+            if (event.type != EV_KEY || event.value != 1) continue;
+            if (event.code == BIRD_BUTTON_A && more)
+                more = draw_notice(name, text, ++page);
+            else if (event.code == BIRD_BUTTON_A || event.code == BIRD_BUTTON_B)
                 break;
         }
         (void)sys_munmap((void *)framebuffer, BIRD_DEVICE_FB_MAPPING_BYTES);
@@ -1759,13 +1792,16 @@ static void start_c(u64 *stack) {
         battery_application();
     else if ((stack[0] == 2U || stack[0] == 3U) &&
              strings_equal((const char *)stack[2], "--problem-report"))
-        result_application(stack[0] == 3U ? (const char *)stack[3] : 0, 0);
+        result_application(stack[0] == 3U ? (const char *)stack[3] : 0, 0, 0);
     else if (stack[0] == 3U &&
              strings_equal((const char *)stack[2], "--part-missing"))
-        result_application((const char *)stack[3], 1);
+        result_application((const char *)stack[3], 1, 0);
     else if (stack[0] == 3U &&
              strings_equal((const char *)stack[2], "--part-damaged"))
-        result_application((const char *)stack[3], 2);
+        result_application((const char *)stack[3], 2, 0);
+    else if (stack[0] == 4U &&
+             strings_equal((const char *)stack[2], "--notice"))
+        result_application((const char *)stack[3], 0, (const char *)stack[4]);
 #ifndef BIRD_NO_WIFI
     else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--wifi"))
         wifi_application((char *const *)&stack[stack[0] + 2U]);

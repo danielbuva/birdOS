@@ -148,7 +148,7 @@ Watch for these:
     - Memory after use, against build 13: the same steps on both after a fresh restart (30 s at the menu, three Game Boy starts, five minutes of one game, MPV for a minute, 30 s at the menu), then PSS of `pipewire`, twice each. Pass: at most 250 KiB more at both menu readings.
     - One real port has sound, and the log of `pipewire` has no error.
     - Bluetooth, once A and C both run the build, with A playing and C as the headset: [the two-unit check](AUDIO_SESSION.md#two-units). If it fails, [undo the update](AUDIO_SESSION.md#pipewire-1612).
-12. PortMaster and ports (2026-12-23 fixes): time from A to its menu with a saved network, twice, and once without one. Leave during the connecting. Install a port, and see it in the list without a restart. A fresh 6 Feet Under prepares itself and plays with sound.
+12. PortMaster and ports (2026-12-23 fixes): time from A to its menu with a saved network, twice, and once without one. Leave during the connecting. Install a port, and see it in the list without a restart. A fresh 6 Feet Under prepares itself and plays with sound. Then the [port messages](../ACTIVE_PATH.md#ports-that-do-not-run): start a port that needs files without them, one whose runtime was moved out of `PortMaster/libs`, and one with a plain folder in place of `PortMaster`. The text is readable over the closed game, A or B returns to the menu at the same row, and a normal port that is left shows nothing.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** done on A. [No clear gain in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), so it is off on `main`. Left for later: a port that draws a steady 60 a second.

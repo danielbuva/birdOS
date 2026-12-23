@@ -15,6 +15,8 @@ FIXED_STORAGE=/flash/bird/fixed-storage.sh
 PROVIDER_MANIFEST=/flash/bird/portmaster-provider.manifest.tsv
 PROVIDER_VERIFIER=/flash/bird/verify-portmaster-provider.sh
 PROVIDER_READY_CHECKPOINT=
+# What the player reads once the menu could return (bird-port-notice.py).
+NOTICE=/run/bird/port-notice
 
 manifest_checkpoint() {
 	local DIGEST_LINE DIGEST REVISION
@@ -73,6 +75,40 @@ provider_absent_or_empty() {
 	! find "$PORTMASTER" -mindepth 1 -maxdepth 1 -print -quit | grep -q .
 }
 
+# A plain folder without birdOS's mark came from another system or by hand.
+# Only such a folder may be set aside.
+provider_foreign() {
+	[ -d "$PORTMASTER" ] && [ ! -L "$PORTMASTER" ] || return 1
+	[ ! -e "$PROVIDER_MARKER" ] && [ ! -L "$PROVIDER_MARKER" ] || return 1
+	! mountpoint -q "$PORTMASTER" && ! mountpoint -q "$PORTMASTER/libs"
+}
+
+# One rename beside it, so nothing is copied or deleted.
+set_provider_aside() {
+	local ASIDE N=
+	provider_foreign || return 1
+	while ASIDE=$PORTMASTER-old$N; [ -e "$ASIDE" ] || [ -L "$ASIDE" ]; do
+		N=$((${N:-1} + 1))
+		[ "$N" -le 99 ] || return 1
+	done
+	mv "$PORTMASTER" "$ASIDE" || return 1
+	printf 'Bird Ports set another PortMaster aside: %s\n' "$ASIDE"
+	printf 'replaced %s\n' "${ASIDE##*/}" >"$NOTICE"
+}
+
+# Ports look for their runtimes (Godot, Mono) only in the current folder. Move
+# the ones a set-aside PortMaster had downloaded. A stop halfway loses nothing:
+# the next start moves the rest.
+adopt_runtimes() {
+	local FILE
+	[ ! -d "$LEGACY/libs" ] || return 0
+	for FILE in "$PORTMASTER"-old*/libs/*.squashfs "$PORTMASTER"-old*/libs/*.squashfs.md5; do
+		[ -f "$FILE" ] && [ ! -L "$FILE" ] && [ ! -e "$PORTMASTER/libs/${FILE##*/}" ] || continue
+		mkdir -p "$PORTMASTER/libs" && mv "$FILE" "$PORTMASTER/libs/" ||
+			printf 'Bird Ports could not move a runtime: %s\n' "$FILE" >&2
+	done
+}
+
 # The independent root contains the verified bootstrap tree. The two
 # largest directories are independent of each other and of the remaining
 # files. Join all writers before checking, discarding or publishing the copy.
@@ -127,7 +163,7 @@ bootstrap_provider() {
 	(umask 077; printf '%s\n' "$CHECKPOINT" \
 		>"$TEMP/PortMaster/.bird-release-complete") || return 1
 	if [ -d "$PORTMASTER" ]; then
-		rmdir "$PORTMASTER" || return 1
+		rmdir "$PORTMASTER" 2>/dev/null || set_provider_aside || return 1
 	fi
 	mv "$TEMP/PortMaster" "$PORTMASTER" || return 1
 	rmdir "$TEMP" || return 1
@@ -175,19 +211,24 @@ fi
 if provider_install_checkpoint_valid; then
 	:
 else
-	if ! provider_absent_or_empty; then
+	if ! provider_absent_or_empty && ! provider_foreign; then
+		printf 'kept\n' >"$NOTICE"
 		printf 'Bird Ports provider is present but lacks this release installation checkpoint; preserving it without replacement: %s\n' \
 			"$PORTMASTER" >&2
 		exit 1
 	fi
-	printf 'Bird Ports provider is absent or empty; attempting the pinned bootstrap.\n'
-	bootstrap_provider || exit 1
+	printf 'Bird Ports provider is absent, empty or from another system; attempting the pinned bootstrap.\n'
+	bootstrap_provider || {
+		printf 'failed\n' >"$NOTICE"
+		exit 1
+	}
 fi
 checkpoint_file_matches "$PROVIDER_MARKER" "$PROVIDER_READY_CHECKPOINT" || {
 	printf 'Bird Ports provider did not satisfy its installation checkpoint after bootstrap: %s\n' \
 		"$PORTMASTER" >&2
 	exit 1
 }
+adopt_runtimes
 printf 'Bird Ports prepare start uptime='
 cut -d ' ' -f 1 /proc/uptime
 

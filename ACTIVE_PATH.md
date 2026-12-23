@@ -320,6 +320,30 @@ The current generated catalogue additionally enforces host-test ceilings of
 16 KiB for the path-order index. Exact binary and section sizes remain reported
 benchmark outputs rather than brittle equality contracts.
 
+## Ports that do not run
+
+In source since 2026-12-23, not installed. After a port returns, `port_notice` in
+`supervisor.sh` compares two uptimes. Only a port that closed within 10 s, or within
+60 s when its script fetches a runtime, starts `bird-port-notice.py`. It reads the
+port's own `port.json` and either exits quietly or shows one screen until A or B:
+
+- the port's instructions (`inst`), when it is not ready to run (`rtr` false). On
+  2026-12-22 all 807 such ports of PortMaster's 1,553 had that text, at most 1,133
+  characters. Without a text it says so in general;
+- the runtime's name, when the script fetches it itself and it is not in
+  `PortMaster/libs`. Wi-Fi is off during a port, so that download cannot work.
+
+Leaving with Select + Start, or a session ended by a shutdown, shows nothing. A port
+without `port.json` shows nothing either.
+
+`prepare-ports.sh` leaves word in `/run/bird/port-notice` for the same screen. A plain
+`ROMS/Ports/PortMaster` without birdOS's mark is renamed to `PortMaster-old` once our
+copy is complete beside it. Nothing is deleted. Its downloaded runtimes
+(`libs/*.squashfs`) move to the new folder, because ports look only there. Its settings
+and themes stay in the old one. None of the 1,593 start scripts read on 2026-12-22
+keeps a save inside that folder. A link, a mount or the mark of another birdOS build
+is left alone, and the screen says so.
+
 ## Failure and host-repair semantics
 
 The active boot contract has one selected release. The release loader and
