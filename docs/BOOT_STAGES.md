@@ -235,6 +235,10 @@ unless it says measured.
   acknowledge, as it is today, and a unit's bus must come up over many starts.
 - **The loader's own device tree moves down by eight bytes** with the data cache off, 35,848 bytes, about 1 ms by guess.
   Placing it right when the package is made saves the move, if the card controller's alignment still holds.
+- **`spl:card-landed`**, a safety net for the controller's own copying: a mark in the last word of each of the 15 pieces.
+  If one is still there after a transfer that was reported as good, the card is read again through the CPU. Without it
+  BL31 would start from memory that never got it, and A would stay dark (found by the review of loader 2). 116 bytes. The
+  linked replay drops each of the 15 pieces in turn and gets one retry with the right images. On no unit.
 - **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
   - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
     offsets, and the bounds checks of all three targets stay

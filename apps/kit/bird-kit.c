@@ -1146,6 +1146,11 @@ static const char key_page[3][41] = {
 };
 static const char *const next_page[3] = { "ABC", "#+=", "abc" };
 
+static char key_of(const struct kit_keys *k, int row, int column)
+{
+    return (k->pages ? k->pages[k->page] : key_page[k->page])[row * 10 + column];
+}
+
 static int key_height(const struct kit_keys *k)
 {
     return k->row_height ? k->row_height : 42;
@@ -1165,7 +1170,7 @@ void kit_keys_key(struct kit_keys *k, int row, int column)
     }
     kit_fill(x, y, w, h, on ? KIT_ACTIVE : KIT_PANEL);
     if (row < 4) {
-        char c[2] = { key_page[k->page][row * 10 + column], 0 };
+        char c[2] = { key_of(k, row, column), 0 };
         int scale = h < 34 ? 2 : 3;
         kit_text(x + (w - 5 * scale) / 2, y + (h - 9 * scale) / 2 + scale / 2, scale, ink, c);
     } else {
@@ -1201,7 +1206,7 @@ int kit_keys_event(struct kit_keys *k, struct kit_event e)
         break;
     case KIT_A:
         if (row < 4) {
-            int c = key_page[k->page][row * 10 + column];
+            int c = key_of(k, row, column);
             return c == ' ' ? KIT_KEY_MOVED : c;
         }
         if (e.type == KIT_REPEAT && (!column || k->code[column - 1] != KIT_KEY_DELETE))
