@@ -80,7 +80,7 @@ stays there as a plan; the app that fills it brings the real row.
 
 ## Game pictures
 
-Host-tested on a branch, on no unit. Once the highlight has rested for 120 ms on a game that has a picture,
+Host-tested, on no unit (M4). Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
 [scraper](SCRAPER.md) knows: year, maker, genre, players.
 

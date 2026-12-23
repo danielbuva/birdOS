@@ -160,11 +160,11 @@ Watch for these:
   4. Quit > Sleep: the screen goes dark, power wakes it on the same row, and closing the lid during it is harmless.
   5. Home tiles: swap two, put Favorites on the fifth. Create is then absent from Manage while it is empty. Restart: how long after the first picture do the tiles change?
   6. Y on a song, an album, a system and PortMaster, then Favorites. B from each returns to Favorites. Restart: all are there.
-- **M3 Rows of installed apps (once on `main`):** [the rules](MENU.md#rows-of-installed-apps).
+- **M3 Rows of installed apps:** [the rules](MENU.md#rows-of-installed-apps).
   1. Without apps, against the build before: first picture, step in a list and return from a game, no change expected.
   2. With 32 rows in the list: the same three, and how long after a cold start the rows come.
   3. Open an app, come back to its row, find it in Recent, press Y on it. Remove it: row and entries are gone. Install it again: they are back.
-- **M4 Game pictures (once on `main`):** [the rules](MENU.md#game-pictures).
+- **M4 Game pictures:** [the rules](MENU.md#game-pictures).
   1. Without the scraper, against the build before: first picture, step in a list and return from a game, no change expected.
   2. With it and a scraped system: is the slide even, with no tear or jump? How long from rest to a drawn picture, first game and later ones?
   3. Hold down through a long list with the panel open: as fast as with Pictures off. Press during the slide: the step comes at once.
