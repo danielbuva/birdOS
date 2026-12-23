@@ -168,7 +168,9 @@ case "$cmd" in
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
-        done ;;
+        done
+        # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
+        extra+=(-v "$repo/tools/phone:/phone:ro" -v "$repo/apps/kit:/kit:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
