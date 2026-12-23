@@ -14,15 +14,18 @@ import secrets
 import select
 import shutil
 import signal
+import socket
 import ssl
 import subprocess
 import time
+from urllib.parse import urlsplit
 
 DATA = Path("/storage/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
 PHONE = "/usr/bin/bird-phone"
+PATIENCE = 10                   # seconds a server may take to be reachable after Wi-Fi
 SAVING = 30                     # seconds a finished game may still be writing
 
 
@@ -149,6 +152,7 @@ class App:
         except (OSError, ValueError):
             self.state = {}
         self.wifi = None
+        self.joined = 0
         self.own = ()
 
     def remember(self, **more):
@@ -247,6 +251,9 @@ class App:
             if self.wifi.stdout in ready:
                 line = self.wifi.stdout.readline()
                 if line.startswith(b"ready"):
+                    self.joined = time.monotonic()
+                    if server := self.server():
+                        self.work(lambda note: self.knock(server))
                     return
                 if not line:
                     raise Trouble({69: "This birdOS was made without Wi-Fi.",
@@ -255,6 +262,22 @@ class App:
             elif self.screen.back():
                 self.offline()
                 raise Stopped
+
+    def server(self):
+        """The address everything will go to, once it is known."""
+
+    def knock(self, server):
+        """Names, or a private network such as Tailscale, can be a few seconds
+        behind Wi-Fi. Wait for them here, once, and not in every request."""
+        at = urlsplit(server)
+        while True:
+            try:
+                socket.create_connection((at.hostname, at.port or (443 if at.scheme == "https" else 80)), 2).close()
+                return
+            except OSError:
+                if time.monotonic() - self.joined > PATIENCE:
+                    return              # the request itself will say what is wrong
+                time.sleep(0.3)
 
     def offline(self):
         if self.wifi:
@@ -630,6 +653,8 @@ def in_background(app, title=None):
             wifi = subprocess.Popen([shutil.which(PHONE) or PHONE, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             try:
                 if wifi.stdout.readline().startswith(b"ready"):
+                    running.joined = time.monotonic()
+                    running.knock(running.server())
                     result = running.sync_of(card).run([title] if title else None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))
