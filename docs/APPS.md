@@ -35,8 +35,8 @@ published.** Host-side tools are next; `app.py` below does not exist yet. What i
    license	GPL-2.0-or-later
    source	https://github.com/danielbuva/birdOS
    start	screen	bin/clock
-   row	tools.clock	CLOCK	clock
-   row	tools.timer	TIMER	timer
+   row	tools	CLOCK	clock
+   row	tools	TIMER	timer
    ```
 
 3. Pack it: `python3 -B tools/apps/app.py pack clock/ KEY clock-1.birdapp`.
@@ -53,7 +53,7 @@ Recipes live in `apps/<id>/` on main: `app.tsv`, sources or pinned upstream link
 | `version`, `name`, `about` | What a person reads. Up to 12, 18 and 60 characters |
 | `license`, `source` | SPDX name and where the source is |
 | `start KIND PROGRAM` | One program, relative to the package. [Kinds](#starting) |
-| `row PLACE LABEL WORD` | A menu row, up to 8. `PLACE` is an id in [menu.tsv](../launcher/menu.tsv), also one marked `later`. `WORD` becomes the program's first argument |
+| `row PAGE LABEL [WORD]` | A menu row, up to 8. `PAGE` is the id of a page or list in [menu.tsv](../launcher/menu.tsv), such as `tools`, `listen` or `create.music`. `WORD` (`a-z0-9-`, with the id at most 39 characters) becomes the program's first argument |
 | `needs sound` | Audio is up, with the saved volume, before the program starts |
 | `needs wifi` | The store says so. The app turns it on [for its own job](#wi-fi), and it is off again after the app |
 | `needs part NAME` | An [optional part](CHOICES.md) of birdOS, mounted first |
@@ -93,7 +93,7 @@ read-only, with no unpacking and no hash at start, and stays mounted until power
 | The program sees | |
 | --- | --- |
 | Current folder, `BIRD_APP` | The package, read-only |
-| `argv[1]` | The row's `WORD` |
+| `argv[1]` | The row's `WORD`, when it has one |
 | `HOME`, `BIRD_HOME` | [Its private folder](#where-data-lives) |
 | `BIRD_FILES` | Its extra files |
 | `BIRD_MEDIA`, `BIRD_ROMS` | The person's folders |
@@ -157,29 +157,31 @@ Need another one? Ask in "Build the birdOS app store" before building it.
 
 ## In the menu
 
-`Bird/apps/installed.tsv` lists what is installed. The store, the updater of an app and the
-configurator write it; the menu only reads it, once a start, behind the first picture, together with
-`choices.txt`.
+`Bird/apps/installed.tsv` says what is installed. Only the store, and the configurator for a new card, writes it.
+The menu reads it once a start, behind the first picture, and again when it comes back from the store.
 
 ```text
 bird-apps 1
 app	clock	1	1.0	204800	CLOCK
-row	clock	tools.clock	CLOCK	clock
-row	clock	tools.timer	TIMER	timer
+row	clock/clock	tools	CLOCK
+row	clock/timer	tools	TIMER
 on	clock	alarm-set	bin/clock-arm
 end	4
 ```
 
-- `app`: id, number, version, bytes of the package, name in capitals. `row`: id, place, label, word.
+- `app`: id, number, version, bytes of the package, name in capitals. `row`: address, page, label.
   `on` and `use`: id, then the rest of the app's own line. A base hook looks here, so without the app it finds nothing.
-- `end` counts the lines between the first and itself. A file without a right `end` is half written: the
+- `end` counts the lines between the first and itself. Without a right `end` the file is half written: the
   menu shows no app rows, and opening the store writes it again from the packages.
-- A row with a place that `menu.tsv` knows, also as `later`, stands there. Otherwise it goes to the end of
-  the page before the last dot.
-- Opening a row counts as activity, as `app:clock/timer` in Recent and Favorites. If the app is removed,
-  that line waits, as for a missing game.
-- A on it: the menu writes `clock<TAB>timer` and a newline to `/run/bird/app-request` and exits with the action `app` (23).
-  The store itself is the action `store` (24).
+- **An address** is the id, or the id, a slash and the row's word. Recent and Favorites keep `app:clock/timer`. If the
+  app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
+- App rows stand after the page's own rows, in file order. A page birdOS doesn't have becomes the
+  nearest one above it, or Tools. Never Quit. A page may have more than nine rows.
+- At most 8 KB, 32 rows and 32 apps.
+- A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
+  runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
+
+The menu's half is built by "Reorganize the birdOS menu" on its branch.
 
 ## On the card
 
@@ -244,6 +246,6 @@ offers "ADD CLOCK 1.0?" and removes the copy afterwards.
 | Firm, build on it | May move, ask first |
 | --- | --- |
 | The folder, `app.tsv` up to `folder`, both start kinds | `get`, `on start`, `library` (the names stay, details may not) |
-| `HOME`, `BIRD_FILES`, `BIRD_APP`, the word as `argv[1]` | Where rows go on pages that are lists today (Listen, Watch), and more than nine rows on a page |
+| `HOME`, `BIRD_FILES`, `BIRD_APP`, the word as `argv[1]` | How rows look on pages that are lists today (Listen, Watch) |
 | Exit status, B, the crash screen | The library list of format 1, until it is checked against a real SYSTEM |
 | Data stays when an app goes | The key |
