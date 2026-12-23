@@ -34,7 +34,8 @@ update removes them.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
-power-on. Both source only. The rest is in `git log 607a8df1..`.
+power-on, and an updater that [accepts Loader 1](ONE_BUILD_UPDATE.md#supported-loaders).
+All source only. The rest is in `git log 607a8df1..`.
 
 ## Earlier build v0.1.0-alpha.1-ie59d38d
 
@@ -132,6 +133,20 @@ because birdjump parks CPUs.
 
 **The next build** is number 16 or higher and follows floor 3. `bird-source-final` and its
 `-armhf` pair hold build 15's stages and the checked downloads. Order: A, then C. B keeps PaperPlane.
+It must contain the [two-loader updater](ONE_BUILD_UPDATE.md#supported-loaders): check that
+`offline.py build-verify --loader 3fa22401…` passes on the bundle.
+
+**A takes it over USB, not from Tools > Update.** A has Loader 1, and build 15's updater
+refuses it. With dani's go-ahead for A, from this checkout:
+
+1. `BIRD_USB_SLOT=1 ./bird-update.py accept KEY.pub`. This deletes build 13, which A still holds.
+   An install refuses while a second old build is there.
+2. `BIRD_USB_SLOT=1 ./bird-update.py install BUNDLE KEY.pub`, then restart A.
+3. Check it, then keep it from **Tools > Update**. Later updates on A work there as usual.
+
+Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
+the way forward from there is step 2.
+
 Before it, replay the update on a read-only copy of B's boot area. A's and C's copies
 passed with the installed loader in the emulator.
 
@@ -579,7 +594,7 @@ Differences from 15 December, 330 of 11,076 files in the multilib image:
 | B with card B | v0.1.0-alpha.1-if50566a (build 12), slot 2 | 2048 MiB, layout A, DATA p2 |
 | C with card C | v0.1.0-alpha.1-ie59d38d (build 13), slot 0 | 2048 MiB, layout A, DATA p2 |
 
-All have loader `fe50103b` and are ours for development. dani needs no backup
+That table is of 22 December. A now has Loader 1 (`3fa22401`), B and C `fe50103b`. All are ours for development. dani needs no backup
 or recovery copy of A or B.
 
 Read `kernel/work/device-lab/README.md` before SSH. Verify SID, CID, layout,
