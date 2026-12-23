@@ -1,7 +1,9 @@
 # Wi-Fi
 
-State: **Tools > Wi-Fi is installed since build 12, tested on the host only.
-Nobody has joined a network with it on a handheld.** Until that
+State: **Tools > Wi-Fi is installed since build 12, but builds 12 and 13 answer
+"No networks found" to the first scan.** The script read the list before the scan had ended.
+Fixed in source and tried on C from RAM (2026-12-23); not installed yet.
+**Nobody has joined a network with it on a handheld.** Until that
 happens Wi-Fi stays in the configurator's `hidden` list
 ([what it needs](CHOICES.md#before-an-option-appears-on-the-page)) and
 [ALPHA.md](ALPHA.md) keeps saying there is no way to join a network.
@@ -33,7 +35,9 @@ happens Wi-Fi stays in the configurator's `hidden` list
 | Radio work | `kernel/rocknix/stock-root/bird-network.sh` `wifi-scan`, `wifi-join` | Starts the stack the way PortMaster's interactive start does, scans, writes and connects a profile |
 
 `wifi-scan` prints one line per network, `in-use<TAB>signal<TAB>open|psk|sae|other<TAB>SSID hex`,
-strongest entry per name, at most 32. Names travel as hex, so any byte in a
+strongest entry per name, at most 32. `nmcli device wifi rescan` returns at
+once, so the script then watches IWD's `Scanning` state until the scan has
+ended, for at most about 16 s. Names travel as hex, so any byte in a
 name is safe and no name ever appears in a command, a log or an escape.
 
 `wifi-join SSID_HEX open|psk|sae` reads the password on stdin. It writes a
@@ -54,6 +58,12 @@ WPA2/WPA3 transition networks use WPA-PSK.
   file read until a person picks Tools > Wi-Fi. The menu gains one item.
   Leaving the screen waits for `bird-network.sh stop` (it confirms the
   stack and radio are down, normally well under a second; measure on C).
+- **Time to the list.** On C, through the real menu with the fixed script
+  (2026-12-23, build 13): 11.3 s after the stack was off (11.2 s twice more
+  from the shell), 4.9 s for a second scan. All of it is the radio's scan and
+  the stack's start: IWD scans about 5 s after it starts, and the first
+  names, about half the list, are there about 4 s before the rest. Showing
+  those early would need the screen to read more than one answer.
 - **Memory.** No resident process. The screen is part of the on-demand
   input tester: 9,920 bytes more on disk, nothing resident when closed.
 - **Battery.** The radio and the network stack run only while the screen is
@@ -103,8 +113,8 @@ WPA2/WPA3 transition networks use WPA-PSK.
 
 ## Needs C (or B)
 
-1. Tools > Wi-Fi on a fresh card: the list appears, and `network-latest.log`
-   shows the wifi-scan steps. Time from A to the list.
+1. Tools > Wi-Fi in the first build with the fix: the list appears within about
+   12 s, and `network-latest.log` says `wifi-scan-wait result=finished`.
 2. Join a WPA2 network, then a wrong password (message, the old profile
    still in `system-connections`), then an open network if one is near.
 3. `nmcli -g GENERAL.STATE,GENERAL.CON-UUID device show wlan0` prints two

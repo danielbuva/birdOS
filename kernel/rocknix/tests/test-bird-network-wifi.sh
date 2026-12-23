@@ -34,6 +34,8 @@ case "$*" in
 	'radio wifi on'|'device set wlan0 managed yes') exit 0 ;;
 	'-w 5 device wifi rescan ifname wlan0') exit 0 ;;
 	'-t -f IN-USE,SIGNAL,SECURITY,SSID-HEX device wifi list ifname wlan0 --rescan no')
+		# As on the handheld: nothing to list until the scan has ended.
+		[ "$BIRD_WIFI_TEST_MODE" = no-scan ] || [ -e "$STATE/scan-ended" ] || exit 0
 		cat "$STATE/scan"
 		;;
 	'connection load '*)
@@ -60,8 +62,22 @@ case "$*" in
 esac
 EOF
 cat >"$TMP/bin/iwctl" <<'EOF'
-#!/bin/sh
-printf '%s\n' '  wlan0  station'
+#!/bin/bash
+# The scan starts a few looks after it was asked for, then takes some more.
+STATE=$BIRD_WIFI_TEST_STATE
+case "$*" in
+	'station wlan0 show')
+		printf 'look\n' >>"$STATE/looks"
+		looks=$(wc -l <"$STATE/looks")
+		scanning=no
+		if [ "$BIRD_WIFI_TEST_MODE" != no-scan ]; then
+			[ "$looks" -le 3 ] || scanning=yes
+			[ "$looks" -le 6 ] || { scanning=no; : >"$STATE/scan-ended"; }
+		fi
+		printf '            Scanning              %s   \n' "$scanning"
+		;;
+	*) printf '%s\n' '  wlan0  station' ;;
+esac
 EOF
 cat >"$TMP/bin/rfkill" <<'EOF'
 #!/bin/sh
@@ -147,6 +163,15 @@ grep -Fq 'result=listed networks=7' "$TMP/scan/network.log" || fail 'scan log'
 for name in Home Cafe Free Office; do
 	! grep -Fq "$name" "$TMP/scan/network.log" || fail 'network names stay out of the log'
 done
+
+grep -Fq 'step=wifi-scan-wait result=finished' "$TMP/scan/network.log" || fail 'scan waits for the end'
+
+# A scan that never shows is not waited for forever; what is known is listed.
+mkdir -p "$TMP/scan-unseen/state"
+printf ' :40:WPA2:%s\n' "$(hex Home)" >"$TMP/scan-unseen/state/scan"
+run scan-unseen no-scan 0 wifi-scan
+[ "$(cat "$TMP/scan-unseen/out")" = "$(printf '0\t40\tpsk\t%s' "$(hex Home)")" ] || fail 'unseen scan answer'
+grep -Fq 'step=wifi-scan-wait result=not-started' "$TMP/scan-unseen/network.log" || fail 'unseen scan gives up'
 
 # No NetworkManager and no radio are different answers, and print nothing.
 run scan-nm-down nm-down 1 wifi-scan

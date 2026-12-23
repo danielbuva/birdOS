@@ -294,6 +294,29 @@ wifi_stack_ready() {
 	[ "$status" -eq 0 ]
 }
 
+# "nmcli device wifi rescan" only asks for a scan and returns at once. The
+# list is complete when IWD's scan, which starts up to 5 s later while the
+# radio is new and lasts about 5 s, has ended. "wifi list --rescan yes" is no
+# substitute: on C it answered empty when cold and then hit its own 15 s limit.
+# Bounded to about 8 s without a scan and 16 s in all.
+wait_for_scan() {
+	local state seen=0 result=timeout round
+	for ((round = 1; round <= 60; round++)); do
+		state=$(bounded_command 0.5s "$IWCTL_PROGRAM" station "$WIFI_DEV" show 2>/dev/null) || state=
+		if [[ $state =~ Scanning[[:space:]]+yes ]]; then
+			seen=1
+		elif [ "$seen" = 1 ] && [[ $state =~ Scanning[[:space:]]+no ]]; then
+			result=finished
+			break
+		elif [ "$seen" = 0 ] && [ "$round" -ge 30 ]; then
+			result=not-started
+			break
+		fi
+		"$USLEEP_PROGRAM" 200000
+	done
+	printf 'Bird network step=wifi-scan-wait result=%s rounds=%s\n' "$result" "$round"
+}
+
 # One line per network: in-use (0/1), signal, open|psk|sae|other, SSID hex.
 # The strongest entry per name wins; hidden networks have no name to list.
 wifi_scan() {
@@ -323,6 +346,7 @@ wifi_scan() {
 		"$USLEEP_PROGRAM" 500000
 	done
 	printf 'Bird network step=wifi-rescan status=%s\n' "$status"
+	wait_for_scan
 	status=0
 	line=$(bounded_command 4s "$NMCLI_PROGRAM" -t -f IN-USE,SIGNAL,SECURITY,SSID-HEX \
 		device wifi list ifname "$WIFI_DEV" --rescan no 2>/dev/null) || status=$?
