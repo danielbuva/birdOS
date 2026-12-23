@@ -5,7 +5,10 @@
  * Once the highlight has rested on a game that has a picture, the list slides
  * to the left and a panel opens at its right side. It stays open, also for games
  * without a picture, until the list is left. The scraper app makes the files.
- * Without that app nothing here opens a file or waits for anything. */
+ * Without that app nothing here opens a file or waits for anything.
+ *
+ * Two other choices of the setting: the picture dark behind the menu in place of
+ * the wallpaper, and small ones in the rows. */
 
 #define PICTURE_REST_MS 120U  /* a list being scrolled loads nothing */
 #define SLIDE_MS 180U
@@ -44,7 +47,7 @@ static u64 slide_started_ms;
 static u64 slide_next_ms;
 
 static __attribute__((noinline, minsize)) int view_takes_pictures(void) {
-    return pictures_installed && pictures_mode != PICTURES_OFF &&
+    return pictures_installed && pictures_mode < PICTURES_OFF &&
            (view == VIEW_GAMES || view == VIEW_FAVORITES || view == VIEW_RECENT);
 }
 
@@ -119,30 +122,36 @@ static __attribute__((noinline, minsize)) int open_art(const char *system) {
     return art_pix_fd >= 0;
 }
 
-/* One read for the picture and one short one for the details. */
-static __attribute__((noinline, minsize)) void read_picture(u32 item) {
+/* What the scraper has on a game. Reads a table only for another system. */
+static __attribute__((noinline, minsize)) const struct art_entry *entry_of_game(u32 item) {
     char system[sizeof(art_system)];
     const char *path;
     const struct art_entry *entry;
-    picture_item = item;
-    picture_width = picture_height = 0U;
-    picture_has_about = 0;
-    if (item == ITEM_NONE) return;
+    if (item >= ITEM_MEDIA) return 0;
     path = catalog_entry_path(item);
     if (!string_starts_with(path, CATALOG_GAME_ROOT "/") ||
         !art_system_of(path, system) || !open_art(system))
-        return;
+        return 0;
     entry = art_find(art_table, art_hash(path));
+    return entry && entry->width <= PICTURE_MAX_WIDTH &&
+           entry->height <= PICTURE_MAX_HEIGHT ? entry : 0;
+}
+
+/* One read for the picture and one short one for the details. */
+static __attribute__((noinline, minsize)) void read_picture(u32 item) {
+    const struct art_entry *entry = entry_of_game(item);
+    picture_item = item;
+    picture_width = picture_height = 0U;
+    picture_has_about = 0;
     if (!entry) return;
-    if (entry->width && entry->height && entry->width <= PICTURE_MAX_WIDTH &&
-        entry->height <= PICTURE_MAX_HEIGHT &&
+    if (entry->width && entry->height &&
         read_exact(art_pix_fd, picture_blocks,
                    art_bytes(entry->width, entry->height),
                    art_offset(entry, 0)) == 0) {
         picture_width = entry->width;
         picture_height = entry->height;
     }
-    picture_has_about = entry->about &&
+    picture_has_about = pictures_mode == PICTURES_BESIDE && entry->about &&
         read_exact(art_pix_fd, &picture_about, sizeof(picture_about),
                    (u64)entry->about * ART_UNIT) == 0;
 }
@@ -325,18 +334,236 @@ static __attribute__((noinline, minsize)) void close_beside(void) {
     restore_beside_background();
     beside = BESIDE_CLOSED;
     frame_x = FRAME_HOME_X;
+}
+
+/* ---- behind the menu ---- */
+
+/* Everything the closed menu leaves free, row by row, in one packed run. */
+#define WALLPAPER_PIXELS (RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT - \
+    MENU_TOP_BAR_WIDTH * (MENU_TOP_BAR_H + MENU_CONTENT_H + MENU_SHADOW_H))
+static u32 wallpaper[WALLPAPER_PIXELS];
+static int wallpaper_kept;
+static u32 behind_width, behind_height; /* of the picture, decoded in canvas */
+
+/* Between two colors, by 32nds. */
+static inline u32 blend(u32 a, u32 b, u32 share) {
+    u32 rb = ((a & 0xff00ffU) * (32U - share) + (b & 0xff00ffU) * share) >> 5;
+    u32 g = ((a & 0xff00U) * (32U - share) + (b & 0xff00U) * share) >> 5;
+    return (rb & 0xff00ffU) | (g & 0xff00U);
+}
+
+/* A row of the screen from the picture: it fills the screen, keeps its shape,
+ * and is dark enough for the menu and the help line to stand out. */
+static __attribute__((noinline)) void scale_behind(u32 *out, u32 y) {
+    u32 line[PICTURE_MAX_WIDTH + 1U];
+    const u32 *from;
+    u32 across = (behind_width << 16) / RG34XX_FB_WIDTH;
+    u32 step = (behind_height << 16) / RG34XX_FB_HEIGHT;
+    u32 at, below;
+    if (across < step) step = across;
+    at = ((behind_height << 16) - step * RG34XX_FB_HEIGHT) / 2U + step * y;
+    from = (const u32 *)canvas + (at >> 16) * behind_width;
+    below = (at >> 16) + 1U < behind_height ? behind_width : 0U;
+    for (u32 x = 0U; x < behind_width; x++) {
+        u32 c = blend(from[x], from[x + below], at >> 11 & 31U);
+        line[x] = ((c & 0xff00ffU) * 3U >> 3 & 0xff00ffU) | ((c & 0xff00U) * 3U >> 3 & 0xff00U);
+    }
+    line[behind_width] = line[behind_width - 1U];
+    at = ((behind_width << 16) - step * RG34XX_FB_WIDTH) / 2U;
+    for (u32 x = 0U; x < RG34XX_FB_WIDTH; x++, at += step)
+        out[x] = blend(line[at >> 16], line[(at >> 16) + 1U], at >> 11 & 31U);
+}
+
+/* The two strips of the footer that are redrawn under changing text. */
+static u64 *footer_strip(int y) {
+    if ((y >= MENU_STATUS_Y && y < MENU_STATUS_Y + MENU_STATUS_H) ||
+        (y >= MENU_HELP_Y && y < MENU_HELP_Y + MENU_STATUS_H))
+        return footer_background + (u32)(y - MENU_FOOTER_Y) * (MENU_TOP_BAR_WIDTH / 2U);
+    return 0;
+}
+
+#define WALLPAPER_KEEP 0
+#define WALLPAPER_RESTORE 1
+#define WALLPAPER_PICTURE 2
+static __attribute__((noinline)) void move_wallpaper(int what) {
+    u64 line[RG34XX_FB_WIDTH / 2U];
+    u64 *kept = (u64 *)wallpaper;
+    for (int y = 0; y < (int)RG34XX_FB_HEIGHT; y++) {
+        volatile u64 *row = (volatile u64 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+        u64 *strip = footer_strip(y);
+        int covered = (y >= MENU_TOP_BAR_Y && y < MENU_TOP_BAR_Y + MENU_TOP_BAR_H) ||
+                      (y >= MENU_CONTENT_Y && y < MENU_CONTENT_Y + MENU_CONTENT_H + MENU_SHADOW_H);
+        if (what == WALLPAPER_PICTURE) scale_behind((u32 *)line, (u32)y);
+        for (u32 x = 0U; x < RG34XX_FB_WIDTH / 2U; x++) {
+            u32 middle = x - FRAME_HOME_X / 2U;
+            if (middle < MENU_TOP_BAR_WIDTH / 2U) {
+                if (covered) {
+                    x += MENU_TOP_BAR_WIDTH / 2U - 1U;
+                    continue;
+                }
+                if (strip) { /* there is text on the screen */
+                    if (what == WALLPAPER_KEEP) *kept++ = strip[middle];
+                    else strip[middle] = what == WALLPAPER_PICTURE ? line[x] : *kept++;
+                    continue;
+                }
+            }
+            if (what == WALLPAPER_KEEP) *kept++ = row[x];
+            else row[x] = what == WALLPAPER_PICTURE ? line[x] : *kept++;
+        }
+    }
+    if (what == WALLPAPER_KEEP) return;
+    BIRD_PROFILE_RECTANGLE(0, 0, RG34XX_FB_WIDTH, MENU_TOP_BAR_Y);
+}
+
+static __attribute__((noinline, minsize)) void show_wallpaper(int what) {
+    struct launcher_palette palette;
+    load_launcher_palette(&palette);
+    move_wallpaper(what);
+    footer_background_captured = 1;
+    redraw_pending_status_region(&palette);
+    redraw_help_region(&palette);
+}
+
+static void show_behind(void) { show_wallpaper(WALLPAPER_PICTURE); }
+
+static void restore_wallpaper(void) {
+    if (!behind) return;
+    behind = 0;
+    show_wallpaper(WALLPAPER_RESTORE);
+}
+
+static __attribute__((noinline, minsize)) void start_behind(void) {
+    if (static_base_is_available()) return; /* its footer strips are not kept yet */
+    if (!wallpaper_kept) {
+        /* Without artwork the strips are filled with one color. */
+        for (u32 i = 0U; !footer_background_captured && i < sizeof(footer_background) / 8U; i++)
+            footer_background[i] = (u64)BIRD_BACKGROUND_FILL << 32 | BIRD_BACKGROUND_FILL;
+        move_wallpaper(WALLPAPER_KEEP);
+        wallpaper_kept = 1;
+    }
+    behind_width = picture_width;
+    behind_height = picture_height;
+    art_draw((u32 *)canvas, picture_width, picture_blocks, picture_width, picture_height);
+    behind = 1;
+    show_behind();
+}
+
+/* ---- small in the rows ---- */
+
+static struct row_picture {
+    u32 item; /* plus one, so that nothing read is 0 */
+    u32 width, height;
+    u32 pixel[ROW_PICTURE_WIDTH * ROW_PICTURE_HEIGHT];
+} row_picture[MENU_PAGE_ROWS];
+
+static void draw_row_picture(u32 item, u32 screen_row) {
+    const struct row_picture *picture = &row_picture[screen_row];
+    int y = MENU_CONTENT_Y + (int)screen_row * MENU_ROW_SPACING;
+    int x, height = (int)picture->height, first;
+    if (picture->item != item + 1U || !height) return;
+    y += (MENU_ROW_H - height) / 2;
+    x = MENU_ROW_LEFT + ROW_PICTURE_X + (ROW_PICTURE_WIDTH - (int)picture->width) / 2;
+    BIRD_PROFILE_RECTANGLE(x, y, (int)picture->width, height);
+    first = y;
+    if (framebuffer_path == FRAMEBUFFER_PATH_RETURN) {
+        if (!clip_return_rows(&y, &height)) return;
+        first = first > return_y ? 0 : return_y - first;
+    } else {
+        first = 0;
+    }
+    for (int row = 0; row < height; row++) {
+        const u32 *from = picture->pixel + (u32)(first + row) * picture->width;
+        volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)(y + row) * RG34XX_FB_STRIDE) + x;
+        for (u32 i = 0U; i < picture->width; i++) to[i] = from[i];
+    }
+}
+
+/* The first row on the screen that still waits for its picture. */
+static __attribute__((noinline, minsize)) u32 row_without_picture(void) {
+    u32 first = viewport_first(view, selection), count = current_count();
+    for (u32 row = 0U; row < MENU_PAGE_ROWS && first + row < count; row++)
+        if (row_picture[row].item != item_on_row(first + row) + 1U) return row;
+    return MENU_PAGE_ROWS;
+}
+
+/* One row for each turn of the loop, so a press never waits for a page. */
+static __attribute__((noinline, minsize)) void read_row_picture(u32 row) {
+    u32 small[(PICTURE_MAX_WIDTH / 4U) * (PICTURE_MAX_HEIGHT / 4U)];
+    struct row_picture *picture = &row_picture[row];
+    const struct art_entry *entry;
+    u32 item, from_width, from_height;
+    if (row >= MENU_PAGE_ROWS) return;
+    item = item_on_row(viewport_first(view, selection) + row);
+    picture->item = item + 1U;
+    picture->width = picture->height = 0U;
+    entry = entry_of_game(item);
+    if (!entry || !entry->width || !entry->height) return;
+    from_width = art_small(entry->width);
+    from_height = art_small(entry->height);
+    if (read_exact(art_pix_fd, picture_blocks, art_bytes(from_width, from_height),
+                   art_offset(entry, 1)) < 0)
+        return;
+    art_draw(small, from_width, picture_blocks, from_width, from_height);
+    picture->width = ROW_PICTURE_WIDTH;
+    picture->height = (ROW_PICTURE_WIDTH * from_height + from_width / 2U) / from_width;
+    if (picture->height > ROW_PICTURE_HEIGHT) {
+        picture->height = ROW_PICTURE_HEIGHT;
+        picture->width = (ROW_PICTURE_HEIGHT * from_width + from_height / 2U) / from_height;
+    }
+    if (!picture->width) picture->width = 1U;
+    if (!picture->height) picture->height = 1U;
+    /* Each pixel is the mean of what it covers. */
+    for (u32 y = 0U; y < picture->height; y++)
+        for (u32 x = 0U; x < picture->width; x++) {
+            u32 y0 = y * from_height / picture->height, y1 = (y + 1U) * from_height / picture->height;
+            u32 x0 = x * from_width / picture->width, x1 = (x + 1U) * from_width / picture->width;
+            u32 red = 0U, green = 0U, blue = 0U, count;
+            if (y1 == y0) y1++;
+            if (x1 == x0) x1++;
+            count = (y1 - y0) * (x1 - x0);
+            for (u32 v = y0; v < y1; v++)
+                for (u32 u = x0; u < x1; u++) {
+                    u32 c = small[v * from_width + u];
+                    red += c >> 16 & 255U;
+                    green += c >> 8 & 255U;
+                    blue += c & 255U;
+                }
+            picture->pixel[y * picture->width + x] =
+                red / count << 16 | green / count << 8 | blue / count;
+        }
+    draw_row_picture(item, row);
+}
+
+/* ---- together ---- */
+
+static __attribute__((noinline, minsize)) void forget_pictures(void) {
+    picture_item = picture_rest_item = PICTURE_NOT_READ;
+    for (u32 row = 0U; row < MENU_PAGE_ROWS; row++) row_picture[row].item = 0U;
+}
+
+static __attribute__((noinline, minsize)) void leave_pictures(void) {
+    if (!beside && !behind && !art_system[0]) return;
+    close_beside();
+    restore_wallpaper();
     picture_item = PICTURE_NOT_READ;
     close_art();
     discard_pages(canvas, sizeof(canvas));
     discard_pages(art_table, sizeof(art_table));
 }
 
-/* After a game or an app the menu comes back with the panel open, as it was,
- * and its picture follows as soon as the start-up work is done. */
-static __attribute__((noinline, minsize)) void restore_beside(void) {
+static int picture_wanted(void) {
+    return pictures_mode == PICTURES_ROWS ? row_without_picture() < MENU_PAGE_ROWS
+                                          : selected_game() != picture_item;
+}
+
+/* After a game or an app the menu comes back with the panel open, as it was.
+ * Pictures follow as soon as the start-up work is done. */
+static __attribute__((noinline, minsize)) void restore_pictures(void) {
     if (!view_takes_pictures()) return;
-    beside = BESIDE_OPEN;
-    frame_x = FRAME_ASIDE_X;
+    if (pictures_mode == PICTURES_BESIDE) {
+        beside = BESIDE_OPEN;
+        frame_x = FRAME_ASIDE_X;
+    }
     picture_rest_item = selected_game();
     picture_due_ms = 0U;
 }
@@ -349,7 +576,7 @@ static __attribute__((noinline, minsize)) u64 picture_poll_timeout(u64 timeout_m
     } else {
         if (!storage_ready || !view_takes_pictures()) return timeout_ms;
         item = selected_game();
-        if (item == picture_item) {
+        if (!picture_wanted()) {
             picture_rest_item = item;
             return timeout_ms;
         }
@@ -382,15 +609,22 @@ static __attribute__((noinline, minsize)) int service_pictures(long poll_result)
         return 1;
     }
     if (poll_result != 0 || !storage_ready || !view_takes_pictures() ||
-        selected_game() == picture_item || selected_game() != picture_rest_item ||
+        !picture_wanted() || selected_game() != picture_rest_item ||
         boot_ms() < picture_due_ms)
         return 0;
-    if (pictures_mode == SETTING_UNKNOWN) {
-        pictures_mode = read_setting(SETTING_PICTURES);
-        if (pictures_mode == PICTURES_OFF) return 1;
+    if (pictures_mode == PICTURES_ROWS) {
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        read_row_picture(row_without_picture());
+        framebuffer_barrier();
+        return 1;
     }
     read_picture(picture_rest_item);
-    if (beside) {
+    if (pictures_mode == PICTURES_BEHIND) {
+        BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+        if (picture_width) start_behind();
+        else restore_wallpaper();
+        framebuffer_barrier();
+    } else if (beside) {
         BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
         show_panel();
         framebuffer_barrier();

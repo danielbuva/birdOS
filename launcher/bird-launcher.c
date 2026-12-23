@@ -498,7 +498,7 @@ struct frame_resume_state {
     u32 recent_items[RECENT_MAX];
     u32 favorite_place_count;
     u32 favorite_places[FAVORITE_PLACES_MAX];
-    u32 beside; /* the list stood left, with a picture */
+    u32 pictures; /* the list showed pictures */
     /* Read one extra byte to reject trailing data even for a full card. */
     u8 favorites[CATALOG_FAVORITES_BYTES + 1U];
 };
@@ -644,17 +644,23 @@ static u32 menu_node_count = MENU_NODE_COUNT;
 static char app_rows_text[8193];
 static u32 app_rows_tag; /* 0: none */
 static int pictures_installed; /* the scraper is one of them */
+/* The choices of the setting, in the order of menu.tsv. */
+#define PICTURES_BESIDE 0U
+#define PICTURES_BEHIND 1U
+#define PICTURES_ROWS 2U
+#define PICTURES_OFF 3U
+static u32 pictures_mode;
 #define BESIDE_CLOSED 0
 #define BESIDE_SLIDING 1
 #define BESIDE_OPEN 2
 static int beside;
+static int behind; /* a picture stands in place of the wallpaper */
+static int view_takes_pictures(void);
 static int app_rows_read;
 /* A setting row shows its value once the card has been read. */
 static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
 #define SETTING_UNKNOWN 0xffU
-#define PICTURES_OFF 1U /* the second choice in menu.tsv */
-static u32 pictures_mode = SETTING_UNKNOWN; /* until a list is open */
 static int setting_failed;
 static char reserve_text[20];
 /* The root on each home tile, in reading order. */
@@ -3711,7 +3717,8 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
     state->catalog_id_b = catalog.id_b;
     state->favorites_bytes = catalog_favorites_bytes();
     state->scroll_offset = selected_text_scroll.offset;
-    state->beside = beside != BESIDE_CLOSED;
+    state->pictures = beside || (view_takes_pictures() &&
+                                pictures_mode != PICTURES_BESIDE);
     /* Opening something leaves the list as it is, so the next menu needs no
      * read. After a row of the tree it is read again: importing saves can
      * rename games. */
@@ -3851,7 +3858,7 @@ static void restore_frame_resume_snapshot(
     frame_recovery_snapshot_restored = 1;
 }
 
-static void restore_beside(void);
+static void restore_pictures(void);
 
 static u32 restore_frame_resume_candidate(
     const struct frame_resume_state *state) {
@@ -3859,7 +3866,7 @@ static u32 restore_frame_resume_candidate(
      * Input may still be missing. Never publish an interactive row then. */
     if (input_fd < 0) return FRAME_RECOVERY_MISMATCH;
     restore_frame_resume_snapshot(state);
-    if (state->beside) restore_beside();
+    if (state->pictures) restore_pictures();
     return FRAME_RECOVERY_REBUILT;
 }
 
@@ -4433,10 +4440,10 @@ static void draw_item_text(int x, int y, const char *text, u32 value) {
 }
 
 static void draw_item_text_window(int x, int y, const char *text,
-                                  u32 length, u32 offset, u32 value) {
+                                  u32 length, u32 offset, u32 value, u32 letters) {
     u32 index;
     u32 cycle = length + MENU_SCROLL_GAP;
-    for (index = 0U; index < MENU_LIST_TEXT_LIMIT; index++) {
+    for (index = 0U; index < letters; index++) {
         u32 source = offset + index;
         char character;
         if (!offset && source >= length) break;
@@ -4951,6 +4958,26 @@ static const char *current_selected_text(void) {
     return item_name(item_on_row(selection));
 }
 
+/* Small pictures in the rows move the names to the right. */
+#define ROW_PICTURE_X 8
+#define ROW_PICTURE_WIDTH 36
+#define ROW_PICTURE_HEIGHT 28
+#define ROW_PICTURE_LETTERS 2U
+
+static int rows_have_pictures(void) {
+    return pictures_mode == PICTURES_ROWS && view_takes_pictures();
+}
+
+static int row_text_x(void) {
+    return MENU_TEXT_X + (rows_have_pictures() ? ROW_PICTURE_WIDTH + 4 : 0);
+}
+
+static u32 row_text_limit(void) {
+    return MENU_LIST_TEXT_LIMIT - (rows_have_pictures() ? ROW_PICTURE_LETTERS : 0U);
+}
+
+static void draw_row_picture(u32 item, u32 screen_row);
+
 static void reset_selected_text_scroll(void) {
     selected_text_scroll.text = 0;
     selected_text_scroll.deadline_ms = 0U;
@@ -4974,14 +5001,14 @@ static void bind_selected_text_scroll(const char *text) {
     selected_text_scroll.selection = selection;
     selected_text_scroll.context = context;
     selected_text_scroll.length = length;
-    if (length <= MENU_LIST_TEXT_LIMIT) return;
+    if (length <= row_text_limit()) return;
     selected_text_scroll.deadline_ms = boot_ms() +
                                        MENU_SCROLL_INITIAL_DELAY_MS;
 }
 
 static void restore_selected_text_scroll(u32 offset) {
     bind_selected_text_scroll(current_selected_text());
-    if (selected_text_scroll.length > MENU_LIST_TEXT_LIMIT &&
+    if (selected_text_scroll.length > row_text_limit() &&
         offset < selected_text_scroll.length + MENU_SCROLL_GAP)
         selected_text_scroll.offset = offset;
     else
@@ -5011,12 +5038,12 @@ static void draw_list_row(u32 item_index, u32 screen_row,
     }
     if (is_selected && selected_text_scroll.text == name &&
         selected_text_scroll.offset)
-        draw_item_text_window(MENU_TEXT_X, y, name,
+        draw_item_text_window(row_text_x(), y, name,
                               selected_text_scroll.length,
-                              selected_text_scroll.offset, tone);
+                              selected_text_scroll.offset, tone, row_text_limit());
     else
-        draw_item_text_limited(MENU_TEXT_X, y, name, tone,
-                               MENU_LIST_TEXT_LIMIT);
+        draw_item_text_limited(row_text_x(), y, name, tone, row_text_limit());
+    if (rows_have_pictures()) draw_row_picture(item, screen_row);
     if (view != VIEW_FAVORITES && is_item_favorite(item))
         draw_text(MENU_CONTENT_RIGHT - 18,
                   y, "*", MENU_LABEL_SCALE,
@@ -5274,6 +5301,7 @@ static void redraw_battery_region(const struct launcher_palette *palette) {
 }
 
 static void show_panel(void);
+static void show_behind(void);
 
 static void draw_screen(void) {
     struct launcher_palette palette;
@@ -5286,18 +5314,18 @@ static void draw_screen(void) {
     draw_pending_status(&palette);
     draw_help(&palette);
     if (beside) show_panel();
+    if (behind) show_behind();
     pending_render_invalid = 0U;
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
 }
 
-static int view_takes_pictures(void);
-static void close_beside(void);
+static void leave_pictures(void);
 
 static void draw_interactive_screen(void) {
     struct launcher_palette palette;
-    if (beside && !view_takes_pictures()) close_beside();
+    if (pictures_installed && !view_takes_pictures()) leave_pictures();
     load_launcher_palette(&palette);
     /* The surrounding backdrop is already authoritative while the launcher
      * owns the framebuffer. Repaint only the fixed opaque chrome and dynamic
@@ -5509,11 +5537,11 @@ static void draw_selected_text_scroll(const char *text,
     int y = MENU_CONTENT_Y + 5 +
             (int)(selection - viewport_first(view, selection)) *
                 MENU_ROW_SPACING;
-    rectangle(MENU_TEXT_X, y, MENU_TEXT_WINDOW_WIDTH,
+    rectangle(row_text_x(), y, (int)row_text_limit() * 6 * MENU_ITEM_SCALE_X,
               MENU_TEXT_WINDOW_H, palette->selected);
-    draw_item_text_window(MENU_TEXT_X, y, text,
+    draw_item_text_window(row_text_x(), y, text,
                           selected_text_scroll.length,
-                          selected_text_scroll.offset, palette->ink);
+                          selected_text_scroll.offset, palette->ink, row_text_limit());
 }
 
 static int service_selected_text_scroll(void) {
@@ -6279,7 +6307,10 @@ static __attribute__((noinline, minsize)) void read_app_rows(void) {
 
 static __attribute__((noinline, minsize)) void read_card_menu(void) {
     char text[4097];
-    if (storage_ready) read_app_rows();
+    if (storage_ready) {
+        read_app_rows();
+        if (pictures_installed) pictures_mode = read_setting(SETTING_PICTURES);
+    }
     if (!storage_ready || (menu_hidden & 1U)) return;
     menu_hidden = 1U;
     read_home_tiles();
@@ -7557,7 +7588,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
         load_favorites();
     }
     if (recent_loaded) load_recent();
-    picture_item = picture_rest_item = PICTURE_NOT_READ;
+    forget_pictures();
     follow_catalog_change(&previous, listed, origin_listed);
     refresh_menu();
     preserve_early_handoff_state();
@@ -8432,6 +8463,7 @@ static int application(void) {
     if (!STORAGE_READY_SIGNAL[0]) {
         catalog_load_runtime_once();
         read_app_rows();
+        if (pictures_installed) pictures_mode = read_setting(SETTING_PICTURES);
     }
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
     frame_resume_snapshot_ready =

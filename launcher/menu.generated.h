@@ -227,6 +227,8 @@ static const struct menu_choice menu_passthrough_choice[] = {
 };
 static const struct menu_choice menu_pictures_choice[] = {
     {"BESIDE", "", "A GAME'S PICTURE, LIST AT LEFT"},
+    {"BEHIND", "behind", "A GAME'S PICTURE BEHIND IT"},
+    {"IN ROWS", "rows", "SMALL, BESIDE EVERY NAME"},
     {"OFF", "off", "ONLY THE LIST"},
 };
 static const struct menu_choice menu_tile_1_choice[] = {
@@ -281,7 +283,7 @@ static const struct menu_setting menu_setting[SETTING_COUNT] = {
     [SETTING_PICTURES] = {
         "/storage/bird-data/Bird/state/pictures",
         "/storage/bird-data/Bird/state/pictures.new",
-        menu_pictures_choice, 2U},
+        menu_pictures_choice, 4U},
     [SETTING_TILE_1] = {
         "/storage/bird-data/Bird/state/home-tiles",
         "/storage/bird-data/Bird/state/home-tiles.new",

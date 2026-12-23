@@ -99,6 +99,8 @@ power-mode	word	SAVER	saver	LONGER BATTERY, NEXT GAME
 charge-limit	battery	-	-	CHARGING STOPS HERE
 passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
 pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
+pictures	word	BEHIND	behind	A GAME'S PICTURE BEHIND IT
+pictures	word	IN ROWS	rows	SMALL, BESIDE EVERY NAME
 pictures	word	OFF	off	ONLY THE LIST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
