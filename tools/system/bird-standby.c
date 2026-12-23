@@ -40,6 +40,9 @@
 #define SWAY "/usr/bin/swaymsg"
 #define SWAY_SOCKET "/run/0-runtime-dir/sway-ipc.0.sock"
 #define LOG "/storage/bird-data/Bird/log/suspend-latest.log"
+#define CHOICES "/storage/bird-data/Bird/state"
+#define RESUME CHOICES "/resume"
+#define OSD RUN "/osd-target"
 #define CONFIG "/storage/.config/system/configs/system.cfg"
 #define POWER "/sys/class/power_supply"
 #define PANEL "/sys/class/backlight/backlight"
@@ -53,7 +56,7 @@
 
 enum policy { STOCK, GUARD, NATIVE };
 struct settings {
-    bool enabled, timed, park, dpms, deep;
+    bool enabled, timed, park, dpms, deep, resume;
     int delay, running;
 };
 struct snapshot {
@@ -74,6 +77,7 @@ static volatile sig_atomic_t wake = -1;
 static int events = -1, inputs = -1, sessions = -1;
 static int grabs[64], pad_index = -1;
 static bool paused;
+static bool off; /* the power button is held: switch off now */
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
 
@@ -162,7 +166,7 @@ static int lock(const char *path, int flags)
  * settings, including when storage has just been recovered. */
 static struct settings settings(void)
 {
-    struct settings s = { true, true, true, true, true, 900, 900 };
+    struct settings s = { true, true, true, true, true, true, 900, 900 };
     FILE *file = fopen(CONFIG, "re");
     char *line = NULL;
     size_t cap = 0;
@@ -196,6 +200,16 @@ static struct settings settings(void)
     free(line);
     fclose(file);
     return s;
+}
+
+/* What the menu's own rows say (docs/MENU.md), read once for each sleep. */
+static void choices(struct settings *s)
+{
+    char text[8];
+    int minutes = get(CHOICES "/off-after", text, sizeof(text)) ? number(text, 0) : 0;
+    if (minutes > 0 && minutes <= 24 * 60)
+        s->delay = s->running = minutes * 60;
+    s->resume = !get(CHOICES "/resume-game", text, sizeof(text)) || strcmp(text, "off");
 }
 
 /* The display is always card1, and only the HDMI display tree has this
@@ -276,6 +290,17 @@ static bool waking(void)
 {
     struct pollfd p = { .fd = wake, .events = POLLIN };
     return interrupted || (wake >= 0 && poll(&p, 1, 0) != 0);
+}
+
+/* What woke us, once it was only the held button. A wake beside it wins. */
+static bool held(void)
+{
+    char said[16];
+    ssize_t n = interrupted ? 0 : read(wake, said, sizeof(said));
+    for (ssize_t i = 0; i < n; i++)
+        if (said[i] != 'o')
+            return false;
+    return n > 0;
 }
 
 /* Only fixed executables and arguments. Bound a late audio service,
@@ -696,12 +721,53 @@ static bool saves_complete(void)
     return !closedir(dir) && ok;
 }
 
+/* The game that is running, for the next start: the last line of the log the
+ * menu keeps (docs/RECENT_GAMES.md). Only RetroArch opens a game where it was
+ * left, and it can't do that for DOS. */
+static bool last_game(char *line, size_t size)
+{
+    char osd[16];
+    if (!exists(SESSION) || !get(OSD, osd, sizeof(osd)) || strcmp(osd, "retroarch"))
+        return false;
+    int fd = open(CHOICES "/recent.txt", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return false;
+    off_t end = lseek(fd, 0, SEEK_END);
+    ssize_t n = end < 0 ? -1 : pread(fd, line, size - 1, end < (off_t)size ? 0 : end - (off_t)size + 1);
+    close(fd);
+    while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+        n--;
+    if (n <= 0)
+        return false;
+    line[n] = 0;
+    char *start = strrchr(line, '\n');
+    start = start ? start + 1 : line;
+    memmove(line, start, strlen(start) + 1);
+    return !strncmp(line, "/storage/roms/", 14) && strncmp(line, "/storage/roms/DOS/", 18);
+}
+
+/* The menu opens that game at the next start and removes this first. A power
+ * cut before the shutdown has synced it only means that the menu comes up. */
+static void leave_note(const char *line)
+{
+    int fd = open(RESUME, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return;
+    bool ok = dprintf(fd, "%s\n", line) > 0;
+    if (close(fd) || !ok)
+        unlink(RESUME);
+}
+
 #include "bird-deep.h"
 
-static bool poweroff(enum policy policy)
+/* Asked for with the button, it goes ahead on a cable and with a TV, as
+ * Quit > Shutdown does. Saves are waited for either way. */
+static bool poweroff(enum policy policy, struct settings s)
 {
-    if (hdmi() || protected(policy) || waking())
+    char game[4600];
+    if ((!off && (hdmi() || protected(policy))) || waking())
         return false;
+    bool note = s.resume && last_game(game, sizeof(game));
     /* Give the normal foreground exit its full save grace before the
      * ordered shutdown. Never force power off on an ambiguous exit. */
     unpark();
@@ -715,13 +781,17 @@ static bool poweroff(enum policy policy)
         run(100000, true, SCOPE, "save");
     if (ok && !waking() && !exists(SESSION) && saves_complete()) {
         bool released = unmute();
-        if (!hdmi() && !protected(policy) && !waking() &&
+        if (note)
+            leave_note(game);
+        if ((off || (!hdmi() && !protected(policy))) && !waking() &&
             !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target"))
             return true;
+        if (note)
+            unlink(RESUME);
         if (released)
             run(1500, true, GAIN, "mute", saved.sink);
     }
-    if (!waking()) {
+    if (!off && !waking()) {
         pause_app();
         park();
         pause_sticks();
@@ -738,15 +808,17 @@ static bool standby(enum policy policy, struct settings s)
     watch();
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
-    boot_audio();
-    mute();
-    if (!waking())
-        park();
-    pause_sticks();
+    if (!off) {
+        boot_audio();
+        mute();
+        if (!waking())
+            park();
+        pause_sticks();
+    }
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
     int64_t limit = 0;
     unsigned refused = 0;
-    while (!waking()) {
+    while (!off && !waking()) {
         if (s.timed && !remaining(end)) {
             /* Sleep deeply instead of powering off, for a while. A cable
              * starts that while over. */
@@ -759,7 +831,7 @@ static bool standby(enum policy policy, struct settings s)
                 refused = deep_sleep(policy, left) ? 0 : refused + 1;
                 again = refused < 5;
             }
-            if (!again && poweroff(policy))
+            if (!again && poweroff(policy, s))
                 return true;
             end = now() + (again ? DEEP_SETTLE : 30000);
         }
@@ -769,7 +841,9 @@ static bool standby(enum policy policy, struct settings s)
         if (p[1].revents & POLLIN)
             changes();
     }
-    return false;
+    /* A save that failed lights the screen again instead. */
+    off = off || held();
+    return off && poweroff(policy, s);
 }
 
 static void clear_flags(void)
@@ -782,15 +856,20 @@ static void clear_flags(void)
 /* Dispatchers serialize only the short transition. The sleeper holds
  * the owner lock, never the dispatch lock, and waits on a private FIFO.
  * A wake opens no other process's files and never relies on a PID. */
+static void tell(const char *what)
+{
+    int fd = open(WAKE, O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)!write(fd, what, 1);
+        close(fd);
+    }
+}
+
 static int resume(int owner)
 {
     unlink(READY);
     if (owner < 0) {
-        int fd = open(WAKE, O_WRONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-        if (fd >= 0) {
-            (void)!write(fd, "w", 1);
-            close(fd);
-        }
+        tell("w");
         owner = lock(RUN "/standby.owner", 0);
         if (owner < 0)
             return 1;
@@ -823,7 +902,8 @@ int main(int argc, char **argv)
         return 2;
     bool button = argc == 3 && !strcmp(argv[2], "power");
     bool lid = argc == 4 && !strcmp(argv[2], "lid");
-    if (!button && !(lid && (!strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
+    off = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold");
+    if (!button && !off && !(lid && (!strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;
 
     umask(077);
@@ -836,21 +916,27 @@ int main(int argc, char **argv)
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
-    if (button && exists(LID))
+    if ((button || off) && exists(LID))
         return 0;
     int owner = lock(RUN "/standby.owner", LOCK_NB);
     if (owner < 0 && errno != EWOULDBLOCK)
         return 1;
+    /* The press already put it to sleep, unless that is switched off. */
+    if (off && owner < 0) {
+        tell("o");
+        return 0;
+    }
     if ((button && exists(BUTTON)) || (lid && !strcmp(argv[3], "open")))
         return resume(owner);
     struct settings s = settings();
-    if (!s.enabled)
+    choices(&s);
+    if (!s.enabled && !off)
         return 0;
     if (lid && !touch(LID))
         return 1;
-    if (owner < 0 || hdmi())
+    if (owner < 0 || (hdmi() && !off))
         return 0;
-    if (button && !touch(BUTTON))
+    if ((button || off) && !touch(BUTTON))
         return 1;
     unlink(READY);
     unlink(WAKE);
