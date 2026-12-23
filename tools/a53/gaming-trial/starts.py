@@ -62,7 +62,7 @@ def once(label, rel, kind):
     if kind != 'first':
         for x in find(): os.unlink(x)
         if RESUME: shutil.copytree(fix, S, dirs_exist_ok=True)
-    cache(f, kind != 'cold'); time.sleep(1); o['cached'] = cached(f); w = Panel({} if LOOK else None); w.start(); time.sleep(.3); t0 = now()
+    cache(f, kind != 'cold'); time.sleep(1); o['cached'] = cached(f); w = Panel({} if LOOK else None); w.start(); time.sleep(.3); t0 = now(); o['mono'] = round(t0*1000, 1)
     for n, b in (('bird-launch-request', f'1\nx\nG\n{f}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
     e = r(P+'initramfs-launcher.pid')   # only the first start after a boot has one
     if e and 'bird-launcher' in r(f'/proc/{e}/comm'): os.kill(int(e), signal.SIGTERM); o['by'] = 'menu'
