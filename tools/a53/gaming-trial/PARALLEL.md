@@ -36,9 +36,11 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 
 - F-Zero X in ParaLLEl loses half a second when the race loads and then stays at 58 to 60 pictures a
   second. Nobody steers, so both cores crash out at the same moment, and the presses fall in "Retire".
-- ParaLLEl always reports a sound rate of 32040. Mario Kart 64 plays at another one, so its speed from
-  sound samples reads 84%. The 100% is from pictures. `n64cmp.py` keeps time by that rate: its scenes
-  in Mario Kart 64 are 7 to 10 s apart between the cores.
+- The sound has the right pitch and speed in Mario Kart 64. The two recordings match best at the same pitch
+  (0.82, against 0.28 at 20% higher; Super Mario 64 0.96). ParaLLEl starts at 32,040 samples a second and
+  tells RetroArch the game's own rate once the game sets it. The meter read only the first one, which gave
+  84% from sound samples and scenes 7 to 10 s apart between the cores. The 100% is from pictures and right.
+  `run.c` follows the change now.
 - Eight pairs of pictures: a light blue outline around the car on F-Zero X's settings screen is wrong
   in ParaLLEl. No other fault seen.
 - The save file has one layout in both cores (296,960 bytes). Each leaves the other's new file as it
