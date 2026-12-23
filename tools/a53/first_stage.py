@@ -12,6 +12,7 @@ import sys
 import layout
 
 CHECK = Path(__file__).resolve().parents[2] / "kernel/uboot-fast/check"
+MODES = {"4x50": (4, 50), "4x25": (4, 25), "1x50": (1, 50), "1x25": (1, 25)}
 
 
 def profile_name(digest):
@@ -56,8 +57,34 @@ def summarize(hits, functions, sectors, fifo_words, delays, dma_bytes=0, descrip
                 hottest=dict(by_function.most_common(10)))
 
 
-def measure(folder):
+def image_work(images, stores, sectors, expected_copy, mode):
+    """Account for FIT data bytes and actual writes by memcpy or memmove."""
+    details = {}
+    payload = copied = writes = 0
+    for name, (data, block) in images.items():
+        counts = stores[name]
+        n = len(data)
+        moved = sum(size * number for size, number in counts.items())
+        if not n or moved not in (0, n) or (block is None and not moved):
+            raise ValueError(f"{name}: partial, missing or duplicate image copy")
+        details[name] = dict(image_bytes=n, read_sectors=None if block is None else (n + 511) // 512,
+                             copy_bytes=moved, stores_by_width=dict(counts))
+        payload += n
+        copied += moved
+        writes += sum(counts.values())
+    if copied != expected_copy or payload > sectors * 512:
+        raise ValueError("linked transfers disagree with FIT layout")
+    # One start, 4096 data bits spread across the lines, CRC16 and end.
+    # Excludes command, response, busy, setup and gaps between frames.
+    width, _ = MODES[mode]
+    return dict(card_mode=mode, sd_frame_clocks=sectors * (4096 // width + 18),
+                images=details, fit_payload_bytes=payload, fit_overhead_bytes=sectors * 512 - payload,
+                image_copy_bytes=copied, image_copy_stores=writes)
+
+
+def measure(folder, mode="4x50"):
     import unicorn
+    from unicorn import arm64_const as reg
     sys.path.insert(0, str(CHECK))
     import bl31
     from spl_card import Boot, MMC, sd, spl_marks
@@ -70,8 +97,21 @@ def measure(folder):
             self.words = 0
             self.delays = []
             self.first_request = None
+            self.stores = {}
+            for name, dest in sd.DIRECT:
+                start = dest or self.dtb
+                self.stores[name] = Counter()
+                self.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, self.store, user_data=name,
+                                 begin=start, end=start + len(self.images[name][0]) - 1)
             self.uc.hook_add(unicorn.UC_HOOK_CODE, self.visit, begin=BASE, end=BASE + SIZE - 1)
             super().load()
+
+        def store(self, cpu, access, addr, size, value, name):
+            # PIO also writes these ranges. Only count placement copies,
+            # including the forward memmove path that calls memcpy.
+            pc = cpu.reg_read(reg.UC_ARM64_REG_PC)
+            if any(start <= pc < start + length for start, length in movers):
+                self.stores[name][size] += 1
 
         def udelay(self):
             if self.result == "done":
@@ -90,11 +130,13 @@ def measure(folder):
 
     pkg = Package(folder)
     blob = pkg.spl + pkg.fit
-    import_module("fel-image").check(blob)
+    placement = import_module("fel-image").check(blob)
     if "bird_spl_record" in pkg.sym:
         pkg.entry = spl_marks.entry(pkg)
     elf = layout.inspect(folder / "spl.elf")
-    boot = Profile(pkg, sd.BOTH)
+    movers = [elf["functions"][name] for name in ("memcpy", "memmove")]
+    caps = next(key for key, spec in sd.MODES.items() if spec == (*MODES[mode], ()))
+    boot = Profile(pkg, caps)
     boot.check()
     atf, proper, dtb = (boot.images[k][0] for k in ("atf", "uboot", "fdt-1"))
     bl31_hash = hashlib.sha256(atf).hexdigest()
@@ -103,6 +145,8 @@ def measure(folder):
                        boot.words, boot.delays, boot.dma.bytes if boot.dma else 0,
                        sum(n for _, n, _, _ in boot.dma.tables) if boot.dma else 0)
     report.update(split_work(report["pc_visits"], boot.delays, boot.first_request))
+    report.update(image_work(boot.images, boot.stores, report["sectors"],
+                             placement["spl_copied_bytes"], mode))
     return dict(loader=hashlib.sha256(blob).hexdigest(), elf=elf["sha256"],
                 spl_profile=profile_name(elf["sha256"]), bl31=bl31_hash,
                 bl31_profile=profile_name(bl31_hash), **notices,
@@ -114,10 +158,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("package", type=Path, help="jump/build.sh output with loader.bin and spl.elf")
     p.add_argument("--against", type=Path, help="reference package, same simulated LPDDR4 and SDHC")
+    p.add_argument("--mode", choices=MODES, default="4x50", help="simulated SDHC lines x MHz on both sides")
     args = p.parse_args()
-    result = measure(args.package)
+    result = measure(args.package, args.mode)
     if args.against:
-        ref = measure(args.against)
+        ref = measure(args.against, args.mode)
         result = dict(before=ref, after=result,
                       change={k: v - ref[k] for k, v in result.items() if isinstance(v, int)})
     print(json.dumps(result, indent=2))

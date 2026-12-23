@@ -32,7 +32,7 @@ phase lead keeps this table true.
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
-| [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
+| [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, [first_stage.py](#split-u-boot-text) for linked work, card transfers and BL31 messages, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
 | Fewer libraries at each start ([first cuts](../../docs/COMPONENTS.md#first-cuts)) | `--arm cut` | [start-cost](#start-cost-isolated-lab-only): time, core time, page faults and mapped files of one program start. `tune.py profile` for the autostart steps, `load-map.py --system` for what each program opens | |
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
@@ -201,13 +201,15 @@ also includes read-only data, initialized data and trailing padding.
 ```sh
 python3 -B tools/a53/layout.py spl-fe50103b "$REFERENCE/spl.elf" --detail
 python3 -B tools/a53/layout.py spl-first-stage-1 "$CANDIDATE/spl.elf" --detail
+python3 -B tools/a53/layout.py spl-first-stage-2 "$SECOND/spl.elf" --detail
 python3 -B tools/a53/layout.py proper-stage-marks "$CANDIDATE/u-boot.elf" --detail
 python3 -B tools/a53/first_stage.py "$CANDIDATE" --against "$REFERENCE"
+python3 -B tools/a53/first_stage.py "$SECOND" --against "$CANDIDATE" --mode 4x50
 ```
 
-The last command uses the [linked SPL replay](../../kernel/uboot-fast/check/spl_card.py)
-with the same LPDDR4 model and a four-bit high-speed SDHC card on both
-sides. It accepts the exact `fe50103b` package or a direct FIT. It checks
+The last two commands use the [linked SPL replay](../../kernel/uboot-fast/check/spl_card.py)
+with the same LPDDR4 and SDHC models on both sides. The reader accepts
+the exact `fe50103b` package or a direct FIT. It checks
 the ELF against the packaged bytes and verifies the loaded data. It counts
 visits to instruction addresses in the SPL after `board_init_f` returns
 until BL31, including loops. `hottest` groups these by linked function.
@@ -225,6 +227,21 @@ descriptor tables. The two must account for exactly the sectors requested.
 compare the `spl-card-idma` profile with `spl-first-stage-1`. The model
 advances the engine one buffer per poll. Actual poll counts depend on
 the card. None of these counts model cache misses or device latency.
+
+Use `--mode` to give the card one or four lines at 25 or 50 MHz
+(`1x25`, `1x50`, `4x25` or the default `4x50`). Each run checks the
+linked driver's chosen width and divider. `sd_frame_clocks` counts only
+the [SD data frames](../../kernel/uboot-fast/jump/README.md#bus-time-in-ordinary-reads).
+Divide by the requested MHz for an ideal lower bound in microseconds.
+The real frequency and negotiated mode remain unknown.
+
+`images` reports each payload's bytes, separate sectors (`null` for an
+embedded image), and the number of placement stores by width in bytes.
+These are CPU writes to each image from linked `memmove` or `memcpy`.
+This excludes controller and FIFO writes and counts an overlapping
+move just once. The sum must agree with the independent FEL layout
+calculation. `fit_overhead_bytes` counts every transferred byte outside
+the three payloads, including repeated sectors and padding.
 
 The same command replays the [BL31 notices](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31)
 separately for the reference and quiet images. The profile keys cover

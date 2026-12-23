@@ -3,8 +3,9 @@
 **Host work on `codex/first-stage` from `c14b54f`, 23 December 2026.**
 [Loader 1](#decision-for-dani-on-loader-1) and
 [Loader 2](#decision-for-dani-on-loader-2) have each been built twice,
-checked and saved for review. Next is the offline study of the remaining
-work before proper. Each trial on B needs a separate decision by dani.
+checked and saved for review. The [offline study](#remaining-work-before-proper)
+now covers card modes and copy costs. The source review is next.
+Each trial on B needs a separate decision by dani.
 The installed and accepted loader remains `fe50103b`. No card or handheld
 is involved in this run.
 
@@ -40,6 +41,9 @@ placement and error paths. It cannot measure latency.
 | Counted | Short card waits, SPL `70f76880` | 39,744 bytes used, 1,216 spare. Six delay requests total 461 µs on the first ready reply, down 5,849 µs. Full attempt still requests 6,310 µs |
 | Counted | A53 instruction visits, same SDHC model | 6,625 before the first request and 78,038 from there to BL31. Total 84,663, up 76 from the DMA build. BL31, FIFO and DMA counts unchanged |
 | Counted | Loader 2, two identical full builds | 475,136 bytes. 42 RAM pairs, 42 SD cases, 176 extra DMA cases including two shared timeout checks, and 37 setup scripts passed |
+| Counted | A53 placement stores, all four negotiated modes | Accepted 431,209 byte stores. Loader 2 made 4,481 eight-byte stores, all for the control tree. Its 434,688 transferred bytes include 3,415 outside the payloads |
+| Counted | Loader 2 SD data frames, excluding commands and gaps | 884,658 clocks on four lines, 3,492,786 on one. Accepted 883,616 and 3,488,672 respectively |
+| Estimate | Loader 2 frame time at the requested rate | 17.69 ms at four lines and 50 MHz, 35.39 ms at four and 25, 69.86 ms at one and 50, 139.71 ms at one and 25 |
 | Estimate | Short card waits | Up to 6 ms from the brief. A second setup can cost more than the first saves |
 | Estimate | Card controller reads | About 30 ms saved from the brief. No real card used here |
 | Estimate | UART line time | About 20 ms for 231 bytes at 115,200 baud with 10 bits per byte. Device saving unmeasured |
@@ -539,6 +543,22 @@ loader trial with any other change. The files are offline proposals.
    If dark, dani puts B's card in the Mac reader for that restore.
    Recheck the full prefix, the menu and RAM. Return to `fe50103b`
    after the trial for normal updates. Adoption needs a separate decision.
+
+## Remaining work before proper
+
+I extended the [A53 reader](../tools/a53/README.md#split-u-boot-text)
+to replay the four possible width and clock combinations and count
+placement stores. On both the accepted and Loader 2 builds, every mode
+gave the same placement and sector counts as the other modes for that
+build. The register traces verify the selected divisors in the model.
+They tell us nothing about the clocks at B's or C's pins.
+
+In Loader 2 the calls to `memmove` still happen for all three images.
+At `0x24e5c` the linked `memcpy` compares the two addresses and returns
+immediately when they match. For the tree it takes the eight-byte loop
+at `0x24e84`. The observed stores matched the separate calculation from
+the FEL file check. FIT overhead consists of the four header sectors
+including the repeated first one, plus 1,367 bytes of sector tails.
 
 ## Host checks
 
