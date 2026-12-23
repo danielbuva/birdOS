@@ -1,0 +1,367 @@
+# How much Linux has to arrive before the menu?
+
+**Recommend one experiment. Send ext4 with JBD2, SquashFS and overlayfs as
+ordinary Linux modules in the read that continues after the jump.** Put them
+after the early archive, independent of SYSTEM. Load them from verified RAM
+alongside the FAT gate, before the first relevant mount. Keep their
+registration and fixups with the modules. Keep the card controller, FAT,
+exFAT, loop, recovery, display, input, power, GPU and sound in the first part.
+
+**About 4.27 MB packed before the jump, 179 ms to read, 10.3 ms less than
+the modeled first set** (E). The gain comes from moving about 244 KB off the
+serial read. The packed modules should already be in RAM by the menu. The distinction
+between bytes needed at the jump, bytes in RAM at the menu and code executed
+by then matters here.
+
+**There is no proved minimum below the whole current Image.** Six emulated
+starts used 8,086 code intervals and touched 7,790 data or zero-fill intervals
+(G). A static reference can reach code that never ran. An interrupt can arrive
+before its normal caller. See the [closure](#what-the-closure-establishes)
+and [remaining proof](#how-it-could-fail). This is an analysis of a retained
+development kernel, with no kernel, firmware, release or installed change.
+
+M = measured on the host unless a device is named. G = emulated.
+E = estimated, including all read-time conversions at the
+[study's](LOADER_STUDY.md) measured 23.8 MB/s (23,800 B/ms, decimal).
+Addresses, hashes, versions and config values identify measured inputs.
+Counts in proposed budgets are estimates. No device or Docker run here.
+
+### Cuts after [Dot's set](BOOT_STAGES.md#modules-in-the-smaller-kernel)
+
+Each [cut after Dot](../tools/kernel-split/cuts.tsv) starts from the same
+baseline with both size cuts modeled. Packed
+differences are measured on masked copies of the real Image. Their value in a
+relinked build is estimated. Rank favors useful time subject to recovery.
+
+| Rank | Move | Fewer packed B (M, proxy) | Read ms saved (E) | Decision |
+|---:|---|---:|---:|---|
+| 1 | ext4 and JBD2 | 194,827 | 8.19 | Main prize. First test a dirty journal and an immediate launch |
+| 2 | overlayfs | 35,897 | 1.51 | Same bundle, needed before writable views |
+| 3 | SquashFS | 12,648 | 0.53 | Same bundle. Must be independent of SYSTEM |
+| 4 | Embedded config blob | 37,864 | 1.59 | Only with equivalent offline diagnosis and a checked first reader |
+| 5 | HID core and generic driver | 17,355 | 0.73 | Hold for boot-attached controllers and accessibility |
+| 6 | QRTR and its tunnel | 5,800 | 0.24 | Little return. Its name service already runs before the menu |
+| 7 | INET and TCP diagnostics | 4,648 | 0.20 | Hold until recovery tools are checked |
+
+Rows 1–3 together save **244,070 B** (M proxy). Rows 4–7 together save
+65,709 B (M proxy). Always repack the union. Dropping a capability is
+outside this proposal.
+
+## Which kernel and which evidence
+
+Mac, 2026-12-23, repository `185ce57`. **No matching vmlinux was retained.**
+[The recipe](../tools/system/kernel.sh) inspects it, then copies out Image,
+System.map and Module.symvers. Of the two surviving Image/map pairs under
+`kernel/work/release-main`, `kernel-rng/kernel` at 05:18 is newer than
+`b16/kernel` at 04:30. The later b17 log has hashes but no pair to inspect.
+No ELF was fabricated. This prevents precise ELF symbol sizes, object-file
+ownership and relocation-based reference checks. The named build also has
+`nameless=0`. An exact measurement of a built nameless split is unavailable.
+
+| Retained input | SHA-256 (M) |
+|---|---|
+| Image, 15,437,832 B | `c011443be440194bd101b752277eed0d0284ddbf5bfed2bcbbc7e5517ff40e97` |
+| KERNEL, Image.zst | `6c5e45af02f5f02b1b89799fb356b813218290b5fbbb28fa2d1410b12cd5ed16` |
+| System.map | `c430ed224bbba6dac4676f6523d03e1e4f4f28185019be692221a144a2084712` |
+| config, also extracted and compared byte for byte from IKCONFIG | `a7a91cd177f24981376f6bd3f94c486a6fc2f35d568a152728fe0c7213bbb9df` |
+| Module.symvers | `73b799058ca2e2bf746ab6e5e6ffa4a9fb048f8d4424b58aaf71732aa4a26dc4` |
+| Original panel DTB | `cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26` |
+| Revised panel DTB | `2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de` |
+| Build 16 early archive | `ff92399ce1c6aacffe4b8cf412a0ff6dd013e36034f5bb7df5cd0d5aab205b02` |
+| Its launcher | `f8763c0d31d1ee3533b491a44ee0658deef67d7d6c388e7c13bb13d7102f4913` |
+| Build 16 SYSTEM, module imports only | `b0ce81109d505dbc034633569ed43803e0d7ec01af27260d0634b54b92fe0ab5` |
+
+Linux/arm64 7.0.11, Buildroot 2025.02.20 GCC 14.4.0, binutils 2.43.1,
+little endian, 4 KiB pages, 48-bit VA, NR_CPUS=4. MODULES, MODVERSIONS,
+STRICT_KERNEL_RWX, STRICT_MODULE_RWX, JUMP_LABEL, KALLSYMS, DEBUG_BUGVERBOSE,
+IKCONFIG_PROC, COMPAT, SUNXI_WATCHDOG, CRYPTO_DEV_SUN8I_CE_TRNG and
+ZSTD_DECOMPRESS are on. RELOCATABLE, RANDOMIZE_BASE, MODULE_SIG,
+TRIM_UNUSED_KSYMS and RD_ZSTD are off. Keep rodata protection on.
+
+## What the closure establishes
+
+The [six runs](../tools/kernel-split/runs.tsv) are summarized below.
+The [query tool and reproduction steps](../tools/kernel-split/README.md)
+cover the complete interval inventory and edge tables. The Mac report is in
+`kernel/work/kernel-split/` in the main checkout, including the resolved
+config. `query.py hit` lists every observed interval. `list` includes unobserved
+ones, `init` lists every slot in order and `why` gives a path. Use an address
+when the same name occurs twice. All offsets below are hex from
+`_text = ffff800080000000`, loaded at `40200000`.
+
+**G.** Project H700 QEMU 8.2.2, single-threaded TCG, both raw panel DTBs,
+PMIC slowdowns 1, 5 and 40, one start each. Build 16 command line and early
+archive, blank 256 MiB emulated TF1. Start at Image offset 0. Stop on the
+launcher's return at PC `212c24` after executing `212c20`, the close on
+successful creation of `/run/bird/bird-first-frame-ready`.
+[The launcher](../launcher/bird-launcher.c) has opened input and drawn the
+interactive frame there. This measures neither photons nor a physical key.
+The model reported different wake sequences. Some runs ended before the
+panel logged picture-on. No real card contents, LPDDR training, final crash
+overlay, rescue, applications or split ran in these traces.
+
+| Coverage | Result |
+|---|---|
+| G, per start | 353,298–356,953 distinct instruction addresses, 7,937–8,003 executing intervals |
+| G, union | 361,488 addresses (1,445,952 instruction bytes), 2,441,428 B in their map intervals including gaps and the 65,536 B header interval |
+| G, loads and stores | 7,392 intervals read, 5,687 written, overlapping each other and code. 6,709 file-data and 1,081 zero-fill intervals touched |
+| G, pages | 1,548 instruction pages and 759 read/write pages, 2,194 distinct in all. Physical aliases count once |
+| M, map | 66,846 map labels plus one synthetic pool boundary at 66,366 interval starts. Excludes absolute constants and nonloaded metadata beyond `_end` |
+| M and G, initcalls | 662 ordinary slots dispatched by `do_one_initcall`, two by `console_init`. All 664 targets executed |
+| M and G, indirect | 8,710 decoded BR/BLR sites, successors seen at 869. The rest and unseen targets of observed sites stay open |
+
+The [audit's](BOOT_AUDIT.md) 2.1 of 10.6 MB (G, build 15) counted functions.
+Different build, runs and interval boundaries here. Map intervals extend
+to the next label, so they can include padding, literals, aliases, anonymous
+objects or multiple functions. Reads and writes are access endpoints, including
+zeroing, patching and possible reuse of freed init pages. Heap objects, copies
+of per-CPU data, device DMA and uninstrumented helpers have no reliable named
+object inventory here. A symbol hit cannot establish which field was needed.
+
+[study.py](../tools/kernel-split/study.py) computes a fixed point from entry,
+the observed union, init and setup ranges, safety roots and the tables below.
+It follows calls and data references in both code and callback tables.
+Each edge has one evidence class. A pair can have several witnesses.
+
+| Class | Rows | What the evidence says |
+|---|---:|---|
+| Proven P (M) | 206,364 | Encoded A64 direct targets, ADR and literals, relative initcall, alternative, exception, jump, BUG and export fields. Proof is of the encoded address, conditional on code/data classification. No claim the branch runs |
+| Traced T (G) | 85,874 | Instruction transitions, indirect successors and data accesses, plus observed roots. A transition can include an interrupt or return |
+| Assumed A (M count) | 109,491 | Aligned in-image pointer candidates, short ADRP pairs, safety and unresolved edges. The page heuristic can follow a clobbered register |
+
+**M, graph result.** 25,226 roots reach 49,957 intervals before the wildcard.
+The other 16,409 must also be available at entry under this model. Unknown dispatches and computed addresses
+can reach the remainder through `*`. This conservative closure covers the
+entire 15,859,712 B Image reservation including zero-fill. It cannot prove
+every true edge or the smallest safe subset. In particular, runtime writes to
+ops, timers, notifiers and static keys, assembly address construction, PAC,
+switch tables and late error unwinding need source or relocation evidence.
+A raw unobserved interval is never permission to defer it.
+
+### Always resident until its normal Linux lifetime ends
+
+| Obligation | Evidence and earliest user |
+|---|---|
+| Entry, MMU and CPUs | P branch `4 → cff068` (`primary_entry`), G `__pi_early_map_kernel`, `start_kernel`, swapper tables and secondary start. Keep idmap, vectors, page tables, stacks, barriers, memblock, GIC, arch timer, IPIs and CPU hotplug callbacks |
+| Exceptions and patching | M 1,007 exception entries with fault and fixup, 12,423 alternatives including callbacks, 966 jump labels, 7,687 BUG records. Keep both ends, replacement bytes, keys, runtime constants, cache maintenance and stop-machine. The static-call text range is empty but 206 `__SCK__` keys exist, including LSM slots populated at runtime |
+| Interrupt, failure and reset | A all EL0/EL1 and compat traps, synchronous aborts, IRQ/FIQ/SError, softirq, RCU, workqueues, OOM, allocation unwind, panic, printk, console, pstore, watchdog and PSCI. G `sunxi_wdt_probe`. No hit on `panic`, `emergency_restart` or `sunxi_wdt_restart` |
+| Per CPU and userspace | M template `da4000..db0858`, 51,288 B before alignment and copies. Keep offsets, allocator, scheduler, VM, VFS, binfmt, native and compat syscall tables, signals, timekeeping, fd/ppoll, devtmpfs, sysfs, proc, tmpfs, initramfs and gzip, firmware and driver core |
+| Board suppliers | A both RAM types with live training upstream, both panel firmware blobs, DT data, clocks, resets, pinctrl, GPIO, regulators, DMA, AXP717 bus/IRQs, battery, thermal, RTC, ADC, PWM, backlight, SPI, DSI, TCON, mixer, DRM, CMA, HDMI and its clock/CEC dependencies |
+| TF1 and recovery | G `platform_probe → sunxi_mmc_probe` and `sunxi_mmc_irq`. Keep MMC block, partitions, I/O scheduler, DMA and timeouts, FAT/NLS, exFAT, loop, configfs, MUSB and PHY, role switch, mass storage, NCM, network core, IPv4, DHCP and SSH dependencies. Include failure paths before trusting SYSTEM |
+| Controls and sound | G `platform_probe → axp20x_pek_probe` and `gamepad_probe`, `spi_probe → panel_mipi_spi_probe`. Keep PEK IRQ and long press, lid and volume debounce, gamepad ADC/poll, evdev, joydev, reconnect, codec jack, ALSA, Panfrost and display registration order |
+
+Keep all 23 fixed identities including their sysfs paths (M). The
+[device table](../tools/system/dev-table.txt) supplies 21 of them. Four sound nodes `116:{0,1,16,33}`, sound card0, joystick
+`13:0`, events `13:64–68` and input0–4 (power, jack, volume, lid, pad),
+DRM `226:{0,1,128}` (GPU, display, render), `29:0` fb0 and card1-DSI-1.
+[The guest check](../tools/cloud/check-boot-order.py) adds ttyS0
+(`4:64`, 5000000.serial) and mmcblk0 (`179:0`, 4020000.mmc).
+Keep the [regulator barrier and final retry](KERNEL_SPECIALIZATION.md#kernel-entry-to-init).
+The [crash window](CRASH_LOG.md) at `58000000..58020000` stays reserved.
+Ramoops is already a module loaded by the second replay before the collector.
+Missing it loses RAM evidence. Keep the card note, PMIC cause and exact
+System.map for address decoding. Early crashes have no guaranteed RAM log.
+
+## Comparing the three splits
+
+**Prior work.** [Android first-stage init](https://source.android.com/docs/core/architecture/kernel/kernel-module-support)
+loads ordered modules and their dependencies from a ramdisk before it can
+mount partitions. It has a separate recovery list. [Rockchip ThunderBoot](https://github.com/rockchip-linux/kernel/blob/develop-5.10/drivers/soc/rockchip/rockchip_thunderboot_mmc.c)
+checks controller and DMA state before consuming a transfer. The
+[arm64 boot protocol](https://docs.kernel.org/arch/arm64/booting.html)
+expects DMA quiescent at entry, so even our narrowly reserved exception
+needs platform proof. Linux [arm64 alternatives](https://github.com/torvalds/linux/blob/v7.0/arch/arm64/kernel/alternative.c)
+already have a module path. [Strict permissions](https://docs.kernel.org/security/self-protection.html)
+and [livepatch consistency](https://docs.kernel.org/livepatch/livepatch.html)
+show why mapping arbitrary executable pages into an active kernel is harder.
+None demonstrates this split on H700.
+
+### Cost basis
+
+M. [pack.py](../tools/kernel-split/pack.py) reproduces the original
+5,946,283 B frame, applies [branch.py](../kernel/bird-boot/branch.py)
+and verifies its inverse, then counts the 16 B mark and zstd 1.5.7
+`-19 -T1 --check`. Calls retain their original Image coordinates.
+Every early result recompresses the entire Image with the selected ranges
+zeroed in memory. Zero runs still cost bytes. No executable is produced.
+
+* The real named Image with branch encoding is 5,578,457 B. The nameless
+  **model** removes kallsyms tables, compacts verbose BUG records and
+  suppresses unused export records, names and CRCs. It retains 1,608 of
+  10,882 exports using undefined symbols from 95 build 16 modules less the
+  two now built in, plus module_layout. It leaves file strings and code
+  in place. A rebuild can change those, addresses, export demand and padding.
+* The combined base is 5,007,491 B (M proxy). The
+  [actual nameless plus branch cloud build](KERNEL_SPECIALIZATION.md#names-and-unused-exports)
+  was 4,977,426 B (M, different compiler and config). No subtraction of
+  the earlier 25 or 15 ms estimates. As a check, moving the filesystem
+  ranges from the named Image alone saves 240,532 B. With the first set
+  masked the named delta is 244,059 B, the nameless proxy delta 244,070 B.
+  Similar deltas do not bound module packaging costs.
+* Dot's proxy covers the BPF syscall region, ext2, FUSE/CUSE, Ethernet
+  PHY/MDIO, CEC, conntrack/NAT and IPv6 neighborhoods in
+  [CUTS](../tools/kernel-split/study.py). Their union packs to a **493,661 B
+  difference** (20.74 ms E), leaving **4,513,830 B**. The separate
+  [Ubuntu rebuild](BOOT_STAGES.md#modules-in-the-smaller-kernel) saved
+  665,563 B (M) or 28 ms E. These are different experiments. The masks
+  miss scattered init, data and shared dependencies and may include unrelated
+  neighbors. They are a common cost control, never an approved removal list.
+* For scale only, keeping observed intervals in the combined base gives
+  1,513,210 B (M proxy), adding the explicit closure gives 4,730,910 B,
+  and admitting unknown references gives 5,007,491 B. None is a boot test.
+  Compression and interval attribution make even the smallest figure an
+  unreliable lower bound on a differently linked kernel.
+
+### Cost and failure at the same boundary
+
+Assume the archive is already moving across the jump for every row. The
+first column counts packed kernel bytes before Linux. The next includes
+the 832,603 B archive (M) and estimated tail through the menu, before
+sector padding, excluding common loader and DTB. Times are **kernel read**
+and **saving relative to Dot's proxy**. They exclude any new CPU cost.
+
+| Placement after Dot | Before jump B (M proxy) | Through menu B (E) | Read / saved ms (E) | Extra memory and apps-ready effect (E) |
+|---|---:|---:|---:|---|
+| Existing first set as modeled | 4,513,830 | 5,346,433 | 189.66 / 0 | Comparison point |
+| SYSTEM modules for ranks 4–7 | 4,448,121 | 5,280,724 | 186.90 / 2.76 | About 104 KB of ranges absent until requested. About 71 KB packed later, 3.0 ms serial read if all needed. Best 2.76 ms earlier to apps, already 0.2 ms later if forced onto that path, plus load cost |
+| **Streamed filesystem modules**, ranks 1–3 | **4,269,760** | **5,419,253** | **179.40 / 10.26** | About 317 KB compressed plus 555 KB expanded and a similar destination during load, about 1.43 MB temporary peak including destination before ELF overhead. Best 10.26 ms earlier to apps |
+| Late-map whole interior filesystem pages | 4,277,545 | 5,369,166 | 179.73 / 9.93 | 537 KB reserved destination, 259 KB staged plus decoder workspace, tables and any bounce copy. No final page saving. Best 9.93 ms earlier to apps |
+
+Memory estimates use raw linked spans only as a proxy for memory, never card
+time. Module headers, relocations, data, alignment, exported symbols, cache,
+allocator and verification buffers still need accounting. After load,
+expect approximately the original resident code plus module overhead, less
+released init sections. New critical work of **C ms** makes the apps gain
+**saving minus C**. Linux-clock apps readiness has no benefit from a shorter
+loader read. On the [715 ms measured A path](APPS_READY_PATH.md), a 12 ms
+unhidden load would give 727 ms after Linux and lose about 1.7 ms from reset
+for the stream (E example). Measure a queued game's first input and sound too.
+
+For the stream, the separate marked zstd sample is 266,452 B (M). The
+table instead budgets **316,890 B** (M, gzip -9 on the same unfiltered
+ranges) because this kernel accepts gzip initramfs. Neither is a .ko package.
+The page case rounds only the new cuts inward to 4 KiB. It needs a separate
+decoder and offsets for reversing the branch transform at the original
+addresses. A tiny delay in unpacking before Linux buys nothing while the
+card is still reading.
+
+### First user and failure for each moved part
+
+Timings here are gates. A feature that cannot preserve its gate stays built in.
+
+| Part | Who needs it first after a split | Missing or corrupt |
+|---|---|---|
+| [SquashFS](https://github.com/torvalds/linux/blob/v7.0/fs/squashfs/Kconfig) | Early /init mounts SYSTEM or an update image on loop. Include all required decompressors | No final root or apps. Reject before mount, recovery below |
+| [JBD2](https://github.com/torvalds/linux/blob/v7.0/fs/jbd2/Kconfig) then [ext4](https://github.com/torvalds/linux/blob/v7.0/fs/ext4/Kconfig) | Journal support before ext4 registration, then [mount-storage](../kernel/rocknix/stock-root/mount-storage.sh) opens the writable loop image. Include any earlier update or ext2 mount | No writable saves. No fallback to an empty directory, format or skipped replay |
+| [Overlayfs](https://github.com/torvalds/linux/blob/v7.0/fs/overlayfs/Kconfig) | [bird-mounts](../tools/system/bird-init.c) before application readiness, or any earlier recovery overlay | No writable views. Block launch and report the failed mount |
+| IKCONFIG | Earliest diagnostic reading /proc/config.gz, including offline repair | Diagnosis loses its config. Retain unless equivalent access is proved |
+| [HID](https://github.com/torvalds/linux/blob/v7.0/drivers/hid/Kconfig) core and generic | Before USB HID coldplug or UHID/Bluetooth, including a controller attached at power-on | External pad or keyboard absent. Keep built-in pad independent and fail the accessory test |
+| QRTR and tunnel | Move the kernel name service too. Afterward first AF_QIPCRTR socket or tunnel opener | Client cannot discover its peer. No identified board user, preserve availability |
+| INET/TCP diagnostics | First diagnostic netlink dump, possibly a recovery tool | Socket listings missing. Preserve normal TCP and SSH |
+| Dot IPv6, conntrack/NAT and matching xt modules | Before automatic IPv6 profiles, packet rules or shared-link traffic. Check USB clients first | Network setup or forwarding fails. Never bypass requested policy |
+| Dot PHY/MDIO, FUSE/CUSE | First Ethernet adapter, first FUSE mount or CUSE client including ports | Adapter, mount or device unavailable. Keep USB and MIPI PHY separate |
+| Dot media, ext2 and BPF | HDMI may need CEC at bind. This config filters out most media classes. ext4 must accept older ext2 cards before mount. A program may issue bpf() at startup | Lost TV controls, unreadable cards or failed syscall. Keep CEC, ext2 compatibility and BPF capability until resolved. Preserve classic filters and seccomp |
+
+**SYSTEM** is first available after storage setup. Keep required mount and
+rescue dependencies out of it. Load optional modules and dependencies from
+the matched verified release before their clients. Reject wrong versions
+and failed verification, report the affected feature and preserve the menu.
+Do not synchronously autoload on a keypress.
+
+**Late mapping** has the filesystem consumers above, plus much earlier
+kernel readers. A plausible design would isolate full page-aligned regions
+at link time, sequester their metadata, remove early registrations and keep
+addresses invalid until verified. Fill via writable non-executable staging,
+remove writable aliases, maintain D/I caches and TLBs on all CPUs, apply
+local fixups safely and publish RX text and RO data under strict permissions.
+No on-fault card reads from IRQ, allocation, abort or MMC paths. A missing
+region must force a controlled restart before publication. An unexpected
+early fetch could instead panic or hang before a message. Reject this design.
+
+## Recommended handoff
+
+1. Keep one release and one kernel. Replace built-in filesystem registration
+   with normal module registration. Generate an explicit dependency order
+   from the same build, keeping shared libraries early or carrying their
+   complete dependencies. Check mbcache, JBD2, CRC, compression and required
+   exports with MODVERSIONS and TRIM_UNUSED_KSYMS. No module may fetch
+   itself from the filesystem it enables.
+2. Keep the rescue-capable early archive first. Append an independently
+   bounded and checked module member in the same contiguous read, with a
+   known base length. Reserve the whole rounded region and descriptor list.
+   The [current code](../kernel/bird-boot/boot.c) rounds the archive
+   address down below `4fa00000`. The example moves
+   the base from `4f900000` to `4f800000` (E). Recheck every overlap and
+   preserve the crash window. No controller DMA into kernel text.
+3. The archive plus sample rounds to 1,149,952 B, **48.3 ms** (E).
+   Under the 2 MB working cap that leaves 850,048 B (E) before allowances.
+   Budget against **60 ms** for first archive use as well as **97 ms**
+   before MMC0 reset (prior device milestones). With a common conservative
+   origin, margin is 11.7 and 48.7 ms respectively (E). Do not spend the
+   clock-start offset twice. At 60 ms the total budget is only 1,428,000 B
+   (E). A card stall erases it. This competes with any other post-jump pack.
+4. Extend [the emulated archive protocol](../tools/system/late-archive.patch).
+   Require the unfinished counter and compatible selector. Before parsing,
+   check bounds, overflow, sector rounding, reservations and descriptor count.
+   Wait in Linux before external unpack and before any MMC0 reset, clock
+   change or reuse. Check completion, card and DMA errors, ownership and
+   piece marks, invalidate stale lines and validate **content** against
+   expected lengths and digests bound to the same approved release.
+   A sentinel, gzip CRC or MODVERSIONS alone cannot establish identity.
+   Decide how the early expected digest is supplied without relying on the
+   later SYSTEM check or a circular build. Preserve all existing verification.
+5. Keep the extra member opaque until verified. Put its expansion and
+   module load alongside the FAT gate, normally behind the usable menu. Use the normal module loader from the early environment,
+   with explicit completion before each mount, independent of a working
+   launcher. Never make USB or rescue wait for a menu marker. Free
+   temporary copies promptly. Prove the unpacker can separate the members
+   without adding pre-menu inflation or accepting an unverified prefix.
+6. On a missing, damaged, stalled or wrong-build late part, do not mount
+   writable storage. Keep the unfinished count, restart into U-Boot
+   (watchdog backstop) and reread synchronously. The user sees a restart
+   and a slower boot. A persistent fault must give repair with the intact
+   base, L2+R2 and USB card mode, or a verified stop for host repair if
+   the base itself is lost. No retry loop. Do not claim an alternative
+   kernel exists. A fragmented file or a normal U-Boot start needs a
+   complete synchronous read and the same checks without the late flag.
+7. **Compatibility blocker.** [U-Boot rejects branch.py today](../kernel/bird-boot/README.md#a-smaller-kernel-file).
+   Use ordinary zstd for both paths until the same decoding and checks
+   exist there. The reported combined numbers assume that blocker is
+   solved. Loader, trust and release changes need a separate decision.
+
+## How it could fail
+
+* **Registration outruns delivery.** G all four filesystem initcalls ran
+  through `do_one_initcall` at `2114c`, even with no filesystem body hit.
+  P slots `da34dc`, `da34e4`, `da34e8` and `da3514` lead to `ext4_init_fs`,
+  `journal_init`, `init_squashfs_fs`, `ovl_init`. M 19 incoming BL pairs
+  into the ext4/JBD2 mask include `ext4_init_fs → ext4_exit_mballoc`
+  and JBD2 cache cleanup. Force allocation failures. Move init, unwind,
+  exit, constructors and callbacks together.
+* **The patcher gets there first.** M 585 alternative sites, four jump
+  sites and 11 exception records point into ext4/JBD2 alone. A further
+  55 and 13 alternative sites target overlayfs and SquashFS. The 150 incoming
+  pointer candidates include ext4 file operations. Check relocations,
+  assignments and indirect users with retained vmlinux, map and objects of
+  the exact future build. Confirm no built-in reference to module-only code.
+* **Asynchronous work beats the planned consumer.** G `bus_for_each_drv`
+  called `__hid_bus_driver_added`, QRTR sent its hello and IPv6 work
+  ran before the marker. Exercise preattached USB, HDMI, network, timers,
+  alarm/power events, panel variants, deferrals, secondaries and error IRQs.
+  Preserve every fixed ID under [the full device check](../tools/cloud/check-boot-order.py).
+* **Rescue needs the missing part.** Test L2+R2, card export and update
+  before trusting SYSTEM. Verify independent USB access with a dead menu
+  and separately with failed storage. [The SSH helper](../kernel/rocknix/stock-root/bird-usb-link.sh)
+  defaults to keys and state under /storage. Retaining NCM cannot by itself
+  guarantee authorized SSH. Prove key and service availability without
+  weakening authentication. Card mode alone does not establish SSH.
+* **DMA, cache or restart failure.** Inject short, stale, reordered,
+  bit-flipped, timed-out and wrong-version data, missing base or tail,
+  clock changes, fragmented reads and watchdog expiry. Prove the next
+  ROM read, BL31 restart, synchronous U-Boot, safe stop and crash evidence.
+  The existing archive-only emulator test cannot prove physical coherency.
+* **It moves the wait.** Require real packed module and kernel deltas, both
+  panel and RAM types, dirty journals and immediate queued launches. Compare
+  usable, storage, apps, first input/sound, peak and settled memory on matched
+  starts. The proposal loses if verification, inflation or loading takes
+  back the saved time or a recovery case fails. No promotion on this evidence.
