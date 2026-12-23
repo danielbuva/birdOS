@@ -244,3 +244,34 @@ CPU/GPU/HDMI/accessories, both panels and stable device IDs. Measure
 `bird-ready`, playable picture and requested audio latency separately;
 retain the baseline on any regression. The cloud host comparisons do not
 verify H700 registers or physical clock stability.
+
+### Matched ARM64 kernel build (host, experimental)
+
+Using the prepared Linux 7.0.11 tree at review base 052f0c0b, the exact
+kernel recipe config, Debian Clang/LLD 19.1.7, fixed build identity and
+timestamp, baseline Image and both panel DTBs linked successfully. After
+applying the zero-fuzz patch to the same tree, the clock objects and
+complete Image relinked successfully. This is an incremental A/B build,
+not an independent two-build reproducibility claim. Config, built-in
+module inventory and both DTBs are byte-identical. No early archive,
+loader or SYSTEM changes were made in this experiment.
+
+| Host linked output | Baseline bytes | Trial bytes | Delta |
+| --- | ---: | ---: | ---: |
+| Image | 15,259,656 | 15,259,656 | 0 |
+| Image.lz4 (1.10.0, -9 -T1) | 7,998,265 | 7,998,280 | +15 |
+| Image.zst (1.5.7, -19 -T1 --check) | 5,815,627 | 5,815,959 | +332 |
+
+Image SHA-256 (baseline):
+`5c113512eaa24ef1c191a0e9ca29e5300abe3f58ff70bd69bf534a8b15e43a2c`.
+Trial:
+`cb71a4fe9a00428ef3779501d8ab4d5299530bb06d6238c9e34f2b0121b91d77`.
+Both config SHA-256:
+`e72243e64293ab089086b36f68a5260675785d5cc61567976556e5e769875721`.
+Both raw panel DTB hashes:
+`f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31`
+and `4920d5051d5d139d33cb655bdaeae24071a32889302dd7f539a8938cb0cdde91`.
+The modest size increase is a measured build cost, not a latency claim.
+The exact linked kernel has not booted a complete canonical guest or
+handheld. Integration and the physical readiness comparison remain
+owner gates.
