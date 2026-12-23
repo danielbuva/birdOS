@@ -26,6 +26,10 @@ work=/work
 checks=/tmp
 panel_rates=0
 panel_light=0
+# The panel's wake at driver start, on its own thread, with both waits
+# settable on the command line for trials (docs/KERNEL_SPECIALIZATION.md#first-light).
+# Off until a complete guest start and a unit have run it.
+panel_early=0
 prepare_only=0
 case $# in
     0) ;;
@@ -108,6 +112,11 @@ recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
 # watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
 # panel ships, so a build that also ships the revised one must check that too.
 [ "$panel_light" = 0 ] || recipe_patch "$recipe/h700-panel-light.patch" -p1 --fuzz=0
+if [ "$panel_early" = 1 ]; then
+    # It replaces the shorter wait: panel_mipi.wake_ms=5 is the same trial.
+    [ "$panel_light" = 0 ]
+    recipe_patch "$recipe/h700-panel-early.patch" -p1 --fuzz=0
+fi
 # Run the resource paths from the actual patched driver.
 phy=drivers/phy/allwinner/phy-sun4i-usb.c
 sed -n '/ret = clk_prepare_enable(phy->clk);/,/if (phy->pmu && data->cfg->hci_phy_ctl_clear)/{
@@ -292,6 +301,15 @@ grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$out/module
 # bird-early.sh writes the backlight without waiting for its driver.
 grep -Fxq kernel/drivers/video/backlight/pwm_bl.ko "$out/modules.builtin"
 unlink "$out/lib/modules/7.0.11/build"
+# The card's KERNEL is the zstd frame: 42 ms of reading less per MB, and the
+# loader decodes it while it reads. The check adds the frame's checksum, which
+# the loader verifies. The LZ4 frame stays for the guest's test firmware.
 /work/root/host/bin/lz4 -9 -T1 "$out/Image" "$out/Image.lz4"
+zstd=/work/root/host/bin/zstd
+[ -x "$zstd" ] || zstd=$(command -v zstd)
+"$zstd" --version
+"$zstd" -q -19 -T1 --check "$out/Image" -o "$out/Image.zst"
+"$zstd" -q -t "$out/Image.zst"
+test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
 cd "$out"
-sha256sum Image Image.lz4 *.dtb config
+sha256sum Image Image.lz4 Image.zst *.dtb config

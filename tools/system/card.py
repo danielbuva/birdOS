@@ -119,7 +119,7 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/card/bird/boot-frame.contract", bird / "boot-frame.contract")
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
-    install(work / "linux/Image.lz4", card / "KERNEL", True)
+    install(work / "linux/Image.zst", card / "KERNEL", True)
     display(card, work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()

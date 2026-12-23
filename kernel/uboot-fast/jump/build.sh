@@ -12,6 +12,7 @@
 # 0110 (docs/LPDDR3.md), alone or with 0103, also needs a new SPL. It is built
 # from the plain tree with only those patches, after that tree has reproduced
 # the reference SPL, and loader.bin then starts with it.
+# `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
 # Outputs payload.bin, the linked ELF and nm map per variant. No raw area,
@@ -129,6 +130,10 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             env:*) printf "%s\n" "${item#env:}" >>board/sunxi/bird-rg34xx-sp-handoff.env ;;
             cfg:*) kv=${item#cfg:}; cfg=1
                 case $kv in *=n) scripts/config --disable "${kv%=n}" ;; *) scripts/config --set-val "${kv%%=*}" "${kv#*=}" ;; esac ;;
+            panel-wake)
+                cp /recipe/panel/bird-panel.c /recipe/panel/bird-panel.h /recipe/panel/bird-panel-hook.c /recipe/panel/panel-files.h board/sunxi/
+                cp /recipe/panel/bird_panel_hook.h include/
+                patch -p1 --fuzz=0 -s </jump-patches/$item.patch ;;
             *) patch -p1 --fuzz=0 -s </jump-patches/$item.patch ;;
             esac
         done

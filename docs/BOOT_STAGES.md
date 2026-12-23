@@ -1,6 +1,8 @@
 # Every boot stage, questioned
 
-**An investigation, 2026-12-22. Nothing here is built or installed.** dani asked
+**An investigation, 2026-12-22, with some of it built since. Nothing here is
+installed. What is in the next build and what comes after it:
+[next boot work](#next-boot-work).** dani asked
 for every stage from power-on to the menu to be judged as necessary, movable or
 removable, after PaperPlane, another H700 system, claimed a start in 1.3 s
 without an initramfs. This page collects numbers that other pages own and adds
@@ -168,10 +170,10 @@ install risk.
 
 | # | Change | Expected gain | Evidence | Risk | Without a person? | Touches |
 | ---: | --- | ---: | --- | --- | --- | --- |
-| 1 | **zstd kernel.** The loader on A, B and C already decodes it | **about 90 ms** | Measured: 94 ms on B in the harness, n=8, older kernel. Estimate for today's: 8.09 MB to about 6 MB | Low. The harness can start the exact file from memory first | **Yes** | The kernel file and the updater's size limit. No loader write |
-| 2 | **Kernel carries only what the menu and the card need.** GPU, sound, USB, HID, HDMI, IPv6, packet filters, FUSE, media, perf and BPF become modules that bird-init loads behind the menu | 60 to 120 ms, plus about 10 ms of driver set-up | Estimate: 1,493 options are built in and 96 are modules. Each MB less is 42 ms | Medium. A game needs those modules, so "a game can start" must not get later. USB access for development must still come up | Guest for function. C for time | Kernel config, bird-init, SYSTEM |
-| 3 | **One panel wait instead of two** (`panel_light=1`) | **115 ms sooner light**, at every start and every panel switch | Estimate from source. Patch exists, compiles, never run | Low for function. A white flash or a fade-in is possible | **No: it needs eyes or a camera** | Kernel patch |
-| 4 | **Start the panel in the loader, during the kernel read.** Linux takes over a running panel | up to 245 ms sooner light | Estimate | High. New loader, and a driver that must not reset the panel | No | Loader, kernel |
+| 1 | **zstd kernel.** The loader on A, B and C already decodes it | **90 ms** | Measured on A, build 13's kernel started from memory through birdjump, 5 starts each, alternating: loader entry to Linux 386.8 ms against 476.7, to the usable menu 515.1 against 605.7, ranges under 1.7 ms. 5,940,063 bytes in, 15,368,200 out. The first loader stage and a start from the card are not covered. The exact file also passed 108 guest cases against the installed loader ([stream-card.py](../kernel/uboot-fast/check/stream-card.py)). KERNEL must be in one piece on the card: split, the loader decodes after the read and loses more than the gain | Low. The harness can start the exact file from memory first | **Yes** | The kernel file and the updater's size limit. No loader write |
+| 2 | **Kernel carries only what must be there before bird-init.** HID, HDMI, IPv6, packet filters, FUSE, media, perf and BPF become modules loaded behind the menu. Sound, GPU and the USB link stay built in: the device numbers and the developer link depend on them | 28 ms for the first set, more to find | Built twice here with Ubuntu GCC from the recipe's configuration, without the vendor patches: Image.zst 5,914,456 to 5,248,893 bytes (666 KB) with IPv6, connection tracking, FUSE, media and Ethernet PHYs as modules and ext2 and the `bpf()` call off. overlayfs and HDMI stay built in: with them as modules too it was 729 KB. Times 42 ms per MB. Who needs each at start is not settled | Medium. A game needs those modules, so "a game can start" must not get later. USB access for development must still come up | Guest for function. C for time | Kernel config, bird-init, SYSTEM |
+| 3 | **Wake the panel when its driver binds**, with both waits settable for trials (`panel_early=1`, [first light](KERNEL_SPECIALIZATION.md#first-light)) | 23 ms as it is, up to about 250 ms with shorter waits | Estimate from C's log and the driver. Patch compiles, never run | Low for function. A white flash or a fade-in is possible | **No: it needs eyes or a camera** | Kernel patch |
+| 4 | **Wake the panel in the loader, during the kernel read** ([source](../kernel/uboot-fast/panel/README.md)) | up to 245 ms sooner light | Estimate. Host test against a model of the panel's bus | High. New loader, and a driver that must not reset the panel | No | Loader, kernel |
 | 5 | **fit-direct loader**: no byte copy in the first stage | 55 to 125 ms | Estimate. Built on the Mac, emulated | Medium. A loader write | No. Needs dani at B | Loader |
 | 6 | **Small early archive**: the menu and a native `/init`, tools fetched from the card when needed | 15 to 25 ms | Estimate from 42 ms per MB, measured | Medium. Recovery and card mode start from this archive | Guest yes. C for time | Early archive |
 | 7 | **Menu as `/init`**, with the rest as its child | 2 to 3 ms | Estimate from the 4.4 ms measured | Low to medium. Recovery keys are read in that script | Guest yes | Early archive. Do it with 6 |
@@ -184,9 +186,9 @@ install risk.
 | # | Change | Expected gain | Evidence | Risk | Without a person? | Touches |
 | ---: | --- | ---: | --- | --- | --- | --- |
 | G1 | **bird-ready and the short device replay** | about 0.45 s | Measured isolated on C | Low. On main already | Yes | Final build |
-| G2 | **File check of BIRD only when needed** | 122 ms | Measured cost on C. The gate is a proposal | Medium. Settle first which writers can damage BIRD without the dirty mark | Guest yes | Early `/init` |
-| G3 | **Release check beside the mounts, not before them** | up to 91 ms | Measured cost on C. The overlap is an estimate: both use the card | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
-| G4 | **Release check's set-up in native code** | up to about 40 ms | Measured cost on C | Low | Guest yes | Early `/init` |
+| G2 | **File check of BIRD only when its tables or folders changed.** `fsck.vfat` compares a digest of what the check reads with a seal from the last clean check ([early-fatseal.c](../tools/system/early-fatseal.c)) | about 90 ms of the 122 | Estimate: one 520 KB read instead of both tables. Host test with the real `fsck.fat`, 73 checks. In the next build | Low to medium. Any change, unclean stop or unknown layout runs the full check | Guest yes | Early `/init` |
+| G3 | **Release check beside the mounts, not before them** | small | The check already runs beside the DATA mount, and its hashing mostly reads `bird/` files that are used straight after. Little is left to overlap | Medium. A failed check must still stop before anything runs from SYSTEM | Guest yes. C for time | Early `/init` |
+| G4 | **Release check in one native process** ([bird-release-verify.c](../kernel/rocknix/stock-root/bird-release-verify.c)) in front of the shell checks, which still decide every failure | about 45 ms | Estimate from the 51 ms of shell, awk and stat measured on C. Host test: 867 damaged releases, never accepts what the shell refuses. In the next build | Low | Guest yes | Early `/init` |
 | G5 | **Storage set-up**, 102 ms | the supervisor thread's | Measured split | | Yes | bird-init |
 
 If 1 and 2 held their estimates, the menu in memory would come at about
@@ -218,3 +220,71 @@ Not starting at all skips every row. [Deep sleep](DEEP_SLEEP.md) keeps RAM
 powered and returns without the kernel read, the driver set-up or the menu's
 start. It is a separate piece of work with its own decisions, and it does not
 replace a fast power-on: a flat battery and an update still end in one.
+
+## Next boot work
+
+On main since 2026-12-23. The first three are **in the next build**, installed
+on no unit. The rest is saved here, in no build, and is the first work after it.
+Each part passes a complete guest start (the real SYSTEM, bird-init, storage and
+the USB link) before a unit. No loader goes on a card until dani approves that
+exact file.
+
+| Part | State | Proven, and how | Still owed |
+| --- | --- | --- | --- |
+| **zstd kernel** (1) | In the next build | **On A, from memory**: menu 90 ms sooner, 5 starts each. Guest: 108 cases with the installed loader | A start from the card. KERNEL must be in one piece there, else the start loses about 190 ms: the updater places it and reports `kernel_pieces` |
+| **FAT gate** (G2) | In the next build | **Host**: 73 checks with the real fsck.fat. **Guest**: it worked, but read each table twice | The complete guest start with the version that reads them once, about 4,200 sectors expected on a changed card. Time on a unit |
+| **Release check** (G4) | In the next build | **Host**: 867 damaged releases, same result as the shell. **Guest**: the device build on an Ubuntu 6.8 arm64 kernel, hashing in the kernel (AF_ALG), accepts an intact release and refuses five damaged ones. Without AF_ALG it leaves the decision to the shell | The complete guest start. Time on a unit |
+| **Panel 1**, wake at driver start (3) | Patch, `panel_early=0` | Compiles | On A, five starts each with `early_wake=0` and `1`, then `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches ([P2b](HANDHELD_CHECKS.md)) |
+| **Panel 2**, loader wake (4) | [Source](../kernel/uboot-fast/panel/README.md), in no loader | **Host model** of the panel's bus, compiles into the loader | Card replay with the patch, a start on the emulated board, from memory on A. After Panel 1 |
+| **Panel 3**, loader picture | [Design](#panel-3-the-loader-shows-the-menus-background) | Nothing | All of it, after Panel 2 |
+| **Smaller kernel** (2) | [Module list](#modules-in-the-smaller-kernel), not in the recipe | **Size only**, cloud GCC build | The open rows, then a guest start with a game, Wi-Fi and USB |
+| **Small early archive** (6, 7), **first stage** (9) | Not started | | One combined loader (fit-direct, Panel 2, and 3 if ready) saves dani a session |
+
+To take one of the first three out of a build: install `Image.lz4` instead of
+`Image.zst` in card.py, link `fsck.vfat` to `fsck.fat` in early.sh, or leave
+`bird-release-verify` out of the early archive's worker list.
+
+[PaperPlane's start set](PAPERPLANE_BOOT.md#worth-taking-ranked) has more
+candidates. Its item 1 (check FAT only when its dirty bit is set) misses writes
+by a computer that clear the bit, which the FAT gate notices.
+
+### Modules in the smaller kernel
+
+Changed from the recipe's configuration, giving 5,248,893 bytes. "Who" comes
+from reading our source and is not a trace.
+
+| Setting | Who needs it, and when | State |
+| --- | --- | --- |
+| `IPV6=m` | NetworkManager profiles ask for automatic IPv6 (bird-network.sh). After Wi-Fi is switched on | Must load before the network starts |
+| `NF_CONNTRACK=m`, and with it NAT and the matching xt modules | No user found in tools/, kernel/rocknix/ or docs/ | Check on a unit with Wi-Fi and with the USB link |
+| `FUSE_FS=m` | Not settled. units.sh only says its control filesystem is unused | Search SYSTEM and PortMaster for users before choosing |
+| `MEDIA_SUPPORT=m` | The video decoder experiment, when a film starts | Fits a module |
+| `PHYLIB=m`, `MDIO_*`, `FIXED_PHY` | No Ethernet port. USB adapters, when plugged in | Fits a module |
+| `EXT2_FS` off, `EXT4_USE_FOR_EXT2=y` | ext4 takes over old ext2 cards | No loss expected |
+| `BPF_SYSCALL` off | No user found. systemd used it, bird-init does not | Check SYSTEM's programs |
+
+Must stay built in: overlayfs (bird-init mounts overlays before applications),
+HDMI unless the HDMI-off device tree is used, sound, GPU and the USB link
+(fixed device numbers and the developer link).
+
+### Panel 3: the loader shows the menu's background
+
+* Once the panel is awake, the loader sets up the display engine, the timing
+  controller and the backlight directly (about 8 KB of code) and shows the
+  launcher's own background. It reads the picture as a separate zstd file
+  (349 KB) from BIRD and passes the decoded one to Linux in reserved memory.
+* The picture leaves the early archive, where it is 48% of the bytes. The
+  launcher takes it over through the existing `BIRD_REUSE_UBOOT_FRAME` contract.
+* Linux gets three patches, off by default: the panel driver keeps the panel,
+  the display driver does not reset the engine at bind and keeps the same
+  clock, and the first framebuffer starts from the loader's picture.
+* Estimates on C from the counter: light with the background near 0.63 s
+  (today 1.2 to 1.3), usable menu unchanged near 1.07. Always report both, and
+  never call the first one "booted".
+* Open: about 8 ms of set-up that must not reach the menu. Hide it in waits the
+  loader already has or run it on a second core. If neither works, the smallest
+  cost goes to dani as a choice.
+* Any failure falls back to the start without a picture. The device tree picks
+  the panel, never a guess. The installed loader and kernel must each work with
+  the other's new version.
+* Waking the panel in the first stage could give 0.53 s. A note, not a plan.

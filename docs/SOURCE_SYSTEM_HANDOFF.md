@@ -77,8 +77,8 @@ The checks are in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
 
 ## Start-up work paused on 2026-12-22
 
-The kernel, FAT check, release check and panel parts are in `docs/BOOT_STAGES.md` on
-`dani/project-thread-1yozu7`. This is the rest.
+The kernel, FAT check, release check and panel parts are in
+[BOOT_STAGES](BOOT_STAGES.md#next-boot-work). This is the rest.
 
 **On the units.** A and C run build 13, with bird-init and the updater. C's other
 slot is build 12. **A's other slot, `v0.1.0-alpha.1-i221a3d8`, does not start:** its menu

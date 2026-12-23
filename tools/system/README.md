@@ -1671,8 +1671,9 @@ and coordinate schema or ownership changes here before changing a reader.
   1.5.7 `--single-thread -19` gave 6262637 bytes twice, one frame,
   8 MiB window, no dictionary, SHA prefix `b294a64c6351`. Decompression
   matched the Image byte for byte. This is a packaging comparison.
-  Keep LZ4 until the loader, size and integrity checks, manifest
-  consumers and recovery path all support a coordinated transition.
+  The kernel stage now writes both, and the card gets `Image.zst`
+  ([state](../../docs/BOOT_STAGES.md#next-boot-work)). `Image.lz4` stays for the
+  guest's test firmware.
 
 The signed selection round trip passed with real SquashFS on arm64
 Linux and the Mac. For the configurator owner, reselecting media

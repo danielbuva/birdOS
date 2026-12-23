@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * birdOS: wake the panel while the kernel is read. bird-panel.c has the
+ * sequence, this file the pins, the clock and the three calls:
+ *
+ *   bird_panel_start()  once the device tree is in RAM, before the kernel.
+ *                       It names the panel. Without it nothing happens.
+ *   bird_panel_poll()   in the card driver's wait for its own transfer.
+ *   bird_panel_fdt()    before the jump. Marks the tree if the panel says it
+ *                       is awake. It never waits for a panel that is not
+ *                       there yet: then Linux does all of it, as before.
+ */
+#include <bird_panel_hook.h>
+#include <bird_safe.h>
+#include <asm/io.h>
+#include <asm/system.h>
+#include <linux/libfdt.h>
+#include <sunxi_gpio.h>
+#include "bird-panel.h"
+#include "panel-files.h"
+
+/* Off in the same binary for the bench: last digit 0. */
+static volatile const char mode[] = "bird-panel-wake=1";
+
+static struct bird_panel panel __section(".data");
+/* counter at start, at the wake and at the mark; ticks spent; calls */
+static u64 stats[5] __section(".data");
+
+static u64 counter(void)
+{
+	u64 v;
+
+	isb();
+	asm volatile("mrs %0, cntpct_el0" : "=r" (v));
+	return v;
+}
+
+/* 24 MHz: 125/3 ns. Splitting keeps 2^64 far away. */
+static unsigned long long now_ns(void *io)
+{
+	u64 v = counter();
+
+	return v / 3 * 125 + v % 3 * 125 / 3;
+}
+
+static void wait_ns(void *io, unsigned long long ns)
+{
+	u64 start = counter(), ticks = ns * 3 / 125 + 1;
+
+	while (counter() - start < ticks)
+		;
+}
+
+/* Eight pins to a configuration word, then the levels. */
+#define PORT_I_CFG(pin)	((void *)(ulong)(SUNXI_PIO_BASE + 8 * 0x24 + (pin) / 8 * 4))
+#define PORT_I_DATA	((void *)(ulong)(SUNXI_PIO_BASE + 8 * 0x24 + 0x10))
+
+static void out(void *io, int pin, int level)
+{
+	clrsetbits_le32(PORT_I_DATA, 1u << pin, (u32)level << pin);
+	clrsetbits_le32(PORT_I_CFG(pin), 0xfu << (pin % 8 * 4),
+			SUNXI_GPIO_OUTPUT << (pin % 8 * 4));
+}
+
+static void in(void *io, int pin)
+{
+	clrsetbits_le32(PORT_I_CFG(pin), 0xfu << (pin % 8 * 4),
+			SUNXI_GPIO_INPUT << (pin % 8 * 4));
+}
+
+static int get(void *io, int pin)
+{
+	return readl(PORT_I_DATA) >> pin & 1;
+}
+
+void bird_panel_start(const void *fdt)
+{
+	int which;
+
+	if (bird_safe || mode[sizeof(mode) - 2] != '1' || fdt_check_header(fdt))
+		return;
+	which = bird_panel_which(fdt);
+	if (which < 0)
+		return;
+	panel.io = (struct bird_panel_io){ out, in, get, now_ns, wait_ns, NULL };
+	if (which ? bird_panel_file(&panel, bird_panel_revised, sizeof(bird_panel_revised)) :
+		    bird_panel_file(&panel, bird_panel_original, sizeof(bird_panel_original)))
+		return;
+	stats[0] = counter();
+	bird_panel_poll();
+}
+
+void bird_panel_poll(void)
+{
+	u64 start;
+
+	if (panel.state == BIRD_PANEL_OFF || panel.state >= BIRD_PANEL_AWAKE)
+		return;
+	start = counter();
+	if (bird_panel_step(&panel) == BIRD_PANEL_WOKEN && !stats[1])
+		stats[1] = counter();
+	stats[3] += counter() - start;
+	stats[4]++;
+}
+
+void bird_panel_fdt(void *blob)
+{
+	fdt64_t cells[6];
+	int i;
+
+	if (!stats[0])
+		return;
+	/* At most the 5 ms before the panel may be asked. Anything earlier is Linux's. */
+	if (panel.state == BIRD_PANEL_WOKEN)
+		bird_panel_finish(&panel);
+	stats[2] = counter();
+	if (panel.state == BIRD_PANEL_AWAKE &&
+	    bird_panel_mark(blob, (now_ns(NULL) - panel.woke_ns) / 1000000))
+		panel.state = BIRD_PANEL_FAILED;
+	cells[0] = cpu_to_fdt64(panel.state);
+	for (i = 0; i < 5; i++)
+		cells[i + 1] = cpu_to_fdt64(stats[i]);
+	/* Looked up after the mark, which moves nodes. */
+	i = fdt_path_offset(blob, "/chosen");
+	if (i >= 0)
+		fdt_setprop(blob, i, "bird,boot-panel", cells, sizeof(cells));
+}

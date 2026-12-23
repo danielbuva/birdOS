@@ -21,9 +21,37 @@ extern void mem_malloc_init(ulong, ulong);
 extern void bird_stream_begin(ulong, ulong, ulong);
 extern void bird_stream_abort(int);
 extern void bird_mmc_dma_progress(ulong, ulong, ulong, ulong);
+#if INSTALLED
+// The installed loader, without stream-size.patch: booti asks whether the
+// overlapped decode of this frame finished, and decodes it itself if not.
+extern void bird_stream_end(ulong);
+extern _Bool bird_stream_ready(ulong, ulong, ulong *);
+static _Bool installed_end(ulong size)
+{
+	bird_stream_end(size);
+	return size;
+}
+static int installed_take(ulong src, ulong dst, ulong *input, ulong *len)
+{
+	static int asked;
+	ulong end = 0;
+
+	(void)input;
+	if (asked++)
+		return -1;
+	if (!bird_stream_ready(src, dst, &end) || end > 0x3e00000)
+		return 0;
+	*len = end;
+	return 1;
+}
+#define bird_stream_end installed_end
+#define bird_stream_expect(size) 1
+#define bird_stream_take installed_take
+#else
 extern _Bool bird_stream_end(ulong);
 extern _Bool bird_stream_expect(ulong);
 extern int bird_stream_take(ulong, ulong, ulong *, ulong *);
+#endif
 extern int image_decomp_type(const u8 *, ulong);
 extern int image_decomp(int, ulong, ulong, int, void *, void *, ulong, u32, ulong *);
 extern int booti_setup(ulong, ulong *, ulong *, int);

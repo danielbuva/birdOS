@@ -345,7 +345,7 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
         env = headroom.parse_environment(fit["/images/uboot"]["data"])
         frame = (card / "KERNEL").read_bytes()
         require(0 < len(frame) <= env["kernel_comp_size"], "kernel exceeds loader input buffer")
-        decoded = headroom.lz4.parse_lz4_frame(frame, output_limit=headroom.WINDOW).output
+        decoded = headroom.decode_kernel(frame, headroom.WINDOW)
         headroom.validate_image(decoded, headroom.STAGING)
         require(decoded == (self.source / "linux/Image").read_bytes(), "decoded kernel differs")
         for ram in (512, 1024, 2048):

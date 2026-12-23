@@ -10,12 +10,14 @@ case "$BIRD_HOST_TEST_MODE" in
 		BIRD_LOADER_CMDLINE=/proc/cmdline
 		BIRD_LOADER_BUSYBOX=/usr/bin/busybox
 		BIRD_LOADER_RELEASE=v0.0.0-unbuilt
+		BIRD_LOADER_VERIFY=/opt/bird/bird-release-verify
 		;;
 	1)
 		BIRD_LOADER_FLASH=${BIRD_LOADER_FLASH:?}
 		BIRD_LOADER_CMDLINE=${BIRD_LOADER_CMDLINE:?}
 		BIRD_LOADER_BUSYBOX=${BIRD_LOADER_BUSYBOX:-}
 		BIRD_LOADER_RELEASE=${BIRD_LOADER_RELEASE:-v0.0.0-unbuilt}
+		BIRD_LOADER_VERIFY=${BIRD_LOADER_VERIFY:-}
 		case "$BIRD_LOADER_FLASH:$BIRD_LOADER_CMDLINE" in
 			/var/folders/*:/var/folders/*|/private/tmp/*:/private/tmp/*|/tmp/*:/tmp/*) ;;
 			*) printf '%s\n' 'unsafe Bird release-loader test paths' >&2; return 1 ;;
@@ -126,46 +128,56 @@ BIRD_LOADER_HOOK=$BIRD_LOADER_ROOT/post-flash.sh
 	return 1
 }
 
-BIRD_LOADER_MANIFEST_SHA=$(cat "$BIRD_LOADER_COMPLETE" 2>/dev/null) || BIRD_LOADER_MANIFEST_SHA=
-case "$BIRD_LOADER_MANIFEST_SHA" in *[!0-9a-f]*|'')
-	bird_loader_fail 'invalid release completion marker'
-	return 1
-	;;
-esac
-[ "${#BIRD_LOADER_MANIFEST_SHA}" -eq 64 ] &&
-[ "$(bird_loader_sha256 "$BIRD_LOADER_MANIFEST")" = "$BIRD_LOADER_MANIFEST_SHA" ] || {
-	bird_loader_fail 'release manifest does not match completion marker'
-	return 1
-}
+# One native process makes the checks of this block when it can, and prints
+# the hook's size and digest. Any other result leaves them to the shell
+# below, which also names the failure.
+if [ -x "$BIRD_LOADER_VERIFY" ] &&
+	BIRD_LOADER_HOOK_RECORD=$("$BIRD_LOADER_VERIFY" hook "$BIRD_LOADER_ROOT" "$BIRD_LOADER_SELECTED" 2>/dev/null) &&
+	[ "${#BIRD_LOADER_HOOK_RECORD}" -gt 65 ]; then
+	BIRD_LOADER_HOOK_ACTUAL_BYTES=${BIRD_LOADER_HOOK_RECORD%% *}
+	BIRD_LOADER_HOOK_ACTUAL_SHA=${BIRD_LOADER_HOOK_RECORD#* }
+else
+	BIRD_LOADER_MANIFEST_SHA=$(cat "$BIRD_LOADER_COMPLETE" 2>/dev/null) || BIRD_LOADER_MANIFEST_SHA=
+	case "$BIRD_LOADER_MANIFEST_SHA" in *[!0-9a-f]*|'')
+		bird_loader_fail 'invalid release completion marker'
+		return 1
+		;;
+	esac
+	[ "${#BIRD_LOADER_MANIFEST_SHA}" -eq 64 ] &&
+	[ "$(bird_loader_sha256 "$BIRD_LOADER_MANIFEST")" = "$BIRD_LOADER_MANIFEST_SHA" ] || {
+		bird_loader_fail 'release manifest does not match completion marker'
+		return 1
+	}
 
-BIRD_LOADER_HOOK_RECORD=$(
-	awk -F '\t' -v release="$BIRD_LOADER_SELECTED" '
-		$1 == "schema" { if (NF != 2 || $2 != "bird-deploy-v1" || schema++) exit 1; next }
-		$1 == "release" { if (NF != 2 || $2 != release || selected++) exit 1; next }
-		$1 == "file" && $2 == "post-flash.sh" {
-			if (NF != 5 || $4 !~ /^[0-9]+$/ || length($5) != 64 ||
-			    $5 ~ /[^0-9a-f]/ || hook++) exit 1
-			print $4 " " $5
-		}
-		END { if (schema != 1 || selected != 1 || hook != 1) exit 1 }
-	' "$BIRD_LOADER_MANIFEST"
-) || {
-	bird_loader_fail 'release manifest has no unique boot-hook record'
-	return 1
-}
-BIRD_LOADER_HOOK_BYTES=${BIRD_LOADER_HOOK_RECORD%% *}
-BIRD_LOADER_HOOK_SHA=${BIRD_LOADER_HOOK_RECORD#* }
-BIRD_LOADER_HOOK_ACTUAL_BYTES=$(bird_loader_bytes "$BIRD_LOADER_HOOK" 2>/dev/null ||
-	printf invalid)
-[ "$BIRD_LOADER_HOOK_ACTUAL_BYTES" = "$BIRD_LOADER_HOOK_BYTES" ] || {
-	bird_loader_fail "versioned boot hook size mismatch: expected=$BIRD_LOADER_HOOK_BYTES actual=$BIRD_LOADER_HOOK_ACTUAL_BYTES"
-	return 1
-}
-BIRD_LOADER_HOOK_ACTUAL_SHA=$(bird_loader_sha256 "$BIRD_LOADER_HOOK" 2>/dev/null ||
-	printf invalid)
-[ "$BIRD_LOADER_HOOK_ACTUAL_SHA" = "$BIRD_LOADER_HOOK_SHA" ] || {
-	bird_loader_fail "versioned boot hook digest mismatch: expected=$BIRD_LOADER_HOOK_SHA actual=$BIRD_LOADER_HOOK_ACTUAL_SHA"
-	return 1
-}
+	BIRD_LOADER_HOOK_RECORD=$(
+		awk -F '\t' -v release="$BIRD_LOADER_SELECTED" '
+			$1 == "schema" { if (NF != 2 || $2 != "bird-deploy-v1" || schema++) exit 1; next }
+			$1 == "release" { if (NF != 2 || $2 != release || selected++) exit 1; next }
+			$1 == "file" && $2 == "post-flash.sh" {
+				if (NF != 5 || $4 !~ /^[0-9]+$/ || length($5) != 64 ||
+				    $5 ~ /[^0-9a-f]/ || hook++) exit 1
+				print $4 " " $5
+			}
+			END { if (schema != 1 || selected != 1 || hook != 1) exit 1 }
+		' "$BIRD_LOADER_MANIFEST"
+	) || {
+		bird_loader_fail 'release manifest has no unique boot-hook record'
+		return 1
+	}
+	BIRD_LOADER_HOOK_BYTES=${BIRD_LOADER_HOOK_RECORD%% *}
+	BIRD_LOADER_HOOK_SHA=${BIRD_LOADER_HOOK_RECORD#* }
+	BIRD_LOADER_HOOK_ACTUAL_BYTES=$(bird_loader_bytes "$BIRD_LOADER_HOOK" 2>/dev/null ||
+		printf invalid)
+	[ "$BIRD_LOADER_HOOK_ACTUAL_BYTES" = "$BIRD_LOADER_HOOK_BYTES" ] || {
+		bird_loader_fail "versioned boot hook size mismatch: expected=$BIRD_LOADER_HOOK_BYTES actual=$BIRD_LOADER_HOOK_ACTUAL_BYTES"
+		return 1
+	}
+	BIRD_LOADER_HOOK_ACTUAL_SHA=$(bird_loader_sha256 "$BIRD_LOADER_HOOK" 2>/dev/null ||
+		printf invalid)
+	[ "$BIRD_LOADER_HOOK_ACTUAL_SHA" = "$BIRD_LOADER_HOOK_SHA" ] || {
+		bird_loader_fail "versioned boot hook digest mismatch: expected=$BIRD_LOADER_HOOK_SHA actual=$BIRD_LOADER_HOOK_ACTUAL_SHA"
+		return 1
+	}
+fi
 
 . "$BIRD_LOADER_HOOK"

@@ -205,7 +205,7 @@ on the units for now, so ask before anything that needs hands.
 
 | Open piece | Where it stands | Resume note |
 | --- | --- | --- |
-| Faster start: zstd kernel, card checks, smaller kernel, early panel | On a branch. The zstd kernel started A from memory with the menu 90 ms sooner | `docs/BOOT_STAGES.md` on `dani/project-thread-1yozu7`, "Paused: resume here" |
+| Faster start | The zstd kernel, FAT gate and release check are on `main` for the next build. The panel, smaller kernel and loader parts are saved and in no build | [BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work) |
 | Failed-start message, storage step, trials from memory | The message is on `main`, guest-tested. The rest needs guards first | [Start-up work](docs/SOURCE_SYSTEM_HANDOFF.md#start-up-work-paused-on-2026-12-22) |
 | N64, Dreamcast and kiosk timing | On a branch, partly measured on B | [GAMING_STACK](docs/GAMING_STACK.md#resume-here) |
 | Updates with optional parts, kernel in one piece | On `main`, emulated only | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md#ready-for-the-next-build) |
@@ -217,7 +217,6 @@ on the units for now, so ask before anything that needs hands.
 
 **Branches that stay until their work lands:**
 
-- `dani/project-thread-1yozu7`: the faster start.
 - `claude/project-thread-o6pfff`: scripts from the start-up trials, not for `main`.
 - `claude/project-thread-cjmaol`: the game fixes (e6bc0026). Don't merge it as it is.
 
