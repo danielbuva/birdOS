@@ -338,6 +338,7 @@
     "license": "GPL-2.0-or-later Mupen64Plus Core, RSP HLE, Glide64 and Rice renderers; gles2n64 LGPL-3.0; cxd4 CC0; libretro parts MIT; combined GPL-3.0-or-later. Graphics folder without a notice",
     "patches": [
       "tools/system/parallel-angrylion.patch",
+      "tools/system/parallel-gamma.patch",
       "tools/system/parallel-start.patch"
     ],
     "restriction": "redistribution-unconfirmed",
