@@ -20,7 +20,7 @@ happens Wi-Fi stays in the configurator's `hidden` list
    DELETE and JOIN. A types, B deletes, Y changes page, X hides the
    password, START joins. B on an empty password goes back to the list.
 3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the
-   password and try again", where A brings the keyboard back with the
+   password, or move closer to the router", where A brings the keyboard back with the
    password still typed.
 4. Leaving the screen turns the radio off again before the menu returns.
    PortMaster uses the saved network automatically from then on.
@@ -44,12 +44,18 @@ name is safe and no name ever appears in a command, a log or an escape.
 NetworkManager keyfile, mode 0600, to
 `/storage/.config/NetworkManager/system-connections/bird-wifi-UUID.nmconnection`
 (ROCKNIX's `[keyfile] path`), with the name as a byte list and the password
-escaped the way NetworkManager's own writer does. It loads that one file,
-connects with `nmcli -w 30 connection up`, and accepts the result only when
+escaped the way NetworkManager's own writer does. It turns off automatic
+connection on `wlan0` for this session, loads that one file, connects with `nmcli -w 30 connection up`, and accepts the result only when
 `wlan0` is connected (state 100) **to that profile**. Then it replaces older
 `bird-wifi-*` profiles for the same name and syncs the file and its
 directory. On failure it removes the new profile, so a mistyped password
-never costs a network that already worked. WPA3-only networks use SAE;
+never costs a network that already worked. Automatic connection has to be off:
+loading the profile otherwise starts a connection that our `up` cancels. On C
+(build 13) that jammed the radio in the middle of authentication, and correct
+passwords were refused without the router being asked, until the stack
+restarted. NetworkManager reports that and a wrong password with the same
+words, so the screen can't tell them apart. A failure within 4 s never reached
+the password check, so the script tries again, three times at most. WPA3-only networks use SAE;
 WPA2/WPA3 transition networks use WPA-PSK.
 
 ## Against the priorities

@@ -638,7 +638,7 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
     }
     wifi_message("COULDN'T CONNECT TO", network,
                  network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET BIRDOS IN"
-                                                : "CHECK THE PASSWORD AND TRY AGAIN",
+                                                : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER",
                  network->security == WIFI_OPEN ? "B BACK" : "A TRY AGAIN   B BACK",
                  COLOR_DANGER);
     return 0;

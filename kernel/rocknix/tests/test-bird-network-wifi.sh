@@ -38,12 +38,18 @@ case "$*" in
 		[ "$BIRD_WIFI_TEST_MODE" = no-scan ] || [ -e "$STATE/scan-ended" ] || exit 0
 		cat "$STATE/scan"
 		;;
+	'device set wlan0 autoconnect no') : >"$STATE/autoconnect-off" ;;
 	'connection load '*)
 		[ -f "$3" ] || exit 10
 		cp "$3" "$STATE/loaded"
 		;;
 	'-w 30 connection up uuid '*' ifname wlan0')
 		[ "$BIRD_WIFI_TEST_MODE" != join-fail ] || exit 4
+		# As on the handheld: a profile that also connects by itself is
+		# cancelled by this "up", and the join fails.
+		[ -e "$STATE/autoconnect-off" ] || exit 4
+		printf 'up\n' >>"$STATE/ups"
+		[ "$BIRD_WIFI_TEST_MODE" != join-quick-fail ] || [ "$(wc -l <"$STATE/ups")" -ge 2 ] || exit 4
 		printf '%s\n' "$6" >"$STATE/active"
 		;;
 	'-g GENERAL.STATE,GENERAL.CON-UUID device show wlan0')
@@ -220,6 +226,11 @@ printf '%s\n' 'wrongpass' | run join-fail join-fail 1 wifi-join "$(hex Hi)" psk
 	fail 'failed profile removed'
 grep -Fxq 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e "$TMP/join-fail/state/deleted" || fail 'failed profile unloaded'
 [ ! -s "$TMP/join-fail/out" ] || fail 'failed join prints nothing'
+
+# One quick failure is not the password's: the join asks again by itself.
+printf '%s\n' 'rightpass' | run join-quick-fail join-quick-fail 0 wifi-join "$(hex Hi)" psk
+[ "$(cat "$TMP/join-quick-fail/out")" = connected ] || fail 'quick failure retried'
+[ "$(wc -l <"$TMP/join-quick-fail/state/ups")" -eq 2 ] || fail 'retried once'
 
 # A successful join replaces only older birdOS profiles for the same name.
 mkdir -p "$TMP/replace/conn"

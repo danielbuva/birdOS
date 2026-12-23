@@ -395,7 +395,7 @@ wifi_keyfile_string() {
 # password never costs the network that already worked.
 wifi_join() {
 	local hex=${1:-} kind=${2:-} password= uuid ssid= byte file temp status=0
-	local old old_uuid state connected LC_ALL=C
+	local old old_uuid state connected try began LC_ALL=C
 	if ! [[ $hex =~ ^([0-9A-Fa-f]{2}){1,32}$ ]]; then
 		printf 'Bird network wifi-join result=invalid reason=ssid\n'
 		return 2
@@ -455,12 +455,31 @@ wifi_join() {
 		return 1
 	fi
 	password=
+	# Loading an autoconnect profile makes NetworkManager connect at once, and
+	# our "up" then cancelled that attempt. Cancelled in the middle of the
+	# radio's authentication, every later attempt failed too until the stack
+	# restarted, before the password was ever checked (C, 2026-12-23). Only
+	# "up" may connect here. This lasts until the stack stops; the profile
+	# keeps autoconnect for PortMaster.
+	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || status=$?
+	printf 'Bird network step=wifi-autoconnect-off status=%s\n' "$status"
+	status=0
 	bounded_command 4s "$NMCLI_PROGRAM" connection load "$file" || status=$?
 	printf 'Bird network step=wifi-profile-load status=%s\n' "$status"
 	if [ "$status" -eq 0 ]; then
-		bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
-			uuid "$uuid" ifname "$WIFI_DEV" || status=$?
-		printf 'Bird network step=wifi-connection-up status=%s\n' "$status"
+		# A refused password takes IWD's 5 s handshake limit. A quicker
+		# failure never got that far (seen once in about 12 joins on C),
+		# so ask again instead of blaming the password.
+		for try in 1 2 3; do
+			status=0
+			began=$SECONDS
+			bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
+				uuid "$uuid" ifname "$WIFI_DEV" || status=$?
+			printf 'Bird network step=wifi-connection-up status=%s try=%s seconds=%s\n' \
+				"$status" "$try" "$((SECONDS - began))"
+			[ "$status" -ne 0 ] && [ "$((SECONDS - began))" -lt 4 ] || break
+			"$USLEEP_PROGRAM" 500000
+		done
 	fi
 	connected=0
 	if [ "$status" -eq 0 ]; then
