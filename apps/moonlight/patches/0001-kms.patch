@@ -1,0 +1,1127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: birdOS <noreply@birdos.invalid>
+Date: Wed, 23 Dec 2026 10:46:25 +0000
+Subject: [PATCH] Add a KMS platform: pictures straight to the display, without
+ X11 or a GPU
+
+FFmpeg's DRM hardware decoders (V4L2 request API) hand over the decoded
+buffer and a plane scans it out, so nothing is copied. Without one, FFmpeg
+decodes on the CPU with slice threads into dumb buffers.
+
+A picture goes to the display as soon as it is decoded. If one is already on
+its way the newest waits and an older one is dropped, so no delay builds up.
+---
+ CMakeLists.txt    |  18 +-
+ src/main.c        |   2 +-
+ src/platform.c    |  24 ++
+ src/platform.h    |   2 +-
+ src/video/kms.c   | 732 ++++++++++++++++++++++++++++++++++++++++++++++
+ src/video/kms.h   |  41 +++
+ src/video/video.h |   3 +
+ src/video/yuv.c   | 108 +++++++
+ src/video/yuv.h   |  30 ++
+ 9 files changed, 956 insertions(+), 4 deletions(-)
+ create mode 100644 src/video/kms.c
+ create mode 100644 src/video/kms.h
+ create mode 100644 src/video/yuv.c
+ create mode 100644 src/video/yuv.h
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index cfa1498..2fd789b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -25,6 +25,7 @@ find_package(PkgConfig REQUIRED)
+ 
+ option(ENABLE_SDL "Compile SDL support" ON)
+ option(ENABLE_FFMPEG "Compile FFMPEG support" ON)
++option(ENABLE_DRM "Compile KMS/DRM support without a window system (requires ENABLE_FFMPEG)" ON)
+ option(ENABLE_X11 "Compile X11 support (requires ENABLE_FFMPEG)" ON)
+ option(ENABLE_CEC "Compile CEC support" ON)
+ option(ENABLE_PULSE "Compile PulseAudio support" ON)
+@@ -42,6 +43,10 @@ if (ENABLE_FFMPEG)
+   pkg_check_modules(EGL egl)
+   pkg_check_modules(GLES glesv2)
+ 
++  if (ENABLE_DRM)
++    pkg_check_modules(DRM libdrm)
++  endif()
++
+   if (ENABLE_X11)
+     pkg_check_modules(XLIB x11)
+     pkg_check_modules(LIBVA_X11 libva-x11)
+@@ -162,6 +167,15 @@ if(ROCKCHIP_FOUND)
+   install(TARGETS moonlight-rk DESTINATION ${CMAKE_INSTALL_LIBDIR})
+ endif()
+ 
++if (DRM_FOUND AND AVCODEC_FOUND AND AVUTIL_FOUND)
++  set(KMS_FOUND TRUE)
++  list(APPEND MOONLIGHT_DEFINITIONS HAVE_DRM)
++  list(APPEND MOONLIGHT_OPTIONS DRM)
++  target_sources(moonlight PRIVATE ./src/video/kms.c ./src/video/yuv.c)
++  target_include_directories(moonlight PRIVATE ${DRM_INCLUDE_DIRS} ${AVCODEC_INCLUDE_DIRS} ${AVUTIL_INCLUDE_DIRS})
++  target_link_libraries(moonlight ${DRM_LIBRARIES} ${AVCODEC_LIBRARIES} ${AVUTIL_LIBRARIES})
++endif()
++
+ if (SOFTWARE_FOUND)
+   target_sources(moonlight PRIVATE ./src/video/ffmpeg.c)
+   target_include_directories(moonlight PRIVATE ${AVCODEC_INCLUDE_DIRS} ${AVUTIL_INCLUDE_DIRS})
+@@ -211,12 +225,12 @@ if (PULSE_FOUND)
+   target_link_libraries(moonlight ${PULSE_LIBRARIES})
+ endif()
+ 
+-if (AMLOGIC_FOUND OR BROADCOM-OMX_FOUND OR MMAL_FOUND OR FREESCALE_FOUND OR ROCKCHIP_FOUND OR X11_FOUND)
++if (AMLOGIC_FOUND OR BROADCOM-OMX_FOUND OR MMAL_FOUND OR FREESCALE_FOUND OR ROCKCHIP_FOUND OR X11_FOUND OR KMS_FOUND)
+   list(APPEND MOONLIGHT_DEFINITIONS HAVE_EMBEDDED)
+   list(APPEND MOONLIGHT_OPTIONS EMBEDDED)
+ endif()
+ 
+-if(NOT AMLOGIC_FOUND AND NOT BROADCOM-OMX_FOUND AND NOT MMAL_FOUND AND NOT FREESCALE_FOUND AND NOT ROCKCHIP_FOUND AND NOT SOFTWARE_FOUND)
++if(NOT AMLOGIC_FOUND AND NOT BROADCOM-OMX_FOUND AND NOT MMAL_FOUND AND NOT FREESCALE_FOUND AND NOT ROCKCHIP_FOUND AND NOT SOFTWARE_FOUND AND NOT KMS_FOUND)
+   message(FATAL_ERROR "No video output available")
+ endif()
+ 
+diff --git a/src/main.c b/src/main.c
+index 3e72505..fd2861e 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -209,7 +209,7 @@ static void help() {
+   printf("\t-surround <5.1/7.1>\t\tStream 5.1 or 7.1 surround sound\n");
+   printf("\t-keydir <directory>\tLoad encryption keys from directory\n");
+   printf("\t-mapping <file>\t\tUse <file> as gamepad mappings configuration file\n");
+-  printf("\t-platform <system>\tSpecify system used for audio, video and input: pi/imx/aml/rk/x11/x11_vdpau/sdl/fake (default auto)\n");
++  printf("\t-platform <system>\tSpecify system used for audio, video and input: pi/imx/aml/rk/drm/x11/x11_vdpau/sdl/fake (default auto)\n");
+   printf("\t-nounsupported\t\tDon't stream if resolution is not officially supported by the server\n");
+   printf("\t-quitappafter\t\tSend quit app request to remote after quitting session\n");
+   printf("\t-viewonly\t\tDisable all input processing (view-only mode)\n");
+diff --git a/src/platform.c b/src/platform.c
+index fab3057..57a2f37 100644
+--- a/src/platform.c
++++ b/src/platform.c
+@@ -25,6 +25,9 @@
+ 
+ #include "audio/audio.h"
+ #include "video/video.h"
++#ifdef HAVE_DRM
++#include "video/kms.h"
++#endif
+ 
+ #include <stdlib.h>
+ #include <string.h>
+@@ -94,10 +97,19 @@ enum platform platform_check(char* name) {
+     #endif
+   }
+   #endif
++  #ifdef HAVE_DRM
++  if (strcmp(name, "drm") == 0)
++    return kms_init() ? DRM : NONE;
++  #endif
+   #ifdef HAVE_SDL
+   if (std || strcmp(name, "sdl") == 0)
+     return SDL;
+   #endif
++  #ifdef HAVE_DRM
++  // Without a window system
++  if (std && kms_init())
++    return DRM;
++  #endif
+ 
+   if (strcmp(name, "fake") == 0)
+     return FAKE;
+@@ -140,6 +152,10 @@ void platform_stop(enum platform system) {
+ 
+ DECODER_RENDERER_CALLBACKS* platform_get_video(enum platform system) {
+   switch (system) {
++  #ifdef HAVE_DRM
++  case DRM:
++    return &decoder_callbacks_kms;
++  #endif
+   #ifdef HAVE_X11
+   case X11:
+     return &decoder_callbacks_x11;
+@@ -221,6 +237,10 @@ bool platform_prefers_codec(enum platform system, enum codecs codec) {
+     case X11_VAAPI:
+     case X11_VDPAU:
+       return true;
++    #ifdef HAVE_DRM
++    case DRM:
++      return kms_has_hevc();
++    #endif
+     }
+     return false;
+   case CODEC_AV1:
+@@ -247,6 +267,10 @@ char* platform_name(enum platform system) {
+     return "X Window System (VAAPI)";
+   case X11_VDPAU:
+     return "X Window System (VDPAU)";
++  #ifdef HAVE_DRM
++  case DRM:
++    return kms_is_hardware() ? "KMS (hardware decoding)" : "KMS (software decoding)";
++  #endif
+   case SDL:
+     return "SDL2 (software decoding)";
+   case FAKE:
+diff --git a/src/platform.h b/src/platform.h
+index 67c5cc7..4e8161c 100644
+--- a/src/platform.h
++++ b/src/platform.h
+@@ -26,7 +26,7 @@
+ 
+ #define IS_EMBEDDED(SYSTEM) SYSTEM != SDL
+ 
+-enum platform { NONE, SDL, X11, X11_VDPAU, X11_VAAPI, PI, MMAL, IMX, AML, RK, FAKE };
++enum platform { NONE, SDL, X11, X11_VDPAU, X11_VAAPI, PI, MMAL, IMX, AML, RK, DRM, FAKE };
+ enum codecs { CODEC_UNSPECIFIED, CODEC_H264, CODEC_HEVC, CODEC_AV1 };
+ 
+ enum platform platform_check(char*);
+diff --git a/src/video/kms.c b/src/video/kms.c
+new file mode 100644
+index 0000000..bd81c5f
+--- /dev/null
++++ b/src/video/kms.c
+@@ -0,0 +1,732 @@
++/*
++ * This file is part of Moonlight Embedded.
++ *
++ * Copyright (C) 2026 the birdOS contributors
++ *
++ * Moonlight is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Moonlight is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Moonlight; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++/*
++ * Straight to the display with KMS: no window system and no GPU.
++ *
++ * With a decoder that FFmpeg reaches through DRM (V4L2 request API), the
++ * decoded buffer itself is scanned out by a plane that takes NV12. Nothing is
++ * copied. Otherwise FFmpeg decodes on the CPU, slices in parallel, and the
++ * picture is converted into a dumb buffer on the primary plane.
++ *
++ * A picture is handed to the display as soon as it is decoded. While one is on
++ * its way the newest waits, and an older one that waited is dropped, so no
++ * queue can build up.
++ */
++
++#include "kms.h"
++#include "video.h"
++#include "yuv.h"
++
++#include "../util.h"
++
++#include <errno.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/eventfd.h>
++#include <sys/mman.h>
++#include <time.h>
++#include <unistd.h>
++
++#include <drm_fourcc.h>
++#include <xf86drm.h>
++#include <xf86drmMode.h>
++
++#include <libavcodec/avcodec.h>
++#include <libavutil/hwcontext.h>
++#include <libavutil/hwcontext_drm.h>
++#include <libavutil/opt.h>
++
++#define LATE_US 60000
++#define SKIP_EVERY_US 3000000
++#define SLICES 4
++#define SCREENS 3   // on the panel, on its way there, being drawn
++#define IMPORTS 32  // more than any decoder keeps
++
++enum { P_FB, P_CRTC, P_SRC_X, P_SRC_Y, P_SRC_W, P_SRC_H, P_X, P_Y, P_W, P_H, P_ENCODING, P_RANGE, P_COUNT };
++static const char* const prop_names[P_COUNT] = {
++  "FB_ID", "CRTC_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H",
++  "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H", "COLOR_ENCODING", "COLOR_RANGE"
++};
++
++struct plane {
++  uint32_t id;
++  uint32_t prop[P_COUNT];
++  uint64_t bt601, bt709, limited, full;
++};
++
++struct screen {
++  uint32_t handle, fb, pitch;
++  size_t size;
++  uint8_t* map;
++};
++
++struct import {
++  const void* key;
++  uint32_t handle, fb;
++};
++
++// What the display shows or is about to: a decoder's buffer or one of ours
++struct picture {
++  AVFrame* frame;
++  int screen;
++  uint32_t fb;
++  struct kms_times times;
++  bool valid;
++};
++
++static int fd = -1;
++static uint32_t crtc_id, connector_id, saved_fb;
++static drmModeModeInfo mode;
++static struct plane video, primary, label;
++static bool hardware, primary_on;
++
++static AVBufferRef* device;
++static AVCodecContext* decoder;
++static AVPacket* packet;
++static void* buffer;
++static size_t buffer_size;
++
++static struct screen screens[SCREENS];
++static struct import imports[IMPORTS];
++static int import_count;
++
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_t events;
++static bool events_running;
++static int stop_fd = -1;
++static bool pending, broken;
++static struct picture front, queued, waiting;
++
++static uint8_t* notice;
++static int notice_width, notice_height;
++static struct screen notice_screen;
++static bool notice_changed;
++
++static struct kms_stats stats;
++
++static uint64_t now_us(void) {
++  struct timespec ts;
++  clock_gettime(CLOCK_MONOTONIC, &ts);
++  return (uint64_t) ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++}
++
++// Planes
++
++static bool plane_has(const drmModePlane* plane, uint32_t format) {
++  for (uint32_t i = 0; i < plane->count_formats; i++) {
++    if (plane->formats[i] == format)
++      return true;
++  }
++  return false;
++}
++
++static uint64_t plane_read(uint32_t id, struct plane* out) {
++  uint64_t type = DRM_PLANE_TYPE_OVERLAY;
++  drmModeObjectProperties* props = drmModeObjectGetProperties(fd, id, DRM_MODE_OBJECT_PLANE);
++
++  memset(out, 0, sizeof(*out));
++  out->id = id;
++  for (uint32_t i = 0; props != NULL && i < props->count_props; i++) {
++    drmModePropertyRes* prop = drmModeGetProperty(fd, props->props[i]);
++    if (prop == NULL)
++      continue;
++    for (int j = 0; j < P_COUNT; j++) {
++      if (strcmp(prop->name, prop_names[j]) == 0)
++        out->prop[j] = prop->prop_id;
++    }
++    if (strcmp(prop->name, "type") == 0)
++      type = props->prop_values[i];
++    for (int j = 0; j < prop->count_enums; j++) {
++      if (strcmp(prop->enums[j].name, "ITU-R BT.601 YCbCr") == 0)
++        out->bt601 = prop->enums[j].value;
++      else if (strcmp(prop->enums[j].name, "ITU-R BT.709 YCbCr") == 0)
++        out->bt709 = prop->enums[j].value;
++      else if (strcmp(prop->enums[j].name, "YCbCr limited range") == 0)
++        out->limited = prop->enums[j].value;
++      else if (strcmp(prop->enums[j].name, "YCbCr full range") == 0)
++        out->full = prop->enums[j].value;
++    }
++    drmModeFreeProperty(prop);
++  }
++  drmModeFreeObjectProperties(props);
++  return type;
++}
++
++static bool find_planes(void) {
++  int crtc_index = -1;
++  drmModeRes* res = drmModeGetResources(fd);
++  for (int i = 0; res != NULL && i < res->count_crtcs; i++) {
++    if (res->crtcs[i] == crtc_id)
++      crtc_index = i;
++  }
++  drmModeFreeResources(res);
++
++  drmModePlaneRes* planes = drmModeGetPlaneResources(fd);
++  bool primary_nv12 = false;
++  if (crtc_index < 0 || planes == NULL)
++    return false;
++
++  for (uint32_t i = 0; i < planes->count_planes; i++) {
++    drmModePlane* plane = drmModeGetPlane(fd, planes->planes[i]);
++    struct plane info;
++    if (plane == NULL)
++      continue;
++    if (plane->possible_crtcs & (1u << crtc_index)) {
++      uint64_t type = plane_read(plane->plane_id, &info);
++      if (type == DRM_PLANE_TYPE_PRIMARY && !primary.id) {
++        primary = info;
++        primary_nv12 = plane_has(plane, DRM_FORMAT_NV12);
++      } else if (type == DRM_PLANE_TYPE_OVERLAY) {
++        if (!video.id && plane_has(plane, DRM_FORMAT_NV12))
++          video = info;
++        else if (!label.id && plane_has(plane, DRM_FORMAT_ARGB8888))
++          label = info;
++      }
++    }
++    drmModeFreePlane(plane);
++  }
++  drmModeFreePlaneResources(planes);
++
++  // The primary plane does when no other takes the decoder's format
++  if (!video.id && primary_nv12)
++    video = primary;
++  return primary.id != 0;
++}
++
++static bool open_display(void) {
++  for (int i = 0; i < 8; i++) {
++    char path[32];
++    snprintf(path, sizeof(path), "/dev/dri/card%d", i);
++    fd = open(path, O_RDWR | O_CLOEXEC);
++    if (fd < 0)
++      continue;
++
++    drmModeRes* res = NULL;
++    if (drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) == 0 && drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) == 0)
++      res = drmModeGetResources(fd);
++
++    for (int j = 0; res != NULL && j < res->count_connectors && !crtc_id; j++) {
++      drmModeConnector* connector = drmModeGetConnectorCurrent(fd, res->connectors[j]);
++      drmModeEncoder* encoder = connector != NULL && connector->encoder_id ? drmModeGetEncoder(fd, connector->encoder_id) : NULL;
++      drmModeCrtc* crtc = encoder != NULL && encoder->crtc_id ? drmModeGetCrtc(fd, encoder->crtc_id) : NULL;
++      if (crtc != NULL && crtc->mode_valid) {
++        // Keep the mode that is lit, so the panel never goes dark
++        crtc_id = crtc->crtc_id;
++        connector_id = connector->connector_id;
++        mode = crtc->mode;
++        saved_fb = crtc->buffer_id;
++      }
++      drmModeFreeCrtc(crtc);
++      drmModeFreeEncoder(encoder);
++      drmModeFreeConnector(connector);
++    }
++    drmModeFreeResources(res);
++
++    if (crtc_id && find_planes())
++      return true;
++    crtc_id = 0;
++    close(fd);
++    fd = -1;
++  }
++  return false;
++}
++
++// Buffers
++
++static bool screen_new(struct screen* screen, uint32_t width, uint32_t height, uint32_t format) {
++  uint32_t offsets[4] = {0};
++  uint64_t offset;
++
++  if (drmModeCreateDumbBuffer(fd, width, height, 32, 0, &screen->handle, &screen->pitch, &screen->size) != 0)
++    return false;
++  if (drmModeAddFB2(fd, width, height, format, (uint32_t[4]) {screen->handle}, (uint32_t[4]) {screen->pitch}, offsets, &screen->fb, 0) == 0 &&
++      drmModeMapDumbBuffer(fd, screen->handle, &offset) == 0) {
++    screen->map = mmap(NULL, screen->size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, offset);
++    if (screen->map != MAP_FAILED)
++      return true;
++  }
++  screen->map = NULL;
++  return false;
++}
++
++static void screen_free(struct screen* screen) {
++  if (screen->map != NULL)
++    munmap(screen->map, screen->size);
++  if (screen->fb)
++    drmModeRmFB(fd, screen->fb);
++  if (screen->handle)
++    drmModeDestroyDumbBuffer(fd, screen->handle);
++  memset(screen, 0, sizeof(*screen));
++}
++
++static void imports_free(void) {
++  for (int i = 0; i < import_count; i++) {
++    drmModeRmFB(fd, imports[i].fb);
++    drmCloseBufferHandle(fd, imports[i].handle);
++  }
++  import_count = 0;
++}
++
++// The decoder reuses a few buffers, so each becomes a framebuffer once
++static uint32_t import_frame(const AVFrame* frame) {
++  const AVDRMFrameDescriptor* desc = (const AVDRMFrameDescriptor*) frame->data[0];
++  const AVDRMLayerDescriptor* layer = &desc->layers[0];
++  uint32_t handles[4] = {0}, pitches[4] = {0}, offsets[4] = {0};
++  uint64_t modifiers[4] = {0};
++  uint32_t handle, fb;
++
++  for (int i = 0; i < import_count; i++) {
++    if (imports[i].key == desc)
++      return imports[i].fb;
++  }
++  if (import_count == IMPORTS || desc->nb_objects != 1 || desc->nb_layers != 1 || layer->nb_planes > 4 ||
++      drmPrimeFDToHandle(fd, desc->objects[0].fd, &handle) != 0)
++    return 0;
++
++  for (int i = 0; i < layer->nb_planes; i++) {
++    handles[i] = handle;
++    pitches[i] = layer->planes[i].pitch;
++    offsets[i] = layer->planes[i].offset;
++    modifiers[i] = desc->objects[0].format_modifier;
++  }
++  bool linear = modifiers[0] == DRM_FORMAT_MOD_LINEAR || modifiers[0] == DRM_FORMAT_MOD_INVALID;
++  if (drmModeAddFB2WithModifiers(fd, frame->width, frame->height, layer->format, handles, pitches, offsets,
++                                 linear ? NULL : modifiers, &fb, linear ? 0 : DRM_MODE_FB_MODIFIERS) != 0) {
++    fprintf(stderr, "The display refused the decoder's buffer: %s\n", strerror(errno));
++    drmCloseBufferHandle(fd, handle);
++    return 0;
++  }
++  imports[import_count++] = (struct import) { .key = desc, .handle = handle, .fb = fb };
++  return fb;
++}
++
++// Notice: a small picture above the video, or drawn into it
++
++static void notice_plane(drmModeAtomicReq* req) {
++  if (!hardware || !notice_changed || !label.id)
++    return;
++
++  bool on = notice != NULL;
++  if (on && !notice_screen.map && !screen_new(&notice_screen, mode.hdisplay, 64, DRM_FORMAT_ARGB8888))
++    return;
++  if (on) {
++    memset(notice_screen.map, 0, notice_screen.size);
++    yuv_blend(notice_screen.map, notice_screen.pitch, mode.hdisplay, 64, notice, notice_width, notice_height, true);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_SRC_X], 0);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_SRC_Y], 0);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_SRC_W], (uint64_t) mode.hdisplay << 16);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_SRC_H], (uint64_t) 64 << 16);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_X], 0);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_Y], 0);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_W], mode.hdisplay);
++    drmModeAtomicAddProperty(req, label.id, label.prop[P_H], 64);
++  }
++  drmModeAtomicAddProperty(req, label.id, label.prop[P_FB], on ? notice_screen.fb : 0);
++  drmModeAtomicAddProperty(req, label.id, label.prop[P_CRTC], on ? crtc_id : 0);
++  notice_changed = false;
++}
++
++void kms_notice(const uint8_t* mask, int width, int height) {
++  uint8_t* copy = NULL;
++  if (mask != NULL && width > 0 && height > 0 && height <= 64 && width <= 4096 && (copy = malloc((size_t) width * height)) != NULL)
++    memcpy(copy, mask, (size_t) width * height);
++
++  pthread_mutex_lock(&lock);
++  free(notice);
++  notice = copy;
++  notice_width = width;
++  notice_height = height;
++  notice_changed = true;
++  pthread_mutex_unlock(&lock);
++}
++
++// Showing pictures. All of this runs with the lock held.
++
++static void release(struct picture* picture) {
++  av_frame_free(&picture->frame);
++  memset(picture, 0, sizeof(*picture));
++}
++
++static int commit(struct picture* picture) {
++  struct plane* plane = hardware ? &video : &primary;
++  const AVFrame* frame = picture->frame;
++  uint32_t width = mode.hdisplay, height = mode.vdisplay;
++  uint32_t src_w = width, src_h = height, out_w = width, out_h = height;
++  drmModeAtomicReq* req = drmModeAtomicAlloc();
++  bool off = false;
++  int ret;
++
++  if (req == NULL)
++    return -ENOMEM;
++  if (frame != NULL) {
++    // Keep the shape when the host sends another size
++    src_w = frame->width;
++    src_h = frame->height;
++    if ((uint64_t) src_w * height > (uint64_t) src_h * width)
++      out_h = (uint64_t) src_h * width / src_w;
++    else
++      out_w = (uint64_t) src_w * height / src_h;
++  }
++
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_FB], picture->fb);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_CRTC], crtc_id);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_SRC_X], 0);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_SRC_Y], 0);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_SRC_W], (uint64_t) src_w << 16);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_SRC_H], (uint64_t) src_h << 16);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_X], (width - out_w) / 2);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_Y], (height - out_h) / 2);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_W], out_w);
++  drmModeAtomicAddProperty(req, plane->id, plane->prop[P_H], out_h);
++  if (frame != NULL && plane->prop[P_ENCODING])
++    drmModeAtomicAddProperty(req, plane->id, plane->prop[P_ENCODING], frame->colorspace == AVCOL_SPC_BT709 ? plane->bt709 : plane->bt601);
++  if (frame != NULL && plane->prop[P_RANGE])
++    drmModeAtomicAddProperty(req, plane->id, plane->prop[P_RANGE], frame->color_range == AVCOL_RANGE_JPEG ? plane->full : plane->limited);
++  notice_plane(req);
++
++  // What was on the primary plane would cover a video plane below it
++  if (primary_on && plane->id != primary.id) {
++    int cursor = drmModeAtomicGetCursor(req);
++    drmModeAtomicAddProperty(req, primary.id, primary.prop[P_FB], 0);
++    drmModeAtomicAddProperty(req, primary.id, primary.prop[P_CRTC], 0);
++    off = drmModeAtomicCommit(fd, req, DRM_MODE_ATOMIC_TEST_ONLY, NULL) == 0;
++    if (!off)
++      drmModeAtomicSetCursor(req, cursor);
++  }
++
++  ret = drmModeAtomicCommit(fd, req, DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT, NULL);
++  drmModeAtomicFree(req);
++  if (ret == 0 && plane->id != primary.id)
++    primary_on = primary_on && !off;
++  return ret;
++}
++
++static void show_waiting(void) {
++  if (pending || !waiting.valid)
++    return;
++
++  int ret = commit(&waiting);
++  if (ret == 0) {
++    queued = waiting;
++    memset(&waiting, 0, sizeof(waiting));
++    pending = true;
++  } else if (ret != -EBUSY && !broken) {
++    fprintf(stderr, "Can't show a picture: %s\n", strerror(-ret));
++    broken = true;
++  }
++}
++
++static void flipped(int drm, unsigned sequence, unsigned sec, unsigned usec, void* data) {
++  uint64_t shown = (uint64_t) sec * 1000000 + usec;
++
++  stats.shown++;
++  stats.receive_us += queued.times.assembled - queued.times.received;
++  stats.wait_us += queued.times.started - queued.times.assembled;
++  stats.decode_us += queued.times.decoded - queued.times.started;
++  if (shown > queued.times.decoded) {
++    stats.display_us += shown - queued.times.decoded;
++    stats.total_us += shown - queued.times.received;
++    if (shown - queued.times.received > stats.worst_us)
++      stats.worst_us = shown - queued.times.received;
++  }
++  stats.host_us += queued.times.host;
++
++  release(&front);
++  front = queued;
++  memset(&queued, 0, sizeof(queued));
++  pending = false;
++  show_waiting();
++}
++
++static void* event_loop(void* unused) {
++  drmEventContext context = { .version = 2, .page_flip_handler = flipped };
++  struct pollfd fds[2] = { { .fd = fd, .events = POLLIN }, { .fd = stop_fd, .events = POLLIN } };
++
++  while (true) {
++    if (poll(fds, 2, -1) < 0 && errno != EINTR)
++      break;
++    if (fds[1].revents)
++      break;
++    if (fds[0].revents & POLLIN) {
++      pthread_mutex_lock(&lock);
++      drmHandleEvent(fd, &context);
++      pthread_mutex_unlock(&lock);
++    }
++  }
++  return NULL;
++}
++
++void kms_take_stats(struct kms_stats* out) {
++  pthread_mutex_lock(&lock);
++  *out = stats;
++  memset(&stats, 0, sizeof(stats));
++  pthread_mutex_unlock(&lock);
++}
++
++// Decoding
++
++static enum AVPixelFormat pick_format(AVCodecContext* context, const enum AVPixelFormat* formats) {
++  for (const enum AVPixelFormat* format = formats; *format != AV_PIX_FMT_NONE; format++) {
++    if (*format == (hardware ? AV_PIX_FMT_DRM_PRIME : AV_PIX_FMT_YUV420P))
++      return *format;
++    if (!hardware && *format == AV_PIX_FMT_YUVJ420P)
++      return *format;
++  }
++  return AV_PIX_FMT_NONE;
++}
++
++static bool open_decoder(enum AVCodecID id, int width, int height) {
++  const AVCodec* codec = avcodec_find_decoder(id);
++  if (codec == NULL || (decoder = avcodec_alloc_context3(codec)) == NULL)
++    return false;
++
++  decoder->flags |= AV_CODEC_FLAG_LOW_DELAY | AV_CODEC_FLAG_OUTPUT_CORRUPT;
++  decoder->flags2 |= AV_CODEC_FLAG2_SHOW_ALL;
++  decoder->err_recognition = AV_EF_EXPLODE;
++  decoder->get_format = pick_format;
++  decoder->width = width;
++  decoder->height = height;
++  if (hardware) {
++    decoder->thread_count = 1;
++    decoder->hw_device_ctx = av_buffer_ref(device);
++    // On the panel, on its way there and waiting
++    decoder->extra_hw_frames = 3;
++  } else {
++    decoder->thread_type = FF_THREAD_SLICE;
++    decoder->thread_count = SLICES;
++  }
++  if (avcodec_open2(decoder, codec, NULL) == 0)
++    return true;
++  avcodec_free_context(&decoder);
++  return false;
++}
++
++static bool has_hardware(enum AVCodecID id) {
++  const AVCodec* codec = avcodec_find_decoder(id);
++  const AVCodecHWConfig* config;
++  for (int i = 0; codec != NULL && (config = avcodec_get_hw_config(codec, i)) != NULL; i++) {
++    if (config->pix_fmt == AV_PIX_FMT_DRM_PRIME && config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)
++      return true;
++  }
++  return false;
++}
++
++bool kms_init(void) {
++  av_log_set_level(AV_LOG_QUIET);
++  if (!open_display())
++    return false;
++
++  // The V4L2 request decoders are looked for when the first picture arrives,
++  // so ask for the device they need before promising them to the host.
++  hardware = video.id && has_hardware(AV_CODEC_ID_H264) && access("/dev/media0", F_OK) == 0 &&
++             av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_DRM, drmGetDeviceNameFromFd2(fd), NULL, 0) == 0;
++  decoder_callbacks_kms.capabilities = hardware ? CAPABILITY_SLICES_PER_FRAME(1) : CAPABILITY_SLICES_PER_FRAME(SLICES);
++  return true;
++}
++
++bool kms_has_hevc(void) {
++  return hardware && has_hardware(AV_CODEC_ID_HEVC);
++}
++
++bool kms_is_hardware(void) {
++  return hardware;
++}
++
++static void kms_cleanup(void);
++
++static int kms_setup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
++  if (drmSetMaster(fd) != 0 && drmIsMaster(fd) == 0) {
++    fprintf(stderr, "Another program owns the display\n");
++    return -1;
++  }
++  primary_on = true;
++  broken = false;
++  packet = av_packet_alloc();
++  ensure_buf_size(&buffer, &buffer_size, INITIAL_DECODER_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE);
++  if (packet == NULL || !open_decoder(videoFormat & VIDEO_FORMAT_MASK_H265 ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264, width, height)) {
++    fprintf(stderr, "Couldn't open the video decoder\n");
++    return -1;
++  }
++  for (int i = 0; i < SCREENS && !hardware; i++) {
++    if (!screen_new(&screens[i], mode.hdisplay, mode.vdisplay, DRM_FORMAT_XRGB8888)) {
++      fprintf(stderr, "No memory for the display: %s\n", strerror(errno));
++      return -1;
++    }
++  }
++  stop_fd = eventfd(0, EFD_CLOEXEC);
++  events_running = stop_fd >= 0 && pthread_create(&events, NULL, event_loop, NULL) == 0;
++  if (!events_running) {
++    kms_cleanup();
++    return -1;
++  }
++  printf("Display: %ux%u, %s\n", mode.hdisplay, mode.vdisplay, hardware ? "hardware decoding, no copy" : "software decoding");
++  return 0;
++}
++
++static void kms_cleanup(void) {
++  if (events_running) {
++    uint64_t one = 1;
++    if (write(stop_fd, &one, sizeof(one)) == sizeof(one))
++      pthread_join(events, NULL);
++    events_running = false;
++  }
++  if (stop_fd >= 0)
++    close(stop_fd);
++  stop_fd = -1;
++
++  // The last flip must land before its buffer goes
++  drmEventContext context = { .version = 2, .page_flip_handler = flipped };
++  struct pollfd ready = { .fd = fd, .events = POLLIN };
++  pthread_mutex_lock(&lock);
++  release(&waiting);
++  if (pending && poll(&ready, 1, 200) > 0)
++    drmHandleEvent(fd, &context);
++  pending = false;
++
++  // Leave the screen as it was found
++  if (saved_fb)
++    drmModeSetCrtc(fd, crtc_id, saved_fb, 0, 0, &connector_id, 1, &mode);
++  if (hardware && video.id != primary.id)
++    drmModeSetPlane(fd, video.id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
++  if (label.id)
++    drmModeSetPlane(fd, label.id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
++  release(&front);
++  release(&queued);
++  imports_free();
++  for (int i = 0; i < SCREENS; i++)
++    screen_free(&screens[i]);
++  screen_free(&notice_screen);
++  pthread_mutex_unlock(&lock);
++
++  avcodec_free_context(&decoder);
++  av_packet_free(&packet);
++  av_buffer_unref(&device);
++  free(buffer);
++  buffer = NULL;
++  buffer_size = 0;
++}
++
++// A screen that is neither shown, nor on its way, nor waiting
++static int free_screen(void) {
++  for (int i = 0; i < SCREENS; i++) {
++    if (!(front.valid && front.screen == i) && !(queued.valid && queued.screen == i))
++      return i;
++  }
++  return -1;
++}
++
++static bool present(AVFrame* frame, const struct kms_times* times) {
++  struct picture next = { .screen = -1, .times = *times, .valid = true };
++
++  if (hardware) {
++    next.fb = import_frame(frame);
++    if (!next.fb)
++      return false;
++    next.frame = av_frame_clone(frame);
++    next.times.decoded = now_us();
++    pthread_mutex_lock(&lock);
++  } else {
++    // Take back a picture that still waits: this one is newer
++    pthread_mutex_lock(&lock);
++    if (waiting.valid) {
++      stats.dropped++;
++      release(&waiting);
++    }
++    next.screen = free_screen();
++    pthread_mutex_unlock(&lock);
++
++    // Only this thread draws, and nobody else can take the screen meanwhile
++    struct screen* screen = &screens[next.screen];
++    yuv_to_xrgb(screen->map, screen->pitch, mode.hdisplay, mode.vdisplay, (const uint8_t* const*) frame->data, frame->linesize,
++                frame->width, frame->height, frame->colorspace == AVCOL_SPC_BT709, frame->color_range == AVCOL_RANGE_JPEG);
++    next.fb = screen->fb;
++    next.times.decoded = now_us();
++    pthread_mutex_lock(&lock);
++    if (notice != NULL)
++      yuv_blend(screen->map, screen->pitch, mode.hdisplay, mode.vdisplay, notice, notice_width, notice_height, false);
++  }
++  if (waiting.valid) {
++    stats.dropped++;
++    release(&waiting);
++  }
++  waiting = next;
++  show_waiting();
++  bool ok = !broken;
++  pthread_mutex_unlock(&lock);
++  return ok;
++}
++
++static int kms_submit_decode_unit(PDECODE_UNIT decodeUnit) {
++  struct kms_times times;
++  int length = 0;
++  int ret = DR_OK;
++
++  // Moonlight's clock may have another epoch, so carry over ages
++  uint64_t now = now_us(), theirs = LiGetMicroseconds();
++  times.received = now - (theirs - decodeUnit->receiveTimeUs);
++  times.assembled = now - (theirs - decodeUnit->enqueueTimeUs);
++  times.started = now;
++  times.host = decodeUnit->frameHostProcessingLatency * 100;
++
++  // A decoder that fell behind shows old pictures until the queue has drained,
++  // which may be never. Skip to a fresh picture, but not all the time.
++  static uint64_t skipped;
++  if (now - times.assembled > LATE_US && decodeUnit->frameType != FRAME_TYPE_IDR && now - skipped > SKIP_EVERY_US) {
++    skipped = now;
++    return DR_NEED_IDR;
++  }
++
++  ensure_buf_size(&buffer, &buffer_size, decodeUnit->fullLength + AV_INPUT_BUFFER_PADDING_SIZE);
++  for (PLENTRY entry = decodeUnit->bufferList; entry != NULL; entry = entry->next) {
++    memcpy((char*) buffer + length, entry->data, entry->length);
++    length += entry->length;
++  }
++  memset((char*) buffer + length, 0, AV_INPUT_BUFFER_PADDING_SIZE);
++
++  packet->data = buffer;
++  packet->size = length;
++  if (avcodec_send_packet(decoder, packet) < 0)
++    return DR_NEED_IDR;
++
++  AVFrame* frame = av_frame_alloc();
++  while (frame != NULL) {
++    int err = avcodec_receive_frame(decoder, frame);
++    if (err == AVERROR(EAGAIN))
++      break;
++    if (err < 0 || !present(frame, &times)) {
++      ret = DR_NEED_IDR;
++      break;
++    }
++    av_frame_unref(frame);
++  }
++  av_frame_free(&frame);
++  return ret;
++}
++
++DECODER_RENDERER_CALLBACKS decoder_callbacks_kms = {
++  .setup = kms_setup,
++  .cleanup = kms_cleanup,
++  .submitDecodeUnit = kms_submit_decode_unit,
++  .capabilities = CAPABILITY_SLICES_PER_FRAME(SLICES),
++};
+diff --git a/src/video/kms.h b/src/video/kms.h
+new file mode 100644
+index 0000000..4cb4647
+--- /dev/null
++++ b/src/video/kms.h
+@@ -0,0 +1,41 @@
++/*
++ * This file is part of Moonlight Embedded.
++ *
++ * Copyright (C) 2026 the birdOS contributors
++ *
++ * Moonlight is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Moonlight is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Moonlight; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include <stdbool.h>
++#include <stdint.h>
++
++// Microseconds on the monotonic clock; host is a duration
++struct kms_times {
++  uint64_t received, assembled, started, decoded;
++  uint32_t host;
++};
++
++// Sums over the pictures shown since the last call
++struct kms_stats {
++  uint32_t shown, dropped;
++  uint64_t host_us, receive_us, wait_us, decode_us, display_us, total_us, worst_us;
++};
++
++bool kms_init(void);
++bool kms_has_hevc(void);
++bool kms_is_hardware(void);
++void kms_take_stats(struct kms_stats* stats);
++
++// Show an 8 bit mask, white on a dark band, at the top. NULL takes it away.
++void kms_notice(const uint8_t* mask, int width, int height);
+diff --git a/src/video/video.h b/src/video/video.h
+index 4c1344b..d5b3a1b 100644
+--- a/src/video/video.h
++++ b/src/video/video.h
+@@ -45,6 +45,9 @@ extern DECODER_RENDERER_CALLBACKS decoder_callbacks_x11_vaapi;
+ extern DECODER_RENDERER_CALLBACKS decoder_callbacks_x11_vdpau;
+ #endif
+ #endif
++#ifdef HAVE_DRM
++extern DECODER_RENDERER_CALLBACKS decoder_callbacks_kms;
++#endif
+ #ifdef HAVE_SDL
+ extern DECODER_RENDERER_CALLBACKS decoder_callbacks_sdl;
+ #endif
+diff --git a/src/video/yuv.c b/src/video/yuv.c
+new file mode 100644
+index 0000000..5029636
+--- /dev/null
++++ b/src/video/yuv.c
+@@ -0,0 +1,108 @@
++/*
++ * This file is part of Moonlight Embedded.
++ *
++ * Copyright (C) 2026 the birdOS contributors
++ *
++ * Moonlight is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Moonlight is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Moonlight; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "yuv.h"
++
++#include <stddef.h>
++#include <string.h>
++
++#ifdef __ARM_NEON
++#include <arm_neon.h>
++#endif
++
++// Weights in 1/64, which keeps every product within 16 bits
++struct weights {
++  int16_t y, rv, gu, gv, bu;
++  uint8_t black;
++};
++
++static const struct weights table[2][2] = {
++  { { 75, 102, 25, 52, 129, 16 }, { 64, 90, 22, 46, 113, 0 } },   // BT.601: limited, full
++  { { 75, 115, 14, 34, 135, 16 }, { 64, 101, 12, 30, 119, 0 } },  // BT.709: limited, full
++};
++
++static inline uint8_t clip(int value) {
++  value >>= 6;
++  return value < 0 ? 0 : value > 255 ? 255 : value;
++}
++
++static void row(uint32_t* out, const uint8_t* y, const uint8_t* u, const uint8_t* v, int width, const struct weights* w) {
++  int x = 0;
++
++#ifdef __ARM_NEON
++  const uint8x8_t black = vdup_n_u8(w->black), middle = vdup_n_u8(128);
++  for (; x + 16 <= width; x += 16) {
++    uint8x16_t luma = vld1q_u8(y + x);
++    int16x8_t lo = vmulq_n_s16(vreinterpretq_s16_u16(vsubl_u8(vget_low_u8(luma), black)), w->y);
++    int16x8_t hi = vmulq_n_s16(vreinterpretq_s16_u16(vsubl_u8(vget_high_u8(luma), black)), w->y);
++    int16x8_t cu = vreinterpretq_s16_u16(vsubl_u8(vld1_u8(u + x / 2), middle));
++    int16x8_t cv = vreinterpretq_s16_u16(vsubl_u8(vld1_u8(v + x / 2), middle));
++    int16x8_t r = vmulq_n_s16(cv, w->rv);
++    int16x8_t g = vnegq_s16(vmlaq_n_s16(vmulq_n_s16(cu, w->gu), cv, w->gv));
++    int16x8_t b = vmulq_n_s16(cu, w->bu);
++    uint8x16x4_t pixel;
++    pixel.val[0] = vcombine_u8(vqshrun_n_s16(vqaddq_s16(lo, vzip1q_s16(b, b)), 6), vqshrun_n_s16(vqaddq_s16(hi, vzip2q_s16(b, b)), 6));
++    pixel.val[1] = vcombine_u8(vqshrun_n_s16(vqaddq_s16(lo, vzip1q_s16(g, g)), 6), vqshrun_n_s16(vqaddq_s16(hi, vzip2q_s16(g, g)), 6));
++    pixel.val[2] = vcombine_u8(vqshrun_n_s16(vqaddq_s16(lo, vzip1q_s16(r, r)), 6), vqshrun_n_s16(vqaddq_s16(hi, vzip2q_s16(r, r)), 6));
++    pixel.val[3] = vdupq_n_u8(255);
++    vst4q_u8((uint8_t*) (out + x), pixel);
++  }
++#endif
++
++  for (; x < width; x++) {
++    int luma = (y[x] - w->black) * w->y, cu = u[x / 2] - 128, cv = v[x / 2] - 128;
++    out[x] = 0xff000000u | (uint32_t) clip(luma + cv * w->rv) << 16 |
++             (uint32_t) clip(luma - cu * w->gu - cv * w->gv) << 8 | clip(luma + cu * w->bu);
++  }
++}
++
++void yuv_to_xrgb(uint8_t* out, uint32_t pitch, int width, int height, const uint8_t* const planes[3], const int strides[3],
++                 int source_width, int source_height, bool bt709, bool full) {
++  const struct weights* w = &table[bt709][full];
++  int cols = source_width < width ? source_width : width, rows = source_height < height ? source_height : height;
++  int left = (width - cols) / 2, top = (height - rows) / 2;
++  int from_x = (source_width - cols) / 2 & ~1, from_y = (source_height - rows) / 2 & ~1;
++
++  for (int i = 0; i < height; i++) {
++    uint32_t* line = (uint32_t*) (out + (size_t) pitch * i);
++    int at = i - top + from_y;
++    if (i < top || i >= top + rows) {
++      memset(line, 0, (size_t) width * 4);
++      continue;
++    }
++    memset(line, 0, (size_t) left * 4);
++    row(line + left, planes[0] + (ptrdiff_t) strides[0] * at + from_x, planes[1] + (ptrdiff_t) strides[1] * (at / 2) + from_x / 2,
++        planes[2] + (ptrdiff_t) strides[2] * (at / 2) + from_x / 2, cols, w);
++    memset(line + left + cols, 0, (size_t) (width - left - cols) * 4);
++  }
++}
++
++// Only writes: display memory is slow to read
++void yuv_blend(uint8_t* out, uint32_t pitch, int width, int height, const uint8_t* mask, int mask_width, int mask_height, bool alpha) {
++  int cols = mask_width < width ? mask_width : width, rows = mask_height < height ? mask_height : height;
++  int left = (width - cols) / 2, from = (mask_width - cols) / 2;
++
++  for (int i = 0; i < rows; i++) {
++    uint32_t* line = (uint32_t*) (out + (size_t) pitch * i) + left;
++    for (int x = 0; x < cols; x++) {
++      uint32_t level = 24 + mask[(size_t) mask_width * i + from + x] * 231 / 255;
++      line[x] = (alpha ? 0xe0000000u : 0xff000000u) | level * 0x010101u;
++    }
++  }
++}
+diff --git a/src/video/yuv.h b/src/video/yuv.h
+new file mode 100644
+index 0000000..3bb9e29
+--- /dev/null
++++ b/src/video/yuv.h
+@@ -0,0 +1,30 @@
++/*
++ * This file is part of Moonlight Embedded.
++ *
++ * Copyright (C) 2026 the birdOS contributors
++ *
++ * Moonlight is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * Moonlight is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with Moonlight; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#pragma once
++
++#include <stdbool.h>
++#include <stdint.h>
++
++// 8 bit 4:2:0 to XRGB8888, centered and cut to the screen. The rest is black.
++void yuv_to_xrgb(uint8_t* out, uint32_t pitch, int width, int height, const uint8_t* const planes[3], const int strides[3],
++                 int source_width, int source_height, bool bt709, bool full);
++
++// White letters from a mask on a dark band, centered at the top
++void yuv_blend(uint8_t* out, uint32_t pitch, int width, int height, const uint8_t* mask, int mask_width, int mask_height, bool alpha);
+-- 
+2.43.0
+

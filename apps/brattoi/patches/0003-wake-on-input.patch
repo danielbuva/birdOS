@@ -1,0 +1,39 @@
+diff --git a/gui.py b/gui.py
+index 2bd73dd..bb4fb82 100644
+--- a/gui.py
++++ b/gui.py
+@@ -868,7 +868,9 @@ class App:
+                 self.draw()
+                 sdl.flip()
+                 dirty, shown_at = False, time.monotonic()
+-            time.sleep(0.03 if self.held else 0.06)
++            # A button ends the wait at once. Only a working model or a download needs polling.
++            busy = getattr(self.screen, "waiting", False) or isinstance(self.screen, DownloadScreen)
++            sdl.wait(30 if self.held else 60 if busy else 250)
+         self.close()
+         return self.exit_code
+ 
+diff --git a/sdl.py b/sdl.py
+index fd0f6d0..7b9b13c 100644
+--- a/sdl.py
++++ b/sdl.py
+@@ -69,6 +69,7 @@ _SDL_CALLS = {
+     "SDL_GetClipRect": (None, _SurfaceP, _RectP),
+     "SDL_ShowCursor": (c_int, c_int),
+     "SDL_PollEvent": (c_int, c_void_p),
++    "SDL_WaitEventTimeout": (c_int, c_void_p, c_int),
+     "SDL_PumpEvents": (None,),
+     "SDL_FlushEvents": (None, c_uint32, c_uint32),
+     "SDL_NumJoysticks": (c_int,),
+@@ -334,6 +335,11 @@ def events():
+     return found
+ 
+ 
++def wait(milliseconds):
++    """Sleep until an event is waiting, or this long at most. The event stays queued."""
++    _sdl.SDL_WaitEventTimeout(None, milliseconds)
++
++
+ def clear_events():
+     _sdl.SDL_PumpEvents()
+     _sdl.SDL_FlushEvents(0, 0xFFFF)

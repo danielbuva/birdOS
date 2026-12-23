@@ -1,0 +1,83 @@
+diff --git a/ask.py b/ask.py
+index 761e539..ca99148 100755
+--- a/ask.py
++++ b/ask.py
+@@ -44,6 +44,10 @@ TITLE_WEIGHT = 3
+ # off-topic ones 0.46 and below.
+ MIN_COVERAGE = 0.5
+ 
++# Who the help answers are about. A port to another firmware sets these.
++NAME = "muOS"
++SITE = "muos.dev"
++
+ HELP_SYSTEM = (
+     "You are a helper for muOS, a firmware for handheld game consoles. "
+     "Answer the question using only the notes from the muOS documentation, in two or three short "
+@@ -222,7 +226,7 @@ class Chat:
+ def answer(question, chunks, out=None, on_proc=None):
+     notes = "\n".join(f"{i}. {c['text']}" for i, c in enumerate(chunks, 1))
+     prompt = (
+-        f"Notes from the muOS documentation:\n{notes}\n\n"
++        f"Notes from the {NAME} documentation:\n{notes}\n\n"
+         f"Question: {question}\nAnswer using only these notes."
+     )
+     return generate(HELP_SYSTEM, prompt, temp=0.2, max_tokens=150, out=out, on_proc=on_proc)
+diff --git a/gui.py b/gui.py
+index e469fdb..2bd73dd 100644
+--- a/gui.py
++++ b/gui.py
+@@ -327,8 +327,8 @@ class Talk(Screen):
+         self.entries.append(["You", question])
+         hits = ask.search(app.docs, question)
+         if not hits:
+-            self.entries.append(["Brattoi", "That is not in the muOS docs Brattoi knows. Try other words, "
+-                                            "or visit muos.dev."])
++            self.entries.append(["Brattoi", f"That is not in the {ask.NAME} docs Brattoi knows. Try other words, "
++                                            f"or visit {ask.SITE}."])
+             return
+         chat.use_model_for("help")
+         self.waiting, self.busy = True, "Thinking..."
+@@ -394,7 +394,7 @@ class Talk(Screen):
+                     self.note("Brattoi gave no answer. Try again, or try another model.")
+                 sources = dict.fromkeys((c["title"], c["url"]) for c in event[1])
+                 lines = [f"Source: {title}\n{url}" for title, url in sources]
+-                self.note("\n".join(lines + [f"muOS docs as of {chat.DOCS_DATE}. Newer info: muos.dev"]))
++                self.note("\n".join(lines + [f"{ask.NAME} docs as of {chat.DOCS_DATE}. Newer info: {ask.SITE}"]))
+             elif kind == "awake":
+                 self.chat = event[1]
+                 self.waiting, self.busy = False, ""
+@@ -620,7 +620,7 @@ class ModelsScreen(ListScreen):
+     def open(self, entry):
+         app = self.app
+         if entry is None:
+-            info = "Granite answers muOS questions, Qwen does the chats. Each wakes up when it is needed."
++            info = f"Granite answers {ask.NAME} questions, Qwen does the chats. Each wakes up when it is needed."
+             if chat.AUTO:
+                 app.push(Menu(app, chat.AUTO_LABEL, [], None, note=info + " In use now."))
+             elif not chat.auto_ready():
+@@ -763,7 +763,7 @@ class App:
+ 
+     # The main menu
+     def home_items(self):
+-        return ["Ask muOS", "Just for fun", "Ask muOS your own question", "Free chat",
++        return [f"Ask {ask.NAME}", "Just for fun", f"Ask {ask.NAME} your own question", "Free chat",
+                 f"Model: {chat.model_label()}", "Controls", "Quit"]
+ 
+     def model_ready(self):
+@@ -784,13 +784,13 @@ class App:
+         elif not self.model_ready():
+             pass
+         elif index == 0:
+-            self.push(Menu(self, "Ask muOS", chat.HELP_QUESTIONS,
+-                           lambda i: self.push(Talk(self, "Ask muOS", question=chat.HELP_QUESTIONS[i]))))
++            self.push(Menu(self, f"Ask {ask.NAME}", chat.HELP_QUESTIONS,
++                           lambda i: self.push(Talk(self, f"Ask {ask.NAME}", question=chat.HELP_QUESTIONS[i]))))
+         elif index == 1:
+             self.push(Menu(self, "Just for fun", chat.FUN_PROMPTS,
+                            lambda i: self.push(Talk(self, "Just for fun", chat.FUN_SYSTEM, first=chat.FUN_PROMPTS[i]))))
+         elif index == 2:
+-            self.push(KeyboardScreen(self, lambda text: self.push(Talk(self, "Ask muOS", question=text))))
++            self.push(KeyboardScreen(self, lambda text: self.push(Talk(self, f"Ask {ask.NAME}", question=text))))
+         elif index == 3:
+             self.push(Talk(self, "Free chat", chat.CHAT_SYSTEM))
+ 

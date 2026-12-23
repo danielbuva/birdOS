@@ -1,0 +1,13 @@
+birdapp	1
+id	browser
+number	1
+version	0.1
+name	Web browser
+about	The web with buttons: read, search and download files
+license	GPL-2.0-or-later
+source	https://wpewebkit.org
+start	window	bin/starter
+row	tools	WEB BROWSER
+needs	wifi
+job	browser
+pick	COMPLETE: MODERN SITES WORK, NO VIDEO OR SOUND

@@ -149,7 +149,10 @@ refuses it. With dani's go-ahead for A, from this checkout:
 Going back to build 15 works until step 3. Tools > Update on 15 will refuse again, so
 the way forward from there is step 2.
 
-Decide first on the [selector fault](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
+Build 16, and the checkout that installs it, need the
+[power-cut fix](ONE_BUILD_UPDATE.md#power-cuts-between-two-writes). Don't go back from build 15 to 13
+on A: build 15's own go back has the fault. An install uses the new build's updater, on C from
+Tools > Update too, and so does going back from build 16.
 These steps passed in the emulated console, power cuts included, with
 [stand-ins for both loaders](ONE_BUILD_UPDATE.md#supported-loaders) and small test builds, not with build 16. After a power
 loss, start with step 1 again if A still runs build 15. If it runs the new build, go to step 3.

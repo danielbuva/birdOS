@@ -1,0 +1,146 @@
+# Scraper
+
+dani, 2026-12-23: "a dead simple comprehensive scraper … as easy as we can for the user and as responsive and quick
+as we can". An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
+
+**What a person does:** opens Manage > Content > Scraper. That is all. There is no account, no source to choose, no
+system to tick and no question about regions. Pictures appear on the screen as they arrive. B leaves at any moment
+and keeps everything so far, and opening it again goes on there. A card that is already done says so at once,
+without Wi-Fi.
+
+State: tested on a computer and as the finished ARM program in an emulator. **Nothing here was measured on a
+handheld.** The menu doesn't show pictures yet: how that looks is dani's decision, and until then the app's own
+screen is the only place to see them.
+
+## Why not like the others
+
+| Scraper | How it finds a game | What it costs a person |
+| --- | --- | --- |
+| Skyscraper, Skraper | Asks ScreenScraper with checksum and file name, one question for each game | Account, daily limits, a settings file or a computer |
+| Artie, Scrappy (muOS) | The same, on the handheld | Account first, then choosing. Scrappy's users report 6 hours for 400 games, and runs that hang |
+| EmulationStation, Knulli | ScreenScraper or TheGamesDB | Account or key, and a long list of options |
+| PaperPlane (ideas only, GPL-3) | ScreenScraper | Account, and an FFmpeg helper to draw |
+| libretrofuzz | Similar names in libretro's collections | A computer |
+
+The slow and fragile step is the same everywhere: asking a service "what is this game?" thousands of times. We
+answer it **before** the app is shipped. The names of all 266,205 pictures in libretro's collections, and the
+checksums and arcade names that lead to them, are one 8 MB file in the package. The handheld matches the whole card
+offline, then only downloads finished picture files, eight at a time. No service learns what is on the card except
+through the pictures it is asked for.
+
+This replaces the plan in [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#3-box-art), where a phone did the work.
+The phone is no longer needed, and the menu still gets finished pixels and never meets a PNG.
+
+## Matching
+
+`match.h`, in this order. A wrong picture is worse than none, so every step can refuse.
+
+1. **Arcade short name.** `sfa3.zip` is looked up in the FBNeo, MAME, Atomiswave and Naomi lists. A clone without
+   a picture shows its parent's.
+2. **Title.** Case, accents, "The" at the end, brackets and separators don't count. Among pictures of the same
+   title a box beats a screenshot, and the exact release beats another region, disc or revision.
+3. **Checksum**, for files with a useless name: from the ZIP's own directory, or by reading a game of up to 64 MB.
+4. **Likeness**, for a spelling slip. Rare words weigh more, every number has to agree, and the best answer must be
+   clearly ahead of the next.
+
+Measured offline on the project's own list of 5,986 games: 4,735 by title, 900 by arcade name, 52 by likeness, 299
+without a picture. That is 95 of 100. Most of the rest belong to systems without a collection, such as ports and PICO-8,
+where the next section helps. Matching all of it took 0.17 s on a computer. With titles from another system, which
+should all fail, 1 to 4 of 100 matched, nearly always the same series.
+
+## Pictures on the card come first
+
+A person's own picture always wins and needs no network: `NAME.png`, `NAME-image.png`, `NAME-boxart.png` or
+`NAME-thumb.png` in `images`, `media/images`, `media/box2dfront`, `media/covers`, `boxart`, `downloaded_images` or
+`imgs` of a system's folder. So a card scraped elsewhere just works. PICO-8 cartridges are their own
+picture, and ports bring one through `gameinfo.xml`. Favorites and recent games are fetched before the rest.
+
+To use another picture for a game, put a PNG there and open the scraper again. JPEG isn't read.
+
+## The index
+
+`picture-index.py` makes `picture-index.bin` on a computer. It fetches file **names** from Git,
+no pictures, and keeps each collection's commit. New pictures reach people with a new version of the app.
+
+## Fetching
+
+- `thumbnails.libretro.com` first, because it exists for this. The same files at GitHub second, pinned to the
+  index's commit. "Not found" tries the other one, and after two such pictures the other one is asked first.
+  That matters today: on 23 December 2026 libretro's server answers but holds no files, and
+  [its maintainers are restoring it](https://forums.libretro.com/t/thumbnail-server-down/51676). Everything
+  works through GitHub meanwhile. How many pictures GitHub gives one address in an hour isn't known; when it asks for a
+  pause, the app waits and goes on. A host that fails or asks for a pause is left alone for as
+  long as it says, or 60 seconds, and the other one goes on alone.
+- Wi-Fi is asked for through `bird-phone online` only once a picture is missing, and let go with the last one.
+  Without a saved network the app offers the Wi-Fi screen. If the network goes, it tries again by itself.
+- The client says `picture-scraper/1`. No account, name or list is ever sent.
+- The box art files are 290 to 530 KB each on average, so a first run over 5,700 games moves about 2 GB (an
+  estimate). How long it takes is the network's speed. Leaving halfway costs nothing.
+
+## The files
+
+In the app's own folder, `Bird/app-files/scraper/`, for each system folder:
+
+| File | |
+| --- | --- |
+| `SYSTEM.a`, `SYSTEM.b` | The same table in turns, with a serial number and a sum. The newest whole one counts, so a power cut can't lose the older one. Nothing is renamed, because exFAT can't do that safely |
+| `SYSTEM.pix` | All its pictures, only ever added to, each on a sector boundary |
+
+A picture is at most 320x320 in BC1 blocks (half a byte for each pixel), with the same one at a quarter of the size right
+behind it. 5,687 test pictures took 208 MB.
+
+**For a frontend, `bird-art.h` is all there is.** It needs no libc, allocates nothing and knows no picture format:
+
+1. When a system is opened: read the newer table into memory, `art_check`. 32 bytes for each game.
+2. When the highlight rests: `art_find`, one read of about 40 KB (or 2.5 KB for the small one), `art_draw`.
+
+The key is the path in [library.catalog](LIBRARY_INDEX.md), so a moved or renamed game loses its picture until the next run.
+No files, no work: a menu without the app only finds nothing to open.
+
+## What it costs
+
+On a computer, against a stand-in server: 5,687 pictures in 21 s with 46 MB of memory at most, and a second run over
+the finished card in 0.08 s with no request at all. One picture takes 12 ms to make and 0.08 ms to draw there. The
+handheld will be several times slower, but with three makers the network should stay the limit.
+Nothing runs once the app is closed.
+
+The package is 5 MB: a static program of 1.2 MB, the index and a list of certificates.
+
+## Left out on purpose
+
+- **ScreenScraper and TheGamesDB.** They need an account or a developer key, and count requests. They would add texts,
+  ratings and pictures for systems libretro lacks. A later second source if dani wants to ask for a key.
+- **Clips and logos.** Large, and nothing here would show them.
+- **An image service that shrinks pictures first.** It would cut the download by about nine tenths, but a third party would
+  see every request and could stop at any time.
+- **Taking out replaced pictures.** The old one stays in `.pix` as unused bytes. Deleting the app's data starts clean.
+- **Year, maker and players.** libretro's lists hold them by checksum, offline. A good next step for the Metadata row
+  once something shows them.
+
+## Building and testing
+
+`app.py build scraper KEY OUT` with an AArch64 musl compiler in `CC`, and `AR`, `RANLIB` and `CPU` to match.
+`kernel/rocknix/tests/test-scraper.py` runs the app against its own server, with power cuts, torn files, wrong
+certificates, a full card and a lost network. `BIRD_SCRAPER="qemu-aarch64-static OUT/bin/scraper"` runs the same tests on
+the finished program.
+
+## On a handheld
+
+Not in any build. Once the app format and `bird-phone` are on a unit:
+
+1. **S1** Open it on a card with a few hundred games. Note pictures each minute, the peak memory and whether the
+   buttons answer at once while it works.
+2. **S2** Leave with B in the middle, open it again. The count goes on and nothing is fetched twice.
+3. **S3** Pull the battery's power in the middle (hold the power button). Open it again. No picture is wrong or torn.
+4. **S4** Walk out of Wi-Fi range and back. It goes on by itself.
+5. **S5** Open it with nothing new: finished at once, and Wi-Fi stays off.
+6. **S6** Time `art_draw` and the read of one large picture with the menu's own timer.
+
+Rejected if: a button press waits for a download, Wi-Fi stays on afterwards, or a game shows another game's picture.
+
+## Credits
+
+Pictures: the volunteers of [libretro-thumbnails](https://github.com/libretro-thumbnails). They are fetched by the
+person's own handheld and never shipped by us. Names and checksums: [libretro-database](https://github.com/libretro/libretro-database),
+CC BY-SA 4.0, and the index made from it carries the same license. Inside the program: curl, Mbed TLS, libpng, zlib. Their
+licenses are in the package.

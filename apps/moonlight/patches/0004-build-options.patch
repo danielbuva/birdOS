@@ -1,0 +1,425 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: birdOS <noreply@birdos.invalid>
+Date: Wed, 23 Dec 2026 10:56:21 +0000
+Subject: [PATCH] Build without udev and Avahi, as one program, and without
+ libuuid
+
+A device that ships Moonlight inside its own menu brings its own search for
+hosts and has fixed input devices. ENABLE_UDEV=OFF and ENABLE_DISCOVERY=OFF
+leave those libraries out, BUILD_SHARED_LIBS=OFF links libgamestream in, and
+ENABLE_DOCS=OFF needs no pod2man. OpenSSL already makes random numbers, so
+request ids no longer need libuuid. All of it is on by default as before.
+---
+ CMakeLists.txt               | 18 +++++++--
+ cmake/FindLibUUID.cmake      | 77 ------------------------------------
+ libgamestream/CMakeLists.txt | 23 +++++++----
+ libgamestream/client.c       | 31 +++++++--------
+ src/input/evdev.c            |  1 -
+ src/input/udev.c             | 28 +++++++++++++
+ src/main.c                   |  8 ++++
+ 7 files changed, 82 insertions(+), 104 deletions(-)
+ delete mode 100644 cmake/FindLibUUID.cmake
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2fd789b..2422070 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -29,9 +29,15 @@ option(ENABLE_DRM "Compile KMS/DRM support without a window system (requires ENA
+ option(ENABLE_X11 "Compile X11 support (requires ENABLE_FFMPEG)" ON)
+ option(ENABLE_CEC "Compile CEC support" ON)
+ option(ENABLE_PULSE "Compile PulseAudio support" ON)
++option(ENABLE_UDEV "Notice input devices that are connected during a stream" ON)
++option(ENABLE_DISCOVERY "Search for hosts with Avahi" ON)
++option(ENABLE_DOCS "Build the manual page" ON)
++option(BUILD_SHARED_LIBS "Build libgamestream as shared libraries" ON)
+ 
+ pkg_check_modules(EVDEV REQUIRED libevdev)
+-pkg_check_modules(UDEV REQUIRED libudev)
++if (ENABLE_UDEV)
++  pkg_check_modules(UDEV REQUIRED libudev)
++endif()
+ if (ENABLE_SDL)
+   pkg_check_modules(SDL sdl2>=2.0.4)
+ endif()
+@@ -173,7 +179,7 @@ if (DRM_FOUND AND AVCODEC_FOUND AND AVUTIL_FOUND)
+   list(APPEND MOONLIGHT_OPTIONS DRM)
+   target_sources(moonlight PRIVATE ./src/video/kms.c ./src/video/yuv.c)
+   target_include_directories(moonlight PRIVATE ${DRM_INCLUDE_DIRS} ${AVCODEC_INCLUDE_DIRS} ${AVUTIL_INCLUDE_DIRS})
+-  target_link_libraries(moonlight ${DRM_LIBRARIES} ${AVCODEC_LIBRARIES} ${AVUTIL_LIBRARIES})
++  target_link_libraries(moonlight ${AVCODEC_LINK_LIBRARIES} ${AVUTIL_LINK_LIBRARIES} ${DRM_LIBRARIES})
+ endif()
+ 
+ if (SOFTWARE_FOUND)
+@@ -209,6 +215,10 @@ if (SOFTWARE_FOUND)
+   endif()
+ endif()
+ 
++if (UDEV_FOUND)
++  list(APPEND MOONLIGHT_DEFINITIONS HAVE_UDEV)
++endif()
++
+ if (ALSA_FOUND)
+   list(APPEND MOONLIGHT_DEFINITIONS HAVE_ALSA)
+   list(APPEND MOONLIGHT_OPTIONS ALSA)
+@@ -240,7 +250,9 @@ set_property(TARGET moonlight PROPERTY COMPILE_DEFINITIONS ${MOONLIGHT_DEFINITIO
+ target_include_directories(moonlight PRIVATE ${GAMESTREAM_INCLUDE_DIR} ${MOONLIGHT_COMMON_INCLUDE_DIR} ${OPUS_INCLUDE_DIRS} ${EVDEV_INCLUDE_DIRS} ${UDEV_INCLUDE_DIRS})
+ target_link_libraries(moonlight ${EVDEV_LIBRARIES} ${OPUS_LIBRARY} ${UDEV_LIBRARIES} ${CMAKE_DL_LIBS})
+ 
+-add_subdirectory(docs)
++if (ENABLE_DOCS)
++  add_subdirectory(docs)
++endif()
+ 
+ install(TARGETS moonlight DESTINATION ${CMAKE_INSTALL_BINDIR})
+ install(FILES ./third_party/SDL_GameControllerDB/gamecontrollerdb.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/moonlight)
+diff --git a/cmake/FindLibUUID.cmake b/cmake/FindLibUUID.cmake
+deleted file mode 100644
+index 7c2ad79..0000000
+--- a/cmake/FindLibUUID.cmake
++++ /dev/null
+@@ -1,77 +0,0 @@
+-# CMake - Cross Platform Makefile Generator
+-# Copyright 2000-2024 Kitware, Inc. and Contributors
+-# All rights reserved.
+-#
+-# Distributed under the OSI-approved BSD 3-Clause License. See
+-# https://cmake.org/licensing for details.
+-#
+-#[=======================================================================[.rst:
+-FindLibUUID
+-------------
+-
+-Find LibUUID include directory and library.
+-
+-Imported Targets
+-^^^^^^^^^^^^^^^^
+-
+-An :ref:`imported target <Imported targets>` named
+-``LibUUID::LibUUID`` is provided if LibUUID has been found.
+-
+-Result Variables
+-^^^^^^^^^^^^^^^^
+-
+-This module defines the following variables:
+-
+-``LibUUID_FOUND``
+-  True if LibUUID was found, false otherwise.
+-``LibUUID_INCLUDE_DIRS``
+-  Include directories needed to include LibUUID headers.
+-``LibUUID_LIBRARIES``
+-  Libraries needed to link to LibUUID.
+-
+-Cache Variables
+-^^^^^^^^^^^^^^^
+-
+-This module uses the following cache variables:
+-
+-``LibUUID_LIBRARY``
+-  The location of the LibUUID library file.
+-``LibUUID_INCLUDE_DIR``
+-  The location of the LibUUID include directory containing ``uuid/uuid.h``.
+-
+-The cache variables should not be used by project code.
+-They may be set by end users to point at LibUUID components.
+-#]=======================================================================]
+-
+-#-----------------------------------------------------------------------------
+-find_library(LibUUID_LIBRARY
+-  NAMES uuid
+-  )
+-mark_as_advanced(LibUUID_LIBRARY)
+-
+-find_path(LibUUID_INCLUDE_DIR
+-  NAMES uuid/uuid.h
+-  )
+-mark_as_advanced(LibUUID_INCLUDE_DIR)
+-
+-#-----------------------------------------------------------------------------
+-include(FindPackageHandleStandardArgs)
+-FIND_PACKAGE_HANDLE_STANDARD_ARGS(LibUUID
+-  FOUND_VAR LibUUID_FOUND
+-  REQUIRED_VARS LibUUID_LIBRARY LibUUID_INCLUDE_DIR
+-  )
+-set(LIBUUID_FOUND ${LibUUID_FOUND})
+-
+-#-----------------------------------------------------------------------------
+-# Provide documented result variables and targets.
+-if(LibUUID_FOUND)
+-  set(LibUUID_INCLUDE_DIRS ${LibUUID_INCLUDE_DIR})
+-  set(LibUUID_LIBRARIES ${LibUUID_LIBRARY})
+-  if(NOT TARGET LibUUID::LibUUID)
+-    add_library(LibUUID::LibUUID UNKNOWN IMPORTED)
+-    set_target_properties(LibUUID::LibUUID PROPERTIES
+-      IMPORTED_LOCATION "${LibUUID_LIBRARY}"
+-      INTERFACE_INCLUDE_DIRECTORIES "${LibUUID_INCLUDE_DIRS}"
+-      )
+-  endif()
+-endif()
+diff --git a/libgamestream/CMakeLists.txt b/libgamestream/CMakeLists.txt
+index d6c8723..d195e46 100644
+--- a/libgamestream/CMakeLists.txt
++++ b/libgamestream/CMakeLists.txt
+@@ -1,14 +1,18 @@
+ set(SO_VERSION 4)
+ 
+-find_package(LibUUID REQUIRED)
+ find_package(Threads REQUIRED)
+ find_package(CURL 7.44.0 REQUIRED)
+ find_package(OpenSSL 1.1.0 REQUIRED)
+ find_package(EXPAT REQUIRED)
+ 
+-pkg_check_modules(AVAHI REQUIRED avahi-client)
++if (ENABLE_DISCOVERY)
++  pkg_check_modules(AVAHI REQUIRED avahi-client)
++endif()
+ 
+ aux_source_directory(./ GAMESTREAM_SRC_LIST)
++if (NOT ENABLE_DISCOVERY)
++  list(FILTER GAMESTREAM_SRC_LIST EXCLUDE REGEX discover)
++endif()
+ aux_source_directory(../third_party/h264bitstream GAMESTREAM_SRC_LIST)
+ 
+ aux_source_directory(../third_party/moonlight-common-c/enet MOONLIGHT_COMMON_SRC_LIST)
+@@ -19,15 +23,18 @@ list(APPEND MOONLIGHT_COMMON_SRC_LIST
+   ../third_party/moonlight-common-c/nanors/deps/obl/oblas_lite.c
+ )
+ 
+-add_library(moonlight-common SHARED ${MOONLIGHT_COMMON_SRC_LIST})
++add_library(moonlight-common ${MOONLIGHT_COMMON_SRC_LIST})
+ 
+-add_library(gamestream SHARED ${GAMESTREAM_SRC_LIST})
++add_library(gamestream ${GAMESTREAM_SRC_LIST})
+ target_link_libraries(gamestream moonlight-common)
++if (ENABLE_DISCOVERY)
++  target_compile_definitions(gamestream PUBLIC HAVE_DISCOVERY)
++endif()
+ 
+ set_target_properties(gamestream PROPERTIES SOVERSION ${SO_VERSION} VERSION ${PROJECT_VERSION})
+ set_target_properties(moonlight-common PROPERTIES SOVERSION ${SO_VERSION} VERSION ${PROJECT_VERSION})
+ 
+-target_include_directories(gamestream PRIVATE ../third_party/moonlight-common-c/src ../third_party/h264bitstream ${AVAHI_INCLUDE_DIRS} ${LibUUID_INCLUDE_DIRS} ${CURL_INCLUDE_DIRS} ${OPENSSL_INCLUDE_DIR} ${EXPAT_INCLUDE_DIRS})
++target_include_directories(gamestream PRIVATE ../third_party/moonlight-common-c/src ../third_party/h264bitstream ${AVAHI_INCLUDE_DIRS} ${CURL_INCLUDE_DIRS} ${OPENSSL_INCLUDE_DIR} ${EXPAT_INCLUDE_DIRS})
+ target_include_directories(moonlight-common
+   PRIVATE
+     ../third_party/moonlight-common-c/nanors
+@@ -36,8 +43,10 @@ target_include_directories(moonlight-common
+     ${OPENSSL_INCLUDE_DIR}
+     ${EXPAT_INCLUDE_DIRS})
+ target_link_libraries(moonlight-common PRIVATE ${OPENSSL_CRYPTO_LIBRARY} ${EXPAT_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+-target_link_libraries(gamestream ${CURL_LIBRARIES} ${OPENSSL_LIBRARIES} ${EXPAT_LIBRARIES} ${AVAHI_LIBRARIES} ${LibUUID_LIBRARIES})
++target_link_libraries(gamestream ${CURL_LIBRARIES} ${OPENSSL_LIBRARIES} ${EXPAT_LIBRARIES} ${AVAHI_LIBRARIES})
+ 
+ target_link_libraries(gamestream ${CMAKE_THREAD_LIBS_INIT} ${CMAKE_DL_LIBS})
+ 
+-install(TARGETS gamestream moonlight-common DESTINATION ${CMAKE_INSTALL_LIBDIR})
++if (BUILD_SHARED_LIBS)
++  install(TARGETS gamestream moonlight-common DESTINATION ${CMAKE_INSTALL_LIBDIR})
++endif()
+diff --git a/libgamestream/client.c b/libgamestream/client.c
+index 309b409..998b2dd 100644
+--- a/libgamestream/client.c
++++ b/libgamestream/client.c
+@@ -35,7 +35,6 @@
+ #include <string.h>
+ #include <unistd.h>
+ #include <arpa/inet.h>
+-#include <uuid/uuid.h>
+ #include <openssl/rand.h>
+ 
+ #define UNIQUE_FILE_NAME "uniqueid.dat"
+@@ -277,8 +276,17 @@ static int load_cert(const char* keyDirectory) {
+   return GS_OK;
+ }
+ 
++// Version 4: 122 random bits
++static void random_uuid(char out[UUID_STRLEN]) {
++  unsigned char b[16];
++  RAND_bytes(b, sizeof(b));
++  b[6] = (b[6] & 0x0f) | 0x40;
++  b[8] = (b[8] & 0x3f) | 0x80;
++  snprintf(out, UUID_STRLEN, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
++           b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
++}
++
+ static int load_serverinfo(PSERVER_DATA server, bool https) {
+-  uuid_t uuid;
+   char uuid_str[UUID_STRLEN];
+   char url[4096];
+   int ret = GS_INVALID;
+@@ -288,8 +296,7 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
+   char *serverCodecModeSupportText = NULL;
+   char *httpsPortText = NULL;
+ 
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
++  random_uuid(uuid_str);
+ 
+   snprintf(url, sizeof(url), "%s://%s:%d/serverinfo?uniqueid=%s&uuid=%s",
+     https ? "https" : "http", server->serverInfo.address, https ? server->httpsPort : server->httpPort, unique_id, uuid_str);
+@@ -455,14 +462,12 @@ static char* build_pairing_url(PSERVER_DATA server, const HTTP_REQUEST_DATA* req
+ int gs_unpair(PSERVER_DATA server) {
+   int ret = GS_OK;
+   char url[4096];
+-  uuid_t uuid;
+   char uuid_str[UUID_STRLEN];
+   PHTTP_DATA data = http_create_data();
+   if (data == NULL)
+     return GS_OUT_OF_MEMORY;
+ 
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
++  random_uuid(uuid_str);
+   snprintf(url, sizeof(url), "http://%s:%u/unpair?uniqueid=%s&uuid=%s", server->serverInfo.address, server->httpPort, unique_id, uuid_str);
+   ret = http_request(url, data);
+ 
+@@ -610,14 +615,12 @@ cleanup:
+ int gs_applist(PSERVER_DATA server, PAPP_LIST *list) {
+   int ret = GS_OK;
+   char url[4096];
+-  uuid_t uuid;
+   char uuid_str[UUID_STRLEN];
+   PHTTP_DATA data = http_create_data();
+   if (data == NULL)
+     return GS_OUT_OF_MEMORY;
+ 
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
++  random_uuid(uuid_str);
+   snprintf(url, sizeof(url), "https://%s:%u/applist?uniqueid=%s&uuid=%s", server->serverInfo.address, server->httpsPort, unique_id, uuid_str);
+   if (http_request(url, data) != GS_OK)
+     ret = GS_IO_ERROR;
+@@ -631,7 +634,6 @@ int gs_applist(PSERVER_DATA server, PAPP_LIST *list) {
+ 
+ int gs_start_app(PSERVER_DATA server, STREAM_CONFIGURATION *config, int appId, bool sops, bool localaudio, int gamepad_mask) {
+   int ret = GS_OK;
+-  uuid_t uuid;
+   char* result = NULL;
+   char uuid_str[UUID_STRLEN];
+ 
+@@ -670,8 +672,7 @@ int gs_start_app(PSERVER_DATA server, STREAM_CONFIGURATION *config, int appId, b
+   // on GFE 3.20.3.
+   int fps = (server->isNvidiaSoftware && config->fps > 60) ? 0 : config->fps;
+ 
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
++  random_uuid(uuid_str);
+   int surround_info = SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(config->audioConfiguration);
+   snprintf(url, sizeof(url), "https://%s:%u/%s?uniqueid=%s&uuid=%s&appid=%d&mode=%dx%dx%d&additionalStates=1&sops=%d&rikey=%s&rikeyid=%d&localAudioPlayMode=%d&surroundAudioInfo=%d&remoteControllersBitmap=%d&gcmap=%d%s%s",
+            server->serverInfo.address, server->httpsPort, server->currentGame ? "resume" : "launch", unique_id, uuid_str, appId, config->width, config->height, fps, sops, rikey_hex, rikeyid, localaudio, surround_info, gamepad_mask, gamepad_mask,
+@@ -712,15 +713,13 @@ int gs_start_app(PSERVER_DATA server, STREAM_CONFIGURATION *config, int appId, b
+ int gs_quit_app(PSERVER_DATA server) {
+   int ret = GS_OK;
+   char url[4096];
+-  uuid_t uuid;
+   char uuid_str[UUID_STRLEN];
+   char* result = NULL;
+   PHTTP_DATA data = http_create_data();
+   if (data == NULL)
+     return GS_OUT_OF_MEMORY;
+ 
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
++  random_uuid(uuid_str);
+   snprintf(url, sizeof(url), "https://%s:%u/cancel?uniqueid=%s&uuid=%s", server->serverInfo.address, server->httpsPort, unique_id, uuid_str);
+   if ((ret = http_request(url, data)) != GS_OK)
+     goto cleanup;
+diff --git a/src/input/evdev.c b/src/input/evdev.c
+index e938a8f..6bbd8c5 100644
+--- a/src/input/evdev.c
++++ b/src/input/evdev.c
+@@ -26,7 +26,6 @@
+ #include "libevdev/libevdev.h"
+ #include <Limelight.h>
+ 
+-#include <libudev.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
+diff --git a/src/input/udev.c b/src/input/udev.c
+index 6541ff1..1457909 100644
+--- a/src/input/udev.c
++++ b/src/input/udev.c
+@@ -22,7 +22,11 @@
+ #include "udev.h"
+ #include "evdev.h"
+ 
++#ifdef HAVE_UDEV
+ #include <libudev.h>
++#else
++#include <dirent.h>
++#endif
+ 
+ #include <stdbool.h>
+ #include <stddef.h>
+@@ -31,6 +35,7 @@
+ #include <stdlib.h>
+ #include <poll.h>
+ 
++#ifdef HAVE_UDEV
+ static bool autoadd, debug;
+ static struct mapping* defaultMappings;
+ 
+@@ -99,3 +104,26 @@ void udev_destroy() {
+   udev_monitor_unref(udev_mon);
+   udev_unref(udev);
+ }
++
++#else
++
++// The devices that are there now. One that comes later isn't noticed.
++void udev_init(bool autoload, struct mapping* mappings, bool verbose, int rotate) {
++  DIR* dir = autoload ? opendir("/dev/input") : NULL;
++  struct dirent* entry;
++  while (dir != NULL && (entry = readdir(dir)) != NULL) {
++    char path[300];
++    int id;
++    if (sscanf(entry->d_name, "event%d", &id) == 1) {
++      snprintf(path, sizeof(path), "/dev/input/%s", entry->d_name);
++      evdev_create(path, mappings, verbose, rotate);
++    }
++  }
++  if (dir != NULL)
++    closedir(dir);
++}
++
++void udev_destroy() {
++}
++
++#endif
+diff --git a/src/main.c b/src/main.c
+index c045b93..36d7e57 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -41,7 +41,10 @@
+ #include <Limelight.h>
+ 
+ #include <client.h>
++#include <errors.h>
++#ifdef HAVE_DISCOVERY
+ #include <discover.h>
++#endif
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -270,6 +273,10 @@ int main(int argc, char* argv[]) {
+   }
+ 
+   if (config.address == NULL) {
++    #ifndef HAVE_DISCOVERY
++    fprintf(stderr, "Specify an IP address\n");
++    exit(-1);
++    #else
+     config.address = malloc(MAX_ADDRESS_SIZE);
+     if (config.address == NULL) {
+       perror("Not enough memory");
+@@ -282,6 +289,7 @@ int main(int argc, char* argv[]) {
+       fprintf(stderr, "Autodiscovery failed. Specify an IP address next time.\n");
+       exit(-1);
+     }
++    #endif
+   }
+ 
+   char host_config_file[128];
+-- 
+2.43.0
+
