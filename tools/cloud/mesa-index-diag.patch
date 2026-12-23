@@ -1,0 +1,202 @@
+--- /dev/null
++++ b/src/gallium/auxiliary/util/u_bird_index_diag.h
+@@ -0,0 +1,89 @@
++/* SPDX-License-Identifier: MIT */
++/* Unselected birdOS index diagnostics. Counting and sampled wall-time
++ * observations only; neither resource contents nor draw state are changed.
++ * Each patched call site has a separate thread-local lane. */
++#ifndef U_BIRD_INDEX_DIAG_H
++#define U_BIRD_INDEX_DIAG_H
++
++#include <stdbool.h>
++#include <stdint.h>
++#include <inttypes.h>
++#include <stdio.h>
++
++enum { BIRD_INDEX_DIAG_BUCKETS = 12 };
++struct bird_index_diag_bucket {
++   uint64_t calls, indices, bytes, samples, map_ns, scan_ns, unmap_ns;
++};
++struct bird_index_diag_state {
++   uint64_t calls;
++   uint32_t seed;
++   unsigned lane;
++   struct bird_index_diag_bucket bucket[BIRD_INDEX_DIAG_BUCKETS];
++};
++
++/* Separate user/mapped, 8/16/32-bit widths, and restart off/on. */
++static inline unsigned
++bird_index_diag_scan_bucket(unsigned size, bool user, bool restart)
++{
++   unsigned width = size == 1 ? 0 : size == 2 ? 1 : 2;
++   return 6 * user + 2 * width + restart;
++}
++
++/* Sample the first event and about 1/64 subsequent events. Pseudorandom
++ * sampling avoids deterministically selecting the same draw in every frame.
++ * The sample count is reported: elapsed time is not an exact total. */
++static inline bool
++bird_index_diag_sample(struct bird_index_diag_state *s)
++{
++   s->seed = s->seed * UINT32_C(1664525) + UINT32_C(1013904223);
++   return s->calls == 0 || (s->seed >> 26) == 0;
++}
++
++static inline bool
++bird_index_diag_add(struct bird_index_diag_state *s, unsigned bucket,
++                    uint64_t indices, uint64_t bytes, bool sampled,
++                    uint64_t map_ns, uint64_t scan_ns, uint64_t unmap_ns)
++{
++   struct bird_index_diag_bucket *b = &s->bucket[bucket];
++   ++b->calls;
++   b->indices += indices;
++   b->bytes += bytes;
++   if (sampled) {
++      ++b->samples;
++      b->map_ns += map_ns;
++      b->scan_ns += scan_ns;
++      b->unmap_ns += unmap_ns;
++   }
++   ++s->calls;
++   return s->calls == 1 || s->calls == 64 || (s->calls % 4096) == 0;
++}
++
++#ifndef BIRD_INDEX_DIAG_HOST
++#include "util/u_debug.h"
++#include "util/os_time.h"
++#include "util/u_atomic.h"
++
++DEBUG_GET_ONCE_BOOL_OPTION(bird_index_diag, "BIRD_INDEX_DIAG", false)
++
++static inline void
++bird_index_diag_report(struct bird_index_diag_state *s, const char *group)
++{
++   static unsigned next_lane;
++   if (!s->lane)
++      s->lane = p_atomic_inc_return(&next_lane);
++
++   /* Cumulative numeric samples, no buffer data, addresses or names. */
++   for (unsigned i = 0; i < BIRD_INDEX_DIAG_BUCKETS; ++i) {
++      const struct bird_index_diag_bucket *b = &s->bucket[i];
++      if (!b->calls)
++         continue;
++      fprintf(stderr, "bird-index-diag-v1 %s lane=%u bucket=%u epoch=%" PRIu64
++              " calls=%" PRIu64 " indices=%" PRIu64 " bytes=%" PRIu64
++              " samples=%" PRIu64 " map_ns=%" PRIu64 " scan_ns=%" PRIu64
++              " unmap_ns=%" PRIu64 "\n",
++              group, s->lane, i, s->calls, b->calls, b->indices, b->bytes,
++              b->samples, b->map_ns, b->scan_ns, b->unmap_ns);
++   }
++}
++#endif
++#endif
+--- a/src/gallium/auxiliary/util/u_vbuf.c
++++ b/src/gallium/auxiliary/util/u_vbuf.c
+@@ -86,6 +86,7 @@
+  */
+ 
+ #include "util/u_vbuf.h"
++#include "util/u_bird_index_diag.h"
+ 
+ #include "util/u_dump.h"
+ #include "util/format/u_format.h"
+@@ -1384,6 +1385,10 @@
+ {
+    struct pipe_transfer *transfer = NULL;
+    const void *indices;
++   static _Thread_local struct bird_index_diag_state diag;
++   bool enabled = debug_get_option_bird_index_diag();
++   bool sampled = enabled && bird_index_diag_sample(&diag);
++   int64_t t0 = sampled ? os_time_get_nano() : 0;
+ 
+    if (info->has_user_indices) {
+       indices = (uint8_t*)info->index.user +
+@@ -1395,12 +1400,27 @@
+                                       PIPE_MAP_READ, &transfer);
+    }
+ 
++   int64_t t1 = sampled ? os_time_get_nano() : 0;
+    u_vbuf_get_minmax_index_mapped(info, draw->count, indices,
+                                   out_min_index, out_max_index);
++   int64_t t2 = sampled ? os_time_get_nano() : 0;
+ 
+    if (transfer) {
+       pipe_buffer_unmap(pipe, transfer);
+    }
++
++   if (enabled) {
++      int64_t t3 = sampled ? os_time_get_nano() : 0;
++      sampled = sampled && t0 >= 0 && t0 <= t1 && t1 <= t2 && t2 <= t3;
++      unsigned b = bird_index_diag_scan_bucket(info->index_size,
++                                               info->has_user_indices,
++                                               info->primitive_restart);
++      if (bird_index_diag_add(&diag, b, draw->count,
++                              (uint64_t)draw->count * info->index_size,
++                              sampled, sampled ? t1 - t0 : 0,
++                              sampled ? t2 - t1 : 0, sampled ? t3 - t2 : 0))
++         bird_index_diag_report(&diag, "scan");
++   }
+ }
+ 
+ static void u_vbuf_set_driver_vertex_buffers(struct u_vbuf *mgr)
+--- a/src/gallium/auxiliary/util/u_transfer.c
++++ b/src/gallium/auxiliary/util/u_transfer.c
+@@ -2,6 +2,7 @@
+ #include "util/u_surface.h"
+ #include "util/u_inlines.h"
+ #include "util/u_transfer.h"
++#include "util/u_bird_index_diag.h"
+ #include "util/u_memory.h"
+ 
+ void u_default_buffer_subdata(struct pipe_context *pipe,
+@@ -32,11 +33,19 @@
+    u_box_1d(offset, size, &box);
+ 
+    map = pipe->buffer_map(pipe, resource, 0, usage, &box, &transfer);
+-   if (!map)
+-      return;
++   if (map) {
++      memcpy(map, data, size);
++      pipe_buffer_unmap(pipe, transfer);
++   }
+ 
+-   memcpy(map, data, size);
+-   pipe_buffer_unmap(pipe, transfer);
++   /* Only this ordinary subdata path, not all CPU/GPU buffer writes. */
++   if (debug_get_option_bird_index_diag() &&
++       (resource->bind & PIPE_BIND_INDEX_BUFFER)) {
++      static _Thread_local struct bird_index_diag_state diag;
++      unsigned b = !map ? 2 : offset == 0 && size == resource->width0 ? 0 : 1;
++      if (bird_index_diag_add(&diag, b, 0, size, false, 0, 0, 0))
++         bird_index_diag_report(&diag, "upload");
++   }
+ }
+ 
+ void u_default_clear_buffer(struct pipe_context *pipe,
+--- a/src/gallium/drivers/panfrost/pan_helpers.c
++++ b/src/gallium/drivers/panfrost/pan_helpers.c
+@@ -22,6 +22,7 @@
+  */
+ 
+ #include "util/u_vbuf.h"
++#include "util/u_bird_index_diag.h"
+ #include "pan_context.h"
+ 
+ void
+@@ -143,6 +144,16 @@
+          rsrc->index_cache, draw->start, draw->count, min_index, max_index);
+    }
+ 
++   if (debug_get_option_bird_index_diag()) {
++      static _Thread_local struct bird_index_diag_state diag;
++      unsigned b = info->index_bounds_valid ? 0 :
++                   !needs_indices ? 1 : info->has_user_indices ? 3 : 2;
++      if (bird_index_diag_add(&diag, b, draw->count,
++                              (uint64_t)draw->count * info->index_size,
++                              false, 0, 0, 0))
++         bird_index_diag_report(&diag, "bounds");
++   }
++
+    if (needs_indices) {
+       /* Fallback */
+       u_vbuf_get_minmax_index(&ctx->base, info, draw, min_index, max_index);
