@@ -1,0 +1,11 @@
+birdapp	1
+id	shrike
+number	1
+version	0.1
+name	Shrike
+about	The menu as an action anime, with a masked bird of our own
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	SHRIKE
+menu	1

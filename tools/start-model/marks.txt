@@ -12,7 +12,7 @@ a803261850f370f6  tools/system/bird-init.c:timer
 d703e096cbec4077  tools/system/bird-run.h:contracts
 ca03008a50488a67  tools/system/bird-run.h:wait_contract
 cdb14660ad4862ac  tools/system/bird-run.h:wait_views
-d9bd47462e48dae3  tools/system/bird-run.h:session
+5131dc7c3fd6a7ab  tools/system/bird-run.h:session
 30c09a767c8358f7  tools/system/bird-init.c:card_stuck
 7a1a4caebacfb832  tools/system/bird-init.c:arm_timer
 768efa8b8700bcd7  tools/system/bird-init.c:awaiting_end
@@ -26,7 +26,7 @@ dc8a721121223601  kernel/rocknix/stock-root/supervisor.sh:load_early_launcher
 bde59a1d1601059c  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
 6d079618bc7ff15f  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
 22c950edaa081a38  kernel/rocknix/stock-root/supervisor.sh:leave_logs
-f83b015617b6add5  launcher/bird-launcher.c:probe_storage
+e6632510023d3c04  launcher/bird-launcher.c:probe_storage
 6923e9fcc0b6a89a  launcher/bird-launcher.c:select_current
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
