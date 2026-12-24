@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Every N64 game of a folder, drawn by each renderer, compared at the same moments. No handheld.
+"""Every N64 or Dreamcast game of a folder, compared at the same moments. No handheld.
 
-    python3 tools/cloud/check-n64-games.py CORE.so GAMES OUT --headers TREE/libretro-common/include
-        [--renderers gln64,glide64,gliden64] [--old OLD.so] [--minutes 2] [--every 6]
+    python3 tools/cloud/check-games.py CORE.so GAMES OUT --headers TREE/libretro-common/include
+        [--system n64|dreamcast] [--renderers gln64,glide64,gliden64] [--old OLD.so] [--minutes 2] [--every 6]
         [--jobs 3] [--only WORD] [--with "ld.so --library-path ..."] [option=value ...]
 
 Runs on Linux of the core's own processor, so the very file of a build runs in an arm64
@@ -14,10 +14,11 @@ program loader of our system with the folders of both.
 frames.c plays each game with the same presses of Start, A and the d-pad. The game's own time
 is counted, so a renderer that is slow here shows the same scene as a fast one.
 
-gln64 is what a card uses, with the core's own list of games that go to another renderer.
+Dreamcast: --old names the core to be replaced, and that one is the measure.
+
+N64: every renderer in a column. gln64 is what a card uses, with the core's own list of games that go to another renderer.
 "gln64!" goes round that list: the game gets a copy with another number in its header.
 --old draws with another core as a card would, in a column of its own.
-
 GLideN64 is the most complete one, so the others are held against it. It is the measure for
 "something is missing here", not for "this is right": look at the sheet. OUT/<game>.png has a
 row for each moment and a column for each renderer. OUT/games.tsv has for each of them:
@@ -44,7 +45,8 @@ from pathlib import Path
 
 A, START, UP, DOWN, LEFT, RIGHT = 0, 3, 4, 5, 6, 7
 WIDE, HIGH = 160, 120                                       # of a picture in the sheet
-MEASURE = "gliden64"
+SYSTEMS = {"n64": ((".z64", ".n64", ".v64", ".zip"), "gliden64"),
+           "dreamcast": ((".chd", ".gdi", ".cdi"), "old")}  # files, and what the others are held against
 
 
 def presses(runs):
@@ -107,11 +109,12 @@ def unlisted(game, folder):
 
 
 def play(start, core, game, renderer, runs, every, more):
-    """The game once, with one renderer. The small pictures by moment, the speed, or why it failed."""
+    """The game once, with one core and renderer. The small pictures by moment, the speed, or why it failed."""
     with tempfile.TemporaryDirectory(prefix="n64-") as folder:
-        if renderer.endswith("!"):
+        if renderer and renderer.endswith("!"):
             game, renderer = unlisted(game, folder), renderer[:-1]
-        words = [*start, core, game, folder, runs, every, f"press={presses(runs)}", f"parallel-n64-gfxplugin={renderer}", *more]
+        words = [*start, core, game, folder, runs, every, f"press={presses(runs)}",
+                 *([f"parallel-n64-gfxplugin={renderer}"] if renderer else []), *more]
         try:
             done = subprocess.run([str(word) for word in words], env=dict(os.environ, EGL_PLATFORM="surfaceless"), timeout=1800,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -133,6 +136,7 @@ def main():
     options.add_argument("out", type=Path)
     options.add_argument("more", nargs="*", help="option=value of the core")
     options.add_argument("--headers", type=Path, required=True)
+    options.add_argument("--system", choices=SYSTEMS, default="n64")
     options.add_argument("--renderers", default="gln64,glide64,gliden64")
     options.add_argument("--old", type=Path, help="another core, as a card uses it")
     options.add_argument("--minutes", type=float, default=2)
@@ -145,13 +149,14 @@ def main():
     word.out.mkdir(parents=True, exist_ok=True)
     host = word.out / "frames"
     subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-O2", "-I", word.headers, Path(__file__).with_name("frames.c"), "-o", host, "-lEGL", "-ldl"], check=True)
-    games = [path for path in sorted(word.games.iterdir()) if path.suffix.lower() in (".z64", ".n64", ".v64", ".zip")
+    games = [path for path in sorted(word.games.iterdir()) if path.suffix.lower() in SYSTEMS[word.system][0]
              and word.only.lower() in path.name.lower()]
     if not games:
-        sys.exit(f"no N64 games in {word.games}")
-    columns = [(renderer, word.core, renderer) for renderer in word.renderers.split(",")]
+        sys.exit(f"no games of this system in {word.games}")
+    n64 = word.system == "n64"
+    columns = [(renderer, word.core, renderer) for renderer in word.renderers.split(",")] if n64 else [("new", word.core, None)]
     if word.old:
-        columns.append(("old", word.old, "gln64"))
+        columns.append(("old", word.old, "gln64" if n64 else None))
     runs, every = int(word.minutes * 3600), int(word.every * 60)
 
     table = word.out / "games.tsv"
@@ -163,7 +168,8 @@ def main():
         for game, work in started:
             results = [part.result() for part in work]
             names = [name for name, *_ in columns]
-            measure = results[names.index(MEASURE)][0] if MEASURE in names else {}
+            chief = SYSTEMS[word.system][1]
+            measure = results[names.index(chief)][0] if chief in names else {}
             wanted = {at: fields(picture) for at, picture in measure.items()}
             moments = list(range(every, runs + 1, every))
             for name, (pictures, speed, failed) in zip(names, results):

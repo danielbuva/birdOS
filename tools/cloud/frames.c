@@ -7,7 +7,7 @@
  * two cores or two renderers can be compared at the same moment of the game. press= holds
  * buttons of the RetroPad (libretro.h, RETRO_DEVICE_ID_JOYPAD_*). Options not named get the
  * core's own first choice, as in RetroArch. Saves go to FOLDER. Mesa's processor renderer is enough:
- * EGL_PLATFORM=surfaceless. Used by check-n64-games.py. */
+ * EGL_PLATFORM=surfaceless. Used by check-games.py. */
 #define _GNU_SOURCE
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -222,6 +222,7 @@ int main(int count, char **word)
 {
     struct retro_game_info game = {0};
     struct retro_system_av_info about;
+    struct retro_system_info wants = {0};
     struct timespec start, end;
     void *core;
     FILE *in;
@@ -245,14 +246,17 @@ int main(int count, char **word)
     if (every < 1 || !(core = dlopen(word[1], RTLD_NOW | RTLD_LOCAL)))
         FAIL("%s", every < 1 ? "EVERY starts at 1" : dlerror());
 #define TAKE(name) __typeof__(&retro_##name) name = (__typeof__(&retro_##name))dlsym(core, "retro_" #name); if (!name) FAIL("no retro_" #name);
-    TAKE(set_environment) TAKE(set_video_refresh) TAKE(set_audio_sample) TAKE(set_audio_sample_batch) TAKE(set_input_poll)
+    TAKE(set_environment) TAKE(get_system_info) TAKE(set_video_refresh) TAKE(set_audio_sample) TAKE(set_audio_sample_batch) TAKE(set_input_poll)
     TAKE(set_input_state) TAKE(init) TAKE(load_game) TAKE(get_system_av_info) TAKE(run)
 #undef TAKE
-    if (!(in = fopen(word[2], "rb")) || fseek(in, 0, SEEK_END) || (size = ftell(in)) < 1 || fseek(in, 0, SEEK_SET) ||
-        !(game.data = malloc(size)) || fread((void *)game.data, 1, size, in) != (size_t)size)
-        FAIL("can't read %s", word[2]);
+    get_system_info(&wants);
     game.path = word[2];
-    game.size = size;
+    if (!wants.need_fullpath) {                                           /* a disc is read by the core */
+        if (!(in = fopen(word[2], "rb")) || fseek(in, 0, SEEK_END) || (size = ftell(in)) < 1 || fseek(in, 0, SEEK_SET) ||
+            !(game.data = malloc(size)) || fread((void *)game.data, 1, size, in) != (size_t)size)
+            FAIL("can't read %s", word[2]);
+        game.size = size;
+    }
     set_environment(environment);
     set_video_refresh(picture);
     set_audio_sample(sound);

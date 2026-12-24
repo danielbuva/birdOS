@@ -189,7 +189,7 @@ If Harvest Moon is right, it goes back to gln64.
 
 ## All games at once, without a handheld
 
-[check-n64-games.py](../../cloud/check-n64-games.py) plays every game of a folder with each renderer and lays the pictures of the
+[check-games.py](../../cloud/check-games.py) plays every game of a folder with each renderer and lays the pictures of the
 same moments side by side. The very file of a build runs in an arm64 container on the Mac, where nothing
 has to be installed, no screen is needed and several games run together. It counts the moments that are black or far
 from GLideN64's picture, which is the most complete renderer. So a missing background shows up in every game at
