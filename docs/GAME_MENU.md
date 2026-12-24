@@ -132,3 +132,4 @@ On C, with the next RetroArch build and `touch /run/bird/game-menu`.
 - **GM10** PSP: GM1, GM2, GM3 and GM7 there. Listen when the menu opens: does the sound stop cleanly, and come back without a delay?
 - **GM11** DS: All settings opens DraStic's menu once, and the Menu button alone never does. A state saved there loads.
 - **GM12** Three ports, one of them an X11 one: open, close ten times, quit.
+- **GM13** One RetroArch game and one PSP game: open the menu, close the lid, press buttons, open the lid. The menu is on the same row and nothing was chosen.
