@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The early reader of the settings (tools/system/early-warm.c) asks for the files that bird-ready
-compares, for no other, whatever is missing, and it's off. Built for the menu's shell too, it asks
-for that behind them and for nothing twice."""
+compares, for no other, whatever is missing. As the build makes it, it goes on with the menu's
+shell behind them, and asks for nothing twice."""
 from pathlib import Path
 import re
 import shutil
@@ -98,9 +98,9 @@ with tempfile.TemporaryDirectory() as directory:
 
 recipe = (ROOT / "tools/system/early.sh").read_text()
 hook = (ROOT / "kernel/rocknix/stock-root/mount-storage.sh").read_text()
-assert "\nearly_warm=0\n" in recipe and recipe.count("early-warm.c") == 1
+assert "\nearly_warm=2\n" in recipe and recipe.count("early-warm.c") == 1
 call = "[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &\n"
 assert hook.count("bird-warm") == 2 and call in hook
 # After /storage is open, before the folder it also reads is moved.
 assert hook.index("/storage \"loop,rw,noatime\"") < hook.index(call) < hook.index("mount --move /birddata")
-print(f"ok - the early reader asks for bird-ready's {len(reads)} files and {len(want) - len(reads)} more places, opt-in")
+print(f"ok - the early reader asks for bird-ready's {len(reads)} files and {len(want) - len(reads)} more places, then for the shell")

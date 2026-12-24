@@ -110,10 +110,9 @@ if [ "$early_tables" = 1 ]; then
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
         /recipe/early-tables.c -o usr/sbin/bird-tables
 fi
-# bird-ready's small files asked for as soon as /storage is open. Off until A has
-# shown what it gives: early_warm=1 here, or 2 for the menu's shell (bash) behind
-# them. mount-storage.sh has the call.
-early_warm=0
+# Reads asked for as soon as /storage is open, by the call in mount-storage.sh:
+# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none.
+early_warm=2
 if [ "$early_warm" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \

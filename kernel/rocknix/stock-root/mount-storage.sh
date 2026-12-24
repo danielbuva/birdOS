@@ -12,8 +12,8 @@ mount_part "$STORAGE_IMAGE" /storage "loop,rw,noatime" ext4 || {
 	error bird-storage-loop "Could not mount exact ROCKNIX storage image"
 	return 1
 }
-# Ask for bird-ready's small files beside the rest. A hint: nothing waits for it,
-# it keeps nothing, and no build needs it (early_warm in early.sh).
+# Ask for bird-ready's small files and the menu's shell beside the rest. A hint: nothing
+# waits for it, it changes nothing, and a start without it is only slower (early-warm.c).
 [ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &
 
 printf 'bird-init step=storage_namespace\n' >/dev/kmsg || :
