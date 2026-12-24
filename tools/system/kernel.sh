@@ -163,6 +163,13 @@ recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # Off until it has started from memory on A.
 folder_pages=0
 [ "$folder_pages" = 0 ] || recipe_patch "$recipe/exfat-folder-pages.patch" -p1 --fuzz=0
+# Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
+loop_read_only=0
+[ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
+# /storage opens without reading ext4's list of deleted open files, when it was closed
+# cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
+closed_list=0
+[ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c

@@ -149,6 +149,16 @@ with tempfile.TemporaryDirectory() as tmp:
     files = before.replace("stage=raw", "stage=files")
     (recipe / "parallel-files.patch").write_text(
         diff("notes.txt", renderer, files) + diff(GLIDEN + "PluginAPI.c", before, files))
+    backgrounds = before.replace("stage=raw", "stage=backgrounds")
+    (recipe / "parallel-backgrounds.patch").write_text(diff("notes.txt", files, backgrounds))
+    textures = before.replace("stage=raw", "stage=textures")
+    (recipe / "parallel-textures.patch").write_text(diff("notes.txt", backgrounds, textures))
+    commands = before.replace("stage=raw", "stage=commands")
+    (recipe / "parallel-commands.patch").write_text(diff("notes.txt", textures, commands))
+    drawing = before.replace("stage=raw", "stage=drawing")
+    (recipe / "parallel-drawing.patch").write_text(diff("notes.txt", commands, drawing))
+    lookups = before.replace("stage=raw", "stage=lookups")
+    (recipe / "parallel-lookups.patch").write_text(diff("notes.txt", drawing, lookups))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -190,6 +200,20 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == state.encode()
+    # Off: the recipe takes nuubOS's three patches, in this order, only with saturn_nuub=1.
+    last = state
+    for name in ("atlas", "dirty-bitmap", "scsp-idle"):
+        following = last.replace("stage=", f"stage={name}+")
+        (recipe / f"saturn-nuub-{name}.patch").write_text(diff("yabause/src/yabause.c", last, following))
+        last = following
+    cores = recipe / "cores.sh"
+    off = cores.read_text()
+    assert off.count("\nsaturn_nuub=0\n") == 1
+    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n"))
+    work = fresh("saturn-nuub")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == last.encode()
+    cores.write_text(off)
     state_file.write_text(state_file.read_text().replace(" begin", " absent"))
     work = fresh("saturn-wrong-context")
     try:
@@ -211,7 +235,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == files
+    assert (work / "notes.txt").read_text() == lookups
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
     assert sorted(p.name for p in work.glob("mupen64plus-*")) == [

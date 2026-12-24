@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace ks
+
+test "built, 3 cores" { built("built, 3 cores", .{}, Expect.Holds) }
+test "built, 1 core" { built("built, 1 core", .{ n: 1u8, blocks: 3u8 }, Expect.Holds) }
+test "built, 3 blocks" { built("built, 3 blocks", .{ n: 2u8, blocks: 3u8 }, Expect.Holds) }
+test "built, nothing fails" { built("built, nothing fails", .{ fails: false, own_miss: false }, Expect.Holds) }
+// One rule less each.
+test "built, counts at once" { built("built, counts at once", .{ next_too: false }, Expect.Unsafe) }
+test "built, counts at once and one try" { built("built, counts at once and one try", .{ next_too: false, tries_again: false }, Expect.Unsafe) }
+test "built, asks after reading" { built("built, asks after reading", .{ next_too: false, asks_first: false }, Expect.Unsafe) }
+test "built, message before the timer" { built("built, message before the timer", .{ timer_first: false }, Expect.Hangs) }
+test "built, drivers at once" { built("built, drivers at once", .{ drivers_wait: false }, Expect.Unsafe) }
+test "built, stacks at once" { built("built, stacks at once", .{ kicks: false }, Expect.Unsafe) }
+test "built, no limit for the thread" { built("built, no limit for the thread", .{ thread_limit: false }, Expect.Hangs) }

@@ -29,6 +29,8 @@ Ranked by what it could have cost.
 | 7 | The handheld told everyone on the Wi-Fi its name | Anyone on the same Wi-Fi | It asks for names and never answers |
 | 8 | The book reader trusted its own notes, also when they came along with somebody else's book | A shared book folder | Notes, settings and reading history are read as data. A dictionary's helper can only change text. The changed files are tested, the full reader is not built yet |
 | 9 | Two small ones: unset text for a damaged disc in Achievements, and a damaged ZIP in Files | A bad file | Both refuse the file |
+| 10 | A strange skin could freeze Warbler's player for hours | A bad file | Read line by line, and stopped after 30 seconds |
+| 11 | A damaged theme could stop the converter on a computer with an error that said nothing | A bad file | That part is skipped |
 
 ## Open
 
@@ -64,6 +66,13 @@ Ranked by what it could have cost.
   streaming 25.5 million, the menu's lists 8.2 million, languages 1.2 million,
   Wi-Fi scans 17.8 million, photos 22,000, achievements 1.8 million, PSP
   headers 80,000 and update ZIPs 65,000. No memory fault; the last found fault 5.
+- **A second round, the same day:** requests to the sharing page with the code already
+  accepted, 15 million; the small player's game and state files, 10 million;
+  Warbler skins, 100,000; themes for the converter, 200,000. No memory fault, no
+  file outside the shared folders sent or changed, and an old save always kept.
+  Faults 10 and 11 came from here. Copies with a fault planted on purpose were
+  run first, and the checks were sharpened until each was caught. The first
+  round had no such copies.
 - **Open ports:** in our own code only the sharing page, SSH, network play and
   the sync apps listen on Wi-Fi, each while it is switched on.
 - **Not read to the end:** the rest of the scraper, the compositor, the power

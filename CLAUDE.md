@@ -48,6 +48,8 @@ only what the task needs:
 | Courser, the menu as a subway map: buttons, telling lines apart without colour, what a press costs | [courser](apps/courser/README.md) |
 | Weaver, the menu as a technical drawing of the handheld: parts, leader lines, a circle that opens, its cost | [weaver](apps/weaver/README.md) |
 | Nuthatch, the menu as a vending machine: packets drop into a tray that keeps the way back, its cost | [nuthatch](apps/nuthatch/README.md) |
+| Jay, the menu as a newspaper: a front page, pages that unfold, its cost | [jay](apps/jay/README.md) |
+| Tumbler, the menu on a Ferris wheel: cabins, rows that ride the rim, its cost | [tumbler](apps/tumbler/README.md) |
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
 | Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
 | Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |

@@ -30,7 +30,7 @@ bde59a1d1601059c  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
 6791e359920526c9  kernel/rocknix/stock-root/supervisor.sh:first_game
 0b3106d397b539e8  kernel/rocknix/stock-root/supervisor.sh:join_first_game
 2e11203323b0eacb  kernel/rocknix/stock-root/supervisor.sh:run_games
-04c9f7a7e54a1712  kernel/rocknix/stock-root/supervisor.sh:run_content
+e99a31d36595d93c  kernel/rocknix/stock-root/supervisor.sh:run_content
 0571201e0c504562  kernel/rocknix/stock-root/supervisor.sh:wait_content_cleanup
 ac9fede571d7aee3  kernel/rocknix/stock-root/supervisor.sh:early_menu_stopped
 e6e2417c4d3b23f9  kernel/rocknix/stock-root/supervisor.sh:leave_own_theme

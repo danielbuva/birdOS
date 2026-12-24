@@ -1,0 +1,509 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Jay: the menu as a newspaper (apps/jay/README.md). Home is the front page,
+ * with each root a story in its own column and its rows listed under the
+ * headline, a red pencil round the chosen one. A page inside is an index of
+ * headlines beside the story of the chosen one. A unfolds the next page down
+ * over this one; B folds it up again. Nothing wakes at rest.
+ *
+ * A page is drawn once, out of sight. A frame of the fold copies whole lines of
+ * the old and the new page and shades the flap. Only screen lines that differ
+ * from the last frame are written. Built only as a look; part of
+ * bird-launcher.c. All drawing is our own; the letters are Lora, the icons
+ * xmbird's generated tables. */
+
+#define INK_PAPER 0xefe9daU
+#define INK_TEXT 0x221e19U
+#define INK_SOFT 0x6f6759U
+#define INK_BACK 0xe2dac7U
+#include "../fantail/draw.h"
+#include "assets.generated.h"
+
+#ifndef JFOLD_MS
+#define JFOLD_MS 170U       /* 0: every press cuts */
+#endif
+#define JFRAME_MS 16U
+#define JRED 0xb4301fU      /* the pencil */
+#define JRULE 0x3a342cU
+#define JGREY 0xc3bba9U     /* text too small to read, on a front page */
+#define JROW 36
+#define JROWS 9
+#define JTOP 74
+
+static const struct ink_font jy_mast = {jay_mast_glyphs, jay_mast_bits, JAY_MAST_ASCENT, 3};
+static const struct ink_font jy_head = {jay_head_glyphs, jay_head_bits, JAY_HEAD_ASCENT, 3};
+static const struct ink_font jy_text = {jay_text_glyphs, jay_text_bits, JAY_TEXT_ASCENT, 2};
+static const struct ink_font jy_note = {jay_note_glyphs, jay_note_bits, JAY_NOTE_ASCENT, 2};
+
+static u32 jy_back[2][INK_SW * INK_FOOT] __attribute__((aligned(16)));
+static u32 jy_next[INK_SW * INK_FOOT] __attribute__((aligned(16)));
+static u32 jy_old[INK_SW * INK_FOOT] __attribute__((aligned(16)));
+static union {
+    u32 sheet[INK_W * 384];
+    u32 art[288 * 272];
+} jy_scratch;
+
+static struct {
+    int shown, flip;
+    u32 view, page, place, level;
+    int way;                    /* 1 a page unfolds, -1 it folds away, 0 at rest */
+    u64 started, next, foot;
+} jy_at;
+
+/* The nine stories of the front page: the lead, two under it, and two columns
+ * of three. */
+static const struct { short x, y, w, h; } jy_cell[9] = {
+    {14, 92, 340, 186}, {14, 284, 167, 150}, {187, 284, 167, 150},
+    {368, 92, 162, 110}, {368, 208, 162, 110}, {368, 324, 162, 110},
+    {544, 92, 162, 110}, {544, 208, 162, 110}, {544, 324, 162, 110},
+};
+
+static void jy_rule(int x0, int x1, int y, int thick) {
+    ink_fill(x0, y, x1, y + thick, JRULE, 256U);
+}
+
+static int jy_centre(const struct ink_font *font, int cx, int y, const char *text, u32 tone,
+                     int limit) {
+    int width = ink_width(font, text);
+    if (width > limit) width = limit;
+    return ink_text(font, cx - width / 2, y, text, tone, limit);
+}
+
+/* Lines of text too small to read: what fills a column. */
+static void jy_greek(int x, int y, int w, int lines, u32 seed) {
+    for (int i = 0; i < lines; i++, y += 9) {
+        int at = x;
+        u32 n = seed + (u32)i * 7U;
+        int end = x + w - (i == lines - 1 ? w / 3 : 0);
+        while (at < end) {
+            int word = 7 + (int)(n % 19U);
+            if (at + word > end) word = end - at;
+            ink_fill(at, y, at + word, y + 3, JGREY, 256U);
+            at += word + 4;
+            n = n * 13U + 5U;
+        }
+    }
+}
+
+/* A line by hand in red pencil: not quite straight, gone over twice. */
+static void jy_pencil(int x0, int y0, int x1, int y1) {
+    ink_segment((float)(x0 - 3), (float)(y0 + 1), (float)(x1 + 4), (float)(y0 - 2), 1.7f, JRED);
+    ink_segment((float)(x1 + 1), (float)(y0 - 5), (float)(x1 - 1), (float)(y1 + 3), 1.7f, JRED);
+    ink_segment((float)(x1 + 4), (float)(y1 - 1), (float)(x0 - 2), (float)(y1 + 2), 1.7f, JRED);
+    ink_segment((float)(x0 + 1), (float)(y1 + 4), (float)(x0 - 1), (float)(y0 - 4), 1.7f, JRED);
+}
+
+static void jy_date(int x, int y) {
+    static const char months[12][10] = {"January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"};
+    struct ink_date now = ink_now();
+    char text[40];
+    u32 length = append_number(text, 0U, now.day);
+    text[length++] = ' ';
+    for (const char *m = months[(now.month - 1U) % 12U]; *m; m++) text[length++] = *m;
+    text[length++] = ' ';
+    length = append_number(text, length, now.year);
+    text[length] = 0;
+    (void)ink_text(&jy_note, x, y, text, INK_TEXT, 200);
+}
+
+static void jy_front(void) {
+    u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
+    if (count > 9U) count = 9U;
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The birdOS Daily", INK_TEXT, 600);
+    jy_rule(14, 706, 60, 3);
+    jy_rule(14, 706, 82, 1);
+    if (storage_ready) jy_date(16, 72);
+    (void)ink_status(704, 72, INK_TEXT);
+    (void)jy_centre(&jy_note, 320, 72, "One handheld, all the news", INK_SOFT, 240);
+    jy_rule(361, 362, 90, 1);
+    ink_fill(361, 90, 362, 434, JRULE, 256U);
+    ink_fill(537, 90, 538, 434, JRULE, 256U);
+    jy_rule(14, 354, 280, 1);
+    ink_fill(184, 284, 185, 434, JRULE, 256U);
+    jy_rule(368, 706, 205, 1);
+    jy_rule(368, 706, 321, 1);
+    for (u32 i = 0U; i < 9U; i++) {
+        int x = jy_cell[i].x, y = jy_cell[i].y, w = jy_cell[i].w, h = jy_cell[i].h;
+        int lit = i == selection && i < count, lead = !i;
+        u32 node, n = 0U, muted = 0U, listed = 0U;
+        const struct menu_node *at;
+        u8 behind[MENU_ROWS_MAX];
+        char words[64];
+        if (i >= count) {
+            jy_greek(x + 4, y + 8, w - 8, (h - 12) / 9, i * 31U + 3U);
+            continue;
+        }
+        node = menu_row[i];
+        at = &menu_node[node];
+        u32 ink = lit ? JRED : row_is_muted(i) ? INK_SOFT : INK_TEXT;
+        (void)jy_centre(lead ? &jy_mast : &jy_head, x + w / 2, y + (lead ? 26 : 17),
+                        ink_title(at->label, words, sizeof(words)), ink, w - 10);
+        int top = y + (lead ? 58 : 36);
+        jy_rule(x + w / 2 - 20, x + w / 2 + 20, top - 4, 1);
+        if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
+        else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
+        int left = x + 6, wide = w - 12;
+        if (lead) {
+            /* The lead has a picture. */
+            ink_fill(x + 8, top + 6, x + 150, y + h - 8, INK_BACK, 256U);
+            ink_icon(x + 79, (top + y + h) / 2, ink_node_icon(node), 84, INK_TEXT);
+            left = x + 164, wide = w - 170;
+        }
+        if (at->kind == MENU_KIND_PAGE && n) {
+            for (u32 j = 0U; j < n && top + 10 + (int)listed * 18 < y + h - 14; j++, listed++)
+                (void)ink_text(&jy_note, left, top + 10 + (int)j * 18,
+                               ink_title(menu_node[behind[j]].label, words, sizeof(words)),
+                               INK_TEXT, wide);
+        } else if (n) {
+            u32 length = append_number(words, 0U, n);
+            words[length++] = ' ', words[length++] = 'i', words[length++] = 'n';
+            words[length++] = 's', words[length++] = 'i', words[length++] = 'd';
+            words[length++] = 'e';
+            words[length] = 0;
+            (void)ink_text(&jy_note, left, top + 10, words, INK_TEXT, wide);
+            listed = 1U;
+        }
+        if (top + 8 + (int)listed * 18 < y + h - 16)
+            jy_greek(left, top + 4 + (int)listed * 18, wide,
+                     (y + h - 8 - top - 4 - (int)listed * 18) / 9, i * 17U + 1U);
+        if (lit) jy_pencil(x + 2, y + 2, x + w - 3, y + h - 3);
+    }
+}
+
+/* The game's picture as a press would print it: black ink on the paper. */
+static void jy_print(int cx, int top, int room_w, int room_h) {
+    int wide = room_w, high = (int)picture_height * wide / (int)picture_width;
+    if (high > room_h) high = room_h, wide = (int)picture_width * high / (int)picture_height;
+    int px = cx - wide / 2;
+    art_draw(jy_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
+    u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
+    for (int y = 0; y < high; y++) {
+        const u32 *row = jy_scratch.art + (((u32)y * sy) >> 16) * picture_width;
+        u32 *out = ink_to + (top + y) * ink_w + px;
+        u32 screen = y & 1 ? 12U : 0U;     /* the faint lines of a printing screen */
+        for (int x = 0; x < wide; x++) {
+            u32 c = row[((u32)x * sx) >> 16];
+            u32 light = ((c >> 16 & 255U) * 77U + (c >> 8 & 255U) * 150U + (c & 255U) * 29U) >> 8;
+            light = light + (light >> 3) + screen;
+            out[x] = ink_mix(INK_TEXT, 0xf4efe2U, light > 256U ? 256U : light);
+        }
+    }
+    ink_fill(px - 4, top - 4, px + wide + 4, top - 3, JRULE, 256U);
+    ink_fill(px - 4, top + high + 3, px + wide + 4, top + high + 4, JRULE, 256U);
+    ink_fill(px - 4, top - 4, px - 3, top + high + 4, JRULE, 256U);
+    ink_fill(px + wide + 3, top - 4, px + wide + 4, top + high + 4, JRULE, 256U);
+}
+
+/* A headline on up to two lines, centred. Returns the line after it. */
+static int jy_headline(int cx, int y, const char *text, int limit) {
+    char first[96];
+    u32 cut = 0U, at = 0U;
+    if (ink_width(&jy_head, text) > limit)
+        for (; text[at] && at + 1U < sizeof(first); at++) {
+            first[at] = text[at];
+            if (text[at] != ' ') continue;
+            first[at] = 0;
+            if (ink_width(&jy_head, first) > limit) break;
+            first[at] = ' ', cut = at;
+        }
+    if (cut) {
+        for (at = 0U; at < cut; at++) first[at] = text[at];
+        first[cut] = 0;
+        (void)jy_centre(&jy_head, cx, y, first, INK_TEXT, limit);
+        y += 32;
+        text += cut + 1U;
+    }
+    (void)jy_centre(&jy_head, cx, y, text, INK_TEXT, limit);
+    return y + 30;
+}
+
+/* The story of the chosen headline, in the right-hand columns. */
+static void jy_story(u32 item, const char *name) {
+    int x0 = 376, x1 = 704, cx = (x0 + x1) / 2, y;
+    u32 count = 0U, muted = 0U;
+    const struct menu_node *node = 0;
+    u8 behind[MENU_ROWS_MAX];
+    char words[96];
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
+    y = jy_headline(cx, JTOP + 18, name, x1 - x0 - 8);
+    jy_rule(cx - 30, cx + 30, y - 10, 1);
+    if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
+        jy_print(cx, y + 4, 260, 414 - y);
+        return;
+    }
+    if (node && node->kind == MENU_KIND_PAGE)
+        count = menu_page_rows(item & ITEM_INDEX, behind, &muted);
+    if (node && node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
+        list_known(node->target))
+        count = list_count(node->target);
+    ink_fill(x0 + 8, y + 2, x0 + 150, y + 144, INK_BACK, 256U);
+    ink_icon(x0 + 79, y + 73, ink_item_icon(item), 96, INK_TEXT);
+    if (node && node->kind == MENU_KIND_PAGE && count) {
+        for (u32 i = 0U; i < count && i < 7U; i++)
+            (void)ink_text(&jy_note, x0 + 164, y + 14 + (int)i * 20,
+                           ink_title(menu_node[behind[i]].label, words, sizeof(words)), INK_TEXT,
+                           x1 - x0 - 168);
+    } else if (count) {
+        u32 length = append_number(words, 0U, count);
+        words[length] = 0;
+        (void)ink_text(&jy_mast, x0 + 170, y + 56, words, INK_TEXT, 150);
+        (void)ink_text(&jy_note, x0 + 170, y + 100, "inside", INK_SOFT, 150);
+    } else {
+        jy_greek(x0 + 164, y + 8, x1 - x0 - 168, 15, item * 7U);
+    }
+    if (y + 160 < 410) {
+        jy_greek(x0 + 8, y + 160, 150, (422 - y - 160) / 9, item * 3U + 1U);
+        jy_greek(x0 + 170, y + 160, x1 - x0 - 174, (422 - y - 160) / 9, item * 5U + 2U);
+    }
+}
+
+static void jy_index(u32 level) {
+    u32 count = current_count(), first = 0U;
+    if (selection >= 4U) first = selection - 4U;
+    if (count > JROWS && first > count - JROWS) first = count - JROWS;
+    if (count <= JROWS) first = 0U;
+    ink_fill(366, JTOP - 6, 367, 430, JRULE, 256U);
+    for (u32 n = 0U; n < JROWS && first + n < count; n++) {
+        u32 row = first + n, item = item_on_row(row);
+        int y = JTOP + (int)n * JROW, middle = y + JROW / 2 - 2;
+        int lit = row == selection, muted, star, right = 352, x = 34;
+        const char *name = item_name(item), *value;
+        char words[96];
+        if (n) ink_fill(18, y - 1, 352, y, JGREY, 256U);
+        if (!name) continue;
+        muted = view == VIEW_MENU && row_is_muted(row);
+        value = ink_row_value(item, &name);
+        star = !value && view != VIEW_FAVORITES && is_item_favorite(item);
+        if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, words, sizeof(words));
+        else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, words, sizeof(words));
+        else name = ink_system(name, words, sizeof(words));
+        u32 ink = lit ? JRED : muted ? INK_SOFT : INK_TEXT;
+        if (lit) {
+            /* A tick of the pencil and a line under it. */
+            ink_segment(14.0f, (float)middle - 2.0f, 20.0f, (float)middle + 6.0f, 2.0f, JRED);
+            ink_segment(20.0f, (float)middle + 6.0f, 30.0f, (float)middle - 9.0f, 2.0f, JRED);
+            ink_segment(34.0f, (float)(y + JROW - 4), 350.0f, (float)(y + JROW - 6), 1.6f, JRED);
+        }
+        if (value) {
+            char value_words[64];
+            const char *text = ink_title(value, value_words, sizeof(value_words));
+            int width = ink_width(&jy_text, text);
+            int chevrons = lit && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
+            if (width > 140) width = 140;
+            if (chevrons) {
+                (void)ink_text(&jy_text, right - 12, middle, ">", ink, 16);
+                (void)ink_text(&jy_text, right - 28 - width, middle, "<", ink, 16);
+                right -= 15;
+            }
+            (void)ink_text(&jy_text, right - width, middle, text, ink, width + 4);
+            right -= width + (chevrons ? 24 : 12);
+        }
+        int end = ink_text(&jy_text, x, middle, name, ink, right - x - (star ? 24 : 0));
+        if (star) ink_icon(end + 14, middle, XI_STAR, 16, JRED);
+        if (lit) jy_story(item, name);
+    }
+    (void)level;
+}
+
+/* The page on screen, whole, into `to`. */
+static void jy_compose(u32 *to) {
+    u32 root, level, count = current_count();
+    int sheet = view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH;
+    char words[96], note[64];
+    u32 length = 0U;
+    ink_where(&root, &level);
+    ink_into(to, INK_SW, INK_FOOT);
+    ink_fill(0, 0, INK_SW, INK_FOOT, INK_PAPER, 256U);
+    if (!level) {
+        jy_front();
+        return;
+    }
+    if (sheet) {
+        ink_sheet(jy_scratch.sheet, 384, JRED);
+        ink_into(to, INK_SW, INK_FOOT);
+        for (int y = 0; y < 384; y++)
+            for (int x = 0; x < INK_W; x++)
+                to[(28 + y) * INK_SW + (INK_SW - INK_W) / 2 + x] = jy_scratch.sheet[y * INK_W + x];
+        ink_fill((INK_SW - INK_W) / 2 - 8, 16, (INK_SW + INK_W) / 2 + 8, 19, JRULE, 256U);
+        ink_fill((INK_SW - INK_W) / 2 - 8, 420, (INK_SW + INK_W) / 2 + 8, 423, JRULE, 256U);
+        return;
+    }
+    jy_rule(14, 706, 10, 1);
+    if (level > 1U) {
+        int end = ink_text(&jy_note, 16, 36, ink_title(menu_node[root].label, words, sizeof(words)),
+                           INK_SOFT, 140) + 10;
+        (void)ink_text(&jy_head, end, 34, ink_place(root, words, sizeof(words)), INK_TEXT,
+                       420 - end);
+    } else {
+        (void)ink_text(&jy_head, 16, 34, ink_place(root, words, sizeof(words)), INK_TEXT, 400);
+    }
+    (void)ink_status(704, 36, INK_TEXT);
+    jy_rule(14, 706, 56, 3);
+    jy_rule(14, 706, 62, 1);
+    jy_index(level);
+    if (!count && view != VIEW_MENU)
+        (void)ink_text(&jy_text, 40, JTOP + 20,
+                       ink_note(menu_word[WORD_LOADING], words, sizeof(words)), INK_SOFT, 300);
+    length = append_number(note, 0U, count ? selection + 1U : 0U);
+    note[length++] = ' ', note[length++] = 'o', note[length++] = 'f', note[length++] = ' ';
+    length = append_number(note, length, count);
+    note[length] = 0;
+    (void)ink_text(&jy_note, 18, 424, note, INK_SOFT, 100);
+    {
+        const char *told = selected_note();
+        if (told)
+            (void)ink_text(&jy_note, 130, 424, ink_note(told, words, sizeof(words)), JRED, 224);
+    }
+}
+
+/* A frame of the fold, t of 256. The page on top ends at a fold that travels
+ * down (unfolding) or up (folding away); the flap under it is the back of the
+ * paper, and it casts a shadow on the page below. */
+static void jy_fold(int t) {
+    u32 *to = jy_back[!jy_at.flip];
+    int ease = 256 - ((256 - t) * (256 - t) >> 8);
+    int edge = INK_FOOT * (jy_at.way > 0 ? ease : 256 - ease) / 256;
+    const u32 *over = jy_at.way > 0 ? jy_next : jy_old;
+    const u32 *under = jy_at.way > 0 ? jy_old : jy_next;
+    int flap = INK_FOOT - edge < 46 ? INK_FOOT - edge : 46;
+    if (edge < flap) flap = edge;
+    for (int i = 0; i < edge * INK_SW / 2; i++) ((u64 *)to)[i] = ((const u64 *)over)[i];
+    for (int y = edge; y < INK_FOOT; y++) {
+        u32 *out = to + y * INK_SW;
+        int down = y - edge;
+        if (down < flap) {
+            /* The print on the other side shows through, upside down. */
+            const u32 *through = over + (edge - 1 - down) * INK_SW;
+            u32 shade = down < 6 ? (u32)(6 - down) * 16U : (u32)down * 48U / 46U;
+            for (int x = 0; x < INK_SW; x++)
+                out[x] = ink_mix(ink_mix(0xf6f1e4U, through[x], 28U), 0x000000U, shade);
+        } else {
+            const u32 *from = under + y * INK_SW;
+            u32 shade = down - flap < 18 ? (u32)(18 - (down - flap)) * 5U : 0U;
+            for (int x = 0; x < INK_SW; x++)
+                out[x] = shade ? ink_mix(from[x], 0x000000U, shade) : from[x];
+        }
+    }
+}
+
+static void jy_present(int shown) {
+    ink_present(jy_back[!jy_at.flip], jy_back[jy_at.flip], shown);
+    jy_at.flip = !jy_at.flip;
+}
+
+static void jy_frame_at(u64 now) {
+    int shown = jy_at.shown;
+#ifdef JAY_ALWAYS_WHOLE /* for the test: every line written */
+    shown = 0;
+#endif
+    if (jy_at.way && now < jy_at.started + JFOLD_MS) {
+        jy_fold((int)((now - jy_at.started) * 256U / (JFOLD_MS ? JFOLD_MS : 1U)));
+    } else {
+        u32 *to = jy_back[!jy_at.flip];
+        if (jy_at.way) {
+            for (int i = 0; i < INK_SW * INK_FOOT / 2; i++) ((u64 *)to)[i] = ((const u64 *)jy_next)[i];
+            jy_at.way = 0;
+        } else {
+            jy_compose(to);
+        }
+    }
+    jy_present(shown);
+}
+
+static int look_frame(void) {
+    u32 root, level, place;
+    u64 now = boot_ms();
+    int may, same;
+    if (!look_screen()) return 0;
+    ink_read_clock();
+    ink_where(&root, &level);
+    place = view == VIEW_GAMES ? active_system
+            : view == VIEW_MEDIA_ENTRIES ? active_media_category : 0U;
+    may = jy_at.shown && look_may_animate() && !saver && !menu_dim_level;
+    same = jy_at.shown && view == jy_at.view && menu_page == jy_at.page && place == jy_at.place;
+    jy_at.way = 0;
+    if (!same) {
+        int sheet = view == VIEW_ADD || jy_at.view == VIEW_ADD || view == VIEW_CHOICES ||
+                    jy_at.view == VIEW_CHOICES;
+        if (may && !sheet && level != jy_at.level) {
+            jy_at.way = level > jy_at.level ? 1 : -1;
+            for (int i = 0; i < INK_SW * INK_FOOT / 2; i++)
+                ((u64 *)jy_old)[i] = ((const u64 *)jy_back[jy_at.flip])[i];
+            jy_compose(jy_next);
+            /* One step already, so the first frame shows the press. */
+            jy_at.started = now - JFRAME_MS;
+        }
+    }
+    jy_at.view = view, jy_at.page = menu_page, jy_at.place = place, jy_at.level = level;
+    jy_frame_at(now);
+    ink_show_foot(&jy_at.foot, jy_at.shown, level);
+    jy_at.shown = 1;
+    jy_at.next = now + JFRAME_MS;
+    pending_render_invalid = 0U;
+    displayed_charging_state = charging_state;
+    displayed_battery_percent = battery_percent;
+    return 1;
+}
+
+/* Before anything can be chosen: the masthead over blank columns. */
+static int look_startup(void) {
+    if (!look_screen()) return 0;
+    if (input_fd >= 0) return 1;
+    ink_into(jy_back[1], INK_SW, INK_FOOT);
+    ink_fill(0, 0, INK_SW, INK_FOOT, INK_PAPER, 256U);
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The birdOS Daily", INK_TEXT, 600);
+    jy_rule(14, 706, 60, 3);
+    jy_rule(14, 706, 82, 1);
+    ink_show(jy_back[1], 0, INK_FOOT);
+    pending_render_invalid = 0U;
+    framebuffer_barrier();
+    return 1;
+}
+
+static void look_input(void) {}
+
+/* The d-pad on the front page: to the story that way. */
+static int look_press(u32 code, int *redraw) {
+    static const u8 to[9][4] = { /* left, right, up, down */
+        {6, 3, 2, 1}, {8, 2, 0, 0}, {1, 4, 0, 0}, {0, 6, 5, 4}, {2, 7, 3, 5},
+        {2, 8, 4, 3}, {3, 0, 8, 7}, {4, 0, 6, 8}, {5, 1, 7, 6},
+    };
+    u32 count = menu_row_count > 9U ? 9U : menu_row_count, next = selection, way;
+    *redraw = 0;
+    if (view != VIEW_MENU || menu_page || code_state || !count) return 0;
+    if (code == BTN_DPAD_LEFT) way = 0U;
+    else if (code == BTN_DPAD_RIGHT) way = 1U;
+    else if (code == BTN_DPAD_UP) way = 2U;
+    else if (code == BTN_DPAD_DOWN) way = 3U;
+    else return 0;
+    /* Past the empty columns, on in the same direction. */
+    for (u32 step = 0U; step < 9U; step++) {
+        next = to[next % 9U][way];
+        if (next < count) break;
+    }
+    if (next >= count) next = count - 1U;
+    if (next == selection) return 1;
+    reset_selected_text_scroll();
+    (void)go_to_menu_page(MENU_NODE_HOME, menu_row[next]);
+    *redraw = 1;
+    chime(code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT ? '1' : CHIME_MOVE);
+    return 1;
+}
+
+static u64 look_poll_timeout(u64 timeout_ms) {
+    u64 now = boot_ms(), wait;
+    timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (!jy_at.way || saver || menu_dim_level) return timeout_ms;
+    wait = jy_at.next > now ? jy_at.next - now : 0U;
+    return wait < timeout_ms ? wait : timeout_ms;
+}
+
+static void look_service(void) {
+    u64 now = boot_ms();
+    int unused = 0;
+    (void)look_hold_over(now); /* nothing moves by itself */
+    if (!jy_at.way || saver || menu_dim_level || now < jy_at.next) return;
+    jy_at.next = now + JFRAME_MS;
+    (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
+    jy_frame_at(now);
+}

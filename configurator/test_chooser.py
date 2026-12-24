@@ -550,7 +550,8 @@ class Chooser(unittest.TestCase):
             self.files["card/" + row["file"]] = data
             at += len(body)
         ids = [c["part"] for c in self.offer["choices"]]
-        # Edited cluster: a bitmap byte, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
+        wide = (len(ids) + 7) // 8
+        # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
@@ -558,12 +559,12 @@ class Chooser(unittest.TestCase):
                          if varied else (pack.encode() * 3000)[:3000])
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
-            packs[pack] = dict(bytes=len(bodies[pack]), entries=[4001 + n], bits=[4000, n, 1])
-        add(b"\xff" + b"\x85" * len(ids) + b" " * 999 + b"\n" + b" " * 127 + b"\n", plain=True)
+            packs[pack] = dict(bytes=len(bodies[pack]), entries=[4000 + wide + n], bits=[4000, n, 1])
+        add(b"\xff" * wide + b"\x85" * len(ids) + b" " * 999 + b"\n" + b" " * 127 + b"\n", plain=True)
         for pack in ids:
             add(bodies[pack], pack=pack)
-        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4001 + len(ids), 1000],
-                    tiles=[5001 + len(ids), 128], parts=parts, packs=packs)
+        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4000 + wide + len(ids), 1000],
+                    tiles=[5000 + wide + len(ids), 128], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
         self.offer.update(self.public, download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
@@ -769,10 +770,11 @@ class Chooser(unittest.TestCase):
         self.assertEqual(raw[:4000], b"base" * 1000)
         # Test the bytes the choice writes and leaves untouched, not
         # only whether the browser saved a file.
-        allocation = (0xff << len(ids)) & 0xff
+        wide = (len(ids) + 7) // 8
+        allocation = -1 << len(ids) & (1 << 8 * wide) - 1
         allocation |= sum(1 << i for i, part in enumerate(ids) if part in wanted)
-        self.assertEqual(raw[4000], allocation)
-        self.assertEqual(raw[4001:4001+len(ids)], bytes(
+        self.assertEqual(int.from_bytes(raw[4000:4000+wide], "little"), allocation)
+        self.assertEqual(raw[4000+wide:4000+wide+len(ids)], bytes(
             0x85 if part in wanted else 0x05 for part in ids))
         text = "bird-choices 1\n" + "".join(
             f"{'' if part in wanted else '-'}{part}\n" for part in sorted(ids))
@@ -799,12 +801,14 @@ class Chooser(unittest.TestCase):
         # ARIA snapshot, not presentation text, layout or heading nesting.
         # Names include dynamic size/description text which may differ.
         snapshot = self.page.locator("#groups").aria_snapshot()
-        rows = [line.strip() for line in snapshot.splitlines()
-                if re.match(r"^\s*- checkbox(?:\s|$)", line)]
+        # A name with a colon comes quoted: - 'checkbox "A: b ..." [checked]'
+        rows = [re.sub(r"^- '(.*)'$", r"- \1", line.strip()) for line in snapshot.splitlines()]
+        rows = [line for line in rows if re.match(r"- checkbox(?:\s|$)", line)]
         self.assertEqual(len(rows), len(choices), snapshot)
         for choice in choices:
             prefix = '- checkbox "' + choice["name"]
-            matching = [line for line in rows if line.startswith(prefix)]
+            # Not "ScummVM" for "ScummVM: ..." too.
+            matching = [line for line in rows if line.startswith((prefix + " ", prefix + '"'))]
             self.assertEqual(len(matching), 1, snapshot)
             attrs = matching[0].rsplit('"', 1)[-1]
             self.assertEqual("[checked]" in attrs, choice["id"] in selected, snapshot)
@@ -847,7 +851,7 @@ class Chooser(unittest.TestCase):
         # toggles the focused option without losing focus. Role/name and
         # checked queries use the browser's accessibility semantics.
         for choice in choices:
-            name = re.compile("^" + re.escape(choice["name"]))
+            name = re.compile("^" + re.escape(choice["name"]) + "(?!:)")
             checkbox = group.get_by_role("checkbox", name=name)
             expect(checkbox).to_have_count(1)
             self.page.keyboard.press("Tab")
@@ -919,11 +923,13 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#status")).to_contain_text("Saved. Next: put it on a card")
         expect(self.page.locator("#done")).to_be_visible()
         n = ids.index("ppsspp")
-        self.assertEqual(image[4000], 1 << n | 0xff << len(ids) & 0xff)  # other files keep their space
-        self.assertEqual([b >> 7 for b in image[4001:4001+len(ids)]], [int(i == n) for i in range(len(ids))])
-        self.assertEqual(image[4001+len(ids):][:1000], ("bird-choices 1\n" + "".join(f"{'' if p == 'ppsspp' else '-'}{p}\n" for p in sorted(ids)))
+        wide = (len(ids) + 7) // 8
+        self.assertEqual(int.from_bytes(image[4000:4000+wide], "little"),  # other files keep their space
+                         1 << n | -1 << len(ids) & (1 << 8 * wide) - 1)
+        self.assertEqual([b >> 7 for b in image[4000+wide:4000+wide+len(ids)]], [int(i == n) for i in range(len(ids))])
+        self.assertEqual(image[4000+wide+len(ids):][:1000], ("bird-choices 1\n" + "".join(f"{'' if p == 'ppsspp' else '-'}{p}\n" for p in sorted(ids)))
                          .ljust(999).encode() + b"\n")
-        body = image[5129+len(ids):]
+        body = image[5128+wide+len(ids):]
         for i, pack in enumerate(ids):
             self.assertEqual(body[3000*i:3000*(i+1)], (pack.encode()*3000)[:3000] if i == n else bytes(3000))
         fetched = [r for r in self.requests if r.startswith("card/0")]
@@ -1075,7 +1081,7 @@ class Chooser(unittest.TestCase):
             self.files["card/" + code] = body
             plan["parts"].append(dict(file=code, bytes=len(body), sha256=hashlib.sha256(body).hexdigest(), raw=200,
                                       pack="lang:" + code))
-            plan["languages"][code] = dict(bytes=200, entries=[4001 + len(ids) + n], bits=[4000, 0, 0])
+            plan["languages"][code] = dict(bytes=200, entries=[4000 + (len(ids) + 7) // 8 + len(ids) + n], bits=[4000, 0, 0])
             plan["raw"] += 200
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data

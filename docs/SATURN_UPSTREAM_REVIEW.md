@@ -1,6 +1,7 @@
 # Saturn independent upstream patch review (experimental)
 
-Board #5 item B6. These patch files are not selected by the recipe.
+Board #5 item B6. The recipe takes the three patches only with `saturn_nuub=1`, which is
+off. Together they are measured on B: [GAMING_STACK](GAMING_STACK.md#saturn-games-at-speed).
 Each applies separately after the locked YabaSanshiro source
 `39535a6abcad5abf9f71c8b2a7975f005ee12ed6`, archive SHA-256
 `56aa4dc17f1c9e61e60274a66c71b33371786688df001ac0ca56569d94cc8b3b`,
