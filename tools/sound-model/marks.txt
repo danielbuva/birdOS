@@ -1,7 +1,7 @@
 97c8796db04e3790  kernel/rocknix/stock-root/bird-click.c:claim_codec
 121e0a606b77e219  kernel/rocknix/stock-root/bird-click.c:listen
 cdb81c213ec7f736  kernel/rocknix/stock-root/bird-click.c:play
-d4d05e1f1c893ebe  kernel/rocknix/stock-root/bird-click.c:run_clicks
+f4bbd80890d76a8f  kernel/rocknix/stock-root/bird-click.c:run_clicks
 732b3d2c77183aa7  kernel/rocknix/stock-root/bird-click.c:click_main
 d24f235a997d6ef5  tools/system/bird-chime.c:keep_level
 c8490d6bdbb00538  tools/system/bird-chime.c:note_level
