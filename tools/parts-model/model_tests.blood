@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace parts
+
+test "attach" { attaching("attach", .{}, Expect.Holds) }
+// One rule less each. Each has to be found.
+test "attach, no word before the lock" { attaching("attach, no word before the lock", .{ gate: false }, Expect.Unsafe) }
+test "attach, the word ends with the start" { attaching("attach, the word ends with the start", .{ until_end: false }, Expect.Unsafe) }
+test "attach, a file as the word" { attaching("attach, a file as the word", .{ dies: false }, Expect.Hangs) }
+test "attach, background keeps the gate" { attaching("attach, background keeps the gate", .{ looks: false }, Expect.Unsafe) }
+test "attach, one lock" { attaching("attach, one lock", .{ own_locks: false }, Expect.Unsafe) }
+test "attach, one try" { attaching("attach, one try", .{ tries: 1u8 }, Expect.Unsafe) }
+test "attach, delete without the lock" { attaching("attach, delete without the lock", .{ delete_locks: false }, Expect.Unsafe) }
+test "attach, background finishes first" { attaching("attach, background finishes first", .{ ends_now: false }, Expect.Unsafe) }
+
+test "card, both emulators" { card("card, both emulators", .{}, true) }
+test "card, one emulator" { card("card, one emulator", .{ first: 2u8 }, true) }
+test "card, no emulator" { card("card, no emulator", .{ first: 0u8 }, true) }
+test "card, from a build without parts" { card("card, from a build without parts", .{ split: false }, true) }
+test "card, file goes before its line" { card("card, file goes before its line", .{ note_first: false }, false) }
+test "card, RetroArch's line stays" { card("card, RetroArch's line stays", .{ last_takes: false }, false) }
+test "card, RetroArch in the wrong order" { card("card, RetroArch in the wrong order", .{ in_order: false }, false) }
+test "card, line before its file" { card("card, line before its file", .{ file_first: false }, false) }
+test "card, plain delete" { card("card, plain delete", .{ names_first: false }, false) }
+test "card, while an update waits" { card("card, while an update waits", .{ refuses: false, drops_newer: false }, false) }
+test "card, refused after going back" { card("card, refused after going back", .{ drops_newer: false }, false) }
+test "card, new emulator not marked" { card("card, new emulator not marked", .{ first: 0u8, extra: false }, false) }
+test "card, only the changed line" { card("card, only the changed line", .{ all_lines: false }, false) }
+test "card, lost choices bring all back" { card("card, lost choices bring all back", .{ files_tell: false }, false) }

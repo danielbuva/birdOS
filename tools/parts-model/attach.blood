@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Emulators as parts (docs/CHOICES.md): who attaches one, and who waits for whom. After tools/system/bird-part.h
+/// and the design for the build after 20. A side check: no birdOS build or test depends on it.
+namespace parts
+
+/// Parts: 0 RetroArch, 1 and 2 an emulator on it. `NOBODY` holds no loop device.
+pub const COUNT: u8 = 3u8
+pub const NOBODY: u8 = 9u8
+
+/// Where a caller is. RUN: the game runs. PULL and WIPE: Delete detaches the part, then its file goes.
+pub const REST: u8 = 0u8
+pub const GATE: u8 = 1u8
+pub const LOCK: u8 = 2u8
+pub const FIND: u8 = 3u8
+pub const TAKE: u8 = 4u8
+pub const MOUNT: u8 = 5u8
+pub const RUN: u8 = 6u8
+pub const PULL: u8 = 7u8
+pub const WIPE: u8 = 8u8
+pub const OVER: u8 = 9u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Caller {
+    pub pc: u8,
+    pub part: u8,
+    /// The free loop device it was told of, and how often that one was gone.
+    pub dev: u8,
+    pub tries: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Seen {
+    /// The background, and whoever was started by a press.
+    pub back: Caller,
+    pub game: Caller,
+    /// The emulator of this press. 0: Manage deletes part 2.
+    pub wants: u8,
+    pub presses: u8,
+    pub crashes: u8,
+    /// A mark that a killed start has left behind.
+    pub stale: bool,
+    /// Loop devices in use, one bit each, and the one below each part.
+    pub used: u8,
+    pub below: [u8; 3],
+    pub mounted: u8,
+    pub files: u8,
+    /// A port's own mount: 0 none, 1 was told of `ploop`, 2 has it.
+    pub port: u8,
+    pub ploop: u8,
+    pub ports: u8,
+    /// Attaches this press has waited for, and what must not happen.
+    pub waited: u8,
+    pub foreign: bool,
+    pub damaged: bool,
+    pub beside: bool,
+    pub held: bool,
+    /// 1: power off has begun. 2: everything is detached.
+    pub off: u8,
+    pub late: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Do { BackStarts, Back, Press { wants: u8 }, Game, Ends, Killed, PortFinds, PortTakes, PortEnds, Off, BackDies, Detach, Nothing }
+
+@derive(Copy)
+pub struct Attach {
+    /// A start says that it is there before it asks for any lock, and the background looks before each part.
+    pub gate: bool = true,
+    /// ...and keeps saying so until the game has ended.
+    pub until_end: bool = true,
+    /// It is a lock that goes with its holder, not a file.
+    pub dies: bool = true,
+    /// The background only looks at the gate; it doesn't keep it while it attaches.
+    pub looks: bool = true,
+    /// A lock for each part, not one for all.
+    pub own_locks: bool = true,
+    pub tries: u8 = 8u8,
+    /// Delete detaches and erases with the part's lock.
+    pub delete_locks: bool = true,
+    /// The background ends at once when it is told to.
+    pub ends_now: bool = true,
+    pub idle: bool = false,
+}
+
+fn on(mask: u8, b: u8) -> bool { (mask & (1u8 << b)) != 0u8 }
+fn free(used: u8) -> u8 {
+    let n = 0u8
+    while on(used, n) { n = n + 1u8 }
+    n
+}
+fn nobody() -> Caller { Caller { pc: REST, part: 0u8, dev: NOBODY, tries: 0u8 } }
+
+/// Holds the lock of its part.
+fn holds(x: Caller) -> bool { x.pc >= FIND && x.pc <= MOUNT || x.pc == PULL || x.pc == WIPE }
+fn blocked(m: Attach, x: Caller, other: Caller) -> bool { holds(other) && (!m.own_locks || other.part == x.part) }
+
+/// Does the background see a start or a game?
+fn announced(m: Attach, u: Seen) -> bool {
+    if !m.gate { return false }
+    u.stale || (u.game.pc != REST && u.game.pc != GATE && (m.until_end || u.game.pc != RUN))
+}
+
+/// One step of find, take and mount. True: this part is there, or can't be had.
+fn climb(m: Attach, mut u: Seen, mut x: Caller) -> bool {
+    if x.pc == FIND {
+        if on(u.mounted, x.part) || !on(u.files, x.part) { return true }
+        x.dev = free(u.used)
+        x.pc = TAKE
+    } else if x.pc == TAKE {
+        if on(u.used, x.dev) {
+            x.tries = x.tries + 1u8
+            x.dev = NOBODY
+            x.pc = FIND
+            if x.tries >= m.tries {
+                u.damaged = true
+                return true
+            }
+        } else {
+            u.used = u.used | (1u8 << x.dev)
+            x.pc = MOUNT
+        }
+    } else {
+        // It has had the file open since FIND, whatever became of its name.
+        u.mounted = u.mounted | (1u8 << x.part)
+        u.below[x.part.to_u64()] = x.dev
+        x.dev = NOBODY
+        return true
+    }
+    false
+}
+
+/// A process ends: an unmounted loop device goes with it (LO_FLAGS_AUTOCLEAR).
+fn dies(mut u: Seen, x: Caller) { if x.pc == MOUNT { u.used = u.used & ~(1u8 << x.dev) } }
+
+impl verify.Named<Do> for Attach {
+    fn action_name(_m: Self, a: Do) -> str {
+        match (a) {
+            Do.BackStarts => "the background begins",
+            Do.Back => "the background goes on",
+            Do.Press { wants } => if wants == 0u8 { "Manage: delete emulator 2" } else { "a game of emulator ${wants} is pressed" },
+            Do.Game => "its start goes on",
+            Do.Ends => "the game ends",
+            Do.Killed => "the start or the game is killed",
+            Do.PortFinds => "a port asks for a free loop device",
+            Do.PortTakes => "the port takes it",
+            Do.PortEnds => "the port's mount goes",
+            Do.Off => "power off",
+            Do.BackDies => "the background has ended",
+            Do.Detach => "everything is detached",
+            Do.Nothing => "nothing happens",
+        }
+    }
+}
+
+impl verify.Model<Seen, Do> for Attach {
+    fn init(_m: Self, mut out: Vec<Seen>) {
+        out.push(Seen { back: nobody(), game: nobody(), wants: 0u8, presses: 0u8, crashes: 0u8, stale: false, used: 0u8,
+            below: [9u8; 3], mounted: 0u8, files: 7u8, port: 0u8, ploop: NOBODY, ports: 0u8, waited: 0u8, foreign: false,
+            damaged: false, beside: false, held: false, off: 0u8, late: 0u8 })
+    }
+
+    fn actions(m: Self, u: Seen, mut out: Vec<Do>) {
+        if m.idle || u.off == 2u8 || (u.back.pc == OVER && u.game.pc == REST) { out.push(Do.Nothing) }
+        if u.off == 2u8 { return }
+        if u.off == 1u8 {
+            if u.back.pc != REST && u.back.pc != OVER {
+                // A call into the kernel is finished first.
+                let calls = u.back.pc == MOUNT
+                if !m.ends_now || calls { out.push(Do.Back) } else { out.push(Do.BackDies) }
+            } else { out.push(Do.Detach) }
+            return
+        }
+        out.push(Do.Off)
+        let b = u.back
+        if b.pc == REST { out.push(Do.BackStarts) }
+        if b.pc == GATE && !announced(m, u) { out.push(Do.Back) }
+        if b.pc == LOCK && !blocked(m, b, u.game) { out.push(Do.Back) }
+        if holds(b) { out.push(Do.Back) }
+        let g = u.game
+        if g.pc == REST {
+            if u.presses < 2u8 { for w: u8 in 0..COUNT { out.push(Do.Press { wants: w }) } }
+        } else {
+            // The gate, when the background keeps it, is waited for as well.
+            let shut = g.pc == GATE && !m.looks && holds(b)
+            let waits = g.pc == LOCK && blocked(m, g, b)
+            if !shut && !waits && g.pc != RUN { out.push(Do.Game) }
+            if g.pc == RUN { out.push(Do.Ends) }
+            if u.crashes == 0u8 { out.push(Do.Killed) }
+        }
+        if u.port == 0u8 && u.ports < 2u8 { out.push(Do.PortFinds) }
+        if u.port == 1u8 { out.push(Do.PortTakes) }
+        if u.port == 2u8 { out.push(Do.PortEnds) }
+    }
+
+    fn step(m: Self, u: Seen, a: Do) -> Option<Seen> {
+        let t = u
+        match (a) {
+            Do.BackStarts => { t.back.pc = GATE },
+            Do.Back => {
+                let x = u.back
+                if x.pc == GATE {
+                    // One that has passed already ends its part beside the game.
+                    if u.game.pc == RUN { t.beside = true }
+                    x.pc = LOCK
+                } else if x.pc == LOCK { x.pc = FIND } else {
+                    let mounts = x.pc == MOUNT
+                    let done = climb(m, mut t, mut x)
+                    if mounts {
+                        let g = u.game
+                        if g.pc == GATE && !m.looks || g.pc == LOCK && blocked(m, g, u.back) {
+                            t.waited = u.waited + 1u8
+                            if g.part != u.back.part { t.foreign = true }
+                        }
+                        if u.off == 1u8 { t.late = u.late + 1u8 }
+                    }
+                    if done {
+                        let part = u.back.part + 1u8
+                        x = nobody()
+                        x.part = if part == COUNT { 0u8 } else { part }
+                        x.pc = if part == COUNT { OVER } else { GATE }
+                    }
+                }
+                t.back = x },
+            Do.Press { wants } => {
+                t.wants = wants
+                t.presses = u.presses + 1u8
+                t.waited = 0u8
+                t.game = nobody()
+                t.game.pc = GATE
+                if wants == 0u8 { t.game.part = 2u8 } },
+            Do.Game => {
+                let x = u.game
+                if x.pc == GATE { x.pc = if u.wants == 0u8 && !m.delete_locks { PULL } else { LOCK } }
+                else if x.pc == LOCK { x.pc = if u.wants == 0u8 { PULL } else { FIND } }
+                else if x.pc == PULL {
+                    if on(u.mounted, x.part) {
+                        t.mounted = u.mounted & ~(1u8 << x.part)
+                        t.used = u.used & ~(1u8 << u.below[x.part.to_u64()])
+                        t.below[x.part.to_u64()] = NOBODY
+                    }
+                    x.pc = WIPE
+                } else if x.pc == WIPE {
+                    t.files = u.files & ~(1u8 << x.part)
+                    x = nobody()
+                } else if climb(m, mut t, mut x) {
+                    if x.part == 0u8 {
+                        x = nobody()
+                        x.part = u.wants
+                        x.pc = LOCK
+                    } else {
+                        // A part that was deleted has a screen of its own.
+                        let there = on(t.mounted, x.part)
+                        x = nobody()
+                        if there { x.pc = RUN }
+                    }
+                }
+                t.game = x },
+            Do.Ends => { t.game = nobody() },
+            Do.Killed => {
+                t.crashes = 1u8
+                dies(mut t, u.game)
+                if !m.dies && u.game.pc != GATE { t.stale = true }
+                t.game = nobody() },
+            Do.PortFinds => {
+                t.port = 1u8
+                t.ploop = free(u.used) },
+            Do.PortTakes => {
+                // `mount -o loop` asks again by itself.
+                if on(u.used, u.ploop) { t.ploop = free(u.used) } else {
+                    t.used = u.used | (1u8 << u.ploop)
+                    t.port = 2u8
+                    t.ports = u.ports + 1u8
+                } },
+            Do.PortEnds => {
+                t.used = u.used & ~(1u8 << u.ploop)
+                t.port = 0u8
+                t.ploop = NOBODY },
+            Do.Off => {
+                // Everybody but the background is gone at once; games save before this.
+                t.off = 1u8
+                dies(mut t, u.game)
+                t.game = nobody()
+                t.stale = false
+                if u.port == 2u8 { t.used = t.used & ~(1u8 << u.ploop) }
+                t.port = 0u8
+                t.ploop = NOBODY },
+            Do.BackDies => {
+                dies(mut t, u.back)
+                t.back = nobody()
+                t.back.pc = OVER },
+            Do.Detach => {
+                for p: u8 in 0..COUNT {
+                    if on(u.mounted, p) { t.used = t.used & ~(1u8 << u.below[p.to_u64()]) }
+                    t.below[p.to_u64()] = NOBODY
+                }
+                t.mounted = 0u8
+                t.off = 2u8 },
+            Do.Nothing => {},
+        }
+        for p: u8 in 0..COUNT {
+            // Its file is gone, nobody is about to change that, and still its blocks are not free.
+            if !on(t.files, p) && (on(t.mounted, p)) { t.held = true }
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, u: Seen, mut broken: Vec<verify.FailureId>) {
+        if u.waited > 1u8 { broken.push(rule("wait", "a pressed game waits for more than one attach")) }
+        if u.foreign { broken.push(rule("foreign", "a pressed game waits for a part it doesn't need")) }
+        if u.damaged { broken.push(rule("damaged", "a sound part is called damaged")) }
+        if u.beside { broken.push(rule("beside", "the background begins a part while a game runs")) }
+        if u.held { broken.push(rule("held", "a deleted part is still attached: its space doesn't come back")) }
+        if u.late > 1u8 { broken.push(rule("late", "power off waits for the background")) }
+        if u.off == 2u8 && u.used != 0u8 { broken.push(rule("loop", "a loop device keeps the card busy at power off")) }
+    }
+}
+
+pub fn rule(move id: str, move text: str) -> verify.FailureId { verify.FailureId.invariant(id, verify.FailureKind.Custom(text)) }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum End { Begin, Settled }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Law { Back, Game, Ends, Port, Off }
+
+/// Sooner or later every part that is on the card is attached and nobody waits, or the handheld is off.
+impl verify.Temporal<Seen, Do, End, Law> for Attach {
+    fn law(_m: Self, a: Do) -> Option<Law> {
+        match (a) {
+            Do.BackStarts => Option.Some(Law.Back),
+            Do.Back => Option.Some(Law.Back),
+            Do.BackDies => Option.Some(Law.Back),
+            Do.Game => Option.Some(Law.Game),
+            Do.Ends => Option.Some(Law.Ends),
+            Do.PortTakes => Option.Some(Law.Port),
+            Do.Detach => Option.Some(Law.Off),
+            _ => Option<Law>.None,
+        }
+    }
+    fn law_bit(_m: Self, l: Law) -> u8 {
+        match (l) { Law.Back => 0u8, Law.Game => 1u8, Law.Ends => 2u8, Law.Port => 3u8, Law.Off => 4u8 }
+    }
+    fn holds(_m: Self, p: End, u: Seen) -> bool {
+        match (p) {
+            End.Begin => true,
+            End.Settled => u.off == 2u8 || (u.back.pc == OVER && u.game.pc == REST),
+        }
+    }
+    fn properties(_m: Self, mut props: Vec<verify.Property<End>>, mut fair: Vec<verify.Fairness<Law>>) {
+        props.push(verify.Property.LeadsTo { trigger: End.Begin, response: End.Settled })
+        for l: Law in [Law.Back, Law.Game, Law.Ends, Law.Port, Law.Off] { fair.push(verify.Fairness.Strong { law: l }) }
+    }
+}
