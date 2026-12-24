@@ -88,14 +88,27 @@ static void read_ports(const char *name)
         sscanf(value, "%d,%d", &ports[0], &ports[1]);
 }
 
-/* Found by others, or only reachable by those who know our address. */
-static void visible(int on)
+/* Found by others under our name, or back to how it was. 0 once it shows. */
+static int visible(int on)
 {
+    static struct mgmt_info before;
+    static int named;
     if (test_path)
-        return;
-    int status = mgmt_visible(adapter, on);
+        return 0;
+    int status;
+    if (on) {
+        /* The name to put back afterwards, once the adapter can say it. */
+        for (int tries = 0; !named && tries < 50; tries++, usleep(100000))
+            named = !mgmt_info(adapter, &before) && (before.settings & MGMT_POWERED);
+        status = mgmt_show(adapter, BIRD_LINK_NAME);
+    } else {
+        status = mgmt_visible(adapter, 0);
+        if (named && strncmp(before.name, BIRD_LINK_NAME, MGMT_NAME))
+            mgmt_name(adapter, before.name, before.short_name);
+    }
     if (status)
         fprintf(stderr, "bird link visible=%d status=%d\n", on, status);
+    return status;
 }
 
 /* The chosen adapter's own address: sockets bound to it use that radio. */
@@ -469,7 +482,12 @@ static int host(const char *code)
         perror("bluetooth");
         return 1;
     }
-    visible(1);
+    if (visible(1)) {
+        visible(0);
+        close(server);
+        note("none");
+        return 1;
+    }
     note("up");
     while (!ended && wrong < GUESSES) {
         struct pollfd in = {.fd = server, .events = POLLIN};
@@ -481,7 +499,10 @@ static int host(const char *code)
         int right = n == 5 && said[0] == 'C' && !memcmp(said + 1, code, 4);
         if (n > 0)
             send(guest, right ? "Y" : "N", 1, MSG_NOSIGNAL);
-        if (right) {
+        /* The other side must say it heard us: else one player would see a
+         * link that the other does not have. */
+        if (right && hear(guest, said, sizeof(said), 3000) == 1 && said[0] == 'K') {
+            note("linked");
             /* One guest: nobody else gets in while it plays. */
             visible(0);
             close(server);
@@ -490,7 +511,7 @@ static int host(const char *code)
             close(guest);
             break;
         }
-        wrong += n > 0;
+        wrong += n > 0 && !right;
         if (guest >= 0)
             close(guest);
     }
@@ -510,7 +531,8 @@ static int knock(const uint8_t *address, const char *code, int *radio)
         return 0;
     uint8_t ask[5] = {'C'}, answer = 0;
     memcpy(ask + 1, code, 4);
-    if (send(fd, ask, 5, MSG_NOSIGNAL) == 5 && hear(fd, &answer, 1, 5000) == 1 && answer == 'Y') {
+    if (send(fd, ask, 5, MSG_NOSIGNAL) == 5 && hear(fd, &answer, 1, 5000) == 1 && answer == 'Y' &&
+        send(fd, "K", 1, MSG_NOSIGNAL) == 1) {
         *radio = fd;
         return 1;
     }
@@ -518,7 +540,8 @@ static int knock(const uint8_t *address, const char *code, int *radio)
     return answer == 'N' ? -1 : 0;
 }
 
-/* "bird-bluetooth scan 8", read line by line. It cannot outlive 20 s. */
+/* "bird-bluetooth scan 12", read line by line. It cannot outlive 25 s. BlueZ
+ * shares the time between two kinds of radio; 8 s missed the host. */
 static FILE *search(const char *program, pid_t *child)
 {
     int pipes[2];
@@ -526,8 +549,8 @@ static FILE *search(const char *program, pid_t *child)
         return NULL;
     if (!(*child = fork())) {
         dup2(pipes[1], 1);
-        alarm(20);
-        execl(program, program, "scan", "8", (char *)NULL);
+        alarm(25);
+        execl(program, program, "scan", "12", (char *)NULL);
         _exit(127);
     }
     close(pipes[1]);
@@ -537,8 +560,24 @@ static FILE *search(const char *program, pid_t *child)
     return out;
 }
 
+/* "address, kind, state, name" per line. Only a hosting birdOS handheld is
+ * knocked at: a stranger costs seconds, and it is theirs. */
+static int hosting(const char *line, uint8_t *address)
+{
+    unsigned v[6];
+    const char *name = line;
+    for (int tabs = 0; tabs < 3 && name; tabs++)
+        name = (name = strchr(name, '\t')) ? name + 1 : NULL;
+    if (!name || strncmp(name, BIRD_LINK_NAME, strlen(BIRD_LINK_NAME)) ||
+        sscanf(line, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6)
+        return 0;
+    for (int i = 0; i < 6; i++)
+        address[i] = (uint8_t)v[5 - i];
+    return 1;
+}
+
 /* Asks the air who is there, through BlueZ as pairing does, and knocks at
- * each. The kernel's own inquiry call hung for minutes beside the daemon. */
+ * each that is hosting. The kernel's own inquiry call hung for minutes beside the daemon. */
 static int find(const char *code, int *radio)
 {
     if (test_path)
@@ -550,14 +589,9 @@ static int find(const char *code, int *radio)
         char line[512];
         pid_t child;
         FILE *scan = search(program ? program : "/usr/bin/bird-bluetooth", &child);
-        while (scan && fgets(line, sizeof(line), scan)) {
-            unsigned v[6];
-            if (count < 64 && sscanf(line, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
-                for (int i = 0; i < 6; i++)
-                    found[count][i] = (uint8_t)v[5 - i];
+        while (scan && fgets(line, sizeof(line), scan))
+            if (count < 64 && hosting(line, found[count]))
                 count++;
-            }
-        }
         if (scan) {
             fclose(scan);
             waitpid(child, NULL, 0);

@@ -164,7 +164,7 @@ bt_down() {
 relay() {
 	local side=$1 code=$2 name
 	shift 2
-	rm -f "$RUN/up" "$RUN/none" "$RUN/refused" "$RUN/locked" "$RUN"/ready-*
+	rm -f "$RUN/up" "$RUN/none" "$RUN/refused" "$RUN/locked" "$RUN/linked" "$RUN"/ready-*
 	"$LINKD" "$side" "$code" "$RUN" </dev/null &
 	printf '%s\n' "$!" >"$RUN/btlink.pid"
 	for ((i = 0; i < TRIES * 4; i++)); do
@@ -334,7 +334,7 @@ case "$1" in
 	host) host "$2" ;;
 	join) join "$2" ;;
 	lan) lan ;;
-	bt-host) bt_up && relay host "$2" up ;;
+	bt-host) bt_up && relay host "$2" up none ;;
 	bt-join) bt_up && relay guest "$2" up none refused ;;
 	bt-wait) bt_wait "$2" ;;
 	wait) wait_host "${2:-$HOST_ADDRESS}" ;;
