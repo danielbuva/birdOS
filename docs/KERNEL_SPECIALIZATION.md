@@ -435,6 +435,29 @@ Lab kernels for initcall reports should be built with names.
 `TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
 memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
 
+## Rarely run parts for size
+
+`small_parts=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. The network protocols,
+packet filters and drivers that a start and a game hardly run are compiled with `-Os`. Sound's and sockets' own
+paths, memory, file systems, the card, the screen, the buttons and the device tree keep `-O2`, and so do modules
+such as Wi-Fi's. Cloud build with GCC 14 of main's configuration, zstd 19. The time is reading the file at 23.8 MB/s:
+
+| Image | zstd bytes | Less | Estimate |
+| --- | ---: | ---: | ---: |
+| As today | 5,952,831 | | |
+| `small_parts=1` | 5,775,484 | 177,347 | 7.4 ms |
+| with `net/core` as well | 5,723,010 | 229,821 | 9.6 ms |
+| with `net/core`, and without BPF_SYSCALL | 5,401,810 | 551,021 | 23 ms |
+| all of `net`, `sound` and `drivers` | 5,541,356 | 411,475 | 17 ms, but more instructions before the menu |
+
+From `start_kernel` to the menu the emulator counts 51.35 million instructions with the switch and 51.42 without.
+`net/core` stays out because every network packet runs through it.
+
+Leaving out BPF_SYSCALL is worth 321 KB, about 13 ms. Nothing in the repository calls `bpf()`, but SYSTEM's own
+programs still have to be searched for system call 280. Classic socket filters don't need it.
+
+Owed: the complete guest, then eight starts each way on A, and a file copy over Wi-Fi and over USB.
+
 ## Overlays without a write
 
 `known_upper=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16). `bird-mounts` puts six
