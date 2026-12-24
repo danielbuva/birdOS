@@ -9,6 +9,7 @@ a switch to another game, another player, the menu for kids, a crash, and a powe
 Saves have [their own model](../save-model/README.md), players' folders too.
 
 [relay.blood](relay.blood): two games over the Bluetooth relay, which may hang up and connect again while messages are on the way.
+[join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
 
 ## Result, 2026-12-24 (host, on no handheld)
@@ -36,6 +37,17 @@ For Play > Together, never tried on a radio with a game, four more, fixed with t
 | With several players, that resume point could reach the one who was chosen after the power cut, and their next link threw away the only copy (found by the thread that owns the supervisor, then in the model) | A power cut in a link, then another player |
 | A guest's session of a supervisor that died switched the saves off for that game, played alone | Rare |
 
+For joining over Bluetooth, five more. Four are shown by the tests with the real program, the first also with BlueZ on two
+emulated adapters. No handheld has tried them:
+
+| Found | How likely |
+| --- | --- |
+| A guest that left or was lost before the game: the host went on saying linked, and nobody could join until it started over | Whenever somebody presses B or starts the wrong game |
+| A guest whose link was gone waited 2 minutes for the other game | The same |
+| Two pairs in one room: the other pair's host said no, so the right code was called wrong | Always, if that host was heard first |
+| A relay that could not listen left the screen waiting for 2 minutes | Rare |
+| B while Bluetooth was coming on killed the relay before it could hide the radio, so others went on finding it (by reading) | Rare |
+
 Run it like the [others](../power-model/README.md#run-it). A second on four cores.
 
 ## Assumed or left out
@@ -44,6 +56,8 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 - Listing a clip is one step. In the code the file `clip/saved` goes to whoever removes it first.
 - The relay: three connections of the guest's game, two messages on the air each way. Wi-Fi has a stream of its own for
   each connection and needs none of this. RetroArch's own netplay is taken as it is: its guest never opens its save.
+- Joining: another try of the host has a new code in the code, not in the model. A headset or a pad at the same time was only read:
+  it shares the radio, and if Bluetooth was off before, it is dropped when the session ends.
 - A trade cut in the middle is the game's own matter, as with a real cable. The copy from before the link stays.
 - **Known and left:** `bird-players enter`, after a supervisor that died, may change the folders while a film is being written. The
   film could then land with the other player. It needs a crash in those seconds and an unreadable choice, and no progress is lost.

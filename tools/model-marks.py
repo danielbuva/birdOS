@@ -77,8 +77,8 @@ MODELS = {
         SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
         "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link"),
-        SYSTEM + "bird-linkd.c": ("f", "carry"),
-        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop"),
+        SYSTEM + "bird-linkd.c": ("f", "carry host knock find visible"),
+        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop relay bt_wait"),
         "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
     },
     "tools/loader-model": {
