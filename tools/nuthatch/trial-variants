@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, nothing falls.
+cuts -DNDROP_MS=0U

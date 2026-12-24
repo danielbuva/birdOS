@@ -46,6 +46,8 @@ only what the task needs:
 | Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
 | Gannet, the dive into the sea: a level of the menu for every depth, sea life, its cost | [gannet](apps/gannet/README.md) |
 | Courser, the menu as a subway map: buttons, telling lines apart without colour, what a press costs | [courser](apps/courser/README.md) |
+| Weaver, the menu as a technical drawing of the handheld: parts, leader lines, a circle that opens, its cost | [weaver](apps/weaver/README.md) |
+| Nuthatch, the menu as a vending machine: packets drop into a tray that keeps the way back, its cost | [nuthatch](apps/nuthatch/README.md) |
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
 | Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
 | Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |
@@ -276,6 +278,8 @@ A test exits 77 with `SKIP: reason` when the host lacks something real
 (Docker, or the Mac-only `kernel/work` ROCKNIX trees); sections that can't
 run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
+CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
+warnings as errors: `tools/compilers/check.py gcc|clang`.
 
 For B and C use the identity-checking wrappers in the private device lab
 guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.

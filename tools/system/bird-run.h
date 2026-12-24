@@ -365,6 +365,8 @@ static bool request_parts(const struct game *g)
     int result = part_ready(name);
     if (result != PART_READY)
         part_screen(name, result);
+    else if (!strcmp(name, "scummvm"))
+        scummvm_extras();
     return result == PART_READY;
 }
 

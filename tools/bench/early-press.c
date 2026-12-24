@@ -3,11 +3,13 @@
  *
  *   early-press DEVICE [AT CODE]...
  *   early-press /dev/input/event4 330 316 370 305     Menu at 330 ms, A at 370 ms
+ *   early-press /dev/input/event4 9000 314+315        Select and Start, which leave a game
  *
  * AT is the time since Linux started, CODE a button of the input driver (305 A, 304 B,
- * 316 Menu). An event written to the device reaches every reader as if the driver had
+ * 316 Menu, 314 Select, 315 Start), or several held together. An event written to the device reaches every reader as if the driver had
  * sent it, only the button itself and its driver are left out. Each press is held for
  * 20 ms. A time that has passed already is pressed at once, so the order always holds.
+ * It may start before /dev is there: it looks for the device until the first press is due.
  * What was pressed, and when, goes to the kernel log.
  *
  * Laboratory only: no build contains it. It runs from the early archive of a start from
@@ -26,7 +28,7 @@ static long now_ns(void)
     clock_gettime(CLOCK_BOOTTIME, &t);
     return t.tv_sec * 1000000000L + t.tv_nsec;
 }
-static void rest(long ns)
+static void rest_ns(long ns)
 {
     struct timespec t = { ns / 1000000000L, ns % 1000000000L };
     nanosleep(&t, 0);
@@ -52,7 +54,7 @@ static long now_ns(void)
     syscall4(113, 7, (long)t, 0, 0);    /* clock_gettime, CLOCK_BOOTTIME */
     return t[0] * 1000000000L + t[1];
 }
-static void rest(long ns)
+static void rest_ns(long ns)
 {
     long t[2] = { ns / 1000000000L, ns % 1000000000L };
     syscall4(101, (long)t, 0, 0, 0);
@@ -61,23 +63,31 @@ static void rest(long ns)
 
 struct event { long seconds, microseconds; unsigned short type, code; int value; };
 
-static long number(const char *text)
+/* The number at TEXT, and what stands behind it. -1: none. */
+static long number(const char *text, const char **rest)
 {
     long n = 0;
-    if (!*text)
-        return -1;
-    for (; *text; text++) {
-        if (*text < '0' || *text > '9' || n > 1000000)
-            return -1;
-        n = n * 10 + *text - '0';
-    }
-    return n;
+    const char *at = text;
+    for (; *at >= '0' && *at <= '9' && n <= 1000000; at++)
+        n = n * 10 + *at - '0';
+    *rest = at;
+    return at == text ? -1 : n;
 }
 
-static int change(long device, long code, int value)
+/* Buttons joined with +. Without a device it only reads them. */
+static int change(long device, const char *codes, int value)
 {
-    struct event e[2] = { { 0, 0, 1, (unsigned short)code, value }, { 0, 0, 0, 0, 0 } };  /* EV_KEY, SYN_REPORT */
-    return put(device, e, sizeof(e)) == sizeof(e);
+    for (;; codes++) {
+        long code = number(codes, &codes);
+        struct event e = { 0, 0, 1, (unsigned short)code, value };  /* EV_KEY */
+        if (code < 1 || code > 767 || (*codes && *codes != '+') ||
+            (device >= 0 && put(device, &e, sizeof(e)) != sizeof(e)))
+            return 0;
+        if (!*codes)
+            break;
+    }
+    struct event done = { 0, 0, 0, 0, 0 };  /* SYN_REPORT */
+    return device < 0 || put(device, &done, sizeof(done)) == sizeof(done);
 }
 
 static char *digits(char *end, long n)
@@ -88,7 +98,7 @@ static char *digits(char *end, long n)
     return end;
 }
 
-static void note(long log, long code, long ns)
+static void note(long log, const char *codes, long ns)
 {
     /* "early-press code=316 at_us=330012\n", built from its end. */
     static const char middle[] = " at_us=", start[] = "early-press code=";
@@ -97,7 +107,11 @@ static void note(long log, long code, long ns)
     p = digits(p, ns / 1000);
     for (int i = sizeof(middle) - 2; i >= 0; i--)
         *--p = middle[i];
-    p = digits(p, code);
+    long size = 0;
+    while (codes[size] && size < 32)
+        size++;
+    while (size)
+        *--p = codes[--size];
     for (int i = sizeof(start) - 2; i >= 0; i--)
         *--p = start[i];
     put(log, p, line + sizeof(line) - p);
@@ -105,26 +119,30 @@ static void note(long log, long code, long ns)
 
 static int run(long argc, const char *const *argv)
 {
-    long device, log;
+    const char *rest;
     if (argc < 4 || argc % 2)
         return 1;
-    for (long i = 2; i < argc; i++)
-        if (number(argv[i]) < (i % 2) || (i % 2 && number(argv[i]) > 767))
+    for (long i = 2; i < argc; i += 2)
+        if (number(argv[i], &rest) < 0 || *rest || !change(-1, argv[i + 1], 0))
             return 1;
-    if ((device = open_write(argv[1])) < 0)
-        return 1;
-    log = open_write(NOTES);
+    long device, first = number(argv[2], &rest) * 1000000;
+    while ((device = open_write(argv[1])) < 0) {
+        if (now_ns() >= first)
+            return 1;
+        rest_ns(2000000);
+    }
+    long log = open_write(NOTES);
     for (long i = 2; i < argc; i += 2) {
-        long code = number(argv[i + 1]), wait = number(argv[i]) * 1000000 - now_ns();
+        long wait = number(argv[i], &rest) * 1000000 - now_ns();
         if (wait > 0)
-            rest(wait);
+            rest_ns(wait);
         long at = now_ns();
-        if (!change(device, code, 1))
+        if (!change(device, argv[i + 1], 1))
             return 2;
-        rest(20000000);
-        if (!change(device, code, 0))
+        rest_ns(20000000);
+        if (!change(device, argv[i + 1], 0))
             return 2;
-        note(log, code, at);
+        note(log, argv[i + 1], at);
     }
     return 0;
 }

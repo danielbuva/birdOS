@@ -62,7 +62,8 @@ mean the saves are on the card: they may still be written behind the menu (`/run
   from `Bird/players/names` (`ID<tab>NAME<tab>KIND`). Guests count together.
 - **Screen time** is the time since boot without sleep, in the menu, in games and in players.
   Music playing with the lid closed counts as neither.
-- **Playtime** is games and ports. Books, films, music and apps count as screen time only.
+- **Playtime** is games and ports. Books, films, music and apps count as screen time only. When the time is up,
+  Moonlight is refused as a game is; other apps still open.
 
 `bird-playtime` moves finished boots into `playtime-totals` in its own folder on ext4 when someone
 opens it, and remembers which boots it holds, so a power cut counts none twice. The running boot

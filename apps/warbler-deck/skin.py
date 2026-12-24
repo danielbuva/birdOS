@@ -14,6 +14,7 @@ import array
 import os
 import pathlib
 import re
+import signal
 import struct
 import sys
 import zipfile
@@ -138,11 +139,13 @@ def colours(skin, files):
         if match:
             r, g, b = (min(255, int(v)) for v in match.groups())
             skin["vis"][i] = r << 16 | g << 8 | b
-    text = files.get("pledit.txt", b"").decode("latin-1")
-    for i, key in enumerate(("normal", "current", "normalbg", "selectedbg")):
-        match = re.search(r"(?im)^\s*" + key + r"\s*=\s*#?([0-9a-f]{6})\b", text)
-        if match:
-            skin["list"][i] = int(match.group(1), 16)
+    # Line by line: one search over the whole text took hours on a file of empty lines.
+    keys = ["normal", "current", "normalbg", "selectedbg"]
+    for line in files.get("pledit.txt", b"").decode("latin-1").splitlines()[:1000]:
+        key, _, value = line[:200].partition("=")
+        key, match = key.strip().lower(), re.match(r"\s*#?([0-9a-fA-F]{6})\b", value)
+        if key in keys and match:
+            skin["list"][keys.index(key)] = int(match.group(1), 16)
 
 
 def load(path=None):
@@ -197,6 +200,7 @@ def write(out, source=None):
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
         sys.exit("usage: skin.py OUT [SKIN.wsz]")
+    signal.alarm(30)                # the player waits for this: a skin takes a second or two
     try:
         write(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else None)
     except Exception as error:      # anything a strange file can raise: say it, change nothing

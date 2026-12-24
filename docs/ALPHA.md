@@ -29,6 +29,8 @@ Nothing is published until dani says so. To install it, see
   about ten seconds, the next start brings the newer save back and writes over the older one. To be sure of the older
   one: start the game, leave it without saving, and only then put the older save back. If the newer one is back
   already, do the same again. This is about games in RetroArch: PSP and DS were not looked at. Keep a copy of the save elsewhere.
+- **START PICTURE does nothing the first time** (up to build 20), when it is the first thing you open after a start.
+  The menu only comes up again. Choose it a second time. It is the same with every theme.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.

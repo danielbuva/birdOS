@@ -326,6 +326,27 @@ card is emulated. The last line of a pass is `PASS`, and no line begins with `FA
 to 15 fails: its updater and its rescue tool have the
 [old faults](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
 
+## First press
+
+[check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and presses Menu and A
+as soon as the card's files are there, for the early first game (B42 in the [handheld checks](../../docs/HANDHELD_CHECKS.md)).
+It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
+back: without the early game, with it, with a power cut in it, and with a press before the files are there. On the
+Mac it is one command with Docker, after the build is signed:
+
+```sh
+tools/cloud/first-press-docker.sh BUILD STORAGE
+```
+
+BUILD is the signed folder, STORAGE the Docker volume it was built in. The build's files are only read:
+[early-press.c](../bench/early-press.c) and the check's other files go behind the early archive in the emulator's
+memory. Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
+stand-in takes RetroArch's place and counts how often its game was played. Its clock counts instructions of all
+four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
+cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux
+and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
+file and a save that is not written each gave `FAIL`. No run on a Mac or with build 20 yet.
+
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs

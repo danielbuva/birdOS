@@ -33,6 +33,8 @@ static const struct part { const char *name, *path, *title; } parts[] = {
     { "ppsspp", "/usr/bin/ppsspp", "PSP" },
     { "arcade", "/usr/lib/libretro/fbneo_libretro.so", "ARCADE" },
     { "scummvm", "/usr/lib/libretro/scummvm_libretro.so", "SCUMMVM" },
+    { "scummvm-cjk", "/usr/share/scummvm-cjk", "SCUMMVM FONTS" },
+    { "scummvm-ultima", "/usr/share/scummvm-ultima", "ULTIMA DATA" },
     { "ds", "/usr/config/drastic", "DS" },
     { "save-import", "/usr/lib/bird-import", "SAVE IMPORT" },
 };
@@ -197,6 +199,16 @@ static void part_screen(const char *name, int why)
     }
     if (pid > 0)
         waitpid(pid, NULL, 0);
+}
+
+/* What a few ScummVM games need beside the engine. A card without it still
+ * starts the others; a damaged one is said, and the game starts. */
+static void scummvm_extras(void)
+{
+    static const char *const extras[] = { "scummvm-cjk", "scummvm-ultima" };
+    for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
+        if (part_ready(extras[i]) == PART_DAMAGED)
+            part_screen(extras[i], PART_DAMAGED);
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

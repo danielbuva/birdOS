@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no circle.
+cuts -DWOPEN_MS=0U

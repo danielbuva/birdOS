@@ -18,7 +18,7 @@
 
 #define PLAY_FILE_MOST (512LL << 20)
 enum { RZIP_HEAD = 20, RZIP_PIECE = 131072, RZIP_PIECE_MOST = 64 << 20 };
-static const uint8_t rzip_tag[8] = "#RZIPv\1#";
+static const uint8_t rzip_tag[8] = {'#', 'R', 'Z', 'I', 'P', 'v', 1, '#'};
 
 static uint32_t get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t get64(const uint8_t *p) { return get32(p) | (uint64_t)get32(p + 4) << 32; }
