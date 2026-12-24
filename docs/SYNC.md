@@ -34,7 +34,7 @@ fetches and sends.
 - Only one side changed: the other side gets it. Both changed: the person picks, with date and device. Nothing
   is replaced until then.
 - **Nothing is deleted, on either side.** A save removed on one side stays on the other.
-- **A replaced save is kept** in `Bird/sync/kept/`, 20 for each game, and comes back with "Older saves".
+- **A replaced save is kept** in `Bird/sync/kept/`, the 20 replaced last for each game, and comes back with "Older saves".
 - An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
 - A save written by another emulator is always asked about first.
 - A power cut at any step leaves the old save or the new one. The new file is complete under another name
