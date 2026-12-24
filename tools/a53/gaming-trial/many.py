@@ -224,7 +224,7 @@ def pak(f):   # an N64 save file holds all kinds at once: EEPROM, four Controlle
 
 
 def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS saved, and nothing else
-    psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'
+    psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'; assert not [l for l in open('/proc/self/mountinfo') if '/bird-lab/' in l and ('/usr/lib/libretro/' in l or '/usr/bin/ppsspp' in l)], 'a trial file is still mounted'
     if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
     open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     if cross: name += '-cross'; o['arm'] = arm+'-cross'
@@ -255,8 +255,9 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm CROSS sa
         if GPU: open(GPU, 'w').write('0')
         release(); rec = r(REC)
         if rec: u, v = (re.search('^%s=(.*)' % k, rec, re.M)[1] for k in ('unit', 'invocation_id')); o['by force'] = True; sp.run(['bird-scope', 'stop', u, v], capture_output=True, timeout=30)
-        wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); time.sleep(1)
-        while mounts: sp.run(['umount', mounts[-1]], check=True); mounts.pop()
+        try: wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); time.sleep(1)
+        finally:   # also then: a core that stays mounted would be measured as the installed one
+            while mounts: sp.run(['umount', '-l', mounts[-1]], check=True); mounts.pop()
         open(L+'mode', 'w').write(''); open(L+'scene', 'w').close()
     if os.path.exists(L+'many.pcm') and not cross: o['breaks'] = breaks(L+'many.pcm')
     o['saves'] = saves(rel)
