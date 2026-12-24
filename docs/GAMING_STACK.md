@@ -700,7 +700,8 @@ A, build 15, 1416 MHz, two runs or more each, same day. The build measured is th
 **What is left**
 
 - After a position is loaded every version breaks 9 to 15 times a minute for 20 s. The emulation
-  thread is translating the game's code again. Keeping that code across a load is an idea, not tried.
+  thread is translating the game's code again. Keeping that code across a load is an idea, not tried:
+  [it depends on how many blocks a game translates again](../tools/cloud/flycast-translation-budget/README.md), which C counts next.
 - 68% of that thread is the game's own translated code. Only a better translator would make real room.
 - Threaded rendering off is the usual advice ([Flycast issue 1062](https://github.com/flyinghead/flycast/issues/1062)).
   It is much worse here (255 breaks a minute). Keeping the game off CPU 0 is worse too.

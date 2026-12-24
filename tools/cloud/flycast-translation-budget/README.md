@@ -20,6 +20,12 @@ HAVE_OPENMP=0 HAVE_LTCG=0 GIT_VERSION=603814c, probe macro on,
 software EGL. ELF SHA256 753d6cedec25c77d3a30c42f962eb4dfcbbc9dcaf2c94b6c931dc199df1bc283.
 No native-code retention or change to verification/reset.
 
+**Review (2026-12-24): the numbers hold, the stop does not reach a real game.** What carries over is the cost of one
+block, about 27 us on this host, so at least 50 us at 1416 MHz by the clock alone. A diagnostic of 103 blocks costs 6 ms.
+A game that translates a few thousand again after a load would cost 100 ms and more, on a thread that Soulcalibur's fight
+keeps busy 93% of the time. The missing number is how many blocks a game translates in the 20 s after a load. The next
+recording of that fight on C has it, in the lab map of the translated blocks. Under 1,000: stop, as here.
+
 ## Workload and evidence
 
 Earlier source-only probe (6e15a3e, board 8004008171) measured four
