@@ -453,6 +453,29 @@ def attempt(app_id, name, version, ref):
     return bool(failed)
 
 
+# ---- languages ----
+def language_content(data):
+    """What the menu and screens read of a .birdlang, without padding or signature."""
+    need(data[:8] == b"BIRDLANG" and len(data) >= 20, "not a language file")
+    size = 20 + sum(int.from_bytes(data[i:i+4], "little") for i in (8, 12, 16))
+    need(size <= len(data), "a torn language file")
+    return data[:size]
+
+
+def language(path, key, out, number="1"):
+    """A language file as the handheld fetches it: signed like a package."""
+    code = path.stem
+    need(re.fullmatch(r"[a-z]{2,3}", code) and path.suffix == ".birdlang", "name it <code>.birdlang")
+    body = language_content(path.read_bytes())
+    body += bytes(-len(body) % 4096)
+    text = (f"birdapp\t1\nid\tlang-{code}\nkind\tlanguage\nnumber\t{number}\nversion\t{number}\n"
+            f"name\t{code.upper()}\nsize\t{len(body)}\nsha256\t{hashlib.sha256(body).hexdigest()}\n").encode()
+    signed = signature(text, key)
+    part = out.with_name("."+out.name+".part")
+    part.write_bytes(body + text + signed + FOOTER.pack(MAGIC, len(text), len(signed), len(body), 0))
+    part.replace(out)
+
+
 # ---- the store's list ----
 def catalogue(folder, url, out):
     """One static file. Every line but the first is found by its app's id."""
@@ -471,16 +494,21 @@ def catalogue(folder, url, out):
             lines.append("\t".join(["job", app["id"], app["job"], app["pick"]]))
         lines += ["\t".join(["needs", app["id"], *v]) for v in app["needs"]]
         lines += ["\t".join(["get", app["id"], *v]) for v in app["get"]]
+    for path in sorted(folder.glob("*.birdlang")):
+        data = path.read_bytes()
+        need(data[-32:-24] == MAGIC, f"{path.name} is not signed: app.py language")
+        lines.append("\t".join(["language", path.stem, str(len(data)), hashlib.sha256(data).hexdigest(),
+                                hashlib.sha256(language_content(data)).hexdigest(), url.rstrip("/")+"/"+path.name]))
     lines.append(f"end\t{len(lines) - 1}")
     out.write_text("\n".join(lines) + "\n")
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("check", "pack", "show", "build", "try", "pins", "catalogue"))
+    ap.add_argument("command", choices=("check", "pack", "show", "build", "try", "pins", "catalogue", "language"))
     ap.add_argument("words", nargs="*")
     args = ap.parse_args(argv)
-    sizes = dict(check=(1,), pack=(3, 4), show=(1, 2), build=(3,), pins=(0,), catalogue=(3,))
+    sizes = dict(check=(1,), pack=(3, 4), show=(1, 2), build=(3,), pins=(0,), catalogue=(3,), language=(3,))
     sizes["try"] = (3, 4)
     if len(args.words) not in sizes[args.command]:
         ap.error("wrong number of words for " + args.command)
@@ -502,6 +530,8 @@ def main(argv):
                 for s in upstream(path.parent.name):
                     print("\t".join([path.parent.name, s["kind"], s["name"], s["url"], s["version"], s["pin"],
                                      str(len(s["patches"]))]))
+        elif args.command == "language":
+            language(Path(w[0]), w[1], Path(w[2]))
         else:
             catalogue(Path(w[0]), w[1], Path(w[2]))
     except (Bad, OSError, subprocess.CalledProcessError) as error:

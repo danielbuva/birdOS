@@ -1121,9 +1121,10 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
-	if [ "$address" = store ]; then
+	# Manage > System > More languages is a screen of the store too.
+	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
-		"$APP_STORE" || result=$?
+		if [ "$address" = store ]; then "$APP_STORE" || result=$?; else "$APP_STORE" languages || result=$?; fi
 		# What it added may have something to wait for.
 		"$CONTENT_CLIENT" hook waiting </dev/null &
 		settle_launcher
