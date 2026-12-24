@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from build import svg
-from quail import POSES, REST, SETS, pose, quail, shadow
+from quail import FRONT_VIEW, POSES, REST, SETS, SIDE, pose, quail, shadow
 
 FPS, SIZE = 25, 720
 FLOOR = '#CFE0FA'
@@ -16,16 +16,16 @@ CROUCH = pose(wide=1.09, tall=.88)
 # When a pose is reached, how long the way there takes, and whether it swings past the mark and back.
 KEYS = [
     (0.0, REST, 0, False),
-    (1.1, POSES['hello'], .28, True),
-    (2.6, REST, .25, False),
-    (3.0, POSES['startled'], .14, True),
+    (1.1, {**POSES['hello'], 'turn': FRONT_VIEW}, .28, True),
+    (2.6, {**REST, 'turn': SIDE}, .25, False),
+    (3.0, {**POSES['startled'], 'turn': FRONT_VIEW}, .14, True),
     (3.9, POSES['unimpressed'], .35, True),
     (5.3, CROUCH, .16, False),
-    (5.5, POSES['excited'], .18, True),
-    (5.85, CROUCH, .16, False),
-    (6.03, POSES['excited'], .18, True),
+    (5.5, {**POSES['excited'], 'turn': SIDE}, .18, True),
+    (5.85, {**CROUCH, 'turn': SIDE}, .16, False),
+    (6.03, {**POSES['excited'], 'turn': SIDE}, .18, True),
     (6.45, POSES['happy'], .24, True),
-    (7.7, POSES['sleepy'], .8, False),
+    (7.7, {**POSES['sleepy'], 'turn': FRONT_VIEW}, .8, False),
     (9.9, REST, .22, True),
     (10.4, REST, 0, False),
 ]
@@ -45,6 +45,7 @@ def mix(a, b, t):
     for k in ('open', 'gasp', 'eye', 'flat', 'smile'):
         out[k] = min(1, max(0, out[k]))
     out['up'] = max(0, out['up'])
+    out['turn'] = min(SIDE, max(FRONT_VIEW, out['turn']))
     return out
 
 

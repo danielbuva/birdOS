@@ -35,6 +35,7 @@ MODELS = {
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
+        SYSTEM + "ext4-closed-list.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
             select_shutdown_mode finish_saves close_game request_reboot request_poweroff player_enter player_may_start
@@ -90,6 +91,7 @@ MODELS = {
         "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "kernel/bird-boot/pair.c": ("a", ""),
+        "kernel/bird-boot/unpack.c": ("f", "unpack_begin unpack"),
         "kernel/bird-boot/halves.h": ("a", ""),
         "kernel/bird-boot/start.S": ("a", ""),
         "tools/system/late-archive.patch": ("a", ""),
@@ -97,6 +99,7 @@ MODELS = {
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
+        "tools/system/kernel-split.patch": ("a", ""),
     },
 }
 

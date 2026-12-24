@@ -24,6 +24,23 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 2. **A card that stops while nobody waits is not noticed.** A waiter checks the time, but perhaps there
    is none. The background steps need to check it too. Until then the 16 s watchdog is what ends it.
 
+## Version A as built
+
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch), off) where it differs from the design. Up to 3 cores with 2 blocks and
+2 cores with 3, a card that stops, a damaged piece, and an unpacker that needs missing code (up to 51,000 states each).
+**It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread has the 3 s limit too.
+
+- Code runs only when it is complete and right. A restart for bad data never comes once the drivers are there, and no restart comes without a fault.
+- Each run ends: with all code, the drivers and the spare stacks given back, or with a restart.
+- Each rule left out is found: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
+  "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer, drivers at once,
+  stacks given back without a call to every core, no limit for the thread.
+- **That call has a second job: the drivers have to come after it.** A core that begins a restart while it waits leaves the flag free. The others bring in the rest, and
+  without the call they could register the drivers and mount the card before the watchdog's half second is over. A core that restarts never answers the call.
+
+A core that needs missing code while it waits for some restarts too, and the thread never runs on core 0. Read, not modelled: the held drivers
+register in the order of their calls, and the stacks may go only because every core is up before the thread starts.
+
 ## How progress is judged
 
 Blood lets a run stand still only where no action is possible, so an optional action, such as one more CPU

@@ -114,7 +114,7 @@
     "part": "scummvm-cjk",
     "bytes": 38300000,
     "name": "ScummVM: Japanese, Chinese and Korean",
-    "desc": "Fonts for games in those languages.",
+    "desc": "Only for ScummVM games in Japanese, Chinese or Korean.",
     "covers": [
      "scummvm-cjk"
     ]
@@ -125,7 +125,7 @@
     "part": "scummvm-ultima",
     "bytes": 15800000,
     "name": "ScummVM: Ultima data",
-    "desc": "Needed by Ultima I, IV and VI, Martian Dreams and Savage Empire.",
+    "desc": "Only for ScummVM's Ultima I, IV and VI, Martian Dreams and Savage Empire.",
     "covers": [
      "scummvm-ultima"
     ]
@@ -1036,10 +1036,6 @@
    "portmaster",
    "rom-folders",
    "save-import",
-   "scummvm",
-   "scummvm-cjk",
-   "scummvm-ultima",
-   "sys-scummvm",
    "usb-host",
    "wifi"
   ],
@@ -2905,7 +2901,7 @@
    "id": "scummvm-cjk",
    "group": "computers",
    "name": "ScummVM in Japanese, Chinese and Korean",
-   "desc": "Fonts for games in those languages.",
+   "desc": "Only for ScummVM games in Japanese, Chinese or Korean.",
    "packs": [
     "scummvm-cjk"
    ],
@@ -2919,7 +2915,7 @@
    "id": "scummvm-ultima",
    "group": "computers",
    "name": "ScummVM Ultima data",
-   "desc": "Needed by Ultima I, IV and VI, Martian Dreams and Savage Empire.",
+   "desc": "Only for ScummVM's Ultima I, IV and VI, Martian Dreams and Savage Empire.",
    "packs": [
     "scummvm-ultima"
    ],

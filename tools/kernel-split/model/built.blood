@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Version A as built (tools/system/kernel-split.patch, bird-late.c). model.blood has Linux's locks, calls and panics.
+/// Here: when a piece counts, a try that came too early, who restarts, and what has to wait until all code is there.
+namespace ks
+
+/// One CPU. `want`: missing block (+1). `pc`: 0 no step, 1 has the flag, 2 has unpacked. `last`: it had
+/// seen the whole read end before it began. `still`: stands still in bird_late_restart().
+@derive(Eq, Ord, Hash, Copy)
+pub struct Core {
+    pub want: u8,
+    pub pc: u8,
+    pub blk: u8,
+    pub last: bool,
+    pub junk: bool,
+    pub still: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Unit {
+    pub a: Core,
+    pub b: Core,
+    pub c: Core,
+    /// Pieces that the controller calls finished, and those that are in memory.
+    pub sent: u8,
+    pub land: u8,
+    /// Controller and card say that the read has ended.
+    pub fin: bool,
+    pub stalled: bool,
+    pub bad: u8,
+    pub mapped: u8,
+    pub flag: u8,
+    /// The first that restarts, and its watchdog running.
+    pub begun: u8,
+    pub timer: bool,
+    pub own: bool,
+    /// The card's driver is registered, the extra stacks are given back.
+    pub driver: bool,
+    pub freed: bool,
+    pub over: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Ev {
+    Miss { c: u8, b: u8 }, Take { c: u8 }, Go { c: u8 }, Own { c: u8 }, Back { c: u8 }, Late { c: u8 }, Print { needs: bool },
+    Sends { good: bool }, Lands, Ends, Stops, Driver, Frees, Fires, Rest,
+}
+
+@derive(Copy)
+pub struct Built {
+    pub n: u8 = 3u8,
+    pub blocks: u8 = 2u8,
+    /// A piece counts when the one after it is finished.
+    pub next_too: bool = true,
+    /// Whether all was sent is asked before the block is read.
+    pub asks_first: bool = true,
+    /// A block that doesn't fit is tried again while the read goes on.
+    pub tries_again: bool = true,
+    pub timer_first: bool = true,
+    /// Card driver, watchdog driver and unused clocks wait for all blocks.
+    pub drivers_wait: bool = true,
+    /// Every core answers a call before the stacks go.
+    pub kicks: bool = true,
+    /// The thread that brings code in has the 3 s limit too.
+    pub thread_limit: bool = true,
+    /// Faults: the card stops or a piece is damaged; the step itself needs missing code.
+    pub fails: bool = true,
+    pub own_miss: bool = true,
+    /// Only for progress, as in model.blood.
+    pub idle: bool = false,
+}
+
+fn core(u: Unit, c: u8) -> Core { if c == 0u8 { u.a } else if c == 1u8 { u.b } else { u.c } }
+
+fn with(u: Unit, c: u8, x: Core) -> Unit {
+    let t = u
+    if c == 0u8 { t.a = x } else if c == 1u8 { t.b = x } else { t.c = x }
+    t
+}
+
+fn no_core() -> Core { Core { want: 0u8, pc: 0u8, blk: 0u8, last: false, junk: false, still: false } }
+
+fn everything(m: Built, u: Unit) -> bool { u.mapped == (1u8 << m.blocks) - 1u8 }
+
+/// bird_late_has()
+fn counts(m: Built, u: Unit, b: u8) -> bool {
+    if !m.next_too { u.sent > b } else if b + 1u8 < m.blocks { u.sent > b + 1u8 } else { u.fin }
+}
+
+/// The block that a step of this core brings in, plus one.
+fn choice(m: Built, u: Unit, x: Core) -> u8 {
+    if x.want != 0u8 && !has(u.mapped, x.want - 1u8) && counts(m, u, x.want - 1u8) { return x.want }
+    for b: u8 in 0..m.blocks {
+        if !has(u.mapped, b) { return if counts(m, u, b) { b + 1u8 } else { 0u8 } }
+    }
+    0u8
+}
+
+/// bird_late_restart()
+fn restarts(m: Built, u: Unit, c: u8) -> Unit {
+    let t = u
+    if t.begun == 0u8 {
+        t.begun = c + 1u8
+        if m.timer_first { t.timer = true }
+    } else {
+        let x = core(t, c)
+        x.still = true
+        t = with(t, c, x)
+    }
+    t
+}
+
+impl verify.Named<Ev> for Built {
+    fn action_name(_m: Self, a: Ev) -> str {
+        match (a) {
+            Ev.Miss { c, b } => "cpu${c} runs into missing block ${b}",
+            Ev.Take { c } => "cpu${c} takes the flag",
+            Ev.Go { c } => "cpu${c} goes on",
+            Ev.Own { c } => "cpu${c} needs missing code while it brings code in or waits for it",
+            Ev.Back { c } => "cpu${c} returns",
+            Ev.Late { c } => "cpu${c} waited 3 s",
+            Ev.Print { needs } => if needs { "the message needs missing code" } else { "the message is out" },
+            Ev.Sends { good } => if good { "the controller finishes a piece" } else { "the controller finishes a damaged piece" },
+            Ev.Lands => "it is in memory",
+            Ev.Ends => "the read has ended",
+            Ev.Stops => "the card stops",
+            Ev.Driver => "the drivers register",
+            Ev.Frees => "the stacks are given back",
+            Ev.Fires => "the unit restarts",
+            Ev.Rest => "nothing happens",
+        }
+    }
+}
+
+impl verify.Model<Unit, Ev> for Built {
+    fn init(_m: Self, mut out: Vec<Unit>) {
+        out.push(Unit { a: no_core(), b: no_core(), c: no_core(), sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
+            flag: 0u8, begun: 0u8, timer: false, own: false, driver: false, freed: false, over: false })
+    }
+
+    fn actions(m: Self, u: Unit, mut out: Vec<Ev>) {
+        if m.idle || u.over || (u.driver && u.freed) { out.push(Ev.Rest) }
+        if u.over { return }
+        for c: u8 in 0..m.n {
+            let x = core(u, c)
+            if x.still || u.begun == c + 1u8 { continue }
+            if x.pc != 0u8 {
+                out.push(Ev.Go { c })
+                if m.own_miss && !everything(m, u) { out.push(Ev.Own { c }) }
+                continue
+            }
+            // The thread runs on any core that isn't in a miss, but not on core 0 when there are others.
+            let thread = c != 0u8 || m.n == 1u8
+            let waits = (x.want == 0u8 && thread) || x.want != 0u8 && !has(u.mapped, x.want - 1u8)
+            if u.flag == 0u8 && waits && choice(m, u, x) != 0u8 { out.push(Ev.Take { c }) }
+            if x.want != 0u8 {
+                if has(u.mapped, x.want - 1u8) { out.push(Ev.Back { c }) } else {
+                    if u.stalled { out.push(Ev.Late { c }) }
+                    // Its spare stack is in use: a restart too.
+                    if m.own_miss { out.push(Ev.Own { c }) }
+                }
+            } else {
+                for b: u8 in 0..m.blocks { if !has(u.mapped, b) { out.push(Ev.Miss { c, b }) } }
+                if thread && m.thread_limit && u.stalled && !everything(m, u) { out.push(Ev.Late { c }) }
+            }
+        }
+        if u.begun != 0u8 && !u.timer && !core(u, u.begun - 1u8).still {
+            out.push(Ev.Print { needs: false })
+            if !everything(m, u) { out.push(Ev.Print { needs: true }) }
+        }
+        if u.timer { out.push(Ev.Fires) }
+        if !u.stalled {
+            if u.sent < m.blocks && u.land == u.sent {
+                out.push(Ev.Sends { good: true })
+                if m.fails { out.push(Ev.Sends { good: false }) }
+            }
+            if u.land < u.sent { out.push(Ev.Lands) }
+            if u.land == m.blocks && !u.fin { out.push(Ev.Ends) }
+            if m.fails && !u.fin { out.push(Ev.Stops) }
+        }
+        // The drivers come after the call, which a core that restarts never answers.
+        if !u.driver && ((everything(m, u) && u.freed) || !m.drivers_wait) { out.push(Ev.Driver) }
+        if !u.freed && everything(m, u) && (!m.kicks || (u.begun == 0u8 && u.a.want == 0u8 && u.b.want == 0u8 && u.c.want == 0u8)) { out.push(Ev.Frees) }
+    }
+
+    fn step(m: Self, u: Unit, a: Ev) -> Option<Unit> {
+        let t = u
+        match (a) {
+            Ev.Miss { c, b } => { let x = core(u, c)
+                x.want = b + 1u8
+                t = with(t, c, x) },
+            Ev.Take { c } => { let x = core(u, c)
+                x.pc = 1u8
+                x.blk = choice(m, u, x) - 1u8
+                x.last = u.fin
+                t = with(t, c, x)
+                t.flag = c + 1u8 },
+            Ev.Go { c } => { let x = core(u, c)
+                if x.pc == 1u8 {
+                    x.junk = u.land <= x.blk || has(u.bad, x.blk)
+                    x.pc = 2u8
+                    return Option.Some { value: with(t, c, x) }
+                }
+                let wrong = x.junk
+                let sure = if !m.tries_again { true } else if m.asks_first { x.last } else { u.fin }
+                if wrong && sure { return Option.Some { value: restarts(m, t, c) } }
+                if !wrong { t.mapped = u.mapped | bit(x.blk) }
+                let w = no_core()
+                w.want = x.want
+                t = with(t, c, w)
+                t.flag = 0u8 },
+            Ev.Own { c } => {
+                t.own = true
+                t = restarts(m, t, c) },
+            Ev.Back { c } => { t = with(t, c, no_core()) },
+            Ev.Late { c } => { t = restarts(m, t, c) },
+            Ev.Print { needs } => {
+                // The one that restarts holds the flag, or somebody does who found the same: nobody brings the code in.
+                if needs && u.flag != 0u8 {
+                    let x = core(u, u.begun - 1u8)
+                    x.still = true
+                    t = with(t, u.begun - 1u8, x)
+                } else { t.timer = true } },
+            Ev.Sends { good } => {
+                if !good { t.bad = u.bad | bit(u.sent) }
+                t.sent = u.sent + 1u8 },
+            Ev.Lands => { t.land = u.land + 1u8 },
+            Ev.Ends => { t.fin = true },
+            Ev.Stops => { t.stalled = true },
+            Ev.Driver => { t.driver = true },
+            Ev.Frees => { t.freed = true },
+            Ev.Fires => {
+                t = Unit { a: no_core(), b: no_core(), c: no_core(), sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
+                    flag: 0u8, begun: 0u8, timer: false, own: false, driver: false, freed: false, over: true } },
+            Ev.Rest => {},
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, u: Unit, mut broken: Vec<verify.FailureId>) {
+        for b: u8 in 0..m.blocks {
+            if has(u.mapped, b) && (has(u.bad, b) || u.land <= b) {
+                broken.push(verify.FailureId.invariant("built-junk", verify.FailureKind.Custom("code runs that isn't what was packed")))
+            }
+        }
+        if u.driver && !u.over && !u.fin { broken.push(verify.FailureId.invariant("built-card", verify.FailureKind.Custom("a driver takes the card or its clock from the read"))) }
+        if u.driver && u.begun != 0u8 { broken.push(verify.FailureId.invariant("built-mounted", verify.FailureKind.Custom("a restart for bad data while the card may be mounted"))) }
+        if u.begun != 0u8 && u.bad == 0u8 && !u.stalled && !u.own { broken.push(verify.FailureId.invariant("built-needless", verify.FailureKind.Custom("a restart although nothing is wrong"))) }
+        if u.freed && (u.a.want != 0u8 || u.b.want != 0u8 || u.c.want != 0u8) { broken.push(verify.FailureId.invariant("built-stack", verify.FailureKind.Custom("a core is on a stack that was given back"))) }
+    }
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Goal { Begin, Settled }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Push { Core { c: u8 }, Take, Card, Fires, After, Says, Limit }
+
+impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
+    fn law(_m: Self, a: Ev) -> Option<Push> {
+        match (a) {
+            Ev.Go { c } => Option.Some(Push.Core { c }),
+            Ev.Back { c } => Option.Some(Push.Core { c }),
+            Ev.Late { .. } => Option.Some(Push.Limit),
+            Ev.Take { .. } => Option.Some(Push.Take),
+            Ev.Sends { .. } => Option.Some(Push.Card),
+            Ev.Lands => Option.Some(Push.Card),
+            Ev.Ends => Option.Some(Push.Card),
+            Ev.Fires => Option.Some(Push.Fires),
+            Ev.Print { .. } => Option.Some(Push.Says),
+            Ev.Driver => Option.Some(Push.After),
+            Ev.Frees => Option.Some(Push.After),
+            _ => Option<Push>.None,
+        }
+    }
+    fn law_bit(_m: Self, l: Push) -> u8 {
+        match (l) {
+            Push.Core { c } => c,
+            Push.Take => 4u8,
+            Push.Card => 5u8,
+            Push.Fires => 6u8,
+            Push.After => 7u8,
+            Push.Says => 8u8,
+            Push.Limit => 9u8,
+        }
+    }
+    fn holds(_m: Self, p: Goal, u: Unit) -> bool {
+        match (p) {
+            Goal.Begin => true,
+            Goal.Settled => u.over || (u.driver && u.freed),
+        }
+    }
+    fn properties(m: Self, mut props: Vec<verify.Property<Goal>>, mut fair: Vec<verify.Fairness<Push>>) {
+        props.push(verify.Property.LeadsTo { trigger: Goal.Begin, response: Goal.Settled })
+        for c: u8 in 0..m.n { fair.push(verify.Fairness.Strong { law: Push.Core { c } }) }
+        fair.push(verify.Fairness.Strong { law: Push.Take })
+        fair.push(verify.Fairness.Weak { law: Push.Card })
+        fair.push(verify.Fairness.Weak { law: Push.Fires })
+        fair.push(verify.Fairness.Strong { law: Push.After })
+        fair.push(verify.Fairness.Weak { law: Push.Says })
+        // Between two steps every core that waits looks at the time.
+        fair.push(verify.Fairness.Strong { law: Push.Limit })
+    }
+}
+
+fn say_built(sp: verify.Spec<Built, Unit, Ev, verify.Exact<Built, Unit>>, what: str, v: verify.Proof<Ev>) -> bool {
+    match (v) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${what}: PROVED states=${states} edges=${edges}") }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${what}: VIOLATED ${detail}")
+            match (witness) {
+                verify.Witness.Trace { steps, .. } => {
+                    for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+                },
+                verify.Witness.Lasso { stem, cycle, .. } => {
+                    for i in 0..stem.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, stem[i])}") }
+                    let _z = dbg("    -- then for ever:")
+                    for i in 0..cycle.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, cycle[i])}") }
+                },
+                _ => {},
+            }
+            false
+        },
+        _ => {
+            let _x = dbg("${what}: NO VERDICT")
+            assert false
+            false
+        },
+    }
+}
+
+pub fn built(name: str, m: Built, expect: Expect) needs { std.test.Asserts } {
+    let sp = verify.spec<Built, Unit, Ev>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: expect != Expect.Hangs, max_states: .Some(60000000u64) })
+    let safe = say_built(sp, "${name} safety", found.verdict.clone())
+    if expect == Expect.Unsafe {
+        assert !safe
+        return
+    }
+    assert safe
+    let still = m
+    still.idle = true
+    let lp = verify.spec<Built, Unit, Ev>(still)
+    let walked = lp.try_explore(.{ name: name.clone(), max_states: .Some(60000000u64) })
+    let live = say_built(lp, "${name} progress", lp.try_liveness(walked.space.clone(), .{ name: name.clone() }))
+    assert live == (expect == Expect.Holds)
+}

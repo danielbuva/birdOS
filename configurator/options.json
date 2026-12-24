@@ -207,8 +207,8 @@
       {"id": "portmaster", "part": "portmaster-runtime", "bytes": 41222144, "name": "PortMaster", "desc": "Download and play community ports.", "covers": ["portmaster"]},
       {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]},
       {"id": "scummvm", "part": "scummvm", "bytes": 76000000, "name": "ScummVM", "desc": "Point-and-click adventures.", "covers": ["sys-scummvm"]},
-      {"id": "scummvm-cjk", "part": "scummvm-cjk", "bytes": 38300000, "name": "ScummVM: Japanese, Chinese and Korean", "desc": "Fonts for games in those languages.", "covers": ["scummvm-cjk"]},
-      {"id": "scummvm-ultima", "part": "scummvm-ultima", "bytes": 15800000, "name": "ScummVM: Ultima data", "desc": "Needed by Ultima I, IV and VI, Martian Dreams and Savage Empire.", "covers": ["scummvm-ultima"]},
+      {"id": "scummvm-cjk", "part": "scummvm-cjk", "bytes": 38300000, "name": "ScummVM: Japanese, Chinese and Korean", "desc": "Only for ScummVM games in Japanese, Chinese or Korean.", "covers": ["scummvm-cjk"]},
+      {"id": "scummvm-ultima", "part": "scummvm-ultima", "bytes": 15800000, "name": "ScummVM: Ultima data", "desc": "Only for ScummVM's Ultima I, IV and VI, Martian Dreams and Savage Empire.", "covers": ["scummvm-ultima"]},
       {"id": "save-import", "part": "save-import", "bytes": 16384, "name": "Import saves", "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.", "covers": ["save-import"]}
     ],
     "hidden": {
@@ -222,9 +222,6 @@
       "homebrew": "Not built.",
       "idle-cores": "Not in the build. It needs a loader that dani has not approved and a trial on B first (docs/IDLE_POWER.md).",
       "rom-folders": "Every image has all the folders, picked or not.",
-    "sys-scummvm": "No ScummVM game has been started on a handheld, or under emulation.",
-      "scummvm-cjk": "Goes with ScummVM, which is not offered yet.",
-      "scummvm-ultima": "Goes with ScummVM, which is not offered yet.",
       "bios-guide": "Only a file in the page's ZIP, nothing on the card.",
       "save-import": "Not tried on a console, and mounting the part when the tool opens is not done yet."
     },
@@ -280,9 +277,9 @@
      "desc": "EPUB and PDF.", "packs": ["koreader", "portmaster-runtime", "python"], "status": "supported"},
 
     {"id": "scummvm-cjk", "group": "computers", "name": "ScummVM in Japanese, Chinese and Korean",
-     "desc": "Fonts for games in those languages.", "packs": ["scummvm-cjk"], "requires": ["sys-scummvm"], "status": "untested"},
+     "desc": "Only for ScummVM games in Japanese, Chinese or Korean.", "packs": ["scummvm-cjk"], "requires": ["sys-scummvm"], "status": "untested"},
     {"id": "scummvm-ultima", "group": "computers", "name": "ScummVM Ultima data",
-     "desc": "Needed by Ultima I, IV and VI, Martian Dreams and Savage Empire.", "packs": ["scummvm-ultima"], "requires": ["sys-scummvm"], "status": "untested"},
+     "desc": "Only for ScummVM's Ultima I, IV and VI, Martian Dreams and Savage Empire.", "packs": ["scummvm-ultima"], "requires": ["sys-scummvm"], "status": "untested"},
     {"id": "save-import", "group": "tools", "name": "Import saves",
      "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Manage > Content > Saves. It never replaces a save, and save states stay on the old card.",
      "packs": ["save-import"], "status": "untested"},

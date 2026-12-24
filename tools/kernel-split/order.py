@@ -36,9 +36,9 @@ ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|start
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|_*sha256\w*|'
                     r'__apply_alternatives|patch_alternative|get_alt_insn|alt_cb_patch_nops|clean_dcache_range_nopatch|'
-                    r'aarch64_(?:insn|set_branch)\w*|spectre_v4_patch\w*|smccc_patch\w*|kvm_\w*patch\w*|mem(?:cpy|set|move|cmp))')
-OWN = re.compile(r'ZSTD|FSE|HUF|zstd|xxh|_*sha256|mem|alt_cb|patch_|get_alt|__apply|aarch64_')
-REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die')
+                    r'aarch64_(?:insn|set_branch)\w*|bird_late_\w*|spectre_v4_patch\w*|smccc_patch\w*|kvm_\w*patch\w*|mem(?:cpy|set|move|cmp))')
+OWN = re.compile(r'bird_late|ZSTD|FSE|HUF|zstd|xxh|_*sha256|mem|alt_cb|patch_|get_alt|__apply|aarch64_')
+REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
 CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 
 
@@ -48,7 +48,8 @@ def base(name):
 
 def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    seen = {base(x) for x in (HERE / 'ran.txt').read_text().splitlines() if x and x[0] != '#'}
+    seen = {base(x) for entry in ('ran.txt', 'verbose-ran.txt')
+            for x in (HERE / entry).read_text().splitlines() if x and x[0] != '#'}
     with (tree / 'vmlinux.o').open('rb') as f:
         elf = ELFFile(f)
         sections = list(elf.iter_sections())
@@ -107,8 +108,17 @@ def fronts(tree):
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
-    return {name: ([section[i] for i in sorted(plain - some)], [section[i] for i in sorted(some)])
+    return {name: ([section[i] for i in sorted(plain - some)], spread([section[i] for i in sorted(some)]))
             for name, some in late.items()}
+
+
+def spread(names):
+    """The probes of a test kernel (bird-late-test.h) go to different blocks, the last one to the end."""
+    probes = [x for x in names if x.startswith('.text.bird_probe_')]
+    names = [x for x in names if x not in probes]
+    for i, probe in enumerate(reversed(probes)):
+        names.insert(len(names) - i * len(names) // (2 * len(probes)), probe)
+    return names
 
 
 def link(tree, out, name, early, late):
@@ -125,6 +135,8 @@ def link(tree, out, name, early, late):
                     '--no-undefined', '-X', '--pic-veneer', '--fix-cortex-a53-843419', '-o', out / 'vmlinux',
                     '-T', out / 'vmlinux.lds', '--whole-archive', 'vmlinux.o', *objects, '--no-whole-archive'],
                    cwd=tree, check=True)
+    if (tree / 'scripts/sorttable').exists():    # as Linux's own last step, or the start sorts its faults itself
+        subprocess.run([tree / 'scripts/sorttable', out / 'vmlinux'], check=True)
     subprocess.run([CROSS + 'objcopy', '-O', 'binary', '-S', '-R', '.modinfo', out / 'vmlinux', out / 'Image'], check=True)
     lines = subprocess.check_output([CROSS + 'nm', out / 'vmlinux'], text=True).splitlines()
     at = {line.split()[2]: int(line.split()[0], 16) for line in lines}

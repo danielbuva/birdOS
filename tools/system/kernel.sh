@@ -193,6 +193,14 @@ late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
+# Code that no start runs arrives after the jump, behind the early archive in the same file
+# (docs/KERNEL_SPLIT.md#version-a-as-built). An experiment, emulator only. The patch alone changes nothing:
+# tools/kernel-split/order.py and split.py, run by hand, make the two files from this tree.
+kernel_split=0
+if [ "$kernel_split" = 1 ]; then
+    [ "$late_archive" = 1 ]
+    recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
+fi
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts
 # from memory on A show applications ready sooner. An AArch64 builder also runs the comparison.

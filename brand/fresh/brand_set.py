@@ -6,7 +6,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
 from build import CREAM, HERE, INK, at, letters, path, stroke, svg
-from quail import FACE, GROUND, LINE, MAIN, POSES, REST, SETS, outline, oval, quail, shadow, shape
+from quail import FRONT_VIEW, GROUND, LINE, MAIN, POSES, REST, SETS, SIDE, TURNED, feet, outline, oval, quail, shadow, shape
 
 ORANGE = MAIN['body']
 SKY, MEADOW, GRASS, SUN = '#CFE0FA', '#A9D8B8', '#7FBF95', '#FFE08A'
@@ -27,23 +27,24 @@ def text(x, y, words, size, fill, anchor='middle'):
     return f'<g fill="{fill}" transform="translate({x:.1f} {y}) scale({k:.5f} {-k:.5f})">{out}</g>'
 
 
-def edged(p=REST, c=MAIN, name='edged', width=9, edge=CREAM):
+def edged(p=REST, c=MAIN, width=9, edge=CREAM):
     """The quail with a pale edge around the outline, for dark grounds."""
-    whole = quail(p, c, name)
+    whole = quail(p, c)
     wide = LINE + 2 * width
-    back = stroke(outline(p['feather']), edge, wide) + ''.join(oval(x, GROUND, 14 + wide / 2, 8 + wide / 2, edge) for x in (78, 124))
+    back = stroke(outline(p['feather'], p['turn']), edge, wide) + ''.join(oval(x, GROUND, 14 + wide / 2, 8 + wide / 2, edge) for x in (78, 124))
     return back + whole
 
 
 def one_color(color):
     """The outline alone, nothing filled: for stamps, engraving and print in one ink."""
-    empty = dict(body='none', belly='none', bill='none')
-    return quail(REST, empty, 'line').replace(INK, color)
+    empty = dict(body='none', bill='none')
+    toes = ''.join(stroke(f'M{x - 14} 192C{x - 13} 203 {x + 13} 203 {x + 14} 192', INK, LINE) for x in (78, 124))
+    return quail(REST, empty).replace(feet(empty), toes).replace(INK, color)
 
 
 def solid(color, name='solid'):
     """The silhouette with only the eyes and the beak cut out, for one color at small sizes."""
-    x, y = FACE, 132
+    x, y = 122, 132
     holes = oval(x - 35, 122, 8, 9.5, '#000') + oval(x + 29, 122, 8, 9.5, '#000') + path(
         f'M{x - 12} {y - 6}C{x - 7} {y - 14} {x + 6} {y - 12} {x + 18} {y + 4}C{x + 8} {y + 11} {x - 4} {y + 13} {x - 11} {y + 9}C{x - 15} {y + 4} {x - 15} {y - 1} {x - 12} {y - 6}Z', '#000')
     d = outline(REST['feather'])
@@ -53,10 +54,10 @@ def solid(color, name='solid'):
 
 def small(c=MAIN):
     """For 24 to 48 px: a heavier line, larger eyes and beak, no wings."""
-    d, x, y = outline(REST['feather']), FACE - 3, 134
-    feet = ''.join(oval(a, GROUND + 3, 18, 13, INK) for a in (76, 126))
+    d, x, y = outline(REST['feather']), 119, 134
+    toes = ''.join(oval(a, GROUND + 3, 18, 13, INK) for a in (76, 126))
     beak = f'M{x - 14} {y - 7}C{x - 9} {y - 17} {x + 6} {y - 14} {x + 21} {y + 4}C{x + 9} {y + 13} {x - 4} {y + 15} {x - 13} {y + 10}Z'
-    return (feet + shape(d, c['body'], 13)
+    return (toes + shape(d, c['body'], 13)
             + oval(x - 40, 124, 9.5, 12, INK) + oval(x + 33, 124, 9.5, 12, INK) + path(beak, c['bill']))
 
 
@@ -106,7 +107,7 @@ def wordmark(fill, bird, ground, dot=ORANGE):
 def app_icon(c=MAIN, sky=SKY, ground=MEADOW):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><clipPath id="tile"><rect width="1024" height="1024" rx="230"/></clipPath>'
             f'<g clip-path="url(#tile)"><rect width="1024" height="1024" fill="{sky}"/>{path("M0 830C300 780 720 790 1024 850V1024H0Z", ground)}'
-            f'{at(118, 66, 3.95, quail(REST, c, "icon"))}</g></svg>\n')
+            f'{at(118, 66, 3.95, quail(REST, c))}</g></svg>\n')
 
 
 def hill(x, w, y, rise):
@@ -115,27 +116,27 @@ def hill(x, w, y, rise):
     return y - rise * 3 * t * (1 - t)
 
 
-def standing(x, k, w, y, rise, p, c, name):
+def standing(x, k, w, y, rise, p, c):
     """A quail with its feet on the hill, its middle at x."""
     foot = hill(x, w, y, rise) + 5
-    return at(round(x - 108 * k, 1), round(foot - (GROUND + 12) * k, 1), k, shadow(p) + quail(p, c, name))
+    return at(round(x - 108 * k, 1), round(foot - (GROUND + 12) * k, 1), k, shadow(p) + quail(p, c))
 
 
-# Who runs behind the orange one: place (from the leader, in leader widths), size, mood, color set.
-COVEY = ((-.95, .52, 'happy', 'butter'), (-1.5, .5, 'excited', 'blueberry'), (-2.05, .5, 'hello', 'rose'), (-2.6, .5, 'startled', 'leaf'))
+# Who follows the orange one: place (from the leader, in leader widths), size, mood, color set, view.
+COVEY = ((-.95, .52, 'happy', 'butter', TURNED), (-1.5, .5, 'excited', 'blueberry', FRONT_VIEW), (-2.05, .5, 'hello', 'rose', SIDE))
 
 
 def scene(w, h, y, rise, lead_x, k, followers):
     ground = f'M0 {y}C{w / 3:.0f} {y - rise} {2 * w / 3:.0f} {y - rise} {w} {y}V{h}H0Z'
     out = path(ground, MEADOW) + path(f'M0 {y + .42 * (h - y):.0f}C{w / 3:.0f} {y - rise * .3 + .42 * (h - y):.0f} {2 * w / 3:.0f} {y + rise * .6 + .42 * (h - y):.0f} {w} {y + .3 * (h - y):.0f}V{h}H0Z', GRASS)
-    for off, size, mood, color in COVEY[:followers]:
-        out += standing(lead_x + off * 200 * k, size * k, w, y, rise, POSES[mood], SETS[color], mood + color)
-    return out + standing(lead_x, k, w, y, rise, POSES['hello'], MAIN, 'lead')
+    for off, size, mood, color, view in COVEY[:followers]:
+        out += standing(lead_x + off * 200 * k, size * k, w, y, rise, {**POSES[mood], 'turn': view}, SETS[color])
+    return out + standing(lead_x, k, w, y, rise, {**POSES['hello'], 'turn': SIDE}, MAIN)
 
 
 def banner():
     body, _ = word(INK)
-    return svg(1280, 320, oval(1206, 74, 38, 38, SUN) + scene(1280, 320, 270, 26, 1060, .98, 3) + at(72, 200, .78, body), SKY)
+    return svg(1280, 320, oval(1206, 74, 38, 38, SUN) + scene(1280, 320, 270, 26, 1060, .98, 3) + at(64, 198, .75, body), SKY)
 
 
 def social():
@@ -151,7 +152,7 @@ def discord_banner():
 
 
 def discord_icon():
-    return svg(512, 512, path('M0 420C150 392 360 396 512 424V512H0Z', MEADOW) + at(66, 58, 1.8, quail(REST, MAIN, 'round')), SKY)
+    return svg(512, 512, path('M0 420C150 392 360 396 512 424V512H0Z', MEADOW) + at(66, 58, 1.8, quail(REST, MAIN)), SKY)
 
 
 def start_picture():
@@ -161,9 +162,9 @@ def start_picture():
     out += oval(640, 84, 34, 34, STAR) + oval(655, 74, 30, 30, NIGHT)
     out += path('M0 418C200 396 520 396 720 420V480H0Z', FIELD)
     k = .68
-    out += at(8, 424 - (GROUND + 9) * k, k, quail(REST, MAIN, 'start'))
-    for x, y, size, mood, color in ((563, 423, .37, 'sleepy', 'lilac'), (640, 428, .34, 'sleepy', 'butter')):
-        out += at(x, round(y - (GROUND + 9) * size, 1), size, quail(POSES[mood], SETS[color], 'start' + color))
+    out += at(8, 424 - (GROUND + 9) * k, k, quail({**REST, 'turn': SIDE}))
+    for x, y, size, mood, color, view in ((563, 423, .37, 'sleepy', 'lilac', TURNED), (640, 428, .34, 'sleepy', 'butter', FRONT_VIEW)):
+        out += at(x, round(y - (GROUND + 9) * size, 1), size, quail({**POSES[mood], 'turn': view}, SETS[color]))
     return svg(720, 480, out, NIGHT)
 
 
