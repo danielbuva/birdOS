@@ -1244,6 +1244,49 @@ missing_bios() {
 	[ -n "$BIOS_NEEDED" ]
 }
 
+# A disc list that names a file which isn't there drops back to the menu just as
+# silently. Only the first file it names is looked at: without that no core can
+# start, while a later track or disc may be done without. A file beside the list
+# under its own name counts too, since some cores look for that.
+missing_disc_file() { # disc-list
+	local list=$1 line name= folder stem
+	DISC_NEEDED=
+	case "$list" in
+		*.[cC][uU][eE]|*.[gG][dD][iI]|*.[mM]3[uU]) ;;
+		*) return 1 ;;
+	esac
+	[ -r "$list" ] || return 1
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%$'\r'}
+		line=${line#$'\xef\xbb\xbf'}
+		case "$list" in
+			*.[cC][uU][eE])
+				[[ $line =~ ^[[:space:]]*[Ff][Ii][Ll][Ee][[:space:]]+(\"([^\"]+)\"|([^[:space:]]+)) ]] || continue
+				name=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} ;;
+			*.[gG][dD][iI])
+				[[ $line =~ ^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]+(\"([^\"]+)\"|([^[:space:]]+)) ]] || continue
+				name=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}} ;;
+			*)
+				case "$line" in ''|'#'*) continue ;; esac
+				name=${line%%|*} ;;
+		esac
+		break
+	done <"$list"
+	[ -n "$name" ] || return 1
+	name=${name//\\//}
+	folder=${list%/*}
+	stem=${list%.*}
+	[[ $name == /* ]] || name=$folder/$name
+	if [ -e "$name" ]; then
+		# A list of discs may name a cue sheet whose own file is missing.
+		[[ $list == *.[mM]3[uU] && $name == *.[cC][uU][eE] ]] || return 1
+		missing_disc_file "$name"
+		return
+	fi
+	[ ! -e "$stem.bin" ] && [ ! -e "$stem.img" ] && [ ! -e "$stem.iso" ] || return 1
+	DISC_NEEDED=${name##*/}
+}
+
 prepare_fmsx_bios() {
 	SOURCE='/storage/roms/bios/Machines/Shared Roms'
 	for BIOS in MSX MSX2 MSX2EXT MSX2P MSX2PEXT KANJI; do
@@ -2793,6 +2836,11 @@ run_selected() {
 			if [ "$BIRD_EMULATOR" = retroarch ] && missing_bios; then
 				run_managed /usr/bin/bird-ask message 'BIOS FILE MISSING' \
 					"This game needs $BIOS_NEEDED in the bios folder on the card."
+				return 0
+			fi
+			if [ "$BIRD_EMULATOR" = retroarch ] && missing_disc_file "$CONTENT"; then
+				run_managed /usr/bin/bird-ask message 'GAME FILE MISSING' \
+					"This game needs $DISC_NEEDED beside it on the card."
 				return 0
 			fi
 			local OWNED

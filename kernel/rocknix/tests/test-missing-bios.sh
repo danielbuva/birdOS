@@ -39,3 +39,33 @@ check bios_CD_U.bin genesis_plus_gx segacd a.chd
 check '' picodrive segacd a.chd bios_CD_E.bin
 check '' gambatte gb a.gb
 echo "missing BIOS: named for each core that needs one"
+
+source <(sed -n '/^missing_disc_file() {/,/^}/p' "$script")
+disc() { # expected list
+	local got=
+	if missing_disc_file "$tmp/$2"; then got=$DISC_NEEDED; fi
+	[ "$got" = "$1" ] || { echo "FAIL $2: '$got' not '$1'"; exit 1; }
+}
+rm -rf "$tmp"/*
+printf 'FILE "Game (Track 1).bin" BINARY\r\n  TRACK 01 MODE2/2352\r\nFILE "two.bin" BINARY\r\n' >"$tmp/a.cue"
+disc 'Game (Track 1).bin' a.cue
+: >"$tmp/Game (Track 1).bin"
+disc '' a.cue                       # a later track may be missing
+printf '\xef\xbb\xbfFILE other.bin BINARY\n' >"$tmp/b.cue"
+disc other.bin b.cue
+: >"$tmp/b.img"
+disc '' b.cue                       # a file under the list's own name counts
+printf '3\n1 0 4 2352 "track one.bin" 0\n2 600 0 2352 track2.raw 0\n' >"$tmp/c.gdi"
+disc 'track one.bin' c.gdi
+: >"$tmp/track one.bin"
+disc '' c.gdi
+printf '# discs\nsub\\d1.chd\nd2.chd\n' >"$tmp/d.m3u"
+disc d1.chd d.m3u
+mkdir "$tmp/sub"; : >"$tmp/sub/d1.chd"
+disc '' d.m3u
+printf 'FILE "gone.bin" BINARY\n' >"$tmp/e.cue"; echo e.cue >"$tmp/f.m3u"
+disc gone.bin f.m3u
+: >"$tmp/g.cue"
+disc '' g.cue                       # nothing named: the core decides
+disc '' a.chd
+echo "missing disc file: named, and only when nothing could start"
