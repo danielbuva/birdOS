@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import dataclasses
 import pathlib
 import re
@@ -12,6 +13,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 SOURCE = ROOT / "launcher/menu.tsv"
 HEADER = ROOT / "launcher/menu.generated.h"
+THEMES = ROOT / "kernel/rocknix/provision/themes.py"  # holds MENU_TREE
 SCREENS = ROOT / "launcher/screen-text"  # what screens and apps say, the same way
 FORMAT = r"%(?:%|[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z])"
 TEXTS = ROOT / "launcher/menu-text"   # LANGUAGE.tsv: English, a tab, the same in that language
@@ -514,6 +516,13 @@ def all_languages(order: list[Node], settings: dict[str, Setting],
     return {n: read(n) for n in names}
 
 
+def tree_stamped() -> str:
+    """themes.py with the digest of the menu tree as it is now."""
+    rows = (line for line in SOURCE.read_bytes().splitlines() if line.strip() and not line.startswith(b"#"))
+    tree = hashlib.sha256(b"".join(line + b"\n" for line in rows)).hexdigest()[:8]
+    return re.sub(r'^MENU_TREE = "[0-9a-f]{8}"$', f'MENU_TREE = "{tree}"', THEMES.read_text(), flags=re.M)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--check", action="store_true", help="fail if the header is stale")
@@ -535,7 +544,11 @@ def main() -> int:
         if not HEADER.exists() or HEADER.read_text() != generated:
             print(f"{HEADER.relative_to(ROOT)} is stale; run generate-launcher-menu.py", file=sys.stderr)
             return 1
+        if THEMES.read_text() != tree_stamped():
+            print(f"{THEMES.relative_to(ROOT)} has an old MENU_TREE; run generate-launcher-menu.py", file=sys.stderr)
+            return 1
         return 0
+    THEMES.write_text(tree_stamped())
     HEADER.write_text(generated)
     print(f"wrote {HEADER.relative_to(ROOT)}")
     return 0
