@@ -177,7 +177,7 @@ class Marks:
         elif slot == 2:
             assert b.result is None and b.config == b.real
         elif slot == 3:
-            assert b.result == "done" and b.polls and not b.transfers
+            assert b.result == "done" and (b.polls or b.session) and not b.transfers  # a kept session polls nothing
         elif slot == 5:
             b.cache.finish(False)
 
