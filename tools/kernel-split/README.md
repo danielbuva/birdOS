@@ -35,6 +35,31 @@ proof. Never turn this inventory into a linker script.
 It is the starting list for the split by function, where a miss waits instead of crashing.
 `order.py` links a real kernel with the never-run functions last and weighs what stays in front.
 
+## Build version A
+
+An experiment, in no build ([what it does](../../docs/KERNEL_SPLIT.md#version-a-as-built)). LINUX is a tree made by `kernel.sh` with `late_archive`, `kernel_split` and `nameless` on and
+compiled with `KCFLAGS=-ffunction-sections`. Needs pyelftools, zstd and the compiler's binutils.
+
+```sh
+S=tools/kernel-split
+python3 -B $S/order.py LINUX LINKED none settled       # links, and weighs both
+python3 -B $S/audit-settled.py --help                  # nothing Linux patches may be late
+python3 -B $S/split.py LINKED/settled ARCHIVE OUT      # Image, KERNEL and the archive with the late code behind it
+```
+
+The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. The kernel's log says how many blocks came, who had to wait and for which address.
+
+**The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
+
+```sh
+gcc -O2 -shared -fPIC -I"$Q/include/qemu" $(pkg-config --cflags glib-2.0) $S/first.c -o "$D/first.so"
+qemu-system-aarch64 ... -plugin "$D/first.so,out=$D/first"
+python3 -B $S/needed.py LINKED/settled/vmlinux "$D/first" >> $S/verbose-ran.txt
+```
+
+**Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/settled python3 -B tools/cloud/check-bird-boot.py ...`.
+`test_split.py` and `test_audit_settled.py` check the tools.
+
 ## Repeat on the host
 
 Use the exact inputs in the study. The trace plugin has fixed addresses

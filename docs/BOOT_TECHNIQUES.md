@@ -175,7 +175,7 @@ range flushes, hardware access flags, SVE, SME, memory tags. Today every functio
 | zstd against LZ4 and gzip | zstd: our card is the slow part, so LZ4 loses | [BOOT_STAGES](BOOT_STAGES.md) |
 | Quiet console, no removable waits, no device links, RCU, page records late | Done or on for 19 | [LINUX_BEFORE_MENU](LINUX_BEFORE_MENU.md) |
 | Code ordered by first use, in the kernel and in Mesa | On for 19 | [optimizer's tools](../tools/a53/README.md) |
-| Only the needed fifth of the kernel before the jump | Largest gain left, being built | [KERNEL_SPLIT](KERNEL_SPLIT.md) |
+| Only the needed fifth of the kernel before the jump | Largest gain left. Works in the emulator, off | [KERNEL_SPLIT](KERNEL_SPLIT.md) |
 | Archive arrives while Linux starts | Written, off | [LOADER_STUDY](LOADER_STUDY.md) |
 | Drivers as modules | Paused, the split gives more | [BOOT_STAGES](BOOT_STAGES.md) |
 | Read ahead what the last start read | Done | [SD_CARD](SD_CARD.md) |

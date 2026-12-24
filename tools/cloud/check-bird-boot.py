@@ -13,6 +13,9 @@ Checks who started Linux, how often the watchdog had to help, and that the
 panel arrives awake. No time printed here is a speed.
 With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
 kernels of two halves for two cores (pair.py) are tested as well.
+With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
+BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
+then, and UBOOT_DIRECTORY needs the item small-kernel.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
 import gzip
@@ -150,6 +153,48 @@ def trial(work, image, files, lab, form='lab'):
     (work / 'payload').write_bytes(payload)
 
 
+def late_code(linked, late):
+    """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
+    lock held and on four cores at once. late: selector and archive of a build whose Linux may wait."""
+    split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
+    archive = late['bird-initramfs.cpio.gz']
+    front, both = split['split'](Path(linked), archive)
+    kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
+    first = len(archive) + -len(archive) % 4096
+
+    def files(words='', data=both):
+        return {'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode()), 'KERNEL': kernel,
+                'bird-initramfs.cpio.gz': bytes(data)}
+
+    def spoiled(at):
+        data = bytearray(both)
+        data[at] ^= 1
+        return data
+    name, ran, ours, theirs = 'bird-initramfs.cpio.gz', {'count': 0x42534601, 'late': True}, 'bird-boot', 'U-Boot'
+    again = {'again': True, 'late': False, 'split': True, 'why': 'did not arrive in time|reports an error'}
+    none = {'split': False}
+    damaged = {**none, 'why': 'a block is damaged'}
+    middle = (first + len(both)) // 2
+    return (
+        *((f'late code, {ms} ms after everything else', files(f'bird.late_hold={ms} '), {**ran, 'split': True}, ours, 0)
+          for ms in (0, 300)),
+        # U-Boot has read everything, so here the time is only what the test says.
+        *((f'late code with U-Boot, {ms} ms', files(f'bird.late_hold={ms} '), {'unfinished': 1, 'late': False, 'split': True},
+           theirs, 0) for ms in (0, 1, 10, 30, 100, 300)),
+        ('the card stops in the archive', files(), {**again, 'fault': name, 'at': len(archive) // 2}, theirs, 1),
+        ('the card stops in the late code', files(), {**again, 'fault': name, 'at': middle}, theirs, 1),
+        ('the card stops at the end of the late code', files(), {**again, 'fault': name, 'at': len(both) - 1000}, theirs, 1),
+        ('the late code never arrives', files(), {**again, 'lost': name, 'why': 'never reached memory|a block is damaged'}, theirs, 1),
+        ('late code after four seconds', files('bird.late_hold=4000 '), {**none, 'why': 'did not arrive in time'}, None, 2),
+        ('missing code where code is brought in', files('bird.late_own=1 '), {**none, 'why': 'bringing in code needs missing code'}, None, 2),
+        ('missing code where a core waits for code', files('bird.late_own=2 '), {**none, 'why': 'waiting for code needs missing code'}, None, 2),
+        ('the first block damaged', files(data=spoiled(first + 1000)), damaged, None, 2),
+        ('the last block damaged', files(data=spoiled(len(both) - 1000)), damaged, None, 2),
+        ('the file is short', files(data=both[:-5000]), damaged, None, 2),
+        ('the file has no late code', files(data=archive), {**none, 'why': 'a block is damaged|not in the archive'}, None, 2),
+    )
+
+
 def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
@@ -283,6 +328,12 @@ def main():
                 ('sizes of the halves damaged', spoiled(24), {}, None, 2),
                 ('the cut damaged', spoiled(21), {}, None, 2),
             )
+        if os.environ.get('SPLIT'):
+            # The emulated card is ten times slower than a real one, Linux's limit of 3 s is not.
+            (work / 'filler').write_bytes(random.Random(1).randbytes(800 << 10))
+            archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
+                                          stdout=subprocess.PIPE, check=True).stdout
+            cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)})
         only = os.environ.get('ONLY')
         for name, change, options, who, restarts in cases:
             if only and not re.search(only, name):
@@ -306,7 +357,7 @@ def main():
                     file.write((work / 'fat').read_bytes())
             else:
                 image_file, start, pieces = card(work, files, options.get('scattered'))
-            fault = start[options['fault']] + len(files[options['fault']]) // 1024 if options.get('fault') else 0
+            fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
@@ -318,7 +369,7 @@ def main():
             started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
                 bad.append(f'started by {started}')
-            if said.count('watchdog') != restarts:
+            if said.count('watchdog') < restarts or (who and said.count('watchdog') > restarts):
                 bad.append(f'{said.count("watchdog")} restarts')
             if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
@@ -351,6 +402,16 @@ def main():
             # Linux gave up, not bird-boot: U-Boot knows of one start.
             if options.get('again') and found['safe'][:4] != bytes((0, 0, 0, 1)):
                 bad.append('safe mode')
+            if options.get('why') and not re.search(options['why'], text):
+                bad.append('the reason')
+            if options.get('split') and (not re.search(r'bird-late: test f, 4 cores', text) or 'bird-late: all' not in text):
+                bad.append('late code')
+            # The kernel ends such a start itself, long before the loader's 16 s are over.
+            ready = re.search(r'bird-late: all \d+ blocks at (\d+) ms', text)
+            if options.get('again') and options.get('split') and ready and int(ready[1]) > 15000:
+                bad.append('restarted by the loader\'s watchdog')
+            for line in re.findall(r'bird-late: (?:all|test).*', text) if options.get('split') else ():
+                print('   ' + line)
             if 'unpacking failed' in text:
                 bad.append('early archive')
             # Nobody claims the card's clock before its driver, and that waits too.

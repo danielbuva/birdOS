@@ -9,11 +9,13 @@
  * see a translation fault or the new code, never old code, and once they
  * could run it, no core may still be able to write it.
  *
- * It uses four pages of its own and touches no other mapping. Loading runs
+ * As the split does it, 16 pages come at once with the contiguous bit, so a core may
+ * keep all of them in one translation. It uses pages of its own and touches no other mapping. Loading runs
  * the test and always ends with "Operation canceled", so nothing stays loaded.
  *
  *   control=1  leave the instruction cache alone: old code should show up
  *   control=2  leave the old write translation alone: writes should get through
+ *   single=1   without the contiguous bit, to tell where a FAIL comes from
  * The controls show that the test can see the fault it looks for.
  */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
@@ -30,20 +32,24 @@
 #include <asm/sysreg.h>
 #include <asm/tlbflush.h>
 
-#define PAGES		4
+#define ORDER		4
+#define PAGES		(1 << ORDER)	/* 64 KiB, what one contiguous translation holds */
 #define SLOT		64		/* one function in every cache line */
 #define SLOTS		(PAGES * PAGE_SIZE / SLOT)
-#define BATCH		100
+#define BATCH		20
 #define CALLS		8
 
 static unsigned int rounds = 10000;
 module_param(rounds, uint, 0444);
 static unsigned int control;
 module_param(control, uint, 0444);
+static bool single;
+module_param(single, bool, 0444);
 
 u64 bird_probe(unsigned long code, unsigned long store, u64 deadline, u64 *misses);
 
-static void *fill, *run;		/* the writable and the runnable addresses */
+static struct page *pages;		/* one piece of memory, at a multiple of its size */
+static void *fill, *area, *run;		/* the writable and the runnable addresses */
 static pte_t *fill_pte[PAGES], *run_pte[PAGES];
 static pte_t fill_was[PAGES], run_was[PAGES];
 static u64 deadline;
@@ -127,7 +133,8 @@ static void publish(u32 round, unsigned int without)
 	if (without != 2)
 		forget(fill);
 	for (i = 0; i < PAGES; i++)
-		WRITE_ONCE(*run_pte[i], __pte((pte_val(fill_was[i]) | PTE_RDONLY) & ~(PTE_WRITE | PTE_PXN)));
+		WRITE_ONCE(*run_pte[i], __pte(((pte_val(fill_was[i]) | PTE_RDONLY) & ~(PTE_WRITE | PTE_PXN)) |
+						(single ? 0 : PTE_CONT)));
 	dsb(ishst);
 	isb();
 }
@@ -237,14 +244,21 @@ static int batch(void *unused)
 
 static int __init bird_publish(void)
 {
+	struct page *list[PAGES];
 	struct result sum = {};
 	bool good = true;
 	int i, cpu, done = 0, failed;
 
-	fill = vmalloc(PAGES * PAGE_SIZE);
-	run = vmalloc(PAGES * PAGE_SIZE);
-	if (!fill || !run || num_online_cpus() < 2)
+	pages = alloc_pages(GFP_KERNEL, ORDER);
+	area = vmalloc(2 * PAGES * PAGE_SIZE);
+	if (!pages || !area || num_online_cpus() < 2)
 		goto out;
+	for (i = 0; i < PAGES; i++)
+		list[i] = pages + i;
+	fill = vmap(list, PAGES, VM_MAP, PAGE_KERNEL);
+	if (!fill)
+		goto out;
+	run = PTR_ALIGN(area, PAGES * PAGE_SIZE);
 	for (i = 0; i < PAGES; i++) {
 		fill_pte[i] = entry((unsigned long)fill + i * PAGE_SIZE);
 		run_pte[i] = entry((unsigned long)run + i * PAGE_SIZE);
@@ -283,8 +297,10 @@ static int __init bird_publish(void)
 		!good || sum.old | sum.writes | sum.faults ? "FAIL" :
 		min(sum.late, sum.ready) * 100 < sum.calls ? "TOO FEW came at the right time, says nothing" : "PASS");
 out:
-	vfree(run);
-	vfree(fill);
+	vfree(area);
+	vunmap(fill);
+	if (pages)
+		__free_pages(pages, ORDER);
 	return -ECANCELED;
 }
 module_init(bird_publish);
