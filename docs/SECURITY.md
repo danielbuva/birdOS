@@ -29,8 +29,8 @@ Ranked by what it could have cost.
 | 7 | The handheld told everyone on the Wi-Fi its name | Anyone on the same Wi-Fi | It asks for names and never answers |
 | 8 | The book reader trusted its own notes, also when they came along with somebody else's book | A shared book folder | Notes, settings and reading history are read as data. A dictionary's helper can only change text. The changed files are tested, the full reader is not built yet |
 | 9 | Two small ones: unset text for a damaged disc in Achievements, and a damaged ZIP in Files | A bad file | Both refuse the file |
-| 9 | A strange skin could freeze Warbler's player for hours | A bad file | Read line by line, and stopped after 30 seconds |
-| 10 | A damaged theme could stop the converter on a computer with an error that said nothing | A bad file | That part is skipped |
+| 10 | A strange skin could freeze Warbler's player for hours | A bad file | Read line by line, and stopped after 30 seconds |
+| 11 | A damaged theme could stop the converter on a computer with an error that said nothing | A bad file | That part is skipped |
 
 ## Open
 
@@ -70,7 +70,7 @@ Ranked by what it could have cost.
   accepted, 15 million; the small player's game and state files, 10 million;
   Warbler skins, 100,000; themes for the converter, 200,000. No memory fault, no
   file outside the shared folders sent or changed, and an old save always kept.
-  Faults 9 and 10 came from here. Copies with a fault planted on purpose were
+  Faults 10 and 11 came from here. Copies with a fault planted on purpose were
   run first, and the checks were sharpened until each was caught. The first
   round had no such copies.
 - **Open ports:** in our own code only the sharing page, SSH, network play and
