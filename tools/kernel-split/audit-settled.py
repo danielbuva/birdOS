@@ -24,7 +24,15 @@ def sites(data, address, kind):
         raise ValueError(f"{kind}: empty or malformed records ({len(data)} bytes)")
     for off in range(0, len(data), width):
         target = address + off + struct.unpack_from("<i", data, off)[0]
-        size = data[off + 10] if kind == "alternatives" else 16 if kind == "ptr" else 4
+        if kind == "alternatives":
+            original, replacement = data[off + 10:off + 12]
+            if replacement and replacement != original:
+                raise ValueError("unequal nonempty alternative lengths")
+            # A zero-length original still reaches the cache clean loop;
+            # conservatively require its address to be present.
+            size = max(4, original)
+        else:
+            size = 16 if kind == "ptr" else 4
         if not size or size % 4 or target % 4:
             raise ValueError(f"{kind}: invalid patch span at {target:#x} ({size} bytes)")
         yield target, size

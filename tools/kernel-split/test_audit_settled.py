@@ -11,8 +11,14 @@ sites, overlap = audit["sites"], audit["overlap"]
 
 class LinkedRecords(unittest.TestCase):
     def test_alt_original_not_replacement(self):
-        entry = struct.pack("<iiHBB", -32, 48, 2, 8, 4)
+        entry = struct.pack("<iiHBB", -32, 48, 2, 8, 8)
         self.assertEqual(list(sites(entry, 0x1000, "alternatives")), [(0xfe0, 8)])
+
+    def test_zero_length_alternative_keeps_address(self):
+        entry = struct.pack("<iiHBB", -4, 48, 2, 0, 0)
+        self.assertEqual(list(sites(entry, 0x1000, "alternatives")), [(0xffc, 4)])
+        with self.assertRaises(ValueError):
+            list(sites(struct.pack("<iiHBB", -4, 48, 2, 0, 4), 0x1000, "alternatives"))
 
     def test_relative_from_each_entry(self):
         entry = struct.pack("<iiq", 0x20, 8, 0)
