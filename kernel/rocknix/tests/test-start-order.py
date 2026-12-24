@@ -15,8 +15,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 TOOLS = ROOT / "tools/system"
 BLOCK = 128 << 10
 
-for name in ("retroarch-start.txt", "mesa-start.txt", "psp-start.txt"):
-    lines = [line for line in (TOOLS / name).read_text().splitlines() if line and line[0] != "#"]
+lists = sorted(TOOLS.glob("*-start.txt"))
+assert lists
+for name in lists:
+    lines = [line for line in name.read_text().splitlines() if line and line[0] != "#"]
     assert len(lines) == len(set(lines)) > 1000, name
     assert all(re.fullmatch(r"[\w./*-]+( later)?", line) for line in lines), name
 
