@@ -64,7 +64,7 @@ NOTES = {
     "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
     "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
     "EASYRPG": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
-    "SCUMMVM": "ScummVM. One folder per game, with a Name.scummvm file in it that holds the game ID.",
+    "SCUMMVM": "ScummVM. One folder per game.",
     "QUAKE": "TyrQuake. Copy the game's id1 folder here.",
     "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
     "SATURN": "YabaSanshiro. Honest warning: the H700 is too slow for most Saturn games; some 2D games are playable, 3D ones mostly are not.",
