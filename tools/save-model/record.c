@@ -307,7 +307,7 @@ static void leave_game(bool sync)
    published = bird_record_publish(record, true);
    written = published && bird_record_handover(game, s, sizeof(*s), record, false, NULL);
    if (!written)
-      written = bird_state_settle(game) && bird_record_commit(game, s, sizeof(*s), record, false, true);
+      written = bird_state_commit(game, s, sizeof(*s), record, false, true);
    if (!published || !written)
       bird_save_failed();
    bird_save_finish();

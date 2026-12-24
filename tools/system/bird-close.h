@@ -24,8 +24,10 @@ bool bird_save_start(void)
 
 /* A state for `path` has reached the card. A copy of an earlier one that could
  * not be written stays in RAM for rescue, but no start reads it any more.
- * `than` is when the published state left its game, NULL for now. */
-static inline void bird_claim_supersede(const char *path, const struct timespec *than)
+ * `than` is when the published state left its game, NULL for now. `but` is a
+ * claim to leave alone, or NULL. */
+static inline void bird_claim_supersede(const char *path, const struct timespec *than,
+      const char *but)
 {
    size_t length = strlen(path);
    DIR *dir      = opendir(BIRD_SAVE_RUN);
@@ -36,7 +38,8 @@ static inline void bird_claim_supersede(const char *path, const struct timespec 
       struct stat st;
       ssize_t n;
       int fd;
-      if (strncmp(e->d_name, "unsaved-", 8) || strlen(e->d_name) != 40)
+      if (strncmp(e->d_name, "unsaved-", 8) || strlen(e->d_name) != 40 ||
+            (but && !strcmp(e->d_name, but + sizeof(BIRD_SAVE_RUN))))
          continue;
       snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/job", e->d_name);
       if (!lstat(file, &st))

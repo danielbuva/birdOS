@@ -42,13 +42,10 @@ state, the check of the pair, oldest-first writing, and the refusal to switch of
 153,000 steps. With any one of six rules left out it refuses at least 120 of 500.
 
 The first tries showed what the model lacked, now in it: periodic saves, a game with no battery file yet, a game killed
-halfway through a save, and that a state which does not fit leaves its name free. Open, all unlikely:
-
-- **A game killed right after the state of "save before leaving" reached the card**, with an older state still waiting in RAM: the
-  next start prefers the older one. Only when there is no background writer. Found by the model.
-- **An earlier state that takes over 15 s to write when a game closes:** `bird_exit_write` gives up, and the closing state is neither
-  on the card nor in RAM. Read from the code, not run.
-- **"Keep" with no automatic state on the card yet** ends in RAM although the card has room. Read from the code, not run.
+halfway through a save, and that a state which does not fit leaves its name free. Three gaps it left, all unlikely, are fixed, each shown failing without its fix by
+[check-commit.c](../system/check-commit.c): a kill right after "save before leaving" reached the card let an
+older state in RAM win; a wait of over 15 s for an earlier state dropped the closing one; and "keep" with no
+state on the card yet left the new one only in RAM.
 
 ## Power cuts
 
