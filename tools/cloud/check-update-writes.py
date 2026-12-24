@@ -60,6 +60,7 @@ between two flushes in any order. Instead of every cut it looks at the cards wit
 one or two of those writes missing, or one there before all others. A card with a
 file whose blocks are marked free is allowed if the file is the update's own
 temporary one: the next step moves it out of the way, which is tried with new saves.
+So is the rescue tool's log, which the next start writes again.
 
 A card may tear a write inside a sector, or say that it stored what it only
 cached. Neither is tried. Needs fsck.fat and what check-update-guest.py needs.
@@ -721,7 +722,8 @@ def look(job, shuffle=None):
             free += 1
             chosen.setdefault("first marked free", number)
             chosen["last marked free"] = number
-            named = [path for path in card.data.unmarked if not card_map.OURS.match(path)]
+            # Every start looks for such marks and writes the rescue tool's log again (card_map.heal).
+            named = [path for path in card.data.unmarked if not card_map.OURS.match(path) and path != "/Bird/log/rescue.txt"]
             if shuffle and named:
                 problems.append(f"write {number}: marked free {named[:5]}")
             for path in card.data.unmarked:
@@ -1009,7 +1011,8 @@ def main():
         made = {} if options.new or options.since else make_themes(work, both)
         if made:
             write_apps(data, "plain-1", "other-7")
-        (data/"Bird/incoming").mkdir()  # As every card has it after its first update.
+        for name in ("incoming", "log"):  # As every card has them after its first update.
+            (data/"Bird"/name).mkdir()
         intact = update_guest.expected(tree)
         after = work/"after"
         shutil.copytree(tree, after)
