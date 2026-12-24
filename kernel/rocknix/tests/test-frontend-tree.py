@@ -101,6 +101,16 @@ class Tree(unittest.TestCase):
         self.assertEqual(self.rows({place: rows + "end\t2\n"}), self.expected(self.usual, apps=apps))
         self.assertEqual(self.rows({place: rows}), self.expected(self.usual))
 
+    def test_locked(self):
+        lock = "storage/bird-data/Bird/state/lock"
+        rows = self.rows({lock: "kids"})
+        self.assertEqual([r for r in rows if r[0] != " "], ["FAVORITES", "QUIT"])
+        for word in ("kiosk", "anything else"):
+            rows = self.rows({lock: word})
+            self.assertEqual([r for r in rows if r[0] != " "],
+                             ["PLAY", "LISTEN", "READ", "WATCH", "RECENT", "QUIT"])
+            self.assertNotIn("    PORTMASTER", rows)
+
     def test_an_empty_card(self):
         rows = self.rows(lists=0)
         self.assertNotIn("  SYSTEMS", rows)
