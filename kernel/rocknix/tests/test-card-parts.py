@@ -314,7 +314,8 @@ with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
         fresh_loader=loader, loader_sha256=offline.LOADER, growable=None, output=work/"full.img",
         host_fs=True), work/"made")
     packs = f"Bird/runtime/{RELEASE}/packs"
-    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES)
+    plan = card_parts.split(work/"full.img", work/"parts", RELEASE, packs, CHOICES, TILES, None, LANGUAGES, LANGUAGE)
+    assert {"es", "pt"} <= set(plan["languages"]), "the signed image carries the menu's languages"
     assert set(plan["packs"]) == set(PARTS)
 
     # The page's own code writes the choices.
