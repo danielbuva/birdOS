@@ -405,7 +405,8 @@ def main():
                     seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M)
                 else:
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
-                    seen[form] = sorted(x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
+                    found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
+                    seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
                 if not good:
                     failed.append(image.parent.name)
                 print(f"{'ok  ' if good else 'FAIL'} {image.parent.name}", flush=True)

@@ -369,6 +369,9 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "fi >/etc/resolv.conf"
 		next
 	}
+	# Our archive has no console font, and BIRD never holds a Raspberry Pi
+	# update or a boot menu file, so these three steps only cost their start.
+	source_overlay == 1 && /^    (set_consolefont|cleanup_flash|update_bootmenu) \\$/ { next }
 	# Only the fixed single-page panel skips the stock fbset query.
 	/^    hres=.*fbset .*geometry/ {
 		print "    if IFS= read -r hres </sys/class/graphics/fb0/virtual_size && [ \"$hres\" = 720,480 ]; then"
