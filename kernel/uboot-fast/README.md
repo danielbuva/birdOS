@@ -140,6 +140,13 @@ with noise as the content. **Not covered:** an answer that is wrong and still ha
 CRC. The capacity is the only such answer that matters, and its CRC finds every error of
 up to three bits.
 
+`spl:card-session` goes after `spl:card-waits` and is in no loader. The boot ROM leaves its card
+selected; the first stage copies the ROM's two words about it before anything else, asks the card to
+confirm them and sets it up from there, without CMD0 or the power-up wait
+([why and what it saves](../../docs/BOOT_ROM.md#keep-the-roms-card-session)). The linked check then
+runs [71 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
+each command of the new script failing in each way it can.
+
 ### Does the ROM's time follow the first stage's length?
 
 A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes

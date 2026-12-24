@@ -9,8 +9,9 @@ The ROM is the [H616 non-secure dump in smaeul/sunxi-blobs](https://github.com/s
 
 ## In short
 
-1. **The ROM leaves the card ready for data, and our first stage identifies it again.** Keeping the ROM's session would
-   drop most of the 11 ms of card set-up (M). This is the one large gain found.
+1. **The ROM leaves the card ready for data, and our first stage identifies it again.** Keeping the ROM's session
+   drops most of the 11 ms of card set-up (E). This is the one large gain found. It is
+   [written](#keep-the-roms-card-session) and replayed, and in no loader.
 2. **The ROM reads exactly as many bytes as our header says, at 12 MHz on four lines.** Every 8 KB less is 1.4 ms (R).
 3. Nothing else in the ROM answers to us: it picks its own clocks, and the card in TF1 at sector 16 comes first.
 4. In early Linux the 6 ms slice is memory being written. The one new cut found is small: the bounce buffer.
@@ -75,19 +76,66 @@ Both words are on the ROM's stack. Our SPL's stack starts at `0x52a00` and grows
 `bird-boot` already [continues the first stage's session](../kernel/bird-boot/README.md#what-it-does) on A, so the idea
 works here once, one step later.
 
-**Proposed fast path in the first stage:** set up pins and controller, four lines, CMD13 with that RCA. It must answer
-"transfer" with no error bit. Then CMD6 to high speed, 50 MHz, and read. **Anything else runs today's full set-up**, which
-begins with CMD0 and so recovers from any state. No card is written.
+### Written: `spl:card-session`
 
-- **Gain:** up to about 10 of the 11 ms on A (E).
-- **Open for the loader thread:** `struct mmc` needs capacity and a few fields that identification fills; the retry that
-  checks for the same card needs the CID, which this path doesn't have; SDSC cards and a start over USB take the full path.
-- **Replaces:** [`spl:card-25mhz`](../kernel/uboot-fast/README.md#build) on the fast path, and the reason for card set-up
-  beside RAM training ([idea 5](LOADER_STUDY.md#ideas-by-gain)).
-- It is a loader write: dani's typed words for the file, on A, with dani beside it.
+[The patch](../kernel/uboot-fast/jump/patches/card-session.patch), after `spl:card-waits`, **in no loader and on no
+unit**. The first thing the first stage does is copy the two words. It then takes the session only if the words name a
+ready, block-addressed card and this start came from TF1 (either copy):
+
+1. Host at 25 MHz. CMD13 with the ROM's address: **transfer state, ready, unlocked, no error bit**.
+2. One line, deselect, then the usual set-up from where the address is known: CID by address (CMD10), CSD (it must be
+   version 2, which is what block addressing means), select, SCR, the high-speed check, four lines, the high-speed switch.
+3. 50 MHz and read, as today.
+
+13 commands. No CMD0, no power-up wait, no card write, and no clock the card is not already run at today. The CID and CSD
+are read so that the retry after a failed read can tell it is the same card, as today. `bird-boot` gets the same session
+as before.
+
+**Any doubt ends in today's set-up from CMD0**, short waits first and then the full ones, as `spl:card-waits` has it. A
+refusal without a timeout adds the commands already sent, under 1 ms (E). A wait that runs out is cut at 20 ms, and a
+card that also holds its data line can cost a second 20 ms in the clean-up, so **at most about 40 ms**. An adopted
+session that goes wrong later, in a read, is recovered as today.
+
+[The linked replay](../kernel/uboot-fast/check/spl_session.py) runs 71 hand-overs of the built first stage against a card
+with states, plus 12 read faults after an adopted set-up: four or one line, default or high speed; byte addressing
+claimed or real; idle, ready, identified, deselected, mid-read, mid-write, programming, locked, error bits; another
+address; no card; the second copy at sector 512; each of the 13 commands answering wrongly or not at all; the
+controller's clock update never finishing. A restart and a watchdog restart need no case of their own: the ROM runs
+again and identifies the card from CMD0, so the hand-over is the same. A start over USB never gets to the card.
+**Not covered:** what a real card does that the model doesn't, and whether A's ROM is the one read.
+The loader's earlier checks (IDMA faults, card set-up scripts, register replays) pass unchanged with the item on.
+
+| | Saves, estimate |
+| --- | ---: |
+| Against the next first stage without `spl:card-25mhz` | about 10 ms |
+| Against it with `spl:card-25mhz` | about 6 ms |
+
+`spl:card-25mhz` speeds up the commands this path no longer sends. With both on, it only shortens the fall-back, so it
+is not worth a trial of its own. The estimates come from [LOADER_STUDY](LOADER_STUDY.md#the-timeline)'s 11 ms;
+the stage marks on A measure it. The stage stays 40,960 bytes, with 280 to spare (240 with `card-25mhz`).
+
+It is a loader write: dani's typed words for the file, on A, with dani beside it.
 
 A **small stub** that the ROM loads and that reads the rest faster saves less: today's first stage is nearly all RAM,
 power and card code, which the stub would need too.
+
+### Could the first stage be smaller?
+
+Of about 40.7 KB used (symbol sizes of the linked file, cloud GCC 13 build):
+
+| Part | KB | Could go |
+| --- | ---: | --- |
+| Card driver and block reads | 10.8 | Little |
+| RAM set-up | 9.3 | No: live training stays |
+| Image and device tree reading (FIT) | 4.5 | Mostly, with a fixed table of where the three images are. A new loading path to prove |
+| Console printing and its texts | about 3.5 | Mostly. A dead start then says nothing on the serial pads |
+| Power chip and its bus | 2.4 | Little |
+| eMMC support | 1.7 | Yes: this handheld starts from SD |
+| The rest (clocks, entry, general) | 7 | Little |
+
+A step pays 0.087 ms per 512 bytes, but only if the padding shrinks with it: the file is padded to 40,960 bytes now,
+and the check requires that. eMMC alone is about 0.3 ms. **32 KB (1.4 ms) needs all three rows**, about 9 KB, and the
+second image then moves 16 sectors up. That is a project for after the card session, not part of it.
 
 ## Early Linux
 
@@ -128,9 +176,27 @@ python3 -B rom-facts.py --dump /tmp/rom.bin      # kernel/uboot-fast/check/rom-f
 | `rom sha256` | Whether this study's ROM is A's. If not, run `brom.py` on the dump |
 | `rom_ocr`, `rom_rca` | Whether the words survive. RCA should equal the number after `mmc0:` |
 | `rom_record` | Which place the ROM booted from |
+| `rom_tick` | **Where the 27.8 ms went** (below) |
 
 The words at `0x55198` could have been overwritten by the time Linux runs. A mismatch there doesn't kill the idea: the
-first stage would read them before anything else does.
+first stage reads them before anything else does.
+
+### The ROM's own time stamps
+
+The ROM times its delays and timeouts on the 24 MHz counter that starts at reset, and the last reading at each depth of
+its stack is still there afterwards. Emulated with its own delay running (`brom.py --ticks`), four of them mark stages:
+
+| Word | Left by | So it is when |
+| --- | --- | --- |
+| `0x54e14` | The wait for the SCR | The card is identified, including all of its busy time |
+| `0x54ea4` | The wait after setting four lines | 6 MHz set-up done |
+| `0x54fec` | The stop command of the first read | The header is read |
+| `0x5505c` | The stop command of the second read | The whole first stage is read |
+
+With `bird,spl-ticks`'s first mark, our first instruction, this splits the 27.8 ms into five pieces. The fourth should be
+about 7 ms for 40 KB, which checks the reading itself. **Not split:** the ROM's work before its first card command, and
+the card's busy time, which both fall before the first mark. `rom-facts.py` says so if the four don't rise in order,
+which means something has used that memory since. Then only a first stage that copies them could get them.
 
 ## How others do it
 

@@ -16,9 +16,10 @@ import struct
 import sys
 
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_ARM, Uc, UcError
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_CPU_ARM_CORTEX_A15
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_A15
 
 LOAD, DELAY = 0x20000, 0x7c40   # where the first stage goes; the ROM's microsecond delay
+TICK_READ = 0x7c38              # its read of the 24 MHz counter, just stored on the stack
 SMHC, MODCLK = 0x04020000, 0x03001830
 OCR, RCA = 0xc0ff8000, 0x1234
 XO_RESET = 0x883f10f7    # RTC 0x07000160 after power-on (D1 layout); bits 0 and 1 on
@@ -34,10 +35,11 @@ def egon(length):
 
 
 class Run:
-    def __init__(self, rom, length=40960, busy=0, at=16, trace=False, xo=XO_RESET):
+    def __init__(self, rom, length=40960, busy=0, at=16, trace=False, xo=XO_RESET, ticks=False):
         image = egon(length)
         self.card = {at + i: image[i * 512:i * 512 + 512] for i in range(length // 512)}
         self.busy, self.trace = busy, trace
+        self.ticks = {} if ticks else None
         self.regs, self.resp, self.rint, self.fifo, self.app = {0x07000160: xo}, [0] * 4, 0, b"", False
         self.commands, self.delays, self.bus, self.instructions, self.jumped = [], [], [], 0, False
         u = self.u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
@@ -54,7 +56,14 @@ class Run:
         if address == LOAD:
             self.jumped = True
             u.emu_stop()
-        elif address == DELAY:
+        elif self.ticks is not None and address == TICK_READ:
+            # A driven counter: each reading is its own number, so it can be found again.
+            value = (len(self.ticks) + 1) << 12 | 0xabc
+            sp = u.reg_read(UC_ARM_REG_SP)
+            u.mem_write(sp, value.to_bytes(4, "little") + bytes(4))
+            self.ticks[value] = len(self.commands)
+            self.instructions += 1
+        elif address == DELAY and self.ticks is None:
             self.delays.append(u.reg_read(UC_ARM_REG_R0))
             u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
         else:
@@ -174,15 +183,23 @@ def main():
     p.add_argument("--at", type=int, default=16)
     p.add_argument("--xo", type=lambda x: int(x, 0), default=XO_RESET, help="RTC 0x07000160 at reset")
     p.add_argument("--trace", action="store_true", help="print every register write")
+    p.add_argument("--ticks", action="store_true", help="list the counter readings left on the ROM's stack")
     a = p.parse_args()
     with open(a.rom, "rb") as f:
-        r = Run(f.read(), a.length, a.busy, a.at, a.trace, a.xo).run()
+        r = Run(f.read(), a.length, a.busy, a.at, a.trace, a.xo, a.ticks).run()
     if not r.jumped:
         sys.exit("the ROM did not reach the first stage")
     for name, clocks, hz, count in r.bus:
         print(f"{name:7s} {hz / 1e6:5.1f} MHz {clocks:7d} clocks {clocks / hz * 1000:6.2f} ms" + (f"  {count} bytes" if count else ""))
-    print(f"card bus {r.bus_ms():.2f} ms, fixed delays {sum(r.delays) / 1000:.2f} ms "
-          f"({r.delays.count(800)} of 800 us), {r.instructions} instructions")
+    delays = "" if a.ticks else (f"fixed delays {sum(r.delays) / 1000:.2f} ms "       # with --ticks they run
+                                 f"({r.delays.count(800)} of 800 us), ")
+    print(f"card bus {r.bus_ms():.2f} ms, {delays}{r.instructions} instructions")
+    if a.ticks:
+        for at in range(0x52a00, 0x55200, 4):
+            value = r.word(at)
+            if value in r.ticks:
+                n = r.ticks[value]
+                print(f"tick at {at:#07x}: left after command {n} ({r.commands[n - 1][0]})")
 
 
 if __name__ == "__main__":

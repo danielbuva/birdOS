@@ -19,6 +19,7 @@ import bl31_restart
 import spl_cache
 import spl_idma
 import spl_marks
+import spl_session
 import spl_waits
 
 dram = import_module("spl-dram")
@@ -28,12 +29,15 @@ ATF, PROPER = 0x40000000, 0x4a000000
 
 
 class Boot(dram.TwsiBoard):
-    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case=""):
+    def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case="",
+                 session=None):
         self.pkg, self.fel = pkg, fel
+        self.sym_atf, self.session_case = ATF, session
+        self.session = None
         self.images, blocks = sd.layout(pkg.fit)
         self.fit = pkg.fit + bytes(-len(pkg.fit) % 512)
         self.dtb = PROPER + len(self.images["uboot"][0])
-        first = pkg.sector        # 96, right behind a 40,960-byte SPL
+        first = self.base = pkg.sector   # 96, right behind a 40,960-byte SPL
         self.expected = [(first, 1), (first, blocks)]
         for name, _ in sd.DIRECT:
             data, sector = self.images[name]
@@ -61,7 +65,11 @@ class Boot(dram.TwsiBoard):
     def instrument(self):
         self.cache = spl_cache.Trace(self)
         self.dma = spl_idma.Engine(self) if "bird_des" in self.sym else None
-        self.setup = spl_waits.Setup(self, self.setup_case) if "bird_full_waits" in self.sym else None
+        if self.session_case:
+            self.session = spl_session.Session(self, self.session_case)
+            self.session.words()
+        self.setup = (spl_waits.Setup(self, self.setup_case)
+                      if "bird_full_waits" in self.sym and not self.session else None)
         self.marks = spl_marks.Marks(self) if "bird_spl_record" in self.sym else None
         if self.fel:
             # The ROM helper replaces eGON.BT0 so sunxi_get_boot_device()
@@ -164,6 +172,9 @@ class Boot(dram.TwsiBoard):
             return super().write(uc, offset, size, value, data)
         assert size == 4
         self.cache.mmc()
+        if self.session and r == 0x18 and value & (1 << 21) and self.session.clock():
+            self.host[r] = value  # never retires
+            return
         if self.setup and self.setup.write(r, value):
             return
         if self.dma and self.dma.write(r, value):
@@ -204,6 +215,8 @@ class Boot(dram.TwsiBoard):
             if self.dma and self.dma.changed("lost-card"):
                 self.host[0x38] = 0  # second identification gets no response
         if self.setup and self.setup.intercept(index):
+            return
+        if self.session and self.session.command(index, cmd):
             return
         if index == 2 and self.dma:
             response = self.dma.cid()
@@ -254,7 +267,7 @@ class Boot(dram.TwsiBoard):
             using_dma = bool(self.host[0] & 32)
             self.attempts.append((len(self.transfers), using_dma))
             self.cache.events.append(f"LBA {arg}+{size // 512}")
-            start = (arg - self.pkg.sector) * 512
+            start = (arg - self.base) * 512
             buf = self.fit[start:start + size]
             if using_dma:
                 assert self.dma and index == 18
@@ -328,6 +341,7 @@ def check_linked(folder, linux_dtb=None, compat=None):
     assert ("bird_des" in pkg.sym) == ("spl:card-idma" in items)
     pkg.landed = "spl:card-landed" in items    # the replay sees whether the marks are there
     assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
+    assert ("bird_session" in pkg.sym) == ("spl:card-session" in items)
     pkg.fast = "spl:card-25mhz" in items       # the replay sees the clock of every command
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
@@ -379,3 +393,5 @@ def check_linked(folder, linux_dtb=None, compat=None):
         spl_idma.faults(Boot, pkg, sd, tables, pkg.landed)
     if "bird_full_waits" in pkg.sym:
         spl_waits.scripts(Boot, pkg, sd)
+    if "bird_session" in pkg.sym:
+        spl_session.replays(Boot, pkg, sd)
