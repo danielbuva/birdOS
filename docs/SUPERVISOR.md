@@ -274,7 +274,7 @@ the job were missing.
 | `essway.service` (`supervisor.sh`) | The menu, games | Same program, started as soon as storage is mounted. `bird-scope recover` on its exit | After storage |
 | `input.service`, `powerstate.service`, `bird-screen-off-charge` | Controls, battery, charging | Same programs and restart rules | After storage |
 | `pipewire` (once also `bird-codec`, `pipewire-pulse` and `wireplumber`; [now one process](AUDIO_SESSION.md)) | Audio | Same programs. Sockets created by PID 1 and passed in (`LISTEN_FDS`), so audio clients can connect before the daemons are ready | After the codec job |
-| `rocknix-autostart` (once also `bird-prepare-profiles`) | Application contract | `bird-ready start`, in a private mount namespace. It runs the original scripts when anything differs ([costs](BASELINE.md)) | After mounts, storage and powerstate |
+| `rocknix-autostart` (once also `bird-prepare-profiles`) | Application contract | `bird-ready start`, in a private mount namespace. It runs the original scripts when anything differs ([costs](BASELINE.md)). On `main` it no longer waits for RetroArch's six views. A RetroArch launch does, up to 30 s (`wait_views()` in `bird-run.h`) | After storage and powerstate |
 | `bird-usb-sshd`, `bird-usb-dhcp` | Developer access, recovery | Same daemons and arguments, started by the USB link helper. Must come up even when storage or the menu fail | Independent of everything else |
 | Systemd scopes for games (`bird-scope.c` over sd-bus) | Crash cleanup, return to the menu | `bird-scope` creates and kills a cgroup2 directory itself (`cgroup.kill`). No IPC with PID 1. Removes the manager round trips at each launch and exit ([current costs](BOOT_TO_GAME_HANDOFF.md#gated-launch)) | Per launch |
 | `systemctl poweroff/reboot`, shutdown ordering | Saves, checkpoints | Fixed order: stop the game scope and wait for its save hold, stop the menu, stop services in reverse order, sync, unmount writable mounts, `reboot(2)` | Shutdown |
@@ -329,8 +329,9 @@ Replacement, first step (built and timed in the C trial, not installed):
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the kinds of device that load a module or
   whose record is read later ([costs](BASELINE.md)).
-- **udevd only around events.** `bird-dev watch` loads the USB host
-  drivers, as the boot trigger did, and stays on kernel uevents. With udevd
+- **udevd only around events.** `bird-dev watch` stays on kernel uevents. On `main` the
+  USB host drivers load once applications are ready (`bird-dev hosts`), before that with the
+  watcher. The USB cable's port needs none, its driver is in the kernel. With udevd
   stopped, an `add` starts it and triggers that device and its children; a
   `change` does so for a device with a record; a `remove` deletes the
   record, its tags and links as udevd would. A USB device present at boot

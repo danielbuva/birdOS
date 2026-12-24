@@ -190,12 +190,13 @@ fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
-# start_code=1 turns all six on. Off until A has started with them.
-start_code=0
+# start_code=1 turns all six on. On: the menu comes 20 ms sooner on A (110 ms, n=6
+# against 9, from memory, 2026-12-24), 12 of them from the page records. tree_sum
+# and the last form of tree_names came later and still need their first starts there.
+start_code=1
 driver_match=$start_code
 quiet_events=$start_code
-# On: the menu comes 12 ms sooner on A (n=6 each, 2026-12-24), same memory.
-page_records=1
+page_records=$start_code
 tree_names=$start_code
 tree_sum=$start_code
 sysfs_activate=$start_code

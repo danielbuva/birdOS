@@ -1,49 +1,63 @@
 Subject: test kernel only: where the time before Linux's clock goes
 
-Linux's messages begin at 0 only once its clock runs, about 27 ms after the
-loader's jump. This keeps the hardware counter at thirteen places before that
-and prints one line, "bird_marks:", in microseconds since the first instruction.
+Linux's messages begin at 0 only once its clock runs, about 18 ms after the
+loader's jump on A. This keeps the hardware counter at 24 places before that and
+prints them, "bird_marks: NAME T (D)": T microseconds since the first
+instruction, D since the mark before.
 
-diff -Nru a/arch/arm64/include/asm/bird_marks.h b/arch/arm64/include/asm/bird_marks.h
 --- a/arch/arm64/include/asm/bird_marks.h
 +++ b/arch/arm64/include/asm/bird_marks.h
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,23 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +#ifndef __ASM_BIRD_MARKS_H
 +#define __ASM_BIRD_MARKS_H
 +
++#include <linux/init.h>
 +#include <asm/barrier.h>
 +#include <asm/sysreg.h>
 +
-+extern u64 bird_marks[16];
++struct bird_mark {
++	const char *name;
++	u64 at;
++};
 +
-+static inline __attribute__((always_inline)) void bird_mark(int i)
-+{
-+	isb();
-+	bird_marks[i] = read_sysreg(cntpct_el0);
-+}
++extern struct bird_mark bird_marks[40];
++extern int bird_mark_count;
++
++#define bird_mark(what) do {						\
++	isb();								\
++	bird_marks[bird_mark_count].at = read_sysreg(cntpct_el0);	\
++	bird_marks[bird_mark_count++].name = what;			\
++} while (0)
 +
 +#endif
-diff -Nru a/arch/arm64/kernel/head.S b/arch/arm64/kernel/head.S
 --- a/arch/arm64/kernel/head.S
 +++ b/arch/arm64/kernel/head.S
 @@ -83,6 +83,7 @@
  	 *  x21        primary_entry() .. start_kernel()        FDT pointer passed at boot in x0
  	 */
  SYM_CODE_START(primary_entry)
-+	mrs	x28, cntpct_el0		// bird_marks[0], kept until the MMU is on
++	mrs	x28, cntpct_el0		// for bird_marks, kept until the kernel is mapped
  	bl	record_mmu_state
  	bl	preserve_boot_args
  
-@@ -229,6 +230,7 @@
+@@ -229,6 +230,8 @@
  	mov	x29, sp
  
  	str_l	x21, __fdt_pointer, x5		// Save FDT pointer
-+	str_l	x28, bird_marks, x5
++	str_l	x28, bird_mark_first, x5
++	str_l	x27, bird_mark_mmu, x5
  
  	adrp	x4, _text			// Save the offset between
  	sub	x4, x4, x0			// the kernel virtual and
-diff -Nru a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
+@@ -509,6 +512,7 @@
+ 	adrp	x1, reserved_pg_dir
+ 	adrp	x2, __pi_init_idmap_pg_dir
+ 	bl	__enable_mmu
++	mrs	x27, cntpct_el0			// for bird_marks
+ 
+ 	adrp	x1, early_init_stack
+ 	mov	sp, x1
 --- a/arch/arm64/kernel/setup.c
 +++ b/arch/arm64/kernel/setup.c
 @@ -34,6 +34,7 @@
@@ -58,33 +72,40 @@ diff -Nru a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
  	early_ioremap_init();
  
  	setup_machine_fdt(__fdt_pointer);
-+	bird_mark(2);
++	bird_mark("tree_checked");
  
  	/*
  	 * Initialise the static keys early as they may be enabled by the
-@@ -330,8 +332,10 @@
+@@ -297,6 +299,7 @@
+ 	 */
+ 	jump_label_init();
+ 	parse_early_param();
++	bird_mark("jump_labels");
+ 
+ 	dynamic_scs_init();
+ 
+@@ -330,8 +333,10 @@
  	}
  
  	arm64_memblock_init();
-+	bird_mark(3);
++	bird_mark("blocks");
  
  	paging_init();
-+	bird_mark(4);
++	bird_mark("paging");
  
  	acpi_table_upgrade();
  
-@@ -340,8 +344,10 @@
+@@ -340,8 +345,10 @@
  
  	if (acpi_disabled)
  		unflatten_device_tree();
-+	bird_mark(5);
++	bird_mark("tree_unpacked");
  
  	bootmem_init();
-+	bird_mark(6);
++	bird_mark("zones");
  
  	kasan_init();
  
-diff -Nru a/init/main.c b/init/main.c
 --- a/init/main.c
 +++ b/init/main.c
 @@ -116,6 +116,7 @@
@@ -101,45 +122,45 @@ diff -Nru a/init/main.c b/init/main.c
  
 +/*
 + * Counter values from the first instruction of Linux to its own clock, for the
-+ * test kernel's line "bird_marks:". Microseconds since that instruction.
++ * test kernel's lines "bird_marks:". Microseconds since that instruction, and
++ * how long the piece before each name took.
 + */
-+u64 bird_marks[16] __initdata = { 1 };
++u64 bird_mark_first __initdata = 1, bird_mark_mmu __initdata = 1;
++struct bird_mark bird_marks[40] __initdata = { { "none", 1 } };
++int bird_mark_count __initdata;
 +
 +static void __init bird_marks_print(void)
 +{
-+	static const char * const name[] __initconst = {
-+		"start_kernel", "tree_checked", "blocks", "paging", "unflatten",
-+		"zones", "setup_arch", "page_records", "percpu", "early_params",
-+		"free_memory", "interrupts", "clock",
-+	};
-+	u64 f = read_sysreg(cntfrq_el0) / 1000000;
-+	char line[320];
-+	int i, n = 0;
++	u64 f = read_sysreg(cntfrq_el0) / 1000000, last = bird_mark_mmu;
++	int i;
 +
-+	for (i = 0; i < ARRAY_SIZE(name); i++)
-+		n += scnprintf(line + n, sizeof(line) - n, " %s %llu", name[i],
-+			       (bird_marks[i + 1] - bird_marks[0]) / f);
-+	pr_info("bird_marks:%s\n", line);
++	pr_info("bird_marks: mmu_on %llu\n", (last - bird_mark_first) / f);
++	for (i = 0; i < bird_mark_count; i++) {
++		pr_info("bird_marks: %s %llu (%llu)\n", bird_marks[i].name,
++			(bird_marks[i].at - bird_mark_first) / f,
++			(bird_marks[i].at - last) / f);
++		last = bird_marks[i].at;
++	}
 +}
 +
  asmlinkage __visible __init __no_sanitize_address __noreturn __no_stack_protector
  void start_kernel(void)
  {
-@@ -1015,6 +1039,7 @@
+@@ -1010,6 +1034,7 @@
+ 	char *after_dashes;
+ 
+ 	set_task_stack_end_magic(&init_task);
++	bird_mark("start_kernel");
+ 	smp_setup_processor_id();
+ 	debug_objects_early_init();
  	init_vmlinux_build_id();
- 
- 	cgroup_init_early();
-+	bird_mark(1);
- 
- 	local_irq_disable();
- 	early_boot_irqs_disabled = true;
 @@ -1027,7 +1052,9 @@
  	page_address_init();
  	pr_notice("%s", linux_banner);
  	setup_arch(&command_line);
-+	bird_mark(7);
++	bird_mark("setup_arch");
  	mm_core_init_early();
-+	bird_mark(8);
++	bird_mark("first_records");
  	/* Static keys and static calls are needed by LSMs */
  	jump_label_init();
  	static_call_init();
@@ -147,38 +168,107 @@ diff -Nru a/init/main.c b/init/main.c
  	smp_prepare_boot_cpu();	/* arch-specific boot-cpu hooks */
  	early_numa_node_init();
  	boot_cpu_hotplug_init();
-+	bird_mark(9);
++	bird_mark("percpu");
  
  	print_kernel_cmdline(saved_command_line);
  	/* parameters may set static keys */
-@@ -1062,11 +1090,13 @@
+@@ -1062,11 +1090,16 @@
  	 * These use large bootmem allocations and must precede
  	 * initalization of page allocator
  	 */
-+	bird_mark(10);
++	bird_mark("parameters");
  	setup_log_buf(0);
++	bird_mark("log_buffer");
  	vfs_caches_init_early();
++	bird_mark("file_tables");
  	sort_main_extable();
  	trap_init();
++	bird_mark("exceptions");
  	mm_core_init();
-+	bird_mark(11);
++	bird_mark("mm_rest");
  	maple_tree_init();
  	poking_init();
  	ftrace_init();
-@@ -1112,6 +1142,7 @@
+@@ -1080,6 +1113,7 @@
+ 	 * time - but meanwhile we still have a functioning scheduler.
+ 	 */
+ 	sched_init();
++	bird_mark("scheduler");
+ 
+ 	if (WARN(!irqs_disabled(),
+ 		 "Interrupts were enabled *very* early, fixing it\n"))
+@@ -1104,6 +1138,7 @@
+ 
+ 	/* Trace events are available after this */
+ 	trace_init();
++	bird_mark("rcu");
+ 
+ 	if (initcall_debug)
+ 		initcall_debug_enable();
+@@ -1112,6 +1147,7 @@
  	/* init some links before init_ISA_irqs() */
  	early_irq_init();
  	init_IRQ();
-+	bird_mark(12);
++	bird_mark("interrupts");
  	tick_init();
  	rcu_init_nohz();
  	timers_init();
-@@ -1120,6 +1151,8 @@
+@@ -1120,6 +1156,8 @@
  	softirq_init();
  	timekeeping_init();
  	time_init();
-+	bird_mark(13);
++	bird_mark("clock");
 +	bird_marks_print();
  
  	/* This must be after timekeeping is initialized */
  	random_init();
+--- a/mm/memblock.c
++++ b/mm/memblock.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <asm/bird_marks.h>
+ #include <linux/slab.h>
+ #include <linux/init.h>
+ #include <linux/bitops.h>
+@@ -2298,6 +2299,7 @@
+ 	memblock_clear_hotplug(0, -1);
+ 
+ 	memmap_init_reserved_pages();
++	bird_mark("reserved_records");
+ 
+ 	/*
+ 	 * We need to use NUMA_NO_NODE instead of NODE_DATA(0)->node_id
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -7,6 +7,7 @@
+  *
+  */
+ #include <linux/kernel.h>
++#include <asm/bird_marks.h>
+ #include <linux/init.h>
+ #include <linux/kobject.h>
+ #include <linux/export.h>
+@@ -2694,6 +2695,7 @@
+ void __init mm_core_init(void)
+ {
+ 	arch_mm_preinit();
++	bird_mark("bounce_buffer");
+ 
+ 	/* Initializations relying on SMP setup */
+ 	BUILD_BUG_ON(MAX_ZONELISTS > 2);
+@@ -2716,10 +2718,13 @@
+ 	 * as close as possible to buddy initialization
+ 	 */
+ 	kho_memory_init();
++	bird_mark("zone_lists");
+ 
+ 	memblock_free_all();
+ 	mem_init();
++	bird_mark("free_blocks");
+ 	kmem_cache_init();
++	bird_mark("slab");
+ 	/*
+ 	 * page_owner must be initialized after buddy is ready, and also after
+ 	 * slab is ready so that stack_depot_init() works properly
