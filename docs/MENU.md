@@ -231,9 +231,11 @@ the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messa
   a word in the help line, which has no room for it.
 - **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
   The console build writes the files with `generate-launcher-menu.py --languages`.
+- **Hidden until a reader has checked it** (dani): a file without a line in `menu.tsv` is checked like the others and goes into no build.
+  French, German and Italian wait this way. Our translations, nobody who reads them has seen them. To release one, add its line.
 - **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
 - **Chinese is not possible this way.** Its characters don't fit five by seven dots, so it needs a second way to draw text and a font.
-- Both translations are ours and no native speaker has read them.
+- Spanish and Portuguese are ours too and no native speaker has read them.
 
 ## For another frontend
 

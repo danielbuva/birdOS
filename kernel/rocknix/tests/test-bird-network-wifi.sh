@@ -95,6 +95,14 @@ cat >"$TMP/bin/sync" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/sync"
 EOF
+# A chip that answers only when its controller is bound again: the card and
+# wlan0 appear then, if the case says the chip answers.
+cat >"$TMP/bin/usleep" <<'EOF'
+#!/bin/sh
+case_dir=${BIRD_WIFI_TEST_STATE%/state}
+[ -e "$case_dir/state/chip-answers" ] && [ -s "$case_dir/mmc-driver/bind" ] || exit 0
+mkdir -p "$case_dir/sdio/devices/mmc2:0001:1" "$case_dir/sys-net/wlan0"
+EOF
 chmod 0755 "$TMP/bin"/*
 
 # run CASE MODE EXPECTED_STATUS ARGS... (stdin passes through)
@@ -120,6 +128,7 @@ run() {
 		BIRD_UPTIME_PATH="$CASE/uptime" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
 		BIRD_SDIO_BUS="$CASE/sdio" \
+		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
 		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \
 		BIRD_SYSTEMCTL_PROGRAM="$TMP/bin/systemctl" \
 		BIRD_NMCLI_PROGRAM="$TMP/bin/nmcli" \
@@ -128,7 +137,7 @@ run() {
 		BIRD_RFKILL_PROGRAM="$TMP/bin/rfkill" \
 		BIRD_SYNC_PROGRAM="$TMP/bin/sync" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
-		BIRD_USLEEP_PROGRAM=true \
+		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
 		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
 	if [ "$STATUS" -ne "$EXPECTED" ]; then
 		printf 'case %s: status %s, expected %s\n' "${CASE##*/}" "$STATUS" "$EXPECTED" >&2
@@ -339,5 +348,25 @@ for up in no yes; do
 	fi
 done
 run forget-bad ready 2 wifi-forget 'x*'
+
+# A radio that did not answer at start: its controller, which has nothing else,
+# is bound again. Never while the card is there.
+mkdir -p "$TMP/chip-there/mmc-driver/4021000.mmc" "$TMP/chip-there/sdio/devices/mmc2:0001:1"
+run chip-there ready 0 chip
+[ ! -e "$TMP/chip-there/mmc-driver/unbind" ] && [ ! -e "$TMP/chip-there/mmc-driver/bind" ] &&
+	[ ! -e "$TMP/chip-there/wifi-chip.log" ] || fail 'a chip that is there is left alone'
+mkdir -p "$TMP/chip-late/mmc-driver/4021000.mmc" "$TMP/chip-late/state"
+: >"$TMP/chip-late/state/chip-answers"
+run chip-late no-device 0 chip
+[ "$(cat "$TMP/chip-late/mmc-driver/unbind")" = 4021000.mmc ] &&
+	[ "$(cat "$TMP/chip-late/mmc-driver/bind")" = 4021000.mmc ] || fail 'the controller is bound again'
+grep -q 'chip-rescan found=1 wlan0=1 at=' "$TMP/chip-late/wifi-chip.log" || fail 'a late chip is noted'
+mkdir -p "$TMP/chip-gone/mmc-driver/4021000.mmc"
+run chip-gone no-device 1 chip
+grep -q 'chip-rescan found=0 wlan0=0 at=' "$TMP/chip-gone/wifi-chip.log" || fail 'a missing chip is noted'
+# Without a chip the screen gets "no radio".
+mkdir -p "$TMP/scan-no-chip/mmc-driver/4021000.mmc"
+run scan-no-chip no-device 69 wifi-scan
+[ ! -s "$TMP/scan-no-chip/out" ] || fail 'no chip prints nothing'
 
 printf '%s\n' 'bird-network wifi: ok'

@@ -28,7 +28,7 @@ c395784fc780002f  tools/system/bird-handover.patch
 65bf69cdc68b6769  kernel/rocknix/stock-root/supervisor.sh:claim_settled
 8a3447e3038fbfe7  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
 493467801480a7a5  kernel/rocknix/stock-root/supervisor.sh:finish_saves
-778ac202b813efe7  kernel/rocknix/stock-root/supervisor.sh:close_game
+f133b42f7e64d468  kernel/rocknix/stock-root/supervisor.sh:close_game
 3f2a6b31dea7c5bf  kernel/rocknix/stock-root/supervisor.sh:request_reboot
 71021ba3a2923a21  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 3e6524c4811f693e  tools/system/check-claims-psp.cpp

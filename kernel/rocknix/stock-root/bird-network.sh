@@ -9,6 +9,9 @@ LOG=${BIRD_NETWORK_LOG:-/storage/bird-data/Bird/log/network-latest.log}
 SYS_CLASS_NET=${BIRD_SYS_CLASS_NET:-/sys/class/net}
 SDIO_BUS=${BIRD_SDIO_BUS:-/sys/bus/sdio}
 WIFI_SDIO=$SDIO_BUS/devices/mmc2:0001:1
+# The controller the radio is soldered to, and nothing else is on it.
+CHIP_HOST=4021000.mmc
+MMC_DRIVER=${BIRD_MMC_DRIVER:-/sys/bus/platform/drivers/sunxi-mmc}
 SYSTEMCTL_PROGRAM=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 TIMEOUT_PROGRAM=${BIRD_TIMEOUT_PROGRAM:-/usr/bin/timeout}
 NMCLI_PROGRAM=${BIRD_NMCLI_PROGRAM:-/usr/bin/nmcli}
@@ -73,6 +76,7 @@ find_wifi_device() {
 # Boot 4f31f6b3 timed out downloading RTL8821CS firmware over SDIO. The
 # function and driver stayed registered but unbound. Never reset a card
 # controller or disturb a working radio to recover that case.
+# (A chip that is missing altogether is the other case, further down.)
 wifi_driver_unbound() {
 	local alias
 	[ ! -d "$SYS_CLASS_NET/wlan0" ] &&
@@ -93,6 +97,40 @@ retry_wifi_driver() {
 	fi
 	printf 'Bird network step=sdio-retry status=%s wlan0=unavailable\n' "$status"
 	return 1
+}
+
+# Linux asks a soldered-in chip for itself once, at start. If that one time
+# goes unanswered ("mmc2: Failed to initialize a non-removable card") there is
+# no Wi-Fi until the next start, and the failed try has switched the chip's
+# supply off, so Bluetooth has no chip either. muOS met this and power cycles
+# the chip (MustardOS/internal 31453974, Aleksei Reuk; idea only, no code).
+# Here, binding the controller again runs the power sequence and the scan again.
+wifi_chip_missing() {
+	[ -e "$MMC_DRIVER/$CHIP_HOST" ] && [ ! -e "$WIFI_SDIO" ]
+}
+
+# Costs a test of two paths while the chip is there. One try for each request.
+recover_wifi_chip() {
+	local round found=0 wlan=0
+	wifi_chip_missing || return 0
+	printf '%s\n' "$CHIP_HOST" >"$MMC_DRIVER/unbind" || :
+	printf '%s\n' "$CHIP_HOST" >"$MMC_DRIVER/bind" || :
+	for ((round = 0; round < 60; round++)); do
+		[ ! -e "$WIFI_SDIO" ] || { found=1; break; }
+		"$USLEEP_PROGRAM" 50000
+	done
+	# Its driver is a module that loads now, with firmware to send.
+	if [ "$found" = 1 ]; then
+		for ((round = 0; round < 100; round++)); do
+			find_wifi_device
+			[ -z "$WIFI_DEV" ] || { wlan=1; break; }
+			"$USLEEP_PROGRAM" 50000
+		done
+	fi
+	# Kept apart from the network log: this is how a unit tells that it happens.
+	printf 'Bird network step=chip-rescan found=%s wlan0=%s at=%(%F_%T)T\n' "$found" "$wlan" -1 |
+		tee -a "${LOG%/*}/wifi-chip.log"
+	[ "$found" = 1 ]
 }
 
 network_unit_summary() {
@@ -174,7 +212,7 @@ radio_stopped_confirmed() {
 	# A failed probe never creates an rfkill entry. Require independent
 	# proof of the exact unbound function before accepting an empty list.
 	if [ -z "$RADIO_OUTPUT" ] && [ "$NET_LIST_STATUS" = 0 ] &&
-		[ -z "$WIFI_DEV" ] && wifi_driver_unbound; then
+		[ -z "$WIFI_DEV" ] && { wifi_driver_unbound || wifi_chip_missing; }; then
 		return 0
 	fi
 	RADIO_SOFT_BLOCK_SEEN=0
@@ -687,10 +725,11 @@ case "${1:-}" in
 			printf '%s\n' 'Bird network request failed stage=activation-policy'
 			exit 1
 		fi
+		recover_wifi_chip || :
 		network_unit_summary
 
-		if [ "$START_MODE" = start ] && wifi_driver_unbound; then
-			if ! retry_wifi_driver && wifi_driver_unbound; then
+		if [ "$START_MODE" = start ] && { wifi_driver_unbound || wifi_chip_missing; }; then
+			if wifi_chip_missing || { ! retry_wifi_driver && wifi_driver_unbound; }; then
 				# No radio to enable. The runner still requires a verified
 				# stop before opening PortMaster in offline mode.
 				printf 'Bird network request readiness=offline mode=start profile=not-probed activation=failed link=no-radio status=69 uptime='
@@ -974,6 +1013,11 @@ case "${1:-}" in
 		printf 'Bird network release ready request=removed uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 		;;
+	chip)
+		# bird-bluetooth, before it loads its driver on a chip that is not there.
+		recover_wifi_chip
+		exit $?
+		;;
 	wifi-scan)
 		printf 'Bird network wifi-scan start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
@@ -1001,7 +1045,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac
