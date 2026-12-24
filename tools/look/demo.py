@@ -2,7 +2,8 @@
 """A made-up card and a tour of a look, filmed with film.c. Every title is invented.
 usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAME" line.
 SCRIPT is tools/LOOK/tour.txt if it is not named.
-Needs clang, ffmpeg."""
+BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
+import os
 import pathlib
 import shutil
 import subprocess
@@ -62,7 +63,8 @@ def main():
         (battery / "status").write_text("Discharging\n")
         (tmp / "run/bird").mkdir(parents=True)
         (tmp / "run/bird/application-contract-ready").touch()
-        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"', "-o", tmp / "film", HERE / "film.c"], check=True)
+        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"',
+                        *os.environ.get("BIRD_LOOK_FLAGS", "").split(), "-o", tmp / "film", HERE / "film.c"], check=True)
         film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         video = out / f"{look}.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",

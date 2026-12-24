@@ -1,0 +1,3 @@
+# Roost with fewer and more birds than the 1,500 it is built with.
+500-birds -DROOST_BIRDS=500U
+4000-birds -DROOST_BIRDS=4000U

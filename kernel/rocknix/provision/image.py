@@ -164,7 +164,18 @@ SOURCE_SEED = "5abb9fca7fde0d7f95219822f2a2112784fcb9c260714872d3d49e7b7afe5980"
 APPS_LIST_BYTES = 8192
 
 
-def put_apps(packages, apps_keys, data):
+def early_is_good(package, app, build_keys):
+    """What themes.py will ask of a theme on the handheld: the list of what starts
+    early is signed by a key of the build and fits this version."""
+    import themes
+    with tempfile.TemporaryDirectory(prefix="birdtheme-") as tmp:
+        folder = Path(tmp)/"app"
+        subprocess.run(["unsquashfs", "-quiet", "-no-progress", "-d", folder, package],
+                       check=True, stdout=subprocess.DEVNULL)
+        themes.early(folder, app["id"], app["number"], build_keys)
+
+
+def put_apps(packages, apps_keys, build_keys, data):
     """Every package the page may offer, into Bird/apps of the image. Only what
     the build itself would accept: signed by one of its apps keys."""
     spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
@@ -182,7 +193,13 @@ def put_apps(packages, apps_keys, data):
         if package.name != f"{app['id']}-{app['number']}.birdapp" or app["id"] in seen:
             raise ValueError(f"unexpected {package.name}")
         seen.add(app["id"])
+        if "menu" in app:
+            early_is_good(package, app, build_keys)
         shutil.copyfile(package, data/"Bird/apps"/package.name)
+    rows = sum(line.startswith("row") for p in found
+               for line in tool.installed(tool.read(p), p.stat().st_size))
+    if len(found) > 32 or rows > 32:
+        raise ValueError("a card takes 32 apps and 32 rows at most")
     (data/"Bird/apps/installed.tsv").write_bytes(b" "*(APPS_LIST_BYTES-1) + b"\n")
 
 
@@ -216,7 +233,7 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
     if apps:
         if "packs" not in desc:
             raise ValueError("only a build in parts is cut for the page, so only it takes apps")
-        put_apps(apps, tree/"update/apps.pubs", data)
+        put_apps(apps, tree/"update/apps.pubs", tree/"update/trust.pubs", data)
     stage_source_loader(loader, loader_sha, work/"uboot.bin", start)
     if offline.installed_build(boot, data, public) != desc:
         raise ValueError("staged build differs from its signed description")
