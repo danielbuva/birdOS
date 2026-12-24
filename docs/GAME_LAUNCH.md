@@ -1,0 +1,366 @@
+# From A on a game to its first picture
+
+## Ranked by time the player might save
+
+**Try the display plane first.** On unit A, Game Boy took **242 ms** warm.
+The recorder saw a plain buffer at **92 ms**, then a picture **nine
+refreshes** later. Five separate repeats also spent 150 ms each between
+those buffers. In the 242 ms run the save claim puts 137 of the 150 ms
+before the first loop. The call trace places the cartridge read before
+either buffer.
+
+Settle fixed choices in the build and user choices when settings change.
+Leave the cursor alone. Once the files are warm, the next gains depend
+on what the new process has to initialize and when it can present.
+
+Study, RG34XX-SP, 2026-12-23. These are **estimates for experiments**, in
+order of likely time saved on an eligible launch. No new trials here.
+Measure against the gaming branch with its existing cuts in place. Each row
+can miss a refresh deadline and gain nothing on an individual press. Keep
+only a repeatable gain of at least 3 ms with no regression elsewhere.
+
+| Rank | Smallest experiment | Expected ms off the wait | Extra RAM at the menu |
+|---:|---|---:|---|
+| 1 | For a plain software game, try the existing [RetroArch plane driver and kernel patch](PLANE_DISPLAY.md) with whole pictures. Leave the launcher's page covering the first plane commit. | **20–35** on GB | **0** retained buffers or processes. Kernel code and data delta unmeasured |
+| 2 | In the newly launched process, start the playback client's PipeWire connection and registry sync beside video setup. Join at stream setup. | **6–12** with GL, less if the plane finishes first | **0**. Temporary worker only during launch |
+| 3 | For games still using GL, leave an already matching panel mode and page in place through setup. Make the first game flip the takeover. | **8** on average if the initial wait is removed | **0**. Reuse the existing page |
+| 4 | For a large plain SNES cartridge, let RetroArch fill Snes9x's final cartridge buffer once. | **5–9** for the 6 MiB example, no GB credit | **0**. One fewer temporary game-sized allocation in play |
+| 5 | Resolve the ordinary settings layers when written. Apply a typed base record once, then the live overrides. | **3–6** on a hit | **0** pinned. Budget one 4 KiB reclaimable page per touched record, no per-title RAM table |
+
+**Do not add the rows.** The plane and GL experiments replace the same wait.
+A faster display leaves less time to hide 2. Row 4 is specific to a large game. The ranking
+is a test order, particularly close in rows 2–4. The [floor](#what-would-still-have-to-run)
+is calculated separately.
+
+1. **Avoid opening the GPU for a picture already in RAM.** The GB model
+   below puts about 29 ms in DRM, GBM and Mesa before the initial screen
+   set, 9 in that set and 10 around cached GL programs. Allow 13–28 ms
+   back for real KMS setup, image allocation, any uncovered first refresh
+   and work that survives the switch. The [plane opens](../tools/system/bird-plane.h)
+   with a nonblocking covered commit. Measure how much remains at
+   `bird_plane_wait`. Keep input, save and sound ownership unchanged.
+   Check first-line flashes, scaling, smooth filtering, SNES size changes,
+   messages, screenshots and exact themed return after a crash. Reject
+   unsupported kernels, modes, effects, rotation, overlays and TV output
+   before changing the screen. Keep GL for those cases. Test mGBA separately
+   since this driver changes its thread arrangement.
+2. **Overlap only the client work.** The [playback path](../tools/system/bird-pipewire.patch)
+   creates a context, connects and synchronizes before making the stream.
+   The model allows about 18 ms for the whole first client interval, about
+   7 through connect alone. Try moving the connection and sync after final
+   driver selection but before video. Leave stream parameters, activation,
+   volume and the first samples with the current owner. Count thread creation,
+   loader lock contention with Mesa and any join. Cancel and join on error.
+   Recheck route changes, daemon death, exit during load and the next app's
+   volume. No silent prewake and no change to the system-wide client config.
+3. **Avoid waiting for a plain frame on GL.** Two traced GB starts blocked
+   6.9 and 9.3 ms in `SETCRTC`. One random phase at 60 Hz averages 8.3 ms.
+   Keep the existing path for changed timing, geometry, format, connector or
+   lost ownership. Check the first GBM buffer's lifetime, that the old page
+   looks appropriate after the launcher exits, and that a failed flip,
+   hotplug, exit or another app restores the right page. Never reuse an old
+   DRM object ID across an update or session. A true mode change still costs
+   what it costs.
+4. **Remove a copy that remains after the SNES changes.** The warm trace has
+   a 15.7 ms read into a fresh allocation and a 9.2 ms gap between a later
+   mapping and the first MSU probe. The branch still has
+   `CMemory::LoadROMMem` copy the source. Test a destination supplied by the
+   core for one uncompressed, unpatched, headerless, single cartridge. The
+   estimate assumes half to all of that gap is avoidable. Time the copy
+   alone before committing to a new interface. The read stays.
+   Require the same complete input, identification, padding, byte order,
+   patch decisions and reset behavior before exposing the cartridge. Exclude
+   loaders that need an untouched source for a retry. Fail closed on short
+   reads, before any save. No writable mapping of a user's file. Tie the
+   interface to the provider revision and leave other cores alone.
+5. **Keep the authority with the settings writer.** The two frontend
+   configuration windows include roughly 15 ms of work beyond loading the
+   executable and opening the core, including unrelated startup. Test saving
+   a quarter to two fifths. Start with generated defaults and common
+   platform values. Keep first-match and empty-value rules, shortcuts, remaps,
+   directory and game overrides and the final provider-owned paths. Never bake
+   in save destinations or a decision to resume. Version by build, schema and
+   provider. Recheck source bytes for external edits, including same-size
+   replacements. On ambiguity, changed options, theme assets, includes or
+   incomplete publication use the authoritative readers. No writes on the
+   menu response path and no settings cache shared with unrelated apps.
+
+For all five, retain one cancellable launch, one owner and the existing
+failure path. No game, RetroArch instance, GPU context or new service waits
+behind the menu. No extra boot work, launcher checks, redraws, polling or
+menu input hooks. Rebuild fixed data with the image. Invalidate derived
+data on updates including rollback. Preserve settings, saves and themes.
+
+## Timeline on A
+
+**M** measured on A without syscall tracing. **C** counted in a recording,
+binary or source. **E** estimated, including the allocation of time within
+a measured interval. **U** unknown. All times below are milliseconds from
+injected A unless a duration is explicitly given. The measured run is a
+fresh start with warm files and no automatic position.
+
+| M, same GB run | At | Elapsed since previous row | What this establishes |
+|---|---:|---:|---|
+| Inject A at the selected title | 0 | | Clock sampled immediately before injection |
+| RetroArch executable opened | 11 | 11 | Menu handoff and owner admission have happened |
+| Gambatte first opened | 38 | 27 | Initial program loading and frontend setup have reached the core |
+| First non-menu buffer, plain | 92 | 54 | Content setup and the initial KMS takeover have happened |
+| Playback PCM opened | 182 | 90 | The sound device has an opener |
+| PCM observed RUNNING | 190 | 8 | Device active, first audible sample U |
+| New `unsaved-…` directory | 229 | 39 | Save claim at the entrance to the main loop |
+| First sampled non-uniform buffer | **242** | **13** | Candidate first game picture at scanout, light U |
+
+The intervals total 242. PCM events are landmarks on the **same clock**,
+not two barriers. In particular, 52 ms from running PCM to picture is
+neither sound latency nor time spent drawing frame one. The claim separates
+39 ms of remaining setup from about 13 ms for the first iteration,
+submission and refresh in this run. The [claim](../tools/system/bird-close.h) protects
+future writes.
+
+### What runs inside those intervals
+
+The last column gives the earliest useful point for the part that can move.
+**Fixed** means independent of game, settings and unit for this image.
+**Live** includes session ownership, removable media and attached devices.
+Times in this table are **durations inside** the preceding table.
+
+| Interval | Work and what it waits for | Depends on → earliest settlement |
+|---|---|---|
+| 0–11, M total, split U | [Launcher](../launcher/bird-launcher.c) `select_current → start_launch → launch_catalog_entry` resolves and tests the live ROM, writes the request and return state, records selection and exits with action 10. [Supervisor](../kernel/rocknix/stock-root/supervisor.sh) takes the result, boosts and invokes `bird-scope run`. | Game, settings, theme, live card → catalogue at install, row and path candidate at cursor rest. Confirm file and preserve the exact page only on selection. Before storage, keep one replaceable, cancellable intent. |
+| Same 11, C order | [Owner](../tools/system/bird-run.h) `run_game → session → play` checks request, tuple, provider, save profile, lease, profile or application contract, config and known profile, direct KMS, sound service, power policy, save adoption and safe directories. Forked child blocks until scope and session record exist and cancellation is checked. Then `execve` starts `retroarch --bird-session`. | Fixed tuples and profile → compile. Core ID → image. Game and settings → install or edit. Profile and service readiness → after menu appears. Identity, directory safety, admission and gate → live. Unrecognized cases can take the script path. No kiosk here. |
+| 11–38, E 12 | Fresh address space, ELF interpreter, map libraries, resolve symbols, relocate and protect pages before frontend entry. C 26 library opens plus loader cache, 64 mappings and 28 protection calls up to `system.cfg`. Relocation time alone U. | Fixed dependencies and tables → compile/link and image. Actual addresses, private pages, constructors and permissions → new process. Warm page cache does not supply them. |
+| 11–38, E 11 + 4 | [Session](../tools/system/bird-session.h) checks provider arguments, reads system settings, sets governor and supplies core and config arguments. Base config and probes, then core descriptions. C owner checked five keys, frontend opens the base twice across core open. | Fixed defaults → compile. User, system and game layers → settings change. Installed core metadata → image or pack install. Select after live validation. |
+| 38–92, E 10 | Load core, resolve entry points, reload configuration and apply options. C two opens of the same core in build 15. A name probe precedes the lasting load. | Game and provider → install, options → edit. Core memory, callbacks and initialization → after admission. |
+| 38–92, E 5 together | Read cartridge, apply any archive and patch rules, load content, obtain geometry and rates, inspect battery and state paths. C one 262,144-byte read, optional GB BIOS absent, no automatic state. Separate SRAM and RTC costs U. | Game, BIOS, settings, live save owner → identify at install, refresh on edits. At rest only immutable bytes could be available. Final bytes, battery, clock and state choice must be current. |
+| 38–92, E 29 + 9 | Open KMS `card1`, choose connector and mode, initialize GBM, load `sun4i-drm_dri.so`, open Panfrost render node, create EGL resources and initial buffer, set CRTC. C 158 open attempts under `/sys/dev/char` before the set. GPU power-up and driver relocation split U. | Fixed GPU/display pairing → compile. Panel variant → unit setup at install. Game rate, scale, HDMI and live master → decide after options and AV info. On GL, test supplying the fixed pairing to Mesa if enumeration still matters. It is inside the 29. |
+| 92–229, E 39 | Input initialization after video setup, keyboard tables and device enumeration, then open input devices. C 31 XKB opens and 1,546 opens across the following device search window. | Fixed built-in controls → compile. Remaps → settings change. Existing device records → after menu appears and on hotplug. Open current pads, reconcile held buttons and poll live before play. |
+| 92–229, E 10 | GL programs after input. C cache index opened during Mesa setup, then 12 successful opens of 10 cache entries. Actual compiler time and misses U. | Fixed stock shader sources → image. User preset, filter and theme → settings change. Driver version and GPU must match. Link and bind against the live context. Keep real cache misses separate. |
+| 92–229, E 17 + 37 | One font before audio, three afterwards, plus widget work. C four reads of 2,207,744 bytes each. These serve messages and RetroArch menus. | Fixed assets → image. Fonts, theme and enabled widgets → install or edit. Render what a visible message needs, including a first-frame warning. |
+| 92–229, E 23 | Native [PipeWire client](AUDIO_SESSION.md), modules, registry, playback and microphone setup. C seven PipeWire module and three SPA library opens, two successful server connects. Requires service, output settings and negotiated stream. | Fixed module policy → image. Rate/latency preferences → edit. Server → after menu appears. Session route, volume, live connection and graph → launch. |
+| 92–229, E 11 | Second metadata pass, histories, remaining setup and save claim. C two passes of 35 descriptions across startup. Claim required before loop. | Provider list → image. History → when changed, with live updates respected. Writable claim → this invocation only. |
+| 229–242, M total, split U | Poll, `retro_run`, video callback, texture upload, GPU draw, swap and KMS page flip. GPU fence and eligible vblank gate scanout. Two-image path waits for the flip event. | Game, options, inputs, battery and current machine → only now. Format policy → compile. A real frame cannot be prepared on hover. |
+| From 242, U light | First affected scanline and LCD response. E about 15 ms active scan top to bottom, about 7.5 ms to centre from active scan start at 60 Hz. | Unit and live refresh phase → panel timing at setup, actual light only on scanout. Do not append a second whole refresh to the sampled buffer. |
+
+### How much of that is evidence?
+
+**Recorded on A, [build 15](SOURCE_SYSTEM_HANDOFF.md), 1416 MHz launch
+policy, built-in panel, warm repeat, disposable save and log trees.**
+Read-only sources under `kernel/work/gaming-baseline/night/run/`, each
+directory's `firsts.jsonl` and matching `sums`. The local `firsts.py`
+recorder uses `Panel` from `starts.py` and injects key 305 on the built-in
+pad. It timestamps file notifications on receipt,
+polls PCM at about 4 ms intervals and samples the current DRM framebuffer
+after vblank. It removes automatic states in the shadow tree before each
+run. Even warm repeats can have major faults.
+
+* `f-pre`, warm rows 1, 17, 26, **242** median (236–250, n=3).
+  Row 1 is the timeline above, with one major fault by the later process
+  sample. Cold rows 2, 10, 18 give **1087** (1086–1157). The 845 ms
+  difference belongs to the separate read-ahead study.
+* `f-gb-warmcold`, untraced warm 1–5, **241** (231–244, n=5), zero
+  major faults at the sample. Executable at 11, core at 37–38, plain
+  buffer at 81–94, claim at 214–227. Plain to claim **133–134**,
+  claim to picture **16–17**. In `f-pre` plain to picture was 150, 150,
+  **167**. Keep that extra refresh. A separate pilot `f-gb-try` took
+  262, including 150 after the plain buffer.
+* The syscall recorder [on the gaming branch](https://github.com/danielbuva/birdOS/blob/8cb32a0250581e6be59b9e1cb7d6585dcde15e37/tools/a53/gaming-trial/steps.c)
+  stops threads twice per call. `steps-gambatte-warm-10.txt` in the repeat
+  set took **762** to picture. Its zero is the first exec, **11.27** after
+  injection per `zero − mono`. On that clock, `SETCRTC` at 224.95,
+  claim at 726.33, first `PAGE_FLIP` at 734.70, then 15.87 in `ppoll`
+  and a DRM event read. That puts the read at 762 from injection. The
+  pilot trace took 758. These establish ordering. Neither supplies the
+  time of the untraced flip request.
+
+**E, how to reproduce the rough split.** Use the RetroArch main thread
+116874 in warm-10. Within each pair of anchors spread the excess traced
+time uniformly per recorded main-thread call. For a portion taking t with
+n calls inside a traced interval T with N calls and untraced duration W,
+use `t − (T − W) × n / N`. The estimates depend on this unverified assumption.
+
+| Approximate boundaries in trace time | T | N | W in the 242 run | Interior boundaries for checking the arithmetic |
+|---|---:|---:|---:|---|
+| Exec to first core open | 77.86 | 692 | 27 | System config 43.54, core directory 68.36 |
+| Core open to return from initial screen set, using next call | 141.24 | 1,267 | 54 | Game 109.47, DRM directory 119.99, set 224.95 |
+| After set to claim | 491.92 | 6,218 | 137 | XKB 237.44, sysfs bus 261.30, shaders 575.84, font 591.47, SPA 609.73, second font 652.01, core directory 691.73, device/history tail 714.92 |
+
+For example, DRM directory to initial set is 104.96 traced with 1,100
+calls. The model leaves 29 ms. The first 255 calls from SPA to the next
+client's account lookup span 32.24 traced, leaving about 18 ms. The
+nearly identical pilot trace gives about 31 and 17 with the same budgets.
+Both share the same bias. Costs differ by call, other threads run,
+notifications lag and the screen set can wait for a different refresh.
+Just 10 microseconds error per stop pair shifts the DRM estimate by 11 ms
+and the input allocation by 51 ms. **Trust the outer spans first.**
+Do not infer an input, shader or sound win from the split alone.
+
+**C, linked files in build 15.** Read the saved SYSTEM in memory, checked
+its digest against the handoff and RetroArch against A's recorded hash.
+Count dynamic relocation entries by type and distinct 4 KiB target pages
+per ELF, then sum. The startup set uses the successful library opens before
+`system.cfg`. The other open is `ld.so.cache`. Interpreter, later modules
+and cores are outside that subtotal. Entries describe a single load. Actual writes, faults and
+time spent relocating remain unknown.
+
+| Binary or set | All entries | AArch64 relative | Target pages |
+|---|---:|---:|---:|
+| RetroArch alone | 11,689 | 10,770 | 45 |
+| RetroArch including the 26 startup libraries | 31,657 | 26,876 | 159 |
+| Mesa DRI driver | 20,690 | 20,310 | 117 |
+| GB · Gambatte | 2,399 | 2,280 | 21 |
+| SNES · Snes9x | 7,363 | 7,221 | 69 |
+| GBA · mGBA | 16,946 | 16,872 | 276 |
+| NES · Nestopia | 6,068 | 5,913 | 33 |
+| Mega Drive · Genesis Plus GX | 134,233 | 134,101 | 296 |
+
+Keep eager binding and RELRO. Reordering and packing can save reads
+without eliminating the private fixups. The [build 12 numbers on C](BASELINE.md)
+for `--version` and handoff to running PCM, and the
+[older isolated sampler](BOOT_TO_GAME_HANDOFF.md#frontend-work-nobody-uses),
+have different endpoints. They cannot fill this timeline.
+
+### What changes with the system
+
+Source comparison at `main` **2f09f59** and
+[claude/project-thread-cjmaol at 8cb32a0](https://github.com/danielbuva/birdOS/tree/8cb32a0250581e6be59b9e1cb7d6585dcde15e37).
+Neither is the build that produced the table. Main adds play-limit and
+journal work in the supervisor, second-card and [save ownership](../tools/system/bird-owner.h)
+checks, shortcuts and optional achievement handling. Their added wait is U.
+The plane driver is an experiment. The [separate player](PLAYING_GAMES.md)
+is a proposal.
+
+**Already covered on the gaming branch, no new credit here.**
+`f3d9840` (bird-lean) narrows core descriptions, removes the extra core
+load, uses device records, gates keyboard layouts, defers glyphs, icons and
+microphone work. `c93d18f` lays out startup code and packs relocations.
+`f9ea5e4` addresses heavy core relocations including mGBA and Genesis.
+`b7e1a38` and `d70969a` cover unpacking and last-game reads. Main already
+defers animated menu shaders and device lists and skips the irrelevant
+Mesa workaround directory. None of the host results is an A timing for
+the combined changes.
+
+| System | What travels with the game, what the recordings support |
+|---|---|
+| GB | Plain 256 KiB title. Use the timeline as the shared path control. A BIOS, different palette, battery or resume can change both timing and what first counts as a picture. |
+| SNES | `f-snes`, 6 MiB, warm 1–5. First **plain** buffer 351 median (340–642). The first run had 13 major faults at the late sample. Rows 2–5 have 303–313 from core open to plain buffer against GB's 44–57 on the five repeats. The next buffer is still plain at 490–501 on rows 2–5. All five have `picture: null`. **346 is a buffer time**, as are the quoted cold 1227 and prepared 615 in this series. In warm-12 the long 218 ms gap before video is consistent with the sums targeted by `b414dfe`. That patch also removes clears. No subtraction of 218 from a new build. |
+| GBA | U on A here. `73cca61` allows eligible files to arrive on a worker with mGBA borrowing data. Only a fault that actually stalls a consumer counts. Test raw, zip, patched, RTC and a cartridge that forces copying. The threaded three-image path adds a queue boundary. |
+| NES | U on A here. `ebe640c` selects entries in the cartridge correction database. Preserve a custom database, header corrections and mapper selection. Test a corrected cartridge and an ordinary one. |
+| Mega Drive | U on A here. `8ca0029` already accelerates the required sums, byte order and table work. Check region, save type and first audio on reset and restore. The large relocation count predates the branch. |
+
+GB, SNES, NES and Mega Drive normally use [two images and no video thread](GAMING_STACK.md#retroarch-frame-queue-on-b).
+Keep overrides. In-play button measurements on B cannot stand in for any
+of these launches.
+
+### Which waits count
+
+* **Already concurrent.** The parent restores volume beside the child and
+  monitors it. A `volume.lock` notification at 88 does not end a wait in
+  RetroArch. The service can be running while the PCM is closed. PCM
+  startup continues through frontend work. Count synchronous client waits
+  once, never the codec's full power-up or the lifetime of a helper.
+  A recording of a running PCM says nothing about the first useful sample.
+* **Already concurrent on resume.** The selected battery and clock belong
+  to the loaded cartridge. [Pending state in RAM](../tools/system/bird-handover.h)
+  takes precedence over the older file. Reading, decompressing and checking
+  can proceed beside driver initialization and warmup. At
+  [two video frames](../tools/system/bird-pair.patch) the loop stops advancing
+  if the read is unfinished, still polls input, then
+  [applies on the core thread](../tools/system/bird-resume.h). Only
+  `max(0, ready − warmup end)` plus serial application and the next picture
+  delay the restored view. Keep autosave gated, newer battery progress,
+  conflicting state in a slot, and the original on failure or early exit.
+  The first warmup picture and first restored picture are different endpoints.
+* **Possible after admission.** For independent work of lengths A and B,
+  serial time becomes `max(A, B)` plus overhead. At most `min(A, B)` goes
+  away. Start the private sound client beside video, and prime a covered
+  plane while input and stream setup finish. Wait only at the first actual
+  consumer. Never let a worker mutate the live core or compete for its
+  display. Log loader contention and first audio. Recompute the overlap
+  after every cut.
+* **Before admission.** Storage, profile publication, supervisor adoption
+  and sound-service start can already progress [beside the menu](APPS_READY_PATH.md).
+  On a queued launch count only what is still missing when each gate is
+  reached. Cursor rest establishes no authority over a path, save or pad.
+  A cold cache can benefit from reading bytes, already covered elsewhere.
+  With warm bytes the proposed extra cursor work and its credited gain are
+  both zero.
+
+### What would still have to run
+
+For a warm fresh GB game, **roughly 70 ms to the first game buffer**
+is an optimistic engineering target with a new process, today's admission
+and an already lit 60 Hz panel. **E, no measured post-branch floor.**
+This budget assumes a matching mode and no prior save job.
+
+| Remaining dependency | E |
+|---|---:|
+| Press, live choice, owner and scope to executable open | 10 |
+| Fresh mappings, binding and entry | 12 |
+| Current settings and provider checks after entry | 5 |
+| One core load, options, cartridge, save decision and AV info | 10–15 |
+| Client, input and remaining setup alongside plane initialization and its covered commit | 20 |
+| Claim, first core output and submission | 4 |
+| Average residual phase to content latch | 8 |
+| **Total with that scheduling** | **69–74** |
+
+The first two terms use A's handoff and loader model. The rest are
+allowances to test. Start this parallel interval at AV readiness. In particular, allow 4 ms to submit the covered
+plane, then at most one 16.7 ms refresh for it to latch. It runs beside
+the 20 ms of other work. If a second buffer is ready to queue at 24 ms,
+the covered frame has already latched. Count only the residual phase
+to the next eligible vblank, about 8 ms for uniformly phased launches.
+If the driver waits before preparing the second image, or the audio
+worker is still busy, move the submission time out and round to the next
+eligible refresh again.
+
+This is a scheduling target. The strict bound is causal. With a known
+mode and ready storage it is the live handoff, fresh process and selected
+machine, the last required resource, one real output and the next safe
+scan. There is no guaranteed full refresh of waiting for an arbitrary
+press. A smaller new executable could change the loader term. No evidence
+here establishes a tighter absolute limit.
+For another system replace the core, geometry and queue terms. For resume
+also require the first frame after successful restore. Panel response and
+a game's own blank frames remain outside this numeric target.
+
+## Gaps and the marks A still owes
+
+The [first-game study](LINUX_BEFORE_MENU.md#from-the-menu-to-the-first-game-picture)
+had sound alone. These recordings add a scanout proxy. The reader checks
+the first 360 pixels every 24 rows inside the margins, calling a buffer
+plain if each sampled colour channel spans less than 24. It stops checking
+after 61 changed non-menu samples. It can miss dark or late content and
+accept an overlay. It does not establish a physical switch edge, a first
+core callback, a successful restore or panel light. A null SNES picture is
+a censored observation. The process counters at timeout include play.
+
+**Next measurement, on A only.** Take an untraced control first. Use a
+single monotonic clock and launch ID, bounded in-memory marks drained
+after presentation, with a paired marks-off control. Carry a frame number
+through every queue. Check that the marks themselves leave the distribution unchanged.
+
+| Where | Marks in order |
+|---|---|
+| Input and handoff | Evdev A timestamp, launcher dequeue, queued/replaced/cancelled, storage acknowledged, ROM test, request and resume record complete, launcher exit, supervisor adoption and receipt, limit check, owner entry |
+| Admission | Profile wait begin/end, provider and ownership checks, save adoption and folder completion, service request/ready, fork, scope recorded, gate released, exec and error or fallback |
+| Loader and settings | Exec to frontend entry, map/relocate/constructor boundaries for executable, core and DRI, faults and CPU by thread. Time config validation, parse, effective overrides, selected options and input ready separately |
+| Core and data | Each core open, init, ROM open/read/decompress/patch, first required and last byte, load return, AV info, SRAM/RTC accepted, pending claim or disk, state read/verify end, warmup end, apply result, new save claim |
+| Display and audio | DRM master, driver load, EGL current, initial submit and completion, program cache hit or compile/link, plane test/covered latch. In parallel mark client start/sync, stream ready, route/volume, first submitted samples, PCM running and first audible output |
+| Picture | First poll, first run, first valid video callback, video worker dequeue if any, swap, GPU fence, flip request/result, DRM event sequence and timestamp, matched scanout and first changed light. Repeat for first nonblank game scene and first restored frame |
+
+Correlate known game pixels with the submitted buffer and vblank, then
+film the physical press and panel together or use a synchronized sensor
+at a specified row. Keep blank, repeated, message-only and missed frames.
+Measure fresh and resumed separately across all five cores, at least ten
+alternating warm pairs per comparison, retaining ranges and failures.
+Separate boot-first, queued and cache-miss runs. Record exact build, core,
+content, state, settings, clocks, thermal conditions, route and display.
+Compare build 15 evidence, the integrated control and the gaming changes
+before testing each new row alone, then together.
+
+Verify paired battery, RTC and state bytes, immediate exit, interrupted
+writer and relaunch, changed card or provider, external settings edits,
+updated themes, accessory changes, HDMI and a non-game app before and
+after. Reject slower boot, navigation, first sound, play or exact return.
+Include idle menu memory, wakeups and cancelled launches. A successful
+build or a faster trace alone settles none of these checks.
