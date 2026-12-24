@@ -8,10 +8,16 @@ which of the two kinds of palette is set.
 Memory: numbers a game may set to anything were used as they came. Random lists of commands
 under AddressSanitizer stopped 22 of 230 runs of the ordinary drawing program and 99 of 280 of
 the one for flat pictures, by writing or reading past the console's memory, the texture memory
-or a texture's own. With this none of 1,400 does. Loads end where the memory ends, a texture that
+or a texture's own. With this none of 2,000 does. Loads end where the memory ends, a texture that
 runs over the end of the texture memory goes on at its start, formats and sizes that don't
 exist become the ones the chip takes them for, and a texture dropped from the list isn't used
 again as the second one.
+
+Ogre Battle 64 reads its film back from the picture, so the renderer writes each block there. It
+wrote two bytes a pixel as four: over the picture and as much of the game's own memory behind it
+again, for every picture of the film. The game crashed on C 44 seconds after its start with the
+emulator made for build 20 (December 24, 2026); that this was the reason is likely, not shown.
+Full brightness came out black there as well.
 
 Also: a row's words are turned round by the sum the chip keeps for it, only the part of a row
 that was loaded is written, and a tile's own masks are kept, which an earlier texture's size
@@ -33,6 +39,29 @@ index f33a519..e8d8e27 100644
  	uint32_t shiftt, shifts;
  	float fuls, fult, flrs, flrt;
  	uint32_t uls;                 /* Upper left S - 8:3 */
+diff --git a/Graphics/image_convert.h b/Graphics/image_convert.h
+index a876861..5fb19b6 100644
+--- a/Graphics/image_convert.h
++++ b/Graphics/image_convert.h
+@@ -35,12 +35,12 @@ static INLINE uint16_t YUVtoRGBA16(uint8_t y, uint8_t u, uint8_t v)
+    b       *= 0.125f;
+ 
+    /* clipping the result */
+-   if (r > 32)
+-      r = 32;
+-   if (g > 32)
+-      g = 32;
+-   if (b > 32)
+-      b = 32;
++   if (r > 31)
++      r = 31;
++   if (g > 31)
++      g = 31;
++   if (b > 31)
++      b = 31;
+    if (r < 0)
+       r = 0;
+    if (g < 0)
 diff --git a/gles2n64/src/Textures.c b/gles2n64/src/Textures.c
 index c579f55..dff5190 100644
 --- a/gles2n64/src/Textures.c
@@ -438,7 +467,7 @@ index 7674f21..78a98f0 100644
  }
  
 diff --git a/gles2n64/src/gSP_gles2n64.c b/gles2n64/src/gSP_gles2n64.c
-index 6f74630..fafbae6 100644
+index 6f74630..e987136 100644
 --- a/gles2n64/src/gSP_gles2n64.c
 +++ b/gles2n64/src/gSP_gles2n64.c
 @@ -1046,8 +1046,8 @@ static void _loadSpriteImage(const struct uSprite *_pSprite)
@@ -489,3 +518,95 @@ index 6f74630..fafbae6 100644
     }
  }
  
+@@ -1741,58 +1746,43 @@ static void gln64gSPSetSpriteTile(const struct uObjSprite *_pObjSprite)
+ 	gDP.otherMode.texturePersp = 1;
+ }
+ 
++/* Ogre Battle 64 reads its film back from the picture, so each block of 16x16 is put there. */
+ static void _drawYUVImageToFrameBuffer(const struct ObjCoordinates *_objCoords)
+ {
+-   uint16_t h, w;
+-   uint32_t width, height, *mb, *dst;
+-   struct FrameBuffer *pBuffer;
+-	const uint32_t ulx = (uint32_t)_objCoords->ulx;
+-	const uint32_t uly = (uint32_t)_objCoords->uly;
+-	const uint32_t lrx = (uint32_t)_objCoords->lrx;
+-	const uint32_t lry = (uint32_t)_objCoords->lry;
+-	const uint32_t ci_width = gDP.colorImage.width;
+-	const uint32_t ci_height = gDP.colorImage.height;
+-	if (ulx >= ci_width)
+-		return;
+-	if (uly >= ci_height)
+-		return;
+-	width = 16;
+-	height = 16;
+-	if (lrx > ci_width)
+-		width = ci_width - ulx;
+-	if (lry > ci_height)
+-		height = ci_height - uly;
+-	mb = (uint32_t*)(gfx_info.RDRAM + gDP.textureImage.address); //pointer to the first macro block
+-	dst = (uint32_t*)(gfx_info.RDRAM + gDP.colorImage.address);
+-	dst += ulx + uly * ci_width;
+-
+-	/* YUV macro block contains 16x16 texture. 
+-    * we need to put it in the proper place inside cimg */
+-	for (h = 0; h < 16; h++)
+-   {
+-		for (w = 0; w < 16; w += 2)
++   uint32_t h, w, width, height;
++   const uint32_t *mb;
++   uint16_t *dst;
++   const uint32_t ulx = (uint32_t)_objCoords->ulx;
++   const uint32_t uly = (uint32_t)_objCoords->uly;
++   const uint32_t lrx = (uint32_t)_objCoords->lrx;
++   const uint32_t lry = (uint32_t)_objCoords->lry;
++   const uint32_t ci_width = gDP.colorImage.width;
++   const uint32_t ci_height = gDP.colorImage.height;
++
++   if (ulx >= ci_width || uly >= ci_height)
++      return;
++   width  = lrx > ci_width  ? ci_width  - ulx : 16;
++   height = lry > ci_height ? ci_height - uly : 16;
++   width  = MIN(width, 16);
++   height = MIN(height, 16);
++   if (gDP.textureImage.address + 16 * 16 * 2 > RDRAMSize ||
++         gDP.colorImage.address + (ulx + width + (uly + height - 1) * ci_width) * 2 > RDRAMSize)
++      return;
++
++   mb  = (const uint32_t*)(gfx_info.RDRAM + gDP.textureImage.address);
++   /* Two bytes a pixel */
++   dst = (uint16_t*)(gfx_info.RDRAM + gDP.colorImage.address) + ulx + uly * ci_width;
++
++   for (h = 0; h < height; h++, mb += 8, dst += ci_width)
++      for (w = 0; w + 1 < width; w += 2)
+       {
+-         uint32_t t = *(mb++); //each uint32_t contains 2 pixels
+-         if ((h < height) && (w < width)) //clipping. texture image may be larger than color image
+-         {
+-            uint8_t y0 = (uint8_t)t & 0xFF;
+-            uint8_t v = (uint8_t)(t >> 8) & 0xFF;
+-            uint8_t y1 = (uint8_t)(t >> 16) & 0xFF;
+-            uint8_t u = (uint8_t)(t >> 24) & 0xFF;
+-            *(dst++) = YUVtoRGBA16(y0, u, v);
+-            *(dst++) = YUVtoRGBA16(y1, u, v);
+-         }
+-      }
+-		dst += ci_width - 16;
+-	}
++         const uint32_t t = mb[w >> 1]; /* two pixels */
++         const uint8_t v = (uint8_t)(t >> 8);
++         const uint8_t u = (uint8_t)(t >> 24);
+ 
+-	pBuffer = FrameBuffer_GetCurrent();
+-	if (pBuffer != NULL)
+-   {
+-#if 0
+-		pBuffer->m_isOBScreen = true;
+-#endif
+-   }
++         dst[w]     = YUVtoRGBA16((uint8_t)t, u, v);
++         dst[w + 1] = YUVtoRGBA16((uint8_t)(t >> 16), u, v);
++      }
+ }
+ 
+ void gln64gSPObjRectangle(uint32_t _sp)

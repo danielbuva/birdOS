@@ -220,11 +220,32 @@ def half(scene):
         scene.want(field % 4 * 80, field // 4 * 120, 80, 120, color, f"field {field + 1}")
 
 
+def video(scene):
+    """Ogre Battle 64 lays its film out in blocks of 16x16. For it a renderer puts them into the
+    console's picture as well, and nowhere else: what lies behind that picture is the game's."""
+    line = scene.list
+    line.mode(ONE)
+    picture = scene.keep(bytes(320 * 200 * 4) + struct.pack(">H", texel(GREEN)) * 256)
+    block = scene.keep(struct.pack(">I", 0x80508050) * 128)
+    line.raw(0xE7000000)
+    line.raw(0xFF000000 | 2 << 19 | 319, picture)
+    for x in range(0, 128, 16):
+        blocks = bytearray(piece(block, 0, x // 16 + 1, x, 200))
+        blocks[44] = 1                                      # not colours, brightness and tint
+        line.load_rectangle_r(scene.keep(bytes(blocks)))
+    line.raw(0xE7000000)
+    line.raw(0xFF000000 | 2 << 19 | 319, scene.at.FB)
+    line.load_rectangle(scene.keep(piece(picture + 320 * 200 * 4, 0, 9, 16, 16)))
+    scene.want(16, 16, 16, 16, GREEN, "a texture that lies behind the picture")
+
+
+# By what the cartridge calls itself renderers know a few games.
+CALLED = {"blocks of a film": "OgreBattle64"}
 SCENES = {"plain pieces": plain, "pieces with a matrix": pieces, "chosen lists": chosen,
           "background, copied": full("colour", True), "background, drawn": full("colour", False),
           "background with a palette, copied": full("palette", True), "background with a palette, drawn": full("palette", False),
           "background moved, copied": full("palette", True, 40), "background moved, drawn": full("colour", False, 40),
-          "background twice as large": half}
+          "background twice as large": half, "blocks of a film": video}
 
 
 def compare(frame, wanted):
@@ -264,7 +285,7 @@ def main():
                     scene = Scene(at, version)
                     draw(scene)
                     cartridge = f"{temporary}/scene.z64"
-                    at.cartridge(cartridge, False, "BIRD SPRITES", areas=scene.finish())
+                    at.cartridge(cartridge, False, CALLED.get(name, "BIRD SPRITES"), areas=scene.finish())
                     frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
                     if word.pictures:
                         microcodes.save(frame, word.pictures / f"{renderer}-{version}-{name.replace(' ', '-').replace(',', '')}.png")

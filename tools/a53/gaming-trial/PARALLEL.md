@@ -259,8 +259,12 @@ cut at half here, unfiltered pictures half a texel off, and the fade between cop
 [check-n64-memory.py](../../cloud/check-n64-memory.py) puts random commands between ordinary ones and runs the renderer
 under AddressSanitizer, which stops at the first byte outside its memory. Of 100 runs with Nintendo's usual program 17
 stopped before [parallel-memory.patch](../../system/parallel-memory.patch), of 100 with its program for flat pictures 58.
-With the patch none of 820 does. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
+With the patch none of 1,440 does, with the names of the eight cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
 memory in 9 of 120 and can hang on odd flat pictures. Only the few games in the list use them, and those tried on C did not crash.
+
+One fault stayed inside the console's memory, where no such check sees it: the blocks of Ogre Battle 64's film were
+written twice as large as they are, over the game's own data behind the picture. That is the likely reason for the crash
+on C 44 seconds after the start. "Blocks of a film" in [check-n64-sprites.py](../../cloud/check-n64-sprites.py) shows it.
 
 ## All games at once, without a handheld
 
