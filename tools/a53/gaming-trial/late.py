@@ -1,7 +1,7 @@
 # On the unit, under quiet.sh, with probe2.so as the mode (lab.sh on, shadow.sh on). argv: BLOCK... of late, hidden, queue, shrink, sound, or GAME=ARM,ARM,...
 # Checks B6 and B19 and what the longer queue costs (docs/FRAME_LATENCY.md). Prints one JSON line a launch: late.py late >> late.jsonl, then latesum.py late.jsonl on the host.
 # One launch: 26 s to settle (late reading remembers the slow pictures of the start for 17 s, then climbs 5 ms a second), 40 presses of START, 40 s of play with the card's sound counter, 0.7 s of eight busy processes.
-import json, os, subprocess as sp, sys, threading, time
+import json, os, subprocess as sp, sys, threading, time, zlib
 args = sys.argv[1:]; L = '/run/bird-lab/'; sys.path.insert(0, L)
 SHORT = 'video_threaded = "false"\nvideo_max_swapchain_images = "2"\n'; LATE = 'video_frame_delay_auto = "true"\nvideo_frame_delay = "0"\n'
 SHRINK = SHORT.replace('"2"', '"4"')   # needs a RetroArch of build 19 or newer
@@ -25,8 +25,9 @@ import pace2 as p
 look = True
 E = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir')
 class Watch(p.Watch):
-    '''As in pace2.py with a sixth of the rows: the buffer is slow memory.'''
+    '''As in pace2.py with a sixth of the rows, because the buffer is slow memory, and a checksum for each: something may blink in a paused picture.'''
     def run(s):
+        p.zlib = type('', (), dict(crc32=staticmethod(lambda b: [zlib.crc32(b[i:i+2880]) for i in range(0, len(b), 2880)])))
         p.range = lambda *a: range(a[0], a[1], a[2]*6) if len(a) == 3 else range(*a)
         super().run()
 def body(out):

@@ -258,8 +258,13 @@ Two more things that the numbers so far may hide, and what the trial does about 
 - The probe now also writes the kernel's own time of each flip, and `latesum.py` counts how many refreshes each picture stayed. Late means
   one refresh more than the game's own pace needs.
 - As installed, a thread of its own shows the pictures. The first one queued after a press can then still be the one before it, which makes
-  "as installed" look up to a picture faster than it is. `late.py` now looks at the panel's buffer in every start, and
-  "change", from the press to the first other picture, compares the ways fairly.
+  "as installed" look up to a picture faster than it is. `late.py` now looks at the panel's buffer in every start, row by row, and
+  "change", from the press to the first other picture in the rows that stand still while the game is paused, compares the ways fairly.
+
+Gran Turismo 2 again with the kernel's flip times (C, two starts each, 40 presses a start), still by the first queued picture: as installed 20.8 and 21.3 ms,
+two images 29.0 and 28.8, the queue that shrinks 41.7 and 41.7, before it had time to shrink. Each start showed about 1,615 pictures for one refresh and 393
+for two, none late. The last two ways both draw in the game's own thread, so between them it is fair: the third image costs this game 12.7 ms. How much of the 20.8 is
+the picture before is what "change" has to answer.
 
 Nothing is switched on for these cores until that is measured again.
 
