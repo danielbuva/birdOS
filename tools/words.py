@@ -34,7 +34,8 @@ SCREENS = {
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-licenses.c": "Licenses",
     "tools/system/bird-part.h": "Messages", "tools/system/bird-pair.h": "Play together",
-    "tools/system/bird-playlimit.c": "Screen time limit", "tools/system/bird-run.h": "Messages",
+    "tools/system/bird-playlimit.c": "Screen time limit", "tools/system/bird-players.c": "Players",
+    "tools/system/bird-run.h": "Messages",
     "tools/system/bird-stats.h": "Speed display in a game", "tools/system/bird-store-screen.h": "App store",
     "tools/system/bird-store.h": "App store", "tools/system/bird-together.c": "Play together",
 }
