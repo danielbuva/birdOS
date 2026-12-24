@@ -6,18 +6,21 @@
 <title>birdOS converter</title>
 <link rel="icon" type="image/svg+xml" href="art/happy-turned.svg">
 <style>
-  :root { --bg: #fffaf3; --fg: #2b1a12; --muted: #75604f; --line: #ecdfcf; --card: #fff; --accent: #ff8a3c; --on: #2b1408;
-          --link: #a8470a; --soft: #fff0df; --good: #2e7d43; color-scheme: light dark; }
+  /* The colours and shapes of the release page (site/). */
+  :root { --bg: #F6F9FF; --fg: #0B0D15; --muted: #4B5369; --line: #CBD6EA; --card: #FFF; --edge: #0B0D15; --accent: #FF8A3C; --on: #0B0D15;
+          --link: #1D4DBF; --soft: #FFF1C9; --sky: #CFE0FA; --good: #2E7D4B; --sun: #FFDF8A; color-scheme: light dark;
+          --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #1a1310; --fg: #f6ebe0; --muted: #b9a494; --line: #3b2d25; --card: #241b16; --accent: #ff9a55; --on: #2b1408;
-            --link: #ffb27a; --soft: #35241a; --good: #7fce93; } }
+    :root { --bg: #10152B; --fg: #F6EADB; --muted: #B4BCD8; --line: #36416F; --card: #1A2243; --edge: #F6EADB;
+            --link: #A9C1FF; --soft: #3A3420; --sky: #2C3B7A; --good: #7FD3A0; } }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; font-weight: 700; }
   header button { font-size: .95rem; }
-  h1 { font-size: clamp(1.8rem, 6vw, 2.5rem); letter-spacing: -.03em; line-height: 1.1; margin: 0 0 .6rem; text-wrap: balance; }
+  h1, h2, button, header, dialog h2 { font-family: var(--round); }
+  h1 { font-weight: 800; font-size: clamp(1.8rem, 6vw, 2.5rem); letter-spacing: -.03em; line-height: 1.1; margin: 0 0 .6rem; text-wrap: balance; }
   h1:focus { outline: 0; }
   h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
   p { margin: 0 0 1rem; } .muted { color: var(--muted); } small, .small { font-size: .9rem; }
@@ -25,10 +28,11 @@
   @media (max-width: 30rem) { .bird { width: 5rem; height: 5rem; } }
   input[type=text], select { width: 100%; font: inherit; color: inherit; background: var(--card);
           border: 2px solid var(--line); border-radius: 14px; padding: .6rem .75rem; min-height: 48px; }
-  button { font: inherit; font-weight: 700; min-height: 48px; padding: .6rem 1.3rem; border-radius: 99px;
-           border: 2px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
-  button.main { background: var(--accent); border-color: var(--accent); color: var(--on); }
-  button.link { border: 0; background: none; color: var(--link); padding: .6rem 0; text-decoration: underline; text-underline-offset: .2em; font-weight: 600; }
+  button { font: inherit; font-weight: 700; min-height: 3rem; padding: .55rem 1.2rem; border-radius: 14px;
+           border: 2.5px solid var(--edge); background: transparent; line-height: 1.2; color: var(--fg); cursor: pointer; }
+  button:hover { background: var(--sky); }
+  button.main { background: var(--accent); border-color: #0B0D15; color: var(--on); } button.main:hover { background: #FFA05F; }
+  button.link { font-family: inherit; border: 0; background: none; color: var(--link); padding: .6rem 0; text-decoration: underline; text-underline-offset: .2em; font-weight: 600; }
   a { color: var(--link); }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
@@ -36,8 +40,8 @@
   .panel { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 1rem 1.2rem; margin-bottom: .8rem; }
   .line { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
   .line > div { overflow-wrap: anywhere; } .line button { flex: none; }
-  .pick { display: block; width: 100%; text-align: left; border-radius: 18px; padding: .9rem 1.2rem; margin-bottom: .6rem; }
-  .pick:hover { border-color: var(--accent); } .pick span { display: block; font-weight: 400; color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
+  .pick { display: block; width: 100%; text-align: left; border-radius: 18px; padding: .9rem 1.2rem; margin-bottom: .9rem; background: var(--card); box-shadow: 0 4px 0 var(--edge); font-size: 1.2rem; }
+  .pick:hover { background: var(--card); transform: translateY(-2px); box-shadow: 0 6px 0 var(--edge); } .pick:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); } .pick span { display: block; font: 400 .95rem/1.4 system-ui, sans-serif; margin-top: .2rem; color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
   .wait { display: flex; gap: .8rem; align-items: center; border: 2px dashed var(--line); border-radius: 18px; padding: 1.2rem; color: var(--muted); }
   .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--accent); flex: none; animation: beat 1.6s ease-in-out infinite; }
   @keyframes beat { 50% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
@@ -50,19 +54,21 @@
   .ask label:not(.check) { display: block; font-weight: 600; margin-bottom: .4rem; }
   .check { display: flex; gap: .7rem; align-items: start; cursor: pointer; }
   .check input { width: 1.3rem; height: 1.3rem; margin: .15rem 0 0; flex: none; accent-color: var(--accent); }
-  progress { width: 100%; height: 1rem; accent-color: var(--accent); }
-  #error { background: var(--soft); border: 2px solid var(--accent); border-radius: 18px; padding: .8rem 1.2rem; margin: 1rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+  progress { appearance: none; width: 100%; height: 1rem; border: 0; border-radius: 99px; background: var(--line); overflow: hidden; }
+  ::-webkit-progress-bar { background: var(--line); border-radius: 99px; } ::-webkit-progress-value { background: var(--accent); border-radius: 99px; } ::-moz-progress-bar { background: var(--accent); }
+  #asks { clear: both; }
+  #error { background: var(--soft); border-radius: 14px; padding: .8rem 1.1rem; margin: 1rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
   #error:empty { display: none; }
   ol.steps { list-style: none; padding: 0; margin: 0 0 1.2rem; }
   ol.steps li { padding: .3rem 0 .3rem 1.8rem; color: var(--muted); position: relative; } ol.steps li.now { color: var(--fg); font-weight: 700; }
   ol.steps li::before { position: absolute; left: 0; content: "○"; } ol.steps li.past::before { content: "✓"; color: var(--good); } ol.steps li.now::before { content: "●"; color: var(--accent); }
-  .pill { font-size: .8rem; font-weight: 700; background: var(--soft); color: var(--link); border-radius: 99px; padding: .15rem .6rem; vertical-align: middle; letter-spacing: 0; white-space: nowrap; }
-  dialog { border: 2px solid var(--line); border-radius: 22px; background: var(--bg); color: var(--fg); width: min(40rem, calc(100vw - 2rem)); padding: 1.2rem; }
-  dialog::backdrop { background: rgba(20, 10, 5, .5); }
+  .pill { font: 600 .8rem/1.3 system-ui, sans-serif; color: var(--muted); border: 1.5px solid var(--line); border-radius: 99px; padding: .08rem .5rem; vertical-align: middle; letter-spacing: 0; white-space: nowrap; }
+  dialog { border: 2.5px solid var(--edge); border-radius: 20px; background: var(--bg); color: var(--fg); width: min(40rem, calc(100vw - 2rem)); padding: 1.2rem; }
+  dialog::backdrop { background: rgba(11, 13, 21, .55); }
   dialog h2 { margin-top: 0; } #places { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
-  #places button { min-height: 40px; padding: .3rem .9rem; font-size: .9rem; font-weight: 600; }
+  #places button { min-height: 40px; padding: .3rem .9rem; font-size: .92rem; border: 2px solid var(--line); border-radius: 99px; background: var(--card); }
   #entries { border: 2px solid var(--line); border-radius: 14px; background: var(--card); height: min(20rem, 45vh); overflow-y: auto; }
-  #entries button { display: flex; justify-content: space-between; gap: 1rem; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; min-height: 44px; }
+  #entries button { display: flex; justify-content: space-between; gap: 1rem; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; font: 500 1rem/1.3 system-ui, sans-serif; min-height: 44px; }
   #entries button span:first-child { overflow-wrap: anywhere; } #entries button.file { font-weight: 700; }
   #entries p { padding: 1rem; margin: 0; }
 </style>
@@ -226,9 +232,10 @@ async function fresh() {
 }
 async function findBird() {
   $('bird').textContent = 'Looking for birdOS…';
-  const b = await ask('birdos').catch(e => ({files: [], problem: e.message}));
-  offer = b.offer && b.offer.ready ? b.offer : null;
-  if (!image) for (const f of b.files) { if (await preview(f.path).then(() => 1, () => 0)) { image = f.path; break; } }
+  for (const f of await ask('birdos')) if (await preview(f.path).then(() => 1, () => 0)) { image = f.path; draw(); break; }
+  const b = await ask('offer').catch(e => ({problem: e.message}));
+  offer = b.ready ? b : null;
+  if (section !== 'found') return;
   draw();
   if (!image && !offer) $('birdnote').replaceChildren(el('p', b.problem ? 'The birdOS page could not be reached. If you have the birdOS file, choose it.' : 'The download is coming soon. If you already have a birdOS file, choose it.', 'small muted'));
 }

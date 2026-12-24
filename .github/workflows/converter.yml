@@ -1,0 +1,61 @@
+name: Converter on Mac, Windows and Linux
+
+# By hand only. Made-up cards and a stand-in for birdOS, attached as drives on
+# each system. Nothing built here is kept or offered to anyone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang llvm e2fsprogs exfatprogs exfat-fuse mtools dosfstools fdisk
+          python3 -m pip install --break-system-packages FATtools==1.1.23
+          python3 kernel/rocknix/tests/test-converter.py --make "$PWD/cards"
+          python3 converter/package.py "$PWD/apps"
+          mkdir linux && tar -xzf apps/birdOS-converter-linux-x86_64.tar.gz -C linux
+          sudo sh converter/check-linux.sh "$PWD/linux/birdOS-converter" "$PWD/cards"
+      - uses: actions/upload-artifact@v4
+        with: { name: cards, path: cards, retention-days: 1 }
+
+  windows:
+    needs: cards
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - uses: actions/download-artifact@v4
+        with: { name: cards, path: cards }
+      - shell: pwsh
+        run: |
+          cd converter; go build -ldflags "-H=windowsgui" -o ../bird-converter.exe .; cd ..
+          python -c "import glob,gzip,shutil; [shutil.copyfileobj(gzip.open(p), open(p[:-3], 'wb')) for p in glob.glob('cards/*.card.gz')]"
+          ./converter/check-windows.ps1 "$PWD/bird-converter.exe" "$PWD/cards"
+
+  mac:
+    needs: cards
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - uses: actions/download-artifact@v4
+        with: { name: cards, path: cards }
+      - run: |
+          brew install llvm
+          PATH="$(brew --prefix llvm)/bin:$PATH" python3 converter/package.py "$PWD/apps"
+          ditto -x -k apps/birdOS-converter-mac.zip app
+          codesign --verify --strict --verbose=2 "app/birdOS converter.app"
+          sh converter/check-mac.sh "$PWD/app/birdOS converter.app/Contents/MacOS/bird-converter" "$PWD/cards"

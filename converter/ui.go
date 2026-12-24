@@ -390,17 +390,16 @@ func (s *server) handler() http.Handler {
 		}
 		return browse(j.Folder, j.Kind)
 	})
-	api("birdos", func(*json.Decoder) (any, error) {
-		out := map[string]any{"files": images(), "offer": nil}
-		if o, err := offered(); err != nil {
-			out["problem"] = err.Error()
-		} else {
-			s.mu.Lock()
-			s.offer = o
-			s.mu.Unlock()
-			out["offer"] = map[string]any{"version": o.Version, "ready": o.Download != nil}
+	api("birdos", func(*json.Decoder) (any, error) { return images(), nil })
+	api("offer", func(*json.Decoder) (any, error) {
+		o, err := offered()
+		if err != nil {
+			return nil, err
 		}
-		return out, nil
+		s.mu.Lock()
+		s.offer = o
+		s.mu.Unlock()
+		return map[string]any{"version": o.Version, "ready": o.Download != nil}, nil
 	})
 	api("get", func(d *json.Decoder) (any, error) {
 		var j struct{ Needs []Need }
