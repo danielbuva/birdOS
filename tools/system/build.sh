@@ -194,9 +194,7 @@ case "$cmd" in
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
         done
         # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
-        extra+=(-v "$repo/tools/phone:/phone:ro")
-        # The menu's words in other languages (docs/MENU.md).
-        extra+=(-v "$repo/generate-launcher-menu.py:/kit/generate-launcher-menu.py:ro") ;;
+        extra+=(-v "$repo/tools/phone:/phone:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
@@ -418,6 +416,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
+    -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \

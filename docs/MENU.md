@@ -262,40 +262,16 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## Languages
 
-Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). **Manage > System > Language**: English, Spanish or Brazilian Portuguese.
-The whole menu changes with the press. Names of games, folders and installed apps stay as they are, and so do
-the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messages and the apps.
-
-- **English costs nothing.** The program holds English only. Another language is one file of 2 KB in SYSTEM,
-  `/usr/share/bird-menu/es`, read once the card is there. The menu after a game knows the language from the menu before it: in
-  English it reads nothing more, in another language it reads that file before its first picture.
-- **A cold start draws its first picture in English**, because no file can be read yet, and changes when the card is there, like
-  changed [tiles](#tiles). On A that is about 0.3 s later, and the screen lights in between (estimate). [The register](#the-first-picture) that would
-  cure the tiles has room for a language too.
-- **The texts** are in [launcher/menu-text](../launcher/menu-text), one file for each language: the English text, a tab, the translation. The words the
-  menu says besides its rows are the last part of `menu.tsv`. The generator refuses a missing text, one that doesn't fit, one the menu no longer has, and a mark on
-  a word in the help line, which has no room for it.
-- **To add a language:** its file, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the launcher's font.
-  The console build writes the files with `generate-launcher-menu.py --languages`.
-- **Hidden until a reader has checked it** (dani): a file without a line in `menu.tsv` is checked like the others and goes into no build.
-  French, German, Italian, Russian, Chinese (simplified), Japanese and Korean wait this way. Our translations, nobody who reads
-  them has seen them. To release one, add its line, with its name in Latin letters: the English menu has no other letters.
-- **A file of another build** changes nothing: it carries the identity of the English texts. The menu then stays as it was and says that the setting was not saved.
-- **Russian, Chinese, Japanese and Korean** bring their letters in their own file (about 7 KB for Chinese), so the other
-  languages carry none. Russian letters are five by seven like ours. The others are 12 by 12, drawn at two screen dots each, and
-  take two letter cells, so a row holds nine. They come from [glyphs.txt](../launcher/menu-text/glyphs.txt): after a text changes,
-  run `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)). In English the menu pays one test per letter drawn
-  and about 1 KB of program (compiled, not timed on a device).
-- **For the reader to judge:** the wide characters stand apart, the name down the side lies on its side like the Latin ones,
-  and Japanese uses the Chinese shapes of the shared characters.
-- Spanish and Portuguese are ours too and no native speaker has read them.
+**Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
+and a press passes over the ones it doesn't. The design, the file and how to add texts are in
+[LANGUAGES](LANGUAGES.md).
 
 ## Locking the menu
 
 Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 
-**Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it. There is
-no code, so none can be forgotten. **Manage > System > Lock mode** says which of the two the buttons turn on:
+**Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
+**Manage > System > Lock mode** says which of the two the buttons turn on:
 
 | | Kiosk (the usual one) | Kids |
 | --- | --- | --- |
@@ -313,8 +289,15 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
   there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
-- **Not locked yet:** RetroArch's own menu inside a game, where settings and save states can be changed, and the menus of PSP,
-  DS and ports. A theme that isn't our menu doesn't know the chord. The themes are under Manage, so a locked menu can't switch to one.
+- **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
+  PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
+- **Unlock code** (Manage > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
+  the D-pad, L1 or R1. Unlocking then asks for the same four after the chord. A wrong one stays locked, Select or Menu gives up.
+  It is kept in `Bird/state/lock-code`. It stops a child who has seen the buttons, not someone with a computer.
+- **A forgotten code:** hold L2+R2 as it starts (the card shows up on a computer) and delete `Bird/state/lock` and
+  `Bird/state/lock-code`.
+- **Not locked yet:** the menus of ports. A theme that isn't our menu doesn't know the chord. The themes are under
+  Manage, so a locked menu can't switch to one.
 
 ## For another frontend
 

@@ -3,9 +3,11 @@
  * Playtime and screen time (docs/PLAYTIME.md). Runs only when someone asks:
  * it reads the journal the base writes, keeps its own totals and exits.
  *
- *   bird-playtime report   totals as tab-separated lines
- *   bird-playtime left     seconds left today; exit 10 when time is up
- *
+ *   bird-playtime report           totals as tab-separated lines
+ *   bird-playtime history day|week|month
+ *                                  what was played, newest period first
+ *   bird-playtime year YYYY        a year in review, as tab-separated lines
+ *   bird-playtime left             seconds left today; exit 10 when time is up
  *
  * With PLAYTIME_LIBRARY the screen (screen.c) and the base's limit program
  * include this file for the same counting.
@@ -32,8 +34,6 @@
 #define ROMS "/storage/roms/"
 #define TIME_UP 10
 #define PLAUSIBLE 1767225600LL          /* 2026-01-01: below this the clock is wrong */
-#define KEEP_TITLE_DAYS 62
-#define KEEP_DAYS 400
 #define KEEP_BOOTS 128
 #define TRIM_BYTES (32 * 1024)
 
@@ -47,7 +47,9 @@
 } while (0)
 
 struct day { int date; long screen, play; };
-struct title { char *path; long total, sessions; long long last; };
+/* path: the game's address, with "@id " in front for anyone but the first
+ * person of the handheld. first and last: when a start was, 0 unknown. */
+struct title { char *path; long total, sessions; long long last, first; };
 struct title_day { int date; long seconds; char *path; };
 struct boot { char id[9]; };
 
@@ -66,6 +68,12 @@ struct spans { struct span *at; size_t n, cap; };
 
 static const char *state_dir, *home_dir;
 static char current_boot[9];
+/* Set where a game is about to start, for the limit: count the screen time,
+ * read no history and write nothing. */
+static bool read_only;
+/* Whose history is shown, and whose starts the journal marks with "u": "" is
+ * the first person of the handheld. */
+static char person[17];
 static long now_up;
 static long long now_epoch;
 
@@ -121,7 +129,7 @@ static struct title *title_of(const char *path)
     for (size_t i = 0; i < totals.titles.n; i++)
         if (!strcmp(totals.titles.at[i].path, path))
             return &totals.titles.at[i];
-    PUSH(totals.titles, ((struct title){ strdup(path), 0, 0, 0 }));
+    PUSH(totals.titles, ((struct title){ strdup(path), 0, 0, 0, 0 }));
     return &totals.titles.at[totals.titles.n - 1];
 }
 
@@ -160,19 +168,22 @@ static void load_totals(void)
         long a, b;
         long long last;
         struct boot boot;
+        /* The limit needs the days only, so a long history costs a start nothing. */
+        if (read_only && *line != 'b' && *line != 'd')
+            continue;
         if (sscanf(line, "b %8s", boot.id) == 1)
             PUSH(totals.folded, boot);
         else if (sscanf(line, "d %d %ld %ld", &date, &a, &b) == 3) {
-            struct day *d = day_of(date);
-            d->screen = a;
-            d->play = b;
+            PUSH(totals.days, ((struct day){ date, a, b }));
         } else if (sscanf(line, "t %ld %ld %lld %n", &a, &b, &last, &at) == 3 && at && line[at]) {
             struct title *t = title_of(line + at);
             t->total = a;
             t->sessions = b;
             t->last = last;
-        } else if (sscanf(line, "p %d %ld %n", &date, &a, &at) == 2 && at && line[at])
-            add_title_day(date, line + at, a);
+        } else if (sscanf(line, "p %d %ld %n", &date, &a, &at) == 2 && at && line[at]) {
+            PUSH(totals.title_days, ((struct title_day){ date, a, strdup(line + at) }));
+        } else if (sscanf(line, "f %lld %n", &last, &at) == 1 && at && line[at])
+            title_of(line + at)->first = last;
     }
     free(text);
 }
@@ -193,7 +204,7 @@ static int date_of(long long epoch, long long *next)
     return date;
 }
 
-static int days_before(long long epoch, int days)
+static int __attribute__((unused)) days_before(long long epoch, int days)
 {
     return date_of(epoch - days * 86400LL, NULL);
 }
@@ -282,24 +293,43 @@ static void add_boot(const char *id, bool live)
     awake(0, last, &sleeps, clock, offset, NULL, true);
 
     const struct event *open = NULL;
+    /* "u" names who the next start is, when it is not the first person. */
+    const char *next = "", *who = "";
     for (size_t i = 0; i <= events.n; i++) {
         const struct event *e = i < events.n ? &events.at[i] : NULL;
+        if (e && !strcmp(e->boot, id) && e->type == 'u') {
+            next = e->rest;
+            continue;
+        }
         if (e && (strcmp(e->boot, id) || (e->type != 'g' && e->type != 'e')))
             continue;
         if (open) {
             /* A start with no end before the next one: it ended no later. */
             long end = e ? e->up : last;
             if (!strncmp(open->rest, ROMS, sizeof(ROMS) - 1)) {
-                struct title *t = title_of(open->rest);
+                char key[1100];
+                snprintf(key, sizeof(key), "%s%s%s%s", *who ? "@" : "", who, *who ? " " : "",
+                         open->rest);
+                struct title *t = title_of(key);
                 t->sessions++;
-                if (clock && offset + open->up > t->last)
-                    t->last = offset + open->up;
-                awake(open->up, end, &sleeps, clock, offset, open->rest, false);
+                if (clock) {
+                    long long start = offset + open->up;
+                    if (start > t->last)
+                        t->last = start;
+                    if (!t->first || start < t->first)
+                        t->first = start;
+                }
+                awake(open->up, end, &sleeps, clock, offset, key, false);
             }
             open = NULL;
         }
-        if (e && e->type == 'g' && *e->rest)
-            open = e;
+        if (e && e->type == 'g') {
+            if (*e->rest) {
+                open = e;
+                who = next;
+            }
+            next = "";
+        }
     }
     free(sleeps.at);
 }
@@ -320,7 +350,7 @@ static char *load_journal(size_t *size)
         int at = 0;
         *end = 0;
         if (sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 ||
-            !strchr("geswaq", e.type) || line[1] != ' ' || strlen(e.boot) != 8 ||
+            !strchr("geswaqu", e.type) || line[1] != ' ' || strlen(e.boot) != 8 ||
             e.up < 0 || e.up > 366 * 86400L)
             continue;
         e.rest = line + at + (line[at] == ' ');
@@ -351,33 +381,28 @@ static bool save_totals(void)
     FILE *f = open_memstream(&text, &size);
     if (!f)
         return false;
-    int old_day = now_epoch >= PLAUSIBLE ? days_before(now_epoch, KEEP_DAYS) : 0;
-    int old_title = now_epoch >= PLAUSIBLE ? days_before(now_epoch, KEEP_TITLE_DAYS) : 0;
     fputs("bird-playtime 1\n", f);
     size_t first = totals.folded.n > KEEP_BOOTS ? totals.folded.n - KEEP_BOOTS : 0;
     for (size_t i = first; i < totals.folded.n; i++)
         fprintf(f, "b %s\n", totals.folded.at[i].id);
     for (size_t i = 0; i < totals.days.n; i++) {
         struct day *d = &totals.days.at[i];
-        if (!d->date || d->date >= old_day)
-            fprintf(f, "d %d %ld %ld\n", d->date, d->screen, d->play);
+        fprintf(f, "d %d %ld %ld\n", d->date, d->screen, d->play);
     }
     for (size_t i = 0; i < totals.titles.n; i++) {
         struct title *t = &totals.titles.at[i];
         fprintf(f, "t %ld %ld %lld %s\n", t->total, t->sessions, t->last, t->path);
+        if (t->first)
+            fprintf(f, "f %lld %s\n", t->first, t->path);
     }
     for (size_t i = 0; i < totals.title_days.n; i++) {
         struct title_day *d = &totals.title_days.at[i];
-        if (d->date >= old_title)
-            fprintf(f, "p %d %ld %s\n", d->date, d->seconds, d->path);
+        fprintf(f, "p %d %ld %s\n", d->date, d->seconds, d->path);
     }
     bool ok = !fclose(f) && store("playtime-totals", text, size);
     free(text);
     return ok;
 }
-
-/* Set where a game is about to start: count, but write nothing. */
-static bool read_only;
 
 /* Count the finished boots the totals don't hold yet. */
 static bool add_finished(void)
@@ -433,6 +458,13 @@ static void read_now(void)
     else if ((f = fopen("/proc/sys/kernel/random/boot_id", "r"))) {
         if (fgets(text, sizeof(text), f))
             snprintf(current_boot, sizeof(current_boot), "%.8s", text);
+        fclose(f);
+    }
+    /* The person chosen now (Bird/state/player). No file, or 1: the first. */
+    *person = 0;
+    if ((f = fopen(file_path("player"), "r"))) {
+        if (fscanf(f, "%16[a-z0-9]", person) != 1 || !strcmp(person, "1"))
+            *person = 0;
         fclose(f);
     }
     struct timespec up = {0};
@@ -557,6 +589,8 @@ static long __attribute__((unused)) seconds_left(void)
 }
 
 #ifndef PLAYTIME_LIBRARY
+#include "past.h"
+
 static void report(void)
 {
     bool clock = now_epoch >= PLAUSIBLE;
@@ -568,6 +602,9 @@ static void report(void)
     }
     for (size_t i = 0; i < totals.titles.n; i++) {
         struct title *t = &totals.titles.at[i];
+        const char *path = mine(t->path);
+        if (!path)
+            continue;
         long day = 0, seven = 0;
         for (size_t j = 0; clock && j < totals.title_days.n; j++) {
             struct title_day *d = &totals.title_days.at[j];
@@ -578,26 +615,64 @@ static void report(void)
             if (d->date >= week)
                 seven += d->seconds;
         }
-        const char *system = t->path + sizeof(ROMS) - 1;
+        const char *system = path + sizeof(ROMS) - 1;
         printf("game\t%ld\t%ld\t%ld\t%ld\t%lld\t%.*s\t%s\n", t->total, day, seven, t->sessions,
-               t->last, (int)strcspn(system, "/"), system, t->path);
+               t->last, (int)strcspn(system, "/"), system, path);
     }
+}
+
+static void history(enum by by)
+{
+    build_past(by);
+    for (size_t i = 0; i < past.n; i++) {
+        const struct past *p = &past.at[i];
+        printf("period\t%d\t%ld\n", p->start, p->play);
+        build_played(p->start, period_end(p->start, by));
+        for (size_t j = 0; j < played.n; j++)
+            printf("game\t%ld\t%s\n", played.at[j].seconds, played.at[j].path);
+    }
+}
+
+static void year(int which)
+{
+    struct year y = year_stats(which);
+    printf("year\t%d\t%ld\t%d\t%d\t%d\t%d\t%s\n", which, y.play, y.games, y.days, y.new_games,
+           y.streak, y.system);
+    for (int m = 0; m < 12; m++)
+        printf("month\t%d\t%ld\n", m + 1, y.month[m]);
+    for (size_t j = 0; j < played.n; j++)
+        printf("game\t%ld\t%s\n", played.at[j].seconds, played.at[j].path);
 }
 
 int main(int argc, char **argv)
 {
-    if (argc != 2 || (strcmp(argv[1], "report") && strcmp(argv[1], "left"))) {
-        fputs("usage: bird-playtime report|left\n", stderr);
+    static const char *const spans[] = { "day", "week", "month" };
+    const char *verb = argc > 1 ? argv[1] : "";
+    int by = 0, which = 0;
+    while (argc == 3 && by < BYS && strcmp(argv[2], spans[by]))
+        by++;
+    if (argc == 3)
+        which = atoi(argv[2]);
+    bool ok = argc == 2 ? !strcmp(verb, "report") || !strcmp(verb, "left") :
+              argc == 3 && ((!strcmp(verb, "history") && by < BYS) ||
+                            (!strcmp(verb, "year") && which > 0));
+    if (!ok) {
+        fputs("usage: bird-playtime report|left|history day|week|month|year YYYY\n", stderr);
         return 2;
     }
     read_now();
     collect();
-    if (!strcmp(argv[1], "report")) {
+    if (!strcmp(verb, "report"))
         report();
-        return fflush(stdout) ? 1 : 0;
+    else if (!strcmp(verb, "history"))
+        history(by);
+    else if (!strcmp(verb, "year"))
+        year(which);
+    else {
+        long left = seconds_left();
+        printf("%ld\n", left);
+        return left ? 0 : TIME_UP;
     }
-    long left = seconds_left();
-    printf("%ld\n", left);
-    return left ? 0 : TIME_UP;
+    return fflush(stdout) ? 1 : 0;
 }
 #endif

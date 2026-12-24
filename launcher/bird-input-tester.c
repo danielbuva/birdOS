@@ -1036,7 +1036,15 @@ static void draw_character(int x, int y, char c, int scale, u32 color) {
                           scale, scale, color);
 }
 
+#include "bird-label.h"
+#include "bird-words.h"
+
 static void draw_text(int x, int y, const char *text, int scale, u32 color) {
+    /* This face has plain capitals only, so a translation uses the label face. */
+    if (words_of(text) != text) {
+        label_text(x, y, text, scale, color);
+        return;
+    }
     while (*text) {
         draw_character(x, y, *text++, scale, color);
         x += 6 * scale;
@@ -1435,8 +1443,6 @@ static int open_gamepad(void) {
                          O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 }
 
-#include "bird-label.h"
-
 /* One page of a message whose lines are already wrapped to fit
  * (bird-port-notice.py). Returns whether another page follows. */
 #define NOTICE_ROWS 13
@@ -1522,7 +1528,7 @@ static void draw_battery_settings(const struct battery_settings *settings,
             (row == 0 ? percent : (settings->passthrough ? "ON" : "OFF"));
         rectangle(88, y, 544, 60, row == selected ? paper : panel);
         draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "USB PASSTHROUGH", 3, ink);
-        draw_text(608 - 18 * string_length(value), y + 19, value, 3, ink);
+        draw_text(608 - 18 * words_length(value), y + 19, value, 3, ink);
     }
     rectangle(88, 319, 544, 48, panel);
     draw_text(108, 334, status, 2, paper);
@@ -1787,7 +1793,41 @@ static void application(void) {
 }
 
 static void start_c(u64 *stack) __attribute__((used, noinline, noreturn));
+#ifndef BIRD_LANGUAGE_PATH
+#define BIRD_LANGUAGE_PATH "/storage/bird-data/Bird/state/language"
+#endif
+#ifndef BIRD_WORDS_DIR
+#define BIRD_WORDS_DIR "/storage/bird-data/Bird/languages/"
+#endif
+
+/* A file of up to size bytes, or -1. */
+static long read_words_file(const char *path, char *out, u64 size) {
+    long fd = sys_open(path, O_RDONLY | O_CLOEXEC), total = 0, got;
+    if (fd < 0) return -1;
+    while ((u64)total < size && (got = sys_read((int)fd, out + total, size - (u64)total)) > 0)
+        total += got;
+    sys_close((int)fd);
+    return total;
+}
+
+/* The menu's language for these screens (docs/LANGUAGES.md). English has no
+ * catalogue, so then only the setting is read. */
+static __attribute__((noinline)) void words_start(void) {
+    static char file[131072];
+    char path[sizeof(BIRD_WORDS_DIR) + 24] = BIRD_WORDS_DIR;
+    char code[8];
+    long size = read_words_file(BIRD_LANGUAGE_PATH, code, sizeof(code) - 1U);
+    u32 at = sizeof(BIRD_WORDS_DIR) - 1U;
+    for (long i = 0; i < size && code[i] >= 'a' && code[i] <= 'z'; i++) path[at++] = code[i];
+    if (at == sizeof(BIRD_WORDS_DIR) - 1U) return;
+    for (const char *end = ".birdlang"; *end;) path[at++] = *end++;
+    path[at] = 0;
+    size = read_words_file(path, file, sizeof(file));
+    if (size > 0) (void)words_file(file, size);
+}
+
 static void start_c(u64 *stack) {
+    words_start();
     if (stack[0] == 2U && strings_equal((const char *)stack[2], "--battery-settings"))
         battery_application();
     else if ((stack[0] == 2U || stack[0] == 3U) &&

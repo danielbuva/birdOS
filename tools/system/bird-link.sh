@@ -6,8 +6,10 @@
 #
 #   bird-link host CODE          open a network of our own
 #   bird-link join CODE          join the other handheld's
-#   bird-link wait               until the other game is listening
-#   bird-link session host|join netplay|cable ROM
+#   bird-link lan                use the Wi-Fi network this handheld has saved
+#   bird-link wait [ADDRESS]     until the other game is listening
+#   bird-link session host|join netplay|cable|adhoc ROM [ADDRESS]
+#   bird-link tidy               undo what a cut-off session left behind
 #   bird-link stop               everything off again
 
 set -u
@@ -29,9 +31,11 @@ TRIES=${BIRD_LINK_TRIES:-150}
 DEV=wlan0
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
-# The same three digits for each part, as Gambatte's twelve options want them.
-HOST_DIGITS=010042042001
 PORT=55435
+PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
+# Tries at the password before the link closes.
+GUESSES=5
+GRACE=${BIRD_LINK_GRACE:-3}
 # The name says nothing: the code on the host's screen is the password.
 SSID=birdOS-link
 
@@ -59,6 +63,30 @@ address() {
 	"$IP" addr add "$1/24" dev "$DEV" && "$IP" link set "$DEV" up
 }
 
+joined() { [[ $("$IW" dev "$DEV" station dump 2>/dev/null) == *authorized:*yes* ]]; }
+
+# Counts who knocks. After a few with nobody let in, the access point goes down
+# and the host's screen asks for A, which opens it again under a new code. It
+# sleeps on the kernel's events, so it costs a running game nothing.
+guard() {
+	local line tries=0 events
+	exec 3< <(exec "$IW" event)
+	events=$!
+	trap 'kill "$events" 2>/dev/null' EXIT
+	trap 'exit 0' TERM
+	while read -r line <&3; do
+		[[ $line == "$DEV"*"new station "* ]] || continue
+		(( ++tries >= GUESSES )) || continue
+		# The last may be the right one, still shaking hands.
+		sleep "$GRACE"
+		joined && return 0
+		"$IWCTL" ap "$DEV" stop || :
+		: >"$RUN/locked"
+		say guard=closed
+		return 0
+	done
+}
+
 host() {
 	radio_up || return
 	"$IWCTL" device "$DEV" set-property Mode ap || return 1
@@ -70,6 +98,9 @@ host() {
 		"pidfile $RUN/udhcpd.pid" "lease_file $RUN/udhcpd.leases" "option subnet 255.255.255.0" >"$RUN/udhcpd.conf" || return 1
 	: >"$RUN/udhcpd.leases"
 	"$UDHCPD" -S "$RUN/udhcpd.conf" || say dhcp=unavailable
+	rm -f "$RUN/locked"
+	guard </dev/null &
+	printf '%s\n' "$!" >"$RUN/guard.pid"
 	say host=up
 }
 
@@ -80,11 +111,19 @@ join() {
 	forget
 	for ((i = 0; i < TRIES; i++)); do
 		[ "$((i % 10))" -ne 0 ] || "$IWCTL" station "$DEV" scan >/dev/null 2>&1 || :
-		if "$IWCTL" --passphrase "birdlink-$1" station "$DEV" connect "$SSID" >/dev/null 2>&1; then
-			address "$GUEST_ADDRESS" || return 1
-			awake
-			say join=up
-			return 0
+		if [[ $("$IWCTL" station "$DEV" get-networks 2>/dev/null) == *"$SSID"* ]]; then
+			# Twice only: the host counts every try.
+			for ((i = 0; i < 2; i++)); do
+				if "$IWCTL" --passphrase "birdlink-$1" station "$DEV" connect "$SSID" >/dev/null 2>&1; then
+					address "$GUEST_ADDRESS" || return 1
+					awake
+					say join=up
+					return 0
+				fi
+				sleep 1
+			done
+			say join=refused
+			return 1
 		fi
 		sleep 0.2
 	done
@@ -92,11 +131,32 @@ join() {
 	return 1
 }
 
+# The fallback where the radio cannot host: both on one network, the one saved
+# under Manage > Network > Wi-Fi (a router or a phone's hotspot).
+lan() {
+	local here
+	mkdir -p "$RUN" || return 1
+	rm -f "$RUN/address"
+	: >"$RUN/lan"
+	"$NETWORK" start || { say lan=offline; return 69; }
+	here=$("$IP" -4 -o addr show dev "$DEV")
+	here=${here#* inet }
+	here=${here%%/*}
+	ipv4 "$here" || { say lan=no-address; return 69; }
+	printf '%s\n' "$here" >"$RUN/address"
+	awake
+	say lan=up
+}
+
+ipv4() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
+
 # RetroArch gives up when nobody listens yet, so the guest's game starts only
 # once the host's does. The host drops this short connection.
 wait_host() {
+	local other=$1
+	ipv4 "$other" || return 2
 	for ((i = 0; i < TRIES * 4; i++)); do
-		if (exec 3<>"/dev/tcp/$HOST_ADDRESS/$PORT") 2>/dev/null; then
+		if (exec 3<>"/dev/tcp/$other/$PORT") 2>/dev/null; then
 			return 0
 		fi
 		sleep 0.2
@@ -105,11 +165,48 @@ wait_host() {
 	return 1
 }
 
+# PPSSPP has its own local play: two keys say who serves and where. Only those
+# lines are touched, and the old ones come back after the game.
+psp_keys='^(EnableWlan|EnableAdhocServer|proAdhocServer|MacAddress)[ =]'
+
+# psp_write NEW_LINES: the settings file with those four keys replaced.
+psp_write() {
+	awk -v keys="$psp_keys" -v add="$1" '
+		function give() { while ((getline line < add) > 0) print line; given = 1 }
+		/^\[/ { inside = ($0 ~ /^\[Network\]/); print; if (inside) give(); next }
+		inside && $0 ~ keys { next }
+		{ print }
+		END { if (!given) { print "[Network]"; give() } }
+	' "$PSP_INI" >"$PSP_INI.new" && sync "$PSP_INI.new" && mv -f "$PSP_INI.new" "$PSP_INI"
+}
+
+psp_restore() {
+	[ -f "$PSP_INI.bird-link" ] || return 0
+	psp_write "$PSP_INI.bird-link" && rm -f "$PSP_INI.bird-link" && sync
+}
+
+psp_session() {
+	local role=$1 server=$2 serve=False mac=02:62:69:72:64:02
+	[ "$role" != host ] || { serve=True; mac=02:62:69:72:64:01; }
+	[ -f "$PSP_INI" ] || return 1
+	psp_restore || return 1
+	awk -v keys="$psp_keys" '/^\[/ { inside = ($0 ~ /^\[Network\]/) } inside && $0 ~ keys' \
+		"$PSP_INI" >"$PSP_INI.bird-link" && sync "$PSP_INI.bird-link" || return 1
+	printf '%s\n' 'EnableWlan = True' "EnableAdhocServer = $serve" "proAdhocServer = $server" \
+		"MacAddress = $mac" >"$RUN/psp.ini" && psp_write "$RUN/psp.ini"
+}
+
 # What run-content.sh adds to the one game named here. Saves: docs/NETPLAY.md.
 session() {
-	local role=$1 kind=$2 rom=$3
-	case "$role:$kind" in host:netplay|join:netplay|host:cable|join:cable) ;; *) return 2 ;; esac
+	local role=$1 kind=$2 rom=$3 server=$4 part digits=
+	case "$role:$kind" in host:netplay|join:netplay|host:cable|join:cable|host:adhoc|join:adhoc) ;; *) return 2 ;; esac
+	ipv4 "$server" || return 2
 	mkdir -p "$RUN" || return 1
+	# Ad hoc play is all in PPSSPP's settings: the game starts as ever.
+	if [ "$kind" = adhoc ]; then
+		psp_session "$role" "$server"
+		return
+	fi
 	rm -f "$RUN/args"
 	printf '%s\n' "$rom" >"$RUN/game" && printf '%s\n' "$role" >"$RUN/role" &&
 		printf '%s\n' "$kind" >"$RUN/kind" || return 1
@@ -140,8 +237,13 @@ session() {
 				printf '%s\n' 'gambatte_gb_link_mode = "Network Server"'
 			else
 				printf '%s\n' 'gambatte_gb_link_mode = "Network Client"'
+				# Three digits for each part, as the twelve options want them.
+				for part in ${server//./ }; do
+					printf -v part '%03d' "$((10#$part))"
+					digits+=$part
+				done
 				for ((i = 0; i < 12; i++)); do
-					printf 'gambatte_gb_link_network_server_ip_%d = "%s"\n' "$((i + 1))" "${HOST_DIGITS:i:1}"
+					printf 'gambatte_gb_link_network_server_ip_%d = "%s"\n' "$((i + 1))" "${digits:i:1}"
 				done
 			fi
 		} >"$RUN/core.opt" || return 1
@@ -149,7 +251,7 @@ session() {
 	# Written last: its presence is what turns the next launch of this game.
 	case "$role:$kind" in
 		host:netplay) printf '%s\n' --host ;;
-		join:netplay) printf '%s\n' --connect "$HOST_ADDRESS" ;;
+		join:netplay) printf '%s\n' --connect "$server" ;;
 	esac >"$RUN/args"
 }
 
@@ -157,10 +259,16 @@ forget() { "$IWCTL" known-networks "$SSID" forget >/dev/null 2>&1 || :; }
 
 stop() {
 	local pid=
+	if [ -r "$RUN/guard.pid" ] && read -r pid <"$RUN/guard.pid"; then
+		kill "$pid" 2>/dev/null || :
+	fi
+	psp_restore || say psp=not-restored
+	pid=
 	if [ -r "$RUN/udhcpd.pid" ] && read -r pid <"$RUN/udhcpd.pid"; then
 		kill "$pid" 2>/dev/null || :
 	fi
-	if [ -e "$FLAG" ]; then
+	# A shared network is NetworkManager's: its stop below is all it needs.
+	if [ -e "$FLAG" ] && [ ! -e "$RUN/lan" ]; then
 		# The guest must not rejoin this by itself later in the same start.
 		forget
 		"$IWCTL" device "$DEV" set-property Mode station 2>/dev/null || :
@@ -172,8 +280,8 @@ stop() {
 
 case "${1:-}" in
 	host|join) [[ ${2:-} =~ ^[0-9]{4}$ ]] || exit 2 ;;
-	session) [ $# -eq 4 ] || exit 2 ;;
-	wait|stop) ;;
+	session) [ $# -eq 4 ] || [ $# -eq 5 ] || exit 2 ;;
+	lan|wait|stop|tidy) ;;
 	*) exit 2 ;;
 esac
 mkdir -p "${LOG%/*}" 2>/dev/null || LOG=/dev/null
@@ -181,7 +289,9 @@ exec >>"$LOG" 2>&1
 case "$1" in
 	host) host "$2" ;;
 	join) join "$2" ;;
-	wait) wait_host ;;
-	session) session "$2" "$3" "$4" ;;
+	lan) lan ;;
+	wait) wait_host "${2:-$HOST_ADDRESS}" ;;
+	session) session "$2" "$3" "$4" "${5:-$HOST_ADDRESS}" ;;
+	tidy) psp_restore ;;
 	stop) stop ;;
 esac

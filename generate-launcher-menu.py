@@ -12,6 +12,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 SOURCE = ROOT / "launcher/menu.tsv"
 HEADER = ROOT / "launcher/menu.generated.h"
+SCREENS = ROOT / "launcher/screen-text"  # what screens and apps say, the same way
+FORMAT = r"%(?:%|[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z])"
 TEXTS = ROOT / "launcher/menu-text"   # LANGUAGE.tsv: English, a tab, the same in that language
 STATE = "/storage/bird-data/Bird/state"
 
@@ -25,7 +27,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "open-app": 23,  # which app is in the request file
            "licenses": 24,
            "together": 25}
-STORES = ("word", "battery", "tiles")
+STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
+LABELLED = ("word", "code")  # their choices have texts of their own
 TILES = 9          # the first nine roots; at most one more waits for a tile
 MAX_ROWS = 9
 MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
@@ -41,7 +44,7 @@ ACCENTED = "ÁÀÂÃÉÊÍÓÔÕÚÑÇÈÌÒÙÄÖÜËÎÏÛ"
 GLYPHS = re.compile(r"[A-Z0-9 !%&'()*,./:>?" + ACCENTED + "-]+")
 MARKS = {ord(c): chr(ord("a") + i) for i, c in enumerate(ACCENTED)}
 # A translation may also write Russian, Chinese, Japanese or Korean. Their
-# glyphs travel in the language's own file (docs/MENU.md, Languages).
+# glyphs travel in the language's own file (docs/LANGUAGES.md).
 CYRILLIC = "".join(map(chr, range(0x410, 0x430))) + "\u0401"
 WIDE = "\u3000-\u30ff\u4e00-\u9fff\uac00-\ud7a3\uff01-\uff5e"
 TRANSLATED = re.compile(r"[A-Z0-9 !%&'()*,./:>?_" + ACCENTED + CYRILLIC + WIDE + "-]+")
@@ -219,15 +222,35 @@ def texts(order: list[Node], settings: dict[str, Setting], words: dict[str, str]
     out = [n.label for n in order]
     for s in settings.values():
         for label, _, note in s.choices:
-            out += [label if s.store == "word" else "", note]
+            out += [label if s.store in LABELLED else "", note]
     return out + list(words.values())
 
 
-def identity(english: list[str]) -> int:
-    value = 2166136261
-    for byte in b"".join(packed(t) for t in english):
-        value = (value ^ byte) * 16777619 % 2**32
-    return value
+def slots(order: list[Node], settings: dict[str, Setting], words: dict[str, str]) -> list[str]:
+    """What each text of texts() is, by a name that stays when rows move."""
+    out = [f"row {n.id}" for n in order]
+    for s in settings.values():
+        for i, (_, value, _) in enumerate(s.choices):
+            out += [f"choice {s.name} {value or i}", f"note {s.name} {value or i}"]
+    return out + [f"word {name}" for name in words]
+
+
+def keys(names: list[str], english: list[str]) -> list[int]:
+    """One number for a text's place and its English, or 0 where there is none.
+    A language file finds its texts by these, so after an update an old file
+    still has every text that didn't change and English shows for the rest."""
+    out = []
+    for name, value in zip(names, english):
+        key = 0
+        if value:
+            key = 2166136261
+            for byte in packed(name) + packed(value):
+                key = (key ^ byte) * 16777619 % 2**32
+        out.append(key)
+    used = [k for k in out if k]
+    if len(set(used)) != len(used):
+        raise SystemExit("two menu texts have the same key")
+    return out
 
 
 def packed(value: str) -> bytes:
@@ -253,8 +276,9 @@ def glyphs() -> dict[str, list[int]]:
     return out
 
 
-def language_file(english: list[str], own: list[str]) -> bytes:
-    """The texts, then the glyphs they need. A Cyrillic letter with its own
+def menu_block(key: list[int], own: list[str]) -> bytes:
+    """A count, that many keys in rising order, their texts, then the glyphs
+    they need. A Cyrillic letter with its own
     shape is one byte from 1 up. A wide character is two: a byte above those,
     below a space, and one from 0x80 up. Names on a card hold neither."""
     own = [t.translate(LOOKALIKE).translate(MARKS) for t in own]
@@ -266,8 +290,9 @@ def language_file(english: list[str], own: list[str]) -> bytes:
         raise SystemExit("too many letters for one language file")
     code = {c: bytes([i + 1]) for i, c in enumerate(narrow)}
     code |= {c: bytes([first + i // 128, 0x80 + i % 128]) for i, c in enumerate(broad)}
-    out = b"BIRDMENU" + identity(english).to_bytes(4, "little")
-    out += b"".join(b"".join(code.get(c) or c.encode("ascii") for c in t) + b"\0" for t in own)
+    pairs = sorted((k, t) for k, t in zip(key, own) if k)
+    out = len(pairs).to_bytes(4, "little") + b"".join(k.to_bytes(4, "little") for k, _ in pairs)
+    out += b"".join(b"".join(code.get(c) or c.encode("ascii") for c in t) + b"\0" for _, t in pairs)
     if used:
         table = glyphs()
         for c in used:
@@ -276,6 +301,34 @@ def language_file(english: list[str], own: list[str]) -> bytes:
         out += bytes([len(narrow)]) + b"".join(bytes(table[c]) for c in narrow)
         out += b"".join(r.to_bytes(2, "little") for c in broad for r in table[c])
     return out
+
+
+def screen_words(name: str) -> dict[str, str]:
+    """What screens and apps say in a language: English, a tab, the same."""
+    path = SCREENS / f"{name}.tsv"
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 2 or not all(parts) or parts[0] in out:
+            raise SystemExit(f"{path.name}: {line!r} is not one English text and one translation")
+        if re.findall(FORMAT, parts[0]) != re.findall(FORMAT, parts[1]):
+            raise SystemExit(f"{path.name}: {line!r} has other %-marks than the English")
+        out[parts[0]] = parts[1]
+    return out
+
+
+def language_file(key: list[int], own: list[str], screens: dict[str, str]) -> bytes:
+    """<code>.birdlang (docs/LANGUAGES.md): the menu's part first, so the menu
+    reads no further, then the words of screens and apps, then their glyphs."""
+    menu = menu_block(key, own)
+    words = "".join(f"{english}\t{said}\n" for english, said in screens.items()).encode()
+    table = glyphs() if screens else {}
+    used = sorted({c for said in screens.values() for c in said if c in table})
+    rows = "".join(f"U+{ord(c):04X} " + " ".join(f"{r:x}" for r in table[c]) + "\n" for c in used).encode()
+    parts = [menu, words + b"\0", rows + b"\0"]
+    return b"BIRDLANG" + b"".join(len(p).to_bytes(4, "little") for p in parts) + b"".join(parts)
 
 
 def translated(name: str, table: str, order: list[Node], settings: dict[str, Setting],
@@ -310,7 +363,7 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         n.label, MAX_PAGE_TEXT if n.kind in ("page", "list") else
         MAX_RESERVE if n.kind == "info" else MAX_TEXT, n.id + ":")) for n in order]
     mine = {k: Setting(s.name, s.store, [
-        (c[0] if k == "language" or s.store != "word" else say(c[0], MAX_TEXT, k + ":"), c[1],
+        (c[0] if k == "language" or s.store not in LABELLED else say(c[0], MAX_TEXT, k + ":"), c[1],
          c[2] if k == "language" else say(c[2], MAX_NOTE)) for c in s.choices])
         for k, s in settings.items()}
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
@@ -351,7 +404,10 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
 def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str],
            languages: dict[str, list[str]]) -> str:
     english = texts(order, settings, words)
-    room = max(len(language_file(english, t)) for t in [english, *languages.values()])
+    key = keys(slots(order, settings, words), english)
+    # Room to spare: a file fetched after this build may say more.
+    room = 20 + 2 * max(len(menu_block(key, t)) for t in [english, *languages.values()])
+    room = (room + 1023) // 1024 * 1024
     out = ["/* Generated by generate-launcher-menu.py from menu.tsv. Do not edit. */",
            "#ifndef BIRD_MENU_GENERATED_H", "#define BIRD_MENU_GENERATED_H", ""]
     kinds = [k for k in KINDS if k not in ("apps", "later")]
@@ -369,13 +425,15 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             f"#define MENU_TILES {TILES}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
             f"#define MENU_TEXT_MAX {MAX_TEXT}U", ""]
-    out += ["/* A language file: 8 letters, the identity of the English texts, then every text",
-            " * with a 0 after it: the nodes, each choice's label and note, the words. */",
-            f"#define MENU_TEXT_IDENTITY {identity(english)}U",
+    out += ["/* The texts a language file can replace: the nodes, each choice's label and",
+            " * note, then the words. Each has the key it is found by, or 0. */",
             f"#define MENU_TEXT_COUNT {len(english)}U",
             f"#define MENU_TEXT_BYTES {room}U", ""]
     out += [f"#define {macro('WORD_', k)} {i}U" for i, k in enumerate(words)]
     out += [f"#define WORD_COUNT {len(words)}U", ""]
+    out += ["static const unsigned menu_text_key[MENU_TEXT_COUNT] = {"]
+    out += ["    " + " ".join(f"{k}U," for k in key[i:i + 6]) for i in range(0, len(key), 6)]
+    out += ["};", ""]
     out += ["struct menu_node {",
             "    const char *label;",
             "    const char *key;  /* its name in choices.txt */",
@@ -416,14 +474,16 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
         name = s.name.replace("-", "_")
         out.append(f"static struct menu_choice menu_{name}_choice[] = {{")
         for label, value, note in s.choices:
+            if s.store not in LABELLED:
+                label = ""
             if s.store != "word":
-                label = value = ""
+                value = ""
             out.append(f'    {{"{label.translate(MARKS)}", "{value}", "{note.translate(MARKS)}"}},')
         out += ["};"]
     out += ["", "static const struct menu_setting menu_setting[SETTING_COUNT] = {"]
     for s in settings.values():
         name = s.name.replace("-", "_")
-        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "tiles": "home-tiles"}[s.store]
+        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "tiles": "home-tiles", "code": s.name}[s.store]
         out += [f"    [{macro('SETTING_', s.name)}] = {{",
                 f'        "{path}",', f'        "{path}.new",',
                 f"        menu_{name}_choice, {len(s.choices)}U}},"]
@@ -446,6 +506,8 @@ def all_languages(order: list[Node], settings: dict[str, Setting],
     for path in TEXTS.glob("*.tsv"):
         if path.stem not in names:
             read(path.stem)
+    for path in SCREENS.glob("*.tsv"):
+        screen_words(path.stem)
     return {n: read(n) for n in names}
 
 
@@ -453,7 +515,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--check", action="store_true", help="fail if the header is stale")
     ap.add_argument("--languages", type=pathlib.Path, metavar="FOLDER",
-                    help="write the files the menu reads for each language, and nothing else")
+                    help="write each released language's <code>.birdlang, and nothing else")
     args = ap.parse_args()
     home, settings, words = parse(SOURCE.read_text())
     order = live(home, settings)
@@ -461,9 +523,9 @@ def main() -> int:
     languages = all_languages(order, settings, words)
     if args.languages:
         args.languages.mkdir(parents=True, exist_ok=True)
-        english = texts(order, settings, words)
-        for name, own in {"en": english, **languages}.items():
-            (args.languages / name).write_bytes(language_file(english, own))
+        key = keys(slots(order, settings, words), texts(order, settings, words))
+        for name, own in languages.items():
+            (args.languages / f"{name}.birdlang").write_bytes(language_file(key, own, screen_words(name)))
         return 0
     generated = header(order, settings, words, languages)
     if args.check:
