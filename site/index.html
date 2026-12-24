@@ -185,6 +185,8 @@
   .q { border-bottom: 1px solid var(--line); padding: .5rem 0; } .q summary { font-weight: 500; }
   .two-links { display: flex; gap: 1.5rem; flex-wrap: wrap; }
   #make-box { margin-top: .6rem; }
+  .acts-row { display: flex; flex-wrap: wrap; gap: .75rem; }
+  #linked .linkish { margin-right: 1.5rem; }
   #make-box progress { width: 100%; height: .4rem; accent-color: var(--accent); }
   #folders { margin: .4rem 0; } #folder-list { font-size: .85rem; overflow-wrap: anywhere; }
   #folder-list ul { padding-left: 1rem; } #folder-list small { display: block; color: var(--muted); }
@@ -341,7 +343,7 @@
   <details class="card fold" id="menu-layout" hidden>
     <summary><strong>Home screen</strong><span class="state" id="menu-layout-state"></span></summary>
     <div class="body">
-      <p class="meta">The nine tiles you see first, laid out as on the screen. Choosing one that is already there swaps the two.</p>
+      <p class="meta">The menu's first screen, in reading order. Create and Tools show only once you have an app for them. Choosing one that is already there swaps the two.</p>
       <div class="tiles" id="tiles" role="group" aria-label="Home screen"></div>
       <p class="meta" id="tile-spare" aria-live="polite"></p>
       <button type="button" class="linkish" id="menu-usual">Usual order</button>
@@ -410,8 +412,8 @@
       <div class="card" id="make-box" hidden>
         <p class="version" id="ready"></p>
         <p class="meta"><a href="#summary">Change</a></p>
-        <p><button class="btn" type="button" id="download-here">Download</button>
-          <button class="btn secondary phone-only-inline" type="button" id="send-step" hidden>Send to computer</button>
+        <p class="acts-row"><button class="btn secondary" type="button" id="send-step" hidden>Send to computer</button>
+          <button class="btn" type="button" id="download-here">Download</button>
           <button class="btn secondary" type="button" id="cancel" hidden>Cancel</button></p>
         <progress id="progress" max="1" hidden aria-label="Download progress"></progress>
         <p class="meta" id="make-status" aria-live="polite"></p>
@@ -422,9 +424,15 @@
           <p><button class="btn secondary" type="button" id="share-done">Copy link</button></p>
         </section>
       </div></li>
-    <li><strong>Write it to the card</strong>: use a different card from the handheld's own if you want to be able to go back.
-      In Imager choose <em>Use custom</em>, pick the file, pick your card. <span class="warn">Writing erases everything on it</span>, so check it is the card and not another drive, and that you have copied off what you want.
-      Don't unzip the file. Skip any settings Imager offers. If the computer asks to repair or format the card, say no.
+    <li><strong>Write it to the card.</strong> <span class="warn">This erases everything on the card.</span>
+      To be able to go back, use a different card from the handheld's own. In Imager:
+      <ul>
+        <li>Device: <em>No filtering</em></li>
+        <li>Operating system: scroll to the end, choose <em>Use custom</em>, pick the card file (don't unzip it)</li>
+        <li>Storage: your card. Check it is not another drive</li>
+        <li>Next, then Write. If it offers to change settings, say no</li>
+        <li>If the computer asks to repair or format the card, say no</li>
+      </ul>
       <span class="after"><a href="#q-write">Didn't work?</a></span></li>
     <li><strong>Start</strong>: with the console off, put the birdOS card in slot TF1 (if another card is there, take it out and keep it) and leave the second slot empty. Turn it on. When you see the menu, it is ready.
       <span class="after"><a href="#q-start">Didn't work?</a></span></li>
@@ -1287,8 +1295,19 @@
 
   // mine: what this browser had. arrived: the link that came, if one did.
   function arrive(mine, arrived) {
-    var replaced = arrived && mine !== null && mine !== arrived && !/^#(add|source)/.test(arrived);
-    fromHash();
+    // The browser's own choices coming back, as on a reload, are not a link.
+    if (arrived === mine) arrived = "";
+    var replaced = arrived && mine !== null && !/^#(add|source)/.test(arrived);
+    var hidden = /^#(add|source)/.test(location.hash);
+    if (fromHash() === false && !hidden) {
+      history.replaceState(history.state, "", mine || location.pathname + location.search);
+      fromHash();
+      ready = true;
+      remember();
+      $("linked").hidden = false;
+      $("linked-text").textContent = "That link could not be read. Your choices are unchanged.";
+      return;
+    }
     // A reload of the same link keeps what it replaced the first time.
     if (replaced && stored("birdos-arrived") !== location.hash) {
       stored("birdos-mine", mine);
@@ -1326,7 +1345,7 @@
       var p = q.get("p") || "standard";
       if (catalog.merged && Object.hasOwn(catalog.merged, p)) p = catalog.merged[p];
       var preset = catalog.presets.find(function (x) { return x.id === p; }), gone = [];
-      if (!preset) { gone.push(p); p = "standard"; preset = catalog.presets.find(function (x) { return x.id === p; }); }
+      if (!preset) throw new Error("This link could not be read");
       function usable(i) {
         if (byId[i] && ["supported", "untested"].includes(byId[i].status)) return true;
         gone.push(i);
@@ -1367,6 +1386,7 @@
     } catch (e) {
       render();
       $("status").textContent = e.message + ". Link ignored.";
+      return false;
     }
   }
 

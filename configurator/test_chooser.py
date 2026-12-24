@@ -703,13 +703,14 @@ class Chooser(unittest.TestCase):
         # The link carries it, a broken one is refused, and a row that is gone is skipped.
         link = self.page.evaluate("location.hash")
         for fragment, tile_order, status in (
-                (link, wanted, ""), ("#p=full&tiles=play,listen", usual, "Unknown home tiles in this link"),
+                (link, wanted, ""), ("#p=full&tiles=play,listen", wanted, "could not be read"),
                 ("#p=full&hide=menu-gone,menu-quit-sleep", usual, "")):
             self.page.goto("about:blank")
             self.open(fragment)
             self.unfold("menu-layout", "rows-fold")
             self.assertEqual(order(), tile_order)
-            expect(self.page.locator("#status")).to_contain_text(status)
+            if status:
+                expect(self.page.locator("#linked-text")).to_contain_text(status)
         self.assertFalse(row("menu-quit-sleep").is_checked())
         tiles.nth(1).select_option("read")
         self.page.locator("#menu-usual").click()
