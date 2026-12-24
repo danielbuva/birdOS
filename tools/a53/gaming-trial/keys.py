@@ -1,9 +1,9 @@
 # On the unit, during a trial. Writes every button of every input device to keys.log, reads only. keys.py check LO HI: which were not ours (mine.log, written by key() in
-# pace2.py, kgame.py), for a person who presses something during a run. LO and HI are monotonic seconds.
+# pace2.py, kgame.py), for a person who presses something during a run. LO and HI are monotonic seconds. OWN=CODE,...: buttons the test presses by itself, not counted.
 import glob, os, select, struct, sys, time
 L = '/run/bird-lab/'
 if sys.argv[1:2] == ['check']:
-    lo, hi = map(float, sys.argv[2:4]); rd = lambda f: [l.split(None, 3) for l in open(L+f) if lo <= float(l.split()[0]) <= hi]; mine = [(float(a[0]), a[1], a[2]) for a in rd('mine.log')]; got = rd('keys.log'); bad = []; used = set()
+    lo, hi = map(float, sys.argv[2:4]); rd = lambda f: [l.split(None, 3) for l in open(L+f) if lo <= float(l.split()[0]) <= hi]; mine = [(float(a[0]), a[1], a[2]) for a in rd('mine.log')]; got = [x for x in rd('keys.log') if x[1] not in os.environ.get('OWN', '').split(',')]; bad = []; used = set()
     for a in got:
         i = next((i for i, m in enumerate(mine) if i not in used and m[1:] == (a[1], a[2]) and -.02 < float(a[0])-m[0] < .3), None)
         if i is None: bad.append(a)
