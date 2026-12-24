@@ -236,7 +236,19 @@ Read again from the traces, two things in the trial itself were wrong:
 13 to 16 ms sooner, with no late picture in play in any of the 12 starts. In the busy burst V-Rally 3 lost 4 or 5 pictures with two images and
 none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
 made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
-Heavier games follow with the fixed short queue. Nothing is switched on for these cores.
+
+**Heavier games with the fixed short queue** (C, build 17, two starts each way, 40 s of play, about 2005 pictures):
+
+| Game | Sooner | Late pictures, two images / three | Slowest 1 % | Late in the busy burst |
+| --- | ---: | --- | --- | --- |
+| Tobal 2 (PlayStation) | 17.5 ms | 0, 2 / 0, 0 | 16.7 / 16.7 ms | 4, 6 / 0, 0 |
+| Soul Blade (PlayStation) | 15.9 ms | 0, 0 / 0, 0 | 16.7 / 16.7 ms | 2, 6 / 0, 0 |
+| A heavy GBA game | 16.2 ms | 0, 0 / 0, 0 | 16.7 / 16.7 ms | 1, 0 / 0, 0 |
+| Gran Turismo 2, in a race | 4.5 ms | **396, 395** / 0, 2 | 33.3 / 21.6 ms | 11, 10 / 1, 2 |
+
+A whole picture sooner where the game finishes in time. Gran Turismo 2 takes 11 ms a picture on average, but often 17 to 21,
+and then every fifth is seen a refresh late. So two images can't be the default for PlayStation. The queue that shrinks is what
+fits both. Nothing is switched on for these cores.
 
 `latesum.py` now prints for each launch how long after a flip the next picture was handed over, and for every late picture when it was and
 whether the game or the kernel was slow. `late6` is late reading that never waits more than 6 ms.
@@ -459,20 +471,9 @@ What became of the five largest costs:
    ratio is never exactly 1 (source). Dropping the filter (`nearest`) would
    save 42,000 on Snes9x, but is audible. So the gain is all or nothing:
    [does anything have to be resampled?](#does-anything-have-to-be-resampled)
-3. **Sound that isn't vectorized: built with `vector_sound=1` in
-   [apps.sh](../tools/system/apps.sh), off by default. 19,000 to 23,000 less.**
-   Turning samples into floats, volume and clipping have NEON versions behind
-   `__ARM_NEON__`, a name only 32-bit compilers define. The switch adds that one
-   define and keeps `--disable-neon`, because `--enable-neon` adds 32-bit compiler
-   flags. Nothing else in RetroArch changes with it (source). Sound falls to 54,700,
-   63,100, 54,200, 61,000, 60,800, 61,000 and 83,100, in the order of the table.
-   [check-vector-sound.py](../tools/system/check-vector-sound.py) plays the same input
-   through both at 32,040, 32,768, 44,100 and 48,000 Hz, 4.8 million samples each: they
-   differ by at most 0.012 of a 16-bit step, and clip in the same places (**guest**).
-   mGBA's 65,536 Hz is different. The plain code filters with 12 taps there and the
-   vector code rounds up to 16, so the sound isn't the same but as good or better:
-   the noise of a tone up to 10 kHz is about 70 dB down instead of 62, and 20 kHz loses
-   0.8 dB instead of 1.5. Then [check B20](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+3. **Sound that isn't vectorized: tried, not worth it.** RetroArch's NEON code for floats, volume and
+   clipping needs `-D__ARM_NEON__` on 64-bit and saves 19,000 to 23,000 instructions a frame. On B the
+   sound path took 6% fewer cycles with it, at most 0.014 ms a frame (isolated, 12 rounds), so the switch is gone.
 4. **Copying the picture, 48 to 230 KB.** The core draws into its own memory and the
    driver copies that into a texture. The copy itself is 6,000 to 30,000
    instructions, and also pushes the core's data out of the 32 KB cache, which this

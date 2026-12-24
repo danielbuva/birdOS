@@ -583,6 +583,11 @@ if [[ $2 != console-packs ]]; then
         printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
     done
 fi
+# A program's start asks its libraries for every symbol, one library after the other. The most
+# asked ones first: 1.6 ms less for RetroArch and 2.6 for PPSSPP on B, of `--version` alone
+# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). Off until a unit has run every program.
+library_order=0
+[ "$library_order" = 0 ] || python3 -B /recipe/library-order.py . --write
 # What bird-ready has in memory before a first game: these files, the program of the game
 # played last, by its folder ("GB /usr/lib/libretro/gambatte_libretro.so"), and the kiosk's.
 mkdir -p usr/lib/bird

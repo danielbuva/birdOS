@@ -72,15 +72,24 @@
   .lookcard > label > strong { font-size: .95rem; }
   .lookcard label input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
   .lookcard .about { color: var(--muted); }
+  .lookcard .like { font-size: .8rem; }
+  .lookcard .shot.none { display: grid; place-content: center; background: #0b0d14; color: #cbd0dc; }
   .lookcard a.art { display: block; font-size: .7rem; }
   #look-mine { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-size: .85rem; }
   #look-mine[hidden] { display: none; }
   #look-find { font: inherit; width: 100%; max-width: 22rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); margin-bottom: .6rem; }
-  #look-kinds, #look-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
-  #look-kinds button, #look-filters button, #look-mine button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .45rem .8rem; cursor: pointer; }
-  #look-kinds button[aria-pressed="true"], #look-filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  #look-more { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
-  #look-more label { display: flex; gap: .4rem; align-items: center; font-size: .85rem; padding: .5rem 0; }
+  #look-kinds, #look-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  @media (max-width: 40rem) {
+    #look-kinds, #look-tags { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+    #look-kinds button, #look-tags button { flex: none; white-space: nowrap; }
+    #look-kinds::after, #look-tags::after { content: ""; flex: 0 0 2rem; }
+  }
+  #look-kinds button, #look-tags button, #look-mine button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .45rem .8rem; cursor: pointer; }
+  #look-kinds button[aria-pressed="true"], #look-tags button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #look-tags button[aria-pressed="false"] { border-style: dashed; }
+  #look-age-row { display: flex; gap: .4rem; align-items: center; font-size: .85rem; }
+  #look-age-row[hidden] { display: none; }
+  #look-mine .pair { white-space: nowrap; }
   #look-view { width: min(44rem, 100vw - 1rem); max-height: calc(100vh - 1rem); padding: .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
   #look-view::backdrop { background: rgba(0,0,0,.75); }
   #look-view video, #look-view img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #0b0d14; display: block; max-height: 55vh; }
@@ -367,19 +376,16 @@
     <div class="body">
       <p class="meta">A new card shows the birdOS menu. Tick any others you might want, then switch on the handheld under Manage &gt; Appearance &gt; Themes. Adding one later means making the card again. Press a picture to see it move.</p>
       <p id="look-mine" hidden></p>
-      <input type="search" id="look-find" placeholder="Find a look: space, cat, newspaper..." aria-label="Find a menu look">
-      <div id="look-kinds" role="group" aria-label="Kind of look"></div>
-      <details id="look-narrow"><summary>More filters</summary>
-        <div id="look-filters" role="group" aria-label="Movement"></div>
-        <div id="look-more"><label id="look-easy-row"><input type="checkbox" id="look-easy"> Easy to read</label>
-          <label id="look-age-row">Made for ages <select id="look-age"><option value="">any</option></select></label>
-          <label id="look-like-row"><input type="checkbox" id="look-like"> Only ones familiar from somewhere else</label>
-          <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label></div>
-      </details>
+      <input type="search" id="look-find" placeholder="Find a look: rain, train, pinball..." aria-label="Find a menu look">
       <p class="meta" id="look-count" aria-live="polite"></p>
-      <p class="meta" id="look-unmeasured">Untested: nobody has tried these on a console yet. Not measured yet for any other look: start times, battery or memory. If one hangs, turn on while holding L2 and R2 to start with the birdOS menu.</p>
+      <div id="look-narrow">
+        <div id="look-kinds" role="group" aria-label="Kind of look"></div>
+        <div id="look-tags" role="group" aria-label="Only looks that are"></div>
+        <label id="look-age-row">Made for ages <select id="look-age"><option value="">any</option></select></label>
+      </div>
       <div id="theme-list"></div>
       <p><button type="button" class="btn secondary" id="look-all" hidden></button></p>
+      <p class="meta" id="look-unmeasured">Untested: nobody has tried these on a console yet. Not measured yet for any other look: start times, battery or memory. If one hangs, turn on while holding L2 and R2 to start with the birdOS menu.</p>
       <dialog id="look-view" aria-labelledby="look-view-name"></dialog>
       <details id="look-compare" hidden><summary>Compare start time and battery</summary>
         <p class="meta">Each against the birdOS menu, measured on a handheld.</p>
@@ -994,15 +1000,14 @@
   // Times are a handheld's or none. A look with no numbers says nothing per card:
   // the line under the gallery says it once.
   var COSTS = [["menu", "Start to a usable menu"], ["ready", "Start to games ready"], ["battery", "Battery"], ["memory", "Memory"]];
-  var LOOK_FILTERS = [
-    ["all", "Any movement", function () { return true; }],
-    ["moves", "Keeps moving for a while", function (l) { return l.moves === true; }],
-    ["still", "Still until you press", function (l) { return l.moves === false; }]];
+  var LOOK_TAGS = [["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["colourful", "Colourful"],
+    ["big", "Big words or pictures"], ["old", "Like old consoles and computers"]];
   var KINDS = [["lists", "Clear lists"], ["tiles", "Tiles and grids"], ["cards", "Cards and covers"],
     ["tech", "Old tech"], ["places", "Places and nature"], ["friends", "Characters"]];
   // A long gallery starts with a few of each kind, so the rest of the page stays near.
-  var lookFilter = "all", lookKind = "", everyLook = false, FEW = 4, LONG = 16;
+  var lookTags = new Set(), lookKind = "", everyLook = false, FEW = 4, LONG = 16;
   function lookOf(id) { return (catalog.offer.looks || {})[id] || {}; }
+  function tagged(id, tag) { return (lookOf(id).tags || []).includes(tag); }
   function untriedLook(id) { return !lookOf(id).measured; }
   function lookIds() {
     var all = appsOffered();
@@ -1022,7 +1027,7 @@
     render();
   }
   function shot(id, name, picture) {
-    if (!picture) return el("span", { "class": "shot" });
+    if (!picture) return el("span", { "class": "shot none" }, "No picture yet");
     var b = el("button", { type: "button", "class": "shot", "aria-label": "Show the " + name + " menu larger" });
     b.append(el("img", { src: picture, alt: "The " + name + " menu", loading: "lazy" }));
     b.addEventListener("click", function () { viewLook(id); });
@@ -1034,6 +1039,7 @@
     var label = el("label"), cb = el("input", { type: "checkbox", value: id });
     cb.addEventListener("change", function () { pickLook(id, cb.checked); });
     label.append(cb, el("strong", null, a.name), el("span", { "class": "about" }, aboutLook(id, a)));
+    if (look.like) label.append(el("span", { "class": "like" }, "Like " + look.like));
     if (untriedLook(id)) label.append(el("span", { "class": "pill soon" }, "untested"));
     card.append(shot(id, a.name, look.picture), label);
     if (look.art) card.append(credit(look));
@@ -1041,6 +1047,16 @@
   }
   // One look large, with the next a press away: the way to go through many.
   var viewing = null;
+  // The large view is one step of history, however far it is paged.
+  var lookStep = false;
+  function afterLook(id) {
+    var card = $("theme-list").querySelector('[data-look="' + id + '"]');
+    // The one reached by paging is brought into view, not lost behind "Show all".
+    if (card && card.hidden) { everyLook = true; filterLooks(); }
+    if (!card) return;
+    card.scrollIntoView({ block: "nearest" });
+    card.querySelector("button.shot").focus({ preventScroll: true });
+  }
   function viewable() {
     return Array.from(document.querySelectorAll("#theme-list .lookcard:not([hidden])"))
       .map(function (c) { return c.dataset.look; }).filter(Boolean);
@@ -1058,7 +1074,8 @@
       shown = el("video", { src: look.clip, poster: picture, playsinline: "", "aria-label": "The " + a.name + " menu, moving. Press to pause." });
       shown.muted = shown.loop = true;
       shown.addEventListener("click", function () { if (this.paused) this.play(); else this.pause(); });
-    } else shown = el("img", { src: picture, alt: "The " + (id ? a.name : "birdOS") + " menu" });
+    } else if (picture) shown = el("img", { src: picture, alt: "The " + (id ? a.name : "birdOS") + " menu" });
+    else shown = el("p", { "class": "meta" }, "No picture yet");
     var close = el("button", { type: "button", "class": "btn secondary" }, "Close");
     close.addEventListener("click", function () { box.close(); });
     box.replaceChildren(shown, el("h3", { id: "look-view-name" }, id ? a.name : "birdOS"),
@@ -1085,7 +1102,11 @@
       box.append(nav);
     }
     box.dataset.look = id;
-    if (!box.open) box.showModal();
+    if (!box.open) {
+      box.showModal();
+      history.pushState({ look: true }, "");
+      lookStep = true;
+    }
     if (shown.play) { var started = shown.play(); if (started) started.catch(function () { }); }
   }
   function turnLook(by) {
@@ -1111,17 +1132,28 @@
       }).filter(Boolean));
       if (kinds.length > 2) kinds.forEach(function (k) {
         var b = el("button", { type: "button", "data-kind": k[0] }, k[1]);
-        b.addEventListener("click", function () { lookKind = k[0]; filterLooks(lookFilter); });
+        b.addEventListener("click", function () { if (k[0]) lookKind = k[0]; else clearLooks(); filterLooks(); showFound(); });
         $("look-kinds").append(b);
       });
-      LOOK_FILTERS.forEach(function (f) {
+      LOOK_TAGS.forEach(function (t) {
         // A filter that would show nothing, or everything again, isn't offered.
-        var n = ids.filter(function (id) { return f[2](lookOf(id)); }).length;
-        if (f[0] !== "all" && (!n || n === ids.length)) return;
-        var b = el("button", { type: "button", "data-filter": f[0] }, f[1]);
-        b.addEventListener("click", function () { filterLooks(f[0]); });
-        $("look-filters").append(b);
+        var n = ids.filter(function (id) { return tagged(id, t[0]); }).length;
+        if (!n || n === ids.length) return;
+        var b = el("button", { type: "button", "data-tag": t[0], "aria-pressed": "false" }, t[1]);
+        b.addEventListener("click", function () {
+          if (!lookTags.delete(t[0])) lookTags.add(t[0]);
+          // A look is one or the other.
+          if (lookTags.has(t[0])) lookTags.delete({ dark: "light", light: "dark" }[t[0]]);
+          filterLooks();
+          showFound();
+        });
+        $("look-tags").append(b);
       });
+      if (ids.length > 5) {
+        var mine = el("button", { type: "button", "data-kind": "picked" });
+        mine.addEventListener("click", function () { lookKind = lookKind === "picked" ? "" : "picked"; filterLooks(); showFound(); });
+        $("look-kinds").append(mine);
+      }
       var measured = ids.filter(function (id) { return lookOf(id).measured; });
       $("look-compare").hidden = !measured.length;
       $("look-unmeasured").hidden = measured.length === ids.length;
@@ -1138,86 +1170,88 @@
         });
         $("look-table").replaceChildren(table);
       }
-      $("look-small").addEventListener("change", function () { filterLooks(lookFilter); });
-      $("look-sort").hidden = ids.length < 2;
       $("look-find").hidden = $("look-narrow").hidden = ids.length < 6;
-      $("look-find").addEventListener("input", function () { filterLooks(lookFilter); });
+      $("look-find").addEventListener("input", function () {
+        // Words are looked for in every look, whatever was narrowed before.
+        if (this.value.trim()) { lookKind = ""; lookTags.clear(); $("look-age").value = ""; }
+        filterLooks();
+      });
       $("look-all").addEventListener("click", function () {
         var shown = viewable();
         everyLook = !everyLook;
-        filterLooks(lookFilter);
+        filterLooks();
         if (!everyLook) return $("look-all").scrollIntoView({ block: "center" });
         var first = viewable().find(function (id) { return !shown.includes(id); });
         if (first) box.querySelector('[data-look="' + first + '"] button.shot').focus();
       });
-      ["look-like", "look-easy", "look-age"].forEach(function (i) { $(i).addEventListener("change", function () { filterLooks(lookFilter); }); });
-      $("look-easy-row").hidden = !ids.some(function (id) { return lookOf(id).easy; });
+      $("look-age").addEventListener("change", function () { filterLooks(); showFound(); });
       var ages = ids.map(function (id) { return lookOf(id).ages; }).filter(function (a, i, all) { return a && all.indexOf(a) === i; })
         .sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10); });
       ages.forEach(function (a) { $("look-age").append(el("option", { value: a }, a)); });
       $("look-age-row").hidden = !ages.length;
-      var known = ids.filter(function (id) { return lookOf(id).like; }).length;
-      $("look-like-row").hidden = !known || known === ids.length;
       $("look-view").addEventListener("keydown", function (e) {
         if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
         e.preventDefault();
         turnLook(e.key === "ArrowLeft" ? -1 : 1);
       });
       $("look-view").addEventListener("close", function () {
-        var id = $("look-view").dataset.look, card = box.querySelector('[data-look="' + id + '"]');
         $("look-view").replaceChildren();
-        if (card && !card.hidden) { card.scrollIntoView({ block: "nearest" }); card.querySelector("button.shot").focus({ preventScroll: true }); }
+        if (lookStep) history.back();
+        else afterLook($("look-view").dataset.look);
       });
-      filterLooks(lookFilter);
+      filterLooks();
     }
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
     showPicked();
     countLooks();
   }
-  function lookNarrowed() { return !!lookKind || !!$("look-find").value.trim() || lookFilter !== "all" || $("look-like").checked || $("look-easy").checked || !!$("look-age").value; }
+  function lookNarrowed() { return !!lookKind || !!$("look-find").value.trim() || !!lookTags.size || !!$("look-age").value; }
   function clearLooks() {
-    $("look-like").checked = $("look-easy").checked = false;
     $("look-age").value = $("look-find").value = "";
     lookKind = "";
+    lookTags.clear();
   }
   // What a look can be found by: its name, what it is, what it is like.
   function lookWords(id) {
     var look = lookOf(id), kind = KINDS.find(function (k) { return k[0] === look.kind; });
+    var tags = LOOK_TAGS.filter(function (t) { return tagged(id, t[0]); }).map(function (t) { return t[0] + " " + t[1]; }).join(" ");
     return (appsOffered()[id].name + " " + aboutLook(id, appsOffered()[id]) + " " + (look.like || "") + " " + (kind ? kind[1] : "") + " " +
-      (look.easy ? "easy to read big large " : "") + (look.ages ? "kids children ages " + look.ages : "")).toLowerCase();
+      tags + " " + (look.words || "") + " " + (tagged(id, "colourful") ? "colorful bright " : "") + (tagged(id, "calm") ? "relaxing quiet " : "") +
+      (tagged(id, "big") ? "large text high contrast low vision " : "") + (look.easy ? "easy to read " : "") +
+      (look.ages ? "kids children ages " + look.ages : "")).toLowerCase();
   }
   // The gallery by kind, when nothing narrows it: each kind's own cards, in order.
   function lookGroups() {
-    var ids = lookSorted(), grouped = !!$("look-kinds").childElementCount;
-    if (!grouped || $("look-small").checked) return [{ ids: ids, name: "" }];
+    var ids = lookIds(), grouped = !!$("look-kinds").childElementCount;
+    if (!grouped) return [{ ids: ids, name: "" }];
     return KINDS.map(function (k) { return { key: k[0], name: k[1], ids: ids.filter(function (id) { return lookOf(id).kind === k[0]; }) }; })
       .concat({ name: "Others", ids: ids.filter(function (id) { return !KINDS.some(function (k) { return k[0] === lookOf(id).kind; }); }) })
       .filter(function (g) { return g.ids.length; });
-  }
-  function lookSorted() {
-    var all = appsOffered(), order = lookIds();
-    if ($("look-small").checked) order.sort(function (a, b) { return all[a].download - all[b].download; });
-    return order;
   }
   // A pick that arrives later, from a link or a reload, is never behind "Show all".
   function showPicked() {
     if (lookNarrowed()) return;
     document.querySelectorAll("#theme-list .lookcard").forEach(function (c) { if (chosenApps.has(c.dataset.look)) c.hidden = false; });
   }
-  function filterLooks(key) {
-    lookFilter = key;
-    var box = $("theme-list"), filter = LOOK_FILTERS.find(function (f) { return f[0] === key; });
+  // After a tap on a filter, its first results are on the screen, names and all.
+  function showFound() {
+    var first = $("theme-list").querySelector(".lookcard:not([hidden])");
+    if (first && first.getBoundingClientRect().bottom > window.innerHeight * .75) ($("look-count").hidden ? $("look-kinds") : $("look-count")).scrollIntoView({ block: "start" });
+  }
+  function filterLooks() {
+    var box = $("theme-list");
     var words = $("look-find").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     var narrowed = lookNarrowed(), total = lookIds().length, short = !narrowed && !everyLook && total > LONG;
     box.querySelectorAll("h3, .more").forEach(function (e) { e.remove(); });
     var found = 0;
-    (narrowed ? [{ ids: lookSorted(), name: "" }] : lookGroups()).forEach(function (g) {
+    (narrowed ? [{ ids: lookIds(), name: "" }] : lookGroups()).forEach(function (g) {
       if (g.name && total > LONG) box.append(el("h3", null, g.name));
       var here = 0;
       g.ids.forEach(function (id) {
         var card = box.querySelector('[data-look="' + id + '"]'), look = lookOf(id);
-        card.hidden = !filter[2](look) || !!lookKind && look.kind !== lookKind || $("look-like").checked && !look.like ||
-          $("look-easy").checked && !look.easy || !!$("look-age").value && look.ages !== $("look-age").value ||
+        card.hidden = !!lookKind && (lookKind === "picked" ? !chosenApps.has(id) : look.kind !== lookKind) ||
+          !Array.from(lookTags).every(function (t) { return tagged(id, t); }) ||
+          !!$("look-age").value && look.ages !== $("look-age").value ||
           !!words.length && !words.every(function (w) { return lookWords(id).includes(w); });
         if (!card.hidden) { found++; if (short && ++here > FEW && !chosenApps.has(id)) card.hidden = true; }
         box.append(card);
@@ -1226,8 +1260,9 @@
         var more = el("button", { type: "button", "class": "linkish more" }, "All " + g.ids.length + " " + g.name.toLowerCase());
         more.addEventListener("click", function () {
           lookKind = g.key;
-          filterLooks(lookFilter);
+          filterLooks();
           $("look-kinds").scrollIntoView({ block: "start" });
+          box.querySelector('[data-look="' + g.ids[0] + '"] button.shot').focus({ preventScroll: true });
         });
         box.append(more);
       }
@@ -1236,8 +1271,10 @@
     box.querySelector('[data-look=""]').hidden = narrowed;
     $("look-all").hidden = narrowed || total <= LONG;
     $("look-all").textContent = everyLook ? "Show fewer" : "Show all " + total;
-    document.querySelectorAll("#look-filters button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.filter === key)); });
-    document.querySelectorAll("#look-kinds button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.kind === lookKind)); });
+    document.querySelectorAll("#look-tags button").forEach(function (b) { b.setAttribute("aria-pressed", String(lookTags.has(b.dataset.tag))); });
+    // While words are typed, what they found comes first.
+    $("look-narrow").hidden = !!words.length || total < 6;
+    document.querySelectorAll("#look-kinds button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.kind ? b.dataset.kind === lookKind : !lookNarrowed())); });
     countLooks(found);
   }
   // What a filter hides is still on the card, so the picks are always listed.
@@ -1245,15 +1282,27 @@
   function countLooks(found) {
     var all = appsOffered(), ids = lookIds(), on = ids.filter(function (id) { return chosenApps.has(id); });
     if (found !== undefined) lookFound = found;
-    $("look-count").textContent = !lookNarrowed() ? "" : lookFound ? lookFound + " of " + ids.length + " looks match." : "No look matches. Try another word, or press All.";
+    $("look-count").textContent = !lookNarrowed() ? "" : lookFound ? lookFound + " of " + ids.length + " looks match." : $("look-find").value.trim() ? "No look matches. Try another word, such as rain, dark, calm or old console." : "No look has all of these together.";
+    if (lookNarrowed() && !lookFound) {
+      var reset = el("button", { type: "button", "class": "linkish" }, "Show all looks");
+      reset.addEventListener("click", function () { clearLooks(); filterLooks(); });
+      $("look-count").append(" ", reset);
+    }
     $("look-count").hidden = !$("look-count").textContent;
     var mine = $("look-mine");
     mine.hidden = !on.length;
+    var only = document.querySelector('#look-kinds [data-kind="picked"]');
+    if (only) { only.hidden = !on.length && lookKind !== "picked"; only.textContent = "Picked " + on.length; }
     mine.replaceChildren(el("span", null, "On your card too (+" + size(on.reduce(function (n, id) { return n + all[id].download; }, 0)) + "):"));
     on.forEach(function (id) {
-      var b = el("button", { type: "button", "aria-label": "Remove " + all[id].name }, all[id].name + " \u00D7");
-      b.addEventListener("click", function () { pickLook(id, false); });
-      mine.append(b);
+      var see = el("button", { type: "button", "aria-label": "Show " + all[id].name }, all[id].name);
+      var drop = el("button", { type: "button", "class": "drop", "aria-label": "Remove " + all[id].name }, "\u00D7");
+      // Picks are paged through among themselves, to compare them.
+      see.addEventListener("click", function () { viewing = on.slice(); viewLook(id, 1); });
+      drop.addEventListener("click", function () { pickLook(id, false); });
+      var pair = el("span", { "class": "pair" });
+      pair.append(see, drop);
+      mine.append(pair);
     });
   }
 
@@ -1590,7 +1639,7 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " + (lookOf(id).easy ? "easy to read big large text letters eyes vision accessibility " : "") + (lookOf(id).ages ? "kids children child ages age " + lookOf(id).ages + " " : "") + (lookOf(id).moves === true ? "moving moves animated animation motion " : lookOf(id).moves === false ? "still " : "") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
+        check: true, words: all[id].about + " " + (theme ? lookWords(id) + (lookOf(id).easy ? " letters eyes vision accessibility" : "") + (lookOf(id).ages ? " child age" : "") + (lookOf(id).moves === true ? " moving moves animated animation motion " : " still ") : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + "",
         where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked") +
           (theme && lookOf(id).about ? ". " + lookOf(id).about : ""),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
@@ -1632,7 +1681,7 @@
       var target = document.querySelector(x.at);
       if (!target) return;
       var card = target.closest(".lookcard");
-      if (card && card.hidden) { clearLooks(); everyLook = true; filterLooks("all"); }
+      if (card && card.hidden) { clearLooks(); everyLook = true; filterLooks(); }
       var row = card || target.closest("label") || target;
       row.scrollIntoView({ block: "center" });
       // The keyboard goes where the eyes go.
@@ -2635,7 +2684,7 @@
   $("rows-all").addEventListener("click", function () { hide.clear(); render(); });
   $("find").addEventListener("input", find);
   $("download-here").addEventListener("click", download);
-  $("see").addEventListener("click", function () { $("summary").scrollIntoView({ block: "start" }); });
+  $("see").addEventListener("click", function () { jump("summary"); });
   $("start-over").addEventListener("click", function () {
     undoable("Choices cleared.", function () {
       chosenApps.clear();
@@ -2735,6 +2784,14 @@
   // Going back through jumps must not bring older choices with it.
   // A link typed or pasted into this tab has no state, and is read like any link.
   window.addEventListener("popstate", function (e) {
+    if (lookStep) {
+      lookStep = false;
+      // The picks made in the large view stay.
+      history.replaceState(e.state, "", shownHash || location.pathname + location.search);
+      if ($("look-view").open) $("look-view").close();
+      else setTimeout(afterLook, 0, $("look-view").dataset.look);
+      return;
+    }
     if (e.state && e.state.opened) {
       e.state.opened.forEach(function (id) { $(id).open = false; });
       requestAnimationFrame(function () { window.scrollTo(0, e.state.y); });

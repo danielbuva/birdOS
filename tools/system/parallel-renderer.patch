@@ -1,9 +1,11 @@
-Use GLideN64 for the few games whose graphics program glN64 has no code for.
+Give the few games that glN64 can't draw the renderer that can.
 
 Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver Championship, Stunt Racer 64
-and the two Toukon Road games would show nothing with glN64. The present core draws them
-with GLideN64, and this one still can: built for OpenGL ES 3 it holds both. The cartridge's
-own number decides, before the first picture.
+and the two Toukon Road games would show nothing: glN64 has no code for their graphics
+program. The present core draws them with GLideN64, and this one still can: built for
+OpenGL ES 3 it holds both. Conker comes out torn and Majora's Mask loses part of the mask,
+seen on A on December 24, 2026. Glide64 draws both right, at full speed (GLideN64 at 67 and
+49 percent). The cartridge's own number decides, before the first picture.
 
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
@@ -26,36 +28,40 @@ diff --git a/libretro/libretro.c b/libretro/libretro.c
 index 3a5f6fa..1935cd2 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -545,6 +545,28 @@ static void core_settings_autoselect_gfx_plugin(void)
+@@ -545,6 +545,32 @@ static void core_settings_autoselect_gfx_plugin(void)
  #endif
  }
  
-+/* These games bring a graphics program that only GLideN64 knows. With OpenGL ES both
-+ * renderers use the same context, so the change may wait for the cartridge's header. */
++/* What glN64 can't draw. All three share one OpenGL ES context, so the change may
++ * wait for the cartridge's header. */
 +static void core_settings_renderer_for_game(void)
 +{
-+#if defined(HAVE_GLN64) && defined(HAVE_GLIDEN64) && defined(HAVE_OPENGLES)
-+   static const char games[][3] = {
-+      "IJ", /* Indiana Jones and the Infernal Machine */
-+      "NA", /* Star Wars Episode I: Battle for Naboo */
-+      "RS", /* Star Wars: Rogue Squadron */
-+      "WO", /* World Driver Championship */
-+      "R3", /* Stunt Racer 64 */
-+      "TO", /* Shin Nihon Pro Wrestling: Toukon Road */
-+      "T3"  /* Toukon Road 2 */
++#if defined(HAVE_GLN64) && defined(HAVE_GLIDE64) && defined(HAVE_GLIDEN64) && defined(HAVE_OPENGLES)
++   static const struct { char id[3]; enum gfx_plugin_type plugin; } games[] = {
++      /* A graphics program that only GLideN64 knows */
++      { "IJ", GFX_GLIDEN64 }, /* Indiana Jones and the Infernal Machine */
++      { "NA", GFX_GLIDEN64 }, /* Star Wars Episode I: Battle for Naboo */
++      { "RS", GFX_GLIDEN64 }, /* Star Wars: Rogue Squadron */
++      { "WO", GFX_GLIDEN64 }, /* World Driver Championship */
++      { "R3", GFX_GLIDEN64 }, /* Stunt Racer 64 */
++      { "TO", GFX_GLIDEN64 }, /* Shin Nihon Pro Wrestling: Toukon Road */
++      { "T3", GFX_GLIDEN64 }, /* Toukon Road 2 */
++      /* Drawn wrong by glN64, right and as fast by Glide64 */
++      { "FU", GFX_GLIDE64 },  /* Conker's Bad Fur Day */
++      { "ZS", GFX_GLIDE64 }   /* The Legend of Zelda: Majora's Mask */
 +   };
 +   unsigned i;
 +
 +   for (i = 0; gfx_plugin == GFX_GLN64 && i < sizeof(games) / sizeof(*games); i++)
-+      if (!memcmp(&ROM_HEADER.Cartridge_ID, games[i], 2))
-+         gfx_plugin = GFX_GLIDEN64;
++      if (!memcmp(&ROM_HEADER.Cartridge_ID, games[i].id, 2))
++         gfx_plugin = games[i].plugin;
 +#endif
 +}
 +
  static void core_settings_autoselect_rsp_plugin(void);
  
  static void core_settings_set_defaults(void)
-@@ -589,6 +611,8 @@ static void core_settings_set_defaults(void)
+@@ -589,6 +615,8 @@ static void core_settings_set_defaults(void)
  #endif
     }
  
@@ -64,7 +70,7 @@ index 3a5f6fa..1935cd2 100644
     gfx_var.key = "parallel-n64-gfxplugin-accuracy";
     gfx_var.value = NULL;
  
-@@ -957,6 +981,7 @@ static bool emu_step_load_data()
+@@ -957,6 +985,7 @@ static bool emu_step_load_data()
              log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
           goto load_fail;
        }
