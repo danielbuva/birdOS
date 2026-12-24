@@ -86,8 +86,14 @@ int64_t kit_now(void);          /* milliseconds, never goes back, counts sleep *
 /* ---- Drawing ---- */
 
 void kit_fill(int x, int y, int w, int h, uint32_t color);
+/* The text in the person's language, or itself (docs/LANGUAGES.md). Every call of
+ * the kit that shows text does this on its own, for a whole text the catalogue
+ * has. Only a format needs it: snprintf(line, size, kit_word("%d OF %d"), ...). */
+const char *kit_word(const char *english) __attribute__((format_arg(1)));
+
 /* UTF-8 in the menu's pixel letters. scale 2 is small (12 x 18 pixels a letter),
- * 3 is normal (18 x 27). Accents are dropped, other letters show as '?'. */
+ * 3 is normal (18 x 27). Latin accents and the glyphs of the chosen language are
+ * drawn, other letters show as '?'. */
 void kit_text(int x, int y, int scale, uint32_t color, const char *text);
 /* The same, cut with "..." when it is wider than w pixels. */
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text);

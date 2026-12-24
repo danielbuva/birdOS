@@ -294,8 +294,8 @@ the screens outside the menu: Wi-Fi, Bluetooth, the input tester, updates, messa
 
 Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 
-**Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it. There is
-no code, so none can be forgotten. **Manage > System > Lock mode** says which of the two the buttons turn on:
+**Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
+**Manage > System > Lock mode** says which of the two the buttons turn on:
 
 | | Kiosk (the usual one) | Kids |
 | --- | --- | --- |
@@ -313,8 +313,15 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
   there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
-- **Not locked yet:** RetroArch's own menu inside a game, where settings and save states can be changed, and the menus of PSP,
-  DS and ports. A theme that isn't our menu doesn't know the chord. The themes are under Manage, so a locked menu can't switch to one.
+- **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
+  PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
+- **Unlock code** (Manage > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
+  the D-pad, L1 or R1. Unlocking then asks for the same four after the chord. A wrong one stays locked, Select or Menu gives up.
+  It is kept in `Bird/state/lock-code`. It stops a child who has seen the buttons, not someone with a computer.
+- **A forgotten code:** hold L2+R2 as it starts (the card shows up on a computer) and delete `Bird/state/lock` and
+  `Bird/state/lock-code`.
+- **Not locked yet:** the menus of ports. A theme that isn't our menu doesn't know the chord. The themes are under
+  Manage, so a locked menu can't switch to one.
 
 ## For another frontend
 

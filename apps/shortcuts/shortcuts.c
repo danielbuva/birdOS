@@ -178,10 +178,10 @@ static const char *change(int row, int code)
     chosen[other] = chosen[row];
     chosen[row] = code;
     if (chosen[other])
-        snprintf(said, sizeof(said), "%s IS NOW ON %s", action[other].label,
+        snprintf(said, sizeof(said), kit_word("%s IS NOW ON %s"), action[other].label,
                  button[pad_of(chosen[other])].label);
     else
-        snprintf(said, sizeof(said), "%s HAS NO BUTTON NOW", action[other].label);
+        snprintf(said, sizeof(said), kit_word("%s HAS NO BUTTON NOW"), action[other].label);
     return said;
 }
 
