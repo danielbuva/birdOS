@@ -176,7 +176,7 @@ if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
     extra+=(-e BIRD_ALPHA_PARTS=1 -e "BIRD_ALPHA_RELEASE=$alpha_release")
 fi
 case "$cmd" in
-    saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
+    saves) extra+=(--tmpfs /run/bird:mode=1777 --tmpfs /storage:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)

@@ -122,7 +122,8 @@ static int wifi_parse_scan(const char *text, int length,
     return count;
 }
 
-/* WPA-PSK takes 8 to 63 characters, or 64 hex digits. SAE takes 1 to 63. */
+/* 8 to 63 characters, or for WPA-PSK 64 hex digits. iwd takes no shorter
+ * passphrase for WPA3 either. */
 static int wifi_password_ok(const char *password, int length, int security) {
     int index;
     if (security == WIFI_OPEN) return 1;
@@ -131,7 +132,7 @@ static int wifi_password_ok(const char *password, int length, int security) {
             if (wifi_hex_value(password[index]) < 0) return 0;
         return 1;
     }
-    return length >= (security == WIFI_PSK ? 8 : 1) && length <= 63;
+    return length >= 8 && length <= 63;
 }
 
 /* Run bird-network.sh with one command. Returns its exit status, or -1 if it
@@ -265,14 +266,26 @@ static void wifi_services_wait(struct wifi_screen *screen) {
     screen->services_up = result > 0 && status == 0;
 }
 
+/* A name is UTF-8, or whatever bytes a router sends: one cell for an accented
+ * letter, none for a joining mark, "?" for what the face lacks. */
 static void wifi_draw_name(int x, int y, const struct wifi_network *network,
                            int columns, int scale, u32 color) {
-    if (network->ssid_length <= columns) {
-        label_bytes(x, y, network->ssid, network->ssid_length, scale, color);
-        return;
+    char name[WIFI_SSID_MAX + 4];
+    const char *at = name;
+    const char *end = name + network->ssid_length;
+    int cells = 0;
+    int used = 0;
+    radio_copy(name, network->ssid, network->ssid_length);
+    for (int index = network->ssid_length; index < (int)sizeof(name); index++) name[index] = '\0';
+    while (at < end) cells += words_columns(words_decode(&at));
+    if (cells > columns) columns -= 3;
+    for (at = name; at < end;) {
+        u32 c = words_decode(&at);
+        if (used + words_columns(c) > columns) break;
+        words_character(x + used * 6 * scale, y, c < 0x20U ? '?' : c, scale, color);
+        used += words_columns(c);
     }
-    label_bytes(x, y, network->ssid, columns - 3, scale, color);
-    label_text(x + (columns - 3) * 6 * scale, y, "...", scale, color);
+    if (cells > used) label_text(x + used * 6 * scale, y, "...", scale, color);
 }
 
 static int wifi_hint_letters(int x, int y, u32 color, const char *text, int bytes) {
@@ -469,7 +482,7 @@ static void wifi_back_to_list(struct wifi_screen *screen) {
     if (screen->radio.scanning)
         wifi_message("LOOKING FOR NETWORKS", 0, 0, "X MORE   B BACK", COLOR_TEXT);
     else
-        wifi_message("NO NETWORKS FOUND", 0, 0, "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
+        wifi_message("NO NETWORKS FOUND", 0, "MOVE CLOSER TO THE ROUTER", "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
 }
 
 static void wifi_draw_password(struct wifi_screen *screen) {
@@ -546,7 +559,7 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
             radio->link_until = radio_now() + RADIO_LINK_LIMIT_NS;
             if (screen->message_looking) {
                 screen->message_looking = 0;
-                wifi_message("NO NETWORKS FOUND", 0, 0, "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
+                wifi_message("NO NETWORKS FOUND", 0, "MOVE CLOSER TO THE ROUTER", "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
             } else if (screen->view == WIFI_VIEW_LIST) {
                 wifi_list_status(screen);
             }
@@ -598,7 +611,7 @@ static int wifi_scan(struct wifi_screen *screen) {
         return 0;
     }
     if (screen->count == 0) {
-        wifi_message("NO NETWORKS FOUND", 0, 0, "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
+        wifi_message("NO NETWORKS FOUND", 0, "MOVE CLOSER TO THE ROUTER", "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
         return 0;
     }
     wifi_draw_list(screen);
@@ -620,6 +633,16 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
         wifi_message("CONNECTED TO", network, "SAVED. PORTMASTER WILL USE IT FROM NOW ON.",
                      "A DONE", COLOR_TESTED);
         return 1;
+    }
+    if (status == 69) {
+        wifi_message("WI-FI DIDN'T START", 0, "LEAVE THIS SCREEN AND OPEN IT AGAIN",
+                     "A TRY AGAIN   B BACK", COLOR_DANGER);
+        return 0;
+    }
+    if (status == 70) {
+        wifi_message("CAN'T SEE", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
+                     "A TRY AGAIN   B BACK", COLOR_DANGER);
+        return 0;
     }
     wifi_message("COULDN'T CONNECT TO", network,
                  screen->unseen ? "CHECK THE NAME AND THE PASSWORD"
@@ -756,9 +779,7 @@ static void wifi_session(struct wifi_screen *screen) {
                 } else if (!(screen->unseen && !screen->keys.length) &&
                            !wifi_password_ok(screen->keys.text, screen->keys.length,
                                              network->security))
-                    keyboard_status(&screen->keys, network->security == WIFI_PSK
-                                                       ? "USE 8 TO 63 CHARACTERS"
-                                                       : "USE 1 TO 63 CHARACTERS");
+                    keyboard_status(&screen->keys, "USE 8 TO 63 CHARACTERS");
                 else
                     connected = wifi_join(screen, network);
             }

@@ -20,7 +20,7 @@
 #define pollfd bird_pollfd
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
-#ifndef BIRD_LOOK /* cc -DBIRD_LOOK='"NAME/look.h"' */
+#if !defined(BIRD_LOOK) && !defined(FILM_PLAIN) /* cc -DBIRD_LOOK='"NAME/look.h"', or -DFILM_PLAIN for ours */
 #define BIRD_LOOK "xmbird/look.h"
 #endif
 #include "../../launcher/bird-launcher.c"
@@ -226,6 +226,8 @@ int main(int argc, char **argv) {
     film_video = fdopen(dup(1), "wb");
     dup2(2, 1);
     int action = application();
+    /* FILM_HOLD=ms: what stays on the screen while the chosen thing loads. */
+    if (getenv("FILM_HOLD")) film_advance(film_ms + strtoull(getenv("FILM_HOLD"), 0, 10));
     fflush(film_video);
     fprintf(stderr, "menu left with %d after %llu frames\n", action, (unsigned long long)film_frames);
     return 0;

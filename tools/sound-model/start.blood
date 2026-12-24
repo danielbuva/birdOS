@@ -7,6 +7,8 @@ pub const NOBODY: u8 = 0u8
 pub const APLAY: u8 = 1u8
 pub const CLICK: u8 = 2u8
 pub const SERVICE: u8 = 3u8
+/// The small game player (apps/player), which plays straight to the codec.
+pub const PLAYER: u8 = 4u8
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct S {
@@ -41,6 +43,7 @@ pub enum A {
     ServiceStarts, AplayOpens, AplayEnds, ServiceStep, ServicePlays, ServiceIdle, ServiceDies,
     MenuPublishes, MenuSaysG, MenuEnds, MenuBack,
     ChimeStarts, ChimeStep, ChimeHears, ChimeAgain, ChimeDies,
+    PlayerOpens, PlayerCloses,
 }
 
 @derive(Copy)
@@ -55,6 +58,13 @@ pub struct Rules {
     pub service_waits: bool = true,
     /// bird-chime looks again whether the menu it saw still runs.
     pub looks_again: bool = true,
+    pub service_dies: bool = true,
+    /// Games run in the small player.
+    pub player: bool = false,
+    /// It asks the service to let go first (bird-gain release).
+    pub asks_release: bool = true,
+    /// A service that starts again has its aplay wait for the player's lock.
+    pub waits_player: bool = true,
 }
 
 @derive(Copy)
@@ -128,6 +138,8 @@ impl verify.Named<A> for M {
             A.ChimeHears => "bird-chime hears the g",
             A.ChimeAgain => "bird-chime looks again",
             A.ChimeDies => "bird-chime dies",
+            A.PlayerOpens => "the small player opens the codec",
+            A.PlayerCloses => "the small player closes it (the game ends, sleep or an alarm)",
         }
     }
 }
@@ -148,19 +160,26 @@ impl verify.Model<S, A> for M {
         if clicks { out.push(A.ClickKilled) }
 
         if s.service == 0u8 || s.service == 7u8 { out.push(A.ServiceStarts) } else {
-            if !s.died { out.push(A.ServiceDies) }
+            if !s.died && m.r.service_dies { out.push(A.ServiceDies) }
         }
-        if s.service == 2u8 && s.aplay && s.holder != APLAY { out.push(A.AplayOpens) }
+        if s.service == 2u8 && s.aplay && s.holder != APLAY && !(m.r.waits_player && s.holder == PLAYER) { out.push(A.AplayOpens) }
         if s.holder == APLAY { out.push(A.AplayEnds) }
         if s.service == 1u8 && s.click == 7u8 { out.push(A.ServiceStep) }
         if s.service == 2u8 && !s.aplay { out.push(A.ServiceStep) }
         if s.service == 3u8 || s.service == 4u8 { out.push(A.ServiceStep) }
-        if s.service == 5u8 { if s.holder == SERVICE { out.push(A.ServiceIdle) } else { out.push(A.ServicePlays) } }
+        // An alarm asks the player to let go before it plays. Clicks and the menu's music are not on in a game.
+        if s.service == 5u8 && s.holder != PLAYER { if s.holder == SERVICE { out.push(A.ServiceIdle) } else { out.push(A.ServicePlays) } }
+        if m.r.player && s.menu == 3u8 && s.holder != PLAYER {
+            // bird-gain release answers only when the service has its speaker, and lets go of it.
+            let free = s.holder == NOBODY || s.holder == SERVICE
+            if if m.r.asks_release { s.service == 5u8 && free } else { s.holder == NOBODY } { out.push(A.PlayerOpens) }
+        }
+        if s.holder == PLAYER { out.push(A.PlayerCloses) }
 
         if s.menu == 0u8 { out.push(A.MenuPublishes) }
         if s.menu == 1u8 { out.push(A.MenuSaysG) }
         if s.menu == 2u8 { out.push(A.MenuEnds) }
-        if s.menu == 3u8 { out.push(A.MenuBack) }
+        if s.menu == 3u8 && s.holder != PLAYER { out.push(A.MenuBack) }
 
         // It needs the sound process to ask, but not to take a socket that is free.
         if s.chime == 0u8 { out.push(A.ChimeStarts) }
@@ -203,6 +222,8 @@ impl verify.Model<S, A> for M {
             },
             A.ServicePlays => { if s.holder == NOBODY { t.holder = SERVICE } else { t.bad = 3u8 } },
             A.ServiceIdle => { t.holder = NOBODY },
+            A.PlayerOpens => { t.holder = PLAYER },
+            A.PlayerCloses => { t.holder = NOBODY },
             A.ServiceDies => {
                 // bird-init ends all of its group before it starts it again.
                 t.service = 7u8

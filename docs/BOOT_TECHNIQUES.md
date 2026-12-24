@@ -5,7 +5,7 @@ nothing here is installed.** **M** measured on A, **G** counted in the emulator 
 
 **No, not all.** Most of the large ones are found, and many of those are written but not switched on yet. Fourteen techniques had
 never been judged here. dani asked for all of them to be tried, and [the table below](#never-judged-before-today) says how far each one is. The four best: **a smaller kernel**
-(32 ms, built), a tighter packing on two cores (19, or about 16 on the smaller kernel), the ROM's card session (10) and drivers side by side (up to 5).
+(32 ms, built), a tighter packing on two cores (19, or about 16 on the smaller kernel), the ROM's card session (10) and drivers side by side (7, measured).
 They overlap with each other and with the kernel split. What is already written or planned and waiting is worth more: about 125 to 160 ms (E).
 
 Left out because dani said no: a faster card clock and deep sleep. RAM training stays live.
@@ -45,13 +45,13 @@ Ranked by what they could give for their risk.
 | ---: | --- | ---: | --- | --- | --- |
 | 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **Built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
 | 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, dani's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
-| 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | up to 5 ms to the menu | **Written, off.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). Owed: eight starts from memory on A |
-| 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | 19 ms (G), less after the kernel split | **Ready to be timed on A** | Medium: new code in the loader | G: [below](#brotli) |
+| 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). On A, build 19 from memory (n=8). Owed: sleep and wake |
+| 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | about 16 ms (from A's numbers), 12 if Linux already starts before the archive is here | **Written, off**, works on the emulated board. Waits for a loader file | Medium: new code in the loader | [Below](#brotli), [the code](../kernel/bird-boot/README.md#two-halves-on-two-cores) |
 | 5 | **Loader's idle cores do Linux's pure memory work** while the card reads (page records, clearing) | up to 10 ms | After the kernel split, not before | High: loader and kernel must agree on Linux's inner formats | Every record compared in the emulator, as for `page_records` |
-| 6 | **The power chip's switch-on order.** The AXP717 has a "fast power on" order in registers `2B` to `2F` | unknown, a guess is 5 to 60 ms | **Measure only**, no write | High: a wrong order means no start until the battery is off | A film from the press to the first light, minus the 128 ms and the counter. If the rest is small, this is closed |
+| 6 | **The power chip's switch-on order.** The AXP717 has a "fast power on" order in registers `2B` to `2F` | unknown, a guess is 5 to 60 ms | **Measure only**, no write | High: a wrong order means no start until the battery is off | [What A's chip holds](#the-power-chip). A film from the press to the first light, minus the 128 ms and the counter. If the rest is small, this is closed |
 | 7 | **A card that wakes faster** | 0 to 20 ms on A, perhaps 100 on another card | **Measure.** Costs nothing | None | A needs 18 to 22 ms more after a switch-on, B needed about 120 (M, older loader). The card is a guess for the reason. Same unit, two cards, the loader's own marks |
 | 8 | **Enter Linux with caches on**, as its EFI start does | 1 to 1.5 ms | Small, with another loader change | Medium | The first slice is 2.3 ms for 0.5 million instructions (M, G) |
-| 9 | **Smaller bounce buffer** (`swiotlb=512`) | 0.25 to 0.5 ms | **Ready for A**, one word on the kernel's line, no build | Low | G: starts with every device in place, and the boot core runs 37.1 instead of 37.8 million instructions |
+| 9 | **Smaller bounce buffer** (`swiotlb=512`) | none | **Closed.** On A menu 99.5 and applications 420 ms, as without it (n=8). 1 MB more free memory | Low | G: starts with every device in place, and the boot core runs 37.1 instead of 37.8 million instructions |
 | 10 | **Check files when they are used** (dm-verity, fs-verity) instead of before the mount | under 5 ms to applications once [the pack](BIRD_PACK.md) is on | **No** | A damaged release would show up in the middle of use | G: build 18's small files pack to 246 KB, 10 ms of card, and a start needs part of them anyway |
 | 11 | **EROFS** instead of squashfs for SYSTEM | nothing that larger blocks in squashfs don't give too | **No** | Whole update chain | G: [below](#erofs) |
 | 12 | **A player kept ready behind the menu** (Android's zygote, CRIU) | at most about 90 ms of a second game start, nothing for the first one, which waits for the same bytes | **Not by default.** One number is open: what it holds in memory at the menu | Two owners of the screen, and memory at all times | M: [the second start's parts](GAME_LAUNCH.md#the-second-start-about-185-ms-to-sound-and-242-to-picture-m): hand-over 11 ms, new process and settings 27, libraries 24, Mesa's search 30. A whole Game Boy game holds 43 MB. The [light player](PLAYING_GAMES.md) gives more for less |
@@ -62,7 +62,10 @@ Starting from other storage than the card is closed too: we know of no eMMC or f
 
 ### Drivers side by side
 
-`drivers_beside=1` lets twelve drivers start on other cores: pins, DMA, card, thermal sensor, watchdog, crypto, the power chip's ADC, the panel and the display's bus and clocks.
+**On for build 20, installed nowhere.** On A, build 19 from memory with the list on the kernel's line, medians (range) of 8: menu 92.5 ms (91 to 97) instead of 99.5 (97 to 104),
+applications 410 (410 to 420) instead of 420 (410 to 450). Every device, number and kernel message as in the control. Owed: sleep and wake on a unit.
+
+`drivers_beside=1` lets eleven drivers start on other cores: pins, DMA, card, thermal sensor, crypto, the power chip's ADC, the panel and the display's bus and clocks.
 Buttons, sound, display, serial ports and USB keep their turn, because they hand out numbers that programs know. With all drivers (`=*`) USB came late and numbers moved.
 `driver_async_probe=` on the kernel's line brings today's order back without a new build.
 
@@ -90,8 +93,35 @@ Unpacking takes 1.5 times zstd's instructions and six times its wrong branch gue
 The pieces have to be equal **packed**, not unpacked: with uneven ones a PC waited 26 ms after the read, with equal ones 0.7. Brotli's built-in word list
 (123 KB) isn't needed, so the loader stays small.
 
-[unpack-race.c](../tools/a53/unpack-race.c) times both formats on a handheld, from memory and with the bytes arriving at the card's speed. **Its result on A decides.**
-It needs 18.6 ms of reading less to stay a gain, so the wait after the read has to be well below that. The packing of the early archive in front of the kernel shifts when the second core starts.
+**On A (M),** [unpack-race.c](../tools/a53/unpack-race.c) with the bytes arriving at the card's speed, ms:
+
+| | From the first byte to a whole kernel | of that after the last byte |
+| --- | ---: | ---: |
+| zstd, one core | 239.4 to 239.7 | 5.6 to 5.9 |
+| **Brotli, two cores** | **227.6 to 227.9** | 12.4 to 12.7 |
+
+That is 12 ms. In a real start the early archive is read after the kernel, about 35 ms, and the longer wait hides behind it. Then the whole 18.6 ms count,
+less about 1.6 for a loader that is 37.5 KB larger (E). With [`late_archive`](LINUX_BEFORE_MENU.md) nothing hides it and 12 remain. A third core
+has nothing to win while the archive hides the wait.
+
+### The power chip
+
+Read on A under build 18, nothing written (M, [pmic-read.c](../tools/bench/pmic-read.c)): `20`=04 `21`=02 `22`=16 `24`=06 `25`=80 `26`=14 `27`=04, `2B` to `2F`=00.
+Every rail stands in the first turn of the fast order, and that order is switched off.
+
+**Register `24`, bit 2, is probably no 128 ms wait.** Its text reads "Check the PWROK Pin enable after all dcdc/ldo output valid 128ms", and it is on.
+PWROK is the wire that holds the processor in reset. Paper alone can't prove it, but this speaks for a check that runs beside the start, not a delay in front of it:
+
+- The sister chip [AXP2101](https://whycan.com/files/members/7106/AXP2101_Datasheet_V1.4.pdf) has the same bit in its register `25`, bit 4, and next to it a separate setting for the
+  real delay from good rails to PWROK: 8, 16, 32 or 64 ms, preset at the factory. If the check held PWROK down for 128 ms, that setting would mean nothing.
+- The [AXP717's sheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf) says PWROK is let go once the rails have their voltage. It names no time and no register for a delay.
+- So the likely meaning: up to 128 ms after the rails are good, the chip looks whether PWROK really went high, and so notices a board that is held in reset. Neither sheet says what it does then.
+
+Switching the bit off would most likely gain nothing and lose a safety net. **Not proposed.** What remains possible is a release delay of 8 to 64 ms like the
+sister chip's, which no documented AXP717 register changes. Linux uses register `24` only for the lowest system voltage and keeps the other bits
+([driver](https://github.com/torvalds/linux/blob/master/drivers/power/supply/axp20x_battery.c)). What Anbernic's own loader does with it was not looked at.
+
+The film from press to light settles it without a write: if clearly less than 128 ms lies between the end of the button hold and the counter's zero, the bit holds nothing up.
 
 ### EROFS
 

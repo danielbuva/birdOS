@@ -318,7 +318,7 @@ static const char *ink_row_value(u32 item, const char **name) {
     if (!text[0]) return 0;
     label = node->label;
     text += string_length(label) < string_length(text) ? string_length(label) : 0U;
-    while (*text == ' ') text++;
+    while (*text == ' ' || *text == ':') text++;
     *name = label;
     return text;
 }

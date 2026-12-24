@@ -165,6 +165,26 @@ U-Boot refuses it, also the one behind bird-boot, so a card would need the
 ordinary KERNEL beside it, named for U-Boot, or the same step in U-Boot. Open until
 bird-boot is in a loader. It starts Linux on the emulated board. Its time on a unit is unknown.
 
+## Two halves on two cores
+
+`pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of equal packed size. Main's kernel falls from
+5,564,316 to about 5,122,000 bytes, 18.6 ms less reading. Brotli needs 1.5 times zstd's instructions, more than one core can
+hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **Off, in no loader file.**
+
+- **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
+  Each packed half has its own XXH64, which also covers the header's first 32 bytes.
+- **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
+  built-in word list. The program grows from 82,760 to 120,328 bytes. Without the variable nothing of it is built in. A kernel in
+  zstd starts with the same loader.
+- **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
+  `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
+  [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.
+- **If core 1 doesn't come,** core 0 does both halves, later but right.
+- **A damaged half** restarts, as a damaged zstd kernel does. U-Boot behind bird-boot can't read such a file either, so after the second
+  restart nothing starts. That is the open question before a loader file: an ordinary KERNEL beside it for U-Boot, or the step in U-Boot.
+- The emulated check tests it when `BROTLI_TGZ` is set: three good starts with all four cores in Linux, and four kinds of damage. The
+  emulator has no caches, so the cache work between the cores is only reviewed.
+
 ## Into a loader file
 
 ```sh
