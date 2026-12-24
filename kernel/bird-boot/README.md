@@ -11,7 +11,7 @@ What came after `5939d035` has only run on the [emulated board](../../tools/clou
 ### On A
 
 2026-12-24, build 18, written over USB and read back before and after the starts. No failed service, no crash
-record, every shutdown finished cleanly. Linux's start is on the loader's counter, the rest is kernel time.
+record, every shutdown finished cleanly, and dani saw nothing new on the screen. Linux's start is on the loader's counter, the rest is kernel time.
 
 | | Linux starts | Menu | Applications |
 | --- | ---: | ---: | ---: |
