@@ -305,6 +305,10 @@ asked): host-tested and tried in a guest, off, in no build. Next: GS1 to GS8 on 
 the picture on the screen, so no game program changes. Host-tested and tried in an emulated Linux, off, hidden, in no build.
 Next: a build with the module, then CL1 on C, which finds the one number nobody has published.
 
+**[Players](docs/PLAYERS.md), built 2026-12-24 (dani asked).** Several people on one handheld, each with
+their own saves, states, Recent, Favorites and play time, and a guest instead of a lending mode. The first person's
+files stay where they are. Host-tested with real mounts, in no build. Next: PL1 to PL9 on a unit, PL2 first.
+
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and
 favorites of any kind. In build 17 on A, its check still owed ([M1](docs/HANDHELD_CHECKS.md)). The release

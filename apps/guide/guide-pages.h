@@ -94,8 +94,8 @@ static void pages_draw(struct pages *p, const char *path, const char *note)
                (size_t)width * 4);
     snprintf(right, sizeof(right), "%s  %d/%d", note, p->page + 1, p->count);
     kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
-    kit_text_right(KIT_W - 8, KIT_H - 21, 2, KIT_BAR_TEXT, right);
-    kit_text_cut(8, KIT_H - 21, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
+    kit_hint(KIT_W - 8 - kit_text_width(right, 2), KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
+    kit_text_cut(8, KIT_H - 19, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
     kit_changed(0, 0, KIT_W, KIT_H);
 }
 

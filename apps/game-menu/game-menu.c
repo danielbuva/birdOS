@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/* The menu inside a game (docs/GAME_MENU.md). It is started when Menu is tapped
+ * and ends when it closes, so nothing of it is there while a game runs. The
+ * program that shows the game has paused it and lends this one a picture. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include "bird-kit.h"
+#include "game-menu.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+#if !defined(MENU_NO_GUIDE) && __has_include("../guide/guide.h")
+#include "../guide/guide.h"
+#define HAS_GUIDE 1
+#else
+#define HAS_GUIDE 0
+#endif
+#if __has_include("../notes/notes.h")
+#include "../notes/notes.h"
+#define HAS_NOTES 1
+#else
+#define HAS_NOTES 0
+#endif
+
+#ifndef MENU_LOCK
+#define MENU_LOCK (getenv("BIRD_LOCK") ? getenv("BIRD_LOCK") : "/storage/bird-data/Bird/state/lock")
+#endif
+#define BATTERY (getenv("MENU_BATTERY") ? getenv("MENU_BATTERY") : "/sys/class/power_supply/battery/capacity")
+#define BATTERY_LEFT (getenv("MENU_LEFT") ? getenv("MENU_LEFT") : "/run/bird/battery-left") /* minutes */
+
+/* The box on the panel, from the frontend's look. Everything below is inside it. */
+#define ROW 36
+#define BAR 42
+#define NOTE 46
+#define FOOT 34
+#define GAP 12
+#define ROWS 24
+struct box { int x, y, w, h; };
+static struct box box;
+static const struct box whole = { 0, 0, KIT_W, KIT_H };
+static int left, right, list_y, note_y, foot_y, shown_rows;
+
+static struct row { char id[16], label[24], value[24], flags[8], note[64]; } rows[ROWS];
+static int count, theirs, selected, top, asked = -1;
+static char game[MENU_MESSAGE], name[MENU_MESSAGE];
+static bool straight, gone, locked;
+static struct box told, seen;
+
+static void say(const char *what, const char *id)
+{
+    char text[64];
+    int n = snprintf(text, sizeof(text), "%s\t%s", what, id);
+    if (send(MENU_SOCKET_FD, text, (size_t)n, MSG_NOSIGNAL) != n)
+        gone = true;
+}
+
+/* The picture is in the panel's memory by now. */
+static void shown(void)
+{
+    char part[40];
+    if (!memcmp(&told, &seen, sizeof(told)))
+        return;
+    told = seen;
+    snprintf(part, sizeof(part), "%d\t%d\t%d\t%d", told.x, told.y, told.w, told.h);
+    say("show", part);
+}
+
+static bool has(const struct row *r, char flag)
+{
+    return strchr(r->flags, flag) != NULL;
+}
+
+static void capitals(char *text)
+{
+    for (; *text; text++)
+        if (*text >= 'a' && *text <= 'z')
+            *text -= 32;
+}
+
+static void add(const char *id, const char *label, const char *value, const char *flags, const char *note)
+{
+    if (count == ROWS || (locked && !strchr(flags, MENU_LOCKED)))
+        return;
+    struct row *r = rows + count++;
+    snprintf(r->id, sizeof(r->id), "%s", id);
+    snprintf(r->label, sizeof(r->label), "%s", label);
+    snprintf(r->value, sizeof(r->value), "%s", value);
+    capitals(r->value);
+    snprintf(r->flags, sizeof(r->flags), "%s", flags);
+    snprintf(r->note, sizeof(r->note), "%s", note);
+}
+
+/* What this program can do by itself, below the host's rows. */
+static void own_rows(void)
+{
+    count = theirs;
+    if (!access(MENU_CLIP_RING, F_OK))
+        add("clip", "SAVE LAST 30 SECONDS", "", "k", "AS A FILM IN WATCH");
+#if HAS_GUIDE
+    bool there = *game && guide_has(game);
+    if (*game)
+        add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
+            there ? "MENU + Y OPENS IT FROM THE GAME" : "FROM STRATEGYWIKI, OVER WI-FI");
+#endif
+#if HAS_NOTES
+    if (*game)
+        add("notes", "NOTES", "", "k", notes_has(game) ? "WHAT YOU WROTE ABOUT THIS GAME" : "");
+#endif
+    add("quit", "QUIT GAME", "", "k", "");
+}
+
+/* All rows, up to "go". The menu's own ones stand around the host's. */
+static bool listen_to_host(void)
+{
+    char text[MENU_MESSAGE], old[sizeof(rows[0].id)] = "";
+    if (count)
+        snprintf(old, sizeof(old), "%s", rows[selected].id);
+    count = 0;
+    asked = -1;
+    add("resume", "CONTINUE", "", "k", "");
+    for (;;) {
+        ssize_t n = recv(MENU_SOCKET_FD, text, sizeof(text) - 1, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return false;
+        text[n] = 0;
+        if (!strncmp(text, "game\t", 5)) {      /* any name is allowed in a path */
+            snprintf(game, sizeof(game), "%s", text + 5);
+            continue;
+        }
+        char *rest = text, *field[6];
+        for (int i = 0; i < 6; i++)
+            field[i] = rest ? strsep(&rest, "\t") : "";
+        if (!strcmp(field[0], "row"))
+            add(field[1], field[2], field[3], field[4], field[5]);
+        else if (!strcmp(field[0], "guide"))
+            straight = true;
+        else if (!strcmp(field[0], "go"))
+            break;
+    }
+    theirs = count;
+    own_rows();
+    for (selected = count - 1; selected > 0 && strcmp(rows[selected].id, old); selected--) {}
+    return true;
+}
+
+/* "Tetris (World) (Rev 1).gb" is TETRIS. */
+static void name_game(void)
+{
+    const char *base = strrchr(game, '/');
+    snprintf(name, sizeof(name), "%s", base ? base + 1 : game);
+    char *end = strrchr(name, '.');
+    if (end && end != name)
+        *end = 0;
+    size_t n = strcspn(name, "([");
+    while (n && name[n - 1] == ' ')
+        n--;
+    if (n)
+        name[n] = 0;
+    capitals(name);
+}
+
+/* A small number from a file, or -1. */
+static int number_in(const char *path)
+{
+    char text[8] = "";
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
+    if (fd >= 0)
+        close(fd);
+    return n > 0 ? atoi(text) : -1;
+}
+
+/* "62%  3 H": what is left, and about how long that lasts when somebody worked it out. */
+static void battery(char *text, size_t size)
+{
+    int percent = number_in(BATTERY), minutes = number_in(BATTERY_LEFT);
+    *text = 0;
+    if (percent >= 0 && minutes >= 60)
+        snprintf(text, size, "%d%%  %d H", percent, (minutes + 30) / 60);
+    else if (percent >= 0 && minutes > 0)
+        snprintf(text, size, "%d%%  %d MIN", percent, minutes);
+    else if (percent >= 0)
+        snprintf(text, size, "%d%%", percent);
+}
+
+/* As high as its rows need, and where the frontend wants it. */
+static void measure(void)
+{
+    const struct bird_look *l = &kit_look;
+    int edge = l->border, inside = edge + GAP;
+    int room = (KIT_H - 2 * edge - 3 * GAP - BAR - NOTE - FOOT) / ROW;
+    shown_rows = l->rows < room ? l->rows : room;
+    if (shown_rows > count)
+        shown_rows = count;
+    box.w = l->width;
+    box.h = 2 * edge + 3 * GAP + BAR + shown_rows * ROW + NOTE + FOOT;
+    box.x = (KIT_W - box.w) / 2 * l->x;
+    box.y = (KIT_H - box.h) / 2 * l->y;
+    left = box.x + inside;
+    right = box.x + box.w - inside;
+    list_y = box.y + inside + BAR + GAP;
+    note_y = list_y + shown_rows * ROW + GAP;
+    foot_y = note_y + NOTE;
+}
+
+static void draw_row(int i)
+{
+    if (i < top || i >= top + shown_rows || i >= count)
+        return;
+    const struct row *r = rows + i;
+    bool on = i == selected, ask = i == asked, values = has(r, MENU_VALUES);
+    int y = list_y + (i - top) * ROW;
+    uint32_t back = !on ? KIT_BACK : ask ? KIT_BAD : KIT_ACTIVE;
+    uint32_t text = on ? KIT_ACTIVE_TEXT : has(r, MENU_NOTHING) ? KIT_QUIET : KIT_TEXT;
+    char value[32];
+    kit_fill(left, y, right - left, ROW - 2, back);
+    snprintf(value, sizeof(value), values ? "< %s >" : "%s", ask ? "" : r->value);
+    if (*value && !ask)
+        kit_text_right(right - 12, y + 5, 3, on ? KIT_ACTIVE_TEXT : KIT_QUIET, value);
+    kit_text_cut(left + 12, y + 5, right - left - 24 - (ask ? 0 : kit_text_width(value, 3)), 3,
+                 text, ask ? "A AGAIN TO DO IT" : r->label);
+}
+
+static void draw_note(void)
+{
+    const struct row *r = rows + selected;
+    kit_fill(left, note_y, right - left, NOTE, KIT_BACK);
+    kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
+}
+
+static void draw(void)
+{
+    char text[32];
+    int edge = kit_look.border;
+    measure();
+    seen = box;
+    if (selected < top)
+        top = selected;
+    if (selected >= top + shown_rows)
+        top = selected - shown_rows + 1;
+    if (top > count - shown_rows)
+        top = count - shown_rows;
+    kit_fill(box.x, box.y, box.w, box.h, kit_look.edge);
+    kit_fill(box.x + edge, box.y + edge, box.w - 2 * edge, box.h - 2 * edge, KIT_BACK);
+    kit_fill(left, box.y + edge + GAP, right - left, BAR, KIT_BAR);
+    battery(text, sizeof(text));
+    kit_text_right(right - 12, box.y + edge + GAP + 13, 2, KIT_BAR_TEXT, text);
+    kit_text_cut(left + 12, box.y + edge + GAP + 8, right - left - 36 - kit_text_width(text, 2), 3,
+                 KIT_BAR_TEXT, *name ? name : "GAME");
+    for (int i = top; i < count; i++)
+        draw_row(i);
+    if (top > 0)
+        kit_text(right - 1, list_y, 2, KIT_QUIET, "^");
+    if (top + shown_rows < count)
+        kit_text(right - 1, list_y + shown_rows * ROW - 22, 2, KIT_QUIET, "v");
+    draw_note();
+    /* Small and centred at the bottom, no part of the list. */
+    const char *help = kit_word("A CHOOSE   B BACK");
+    kit_hint(box.x + (box.w - kit_text_width(help, 2)) / 2, foot_y + 5, KIT_QUIET, KIT_BACK, help);
+}
+
+static void move(int by)
+{
+    int before = selected;
+    selected = (selected + by + count) % count;
+    asked = -1;
+    if (selected < top || selected >= top + shown_rows) {
+        draw();
+        return;
+    }
+    draw_row(before);
+    draw_row(selected);
+    draw_note();
+}
+
+/* The host went away, or it has nothing to say: this ends. */
+static struct pollfd host = { .fd = MENU_SOCKET_FD, .events = POLLIN };
+static void host_ready(void *unused)
+{
+    char text[MENU_MESSAGE];
+    (void)unused;
+    ssize_t n = recv(MENU_SOCKET_FD, text, sizeof(text), MSG_DONTWAIT);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+        gone = true;
+        host.fd = -1;
+        kit_post();
+    }
+}
+
+/* Select+Start, which ends any game (docs/RETURN_PATH.md). The buttons are said to be
+ * pressed once more, so there is one way out of a game and one owner of its saves. */
+static void quit_game(void)
+{
+    static const struct { int code, value; } keys[] = {
+        { BTN_SELECT, 1 }, { BTN_START, 1 }, { BTN_START, 0 }, { BTN_SELECT, 0 },
+    };
+    const char *test = getenv("MENU_KEYS");
+    int fd = open(test ? test : "/dev/input/event4", O_WRONLY | O_CLOEXEC);
+    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+        struct input_event e[2] = {
+            { .type = EV_KEY, .code = (uint16_t)keys[i].code, .value = keys[i].value },
+            { .type = EV_SYN, .code = SYN_REPORT },
+        };
+        if (fd < 0 || write(fd, e, sizeof(e)) != sizeof(e))
+            break;
+    }
+    if (fd >= 0)
+        close(fd);
+}
+
+static bool save_clip(void)
+{
+    extern char **environ;
+    char *const arguments[] = { "bird-clip-save", NULL };
+    pid_t pid;
+    int status;
+    return !posix_spawn(&pid, MENU_CLIP_SAVE, NULL, NULL, arguments, environ) &&
+           waitpid(pid, &status, 0) == pid && !status;
+}
+
+/* A screen of its own, as big as the panel. It says with GUIDE_TO_GAME or
+ * NOTES_TO_GAME, both 1, that the person wants the game and not this menu. */
+static bool visit(int (*screen)(const char *game))
+{
+    alarm(0);                   /* reading takes as long as it takes */
+    seen = whole;
+    bool to_game = screen(game) == 1;
+    kit_watch(&host, 1, host_ready, NULL);      /* it may have watched files of its own */
+    alarm(10);
+    return to_game || gone;
+}
+
+#if HAS_GUIDE
+static int guide(const char *path)
+{
+    return guide_has(path) ? guide_open(path) : guide_find(path);
+}
+#endif
+
+int main(void)
+{
+    bool quit = false;
+    /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
+    signal(SIGALRM, SIG_DFL);
+    alarm(10);
+    locked = !access(MENU_LOCK, F_OK);
+    if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
+        return 1;
+    close(MENU_PANEL_FD);
+    name_game();
+    kit_grab();
+    kit_on_show(shown);
+    kit_watch(&host, 1, host_ready, NULL);
+    selected = 0;
+#if HAS_GUIDE
+    if (straight && *game && visit(guide))
+        goto out;
+#endif
+    draw();
+    while (!gone) {
+        const struct row *r = rows + selected;
+        alarm(0);
+        struct kit_event e = kit_wait(-1);
+        alarm(10);
+        if (e.type == KIT_QUIT)
+            break;
+        if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+            continue;
+        bool first = e.type == KIT_PRESS;
+        if (kit_held(KIT_SELECT) && kit_held(KIT_START)) {
+            quit = true;
+            break;
+        }
+        if (e.code == KIT_UP || e.code == KIT_STICK_UP)
+            move(first || selected > 0 ? -1 : 0);
+        else if (e.code == KIT_DOWN || e.code == KIT_STICK_DOWN)
+            move(first || selected < count - 1 ? 1 : 0);
+        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
+            say(e.code == KIT_LEFT ? "left" : "right", r->id);
+            if (!gone && listen_to_host())
+                draw();
+            else
+                break;
+        } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
+            break;
+        else if (first && e.code == KIT_A && !has(r, MENU_NOTHING)) {
+            if (has(r, MENU_ASKS) && asked != selected) {
+                asked = selected;
+                draw_row(selected);
+                continue;
+            }
+            if (!strcmp(r->id, "resume"))
+                break;
+            if (!strcmp(r->id, "quit")) {
+                quit = true;
+                break;
+            }
+            int (*screen)(const char *) = NULL;
+#if HAS_GUIDE
+            if (!strcmp(r->id, "guide"))
+                screen = guide;
+#endif
+#if HAS_NOTES
+            if (!strcmp(r->id, "notes"))
+                screen = notes_open;
+#endif
+            if (!strcmp(r->id, "clip")) {
+                bool ok = save_clip();
+                snprintf(rows[selected].note, sizeof(rows[selected].note), "%s",
+                         ok ? "SAVED" : "IT COULD NOT BE SAVED");
+                draw_note();
+                continue;
+            }
+            if (screen) {
+                if (visit(screen))
+                    break;
+                own_rows();     /* there may be a guide now */
+                draw();
+                continue;
+            }
+            say("pick", r->id);
+            break;
+        }
+    }
+#if HAS_GUIDE
+out:
+#endif
+    kit_on_show(NULL);
+    kit_close();
+    if (quit)
+        quit_game();
+    return 0;
+}

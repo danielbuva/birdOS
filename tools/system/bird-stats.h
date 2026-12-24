@@ -323,7 +323,7 @@ static bool bird_stats_open(int fd, uint32_t crtc, int screen_w)
    bird_frame_close();
    bird_stats.fd   = fd;
    bird_stats.crtc = crtc;
-   if (!(bird_stats.plane = bird_frame_find(fd, crtc)) || drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &dumb))
+   if (!(bird_stats.plane = bird_frame_find(fd, crtc, DRM_FORMAT_RGBA4444)) || drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &dumb))
       return false;
    bird_stats.handle = map.handle = dumb.handle;
    bird_stats.pitch  = dumb.pitch / 2;

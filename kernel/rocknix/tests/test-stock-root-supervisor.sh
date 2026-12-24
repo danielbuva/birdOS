@@ -255,7 +255,8 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
 AFTER_GAME= AFTER_PID=
@@ -338,6 +339,76 @@ awk 'NF && $2 == "0a1b2c3d" && $3 ~ /^[0-9]+$/ && $4 > 1700000000 {
 	rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
 printf '%s\n' 'g:/storage/roms/GB/A Game.gb' 'e:5' 'g:app:portmaster' 'e:5' | cmp - "$TMP/marks"
 [ -f "$PLAYING" ] && [ ! -s "$PLAYING" ]
+# Someone other than the first person (docs/PLAYERS.md). Without a choice on the
+# card no program runs. A failure starts nothing at all, not even PortMaster.
+mkdir -p "$TMP/Bird/state" "$TMP/Bird/players/2"
+INPUT_TESTER=$TMP/notice
+cat >"$PLAYERS" <<'EOF'
+#!/bin/sh
+echo "players $*" >>"$CALLS"
+exit "$(cat "$CALLS.players")"
+EOF
+cat >"$INPUT_TESTER" <<'EOF'
+#!/bin/sh
+echo "notice $2" >>"$CALLS"
+EOF
+chmod 0755 "$PLAYERS" "$INPUT_TESTER"
+start_save_adoption() { echo adoption >>"$CALLS"; }
+: >"$CALLS"
+player_enter
+[ ! -s "$CALLS" ] && [ -z "$PLAYER$PLAYER_LOST" ]
+echo 2 >"$PLAYER_CHOICE"
+echo 2 >"$PLAYER_NOW"
+echo 0 >"$CALLS.players"
+player_enter >/dev/null
+[ "$(cat "$CALLS")" = 'players enter' ] && [ "$PLAYER" = 2 ]
+rm -f "$PLAY_LOG"
+run_content "$REQUEST" >/dev/null || :
+awk 'NF { rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
+printf '%s\n' 'u:2' 'g:/storage/roms/GB/A Game.gb' 'e:5' | cmp - "$TMP/marks"
+awk 'NF && ($2 != "0a1b2c3d" || $3 !~ /^[0-9]+$/ || $4 <= 1700000000) { exit 1 }' "$PLAY_LOG"
+# A switch to another game goes into that person's list.
+SWITCH_NEXT=$TMP/next SWITCH_STOP=$TMP/stop RECENT_LOG=$TMP/Bird/state/recent.txt LAUNCHER=x OUR_LAUNCHER=y
+printf '1\ngambatte\nB\n/storage/roms/GB/B.gb\n' >"$SWITCH_NEXT"
+take_switch >/dev/null
+[ ! -e "$RECENT_LOG" ] && grep -qx '/storage/roms/GB/B.gb' "$TMP/Bird/players/2/recent.txt"
+# Ports keep one set of saves, so a guest starts none.
+PLAYER=guest
+printf '3\n-\nTower\n/storage/roms/Ports/Tower.sh\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+run_content --portmaster >/dev/null
+[ "$(cat "$CALLS")" = 'notice NOT FOR GUESTS
+notice NOT FOR GUESTS' ]
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+grep -q '^runner ' "$CALLS"
+echo 1 >"$CALLS.players"
+: >"$CALLS"
+player_enter >/dev/null
+[ -z "$PLAYER" ] && [ "$PLAYER_LOST" = 1 ]
+run_content "$REQUEST" >/dev/null
+run_content --portmaster >/dev/null
+[ "$(cat "$CALLS")" = 'players enter
+notice WHO IS PLAYING?
+notice WHO IS PLAYING?' ]
+# The screen puts it right. The copy of older saves ends before it and goes on after.
+echo 0 >"$CALLS.players"
+rm "$PLAYER_CHOICE" "$PLAYER_NOW"
+sleep 30 &
+ADOPTION_PID=$!
+WAS=$ADOPTION_PID
+: >"$CALLS"
+run_players >/dev/null
+[ "$(cat "$CALLS")" = 'players 
+adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/dev/null
+rm -f "$PLAY_LOG"
+# The menu's row reaches it by both ways.
+[ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
+grep -Eq '^		10\|.*\|27\) return 0 ;;' "$SUPERVISOR"
+
+
 # A limit runs the gate, a watcher that is stopped again, and the fold. A
 # refusal starts nothing and notes nothing.
 cat >"$PLAY_LIMITER" <<'EOF'
@@ -656,7 +727,7 @@ grep -Fq '24) consume_handoff_action && run_licenses ;;' "$SUPERVISOR"
 grep -Fq '24) run_licenses ;;' "$SUPERVISOR"
 grep -Fq '25) consume_handoff_action && run_together ;;' "$SUPERVISOR"
 grep -Fq '25) run_together ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|27) return 0 ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"

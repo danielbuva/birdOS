@@ -21,7 +21,7 @@ is on the screen where it lies, so nothing copies it and the game is never asked
 | [`bird-clip-ve`](../tools/system/bird-clip-ve.c), the driver | One picture in, one coded picture out. A module that only the recorder loads |
 | `/run/bird/clip/ring` | The last half minute, in memory. Nothing goes to the card before somebody asks |
 | [`bird-clip-save`](../tools/system/bird-clip-save.c), the saver | Copies the ring and returns. A child at idle priority writes the file under another name, waits for the card, and only then names it |
-| `/run/bird/clip/hold` | While it exists, time stands still. The in-game menu makes it, so a clip skips the menu |
+| `/run/bird/clip/hold` | While it exists, time stands still. The [in-game menu](GAME_MENU.md) makes it, so a clip skips the menu |
 
 - **RetroArch is not changed**, nor any other program that plays games. Everything that ends on the
   primary plane can be recorded: RetroArch, PSP, DS, ports.

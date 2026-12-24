@@ -14,6 +14,15 @@ roms=/storage/roms
 game=${1##*/}
 stem=${game%.*}
 
+# Someone other than the first person plays (docs/PLAYERS.md): a profile and
+# saves of their own. Their savestates folder already shows in the usual place.
+player=
+if [[ -e /run/bird/player ]]; then
+    IFS= read -r player </run/bird/player && [[ $player =~ ^[a-z0-9]+$ ]] || exit 1
+    first=$profile
+    profile=/storage/.config/bird-players/$player/drastic
+fi
+
 fail() {
     printf 'DraStic could not start. Check %s.\n' "$1" >&2
     exit 1
@@ -50,11 +59,15 @@ save_directory() {
 # Normal profiles are seeded before first use. A newly added component
 # can be missing on an existing card. Never merge over a partial copy.
 if [[ ! -e $profile && ! -L $profile ]]; then
+    [[ -z $player ]] || mkdir -p "${profile%/*}" || fail "$profile"
     tmp=$(mktemp -d "$profile.XXXXXX") || fail "$profile"
     trap 'rm -rf -- "$tmp"' EXIT
     files=()
-    for file in "$defaults"/*; do
-        [[ $file == "$defaults/drastic" ]] || files+=("$file")
+    from=$defaults
+    # The first person's buttons and settings, without what they saved.
+    [[ -z $player || ! -f $first/config/drastic.cfg ]] || from=$first
+    for file in "$from"/*; do
+        case ${file##*/} in drastic|backup|savestates) ;; *) files+=("$file") ;; esac
     done
     cp -a "${files[@]}" "$tmp/" && ln -sT "$defaults/drastic" "$tmp/drastic" &&
         mv -nT "$tmp" "$profile" && [[ ! -e $tmp ]] || fail "$profile"
@@ -63,8 +76,11 @@ fi
 cd "$profile" || fail "$profile"
 [[ -x $defaults/drastic && -f config/drastic.cfg ]] || fail "$profile"
 backup=$roms/nds
+[[ -z $player ]] || backup=/storage/bird-data/Bird/players/$player/nds
 # On case-sensitive storage the catalogue spelling may be the only one.
-if [[ ! -e $backup && ! -L $backup && -d $roms/NDS ]]; then
+if [[ -n $player ]]; then
+    :
+elif [[ ! -e $backup && ! -L $backup && -d $roms/NDS ]]; then
     backup=$roms/NDS
 elif [[ -d $roms/NDS && ! $backup -ef $roms/NDS &&
         ( ! -L backup || backup -ef $backup ) &&

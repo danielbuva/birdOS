@@ -56,6 +56,11 @@ holds with that: no order of kills, a full card and a battery that dies switches
 It did not hold with that first version (acc80a67 fixed it), which named the copy after the game's ID alone. That number comes back after a start, so a
 copy from an earlier evening was taken for the new one, and the save was gone without a word. The name has the start in it now.
 
+## Several players
+
+[players.py](players.py), in Python and without Blood, asks whether a save can reach the wrong [player](../../docs/PLAYERS.md).
+It can't, and each of the three rules it needs is found when left out. `test-players.py` runs it.
+
 ## Power cuts
 
 [exfat-cut](exfat-cut) renames with the real exFAT driver in User-mode Linux, records every write to

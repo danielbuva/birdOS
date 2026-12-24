@@ -501,6 +501,7 @@ test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-store
 test -x /usr/bin/bird-clip
 test -x /usr/bin/bird-clip-save
+test -x /usr/bin/bird-game-menu
 test -x /usr/bin/bird-standby
 test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim

@@ -39,6 +39,8 @@ HEADERS = {"drm_fourcc.h": r"""
 #include <unistd.h>
 enum { DRM_CLIENT_CAP_UNIVERSAL_PLANES = 2 };
 enum { DRM_IOCTL_MODE_CREATE_DUMB = 0xb2, DRM_IOCTL_MODE_MAP_DUMB, DRM_IOCTL_MODE_DESTROY_DUMB };
+enum { DRM_CLOEXEC = O_CLOEXEC, DRM_RDWR = O_RDWR };
+int drmPrimeHandleToFD(int, uint32_t, uint32_t, int*);
 struct drm_mode_create_dumb { uint32_t height, width, bpp, flags, handle, pitch; uint64_t size; };
 struct drm_mode_map_dumb { uint32_t handle, pad; uint64_t offset; };
 struct drm_mode_destroy_dumb { uint32_t handle; };
