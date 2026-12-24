@@ -64,7 +64,7 @@ few milliseconds to every list that opens (estimate).
 **Contract check** (`tools/frontend/check.py`, emulated handheld, Ubuntu 6.8 arm64 kernel): passes with
 `adaaa=10 ddaa=22 ddaua=11`, with 0 wake-ups in each 4 quiet seconds.
 
-**Not tried:** a handheld, another language, the menu lock's code screen. It has no menu sounds of its own.
+**Not tried:** a handheld, another language, the menu lock's code screen.
 
 ## Files
 
@@ -81,3 +81,7 @@ python3 tools/apps/app.py pack FOLDER APPS_KEY kingfisher-1.birdapp BUILD_KEY
 sh tools/look/build.sh kingfisher /tmp/g -DLOOK_GUEST   # then, in an emulated handheld:
 tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 ddaa=22 ddaua=11
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
