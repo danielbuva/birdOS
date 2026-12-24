@@ -604,6 +604,21 @@ def goldcrest():
         extra1=(mix((0, tone(35, 5200, 5600, decay=14)), (60, tone(35, 5200, 5600, decay=14))), 1600))
 
 
+def crossbill():
+    """A puzzle at the kitchen table: a tile set down, a pencil, and the bird's
+    dry double call."""
+    tile_ = ((1, 1.0), (2.8, 0.3), (5.2, 0.1))
+    return dict(
+        move=(mix((0, tone(22, 940, decay=5, partials=tile_)), (0, noise(4, 2000, 5000, seed=191, attack=1, decay=1))), 2900),
+        open=(mix((0, tone(30, 700, decay=8, partials=tile_)), (55, tone(30, 880, decay=8, partials=tile_)),
+                  (110, tone(55, 1175, decay=16, partials=tile_))), 3900),
+        back=(mix((0, tone(30, 880, decay=8, partials=tile_)), (55, tone(60, 587, decay=18, partials=tile_))), 3900),
+        value=(mix((0, noise(26, 2500, 6500, seed=192, attack=4, decay=9)),
+                   (34, noise(30, 2000, 5500, seed=193, attack=4, decay=11))), 2600),
+        error=(mix((0, tone(60, 220, decay=20, partials=tile_)), (95, tone(80, 196, decay=28, partials=tile_))), 5000),
+        extra1=(mix((0, tone(40, 3500, 2900, decay=13)), (70, tone(40, 3500, 2900, decay=13))), 1700))
+
+
 def robin():
     """A garden through the year: a robin's short notes, a small bell and a soft
     step on the path."""
@@ -621,7 +636,8 @@ LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonho
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
-                                 nightingale, goldcrest, robin, turnstone)}
+                                 nightingale, goldcrest, robin, turnstone,
+                                 crossbill)}
 
 
 def sounds(look):
