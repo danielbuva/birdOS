@@ -1168,6 +1168,10 @@ static void saver_gone(void) {
 static void saver_dimmed(void) { expect(saver && brightness == (int)MENU_DIM_RAW, "no dimming behind the screensaver"); }
 static void not_dimmed(void) { expect(brightness != (int)MENU_DIM_RAW, "dimmed before the screensaver had its time"); }
 static void press_stays(void) { expect(selection == saved_selection + 1U, "the next press did not move"); }
+static void kids_saver(void) {
+    expect(saver && menu_lock == MENU_LOCK_KIDS, "no screensaver in the locked menu");
+    expect(!card->picture_opens && !card->picture_reads, "a child was shown a random game");
+}
 
 #define CLIP_W 32U
 #define CLIP_H 24U
@@ -1233,6 +1237,15 @@ static void extras(void) {
     for (shelf = 0U; catalog_entry_system(shelf) != catalog_entry_system(shelf + 5U); shelf++) {}
     snprintf(system, sizeof(system), "%s", catalog_entry_path(shelf) + sizeof(CATALOG_GAME_ROOT));
     *strchr(system, '/') = 0;
+    scenario = "the screensaver for kids";
+    new_card();
+    put("screensaver", "on");
+    put("lock", "kids");
+    put(APPS, scraper);
+    put_pictures(system, 1U, 0);
+    brightness = 1000;
+    RUN(0, {70000, kids_saver}, {70001, done});
+
     scenario = "a clip beside the list";
     new_card();
     put(APPS, scraper);
