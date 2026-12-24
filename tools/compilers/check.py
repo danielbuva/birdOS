@@ -35,12 +35,6 @@ VARIABLES = {
 # tools/system/alone.sh: what `alone` adds (musl there, glibc's headers here).
 ALONE = "-mcpu=cortex-a53 -std=gnu11 -Wall -Wextra -Werror -Wno-missing-field-initializers " \
         "-fno-pie -fno-asynchronous-unwind-tables -fno-unwind-tables"
-LAUNCHER = ("final-launcher early-launcher bird-pidwait bird-powerstate bird-fixed-controls "
-            "bird-mpv-controls mpv-position bird-input-tester bird-click bird-early-fifo bird-early-init "
-            "bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source "
-            "bird-card-keys bird-fat-check bird-grow bird-panel").split()
-
-
 def commands():
     """(recipe, output name, flags and sources) for each compile line."""
     for recipe in ("console.sh", "early.sh"):
@@ -58,6 +52,14 @@ def commands():
             words = shlex.split((ALONE + " " if found[1] == "alone" else "") + rest)
             name = Path(words[words.index("-o") + 1]).name
             yield recipe, name, words
+
+
+def menu_components():
+    """The programs the menu's build script lists in its own usage."""
+    text = (ROOT / "kernel/rocknix/build-bird-local-binary.sh").read_text()
+    listed = text.split("COMPONENT is one of:\n", 1)[1].split("\nEOF", 1)[0]
+    # bird-rescue needs a trust directory of its own.
+    return [w for line in listed.splitlines() if "(" not in line for w in line.split()]
 
 
 def split(words):
@@ -157,7 +159,7 @@ def main():
             tools = {"CLANG": cc, "LLD": shutil.which("ld.lld"), "READELF": shutil.which("llvm-readelf")}
             if not all(tools.values()):
                 raise SystemExit("needs ld.lld and llvm-readelf")
-            for component in LAUNCHER:
+            for component in menu_components():
                 run(f"menu: {component}", ["sh", ROOT / "kernel/rocknix/build-bird-local-binary.sh", "--build",
                                            component, "--object", work / f"{component}.o",
                                            "--output", work / component], env={**os.environ, **tools})
