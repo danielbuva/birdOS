@@ -654,7 +654,6 @@ def raven():
         error=(mix((0, croak(150, 420)), (175, croak(190, 380))), 4600))
 
 
-LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
 LOOKS = {f.__name__: f for f in (cardinal, xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
