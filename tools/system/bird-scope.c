@@ -71,7 +71,9 @@ static bool scope_name(const char *s)
 #ifndef BIRD_INIT_SOCKET
 #define BIRD_INIT_SOCKET "/run/bird/init.sock"
 #endif
+#ifndef CGROUP_SLICE
 #define CGROUP_SLICE "/sys/fs/cgroup/system.slice/"
+#endif
 static bool native;
 
 static bool native_detect(void)

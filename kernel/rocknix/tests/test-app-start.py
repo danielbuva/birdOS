@@ -100,7 +100,7 @@ class Start(unittest.TestCase):
         Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n')
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
-                        f"-I{ROOT}/tools/system", '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"',
+                        f"-I{ROOT}/tools/system", '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
                         "-o", SCOPE, f"{ROOT}/tools/system/bird-scope.c", "-lsystemd"], check=True)
         script(Path("/tmp/screen"), '#!/bin/sh\nprintf "%s|" "$@" >>/tmp/said\n')
         script(Path("/tmp/phone"), '#!/bin/sh\necho "phone $*" >>/tmp/hooks\nrm -f /run/bird/network-request\n')
@@ -162,6 +162,11 @@ class Start(unittest.TestCase):
         for name in ("start", "online", "after-game"):
             subprocess.run([SCOPE, "hook", "stop", name], check=True)
         for group in SLICE.glob("bird-hook-w*"):
+            (group/"cgroup.kill").write_text("1")
+            until(lambda: "populated 0" in (group/"cgroup.events").read_text())
+            group.rmdir()
+        # What syncs the card behind the menu outlives the app by a second.
+        for group in SLICE.glob("bird-save.scope"):
             (group/"cgroup.kill").write_text("1")
             until(lambda: "populated 0" in (group/"cgroup.events").read_text())
             group.rmdir()

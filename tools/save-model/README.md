@@ -83,10 +83,10 @@ so a step with many writes needs more than 16 GB.
 
 Read from the pinned sources, not tested.
 
-- **PPSSPP's in-game saves are written in place** (open): each file is opened with truncate and
-  written without `fsync`, `PARAM.SFO` before the data. Power lost during a save, or before Linux
-  writes it back, can leave that save damaged, with no older copy.
-- **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing syncs when a
-  game is left. Linux writes them back after about 30 s. A sync of the save folder would not be
-  enough: it does not write other files' data. `syncfs` on the card followed by one `fsync` (the
-  7.0.11 driver's `syncfs` does not empty the card's cache) would, run behind the menu (open).
+- **PPSSPP's in-game saves were written in place**: each file was opened with truncate and written without `fsync`,
+  `PARAM.SFO` before the data. Fixed in source with 2.0.2: all files of a save are written and synced beside the old
+  ones, then take their places, `PARAM.SFO` last. Power lost between two of those renames can still leave files of
+  two saves together. Each file is whole.
+- **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
+  Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
+  a second after the game. While a game runs its last 30 s are still exposed.
