@@ -3,9 +3,8 @@
 State: **analysis from source, docs and git history only.** Nothing ran on a
 unit and no code changed. This ranks causes for the one restart recorded in
 [reset evidence](SOURCE_SYSTEM_HANDOFF.md#reset-evidence) and lists the
-checks that would confirm or rule out each one. dani decided on 2026-12-24 that a
-stress run on build 17 tries to repeat it ([the rule](../CLAUDE.md#house-rules)); until then, no real
-CPU hotplug or system sleep on C.
+checks that would confirm or rule out each one. The [stress run on C](#the-stress-run-on-c)
+passed on 2026-12-24. Whether C's limits ([the rule](../CLAUDE.md#house-rules)) go is dani's decision.
 
 ## What is recorded
 
@@ -143,19 +142,23 @@ a clock change on the old order would meet cause 1.
 
 ## The stress run on C
 
-Ready, **not run**. [core-stress.py](../tools/system/core-stress.py) repeats the clock and core steps of standby on
-build 17, without blanking the panel or touching the inputs, so it leaves those two parts of the 14 December trial out.
-It writes each step to the card before doing it, since C's memory does not survive a restart, and puts everything back.
+**Passed on 2026-12-24**, build 17, C, menu, lid open, USB power, 70%, 40 to 42 °C, one boot: no restart, no kernel error, the same
+saves and a clean card afterwards.
 
-1. Copy C's saves to the Mac, check the card (`card_map.py`) and read checks 2 to 4 below. Menu open, lid open, USB power,
-   nobody else on C.
-2. 300 rounds each, about 7 minutes a kind: `clock`, then `cores`, then `both`. A restart in the first points at cause 1,
-   in the second at cause 2, and only in the third at the two together.
-3. After a restart: `core-stress.py last`, `Bird/log/last-restart.txt` and `Bird/log/crash/`, card check, and no further
-   round before the result is read.
-4. If all three pass: ten real standbys with `system.suspend.park_cores=1`, and the setting back to 0.
+| What | Rounds |
+| --- | ---: |
+| CPU and GPU clock to `powersave` and back, all cores on | 300 |
+| Cores 1 to 3 off and on, clocks held low | 300 |
+| Both, in standby's own order | 300 |
+| Real standbys, 4 s asleep, cores parked (`park_cores=1` in a private copy of the settings) | 10 |
 
-900 quiet rounds would not prove the cause is gone. They would show that it no longer comes easily with today's kernel.
+[core-stress.py](../tools/system/core-stress.py) did the first three. It writes each step to the card before doing it, since C's memory
+does not survive a restart, and holds the chip's watchdog, which birdOS leaves off: without it a hang lasts until someone holds the button.
+
+What it does not show. The cause is not proven gone, the restart only no longer comes easily with a kernel that has the PLL fix. The old
+kernel was not run, so the fix is not proven to be the reason. Panel and inputs took part only in the ten standbys. C's chip reads
+revision 2 (`/sys/devices/soc0/revision`, 0x00000002), the second version of the power block, so by the section above CPU_OFF probably left
+its cores powered: a fault from cutting power is still untested here.
 
 ## Checks that would confirm it
 
