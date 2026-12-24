@@ -415,9 +415,34 @@ def swift():
                     (100, tone(40, 1244, 1660, decay=12))), 3800))
 
 
+def lyrebird():
+    """The bird that copies what it hears: a small synth pluck, two bird notes
+    and a camera's shutter."""
+    pluck = ((1, 1.0), (2, 0.3), (3, 0.15))
+    shutter = mix((0, noise(9, 1500, 6000, seed=141, attack=1, decay=2)),
+                  (34, noise(14, 900, 5000, seed=142, attack=1, decay=3)))
+    return dict(
+        move=(tone(45, 784, 760, wave="triangle", decay=14, partials=pluck), 3200),
+        open=(mix((0, tone(110, 659, decay=45, partials=pluck)), (70, chirp(110, 2100, 3100, 0.07, 36))), 4200),
+        back=(mix((0, chirp(80, 2800, 1900, 0.07, 36)), (70, tone(150, 440, decay=55, partials=pluck))), 3800),
+        value=(shutter, 3000),
+        error=(mix((0, tone(90, 233, wave="triangle", decay=45)), (115, tone(130, 196, wave="triangle", decay=60))), 4800))
+
+
+def fantail():
+    """Card strips: a soft flick as the fan turns, a riffle as it opens."""
+    return dict(
+        move=(mix((0, noise(28, 2200, 6500, seed=141)), (0, tone(20, 520, decay=8))), 2800),
+        open=(mix(*((i * 26, noise(30, 1400 + 350 * i, 5200 + 350 * i, seed=142 + i)) for i in range(5))), 3800),
+        back=(mix(*((i * 26, noise(30, 2800 - 350 * i, 6600 - 350 * i, seed=150 + i)) for i in range(4))), 3400),
+        value=(mix((0, noise(22, 3000, 7000, seed=160)), (0, tone(40, 880, decay=12))), 2800),
+        error=(mix((0, noise(60, 300, 900, seed=161)), (110, noise(80, 250, 700, seed=162))), 4200))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, swift)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird,
+                                 fantail, swift)}
 
 
 def sounds(look):

@@ -210,6 +210,14 @@
     "moves": false,
     "about": "Black ink on pale green, tabs across the top and a ruled list"
    },
+   "kestrel": {
+    "picture": "looks/kestrel.jpg",
+    "clip": "looks/kestrel.mp4",
+    "measured": null,
+    "like": "computer screens in films",
+    "moves": false,
+    "about": "A film computer in thin glowing frames"
+   },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
     "clip": "looks/lifelist.mp4",
@@ -226,6 +234,14 @@
     "moves": false,
     "about": "A round card of bird slides clicked past a lens"
    },
+   "lorikeet": {
+    "picture": "looks/lorikeet.jpg",
+    "clip": "looks/lorikeet.mp4",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One strong colour for each console, with box art and details"
+   },
    "nightjar": {
     "picture": "looks/nightjar.jpg",
     "clip": "looks/nightjar.mp4",
@@ -233,6 +249,14 @@
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
     "about": "Lights circling in the dark and shelves of small turning things"
+   },
+   "owlet": {
+    "picture": "looks/owlet.jpg",
+    "clip": "looks/owlet.mp4",
+    "measured": null,
+    "like": "",
+    "moves": true,
+    "about": "A rainy window with a small owl beside a large list"
    },
    "pigeonholes": {
     "picture": "looks/pigeonholes.jpg",
