@@ -774,11 +774,12 @@ in-game menu, Keep this song, the choice of core and the languages all change th
 program, so they go into one build and one round on C. All 26 RetroArch patches apply together and the whole program
 compiles and links on a computer (2026-12-24). After 19 is out, from one commit of `main`:
 
-1. `fetch-cores` and `fetch-providers`: the N64 core and 16 new ones come from their projects' own pages.
+1. `fetch-cores` and `fetch-providers`: the N64 core and 18 new ones come from their projects' own pages.
 2. `apps`: RetroArch once, with the launch programs. Its own checks run here.
 3. `cores` with the 13 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
-   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, then `mupen64plus_next`, then the 16 new ones. The other
-   cores stay as they are.
+   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, then `mupen64plus_next`, then the 18 new ones, `easyrpg` and `scummvm` last: easyrpg
+   brings its libraries along and may not find the system's, scummvm is long (9,700 files). The other cores stay as they are.
+   `flycast2021` and `mupen64plus_next` are also kept with their symbols, for [the optimizer](../tools/a53/README.md).
 4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
 5. `kernel` for the module of [clips](CLIPS.md), and `bird-clip-trial` with the SDK. Neither has met the SDK yet: if one
    stops the build, it comes out and the rest goes on.
