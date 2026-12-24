@@ -94,12 +94,21 @@ fail() {
 until_() { what=$1; shift; i=0; until eval "$*"; do i=$((i+1)); [ $i -lt 600 ] || fail "$what: $*"; usleep 50000; done; }
 starts() { grep -c "bird-second-card start" /run/bird/log/init; }
 running() { for p in /proc/[0-9]*; do [ $p = /proc/$$ ] || ! tr '\0' ' ' 2>/dev/null <$p/cmdline | grep -q "$1" || return 0; done; return 1; }
-ask() { echo "WANT $*"; }
+ask() { echo "$*" >/tmp/turn; echo "WANT $*"; }
 says() { until_ "the row to say $1" "grep -q '^$1' /run/bird/second-card.txt"; }
 has() { grep -q "$1" $L; }
 gone() { ! grep -q "\.sd2\|/run/bird/second/" /proc/mounts; }
 # The kernel says it is there or not, then the list has caught up.
 quiet() { until_ settled 'systemctl is-active --quiet bird-second-card; [ $? = 0 ] && ! running bird-library-index'; }
+
+# Every step takes seconds. If one stands still, say where every process waits:
+# once on 2026-12-24 all of it slept for minutes after a swap, and nothing told why.
+(before=; while sleep 60; do
+	now=$(cat /tmp/turn 2>/dev/null)
+	[ "$now" != "$before" ] || { echo 8 >/proc/sys/kernel/printk; echo "GUEST stands still at: $now"; dmesg | tail -40; ps
+		for key in w l t; do echo $key >/proc/sysrq-trigger; done; }
+	before=$now
+done) </dev/null >/dev/console 2>&1 &
 
 # Keep the standard library compiled, as SYSTEM does.
 python3 /flash/bird/bird-library-index.py $D >/dev/null || fail index
@@ -312,7 +321,7 @@ def build(work, system):
     head = re.sub(r"(\} (?:mounts|sysctls)\[\] = )\{.*?\n\};", r"\1{ { 0 } };", head, flags=re.S)
     (work/"table.h").write_text(head + 'static const struct service services[] = {\n'
         '    { .name = "bird-coldplug", .kind = ONESHOT, .argv = ARGV("/usr/bin/sh", "-c", "until [ -e /run/started ]; do usleep 50000; done") },\n'
-        '    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .argv = ARGV("/usr/bin/true") },\n'
+        '    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-coldplug", .argv = ARGV("/usr/bin/true") },\n'
         '    { .name = "bird-dev-watch", .kind = SIMPLE, .argv = ARGV("/usr/bin/bird-dev", "watch") },\n' + entry + "};\n")
     run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', "-o", root/"usr/bin/bird-init", ROOT/"tools/system/bird-init.c")
     # The same with the held device as the second card, and less patience.

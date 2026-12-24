@@ -193,6 +193,15 @@ static const struct service services[] = {
       .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* A game may start now, and would wait at about 200 places for the card
+     * and the unpacking. Bring RetroArch, its libraries and the driver into
+     * memory first (docs/SD_CARD.md). The other devices can wait a second.
+     * It reads block by block, so other card reads hardly wait for it. */
+    { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
+    /* Then what most people start again: the game played last, and its core. */
+    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
+      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "last") },
     /* The drivers of the USB ports for accessories are modules. Loading them
      * reads kmod from the card, so applications come first. bird-dev-watch
      * hears of what is plugged in. The USB cable's port is in the kernel. */
@@ -211,7 +220,8 @@ static const struct service services[] = {
      * (Wi-Fi, Bluetooth, the crash log's memory) or whose record a later
      * reader opens. The built-in ones a game needs are in bird-dev's table,
      * and no rule does anything for the other three quarters. */
-    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb", .ignore_failure = true,
+    { .name = "bird-coldplug", .kind = ONESHOT, .after = "rocknix-autostart bird-hwdb bird-readahead",
+      .ignore_failure = true,
       .argv = ARGV("/bin/sh", "-c",
                    "set -- /run/bird/content-runner-*.state; [ ! -e \"$1\" ] || sleep 4; "
                    BIRD_DEV " udevd || exit 1; "
@@ -220,18 +230,12 @@ static const struct service services[] = {
                    "--subsystem-match=platform --subsystem-match=i2c --subsystem-match=serial "
                    "--subsystem-match=bluetooth --subsystem-match=rfkill --subsystem-match=rtc "
                    "--subsystem-match=misc --subsystem-match=usb") },
-    /* The image's first files are the boot's and the first game's
-     * (system-boot-order.txt). Have them in memory before a game is chosen.
-     * Without idle_io every other card read waits behind it. */
-    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
-      .if_exists = "/flash/SYSTEM", .ignore_failure = true,
-      .argv = ARGV("/usr/bin/dd", "if=/flash/SYSTEM", "of=/dev/null", "bs=256k", "count=80", "status=none") },
     /* What the release check left for later: the menu's background. */
     { .name = "bird-picture", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19, .idle_io = true,
       .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "picture") },
     /* A card in the second slot (docs/SECOND_CARD.md). bird-dev asks again
      * whenever one goes in or out. Without one this is a shell that ends. */
-    { .name = "bird-second-card", .kind = ONESHOT, .after = "bird-coldplug bird-readahead", .nice = 19, .idle_io = true,
+    { .name = "bird-second-card", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19, .idle_io = true,
       .ignore_failure = true, .stop_ms = 1000,
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
                    "[ -e /sys/class/block/mmcblk1 ] || [ -e /run/bird/second-card.json ] || exit 0; "

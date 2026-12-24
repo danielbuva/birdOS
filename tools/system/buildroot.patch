@@ -96,6 +96,27 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 -		CXXFLAGS="$(GLIBC_CFLAGS) $(GLIBC_EXTRA_CFLAGS)" \
 +		CXXFLAGS="$(GLIBC_CFLAGS) $(GLIBC_EXTRA_CFLAGS)" LDFLAGS="" \
 --- /dev/null
++++ b/package/glibc/0001-no-packed-relocations-at-offset-zero.patch
+@@ -0,0 +1,18 @@
++A library that lies at the address it was linked for needs no packed relocation
++
++DT_RELR entries add the load offset to what the linker wrote. At offset zero that
++changes nothing, but each of them still writes, so every page of a large table is
++read from the card, unpacked and copied. birdOS links its largest game cores at an
++address of their own (cores.sh). If the place is taken, they load as before.
++
++--- a/elf/dynamic-link.h
+++++ b/elf/dynamic-link.h
++@@ -154,7 +154,7 @@
++   do {									      \
++     ElfW(Addr) l_addr = (map)->l_addr, *where = NULL;			      \
++     const ElfW(Relr) *r, *end;						      \
++-    if ((map)->l_info[DT_RELR] == NULL)					      \
+++    if (l_addr == 0 || (map)->l_info[DT_RELR] == NULL)			      \
++       break;								      \
++     r = (const ElfW(Relr) *)D_PTR((map), l_info[DT_RELR]);		      \
++     end = (const ElfW(Relr) *)((const char *)r +			      \
+--- /dev/null
 +++ b/package/gcc/14.4.0/0004-libstdcxx-local-calls.patch
 @@ -0,0 +1,20 @@
 +Bind libstdc++'s own calls at link time

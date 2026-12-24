@@ -562,7 +562,8 @@ static void *plan(void *unused)
                 find_locals(&own[s], systems[s].directory);
                 if (!strcasecmp(systems[s].directory, "Ports"))
                     find_port_pictures(&own[s], systems[s].directory);
-                qsort(own[s].item, (size_t)own[s].count, sizeof(*own[s].item), local_order);
+                if (own[s].count)
+                    qsort(own[s].item, (size_t)own[s].count, sizeof(*own[s].item), local_order);
             }
             for (int g = systems[s].first; g < systems[s].first + systems[s].count && !stop; g++)
                 if (turn == 2 ? later[g] : games[g].first == !turn)
