@@ -28,7 +28,7 @@
 
 /* The order of model.blood's actions (replay.blood, act()). */
 enum { START, PLAY, IN_GAME, LEAVE, LEAVE_SYNC, CRASH, WRITE_OK, WRITE_FAIL, FILL_0, FILL_1, FILL_2,
-       BATTERY_DIES, POWER_OFF, INTERVAL, LEAVE_CUT, WRITE_CUT, SYNC_CUT, LEAVE_LATE };
+       BATTERY_DIES, POWER_OFF, INTERVAL, LEAVE_CUT, WRITE_CUT, SYNC_CUT, LEAVE_LATE, RETRY };
 
 /* ---- The card: too full for a state (1) or for anything (2). A cut ends the
  * process at one of its steps, as a kill does. ---- */
@@ -575,7 +575,18 @@ int main(int argc, char **argv)
       }
       if (!running)
       {
-         if (pick >= 84 && !count)
+         if (pick >= 80 && pick < 84)
+         {
+            bool failed = false;
+            for (int i = 0; i < count; i++)
+               failed |= list[i].st == 2;
+            if (failed)
+            {
+               requeue_failed();
+               say(RETRY);
+            }
+         }
+         else if (pick >= 84 && !count)
             say(POWER_OFF);
          else if (count < 2)
          {

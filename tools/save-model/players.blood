@@ -43,8 +43,9 @@ pub enum Do {
 @derive(Copy)
 pub struct Pair {
     pub m: M,
-    /// A change waits: 0 for nothing, 1 for states on their way to the card, 2 for anything in RAM.
-    pub wait: u8 = 2u8,
+    /// A change waits: 0 for nothing, 1 for states on their way to the card, 2 for anything in RAM,
+    /// 3 for anything that a start could still read.
+    pub wait: u8 = 3u8,
     /// Nothing starts until the folders are in place.
     pub refuse: bool = true,
     /// A supervisor that starts again puts them in place again.
@@ -75,13 +76,22 @@ pub fn show(t: Two, who: u8) -> Two {
     n.s.srm = o.srm
     n.s.slot = o.slot
     n.s.saved = o.saved
+    // What only the other person's rescue could use says nothing about this one's saves.
+    if n.s.a.st == 4u8 { n.s.a.ver = 0u8
+        n.s.a.bat = 0u8 }
+    if n.s.b.st == 4u8 { n.s.b.ver = 0u8
+        n.s.b.bat = 0u8 }
     n.s.games = who
     n.view = who
     n
 }
 
+/// `superseded` holds nobody up: it only gets its owner's name.
+pub fn waits(c: Claim) -> bool { c.st != 0u8 && c.st != 4u8 }
+
 pub fn stops(t: Two, wait: u8) -> bool {
     if wait == 0u8 { return false }
+    if wait == 3u8 { return waits(t.s.a) || waits(t.s.b) }
     if wait == 1u8 { return t.s.a.st == 1u8 || t.s.b.st == 1u8 }
     t.s.a.st != 0u8 || t.s.b.st != 0u8
 }
@@ -161,6 +171,8 @@ impl verify.Model<Two, Do> for Pair {
             let a = all[i]
             // The writer and the card don't wait for the screen.
             if a == A.Start && (t.step != 0u8 || (p.refuse && !t.ready)) { continue }
+            // The screen writes nothing while nobody's folders are in place.
+            if a == A.Retry && (t.step != 0u8 || !t.ready) { continue }
             if a == A.PowerOff && t.step != 0u8 { continue }
             out.push(Do.Game { a })
         }
