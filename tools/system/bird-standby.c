@@ -219,12 +219,12 @@ static void choices(struct settings *s)
     s->resume = !get(CHOICES "/resume-game", text, sizeof(text)) || strcmp(text, "off");
 }
 
-/* The display is always card1, and only the HDMI display tree has this
- * connector (docs/HDMI.md). Whether a TV is attached changes, so read it. */
+/* Whether a TV shows the picture (docs/HDMI.md). A card without the TV part has
+ * no such file. It changes while we run, so read it. */
 static bool hdmi(void)
 {
     char status[32];
-    return get("/sys/class/drm/card1-HDMI-A-1/status", status, sizeof(status)) &&
+    return get("/sys/module/bird_tv/parameters/picture", status, sizeof(status)) &&
            !strcmp(status, "connected");
 }
 
@@ -1011,7 +1011,7 @@ int main(int argc, char **argv)
         return 2;
     bool button = argc == 3 && !strcmp(argv[2], "power");
     bool lid = argc == 4 && !strcmp(argv[2], "lid");
-    bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end */
+    bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end, and bird-dev's when a TV lets go */
     off = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold");
     if (!button && !off && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;

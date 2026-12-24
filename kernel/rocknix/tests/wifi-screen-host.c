@@ -405,7 +405,7 @@ int main(void) {
 
     ok &= check(!wifi_password_ok("1234567", 7, WIFI_PSK), "psk under 8 refused");
     ok &= check(wifi_password_ok("12345678", 8, WIFI_PSK), "psk of 8 accepted");
-    ok &= check(wifi_password_ok("a", 1, WIFI_SAE), "sae of 1 accepted");
+    ok &= check(!wifi_password_ok("1234567", 7, WIFI_SAE), "sae under 8 refused");
     ok &= check(wifi_password_ok("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                                  64, WIFI_PSK),
                 "64 hex digits accepted for psk");
@@ -413,6 +413,21 @@ int main(void) {
                                   64, WIFI_PSK),
                 "64 characters that are not hex refused");
     ok &= check(wifi_password_ok("", 0, WIFI_OPEN), "open needs nothing");
+
+    {
+        /* An accented letter takes one cell, not one for each of its bytes. */
+        static const struct wifi_network accented = {.ssid = "\xc3\xa9", .ssid_length = 2};
+        int x, y, first = 0, second = 0;
+        framebuffer = host_frame;
+        for (y = 0; y < (int)(sizeof(host_frame) / sizeof(host_frame[0])); y++) host_frame[y] = 0;
+        wifi_draw_name(100, 100, &accented, 20, 1, 0xffffffU);
+        for (y = 90; y < 112; y++)
+            for (x = 0; x < 5; x++) {
+                first += at(100 + x, y) != 0;
+                second += at(106 + x, y) != 0;
+            }
+        ok &= check(first > 0 && second == 0, "an accented name draws one cell a letter");
+    }
 
     {
         int page;

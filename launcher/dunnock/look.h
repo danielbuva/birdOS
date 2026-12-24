@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Dunnock as a look (launcher/bird-look.h): one row of squares on black
+ * (apps/dunnock/README.md). */
+#define LOOK_NAME "dunnock"
+#define LOOK_CODE "dunnock/dunnock.h"
+#define LOOK_PICTURES 2
+#define LOOK_MOVES 1
+/* On a setting, Up and Down change it, as Left and Right go along the row. */
+#define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING)
+#define LOOK_FILM_COST(wave) ((void)(wave), dk_redraw())

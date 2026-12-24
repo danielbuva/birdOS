@@ -69,14 +69,32 @@ flush() {
 	[ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches || true
 }
 
-write_area() {
-	# $1: file whose size is a multiple of 512 and at most 1 MiB.
-	count=$(( $(bytes "$1") / SECTOR ))
-	dd if="$1" of="$DEV" bs=$SECTOR seek=$OFFSET_SECTORS count=$count conv=notrunc 2>/dev/null || \
+put() {
+	# FILE FIRST COUNT, in sectors from the start of the area
+	skip=$2
+	[ "$1" != /dev/zero ] || skip=0
+	dd if="$1" of="$DEV" bs=$SECTOR skip="$skip" seek=$((OFFSET_SECTORS + $2)) count="$3" conv=notrunc 2>/dev/null || \
 		fail "write failed; restore with: $0 restore $DEV $BACKUP"
 	flush
-	dd if="$DEV" of="$TMP/readback" bs=$SECTOR skip=$OFFSET_SECTORS count=$count 2>/dev/null
-	cmp -s "$1" "$TMP/readback" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
+}
+
+same() {
+	dd if="$1" of="$TMP/wanted" bs=$SECTOR skip="$2" count="$3" 2>/dev/null
+	dd if="$DEV" of="$TMP/readback" bs=$SECTOR skip=$((OFFSET_SECTORS + $2)) count="$3" 2>/dev/null
+	cmp -s "$TMP/wanted" "$TMP/readback" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
+}
+
+write_area() {
+	# $1: file whose size is a multiple of 512 and at most 1 MiB.
+	# The header's sector is zeroed first and written last, once the rest has
+	# been read back. Nothing checks what the first stage loads, so a power cut
+	# must leave no first stage to start (tools/loader-model/writes.blood).
+	count=$(( $(bytes "$1") / SECTOR ))
+	put /dev/zero 0 1
+	put "$1" 1 $((count - 1))
+	same "$1" 1 $((count - 1))
+	put "$1" 0 1
+	same "$1" 0 $count
 }
 
 [ $# -eq 3 ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }

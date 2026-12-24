@@ -202,7 +202,8 @@ an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a powe
 switched off, [games on a second card](docs/SECOND_CARD.md) and [added themes](docs/FRONTENDS.md).
 
 **For build 20**, host-tested and on no unit: [screen colours](apps/screen/README.md) and [battery history](apps/battery/README.md)
-(apps), and [a picture of one's own behind the menu](docs/START_PICTURE.md).
+(apps), and [a picture of one's own behind the menu](docs/START_PICTURE.md)
+(2026-12-24: with the menu's colors from it, off by default; host-tested, SP5).
 
 **What is running:** start-up work ([BOOT_STAGES](docs/BOOT_STAGES.md#next-boot-work), with three cloud
 studies: Linux starting while the card still copies, apps ready sooner, and
