@@ -1,8 +1,9 @@
 # Host: firstsum.py FOLDER   firsts.py's lines as a table, and for each traced start everything over OVER ms (4): long calls, gaps between two calls of one thread, programs started, marks.
 import collections, glob, json, os, re, sys
-D = sys.argv[1].rstrip('/')+'/'; OVER = float(os.environ.get('OVER', 4)); UNTIL = float(os.environ.get('UNTIL', 1e9)); K = ('request', 'retroarch', 'core', 'buffer', 'card', 'sound', 'picture')
+D = sys.argv[1].rstrip('/')+'/'; OVER = float(os.environ.get('OVER', 4)); UNTIL = float(os.environ.get('UNTIL', 1e9)); K = ('request', 'retroarch', 'core', 'buffer', 'card', 'sound', 'frame', 'picture')
 print('| Start | '+' | '.join(K)+' | Faults, from the card, processor ms at the picture |\n| --- |'+' ---: |'*(len(K)+1))
 rows = [json.loads(l) for l in open(D+'firsts.jsonl')]
+for d in rows: d.setdefault('frame', next((t for t, b, _ in d.get('shown') or [] if b != d['shown'][0][1]), None))   # recordings from before firsts.py wrote it
 for d in rows: p = d.get('at_picture') or {}; print(f"| {d['label']}{' traced' if d['trace'] else ''} | "+' | '.join(str(d.get(k)) for k in K)+f" | {p.get('faults')}, {p.get('card')}, {p.get('cpu')} |"+(' '+d['error'] if 'error' in d else ''))
 WAIT = {'ppoll', 'futex', 'epoll_pwait', 'wait4', 'waitid', 'pselect6', 'rt_sigtimedwait'}
 for d in rows:

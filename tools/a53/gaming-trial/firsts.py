@@ -3,7 +3,7 @@
 # packed (as cold, but SYSTEM's packed pages stay: right after a cold one this leaves only the unpacking), asis (nothing touched, for the first start after a restart),
 # pre-LIST-N (as cold, then `preload` with N readers at the lowest priorities, then the start), race-LIST-N (as cold, `preload` starts with the press). LIST: all = every file whole, used = the blocks a cold start left in memory.
 # read-common, if there, names files a start reads but does not map. WAY:5 = five times, WAY+ = with `steps` on the supervisor, its list in steps-LABEL.txt (0 there is the `zero` field here).
-# ms from the press: request = the menu's request file, retroarch, core, card = the program, the core and the sound card opened, buffer and picture as in starts.py, sound = the card runs.
+# ms from the press: request = the menu's request file, retroarch, core, card = the program, the core and the sound card opened, buffer and picture as in starts.py, frame = the game's own first frame, plain or not (the first buffer after that one), sound = the card runs.
 import sys; A = sys.argv; sys.argv = [A[0], A[1], '0']; L0 = __file__.rsplit('/', 1)[0]+'/'; exec(open(L0+'starts.py').read().split('KINDS =')[0])
 import select; core, rel, ways = A[2], A[3], A[4:]; game = '/storage/roms/'+rel; tag = os.path.basename(core).split('_')[0]; maps = L+'maps-'+tag; CORE = '/usr/lib/libretro/'+core+'_libretro.so'
 class Seen(threading.Thread):   # opens and new files as the kernel reports them, nothing polled
@@ -47,7 +47,7 @@ def one(way, n):
             open(L+'used-'+tag, 'w').write('\n'.join(x+'\t'+' '.join(map(str, sorted({i//32 for i, z in enumerate(y) if z}))) for x, y in v.items() if any(y)))
         w.go = s.go = False; w.join(2); s.join(2); o['panel'] = w.err; e = s.rows
         first = lambda n, t='': next((ms(x) for x, a, b in e if a == n and t in b and x >= t0), None); o['request'] = first('run', 'bird-launch-request'); o.update({n: first(n) for n in ('retroarch', 'core', 'card')}); o['loaded_kb'] = {x: round(cached(x)*os.path.getsize(x)/102400) for x in f | {game} if os.path.isfile(x)}; o['packed_after'] = cached('/flash/SYSTEM'); o['run'] = [(ms(x), b) for x, a, b in e if a == 'run'][:40]
-        o['buffer'] = ms(w.rows[0][0]) if w.rows else None; o['picture'] = next((ms(t) for t, _, x in w.rows if not x), None); o['shown'] = [(ms(t), b, x) for t, b, x in w.rows[:12]]
+        o['buffer'] = ms(w.rows[0][0]) if w.rows else None; o['picture'] = next((ms(t) for t, _, x in w.rows if not x), None); o['frame'] = next((ms(t) for t, b, _ in w.rows if b != w.rows[0][1]), None); p = next((i for i, x in enumerate(w.rows) if not x[2]), 0); o['shown'] = [(ms(t), b, x) for t, b, x in w.rows[:12]+(w.rows[p:p+1] if p > 11 else [])]; o['frames'] = len(w.rows)
     except BaseException as x: o['error'] = repr(x)
     finally:
         w.go = s.go = False

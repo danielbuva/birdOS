@@ -43,11 +43,11 @@ class Panel(threading.Thread):   # each refresh: which buffer the panel scans ou
                 t = now(); c = bytearray(104); struct.pack_into('I', c, 12, a[0]); fcntl.ioctl(f, 0xc06864a1, c); fb = struct.unpack_from('I', c, 16)[0]
                 if not fb: continue
                 menu = menu or fb; m = s.maps.get(fb) or s.map(fb)
-                if fb == menu or shown > 60: continue
+                if fb == menu or shown > 60 or len(s.rows) > 1200: continue   # 60 pictures; plain frames don't count, a game may start with seconds of black
                 z = b''.join(m[0][y*m[1]:y*m[1]+1440] for y in range(6, m[2]-6, 24)); q = zlib.crc32(z)
                 if (fb, q) == last: continue
-                last = fb, q; c = [z[i::4] for i in range(3)]; plain = all(max(x)-min(x) < 24 for x in c); s.rows.append((t, fb, plain)); shown += 1
-                for k, want in (('b', shown == 1), ('p', not plain)):
+                last = fb, q; c = [z[i::4] for i in range(3)]; plain = all(max(x)-min(x) < 24 for x in c); s.rows.append((t, fb, plain)); shown += not plain
+                for k, want in (('b', len(s.rows) == 1), ('p', not plain)):
                     if s.keep is not None and want and k not in s.keep: s.keep[k] = bytes(m[0][:m[1]*m[2]]), m[1], m[2]
         except Exception as x: s.err = repr(x)
         finally: [m[3].close() for m in s.maps.values() if not m[0].release()]; os.close(s.fd)
