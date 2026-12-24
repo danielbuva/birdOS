@@ -294,3 +294,275 @@
 -        logger.warn("Failed to load tile cache from", filename)
 +        error("Failed to load tile cache from " .. filename)
      end
+--- a/base/ffi/serpent.lua
++++ b/base/ffi/serpent.lua
+@@ -138,8 +138,8 @@ local function deserialize(data, opts)
+         __index = function(t,k) return t end,
+         __call = function(t,...) error("cannot call functions") end
+       })
+-  local f, res = load('return '..data, nil, nil, env)
+-  if not f then f, res = load(data, nil, nil, env) end
++  local f, res = load('return '..data, nil, 't', env)
++  if not f then f, res = load(data, nil, 't', env) end
+   if not f then return f, res end
+   return pcall(f)
+ end
+--- a/frontend/apps/reader/modules/readerdictionary.lua
++++ b/frontend/apps/reader/modules/readerdictionary.lua
+@@ -90,11 +90,11 @@ end
+ --    end
+ local function getDictionaryFixHtmlFunc(path)
+     if lfs.attributes(path, "mode") == "file" then
+-        local ok, func = pcall(dofile, path)
+-        if ok and func then
++        local func, err = require("luasettings").readTextFunction(path)
++        if func then
+             return func
+         else
+-            logger.warn("Dict's user provided file failed:", func)
++            logger.warn("Dict's user provided file failed:", err)
+         end
+     end
+ end
+--- a/frontend/docsettings.lua
++++ b/frontend/docsettings.lua
+@@ -268,14 +268,14 @@ function DocSettings:open(doc_path)
+     -- We get back an array of tables for *existing* candidates, sorted MRU first (insertion order breaks ties).
+     local candidates = buildCandidates(candidates_list)
+ 
+-    local candidate_path, ok, stored
++    local candidate_path, stored
+     for _, t in ipairs(candidates) do
+         candidate_path = t.path
+         -- Ignore empty files
+         if lfs.attributes(candidate_path, "size") > 0 then
+-            ok, stored = pcall(dofile, candidate_path)
++            stored = LuaSettings.readFile(candidate_path)
+             -- Ignore empty tables
+-            if ok and next(stored) ~= nil then
++            if stored and next(stored) ~= nil then
+                 logger.dbg("DocSettings: data is read from", candidate_path)
+                 break
+             end
+@@ -283,7 +283,7 @@ function DocSettings:open(doc_path)
+         logger.dbg("DocSettings:", candidate_path, "is invalid, removed.")
+         os.remove(candidate_path)
+     end
+-    if ok and stored then
++    if stored then
+         new.data = stored
+         new.candidates = candidates
+         new.source_candidate = candidate_path
+@@ -300,11 +300,11 @@ end
+ -- Must be used to save changes to the custom metadata file (flushCustomMetadata()).
+ function DocSettings.openSettingsFile(sidecar_file)
+     local new = DocSettings:extend{}
+-    local ok, stored
++    local stored
+     if sidecar_file then
+-        ok, stored = pcall(dofile, sidecar_file)
++        stored = LuaSettings.readFile(sidecar_file)
+     end
+-    if ok and next(stored) ~= nil then
++    if stored and next(stored) ~= nil then
+         new.data = stored
+     else
+         new.data = {}
+@@ -463,8 +463,9 @@ function DocSettings.updateLocation(doc_path, new_doc_path, copy)
+     else -- delete
+         if has_sidecar_file then
+             local cache_file_path = doc_settings:readSetting("cache_file_path")
+-            if cache_file_path then
+-                os.remove(cache_file_path)
++            if type(cache_file_path) == "string" then
++                -- The path came with the book's settings. Only its name is ours to use.
++                os.remove(DataStorage:getDataDir() .. "/cache/cr3cache/" .. ffiutil.basename(cache_file_path))
+             end
+         end
+         do_purge = true
+--- a/frontend/luadefaults.lua
++++ b/frontend/luadefaults.lua
+@@ -20,20 +20,21 @@ function LuaDefaults:open(path)
+     local new = LuaDefaults:extend{
+         file = file_path,
+     }
++    local readFile = require("luasettings").readFile
+     local ok, stored
+ 
+     -- File being absent and returning an empty table is a use case,
+     -- so logger.warn() only if there was an existing file
+     local existing = lfs.attributes(new.file, "mode") == "file"
+ 
+-    ok, stored = pcall(dofile, new.file)
+-    if ok and stored then
++    stored = readFile(new.file)
++    if stored then
+         new.rw = stored
+     else
+         if existing then logger.warn("LuaDefaults: Failed reading", new.file, "(probably corrupted).") end
+         -- Fallback to .old if it exists
+-        ok, stored = pcall(dofile, new.file..".old")
+-        if ok and stored then
++        stored = readFile(new.file..".old")
++        if stored then
+             if existing then logger.warn("LuaDefaults: read from backup file", new.file..".old") end
+             new.rw = stored
+         else
+--- a/frontend/luasettings.lua
++++ b/frontend/luasettings.lua
+@@ -3,6 +3,7 @@ This module handles generic settings as well as KOReader's global settings syste
+ ]]
+ 
+ local dump = require("dump")
++local funcinfo = require("jit.util").funcinfo
+ local lfs = require("libs/libkoreader-lfs")
+ local logger = require("logger")
+ local util = require("util")
+@@ -17,25 +18,55 @@ function LuaSettings:extend(o)
+ end
+ -- NOTE: Instances are created via open, so we do *NOT* implement a new method, to avoid confusion.
+ 
++--- Reads a table from a file as data. The file can come from somebody else,
++-- so a function in it is refused too: a menu could call it later.
++-- @treturn table (or nil and an error)
++function LuaSettings.readFile(file_path)
++    local chunk, err = loadfile(file_path, "t", {})
++    if not chunk then return nil, err end
++    if funcinfo(chunk).children then return nil, file_path .. ": not plain data" end
++    local ok, data = pcall(chunk)
++    if not ok then return nil, data end
++    if type(data) ~= "table" then return nil, file_path .. ": not a table" end
++    return data
++end
++
++--- Reads a function that turns text into text. It gets its own copies of the
++-- text functions and nothing that reaches the reader or the system.
++-- @treturn function (or nil and an error)
++function LuaSettings.readTextFunction(file_path)
++    local env = {
++        assert = assert, error = error, ipairs = ipairs, next = next, pairs = pairs, pcall = pcall,
++        select = select, tonumber = tonumber, tostring = tostring, type = type, unpack = unpack,
++        math = util.tableDeepCopy(math), string = util.tableDeepCopy(string), table = util.tableDeepCopy(table),
++    }
++    local chunk, err = loadfile(file_path, "t", env)
++    if not chunk then return nil, err end
++    local ok, func = pcall(chunk)
++    if not ok then return nil, func end
++    if type(func) ~= "function" then return nil, file_path .. ": not a function" end
++    return func
++end
++
+ --- Opens a settings file.
+ function LuaSettings:open(file_path)
+     local new = LuaSettings:extend{
+         file = file_path,
+     }
+-    local ok, stored
++    local stored
+ 
+     -- File being absent and returning an empty table is a use case,
+     -- so logger.warn() only if there was an existing file
+     local existing = lfs.attributes(new.file, "mode") == "file"
+ 
+-    ok, stored = pcall(dofile, new.file)
+-    if ok and stored then
++    stored = LuaSettings.readFile(new.file)
++    if stored then
+         new.data = stored
+     else
+         if existing then logger.warn("LuaSettings: Failed reading", new.file, "(probably corrupted).") end
+         -- Fallback to .old if it exists
+-        ok, stored = pcall(dofile, new.file..".old")
+-        if ok and stored then
++        stored = LuaSettings.readFile(new.file..".old")
++        if stored then
+             if existing then logger.warn("LuaSettings: read from backup file", new.file..".old") end
+             new.data = stored
+         else
+@@ -47,6 +78,19 @@ function LuaSettings:open(file_path)
+     return new
+ end
+ 
++--- Opens a settings file, starting it from the reader's own defaults if it has nothing.
++-- The defaults are part of the program: they may be compiled and use its modules,
++-- so what is saved is their result.
++function LuaSettings:openWithDefaults(file_path, defaults_path)
++    local new = self:open(file_path)
++    if not next(new.data) then
++        logger.warn("LuaSettings: no usable", file_path, "- starting from the defaults")
++        new:purge()
++        new:reset(dofile(defaults_path)):flush()
++    end
++    return new
++end
++
+ function LuaSettings:wrap(data)
+     return self:extend{
+         data = type(data) == "table" and data or {},
+--- a/frontend/readhistory.lua
++++ b/frontend/readhistory.lua
+@@ -107,8 +107,8 @@ function ReadHistory:_read(force_read)
+     end
+     if force_read or (history_file_modification_time > self.last_read_time) then
+         self.last_read_time = history_file_modification_time
+-        local ok, data = pcall(dofile, history_file)
+-        if ok and data then
++        local data = DocSettings.readFile(history_file)
++        if data then
+             self.hist = {}
+             for _, v in ipairs(data) do
+                 table.insert(self.hist, buildEntry(v.time, v.file))
+--- a/plugins/gestures.koplugin/main.lua
++++ b/plugins/gestures.koplugin/main.lua
+@@ -143,15 +143,9 @@ function Gestures:init()
+     self.multiswipes_enabled = G_reader_settings:isTrue("multiswipes_enabled")
+     self.is_docless = self.ui == nil or self.ui.document == nil
+     self.ges_mode = self.is_docless and "gesture_fm" or "gesture_reader"
+-    self.defaults = LuaSettings:open(defaults_path).data[self.ges_mode]
++    self.defaults = dofile(defaults_path)[self.ges_mode]
+     if not self.settings_data then
+-        self.settings_data = LuaSettings:open(gestures_path)
+-        if not next(self.settings_data.data) then
+-            logger.warn("No gestures file or invalid gestures file found, copying defaults")
+-            self.settings_data:purge()
+-            ffiUtil.copyFile(defaults_path, gestures_path)
+-            self.settings_data = LuaSettings:open(gestures_path)
+-        end
++        self.settings_data = LuaSettings:openWithDefaults(gestures_path, defaults_path)
+     end
+     self.gestures = self.settings_data.data[self.ges_mode]
+     self.custom_multiswipes = self.settings_data.data["custom_multiswipes"]
+--- a/plugins/hotkeys.koplugin/main.lua
++++ b/plugins/hotkeys.koplugin/main.lua
+@@ -63,15 +63,9 @@ function HotKeys:init()
+     local defaults_path = ffiUtil.joinPath(self.path, "defaults.lua")
+     self.is_docless = self.ui == nil or self.ui.document == nil
+     self.hotkey_mode = self.is_docless and "hotkeys_fm" or "hotkeys_reader"
+-    self.defaults = LuaSettings:open(defaults_path).data[self.hotkey_mode]
++    self.defaults = dofile(defaults_path)[self.hotkey_mode]
+     if not self.settings_data then
+-        self.settings_data = LuaSettings:open(hotkeys_path)
+-        if not next(self.settings_data.data) then
+-            logger.warn("No hotkeys file or invalid hotkeys file found, copying defaults")
+-            self.settings_data:purge()
+-            ffiUtil.copyFile(defaults_path, hotkeys_path)
+-            self.settings_data = LuaSettings:open(hotkeys_path)
+-        end
++        self.settings_data = LuaSettings:openWithDefaults(hotkeys_path, defaults_path)
+     end
+     self.hotkeys = self.settings_data.data[self.hotkey_mode]
+     self.type_to_search = self.settings_data.data["type_to_search"] or false
+--- a/plugins/statistics.koplugin/main.lua
++++ b/plugins/statistics.koplugin/main.lua
+@@ -2771,10 +2771,7 @@ function ReaderStatistics:importFromFile(base_path, item)
+         if lfs.attributes(statistic_file, "mode") == "directory" then
+             return
+         end
+-        local ok, stored = pcall(dofile, statistic_file)
+-        if ok then
+-            return stored
+-        end
++        return (DocSettings.readFile(statistic_file))
+     end
+ end
+ 
