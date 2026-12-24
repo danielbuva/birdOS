@@ -9,7 +9,7 @@ minimum and the 70% cap.
 
 Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 [build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
-PaperPlane: checks written for B move to A. Trials
+build 18 again since 2026-12-24, so checks written for B can run there. Trials
 are off by default and stay out of an ordinary build.
 
 ## Order of work

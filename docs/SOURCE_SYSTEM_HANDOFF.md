@@ -14,7 +14,7 @@ the [recipes and contracts](../tools/system/README.md) and the
 ## Installed build v0.1.0-alpha.1-i607a8df
 
 On A (until 24 December) and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
-development key, through Tools > Update from build 13. B keeps PaperPlane as the baseline.
+development key, through Tools > Update from build 13. B ran PaperPlane until 24 December.
 
 | Component | SHA-256 |
 | --- | --- |
@@ -202,7 +202,7 @@ go read-only. Without an app the mark is gone after the power off. C's log of a 
 same cause. In the emulator the files were whole, only the mark stays, and it never goes away by itself. Fixed on `main` for
 build 19 ([how, and what else changed at power off](SUPERVISOR.md)).
 
-Order: A, then C. B keeps PaperPlane. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
+Order: A, then C. The bundle and its `.birdupdate` stay on the Mac. `bird-source-b16`
 and its `-armhf` pair hold its stages and the checked downloads.
 
 | Build 16 | SHA-256 |
