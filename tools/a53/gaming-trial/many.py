@@ -103,7 +103,7 @@ def breaks(f):
     for m in re.finditer(rb'(....)\1{94,}', b, re.S) if peak else ():
         s, e = (m.start()+3)//4*2, m.end()//4*2; near = [abs(x) for x in v[max(0, s-50):max(0, s-2)]], [abs(x) for x in v[e+2:e+50]]
         if s and e < len(v) and max(near[0]+near[1]+[0]) > peak*.01: q.append([round(s/96000, 2), round((e-s)/96, 1)])
-    return dict(seconds=round(len(v)/96000, 1), n=len(q), ms=round(sum(k for _, k in q)), at=q[:150])
+    return dict(seconds=round(len(v)/96000, 1), n=len(q), ms=round(sum(k for _, k in q)), at=q[:4000])
 
 
 GPU = '/sys/bus/platform/devices/1800000.gpu/profiling' if os.environ.get('GPU') else ''   # GPU=1: how long the graphics chip worked for each program, and the programs' processor time, from s 8 to 6 s before the end
@@ -180,7 +180,7 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
         for l in r(f'{L}arms/{arm}/binds').splitlines():
-            s, a, b = l.split()
+            s, a, b = (x.replace('%20', ' ') for x in l.split())
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
         if GPU: open(GPU, 'w').write('1')
@@ -189,7 +189,7 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
             if arm == 'old' and 'stopped' not in o and not psp:   # before going on: these are what the old core saved
                 shutil.rmtree(L+'old-pos', ignore_errors=True)
-                for f in positions(rel)+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(L+'old-pos'+f[18:]), exist_ok=True), shutil.copyfile(f, L+'old-pos'+f[18:]))
+                for f in positions(rel)+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(L+'old-pos'+f[18:]), exist_ok=True), shutil.copy2(f, L+'old-pos'+f[18:]))
         if 'crash' not in o:
             if 'stopped' not in o and not SCENES:
                 o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
@@ -205,6 +205,7 @@ def once(rel, arm, cross=False):   # cross: this arm opens what the arm `old` sa
     o['kernel'] = [l[:200] for l in sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines() if re.match(r'\[ *([\d.]+)\]', l) and float(re.match(r'\[ *([\d.]+)\]', l)[1]) > float(mark) and re.search('segfault|unhandled|panfrost|gpu|oom|killed', l, re.I)][:6]
     for s, d in keep[0]: write(f'{name}-{s}', d)
     for d in keep[1]: write(f'{name}-speed', d, True)
+    if os.environ.get('LOG'): open(f'{L}shots/{name}.log', 'w').write(r('/storage/bird-data/Bird/log/stock-root-content-latest.log'))
     write(f'{name}-again', shot); print(json.dumps(o), file=open(out, 'a')); time.sleep(2)
 
 
@@ -217,6 +218,6 @@ for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
         if (rel, arm) not in done: once(rel, arm)
     if not SCENES and not rel.startswith('PSP/') and os.path.isdir(L+'old-pos'):
         for arm in arms:
-            if arm != 'old' and (rel, arm+'-cross') not in done: once(rel, arm, True)
+            if arm == 'new' and (rel, arm+'-cross') not in done: once(rel, arm, True)
         shutil.rmtree(L+'old-pos')
 open(out+'.done', 'w').close()
