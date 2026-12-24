@@ -1340,7 +1340,7 @@
       return el("option", { value: id }, id ? all[id].name : "The birdOS menu");
     }));
     pick.value = start;
-    $("look-start-note").textContent = start ? "From the second start. The first one shows the birdOS menu." : "";
+    $("look-start-note").textContent = start ? "After you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish." : "";
     var only = document.querySelector('#look-kinds [data-kind="picked"]');
     if (only) { only.hidden = !on.length && lookKind !== "picked"; only.textContent = "Picked " + on.length; }
     mine.replaceChildren(el("span", null, "On your card too (+" + size(on.reduce(function (n, id) { return n + all[id].download; }, 0)) + "):"));
@@ -1593,7 +1593,7 @@
     var extra = apps.filter(function (id) { return all[id].menu; });
     if (extra.length) row("Extra menu looks: " + SWITCH, null);
     var first = startsWith();
-    if (first) row("Starts with " + all[first].name + " from the second start", "Use the birdOS menu", function () { startLook = ""; render(); });
+    if (first) row("Starts with " + all[first].name + " after Quit > Shutdown or Restart", "Use the birdOS menu", function () { startLook = ""; render(); });
     extra.forEach(function (id) { row(all[id].name + (untriedLook(id) ? ", untested" : "") + ", +" + size(all[id].download), "Remove", drop(id)); });
     langs.forEach(function (c) {
       row("Language: " + tongueName(c) + (startIn === c ? ", starts in it" : ""), "Remove", function () { setLanguage(c, false); });
@@ -1605,7 +1605,7 @@
     var looks = apps.filter(function (id) { return all[id].menu; }).map(function (id) { return all[id].name; });
     $("step-look").hidden = !looks.length;
     var begins = startsWith();
-    $("step-look").textContent = begins ? " It is the birdOS menu the first time. After you switch it off, it starts with " + all[begins].name + ". To change that, " + SWITCH + "."
+    $("step-look").textContent = begins ? " It is the birdOS menu at first. " + all[begins].name + " takes over after you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish. To change the look, " + SWITCH + "."
       : " It is the birdOS menu at first. For " + (looks.length > 2 ? "your other looks" : looks.join(" or ")) + ", " + SWITCH + ".";
     var n = -1;
     rows.forEach(function (r) {
