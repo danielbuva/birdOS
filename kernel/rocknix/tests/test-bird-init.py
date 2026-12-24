@@ -58,13 +58,15 @@ def lines(path):
 
 # Who uses what another service leaves behind (docs/APPS_READY_PATH.md,
 # "Deadlines"). "rocknix-autostart" stands for a game: once it is done, one may start.
+# RetroArch's views are not in its row: a launch waits for bird-mounts (wait_views()
+# in bird-run.h), and the script's launch for PipeWire, which comes after it.
 USES = {
     "bird-dev-watch": "bird-dev",
-    "pipewire": "bird-dev",
+    "pipewire": "bird-dev bird-mounts",
     "rocknix-automount": "userconfig",
     "powerstate": "rocknix-automount",
     "essway": "rocknix-automount",
-    "rocknix-autostart": "userconfig bird-mounts rocknix-automount bird-dev seatd",
+    "rocknix-autostart": "userconfig rocknix-automount bird-dev seatd",
     "bluetooth": "dbus",
     "iwd": "dbus",
     "NetworkManager": "dbus iwd",

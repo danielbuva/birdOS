@@ -127,7 +127,7 @@ static const struct service services[] = {
       .unless_exists = "/storage/.configured" },
     { .name = "bird-mounts", .kind = ONESHOT,
       .argv = ARGV("/usr/lib/systemd/systemd", "--overlays") },
-    /* Beside bird-mounts, so rocknix-autostart finds its files in memory. */
+    /* So rocknix-autostart finds its files in memory. */
     { .name = "bird-warm", .kind = ONESHOT, .after = "userconfig", .ignore_failure = true,
       .argv = ARGV("/usr/bin/bird-ready", "warm") },
     /* The built-in devices' udev records, checked against sysfs
@@ -185,12 +185,12 @@ static const struct service services[] = {
       .env = ENV("BIRD_INLINE_PANEL=1") },
     /* bird-ready compares what the start-up scripts would write and hands
      * over to them (/flash/bird/bird-autostart) at the first difference.
-     * RetroArch may start half way, on the profile contract, and needs the
-     * views bird-mounts makes. Applications are ready without sound: a launch
-     * starts and waits for audio itself (bird-run.h), and so does the volume
-     * worker. */
+     * RetroArch may start half way, on the profile contract. Applications
+     * are ready without sound and without the views bird-mounts makes: a
+     * launch waits for both itself (bird-run.h), and so does the volume
+     * worker for sound. */
     { .name = "rocknix-autostart", .kind = ONESHOT,
-      .after = "userconfig bird-mounts bird-dev rocknix-automount seatd powerstate essway",
+      .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
     /* User hardware database rules (/storage/.config/hwdb.d), as ROCKNIX's
