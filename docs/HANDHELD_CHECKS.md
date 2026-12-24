@@ -326,6 +326,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Shortcuts app (P1, P2, needs the same build) | [shortcuts](../apps/shortcuts/README.md#on-a-handheld) | Host-tested, on no unit |
 | Terminal: speed, letters, a USB keyboard (T1 to T5) | [terminal](../apps/terminal/README.md#on-a-handheld) | Host-tested, on no unit |
 | Power off after an app was used: no new `Bird/log/bird-init-shutdown.log` entry, and as quick as before. The menu comes back after its supervisor is killed (for build 19) | [SUPERVISOR](SUPERVISOR.md) | Emulator and host test, on no unit |
+| The card's longest pause under load, on A and C, to choose how long power off waits for a stuck card | [card-pause.py](../tools/system/card-pause.py) | Script host-tested, on no unit |
 | Apps and the app store (A1 to A7, not in build 16) | [APPS](APPS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Achievements without Wi-Fi: start, frames, power cut (R1 to R7) | [ACHIEVEMENTS](ACHIEVEMENTS.md#on-a-handheld) | Host-tested, on no unit |
 | Photos: speed, a real iPhone picture, memory (P1 to P5) | [photos](../apps/photos/README.md#on-a-handheld) | Host-tested, on no unit |
