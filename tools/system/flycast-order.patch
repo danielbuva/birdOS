@@ -721,18 +721,7 @@ results, timer ticks and saved positions.
  			}
  		}
  		regalloc.Cleanup();
-@@ -1043,8 +1040,8 @@
- 		Bind(&slice_over);
- 		GenCall(*arm64_intc_sched);
- 		Cbnz(w0, &cycles_remaining);
--		Mov(w29, block->vaddr);
--		Str(w29, sh4_context_mem_operand(&next_pc));
-+		Mov(w9, block->vaddr);
-+		Str(w9, sh4_context_mem_operand(&next_pc));
- 		GenBranch(*arm64_no_update);
- 
- 		Finalize();
-@@ -1225,6 +1222,7 @@
+@@ -1223,6 +1220,7 @@
  	u32 RelinkBlock(RuntimeBlockInfo *block)
  	{
  		ptrdiff_t start_offset = GetBuffer()->GetCursorOffset();
@@ -740,7 +729,7 @@ results, timer ticks and saved positions.
  
  		switch (block->BlockType)
  		{
-@@ -1238,8 +1236,8 @@
+@@ -1236,8 +1234,8 @@
  					GenCallRuntime(ngen_LinkBlock_Generic_stub);
  				else
  				{
@@ -751,7 +740,7 @@ results, timer ticks and saved positions.
  					GenBranch(*arm64_no_update);
  				}
  			}
-@@ -1255,7 +1253,7 @@
+@@ -1253,7 +1251,7 @@
  				//   next_pc = branch_pc_value;
  
  				// The condition is 0 or 1
@@ -760,7 +749,7 @@ results, timer ticks and saved positions.
  				const bool on_one = (block->BlockType & 1) != 0;
  
  				if (block->pBranchBlock != NULL && !mmu_enabled())
-@@ -1264,12 +1262,12 @@
+@@ -1262,12 +1260,12 @@
  					if (std::abs(offset - GetBuffer()->GetCursorOffset()) < 1024 * 1024 - 64)
  					{
  						// In reach. Every form is three instructions, so that a new link fits.
@@ -777,7 +766,7 @@ results, timer ticks and saved positions.
  						if (block->pNextBlock != NULL)
  							GenBranch(block->pNextBlock->code);
  						else
-@@ -1293,8 +1291,8 @@
+@@ -1291,8 +1289,8 @@
  						GenCallRuntime(ngen_LinkBlock_cond_Branch_stub);
  					else
  					{
@@ -788,7 +777,7 @@ results, timer ticks and saved positions.
  						GenBranch(*arm64_no_update);
  					}
  				}
-@@ -1309,8 +1307,8 @@
+@@ -1307,8 +1305,8 @@
  						GenCallRuntime(ngen_LinkBlock_cond_Next_stub);
  					else
  					{
@@ -799,7 +788,7 @@ results, timer ticks and saved positions.
  						GenBranch(*arm64_no_update);
  					}
  				}
-@@ -1322,21 +1320,22 @@
+@@ -1320,21 +1318,22 @@
  		case BET_DynamicRet:
  			// next_pc = *jdyn;
  
@@ -825,7 +814,7 @@ results, timer ticks and saved positions.
  				GenBranch(*arm64_no_update);
  			}
  
-@@ -1346,14 +1345,14 @@
+@@ -1344,14 +1343,14 @@
  		case BET_StaticIntr:
  			if (block->BlockType == BET_StaticIntr)
  				// next_pc = next_pc_value;
@@ -844,7 +833,7 @@ results, timer ticks and saved positions.
  			GenBranch(*arm64_no_update);
  
  			break;
-@@ -1372,6 +1371,10 @@
+@@ -1370,6 +1369,10 @@
  
  		FinalizeCode();
  
@@ -855,7 +844,7 @@ results, timer ticks and saved positions.
  		if (!rewrite)
  		{
  			block->code = GetBuffer()->GetStartAddress<DynarecCodeEntryPtr>();
-@@ -1418,7 +1421,7 @@
+@@ -1416,7 +1419,7 @@
  		B(&intc_sched);
  
  		// void no_update()
@@ -864,7 +853,7 @@ results, timer ticks and saved positions.
  
  		Ldr(w0, MemOperand(x28, offsetof(Sh4Context, CpuRunning)));
  		Cbz(w0, &end_mainloop);
-@@ -1426,16 +1429,16 @@
+@@ -1424,16 +1427,16 @@
  		{
  			Sub(x2, x28, offsetof(Sh4RCB, cntx));
  			if (RAM_SIZE == 32 * 1024 * 1024)
@@ -884,7 +873,7 @@ results, timer ticks and saved positions.
  			GenCallRuntime(bm_GetCodeByVAddr);
  		}
  		Br(x0);
-@@ -1479,8 +1482,9 @@
+@@ -1477,8 +1480,9 @@
  		}
  		Label do_interrupts;
  
@@ -896,29 +885,25 @@ results, timer ticks and saved positions.
  		B(&no_update);
  
  		Bind(&intc_sched);
-@@ -1497,17 +1501,17 @@
- 			Add(w0, w0, SH4_TIMESLICE);
- 			Str(w0, MemOperand(x1));
- 		}
--		Mov(x29, lr);				// Trashing pc here but it will be reset at the end of the block or in DoInterrupts
-+		Str(lr, MemOperand(sp, -16, PreIndex));
- 		GenCallRuntime(UpdateSystem);
--		Mov(lr, x29);
-+		Ldr(lr, MemOperand(sp, 16, PostIndex));
- 		Cbnz(w0, &do_interrupts);
- 		Ldr(w0, MemOperand(x28, offsetof(Sh4Context, CpuRunning)));
+@@ -1506,14 +1510,14 @@
  		Ret();
  
+ 		Bind(&stopped);
+-		Mov(w29, w1);
+-		Str(w29, sh4_context_mem_operand(&next_pc));
++		Mov(w9, w1);
++		Str(w9, sh4_context_mem_operand(&next_pc));
+ 		B(&no_update);
+ 
  		Bind(&do_interrupts);
--		Mov(x0, x29);
-+		Mov(x0, lr);
- 		GenCallRuntime(rdv_DoInterrupts);	// Updates next_pc based on host pc
+ 		Mov(w0, w1);
+ 		GenCallRuntime(rdv_DoInterrupts_pc);	// Updates next_pc
 -		Mov(w29, w0);
 +		Mov(w9, w0);
  
  		B(&no_update);
  
-@@ -1528,15 +1532,22 @@
+@@ -1534,15 +1538,22 @@
  		Ldp(x19, x20, MemOperand(sp, 160, PostIndex));
  		Ret();
  
@@ -948,7 +933,7 @@ results, timer ticks and saved positions.
  				if (size == 0)
  				{
  					GenCallRuntime(ReadMem8);
-@@ -1547,38 +1558,75 @@
+@@ -1553,38 +1564,75 @@
  					GenCallRuntime(ReadMem16);
  					Sxth(w0, w0);
  				}
@@ -1036,7 +1021,7 @@ results, timer ticks and saved positions.
  
  		// Flush and invalidate caches
  		vmem_platform_flush_cache(
-@@ -1825,23 +1873,33 @@
+@@ -1831,23 +1879,33 @@
  	}
  
  private:
@@ -1085,7 +1070,7 @@ results, timer ticks and saved positions.
  	}
  
  	bool GenReadMemoryShort(const shil_opcode& op)
-@@ -1850,8 +1908,7 @@
+@@ -1856,8 +1914,7 @@
  			return false;
  
  		u32 size = op.flags & 0x7f;
@@ -1095,7 +1080,7 @@ results, timer ticks and saved positions.
  		if (size == 8)
  		{
  			Ldr(x0, from);
-@@ -1887,15 +1944,13 @@
+@@ -1893,15 +1950,13 @@
  			shil_param_to_host_reg(op.rs2, x1);
  		else if (size == 4 && regalloc.IsAllocf(op.rs2))
  		{
@@ -1113,7 +1098,7 @@ results, timer ticks and saved positions.
  		const Register value = direct ? regalloc.MapRegister(op.rs2) : w1;
  		if (size == 8)
  			Str(x1, to);
-@@ -1910,24 +1965,17 @@
+@@ -1916,24 +1971,17 @@
  	}
  
  public:
@@ -1146,7 +1131,7 @@ results, timer ticks and saved positions.
  	}
  
  private:
-@@ -2264,7 +2312,7 @@
+@@ -2270,7 +2318,7 @@
  			Mov(*call_regs[1], 0x800);			// event
  			Mov(*call_regs[2], 0x100);			// vector
  			CallRuntime(Do_Exception);
@@ -1155,7 +1140,7 @@ results, timer ticks and saved positions.
  			GenBranch(*arm64_no_update);
  
  			Bind(&fpu_enabled);
-@@ -2339,6 +2387,7 @@
+@@ -2345,6 +2393,7 @@
  	std::vector<const VRegister*> call_fregs;
  	Arm64RegAlloc regalloc;
  	RuntimeBlockInfo* block = NULL;
@@ -1163,7 +1148,7 @@ results, timer ticks and saved positions.
  	const int read_memory_rewrite_size = 3;	// ubfx, add, ldr
  	const int write_memory_rewrite_size = 3; // ubfx, add, str
  };
-@@ -2438,11 +2487,10 @@
+@@ -2444,11 +2493,10 @@
  
  	if (Arm64Assembler::ShortMemory())
  	{

@@ -242,6 +242,15 @@ itself: 205 million, 28% fewer than before. The other kinds of work did not chan
 130 of 130 random programs end the same. In Soulcalibur's fight on B that write alone
 was 6% of the emulation thread, so without this the game would have lost speed.
 
+**The first form crashed in Soulcalibur** on A, at picture 149 of three tries out of
+three. When an interrupt comes at the end of a time slice, the old core finds the
+block by the address the call came from. That call now stands behind the block, and
+once a block is linked to the next one its recorded size ends before it. The search
+found nothing. The call now brings the block's address with it, so nothing is searched.
+No test had noticed, because the test programs ran without interrupts. They run with a
+timer's interrupts now: the first form stops in 12 of 12 programs, the repaired one
+ends the same as the old core in 142 of 142 (emulated).
+
 The order alone, with the same instructions, was never compared on its own: the last
 step also removes 6 to 14% of the instructions. The data of these programs mostly fits
 the caches. In a game part of the thread is not translated code and part waits for

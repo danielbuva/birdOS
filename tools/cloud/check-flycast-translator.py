@@ -6,8 +6,8 @@
 
 Each program is random: 40 blocks of loops, branches with work in the delay slot,
 calls, integer and float work, and reads and writes of every size to work memory,
-video memory, sound memory and the store queues. Every block folds all registers
-into a hash. Both cores must end with the same hash, sound and saved state. Works
+video memory, sound memory and the store queues, under a timer's interrupts.
+Every block folds all registers into a hash. Both cores must end with the same hash, sound and saved state. Works
 on any build for ARM64; OpenGL is answered with zeros. Needs SH4 binutils. The
 programs are our own and temporary.
 """
@@ -121,6 +121,9 @@ def program(seed):
         done = len(words)
     BLOCKS = 40
     e(' .text\n .global _start\n_start:\n mov.l =0x8cff0000,r15\n mov.l =0x00040001,r0\n lds r0,fpscr\n mov.l =table,r12\n mov.l =0x8c300000,r0\n ldc r0,gbr\n mov.l =0x8c200000,r14')
+    # A timer interrupts about every 20,000 cycles. Its handler counts and keeps a hash of the places it interrupts.
+    e(' mov.l =interrupt - 0x600,r0\n ldc r0,vbr\n mov.l =0x40000000,r0\n ldc r0,sr\n mov.l =0xffd00004,r1\n mov.l =0x8000,r0\n mov.w r0,@r1')
+    e(' mov.l =0xffd80004,r1\n mov #0,r0\n mov.b r0,@r1\n mov.l =1250,r0\n mov.l r0,@(4,r1)\n mov.l r0,@(8,r1)\n mov #0x20,r0\n mov.w r0,@(12,r1)\n mov #1,r0\n mov.b r0,@r1')
     e(' mov.l =0x8c380000,r8\n mov r8,r9\n mov r8,r10\n mov.l =0xff000038,r1\n mov #12,r0\n mov.l r0,@r1\n mov.l r0,@(4,r1)')
     for i in G: e(f' mov.l ={R.getrandbits(32):#x},r{i}')
     for i in range(16): e(f' mov.l ={(R.getrandbits(23) | 0x3f000000):#x},r0\n lds r0,fpul\n fsts fpul,fr{i}')
@@ -155,6 +158,8 @@ def program(seed):
     # start the next block from ordinary floats, so that they do not all end as not-a-number
     for i in range(12): e(f' mov.l @r15,r0\n add #{i},r0\n lds r0,fpul\n float fpul,fr{i}') if R.random() < .7 else None
     e(' mov.l @r15+,r3\n mov.l @r15+,r2\n rts\n mov.l @r15+,r1'); pool()
+    e(' .align 5\ninterrupt:\n mov.l =0x8c210000,r0\n mov.l @r0,r1\n add #1,r1\n mov.l r1,@r0\n stc spc,r2\n mov.l @(4,r0),r3\n rotl r3\n xor r2,r3\n mov.l r3,@(4,r0)')
+    e(' mov.l =0xffd80010,r0\n mov.w @r0,r1\n mov #0x20,r1\n mov.w r1,@r0\n rte\n nop'); pool()
     RAM = [0x8c310000, 0x8c320000, 0xac330000, 0x0c340000]
     ODD = [0xa5000000, 0xe0000000, 0xa4010000, 0xa0810000, 0xa5700000, 0x8d350000, 0xa0820000]
     t = RAM + [R.choice(ODD if R.random() < .7 else RAM) for _ in range(4)]

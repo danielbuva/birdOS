@@ -5,6 +5,7 @@ sees no difference: the same results, timer ticks and saved positions.
   to six: address copied, value through w0 or w1, a nop to leave room for a call.
   When it faults, the two become add and a call to a small routine per register.
 - The end of the time slice is handled after the block instead of being jumped over.
+  An interrupt there gets the block's address and does not search for the block.
 - A condition is tested in the register it is in. It was stored, read back and
   compared. The jump goes straight to its block when that is within 1 MB.
 - xtrct with a constant used a register that held anything. The fix is upstream's
@@ -132,21 +133,19 @@ sees no difference: the same results, timer ticks and saved positions.
  		regalloc.Cleanup();
  
  		block->relink_offset = (u32)GetBuffer()->GetCursorOffset();
-@@ -998,6 +1040,13 @@
+@@ -998,6 +1040,11 @@
  
  		RelinkBlock(block);
  
 +		Bind(&slice_over);
-+		GenCall(*arm64_intc_sched);
-+		Cbnz(w0, &cycles_remaining);
-+		Mov(w29, block->vaddr);
-+		Str(w29, sh4_context_mem_operand(&next_pc));
-+		GenBranch(*arm64_no_update);
++		Mov(w1, block->vaddr);
++		GenCall(*arm64_intc_sched);		// Returns only to go on with this block
++		B(&cycles_remaining);
 +
  		Finalize();
  	}
  
-@@ -1205,16 +1254,37 @@
+@@ -1205,16 +1252,37 @@
  				// if (*jdyn == 0)
  				//   next_pc = branch_pc_value;
  
@@ -191,7 +190,52 @@ sees no difference: the same results, timer ticks and saved positions.
  				if (block->pBranchBlock != NULL)
  					GenBranch(block->pBranchBlock->code);
  				else
-@@ -1458,10 +1528,57 @@
+@@ -1415,28 +1483,36 @@
+ 
+ 		Bind(&intc_sched);
+ 
+-		// Add timeslice to cycle counter
++		// Add timeslice to cycle counter. w1 is the address of the block: the block itself can
++		// be gone after UpdateSystem, and its known size ends before the call that led here.
+ 		if (!mmu_enabled())
+ 		{
+ 			Add(w27, w27, SH4_TIMESLICE);
+ 		}
+ 		else
+ 		{
+-			Ldr(x1, MemOperand(sp, 8));	// &cycle_counter
+-			Ldr(w0, MemOperand(x1));	// cycle_counter
++			Ldr(x2, MemOperand(sp, 8));	// &cycle_counter
++			Ldr(w0, MemOperand(x2));	// cycle_counter
+ 			Add(w0, w0, SH4_TIMESLICE);
+-			Str(w0, MemOperand(x1));
++			Str(w0, MemOperand(x2));
+ 		}
+-		Mov(x29, lr);				// Trashing pc here but it will be reset at the end of the block or in DoInterrupts
++		Stp(lr, x1, MemOperand(sp, -16, PreIndex));
+ 		GenCallRuntime(UpdateSystem);
+-		Mov(lr, x29);
++		Ldp(lr, x1, MemOperand(sp, 16, PostIndex));
+ 		Cbnz(w0, &do_interrupts);
+ 		Ldr(w0, MemOperand(x28, offsetof(Sh4Context, CpuRunning)));
++		Label stopped;
++		Cbz(w0, &stopped);
+ 		Ret();
+ 
++		Bind(&stopped);
++		Mov(w29, w1);
++		Str(w29, sh4_context_mem_operand(&next_pc));
++		B(&no_update);
++
+ 		Bind(&do_interrupts);
+-		Mov(x0, x29);
+-		GenCallRuntime(rdv_DoInterrupts);	// Updates next_pc based on host pc
++		Mov(w0, w1);
++		GenCallRuntime(rdv_DoInterrupts_pc);	// Updates next_pc
+ 		Mov(w29, w0);
+ 
+ 		B(&no_update);
+@@ -1458,10 +1534,57 @@
  		Ldp(x19, x20, MemOperand(sp, 160, PostIndex));
  		Ret();
  
@@ -249,7 +293,7 @@ sees no difference: the same results, timer ticks and saved positions.
  
  		// Flush and invalidate caches
  		vmem_platform_flush_cache(
-@@ -1526,6 +1643,9 @@
+@@ -1526,6 +1649,9 @@
  		if (GenReadMemoryImmediate(op))
  			return;
  
@@ -259,7 +303,7 @@ sees no difference: the same results, timer ticks and saved positions.
  		GenMemAddr(op, call_regs[0]);
  		if (mmu_enabled())
  			Mov(*call_regs[2], block->vaddr + op.guest_offs - (op.delay_slot ? 2 : 0));	// pc
-@@ -1698,6 +1818,119 @@
+@@ -1698,6 +1824,119 @@
  		return true;
  	}
  
@@ -379,7 +423,7 @@ sees no difference: the same results, timer ticks and saved positions.
  	bool GenReadMemoryFast(const shil_opcode& op, size_t opid)
  	{
  		// Direct memory access. Need to handle SIGSEGV and rewrite block as needed. See ngen_Rewrite()
-@@ -1747,6 +1980,9 @@
+@@ -1747,6 +1986,9 @@
  		if (GenWriteMemoryImmediate(op))
  			return;
  
@@ -389,7 +433,7 @@ sees no difference: the same results, timer ticks and saved positions.
  		GenMemAddr(op, call_regs[0]);
  		if (mmu_enabled())
  			Mov(*call_regs[2], block->vaddr + op.guest_offs - (op.delay_slot ? 2 : 0));	// pc
-@@ -2152,6 +2388,8 @@
+@@ -2152,6 +2394,8 @@
  		0x78206800,		// Strh
  		0xB8206800,		// Str w
  		0xF8206800,		// Str x
@@ -398,7 +442,7 @@ sees no difference: the same results, timer ticks and saved positions.
  };
  static const bool read_ops[] = {
  		true,
-@@ -2162,6 +2400,8 @@
+@@ -2162,6 +2406,8 @@
  		false,
  		false,
  		false,
@@ -407,7 +451,7 @@ sees no difference: the same results, timer ticks and saved positions.
  };
  static const u32 op_sizes[] = {
  		1,
-@@ -2172,6 +2412,8 @@
+@@ -2172,6 +2418,8 @@
  		2,
  		4,
  		8,
@@ -416,7 +460,7 @@ sees no difference: the same results, timer ticks and saved positions.
  };
  bool ngen_Rewrite(unat& host_pc, unat, unat)
  {
-@@ -2194,6 +2436,17 @@
+@@ -2194,6 +2442,17 @@
  	}
  	verify(found);
  
