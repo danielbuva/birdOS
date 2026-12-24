@@ -31,6 +31,8 @@ pub struct S {
     /// The state on the card didn't fit, but an earlier one was still on its way there:
     /// the next save moves it to a slot.
     pub later: bool,
+    /// The state couldn't be used and had to stay where it is, so this game saves none.
+    pub stuck: bool,
     /// Progress made so far, and the next time stamp.
     pub made: u8,
     pub tick: u8,
@@ -113,6 +115,8 @@ pub struct Rules {
     pub retry: bool = false,
     /// Only the newest of them, and not while a newer copy waits.
     pub retry_newest: bool = true,
+    /// A refused copy in RAM needs no file on the card to make way.
+    pub refused_copy: bool = true,
     /// Look for an older state that takes a newer one's place on the card.
     pub card_order: bool = false,
 }
@@ -124,7 +128,7 @@ pub fn empty() -> Claim { Claim { st: 0u8, ver: 0u8, bat: 0u8, at: 0u8, keep: fa
 
 pub fn start_state() -> S {
     S { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, fat: 0u8, bat: 0u8, srm: false, slot: 0u8, a: empty(), b: empty(),
-        running: false, live: 0u8, livebat: 0u8, later: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8,
+        running: false, live: 0u8, livebat: 0u8, later: false, stuck: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8,
         games: 0u8, kept1: 0u8, kept2: 0u8, told: false, bad: 0u8 }
 }
 
@@ -165,6 +169,7 @@ pub fn begin(m: M, s: S) -> S {
     let old = if c.st != 0u8 { s.bat } else { s.fold }
     t.running = true
     t.later = false
+    t.stuck = false
     // Matching battery, or a publication that stopped halfway: the state is newer.
     if have && (!m.r.pair_check || bat == s.bat || (old == s.bat && c.st == 0u8) || (c.st == 3u8 && s.bat < bat)) {
         t.live = ver
@@ -174,7 +179,16 @@ pub fn begin(m: M, s: S) -> S {
     } else {
         t.live = s.bat
         t.livebat = s.bat
-        if next_job(m, s) != 0u8 { t.later = true } else { t = aside(t) }
+        if next_job(m, s) != 0u8 {
+            t.later = true
+        } else if c.st != 0u8 && m.r.refused_copy {
+            // The copy in RAM goes to a slot if it fits. The next save replaces it, and the file.
+            if s.full == 0u8 && c.ver > t.slot { t.slot = c.ver }
+        } else if c.st != 0u8 && !s.file {
+            t.stuck = true
+        } else {
+            t = aside(t)
+        }
     }
     // The promise: nobody goes on from less than the newest state that fits the battery.
     if t.live < held(s) { t.bad = 1u8 }
@@ -238,8 +252,10 @@ pub fn leave(m: M, s: S) -> S {
             t.bat = s.livebat
             t.srm = true
         }
+        if s.stuck { return t }
         return put_claim(t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later })
     }
+    if s.stuck { return t }
     // A battery file that could not be written: saved before leaving, and a copy kept in RAM.
     put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
 }
@@ -256,6 +272,7 @@ pub fn leave_sync(m: M, s: S) -> S {
         t.bat = s.livebat
         t.srm = true
     }
+    if s.stuck { return t }
     if s.later { t = aside(t) }
     if s.full == 0u8 { return publish(m, t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later }) }
     put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
@@ -278,7 +295,7 @@ pub fn somewhere(s: S, ver: u8) -> bool {
 
 /// bird_auto_save() while the game runs: not while an earlier state waits.
 pub fn interval(m: M, s: S) -> S {
-    if next_job(m, s) != 0u8 { return s }
+    if s.stuck || next_job(m, s) != 0u8 { return s }
     let t = s
     if s.full < 2u8 {
         t.bat = s.livebat
@@ -412,7 +429,7 @@ impl verify.Model<S, A> for M {
             out.push(A.Leave)
             if next_job(m, s) == 0u8 { out.push(A.LeaveSync) } else if m.r.late { out.push(A.LeaveLate) }
             if m.r.crash { out.push(A.Crash) }
-            if m.r.cuts {
+            if m.r.cuts && !s.stuck {
                 out.push(A.Interval)
                 if next_job(m, s) == 0u8 && battery_ok(m, s) {
                     out.push(A.SyncCut { how: 0u8 })
@@ -528,7 +545,10 @@ impl verify.Model<S, A> for M {
         }
         let wrote = if a is A.WriteCut { .. } { true } else { a == A.WriteOk }
         if m.r.card_order && wrote && on_card(t) < on_card(s) { t.bad = 7u8 }
-        if !t.running { t.later = false }
+        if !t.running {
+            t.later = false
+            t.stuck = false
+        }
         Option.Some { value: renumber(t) }
     }
 
