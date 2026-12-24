@@ -19,7 +19,6 @@
 #include <limits.h>
 #include <signal.h>
 #include <stddef.h>
-#include <sys/file.h>
 #include <sys/mman.h>
 #include <time.h>
 #ifndef BIRD_RECAP_WORD
@@ -367,10 +366,12 @@ static int bird_recap_films(void)
 {
    struct dirent **list;
    int i, n, lock = open(BIRD_SAVE_RUN "/films.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-   /* Another one is at it. What it doesn't see waits for the next game's end. */
+   struct flock whole = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+   /* Another one is at it. What it doesn't see waits for the next game's end.
+    * This kind of lock names its holder, for who has to stop it: bird-players.c. */
    if (lock < 0)
       return 0;
-   if (flock(lock, LOCK_EX | LOCK_NB))
+   if (fcntl(lock, F_SETLK, &whole))
    {
       close(lock);
       return 0;
