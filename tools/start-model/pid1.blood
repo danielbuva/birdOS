@@ -25,7 +25,8 @@ pub struct S {
     pub faults: u8,
     /// 0 none, 1 A pressed and in the menu's hands, 2 bird-run waits, 3 plays, 4 back in the menu.
     pub game: u8,
-    /// What was chosen: 0 a RetroArch game, 1 a silent app (the reader), 2 an app with sound.
+    /// What was chosen: 0 a RetroArch game, 1 a silent app (the reader), 2 an app with sound,
+    /// 3 a RetroArch game that bird-run declines and run-content.sh starts.
     pub kind: u8,
     /// 1 the profile contract is published, 2 the application contract too.
     pub contract: u8,
@@ -71,13 +72,14 @@ pub struct R {
     pub readahead_first: bool = false,
     /// The proposal: PipeWire starts when applications are ready.
     pub pipewire_late: bool = false,
-    /// The proposal: bird-ready compares beside bird-mounts and waits only
-    /// before it announces.
-    pub ready_beside: bool = false,
     /// Planted mistake: bird-run starts without waiting for a contract.
     pub no_contract_wait: bool = false,
-    /// A proposed guard: bird-run also waits for bird-mounts and seatd.
-    pub game_waits_mounts: bool = false,
+    /// Planted mistake: bird-run does not wait for RetroArch's views.
+    pub no_views_wait: bool = false,
+    /// Leave out the games run-content.sh starts.
+    pub no_script: bool = false,
+    /// PipeWire no longer waits for bird-mounts.
+    pub pipewire_alone: bool = false,
     /// Planted mistake: the power off waits for a process that won't die, as
     /// it did before PID 1 had a limit.
     pub no_shutdown_limit: bool = false,
@@ -103,8 +105,8 @@ pub fn after_now(r: R, i: u8) -> u64 {
         if i == BIRD_READAHEAD { a = after_of(BIRD_COLDPLUG) }
         if i == BIRD_COLDPLUG { a = a | bit(BIRD_READAHEAD) }
     }
-    if r.pipewire_late && i == PIPEWIRE { a = bit(BIRD_DEV) | bit(ROCKNIX_AUTOSTART) }
-    if r.ready_beside && i == ROCKNIX_AUTOSTART { a = a & ~bit(BIRD_MOUNTS) }
+    if r.pipewire_late && i == PIPEWIRE { a = a | bit(ROCKNIX_AUTOSTART) }
+    if r.pipewire_alone && i == PIPEWIRE { a = a & ~bit(BIRD_MOUNTS) }
     if i == r.cut_user { a = a & ~bit(r.cut_used) }
     a
 }
@@ -119,6 +121,8 @@ pub fn requires_now(r: R, i: u8) -> u64 {
 /// stands for a game; here the game is its own actor, and bird-ready's own
 /// needs are the settings and the folders.
 pub fn uses_now(i: u8) -> u64 {
+    // Its row for PipeWire stands for the script's launch, an actor of its own.
+    if i == PIPEWIRE { return bit(BIRD_DEV) }
     if i == ROCKNIX_AUTOSTART { bit(USERCONFIG) | bit(ROCKNIX_AUTOMOUNT) } else { uses_of(i) }
 }
 
@@ -216,11 +220,6 @@ pub fn audio_up(s: S) -> bool { has(s.running, PIPEWIRE) && has(s.ready, PIPEWIR
 /// The supervisor answers: supervisor.sh runs as essway.
 pub fn supervisor(s: S) -> bool { has(s.running, ESSWAY) && has(s.made, ESSWAY) }
 
-/// ready_beside: no contract and no end before bird-mounts has settled.
-pub fn held_announce(r: R, s: S, i: u8) -> bool {
-    r.ready_beside && i == ROCKNIX_AUTOSTART && !settled(s, BIRD_MOUNTS)
-}
-
 pub fn progress_possible(s: S, i: u8) -> bool { has(s.running, i) && !has(s.hung, i) }
 
 impl verify.Named<A> for M {
@@ -236,7 +235,7 @@ impl verify.Named<A> for M {
             A.Stopped { i } => "${name(i)} has stopped",
             A.Profile => "bird-ready publishes the profile contract",
             A.Silent => "rocknix-autostart ends without a contract",
-            A.Press { kind } => if kind == 0u8 { "press A on a game" } else if kind == 1u8 { "press A on a book (no sound)" } else { "press A on an app" },
+            A.Press { kind } => if kind == 0u8 { "press A on a game" } else if kind == 3u8 { "press A on a game the script starts" } else if kind == 1u8 { "press A on a book (no sound)" } else { "press A on an app" },
             A.Dispatch => "the supervisor takes the press",
             A.Launch => "the game starts",
             A.Timeout => "bird-run gives up, back to the menu",
@@ -277,7 +276,7 @@ impl verify.Model<S, A> for M {
                     if simple {
                         if !has(s.made, i) { out.push(A.Serve { i }) }
                     } else {
-                        if !held_announce(m.r, s, i) { out.push(A.Exit { i, ok: true }) }
+                        out.push(A.Exit { i, ok: true })
                         if may && has(m.r.may_fail, i) { out.push(A.Exit { i, ok: false }) }
                     }
                     if may && has(m.r.may_hang, i) && !(simple && has(s.made, i)) { out.push(A.Hang { i }) }
@@ -293,7 +292,7 @@ impl verify.Model<S, A> for M {
             }
         }
         if has(s.running, ROCKNIX_AUTOSTART) && progress_possible(s, ROCKNIX_AUTOSTART) && !s.shut {
-            if s.contract == 0u8 && !held_announce(m.r, s, ROCKNIX_AUTOSTART) { out.push(A.Profile) }
+            if s.contract == 0u8 { out.push(A.Profile) }
             if may && has(m.r.may_fail, ROCKNIX_AUTOSTART) { out.push(A.Silent) }
         }
         if s.shut {
@@ -302,11 +301,13 @@ impl verify.Model<S, A> for M {
             return
         }
         if m.r.press && s.game == 0u8 {
-            for kind: u8 in 0..3u8 { out.push(A.Press { kind }) }
+            for kind: u8 in 0..4u8 { if kind != 3u8 || !m.r.no_script { out.push(A.Press { kind }) } }
         }
         if s.game == 1u8 && supervisor(s) { out.push(A.Dispatch) }
         if s.game == 2u8 {
-            let held = m.r.game_waits_mounts && !(all_settled(s, bit(BIRD_MOUNTS)) && has(s.made, SEATD))
+            // bird-run.h, wait_views(): RetroArch waits until bird-mounts has
+            // ended. The script has no such wait, only PipeWire's order.
+            let held = s.kind == 0u8 && !m.r.no_views_wait && !all_settled(s, bit(BIRD_MOUNTS))
             // bird-run.h: needs_audio() and audio_ready().
             let sound = s.kind == 1u8 || audio_up(s)
             if contract_ok(m.r, s) && sound && !held { out.push(A.Launch) }
@@ -388,10 +389,11 @@ impl verify.Model<S, A> for M {
             },
             A.Launch => {
                 t.game = 3u8
-                let needs = if t.kind == 0u8 { needs_retro() } else { needs_kiosk() }
+                let retro = t.kind == 0u8 || t.kind == 3u8
+                let needs = if retro { needs_retro() } else { needs_kiosk() }
                 if t.kind == 1u8 { needs = needs & ~bit(PIPEWIRE) }
                 // The views are RetroArch's alone (bird-init.h).
-                if t.kind != 0u8 { needs = needs & ~bit(BIRD_MOUNTS) }
+                if !retro { needs = needs & ~bit(BIRD_MOUNTS) }
                 // 31 stands for the contract itself.
                 if t.contract < contract_need(t.kind) && t.who == 0u8 {
                     t.who = 99u8
