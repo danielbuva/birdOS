@@ -5,7 +5,7 @@ lit inserts on an arc down the playfield, the ball stands at the chosen one, and
 spells where you are in dots. The roller is a bird named for how it tumbles in flight, and here it is
 also what the ball does.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld
+State: in the source, **on no unit**. It runs on a computer and in the emulated handheld
 (`tools/frontend/check.py`). Not meant for build 20.
 
 ## Moving

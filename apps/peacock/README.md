@@ -13,7 +13,7 @@ or layout is taken from it. The code and the drawings here are ours; the letters
 
 | For | Card |
 | --- | --- |
-| A game with a [picture](../scraper/README.md) | The picture, up to 440x344 |
+| A game with a [picture](../../docs/SCRAPER.md) | The picture, up to 440x344 |
 | A game without one | Drawn from its name: one of twelve color pairs, one of six patterns, its first letters very large, its system |
 | A system | Its name, large, and how many games |
 | A row of the menu | A large emblem in its root's color |

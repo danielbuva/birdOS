@@ -4,8 +4,9 @@ A theme for the menu in two panels, for a handheld that folds. Above, what is ch
 large, its name and what it holds. Below, a tray of little doors, ten at a time. Between them a rail
 with two hinges, where two lovebirds sit over the chosen door and hop along with it.
 
-State: in the source, **on no unit**, in no build. Host runs only, not yet the emulated handheld
-(`tools/frontend/check.py`). Not meant for build 20.
+State: in the source, **on no unit**, in no build. Host runs and the emulated handheld
+(`tools/frontend/check.py` with `araaa=10 draa=22 drarra=11`, Ubuntu 6.8 arm64 kernel: passes,
+no wake-ups in the quiet seconds). Not meant for build 20.
 
 The idea of the picture above and the tiles below comes from "DS Style" by Sophie, a 3DS home theme
 on Theme Plaza. We took that arrangement only: the doors, the rail, the birds, the colours, the

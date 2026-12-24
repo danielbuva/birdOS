@@ -59,11 +59,13 @@ only what the task needs:
 | Bellbird, the arena scoreboard theme: lineup cards, floodlights, its cost | [bellbird](apps/bellbird/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
 | Dunnock, the bare row theme: one row of squares on black, hints while a button is held, its cost | [dunnock](apps/dunnock/README.md) |
+| Waxbill, GamePal ported as a soft light theme: the hopping icon, cards for games without art, cost, credit | [waxbill](apps/waxbill/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
 | Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
 | Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
 | Shearwater, the tilted shelf of covers: a reached cover stands upright, its cost, credit | [shearwater](apps/shearwater/README.md) |
+| Albatross, the chosen row opening into a wide banner, the list folding like an accordion, cost, credit | [albatross](apps/albatross/README.md) |
 | Lorikeet, one strong colour for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | Swift, the sticker wall theme (ages 11 to 13): the wall, made-up covers, its cost | [swift](apps/swift/README.md) |
@@ -71,6 +73,7 @@ only what the task needs:
 | Magpie, the island map theme for ages 8 to 10: things to find, stamps for games without art, its cost | [magpie](apps/magpie/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
+| Phoebe, the magical anime theme with licensed paintings: what moves, what the start carries, credits | [phoebe](apps/phoebe/README.md) |
 | Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |

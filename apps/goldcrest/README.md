@@ -6,7 +6,7 @@ game's picture, a count. A brings that box up to fill the screen and B puts it b
 rims round the screen are the boxes you are inside, so how deep you are is always on screen. The
 goldcrest is one of the smallest birds.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld
+State: in the source, **on no unit**. It runs on a computer and in the emulated handheld
 (`tools/frontend/check.py`). Not meant for build 20.
 
 ## Moving

@@ -4,7 +4,7 @@ A theme for the menu as a fan of paint swatches on one rivet. Home is nine colou
 root, spread and always in the same places. Inside a root the rows are strips of its colour. The
 fantail is a bird that opens and shuts its tail like a hand fan.
 
-State: in the source, **on no unit**. Host runs only, not yet the emulated handheld
+State: in the source, **on no unit**. It runs on a computer and in the emulated handheld
 (`tools/frontend/check.py`). Not meant for build 20.
 
 ## Moving
