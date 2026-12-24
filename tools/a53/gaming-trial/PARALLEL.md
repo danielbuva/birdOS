@@ -166,9 +166,26 @@ does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's
 | Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
 | Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
 
-Tsumi to Batsu stays with gln64, because no renderer is both right and fast. Why gln64 is black in Harvest Moon
-isn't known. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
+Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
+their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
 whatever lies at the same depth as what is already drawn. To try with the next core that is built: the same game without that line. **Owed on C:** the rest of the 36.
+
+## Nintendo's program for flat pictures
+
+[parallel-backgrounds.patch](../../system/parallel-backgrounds.patch), last. Menus, letters and backgrounds of many
+games come from S2DEX, Nintendo's own program for flat pictures. gln64 drew **every background of it black**:
+
+- The copy out of the console's memory took the size of that memory for a mask, so each byte landed on the first place.
+- The texture kept a chance number of smaller copies. Any but 0 makes it black, in some runs and not in others.
+
+It also drew "load and draw a rectangle" with the matrix of turned pieces, left out the lists a game chooses by a
+status, and never set that status. All of it is in upstream's master of 2026-12-23 too.
+
+[check-n64-sprites.py](../../cloud/check-n64-sprites.py) uses each command of versions 1 and 2 in ten scenes and compares with
+what Nintendo's description asks for. Before: 18 of 20 wrong. Now: none, with OpenGL and OpenGL ES 3, four runs each. Glide64 leaves out
+the chosen lists. GLideN64 reads the status of version 1 from the wrong place. Both are left alone.
+**Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
+If Harvest Moon is right, it goes back to gln64.
 
 ## Licenses of what is compiled
 
