@@ -736,3 +736,34 @@ static void wx_redraw(void) {
     for (u32 i = 0U; i < WX_STRIPS; i++) wx_shown[i] = 0U;
     wx_frame();
 }
+
+/* ---- the quick panel (bird-quick-style.h) ---- */
+
+static void look_panel(struct quick_style *s) {
+    s->back = s->title_bar = WX_PAPER;
+    s->edge = WX_PLUM;
+    s->edge_px = 2;
+    s->radius = 22;
+    s->line = WX_PAPER;
+    s->title = s->badge = WX_ACCENT;
+    s->text = WX_PLUM;
+    s->lit = WX_WHITE;
+    s->lit_ink = WX_INK;
+    s->lit_bar = WX_ACCENT;
+    s->row_radius = 10;
+    s->row_h = 40;
+    s->quiet = WX_ACCENT;
+    s->badge_ink = WX_WHITE;
+    s->badge_radius = 10;
+}
+
+static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
+    u32 size = small ? WX_S : WX_M;
+    const struct wx_glyph *of;
+    if (c < 32 || c > 126) return 0;
+    of = &wx_glyphs[size][c - 32U];
+    if (!of->advance) return 0;
+    *g = (struct quick_glyph){wx_ink + of->at, 1, of->width, of->height, of->left,
+                              of->top - wx_cap[size] / 2, of->advance};
+    return 1;
+}

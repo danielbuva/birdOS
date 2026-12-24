@@ -90,7 +90,7 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 | Row | A does |
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
-| Random | A random one from the list on the screen, or a random game where there is no list |
+| Random game | A game from the system or the games on the screen, otherwise any game |
 | Brightness | Left and right (or A) change it in the steps of Menu + volume |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Sleep | The same standby as Quit > Sleep |
@@ -101,8 +101,11 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
+- **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
+  ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them. Every other look
+  shows the in-game menu's shape until it does. A language with letters of its own uses the menu's letters.
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
-  unit). The menu program is 2.9 KB larger in both copies, about 1.3 KB compressed: an estimated 0.06 ms of each start.
+  unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
 ## Search
 

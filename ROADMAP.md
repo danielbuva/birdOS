@@ -45,7 +45,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   setting to turn it off.
 - **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
-- **A quick panel on Menu.** Search, a random pick, brightness, Wi-Fi and sleep, from anywhere in the menu.
+- **A quick panel on Menu.** Search, a random game, brightness, Wi-Fi and sleep, from anywhere in the menu.
 - **Search.** Find a game by name, typed with the buttons.
 - **Your emulator per system or game.** Press Start to choose the core and the power mode.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
