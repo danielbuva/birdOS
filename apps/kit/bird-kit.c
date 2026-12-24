@@ -133,70 +133,88 @@ void kit_fill(int x, int y, int w, int h, uint32_t color)
 
 /* The letters, shared with the Wi-Fi screen. */
 typedef uint8_t u8;
+typedef uint16_t u16;
 typedef uint32_t u32;
 #define rectangle paint
 #define string_length(s) ((int)strlen(s))
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "../../launcher/bird-label.h"
+#include "../../launcher/bird-words.h"
 #pragma GCC diagnostic pop
 #undef rectangle
 #undef string_length
 
-/* One character of UTF-8, and past it. Broken bytes count one each. */
-static uint32_t decode(const char **text)
+/* ---- The person's language (docs/LANGUAGES.md) ---- */
+
+/* A whole file with a 0 after it, or NULL. */
+static char *whole(const char *path, long *size)
 {
-    const unsigned char *s = (const unsigned char *)*text;
-    int more = s[0] >= 0xf0 && s[0] < 0xf8 ? 3 : s[0] >= 0xe0 ? 2 : s[0] >= 0xc2 ? 1 : 0;
-    uint32_t c = more ? s[0] & (0x3f >> more) : s[0] < 0x80 ? s[0] : 0xfffd;
-    if (s[0] >= 0xf8)
-        more = 0, c = 0xfffd;
-    for (int i = 1; i <= more; i++) {
-        if ((s[i] & 0xc0) != 0x80) {
-            *text += 1;
-            return 0xfffd;
-        }
-        c = c << 6 | (s[i] & 0x3f);
+    FILE *file = fopen(path, "re");
+    char *text = NULL;
+    if (!file)
+        return NULL;
+    if (!fseek(file, 0, SEEK_END) && (*size = ftell(file)) >= 0 && *size < 1 << 20 &&
+        !fseek(file, 0, SEEK_SET) && (text = malloc((size_t)*size + 1))) {
+        *size = (long)fread(text, 1, (size_t)*size, file);
+        text[*size] = 0;
     }
-    *text += 1 + more;
-    return c;
+    fclose(file);
+    return text;
 }
 
-/* The letter drawn for a character, or 0 for one that takes no room. */
-static int letter(uint32_t c)
+/* What the menu's setting says, and that language's words. English has none, and
+ * then nothing is read but the setting. */
+static void words_start(void)
 {
-    static const char latin[] = /* U+00C0 to U+017F */
-        "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy"
-        "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOo"
-        "RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
-    if (c >= 0x20 && c < 0x7f)
-        return (int)c;
-    if (c >= 0xc0 && c < 0xc0 + sizeof(latin) - 1)
-        return latin[c - 0xc0];
-    if ((c >= 0x300 && c < 0x370) || c == 0xfe0f || c == 0x200d || c == 0xad)
-        return 0;               /* accents of their own, as macOS writes names */
-    switch (c) {
-    case 0xa0: case 0x2009: case 0x202f: return ' ';
-    case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2212: return '-';
-    case 0x2018: case 0x2019: case 0x2032: return '\'';
-    case 0x201c: case 0x201d: case 0x201e: return '"';
-    case 0xb7: case 0x2022: case 0x2026: return '.';
-    case '\n': case '\t': return ' ';
+    static bool done;
+    const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
+    char code[8] = "", path[256];
+    long size;
+    if (done)
+        return;
+    done = true;
+    if (!folder)
+        folder = "/usr/share/bird-words";
+    if (chosen)
+        snprintf(code, sizeof(code), "%s", chosen);
+    else {
+        FILE *file = fopen("/storage/bird-data/Bird/state/language", "re");
+        if (file) {
+            if (!fgets(code, sizeof(code), file))
+                *code = 0;
+            fclose(file);
+        }
     }
-    return '?';
+    code[strcspn(code, "\r\n")] = 0;
+    if (!*code || strchr(code, '/') || strchr(code, '.'))
+        return;
+    snprintf(path, sizeof(path), "%s/%s", folder, code);
+    char *words = whole(path, &size);
+    if (!words)
+        return;
+    words_use(words, size);
+    snprintf(path, sizeof(path), "%s/glyphs.txt", folder);
+    words_glyphs = whole(path, &size);
+}
+
+const char *kit_word(const char *english)
+{
+    words_start();              /* also for a message without the screen */
+    return english ? words_of(english) : NULL;
 }
 
 static int letters(const char *text)
 {
     int n = 0;
     while (*text)
-        n += letter(decode(&text)) != 0;
+        n += words_columns(words_decode(&text));
     return n;
 }
 
 int kit_text_width(const char *text, int scale)
 {
-    return letters(text) * 6 * scale;
+    return letters(words_of(text)) * 6 * scale;
 }
 
 /* At most n letters. Returns the x after them. */
@@ -204,25 +222,29 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
 {
     int from = x;
     while (*text && n > 0) {
-        int c = letter(decode(&text));
-        if (!c)
+        uint32_t c = words_decode(&text);
+        int cells = words_columns(c);
+        if (!cells)
             continue;
-        if (c != ' ')
-            label_character(x, y, (u8)c, scale, color);
-        x += 6 * scale;
-        n--;
+        if (cells > n)
+            break;
+        words_character(x, y, c, scale, color);
+        x += cells * 6 * scale;
+        n -= cells;
     }
-    kit_changed(from, y, x - from, 9 * scale);
+    /* A mark stands above the letters, a wide one reaches below them. */
+    kit_changed(from, y - scale, x - from, 13 * scale);
     return x;
 }
 
 void kit_text(int x, int y, int scale, uint32_t color, const char *text)
 {
-    draw_letters(x, y, scale, color, text, KIT_W);
+    draw_letters(x, y, scale, color, words_of(text), KIT_W);
 }
 
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
+    text = words_of(text);
     int room = (w + scale) / (6 * scale), all = letters(text);
     if (all <= room) {
         draw_letters(x, y, scale, color, text, all);
@@ -234,12 +256,14 @@ void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *te
 
 void kit_text_right(int right, int y, int scale, uint32_t color, const char *text)
 {
-    kit_text(right - kit_text_width(text, scale) + scale, y, scale, color, text);
+    text = words_of(text);
+    draw_letters(right - letters(text) * 6 * scale + scale, y, scale, color, text, KIT_W);
 }
 
 void kit_text_center(int y, int scale, uint32_t color, const char *text)
 {
-    kit_text((KIT_W - kit_text_width(text, scale) + scale) / 2, y, scale, color, text);
+    text = words_of(text);
+    draw_letters((KIT_W - letters(text) * 6 * scale + scale) / 2, y, scale, color, text, KIT_W);
 }
 
 /* Bytes and letters of the line that starts at text and has room for n letters. */
@@ -250,7 +274,7 @@ static int line_end(const char *text, int room, int *shown)
     while (*at && *at != '\n') {
         const char *before = at;
         bool space = *at == ' ';
-        int one = letter(decode(&at)) != 0;
+        int one = words_columns(words_decode(&at));
         if (space) {
             word = at;
             at_word = n;
@@ -276,8 +300,9 @@ static int line_end(const char *text, int room, int *shown)
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
     int room = (w + scale) / (6 * scale);
-    if (room < 1)
-        room = 1;
+    if (room < 2)
+        room = 2;
+    text = words_of(text);
     while (*text) {
         int shown, bytes = line_end(text, room, &shown);
         draw_letters(x, y, scale, color, text, shown);
@@ -408,6 +433,7 @@ static void *outer_data;
 
 void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
+    words_start();
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
@@ -532,6 +558,7 @@ bool kit_open(int flags)
     memset(held, 0, sizeof(held));
     repeat_code = 0;
     dropped = false;
+    words_start();
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
@@ -885,13 +912,13 @@ void kit_page(const char *title)
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     qr_shown = false;
     kit_fill(50, 18, 620, 46, KIT_BAR);
-    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, title);
+    kit_text_cut(66, 26, 590, 3, KIT_BAR_TEXT, words_of(title));
 }
 
 static void one_line(int y, uint32_t color, const char *text)
 {
     kit_fill(0, y - 4, KIT_W, 26, KIT_BACK);
-    kit_text_cut(50, y, 620, 2, color, text);
+    kit_text_cut(50, y, 620, 2, color, words_of(text));
 }
 
 void kit_status(const char *text)
@@ -1182,7 +1209,11 @@ static int text_height(const char *text, int w, int scale)
 
 static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
 {
-    char line[64];
+    char line[128];
+    title = words_of(title);
+    text = words_of(text);
+    yes = words_of(yes);
+    no = no ? words_of(no) : NULL;
     int h = 46 + text_height(title, BOX_W - 48, 3) + text_height(text, BOX_W - 48, 2) + 46;
     int y = h < KIT_H - 20 ? (KIT_H - h) / 2 : 10;
     uint32_t *under = box_open(y, h);
@@ -1191,7 +1222,7 @@ static bool box_ask(const char *title, const char *text, const char *yes, const 
     if (no)
         snprintf(line, sizeof(line), "A %s   B %s", yes, no);
     else
-        snprintf(line, sizeof(line), "A OK");
+        snprintf(line, sizeof(line), "%s", kit_word("A OK"));
     kit_text(BOX_X + 24, y + h - 34, 2, KIT_ACTIVE, line);
     bool answer = false;
     for (;;) {
@@ -1222,13 +1253,13 @@ int kit_choose(const char *title, const char *const *items, int count)
     int rows = count < 8 ? count : 8, selected = 0, top = 0, h = 66 + rows * 36 + 10;
     int y = (KIT_H - h) / 2;
     uint32_t *under = box_open(y, h);
-    kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, title);
+    kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, words_of(title));
     for (;;) {
         for (int i = 0; i < rows; i++) {
             bool on = top + i == selected;
             kit_fill(BOX_X + 12, y + 60 + i * 36, BOX_W - 24, 34, on ? KIT_ACTIVE : KIT_PANEL);
             kit_text_cut(BOX_X + 24, y + 66 + i * 36, BOX_W - 48, 3, on ? KIT_BAR_TEXT : KIT_TEXT,
-                         items[top + i]);
+                         words_of(items[top + i]));
         }
         struct kit_event e = kit_wait_press(-1);
         if (leave(e) || (e.type == KIT_PRESS && e.code == KIT_B)) {
@@ -1402,7 +1433,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
     int length = (int)strlen(text), at = length;
     bool hidden = false, full = false;
     kit_page(title);
-    kit_text_cut(50, 76, 620, 2, KIT_QUIET, hint ? hint : "");
+    kit_text_cut(50, 76, 620, 2, KIT_QUIET, hint ? words_of(hint) : "");
     kit_keys_draw(&keys);
     kit_help(flags & KIT_SECRET ? "A TYPE  B DELETE  Y PAGE  X HIDE  START DONE"
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");

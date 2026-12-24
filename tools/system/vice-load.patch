@@ -1,0 +1,47 @@
+Wait less for the C64's disk drive and tape.
+
+A 38 KB program takes 100 seconds from an emulated 1541. The core can go without sound
+while the drive works and no music plays ("Automatic Load Warp", off by default), but
+this version never told the frontend, which went on at 50 pictures a second. The
+project's later version tells it with these lines. The machine sees the same drive at
+the same speed, so nothing about a game changes.
+
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -2205,6 +2205,8 @@
+    if (enabled && frontend_ff_enabled)
+       return;
+ 
++   ff_override.ratio          = -1;
++   ff_override.notification   = false;
+    ff_override.fastforward    = enabled;
+    ff_override.inhibit_toggle = enabled;
+    libretro_ff_enabled        = enabled;
+@@ -2813,7 +2815,7 @@
+             { "tape_mute", "Tape only (Ignore audio)" },
+             { NULL, NULL },
+          },
+-         "disabled"
++         "enabled"
+       },
+ #if !defined(__XPET__) && !defined(__XPLUS4__) && !defined(__XVIC__)
+       {
+@@ -8696,6 +8698,18 @@
+    if (led_state_cb)
+       retro_led_interface();
+ 
++   /* Force frontend fast-forward on when internal warp is on */
++   {
++      static int warp_mode_prev = 0;
++      int warp_mode             = vsync_get_warp_mode();
++
++      if (warp_mode != warp_mode_prev)
++      {
++         warp_mode_prev = warp_mode;
++         retro_fastforwarding(warp_mode);
++      }
++   }
++
+    /* Virtual keyboard */
+    /* Moved to retrodep video_canvas_refresh() in order to stop flashing during warping */
+ 

@@ -20,7 +20,7 @@ import split
 HERE = Path(__file__).resolve().parent
 CORES = "usr/lib/libretro"
 PSP = "usr/config/ppsspp/assets/lang"
-DEFAULTS = "usr/share/ppsspp-defaults/assets/lang"
+DEFAULTS = "usr/share/ppsspp-defaults"
 KO = "usr/lib/koreader"
 MENU = KO + "/frontend/ui/language.lua"
 GETTEXT = KO + "/frontend/gettext.lua"
@@ -160,7 +160,9 @@ def readback(image, root, providers, spec):
             files[name] = [path.stat().st_size, None if name in binaries else split.digest(path)]
     require({p for p in files if p.startswith(CORES + "/")} == set(providers) - {"usr/bin/mpv"}
             and all(files.get(p, [0])[0] for p in required), "incomplete or unexpected native providers")
-    require(links == {DEFAULTS: "/" + PSP}, "incorrect native links or defaults")
+    require(not links, "incorrect native links")
+    require(any(p.startswith(DEFAULTS + "/PSP/") for p in files)
+            and not any(p.startswith(DEFAULTS + "/assets/") for p in files), "incorrect PPSSPP defaults")
     require(all((root / script).stat().st_mode & 0o111 for script in (START, OPENBOR)),
             "non-executable standalone wrapper")
     locales = check_languages(root, files, spec)

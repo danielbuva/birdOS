@@ -1,0 +1,2 @@
+upstream	1
+file	spleen	https://github.com/fcambus/spleen/releases/download/2.2.0/spleen-2.2.0.tar.gz	2.2.0	ec42925c6b56d2138c862b2f97147c872e472f674bf03423417d827a08d69a89

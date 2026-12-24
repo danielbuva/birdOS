@@ -1,0 +1,721 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Which guides belong to a game, reading them, and fetching one.
+ * Text is drawn here. PDF, EPUB and pictures are drawn by bird-page, a program
+ * of its own, started only for such a file. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "bird-kit.h"
+#include "../../tools/phone/bird-online.h"
+#include "guide.h"
+#include "guide-font.h"          /* made by build.sh from Spleen */
+#include "../scraper/match.h"    /* a file name's title, as the scraper reads it */
+
+#ifndef GUIDE_SHARE
+#define GUIDE_SHARE "/usr/share/bird/guide"
+#endif
+
+#define PATH 1024
+#define GUIDES 16
+#define TEXT_MAX (8 << 20)
+
+static const char *env(const char *name, const char *otherwise)
+{
+    const char *v = getenv(name);
+    return v && *v ? v : otherwise;
+}
+
+static const char *media(void) { return env("BIRD_MEDIA", "/storage/media"); }
+static const char *state_file(void) { return env("BIRD_GUIDE_STATE", "/storage/.config/bird-guide/places"); }
+
+/* ---- which files are a game's guide ---- */
+
+struct game {
+    char folder[PATH], stem[256], system[64], key[MATCH_KEY];
+};
+
+static bool title_key(char *key, const char *name, int length)
+{
+    struct words w;
+    if (!match_words(&w, name, length, 0) || !w.count)
+        return false;
+    match_key(key, &w);
+    return true;
+}
+
+static bool game_of(struct game *g, const char *path)
+{
+    const char *slash = strrchr(path, '/'), *name = slash ? slash + 1 : path;
+    const char *dot = strrchr(name, '.');
+    size_t stem = dot && dot != name ? (size_t)(dot - name) : strlen(name);
+    if (!stem || stem >= sizeof(g->stem) || strlen(path) >= PATH)
+        return false;
+    memcpy(g->stem, name, stem);
+    g->stem[stem] = 0;
+    snprintf(g->folder, sizeof(g->folder), "%.*s", slash ? (int)(slash - path) : 1, slash ? path : ".");
+    const char *up = strrchr(g->folder, '/');
+    snprintf(g->system, sizeof(g->system), "%s", up ? up + 1 : "");
+    if (!title_key(g->key, g->stem, (int)stem))
+        snprintf(g->key, sizeof(g->key), "%.*s", (int)sizeof(g->key) - 1, g->stem);
+    return true;
+}
+
+static bool is_picture(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
+}
+
+static bool is_text(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return dot && (!strcasecmp(dot, ".txt") || !strcasecmp(dot, ".md"));
+}
+
+static bool is_guide(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return is_text(name) || is_picture(name) || (dot && (!strcasecmp(dot, ".pdf") || !strcasecmp(dot, ".epub")));
+}
+
+struct found { int count; char path[GUIDES][PATH]; };
+
+static void add(struct found *f, const char *path)
+{
+    for (int i = 0; i < f->count; i++)
+        if (!strcmp(f->path[i], path))
+            return;
+    if (f->count < GUIDES)
+        snprintf(f->path[f->count++], PATH, "%s", path);
+}
+
+static void search_folder(struct found *f, const char *folder, const struct game *g)
+{
+    DIR *dir = opendir(folder);
+    if (!dir)
+        return;
+    struct dirent *e;
+    while ((e = readdir(dir))) {
+        const char *name = e->d_name;
+        if (name[0] == '.')
+            continue;
+        char path[PATH], key[MATCH_KEY];
+        if (snprintf(path, sizeof(path), "%s/%s", folder, name) >= (int)sizeof(path))
+            continue;
+        struct stat st;
+        bool directory = e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && !stat(path, &st) && S_ISDIR(st.st_mode));
+        if (!directory && !is_guide(name))
+            continue;
+        const char *dot = directory ? NULL : strrchr(name, '.');
+        if (title_key(key, name, dot ? (int)(dot - name) : (int)strlen(name)) && !strcmp(key, g->key))
+            add(f, path);
+    }
+    closedir(dir);
+}
+
+static int by_path(const void *a, const void *b) { return strcasecmp(a, b); }
+
+static void guides_of(struct found *f, const struct game *g)
+{
+    /* Beside the game, under its own name, as ROCKNIX does it. */
+    static const char *const beside[] = {"txt", "pdf", "epub", "md"};
+    char path[PATH];
+    f->count = 0;
+    for (unsigned i = 0; i < 4; i++)
+        if (snprintf(path, sizeof(path), "%s/%s.%s", g->folder, g->stem, beside[i]) < (int)sizeof(path) &&
+            !access(path, R_OK))
+            add(f, path);
+    int first = f->count;
+    snprintf(path, sizeof(path), "%s/READ/Guides", media());
+    search_folder(f, path, g);
+    if (snprintf(path, sizeof(path), "%s/READ/Guides/%s", media(), g->system) < (int)sizeof(path))
+        search_folder(f, path, g);
+    qsort(f->path + first, (size_t)(f->count - first), PATH, by_path);
+}
+
+bool guide_has(const char *path)
+{
+    struct game g;
+    static struct found f;
+    if (!game_of(&g, path))
+        return false;
+    guides_of(&f, &g);
+    return f.count > 0;
+}
+
+/* ---- places: which guide a game had open, and where in each guide ---- */
+
+struct place { long long at; int size; };
+
+/* One line a fact, newest last: "G game guide" and "P guide at size". */
+static void remember(char kind, const char *key, const char *value)
+{
+    const char *file = state_file();
+    char temp[PATH], line[2 * PATH + 64], folder[PATH];
+    snprintf(folder, sizeof(folder), "%s", file);
+    char *slash = strrchr(folder, '/');
+    if (slash) {
+        *slash = 0;
+        mkdir(folder, 0700);
+    }
+    if (snprintf(temp, sizeof(temp), "%s.new", file) >= (int)sizeof(temp))
+        return;
+    FILE *out = fopen(temp, "w"), *in = fopen(file, "r");
+    if (!out) {
+        if (in)
+            fclose(in);
+        return;
+    }
+    size_t length = strlen(key);
+    int lines = 0, skip = 0;
+    if (in) {
+        while (fgets(line, sizeof(line), in))
+            lines++;
+        rewind(in);
+        skip = lines > 400 ? lines - 400 : 0;
+        while (fgets(line, sizeof(line), in)) {
+            if (skip-- > 0)
+                continue;
+            if (line[0] == kind && line[1] == '\t' && !strncmp(line + 2, key, length) && line[2 + length] == '\t')
+                continue;
+            fputs(line, out);
+        }
+        fclose(in);
+    }
+    fprintf(out, "%c\t%s\t%s\n", kind, key, value);
+    bool ok = !fflush(out) && !fdatasync(fileno(out));
+    ok = !fclose(out) && ok;
+    if (ok)
+        rename(temp, file);
+    else
+        unlink(temp);
+}
+
+static bool recall(char kind, const char *key, char *value, size_t size)
+{
+    FILE *in = fopen(state_file(), "r");
+    if (!in)
+        return false;
+    char line[2 * PATH + 64];
+    size_t length = strlen(key);
+    bool found = false;
+    while (fgets(line, sizeof(line), in))
+        if (line[0] == kind && line[1] == '\t' && !strncmp(line + 2, key, length) && line[2 + length] == '\t') {
+            line[strcspn(line, "\n")] = 0;
+            snprintf(value, size, "%s", line + 3 + length);
+            found = true;
+        }
+    fclose(in);
+    return found;
+}
+
+static struct place place_of(const char *guide)
+{
+    struct place p = {0, -1};
+    char value[64];
+    if (recall('P', guide, value, sizeof(value)))
+        sscanf(value, "%lld\t%d", &p.at, &p.size);
+    return p;
+}
+
+static void keep_place(const char *guide, long long at, int size)
+{
+    char value[64];
+    snprintf(value, sizeof(value), "%lld\t%d", at, size);
+    remember('P', guide, value);
+}
+
+/* ---- what both readers do with buttons ---- */
+
+enum action { NOTHING, SAVE, UP, DOWN, LEFT, RIGHT, SMALLER, BIGGER, BACKWARD, FORWARD, CONTENTS, SEARCH, NEXT,
+              OTHER, LEAVE_MENU, LEAVE_GAME };
+
+/* Menu counts when it was pressed here: the chord that opened the guide is
+ * still held, and letting it go must not close it again. */
+static bool menu_down;
+
+static enum action next_action(bool unsaved)
+{
+    struct kit_event e = kit_wait(unsaved ? 600 : -1);
+    if (e.type == KIT_TIME)
+        return unsaved ? SAVE : NOTHING;
+    if (e.type == KIT_QUIT)
+        return LEAVE_GAME;
+    if (e.type == KIT_RELEASE && e.code == KIT_MENU && menu_down)
+        return menu_down = false, LEAVE_GAME;
+    if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+        return NOTHING;
+    switch (e.code) {
+    case KIT_UP: case KIT_STICK_UP: return UP;
+    case KIT_DOWN: case KIT_STICK_DOWN: return DOWN;
+    case KIT_LEFT: case KIT_STICK_LEFT: return LEFT;
+    case KIT_RIGHT: case KIT_STICK_RIGHT: return RIGHT;
+    }
+    if (e.type != KIT_PRESS)
+        return NOTHING;
+    switch (e.code) {
+    case KIT_MENU: menu_down = true; return NOTHING;
+    case KIT_A: return DOWN;
+    case KIT_B: return LEAVE_MENU;
+    case KIT_X: return CONTENTS;
+    case KIT_Y: return kit_held(KIT_MENU) ? LEAVE_GAME : SEARCH;
+    case KIT_SELECT: return NEXT;
+    case KIT_START: return OTHER;
+    case KIT_L1: return SMALLER;
+    case KIT_R1: return BIGGER;
+    case KIT_L2: return BACKWARD;
+    case KIT_R2: return FORWARD;
+    }
+    return NOTHING;
+}
+
+/* ---- text ---- */
+
+#define PAPER 0x0a0e14
+#define INK 0xe6e9ee
+
+struct line { int at, length; };
+
+struct text {
+    char *data;
+    int size;
+    struct line *line;
+    int lines, room, columns, rows, big, top;
+    int *head;      /* lines that are a section's name: "== Name ==" */
+    int heads, head_room;
+};
+
+/* One character, UTF-8 or else the byte itself (old guides are Latin-1). */
+static unsigned next_char(const unsigned char *s, int left, int *used)
+{
+    unsigned c = s[0];
+    int more = c >= 0xf0 && c < 0xf5 ? 3 : c >= 0xe0 ? (c < 0xf0 ? 2 : 0) : c >= 0xc2 ? 1 : 0;
+    *used = 1;
+    if (!more || more >= left)
+        return c;
+    unsigned v = c & (0x3f >> more);
+    for (int i = 1; i <= more; i++) {
+        if ((s[i] & 0xc0) != 0x80)
+            return c;
+        v = v << 6 | (s[i] & 0x3f);
+    }
+    *used = more + 1;
+    return v;
+}
+
+static int columns_in(const char *s, int length)
+{
+    int n = 0, used;
+    for (int i = 0; i < length; i += used, n++)
+        next_char((const unsigned char *)s + i, length - i, &used);
+    return n;
+}
+
+/* Guides are drawn for 80 columns, and their maps and tables need them. Prose
+ * without line breaks, as ours is, reads best large. */
+static int fitting_size(const struct text *t)
+{
+    int narrow = 0, wide = 0, all = 0;
+    for (int i = 0, start = 0; i <= t->size; i++)
+        if (i == t->size || t->data[i] == '\n') {
+            int n = columns_in(t->data + start, i - start);
+            start = i + 1;
+            if (!n)
+                continue;
+            all++;
+            narrow += n <= 58;
+            wide += n > 100;
+        }
+    return !all || narrow * 100 >= all * 95 || wide * 20 >= all;
+}
+
+static void wrap(struct text *t, int big)
+{
+    t->big = big;
+    t->columns = (KIT_W - 16) / (big ? 12 : 8);
+    t->rows = (KIT_H - 28) / (big ? 24 : 16);
+    t->lines = t->heads = 0;
+    for (int start = 0; start <= t->size;) {
+        int end = start;
+        while (end < t->size && t->data[end] != '\n')
+            end++;
+        bool head = end - start > 6 && !memcmp(t->data + start, "== ", 3) && !memcmp(t->data + end - 3, " ==", 3);
+        int at = start;
+        do {
+            int i = at, used, column = 0, space = -1;
+            while (i < end && column < t->columns) {
+                next_char((const unsigned char *)t->data + i, end - i, &used);
+                if (t->data[i] == ' ')
+                    space = i;
+                i += used;
+                column++;
+            }
+            int cut = i;
+            if (i < end && t->data[i] != ' ' && space > at + (i - at) / 2)
+                cut = space;
+            if (t->lines == t->room) {
+                t->room = t->room ? t->room * 2 : 1024;
+                t->line = realloc(t->line, (size_t)t->room * sizeof(*t->line));
+                if (!t->line)
+                    abort();
+            }
+            if (head && at == start) {
+                if (t->heads == t->head_room) {
+                    t->head_room = t->head_room ? t->head_room * 2 : 64;
+                    t->head = realloc(t->head, (size_t)t->head_room * sizeof(int));
+                    if (!t->head)
+                        abort();
+                }
+                t->head[t->heads++] = t->lines;
+            }
+            t->line[t->lines++] = (struct line){at, cut - at};
+            at = cut;
+            while (at < end && at > start && t->data[at] == ' ')
+                at++;
+        } while (at < end);
+        start = end + 1;
+    }
+}
+
+static bool load_text(struct text *t, const char *path)
+{
+    memset(t, 0, sizeof(*t));
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return false;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    rewind(f);
+    if (size < 0 || size > TEXT_MAX)
+        size = size < 0 ? 0 : TEXT_MAX;
+    char *raw = malloc((size_t)size + 1);
+    t->data = malloc((size_t)size * 8 + 1); /* a tab can become 8 spaces */
+    if (!raw || !t->data) {
+        fclose(f);
+        free(raw);
+        return false;
+    }
+    size = (long)fread(raw, 1, (size_t)size, f);
+    fclose(f);
+    int n = 0, column = 0;
+    long i = size >= 3 && !memcmp(raw, "\xef\xbb\xbf", 3) ? 3 : 0;
+    for (; i < size; i++) {
+        unsigned char c = (unsigned char)raw[i];
+        if (c == '\t') {
+            do
+                t->data[n++] = ' ';
+            while (++column % 8);
+        } else if (c == '\n') {
+            t->data[n++] = '\n';
+            column = 0;
+        } else if (c >= 32) {
+            t->data[n++] = (char)c;
+            column += (c & 0xc0) != 0x80;
+        }
+    }
+    while (n && t->data[n - 1] == '\n')
+        n--;
+    t->data[n] = 0;
+    t->size = n;
+    free(raw);
+    return true;
+}
+
+static void free_text(struct text *t)
+{
+    free(t->data);
+    free(t->line);
+    free(t->head);
+}
+
+static int line_at(const struct text *t, long long offset)
+{
+    int low = 0, high = t->lines - 1;
+    while (low < high) {
+        int middle = (low + high + 1) / 2;
+        if (t->line[middle].at <= offset)
+            low = middle;
+        else
+            high = middle - 1;
+    }
+    return low;
+}
+
+static void glyph(int x, int y, int big, unsigned c, uint32_t color)
+{
+    const uint16_t *codes = big ? code_12x24 : code_8x16;
+    int count = (int)(big ? sizeof(code_12x24) : sizeof(code_8x16)) / 2;
+    int at = c >= 32 && c < 127 ? (int)c - 32 : -1;
+    for (int low = 0, high = count - 1; at < 0 && low <= high;) {
+        int middle = (low + high) / 2;
+        if (codes[middle] == c)
+            at = middle;
+        else if (codes[middle] < c)
+            low = middle + 1;
+        else
+            high = middle - 1;
+    }
+    if (at < 0)
+        at = '?' - 32;
+    uint32_t *to = kit_canvas() + y * KIT_W + x;
+    int width = big ? 12 : 8, height = big ? 24 : 16, first = big ? 15 : 7;
+    for (int row = 0; row < height; row++, to += KIT_W) {
+        unsigned bits = big ? glyph_12x24[at][row] : glyph_8x16[at][row];
+        for (int column = 0; column < width; column++)
+            if (bits & 1u << (first - column))
+                to[column] = color;
+    }
+}
+
+static const char *name_of(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+static void status(const char *path, int percent, const char *note)
+{
+    char right[64];
+    snprintf(right, sizeof(right), "%s  %d%%", note, percent);
+    kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
+    kit_text_right(KIT_W - 8, KIT_H - 21, 2, KIT_BAR_TEXT, right);
+    kit_text_cut(8, KIT_H - 21, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
+}
+
+static void draw_text(const struct text *t, const char *path, const char *find, const char *note)
+{
+    int width = t->big ? 12 : 8, height = t->big ? 24 : 16;
+    size_t length = find ? strlen(find) : 0;
+    kit_fill(0, 0, KIT_W, KIT_H, PAPER);
+    for (int row = 0; row < t->rows && t->top + row < t->lines; row++) {
+        struct line l = t->line[t->top + row];
+        const char *s = t->data + l.at;
+        bool head = l.length > 6 && !memcmp(s, "== ", 3);
+        for (int i = 0, column = 0, used, marked = 0; i < l.length && column < t->columns; i += used, column++) {
+            unsigned c = next_char((const unsigned char *)s + i, l.length - i, &used);
+            if (length && !strncasecmp(s + i, find, length))
+                marked = i + (int)length;
+            if (i < marked)
+                kit_fill(8 + column * width, 2 + row * height, width, height, KIT_ACTIVE);
+            if (c != ' ')
+                glyph(8 + column * width, 2 + row * height, t->big, c, i < marked ? PAPER : head ? KIT_ACTIVE : INK);
+        }
+    }
+    int last = t->lines - t->rows;
+    status(path, last > 0 ? (t->top * 100 + last / 2) / last : 100, note);
+    kit_changed(0, 0, KIT_W, KIT_H);
+}
+
+static void clamp(struct text *t)
+{
+    if (t->top > t->lines - t->rows)
+        t->top = t->lines - t->rows;
+    if (t->top < 0)
+        t->top = 0;
+}
+
+/* The next line from `from` on that holds the words, around the end. -1: none. */
+static int find_line(const struct text *t, const char *find, int from)
+{
+    size_t length = strlen(find);
+    for (int n = 0; n < t->lines; n++) {
+        int i = (from + n) % t->lines;
+        const char *s = t->data + t->line[i].at;
+        for (int at = 0; at < t->line[i].length; at++)
+            if (!strncasecmp(s + at, find, length))
+                return i;
+    }
+    return -1;
+}
+
+static const char *section_name(void *data, int row)
+{
+    static char name[96];
+    const struct text *t = data;
+    struct line l = t->line[t->head[row]];
+    int n = l.length > 6 ? l.length - 6 : l.length;
+    snprintf(name, sizeof(name), "%.*s", n > 90 ? 90 : n, t->data + l.at + 3);
+    return name;
+}
+
+static const char *percent_name(void *data, int row)
+{
+    static char name[16];
+    (void)data;
+    snprintf(name, sizeof(name), "%d%%", row * 10);
+    return name;
+}
+
+/* A list over the whole screen. -1: B. */
+static int pick(const char *title, int count, int selected, const char *(*label)(void *, int), void *data)
+{
+    struct kit_list list = {.count = count, .selected = selected, .label = label, .data = data, .scale = 2};
+    kit_page(title);
+    kit_help("A OPEN   B BACK");
+    kit_list_draw(&list);
+    for (;;) {
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            return -1;
+        if (kit_list_event(&list, e))
+            continue;
+        if (e.type == KIT_PRESS && e.code == KIT_A)
+            return list.selected;
+    }
+}
+
+static void contents(struct text *t)
+{
+    if (t->heads) {
+        int here = 0;
+        while (here + 1 < t->heads && t->head[here + 1] <= t->top)
+            here++;
+        int row = pick("Contents", t->heads, here, section_name, t);
+        if (row >= 0)
+            t->top = t->head[row];
+    } else {
+        int last = t->lines > t->rows ? t->lines - t->rows : 0;
+        int row = pick("Jump to", 11, last ? t->top * 10 / last : 0, percent_name, NULL);
+        if (row >= 0)
+            t->top = (int)((long long)last * row / 10);
+    }
+}
+
+/* Returns GUIDE_TO_*, or -1 for "another guide". */
+static int read_text(const char *path)
+{
+    static char find[64];
+    struct text t;
+    if (!load_text(&t, path)) {
+        kit_message("Guide", "This file can't be read.");
+        return GUIDE_TO_MENU;
+    }
+    struct place p = place_of(path);
+    wrap(&t, p.size == 0 || p.size == 1 ? p.size : fitting_size(&t));
+    t.top = line_at(&t, p.at);
+    bool unsaved = false, marking = false;
+    const char *note = "X CONTENTS  Y SEARCH";
+    int result;
+    for (;;) {
+        clamp(&t);
+        draw_text(&t, path, marking ? find : NULL, note);
+        enum action a = next_action(unsaved);
+        int old = t.top;
+        note = "X CONTENTS  Y SEARCH";
+        if (a == LEAVE_MENU || a == LEAVE_GAME || a == OTHER) {
+            result = a == OTHER ? -1 : a == LEAVE_GAME ? GUIDE_TO_GAME : GUIDE_TO_MENU;
+            break;
+        }
+        switch (a) {
+        case SAVE:
+            keep_place(path, t.line[t.top].at, t.big);
+            unsaved = false;
+            continue;
+        case UP: t.top--; break;
+        case DOWN: t.top++; break;
+        case LEFT: t.top -= t.rows - 1; break;
+        case RIGHT: t.top += t.rows - 1; break;
+        case SMALLER:
+        case BIGGER: {
+            int at = t.line[t.top].at;
+            wrap(&t, a == BIGGER);
+            t.top = line_at(&t, at);
+            unsaved = true;
+            continue;
+        }
+        case BACKWARD:
+        case FORWARD:
+            if (!t.heads)
+                t.top += (a == FORWARD ? 1 : -1) * (t.lines / 10 + 1);
+            for (int i = 0; i < t.heads; i++) {
+                int h = a == FORWARD ? t.head[i] : t.head[t.heads - 1 - i];
+                if (a == FORWARD ? h > t.top : h < t.top) {
+                    t.top = h;
+                    break;
+                }
+            }
+            break;
+        case CONTENTS: contents(&t); break;
+        case SEARCH:
+        case NEXT: {
+            if ((a == SEARCH || !*find) && !kit_ask("Search", "Words in this guide", find, sizeof(find), 0))
+                break;
+            if (!*find)
+                break;
+            int hit = find_line(&t, find, (t.top + 1) % t.lines);
+            marking = hit >= 0;
+            if (hit >= 0)
+                t.top = hit;
+            note = hit >= 0 ? "SELECT NEXT" : "NOT FOUND";
+            break;
+        }
+        default: break;
+        }
+        clamp(&t);
+        unsaved |= t.top != old;
+    }
+    clamp(&t);
+    keep_place(path, t.lines ? t.line[t.top].at : 0, t.big);
+    free_text(&t);
+    return result;
+}
+
+#include "guide-pages.h"
+#include "guide-find.h"
+
+/* ---- opening ---- */
+
+static const char *found_name(void *data, int row) { return name_of(((struct found *)data)->path[row]); }
+static const char *other_name(void *data, int row)
+{
+    struct found *f = data;
+    return row < f->count ? name_of(f->path[row]) : "Download a guide...";
+}
+
+int guide_open(const char *path)
+{
+    static struct found f;
+    struct game g;
+    char chosen[PATH] = "";
+    if (!game_of(&g, path))
+        return GUIDE_TO_MENU;
+    guides_of(&f, &g);
+    if (!f.count)
+        return guide_find(path);
+    recall('G', path, chosen, sizeof(chosen));
+    int which = -1;
+    for (int i = 0; i < f.count; i++)
+        if (!strcmp(f.path[i], chosen))
+            which = i;
+    for (;;) {
+        if (which < 0 && f.count > 1)
+            which = pick("Guides", f.count, 0, found_name, &f);
+        else if (which < 0)
+            which = 0;
+        if (which < 0)
+            return GUIDE_TO_MENU;
+        if (strcmp(chosen, f.path[which])) {
+            snprintf(chosen, sizeof(chosen), "%s", f.path[which]);
+            remember('G', path, chosen);
+        }
+        int result = is_text(chosen) ? read_text(chosen) : read_pages(chosen);
+        if (result >= 0)
+            return result;
+        /* START: another one, or fetch one */
+        int row = pick("Guides", f.count + 1, which, other_name, &f);
+        if (row == f.count)
+            return guide_find(path);
+        if (row >= 0)
+            which = row;
+    }
+}

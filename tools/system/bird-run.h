@@ -60,11 +60,21 @@
 /* Mesa parses 64 KB of per-application workarounds several times while a
  * context starts. None of them names these programs. */
 #define NO_WORKAROUNDS "DRIRC_CONFIGDIR=/dev/null"
+/* SDL lists /dev/input itself and inotify reports a new controller. Through libudev it
+ * reads some 2,300 files under /sys at every start. PPSSPP's own SDL has no libudev. */
+#define SDL_OWN_SEARCH "SDL_JOYSTICK_DISABLE_UDEV=1"
 
 /* The last two are the core's folders under Saves and States. They name no
  * binary, so an update keeps using them (docs/DATA_V1.md). */
 static const struct tuple { const char *folder, *platform, *core, *program, *saves, *states; } tuples[] = {
 #include "content-tuples.h"
+};
+/* The cores a person can choose instead for a folder (bird-choice.h). */
+static const struct tuple other_tuples[] = {
+#if __has_include("content-others.h") /* console.sh writes it */
+#include "content-others.h"
+#endif
+    { "", "", "", "", "", "" },
 };
 
 /* What /etc/profile exports on this device, without the emulated-PC and
@@ -167,6 +177,8 @@ static bool start_ticks(int pid, char *state, unsigned long long *start)
 
 /* Same record and limits as load_launch_request. */
 static bool package_opens(const char *title);
+static bool filled(const char *path);
+#include "bird-choice.h"
 static bool requested(struct game *g, const char *request)
 {
     char text[8192], *line[5], *p = text;
@@ -233,6 +245,7 @@ static bool requested(struct game *g, const char *request)
         return false;
     g->app = !strcmp(g->tuple->program, "ppsspp") ? PSP : !strcmp(g->tuple->program, "drastic") ? DS :
              !strcmp(g->tuple->program, "bash") ? PORT : RETROARCH;
+    apply_choice(g);
 #ifdef BIRD_SPLIT
     if (g->app)
         return false;
@@ -540,7 +553,7 @@ static bool psp_ready(void)
 {
     static char text[1 << 18];
     static const char *const forced[] = {
-        "AutoFrameSkip = False", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
+        "AutoFrameSkip = True", "AudioSyncMode = 0", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
         "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
         "CPUSpeed = 0", "AchievementsEnable = False",
     };
@@ -933,29 +946,32 @@ static void child(struct game *g, int gate)
     snprintf(extra[5], sizeof(*extra), "BIRD_PROVIDER_STATES=%s", g->states);
     snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=%s", g->directory);
     memcpy(env, profile, sizeof(profile));
-    env[fixed] = extra[0];
+    const char **more = env + fixed; /* no gap: the first NULL ends it */
+    *more++ = extra[0];
     if (g->app == PORT) {
         /* Ports bring engines that the workaround file may name. */
-        env[fixed + 1] = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
-        env[fixed + 2] = "PYTHONDONTWRITEBYTECODE=1";
+        *more++ = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
+        *more++ = "PYTHONDONTWRITEBYTECODE=1";
     } else if (g->app == READER) {
-        env[fixed + 1] = "KO_HOME=/storage/.config/koreader";
-        env[fixed + 2] = "KO_MULTIUSER=1";
-        env[fixed + 3] = "SDL_FULLSCREEN=1";
-        env[fixed + 4] = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
+        *more++ = "KO_HOME=/storage/.config/koreader";
+        *more++ = "KO_MULTIUSER=1";
+        *more++ = "SDL_FULLSCREEN=1";
+        *more++ = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1";
     } else if (g->app == PLAYER_APP) {
         /* This table already is the profile's result. */
-        env[fixed + 1] = "BIRD_PROFILE_PATH=/dev/null";
+        *more++ = "BIRD_PROFILE_PATH=/dev/null";
     } else {
-        env[fixed + 1] = NO_WORKAROUNDS;
+        *more++ = NO_WORKAROUNDS;
         if (g->app == DS)
-            env[fixed + 2] = "J_CONF=" SYSTEM_CFG;
+            *more++ = "J_CONF=" SYSTEM_CFG;
     }
+    if (g->app == PORT || g->app == DS || g->app == READER)
+        *more++ = SDL_OWN_SEARCH;
     for (int i = 1; !g->app && i < 7; i++)
-        env[fixed + 1 + i] = extra[i];
+        *more++ = extra[i];
     /* start_saves() will finish what it leaves in its claim. */
     if ((!g->app || g->app == PSP) && native)
-        env[fixed + 8] = "BIRD_SAVE_WRITER=1";
+        *more++ = "BIRD_SAVE_WRITER=1";
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };

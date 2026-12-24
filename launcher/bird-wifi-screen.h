@@ -292,7 +292,7 @@ static void wifi_draw_row(const struct wifi_screen *screen, int index) {
     u32 text = selected ? WIFI_COLOR_BAR_TEXT
                         : (network->security == WIFI_OTHER ? COLOR_MUTED : COLOR_TEXT);
     const char *tag = network->in_use ? "CONNECTED" : (network->security == WIFI_OPEN ? "OPEN" : "");
-    int tag_width = string_length(tag) * 12;
+    int tag_width = words_length(tag) * 12;
     int bars = network->signal >= 75 ? 4 : network->signal >= 50 ? 3 : network->signal >= 25 ? 2 : 1;
     int bar;
     rectangle(50, y, 620, WIFI_ROW_H - 4, back);

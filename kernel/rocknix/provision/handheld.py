@@ -4,6 +4,7 @@
 handheld.py                    Tools > Update: keep, go back or look for a file
 handheld.py apply FILE TRUST   the new build's own copy installs FILE
 handheld.py pack BUNDLE FILE   make the update file from a signed bundle (host)
+handheld.py announce FILE URL OUT   what a console finds when it looks for FILE over Wi-Fi (host)
 
 A release carries this and offline.py in update/ with the public keys it
 trusts. The running build does only what cannot change after it ships: check
@@ -27,6 +28,7 @@ import zipfile
 import card_map
 import offline as u
 import themes
+import wireless
 
 SUFFIX = ".birdupdate"
 TRUST = "update/trust.pubs"
@@ -39,7 +41,7 @@ def parts():
     """What a release carries in update/, beside its trusted keys (host)."""
     here = Path(__file__).resolve().parent
     names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
-             "themes.py")
+             "themes.py", "wireless.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
 
 
@@ -183,6 +185,15 @@ class Console:
         except BlockingIOError:
             pass
 
+    def presses(self):
+        """The buttons that went down since the last look."""
+        data = os.read(self.pad, 24*64)
+        events = (struct.unpack_from("<qqHHi", data, at) for at in range(0, len(data) - 23, 24))
+        return [code for _, _, kind, code, value in events if kind == 1 and value == 1]
+
+    def back(self):
+        return BTN_B in self.presses()
+
     def ask(self, *lines, seconds=120):
         """True for A, False for B or no answer. A button already held or
         pressed before the question never answers it."""
@@ -195,10 +206,8 @@ class Console:
         while (left := end - time.monotonic()) > 0:
             if not select.select([self.pad], [], [], left)[0]:
                 break
-            data = os.read(self.pad, 24*64)
-            for at in range(0, len(data) - 23, 24):
-                _, _, kind, code, value = struct.unpack_from("<qqHHi", data, at)
-                if kind == 1 and value == 1 and code in (BTN_A, BTN_B):
+            for code in self.presses():
+                if code in (BTN_A, BTN_B):
                     return code == BTN_A
         return False
 
@@ -213,6 +222,10 @@ def label(release):
 
 
 # ---- the card ----
+class Damaged(ValueError):
+    """Not the signed bytes: this file can never be installed."""
+
+
 class Card:
     def __init__(self, flash=Path("/flash"), data=Path("/storage/bird-data"), work=Path("/run/bird-update"),
                  disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"),
@@ -279,19 +292,22 @@ def extract(archive, member, target, size, sha):
         u.sync_volume(target.parent)
         while chunk := source.read(1 << 20):
             done += len(chunk)
-            u.require(done <= size, "damaged update file")
+            if done > size:
+                raise Damaged("damaged update file")
             seen.update(chunk)
             out.write(chunk)
             if u.READ:
                 u.READ(len(chunk))
-    u.require(done == size and seen.hexdigest() == sha, "damaged update file")
+    if done != size or seen.hexdigest() != sha:
+        raise Damaged("damaged update file")
 
 
 def newest(card):
     """(build, path, description) of the newest signed update file, and why the
     others were passed over."""
     found, refused = [], None
-    for path in sorted(card.data.iterdir()):
+    folder = card.data/wireless.FOLDER
+    for path in sorted([*card.data.iterdir(), *(folder.iterdir() if folder.is_dir() else ())]):
         if path.name.lower().endswith(SUFFIX) and not path.name.startswith("."):
             try:
                 desc, _ = read_update(path, card.trust())
@@ -359,14 +375,25 @@ def offer(card):
     if status is not None:
         return status
     found, refused = newest(card)
-    if found is None:
-        card.console.tell(*(["THIS UPDATE CAN NOT BE USED", refused] if refused else
-                            ["NO UPDATE FILE FOUND", "COPY IT TO THE CARD FIRST"]))
-        return 0
-    build, path, desc = found
-    if build <= card.number(card.running) and not missing_parts(card, desc):
-        card.console.tell("THIS CARD IS UP TO DATE", *label(card.running))
-        return 0
+    number = card.number(card.running)
+    if found is None or found[0] <= number and not missing_parts(card, found[2]):
+        if found:
+            why = ["THIS CARD IS UP TO DATE", *label(card.running)]
+        else:
+            why = ["THIS UPDATE CAN NOT BE USED", refused] if refused else ["NO UPDATE FILE FOUND"]
+        url = wireless.place(card)
+        if url is None:
+            card.console.tell(*why, *([] if found or refused else ["COPY IT TO THE CARD FIRST"]))
+            return 0
+        wireless.tidy(card, number)
+        if not card.console.ask(*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK"):
+            return 0
+        path = wireless.get(card, url)
+        if path is None:
+            return 0
+        desc = read_update(path, card.trust())[0]
+    else:
+        _, path, desc = found
     into = card.work/"installer"
     u.clear(into)
     archive = zipfile.ZipFile(path)
@@ -404,8 +431,10 @@ def apply(card, path, trust):
         console.tell("THIS UPDATE IS TOO NEW", "INSTALL AN EARLIER ONE FIRST")
         return 0
     question = "ADD THE CHOSEN PARTS?" if adding else "INSTALL THIS UPDATE?"
-    if not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
-                       "A  INSTALL", "B  CANCEL"):
+    # Whoever had it downloaded over Wi-Fi said yes to both, and may have walked away.
+    agreed = os.environ.get("BIRD_UPDATE_AGREED") == desc["release"]
+    if not agreed and not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
+                                      "A  INSTALL", "B  CANCEL"):
         return 0
     u.require(card.charged(), "charge the battery first")
     console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
@@ -477,6 +506,9 @@ def run(card, argv):
         if checked:  # Otherwise a save may have its blocks by now.
             with contextlib.suppress(OSError):
                 u.clear(card.incoming)
+                if argv and isinstance(error, (Damaged, zipfile.BadZipFile)):
+                    # What we fetched ourselves is fetched again next time.
+                    u.erase([p for p in [Path(argv[1])] if p.parent == card.data/wireless.FOLDER])
         card.console.tell("THE UPDATE DID NOT HAPPEN", str(error))
         return 1
 
@@ -484,6 +516,8 @@ def run(card, argv):
 def main(argv):
     if argv[:1] == ["pack"] and len(argv) == 3:
         return pack(Path(argv[1]), Path(argv[2]))
+    if argv[:1] == ["announce"] and len(argv) == 4:
+        return wireless.announce(Path(argv[1]), argv[2], Path(argv[3]))
     if argv and not (argv[0] == "apply" and len(argv) == 3):
         sys.exit(__doc__)
     return run(Card(), argv)

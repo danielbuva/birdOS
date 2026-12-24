@@ -98,7 +98,7 @@ static void keyboard_draw_key(const struct keyboard *keys, int row, int column) 
     } else {
         const char *name = column == 0 ? keyboard_page_names[keys->page]
             : column == 3 ? keys->done : names[column];
-        label_text(x + (width - string_length(name) * 12) / 2, y + 14, name, 2, text);
+        label_text(x + (width - words_length(name) * 12) / 2, y + 14, name, 2, text);
     }
 }
 

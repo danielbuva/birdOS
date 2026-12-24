@@ -20,7 +20,7 @@ Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)).
 - **Home tile:** Collections is a root, so any tile can hold it. Without a tile it is the last row of Play.
 
 The keyboard is Wi-Fi's. It runs in `bird-input-tester --collection`, started by the supervisor when the menu leaves
-with status 25, with `new` and an address or `edit` and a name in `/run/bird/bird-launch-request`.
+with status 26, with `new` and an address or `edit` and a name in `/run/bird/bird-launch-request`.
 
 ## The files
 

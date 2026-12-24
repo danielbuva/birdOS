@@ -1,24 +1,25 @@
 # ParaLLEl N64 as a trial core
 
-**State: run on A on 2026-12-23 from memory, three games, see below.** Not in the build,
-not in `cores.lock`. The question is whether it can replace Mupen64Plus-Next, for every
-game or only where that one falls below full speed (F-Zero X).
+**State: run on A on 2026-12-23 from memory, three games, see below.** The recipe that puts it
+in place of Mupen64Plus-Next is written and waits for twelve more games. It has been built on
+x86 only.
 
 - **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
   `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
-- **Patch:** `parallel-angrylion.patch`, `patch -p1 --fuzz=0`. After it these folders are
-  deleted before the build, so nothing in them can be compiled: `mupen64plus-video-angrylion`,
-  `mupen64plus-video-paraLLEl`, `mupen64plus-rsp-paraLLEl`.
+- **Patch:** [parallel-angrylion.patch](../../system/parallel-angrylion.patch), `patch -p1 --fuzz=0`, and since then
+  the ones named below. After it two folders are deleted before the build, so nothing in them can be
+  compiled: `mupen64plus-video-angrylion` and `mupen64plus-rsp-paraLLEl`.
 - **Build,** in the SDK of the installed build, with `CFLAGS` and `CXXFLAGS` `-mcpu=cortex-a53 -O2`
   as in `cores.sh` (its Makefile adds `-Ofast`):
 
 ```sh
-make platform=unix ARCH=aarch64 FORCE_GLES=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 \
+make platform=unix ARCH=aarch64 FORCE_GLES=1 GLES3=1 HAVE_PARALLEL=0 HAVE_PARALLEL_RSP=0 \
   HAVE_THR_AL=0 "GIT_VERSION=\" 7c5fcd0\"" CC=… CXX=… AR=…
 ```
 
-- **Options:** `parallel-n64-gfxplugin = "gln64"`, `parallel-n64-gfxplugin-accuracy = "veryhigh"`,
-  `parallel-n64-screensize = "640x480"` (then `320x240`), `parallel-n64-rspplugin = "auto"`.
+- **Options:** none needed. With the patch the core's own defaults are what the trial set: gln64,
+  640x480, automatic RSP, Expansion Pak on. The patch also puts a Controller Pak in port 1, as our
+  settings do for the present core. Without it, games that save only there could not save.
 - **Core info:** `parallel_n64_libretro.info` is in the pinned `info.tgz`.
 
 ## On A: three games
@@ -48,12 +49,16 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 
 ## What the switch needs
 
-- **Battery saves stay found.** `run-content.sh` names both folders after the core, so a plain switch would
-  look for saves in a new, empty folder and the player's progress would seem gone. N64 must keep
-  `Saves/mupen64plus_next_p2`, for both cores, so that going back works too. Only once saves with real
-  progress have passed in both directions.
-- **States get their own folder,** `States/parallel_n64_p2_s1`. The two cores can misread each other's. A game
+- **It keeps the name `mupen64plus_next`.** Folders, every card's catalogue, the pack and the going-back
+  build use that name. So battery saves stay in `Saves/mupen64plus_next_p2`, and going back finds
+  what was saved since. Only once saves with real progress have passed in both directions.
+- **States get format 2,** `States/mupen64plus_next_p2_s2`. The two cores can misread each other's. A game
   with only an old position then starts from its battery save, and the old position stays on the card.
+- **ROCKNIX's three patches are not used.** Two no longer apply to this revision. That is why
+  `cores.lock` names the package `parallel-n64`, not `parallel-n64-lr`.
+- **After the first build:** regenerate `docs/GAMING_INVENTORY.md`, set the pack size, take
+  `ParaLLEl N64.opt` out of `console.sh` (nothing reads it), and drop the parts of
+  `GAMING_STACK.md` and `build.sh` about the two patches of the core before it.
 
 ## What the patch does
 
@@ -65,6 +70,76 @@ low-level graphics emulation for the fast renderers. The patch keeps high-level,
 does when Angrylion is built in.
 
 `mupen64plus-video-gliden64` stays in the tree: gln64 uses its `CombinerKeyJournal`.
+
+## Files it writes
+
+[parallel-files.patch](../../system/parallel-files.patch). The core kept a list of the shaders each game
+uses, so that they are built before they are needed, in `bios/ParallelN64`. They go to
+`/storage/.cache/ParallelN64` now, with the other things that can be made again. gln64 also wrote a
+settings file at the first game and read it ever after. A card would then keep the values of the version
+that wrote it, and on a full card the core crashed there. Its values are fixed now, no file is read or
+written. From the trials on A, `bios/ParallelN64` and `bios/gles2n64.conf` are left over if they reached
+the card. The trials saved to memory only, so they should not have.
+
+## Starting a game
+
+[parallel-start.patch](../../system/parallel-start.patch), after the first one. The core read all of the
+file, copied it, summed it and swapped it before the first picture. The card gives 23.8 MB a second
+([SD_CARD](../../../docs/SD_CARD.md)), so a 32 MB game waited 1.3 s for that alone. Now a thread brings the
+file in while the game starts, and a part the game asks for sooner is fetched at once. This also works for a
+zip with one game in it. 7z, more files in one zip and arcade sets come in whole, as before.
+
+On x86 with a 32 MB game of our own, file already in memory: opening it 85 ms before, under 1 ms now.
+70 MB less memory, because the core no longer clears the space of a 64DD disk, and the file no longer
+lies in memory twice. After 60 pictures the whole machine is the same byte for byte with the old and
+the new start, with 3 MB copied and 64 KB read from far parts of the cartridge at once.
+[check-n64-start.py](../../cloud/check-n64-start.py) feeds the reader all three byte orders, zipped and
+plain, a file cut short and a damaged zip, under the thread and address checkers, and compares the
+settings of all 3185 games that have a number in the core's table. **Owed on A:** cold and warm starts
+against both the present core and this one without the patch, and memory.
+
+A game whose table entry shares its number with others of the same settings now gets these
+settings, also when the file itself is not in the table, such as a translation. Before, it got the defaults.
+
+## Brightness
+
+[parallel-gamma.patch](../../system/parallel-gamma.patch). Star Fox 64 came out much too dark on A. It
+draws a dark picture and lets the console brighten it on the way out, and no renderer here did that
+(upstream's master of 2026-12-23 doesn't either). The last copy of a finished picture is now a draw with
+the console's curve while the game asks for it, so it needs no further pass. Upstream's own test, extended by
+the patch, passes with GL and GLES 2 on software drawing:
+`make test_glsm_draw_target_gles && EGL_PLATFORM=surfaceless ./test_glsm_draw_target_gles`.
+**Owed on A:** Star Fox 64 beside the present core, and the speed.
+
+## The same picture again
+
+[parallel-repeat.patch](../../system/parallel-repeat.patch), last. Most games draw 30 or 20 pictures a
+second, but the core handed over 60: in each slice without a new one it copied the last again, and RetroArch
+drew and queued it again. It now says "the same picture", as our patch for the core before it did, and
+[bird-repeat.patch](../../system/bird-repeat.patch) leaves out the copy, the drawing and the flip. The same
+test covers it, also for a frontend that takes turns between framebuffers. **Owed on A:** speed, sound
+breaks and time from press to picture of Star Fox 64 and Mario Kart 64, with and without.
+
+## Games with their own graphics program
+
+[parallel-microcode.patch](../../system/parallel-microcode.patch), after the ones above. Rare and a few others
+wrote their own program for the console's graphics processor, and gln64 knows them by a checksum. That sum
+started from the wrong value, so it found none of them: **that was Diddy Kong Racing's blue screen and Perfect
+Dark's torn shapes on A.** Behind it, the triangles of Diddy Kong Racing and Jet Force Gemini were read and never
+drawn. Upstream's master of 2026-12-23 has both mistakes.
+
+[check-n64-microcodes.py](../../cloud/check-n64-microcodes.py) draws two cubes the way each of five games does and
+compares gln64 with GLideN64. Before the patch all five are wrong, with the same blue screen and torn shapes as
+on A. With it, only the pixels along edges differ. **Owed on A:** Diddy Kong Racing, Perfect Dark, Jet
+Force Gemini, Conker, Wave Race 64 and Shadows of the Empire.
+
+**Not in gln64 at all** are the programs of Rogue Squadron, Battle for Naboo, Indiana Jones, World Driver
+Championship, Stunt Racer 64 and the two Toukon Road games. The present core draws them with GLideN64. So the
+core is now built for OpenGL ES 3 (`GLES3=1`), which adds GLideN64, and
+[parallel-renderer.patch](../../system/parallel-renderer.patch) uses it when the cartridge's number is one of
+these seven. On x86 with OpenGL ES 3 each of the seven numbers gets GLideN64's picture and others gln64's.
+**Owed on A:** gln64's speed and memory in a build for ES 3 against one for ES 2 (`GLES3` left out), and
+Rogue Squadron against the present core.
 
 ## Licenses of what is compiled
 
@@ -80,7 +155,9 @@ From the headers of all sources and headers the compiler read.
 | `gles2rice` | GPL-2.0-or-later | 2 |
 | `libretro-common` | MIT, few public domain | 1 |
 | `libretro` | MIT, GPL | 14 of 20 |
-| `CombinerKeyJournal` | none in the file; GLideN64 is GPL-2.0-or-later | all |
+| `CombinerKeyJournal` | none in the file; it lies in GLideN64's folder | all |
+| `mupen64plus-video-gliden64` | "GNU General Public License version 2", says [the project](https://github.com/gonetz/GLideN64/blob/master/LICENSE); nothing in this archive | nearly all |
+| two files of `mupen64plus-video-paraLLEl` | MIT | 0 |
 | **`Graphics`** | **none stated in any file** | **all** |
 | Angrylion | not compiled | |
 
@@ -90,6 +167,10 @@ GPL-2.0-or-later for everything not listed apart, `libretro` and `gles2n64` GPL-
 **Angrylion taken out**, as here. libretro's own page says
 [GPLv2](https://docs.libretro.com/library/parallel_n64/). So the core as a whole would ship as
 GPL-3.0-or-later, like RetroArch, with its source and our patch.
+
+**To settle before a public build:** GLideN64 says version 2 and doesn't add "or later". gles2n64 is LGPL-3.0. Read
+strictly, one file can't hold both. libretro ships it that way for everyone, and GLideN64 itself holds parts of
+gles2n64. If that isn't enough, the seven games get a core of their own without gln64, about 1 MB packed.
 
 **Still thin:** `Graphics` (the shared RDP and RSP code) names no license, and Debian's file has no line for it either. No file
 read by the compiler forbids selling or commercial use. LGPL-3.0

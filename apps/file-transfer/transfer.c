@@ -688,7 +688,7 @@ static struct {
 static const char *amount(unsigned long long n, char *out, size_t room)
 {
     if (n >= 1000000000)
-        snprintf(out, room, "%llu.%llu GB", n / 1000000000, n / 100000000 % 10);
+        snprintf(out, room, kit_word("%llu.%llu GB"), n / 1000000000, n / 100000000 % 10);
     else
         snprintf(out, room, "%llu %s", n >= 1000000 ? n / 1000000 : (n + 999) / 1000, n >= 1000000 ? "MB" : "KB");
     return out;
