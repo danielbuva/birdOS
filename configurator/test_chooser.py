@@ -479,7 +479,7 @@ class Chooser(unittest.TestCase):
         self.assertIn("Not out yet", raw)  # also without JavaScript
         # Presets, links from before with hidden choices, and hidden parts.
         for fragment, status in [("", ""), ("#p=full", ""), ("#p=ultra-minimal&add=wifi,hdmi,music,sys-mame", "Left out"),
-                                 ("#p=standard&del=wifi", ""), ("#p=minimal&add=nonsense", "Link ignored"),
+                                 ("#p=standard&del=wifi", ""), ("#p=minimal&add=nonsense", ""),
                                  ("#add", "isn't available yet"),
                                  ("#source=packs&languages=all&options=", "isn't available yet")]:
             with self.subTest(fragment):
@@ -488,6 +488,8 @@ class Chooser(unittest.TestCase):
                 expect(self.page.locator("#release-body")).to_contain_text("isn't out yet")
                 expect(self.page.locator("#lede-preview")).to_be_visible()
                 expect(self.page.locator("#status")).to_contain_text(status)
+                if "nonsense" in fragment:
+                    expect(self.page.locator("#linked-text")).to_contain_text("left out: nonsense")
                 for name in self.offer["hidden"]:
                     expect(self.option(name)).to_have_count(0)
                 for part in ("#download", "#restore", "#modes", "#addon-load", "#background",
@@ -930,6 +932,25 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#status")).to_contain_text("Download failed", timeout=8000)
         self.assertEqual(self.requests.count(name) - before, 3)
         expect(self.page.locator("#progress")).to_be_hidden()
+
+    def test_jumps_go_back_and_keep_choices(self):
+        self.offer.update(self.public)
+        self.open("#p=ultra-minimal&add=psp")
+        self.page.locator("#jump").scroll_into_view_if_needed()
+        was = self.page.evaluate("scrollY")
+        self.page.locator('#jump a[href="#help"]').click()
+        expect(self.page.locator("#help-title")).to_be_focused()
+        self.page.go_back()
+        self.page.wait_for_function("was => Math.abs(scrollY - was) < 5", arg=was)
+        self.assertEqual(self.page.evaluate("location.hash"), "#p=ultra-minimal&add=psp")
+        # A link over other choices says so and takes it back.
+        self.page.goto("about:blank")
+        self.open("#p=standard&del=psp")
+        expect(self.page.locator("#linked-text")).to_contain_text("replaced")
+        self.page.reload()
+        self.page.locator("#bring-back").click()
+        expect(self.option("psp")).to_be_checked()
+        expect(self.option("books")).not_to_be_checked()
 
     def test_find_and_undo(self):
         self.offer.update(self.public)

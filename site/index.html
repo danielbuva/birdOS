@@ -186,8 +186,8 @@
   .two-links { display: flex; gap: 1.5rem; flex-wrap: wrap; }
   #make-box { margin-top: .6rem; }
   #make-box progress { width: 100%; height: .4rem; accent-color: var(--accent); }
-  #folders { margin: .4rem 0; } #folder-list { font-size: .85rem; max-height: 16rem; overflow: auto; }
-  #folder-list td { padding: .15rem .6rem .15rem 0; vertical-align: top; }
+  #folders { margin: .4rem 0; } #folder-list { font-size: .85rem; overflow-wrap: anywhere; }
+  #folder-list ul { padding-left: 1rem; } #folder-list small { display: block; color: var(--muted); }
   #card-size { font: inherit; margin: 0 .5rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: .25rem .4rem; }
   section, .q { scroll-margin-top: 1rem; }
   .bar.away { visibility: hidden; }
@@ -379,6 +379,7 @@
     </div>
   </details>
 
+  <h4 id="included-title">Nothing to choose</h4>
   <details class="card fold" id="included" hidden>
     <summary><strong>Always included</strong><span class="state" id="included-state"></span></summary>
     <div class="body">
@@ -629,8 +630,18 @@
     if (!target) return false;
     for (var n = target; n; n = n.parentElement) if (n.tagName === "DETAILS") n.open = true;
     target.scrollIntoView({ block: "start" });
+    var at = target.tagName === "DETAILS" ? target.querySelector("summary") : target.querySelector("h1, h2, h3") || target;
+    if (!at.matches("summary, a, button, input, select")) at.setAttribute("tabindex", "-1");
+    at.focus({ preventScroll: true });
     return true;
   }
+  // Back returns to where the reader was. The address keeps the choices.
+  function jump(id) {
+    history.pushState(null, "", location.href);
+    goTo(id);
+  }
+  // What the address says now, and whether the page has finished arriving.
+  var shownHash = "", ready = false;
   var ANCHOR = /^#(q-[a-z]+|top|get|converter|make|install|help|summary)$/;
   function choosePreset(id) {
     presetId = id;
@@ -1105,6 +1116,8 @@
     return null;
   }
   function remember() {
+    shownHash = location.hash;
+    if (!ready) return;
     stored("birdos-choices", location.hash);
     var arrived = stored("birdos-arrived");
     var back = stored("birdos-mine") !== null && arrived === location.hash;
@@ -1165,7 +1178,7 @@
   var ALIASES = {
     "sys-md": "genesis sega md", "sys-ps": "ps1 psx psone sony", "sys-fc": "nes famicom nintendo fc", "sys-snes": "super nes super nintendo super famicom sfc",
     "sys-gb": "gameboy gb", "sys-gbc": "gameboy color gbc", "sys-gba": "gameboy advance gba", "sys-n64": "n64 nintendo", "nds": "ds nds drastic",
-    "psp": "ppsspp playstation portable", "books": "reader epub pdf koreader ebook", "arcade": "mame fbneo neo geo cps",
+    "psp": "ppsspp playstation portable", "books": "books reader epub pdf koreader ebook", "arcade": "mame fbneo neo geo cps",
     "music": "mp3 flac", "movies": "video films mp4", "sys-pce": "turbografx tg16 pce", "sys-pcecd": "turbografx cd pce cd",
     "sys-ms": "sms sega", "sys-gg": "gg sega", "sys-segacd": "mega cd megacd scd", "sys-32x": "32x mega", "sys-sg1000": "sg1000",
     "sys-saturn": "ss", "sys-dreamcast": "dc sega", "sys-ngp": "ngp ngpc snk", "sys-neogeo": "neogeo snk aes mvs", "sys-neocd": "neo geo cd",
@@ -1293,11 +1306,14 @@
       if (q.has("source")) return sourceFromHash(q);
       var p = q.get("p") || "standard";
       if (catalog.merged && Object.hasOwn(catalog.merged, p)) p = catalog.merged[p];
-      var preset = catalog.presets.find(function (x) { return x.id === p; });
-      var add = known("add"), del = known("del");
-      if (!preset || add.concat(del).some(function (i) {
-        return !byId[i] || !["supported", "untested"].includes(byId[i].status);
-      })) throw new Error("Unknown preset or feature in this link");
+      var preset = catalog.presets.find(function (x) { return x.id === p; }), gone = [];
+      if (!preset) { gone.push(p); p = "standard"; preset = catalog.presets.find(function (x) { return x.id === p; }); }
+      function usable(i) {
+        if (byId[i] && ["supported", "untested"].includes(byId[i].status)) return true;
+        gone.push(i);
+        return false;
+      }
+      var add = known("add").filter(usable), del = known("del").filter(usable);
       var layout = {}, rows = q.get("hide") ? q.get("hide").split(",") : [];
       if (offer.parts.menu) {
         if (q.has("tiles")) layout.tiles = q.get("tiles").split(",");
@@ -1308,7 +1324,12 @@
       if (addMode || sourceMode) setView("fresh");
       setMenu(layout);
       // An app that isn't offered any more is simply not there.
-      chosenApps = new Set(q.get("apps") ? q.get("apps").split(",") : []);
+      var offered = appsOffered();
+      chosenApps = new Set((q.get("apps") ? q.get("apps").split(",") : []).filter(function (id) {
+        if (!offer.parts.apps || !Object.keys(offered).length || Object.hasOwn(offered, id)) return true;
+        gone.push(id);
+        return false;
+      }));
       langs = new Set((q.get("lang") ? q.get("lang").split(",") : []).filter(function (c) { return tongues().includes(c); }));
       startIn = langs.has(q.get("start")) ? q.get("start") : "";
       presetId = p;
@@ -1321,7 +1342,9 @@
       $("linked").hidden = !location.hash || !(from || presetId !== "standard") || view() !== "fresh";
       $("linked-owner").hidden = !offer.download;
       if (cant()) $("status").textContent = cant();
-      $("linked-text").textContent = "Your choices from the link are loaded: " + $("sum-detail").textContent.replace(" · preview", "") + ".";
+      $("linked-text").textContent = "Your choices from the link are loaded: " + $("sum-detail").textContent.replace(" · preview", "") + "." +
+        (gone.length ? " Not in birdOS any more, so left out: " + gone.join(", ") + "." : "");
+      if (gone.length) $("linked").hidden = false;
     } catch (e) {
       render();
       $("status").textContent = e.message + ". Link ignored.";
@@ -1635,6 +1658,7 @@
     $("summary").hidden = $("see").hidden = next !== "fresh";
     $("make-box").hidden = next !== "fresh" || !offer.download || offer.parts.zip;
     $("needs").hidden = next !== "fresh";
+    $("included-title").hidden = next !== "fresh" || !catalog.included;
     $("fold-parts").hidden = false;
     $("fold-parts").querySelector("strong").textContent = next === "fresh" ? "Optional parts" : "Choices";
     if (next !== "fresh") $("fold-parts-state").textContent = "";
@@ -1643,7 +1667,7 @@
     $("lede-preview").hidden = next !== "fresh" || !!offer.download;
     $("lede-source").hidden = !sourceMode;
     $("card-note").hidden = sourceMode || !zip;
-    $("download").hidden = !sourceMode && !offer.download;
+    $("download").hidden = !sourceMode && (!offer.download || phone);
     $("source-note").hidden = !sourceMode;
     $("presets").hidden = addMode;
     $("languages").hidden = !sourceMode || sourceProfile === "packs";
@@ -2031,15 +2055,14 @@
   function showFolders() {
     var box = $("folder-list");
     if (box.childElementCount || !catalog) return;
-    var table = el("table");
-    var rows = catalog.folders || [];
-    rows.forEach(function (f) {
-      var tr = el("tr");
-      tr.append(el("td", null, f.name), el("td", null, "ROMS/" + f.folder), el("td", null, (f.types || []).join(" ")),
-        el("td", null, f.bios.length ? "Also needs, in ROMS/bios: " + f.bios.join(", ") : ""));
-      table.append(tr);
+    var list = el("ul");
+    (catalog.folders || []).forEach(function (f) {
+      var li = el("li");
+      li.append(el("strong", null, f.name), " ROMS/" + f.folder + " · " + (f.types || []).join(" "));
+      if (f.bios.length) li.append(el("small", null, "Also needs, in ROMS/bios: " + f.bios.join(", ")));
+      list.append(li);
     });
-    box.append(el("p", null, "Music goes in MEDIA/LISTEN, videos in MEDIA/WATCH, books in MEDIA/READ."), table);
+    box.append(el("p", null, "Music goes in MEDIA/LISTEN, videos in MEDIA/WATCH, books in MEDIA/READ."), list);
   }
   function download() {
     if (!offer.parts.zip && view() === "fresh") {
@@ -2179,14 +2202,14 @@
   $("card-size").addEventListener("change", function () { render(); });
   $("folders").addEventListener("toggle", showFolders);
   $("which-games").addEventListener("click", function () {
-    goTo($("included").hidden ? "make" : "included");
+    jump($("included").hidden ? "make" : "included");
   });
   // Links within the page must not replace the choices kept in the address.
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');
     if (!a) return;
     e.preventDefault();
-    goTo(a.getAttribute("href").slice(1));
+    jump(a.getAttribute("href").slice(1));
   });
   // The bar belongs to making a card: it is away while reading about the rest.
   if (window.IntersectionObserver) new IntersectionObserver(function (seen) {
@@ -2215,6 +2238,7 @@
     $("share").classList.remove("secondary");
     $("send-step").classList.remove("secondary");
     $("download").hidden = true;
+    $("lede-image").textContent = "Not sure? Keep Standard and press Send to computer. Your choices go with the link.";
     $("download-here").classList.add("secondary");
     $("download-here").textContent = "Download here anyway";
   }
@@ -2248,10 +2272,22 @@
     a.addEventListener("click", update); a.addEventListener("focus", update); a.addEventListener("mouseenter", update);
     a.target = "_blank"; a.rel = "noopener";
   });
+  // Going back through jumps must not bring older choices with it.
+  window.addEventListener("popstate", function () {
+    if (catalog && !ANCHOR.test(location.hash) && location.hash !== shownHash)
+      history.replaceState(null, "", shownHash || location.pathname + location.search);
+  });
   window.addEventListener("hashchange", function () {
-    if (!catalog) return;
-    if (ANCHOR.test(location.hash)) { var id = location.hash.slice(1); history.replaceState(null, "", stored("birdos-choices") || location.pathname + location.search); goTo(id); }
-    else fromHash();
+    if (!catalog || location.hash === shownHash) return;
+    if (ANCHOR.test(location.hash)) {
+      var id = location.hash.slice(1);
+      history.replaceState(null, "", shownHash || location.pathname + location.search);
+      goTo(id);
+    } else fromHash();
+  });
+  // 4: a reload returns to the same place, once the page has grown to hold it.
+  window.addEventListener("pagehide", function () {
+    try { sessionStorage.setItem("birdos-y", String(window.scrollY)); history.scrollRestoration = "manual"; } catch (e) { }
   });
 
   function checkManifest(m) {
@@ -2305,16 +2341,28 @@
     if (offer.parts.background) initBackground();
     var anchor = ANCHOR.test(location.hash) ? location.hash.slice(1) : "";
     var mine = stored("birdos-choices"), arrived = !anchor && location.hash;
-    if (arrived && mine !== null && mine !== arrived && stored("birdos-arrived") !== arrived && !/^#(add|source)/.test(arrived)) {
-      stored("birdos-mine", mine);
-      stored("birdos-arrived", arrived);
-    }
+    var replaced = arrived && mine !== null && mine !== arrived && !/^#(add|source)/.test(arrived);
     var link = arrived || (mine && !/^#(add|source)/.test(mine) && mine) || location.pathname + location.search;
     setMenu({});
     setView("fresh"); // sets up the page, then the link decides
     history.replaceState(null, "", link);
     fromHash();
-    if (!arrived) $("linked").hidden = true;
+    // A reload of the same link keeps what it replaced the first time.
+    if (replaced && stored("birdos-arrived") !== location.hash) {
+      stored("birdos-mine", mine);
+      stored("birdos-arrived", location.hash);
+    }
+    ready = true;
+    remember();
+    if (!$("bring-back").hidden) {
+      $("linked").hidden = view() !== "fresh";
+      $("linked-text").textContent = ($("linked-text").textContent || "The link's choices are loaded.") + " They replaced the ones you had here.";
+    } else if (!arrived) $("linked").hidden = true;
+    try {
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "reload") window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
+      history.scrollRestoration = "auto";
+    } catch (e) { }
     if (anchor) goTo(anchor);
   }).catch(function () {
     catalog = null;
