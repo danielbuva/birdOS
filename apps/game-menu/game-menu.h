@@ -42,6 +42,11 @@
 #define MENU_CLIP_SAVE "/usr/bin/bird-clip-save"
 
 #ifdef MENU_HOST
+/* RetroArch and bird-kiosk have no app kit and so no translations: they say it in
+ * English. The mark still brings the text to tools/words.py. */
+#ifndef kit_word
+#define kit_word(english) (english)
+#endif
 /* The host's half: start it, tell it, hear it, end it. Needs _GNU_SOURCE. */
 #include <errno.h>
 #include <fcntl.h>
