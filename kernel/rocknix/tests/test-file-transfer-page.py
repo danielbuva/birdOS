@@ -79,7 +79,7 @@ def main():
         put("DC_BOOT.BIN"); want["DC_BOOT.BIN"] = "ROMS/bios/dc/dc_boot.bin"
         put("cart.bin", b"\0" * 256 + b"SEGA MEGA DRIVE"); want["cart.bin"] = "ROMS/MD/cart.bin"
         put("small.bin", b"\0" * 4096); want["small.bin"] = "ROMS/A2600/small.bin"
-        put("what.bin", b"\0" * 5000); want["what.bin"] = "? A2600 MD SUPERVISION"
+        put("what.bin", b"\0" * 5000); want["what.bin"] = "? A2600 ATARI800 CHANNELF MD MEGADUCK ODYSSEY2 SEGAPICO SUPERVISION"
         put("film.iso", iso(b"PSP GAME")); want["film.iso"] = "ROMS/PSP/film.iso"
         put("wrong.iso", iso(b"PLAYSTATION")); want["wrong.iso"] = "! PlayStation doesn't open .iso files here. It opens .chd, .cue, .pbp, .m3u."
         put("d.chd", b"MComprHD" + b"\0" * 100 + b"CHGD"); want["d.chd"] = "ROMS/DREAMCAST/d.chd"
