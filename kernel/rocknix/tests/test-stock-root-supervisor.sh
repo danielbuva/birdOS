@@ -255,7 +255,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
@@ -387,6 +387,18 @@ printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 : >"$CALLS"
 run_content "$REQUEST" >/dev/null || :
 grep -q '^runner ' "$CALLS"
+# An empty battery starts no game, a guest's or anybody's; a film still plays.
+BATTERY_EMPTY=$TMP/battery-empty
+: >"$BATTERY_EMPTY"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = 'notice BATTERY EMPTY' ]
+printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+grep -q '^runner ' "$CALLS"
+rm "$BATTERY_EMPTY"
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 echo 1 >"$CALLS.players"
 : >"$CALLS"
 player_enter >/dev/null

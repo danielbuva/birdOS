@@ -438,6 +438,22 @@ static void refresh_time_left(void) {
 /* The battery is as good as empty: warn, then have bird-standby save and
  * switch off (docs/LOW_BATTERY.md). */
 #define EMPTY_ASKED "/run/bird/empty-asked"
+/* Present while a reading says empty: no game starts (supervisor.sh,
+ * bird-first.h). */
+#define EMPTY_MARK "/run/bird/battery-empty"
+static int empty_marked = -1;
+
+static void mark_empty(int empty) {
+    if (empty == empty_marked) return;
+    if (empty) {
+        long fd = sys_open(EMPTY_MARK, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
+        if (fd < 0) return;
+        sys_close((int)fd);
+    } else {
+        syscall6(35 /* unlinkat */, AT_FDCWD, (long)EMPTY_MARK, 0, 0, 0, 0);
+    }
+    empty_marked = empty;
+}
 static struct battery_empty battery_empty;
 static const char *const empty_argv[] = {"/flash/bird/bird-suspend.sh", "power", "empty", 0};
 static const char *const empty_envp[] = {"PATH=/usr/bin:/bin", 0};
@@ -473,9 +489,9 @@ static void look_for_empty(void) {
         int microvolts = read_integer("/sys/class/power_supply/battery/voltage_now");
         if (microvolts > 0) millivolts = microvolts / 1000;
     }
-    switch (empty_look(&battery_empty, discharging,
-                       read_integer("/sys/class/power_supply/axp20x-usb/online"),
-                       capacity, millivolts, now.sec)) {
+    int cable = read_integer("/sys/class/power_supply/axp20x-usb/online");
+    mark_empty(empty_reading(discharging, cable, capacity, millivolts));
+    switch (empty_look(&battery_empty, discharging, cable, capacity, millivolts, now.sec)) {
     case EMPTY_WARN:
         if (!path_exists(STANDBY_STATE)) warn_empty();
         break;

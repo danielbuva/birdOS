@@ -371,14 +371,20 @@ static void run_down(int t) {
         put(BATTERY_CAPACITY, "4\n"); put(BATTERY "voltage_now", "3500000\n");
         event("battery", 0);
     }
-    if (t == 250) assert(!warnings && !spawned);
+    if (t == 90) assert(find("/run/bird/battery-empty") < 0);
+    /* No game starts from the first reading that says empty. */
+    if (t == 250) assert(!warnings && !spawned && find("/run/bird/battery-empty") >= 0);
     if (t == 350) assert(warnings == 1 && !spawned && !strcmp(sent_words, "SHOW_MSG Battery low. Plug in.\n"));
     if (t == 550) {
         assert(spawned == 1 && find(EMPTY_ASKED) >= 0);
         assert(!strcmp(empty_argv[0], "/flash/bird/bird-suspend.sh") && !strcmp(empty_argv[2], "empty"));
     }
     if (t == 2000) { assert(spawned == 1); drop(EMPTY_ASKED); }
-    if (t == 2500) { assert(spawned == 2 && warnings == 1); finish(); }
+    if (t == 2500) {
+        assert(spawned == 2 && warnings == 1);
+        put(STATUS, "Charging\n"); put(ONLINE, "1\n"); event("axp20x-usb", "1");
+    }
+    if (t == 2600) { assert(find("/run/bird/battery-empty") < 0); finish(); }
 }
 /* One bad reading, then a good one: nothing. */
 static void one_dip(int t) {

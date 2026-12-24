@@ -475,6 +475,13 @@ player_may_start() {
 			;;
 	esac
 }
+# A reading says the battery is as good as empty (docs/LOW_BATTERY.md): the
+# file is there only in a build with that switch on. $1 as above.
+battery_may_start() {
+	case "$1" in [1-5]) ;; *) return 0 ;; esac
+	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
+	return 1
+}
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
 APPS_TEXT=
@@ -1027,6 +1034,7 @@ run_content() {
 	# start. bird-first.h leaves the game to us when one of them has a say, so
 	# none is asked about a game that already runs. A new one belongs there too.
 	[ -n "$first" ] || [ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
+	[ -n "$first" ] || [ ! -e "${BATTERY_EMPTY:-/run/bird/battery-empty}" ] || battery_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_limit_begin || return 0

@@ -30,6 +30,14 @@ struct battery_empty {
     long long at;              /* seconds since the start at the last counted reading */
 };
 
+/* Whether this one reading says empty. With a cable that does not keep up,
+ * only the voltage counts. */
+static inline int empty_reading(int discharging, int cable, int percent, int millivolts) {
+    return discharging == 1 && percent >= 0 && millivolts > 0 &&
+        (millivolts <= EMPTY_LOW_MV ||
+         (cable == 0 && percent <= EMPTY_PERCENT && millivolts <= EMPTY_HIGH_MV));
+}
+
 /* discharging: 1 the status says Discharging, 0 it says something else, -1
  * unread. cable: USB online, 1, 0 or -1. percent and millivolts: -1 unread.
  * Says each thing once for each time on battery. A cable that comes and goes
@@ -46,9 +54,7 @@ static inline enum empty_say empty_look(struct battery_empty *e, int discharging
         e->hits = e->low = 0;
         return EMPTY_NOTHING;
     }
-    /* With a cable that does not keep up, only the voltage counts. */
-    int empty = millivolts <= EMPTY_LOW_MV ||
-        (cable == 0 && percent <= EMPTY_PERCENT && millivolts <= EMPTY_HIGH_MV);
+    int empty = empty_reading(discharging, cable, percent, millivolts);
     int low = empty || percent <= EMPTY_WARN_PERCENT;
     if (!empty) e->hits = 0;
     if (!low) e->low = 0;
