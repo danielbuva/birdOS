@@ -36,10 +36,14 @@ only what the task needs:
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
+| Nightingale, the night sky theme: constellations that draw themselves, tonight's moon, its cost | [nightingale](apps/nightingale/README.md) |
 | Halcyon, the floating island theme: how it moves, its cost, credit | [halcyon](apps/halcyon/README.md) |
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
+| Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
 | Owlet, the rainy window theme with an owl: what moves, its rest, the clock, its cost | [owlet](apps/owlet/README.md) |
+| Roller, the pinball table theme: bumpers, lamps, the dot display, its cost | [roller](apps/roller/README.md) |
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
+| Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |

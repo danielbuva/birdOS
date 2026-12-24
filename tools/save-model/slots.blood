@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Loading an older save slot. The game goes back, but the battery file on the card is the
+/// last save made in the game, and stays until the game saves again. Everything here fits on the
+/// card or nothing does. model.blood has the ways a state is lost.
+namespace saves
+
+/// A state: progress and battery save, as numbers that only grow. `held`: its battery came from a
+/// slot and was never put on the card. `old`: what was on the card instead, or what it replaced.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Point { pub is: bool, pub ver: u8, pub bat: u8, pub held: bool, pub old: u8 }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct L {
+    pub auto: Point,
+    pub slot: Point,
+    pub undo: Point,
+    /// The battery file, and whether there is one. A game's first one is written even when blank.
+    pub card: u8,
+    pub srm: bool,
+    pub running: bool,
+    pub live: u8,
+    pub bat: u8,
+    /// `bat` is what a loaded state brought.
+    pub held: bool,
+    /// What the writer that runs every ten seconds last looked at, and whether it writes the first time in any case.
+    pub seen: u8,
+    pub first: bool,
+    pub full: bool,
+    pub made: u8,
+    /// How the last game was left, for the next start: 0 not, 1 with a state of `left`.
+    pub left: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum B { Start, Play, Save, Period, Keep, Load, Undo, NoLoad, Leave, Kill, Fill { full: bool } }
+
+@derive(Copy)
+pub struct Slots {
+    pub moves: u8,
+    /// A state brings its battery save along. The Mega Drive's leave it out.
+    pub inside: bool = true,
+    /// The battery save goes to the card before a slot is loaded.
+    pub publish: bool = true,
+    /// What a slot brought is not written at the next leaving.
+    pub hold: bool = true,
+    /// The state left then names the newer file.
+    pub names: bool = true,
+    /// The small player before dd7ad97f: the writer's first look wrote whatever was there.
+    pub writes_first: bool = false,
+}
+
+pub fn no_point() -> Point { Point { is: false, ver: 0u8, bat: 0u8, held: false, old: 0u8 } }
+
+pub fn slot_start() -> L {
+    L { auto: no_point(), slot: no_point(), undo: no_point(), card: 0u8, srm: false, running: false, live: 0u8, bat: 0u8, held: false, seen: 0u8,
+        first: false, full: false, made: 0u8, left: 0u8, bad: 0u8 }
+}
+
+/// The battery file. Never an older one: those only come from slots.
+fn put(l: L, bat: u8) -> L {
+    let t = l
+    if bat < l.card { t.bad = 1u8 }
+    t.card = bat
+    t.srm = true
+    t
+}
+
+/// The writer starts anew at a start and after every load.
+fn look(m: Slots, l: L) -> L {
+    let t = l
+    t.seen = l.bat
+    t.first = m.writes_first
+    t
+}
+
+/// bird_slot_begin(): can and must the game's own save go to the card first?
+fn publish_first(m: Slots, l: L) -> L {
+    if l.held || !m.publish { l } else { put(l, l.bat) }
+}
+fn can_load(m: Slots, l: L) -> bool { l.held || !m.publish || !l.full || (l.srm && l.bat == l.card) }
+
+fn go(m: Slots, l: L, p: Point) -> L {
+    let t = publish_first(m, l)
+    if !l.held && t.card != l.bat { t.bad = 3u8 }
+    t.undo = Point { is: true, ver: l.live, bat: l.bat, held: false, old: 0u8 }
+    t.live = p.ver
+    if m.inside || p.held { t.bat = p.bat }
+    t.held = true
+    look(m, t)
+}
+
+/// The card did not take the game's own save, so the slot was not loaded. The writer starts anew all the same.
+/// The save is still in the game and goes to the card when it is left.
+pub fn refused_load(m: Slots, l: L) -> L { look(m, l) }
+
+impl verify.Named<B> for Slots {
+    fn action_name(_m: Self, a: B) -> str {
+        match (a) {
+            B.Start => "start the game",
+            B.Play => "play on",
+            B.Save => "save in the game",
+            B.Period => "ten seconds pass",
+            B.Keep => "save to a slot",
+            B.Load => "load the slot",
+            B.Undo => "undo that",
+            B.NoLoad => "the slot is not loaded, for want of space",
+            B.Leave => "leave the game",
+            B.Kill => "the game is killed",
+            B.Fill { full } => if full { "the card is full" } else { "space is freed" },
+        }
+    }
+}
+
+impl verify.Model<L, B> for Slots {
+    fn init(_m: Self, mut out: Vec<L>) { out.push(slot_start()) }
+
+    fn actions(m: Self, l: L, mut out: Vec<B>) {
+        if l.bad != 0u8 { return }
+        out.push(B.Fill { full: !l.full })
+        if !l.running {
+            out.push(B.Start)
+            return
+        }
+        if l.made < m.moves {
+            out.push(B.Play)
+            out.push(B.Save)
+        }
+        out.push(B.Period)
+        if !l.full { out.push(B.Keep) }
+        if l.slot.is && can_load(m, l) { out.push(B.Load) }
+        if l.undo.is && can_load(m, l) { out.push(B.Undo) }
+        if !can_load(m, l) { out.push(B.NoLoad) }
+        if !l.full { out.push(B.Leave) }
+        out.push(B.Kill)
+    }
+
+    fn step(m: Self, l: L, a: B) -> Option<L> {
+        let t = l
+        match (a) {
+            B.Start => {
+                let p = l.auto
+                let ok = p.is && (p.bat == l.card || p.old == l.card)
+                t.running = true
+                t.live = if ok { p.ver } else { l.card }
+                t.bat = if ok { p.bat } else { l.card }
+                t.held = ok && p.held && p.bat != l.card
+                if p.is && !ok { t.auto = no_point() }  // it moved to a slot of its own
+                t.undo = no_point()
+                t = look(m, t)
+                if l.left != 0u8 && (!ok || p.ver != l.left - 1u8) { t.bad = 2u8 }
+                if t.bat < l.card && !t.held { t.bad = 1u8 }
+                t.left = 0u8
+            },
+            B.Play => {
+                t.made = l.made + 1u8
+                t.live = t.made
+            },
+            B.Save => {
+                t.made = l.made + 1u8
+                t.live = t.made
+                t.bat = t.made
+                t.held = false
+            },
+            B.Period => {
+                if (l.first || l.bat != l.seen) && !l.full { t = put(l, l.bat) }
+                // What did not fit is tried again.
+                if !l.full {
+                    t.seen = l.bat
+                    t.first = false
+                }
+            },
+            B.Keep => { t.slot = Point { is: true, ver: l.live, bat: l.bat, held: false, old: 0u8 } },
+            B.Load => { t = go(m, l, l.slot) },
+            B.Undo => {
+                // Undo brings its own battery save, also where states leave it out.
+                let p = l.undo
+                p.held = true
+                t = go(m, l, p)
+            },
+            B.NoLoad => { t = refused_load(m, l) },
+            B.Leave => {
+                let held = l.held && m.hold
+                if !held { t = put(l, l.bat) }
+                t.auto = Point { is: true, ver: l.live, bat: l.bat, held, old: if held && !m.names { 0u8 } else { l.card } }
+                t.running = false
+                t.left = l.live + 1u8
+            },
+            B.Kill => { t.running = false },
+            B.Fill { full } => { t.full = full },
+        }
+        if !t.running {
+            t.live = 0u8
+            t.bat = 0u8
+            t.held = false
+            t.seen = 0u8
+            t.first = false
+            t.undo = no_point()
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, l: L, mut broken: Vec<verify.FailureId>) {
+        if l.bad == 1u8 {
+            broken.push(verify.FailureId.invariant("older-battery-file", verify.FailureKind.Custom("an older battery save took the place of the last one made in the game")))
+        }
+        if l.bad == 3u8 {
+            broken.push(verify.FailureId.invariant("lost-save", verify.FailureKind.Custom("a slot was loaded and the last save made in the game is nowhere")))
+        }
+        if l.bad == 2u8 {
+            broken.push(verify.FailureId.invariant("not-where-left", verify.FailureKind.Custom("a start did not go on where the game was left")))
+        }
+    }
+}
+
+pub fn run_slots(name: str, m: Slots, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Slots, L, B>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => { assert false },
+    }
+}
