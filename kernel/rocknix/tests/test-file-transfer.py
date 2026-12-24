@@ -151,6 +151,7 @@ def main():
         without_phone(temporary, source)
         door(program, card)
         files(program, card, unsaved)
+        replays(program, card)
         cuts(temporary, card)
     print(f"file transfer: ok ({passed} checks)")
 
@@ -278,9 +279,58 @@ def files(program, card, unsaved):
     check("remove a folder", page.post("/api/remove", "ROMS/Ports/tiny")[1] == b"ok\n" and not (card / "ROMS/Ports/tiny").exists())
     check("saves are not removed", page.post("/api/remove", name)[1] == b"name\n" and save.exists())
     check("nor a top folder", page.post("/api/remove", "ROMS")[1] == b"name\n")
+    pieces_cross(server, page, card)
     page.put(("ROMS/PS/Left.chd", b"x" * 100, "-", 200, 0))
     server.end()
     check("nothing is left over", not list((card / "Bird/incoming").iterdir()))
+
+
+def pieces_cross(server, page, card):
+    """A piece still arriving loses its place to nine others. Its last bytes
+    must not land in a file that came after it."""
+    path, size = "ROMS/PS/Slow.chd", 4000
+    head = f"{path}\t{size}\t0\t2000\t-\t0\n".encode()
+    proof = page.proof("POST", "/api/put", len(head) + 2000, "")
+    page.number += 1
+    slow = http.client.HTTPConnection("127.0.0.1", server.port, timeout=20)
+    slow.putrequest("POST", "/api/put")
+    slow.putheader("X-Bird", proof)
+    slow.putheader("Content-Length", str(len(head) + 2000))
+    slow.endheaders()
+    slow.send(head + b"S" * 1000)
+    time.sleep(0.3)
+    names = [f"ROMS/PS/Other{i}.chd" for i in range(9)]
+    for name in names:
+        check("another big file starts", page.put((name, b"o" * 10, "-", 2000, 0)) == [["ok", ""]])
+    slow.send(b"S" * 1000)
+    answer = slow.getresponse()
+    check("the piece that lost its place says so", answer.read().split(b"\t")[0] == b"changed")
+    slow.close()
+    for name in names[1:]:
+        page.put((name, b"o" * 1990, "-", 2000, 10))
+    check("no byte of it is in another file",
+          all(b"S" not in (card / name).read_bytes() for name in names[1:] if (card / name).exists()))
+
+
+def replays(program, card):
+    """What was recorded stays used, however many pages were opened since."""
+    server = Server(program, card)
+    first = Page(server, name="f" * 16)
+    first.post("/api/open")
+    introduction = {"X-Bird": first.proof("POST", "/api/open", 0, hashlib.sha256(b"").hexdigest(), 0),
+                    "X-Body": hashlib.sha256(b"").hexdigest(), "Content-Length": "0"}
+    rename = b"ROMS/GBA/Old.gba\nROMS/GBA/Older.gba"
+    digest = hashlib.sha256(rename).hexdigest()
+    recorded = {"X-Bird": first.proof("POST", "/api/rename", len(rename), digest), "X-Body": digest,
+                "Content-Length": str(len(rename))}
+    check("the first time counts", first.post("/api/rename", rename)[1] == b"ok\n")
+    for i in range(12):
+        Page(server, name=f"{i:016x}").post("/api/open")
+    os.rename(card / "ROMS/GBA/Older.gba", card / "ROMS/GBA/Old.gba")
+    first.raw("POST", "/api/open", b"", introduction)
+    check("a recording is refused", first.raw("POST", "/api/rename", rename, recorded)[0] == 403)
+    check("and changed nothing", (card / "ROMS/GBA/Old.gba").exists())
+    server.end()
 
 
 STEPS = ["written", "synced", "moved aside", "aside synced", "named", "names synced", "cleaned"]
