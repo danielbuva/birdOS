@@ -18,6 +18,7 @@ import (
 
 type matrixRow struct {
 	Seed                           int
+	Mode, ForwardCut, ReverseCut   int
 	Image, Card, Checker, Manifest string
 	Answers                        Answers
 	Source, Target, TargetAfter    map[string]string
@@ -107,8 +108,11 @@ func TestSaveMatrix(t *testing.T) {
 	matrixHave(t, orig, orig.Size(), m.Source)
 	matrixExternal(t, m, m.Card, "source")
 	j := Job{Card: work, Image: m.Image, Backup: filepath.Join(dir, "old.birdbackup"), Answers: m.Answers}
-	cut := &cutCard{Card: card, left: 1 + m.Seed%16}
-	mode := m.Seed % 6
+	if m.Mode < 0 || m.Mode > 5 || m.ForwardCut < 1 || m.ForwardCut > 16 || m.ReverseCut < 1 || m.ReverseCut > 20 {
+		t.Fatal("matrix requires explicit bounded mode and cut counters")
+	}
+	cut := &cutCard{Card: card, left: m.ForwardCut}
+	mode := m.Mode
 	var p *Plan
 	switch mode {
 	case 0:
@@ -170,7 +174,7 @@ func TestSaveMatrix(t *testing.T) {
 		matrixHave(t, card, card.Size(), newTarget)
 	}
 	keep := filepath.Join(dir, "bird.birdbackup")
-	e = goBackOn(&cutCard{Card: card, left: 1 + m.Seed%3}, j.Backup, keep, false, quiet)
+	e = goBackOn(&cutCard{Card: card, left: m.ReverseCut}, j.Backup, keep, false, quiet)
 	if !errors.Is(e, errCut) {
 		t.Fatalf("expected rollback interruption: %v", e)
 	}

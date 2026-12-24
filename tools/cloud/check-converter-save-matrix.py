@@ -135,8 +135,8 @@ def case(seed, f, folder, base):
     prefix = ['Practice', '保存', 'Café', 'A very long original diagnostic title ' * 3,
               'Twin names A', 'Twin names B', 'Two folders'][seed%7]
     stem = f'{prefix}-{seed}'; game = stem+'.gba'
-    battery = rng.randbytes([1,511,512,513,32768,131071][seed%6])
-    state = rng.randbytes([17,4096,65537][seed%3])
+    battery = rng.randbytes([1,511,512,513,32768,131071][(seed//6)%6])
+    state = rng.randbytes([17,4096,65537][(seed//36)%3])
     gamebytes = rng.randbytes(4096)  # opaque, never executed
     answers = {'folders':{},'cores':{}}
     target_save=f'Saves/mgba_p2/GBA/{game}/{stem}.srm'
@@ -173,7 +173,7 @@ def case(seed, f, folder, base):
     # A small, ordinary resized ROCKNIX data partition with real allocated
     # nonzero bytes. The new image gets the entire card. No synthetic ENOSPC
     # is counted as a completed conversion.
-    if kind=='rocknix' and seed%30==7:
+    if kind=='rocknix' and (seed//5)%7==1:
         vol=('ext4',144,256)
         extra['personal/space-used.dat']=rng.randbytes(4096)*(212*MIB//4096)
         layout(folder,card,extra,data_mib=256)
@@ -185,7 +185,13 @@ def case(seed, f, folder, base):
             assert fill_ratio>=0.8, f'near-full fixture only {fill_ratio:.1%} allocated'
     else:
         layout(folder,card,extra)
-    return {'Seed':seed,'Image':str(base),'Card':str(card),'Checker':str(Path(__file__).resolve()),'Answers':answers,
+    # Independent, explicit cut settings: each forward mode sees odd/even
+    # counters and each mode sees all reverse positions. q//16 advances the
+    # reverse phase even when the forward counter wraps. Report them as
+    # configured write counters, not physical sector-write ordinals.
+    q=seed//6
+    mode=seed%6; forward_cut=1+q%16; reverse_cut=1+(q+q//16-3)%20
+    return {'Seed':seed,'Mode':mode,'ForwardCut':forward_cut,'ReverseCut':reverse_cut,'Image':str(base),'Card':str(card),'Checker':str(Path(__file__).resolve()),'Answers':answers,
             'Source':source,'Target':target,'OnlyBackup':only,'Volume':vol,'Layout':kind,'SourceFill':fill_ratio,
             'ProgressPath':f'2:{target_save}' if seed>=30 else '',
             'TargetAfter':{**target,f'2:{target_save}':digest(bytes([battery[0]^255])+battery[1:])} if seed>=30 else target}
@@ -219,7 +225,7 @@ def main():
         m=case(seed,f,folder,base); manifest=folder/'manifest.json'; manifest.write_text(json.dumps(m,ensure_ascii=False))
         with (folder/'trial.log').open('w') as log:
             subprocess.run([str(test),'-test.run','^TestSaveMatrix$','-test.v','-test.timeout','20m'],env={**os.environ,'BIRD_MATRIX':str(manifest)},stdout=log,stderr=subprocess.STDOUT,check=True)
-        record={'seed':seed,'layout':m['Layout'],'mode':seed%6,'seconds':round(time.monotonic()-started,3),'commit':commit,'source_fill':m['SourceFill'],'new_progress':bool(m['ProgressPath']),'source_save_state_files':len(m['Source']),'target_save_state_files':len(m['Target'])}
+        record={'seed':seed,'layout':m['Layout'],'mode':m['Mode'],'forward_cut':m['ForwardCut'] if m['Mode'] in (3,5) else None,'reverse_cut':m['ReverseCut'],'seconds':round(time.monotonic()-started,3),'commit':commit,'source_fill':m['SourceFill'],'new_progress':bool(m['ProgressPath']),'source_save_state_files':len(m['Source']),'target_save_state_files':len(m['Target'])}
         with results.open('a') as stream: stream.write(json.dumps(record)+'\n'); stream.flush(); os.fsync(stream.fileno())
         print(json.dumps(record),flush=True); shutil.rmtree(folder)
 
