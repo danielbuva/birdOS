@@ -23,7 +23,7 @@ pictures and languages with accents are all the launcher's.
 | The rest | As in the plain menu |
 
 A game's picture stands at the right of its list. "Behind" and "In rows" (Manage > Appearance > Pictures) are not
-drawn their own way, and there are no menu sounds of its own.
+drawn their own way, and its menu sounds are at the end of this page.
 
 ## Outlines
 
@@ -72,3 +72,7 @@ python3 tools/apps/app.py pack FOLDER APPS_KEY bowerbird-1.birdapp BUILD_KEY
 sh tools/look/build.sh bowerbird /tmp/g -DLOOK_GUEST   # then, in an emulated handheld:
 tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

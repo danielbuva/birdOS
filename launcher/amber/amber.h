@@ -1260,7 +1260,7 @@ static int look_press(u32 code, int *redraw) {
     am.push_x = code == BTN_DPAD_LEFT ? -1 : code == BTN_DPAD_RIGHT ? 1 : 0;
     am.push_y = code == BTN_DPAD_UP ? -1 : code == BTN_DPAD_DOWN ? 1 : 0;
     move_selection(1, (to + count - selection) % count);
-    chime(CHIME_MOVE);
+    chime('1'); /* the look's sideways sound */
     return 1;
 }
 

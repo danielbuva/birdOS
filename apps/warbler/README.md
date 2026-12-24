@@ -91,3 +91,7 @@ sh apps/warbler/build.sh FOLDER                     # the theme
 CC=aarch64-birdos-linux-gnu-gcc sh apps/warbler-deck/build.sh FOLDER
 ./run-host-tests.sh warbler
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
