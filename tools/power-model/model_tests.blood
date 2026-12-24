@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace pw
+
+// Today's code, no TV, no auto sleep, lid dispatches in order.
+test "today" { run("today", .{ lower_at_off: true }, false) }
+
+// The model is tested: each true safeguard removed has to be missed.
+test "without the lid guard" { run("no lid guard", .{ no_lid_guard: true }, true) }
+test "without the saves check" { run("no saves check", .{ no_saves_check: true }, true) }
+test "without the cable guard on the timer" { run("no cable guard", .{ no_cable_guard: true }, true) }
+// The charger is stopped for one case: a cable that fails to wake the handheld.
+test "deep sleep, cable that fails to wake" { run("dead wake", .{ deep: true, deep_rechecks: true, cable_wake_fails: true }, false) }
+test "deep sleep, cable that fails to wake, charger left on" { run("no inhibit", .{ deep: true, deep_rechecks: true, cable_wake_fails: true, no_inhibit: true }, true) }
+
+// What was found, each alone, then with its fix.
+test "auto sleep, before" { run("auto sleep before", .{ auto_sleep: true }, true) }
+test "auto sleep, fixed" { run("auto sleep fixed", .{ auto_sleep: true, menu_checks_standby: true }, false) }
+test "deep sleep, cable in the gap, before" { run("deep gap before", .{ deep: true }, true) }
+test "deep sleep, cable in the gap, fixed" { run("deep gap fixed", .{ deep: true, deep_rechecks: true }, false) }
+test "lid dispatches out of order" { run("reorder", .{ reorder: true }, true) }
+test "lid dispatches out of order, switch read" { run("reorder, switch read", .{ reorder: true, switch_checks_lid: true }, false) }
+test "TV unplugged behind a shut lid" { run("hdmi", .{ hdmi: true }, true) }
+test "switched off by hand on a cable, before" { run("asked off", .{ judge_asked_off: true }, true) }
+test "switched off by hand on a cable, charge voltage lowered" { run("asked off, lowered", .{ judge_asked_off: true, lower_at_off: true }, false) }
+test "cable starts it, voltage put back" { run("cable start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true }, false) }
+// As before the lid was read at a start.
+test "cable starts it, lid shut, not read" { run("cable start, lid shut", .{ lower_at_off: true, cable_starts: true }, true) }
+test "lowered voltage that nothing puts back" { run("no restore", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, no_restore: true }, true) }
+// Not covered: no software runs, so the full voltage stays.
+test "forced off on a cable" { run("forced off", .{ lower_at_off: true, forced_off: true }, true) }
+
+// Everything on, all fixes in: only the TV case and the forced cut stay.
+test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, reorder: true, switch_checks_lid: true, judge_asked_off: true, lower_at_off: true }, false) }

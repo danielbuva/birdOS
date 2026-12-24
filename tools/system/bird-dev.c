@@ -8,10 +8,10 @@
  *
  *   bird-dev restore   write the records, or run udevd and its trigger
  *                      as before when any record no longer matches
- *   bird-dev watch     load the USB host drivers, then start udevd for
- *                      a device event and stop it again once devices are
- *                      quiet and only built-in ones remain
+ *   bird-dev watch     start udevd for a device event and stop it again once
+ *                      devices are quiet and only built-in ones remain
  *                      A card in the second slot has its own service
+ *   bird-dev hosts     load the USB host drivers, once applications are ready
  *   bird-dev udevd     start udevd and return once it answers
  *
  * BIRD_DEV_ROOT prefixes /sys, /dev and /run for tests.
@@ -269,7 +269,7 @@ static void trigger(const char *action, const char *parent, bool hosts)
     if (m) run(argv);
 }
 
-static void load_host_drivers(void)
+static int load_host_drivers(void)
 {
     static char aliases[3][256];
     char *argv[8] = { "modprobe", "-b", "-a" };
@@ -286,7 +286,7 @@ static void load_host_drivers(void)
         aliases[i][strcspn(aliases[i], "\n")] = 0;
         argv[argc++] = aliases[i];
     }
-    if (argc > 3) run(argv);
+    return argc > 3 && !run(argv);
 }
 
 static const char *uevent_value(const char *buf, size_t len, const char *key)
@@ -418,7 +418,6 @@ static int watch(void)
         return start_udevd() ? 0 : 1;
     }
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
-    load_host_drivers();
     bool up = udevd_active();
     if (!up && usb_device_present() && wake_udevd("USB device found")) {
         trigger("add", NULL, true);
@@ -519,7 +518,8 @@ int main(int argc, char **argv)
     if (r) root = r;
     if (argc == 2 && !strcmp(argv[1], "restore")) return restore();
     if (argc == 2 && !strcmp(argv[1], "watch")) return watch();
+    if (argc == 2 && !strcmp(argv[1], "hosts")) return load_host_drivers();
     if (argc == 2 && !strcmp(argv[1], "udevd")) return start_udevd() ? 0 : 1;
-    fprintf(stderr, "usage: bird-dev restore|watch|udevd\n");
+    fprintf(stderr, "usage: bird-dev restore|watch|hosts|udevd\n");
     return 2;
 }

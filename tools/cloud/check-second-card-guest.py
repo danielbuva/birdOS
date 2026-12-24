@@ -6,8 +6,8 @@ usage: check-second-card-guest.py ROOT
 The real bird-dev, bird-init, bird-second-card.py, library index, bird-scope
 and the backup app's card code, on exFAT, FAT32 and ext4. The cards' bytes are
 compared afterwards: only the backup may have written. Then it is switched off
-with a card in, in order and at once as the menu does, and the first card has
-to be clean. Its table of services
+with a card in, in order, at once as the menu does, and with one that stopped
+answering, and the first card has to be clean. Its table of services
 and the finished start are stand-ins, and so is the slot's address.
 
 ROOT is a folder with these AArch64 packages unpacked over each other:
@@ -75,6 +75,7 @@ case $(cat /proc/cmdline) in
 	mount --bind /storage/bird-data/ROMS /storage/roms; mount --bind /storage/bird-data/MEDIA /storage/media
 	: >/run/started
 	sh /off.sh &
+	case $(cat /proc/cmdline) in *stage=off-stuck*) exec bird-init-stuck ;; esac
 	exec bird-init ;;
 esac
 mkdir -p /storage/bird-data /storage/roms /storage/media
@@ -212,8 +213,32 @@ until [ -e /run/bird/second-card.json ]; do
 done
 exec 5</storage/roms/SNES/.sd2/sfc/Shelf/Mario.sfc
 echo "GUEST off with $(grep -c "\.sd2" /proc/mounts) folders of the second card"
-case $(cat /proc/cmdline) in *stage=off-now*) systemctl poweroff --force ;; *) systemctl poweroff ;; esac
+case $(cat /proc/cmdline) in *stage=off-stuck*) python3 -B /stuck.py || echo "GUEST FAIL stuck.py" ;; esac
+echo SAVED-JUST-BEFORE-THE-END >/storage/bird-data/Saves/last.srm
+case $(cat /proc/cmdline) in *stage=off-*) systemctl poweroff --force ;; *) systemctl poweroff ;; esac
 sleep 60; echo "GUEST FAIL still on"
+"""
+
+# A second card the backup writes to, which then stops answering: device-mapper
+# holds every request. Afterwards sync() never returns.
+STUCK = r"""
+import ctypes, fcntl, struct
+def ask(number, flags=0, targets=0, data=b""):
+    size = 312 + len(data)
+    head = struct.pack("<3I2I2i3IQ", 4, 0, 0, size, 312, targets, 0, flags, 0, 0, 0) + b"stuck".ljust(264, b"\0")
+    fcntl.ioctl(control, 3 << 30 | 312 << 16 | 0xfd << 8 | number, bytearray(head + data))
+control = open("/dev/mapper/control", "r+b", buffering=0)
+sectors = int(open("/sys/block/vda/size").read())
+ask(3)
+table = b"/dev/vda 0\0".ljust(16, b"\0")
+ask(9, 0, 1, struct.pack("<2QiI", 0, sectors, 0, 40 + len(table)) + b"linear".ljust(16, b"\0") + table)
+ask(6)
+import os
+os.makedirs("/run/spare")
+assert not ctypes.CDLL(None).mount(b"/dev/dm-0", b"/run/spare", b"ext4", 0, None)
+with open("/run/spare/copy", "wb") as file:
+    file.write(b"copy" * 500000)
+ask(6, 1 << 1 | 1 << 10 | 1 << 11)      # suspend, as it is, without a flush
 """
 
 BACKUP = r"""
@@ -287,6 +312,9 @@ def build(work, system):
         '    { .name = "bird-readahead", .kind = ONESHOT, .after = "bird-coldplug", .argv = ARGV("/usr/bin/true") },\n'
         '    { .name = "bird-dev-watch", .kind = SIMPLE, .argv = ARGV("/usr/bin/bird-dev", "watch") },\n' + entry + "};\n")
     run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', "-o", root/"usr/bin/bird-init", ROOT/"tools/system/bird-init.c")
+    # The same with the held device as the second card, and less patience.
+    run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', '-DCARDS="mmcblk0","dm-0"', '-DSECOND_DEVICE="/dev/dm-0"', "-DCARD_STUCK_MS=5000",
+        "-DCARD_IDLE_MS=5000", "-o", root/"usr/bin/bird-init-stuck", ROOT/"tools/system/bird-init.c")
     for name in ("systemctl", "systemd-run"):
         (root/"usr/bin"/name).symlink_to("bird-init")
     run(*cc, f'-DBIRD_DEV_TABLE="{ROOT}/kernel/rocknix/tests/bird-dev/table.h"', f'-DSECOND_SLOT="/{SLOT}/"', "-o",
@@ -306,6 +334,7 @@ def build(work, system):
     (root/"backup.py").write_text(BACKUP)
     (root/"steps.sh").write_text(STEPS)
     (root/"off.sh").write_text(OFF)
+    (root/"stuck.py").write_text(STUCK)
     (root/"init").write_text(INIT)
     (root/"screen").write_text('#!/usr/bin/sh\necho "$@" >/tmp/said\n')
     (root/"request").write_text("2\nx\nZelda\n/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
@@ -375,9 +404,10 @@ def boot(work, kernel, stage, drives, talk=None):
 
 def switch_off(work, kernel, stage, drives, talk):
     said = boot(work, kernel, stage, drives, talk)
-    assert "Power down" in said and "GUEST FAIL" not in said, f"{stage}: did not switch off"
+    assert ("Power down" in said or stage == "off-stuck") and "GUEST FAIL" not in said, f"{stage}: did not switch off"
     first = (work/"one").read_bytes()
     assert "bird-init-shutd".encode("utf-16le") not in first, f"{stage}: bird-init-shutdown.log on the first card"
+    assert b"SAVED-JUST-BEFORE-THE-END" in first, f"{stage}: a save is lost"
     # exFAT's VolumeDirty
     assert not first[106] & 2, f"{stage}: the first card is marked as in use"
 
@@ -433,6 +463,10 @@ def main(system):
             run("fsck.exfat", "-n", work/"check", stdout=subprocess.DEVNULL)
         for stage in ("off", "off-now"):
             switch_off(work, kernel, stage, first, talk)
+        # And with a second card that no longer answers.
+        shutil.copy(work/"c", work/"spare")
+        switch_off(work, kernel, "off-stuck", [*first, "-drive", f"file={work}/spare,format=raw,if=none,id=v",
+                                               "-device", "virtio-blk-pci,drive=v"], talk)
         print("PASS second card on ARM64: nothing written on it but the backup, and both exFAT cards are clean")
 
 

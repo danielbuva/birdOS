@@ -33,6 +33,7 @@ proof. Never turn this inventory into a linker script.
 
 `ran.txt` lists the names of the functions that ran in the boot audit's whole start.
 It is the starting list for the split by function, where a miss waits instead of crashing.
+`order.py` links a real kernel with the never-run functions last and weighs what stays in front.
 
 ## Repeat on the host
 

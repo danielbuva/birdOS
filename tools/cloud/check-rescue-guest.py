@@ -46,7 +46,8 @@ export PATH=/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mkdir -p /run /mnt/f /mnt/d
 mount -t tmpfs run /run; mkdir -p /run/bird
 for m in /modules/*; do [ ! -e "$m" ] || insmod "$m" || echo "GUEST insmod $m"; done
-i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
+named() { [ -b /dev/mmcblk0p2 ] || { [ -b /dev/vda2 ] && for n in "" 1 2; do mv /dev/vda$n /dev/mmcblk0${n:+p$n}; done; }; }
+i=0; until named; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
 stage= at=
 for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; esac; done
 : >/dev/fb0

@@ -229,6 +229,16 @@ why --core 3 gambatte ./core-observe ./gambatte_libretro.so Frame.gb play 120 60
 It covers user time only, and a cause is not yet a cure: `interlock` can mean a
 better order of instructions, or a chain that no order can shorten.
 
+## How fast memory takes Linux's page records
+
+`page-records` fills 30 MB the way Linux fills its page records at every start, and in
+other ways, with 1, 2 and 4 cores. Two more ways write only zeros, which is the floor the
+memory sets. `page-records.sh` runs it at 1416 and 1008 MHz and puts the clock back.
+
+```sh
+zig cc -target aarch64-linux-musl -mcpu=cortex_a53 -O2 -static tools/a53/page-records.c -o "$out/page-records"
+```
+
 ## Where a program would lose cycles
 
 `cycles.c` runs a program in QEMU's user emulator and sends every executed

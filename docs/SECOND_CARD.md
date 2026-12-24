@@ -16,7 +16,7 @@ Step 1 below, the start-up part, and the emulator check wait for review on branc
 | Card pulled during a game | The save is safe on the first card. A game loaded whole plays on, one that reads its disc may stop. The list follows after the game |
 | Card put in | Its games appear by themselves, after the game if one is running |
 | Handheld started with the card in | The rows are there at once, from the last start. A game chosen before the card is ready waits for it. If it can't be found, the screen says so |
-| Switched off with the card in | Both cards are clean |
+| Switched off with the card in | Both cards are clean. If the second one no longer answers, the first is written and clean all the same, and power off gives up on the other after 30 to 60 s |
 | Damaged, or in a format we can't read | The first card is not affected. `Bird/library/report.txt` on the first card says why nothing shows |
 | Full | Doesn't matter, nothing is written |
 
@@ -46,6 +46,7 @@ They always go to the first card, so no pulled or full second card can harm one.
 - A game's saves go by its name without where the second card had it. `SNES/.sd2/sfc/Zelda.sfc` saves as `SNES/Zelda.sfc`. Moving a game to the other card, or to a bigger one, keeps its saves.
 - Another card can bring another game of the same name. The first game played from a second card is therefore written down (`Saves/.games`: its size and eight pieces of it, for a disc also of its first track). A different game gets a place of its own, `Zelda.sfc@04552b55`, and starts with a copy of the battery save, so a newer version of a ROM hack goes on. Nothing is moved or replaced.
 - If that can't be settled, the game does not start.
+- A game played only from the first card is not written down. Once its file is gone, a second card's game of the same name cannot be told from that game moved there, so it goes on with those saves, and a copy of them is kept as `<name>@was` under `Saves` and `States` (a DS save as `<name>@was.dsv`). The start does not wait for the copy. To get the old saves back, rename the copy over the original. A DS game gets the copy of its `.dsv` only, not of DraStic's states.
 - PSP saves go by the disc's code, as always. DS saves go by the file name alone: a different game gets its own the same way, and one that shares its name with a DS game on the first card is left out of the list and reported.
 - Save import, sync and backup use the same names. They leave the places of their own (`@...`) alone, so those are not backed up yet.
 

@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
+import packed
 import themes
 import components
 import trial_update
@@ -38,7 +39,9 @@ def archive(version):
     return base + bytes(-len(base) % 512) + themes.packed(ours)
 
 
-def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS):
+def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None):
+    """pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
+    pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
@@ -60,6 +63,8 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
     put(runtime, "components.json", u.encode(dict(schema=1, release=version, options=selected, packs=packs)))
     for name in packs:
         put(runtime, "packs/"+name+".birdpack", (name+version).encode())
+    if pack:
+        put(boot, "bird/"+packed.PICTURE, b"background"+version.encode())
     size, sha = u.record(runtime/u.SYSTEM)
     manifest = f"schema\tbird-deploy-v1\nrelease\t{version}\ninput\t{u.SYSTEM}\t644\t{size}\t{sha}\tfixture\n"
     for name in sorted(set(inputs) - {u.SYSTEM, "KERNEL", "dtb.img"}):
@@ -68,6 +73,10 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         if path in ("KERNEL", "dtb.img"):
             manifest += f"input\t{path}\t644\t{size}\t{sha}\tfixture\n"
         manifest += f"file\t{path}\t644\t{size}\t{sha}\n"
+    if pack:
+        rows = [line.split("\t") for line in manifest.splitlines()]
+        packed.make(boot, rows, u.record)
+        manifest = "".join("\t".join(row)+"\n" for row in rows)
     put(boot, "deploy-manifest.tsv", manifest.encode())
     put(boot, ".complete", u.record(boot/"deploy-manifest.tsv")[1].encode())
 

@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// What comes before PID 1, with TWO_LINES on (two_lines.py, post-flash.sh):
+/// one line checks the release, the other opens the data partition, and they
+/// meet before anything of the release is used. Then root-ready hands the
+/// storage to the menu (bird-early.sh). Copied by hand; gen.py --check says
+/// when those files change.
+namespace sm
+
+/// The data line's steps: exFAT, SYSTEM's bind, /sysroot, /storage, the folders.
+pub const STEPS: u8 = 5u8;
+
+/// What was chosen in the early menu. 0 nothing, 1 a game, 2 Power off.
+@derive(Eq, Ord, Hash, Copy)
+pub struct E {
+    pub mounted: u8,
+    pub line_done: bool,
+    pub line_bad: bool,
+    pub retried: bool,
+    /// 0 checking, 1 passed, 2 refused.
+    pub check: u8,
+    /// 0 lines running, 1 stopped with a message, 2 storage handed over.
+    pub end: u8,
+    pub choice: u8,
+    pub lost: bool,
+    pub waited_out: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum B { Step, Fail, Check { ok: bool }, Retry, Stop, Game, Power, HandOver, TooSlow }
+
+@derive(Copy)
+pub struct N2 {
+    /// Planted mistake: a refused release is undone without waiting for the data line.
+    pub no_join: bool = false,
+    /// The card may answer the menu later than root-ready's 500 ms.
+    pub slow_card: bool = false,
+}
+
+impl verify.Named<B> for N2 {
+    fn action_name(_m: Self, a: B) -> str {
+        match (a) {
+            B.Step => "the data line mounts its next step",
+            B.Fail => "a mount of the data line fails",
+            B.Check { ok } => if ok { "the release passes" } else { "the release is refused" },
+            B.Retry => "undo, then the data partition again the old way",
+            B.Stop => "undo and stop with the message",
+            B.Game => "press A on a game",
+            B.Power => "choose Power off",
+            B.HandOver => "the menu takes the storage, PID 1 follows",
+            B.TooSlow => "root-ready gives up after 500 ms and ends the menu",
+        }
+    }
+}
+
+impl verify.Model<E, B> for N2 {
+    fn init(_m: Self, mut out: Vec<E>) {
+        out.push(E { mounted: 0u8, line_done: false, line_bad: false, retried: false, check: 0u8,
+            end: 0u8, choice: 0u8, lost: false, waited_out: false })
+    }
+    fn actions(m: Self, s: E, mut out: Vec<B>) {
+        if s.end != 0u8 { return }
+        if s.choice == 0u8 {
+            out.push(B.Game)
+            out.push(B.Power)
+        }
+        if !s.line_done {
+            out.push(B.Step)
+            if !s.retried { out.push(B.Fail) }
+        }
+        if s.check == 0u8 {
+            out.push(B.Check { ok: true })
+            out.push(B.Check { ok: false })
+        }
+        let joined = s.line_done || m.no_join
+        if s.check == 2u8 && joined { out.push(B.Stop) }
+        if s.check == 1u8 && s.line_done {
+            if s.line_bad {
+                out.push(B.Retry)
+            } else {
+                // Power off has already ended the menu: nobody reads the byte.
+                if s.choice != 2u8 { out.push(B.HandOver) }
+                if s.choice == 2u8 || m.slow_card { out.push(B.TooSlow) }
+            }
+        }
+    }
+    fn step(_m: Self, s: E, a: B) -> Option<E> {
+        let t = s
+        match (a) {
+            B.Step => {
+                t.mounted = t.mounted + 1u8
+                if t.mounted == STEPS { t.line_done = true }
+            },
+            B.Fail => {
+                t.line_done = true
+                t.line_bad = true
+            },
+            B.Check { ok } => { t.check = if ok { 1u8 } else { 2u8 } },
+            B.Retry => {
+                t.mounted = 0u8
+                t.line_done = false
+                t.line_bad = false
+                t.retried = true
+            },
+            B.Stop => {
+                t.mounted = 0u8
+                t.end = 1u8
+            },
+            B.Game => { t.choice = 1u8 },
+            B.Power => { t.choice = 2u8 },
+            B.HandOver => { t.end = 2u8 },
+            B.TooSlow => {
+                t.end = 2u8
+                t.waited_out = true
+                // A game queued in the menu lives only in its memory.
+                if t.choice == 1u8 { t.lost = true }
+            },
+        }
+        Option.Some { value: t }
+    }
+    fn check(m: Self, s: E, mut broken: Vec<verify.FailureId>) {
+        if s.end == 1u8 && (s.mounted != 0u8 || !s.line_done && !m.no_join) {
+            broken.push(verify.FailureId.invariant("left", verify.FailureKind.Custom("stopped with something mounted")))
+        }
+        // The line may still be mounting behind a stop that did not wait.
+        if m.no_join && s.end == 1u8 && !s.line_done {
+            broken.push(verify.FailureId.invariant("race", verify.FailureKind.Custom("a mount can land after the undo")))
+        }
+        if s.end == 2u8 && (s.check != 1u8 || s.mounted != STEPS) {
+            broken.push(verify.FailureId.invariant("early", verify.FailureKind.Custom("handed over before check and mounts")))
+        }
+        if s.lost {
+            broken.push(verify.FailureId.invariant("lost", verify.FailureKind.Custom("a chosen game is forgotten")))
+        }
+    }
+}
+
+pub fn early_holds(m: N2, name: str) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<N2, E, B>(m)
+    match (sp.try_explore(.{ name: name.clone(), deadlock: false }).verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            false
+        },
+        _ => {
+            assert false
+            false
+        },
+    }
+}
+
+test "two lines: nothing early, nothing left mounted" { assert early_holds(.{}, "two lines") }
+test "planted: the data line is not joined before the undo" { assert !early_holds(.{ no_join: true }, "no join") }
+// Found: not about two lines, today's start does the same.
+test "a slow card can forget a game chosen before storage" { assert !early_holds(.{ slow_card: true }, "slow card") }

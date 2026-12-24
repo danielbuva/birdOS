@@ -287,7 +287,8 @@ an install, a go back, a keep and a repair, the same with an added
 the next update make of each card
 ([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
 to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst
-cards through our own U-Boot proper. About 25 minutes on four cores with it, 10 without:
+cards through our own U-Boot proper, or with `--bird-boot DIRECTORY` through [bird-boot](../../kernel/bird-boot/README.md)
+in front of it. About 25 minutes on four cores with it, 10 without:
 
 ```sh
 python3 -B tools/cloud/check-update-writes.py \
@@ -299,7 +300,9 @@ IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.confi
 [update-guest.config](update-guest.config), everything built in. It also serves the two guests
 above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
-`--keep DIR` leaves the cards and logs.
+`--keep DIR` leaves the cards and logs. `--shuffle` is another check: the guest gets a card with a
+write cache, and the host builds the cards with one or two writes since the last flush missing, or
+one there too early.
 
 With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
 
@@ -342,6 +345,11 @@ bash tools/cloud/check-cpu-idle-guest.sh IMAGE
 
 No core loses power there, so it says nothing about energy or time.
 
+## Kernel bug checkers
+
+[debug-kernel](debug-kernel/README.md) builds the release's kernel with KASAN and lockdep, or with KCSAN,
+and drives its drivers on the emulated board. Run it for a change to a kernel patch or the gamepad driver.
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
@@ -361,6 +369,14 @@ It fails when a built-in device gets another number than
 [dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
 Run it for every change to driver order, probing or the device tree. Its times
 rank two kernels. They are not device latency.
+
+For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
+memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
+[page-records-check.patch](page-records-check.patch), and checks every page record:
+
+```sh
+python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
+```
 
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
 panel driver, or to how a loader hands the panel over, build with
@@ -468,6 +484,31 @@ The pretend GPU's times mean nothing. Only the path and the counts do.
 Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
+
+## exFAT replace check
+
+`check-exfat-replace.py IMAGE` loses power while a save is replaced the way
+[bird-save.h](../system/bird-save.h) does it: a new file, `fsync`, rename over the old one, `fsync`
+of the folder. IMAGE is the Linux of the [update checks](#update-writes) with the exFAT
+driver under test. 24 folders hold a save behind 6 to 17 other files, half of them with a hole
+before it, and each save is replaced twice. The host then builds every card with up to two writes
+since the last flush missing. The save has to be there once, whole, old or new, on blocks marked
+used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
+7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
+
+| Driver | Cards | No save of the name | Two of them | On blocks marked free | Later saves, then an older one is read |
+| --- | --- | --- | --- | --- | --- |
+| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 0 of 24 |
+| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | 18 of 24 |
+| [exfat-replace.patch](../system/exfat-replace.patch) | 3,026 | 0 | 0 | 0 | none to try |
+
+With two files of one name Linux reads the first one it meets, and a later save replaces only that
+one. The other, older one can come first the next time.
+
+The patch writes two sectors of the folder at the rename and waits for them, where the `fsync` of
+the folder wrote most of that anyway: 390 card writes instead of 333 for 48 saves. Not timed on a
+handheld. States and saves are written by a program of their own after the menu is back. A file that
+its program never synced is replaced as before.
 
 ## exFAT rename check
 

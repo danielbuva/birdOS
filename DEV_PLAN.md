@@ -188,8 +188,7 @@ dani paused development on 2026-12-22 at a safe stopping point. Nothing was
 consolidated and no new build was made. Start with this section, then the note
 of the piece you pick up.
 
-**Installed:** A and C run build 15 (`607a8df1`). B keeps PaperPlane as the baseline. A can
-go back to build 13. C has no older build. The next build must contain the
+**Installed:** A runs build 17 (`9d5b19a8`), C build 15 (`607a8df1`). Neither has an older build. B keeps PaperPlane as the baseline. The next build must contain the
 [card check](docs/ONE_BUILD_UPDATE.md#two-files-on-one-block).
 
 **Before the next build:**
@@ -224,7 +223,7 @@ changes touch were run again, and passed. The Mac still owes `test-bird-update.p
 
 | State | What it is |
 | --- | --- |
-| Installed | A and C run [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
+| Installed | A runs build 17, C [build 15, v0.1.0-alpha.1-i607a8df](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df), with bird-init as PID 1 and the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). B runs PaperPlane as the baseline to beat. The [baseline](docs/BASELINE.md) is build 12's. Build 15 [starts sooner](docs/BOOT_STAGES.md#what-build-15-brought). |
 | Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 15 is in `git log 607a8df1..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the only supported one, [on A, B and C](docs/LPDDR3.md). Cold starts on A and C are open. |
@@ -350,6 +349,7 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | --- | --- | --- |
 | C restarted once by itself | 2026-12-14, C | [Cause unknown](docs/C_RESTART.md). Core parking, the first suspect, is off since build 12 |
 | A renamed save can carry a wrong exFAT checksum, so a repair tool may offer to delete it | Guest, all builds up to 13 | Fixed on `main` (d727405e), not installed. Answer no to such a tool ([P4](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)) |
+| A power cut while a save is replaced can leave no save of that name, or an older one that comes back later | Emulator, all builds up to 18, not seen on a unit | Fixed on `main` ([exfat-replace.patch](tools/system/exfat-replace.patch), [check](tools/cloud/README.md#exfat-replace-check)), in no build. Its cost on A is not timed |
 | A start without its storage shows a menu that opens nothing | A, a trial packed wrongly | Fixed on `main` (16f06d2): a message, then off. Not installed |
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), not installed |

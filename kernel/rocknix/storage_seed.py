@@ -132,10 +132,11 @@ def build(output, tree=TREE, *, source=False):
     with tempfile.TemporaryDirectory(dir=output.parent) as d:
         tmp = Path(d)
         image = tmp / "seed"
-        # Ubuntu Noble omits both features from its ext4 defaults. They
-        # are already part of the pinned, fresh STORAGE v1 image.
+        # e2fsprogs' own defaults and Ubuntu Noble's differ, so name both. Linux
+        # reads an orphan_file whole at every mount, 13 ms on A. Without one the
+        # list of deleted but open files is in the superblock.
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-b", "4096", "-I", "256",
-                        "-O", "metadata_csum_seed,orphan_file",
+                        "-O", "metadata_csum_seed,^orphan_file",
                         "-N", "16384", "-m", "0", "-L", "STORAGE", "-U", UUID,
                         "-E", f"hash_seed={UUID},root_owner=0:0,lazy_itable_init=0,lazy_journal_init=0",
                         str(image), str(SIZE // 4096)], env=env, check=True)

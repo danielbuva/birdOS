@@ -1,0 +1,6 @@
+Package {
+    name: "saves"
+    version: "0.1.0"
+    entry: "saves.main"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -114,7 +114,12 @@ for n in range(8):
     if whole:
         break
     kept.append("%%s.%%d" %% (image, n)); os.rename(image, kept[-1])
-    shutil.copyfile(kept[-1], image); os.sync()
+    # All of it at once: a copy in small writes shares the room with a start's logs.
+    with open(image, "wb") as new:
+        os.posix_fallocate(new.fileno(), 0, size)
+    with open(kept[-1], "rb") as old, open(image, "r+b") as new:
+        shutil.copyfileobj(old, new, 1 << 20)
+    os.sync()
 for name in kept:
     os.unlink(name)
 os.sync()

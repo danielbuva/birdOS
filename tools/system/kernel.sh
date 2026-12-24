@@ -26,10 +26,10 @@ work=/work
 checks=/tmp
 panel_rates=0
 panel_light=0
-# The panel's wake at driver start, on its own thread, with both waits
-# settable on the command line for trials (docs/KERNEL_SPECIALIZATION.md#first-light).
-# Off until a unit has run it. The emulated board has (check-panel-wake.py).
-panel_early=0
+# The panel's wake at driver start, on its own thread, or taken over from the loader,
+# and the light 20 ms after the picture on the original panel, not 120. Filmed on A
+# from memory, 2026-12-24 (docs/KERNEL_SPECIALIZATION.md#first-light). For the build after 18.
+panel_early=1
 prepare_only=0
 case $# in
     0) ;;
@@ -143,6 +143,8 @@ for patch in exfat-dir-plug sun4i-panel-orientation omit-slab-sysfs; do
 done
 # A rename to a shorter name left a wrong checksum on the card.
 recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
+# A power cut while a save was replaced could leave no save of its name.
+recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -172,6 +174,52 @@ fi
 known_upper=1
 if [ "$known_upper" = 1 ]; then
     recipe_patch "$recipe/overlay-known-upper.patch" -p1 --fuzz=0
+fi
+# Test kernels only, in no build: bird_delay= on the command line makes one step of
+# the start slower (docs/LINUX_BEFORE_MENU.md#which-cuts-can-pay).
+delay_test=0
+if [ "$delay_test" = 1 ]; then
+    recipe_patch "$recipe/bird-delay.patch" -p1 --fuzz=0
+fi
+# Test kernels only, in no build: one line in the log says how long each part takes
+# before Linux's own clock runs (docs/LINUX_BEFORE_MENU.md#where-the-time-goes).
+early_marks=0
+if [ "$early_marks" = 1 ]; then
+    recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
+fi
+# Slow code in Linux's own start, written again with the same results: matching
+# drivers to devices, texts of events nobody listens to, page records, names in
+# the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
+# start_code=1 turns all six on. On: the menu comes 20 ms sooner on A (110 ms, n=6
+# against 9, from memory, 2026-12-24), 12 of them from the page records. tree_sum
+# and the last form of tree_names came later and still need their first starts there.
+start_code=1
+driver_match=$start_code
+quiet_events=$start_code
+page_records=$start_code
+tree_names=$start_code
+tree_sum=$start_code
+sysfs_activate=$start_code
+[ "$driver_match" = 0 ] || recipe_patch "$recipe/driver-match.patch" -p1 --fuzz=0
+[ "$quiet_events" = 0 ] || recipe_patch "$recipe/quiet-events.patch" -p1 --fuzz=0
+[ "$page_records" = 0 ] || recipe_patch "$recipe/page-records.patch" -p1 --fuzz=0
+[ "$tree_names" = 0 ] || recipe_patch "$recipe/tree-names.patch" -p1 --fuzz=0
+[ "$tree_sum" = 0 ] || recipe_patch "$recipe/tree-sum.patch" -p1 --fuzz=0
+[ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
+# Two more, on their own because they change more than speed: /sys/kernel/irq is
+# gone (nothing of ours reads it, about 5 million instructions), and a table of random
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+interrupt_files_off=1
+packet_numbers=0
+[ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
+[ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
+# No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
+# docs/LINUX_BEFORE_MENU.md, row 3). fw_devlink=rpm on the command line brings it back.
+links_off=1
+if [ "$links_off" = 1 ]; then
+    links=drivers/base/core.c
+    sed -i 's/^static u32 fw_devlink_flags = FW_DEVLINK_FLAGS_RPM;$/static u32 fw_devlink_flags;/' "$links"
+    grep -qx 'static u32 fw_devlink_flags;' "$links"
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
@@ -338,6 +386,14 @@ for option in KEYBOARD_ADC INPUT_POLLDEV $absent; do
 done
 [ "$trng" = 0 ] || grep -qx CONFIG_CRYPTO_DEV_SUN8I_CE_TRNG=y .config
 [ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+# Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
+# every start and every frame, so none may reach a kernel that ships.
+checkers='KASAN|KCSAN|KMSAN|UBSAN|KFENCE|LOCKDEP|PROVE_LOCKING|LOCK_STAT|DEBUG_ATOMIC_SLEEP|DEBUG_SPINLOCK'
+checkers+='|DEBUG_MUTEXES|DEBUG_LIST|DEBUG_SG|DEBUG_OBJECTS|DEBUG_PAGEALLOC|DEBUG_KMEMLEAK|DMA_API_DEBUG|SLUB_DEBUG_ON'
+if grep -E "^CONFIG_($checkers)=" .config >&2; then
+    echo "a bug checker is on in the release kernel" >&2
+    exit 1
+fi
 cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. Nothing ships it yet: setup has to choose it.

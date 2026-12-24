@@ -95,11 +95,11 @@ static long sys_exchange(const char *one, const char *other) {
 static long sync_volume(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;
+    long result = 0;
 #ifdef __linux__
-    long result = syncfs(fd);
-#else
-    long result = fsync(fd);
+    result = syncfs(fd);
 #endif
+    if (result >= 0) result = fsync(fd);
     close(fd);
     return result;
 }
@@ -185,10 +185,13 @@ static int on_fat(const char *path) {
     u64 s[15];
     return call(43, (long)path, (long)s, 0, 0, 0) >= 0 && s[0] == 0x4d44;
 }
+/* syncfs leaves the card's own write cache alone on FAT and exFAT. fsync empties
+ * it, and does nothing on a card without one. */
 static long sync_volume(const char *path) {
     long result, fd = call(56, HERE, (long)path, 0, 0, 0);
     if (fd < 0) return fd;
     result = call(267, fd, 0, 0, 0, 0);
+    if (result >= 0) result = sys_fsync(fd);
     sys_close(fd);
     return result;
 }
@@ -580,10 +583,10 @@ static void note_pieces(const char *path) {
     for (; n; n /= 10) text[--at] = (char)('0' + n % 10);
     note("kernel pieces: ", text + at);
 }
-/* What the loader reads. */
+/* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[3] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz" };
-    for (int i = 0; i < 3; i++) {
+    static const char *const names[4] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 4; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }

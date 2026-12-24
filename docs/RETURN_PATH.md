@@ -159,8 +159,9 @@ heavy game must not leave a save in RAM.
 | --- | --- |
 | Browse, or start another game | Never waits |
 | Start the same game | Resumes from the copy in RAM, no wait. Periodic states for it pause until the writer is done |
+| Start it after its state failed to reach the card | Still resumes from the copy in RAM, until a later state reaches the card. The failed copy then stays for rescue, marked `superseded` |
 | Leave that game again | A second claim, written after the first |
-| Keep an earlier state in a slot | Moves into the writer, so only writers rename a state |
+| Keep an earlier state in a slot | Moves into the writer, which copies it there: exFAT can [lose a renamed file](../tools/save-model/README.md#power-cuts). No room for the copy keeps the old state and leaves the new one in RAM |
 | Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
 | Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |

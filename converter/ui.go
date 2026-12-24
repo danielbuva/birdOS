@@ -118,7 +118,7 @@ func (s *server) handler() http.Handler {
 		if err := d.Decode(&j); err != nil {
 			return nil, err
 		}
-		return true, s.start(func() (*Plan, error) { return nil, goBack(j.Card, j.Backup, j.Keep, j.Other, s.say) })
+		return true, s.start(func() (*Plan, error) { return nil, goBack(j.Card, j.Backup, j.Keep, "", j.Other, s.say) })
 	})
 	api("state", func(*json.Decoder) (any, error) {
 		s.mu.Lock()

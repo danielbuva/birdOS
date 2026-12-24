@@ -6,6 +6,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include <string>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -32,4 +35,27 @@ static inline ssize_t BirdClaimRead(const std::string &file, void *data, size_t 
     ssize_t n = read(fd, data, room);
     close(fd);
     return n;
+}
+
+// A point for `point` has reached the card. A copy of an earlier one that could
+// not be written stays in RAM for rescue, but no start reads it any more.
+static inline void BirdPointSupersede(const std::string &point, const timespec &than) {
+    DIR *dir = opendir(BIRD_SAVE_RUN);
+    while (dirent *e = dir ? readdir(dir) : nullptr) {
+        char path[4096];
+        struct stat st;
+        if (strncmp(e->d_name, "unsaved-", 8) || !BirdClaimName(e->d_name + 8))
+            continue;
+        const std::string claim = std::string(BIRD_SAVE_RUN "/") + e->d_name;
+        if (lstat((claim + "/failed").c_str(), &st) || st.st_mtim.tv_sec > than.tv_sec ||
+            (st.st_mtim.tv_sec == than.tv_sec && st.st_mtim.tv_nsec > than.tv_nsec) ||
+            BirdClaimRead(claim + "/0.path", path, sizeof(path)) != (ssize_t)point.size() ||
+            memcmp(path, point.data(), point.size()))
+            continue;
+        int fd = open((claim + "/superseded").c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+        if (fd >= 0)
+            close(fd);
+    }
+    if (dir)
+        closedir(dir);
 }

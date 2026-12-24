@@ -5,9 +5,11 @@ all data, flashes birdOS, then automatically and smartly places your data in the
 remove as much friction as possible when coming from other oses and even make it reversible. and eventual vision as a
 universal tool from any os to another."
 
-**State, 2026-12-23:** [converter/](../converter) does the whole path, there and back, on **card images**. It refuses
-real cards. It was tested on made-up cards of muOS, Knulli, ROCKNIX and Anbernic's own system, on Linux only. The Mac and
-Windows programs compile and have never run. MinUI, PaperPlane and plorpOS have rows in the table and no test. No real card of any system was tried, and no handheld has started a converted card.
+**State, 2026-12-24:** [converter/](../converter) does the whole path, there and back. On Linux it was tested with made-up cards of
+muOS, Knulli, ROCKNIX, Anbernic's own system, a plain computer card and birdOS. On dani's Mac (macOS 27.2) four of them passed as **images
+attached as drives**. The code for real cards on a Mac is there, from the command line only. **No real card of any system was read or
+written**, and no handheld has started a converted card. Linux and Windows refuse real cards. MinUI, PaperPlane and plorpOS have
+rows in the table and no test.
 
 ## What a person does
 
@@ -38,6 +40,34 @@ was not shut down, is kept whole. An ext4 volume with an open journal is backed 
 handheld has shut down properly once. Each piece has its own SHA-256. Program and format: `backup.go`.
 
 **BIRD-DATA is made by the app itself**, never by the computer's exFAT or FAT driver, so macOS never writes BIRD. Every file lies in one piece.
+
+## A real card on a Mac
+
+No real card is read or written until dani names that exact card.
+
+```sh
+bird-converter cards                                  # every drive, and why it can't be the card
+bird-converter look disk8                             # only reads, prints a name such as disk8-2f5d170a
+bird-converter convert disk8-2f5d170a birdos.img.gz muos.birdbackup
+bird-converter look disk8                             # after the card was taken out and put in again
+bird-converter back -report muos.txt disk8-d6998c4f muos.birdbackup
+bird-converter compare disk8 muos.birdbackup          # the same comparison, any time later
+```
+
+- **The right drive.** It has to be a whole physical drive with a removable medium, 1 GB to 2 TB, without a Mac volume, and not part of
+  the computer. dani's 2 TB drive "blue" sits in the built-in card slot, so "removable" alone is not enough: its Mac volume rules it out.
+- **The right card.** Writing takes the longer name from the look. It changes with the drive number, the reader, the size, the first
+  megabyte and the backup the card belongs to. A swapped card, or one written since, needs another look.
+- **Access.** macOS asks for an administrator password and hands over this one open drive (`authopen`), probably at each command. Not tried yet.
+- **macOS keeps out.** All volumes are unmounted first, never by force. After writing the card is ejected before the drive
+  is closed, because macOS would mount BIRD and damage it. Before a conversion macOS has already mounted the card
+  and may have added hidden files, so the backup is the reference, not the image it was flashed from. To compare without that, use `-report`.
+- If macOS offers to initialize a half converted card, choose **Ignore**.
+
+**Time and space.** Both follow the space in use on the old card (U), not its size. Converting reads U and writes birdOS and what moves.
+Going back writes U and reads it three times: check, file by file, and every byte. With 80 MB/s reading and 40 MB/s writing, **assumed, not
+measured**, that is about 7 minutes for 5 GB and 13 for 10 GB, there and back together. The program prints the real speeds.
+The backup needs at most U. A volume in a format we can't read counts whole.
 
 ## Where things go
 
@@ -84,12 +114,11 @@ Move those over, then remove it.
 
 ## Order from here
 
-1. **Real cards of other systems, as images.** The layouts come from documentation and other projects' code. One image of each system will show what is wrong.
+1. **Real cards of other systems, as images.** The layouts come from documentation and other projects' code. One image of each system will show what is wrong. Deferred by dani on 2026-12-23.
 2. **Start a converted card** on A, with games, a save and favorites.
 3. **Collections in the menu.** The files are there.
-4. **Real cards.** The system asks for permission and hands the program one open card: `authopen` on macOS, UDisks on Linux, an
-   administrator prompt on Windows. Only removable cards of a plausible size, chosen by name and size, checked again before
-   writing, all volumes unmounted. First on spare cards.
+4. **Real cards.** First dani's spare card on the Mac, during the firmware benchmark. Then in the window too, with UDisks on Linux and
+   an administrator prompt on Windows.
 5. **The download.** The app fetches the signed birdOS image, or takes one made in the [configurator](CHOICES.md). Today only a SHA-256
    given by hand is checked.
 6. **Second card**, then two-card handhelds: both cards in, one out.
@@ -104,6 +133,8 @@ Apple's (99 US dollars a year) and a Windows certificate, both systems warn peop
 `python3 kernel/rocknix/tests/test-converter.py` makes the cards with mke2fs, mkfs.fat, mtools and FATtools, converts them
 and compares every file with an independent reader, `fsck.exfat`, `bird-fat-check` and `bird-grow`. Then it goes back
 and compares every used byte. About two minutes; it needs Go.
+
+`converter/check-mac.sh PROGRAM FOLDER` does the same on a Mac with images attached as drives. It never names a drive it did not attach.
 
 Sources for the layouts: [muOS folders](https://muos.dev/help/structure) and [artwork](https://muos.dev/help/artwork),
 [muOS collections](https://gist.github.com/wjkoh/5f6f0745468b2061a92ce35a2d76a74a),
