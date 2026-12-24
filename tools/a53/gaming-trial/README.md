@@ -98,6 +98,9 @@ cards as `vmu0/`; keep a copy on the host.
 | `kiosk-games.sh` | DS and PSP in a race with both kiosk timings |
 | `kiosk.sh` | The adaptive kiosk. `GAMES=1` adds the two games |
 
+`cgspawn.c` times a new process in its own cgroup: moved there by a write to `cgroup.procs`, as bird-init and bird-scope
+do, or born there with `CLONE_INTO_CGROUP`. Its head has the compile line. It needs nothing but the kernel.
+
 ## Traps
 
 - Our kernel has no schedstat and no ftrace. Thread states come from perf events (`sched.c`).
