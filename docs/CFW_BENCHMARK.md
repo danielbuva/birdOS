@@ -65,8 +65,9 @@ gives all of these:
 
 | Name in the log | From | To |
 | --- | --- | --- |
+| `start_light` | power button pressed | the power light on |
 | `start_first_picture` | power button pressed | first picture that isn't one flat color |
-| `start` (the start graphic) | power button pressed | the menu complete on the panel |
+| `start` | power button pressed | the menu complete on the panel |
 | `start_usable` | power button pressed | the menu reacts: tap down on the D-pad as soon as it shows |
 | `game_first` | A on the game | the game's own first picture, not black or a loading screen |
 | `back` | exit keys | the menu complete |
@@ -134,9 +135,9 @@ first run after an install left out (empty shader caches).
 | 1. Flash the official image | Mac | 3 min | 5 min |
 | 2. Reset the chip, first start, setup, shut down | handheld | 5 min | 3 min |
 | 3. Copy the test games | Mac | 2 min | 2 min |
-| 4. Second start, check settings, read 26H, shut down | handheld | 3 min | |
+| 4. Second start, check settings, read 26H, [collect its own marks](#marks-each-run-collects), shut down | handheld | 5 min | |
 | 5. **Film 10 takes** | handheld | 15 min | |
-| **Core** | | **about 30 min** | 10 min |
+| **Core** | | **about 30 to 35 min** | 10 min |
 | 6. [Converter leg](#converter-leg) (not birdOS) | both | 10 min | 7 to 13 min |
 | 7. Button delay and memory | handheld | 10 min | |
 | 8. Emulators | handheld | 10 min | about 45 min |
@@ -145,6 +146,20 @@ first run after an install left out (empty shader caches).
 All minutes are estimates, none timed. **Core for all seven: about 4 hours of
 dani's time**, one long evening. Flash the next system while the last film is
 being copied off the phone. Battery runs go last, on days of their own.
+
+### Marks each run collects
+
+At step 4, over the system's shell, saved as raw files beside the films:
+
+- The kernel log and `/proc/uptime`.
+- The chip's counter against the kernel's clock, with the probe
+  `bird-bench.py --clock` uses. That gives the time before Linux.
+- The loader's own stage marks, where it leaves any in the device tree.
+- When the menu says it is up, in the system's own log.
+
+birdOS gives all of them through `bird-bench.py boot --clock`. PaperPlane gave
+the loader's list and its menu's marks on B. For the others, take what is there.
+No shell means no thin bar.
 
 ### Converter leg
 
@@ -240,17 +255,37 @@ home folder. Check films for faces, rooms and notifications before publishing.
 
 ## Graphic
 
-[tools/bench/chart.py](../tools/bench/chart.py) draws dani's stacked bar from the
-log: one card per system, one scale, one color per stage, light or `--dark`.
+**One picture, made after every system has been run**, with all of them next to
+each other: same handheld, same method, one time scale. dani, 2026-12-24. No
+graphic is made from older logs.
+
+[tools/bench/chart.py](../tools/bench/chart.py) draws it from the run log,
+shortest first, light or `--dark`:
 
 ```sh
-python3 tools/bench/chart.py tools/bench/data/birdos-start.jsonl --dark --png -o start.svg
+python3 tools/bench/chart.py runs.jsonl --dark --png -o start.svg
 ```
 
-Rows are `start.stage.*` with an `end`: `menu in memory` (our counter) or `menu
-visible` (the film). The two never share a picture. A foreign system gets only
-what its film proves: one plain block. birdOS's stages come from its own marks
-and stop at memory, so the comparison picture uses every system's film time.
+It refuses a second handheld, and a system with no filmed start.
+
+### The stages each run collects
+
+| Part of the bar | From the run | Systems |
+| --- | --- | --- |
+| Button hold | `hold`, register 26H [as read](#the-power-buttons-hold-time-is-kept-in-the-chip) | those with a shell. Else it stays inside the next part |
+| To the power light | `start_light` | all |
+| Light to first picture | `start_first_picture` | all |
+| First picture to menu | `start` | all |
+
+Each system's software switches the light on at its own moment, so the line
+between the first two parts is not the same event everywhere. The totals are.
+
+**A finer split, where a system allows it.** A second thin bar under its film
+bar, on the same scale, holds its own marks from the chip's reset to the menu in
+memory (`start.stage.*`: `first_stage`, `uboot`, `kernel_read`, `initramfs`,
+`dtb_early`, `before_linux`, `linux`, `menu`). Only what was measured there:
+time that can't be split is `before_linux`. It starts at a different moment from
+the film bar, so it is never added to it or ranked.
 
 ## birdOS against its own past
 

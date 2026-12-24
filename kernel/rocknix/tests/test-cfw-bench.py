@@ -60,7 +60,7 @@ def main():
             {"name": "off", "kind": "dark", "after": "picture", "level": 12, "rect": screen},
         ],
         "measures": [
-            {"name": "start", "from": "press", "to": "picture", "stage_end": "menu visible"},
+            {"name": "start", "from": "press", "to": "picture"},
             {"name": "shown", "from": "picture", "to": "off"},
         ],
     }
@@ -84,28 +84,38 @@ def main():
 
         log = directory / "runs.jsonl"
         rows = list(film_tool.log_rows(spec, result, "film.mov"))
-        slower = [dict(row, value=row["value"] + 20) for row in rows]
-        log.write_text("".join(json.dumps(row) + "\n" for row in rows + slower))
-        cards = chart.cards(log)
-        ((_, card),) = cards.items()
-        assert abs(card["stages"]["unsplit"] - 510) <= 5, card
-        assert card["method"] == "film, median of 2"
-        svg, _ = chart.draw(cards, dark=True)
-        assert "made up 1, device A" in svg and " ms</text>" in svg
+        assert [row["metric"] for row in rows] == ["start", "shown"], rows
 
-        # A time to memory and a time to the panel never share a picture.
-        other = dict(rows[1], end="menu in memory")
-        log.write_text(json.dumps(rows[1]) + "\n" + json.dumps(other) + "\n")
-        try:
-            chart.cards(log)
-        except SystemExit as error:
-            assert "two end points" in str(error)
-        else:
-            raise AssertionError("mixed two end points")
+        def take(system, **values):
+            return [{"system": system, "version": "1", "unit": "A", "metric": k, "value": v}
+                    for k, v in values.items()]
 
-        data = chart.cards(BENCH / "data" / "birdos-start.jsonl")
-        totals = sorted(round(sum(card["stages"].values())) for card in data.values())
-        assert totals == [628, 970, 1067], totals
+        def write(lines):
+            log.write_text("".join(json.dumps(row) + "\n" for row in lines))
+
+        lines = (take("slow", start=3000, start_light=900, start_first_picture=2000, hold=128)
+                 + take("slow", start=3100, start_light=900, start_first_picture=2000)
+                 + take("fast", start=1200) + take("fast", **{"start.stage.linux": 139}))
+        write(lines)
+        fast, slow = chart.systems(log)  # shortest first, side by side
+        assert (fast["system"], fast["film"], fast["inside"]) == (
+            "fast", [("unsplit", 1200)], [("linux", 139)]), fast
+        assert slow["takes"] == 2 and dict(slow["film"]) == {
+            "hold": 128, "to_light": 772, "to_picture": 1100, "to_menu": 1050}, slow
+        assert sum(ms for _, ms in slow["film"]) == 3050  # the median start
+        svg, _ = chart.draw([fast, slow], dark=True)
+        assert ">fast</text>" in svg and ">3,050 ms</text>" in svg
+
+        for bad, message in (
+                (lines + [dict(take("other", start=900)[0], unit="C")], "more than one handheld"),
+                (lines + take("marks only", **{"start.stage.linux": 1}), "no filmed start")):
+            write(bad)
+            try:
+                chart.systems(log)
+            except SystemExit as error:
+                assert message in str(error), error
+            else:
+                raise AssertionError(message)
     print("ok - film reader and start chart")
 
 

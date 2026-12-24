@@ -16,7 +16,7 @@ I wanted to know if it's actually fast, so I filmed it against the others.
 settings, 240 fps video, 10 tries each, power button to menu, game launch, back
 to menu and power off. [Versions, date.]
 
-[graphic]
+[one graphic: every system next to each other, same handheld, same method]
 
 [table: median and range per system]
 

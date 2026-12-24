@@ -211,8 +211,6 @@ def read(film, spec):
                 "ms": round((end[0] - start[0]) * 1000, 1)}
         if "anchor" in spec:
             span["moved"] = moved(film, spec["anchor"], start[0], end[0])
-        if "stage_end" in measure:  # a start, for chart.py
-            span["stage_end"] = measure["stage_end"]
         spans.append(span)
     return {"events": rows, "measures": spans}
 
@@ -225,9 +223,6 @@ def log_rows(spec, result, film_name):
         if "moved" in span:
             row["moved"] = span["moved"]
         yield row
-        if "stage_end" in span:
-            yield dict(row, metric="start.stage.unsplit", end=span["stage_end"],
-                       method="film")
 
 
 def sheet(film, start, end, step, rect, out):
