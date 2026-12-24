@@ -1297,7 +1297,8 @@
   function arrive(mine, arrived) {
     // The browser's own choices coming back, as on a reload, are not a link.
     if (arrived === mine) arrived = "";
-    var replaced = arrived && mine !== null && !/^#(add|source)/.test(arrived);
+    // Untouched Standard has no hash: there is nothing of this browser's to replace.
+    var replaced = arrived && /^#/.test(mine || "") && !/^#(add|source)/.test(arrived);
     var hidden = /^#(add|source)/.test(location.hash);
     if (fromHash() === false && !hidden) {
       history.replaceState(history.state, "", mine || location.pathname + location.search);

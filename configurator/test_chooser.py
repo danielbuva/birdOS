@@ -175,7 +175,7 @@ class Chooser(unittest.TestCase):
         self.upload(json.dumps(VECTORS["shared"]).encode() + b" " * 8192)
         expect(self.page.locator("#plan-status")).to_contain_text("too large")
         self.assertEqual(self.source(), VECTORS["shared"])
-        feedback = self.page.locator('a[data-template="bug.yml"]')
+        feedback = self.page.locator('a[data-template="bug.yml"]').last
         feedback.focus()
         self.assertNotIn("config=", feedback.get_attribute("href"))
         self.page.locator("#mode-new").click()
@@ -347,7 +347,7 @@ class Chooser(unittest.TestCase):
             self.assertIn(b"Not an installer", z.read("README.txt"))
             self.assertFalse(any(f.endswith(".birdpack") for f in z.namelist()))
         self.page.locator("#reset-plan").click()
-        feedback = self.page.locator('a[data-template="bug.yml"]')
+        feedback = self.page.locator('a[data-template="bug.yml"]').last
         feedback.focus()
         self.assertNotIn("config=", feedback.get_attribute("href"))
         expect(self.option("sys-gb")).to_be_checked()
@@ -959,9 +959,13 @@ class Chooser(unittest.TestCase):
         self.page.evaluate("location.hash = '#p=ultra-minimal&add=psp'")
         expect(self.option("psp")).to_be_checked()
         expect(self.option("books")).not_to_be_checked()
+        # Untouched Standard was here: nothing of this browser's to bring back.
+        expect(self.page.locator("#bring-back")).to_be_hidden()
+        self.page.evaluate("location.hash = '#p=standard&del=psp'")
+        expect(self.option("books")).to_be_checked()
         expect(self.page.locator("#linked-text")).to_contain_text("replaced")
         self.page.locator("#bring-back").click()
-        expect(self.option("books")).to_be_checked()
+        expect(self.option("books")).not_to_be_checked()
 
     def test_find_and_undo(self):
         self.offer.update(self.public)
