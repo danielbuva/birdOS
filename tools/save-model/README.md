@@ -14,7 +14,8 @@ Blood ships.** It checks the design and the Linux driver, not a handheld.
    reading it after a later session had saved. A start now reads it until a later state of the same
    game reaches the card. Reproduced on the real code by [check-claims.c](../system/check-claims.c)
    and [check-claims-psp.cpp](../system/check-claims-psp.cpp).
-2. **Power lost while a file is replaced on exFAT can remove its name (open).** See below.
+2. **Power lost while a file is replaced on exFAT can remove its name (fixed on main, in no build yet).**
+   See below. A rename to a new name can still lose it (open).
 3. **A second card can take over a deleted game's saves (saves now kept).** Play a game from the first card,
    delete its file, then start another game of the same file name from the second card: it gets the
    first one's saves and writes over them. Run against the real `bird-scope`. It is the same steps
@@ -34,18 +35,19 @@ state, the check of the pair, oldest-first writing, and the refusal to switch of
 
 ## Power cuts
 
-[exfat-cut](exfat-cut) publishes a save with the real exFAT driver in User-mode Linux, records every
-write to the card, and tries each set of the writes since the last flush. Ubuntu's 6.8 driver, not
-the 7.0.11 one birdOS builds, so this needs repeating there.
+[exfat-cut](exfat-cut) renames with the real exFAT driver in User-mode Linux, records every write to
+the card, and tries each set of the writes since the last flush. Run with Ubuntu's 6.8 driver and
+again with the 7.0.11 one birdOS builds, with the same result.
 
-- Alone in its folder, a save is always the old or the new one.
-- With other files before it in the folder (states and their slots), 4 of 16 cuts left **no file of
-  that name**, 1 of 5 even with the card writing in order. `fsck.exfat -y` does not bring it back.
-  The new bytes are sometimes there under the temporary name.
-- [exfat-replace-order.patch](exfat-cut/exfat-replace-order.patch) flushes before the driver drops
-  the old name. With it no cut lost or damaged the file in 15 runs; some left two entries of the
-  name, which `fsck` resolves to the old one. It costs one directory write and cache flush when a
-  file is replaced, not timed on a handheld. It is a proposal: no build has it.
+- **Replacing a save** could leave no file of the name when other files sat before it in its folder:
+  4 of 16 cuts, 1 of 5 with the card writing in order. Fixed by
+  [exfat-replace.patch](../system/exfat-replace.patch), checked by the
+  [exFAT replace check](../cloud/README.md#exfat-replace-check). A flush alone, first proposed here,
+  left two files of one name.
+- **Renaming to a new name** still can, and the patch does not change it: a state kept in a slot and
+  a file set aside. A long name with 2 files before it was lost in 8 of 16 cuts made shorter
+  (`.state.auto` to `.state3`) and 4 of 16 made longer (`.srm` to `.srm.bird-1`), each also in 1 of
+  5 with writes in order. Short names, and the other folder layouts tried, held.
 
 ## Run it
 
@@ -60,8 +62,9 @@ A test that expects a violation prints the order of events that leads to it.
 
 The cut test needs a User-mode Linux with `EXFAT_FS`, `BLK_DEV_UBD` and `HOSTFS`, `exfatprogs` and
 `strace`. In `exfat-cut`: `cc -static -O1 init.c -o root/init`, with `root/dev`, `root/proc` and
-`root/mnt` empty, then `LINUX=/path/to/linux python3 cut.py`. The patched run used an added
-`msleep(300)` after the new flush, so that the trace shows it.
+`root/mnt` empty, then `LINUX=/path/to/linux python3 cut.py` for replacements, or with
+`RENAME='name:new name:files before'` for one rename to a new name. It keeps every card in memory,
+so a step with many writes needs more than 16 GB.
 
 ## Assumed or left out
 
