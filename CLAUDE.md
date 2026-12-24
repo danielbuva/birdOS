@@ -47,6 +47,7 @@ only what the task needs:
 | Goldcrest, boxes inside boxes: the zoom, what a box shows, its cost | [goldcrest](apps/goldcrest/README.md) |
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
 | Cardinal, big cards one behind the other: how the flight moves, its cost, credit | [cardinal](apps/cardinal/README.md) |
+| Lovebird, two panels for a folding handheld, art above and little doors below: buttons, cost, credit | [lovebird](apps/lovebird/README.md) |
 | Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |

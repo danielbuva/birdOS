@@ -654,7 +654,20 @@ def raven():
         error=(mix((0, croak(150, 420)), (175, croak(190, 380))), 4600))
 
 
-LOOKS = {f.__name__: f for f in (cardinal, xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
+def lovebird():
+    """Two small birds and two wooden panels: a hop's chirp, and two voices answering."""
+    def peep(a, b, ms=38):
+        return chirp(ms, a, b)
+    return dict(
+        move=(mix((0, tone(16, 420, decay=5, partials=WOOD)), (6, peep(2900, 3600, 30))), 2600),
+        open=(mix((0, peep(2600, 3300, 60)), (75, peep(3200, 4000, 60)), (150, peep(2900, 3500, 90))), 3600),
+        back=(mix((0, peep(3600, 2900, 60)), (80, peep(3000, 2300, 80))), 3200),
+        value=(mix((0, tone(30, 660, decay=8, partials=WOOD)), (10, peep(3400, 3800, 30))), 2400),
+        error=(mix((0, tone(70, 210, decay=30, partials=WOOD)), (110, tone(90, 180, decay=45, partials=WOOD))), 4400),
+        extra1=(noise(180, 500, 1400, 4200, seed=201, swell=True), 2600))
+
+
+LOOKS = {f.__name__: f for f in (lovebird, cardinal, xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
