@@ -36,8 +36,18 @@ with tempfile.TemporaryDirectory() as directory:
     # A plain file has a position, so the notes of both presses stand one after the other.
     assert [int(x["code"]) for x in lines] == [316, 305]
     assert begin * 1000 <= int(lines[0]["at_us"]) and int(lines[1]["at_us"]) >= (begin + 300) * 1000
+    # A chord goes down in one report and comes up in one.
+    assert press("device", 1, "314+315") == (0, [(1, 314, 1), (1, 315, 1), (0, 0, 0), (1, 314, 0), (1, 315, 0), (0, 0, 0)])
+    assert "early-press code=314+315 at_us=" in (tmp / "notes").read_text()
+    # It waits for the device until the first press is due.
+    (tmp / "device").unlink()
+    soon = int(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000) + 400
+    late = subprocess.Popen([tmp / "press", "device", str(soon), "305"], cwd=tmp)
+    time.sleep(0.1)
+    (tmp / "device").write_bytes(b"")
+    assert late.wait() == 0 and (tmp / "device").stat().st_size == 4 * EVENT.size
     for wrong in ((), ("device",), ("device", 5), ("device", 5, 0), ("device", 5, 768), ("device", 5, 305, 6),
-                  ("device", "x", 305), ("device", "", 305), ("nothing", 5, 305)):
+                  ("device", "x", 305), ("device", "", 305), ("device", 5, "305+"), ("device", 5, "+305"), ("device", 5, "305,304"), ("nothing", 5, 305)):
         assert press(*wrong) == (1, []), wrong
     if Path("/dev/full").exists():
         assert press("/dev/full", 1, 305)[0] == 2
