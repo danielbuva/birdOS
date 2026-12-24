@@ -224,6 +224,26 @@ prepare || :
 [ "$(cat "$PROVIDER/libs/godot.squashfs")" = godot ]
 [ "$(cat "$PROVIDER-old2/libs/godot.squashfs")" = other ]
 
+# The copy is on the card before it gets its name: the whole file system, then an
+# fsync for the card's cache. A sync that fails installs nothing.
+cat >"$TMP/commands/sync" <<EOFSYNC
+#!/bin/sh
+[ ! -e "$PROVIDER" ] || exit 1
+printf '%s\n' "\$*" >>"$TMP/synced"
+[ ! -e "$TMP/sync-fails" ]
+EOFSYNC
+chmod 755 "$TMP/commands/sync"
+rm -rf "$PROVIDER" "$NOTICE"
+: >"$TMP/sync-fails"
+if prepare; then exit 1; fi
+[ "$(cat "$NOTICE")" = failed ] && [ ! -e "$PROVIDER" ]
+rm "$TMP/sync-fails" "$TMP/synced"
+prepare || :
+[ -f "$PROVIDER/.bird-release-complete" ]
+[ "$(cat "$TMP/synced")" = "-f $STAGING
+$STAGING/PortMaster/.bird-release-complete" ]
+rm "$TMP/commands/sync"
+
 # Run the shipped verifier, including spaces, dash prefixes and optional files.
 TREE="$TMP/provider with spaces"
 PIN=$TMP/original.tsv

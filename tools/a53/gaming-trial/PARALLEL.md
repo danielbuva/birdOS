@@ -196,6 +196,14 @@ hold them. With a cartridge of our own that makes 60 new textures a picture, 600
 this may be Harvest Moon 64's 9 % and some of the dips in other games. **Owed on C:** Harvest Moon 64 with gln64,
 and the lowest speeds of the 36 games again.
 
+## Pictures a game wants back
+
+Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64 need the finished picture in the
+console's memory. GLideN64 read it out of the graphics chip's buffer one pixel at a time, and the driver maps such
+buffers without a cache: 20 to 70 % of the main thread on C.
+[parallel-readback.patch](../../system/parallel-readback.patch) fetches a row in wide loads first. For a 320x240 picture
+on C, outside a game: 16.9 ms before, 2.9 ms now, the same bytes. What the four games gain is not measured yet.
+
 ## What the games' own graphics programs do differently
 
 [parallel-commands.patch](../../system/parallel-commands.patch). Instead of repairing one game after the other,
@@ -238,18 +246,21 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 | Texture formats | 25 | 0 | 0 |
 | The same picture with other palettes | 138 | 0 | 0 |
 | How a texture goes on at its edge | 4 | 4 | 8 |
-| Flat pictures | 38 | 38 | 24 |
+| Flat pictures | 38 | 0 | 24 |
+| The same at any size, mirrored too | 103 | 10 | 43 |
 | Depth | 64 | 16 | 15 |
-| Everything at once | 112 | 66 | 60 |
+| Everything at once | 112 | 63 | 60 |
 
 [parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
 [parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
 which had never stopped after the first change. [parallel-memory.patch](../../system/parallel-memory.patch) tells palettes
-apart by all their colours, not only the first two of each, and keeps every load inside the memory. The three come last.
+apart by all their colours, not only the first two of each, and keeps every load inside the memory.
+[parallel-rectangles.patch](../../system/parallel-rectangles.patch) lays menus, text and icons where the chip lays them:
+enlarged, they were up to three quarters of a texel off, and a mirrored one was held to its texture's edge.
 Not run on a handheld: whether they cost or save time there is open.
 
 What is left: sums the chip lets run over and start from zero again, light added until it runs over, soft edges, which are
-cut at half here, unfiltered pictures half a texel off, and the fade between copies of a texture, where the largest is used.
+cut at half here, flat pictures shrunk to half and less, and the fade between copies of a texture, where the largest is used.
 
 **Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
 `angrylion` and answers with Glide64. The check now refuses such a core.
@@ -259,7 +270,7 @@ cut at half here, unfiltered pictures half a texel off, and the fade between cop
 [check-n64-memory.py](../../cloud/check-n64-memory.py) puts random commands between ordinary ones and runs the renderer
 under AddressSanitizer, which stops at the first byte outside its memory. Of 100 runs with Nintendo's usual program 17
 stopped before [parallel-memory.patch](../../system/parallel-memory.patch), of 100 with its program for flat pictures 58.
-With the patch none of 2,030 does, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
+With the patch none of 2,330 does, with the names of the twelve cartridges glN64 treats in ways of its own among them. GLideN64 reads a little past the texture memory in some runs, and Glide64 leaves its
 memory in 9 of 120 and can hang on odd flat pictures. Only the few games in the list use them, and those tried on C did not crash.
 
 One fault stayed inside the console's memory, where no such check sees it: the blocks of Ogre Battle 64's film were

@@ -147,6 +147,10 @@ bootstrap_provider() {
 	}
 	(umask 077; printf '%s\n' "$CHECKPOINT" \
 		>"$TEMP/PortMaster/.bird-release-complete") || return 1
+	# The mark vouches for the whole tree from the rename on, and is all a later
+	# start reads. syncfs writes the tree out; only an fsync then empties the
+	# card's own cache (exFAT). First use only.
+	sync -f "$TEMP" && sync "$TEMP/PortMaster/.bird-release-complete" || return 1
 	if [ -d "$PORTMASTER" ]; then
 		rmdir "$PORTMASTER" 2>/dev/null || set_provider_aside || return 1
 	fi

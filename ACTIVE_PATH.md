@@ -347,7 +347,8 @@ copy is complete beside it. Nothing is deleted. Its downloaded runtimes
 (`libs/*.squashfs`) move to the new folder, because ports look only there. Its settings
 and themes stay in the old one. None of the 1,593 start scripts read on 2026-12-22
 keeps a save inside that folder. A link, a mount or a mark that no birdOS build writes
-is left alone, and the screen says so. A folder marked by another birdOS build is used
+is left alone, and the screen says so. A new copy is synced to the card before it is
+renamed into place, so a power cut leaves no half copy under that name. A folder marked by another birdOS build is used
 as it is: PortMaster updates itself there, and a build is no reason to replace it.
 
 ## Failure and host-repair semantics
