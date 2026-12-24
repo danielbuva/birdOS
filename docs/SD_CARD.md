@@ -140,8 +140,9 @@ messages, saved places. On A the page tables of a running game tell what is miss
    which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).
    It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi, Bluetooth and a
    Bluetooth controller come a second later. If a game is chosen meanwhile, `bird-coldplug`
-   waits its usual 4 seconds after the read. `bird-ready last` then reads the core and the file
-   of the game played last, up to 32 MB, and stops when a game starts. A, build 15, 1416 MHz, press to the game's own first frame in ms, with a stand-in
+   waits its usual 4 seconds after the read. `bird-ready last` then reads the program and the file
+   of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
+   It stops when a game starts. A, build 15, 1416 MHz, press to the game's own first frame in ms, with a stand-in
    that did the same as `unpack`. For Game Boy that frame is a picture, the other two begin with black:
 
    | | Nothing in memory | Files unpacked ahead | Second start |
@@ -151,7 +152,16 @@ messages, saved places. On A the page tables of a running game tell what is miss
    | SNES, 6 MB, its core and the game not ahead | 1627 | 781 | 499 |
    | N64, 8 MB, its core and the game not ahead | 1670 | 819 | 448 |
 
-   The read takes 1.0 s, two processes are no faster, since the card is the limit, and only the
+   PSP on A, build 17 with its own PPSSPP, the lines `PSP` and `kiosk` of the list, a stand-in again,
+   medians in ms. The whole list takes 2.3 s to read and holds 58 MB until memory is short:
+
+   | | Nothing in memory | Files unpacked ahead |
+   | --- | ---: | ---: |
+   | First buffer of the kiosk | 652 | 131 |
+   | Sound opens | 930 | 348 |
+   | First picture of the game | 1969 | 1300 |
+
+   The read of any game's files takes 1.0 s, two processes are no faster, since the card is the limit, and only the
    blocks a start really touches (42 MB) save 50 ms of it. Owed on A: the same with the
    service itself, the last game's part, the time to Wi-Fi, and the 4 KiB random reads below while
    it runs. SYSTEM is a loop device over the page cache, so the kernel's loop worker reads the

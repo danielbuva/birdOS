@@ -70,16 +70,18 @@ if [[ $1 == native-apps ]]; then
     sed -i '1iadd_compile_options(-ffile-prefix-map=/work/native-apps=/work/providers)' {sdl3,sdl3-ttf,ppsspp}/CMakeLists.txt
 fi
 # Only PPSSPP uses SDL3, so it is linked in. A kiosk client needs Wayland,
-# OpenGL ES and PulseAudio, and evdev reads every controller.
+# OpenGL ES and PulseAudio, and evdev reads every controller. Without libudev it
+# lists /dev/input itself and inotify reports a new controller. libudev read about
+# 2,300 files under /sys for the same answer at every start.
 patch -d sdl3 -p1 --fuzz=0 </recipe/sdl3-mappings.patch
 sed -i '1iadd_compile_options(-ffunction-sections)' {sdl3,ppsspp}/CMakeLists.txt
 cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
     -DSDL_TEST_LIBRARY=OFF -DSDL_X11=OFF -DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_OPENGL=OFF -DSDL_GPU=OFF \
-    -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_HIDAPI=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_DBUS=OFF \
+    -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_HIDAPI=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_DBUS=OFF -DSDL_LIBUDEV=OFF \
     -DSDL_ALSA=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_OSS=OFF -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=ON
 # SDL leaves out what it doesn't find without failing.
-for have in VIDEO_DRIVER_WAYLAND VIDEO_OPENGL_EGL VIDEO_OPENGL_ES2 AUDIO_DRIVER_PULSEAUDIO INPUT_LINUXEV; do
-    grep -rqE "^#define SDL_$have 1" sdl3/build/include-config-release
+for have in SDL_{VIDEO_DRIVER_WAYLAND,VIDEO_OPENGL_EGL,VIDEO_OPENGL_ES2,AUDIO_DRIVER_PULSEAUDIO,INPUT_LINUXEV} HAVE_INOTIFY; do
+    grep -rqE "^#define $have 1" sdl3/build/include-config-release
 done
 ninja -C sdl3/build -j3 install
 cmake -S sdl3-ttf -B sdl3-ttf/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" \
@@ -104,7 +106,7 @@ ninja -C sdl3-ttf/build -j3 install
     # to add to PPSSPP's own, so it doesn't ask Fontconfig at every start.
     cmake -S . -B build "${cmake_opts[@]}" -DCMAKE_INSTALL_DATADIR=/usr/config \
         -DSDL3_DIR="$PWD/../sdl/lib/cmake/SDL3" -DSDL3_ttf_DIR="$PWD/../sdl/lib/cmake/SDL3_ttf" \
-        -DCMAKE_DISABLE_FIND_PACKAGE_Fontconfig=ON -DUSE_SYSTEM_FFMPEG=ON -DBUILD_SHARED_LIBS=OFF \
+        -DCMAKE_DISABLE_FIND_PACKAGE_{Fontconfig,X11}=ON -DUSE_SYSTEM_FFMPEG=ON -DBUILD_SHARED_LIBS=OFF \
         -DUNITTEST=OFF -DSIMULATOR=OFF -DHEADLESS=OFF -DUSE_DISCORD=OFF -DUSE_CCACHE=OFF \
         -DUSING_FBDEV=ON -DUSING_EGL=OFF -DUSING_GLES2=ON -DARM_NO_VULKAN=ON -DVULKAN=OFF \
         -DUSE_VULKAN_DISPLAY_KHR=OFF -DUSING_X11_VULKAN=OFF -DUSE_WAYLAND_WSI=ON -DPPSSPP_NO_X11=ON \
@@ -114,6 +116,8 @@ ninja -C sdl3-ttf/build -j3 install
         grep -qF -- '-ffile-prefix-map=/work/native-apps=/work/providers' build/build.ninja
     fi
     ninja -C build -j3 PPSSPPSDL
+    # It would link libX11 and libXext although nothing in it calls them.
+    ! "${CXX%g++}readelf" -dW build/PPSSPPSDL | grep -E 'libX|libudev' || exit 1
     # The script is for a program that can lie at any address, and .start is its proof.
     "${CXX%g++}readelf" -hSW build/PPSSPPSDL | awk '/Type: +DYN/ || / \.start / { found++ } END { exit found != 2 }'
     cd build

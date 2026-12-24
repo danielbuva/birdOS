@@ -262,10 +262,11 @@ install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n6
 install -Dm644 /inputs/hiscore.dat usr/config/retroarch/savefiles/mame/hi/hiscore.dat
 mkdir -p usr/config/{gptokeyb,SDL-GameControllerDB}
 tar -xOf /inputs/hotkey.tgz --wildcards '*/configs/default.gptk' >usr/config/gptokeyb/default.gptk
+# Every SDL program reads this list at its start and uses the lines for Linux: a third of it.
 {
     cat "$vendor/apps/gamecontrollerdb/config/gamecontrollerdb.txt"
     tar -xOf /inputs/controllers.tgz --wildcards '*/gamecontrollerdb.txt'
-} >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
+} | grep -F platform:Linux >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 install -Dm644 "$vendor/multimedia/mpv/config/input.conf" usr/config/mpv/input.conf
 cp -a --no-preserve=ownership "$vendor/rocknix/config/system" usr/config/
 install -m644 "$ra/tmpfiles.d/retroarch-userdirs.conf" usr/lib/tmpfiles.d/

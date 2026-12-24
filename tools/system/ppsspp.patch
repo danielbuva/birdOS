@@ -7,6 +7,42 @@ So is a shorter start. Until they are needed, a game waits no more for the table
 of Basis texture packs, the 2048x2048 font of the debug displays and the font of
 the PSP's dialogs, and RAM that was just mapped is not cleared again.
 
+--- a/Common/Net/Resolve.cpp
++++ b/Common/Net/Resolve.cpp
+@@ -49,14 +49,16 @@ void Init() {
+ 	}
+ #endif
+ 	// naett ignores repeat calls the same way WSAStartup does, so there's nothing to track here
+-	// either. HTTPSAvailable is cheap to ask twice - on Linux it's a cached dlopen result.
++	// either.
+ #ifndef HTTPS_NOT_AVAILABLE
+ #if PPSSPP_PLATFORM(ANDROID)
+ 	// Headless has no JVM, and so no HTTPS.
+ 	if (gJvm) {
+ 		naettInit(gJvm);
+ 	}
+-#else
++#elif !PPSSPP_PLATFORM(LINUX)
++	// birdOS: Linux waits for the first request, in HTTPSAvailable. libcurl brings
++	// OpenSSL, and no game needs either to start.
+ 	if (HTTPSAvailable()) {
+ 		naettInit(NULL);
+ 	}
+@@ -70,7 +72,13 @@ bool HTTPSAvailable() {
+ #elif PPSSPP_PLATFORM(ANDROID)
+ 	return gJvm != nullptr;
+ #elif PPSSPP_PLATFORM(LINUX)
+-	return naettCurlLoad() != 0;
++	static const bool available = [] {
++		if (naettCurlLoad() == 0)
++			return false;
++		naettInit(NULL);
++		return true;
++	}();
++	return available;
+ #else
+ 	return true;
+ #endif
 --- a/Common/Serialize/Serializer.cpp
 +++ b/Common/Serialize/Serializer.cpp
 @@ -15,6 +15,7 @@
