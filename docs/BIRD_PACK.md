@@ -1,6 +1,6 @@
 # The start's small files as one file
 
-**Written on 2026-12-24, off (`PACK_BIRD` in [payload.py](../kernel/rocknix/provision/payload.py)), in no build, on no handheld.**
+**Written on 2026-12-24, on for build 19 (`PACK_BIRD` in [payload.py](../kernel/rocknix/provision/payload.py)). In no installed build, on no handheld yet.**
 Build 18's marks on A decided it: names, sizes and digests take 89 ms there, not the 45 to 50 below, so the pack gives about 60 to 70 ms
 by itself (estimate, [audit](BOOT_AUDIT.md#to-applications)). Together with the two lines about 95 to 105, because both sides then
 no longer read the card at once (estimate).
