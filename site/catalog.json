@@ -246,7 +246,7 @@
      "colourful",
      "big"
     ],
-    "words": "cute toddler little child",
+    "words": "cute toddler little child  poor eyesight",
     "measured": null,
     "like": "",
     "moves": false,
@@ -260,7 +260,7 @@
     "tags": [
      "big"
     ],
-    "words": "minimal simple plain",
+    "words": "minimal simple plain  poor eyesight",
     "measured": null,
     "like": "",
     "moves": false,
@@ -313,12 +313,12 @@
      "colourful",
      "big"
     ],
-    "words": "cute toddler little child",
+    "words": "cute toddler little child  poor eyesight",
     "measured": null,
     "like": "",
     "moves": false,
     "ages": "2 to 4",
-    "about": "One big friend at a time by a pond, for a child who cannot read"
+    "about": "One big friend at a time, for a child who cannot read. It shows only while the menu is locked: hold L1, L2, R1 and R2 and press Select"
    },
    "dunnock": {
     "picture": "looks/dunnock.jpg",
@@ -328,7 +328,7 @@
      "dark",
      "calm"
     ],
-    "words": "minimal simple plain",
+    "words": "minimal simple plain  peaceful cozy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -367,7 +367,7 @@
      "light",
      "calm"
     ],
-    "words": "cute",
+    "words": "cute pink cozy peaceful cozy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -381,6 +381,7 @@
      "calm",
      "colourful"
     ],
+    "words": "ocean sea peaceful cozy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -420,7 +421,7 @@
      "dark",
      "calm"
     ],
-    "words": "minimal simple plain",
+    "words": "minimal simple plain ocean peaceful cozy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -434,7 +435,7 @@
      "light",
      "colourful"
     ],
-    "words": "cute",
+    "words": "cute pink",
     "measured": null,
     "like": "charm bracelets of the early 2000s",
     "moves": false,
@@ -461,7 +462,7 @@
     "tags": [
      "dark"
     ],
-    "words": "retro",
+    "words": "retro movie cinema",
     "measured": null,
     "like": "computer screens in films",
     "moves": false,
@@ -488,6 +489,7 @@
      "light",
      "calm"
     ],
+    "words": "peaceful cozy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -501,6 +503,7 @@
      "light",
      "calm"
     ],
+    "words": "peaceful cozy",
     "measured": null,
     "like": "a flower press journal",
     "moves": false,
@@ -513,6 +516,7 @@
     "tags": [
      "calm"
     ],
+    "words": "peaceful cozy",
     "measured": null,
     "like": "slide viewers",
     "moves": false,
@@ -578,6 +582,7 @@
      "dark",
      "calm"
     ],
+    "words": "stars space sky peaceful cozy",
     "measured": null,
     "like": "old star atlases",
     "moves": false,
@@ -605,7 +610,7 @@
      "dark",
      "calm"
     ],
-    "words": "cute",
+    "words": "cute  peaceful cozy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -619,6 +624,7 @@
      "dark",
      "big"
     ],
+    "words": "poor eyesight",
     "measured": null,
     "like": "",
     "moves": false,
@@ -685,6 +691,7 @@
      "dark",
      "calm"
     ],
+    "words": "snow winter peaceful cozy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -710,6 +717,7 @@
     "tags": [
      "calm"
     ],
+    "words": "peaceful cozy",
     "measured": null,
     "like": "",
     "moves": true,
@@ -734,7 +742,7 @@
     "tags": [
      "calm"
     ],
-    "words": "minimal simple plain",
+    "words": "minimal simple plain  peaceful cozy",
     "measured": null,
     "like": "a simple row under a big sky",
     "moves": false,
@@ -748,6 +756,7 @@
      "colourful",
      "big"
     ],
+    "words": "poor eyesight",
     "measured": null,
     "like": "action anime",
     "moves": false,
@@ -789,6 +798,7 @@
      "colourful",
      "big"
     ],
+    "words": "poor eyesight",
     "measured": null,
     "like": "",
     "moves": false,
@@ -801,6 +811,7 @@
     "tags": [
      "calm"
     ],
+    "words": "peaceful cozy",
     "measured": null,
     "like": "a view from a train window",
     "moves": true,
@@ -827,6 +838,7 @@
      "dark",
      "calm"
     ],
+    "words": "peaceful cozy",
     "measured": null,
     "like": "",
     "moves": false,
@@ -881,6 +893,7 @@
      "dark",
      "calm"
     ],
+    "words": "pink peaceful cozy",
     "measured": null,
     "like": "a lava lamp",
     "moves": false,

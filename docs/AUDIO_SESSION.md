@@ -300,6 +300,25 @@ only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
 no later. Owed: a kernel with it on C, the same four minutes, muted.
 
+### Clicks at a game's edges
+
+**Off, in no build, not heard on a unit.** A game's sound also broke off in the middle of a wave at every
+pause, at a game's end and wherever a picture came too late, and began again the same way. Each edge is a
+click. Recordings of the speaker's monitor on C show it at the end of two PlayStation games.
+
+[sound-soft-edge.patch](../tools/system/sound-soft-edge.patch) lets the last value fall to silence within 5 ms and
+blends what comes next in over 2 ms. The graph's own thread does both, so nothing is held back, and rate control
+sees the same ring. A pause no longer waits for the sound server's answer (0.9 ms on a computer, now 0). A game's
+end fades while its position is saved. In play it costs one copy of two numbers a turn.
+
+[check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
+server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
+before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, dani's ears.
+
+The amplifier is another matter: it comes on within 3.6 ms after the line output in six cold starts on C, because
+[h700-codec.patch](../tools/system/h700-codec.patch) took out Linux's wait of 700 ms. Whether that pops, only an ear
+can tell.
+
 ## Press to sound
 
 From a button to the first changed sample leaving the card's buffer. Before

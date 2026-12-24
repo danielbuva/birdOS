@@ -84,7 +84,7 @@
   #look-tags button[aria-pressed="false"] { border-style: dashed; }
   #look-age-row { display: flex; gap: .4rem; align-items: center; font-size: .85rem; }
   #look-age-row[hidden] { display: none; }
-  #look-mine .drop { margin-left: -.4rem; }
+  #look-mine .pair { white-space: nowrap; }
   #look-view { width: min(44rem, 100vw - 1rem); max-height: calc(100vh - 1rem); padding: .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
   #look-view::backdrop { background: rgba(0,0,0,.75); }
   #look-view video, #look-view img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #0b0d14; display: block; max-height: 55vh; }
@@ -377,10 +377,10 @@
         <div id="look-kinds" role="group" aria-label="Kind of look"></div>
         <div id="look-tags" role="group" aria-label="Only looks that are"></div>
         <label id="look-age-row">Made for ages <select id="look-age"><option value="">any</option></select></label>
-        <p class="meta" id="look-unmeasured">Untested: nobody has tried these on a console yet. Not measured yet for any other look: start times, battery or memory. If one hangs, turn on while holding L2 and R2 to start with the birdOS menu.</p>
       </div>
       <div id="theme-list"></div>
       <p><button type="button" class="btn secondary" id="look-all" hidden></button></p>
+      <p class="meta" id="look-unmeasured">Untested: nobody has tried these on a console yet. Not measured yet for any other look: start times, battery or memory. If one hangs, turn on while holding L2 and R2 to start with the birdOS menu.</p>
       <dialog id="look-view" aria-labelledby="look-view-name"></dialog>
       <details id="look-compare" hidden><summary>Compare start time and battery</summary>
         <p class="meta">Each against the birdOS menu, measured on a handheld.</p>
@@ -1042,6 +1042,16 @@
   }
   // One look large, with the next a press away: the way to go through many.
   var viewing = null;
+  // The large view is one step of history, however far it is paged.
+  var lookStep = false;
+  function afterLook(id) {
+    var card = $("theme-list").querySelector('[data-look="' + id + '"]');
+    // The one reached by paging is brought into view, not lost behind "Show all".
+    if (card && card.hidden) { everyLook = true; filterLooks(); }
+    if (!card) return;
+    card.scrollIntoView({ block: "nearest" });
+    card.querySelector("button.shot").focus({ preventScroll: true });
+  }
   function viewable() {
     return Array.from(document.querySelectorAll("#theme-list .lookcard:not([hidden])"))
       .map(function (c) { return c.dataset.look; }).filter(Boolean);
@@ -1086,7 +1096,11 @@
       box.append(nav);
     }
     box.dataset.look = id;
-    if (!box.open) box.showModal();
+    if (!box.open) {
+      box.showModal();
+      history.pushState({ look: true }, "");
+      lookStep = true;
+    }
     if (shown.play) { var started = shown.play(); if (started) started.catch(function () { }); }
   }
   function turnLook(by) {
@@ -1112,7 +1126,7 @@
       }).filter(Boolean));
       if (kinds.length > 2) kinds.forEach(function (k) {
         var b = el("button", { type: "button", "data-kind": k[0] }, k[1]);
-        b.addEventListener("click", function () { lookKind = k[0]; filterLooks(); });
+        b.addEventListener("click", function () { if (k[0]) lookKind = k[0]; else clearLooks(); filterLooks(); });
         $("look-kinds").append(b);
       });
       LOOK_TAGS.forEach(function (t) {
@@ -1122,6 +1136,8 @@
         var b = el("button", { type: "button", "data-tag": t[0], "aria-pressed": "false" }, t[1]);
         b.addEventListener("click", function () {
           if (!lookTags.delete(t[0])) lookTags.add(t[0]);
+          // A look is one or the other.
+          if (lookTags.has(t[0])) lookTags.delete({ dark: "light", light: "dark" }[t[0]]);
           filterLooks();
         });
         $("look-tags").append(b);
@@ -1172,11 +1188,9 @@
         turnLook(e.key === "ArrowLeft" ? -1 : 1);
       });
       $("look-view").addEventListener("close", function () {
-        var id = $("look-view").dataset.look, card = box.querySelector('[data-look="' + id + '"]');
         $("look-view").replaceChildren();
-        // The one reached by paging is brought into view, not lost behind "Show all".
-        if (card && card.hidden) { everyLook = true; filterLooks(); }
-        if (card) { card.scrollIntoView({ block: "nearest" }); card.querySelector("button.shot").focus({ preventScroll: true }); }
+        if (lookStep) history.back();
+        else afterLook($("look-view").dataset.look);
       });
       filterLooks();
     }
@@ -1236,6 +1250,7 @@
           lookKind = g.key;
           filterLooks();
           $("look-kinds").scrollIntoView({ block: "start" });
+          box.querySelector('[data-look="' + g.ids[0] + '"] button.shot').focus({ preventScroll: true });
         });
         box.append(more);
       }
@@ -1247,7 +1262,7 @@
     document.querySelectorAll("#look-tags button").forEach(function (b) { b.setAttribute("aria-pressed", String(lookTags.has(b.dataset.tag))); });
     // While words are typed, what they found comes first.
     $("look-narrow").hidden = !!words.length || total < 6;
-    document.querySelectorAll("#look-kinds button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.kind === lookKind)); });
+    document.querySelectorAll("#look-kinds button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.kind ? b.dataset.kind === lookKind : !lookNarrowed())); });
     countLooks(found);
   }
   // What a filter hides is still on the card, so the picks are always listed.
@@ -1255,7 +1270,12 @@
   function countLooks(found) {
     var all = appsOffered(), ids = lookIds(), on = ids.filter(function (id) { return chosenApps.has(id); });
     if (found !== undefined) lookFound = found;
-    $("look-count").textContent = !lookNarrowed() ? "" : lookFound ? lookFound + " of " + ids.length + " looks match." : "No look matches. Try another word, such as rain, dark, calm or old console.";
+    $("look-count").textContent = !lookNarrowed() ? "" : lookFound ? lookFound + " of " + ids.length + " looks match." : $("look-find").value.trim() ? "No look matches. Try another word, such as rain, dark, calm or old console." : "No look has all of these together.";
+    if (lookNarrowed() && !lookFound) {
+      var reset = el("button", { type: "button", "class": "linkish" }, "Show all looks");
+      reset.addEventListener("click", function () { clearLooks(); filterLooks(); });
+      $("look-count").append(" ", reset);
+    }
     $("look-count").hidden = !$("look-count").textContent;
     var mine = $("look-mine");
     mine.hidden = !on.length;
@@ -1268,7 +1288,9 @@
       // Picks are paged through among themselves, to compare them.
       see.addEventListener("click", function () { viewing = on.slice(); viewLook(id, 1); });
       drop.addEventListener("click", function () { pickLook(id, false); });
-      mine.append(see, drop);
+      var pair = el("span", { "class": "pair" });
+      pair.append(see, drop);
+      mine.append(pair);
     });
   }
 
@@ -2750,6 +2772,14 @@
   // Going back through jumps must not bring older choices with it.
   // A link typed or pasted into this tab has no state, and is read like any link.
   window.addEventListener("popstate", function (e) {
+    if (lookStep) {
+      lookStep = false;
+      // The picks made in the large view stay.
+      history.replaceState(e.state, "", shownHash || location.pathname + location.search);
+      if ($("look-view").open) $("look-view").close();
+      else setTimeout(afterLook, 0, $("look-view").dataset.look);
+      return;
+    }
     if (e.state && e.state.opened) {
       e.state.opened.forEach(function (id) { $(id).open = false; });
       requestAnimationFrame(function () { window.scrollTo(0, e.state.y); });
