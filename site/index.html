@@ -645,8 +645,11 @@
     return true;
   }
   // Back returns to where the reader was. The address keeps the choices.
+  // What the jump opens is closed again on the way back, or the old place has moved.
   function jump(id) {
-    history.replaceState({ jumped: true }, "");
+    var opened = [];
+    for (var n = $(id); n; n = n.parentElement) if (n.tagName === "DETAILS" && !n.open && n.id) opened.push(n.id);
+    history.replaceState({ jumped: true, y: window.scrollY, opened: opened }, "");
     history.pushState({ jumped: true }, "");
     goTo(id);
   }
@@ -1262,6 +1265,10 @@
       if (!target) return;
       var row = target.closest("label") || target;
       row.scrollIntoView({ block: "center" });
+      // The keyboard goes where the eyes go.
+      var at = row.matches("input, button, select, summary") ? row : row.querySelector("input, button, select, summary");
+      if (!at) { at = row; at.setAttribute("tabindex", "-1"); }
+      at.focus({ preventScroll: true });
       row.classList.add("flash");
       setTimeout(function () { row.classList.remove("flash"); }, 2000);
     }
@@ -2319,6 +2326,10 @@
   // Going back through jumps must not bring older choices with it.
   // A link typed or pasted into this tab has no state, and is read like any link.
   window.addEventListener("popstate", function (e) {
+    if (e.state && e.state.opened) {
+      e.state.opened.forEach(function (id) { $(id).open = false; });
+      requestAnimationFrame(function () { window.scrollTo(0, e.state.y); });
+    }
     if (catalog && e.state && e.state.jumped && !ANCHOR.test(location.hash) && location.hash !== shownHash)
       history.replaceState(null, "", shownHash || location.pathname + location.search);
   });

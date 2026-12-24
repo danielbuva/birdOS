@@ -977,6 +977,20 @@ class Chooser(unittest.TestCase):
         self.page.locator("#bring-back").click()
         expect(self.option("books")).not_to_be_checked()
 
+    def test_back_from_the_folder_list(self):
+        self.offer.update(self.public, download={"release": "v1", "version": "0.1.0-alpha.1", "mb": 289})
+        self.open()
+        self.page.evaluate("document.getElementById('q-move').open = true")
+        link = self.page.locator('#q-move a[href="#folders"]')
+        link.scroll_into_view_if_needed()
+        before = link.bounding_box()["y"]
+        link.click()
+        expect(self.page.locator("#folders")).to_have_attribute("open", "")
+        self.page.go_back()
+        expect(self.page.locator("#folders")).not_to_have_attribute("open", "")
+        self.page.wait_for_function(
+            "y => Math.abs(document.querySelector('#q-move a[href=\"#folders\"]').getBoundingClientRect().y - y) < 3", arg=before)
+
     def test_find_and_undo(self):
         self.offer.update(self.public)
         self.open()
