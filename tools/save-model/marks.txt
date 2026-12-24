@@ -21,7 +21,10 @@ a7357d2536d38374  tools/system/bird-handover.h:bird_job_run
 a0740884aa1cf63b  tools/system/bird-resume.h:bird_resume_apply
 7fe255c6702dd532  tools/system/bird-save-queue.h:next_save
 8db92ecc1c977afc  tools/system/bird-save-queue.h:write_save
-f70aed66860923dc  tools/system/bird-save-queue.h:requeue_failed
+6703310ac68a3924  tools/system/bird-save-queue.h:claim_part
+5ace4547130a26da  tools/system/bird-save-queue.h:claim_target
+0d9404ce85f4ef29  tools/system/bird-save-queue.h:newest_claim
+d391b2ad34f6685a  tools/system/bird-save-queue.h:requeue_failed
 5cf95b2786310d2a  tools/system/bird-save-queue.h:drain_saves
 c395784fc780002f  tools/system/bird-handover.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
