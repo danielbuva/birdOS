@@ -1,0 +1,111 @@
+# From one start of a PSP game with PPSSPP 2f2f694f on A, 2026-12-24, recorded with `steps` (pspfirst.py), files in memory, installed kiosk of build 17. Main threads of bird-kiosk and ppsspp only, to the first real picture at 2139 ms.
+# ms from the button. call = a system call of 1 ms or longer, begin and duration. gap = 2 ms or longer between the end of one call and the begin of the next: the program computed, faulted pages in, or did not get a processor.
+# Recording slows every call, so stretches with many calls are too long here (this start took 2139 ms, unrecorded about 1000 to 1050). [path] = what the file number was opened as. GAME = a path below /storage/roms.
+58.1 ppsspp gap 2.2 ms, after mprotect 0xffff8d5e6000 4096 1 = 0, before mprotect 0xffff8d3f4000 475136 1 = 0
+61.1 ppsspp gap 2.1 ms, after mprotect 0xffff8cf04000 8192 1 = 0, before mprotect 0xffff8d55f000 40960 1 = 0
+65.3 kiosk call 1.1 ms recvmsg 0xc 281474572357472 1073741888 = -11
+68.8 ppsspp gap 2.0 ms, after mprotect 0xffff9014e000 4096 1 = 0, before mprotect 0xffff8f776000 368640 1 = 0
+75.6 ppsspp gap 3.7 ms, after mprotect 0xffff90248000 28672 1 = 0, before mprotect 0xaaaab2a36000 614400 1 = 0
+100.6 ppsspp call 1.6 ms fstat 0x4 281474355794208 281473054658992 = 0 [/proc/cpuinfo]
+111.9 kiosk gap 3.4 ms, after call176 0 281472927838752 281472927862800 = 0, before openat "/usr/lib/gbm/tls/sun4i-drm_gbm.so" = -2
+111.9 ppsspp call 3.4 ms rt_sigaction 0xd 281474355785680 281474355785832 = 0
+115.7 ppsspp gap 2.0 ms, after mmap 0 2101248 3 = 281473039814656, before futex 0xaaaab2da0e20 129 2147483647 = 0
+128.2 ppsspp call 447.1 ms ppoll 0xffffdafd7090 1 0 = 1
+130.1 kiosk gap 3.2 ms, after mprotect 0xffff842bb000 4096 1 = 0, before mprotect 0xffff844ee000 49152 1 = 0
+133.8 kiosk gap 2.1 ms, after mprotect 0xffff845a1000 4096 1 = 0, before mprotect 0xffff8521a000 454656 1 = 0
+217.1 kiosk call 2.1 ms newfstatat "/dev/dri/card1" = 0
+290.7 kiosk call 2.0 ms ioctl 27 d 0xb2 = 0
+297.6 kiosk call 8.3 ms ioctl 16 d 0xbc = 0 | faults 1135 card 0 cpu 100 ms
+557.4 kiosk gap 3.2 ms, after write 0x2b 281474572357856 144 = 144, before openat "/dev/shm/wlroots-FOjgKl" = 47
+561.7 kiosk gap 2.8 ms, after brk 0xaaaaebb59000 187651075706880 131424 = 187651075706880, before openat "/dev/shm/wlroots-jKCOOl" = 47
+565.2 kiosk gap 2.9 ms, after write 0x2e 281474572357856 144 = 144, before openat "/dev/shm/wlroots-ajMnbl" = 47
+569.8 kiosk call 1.3 ms ioctl 27 d 0xb2 = 0
+576.0 kiosk call 1.4 ms epoll_pwait 0x4 281474572357584 32 = 1
+577.9 kiosk call 11.4 ms epoll_pwait 0x4 281474572357584 32 = 1
+589.4 kiosk call 527.7 ms epoll_pwait 0x4 281474572357584 32 = 1
+589.9 ppsspp call 1.7 ms futex 0xaaaae47c4ff0 393 0 = 0
+592.0 ppsspp call 1.9 ms futex 0xaaaae47c4ff4 393 0 = 0
+594.2 ppsspp call 3.3 ms futex 0xaaaae47c4ff0 393 0 = 0
+599.3 ppsspp call 1.0 ms futex 0xaaaae47c4ff0 393 2 = 0
+605.7 ppsspp call 1.3 ms read 0xc 281473010544656 589824 = 589824 [/storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt]
+607.2 ppsspp gap 4.0 ms, after close 0xc 281473054659056 2056 = 0 [/storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt], before brk 0xaaaae4825000 187650954907648 131184 = 187650954907648
+611.3 ppsspp gap 2.6 ms, after brk 0xaaaae4825000 187650954907648 131184 = 187650954907648, before munmap 0xffff8aceb000 593920 0 = 0
+1029.3 ppsspp call 10.1 ms clock_nanosleep 0 0 281474355785904 = 0
+1080.2 ppsspp gap 2.2 ms, after futex 0xffff8d46ad58 129 2147483647 = 0, before brk 0xaaaae4868000 187650955182080 131104 = 187650955182080
+1096.5 ppsspp gap 2.3 ms, after brk 0xaaaae48d0000 187650955608064 132208 = 187650955608064, before futex 0xaaaab2b79340 129 1 = 1
+1102.4 ppsspp gap 3.3 ms, after brk 0xaaaae48f2000 187650955747328 136000 = 187650955747328, before brk 0xaaaae4913000 187650955882496 131104 = 187650955882496
+1118.3 kiosk call 67.8 ms epoll_pwait 0x4 281474572357584 32 = 1
+1131.5 ppsspp gap 2.3 ms, after close 0x12 281472605196352 1 = 0 [/usr/lib/dri/panfrost_dri.so], before mprotect 0xffff736c9000 454656 1 = 0
+1161.8 ppsspp gap 10.8 ms, after close 0x15 281473055758912 187650955828128 = 0 [/dev/dri], before mmap 0 63745 1 = 281472965746688
+1172.8 ppsspp gap 6.4 ms, after mmap 0 63745 1 = 281472965746688, before brk 0xaaaae4957000 187650956161024 133792 = 187650956161024
+1179.2 ppsspp gap 2.0 ms, after brk 0xaaaae4957000 187650956161024 133792 = 187650956161024, before brk 0xaaaae497e000 187650956320768 159728 = 187650956320768
+1181.3 ppsspp gap 2.9 ms, after brk 0xaaaae497e000 187650956320768 159728 = 187650956320768, before munmap 0xffff88232000 63745 281473055758944 = 0
+1187.1 kiosk call 8.0 ms epoll_pwait 0x4 281474572357584 32 = 1
+1196.3 kiosk call 52.5 ms epoll_pwait 0x4 281474572357584 32 = 1
+1208.1 ppsspp gap 2.2 ms, after close 0x6 281472605196352 1 = 0 [/usr/lib/dri/panfrost_dri.so], before mprotect 0xffff736c9000 454656 1 = 0
+1237.5 ppsspp gap 11.2 ms, after close 0x14 281473055758912 187650956229552 = 0 [/dev/dri], before sendmsg 0x4 281474355785264 16448 = 8
+1249.8 kiosk call 6.3 ms epoll_pwait 0x4 281474572357584 32 = 1
+1258.7 kiosk call 36.4 ms epoll_pwait 0x4 281474572357584 32 = 1
+1260.1 ppsspp call 14.8 ms futex 0xaaaae47c4ff4 393 5 = 0
+1295.5 ppsspp call 457.9 ms futex 0xaaaae491e518 393 0 = 0
+1296.6 kiosk call 477.6 ms epoll_pwait 0x4 281474572357584 32 = 1
+1775.1 ppsspp call 84.9 ms futex 0xaaaae491e51c 393 0 = 0
+1779.9 kiosk call 9.3 ms epoll_pwait 0x4 281474572357584 32 = 1
+1789.4 kiosk call 90.3 ms epoll_pwait 0x4 281474572357584 32 = 1
+1861.3 ppsspp gap 2.4 ms, after brk 0xaaaae4c7f000 187650959470592 431952 = 187650959470592, before ioctl 19 d 0x43 = 0
+1865.5 ppsspp gap 5.1 ms, after brk 0xaaaae4d10000 187650960064512 590608 = 187650960064512, before ioctl 19 d 0x43 = 0
+1874.1 ppsspp gap 3.5 ms, after ioctl 19 d 0x40 = 0, before munmap 0xffff880a2000 65536 187650955639144 = 0
+1885.8 ppsspp call 1.1 ms ppoll 0xffffdafd6f90 1 0 = 1
+1889.2 ppsspp gap 2.1 ms, after mmap 0 524288 3 = 281472963649536, before ioctl 19 d 0x41 = 0
+1889.3 kiosk call 2.2 ms mmap 0 65536 3 = 281472896380928
+1891.7 ppsspp call 4.0 ms ioctl 19 d 0x42 = 0
+1891.7 kiosk call 4.2 ms ioctl 20 d 0x48 = 0
+1897.5 ppsspp call 3.3 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+1901.5 ppsspp call 4.2 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+1906.1 kiosk call 5.1 ms epoll_pwait 0x4 281474572357584 32 = 1
+1907.9 ppsspp call 3.5 ms close 0x18 0 0 = 0
+1911.7 kiosk call 1.3 ms recvmsg 0x35 281474572357072 1073741888 = -11
+1914.5 ppsspp call 4.2 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+1920.8 ppsspp call 7.8 ms futex 0xaaaae491e518 393 0 = 0
+1921.7 kiosk call 7.1 ms sendmsg 0x35 281474572357840 16448 = 32
+1930.2 ppsspp call 2.3 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+1932.3 kiosk call 1.4 ms sendmsg 0x35 281474572357840 16448 = 48
+1933.9 ppsspp call 2.5 ms ioctl 19 d 0x40 = 0
+1933.9 kiosk call 3.6 ms epoll_pwait 0x4 281474572357584 32 = 1
+1937.9 ppsspp call 28.5 ms futex 0xaaaae491e51c 393 1 = 0
+1938.7 kiosk call 1.2 ms epoll_pwait 0x4 281474572357584 32 = 1
+1940.1 kiosk gap 2.4 ms, after read 0x10 281474572356344 1024 = 32, before ioctl 20 d 0x48 = 0
+1946.1 kiosk call 9.8 ms epoll_pwait 0x4 281474572357584 32 = 1
+1956.0 kiosk call 13.6 ms epoll_pwait 0x4 281474572357584 32 = 1
+1970.1 ppsspp call 34.2 ms futex 0xaaaae491e518 393 2 = 0
+1973.5 kiosk call 15.7 ms epoll_pwait 0x4 281474572357584 32 = 1
+1989.4 kiosk call 17.3 ms epoll_pwait 0x4 281474572357584 32 = 1
+2007.3 ppsspp call 7.3 ms futex 0xaaaae491e51c 393 3 = 0
+2010.8 kiosk call 3.9 ms sendmsg 0x35 281474572357840 16448 = 56
+2014.8 kiosk call 2.8 ms epoll_pwait 0x4 281474572357584 32 = 1
+2017.8 ppsspp call 3.4 ms futex 0xaaaae491e518 393 4 = 0
+2018.5 kiosk call 4.0 ms epoll_pwait 0x4 281474572357584 32 = 1
+2022.5 ppsspp call 2.5 ms futex 0xffff60000030 129 1 = 0
+2022.7 kiosk gap 4.0 ms, after read 0x10 281474572356344 1024 = 32, before ioctl 20 d 0x48 = 0
+2025.1 ppsspp call 4.2 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+2029.6 kiosk call 1.9 ms epoll_pwait 0x4 281474572357584 32 = 1
+2031.8 ppsspp call 5.0 ms futex 0xaaaae491e51c 393 5 = 0
+2032.4 kiosk call 6.8 ms epoll_pwait 0x4 281474572357584 32 = 1
+2038.1 ppsspp call 5.0 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+2045.1 kiosk call 1.4 ms recvmsg 0x35 281474572357072 1073741888 = -11
+2048.0 kiosk call 7.9 ms epoll_pwait 0x4 281474572357584 32 = 1
+2048.4 ppsspp call 10.2 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+2059.5 kiosk call 5.4 ms epoll_pwait 0x4 281474572357584 32 = 1
+2060.1 ppsspp call 3.5 ms ioctl 19 d 0x40 = 0
+2066.9 kiosk call 6.2 ms epoll_pwait 0x4 281474572357584 32 = 1
+2071.0 ppsspp call 12.2 ms ppoll 0xffffdafd7068 1 281474355785792 = 1
+2074.1 kiosk call 3.5 ms ioctl 20 d 0x40 = 0
+2079.2 kiosk call 3.7 ms ioctl 16 d 0xbc = 0 | faults 1365 card 0 cpu 210 ms
+2083.5 kiosk call 2.1 ms epoll_pwait 0x4 281474572357584 32 = 1
+2085.9 ppsspp call 28.0 ms futex 0xaaaae491e518 393 6 = 0
+2086.8 kiosk call 2.4 ms epoll_pwait 0x4 281474572357584 32 = 1
+2091.9 kiosk call 13.9 ms epoll_pwait 0x4 281474572357584 32 = 1
+2106.0 kiosk call 15.8 ms epoll_pwait 0x4 281474572357584 32 = 1
+2122.5 ppsspp call 7.9 ms futex 0xaaaae491e51c 393 7 = 0
+2126.5 kiosk call 12.7 ms epoll_pwait 0x4 281474572357584 32 = 1
+2132.7 ppsspp call 13.2 ms futex 0xaaaae491e518 393 8 = 0
