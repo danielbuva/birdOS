@@ -61,7 +61,8 @@ MODELS = {
     "tools/sound-model": {
         "kernel/rocknix/stock-root/bird-click.c": ("f", "claim_codec listen play run_clicks click_main"),
         SYSTEM + "bird-chime.c": ("f", "keep_level note_level apply heard on_datagram on_run_changed on_second_look take_socket"),
-        SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards"),
+        SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards tv_check hdmi_event hdmi_watch place_stream node_available"),
+        SYSTEM + "h700-tv.patch": ("a", ""),
         SYSTEM + "bird-gain.c": ("f", "current allowed apply main"),
         SYSTEM + "bird-standby.c": ("f", "mute unmute restore"),
         SYSTEM + "bird-amp.h": ("f", "amp_off amp_back"),

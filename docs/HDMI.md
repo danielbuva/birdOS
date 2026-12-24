@@ -84,8 +84,10 @@ dani, 2026-12-22):
 - A TV takes the current volume before any stream moves to it. A volume set on the TV is not
   carried back: the speaker keeps its own last level.
 - An output the user chose stays chosen while it is available.
+- A TV that refuses the sound keeps it, silent, until it is unplugged. The speaker does not step in meanwhile.
 
-[audio_guest.py](../tools/cloud/audio_guest.py) checks this with a stand-in card.
+[audio_guest.py](../tools/cloud/audio_guest.py) checks this with a stand-in card. The [sound model](../tools/sound-model/README.md) covers every order of
+cable, a TV in standby, lost events, and the sound service dying.
 
 ## Lid and standby
 
