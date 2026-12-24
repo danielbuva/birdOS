@@ -62,6 +62,7 @@ only what the task needs:
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
 | Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
+| Goshawk, the mecha cockpit theme: freely licensed machines, the launch screen, their licences, its cost | [goshawk](apps/goshawk/README.md) |
 | Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
 | Shearwater, the tilted shelf of covers: a reached cover stands upright, its cost, credit | [shearwater](apps/shearwater/README.md) |
 | Albatross, the chosen row opening into a wide banner, the list folding like an accordion, cost, credit | [albatross](apps/albatross/README.md) |
