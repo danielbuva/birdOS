@@ -29,7 +29,7 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "licenses": 24,
            "together": 25,
            "collections": 26,  # what to do is in the request file
-           "players": 27}
+           "players": 27, "start-picture": 28}
 STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 TILES = 9          # the first nine roots; at most two more wait for a tile

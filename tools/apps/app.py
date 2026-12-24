@@ -128,7 +128,7 @@ def parse(text, packed=False):
     for stays in ("waiting", "wifi"):
         need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
-        need(name == "play-log", f"unknown use {name!r}")
+        need(name in ("play-log", "battery-log"), f"unknown use {name!r}")
     need(("job" in app) == ("pick" in app), "job and pick belong together")
     if "job" in app:
         need(re.fullmatch(WORD, app["job"]), "bad job")
