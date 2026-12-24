@@ -11,6 +11,16 @@ import time
 
 from systemd_fixture import systemd_flags
 
+
+def own_mounts():
+    """A mount namespace for this test alone, where that is allowed."""
+    try:
+        os.unshare(os.CLONE_NEWNS)
+    except (AttributeError, OSError):
+        return False
+    return not subprocess.run(["mount", "--make-rprivate", "/"], capture_output=True).returncode
+
+
 ROOT = Path(__file__).resolve().parents[3]
 CC, CFLAGS, LIBS = systemd_flags()
 CUT = re.search(r"CUT = r'''\n(.*?)'''", (ROOT/"kernel/rocknix/tests/test-save-adoption.py").read_text(), re.S)[1]
@@ -122,6 +132,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert start(SFC)[0] == ONE
     kept(data/"Saves/.games"/(ONE + "@was"))
     assert [p.read_text() for p in was] == ["forty hours", "b's"]
+    # Someone else plays: their Saves and States are mounts, which no rename leaves (docs/PLAYERS.md).
+    if own_mounts():
+        shutil.move(STATES/ONE/"Zelda.state.auto", tmp/"kept-state")
+        subprocess.run(["mount", "-t", "tmpfs", "tmpfs", data/"States"], check=True)
+        put(STATES/ONE/"Zelda.state.auto", "theirs")
+        (run/"player").write_text("2\n")
+        put(data/"Saves/.games"/(ONE + "@was"), "%016x\n" % 2)
+        assert start(SFC)[0] == ONE
+        kept(data/"Saves/.games"/(ONE + "@was"))
+        assert was[1].read_text() == "theirs"
+        subprocess.run(["umount", data/"States"], check=True)
+        (run/"player").unlink()
     # Nothing there, nothing kept.
     fresh()
     put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")

@@ -170,7 +170,7 @@ static void words_start(void)
     static bool done;
     const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
     char code[8] = "", path[256];
-    long size;
+    long size = 0;
     if (done)
         return;
     done = true;
