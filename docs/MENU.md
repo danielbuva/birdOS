@@ -235,6 +235,9 @@ stays open. The value stands between chevrons, `< 9 >`, on every setting whose v
 always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
+On a card that was read and holds no game, the line under the list on Play, on Home and on Play's own rows, says
+PUT GAMES IN ROMS ON A PC (BIRD-DATA/ROMS, in the computer). A card with games shows no line there.
+
 L2 and R2 go to the first game of the last or next letter in a list of games, songs, books or films.
 L1 and R1 turn a page.
 
