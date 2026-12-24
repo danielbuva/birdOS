@@ -681,7 +681,7 @@ static __attribute__((noinline, minsize)) void leave_pictures(void) {
 
 
 static int picture_wanted(void) {
-    LOOK(if (LOOK_PICTURES) return selected_game() != picture_item;)
+    LOOK(if (LOOK_PICTURES) return LOOK_PICTURES == 1 && selected_game() != picture_item;)
     return pictures_mode == PICTURES_ROWS ? row_without_picture() < MENU_PAGE_ROWS
                                           : selected_game() != picture_item;
 }
