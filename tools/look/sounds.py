@@ -853,13 +853,29 @@ def dunnock():
         error=(mix((0, tone(40, 300, decay=14)), (70, tone(50, 300, decay=18))), 4000))
 
 
+def roadrunner():
+    """A road at sunset: soft synthesizer notes, an engine of air, two bird beeps."""
+    saw = ((1, 1.0), (2, 0.45), (3, 0.28), (4, 0.16), (5, 0.1))
+    def synth(ms, a, b=None, decay=None):
+        return tone(ms, a, b, attack=6, decay=decay or ms * 0.45, partials=saw)
+    def beep(f):
+        return tone(55, f, f * 1.06, wave="square", attack=2, decay=30)
+    return dict(
+        move=(synth(60, 440, 466, 20), 2800),
+        open=(mix(*((at, synth(200, f, decay=75)) for at, f in ((0, 330), (55, 494), (110, 659)))), 3600),
+        back=(mix((0, synth(170, 494, decay=65)), (65, synth(200, 330, decay=80))), 3400),
+        value=(synth(55, 659, 740, 18), 2400),
+        error=(mix((0, synth(120, 156, 147, 70)), (130, synth(180, 139, 110, 90))), 4400),
+        extra1=(mix((0, beep(1320)), (90, beep(1320))), 2000))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, phoebe, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
                                  nightingale, goldcrest, robin, turnstone, crossbill, kestrel, kingfisher,
                                  lorikeet, owlet, tanager, violetear, cardinal, raven, skylark, waxwing,
-                                 shearwater, bellbird, lovebird, dunnock)}
+                                 shearwater, bellbird, lovebird, dunnock, roadrunner)}
 
 
 def sounds(look):
