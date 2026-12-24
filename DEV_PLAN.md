@@ -272,6 +272,8 @@ before starting anything.
   [console record](docs/DISPLAY_REFRESH_PROPOSAL.md#the-records) gives 119.457
   and 100.003 Hz with the same totals. Built behind `panel_rates=1`
   ([h700-reclock.patch](tools/system/h700-reclock.patch)), waits for a unit.
+  The 60 Hz console rates come first: the panel can be watched with them on any
+  unit with build 17 or newer, with no new build ([check B5](docs/HANDHELD_CHECKS.md)).
 - **The first light.** The panel driver waits 120 ms after waking the panel and
   120 ms more before the backlight. The menu may be ready before anyone can see
   it. Mainline's driver for this panel waits only once, so
@@ -296,6 +298,8 @@ the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-spee
 the list, each game going on where it stopped, and Manage > Content > RECENT LIST sets how many
 show or hides it. Host-tested, on no unit yet ([B21](docs/HANDHELD_CHECKS.md)). Since
 2026-12-23 it holds everything that is opened and has its own root. It is in build 17.
+[From one game straight to another](docs/GAME_SWITCH.md) without the menu, built 2026-12-24 (dani
+asked): host-tested and tried in a guest, off, in no build. Next: GS1 to GS8 on C.
 
 **[The menu's tree](docs/MENU.md), built 2026-12-23 (dani asked).** Nine roots, one file for
 every frontend, simple settings as rows instead of apps, home tiles a person can change, and

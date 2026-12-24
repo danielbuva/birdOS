@@ -10,6 +10,10 @@
 
 #define BIRD_RA_CONFIG "/storage/.config/retroarch/retroarch.cfg"
 #define BIRD_SYSTEM_CONFIG "/storage/.config/system/configs/system.cfg"
+/* The menu is locked (docs/MENU.md, Locking the menu). Tests name their own. */
+#ifndef BIRD_LOCK
+#define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
+#endif
 
 static const char *const bird_keys[] = {
    "system.autohotkeys", "system.loglevel", "cpugovernor",
@@ -30,6 +34,7 @@ struct bird_session {
 };
 
 static struct bird_session bird_game;
+static bool bird_locked;
 
 static bool bird_off(const char *value)
 {
@@ -216,6 +221,22 @@ static void bird_read_shortcuts(FILE *file)
 static bool bird_hotkey_config(config_file_t *conf)
 {
    size_t i;
+   /* A locked handheld has no RetroArch menu: nothing in a game can change
+    * a setting or delete a save. No button, key or combination opens it, and
+    * the hold button's save, load and quit stay. */
+   bird_locked = !access(BIRD_LOCK, F_OK);
+   if (bird_locked)
+   {
+      static const char *const menu[] = {
+         "input_menu_toggle", "input_menu_toggle_btn",
+         "input_menu_toggle_axis", "input_menu_toggle_mbtn"
+      };
+      for (i = 0; i < sizeof(menu) / sizeof(*menu); i++)
+         if (!bird_assign(conf, menu[i], "nul"))
+            return false;
+      if (!bird_assign(conf, "input_menu_toggle_gamepad_combo", "0"))
+         return false;
+   }
    if (!bird_game.platform)
    {
       const struct config_entry_list *mode = config_get_entry(conf, "bird_auto_hotkeys");
@@ -280,7 +301,7 @@ static void bird_pad_button(struct retro_keybind *to, uint64_t key, uint32_t axi
    to->valid = key != NO_BTN || axis != AXIS_NONE;
 }
 
-static void bird_pad_hotkeys(struct retro_keybind *pad)
+static void bird_pad_choices(struct retro_keybind *pad)
 {
    uint64_t mod, right, left;
    bool buttons, axes;
@@ -337,6 +358,14 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
          axes ? pad[RETRO_DEVICE_ID_JOYPAD_R2].joyaxis : AXIS_NONE);
    bird_pad_button(pad + RARCH_REWIND, buttons ? left : NO_BTN,
          axes ? pad[RETRO_DEVICE_ID_JOYPAD_L2].joyaxis : AXIS_NONE);
+}
+
+static void bird_pad_hotkeys(struct retro_keybind *pad)
+{
+   bird_pad_choices(pad);
+   /* The controller's own profile or a chosen shortcut names a menu button. */
+   if (bird_locked)
+      bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
 }
 
 /* The session owns these values only for the duration of the launch.

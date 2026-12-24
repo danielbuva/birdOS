@@ -110,7 +110,7 @@ be in RAM before Linux has found the card, so a game need not wait longer. Fixed
 
 | Question | Answer |
 | --- | --- |
-| First stage | Must exist: the ROM loads at most 40 KB, before there is RAM |
+| First stage | Must exist: the ROM loads a small file, before there is RAM. Ours is 40 KB, [128 are possible](BASEOS_BOOT.md#for-the-loader) |
 | BL31 | Must run before Linux: it starts the other cores, restarts and switches off. With the small tree about 1.5 ms, so merging it gains nothing |
 | U-Boot | Not on a normal start. Already replaced in source |
 | `bird-boot` inside the first stage | No. It needs caches and room, and only the reading of 80 KB would go, 3 ms |
@@ -133,8 +133,7 @@ filter and 5.03 in four parts for four cores. That is 22 ms of card time at best
   0.07. With the data cache off the other accesses wait for RAM, on-chip memory and registers, not for the processor. The CPU's rail is
   at 0.90 V on entry, which carries 1008 MHz ([contract](BOOT_CONTRACT.md)), and 1416 needs 1.10. Asking the power chip for it and
   waiting costs more than it gives. BaseOS checks and unpacks whole images in its first stage. We unpack in `bird-boot`, at 1416 MHz, beside the card.
-- **BaseOS's other cuts, read the same day:** quick RCU waits, late USB hosts, a quiet serial line and no storage check before a healthy start are in ours
-  in some form. Nothing new for our start.
+- **BaseOS's other cuts:** all judged in [BASEOS_BOOT](BASEOS_BOOT.md). Nothing new for our speed, two facts about the ROM.
 - **Jumping before the kernel is complete:** any function could be called before it has arrived. Modules do the same safely.
 
 ## How low it can go

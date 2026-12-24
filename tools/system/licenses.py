@@ -10,6 +10,7 @@ notice, unless listed here with the reason, is named in "01 MISSING.txt" and on
 stderr; --strict stops instead. release.sh refuses a release build then.
 """
 import argparse
+import gzip
 import hashlib
 from pathlib import Path
 import re
@@ -33,6 +34,9 @@ ALSO = {
     "providers/psp-aemu_postoffice.tgz": r"gpl-3\.0\.txt$",
     "providers/psp-debugger.tgz": r"^static/js/main\..*LICENSE\.txt$",
     "providers/psp-lua.tgz": r"^lua\.h$",
+    # Their license stands in the program's own file and in its manual.
+    "providers/reader-dkjson.tar": r"^dkjson\.lua$",
+    "providers/reader-lpeg.tar": r"^lpeg\.html$",
     "providers/reader-leptonica.tar": r"^leptonica-license\.txt$",
     "providers/reader-libk2pdfopt.tar": r"^gpl\.txt$",
     "core/fake08-z8lua.tgz": r"^lua\.h$",
@@ -113,6 +117,62 @@ def archive_notices(key, path):
     return sorted(found)
 
 
+def added_by_diff(path, leaf):
+    """The lines of one file that a Debian .diff.gz adds."""
+    lines, inside = [], False
+    with gzip.open(path, "rb") as stream:
+        for line in stream:
+            if line.startswith(b"+++ "):
+                inside = line.split()[1].decode().endswith(leaf)
+            elif line.startswith(b"--- "):
+                inside = False
+            elif inside and line.startswith(b"+"):
+                lines.append(line[1:])
+    return b"".join(lines)
+
+
+def compat_notice(path):
+    if path.name.endswith(".diff.gz"):
+        text = added_by_diff(path, "debian/copyright")
+        return [("debian/copyright", text)] if text else []
+    with tarfile.open(path) as archive:
+        for member in archive:
+            name = member.name.removeprefix("./")
+            if member.isreg() and (name.endswith("debian/copyright")
+                                   or (name.count("/") == 1 and name.endswith("/Copyright"))):
+                return [(name, archive.extractfile(member).read())]
+    return []
+
+
+def compat_parts(folder, recipe, inputs, require, missing):
+    """One part for each source of the prebuilt files (compat.tsv, x86.tsv)."""
+    libraries, sources = locked.compat(recipe)
+    parts = {}
+    for row in libraries:
+        parts.setdefault((row["source"], row["version"]), []).append(row["name"])
+    for (source, version), names in sorted(parts.items()):
+        files = locked.compat_files(sources, source, version)
+        # An upstream tarball has no notice of its own to add; a Debian one has.
+        paths = [inputs/"providers/compat"/n for n in files
+                 if not n.endswith(".dsc") and ".orig." not in n]
+        paths = [p for p in paths if p.is_file()]
+        notices = []
+        for path in paths:
+            try:
+                notices += compat_notice(path)
+            except (OSError, tarfile.TarError) as error:
+                missing.append(f"compat/{path.name}: unreadable ({error})")
+        if not notices:
+            if require or paths:
+                missing.append(f"compat/{source}: no license file in the inputs")
+            continue
+        head = ["License: see below. Where it names /usr/share/common-licenses, those are the",
+                "GNU and Apache licenses printed in other files here.",
+                f"Files: {', '.join(names)}",
+                f"Source: {source} {version}, "+sources[files[0]]["url"].rsplit("/", 1)[0]]
+        folder.add(f"{source} (prebuilt files)", head, notices)
+
+
 class Folder:
     def __init__(self):
         self.parts = {}
@@ -180,6 +240,8 @@ def collect(recipe, inputs, require):
             except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
                 missing.append(f"{key}: unreadable ({error})")
         folder.add(part_name(key), head, notices)
+    if "providers/compat.tar.gz" in locked.entries(recipe):
+        compat_parts(folder, recipe, inputs, require, missing)
     return folder, missing
 
 

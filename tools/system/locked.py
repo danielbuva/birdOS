@@ -42,3 +42,25 @@ def reviews(recipe):
     for path in sorted(Path(recipe).glob("*source-review.json")):
         found.update(json.loads(path.read_text()))
     return found
+
+
+def compat(recipe):
+    """The prebuilt libraries of others: compat.tsv for compat.tar.gz, x86.tsv
+    for Box64 and Box86. Returns their rows and compat.lock's source files by
+    name."""
+    recipe = Path(recipe)
+    libraries = [dict(zip(("name", "sha256", "package", "binary", "source", "version"),
+                          line.split("\t")))
+                 for table in ("compat.tsv", "x86.tsv") if (recipe/table).is_file()
+                 for line in (recipe/table).read_text().splitlines()
+                 if line and not line.startswith("#")]
+    sources = {name: dict(sha256=sha, url=url)
+               for sha, name, url in rows((recipe/"compat.lock").read_text())}
+    return libraries, sources
+
+
+def compat_files(sources, source, version):
+    """The locked files of one source package."""
+    version = version.split(":")[-1]
+    stems = (f"{source}_{version}", f"{source}_{version.rsplit('-', 1)[0]}.", f"{source}-{version}.")
+    return sorted(name for name in sources if name.startswith(stems))

@@ -203,7 +203,7 @@ Read on 2026-12-23 from their own pages ([Knulli](https://knulli.org/play/game-s
 | 5 | **A game by chance, own collections** | muOS, Knulli | One row in Favorites, and folders of favorites. Wait until someone asks |
 | 6 | **A and B swapped for each system** | muOS control schemes | RetroArch's own menu can do it and keep it. A row in Shortcuts if people look for it there |
 | 7 | **Network play** | ROCKNIX | Wi-Fi in play costs battery and delay. Leave out for now |
-| 8 | **Screen filters, bezels** | All three | A filter starts games through the slow path and costs every frame. Leave out until our own player draws |
+| 8 | **Screen filters, bezels** | All three | **Written:** [drawn by the display hardware](PICTURE_FRAMES.md), no GPU work and no extra frame, in no build. GPU shaders are left out |
 
 Level or ours already: playtime, achievements, Syncthing, Tailscale, scraping, a terminal, stick test, recent games, power modes, HDMI and Bluetooth.
 All three put back the last game at the start in some form. Knulli warns that it starts games that have no

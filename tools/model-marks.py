@@ -20,7 +20,7 @@ import gen  # noqa: E402
 
 SYSTEM, PROVISION = "tools/system/", "kernel/rocknix/provision/"
 CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
-# file: kind of piece, names. f C function, p Python function, h heading of a page, a the whole file.
+# file: kind of piece, names. f C function, s shell function, p Python function, h heading of a page, a the whole file.
 MODELS = {
     "tools/save-model": {
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
@@ -31,6 +31,9 @@ MODELS = {
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
+        SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_settled select_shutdown_mode finish_saves close_game
+            request_reboot request_poweroff"""),
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {
@@ -60,7 +63,9 @@ def piece(path, kind, name):
     if kind in "fa":
         return gen.piece(f"{path}:{name}", kind)
     body = gen.text(path)
-    if kind == "p":
+    if kind == "s":
+        found = re.search(rf"^{name}\(\) \{{.*?^\}}", body, re.M | re.S)
+    elif kind == "p":
         found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S)
     else:
         found = re.search(rf"^(#+) {re.escape(name)}\n.*?(?=^#{{1,2}} |\Z)", body, re.M | re.S)
