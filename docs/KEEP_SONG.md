@@ -49,8 +49,8 @@ one state and writes it, on the game's own thread, so expect one hitch as when s
 ## For the menu in games
 
 `content.h` has `bird_song_can()` (show the row?) and `bird_song_keep()` (do it, true if kept), both for the main
-thread. The menu must not open while `bird_song_on()`. Once the row is there, the
-action `song` in `bird-session.h` and its use of `RARCH_STREAMING_TOGGLE` go.
+thread. The menu must not open while `bird_song_on()`. The [row](GAME_MENU.md) is there and
+off like that menu. Once C has run the menu and it is on, the action `song` in `bird-session.h` and its use of `RARCH_STREAMING_TOGGLE` go.
 
 ## Tests
 

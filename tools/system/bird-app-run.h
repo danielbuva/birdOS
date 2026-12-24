@@ -93,7 +93,11 @@ out:
 }
 
 /* bird-scope menu ID: a theme's menu for after the start (docs/FRONTENDS.md).
- * Mounts the package and prints the program. Any other app is refused. */
+ * Mounts the package and prints the program. Any other app is refused. Its look, if
+ * it has one, goes where birdOS's own screens find it (apps/kit/bird-look.h). */
+#ifndef BIRD_LOOK
+#define BIRD_LOOK "/run/bird/look"
+#endif
 static bool package_menu(const struct package *p)
 {
     char contract[8];
@@ -103,8 +107,13 @@ static bool package_menu(const struct package *p)
 static int menu_program(const char *id)
 {
     static struct package p;
+    char look[sizeof(p.dir) + 8];
+    unlink(BIRD_LOOK);
     if (package_open(&p, id, NULL) != PACKAGE_READY || !package_menu(&p))
         return 1;
+    snprintf(look, sizeof(look), "%s/look", p.dir);
+    if (!access(look, R_OK) && symlink(look, BIRD_LOOK))
+        perror(BIRD_LOOK);
     return printf("%s/%s\n", p.dir, p.program) < 0 || fflush(stdout);
 }
 

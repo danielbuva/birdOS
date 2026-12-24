@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SOURCE = ROOT / "launcher/menu.tsv"
 HEADER = ROOT / "launcher/menu.generated.h"
 SCREENS = ROOT / "launcher/screen-text"  # what screens and apps say, the same way
-FORMAT = r"%(?:%|[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z])"
+FORMAT = r"%(?:%|[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z)?[a-zA-Z])"
 TEXTS = ROOT / "launcher/menu-text"   # LANGUAGE.tsv: English, a tab, the same in that language
 STATE = "/storage/bird-data/Bird/state"
 

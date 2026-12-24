@@ -42,6 +42,8 @@ kit_close();
   with "no" and the next wait says it again.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
 - Volume, brightness, the power button and the lid are not the app's. They work as always.
+- **Colours are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
+- **Hints show round buttons.** `kit_help`, or `kit_hint` anywhere else, draws a button's name at the front of each part on a button.
 - **B goes back, A does it, START finishes.** Help lines are in capitals: `A OPEN   B BACK`.
 
 ## Build

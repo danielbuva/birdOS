@@ -327,6 +327,14 @@ install -m755 /recipe/bird-link.sh usr/bin/bird-link
 # The Bluetooth link's relay. bird-link starts it for one session.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-btlink /recipe/bird-btlink.c
+# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped. The guide
+# joins it once its letters are made before this step (apps/guide/build.sh).
+menu_flags=(-DMENU_NO_GUIDE)
+if [[ -f /tmp/guide/guide-font.h ]]; then menu_flags=(-I/tmp/guide /kit/apps/guide/guide.c -lm); fi
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
+    /kit/apps/notes/notes.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c "${menu_flags[@]}"
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
