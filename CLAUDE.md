@@ -3,8 +3,8 @@
 birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`, with
 [bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
-Units A, B and C are all ours for development. A and C run the build. B runs
-PaperPlane as the baseline to beat, so don't install birdOS on it unless dani says so. When the latest build proves stable it
+Units A, B and C are all ours for development. All three run birdOS (B again
+since 2026-12-24). PaperPlane's measurements stay the baseline to beat; a new one needs a card of its own. When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
 parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
 build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
