@@ -22,7 +22,6 @@ bird-bluetooth	-	ours	PID 1 once after the coldplug, Manage > Network > Bluetoot
 bird-phone	-	ours	An app or the store, for its own job	Wi-Fi for a job and the form on the phone	usr/bin/bird-phone
 bird-kiosk copy	-	remove	Nobody. Every launch path runs /flash/bird/bird-kiosk	A second copy of the compositor	usr/bin/bird-kiosk
 Audio session	-	ours	The pipewire process, at start	Session and routes inside the daemon	usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so usr/share/pipewire/bird.conf usr/share/alsa-card-profile/mixer/*/bird-*.conf
-Menu languages	-	ours	The menu, only when another language is chosen	Its words, 2 KB each	usr/share/bird-menu/*
 Import saves	-	part	Manage > Content > Saves	Already the save-import part	usr/lib/bird-import/*
 Core identities, first-use copy	-	ours	Each RetroArch launch; first start of a card	One small read for each core; seeds settings	usr/lib/bird/core-id/* usr/bin/userconfig-setup usr/lib/os-release etc/os-release
 ## Games and media

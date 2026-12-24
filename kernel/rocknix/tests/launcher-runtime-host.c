@@ -827,7 +827,7 @@ static int run_glyph_tests(void) {
                  "scaled or rotated glyph runs changed pixels");
 }
 
-/* Letters that came with a language file (docs/MENU.md, Languages). */
+/* Letters that came with a language file (docs/LANGUAGES.md). */
 static u32 lit_pixels(const char *text) {
     u32 lit = 0U;
     memset(fake_framebuffer, 0, RG34XX_FB_BYTES);

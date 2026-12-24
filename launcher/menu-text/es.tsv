@@ -1,4 +1,4 @@
-# The menu in Spanish: the English text, a tab, this language (docs/MENU.md, Languages).
+# The menu in Spanish: the English text, a tab, this language (docs/LANGUAGES.md).
 # An id and a colon before the English text is for one row or word only.
 #
 # Rows
@@ -182,3 +182,6 @@ CODE	CLAVE
 WRONG CODE	CLAVE MAL
 L1 L2 R1 R2 SELECT UNLOCKS	L1 L2 R1 R2 SELECT ABRE
 UNLOCKING ASKS FOR 4 BUTTONS	PARA ABRIR PIDE 4 BOTONES
+USE IN GAMES	USAR EN JUEGOS
+GAMES FOLLOW WHERE THEY CAN	LOS JUEGOS LO SIGUEN SI PUEDEN
+GAMES KEEP THEIR OWN LANGUAGE	CADA JUEGO CON SU IDIOMA

@@ -48,6 +48,10 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 
 ## Coming next
 
+- **More systems.** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
+  Channel F, Mega Duck, SuperGrafx, Sega Pico, Arduboy, CHIP-8, WASM-4, Uzebox,
+  Vircon32, Doom, Quake and Cave Story.
+
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
 - **First sound and first frame** without stalls or pops.
@@ -72,7 +76,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   system. Your saves stay on the first card.
 - **Better battery life** in the menu, in games and in standby.
 - **Play together.** Two handhelds link directly over Wi-Fi for two-player
-  games and the Game Boy link cable.
+  games, the Game Boy link cable and PSP multiplayer.
 - **A public release** once updates, recovery and other RG34XX-SP units and
   cards are qualified.
 - **Night light, screen colours and colour-blind filters**, applied by the screen hardware so a game loses nothing.

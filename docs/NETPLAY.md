@@ -12,19 +12,35 @@ the same game from their recent games.
 | --- | --- | --- |
 | Two players | FC (nestopia), SNES (snes9x), MD (genesis_plus_gx), MS and SG-1000 (gearsystem), PCE (beetle_pce_fast), 2600 (stella), Neo Geo, CPS1/2 and FBNeo (fbneo) | RetroArch netplay. The host's game runs on both |
 | Link cable | GB, GBC (gambatte) | Gambatte's network link. Each plays its own game and save |
+| Ad hoc | PSP (PPSSPP) | PPSSPP's own local play. Each plays its own game and save; multiplayer is chosen in the game |
 
 Not offered:
 
 | System | Why |
 | --- | --- |
-| GBA | The mGBA core has no link. gpSP has one (RFU and serial) but is no longer shipped |
-| PSP | PPSSPP has ad hoc play. Later, on PPSSPP 2.0.2, with the gaming work |
+| GBA | [Possible, not added](#game-boy-advance): needs a second core |
 | DS | DraStic has no local wireless |
-| N64, PlayStation, Dreamcast, Saturn | Netplay re-runs frames after a late press. These cores are too heavy for that here (judged, not measured) |
+| N64, PlayStation, Dreamcast, Saturn | Netplay re-runs frames after a late press, and these cores have no time to spare for that here (judged, not measured). PlayStation two-player is the likeliest to work: try it on two units before deciding |
 | PICO-8, ports, DOS | No shared link in what we ship |
 
-Whether two units keep full speed in netplay is not measured. NEOGEO, CPS and
-SNES are the likeliest to fall short.
+Whether two units keep full speed is not measured, for any kind. NEOGEO, CPS and
+SNES are the likeliest to fall short in netplay. In PSP ad hoc each handheld
+runs only its own game, so a game that is at full speed alone should stay near it.
+
+### Game Boy Advance
+
+The gpSP libretro core can do it: read at `6d362f60`, it offers the wireless
+adapter, Pokémon's third-generation cable and Advance Wars 1 and 2, through the
+same RetroArch host and connect that netplay uses here. It is GPL-2.0, has an
+ARM64 recompiler and is far lighter than mGBA, so speed is not expected to be
+the problem. Other link games would not work. In the way:
+
+1. gpSP left the build on 2026-12-22. It would come back beside mGBA, used only
+   for linked games, built and listed like any core.
+2. A linked game must use the mGBA save and hand it back. Both cores keep a raw
+   copy of the cartridge's memory, but that they read each other's Pokémon saves
+   is not proven. Nothing may be written back before it is.
+3. Only the real games can test the link.
 
 ## How it goes together
 
@@ -38,6 +54,13 @@ SNES are the likeliest to fall short.
   one game named there. Linked games use the script runner, not `bird-scope`, so
   RetroArch needs no change.
 - Leaving the game turns everything off (`bird-link stop`).
+- **Shared Wi-Fi** (Host or Join on shared Wi-Fi) is the fallback if the radio
+  cannot host: both use the network saved under Manage > Network > Wi-Fi, a
+  router's or a phone's hotspot. The guest broadcasts the code and the host
+  answers. A hotspot that keeps its clients apart will not do.
+- **PSP** changes four lines in `ppsspp.ini` (WLAN on, who serves, the server's
+  address, a fixed address for each side) and puts the old ones back after the
+  game. After a power cut they come back at the next Play > Together.
 - Both sides need the same build: netplay needs the same core and options.
   Resume, rewind, run-ahead and preemptive frames are off while linked.
 
@@ -60,14 +83,63 @@ is one file test at each launch. No port is open unless a session is running.
 
 ## Who can reach it
 
-The password is four digits. Someone nearby who wants in can guess it. While a
-session is open they could join the network: RetroArch then takes one player
-only, and nothing else of ours listens (no SSH, no file sharing). Close to a
-stranger's reach, not proof against one.
+Each session has a new four-digit code, which on the direct link is the Wi-Fi
+password. After five tries with nobody let in, the host takes the link down and
+asks for A, which opens it under a new code. A guest of ours tries twice.
+
+That stops guessing, not listening: someone who records the guest's join can
+work the code out afterwards, and join while that session is still open.
+RetroArch and the cable take one player only, and nothing else of ours listens
+(no SSH, no file sharing).
+
+On shared Wi-Fi the five tries cover finding the host. The game's own port has
+no password (RetroArch asks the player to type one), so anyone on that network
+who is quicker than the friend can take the second seat. Use a network you trust.
 
 Another device can join by hand: network `birdOS-link`, password
 `birdlink-CODE`, then RetroArch 1.22 with the same core and game, connecting to
 10.42.42.1, port 55435. Not tried. The handheld as a guest joins only a birdOS host.
+
+## Bluetooth
+
+Not built. It would be a second way to link, also where the radio cannot host
+Wi-Fi. It is added if the measurement below says it plays well.
+
+| Way | Needs | Judgment |
+| --- | --- | --- |
+| A Bluetooth channel (L2CAP), with a small relay carrying the game's connection | Our own relay program. No kernel change, no network stack | The one to build |
+| A network over Bluetooth (PAN) | `CONFIG_BT_BNEP` and `CONFIG_BRIDGE` in the kernel, BlueZ's network profile, pairing | More of everything for the same radio |
+
+The relay: the guest's game connects to this handheld, the relay carries it over
+L2CAP, the host's relay connects to the host's game. netplay and the cable need
+nothing else. PSP ad hoc needs a real network and stays Wi-Fi only.
+
+Expected, not measured: slower and less even than Wi-Fi. One radio and antenna
+serve Wi-Fi, a pad and headphones together, so a pad on either side and above
+all music to headphones will add delay. Netplay takes a late press back and
+replays, so light consoles should bear 30 to 60 ms of round trip. The cable waits
+for the other side at every byte, so it wants well under one frame (16 ms) to
+keep full speed. The first state of a big arcade game would take seconds to send.
+
+### Measure first
+
+[bird-linkprobe](../tools/system/bird-linkprobe.c) sends one small packet a
+frame and reports the round trip. It is in no build. Build it static:
+`aarch64-linux-gnu-gcc -static -O2 -mcpu=cortex-a53 -o bird-linkprobe tools/system/bird-linkprobe.c`.
+It needs no new build of birdOS on the units: copy it and
+[bird-link.sh](../tools/system/bird-link.sh) to `/storage`, and drive A and C over
+USB, since Wi-Fi is the thing under test.
+
+| Step | A | C | Note |
+| --- | --- | --- | --- |
+| 1. Wi-Fi | `bash bird-link.sh host 1234`, then `./bird-linkprobe serve udp` | `bash bird-link.sh join 1234`, then `./bird-linkprobe ping udp 10.42.42.1` | This also answers whether the chip can host. Then `bash bird-link.sh stop` on both |
+| 2. Bluetooth | `bird-bluetooth on`, `./bird-linkprobe serve bt` (prints its address) | `bird-bluetooth on`, `./bird-linkprobe ping bt ADDRESS` | If it cannot connect, that is a finding: note the error |
+| 3. Under load | 2 again | with a pad connected to C | |
+| 4. | 2 again, with headphones playing on A | | |
+
+Each run is 30 s; do three. Offer Bluetooth if, in step 3, p95 is under 50 ms and
+under 1 in 100 packets take over two frames. Offer it for the cable only if p50
+is under 16 ms.
 
 ## The link cable patch
 
@@ -86,6 +158,8 @@ Gambatte's link from working in RetroArch here:
   Gambatte and a test ROM of ours: over the cable both bytes arrived, waiting by
   interrupt and by polling. Over netplay the guest joined, got the host's state
   and left its own save untouched.
+- PSP ad hoc, shared Wi-Fi and Bluetooth have met no real PPSSPP session, no
+  second machine and no radio. The probe's Wi-Fi half ran on one computer.
 
 ## On a handheld
 
@@ -101,3 +175,6 @@ cards' saves first.
 | N5 | Pull the plug on one side: switch C off mid-game | A frozen game on A, or a damaged save |
 | N6 | Leave the game, and cancel from each waiting screen | `rfkill` still unblocked, `iwd` still running, or ordinary Wi-Fi broken after |
 | N7 | Boot and menu times with `bird-bench.py` | Any change |
+| N8 | Join with a wrong code five times | The host stays open, or a right code is locked out before that |
+| N9 | Both on one Wi-Fi: Host and Join on shared Wi-Fi, one netplay and one cable game | Not found, or ordinary Wi-Fi broken after |
+| N10 | PSP: host and join, open the game's ad hoc menu, play, leave | They don't see each other, speed below playing alone, or `ppsspp.ini` changed after |

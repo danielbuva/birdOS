@@ -1,4 +1,4 @@
-# The menu in German: the English text, a tab, this language (docs/MENU.md, Languages).
+# The menu in German: the English text, a tab, this language (docs/LANGUAGES.md).
 # An id and a colon before the English text is for one row or word only.
 #
 # Rows
@@ -182,3 +182,6 @@ CODE	CODE
 WRONG CODE	FALSCH
 L1 L2 R1 R2 SELECT UNLOCKS	L1 L2 R1 R2 SELECT ÖFFNET
 UNLOCKING ASKS FOR 4 BUTTONS	ZUM ÖFFNEN: 4 TASTEN
+USE IN GAMES	AUCH IM SPIEL
+GAMES FOLLOW WHERE THEY CAN	SPIELE FOLGEN, WENN SIE KÖNNEN
+GAMES KEEP THEIR OWN LANGUAGE	SPIELE BEHALTEN IHRE SPRACHE

@@ -175,7 +175,7 @@ static void words_start(void)
         return;
     done = true;
     if (!folder)
-        folder = "/usr/share/bird-words";
+        folder = "/storage/bird-data/Bird/languages";
     if (chosen)
         snprintf(code, sizeof(code), "%s", chosen);
     else {
@@ -186,16 +186,13 @@ static void words_start(void)
             fclose(file);
         }
     }
-    code[strcspn(code, "\r\n")] = 0;
+    code[strcspn(code, "\r\n ")] = 0;
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
-    snprintf(path, sizeof(path), "%s/%s", folder, code);
-    char *words = whole(path, &size);
-    if (!words)
-        return;
-    words_use(words, size);
-    snprintf(path, sizeof(path), "%s/glyphs.txt", folder);
-    words_glyphs = whole(path, &size);
+    snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    char *file = whole(path, &size);
+    if (file && !words_file(file, size))
+        free(file);
 }
 
 const char *kit_word(const char *english)

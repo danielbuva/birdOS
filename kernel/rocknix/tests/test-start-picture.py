@@ -97,10 +97,12 @@ class Wallpaper(unittest.TestCase):
             second = t.packed([t.entry("late", 0o100644, other)])
             return first + bytes(-len(first) % 512) + second
         noise = random.Random(3).randbytes
-        old, late = two(noise(1000), noise(3000)), two(noise(1100), noise(2000))
-        self.assertLess(len(late), len(old))  # Smaller as a whole,
-        self.assertFalse(t.fits(old, late))  # but the first piece grew.
-        self.assertTrue(t.fits(old, two(noise(900), noise(3000))[:len(old)]))
+        rest, small = noise(3000), noise(900)
+        old = two(noise(1000), rest)
+        grown = two(noise(1100), rest[:2000])
+        self.assertLess(len(grown), len(old))  # Smaller as a whole,
+        self.assertFalse(t.fits(old, grown))  # but the piece with the picture grew.
+        self.assertTrue(t.fits(old, two(small, rest)))
         base, content = t.fitted(archive("v1"), PHOTO)
         for (ours, _), (new, _) in zip(t.pieces(archive("v1")), t.pieces(content)):
             self.assertLessEqual(len(new), len(ours))
