@@ -110,6 +110,14 @@ if [ "$early_tables" = 1 ]; then
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
         /recipe/early-tables.c -o usr/sbin/bird-tables
 fi
+# Reads asked for as soon as /storage is open, by the call in mount-storage.sh:
+# 1 for bird-ready's small files, 2 for the menu's shell (bash) behind them, 0 for none.
+early_warm=2
+if [ "$early_warm" != 0 ]; then
+    "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
+        -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
+        -DBIRD_WARM="$early_warm" /recipe/early-warm.c -o usr/sbin/bird-warm
+fi
 "${CROSS_COMPILE}strip" usr/lib/libc.so usr/sbin/{fsck.fat,fsck.vfat,blkid}
 for f in usr/lib/libc.so usr/bin/busybox usr/sbin/fsck.fat; do
     elf=$(readelf -W -l -d --dyn-syms "$f")
