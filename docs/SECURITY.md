@@ -20,7 +20,7 @@ Ranked by what it could have cost.
 
 | | Fault | Who could use it | Now |
 | --- | --- | --- | --- |
-| 1 | RetroArch took commands from the network, without a password, while a game ran with Wi-Fi on | Anyone on the same Wi-Fi | It listens to the handheld itself only. The source patch is tested; no full build has been made with it |
+| 1 | RetroArch took commands from the network, without a password, while a game ran with Wi-Fi on | Anyone on the same Wi-Fi | It listens to the handheld itself only. The changed call is tested by itself. The first patch did not fit our RetroArch source and was repaired the same day; the build has to show the port closed |
 | 2 | In file sharing, recorded requests worked again once enough new pages had pushed the old page out | Someone recording the same Wi-Fi | A page is never forgotten. The 257th needs a new code |
 | 3 | In file sharing, a dropped upload could still write into the file that followed it | A person with the code, or bad luck | An upload loses its file the moment it is dropped |
 | 4 | Sync sent a password unencrypted to an internet address without asking | Anyone on the way | It always asks, unless the name is one of a home network |
