@@ -33,14 +33,11 @@ sys.path.insert(0, str(HERE))
 import locked
 
 IMAGE = "bird-source:2025.02.20"
-# Inputs whose programs the image ships without any source for them. While
-# this holds, the bundle is incomplete.
-UNSOURCED = {
-    "providers/compat.tar.gz": "the image ships ROCKNIX's prebuilt legacy libraries, GPL and LGPL ones "
-                               "among them, and no source for them is collected (docs/ALPHA_SOURCE_OFFER.md)",
-}
+# Prebuilt libraries: their sources are locked apart, library by library.
+COMPAT = "providers/compat.tar.gz"
 # Locked inputs that are not source. They stay out of the bundle.
 NOT_SOURCE = {
+    COMPAT: "prebuilt libraries of Ubuntu 19.10 and ROCKNIX; their sources are under locked/providers/compat/",
     "providers/drastic.tar.gz": "DraStic by Exophase: a closed program, no source exists to offer",
     "providers/PortMaster.zip": "PortMaster's release; its scripts' source is PortMaster-GUI.tgz",
     "providers/koreader.zip": "PortMaster's KOReader port: not part of the image",
@@ -116,12 +113,52 @@ class Bundle:
         self.missing.append(f"{what}\t{why}")
 
 
+def compat_sources(bundle, recipe, inputs, fetch, item):
+    """Every library the image takes from the prebuilt archive must be one
+    compat.tsv knows, and the source of each must be here."""
+    archive = inputs/COMPAT
+    if not archive.is_file() and fetch:
+        try:
+            download(item["url"], archive, item["sha256"])
+        except (OSError, ValueError) as error:
+            bundle.lack(COMPAT, f"could not fetch {item['url']}: {error}")
+    libraries, sources = locked.compat(recipe)
+    known = {row["name"]: row for row in libraries}
+    if not archive.is_file() or sha256(archive) != item["sha256"]:
+        bundle.lack(COMPAT, "not in the inputs directory with the locked digest")
+    else:
+        with tarfile.open(archive, "r|gz") as packed:
+            for member in packed:
+                name = member.name.rsplit("/", 1)[-1]
+                # install-providers.sh leaves the archive's SDL2 out.
+                if not member.isreg() or name.startswith("libSDL2-2.0.so.0"):
+                    continue
+                digest = hashlib.sha256(packed.extractfile(member).read()).hexdigest()
+                if known.get(name, {}).get("sha256") != digest:
+                    bundle.lack("compat/"+name, "compat.tsv does not say where this library comes from")
+    for row in libraries:
+        if not locked.compat_files(sources, row["source"], row["version"]):
+            bundle.lack("compat/"+row["name"], f"compat.lock has no {row['source']} {row['version']}")
+    for name, lock in sorted(sources.items()):
+        path = inputs/"providers/compat"/name
+        if not path.is_file() and fetch:
+            try:
+                download(lock["url"], path, lock["sha256"])
+            except (OSError, ValueError) as error:
+                bundle.lack("compat/"+name, f"could not fetch {lock['url']}: {error}")
+                continue
+        if not path.is_file() or sha256(path) != lock["sha256"]:
+            bundle.lack("compat/"+name, "not in the inputs directory with the locked digest")
+            continue
+        bundle.add("locked/providers/compat/"+name, path, "see its debian/copyright or Copyright",
+                   lock["url"])
+
+
 def locked_inputs(bundle, recipe, inputs, caches, fetch):
     reviewed = locked.reviews(recipe)
     for key, item in sorted(locked.entries(recipe).items()):
-        if key in UNSOURCED:
-            bundle.lack(key, UNSOURCED[key])
-            continue
+        if key == COMPAT:
+            compat_sources(bundle, recipe, inputs, fetch, item)
         if key in NOT_SOURCE:
             bundle.note("locked/"+key, NOT_SOURCE[key])
             continue

@@ -127,8 +127,41 @@ class SourceBundle(Repo):
         self.assertIn("INCOMPLETE", (self.temp/"out/README.md").read_text())
         self.assertTrue(made.missing)
 
-    def test_libraries_without_source_are_missing(self):
-        self.assertIn("providers/compat.tar.gz", bundle.UNSOURCED)
+    def compat(self, listed, source=b"source"):
+        """A prebuilt library archive beside the source compat.tsv names for it."""
+        sha = tgz(self.inputs/bundle.COMPAT, {"libx.so.1": b"binary", "libSDL2-2.0.so.0": b"left out"})
+        (self.recipe/"providers.sources").write_text(
+            f"{sha} compat.tar.gz https://example.org/compat.tar.gz\n")
+        (self.recipe/"compat.tsv").write_text(
+            f"libx.so.1\t{hashlib.sha256(listed).hexdigest()}\tlibx1\t1.0-1\tx\t1.0-1\n")
+        (self.inputs/"providers/compat").mkdir(exist_ok=True)
+        (self.inputs/"providers/compat/x_1.0.orig.tar.gz").write_bytes(source)
+        (self.recipe/"compat.lock").write_text(
+            f"{hashlib.sha256(b'source').hexdigest()} x_1.0.orig.tar.gz https://example.org/x_1.0.orig.tar.gz\n")
+        # The bundle reads the recipe of a commit, not the working tree.
+        for args in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.org",
+                                     "-c", "commit.gpgsign=false", "commit", "-qm", "compat"]):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True, stdout=subprocess.DEVNULL)
+        return self.make()
+
+    def test_prebuilt_libraries_travel_with_their_source(self):
+        made = self.compat(b"binary")
+        self.assertFalse([m for m in made.missing if "compat" in m])
+        self.assertTrue((self.temp/"out/locked/providers/compat/x_1.0.orig.tar.gz").is_file())
+        self.assertFalse((self.temp/"out/locked/providers/compat.tar.gz").exists())
+
+    def test_a_library_nobody_traced_is_missing(self):
+        made = self.compat(b"another binary", b"changed")
+        text = "\n".join(made.missing)
+        self.assertIn("compat/libx.so.1", text)
+        self.assertIn("compat/x_1.0.orig.tar.gz", text)
+
+    def test_every_traced_library_has_locked_source_and_a_notice(self):
+        libraries, sources = locked.compat(SYSTEM)
+        self.assertGreater(len(libraries), 40)
+        for row in libraries:
+            files = locked.compat_files(sources, row["source"], row["version"])
+            self.assertTrue([n for n in files if ".orig." not in n and not n.endswith(".dsc")], row)
 
 
 class Notices(Repo):
