@@ -28,11 +28,11 @@
 
 /* The order of model.blood's actions (replay.blood, act()). */
 enum { START, PLAY, IN_GAME, LEAVE, LEAVE_SYNC, CRASH, WRITE_OK, WRITE_FAIL, FILL_0, FILL_1, FILL_2,
-       BATTERY_DIES, POWER_OFF, INTERVAL, LEAVE_CUT, WRITE_CUT, SYNC_CUT };
+       BATTERY_DIES, POWER_OFF, INTERVAL, LEAVE_CUT, WRITE_CUT, SYNC_CUT, LEAVE_LATE };
 
 /* ---- The card: too full for a state (1) or for anything (2). A cut ends the
  * process at one of its steps, as a kill does. ---- */
-static struct { int full, cut; } *sim;
+static struct { int full, cut, stuck; } *sim;
 static int settling = -1, go = -1;
 
 static void step(void)
@@ -63,12 +63,12 @@ static ssize_t sim_write(int fd, const void *data, size_t n)
 static int sim_rename(const char *a, const char *b) { step(); return rename(a, b); }
 static int sim_unlink(const char *a) { step(); return unlink(a); }
 static int sim_fsync(int fd) { (void)fd; step(); return 0; }
-/* Only bird_state_settle() sleeps: let the writer have its turn. */
+/* Only bird_state_settle() sleeps: let the writer have its turn, unless it is stuck. */
 static int sim_usleep(unsigned us)
 {
    char c = 'w';
    (void)us;
-   if (settling < 0)
+   if (settling < 0 || sim->stuck)
       return 0;
    assert(write(settling, &c, 1) == 1 && read(go, &c, 1) == 1);
    return 0;
@@ -354,7 +354,10 @@ static void play(int in, int out)
             break;
          case INTERVAL: interval(); break;
          case LEAVE_CUT: case SYNC_CUT: sim->cut = cmd[1]; leave_game(cmd[0] == SYNC_CUT); _exit(0);
-         case LEAVE: case LEAVE_SYNC: leave_game(cmd[0] == LEAVE_SYNC); _exit(0);
+         case LEAVE: case LEAVE_SYNC: case LEAVE_LATE:
+            sim->stuck = cmd[0] == LEAVE_LATE;
+            leave_game(cmd[0] != LEAVE);
+            _exit(0);
          default: _exit(0);
       }
    }
@@ -401,6 +404,10 @@ static int claims(struct claim *list)
       list[n].at = st.st_mtim;
       snprintf(name, sizeof(name), "run/%s/superseded", e->d_name);
       if (k && !access(name, F_OK))
+         list[n].st = 4;
+      /* Nobody reads a copy without its path. */
+      snprintf(name, sizeof(name), "run/%s/0.path", e->d_name);
+      if (access(name, F_OK))
          list[n].st = 4;
       n++;
    }
@@ -597,9 +604,12 @@ int main(int argc, char **argv)
       }
       else
       {
-         int what = pick < 65 && trouble ? LEAVE_CUT : pick < 67 && trouble && !waiting ? SYNC_CUT : pick < 70 && !waiting ? LEAVE_SYNC : LEAVE;
-         tell(what, 1 + rand_r(&seed) % 25);
-         sim->cut = 0;
+         int what = pick < 65 && trouble ? LEAVE_CUT : pick < 69 && trouble && !waiting ? SYNC_CUT : pick < 66 ? LEAVE_LATE :
+                    pick < 72 && !waiting ? LEAVE_SYNC : LEAVE;
+         if (what == LEAVE_LATE && !waiting)
+            what = LEAVE_SYNC;
+         tell(what, 1 + rand_r(&seed) % 40);
+         sim->cut = sim->stuck = 0;
          clear(false);
          say(what);
       }

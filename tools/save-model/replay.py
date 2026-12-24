@@ -72,7 +72,7 @@ def main():
         out += ['    ""', "}"]
         out += [f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: a rule less is noticed" {',
-                f"    for how: u8 in 1..7u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
+                f"    for how: u8 in 1..9u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
         shutil.copytree(HERE, tmp / "model", ignore=shutil.ignore_patterns("*_tests.blood", "exfat-cut", "__pycache__"))
         (tmp / "model/logs.blood").write_text("\n".join(out) + "\n")
         print(f"{len(logs)} logs, {sum(len(x.splitlines()) - 1 for x in logs)} events")
