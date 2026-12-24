@@ -73,6 +73,15 @@ static const struct service services[] = {
     { .name = "needs-bus", .kind = SIMPLE, .on_demand = true, .after = "bus", .requires = "bus",
       .argv = SH("[ -e $T/bus-ready ] && exec sleep 100") },
 #ifndef BIRD_INIT_GUEST
+    /* Never ends. The next one waits for it 0.4 s, and it is left running. */
+    { .name = "hangs", .kind = ONESHOT, .wait_ms = 400, .argv = SH("exec sleep 100") },
+    { .name = "after-hangs", .kind = ONESHOT, .after = "hangs", .argv = SH(MARK("after-hangs")) },
+    /* Ends after its limit. */
+    { .name = "late", .kind = ONESHOT, .wait_ms = 200, .argv = SH("sleep 1") },
+    { .name = "after-late", .kind = ONESHOT, .after = "late", .argv = SH("echo x >>$T/after-late") },
+    /* Ends in time: its limit starts nothing twice. */
+    { .name = "in-time", .kind = ONESHOT, .wait_ms = 400, .argv = SH("sleep 0.1") },
+    { .name = "after-in-time", .kind = ONESHOT, .after = "in-time", .argv = SH("echo x >>$T/after-in-time") },
     /* Up once its name is on the bus, asked through a fake dbus-send. */
     { .name = "named", .kind = SIMPLE, .on_demand = true, .ready_bus = "test.named",
       .argv = SH("sleep 0.3; " MARK("name-test.named") "; exec sleep 100") },

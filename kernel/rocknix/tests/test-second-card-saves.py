@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([CC, *CFLAGS, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"', f'-DPART_SCREEN="{tmp}/screen"',
-                    f'-DSECOND_DISK="{tmp}/disk"', f'-DSECOND_ATTACH="{tmp}/attach"', f"-I{tmp}", "-o", client,
+                    f'-DSECOND_DISK="{tmp}/disk"', f'-DSECOND_ATTACH="{tmp}/attach"', "-DSECOND_SECONDS=1", f"-I{tmp}", "-o", client,
                     ROOT/"tools/system/bird-scope.c", *LIBS], check=True)
     (tmp/"cut.c").write_text(CUT)
     subprocess.run([CC, "-shared", "-fPIC", "-o", shim, tmp/"cut.c", "-ldl"], check=True)
@@ -211,4 +211,11 @@ with tempfile.TemporaryDirectory() as tmp:
     put(tmp/"late", "game")
     code, text, left = choose("SNES/.sd2/snes/Late.sfc")
     assert (roms/"SNES/.sd2/snes/Late.sfc").exists() and not text and left, (code, text)
+    # A card that doesn't answer: the menu comes back all the same.
+    (roms/"SNES/.sd2/snes/Late.sfc").unlink()
+    (tmp/"attach").write_text("#!/bin/sh\nexec sleep 25\n")
+    began = time.monotonic()
+    code, text, left = choose("SNES/.sd2/snes/Late.sfc")
+    assert code == 1 and "NO ANSWER FROM CARD 2" in text and not left, (code, text)
+    assert 1 <= time.monotonic() - began < 10
 print("PASS saves of games on a second card")

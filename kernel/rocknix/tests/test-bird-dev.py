@@ -250,7 +250,8 @@ def main():
             shutil.rmtree(root / "sys/class/input/input9")
             wait("udevd to stop", lambda: "systemctl stop systemd-udevd" in calls())
             assert "udevadm settle -t 0" in calls()
-            assert not (root / "udevd-active").exists()
+            # The fake writes down the call before it acts.
+            wait("its end", lambda: not (root / "udevd-active").exists())
         finally:
             watcher.kill()
             watcher.wait()
