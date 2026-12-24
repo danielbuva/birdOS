@@ -382,6 +382,14 @@
     "moves": true,
     "about": "Starlings at dusk fly into the shape of what you pick"
    },
+   "skylark": {
+    "picture": "looks/skylark.jpg",
+    "clip": "looks/skylark.mp4",
+    "measured": null,
+    "like": "a simple row under a big sky",
+    "moves": false,
+    "about": "One row over still water, under a sky that is the time of day"
+   },
    "shrike": {
     "picture": "looks/shrike.jpg",
     "clip": "looks/shrike.mp4",

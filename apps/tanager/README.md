@@ -70,7 +70,7 @@ letters and icons.
 **Contract check** (`tools/frontend/check.py`, emulated handheld, Ubuntu 6.8 arm64 kernel): passes with
 `araaa=10 uaa=22 uarra=11`, with 0 wake-ups in each 4 quiet seconds.
 
-**Not tried:** a handheld, another language, the menu lock's code screen. Its own menu sounds are not made.
+**Not tried:** a handheld, another language, the menu lock's code screen.
 
 ## Legal
 
@@ -91,3 +91,7 @@ python3 -B tools/look/demo.py tanager /tmp/out   # film the real menu on a compu
 sh tools/look/build.sh tanager /tmp/tn           # both programs
 sh apps/tanager/build.sh FOLDER                  # then pack it, as for xmbird
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
