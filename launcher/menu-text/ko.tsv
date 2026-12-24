@@ -1,0 +1,158 @@
+# The menu in Korean: the English text, a tab, this language (docs/MENU.md, Languages).
+# An id and a colon before the English text is for one row or word only.
+#
+# Rows
+HOME	홈
+PLAY	게임
+LISTEN	듣기
+READ	읽기
+WATCH	보기
+CREATE	만들기
+TOOLS	도구
+RECENT	최근
+MANAGE	관리
+QUIT	종료
+FAVORITES	즐겨찾기
+SYSTEMS	기종
+PORTS	이식작
+ART	아트
+MUSIC	음악
+WRITING	글쓰기
+CONTENT	콘텐츠
+SOFTWARE	소프트웨어
+APPEARANCE	화면 꾸미기
+HARDWARE	하드웨어
+NETWORK	네트워크
+SYSTEM	시스템
+SLEEP	절전
+RESTART	다시 시작
+SHUTDOWN	전원 끄기
+INSTALLED	설치됨
+PORTMASTER	PORTMASTER
+SAVES	저장 데이터
+RECENT LIST	최근 목록
+UPDATES	업데이트
+HOME TILES	홈 타일
+PICTURES	그림
+THEMES	테마
+DISPLAY	화면
+INPUT TESTER	버튼 테스트
+BATTERY	배터리
+WI-FI	WI-FI
+BLUETOOTH	블루투스
+LANGUAGE	언어
+INFORMATION	정보
+DIAGNOSTICS	진단
+IMPORT SAVES	저장 가져오기
+TILE 1	타일 1
+TILE 2	타일 2
+TILE 3	타일 3
+TILE 4	타일 4
+TILE 5	타일 5
+TILE 6	타일 6
+TILE 7	타일 7
+TILE 8	타일 8
+TILE 9	타일 9
+MENU DIMMING	화면 어둡게
+CHARGE LIMIT	충전 제한
+PASSTHROUGH	직접 전원
+RED LIGHT AT	빨간불
+POWER	전원 모드
+AUTO SLEEP	자동 절전
+OFF AFTER	자동 끄기
+RESUME GAME	이어하기
+STORAGE	저장 공간
+CARD 2	SD 2
+RAM RESERVE	RAM 예약
+LICENSES	라이선스
+PROBLEM REPORT	문제 보고
+#
+# The values of the settings
+9	9
+18	18
+36	36
+ON	켜기
+OFF	끄기
+BALANCED	균형
+PERFORMANCE	성능
+SAVER	절전
+5 MIN	5분
+10 MIN	10분
+15 MIN	15분
+30 MIN	30분
+35%	35%
+40%	40%
+45%	45%
+50%	50%
+5%	5%
+10%	10%
+15%	15%
+20%	20%
+25%	25%
+30%	30%
+1 HOUR	1시간
+4 HOURS	4시간
+BESIDE	옆
+BEHIND	배경
+IN ROWS	줄마다
+#
+# The line under the list
+THE LAST 9 THINGS YOU OPENED	최근에 연 9개
+THE LAST 18 THINGS YOU OPENED	최근에 연 18개
+THE LAST 36 THINGS YOU OPENED	최근에 연 36개
+NO LIST, NO MENU BUTTON	목록도 메뉴 버튼도 없음
+THE MENU DIMS AFTER A MINUTE	1분 뒤 화면이 어두워짐
+THE MENU STAYS LIT	화면이 계속 밝음
+FROM THE NEXT GAME	다음 게임부터
+FASTEST GRAPHICS, NEXT GAME	최고 성능, 다음 게임부터
+LONGER BATTERY, NEXT GAME	배터리 절약, 다음 게임부터
+GREEN ABOVE IT, RED FROM IT	이상 초록, 이하 빨강
+THE MENU STAYS AWAKE	메뉴는 잠들지 않음
+THE IDLE MENU SLEEPS, NO CABLE	대기 시 절전, 케이블 없을 때
+ASLEEP, THEN SAVES AND IS OFF	절전 후 저장하고 꺼짐
+STARTS WHERE POWER OFF LEFT IT	껐던 곳에서 다시 시작
+STARTS IN THE MENU	메뉴에서 시작
+CHARGING STOPS HERE	여기서 충전 멈춤
+ON RUNS FROM USB, NO CHARGING	켜면 USB 전원, 충전 안 함
+A GAME'S PICTURE, LIST AT LEFT	목록 옆에 게임 그림
+A GAME'S PICTURE BEHIND IT	목록 뒤에 게임 그림
+SMALL, BESIDE EVERY NAME	이름마다 작은 그림
+ONLY THE LIST	목록만
+SWAPS PLACES IF IT HAS A TILE	이미 있으면 자리 바꿈
+#
+# What the menu says besides its rows
+LOADING	불러오는 중
+SELECT	선택
+CHANGE	변경
+OPEN	열기
+word.play:PLAY	실행
+CANCEL	취소
+BACK	뒤로
+PAGE	쪽
+FAV	찜
+DEL	삭제
+REPLACE	교체
+KEEP	유지
+QUEUED	대기 중
+PLAYER	명
+PLAYERS	명
+NONE	없음
+PUT IN A CARD WITH GAMES	게임이 든 카드를 넣으세요
+READING	읽는 중
+ITS GAMES APPEAR BY THEMSELVES	게임이 저절로 나타납니다
+FILES	개 파일
+IN THE LISTS WITH CARD 1	SD 1과 함께 목록에
+SOME LEFT OUT, SEE REPORT.TXT	일부 제외, REPORT.TXT
+SAME GAMES	같은 게임
+CARD 1 HAS THEM ALL	SD 1에 모두 있음
+NO GAMES	게임 없음
+NEEDS FOLDERS LIKE SNES OR GBA	SNES, GBA 같은 폴더 필요
+UNREADABLE	읽을 수 없음
+NEEDS EXFAT, FAT32 OR EXT4	EXFAT, FAT32, EXT4 필요
+DAMAGED	손상됨
+CHECK IT ON A COMPUTER	컴퓨터에서 확인하세요
+TOO MANY	너무 많음
+TOO MANY GAMES FOR ONE LIST	한 목록에 담기엔 너무 많음
+KEEPS HEAVY GAMES SMOOTH	무거운 게임도 부드럽게
+SETTING NOT SAVED	설정을 저장하지 못함
+BATTERY SERVICE UNAVAILABLE	배터리 정보를 쓸 수 없음
