@@ -3,14 +3,17 @@
 //
 //   refresh-look                          one minute at 52 MHz (120 Hz)
 //   refresh-look --home 26000:826x527 --look 52000:826x527 --swaps 20 --seconds 3
+//   refresh-look --console                each console's rate, 8 seconds apiece
 //
 // A mode is named by its pixel clock in kHz and its totals, never by its place
-// in the list. Any button on the handheld ends it at once. So do a signal, an
+// in the list. A mode that isn't listed may be asked for if it only moves mode
+// 0's front porches at 26 MHz: the kernel retimes to it with the panel on
+// (h700-retime.patch), so no build with those modes in it is needed. Any button on the handheld ends it at once. So do a signal, an
 // error, a crash of the drawing half and the time limit: one process draws,
 // the other only waits and puts the old mode back.
 //
 // The menu must be on screen, with no game or app running. Prints one JSON
-// line. Build and use: README.md, docs/HANDHELD_CHECKS.md B5b and B5c.
+// line. Build and use: README.md, docs/HANDHELD_CHECKS.md B5, B5b and B5c.
 #define _GNU_SOURCE
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
@@ -39,8 +42,19 @@
 #define PANEL_ID "/sys/bus/spi/devices/spi0.0/panel_id"
 #define MAX_MODES 64
 #define MAX_FLIPS 40000
+#define MAX_LOOKS 8
+#define LIT_KHZ 26000
+/* Mode 0 of the panel, and how far its front porches may move: the bounds
+ * panel-timing.py picks a console's record within. */
+#define LIT_HTOTAL 813
+#define LIT_VTOTAL 533
 
 struct want { unsigned khz, htotal, vtotal; };
+/* panel-timing.py's record for each console rate kernel.sh matches: GB and GBA,
+ * SNES, Mega Drive, DS, 50 Hz PAL and PAL Mega Drive. */
+static const struct want console[] = {
+    { LIT_KHZ, 826, 527 }, { LIT_KHZ, 824, 525 }, { LIT_KHZ, 811, 535 },
+    { LIT_KHZ, 820, 530 }, { LIT_KHZ, 828, 628 }, { LIT_KHZ, 829, 631 } };
 struct screen { struct drm_mode_create_dumb dumb; uint32_t fb, *pixels; };
 /* What one stay at a mode looked like. */
 struct stay { int flips, missed; double min, p50, p99, max, dark; };
@@ -52,6 +66,9 @@ static struct drm_mode_modeinfo modes[MAX_MODES];
 static unsigned mode_count;
 static struct screen screens[2][2];           /* two pictures for each mode */
 static double gaps[MAX_FLIPS];
+static struct drm_mode_modeinfo made[MAX_LOOKS + 1];
+static unsigned made_count;
+static bool made_a_mode;
 
 static int fail(const char *what)
 {
@@ -78,6 +95,31 @@ static const struct drm_mode_modeinfo *find(struct want want)
             modes[i].vtotal == want.vtotal && modes[i].hdisplay == W && modes[i].vdisplay == H)
             return &modes[i];
     return NULL;
+}
+
+/* A listed mode, or mode 0 with only its front porches moved. */
+static const struct drm_mode_modeinfo *find_or_make(struct want want)
+{
+    const struct drm_mode_modeinfo *listed = find(want);
+    if (listed)
+        return listed;
+    const struct drm_mode_modeinfo *lit = find((struct want){ LIT_KHZ, LIT_HTOTAL, LIT_VTOTAL });
+    int across = (int)want.htotal - LIT_HTOTAL, down = (int)want.vtotal - LIT_VTOTAL;
+    if (!lit || want.khz != LIT_KHZ || across < -8 || across > 32 || down < -8 || down > 160 ||
+        made_count >= MAX_LOOKS + 1)
+        return NULL;
+    struct drm_mode_modeinfo *m = &made[made_count++];
+    *m = *lit;
+    m->hsync_start += across;
+    m->hsync_end += across;
+    m->htotal += across;
+    m->vsync_start += down;
+    m->vsync_end += down;
+    m->vtotal += down;
+    m->vrefresh = (uint32_t)(hz(m) + 0.5);
+    m->type = DRM_MODE_TYPE_USERDEF;
+    made_a_mode = true;
+    return m;
 }
 
 /* The display tree lists 120 Hz whatever panel is fitted, so the list proves
@@ -157,11 +199,12 @@ static void box(struct screen *s, int x, int y, int w, int h, uint32_t color)
             s->pixels[j * (int)(s->dumb.pitch / 4) + i] = color;
 }
 
+/* Four digits: the refresh in hundredths of a hertz, so 5973 is 59.73 Hz. */
 static void number(struct screen *s, int x, int y, unsigned value)
 {
     static const uint16_t digit[] = { 075557, 026227, 071747, 071717, 055711,
                                       074717, 074757, 071111, 075757, 075717 };
-    for (int place = 2; place >= 0; place--, value /= 10)
+    for (int place = 3; place >= 0; place--, value /= 10)
         for (int bit = 0; bit < 15; bit++)
             box(s, x + place * 64 + bit % 3 * 16, y + bit / 3 * 16, 16, 16,
                 digit[value % 10] >> (14 - bit) & 1 ? 0xffffff : 0);
@@ -179,6 +222,7 @@ static void draw_still(struct screen *s, unsigned rate)
         box(s, 40 + i * 80, 20, 80, 60, color[i]);
     for (int i = 0; i < 640; i++)
         box(s, 40 + i, 80, 1, 30, (uint32_t)(i * 255 / 639) * 0x010101);
+    box(s, 40, 130, 4 * 64, 5 * 16, 0);
     number(s, 40, 130, rate);
 }
 
@@ -274,8 +318,8 @@ static void print_stay(const char *name, const struct drm_mode_modeinfo *mode, c
            s->flips, s->missed, s->min, s->p50, s->p99, s->max, s->dark);
 }
 
-static int draw(const struct drm_mode_modeinfo *home, const struct drm_mode_modeinfo *look,
-                double seconds, int swaps)
+static int draw(const struct drm_mode_modeinfo *home, const struct drm_mode_modeinfo *const looks[],
+                unsigned count, double seconds, int swaps)
 {
     struct stay s;
     int end = 0;
@@ -283,15 +327,19 @@ static int draw(const struct drm_mode_modeinfo *home, const struct drm_mode_mode
         struct screen *one = &screens[i / 2][i % 2];
         if (!make_screen(one))
             return fail("no memory for the picture");
-        draw_still(one, (unsigned)(hz(i / 2 ? look : home) + 0.5));
+        draw_still(one, (unsigned)(hz(i / 2 ? looks[0] : home) * 100 + 0.5));
     }
     printf("{\"stays\":[");
-    for (int i = 0; !end && i <= swaps * 2; i++) {
-        const struct drm_mode_modeinfo *mode = i & 1 ? look : home;
+    for (int i = 0; !end && i <= swaps * (int)count * 2; i++) {
+        const struct drm_mode_modeinfo *mode = i & 1 ? looks[i / 2 % count] : home;
+        /* The other pair is on the screen, so these two can be drawn again. */
+        for (int k = 0; count > 1 && i & 1 && k < 2; k++)
+            draw_still(&screens[1][k], (unsigned)(hz(mode) * 100 + 0.5));
         end = stay(mode, screens[i & 1], i & 1 ? seconds : seconds < 3 ? seconds : 3, &s);
         if (i)
             putchar(',');
         print_stay(i & 1 ? "look" : "home", mode, &s);
+        fflush(stdout);
     }
     printf("],\"end\":\"%s\"", end < 0 ? "error" : end ? "button" : "done");
     fflush(stdout);
@@ -310,20 +358,28 @@ int main(int argc, char **argv)
     struct want home = { 26000, 813, 533 }, look = { 52000, 813, 533 };
     char fixed_pad[32];
     const char *pad_path = fixed_pad;
-    double seconds = 60;
+    double seconds = 0;
     int swaps = 1;
+    bool consoles = false;
     snprintf(fixed_pad, sizeof(fixed_pad), "/dev/input/event%u", BIRD_DEVICE_INPUT_PREFERRED_EVENT);
     for (int i = 1; i < argc; i += 2) {
         const char *value = i + 1 < argc ? argv[i + 1] : "";
         bool ok = false;
+        if (!strcmp(argv[i], "--console")) {
+            consoles = true;
+            i--;                                /* it takes no value */
+            continue;
+        }
         if (!strcmp(argv[i], "--home")) ok = parse(value, &home);
         else if (!strcmp(argv[i], "--look")) ok = parse(value, &look);
         else if (!strcmp(argv[i], "--seconds")) ok = (seconds = atof(value)) >= 0.1 && seconds <= 300;
         else if (!strcmp(argv[i], "--swaps")) ok = (swaps = atoi(value)) >= 1 && swaps <= 100;
         else if (!strcmp(argv[i], "--pad")) ok = *(pad_path = value) != 0;
         if (!ok)
-            return fail("usage: refresh-look [--home KHZ:HxV] [--look KHZ:HxV] [--seconds N] [--swaps N] [--pad DEVICE]"), 2;
+            return fail("usage: refresh-look [--home KHZ:HxV] [--look KHZ:HxV] [--console] [--seconds N] [--swaps N] [--pad DEVICE]"), 2;
     }
+    if (!seconds)
+        seconds = consoles ? 8 : 60;
 
     char name[64] = {0};
     pad = open(pad_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
@@ -331,11 +387,19 @@ int main(int argc, char **argv)
         return fail("the built-in buttons are not there, so nobody could stop it");
     if (!open_panel())
         return fail("the built-in panel is not showing a picture");
-    const struct drm_mode_modeinfo *home_mode = find(home), *look_mode = find(look);
-    if (!home_mode || !look_mode)
-        return fail("this build does not list that mode");
-    if (look_mode->clock > 26000 && !original_panel())
-        return fail("this unit did not say it has the original panel, the only one with 120 Hz");
+    const struct drm_mode_modeinfo *home_mode = find_or_make(home), *looks[MAX_LOOKS];
+    unsigned count = consoles ? sizeof(console) / sizeof(*console) : 1;
+    for (unsigned i = 0; i < count; i++)
+        looks[i] = find_or_make(consoles ? console[i] : look);
+    for (unsigned i = 0; i < count; i++)
+        if (!home_mode || !looks[i])
+            return fail("this build does not list that mode, and it is no retime of mode 0");
+    bool fast = home_mode->clock > LIT_KHZ;
+    for (unsigned i = 0; i < count; i++)
+        fast |= looks[i]->clock > LIT_KHZ;
+    if ((fast || made_a_mode) && !original_panel())
+        return fail("this unit did not say it has the original panel, the only one with 120 Hz"
+                    " and the only one this may retime");
     if (ioctl(card, DRM_IOCTL_SET_MASTER, 0))
         return fail("another program has the screen. Go back to the menu first");
     if (ioctl(pad, EVIOCGRAB, 1)) {
@@ -360,12 +424,13 @@ int main(int argc, char **argv)
             _exit(1);
         sigprocmask(SIG_SETMASK, &old, NULL);
         signal(SIGINT, SIG_IGN);                /* Ctrl-C is the parent's */
-        _exit(draw(home_mode, look_mode, seconds, swaps));
+        _exit(draw(home_mode, looks, count, seconds, swaps));
     }
     int status = -1, signal_number = 0;
     if (child > 0) {
         /* Every stay, and time for the switches. */
-        double limit = now_ms() + (seconds * swaps + (seconds < 3 ? seconds : 3) * (swaps + 1) + swaps + 5) * 1000;
+        double limit = now_ms() + (seconds * swaps * count + (seconds < 3 ? seconds : 3) * (swaps * count + 1) +
+                                   swaps * count + 5) * 1000;
         for (;;) {
             double left = limit - now_ms();
             struct timespec t = { .tv_sec = (time_t)(left / 1000), .tv_nsec = (long)(left - (long)(left / 1000) * 1000) * 1000000 };
