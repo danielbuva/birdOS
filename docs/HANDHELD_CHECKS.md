@@ -41,7 +41,7 @@ Set by the phase lead, 2026-12-22. The sections below hold the steps.
    Wi-Fi and Bluetooth open, a pad plugged in before power-on works, `/sys/fs/pstore` is filled. It needs no trial build, only override files.
 6. **Trial files beside that build,** each swapped alone, on B: the Saturn core (B18),
    the PlayStation core (B13), the kiosk (B14, then B15).
-7. **Trial builds,** one change each: first light (P2), screen rates (B5, B5c), games
+7. **Trial builds,** one change each: first light (P2), screen rates (B5d, B5c), games
    without the GPU (B6b), films on the decoder (B17).
 8. **B12** can run on build 12 at any time, and again after 5.
 
@@ -83,7 +83,8 @@ Times are guesses.
 10. The device checks in [HDMI](HDMI.md): picture and sound at start with and without the TV, plugged in and pulled out during music.
 
 **Watching the screen on B, about 15 minutes**
-11. 120 Hz for a minute (B5b), later the matched rates (B5), first light (P2) and how films look (B17, item 4).
+11. The console rates (B5, 2 minutes, any unit with build 17 or newer), 120 Hz for a minute (B5b), first light (P2)
+    and how films look (B17, item 4).
 
 **Watching and listening on A, about 10 minutes**
 11b. Press a button when the bar breaks, then hear or record the tones (A1).
@@ -180,12 +181,34 @@ Watch for these:
 - **B2b Rows of parts left out:** with a file holding the lines `bird-choices 1`, `-portmaster-runtime` and `-save-import`, PORTMASTER and IMPORT SAVES are gone, and so is the page Saves. Still right on the first frame after a game.
 - **B3 Power modes:** [passed on C](GAMING_STACK.md) in Gambatte and, for performance, Dreamcast on build 12. Left: Saver lowers `scaling_max_freq` about 3 s into Gambatte, Snes9x, mGBA and Genesis Plus GX, and it is back at `cpuinfo_max_freq` at the menu after a normal exit, a forced stop and a killed bird-scope. Performance: GPU governor `performance` in N64 and Dreamcast, `simple_ondemand` at the menu. Balanced: `/run/bird/perf.state` never appears. Battery: ten minutes each, ABBA, unplugged.
 - **B4 Heat (f7158aa):** both trips bind on B, and the 60 °C step [slows nothing](GAMING_STACK.md#hardware-facts-that-shape-policy). Left: thirty minutes of a heavy game with the clock logged. Under 70 °C it stays at 1416 MHz; above, it drops and comes back.
-- **B5 Screen rates (separate trial build, `panel_rates=1` in tools/system/kernel.sh):** a person must watch the panel, one panel version at a time. No record becomes a default before this.
-  1. Boot with `drm.debug=0x02` (these are driver messages; 0x04 hides them). Start and leave a GBA game. The kernel log says "Retiming to 826 x 527 totals", then "813 x 533" on the way out, with no "Disabling the CRTC" in between.
-  2. No dark, torn or rolled frame at either switch. Repeat 20 times, also with four busy loops, because a late write is the risk.
-  3. Time launch and return against the default build with `bird-bench.py`. The switch waits for one screen refresh, so expect up to about 17 ms and no 250 ms gap.
-  4. Back at 60 Hz (813 x 533) after a normal exit, the exit chord, a killed RetroArch, and the lid closed and opened during the game and at the menu.
-  5. Then SNES (824 x 525) and a 50 Hz game (828 x 628), the largest changes. Ten minutes each: steady refresh, no crackle, no edge artefacts. Our kernel has no debugfs, so there is no `clk_summary`: check the pixel clock from the measured refresh and the totals.
+- **B5 Screen rates, the look (no build, no install, about 2 minutes, needs dani watching):** the installed
+  kernel of build 17 and newer already retimes with the panel on, and
+  [refresh-look](../tools/a53/README.md#a-look-at-another-refresh-isolated-lab-only) `--console` asks it for each
+  console's rate without the rates being in the panel's file. Nothing is written to the card. Original panel only;
+  it refuses any other. A revised (v2) panel needs its own look before it gets records.
+  1. **Whoever has the unit** (C has build 17, A has 18): copy `refresh-look`, built as in the README, to `/tmp`
+     over USB. Check charge (20% or more). Menu on screen, no game or app. `bird-dim off`.
+  2. **dani** picks the unit up and watches the screen. Then run `/tmp/refresh-look --console >/tmp/refresh.json`.
+     It takes about 70 seconds: 60.00 for 3 s, then for each rate 8 s of it and 3 s of 60.00 again. The large number
+     is the rate being shown, without its point: 6000, 5973, 6010, 5992, 5983, 5000, 4970. A white block moves
+     across.
+  3. **What to look for:** a dark, rolled or torn moment when the number changes; while it stays, flicker (most
+     likely at 5000 and 4970), lines or shimmer, changed colors, or a missing edge of the thin white frame. **To
+     stop, press any button** (not power): 60 Hz comes back at once, and the number that was up is the finding. If
+     the screen stays wrong, hold power until off and start again. Nothing persists.
+  4. **Whoever has the unit** then reads `/tmp/refresh.json` and runs `bird-dim on`. Passed: `"end":"done"`,
+     `"restored":true`, every stay `"missed":0`, `ms.p50` within 0.05 of 1000 / `hz` (16.74, 16.64, 16.69, 16.71,
+     20.00, 20.12, so the panel really took the totals) and `switch_ms` under 100 (a full mode switch is over 200).
+- **B5d Screen rates in games (after B5 passes; trial build with `panel_rates=1` in tools/system/kernel.sh):**
+  nothing here needs dani except the lid. No record becomes a default before this.
+  1. Start and leave a GBA game 20 times. With `echo 2 >/sys/module/drm/parameters/debug` around one of them, the
+     kernel log says "Retiming to 826 x 527 totals", then "813 x 533", with no "Disabling the CRTC" in between.
+  2. Time launch and return against the same build with `panel_rates=0` with `bird-bench.py`. The new totals are
+     written in the blank that already ends the mode switch, so expect no difference.
+  3. Back at 813 x 533 after a normal exit, the exit chord, a killed RetroArch, a killed RetroArch with
+     `/run/bird/quick-close` present, and the lid closed and opened during the game and at the menu.
+  4. A GBA, a SNES and a 50 Hz game, ten minutes each: the log line "Content mode" names the record, no sound
+     crackle, no late pictures in `play-trace`.
 - **B5b 120 Hz first look, needs dani watching:** one minute, then back to 60 Hz. B already advertises the 52 MHz mode, so this needs no trial build, only [refresh-look](../tools/a53/README.md#a-look-at-another-refresh-isolated-lab-only) over SSH with the menu on screen. Without arguments it shows 60 Hz for three seconds, 120 Hz for a minute and 60 Hz again. Any button stops it and brings 60 Hz back. It refuses a panel that isn't the original.
   1. dani watches for flicker, lines, wrong colors, a shifted picture, and how long the screen is dark at each switch. Any of these: press any button. At 120 Hz the upper white block should move clearly smoother than the lower one.
   2. Vblank intervals are about 8.33 ms during the minute and 16.67 ms after it. The menu comes back and takes buttons.
@@ -298,6 +321,8 @@ Watch for these:
 - **FEL, needs dani's hands:** the six checks in [FEL](FEL.md#device-checks-for-dani).
 
 - **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together. With a loader built after 2026-12-24: green from the moment it lights, never red, on a charged unit.
+
+- **B41 The radio's controller can be bound again (any unit but B, a build with `bird-network.sh chip`, over USB):** the [recovery](WIFI.md#a-radio-that-didnt-answer-at-start) for a radio missed at start has not run on the real controller. With Wi-Fi closed and Bluetooth off: `echo 4021000.mmc >/sys/bus/platform/drivers/sunxi-mmc/unbind`, then the same name into `bind`. `dmesg` shows a new SDIO card at address 0001 on `mmc2`, `rtw88` loads, and Manage > Network > Wi-Fi lists networks. Then Bluetooth on finds devices.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.

@@ -684,7 +684,7 @@ static u32 favorite_exit;
 /* Index by printable byte. Unassigned slots have the blank glyph's rows. The
  * small letters stand for the letters with a mark that other languages need, in
  * the order of ACCENTED in generate-launcher-menu.py. No name holds one. */
-static const struct glyph font['m' - ' ' + 1] = {
+static const struct glyph font['x' - ' ' + 1] = {
     ['!' - ' '] = {{4, 4, 4, 4, 4, 0, 4}},
     ['%' - ' '] = {{17, 18, 4, 8, 19, 17, 0}},
     ['&' - ' '] = {{12, 18, 20, 8, 21, 18, 13}},
@@ -748,9 +748,21 @@ static const struct glyph font['m' - ' ' + 1] = {
     ['k' - ' '] = {{4, 17, 17, 17, 17, 17, 14}}, /* Ú */
     ['l' - ' '] = {{22, 17, 25, 21, 19, 17, 17}}, /* Ñ */
     ['m' - ' '] = {{14, 17, 16, 16, 17, 14, 4}}, /* Ç */
+    ['n' - ' '] = {{4, 31, 16, 30, 16, 16, 31}}, /* È */
+    ['o' - ' '] = {{4, 14, 4, 4, 4, 4, 14}}, /* Ì */
+    ['p' - ' '] = {{4, 14, 17, 17, 17, 17, 14}}, /* Ò */
+    ['q' - ' '] = {{4, 17, 17, 17, 17, 17, 14}}, /* Ù */
+    ['r' - ' '] = {{0, 14, 17, 31, 17, 17, 17}}, /* Ä */
+    ['s' - ' '] = {{0, 14, 17, 17, 17, 17, 14}}, /* Ö */
+    ['t' - ' '] = {{0, 17, 17, 17, 17, 17, 14}}, /* Ü */
+    ['u' - ' '] = {{0, 31, 16, 30, 16, 16, 31}}, /* Ë */
+    ['v' - ' '] = {{10, 14, 4, 4, 4, 4, 14}}, /* Î */
+    ['w' - ' '] = {{0, 14, 4, 4, 4, 4, 14}}, /* Ï */
+    ['x' - ' '] = {{10, 17, 17, 17, 17, 17, 14}}, /* Û */
 };
-/* What the first twelve of those have above the seven rows of every letter. */
-static const u8 font_mark[] = {2, 8, 4, 13, 2, 4, 2, 2, 4, 13, 2, 13};
+/* What those have above the seven rows of every letter. Ç has nothing there. */
+static const u8 font_mark[] = {2, 8, 4, 13, 2, 4, 2, 2, 4, 13, 2, 13, 0,
+                               8, 8, 8, 8, 10, 10, 10, 10, 4, 10, 4};
 
 #ifdef BIRD_PROFILE
 enum bird_profile_render_reason {

@@ -107,7 +107,7 @@ days, large more. Sizes are estimates and leave out waiting for a person.
 | The configurator: packs from one build, start them on C, time them, the updater with a chosen set, parts on the release page, then turn the download on ([steps 3 to 7](CHOICES.md#order-to-build-it)) | Large |
 | A few themes. Adding and choosing one is on `main`, not on a handheld. The themes themselves wait for dani's pick of styles | Large |
 | Release build and public image: two release keys, the empty `release` file beside them, `image.py --signed` with the trust file. No image has been made with a release key | Medium |
-| Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: the old libraries in `compat.tar.gz` have no source, a run on a real build, and dani's answers ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
+| Source offer, license texts and a credit for Exophase. The bundle command, the texts in the image, the viewer and the page links are on `main`, not in a build. Left: the x86 `bash` and libraries of Box64 and Box86 have no traced source, a run on a real build, and where the menu background came from ([where it stands](ALPHA_SOURCE_OFFER.md)) | Medium |
 | Host tests on GitHub are green again on `8637971a` (24 December). Some are still skipped there for missing packages | Small |
 | Every app and menu row testers can see has been used once on a handheld, or is hidden. With the app store off no app is visible. The [tester pass](TESTER_PASS.md) lists the menu rows a handheld still has to show | Medium |
 

@@ -821,7 +821,7 @@ static int run_glyph_tests(void) {
             rectangle(x + 14 - 3, y + (4 - column) * 3, 3, 3, ink);
         }
     }
-    return check(glyph_hash == 0xf410e5106a8be6f4UL,
+    return check(glyph_hash == 0x8f56c8fbac1fc6daUL,
                  "launcher font pixels or blank fallback changed") &&
            check(!memcmp(fake_framebuffer, fake_framebuffer_reference, RG34XX_FB_BYTES),
                  "scaled or rotated glyph runs changed pixels");
