@@ -54,6 +54,16 @@ def iso(code):
     return bytes(out)
 
 
+def damaged():
+    """Files that once stopped every sync: sizes and places no real one has."""
+    good = bytearray(cso(iso("ULUS-10064")))
+    for at, form, value in ((21, "B", 255), (24 + 4*16, "<I", 0x7fffffff), (24 + 4*17, "<I", 0), (24 + 4*17, "<I", 0x7fffffff)):
+        bad = good[:]
+        struct.pack_into(form, bad, at, value)
+        yield bytes(bad)
+    yield b"\0PBP" + struct.pack("<9I", 0x10000, 400, *[40]*7) + bytes(999)
+
+
 def cso(data):
     blocks, index = [], []
     at = 24 + 4*(len(data)//2048 + 1)
@@ -89,6 +99,7 @@ class Formats(unittest.TestCase):
         with T.tempfile.TemporaryDirectory() as top:
             for data, want in ((iso("ULUS-10064"), "ULUS10064"), (cso(iso("ULUS-10064")), "ULUS10064"),
                                (pbp("NPUG80001"), "NPUG80001"), (iso("ULUS-10"), None), (b"game", None), (b"", None),
+                               *((x, None) for x in damaged()),
                                (b"CISO" + bytes(99), None), (b"\0PBP" + b"\xff"*99, None)):
                 path = Path(top, "game")
                 path.write_bytes(data)
