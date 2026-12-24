@@ -51,7 +51,7 @@ pub enum A {
     Take { c: u8 }, Step { c: u8 }, Return { c: u8 }, Deadline { c: u8 },
     RecursiveMiss { c: u8 },
     Ack { c: u8 },
-    Arrive { good: bool }, Stall, Watchdog, Off,
+    Arrive { good: bool }, Stall, Watchdog, Off, Idle,
 }
 
 /// Which rules the model follows. All false is the design on the page.
@@ -84,6 +84,9 @@ pub struct Rules {
     pub stop: bool = false,
     /// The last CPU is still starting.
     pub late_cpu: bool = false,
+    /// Nothing happens. For the progress pass only: there it lets a run stand still where every
+    /// action is optional. In the safety pass it would hide a state with no action at all.
+    pub idle: bool = false,
 }
 
 @derive(Copy)
@@ -166,6 +169,7 @@ impl verify.Named<A> for M {
             A.Stall => "card stops",
             A.Watchdog => "watchdog restarts",
             A.Off => "restarted",
+            A.Idle => "nothing happens",
         }
     }
 }
@@ -187,6 +191,7 @@ impl verify.Model<S, A> for M {
     }
 
     fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if m.r.idle { out.push(A.Idle) }
         if s.restarted {
             out.push(A.Off)
             return
@@ -326,6 +331,7 @@ impl verify.Model<S, A> for M {
             A.Watchdog => { t = gone(s) },
             A.PanicReset => { t = gone(s) },
             A.Off => {},
+            A.Idle => {},
         }
         Option.Some { value: t }
     }

@@ -17,15 +17,23 @@ pub fn run(name: str, n: u8, blocks: u8, r: Rules, expect: Expect) needs { std.t
         return
     }
     assert safe
-    let live = report(sp, "${what} progress", sp.try_liveness(found.space.clone(), .{ name: name.clone() }))
+    // Progress is judged with "nothing happens" added: Blood lets a run stand still only where no
+    // action is possible, so without it an optional action would count as one that must come.
+    let still = r
+    still.idle = true
+    let lp = verify.spec<M, S, A>(M { n, blocks, r: still })
+    let walked = lp.try_explore(.{ name: name.clone(), max_states: .Some(60000000u64) })
+    let live = report(lp, "${what} progress", lp.try_liveness(walked.space.clone(), .{ name: name.clone() }))
     assert live == (expect == Expect.Holds)
 }
 
 /// Does the load itself always end, loaded or restarted, also when nobody is waiting for it?
 pub fn ends(name: str, n: u8, blocks: u8, r: Rules, expect: Expect) needs { std.test.Asserts } {
-    let m = M { n, blocks, r }
+    let still = r
+    still.idle = true
+    let m = M { n, blocks, r: still }
     let sp = verify.spec<M, S, A>(m)
-    let found = sp.try_explore(.{ name: name.clone(), deadlock: true })
+    let found = sp.try_explore(.{ name: name.clone() })
     let props: Vec<verify.Property<P>> = []
     let fair: Vec<verify.Fairness<L>> = []
     verify.Temporal.properties(m, mut props, mut fair)

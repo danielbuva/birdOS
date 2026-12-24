@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Sleep and power of birdOS as one machine: the dispatches of bird-fixed-controls,
+/// bird-standby (with bird-deep.h), the menu's auto sleep and bird-powerstate's cap.
+/// A side check: no birdOS build or test depends on it.
+namespace pw
+
+/// `q0`, `q1`: dispatches on their way to bird-standby, oldest first.
+/// 0 none, 1 lid close, 2 lid open, 3 power press, 4 menu auto sleep, 5 power held,
+/// 6 power press with the lid already shut (the only press that must not light it).
+/// `st`: 0 awake, 1 standby, 2 deep sleep, 3 off.
+/// `level`: 0 charge wanted, 1 inside the two-point band, 2 at the limit or above.
+/// `dc`: deep sleep on its way in: 1 allowed, 2 charger stopped and wake sources on.
+/// `game`: 0 none, 1 running (frozen while asleep). `claim`: a save still only in RAM.
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub lid_closed: bool,
+    pub cable: bool,
+    pub tv: bool,
+    pub q0: u8,
+    pub q1: u8,
+    pub flag_lid: bool,
+    pub flag_button: bool,
+    pub st: u8,
+    pub dc: u8,
+    pub counted: bool,
+    pub game: u8,
+    pub claim: bool,
+    pub playing: bool,
+    pub ringing: bool,
+    pub quit_menu: bool,
+    pub charger: bool,
+    pub level: u8,
+    pub ps_due: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Close, Open, Press, Hold, Plug, Unplug, TvOn, TvOff, Fill, Drain,
+    Deliver0, Deliver1, MenuSleep,
+    Start, Quit, Saved, Play, Silent, Ring, Quiet,
+    Timer, TimerSaveFails, DeepCheck, DeepStop, DeepEnter, Alarm,
+    Powerstate,
+}
+
+/// All false is today's code with no TV, no auto sleep and lid events in order.
+@derive(Copy)
+pub struct Rules {
+    pub deep: bool = false,
+    /// Settings that are off in development builds or not installed.
+    pub auto_sleep: bool = false,
+    pub hdmi: bool = false,
+    /// Two quick lid dispatches may reach bird-standby the other way round.
+    pub reorder: bool = false,
+    /// Also judge a power-off that the person asked for.
+    pub judge_asked_off: bool = false,
+    // Fixes.
+    pub menu_checks_standby: bool = false,
+    pub deep_rechecks: bool = false,
+    pub switch_checks_lid: bool = false,
+    /// A fault: a cable does not end deep sleep.
+    pub cable_wake_fails: bool = false,
+    // True safeguards, removed to test the model.
+    pub no_lid_guard: bool = false,
+    pub no_saves_check: bool = false,
+    pub no_cable_guard: bool = false,
+    pub no_inhibit: bool = false,
+}
+
+@derive(Copy)
+pub struct M { pub r: Rules }
+
+// What can be broken.
+pub const SELF_WAKE: u8 = 1u8
+pub const LIT_IN_BAG: u8 = 2u8
+pub const CAP_OFF: u8 = 3u8
+
+pub fn queue(s: S, what: u8) -> S {
+    let t = s
+    if t.q0 == 0u8 { t.q0 = what } else { t.q1 = what }
+    t
+}
+
+/// The sleeper's restore, and the flags cleared.
+pub fn wake(s: S) -> S {
+    let t = s
+    t.st = 0u8
+    t.dc = 0u8
+    t.counted = false
+    t.flag_lid = false
+    t.flag_button = false
+    t.quit_menu = false
+    // bird-powerstate sleeps through nothing: a change seen while frozen is due.
+    t.ps_due = true
+    t
+}
+
+pub fn sleep(s: S) -> S {
+    let t = s
+    t.st = 1u8
+    t
+}
+
+/// Power off. `asked`: the button was held. Saves are waited for first.
+pub fn off(m: M, s: S, asked: bool) -> S {
+    let t = s
+    t.st = 3u8
+    t.game = 0u8
+    if !m.r.no_saves_check { t.claim = false }
+    // Nothing of ours runs any more: an enabled charger fills past the limit.
+    if t.cable && t.charger && (!asked || m.r.judge_asked_off) { t.bad = CAP_OFF }
+    t
+}
+
+/// bird-standby's main() for one dispatch.
+pub fn dispatch(m: M, s: S, what: u8) -> S {
+    let t = s
+    // A wake ends a deep sleep on its way in.
+    t.dc = 0u8
+    if t.st == 3u8 { return t }
+    if what == 1u8 {
+        // bird-standby reads the switch: a close that is already over does nothing.
+        if m.r.switch_checks_lid && !t.lid_closed { return t }
+        t.flag_lid = true
+        if t.st == 0u8 && !(m.r.hdmi && t.tv) { t = sleep(t) }
+        return t
+    }
+    if what == 2u8 {
+        if m.r.switch_checks_lid && t.lid_closed { return t }
+        return wake(t)
+    }
+    let in_bag = what == 6u8
+    let press = what == 3u8 || what == 6u8
+    if what == 4u8 && m.r.menu_checks_standby && t.st != 0u8 { return t }
+    if t.flag_lid && !m.r.no_lid_guard {
+        if !(m.r.switch_checks_lid && !t.lid_closed && press) { return t }
+        return wake(t)
+    }
+    if what == 5u8 {
+        if t.game == 1u8 { t.claim = false }
+        return off(m, t, true)
+    }
+    if t.flag_button {
+        if what == 4u8 { t.bad = SELF_WAKE }
+        if in_bag { t.bad = LIT_IN_BAG }
+        return wake(t)
+    }
+    if t.st != 0u8 {
+        // Asleep by the lid with no flag left (the guard removed).
+        if in_bag { t.bad = LIT_IN_BAG }
+        return wake(t)
+    }
+    if m.r.hdmi && t.tv { return t }
+    t.flag_button = true
+    if what == 4u8 { t.quit_menu = true }
+    sleep(t)
+}
+
+/// bird-standby may sleep deeply instead of switching off.
+pub fn deep_allowed(m: M, s: S) -> bool {
+    m.r.deep && !s.cable && !(m.r.hdmi && s.tv) && !s.playing && !s.ringing
+}
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Close => "lid closes",
+            A.Open => "lid opens",
+            A.Press => "power pressed",
+            A.Hold => "power held on",
+            A.Plug => "cable in",
+            A.Unplug => "cable out",
+            A.TvOn => "TV in",
+            A.TvOff => "TV out",
+            A.Fill => "battery fills",
+            A.Drain => "battery drains",
+            A.Deliver0 => "standby takes the oldest dispatch",
+            A.Deliver1 => "standby takes the newer dispatch first",
+            A.MenuSleep => "menu's auto sleep timer fires",
+            A.Start => "game starts",
+            A.Quit => "game exits, save still in RAM",
+            A.Saved => "save reaches the card",
+            A.Play => "app holds stay-awake",
+            A.Silent => "app lets stay-awake go",
+            A.Ring => "app holds stay-on",
+            A.Quiet => "app lets stay-on go",
+            A.Timer => "standby's timer: save and switch off",
+            A.TimerSaveFails => "standby's timer: the save fails",
+            A.DeepCheck => "deep sleep: allowed",
+            A.DeepStop => "deep sleep: charger stopped",
+            A.DeepEnter => "deep sleep entered",
+            A.Alarm => "deep sleep: the clock wakes it",
+            A.Powerstate => "bird-powerstate applies the cap",
+        }
+    }
+}
+
+impl verify.Model<S, A> for M {
+    fn init(_m: Self, mut out: Vec<S>) {
+        out.push(S {
+            lid_closed: false, cable: false, tv: false, q0: 0u8, q1: 0u8, flag_lid: false, flag_button: false,
+            st: 0u8, dc: 0u8, counted: false, game: 0u8, claim: false, playing: false, ringing: false,
+            quit_menu: false, charger: true, level: 0u8, ps_due: false, bad: 0u8,
+        })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.st == 3u8 {
+            // Off. The next start is another run.
+            out.push(A.Alarm)
+            return
+        }
+        // The person. Two dispatches can be on their way at once.
+        if s.q1 == 0u8 {
+            if s.lid_closed { out.push(A.Open) } else { out.push(A.Close) }
+            out.push(A.Press)
+            out.push(A.Hold)
+        }
+        if s.cable { out.push(A.Unplug) } else { out.push(A.Plug) }
+        if m.r.hdmi { if s.tv { out.push(A.TvOff) } else { out.push(A.TvOn) } }
+        if s.cable && s.charger && s.level < 2u8 { out.push(A.Fill) }
+        if !s.cable && s.level > 0u8 { out.push(A.Drain) }
+        if s.q0 != 0u8 { out.push(A.Deliver0) }
+        if m.r.reorder && s.q1 != 0u8 && (s.q0 == 1u8 || s.q0 == 2u8) && (s.q1 == 1u8 || s.q1 == 2u8) { out.push(A.Deliver1) }
+        // The menu runs beside a sleep that the lid or the button began.
+        if m.r.auto_sleep && s.q1 == 0u8 && s.game == 0u8 && !s.cable && !s.quit_menu && s.st != 2u8 {
+            out.push(A.MenuSleep)
+        }
+        if s.st == 0u8 {
+            if s.game == 0u8 && !s.lid_closed && !s.claim { out.push(A.Start) }
+            if s.game == 1u8 { out.push(A.Quit) }
+            if s.game == 1u8 && !s.playing { out.push(A.Play) }
+            if !s.ringing { out.push(A.Ring) }
+        }
+        if s.claim { out.push(A.Saved) }
+        if s.playing { out.push(A.Silent) }
+        if s.ringing { out.push(A.Quiet) }
+        if s.st == 1u8 && s.q0 == 0u8 && !s.playing && !s.ringing {
+            let cable_holds = s.cable && !m.r.no_cable_guard
+            if deep_allowed(m, s) {
+                if s.dc == 0u8 { out.push(A.DeepCheck) }
+            } else if !cable_holds && !(m.r.hdmi && s.tv) {
+                out.push(A.Timer)
+                if s.game == 1u8 { out.push(A.TimerSaveFails) }
+            }
+        }
+        if s.dc == 1u8 { out.push(A.DeepStop) }
+        if s.dc == 2u8 { out.push(A.DeepEnter) }
+        if s.st == 2u8 { out.push(A.Alarm) }
+        if s.ps_due && s.st != 2u8 { out.push(A.Powerstate) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Close => { t.lid_closed = true
+                t = queue(t, 1u8) },
+            A.Open => { t.lid_closed = false
+                t = queue(t, 2u8) },
+            A.Press => { t = queue(t, if s.lid_closed { 6u8 } else { 3u8 }) },
+            A.Hold => { t = queue(t, 5u8) },
+            A.MenuSleep => { t = queue(t, 4u8) },
+            A.Plug => {
+                t.cable = true
+                t.ps_due = true
+                // A wake source that is already on refuses the sleep, or ends it.
+                if s.dc == 2u8 { t.counted = true }
+                if s.st == 2u8 && !m.r.cable_wake_fails { t.st = 1u8 }
+            },
+            A.Unplug => { t.cable = false
+                t.ps_due = true },
+            A.TvOn => { t.tv = true },
+            A.TvOff => { t.tv = false },
+            A.Fill => { t.level = s.level + 1u8
+                t.ps_due = true },
+            A.Drain => { t.level = s.level - 1u8 },
+            A.Deliver0 => {
+                let what = s.q0
+                t.q0 = s.q1
+                t.q1 = 0u8
+                t = dispatch(m, t, what)
+                if s.st == 2u8 && t.st != 3u8 && t.st != 0u8 { t.st = 1u8 }
+            },
+            A.Deliver1 => {
+                let what = s.q1
+                t.q1 = 0u8
+                t = dispatch(m, t, what)
+                if s.st == 2u8 && t.st != 3u8 && t.st != 0u8 { t.st = 1u8 }
+            },
+            A.Start => { t.game = 1u8 },
+            A.Quit => { t.game = 0u8
+                t.claim = true
+                t.playing = false },
+            A.Saved => { t.claim = false },
+            A.Play => { t.playing = true },
+            A.Silent => { t.playing = false },
+            A.Ring => { t.ringing = true },
+            A.Quiet => { t.ringing = false },
+            A.Timer => {
+                if s.game == 1u8 { t.claim = false }
+                t = off(m, t, false)
+            },
+            // The game keeps running and standby tries again later.
+            A.TimerSaveFails => {},
+            A.DeepCheck => { t.dc = 1u8 },
+            A.DeepStop => {
+                t.dc = 2u8
+                if !m.r.no_inhibit { t.charger = false }
+                // On a cable bird-powerstate looks again within ten seconds.
+                if s.cable { t.ps_due = true }
+            },
+            A.DeepEnter => {
+                t.dc = 0u8
+                t.counted = false
+                if !s.counted && !(m.r.deep_rechecks && (s.cable || (s.charger && !m.r.no_inhibit))) { t.st = 2u8 }
+            },
+            A.Alarm => { if s.st == 2u8 { t.st = 1u8 } },
+            A.Powerstate => {
+                t.ps_due = false
+                if s.cable && s.level == 2u8 { t.charger = false }
+                if s.cable && s.level == 0u8 { t.charger = true }
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        let idle = s.q0 == 0u8 && s.st != 3u8
+        if s.bad == SELF_WAKE { broken.push(broken_rule("self-wake", move "the menu's timer woke a sleeping handheld")) }
+        if s.bad == LIT_IN_BAG { broken.push(broken_rule("lit-shut", move "the screen lit behind a shut lid")) }
+        if s.bad == CAP_OFF { broken.push(broken_rule("cap-off", move "off on a cable with the charger on: charges past the limit")) }
+        if s.st == 3u8 && s.claim { broken.push(broken_rule("unsaved", move "switched off with a save still in RAM")) }
+        if idle && !s.lid_closed && (s.st == 1u8 || s.st == 2u8) && s.flag_lid {
+            broken.push(broken_rule("no-wake", move "lid open, asleep, and the power button is ignored"))
+        }
+        if idle && s.lid_closed && s.st == 0u8 && !(m.r.hdmi && s.tv) {
+            broken.push(broken_rule("no-sleep", move "lid shut, awake, and nothing left to put it to sleep"))
+        }
+        if s.st == 2u8 && s.cable && s.charger {
+            broken.push(broken_rule("cap-deep", move "deep sleep on a cable with the charger on"))
+        }
+        // Once bird-powerstate has seen the latest change.
+        if idle && !s.ps_due && s.st != 2u8 && s.cable {
+            if s.level == 2u8 && s.charger { broken.push(broken_rule("cap", move "charging at the limit")) }
+            if s.level == 0u8 && !s.charger { broken.push(broken_rule("no-resume", move "below the limit and not charging")) }
+        }
+    }
+}
+
+pub fn broken_rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}
