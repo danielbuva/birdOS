@@ -1,0 +1,61 @@
+1500 .
+300 p 01-home
+700 r
+60 p 02-swinging
+500 p 03-swinging
+1800 p 04-listen
+800 r
+600 r
+600 r
+250 r
+250 r
+250 r
+2200 p 05-quit
+700 r
+2000 p 06-wrapped
+900 a
+90 p 07-opening
+1500 p 08-play
+600 d
+900 a
+1400 p 09-systems
+700 a
+1600 p 10-games
+400 d
+400 d
+1600 p 11-second-game
+700 y
+1300 p 12-add-to
+600 b
+900 b
+700 b
+800 u
+700 a
+900 p 13-search
+600 a
+800 p 14-results
+600 b
+600 b
+700 b
+700 b
+600 l
+500 l
+2200 p 15-manage
+600 a
+700 d
+700 d
+700 d
+600 a
+1000 p 16-appearance
+600 d
+600 d
+600 d
+900 p 17-rows
+600 b
+600 b
+500 r
+80 r
+80 l
+80 l
+2500 p 18-settled
+1500 .
