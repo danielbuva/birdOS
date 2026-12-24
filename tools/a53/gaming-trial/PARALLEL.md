@@ -275,6 +275,9 @@ from GLideN64's picture, which is the most complete renderer. So a missing backg
 once, and the handheld is left with what only it can tell: speed, heat, sound and feel. Its pictures are of games: keep them beside
 the games and delete them after.
 
+Where a game stays black, [n64-trace.patch](../../cloud/n64-trace.patch) writes down what each command of one picture drew
+and what nine points of the screen look like after it. The command that wipes the picture then has a line of its own.
+
 ## Licenses of what is compiled
 
 From the headers of all sources and headers the compiler read.

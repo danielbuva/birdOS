@@ -1,0 +1,220 @@
+A recorder for a picture that comes out wrong or black. For a trial only, no build takes it.
+
+    GLN64_TRACE=FOLDER GLN64_TRACE_AT=300,600 ...
+
+glN64 then writes down what the 300th and the 600th list of drawing commands did: a line for
+each command that drew or cleared something, with the drawing chip's state and the colours of
+nine points of the screen after it, for each change of the place it draws to, and whether the
+list came to its "full sync", the signal games wait for. Commands and state only, no texture
+and nothing else of the game. Goes on after parallel-memory.patch.
+
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index c046d16..6ae69bb 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -206,6 +206,9 @@ static void _updateScissor(struct FrameBuffer *_pBuffer)
+ 	gDP.changed &= ~CHANGED_SCISSOR;
+ }
+ 
++extern unsigned gln64_draws;
++extern const char *gln64_drew;
++
+ static void _setBlendMode(void)
+ {
+    const BlendState *blend = Combiner_BlendState();
+@@ -499,7 +502,8 @@ void OGL_DrawLLETriangle(uint32_t _numVtx)
+       }
+    }
+ 
+-	glDrawArrays(GL_TRIANGLE_STRIP, 0, _numVtx);
++	gln64_draws++; gln64_drew = "triangle";
++   glDrawArrays(GL_TRIANGLE_STRIP, 0, _numVtx);
+ 	OGL.triangles.num = 0;
+ 
+ #if 0
+@@ -560,7 +564,8 @@ void OGL_DrawDMATriangles(uint32_t _numVtx)
+       return;
+ 
+    OGL_prepareDrawTriangle(true);
+-	glDrawArrays(GL_TRIANGLES, 0, _numVtx);
++	gln64_draws++; gln64_drew = "triangles";
++   glDrawArrays(GL_TRIANGLES, 0, _numVtx);
+ }
+ 
+ void OGL_DrawTriangles(void)
+@@ -570,6 +575,7 @@ void OGL_DrawTriangles(void)
+ 
+    OGL_prepareDrawTriangle(false);
+ 
++   gln64_draws++; gln64_drew = "triangles";
+    glDrawElements(GL_TRIANGLES, OGL.triangles.num, GL_UNSIGNED_BYTE, OGL.triangles.elements);
+    OGL.triangles.num = 0;
+ }
+@@ -597,6 +603,7 @@ void OGL_DrawLine(int v0, int v1, float width )
+    elem[0] = v0;
+    elem[1] = v1;
+    glLineWidth( width * OGL.scaleX );
++   gln64_draws++; gln64_drew = "line";
+    glDrawElements(GL_LINES, 2, GL_UNSIGNED_SHORT, elem);
+ }
+ 
+@@ -671,6 +678,7 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color)
+    else
+ 		glVertexAttrib4f(SC_COLOR, 0.0f, 0.0f, 0.0f, 0.0f);
+ 
++   gln64_draws++; gln64_drew = "rectangle";
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+ 
+ 	gSP.changed |= CHANGED_GEOMETRYMODE | CHANGED_VIEWPORT;
+@@ -988,6 +996,7 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+ 	}
+ #endif
+ 
++   gln64_draws++; gln64_drew = "textured rectangle";
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+ 	gSP.changed |= CHANGED_GEOMETRYMODE | CHANGED_VIEWPORT;
+ }
+@@ -1003,6 +1012,7 @@ void OGL_ClearDepthBuffer(bool _fullsize)
+ 
+    glDisable( GL_SCISSOR_TEST );
+    glDepthMask( GL_TRUE );
++   gln64_draws++; gln64_drew = "depth cleared";
+    glClear( GL_DEPTH_BUFFER_BIT );
+ 
+    _updateDepthUpdate();
+@@ -1015,6 +1025,7 @@ void OGL_ClearColorBuffer(float *color)
+ 	glDisable( GL_SCISSOR_TEST );
+ 
+    glClearColor( color[0], color[1], color[2], color[3] );
++   gln64_draws++; gln64_drew = "colour cleared";
+    glClear( GL_COLOR_BUFFER_BIT );
+ 
+ 	glEnable( GL_SCISSOR_TEST );
+diff --git a/gles2n64/src/gles2n64_rsp.c b/gles2n64/src/gles2n64_rsp.c
+index e118e14..dcb00d2 100644
+--- a/gles2n64/src/gles2n64_rsp.c
++++ b/gles2n64/src/gles2n64_rsp.c
+@@ -1,4 +1,6 @@
+ #include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include "Common.h"
+ #include "gles2N64.h"
+ #include "Debug.h"
+@@ -34,8 +36,86 @@ void RSP_LoadMatrix( float mtx[4][4], uint32_t address )
+ }
+ 
+ 
++/* GLN64_TRACE=FOLDER GLN64_TRACE_AT=300,600: writes what these lists of commands did, one
++ * line for each command that drew, cleared or changed where it draws: the state, and the
++ * colour of nine points of the screen after it. No texture and nothing else of the game. */
++unsigned gln64_draws;
++const char *gln64_drew = "";
++
++static FILE *trace_list(void)
++{
++   static unsigned list;
++   const char *folder = getenv("GLN64_TRACE"), *at = getenv("GLN64_TRACE_AT");
++   char name[1024];
++   FILE *file = NULL;
++
++   list++;
++   while (folder && at && *at)
++   {
++      char *end;
++      if (strtoul(at, &end, 10) == list)
++      {
++         snprintf(name, sizeof(name), "%s/list-%u.txt", folder, list);
++         file = fopen(name, "w");
++         if (file)
++            fprintf(file, "%s, program %d, vi %ux%u origin %x, hacks %x\n", __RSP.romname, (int)GBI_GetCurrentMicrocodeType(),
++                  gln64VI.width, gln64VI.height, *gfx_info.VI_ORIGIN_REG, config.generalEmulation.hacks);
++         break;
++      }
++      at = *end ? end + 1 : end;
++   }
++   return file;
++}
++
++static void trace_command(FILE *file, uint32_t pc)
++{
++   static unsigned draws;
++   static int program = -1;
++   static uint32_t color, depth, commands;
++   unsigned x, y;
++
++   commands++;
++   if (program != (int)GBI_GetCurrentMicrocodeType() || !commands)
++   {
++      program = GBI_GetCurrentMicrocodeType();
++      fprintf(file, "%06x program %d\n", pc, program);
++   }
++   if (__RSP.w0 >> 24 == 0xE9 || __RSP.halt)
++      fprintf(file, "%06x %08x %s\n", pc, __RSP.w0, __RSP.halt ? "the list ends" : "full sync");
++   if (color != gDP.colorImage.address || depth != gDP.depthImageAddress)
++   {
++      color = gDP.colorImage.address;
++      depth = gDP.depthImageAddress;
++      fprintf(file, "%06x picture %06x %ux%u size %u, depth %06x\n", pc, color, gDP.colorImage.width, gDP.colorImage.height,
++            gDP.colorImage.size, depth);
++   }
++   if (draws == gln64_draws)
++      return;
++   fprintf(file, "%06x %08x %08x %s x%u (%u commands) mode %08x %08x mix %08x %08x geo %08x scissor %g %g %g %g", pc, __RSP.w0,
++         __RSP.w1, gln64_drew, gln64_draws - draws, commands, gDP.otherMode.h, gDP.otherMode.l, gDP.combine.muxs0,
++         gDP.combine.muxs1, gSP.geometryMode, gDP.scissor.ulx, gDP.scissor.uly, gDP.scissor.lrx, gDP.scissor.lry);
++   fprintf(file, " fill %08x prim %.2f %.2f %.2f %.2f env %.2f %.2f %.2f %.2f view %g %g %g %g tex %d f%u s%u |", gDP.fillColor.color,
++         gDP.primColor.r, gDP.primColor.g, gDP.primColor.b, gDP.primColor.a, gDP.envColor.r, gDP.envColor.g, gDP.envColor.b,
++         gDP.envColor.a, gSP.viewport.x, gSP.viewport.y, gSP.viewport.width, gSP.viewport.height, (int)gSP.texture.on,
++         gSP.textureTile[0]->format, gSP.textureTile[0]->size);
++   draws = gln64_draws;
++   commands = 0;
++   for (y = 1; y < 6; y += 2)
++      for (x = 1; x < 6; x += 2)
++      {
++         uint8_t seen[4];
++         glReadPixels(OGL_GetScreenWidth() * x / 6, OGL_GetScreenHeight() * (6 - y) / 6, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, seen);
++         fprintf(file, " %02x%02x%02x", seen[0], seen[1], seen[2]);
++      }
++   x = glGetError();
++   if (x)
++      fprintf(file, " GL error %x", x);
++   fprintf(file, "\n");
++}
++
+ void RSP_ProcessDList(void)
+ {
++   FILE *trace;
+    int i, j;
+    uint32_t uc_start, uc_dstart, uc_dsize;
+ 
+@@ -88,6 +168,7 @@ void RSP_ProcessDList(void)
+ 	depthBufferList().setNotCleared();
+ #endif
+ 
++   trace = trace_list();
+    if (GBI_GetCurrentMicrocodeType() == Turbo3D)
+ 	   RunTurbo3D();
+    else
+@@ -107,6 +188,8 @@ void RSP_ProcessDList(void)
+          __RSP.nextCmd = _SHIFTR( *(uint32_t*)&gfx_info.RDRAM[pc+8], 24, 8 );
+ 
+          GBI.cmd[__RSP.cmd]( __RSP.w0, __RSP.w1 );
++         if (trace)
++            trace_command(trace, pc);
+          RSP_CheckDLCounter();
+       }
+ 
+@@ -115,6 +198,12 @@ void RSP_ProcessDList(void)
+    if (config.frameBufferEmulation.copyDepthToRDRAM)
+ 	   FrameBuffer_CopyDepthBuffer( gDP.colorImage.address );
+ 
++   if (trace)
++   {
++      if (!__RSP.halt)
++         fprintf(trace, "stopped at %06x, outside the memory\n", __RSP.PC[__RSP.PCi]);
++      fclose(trace);
++   }
+    __RSP.busy = false;
+    __RSP.DList++;
+    gSP.changed |= CHANGED_COLORBUFFER;
