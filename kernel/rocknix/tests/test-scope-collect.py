@@ -22,13 +22,13 @@ PROBE = r'''
 static enum { STAYS, BEFORE_OPEN, BEFORE_READ, BY_HALVES, NEVER, BROKEN } collect;
 static int looks;
 static char group[160], events[176];
-static void gone(void) { unlink(events); rmdir(group); }
+static void collected(void) { unlink(events); rmdir(group); }
 int __real_open(const char *, int, ...);
 ssize_t __real_read(int, void *, size_t);
 int __wrap_open(const char *path, int flags, ...)
 {
     if (!strcmp(path, events) && collect == BEFORE_OPEN)
-        gone();
+        collected();
     if (!strcmp(path, events) && collect == BY_HALVES) {
         if (++looks == 1)
             unlink(events);         /* the files go first */
@@ -42,7 +42,7 @@ int __wrap_open(const char *path, int flags, ...)
 ssize_t __wrap_read(int fd, void *to, size_t n)
 {
     if (collect == BEFORE_READ) {
-        gone();
+        collected();
         errno = ENODEV;     /* what kernfs answers for a removed file */
         return -1;
     }
@@ -71,7 +71,7 @@ int main(void)
             fprintf(stderr, "case %d: %d, not %d\n", collect, got, want[collect]);
             return 1;
         }
-        gone();
+        collected();
     }
     return 0;
 }

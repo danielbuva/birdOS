@@ -58,6 +58,12 @@ leaves SYSTEM:
 | 32-bit ports (Box86 and Box64 only) | 18,001,920 | LZ4 HC | Needs PortMaster |
 | DS (`ds`, DraStic today) | 8,069,120 | LZ4 HC | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
 | Import saves (`save-import`) | 16,384 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+| ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | about 38,300,000 (estimate) | zstd 19 | `fonts-cjk.dat`, after build 20, built nowhere yet. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
+| ScummVM's Ultima data (`scummvm-ultima`) | about 15,800,000 (estimate) | zstd 19 | `ultima.dat`, after build 20, built nowhere yet. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |
+
+The two ScummVM data packs are two more mounts before the first ScummVM game after power-on, also on a card that
+has them (not timed). A card without ScummVM needs neither. Neither names ScummVM as a prerequisite, so that an
+update can't bring ScummVM back to a card that left it out; such a card gets the two files, unused.
 
 **What leaving the first four out saves** (host, build 15's SYSTEM without the x86-64
 PortMaster files): SYSTEM goes from 294,731,776 to 183,242,752 bytes, 111 MB less to

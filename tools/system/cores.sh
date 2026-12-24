@@ -501,6 +501,15 @@ one() (
             bash backends/platform/libretro/scripts/bundle_datafiles.sh "$PWD/backends/platform/libretro" "$PWD" bundle
         test -s "$work/pack/usr/share/scummvm-core/theme/scummmodern.zip"
         test -s "$work/pack/usr/share/scummvm-core/extra/fonts.dat"
+        # Two large files few games need, each a part a card can leave out
+        # (alpha-parts.py). ScummVM finds them through a link, and says it
+        # lacks them where the part is absent.
+        for one in cjk:fonts-cjk.dat ultima:ultima.dat; do
+            mkdir -p "$work/pack/usr/share/scummvm-${one%%:*}"
+            test -s "$work/pack/usr/share/scummvm-core/extra/${one#*:}"
+            mv "$work/pack/usr/share/scummvm-core/extra/${one#*:}" "$work/pack/usr/share/scummvm-${one%%:*}/"
+            ln -s "/usr/share/scummvm-${one%%:*}/${one#*:}" "$work/pack/usr/share/scummvm-core/extra/${one#*:}"
+        done
     fi
     cd "$dest"
     "${prefix}readelf" -h "$core"_libretro.so | grep -q 'Machine:.*AArch64'

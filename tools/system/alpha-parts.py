@@ -23,9 +23,16 @@ PARTS = {
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     "arcade": (True, "zstd", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
     "scummvm": (True, "zstd", (), ("usr/lib/libretro/scummvm_libretro.so", "usr/share/scummvm-core")),
+    # Japanese, Chinese and Korean fonts, and the data of Ultima I, IV and VI.
+    # No prerequisite: an update adds a new part to every card with what it
+    # needs, which would bring ScummVM back to a card that left it out.
+    "scummvm-cjk": (True, "zstd", (), ("usr/share/scummvm-cjk",)),
+    "scummvm-ultima": (True, "zstd", (), ("usr/share/scummvm-ultima",)),
     "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
+# A part may link into these and do without them: the link then leads nowhere.
+MAY_LACK = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}
 MOUNT_ROOT = "/run/bird/packs"
 
 
@@ -82,7 +89,8 @@ def plan(root, parts=PARTS):
                     target = os.readlink(entry)
                     target_path = posixpath.normpath(posixpath.join("/", posixpath.dirname(relative), target))
                     owner = claim(target_path.lstrip("/"), roots)
-                    if owner and owner != part and parts[owner][0] and owner not in deps[part]:
+                    if (owner and owner != part and parts[owner][0] and owner not in deps[part]
+                            and owner not in MAY_LACK.get(part, ())):
                         raise ValueError(f"undeclared part prerequisite: {part}: {relative} -> {owner}")
                     # A relative link is now resolved from the mounted tree.
                     # It is safe only if its target remains inside that pack.

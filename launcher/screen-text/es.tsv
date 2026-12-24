@@ -1041,3 +1041,5 @@ UNDER 30 MIN	MENOS DE 30 MIN
 ABOUT %s	UNAS %s
 START puts %d item here, SELECT forgets it	START PEGA %d ELEMENTO AQUÍ, SELECT LO OLVIDA
 START puts %d items here, SELECT forgets them	START PEGA %d ELEMENTOS AQUÍ, SELECT LOS OLVIDA
+GAME DID NOT START	EL JUEGO NO SE INICIÓ
+Its file may be damaged, or be of a kind this system cannot read.	Puede que el archivo esté dañado o que este sistema no pueda leerlo.
