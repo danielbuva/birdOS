@@ -79,4 +79,6 @@ sh tools/look/build.sh kestrel /tmp/g -DLOOK_GUEST  # then, in an emulated handh
 tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 ddaa=22 ddaua=11
 ```
 
-It has no sounds of its own yet, so it plays ours.
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

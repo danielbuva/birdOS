@@ -65,4 +65,8 @@ sh apps/owlet/build.sh FOLDER                                   # then, where th
 python3 tools/apps/app.py pack FOLDER APPS_KEY owlet-1.birdapp BUILD_KEY
 ```
 
-**Not there yet:** menu sounds of its own, pictures in rows or behind, weather other than rain.
+**Not there yet:** pictures in rows or behind, weather other than rain.
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

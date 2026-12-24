@@ -617,11 +617,86 @@ def robin():
         error=(mix((0, tone(80, 311, decay=30, partials=WOOD)), (110, tone(110, 262, decay=40, partials=WOOD))), 4800))
 
 
+def kestrel():
+    """An instrument panel: short dry blips."""
+    def blip(ms, f):
+        return tone(ms, f, attack=1, partials=((1, 1.0), (3, 0.2)))
+    return dict(
+        move=(blip(12, 1850), 2600),
+        open=(mix((0, blip(28, 1230)), (45, blip(28, 1640)), (90, blip(55, 2460))), 3400),
+        back=(mix((0, blip(30, 1640)), (50, blip(60, 1095))), 3200),
+        value=(blip(22, 2190), 2400),
+        error=(mix((0, tone(80, 310, wave="square", attack=1)), (120, tone(120, 310, wave="square", attack=1))), 3000))
+
+
+def kingfisher():
+    """Glass and water: bubbles rise, a tile pops, a clear ring."""
+    def bubble(ms, a, b):
+        return tone(ms, a, b, attack=4, decay=ms * 0.5)
+    ring = ((1, 1.0), (2.4, 0.2), (4.1, 0.08))
+    return dict(
+        move=(bubble(50, 480, 1100), 3400),
+        open=(mix((0, bubble(60, 300, 900)), (55, tone(230, 1480, decay=80, partials=ring))), 4400),
+        back=(mix((0, bubble(80, 1000, 380)), (60, bubble(120, 620, 250))), 4200),
+        value=(bubble(40, 800, 1500), 3000),
+        error=(mix((0, bubble(110, 300, 170)), (130, bubble(160, 260, 140))), 5400))
+
+
+def lorikeet():
+    """A small bright parrot: clean chirps, one colour each."""
+    return dict(
+        move=(chirp(28, 2300, 2900), 2800),
+        open=(mix((0, chirp(70, 1800, 2700)), (75, chirp(90, 2700, 3600, 0.06, 55))), 4000),
+        back=(mix((0, chirp(70, 3000, 2200)), (75, chirp(90, 2200, 1600))), 3600),
+        value=(chirp(45, 2500, 3300), 2800),
+        error=(mix((0, chirp(100, 1300, 950, 0.3, 110)), (130, chirp(140, 1200, 800, 0.3, 100))), 4400))
+
+
+def owlet():
+    """Rain on the window, and the owl on the sill."""
+    def drop(seed, f):
+        return mix((0, noise(8, 1500, 6000, seed=seed, decay=1.5)), (2, tone(30, f, f * 1.5, decay=9)))
+    def hoot(ms, f):
+        return tone(ms, f, f * 0.94, attack=35, partials=((1, 1.0), (2, 0.08)))
+    return dict(
+        move=(drop(141, 900), 3000),
+        open=(mix((0, hoot(120, 520)), (160, hoot(230, 466))), 4600),
+        back=(mix((0, drop(142, 1200)), (70, drop(143, 800)), (150, drop(144, 600))), 3600),
+        value=(drop(145, 1400), 2800),
+        error=(mix((0, hoot(130, 330)), (165, hoot(220, 294))), 5200))
+
+
+def tanager():
+    """Big bright tiles that pop."""
+    def pop(ms, a, b):
+        return mix((0, noise(6, 800, 4000, seed=int(a), decay=1.5)), (0, tone(ms, a, b, decay=ms * 0.35)))
+    return dict(
+        move=(pop(40, 700, 1050), 3600),
+        open=(mix((0, pop(60, 523, 1046)), (60, pop(90, 784, 1568)), (125, tone(180, 1568, decay=70))), 4600),
+        back=(mix((0, pop(60, 1046, 523)), (65, pop(110, 700, 350))), 4200),
+        value=(pop(45, 1000, 1500), 3200),
+        error=(mix((0, pop(100, 260, 180)), (130, pop(140, 230, 150))), 5600))
+
+
+def violetear():
+    """Thin violet boxes: short synth blips."""
+    def synth(ms, a, b=None):
+        one = tone(ms, a, b, wave="square", attack=2, decay=ms * 0.5)
+        two = tone(ms, a * 1.006, (b or a) * 1.006, wave="triangle", attack=2, decay=ms * 0.5)
+        return [0.35 * x + y for x, y in zip(one, two)]
+    return dict(
+        move=(synth(30, 988), 2600),
+        open=(mix((0, synth(70, 659)), (55, synth(70, 988)), (110, synth(150, 1319))), 3600),
+        back=(mix((0, synth(70, 988)), (60, synth(150, 659, 622))), 3400),
+        value=(synth(45, 1319, 1480), 2400),
+        error=(mix((0, synth(90, 196)), (120, synth(160, 185))), 4200))
+
+
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
                                  bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail,
                                  linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch,
-                                 nightingale, goldcrest, robin, turnstone)}
+                                 nightingale, goldcrest, robin, turnstone, kestrel, kingfisher, lorikeet, owlet, tanager, violetear)}
 
 
 def sounds(look):
