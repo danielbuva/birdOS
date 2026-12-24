@@ -200,6 +200,7 @@ def main():
         binary = tmp / "bird-init"
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers",
                         f'-DBIRD_INIT_TABLE="{TABLE}"', f'-DTROOT="{root}"', "-DSHUTDOWN_LIMIT_MS=4000", "-DCARD_STUCK_MS=1500",
+                        "-DRESTART_SETTLED_MS=1000", "-DRESTART_PAUSE_MAX_MS=500",
                         "-o", binary, SOURCE], check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
         boot = "0123abcd-0000-4000-8000-000000000001"
@@ -295,6 +296,14 @@ def main():
             assert systemctl("start", "broken").returncode == 1
             assert systemctl("start", "nothing").returncode == 1
             assert systemctl("list-jobs").returncode == 1
+
+            # The pause doubles from 0.1 s to its limit of 0.5 s, and starts over after a while up.
+            wait_for(lambda: len(lines(root / "backs-off")) == 7, "every restart that backs off")
+            at = [int(x) / 1e9 for x in lines(root / "backs-off")]
+            pauses = [b - a for a, b in zip(at, at[1:6])]
+            assert all(want <= got for want, got in zip((0.1, 0.2, 0.4, 0.5, 0.5), pauses)), pauses
+            again_after = at[6] - int((root / "settled").read_text()) / 1e9
+            assert 0.1 <= again_after < 0.4, again_after
 
             # A restart ends the old one, and its clean-up, before the new one starts.
             wait_for(lambda: len(lines(root / "single")) == 1, "single")

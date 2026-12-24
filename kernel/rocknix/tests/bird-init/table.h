@@ -43,6 +43,10 @@ static const struct service services[] = {
                  "[ -e $T/cleaned ] || " MARK("too-early") "; exec sleep 100") },
 #endif
 #ifndef BIRD_INIT_GUEST
+    /* Dies five times at once, then once after it stayed up a while, then stays. */
+    { .name = "backs-off", .kind = SIMPLE, .restart = ON_FAILURE, .restart_ms = 100, .restart_backs_off = true,
+      .argv = SH("date +%s%N >>$T/backs-off; n=$(wc -l <$T/backs-off); [ $n -ge 6 ] || exit 1; "
+                 "[ $n -ge 7 ] || { sleep 1.5; date +%s%N >$T/settled; exit 1; }; exec sleep 100") },
     /* Slow to end and slow to clean up. Two at once, or a start before the clean-up, leaves "two". */
     { .name = "single", .kind = SIMPLE, .post = SH("sleep 0.3; rmdir $T/single-here"),
       .argv = SH("mkdir $T/single-here || " MARK("two") "; trap 'sleep 0.3; exit 0' TERM; "
