@@ -1,0 +1,157 @@
+Lay a texture on a rectangle where the drawing chip lays it, at any size.
+
+Menus, text, icons and many backgrounds are such rectangles. glN64 let the texture end one texel
+after the last pixel's, whatever the scale. That is right at one texel a pixel only: enlarged four
+times a picture came out up to three quarters of a texel off and stretched. The step of the
+command decides now, with the chip's place for a pixel, its left or upper edge.
+
+A mirrored rectangle was held to its texture's edge as soon as it ended inside of it. Its other
+end counts too.
+
+tools/cloud/check-n64-drawing.py, against Angrylion: "flat" 38 of 192 cells wrong before, 0 now
+(GLideN64: 24), "scaled" 103 before, 10 now (GLideN64: 43). What is left there is shrunk to half and less, where
+one pixel stands for several texels. At one texel a pixel nothing changes.
+
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index 6148af3..a9960d8 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -825,6 +825,29 @@ bool texturedRectMonochromeBackground(const struct TexturedRectParams * _params)
+ // Return true if actuial rendering is not necessary
+ bool(*texturedRectSpecial)(const struct TexturedRectParams * _params) = NULL;
+ 
++/* Which part of a texture a rectangle spans, in one direction. The chip takes the texel at
++ * a pixel's left or upper edge, OpenGL the one at its middle, and filtered it blends from
++ * the middle of one texel to that of the next. */
++static void _rectTexels(float *first, float *last, float start, float end, float step, float scale, float corner)
++{
++   const bool filtered = gDP.otherMode.cycleType != G_CYC_COPY &&
++      (gDP.otherMode.textureFilter | (gSP.objRendermode & G_OBJRM_BILERP)) != 0;
++   const float length = (end - start) * scale;
++
++   step  *= scale;
++   *first = start * scale - corner;
++   if (filtered)
++      *first += 0.5f - 0.5f * step;
++   else
++   {
++      if (step == 1.0f || step == -1.0f)
++         *first = floorf(*first);
++      if (step < 0.0f)
++         *first -= step;
++   }
++   *last = *first + length;
++}
++
+ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+ {
+    struct FrameBuffer *pCurrentBuffer;
+@@ -892,10 +915,10 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+ 
+    if (scProgramCurrent->usesT0 && cache.current[0] && gSP.textureTile[0])
+    {
+-      OGL.rect[0].s0 = _params->uls * cache.current[0]->shiftScaleS - gSP.textureTile[0]->fuls;
+-      OGL.rect[0].t0 = _params->ult * cache.current[0]->shiftScaleT - gSP.textureTile[0]->fult;
+-      OGL.rect[3].s0 = (_params->lrs + 1.0f) * cache.current[0]->shiftScaleS - gSP.textureTile[0]->fuls;
+-      OGL.rect[3].t0 = (_params->lrt + 1.0f) * cache.current[0]->shiftScaleT - gSP.textureTile[0]->fult;
++      _rectTexels(&OGL.rect[0].s0, &OGL.rect[3].s0, _params->uls, _params->lrs, _params->stepS,
++            cache.current[0]->shiftScaleS, gSP.textureTile[0]->fuls);
++      _rectTexels(&OGL.rect[0].t0, &OGL.rect[3].t0, _params->ult, _params->lrt, _params->stepT,
++            cache.current[0]->shiftScaleT, gSP.textureTile[0]->fult);
+ 
+       if ((cache.current[0]->maskS) && !(cache.current[0]->mirrorS) && (fmod( OGL.rect[0].s0, cache.current[0]->width ) == 0.0f))
+       {
+@@ -911,10 +934,10 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+ 
+       glActiveTexture( GL_TEXTURE0);
+ 
+-      if ((OGL.rect[0].s0 >= 0.0f) && (OGL.rect[3].s0 <= cache.current[0]->width))
++      if (MIN(OGL.rect[0].s0, OGL.rect[3].s0) >= 0.0f && MAX(OGL.rect[0].s0, OGL.rect[3].s0) <= cache.current[0]->width)
+          glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+ 
+-      if ((OGL.rect[0].t0 >= 0.0f) && (OGL.rect[3].t0 <= cache.current[0]->height))
++      if (MIN(OGL.rect[0].t0, OGL.rect[3].t0) >= 0.0f && MAX(OGL.rect[0].t0, OGL.rect[3].t0) <= cache.current[0]->height)
+          glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+ 
+       OGL.rect[0].s0 *= cache.current[0]->scaleS;
+@@ -925,10 +948,10 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+ 
+    if (scProgramCurrent->usesT1 && cache.current[1] && gSP.textureTile[1])
+    {
+-      OGL.rect[0].s1 = _params->uls * cache.current[1]->shiftScaleS - gSP.textureTile[1]->fuls;
+-      OGL.rect[0].t1 = _params->ult * cache.current[1]->shiftScaleT - gSP.textureTile[1]->fult;
+-      OGL.rect[3].s1 = (_params->lrs + 1.0f) * cache.current[1]->shiftScaleS - gSP.textureTile[1]->fuls;
+-      OGL.rect[3].t1 = (_params->lrt + 1.0f) * cache.current[1]->shiftScaleT - gSP.textureTile[1]->fult;
++      _rectTexels(&OGL.rect[0].s1, &OGL.rect[3].s1, _params->uls, _params->lrs, _params->stepS,
++            cache.current[1]->shiftScaleS, gSP.textureTile[1]->fuls);
++      _rectTexels(&OGL.rect[0].t1, &OGL.rect[3].t1, _params->ult, _params->lrt, _params->stepT,
++            cache.current[1]->shiftScaleT, gSP.textureTile[1]->fult);
+ 
+       if ((cache.current[1]->maskS) && (fmod( OGL.rect[0].s1, cache.current[1]->width ) == 0.0f) && !(cache.current[1]->mirrorS))
+       {
+@@ -943,10 +966,10 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+       }
+ 
+       glActiveTexture( GL_TEXTURE1);
+-      if ((OGL.rect[0].s1 == 0.0f) && (OGL.rect[3].s1 <= cache.current[1]->width))
++      if (MIN(OGL.rect[0].s1, OGL.rect[3].s1) >= 0.0f && MAX(OGL.rect[0].s1, OGL.rect[3].s1) <= cache.current[1]->width)
+          glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+ 
+-      if ((OGL.rect[0].t1 == 0.0f) && (OGL.rect[3].t1 <= cache.current[1]->height))
++      if (MIN(OGL.rect[0].t1, OGL.rect[3].t1) >= 0.0f && MAX(OGL.rect[0].t1, OGL.rect[3].t1) <= cache.current[1]->height)
+          glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+ 
+       OGL.rect[0].s1 *= cache.current[1]->scaleS;
+diff --git a/gles2n64/src/OpenGL.h b/gles2n64/src/OpenGL.h
+index 2dcfd5e..2c656a1 100644
+--- a/gles2n64/src/OpenGL.h
++++ b/gles2n64/src/OpenGL.h
+@@ -90,7 +90,8 @@ typedef struct
+ struct TexturedRectParams
+ {
+    float ulx, uly, lrx, lry;
+-   float uls, ult, lrs, lrt;
++   float uls, ult, lrs, lrt;  /* of the texture, from edge to edge */
++   float stepS, stepT;        /* for each of the console's pixels */
+    bool flip;
+ };
+ 
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 78a98f0..6b8c3a7 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -937,19 +937,14 @@ void gln64gDPTextureRectangle( float ulx, float uly, float lrx, float lry, int32
+    if (((int)(s) == 512) && (gDP.colorImage.width + gSP.textureTile[0]->uls < 512))
+ 		s = 0.0f;
+ 
+-   if (__RSP.cmd == G_TEXRECTFLIP)
+-   {
+-      lrs = s + (lry - uly - 1) * dtdy;
+-      lrt = t + (lrx - ulx - 1) * dsdx;
+-   }
+-   else
+-   {
+-      lrs = s + (lrx - ulx - 1) * dsdx;
+-      lrt = t + (lry - uly - 1) * dtdy;
+-   }
++   params.flip  = (__RSP.cmd == G_TEXRECTFLIP);
++   params.stepS = params.flip ? dtdy : dsdx;
++   params.stepT = params.flip ? dsdx : dtdy;
++   lrs = s + (params.flip ? lry - uly : lrx - ulx) * params.stepS;
++   lrt = t + (params.flip ? lrx - ulx : lry - uly) * params.stepT;
+ 
+-   gDP.texRect.width = (unsigned int)(MAX( lrs, s ) + dsdx);
+-   gDP.texRect.height = (unsigned int)(MAX( lrt, t ) + dtdy);
++   gDP.texRect.width = (unsigned int)MAX( lrs, s );
++   gDP.texRect.height = (unsigned int)MAX( lrt, t );
+ 
+    params.ulx  = ulx;
+    params.uly  = uly;
+@@ -959,7 +954,6 @@ void gln64gDPTextureRectangle( float ulx, float uly, float lrx, float lry, int32
+    params.ult  = t;
+    params.lrs  = lrs;
+    params.lrt  = lrt;
+-   params.flip = (__RSP.cmd == G_TEXRECTFLIP);
+    OGL_DrawTexturedRect(&params);
+ 
+ 	gSP.textureTile[0] = textureTileOrg[0];
