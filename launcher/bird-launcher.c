@@ -3628,6 +3628,8 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
         for (u32 i = 0U; i < search_length; i++)
             search_query[i] = state.search_query[i];
         search_run();
+        /* A kid's results wait for the favorites, restored after this. */
+        if (menu_lock == MENU_LOCK_KIDS) state.selection = SEARCH_KEYS;
         if (state.selection != SEARCH_KEYS && state.selection >= search_count)
             goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3990,6 +3992,7 @@ __attribute__((noinline, minsize)) static void restore_frame_resume_snapshot(
     favorite_place_count = state->favorite_place_count;
     for (offset = 0; offset < favorite_place_count; offset++)
         favorite_places[offset] = state->favorite_places[offset];
+    if (menu_lock == MENU_LOCK_KIDS && view == VIEW_SEARCH) search_run();
     if (state->recent_loaded) {
         recent_loaded = 1;
         recent_limit = state->recent_limit;
@@ -7503,6 +7506,8 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
         selection = find_collection(open_name);
         if (selection >= collection_count) selection = 0U;
         (void)leave_empty_list();
+    } else if (view == VIEW_SEARCH && menu_lock == MENU_LOCK_KIDS) {
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U); /* never to Play */
     } else if (view == VIEW_GAMES && node == MENU_NODE_PLAY_SYSTEMS &&
                (menu_lock != MENU_LOCK_KIDS || favorite_exit)) {
         view = VIEW_SYSTEMS;

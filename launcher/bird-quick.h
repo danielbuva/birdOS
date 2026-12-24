@@ -256,10 +256,13 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     fb = hold;
 }
 
-/* 0: nothing to open here. A kid's menu has no panel. */
+/* 0: nothing to open here. A kid's menu has Search, Random game and
+ * Brightness; a look for children who can't read has none there yet. */
 static __attribute__((noinline, minsize)) int quick_open(void) {
-    if (menu_lock == MENU_LOCK_KIDS ||
-        framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
+#ifdef LOOK_NO_KID_PANEL
+    if (menu_lock == MENU_LOCK_KIDS) return 0;
+#endif
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
         return 0;
     if (view == VIEW_ADD) close_add();
     if (view == VIEW_CHOICES) {
@@ -272,7 +275,10 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
         u32 what = quick_offer[i];
         if (what == QUICK_RANDOM ? !catalog.entry_count
             : what == QUICK_BRIGHTNESS ? !quick_has_light()
-                                       : node_is_hidden(what))
+            /* The kid lock takes the Search row, not the panel's search. */
+            : what == MENU_NODE_PLAY_SEARCH && menu_lock == MENU_LOCK_KIDS
+                ? (menu_hidden & HIDDEN_BIT(what)) != 0U
+                : menu_lock == MENU_LOCK_KIDS || node_is_hidden(what))
             continue;
         quick_row[quick_count++] = (u8)what;
     }
@@ -296,6 +302,33 @@ static __attribute__((noinline, minsize)) void quick_search(void) {
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_SEARCH;
     search_open();
+    reset_selected_text_scroll();
+    show_view();
+    preserve_early_handoff_state();
+}
+
+/* Random in a kid's menu picks what that menu shows, and stays inside it: the
+ * game's row in Favorites, or in its favorite system, where B leads back. */
+static __attribute__((noinline, minsize)) void quick_kid_random(void) {
+    u32 count = 0U, pick, game, system, row = 0U;
+    for (game = 0U; game < catalog.entry_count; game++) count += kid_may_play(game);
+    if (!count) return;
+    pick = random_below(count);
+    for (game = 0U; !kid_may_play(game) || pick--; game++) {}
+    if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+    view = VIEW_FAVORITES;
+    favorite_exit = 0U;
+    if (is_favorite(game)) {
+        selection = favorite_place_count +
+                    favorite_index_lower_bound(favorite_indices, favorite_count, game);
+    } else {
+        system = catalog_entry_system(game);
+        while (row < favorite_place_count &&
+               favorite_places[row] != (ITEM_SYSTEM | system)) row++;
+        selection = row;
+        open_place(ITEM_SYSTEM | system);
+        selection = game - catalog_system_first(system);
+    }
     reset_selected_text_scroll();
     show_view();
     preserve_early_handoff_state();
@@ -340,7 +373,9 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
     } else if (code == BTN_EAST) {
         stop_saver();
         chime(CHIME_SELECT);
-        if (what == QUICK_RANDOM) {
+        if (what == QUICK_RANDOM && menu_lock == MENU_LOCK_KIDS) {
+            quick_kid_random();
+        } else if (what == QUICK_RANDOM) {
             /* From the games or the system on the screen, else any game. */
             random_pick(view == VIEW_GAMES || view == VIEW_SYSTEMS
                             ? random_scope() ? random_scope() : RANDOM_GAMES

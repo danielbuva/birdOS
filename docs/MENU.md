@@ -95,7 +95,9 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Sleep | The same standby as Quit > Sleep |
 
-- **Locked:** Kids has no panel. Kiosk leaves out Wi-Fi, as it is under Manage.
+- **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
+  find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
+  its favorite system, and B from that Search leads home. A look with `LOOK_NO_KID_PANEL` (Duckling) has none.
 - **Volume** has no row: it has its own keys. Menu held with a volume key still changes the brightness, and the panel
   that opened with the press closes again.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
@@ -383,11 +385,11 @@ Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 | Home | Play, Listen, Read, Watch, Recent, Quit | Favorites, Quit |
 | Can play | Everything | What a grown-up made a favorite, and what is inside it |
 | Recent | Yes | No |
-| The quick panel on Menu | Yes, without Wi-Fi | No |
+| The quick panel on Menu | Yes, without Wi-Fi | Search, Random game and Brightness, among what is shown here |
 | Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
 | Y (Add to) | Off | Off |
 
-So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
+So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. A look for children who can't read (Duckling) has no panel while locked.
 
 - **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
   locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.

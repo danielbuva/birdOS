@@ -291,6 +291,19 @@ static void backlight_moved(void) {
     memcpy(power, text, sizeof(text));
 }
 
+/* Recent, opened as its tile opens it and left as B leaves it. */
+static void toggle_list(void) {
+    if (view == VIEW_RECENT) return_from_recent();
+    else if (menu_lock != MENU_LOCK_KIDS && recent_limit && (!recent_loaded || recent_shown())) open_recent();
+    else return;
+    show_view();
+    preserve_early_handoff_state();
+}
+static void panel_open(void) { expect(saver == SAVER_PANEL, "the Menu button didn't open the quick panel"); }
+static void panel_shut(void) {
+    expect(!saver && view == VIEW_MENU && !menu_page && selection == 0U, "the panel didn't close onto Home");
+}
+
 /* The games the scenarios play, and the list they expect, newest first. */
 static u32 games[8], wanted_count, wanted[RECENT_MAX];
 static u32 start_row; /* go straight to a game's row in Games */
@@ -419,7 +432,7 @@ static void from_play_to_resume(void) {
     scenario = "a new card";
     new_card();
     /* Nothing was opened yet, so there is no list to show. */
-    RUN(0, {6000, press_menu}, {6001, at_home}, {6004, done});
+    RUN(0, {6000, toggle_list}, {6001, at_home}, {6004, done});
 
     scenario = "playing";
     play(0);
@@ -428,32 +441,32 @@ static void from_play_to_resume(void) {
     one_append();
     play(2);
     WANT(2, 1, 0);
-    RUN(0, {5000, in_games}, {6000, press_menu}, {6001, list_open}, {6002, nothing_read},
+    RUN(0, {5000, in_games}, {6000, toggle_list}, {6001, list_open}, {6002, nothing_read},
         {6003, press_b}, {6004, in_games}, {6005, done});
 
     scenario = "resuming from the list";
     play(2);
     not_touched(); /* already the newest */
     WANT(1, 2, 0);
-    RUN(ACTION_LAUNCH, {6000, press_menu}, {6001, press_down}, {6002, press_a});
+    RUN(ACTION_LAUNCH, {6000, toggle_list}, {6001, press_down}, {6002, press_a});
     one_append();
     RUN(0, {5000, list_open}, {6001, nothing_read}, {6002, press_b}, {6003, on_recent_tile}, {6004, done});
 
     scenario = "after a restart";
     restart();
-    RUN(0, {6000, read_once}, {6001, press_menu}, {6002, list_open}, {6003, read_once}, {6004, done});
+    RUN(0, {6000, read_once}, {6001, toggle_list}, {6002, list_open}, {6003, read_once}, {6004, done});
 
     scenario = "an app, a song and the games in one list";
-    RUN(ACTION_INPUT_TESTER, {6000, at_recent_row}, {6001, press_menu}, {6002, list_open},
-        {6003, press_menu}, {6004, on_page}, {6005, at_tester}, {6006, press_a});
+    RUN(ACTION_INPUT_TESTER, {6000, at_recent_row}, {6001, toggle_list}, {6002, list_open},
+        {6003, toggle_list}, {6004, on_page}, {6005, at_tester}, {6006, press_a});
     RUN(ACTION_LAUNCH, {6000, on_hardware}, {6001, at_song}, {6002, press_a});
     wanted_count = 5;
     wanted[0] = ITEM_MEDIA | 1U;
     wanted[1] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
     for (u32 i = 0; i < 3U; i++) wanted[i + 2U] = games[(const u32[]){1, 2, 0}[i]];
-    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, nothing_read}, {6003, done});
+    RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, nothing_read}, {6003, done});
     restart();
-    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
     /* Opened from the list, the app moves up and is there once. */
     RUN(ACTION_INPUT_TESTER, {6000, list_open}, {6001, press_down}, {6002, press_a});
     wanted[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
@@ -462,11 +475,11 @@ static void from_play_to_resume(void) {
     /* A settings screen is not activity. */
     RUN(ACTION_WIFI, {6000, at_wifi}, {6001, press_a});
     restart();
-    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
     restart();
     put("recent-games", "2\n");
     wanted_count = 2;
-    RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+    RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
 }
 
 static void on_the_handheld(void) {
@@ -480,33 +493,33 @@ static void on_the_handheld(void) {
         memcpy(f->data + f->size, line, strlen(line));
         f->size += (u32)strlen(line);
     }
-    RUN(0, {6000, press_menu}, {6001, one_page}, {6002, press_menu}, {6003, at_recent_row},
-        {6004, press_a}, {6005, label_18}, {6005, value_marked}, {6006, press_menu}, {6007, two_pages}, {6008, press_menu},
-        {6009, on_page}, {6010, press_a}, {6011, label_36}, {6012, press_menu}, {6013, four_pages},
-        {6014, press_menu}, {6015, press_a}, {6016, label_off}, {6017, press_menu}, {6018, on_page},
+    RUN(0, {6000, toggle_list}, {6001, one_page}, {6002, toggle_list}, {6003, at_recent_row},
+        {6004, press_a}, {6005, label_18}, {6005, value_marked}, {6006, toggle_list}, {6007, two_pages}, {6008, toggle_list},
+        {6009, on_page}, {6010, press_a}, {6011, label_36}, {6012, toggle_list}, {6013, four_pages},
+        {6014, toggle_list}, {6015, press_a}, {6016, label_off}, {6017, toggle_list}, {6018, on_page},
         {6019, done});
     f = find("recent-games", 0);
     expect(f && f->size == 1 && f->data[0] == '0', "off was not saved");
 
     scenario = "hidden";
     restart();
-    RUN(0, {6000, press_menu}, {6001, at_home}, {6002, not_touched}, {6003, done});
+    RUN(0, {6000, toggle_list}, {6001, at_home}, {6002, not_touched}, {6003, done});
     play(5);
     one_append();
     play(5);
     one_append(); /* it doesn't know the newest, and still reads nothing */
-    RUN(0, {6000, at_recent_row}, {6001, press_a}, {6002, label_9}, {6003, press_menu},
+    RUN(0, {6000, at_recent_row}, {6001, press_a}, {6002, label_9}, {6003, toggle_list},
         {6004, one_page}, {6005, done});
 
     scenario = "a setting nobody can read";
     for (u32 i = 0; i < 5; i++) {
         put("recent-games", (const char *[]){ "", "ten", "-1", "100", "9 9" }[i]);
         restart();
-        RUN(0, {6000, press_menu}, {6001, one_page}, {6002, done});
+        RUN(0, {6000, toggle_list}, {6001, one_page}, {6002, done});
     }
     put("recent-games", "99");
     restart();
-    RUN(0, {6000, press_menu}, {6001, four_pages}, {6002, done});
+    RUN(0, {6000, toggle_list}, {6001, four_pages}, {6002, done});
 }
 
 static void brightness_chord(void) {
@@ -515,14 +528,55 @@ static void brightness_chord(void) {
     play(0);
     restart();
     WANT(0);
-    RUN(0, {6000, hold_menu}, {6001, list_open}, {6100, backlight_moved}, {6101, at_home},
-        {6200, backlight_moved}, {6201, at_home}, {6300, release_menu}, {6301, at_home},
-        {6400, press_menu}, {6401, list_open}, {6500, backlight_moved}, {6501, list_open},
-        {6600, hold_menu}, {6601, at_home}, {6602, backlight_moved}, {6603, list_open}, {6604, done});
+    RUN(0, {6000, hold_menu}, {6001, panel_open}, {6100, backlight_moved}, {6101, panel_shut},
+        {6200, backlight_moved}, {6201, panel_shut}, {6300, release_menu}, {6301, panel_shut},
+        {6400, press_menu}, {6401, panel_open}, {6500, backlight_moved}, {6501, panel_open},
+        {6600, press_menu}, {6601, panel_shut}, {6602, done});
     scenario = "Menu wakes a dimmed panel";
     restart();
-    RUN(0, {70000, hold_menu}, {70001, list_open}, {70002, backlight_moved}, {70003, list_open},
+    RUN(0, {70000, hold_menu}, {70001, panel_open}, {70002, backlight_moved}, {70003, panel_open},
         {70004, done});
+}
+
+/* The quick panel's Search and Random game (docs/MENU.md, The quick panel). */
+static void quick_rows_all(void) {
+    expect(quick_count >= 2U && quick_row[0] == MENU_NODE_PLAY_SEARCH && quick_row[1] == QUICK_RANDOM,
+           "Search and Random game don't lead the panel");
+}
+static void on_search(void) { expect(view == VIEW_SEARCH && !saver, "the panel's Search didn't open"); }
+static void kid_locked(void) {
+    menu_lock = MENU_LOCK_KIDS;
+    set_favorite(games[1], 1);
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    show_view();
+}
+static void kid_rows(void) {
+    for (u32 i = 0U; i < quick_count; i++)
+        expect(quick_row[i] == MENU_NODE_PLAY_SEARCH || quick_row[i] == QUICK_RANDOM ||
+               quick_row[i] == QUICK_BRIGHTNESS, "a kid's panel has more than it should");
+    quick_rows_all();
+}
+static void kid_finds_favorites_only(void) {
+    for (u32 i = 0U; i < catalog.entry_count; i++)
+        expect(kid_may_play(i) == (i == games[1]), "a kid's search looks past the favorites");
+}
+static void on_the_favorite(void) {
+    expect(view == VIEW_FAVORITES && item_on_row(selection) == games[1],
+           "a kid's Random game didn't stay in Favorites");
+}
+static void kid_at_home(void) { expect(view == VIEW_MENU && !menu_page, "B led a kid out of Home"); }
+static void quick_panel(void) {
+    scenario = "the quick panel";
+    new_card();
+    play(0);
+    restart();
+    RUN(0, {6000, press_menu}, {6001, panel_open}, {6002, quick_rows_all}, {6003, press_a},
+        {6004, on_search}, {6005, press_b}, {6006, at_home}, {6007, done});
+    scenario = "the quick panel in a kid's menu";
+    restart();
+    RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},
+        {6004, press_a}, {6005, on_search}, {6006, press_b}, {6007, kid_at_home},
+        {6008, press_menu}, {6009, press_down}, {6010, press_a}, {6011, on_the_favorite}, {6012, done});
 }
 
 static void damaged_logs(void) {
@@ -542,7 +596,7 @@ static void damaged_logs(void) {
         snprintf(text, sizeof(text), log[i].format, a, b);
 #pragma clang diagnostic pop
         put(LOG, text);
-        RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+        RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
     }
 }
 
@@ -579,10 +633,10 @@ static void long_log(void) {
         wanted_count = seen;
         expect(seen == 8U, "the fixture is short");
     }
-    RUN(0, {6000, press_menu}, {6001, list_open}, {60000, no_compaction_yet}, {68000, compacted},
+    RUN(0, {6000, toggle_list}, {6001, list_open}, {60000, no_compaction_yet}, {68000, compacted},
         {4000000, stays_quiet}, {4000001, done});
     restart();
-    RUN(0, {6000, press_menu}, {6001, list_open}, {4000000, no_compaction_yet}, {4000001, done});
+    RUN(0, {6000, toggle_list}, {6001, list_open}, {4000000, no_compaction_yet}, {4000001, done});
 }
 
 /* Lose power at every change, whole, torn or with old card contents in place
@@ -611,13 +665,13 @@ static void power_cuts(void) {
             restart();
             if (kept) WANT(3, 2, 1, 0);
             else WANT(2, 1, 0);
-            RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+            RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
             /* And the log goes on as if nothing happened. */
             play(4);
             if (kept) WANT(4, 3, 2, 1, 0);
             else WANT(4, 2, 1, 0);
             restart();
-            RUN(0, {6000, press_menu}, {6001, list_open}, {6002, done});
+            RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
             cuts++;
         }
     scenario = "a power cut while tidying";
@@ -640,7 +694,7 @@ static void power_cuts(void) {
             card->cut_at = -1;
             restart();
             /* After the rename the short log is already in place. */
-            RUN(0, {6000, press_menu}, {6001, list_open},
+            RUN(0, {6000, toggle_list}, {6001, list_open},
                 {68000, cut < 2 ? compacted : no_compaction_yet}, {68001, done});
             cuts++;
         }
@@ -670,7 +724,7 @@ static void go_on_after_power_off(void) {
         note_gone();
         /* Leaving it ends on its row, and it was opened like any other. */
         want(2, (const u32[]){ i, i ? 0 : 1 });
-        RUN(0, {5000, on_game}, {6000, press_menu}, {6001, list_open}, {6002, done});
+        RUN(0, {5000, on_game}, {6000, toggle_list}, {6001, list_open}, {6002, done});
         restart();
         RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
     }
@@ -712,13 +766,13 @@ static void from_game_to_game(void) {
         play(1);
         play(0);
         if (from_recent)
-            RUN(ACTION_LAUNCH, {6000, press_menu}, {6001, on_top_of_recent}, {6002, press_a});
+            RUN(ACTION_LAUNCH, {6000, toggle_list}, {6001, on_top_of_recent}, {6002, press_a});
         snprintf(text, sizeof(text), "\n%s\n", catalog_entry_path(games[2]));
         append(LOG, text);
         switched_path = catalog_entry_path(games[2]);
         want(3, (const u32[]){ 2, 0, 1 });
         if (from_recent) RUN(0, {5000, on_top_of_recent}, {5001, list_open}, {6002, done});
-        else RUN(0, {5000, on_switched}, {6000, press_menu}, {6001, list_open}, {6002, done});
+        else RUN(0, {5000, on_switched}, {6000, toggle_list}, {6001, list_open}, {6002, done});
         switched_path = 0;
     }
     /* One that is gone by now: the menu opens where it was left. */
@@ -914,7 +968,7 @@ static void installed_apps(void) {
     RUN(ACTION_OPEN_APP, {5000, on_kerf}, {6000, listen_starts_with_radio}, {6001, press_down},
         {6002, press_a}, {6003, in_album}, {6004, press_b}, {6005, first_album},
         {6006, listen_starts_with_radio}, {6007, press_a});
-    RUN(0, {5000, on_radio}, {6000, press_b}, {6001, press_menu}, {6002, done});
+    RUN(0, {5000, on_radio}, {6000, press_b}, {6001, toggle_list}, {6002, done});
     play(0);
 
     scenario = "half a list of apps";
@@ -1518,6 +1572,7 @@ int main(void) {
     from_play_to_resume();
     on_the_handheld();
     brightness_chord();
+    quick_panel();
     damaged_logs();
     long_log();
     installed_apps();
