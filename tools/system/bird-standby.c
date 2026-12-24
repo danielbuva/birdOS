@@ -994,8 +994,9 @@ int main(int argc, char **argv)
         return 2;
     bool button = argc == 3 && !strcmp(argv[2], "power");
     bool lid = argc == 4 && !strcmp(argv[2], "lid");
+    bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end */
     off = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold");
-    if (!button && !off && !(lid && (!strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
+    if (!button && !off && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;
 
     umask(077);
@@ -1008,7 +1009,7 @@ int main(int argc, char **argv)
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
-    if ((button || off) && exists(LID))
+    if (((button || off) && exists(LID)) || (still && !exists(LID)))
         return 0;
     int owner = lock(RUN "/standby.owner", LOCK_NB);
     if (owner < 0 && errno != EWOULDBLOCK)
@@ -1043,12 +1044,21 @@ int main(int argc, char **argv)
     close(dispatch);
     if (standby(saved.policy, s))
         return 0;
+    /* Nobody woke it: switching off failed. */
+    bool failed = off && (!waking() || held());
     if (!restore())
         return 1;
     if (!off)
         bird_playlog('w', 0);
-    clear_flags();
+    if (failed) {
+        unlink(BUTTON);
+        unlink(WAKE);
+    } else
+        clear_flags();
     close(owner);
     report();
+    /* The lid may have been shut meanwhile, and nothing would say so again. */
+    if (failed && exists(LID))
+        execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
     return 0;
 }
