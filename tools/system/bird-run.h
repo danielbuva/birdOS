@@ -58,6 +58,9 @@
 /* Mesa parses 64 KB of per-application workarounds several times while a
  * context starts. None of them names these programs. */
 #define NO_WORKAROUNDS "DRIRC_CONFIGDIR=/dev/null"
+/* SDL lists /dev/input itself and inotify reports a new controller. Through libudev it
+ * reads some 2,300 files under /sys at every start. PPSSPP's own SDL has no libudev. */
+#define SDL_OWN_SEARCH "SDL_JOYSTICK_DISABLE_UDEV=1"
 
 /* The last two are the core's folders under Saves and States. They name no
  * binary, so an update keeps using them (docs/DATA_V1.md). */
@@ -939,6 +942,8 @@ static void child(struct game *g, int gate)
         if (g->app == DS)
             *more++ = "J_CONF=" SYSTEM_CFG;
     }
+    if (g->app == PORT || g->app == DS || g->app == READER)
+        *more++ = SDL_OWN_SEARCH;
     for (int i = 1; !g->app && i < 7; i++)
         *more++ = extra[i];
     /* start_saves() will finish what it leaves in its claim. */

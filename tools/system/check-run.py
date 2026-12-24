@@ -858,7 +858,8 @@ def check_ds(client, helper):
         for code in (0, 3):
             assert start(f"exit {code}").wait(10) == code, LATEST.read_text()
             clean()
-        assert f"J_CONF={SYSTEM_CFG}" in (WORK / "env").read_text().splitlines()
+        given = (WORK / "env").read_text().splitlines()
+        assert f"J_CONF={SYSTEM_CFG}" in given and "SDL_JOYSTICK_DISABLE_UDEV=1" in given
         job = start(STAY)
         until(lambda: (WORK / "ready").exists() and KIOSK_READY.exists(), "DraStic did not start")
         assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
@@ -906,6 +907,7 @@ def check_port(client, helper):
     assert (WORK / "args").read_text() == f"{PORT}\n"
     env = (WORK / "env").read_text()
     assert "PYTHONPYCACHEPREFIX=/run/bird/portmaster-pycache\n" in env and "DRIRC_CONFIGDIR" not in env
+    assert "SDL_JOYSTICK_DISABLE_UDEV=1\n" in env
     # Anything else that is still running keeps the session, and the mapper.
     begin = time.monotonic()
     assert start("(sleep 2; echo saved >/run/bird/check-run/saved) & exit 0").wait(10) == 0
