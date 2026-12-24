@@ -19,6 +19,12 @@ repaired from L2+R2, and the newest build can still be reached. Covered complete
 up to 2 power losses, and 3 for the largest run (themes, next-b and damage together: 8.8 million
 states). All runs take under a minute.
 
+**Two screens** ([UNIT_SETUP](../../docs/UNIT_SETUP.md), off). The start file on BIRD is the only record of which screen a handheld has.
+With any mix of builds that know the revised one and builds that don't, a handheld that starts with the right screen never ends up with
+the other one's tree, which would leave it black. A card made for the other screen is put right by holding L2+R2, or after an
+update over USB if its build doesn't know the screen. Left out and found: a build without that start file is not refused, a new build starts with its
+usual file, nobody asks the screen.
+
 ### Found
 
 1. **Half a description locks the updater** (fixed on main in cb8c4bc6, open in the builds before it). Power lost between
@@ -48,8 +54,8 @@ names, a damaged SYSTEM that can't be replaced, a lost flush.
 ## Compared with the real updater
 
 `replay.py` runs `handheld.py` and `offline.py` on disposable folders: random orders of install, Keep and go back, from
-the menu and over USB, half of them ended before one of their writes. The folders after each step have to be ones the
-model allows, and three variants of the model with one rule taken out have to be refused. A folder has no
+the menu and over USB, half of them ended before one of their writes, on handhelds with either screen. The folders after each step have to be ones the
+model allows, and five variants of the model with one rule taken out have to be refused. A folder has no
 blocks or flushes, so their order is not compared (`check-update-writes.py` has them). Besides fault 4 it
 corrected the model in three places: the menu clears an interrupted update before it asks, drops a
 lone signature without asking, and a boot folder can stay half deleted under its own name.
@@ -76,5 +82,6 @@ A failing run prints every step and write that leads to it.
 - Not modelled: optional parts and `choices.txt`, key changes, low space or battery, a theme being
   renewed after an install, repair's file by file writes, the old signed pair commands, and getting
   the update file over Wi-Fi. That ends where the model begins: with a signed file on the card.
+- The screen always gives the right answer, and `bird-rescue screen` is not in the comparison: `test-bird-rescue.py` runs it.
 - A save is made only while no update is running.
 - Versions 15 and 17 are main's steps with the safeguards they lacked taken out, not their sources.
