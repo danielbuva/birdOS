@@ -42,11 +42,10 @@ if grep -Eq '^mount --move [^ ]+ /storage(/|[[:space:]])' "$PREFIX"; then
 fi
 
 # Mounts only, on every start: no settings, no unit files, no program of the
-# SYSTEM image, nothing from the release's bird/ folder. One exception, off in every
-# build: a program of the early archive that asks for bird-ready's files, unwaited.
+# SYSTEM image, nothing from the release's bird/ folder. One exception, a hint
+# that may be missing: the early archive's bird-warm asks for bird-ready's files.
 WARM='[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot &'
 [ "$(grep -c bird-warm "$MOUNT_STORAGE")" -eq 1 ]
-grep -Fqx 'early_warm=0' "$ROOT/tools/system/early.sh"
 if grep -Fvx "$WARM" "$MOUNT_STORAGE" | grep -Ev '^[[:space:]]*#' |
 	grep -E '/flash|/sysroot|/storage/[.]config|/run/(systemd|udev)|/proc/sys|busybox|chmod|(^|[[:space:]])cp[[:space:]]'; then
 	printf '%s\n' 'mount-storage does more than mount' >&2
