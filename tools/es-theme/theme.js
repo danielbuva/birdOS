@@ -188,7 +188,7 @@ function resolveEsde(theme, system, pick) {
   const picked = (node, name, all) => { const list = names(node.attr.name); return list.includes(name) || (all && list.includes('all')); };
   function view(node, base) {
     for (const which of names(node.attr.name)) {
-      if (!views[which]) continue;
+      if (!Object.hasOwn(views, which)) continue;
       for (const element of node.kids)
         for (const name of names(element.attr.name)) {
           const key = `${element.tag}_${name}`;

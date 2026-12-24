@@ -92,6 +92,11 @@ def skins(folder):
     first = struct.unpack_from("<I", got, 120)[0]
     assert first == drawn["sheets"]["MAIN"][0] ^ 0x202020
 
+    # A colour list of nothing but empty lines once took hours. The player waits for this.
+    start = time.monotonic()
+    assert converted(archive({**files, "pledit.txt": b"\n" * 1_000_000 + b"Normal=#102030\n"}), folder)
+    assert time.monotonic() - start < 20
+
     # Only one picture: the rest stays ours.
     got = converted(archive({"main.bmp": files["Some Folder/MAIN.BMP"]}), folder)
     assert got[-400:] == want[-400:] and got[120:124] != want[120:124]
