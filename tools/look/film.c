@@ -7,7 +7,7 @@
  *
  * usage: film ROOT SCRIPT | ffmpeg -f rawvideo -pix_fmt bgr0 -s 720x480 -r 30 -i - OUT.mp4
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
- * a b x y m (Menu) s (Start) e (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame. */
+ * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame. */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,7 +73,7 @@ static void film_press(void) {
     static const struct { char name; u16 code; } codes[] = {
         {'u', BTN_DPAD_UP}, {'d', BTN_DPAD_DOWN}, {'l', BTN_DPAD_LEFT}, {'r', BTN_DPAD_RIGHT},
         {'a', BTN_EAST}, {'b', BTN_SOUTH}, {'x', BTN_WEST}, {'y', BTN_NORTH}, {'m', BTN_MODE},
-        {'s', BTN_START}, {'e', BTN_SELECT}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
+        {'s', BTN_START}, {'t', BTN_SELECT}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
     };
     if (film_button == 'D' || film_button == '^') {
         film_held = film_button == 'D';
