@@ -142,6 +142,44 @@ retroarch_save_profile() {
 	} >"$RAD_APPEND" || return 1
 }
 
+# The other cores a folder's games can be played with, beside rocknix_tuple's.
+# Each starts the same files and keeps saves of its own (docs/MENU.md, Emulator
+# and power). The native owner's table and the menu's are generated from this.
+other_cores() {
+	case $1 in
+		GB|GBC) echo mgba ;;
+		MD|SEGACD) echo picodrive ;;
+		MS) echo 'genesis_plus_gx picodrive' ;;
+		GG) echo genesis_plus_gx ;;
+		MAME) echo fbneo ;;
+		FBNEO|CPS1|CPS2|NEOGEO) echo mame2003_plus ;;
+	esac
+}
+
+# The core the player chose for this game, or else for its system, when it is one
+# the folder offers, is installed and saves are kept per core. Else the given one.
+chosen_core() {
+	local content=$1 default=$2 root=${BIRD_RETROARCH_ROOT:-} folder address core power game=- system=-
+	local file=$root/storage/bird-data/Bird/state/play-choices
+	folder=${content#/storage/roms/}
+	folder=${folder%%/*}
+	if [ -f "$file" ] && [ -f "$root/storage/bird-data/Bird/state/save-profile" ]; then
+		while IFS=$'\t' read -r address core power || [ -n "$address" ]; do
+			case $address in
+				"$content") game=${core:--} ;;
+				"system:$folder") system=${core:--} ;;
+			esac
+		done <"$file"
+		[ "$game" != - ] || game=$system
+		case " $(other_cores "$folder") " in
+			*" $game "*)
+				[ ! -s "$root/usr/lib/libretro/${game}_libretro.so" ] || default=$game
+				;;
+		esac
+	fi
+	printf '%s\n' "$default"
+}
+
 # Run one RetroArch game without ROCKNIX's runemu.sh. That wrapper spends about
 # 1.4 s per launch, mostly asking setsettings.sh for some forty settings that
 # only change when its inputs do. Its output is kept per platform and core, and
@@ -884,6 +922,8 @@ select_display_path() {
 		content:1|content:2|content:4|content:5)
 			read -r BIRD_PLATFORM BIRD_EMULATOR BIRD_CORE < <(rocknix_tuple) ||
 				BIRD_EMULATOR=
+			[ "$BIRD_EMULATOR" != retroarch ] ||
+				BIRD_CORE=$(chosen_core "$HOST_PATH" "$BIRD_CORE")
 			;;
 	esac
 	# A compositor still running from another session keeps its own kind so

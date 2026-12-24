@@ -66,6 +66,13 @@
 static const struct tuple { const char *folder, *platform, *core, *program, *saves, *states; } tuples[] = {
 #include "content-tuples.h"
 };
+/* The cores a person can choose instead for a folder (bird-choice.h). */
+static const struct tuple other_tuples[] = {
+#if __has_include("content-others.h") /* console.sh writes it */
+#include "content-others.h"
+#endif
+    { "", "", "", "", "", "" },
+};
 
 /* What /etc/profile exports on this device, without the emulated-PC and
  * build labels that a native frontend never reads. check-run.py compares. */
@@ -167,6 +174,8 @@ static bool start_ticks(int pid, char *state, unsigned long long *start)
 
 /* Same record and limits as load_launch_request. */
 static bool package_opens(const char *title);
+static bool filled(const char *path);
+#include "bird-choice.h"
 static bool requested(struct game *g, const char *request)
 {
     char text[8192], *line[5], *p = text;
@@ -233,6 +242,7 @@ static bool requested(struct game *g, const char *request)
         return false;
     g->app = !strcmp(g->tuple->program, "ppsspp") ? PSP : !strcmp(g->tuple->program, "drastic") ? DS :
              !strcmp(g->tuple->program, "bash") ? PORT : RETROARCH;
+    apply_choice(g);
 #ifdef BIRD_SPLIT
     if (g->app)
         return false;

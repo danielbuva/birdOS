@@ -308,6 +308,8 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
 - **What is restored** is in `/run/bird/perf.state`, written before anything
   changes. The CPU ceiling goes back to `cpuinfo_max_freq`, never to what
   `scaling_max_freq` read at launch, because that reading includes heat.
+- **One game or system** can have its own mode, chosen with Start ([Emulator and power](MENU.md#emulator-and-power)). It
+  counts over the one below.
 - **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
   absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming).
   **Manage > Hardware > Battery > POWER** cycles balanced, performance and saver in place; the

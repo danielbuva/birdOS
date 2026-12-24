@@ -88,6 +88,7 @@ typedef signed long s64;
 #define BTN_WEST 308
 #define EVIOCGKEY_HELD 0x80604518UL /* EVIOCGKEY(96) */
 #define BTN_SELECT 314
+#define BTN_START 315
 #define BTN_MODE 316
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
@@ -199,6 +200,7 @@ typedef signed long s64;
 /* A page of the menu tree, or one of the lists under it. */
 #define VIEW_MENU 0U
 #define VIEW_SEARCH 1U
+#define VIEW_CHOICES 7U
 #define VIEW_SYSTEMS 2U
 #define VIEW_GAMES 3U
 #define VIEW_FAVORITES 4U
@@ -3185,6 +3187,8 @@ static void load_favorites(void) {
     finish_favorites_load(candidate, candidate_count, "ready");
 }
 
+static void choices_behind(u32 *under_view, u32 *under_selection);
+
 static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
     state->catalog_tag = (u32)catalog.id_a;
@@ -3211,6 +3215,7 @@ static void capture_ui_resume_state(struct ui_resume_state *state) {
     else
         state->active_index = active_system;
     state->selection = view == VIEW_MENU ? menu_row[selection] : selection;
+    if (view == VIEW_CHOICES) choices_behind(&state->view, &state->selection);
 }
 
 /* Every visible move ends here, so the next press waits for it. Keep the
@@ -3432,6 +3437,7 @@ static u32 item_on_row(u32 row) {
     if (view == VIEW_MENU)
         return row < menu_row_count ? ITEM_NODE | menu_row[row] : ITEM_NONE;
     if (view == VIEW_FAVORITES) return favorite_item(row);
+    if (view == VIEW_CHOICES) return ITEM_NONE;
     if (view == VIEW_SEARCH)
         return row < search_count ? search_result[row] : ITEM_NONE;
     if (view == VIEW_RECENT)
@@ -4043,6 +4049,7 @@ static u32 recent_shown(void) {
 
 /* L1 and R1 turn pages. A page of the tree and Recent usually fit. */
 static __attribute__((noinline, minsize)) int view_has_pages(void) {
+    if (view == VIEW_CHOICES) return 0;
     if (view == VIEW_MENU) return menu_row_count > MENU_PAGE_ROWS;
     if (view == VIEW_SEARCH)
         return selection != SEARCH_KEYS && search_count > SEARCH_ROWS;
@@ -4540,6 +4547,11 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
 }
 
 static const char *selected_note(void);
+static const char *selected_choice_action(void);
+static const char *choices_note(void);
+static void choices_open(void);
+static void choices_leave(void);
+static int choices_input(u32 code);
 
 static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_MENU) return menu_row_count;
@@ -4548,6 +4560,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_FAVORITES) return favorite_rows();
     if (view == VIEW_RECENT) return recent_shown();
     if (view == VIEW_SEARCH) return search_count;
+    if (view == VIEW_CHOICES) return 2U;
     if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }
@@ -5138,6 +5151,7 @@ static void draw_list_row(u32 item_index, u32 screen_row,
 }
 
 static void search_draw(const struct launcher_palette *palette);
+static void choices_draw(const struct launcher_palette *palette);
 
 static void draw_content_rows(const struct launcher_palette *palette,
                               u32 start, u32 end) {
@@ -5145,6 +5159,10 @@ static void draw_content_rows(const struct launcher_palette *palette,
     u32 first = viewport_first(view, selection);
     if (view == VIEW_SEARCH) {
         search_draw(palette);
+        return;
+    }
+    if (view == VIEW_CHOICES) {
+        choices_draw(palette);
         return;
     }
     /* An empty list is left as soon as it is known to be empty. */
@@ -5265,6 +5283,7 @@ static const char *selected_action(void) {
     if (item_is_locked(item)) return 0;
     if (view == VIEW_SEARCH && selection == SEARCH_KEYS)
         return menu_word[WORD_TYPE];
+    if (view == VIEW_CHOICES) return selected_choice_action();
     if (view != VIEW_MENU)
         return menu_word[item != ITEM_NONE && item >= ITEM_NODE ? WORD_OPEN : WORD_PLAY];
     if (kind == MENU_KIND_INFO || row_is_muted(selection)) return 0;
@@ -5406,6 +5425,11 @@ static void redraw_content_region(const struct launcher_palette *palette) {
 static __attribute__((noinline, minsize)) u32 append_number(char *out, u32 length, u32 value);
 static void preserve_early_handoff_state(void);
 #include "bird-search.h"
+static __attribute__((noinline, minsize)) int store_setting_bytes(const char *temp, const char *path,
+                               const char *text, u64 length);
+static const char *selected_note(void);
+static __attribute__((noinline, minsize)) void show_view(void);
+#include "bird-choices.h"
 
 static void redraw_battery_region(const struct launcher_palette *palette) {
     rectangle(MENU_BATTERY_ICON_MIN_X - 2, MENU_TOP_BAR_Y + 6,
@@ -5499,6 +5523,8 @@ _Static_assert(RG34XX_FB_HEIGHT % RETURN_ROWS == 0 &&
 static xrgb_quad return_strip[RETURN_BYTES / sizeof(xrgb_quad)]
     __attribute__((aligned(RETURN_PAGE)));
 
+static void draw_pending_status(const struct launcher_palette *palette);
+
 static void compose_return_strip(const struct launcher_palette *palette) {
     int end = return_y + RETURN_ROWS;
     draw_static_base(palette);
@@ -5513,7 +5539,9 @@ static void compose_return_strip(const struct launcher_palette *palette) {
                           (u32)(end - MENU_CONTENT_Y + MENU_ROW_SPACING - 1) /
                               MENU_ROW_SPACING);
     }
-    /* Pending actions cannot produce a return record. */
+    /* The note under the list. Pending actions cannot produce a return record. */
+    if (return_y < MENU_STATUS_Y + MENU_STATUS_H && end > MENU_STATUS_Y)
+        draw_pending_status(palette);
     if (return_y < MENU_HELP_Y + MENU_STATUS_H && end > MENU_HELP_Y)
         draw_help(palette);
 }
@@ -6234,6 +6262,9 @@ static const struct { char name[8]; u8 value, note; } card_states[] = {
 static __attribute__((noinline, minsize)) const char *selected_note(void) {
     const struct menu_node *node = &menu_node[selected_node()];
     if (view == VIEW_SEARCH) return search_note();
+    if (view == VIEW_CHOICES) return choices_note();
+    if (view == VIEW_SYSTEMS && !menu_lock && storage_ready)
+        return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE
@@ -6965,7 +6996,7 @@ static int decode_navigation_event(const struct input_event *event,
     *direction = 0;
     *steps = 0U;
     /* The search screen moves in two ways of its own (bird-search.h). */
-    if (view == VIEW_SEARCH) return NAVIGATION_EVENT_NONE;
+    if (view == VIEW_SEARCH || view == VIEW_CHOICES) return NAVIGATION_EVENT_NONE;
     if (event_changes_setting(event)) return NAVIGATION_EVENT_NONE;
     if (event->type == EV_KEY && event->value == 1) {
         if (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_LEFT) {
@@ -6996,10 +7027,10 @@ static int decode_navigation_event(const struct input_event *event,
 
 static int input_event_is_action_boundary(const struct input_event *event) {
     if (event->type != EV_KEY || event->value != 1) return 0;
-    if (view == VIEW_SEARCH) return 1;
+    if (view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
     if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
         event->code == BTN_MODE || event->code == BTN_SELECT ||
-        event_changes_setting(event))
+        event->code == BTN_START || event_changes_setting(event))
         return 1;
     return event->code == BTN_NORTH && selected_can_be_favorite();
 }
@@ -7023,6 +7054,9 @@ static int handle_event(const struct input_event *event) {
 
     if (event->type == EV_KEY && event->value == 1) {
         if (view == VIEW_SEARCH && search_input(event->code)) return 0;
+        if (view == VIEW_CHOICES && event->code != BTN_MODE &&
+            choices_input(event->code))
+            return 0;
         if (event->code == BTN_EAST) { /* A */
 #ifdef BIRD_PROFILE
             int action;
@@ -7059,6 +7093,10 @@ static int handle_event(const struct input_event *event) {
             toggle_current_favorite();
             return 0;
         }
+        if (event->code == BTN_START) {
+            choices_open();
+            return 0;
+        }
         if (event->code == BTN_SELECT) {
             toggle_menu_lock();
             return 0;
@@ -7066,6 +7104,7 @@ static int handle_event(const struct input_event *event) {
         /* On the press, not the release. Menu is also the brightness chord:
          * see service_power_poll_event(). */
         if (event->code == BTN_MODE) {
+            choices_leave();
             if (toggle_recent()) menu_chord = !menu_press_woke;
             return 0;
         }
@@ -7622,6 +7661,7 @@ static __attribute__((noinline, minsize)) int remap_place(
  * path, so the same row stays selected even if rows came in above it. */
 static __attribute__((noinline, minsize)) void follow_catalog_change(
     const struct catalog_view *c, u32 listed, u32 origin_listed) {
+    choices_leave(); /* the numbers of its list are about to change */
     struct menu_place here = { view, selection, active_system,
                                active_media_category, media_section, menu_page };
     int retained;
@@ -7703,6 +7743,7 @@ static void adopt_card_catalog_after_storage(void) {
 /* The card's list was replaced behind the open menu. The one on the screen
  * stays in use until the new one has passed every check. */
 static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
+    choices_leave();
     static struct catalog_view previous;
     struct catalog_view next;
     const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };

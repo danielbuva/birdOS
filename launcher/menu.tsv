@@ -166,6 +166,16 @@ erase	ERASE
 space	SPC
 search-hint	TYPE A NAME
 no-match	NO GAMES FOUND
+emulator	EMULATOR
+power	POWER
+as-system	AS SYSTEM
+default	DEFAULT
+one-emulator	ONLY ONE
+as-settings	AS IN SETTINGS
+as-its-system	AS ITS SYSTEM
+saves-note	EACH KEEPS ITS OWN SAVES
+rom-set-note	SOME GAMES FAIL ON THE OTHER
+options-hint	START: EMULATOR, POWER
 replace	REPLACE
 keep	KEEP
 queued	QUEUED
