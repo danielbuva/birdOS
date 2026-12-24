@@ -670,6 +670,7 @@ static void probe_storage(void);
 static void compact_recent(void);
 /* bird-menu-extras.h */
 static u8 chime_mode;     /* 0: silent */
+static u8 chime_known;    /* the card has said which */
 static u8 clips_on;
 static u8 saver;          /* the screensaver is on the screen */
 static int start_saver(void);
@@ -6378,6 +6379,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         pictures_mode = value;
     } else if (index == SETTING_MENU_SOUND) {
         chime_mode = (u8)value;
+        chime_known = 1;
         restart_chime();
     } else if (index == SETTING_GAME_CLIPS) {
         clips_on = value == 1U;
@@ -6569,6 +6571,7 @@ static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     done = 1;
     value = read_setting(SETTING_MENU_SOUND);
     chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
+    chime_known = 1;
     chime(CHIME_HERE);
 }
 

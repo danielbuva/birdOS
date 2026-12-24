@@ -24,7 +24,7 @@ usage:
 
 COMPONENT is one of:
   final-launcher early-launcher bird-pidwait bird-powerstate
-  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
+  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester bird-click
   bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
   bird-panel
@@ -247,7 +247,7 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
-		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over)
+		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-click)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/$COMPONENT.c
 			STATIC_ERROR='early boot helper is not static AArch64'
 			INTERP_ERROR='early boot helper unexpectedly has an interpreter'
@@ -372,7 +372,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

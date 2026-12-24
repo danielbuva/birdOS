@@ -70,6 +70,12 @@ or goes on from another person's save, and no save is written into another's fol
 only the states still on their way waited for, a killed game's copy reaches the next person. Leaving out any of the other rules is
 found too. The six folders are one step that is half done or done. Ports, lists and DraStic's links are not in it.
 
+**A refused state that is tried again.** The Players screen puts a refused state back into the queue, but only the newest copy of a path.
+The first version (eaf3b5be) took every one, and one can be older than what is on the card: a state is refused, the next closing saves
+before leaving, and its game is killed after that state is on the card and before the older one is marked. The older one then replaced it, and once
+RAM was gone too, a start put its older battery save over the newer one. The real code did the first part in 1 of 2,500 random runs, and in none of
+4,000 since fafc4b65. `superseded` copies holding nobody up is safe.
+
 [players.py](players.py) is the smaller check without Blood that the host tests run.
 
 ## Power cuts
@@ -116,6 +122,7 @@ so a step with many writes needs more than 16 GB.
 - The copy in `Bird/unsaved` is one step that happens or fails, and nothing reads it back. Power lost before it is whole loses
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
 - A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
+- A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
 - One game, one automatic state, one battery file. Slots are only remembered, not loaded.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Claims are ordered by the times of their files, so a clock set back in between could misorder them.

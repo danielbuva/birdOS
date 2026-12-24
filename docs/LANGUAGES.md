@@ -37,6 +37,18 @@ fills a fixed-size file in the image, so trailing spaces don't count.
 follows. `Bird/state/game-language` holds `off` when it is switched off and is absent when on. Which systems
 follow is the emulator side's job.
 
+## More languages
+
+**Manage > System > More languages** is a screen of the [app store](APPS.md) (`bird-store languages`): the released
+languages, each on the card or with the size to fetch. A adds one over Wi-Fi, X removes it, and removing the chosen
+one leaves English. A file that differs from the published one shows NEW and A replaces it. Without Wi-Fi the screen
+says so and that a file can be copied to `Bird/languages`.
+
+A published file is signed with the apps key like a package and checked before it takes its name. To publish:
+`tools/apps/app.py language es.birdlang KEY out/es.birdlang` for each, beside the packages that
+`app.py catalogue` lists. **The row is off (`later` in menu.tsv) until the store is switched on**; it then needs
+`open	app:languages`.
+
 ## Adding a text
 
 - **A menu row or a word of the menu:** a line in every file of [launcher/menu-text](../launcher/menu-text), or the
@@ -84,9 +96,7 @@ a saved position keeps the language it was made in.
 
 ## Not yet
 
-- Fetching and removing a language on the handheld, and the signature on a fetched file. It goes the app store's
-  way (the same signed package and catalogue), and the store is switched off. Until then a language is added by
-  copying its file into `Bird/languages` and removed by deleting it.
+- The More languages row is off until the app store is switched on.
 - Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
 - Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
   lines, a few menu status lines) stay English.

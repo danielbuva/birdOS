@@ -56,7 +56,7 @@ first player's files, and it is what sync and backup use.
 | `Bird/players/ID/` | `favorites.txt`, `recent.txt` and the folders above |
 | `Bird/players/ID/key` | Written by the first backup. Says who this is on any card, as a number is only good on one. It goes with a guest's saves, so the next guest never gets the last one's back |
 | `Bird/players/ID/sync/` | Saves a backup replaced, 20 for each game |
-| `/run/bird/player` | Exists while somebody else plays. Their ID, or `-` while the folders are being changed |
+| `/run/bird/player` | Exists while somebody else plays. Their ID, or `-` while the folders are being changed and when nobody's could be put in place |
 
 An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists through
 [bird-player.h](../tools/system/bird-player.h), the menus through [bird-person.h](../launcher/bird-person.h).
@@ -66,12 +66,14 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
 1. **Nobody changes while a save is only in RAM.** Such a save is known by its path, so the next game
    at that path would take it, or write it into someone else's folder. The screen writes it first, also one
    the card refused before (`bird-scope save-again`), and refuses while the card is full. Make room and choose again.
+   Only the latest state of a game is tried again: an older one could replace a later one that a killed game left on the card.
    A refused save whose later one is on the card (`superseded`) is only kept for rescue: it gets its owner's ID
    in a file `player` and holds nobody up. With nobody's folders in place nothing is written at all.
 2. **The choice is written last.** A power cut in between leaves the player from before.
 3. **Not in place means nothing starts.** A file nobody can read, a missing folder or a failed mount:
    a game, a port and PortMaster only show WHO IS PLAYING?, and Manage > Players puts it right.
-   It never falls back to the first player's saves.
+   It never falls back to the first player's saves. A save still in RAM isn't written either, as its path shows
+   the first player's folder then: a power off keeps it in `Bird/unsaved`, marked `-`.
 4. **A supervisor that starts again** finds the ID or the `-` in `/run/bird/player` and does the folders again.
 5. **Older saves are brought over** (`bird-scope adopt`) for the first player only. The screen stops that work and it goes on after.
 6. **An older build** knows none of this and shows the first player's saves. The others' wait on the card.

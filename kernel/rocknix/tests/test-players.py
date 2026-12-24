@@ -2,6 +2,7 @@
 """Manage > Players (tools/system/bird-players.c, docs/PLAYERS.md): the real
 program with real mounts, on a small root of its own. Nothing outside it is
 touched: it needs a private mount namespace."""
+import fcntl
 import os
 import shutil
 import subprocess
@@ -171,13 +172,23 @@ def program(card):
     # Whatever is wrong, nobody is in place, never the wrong person.
     for text in ("", "2", "../1\n", "2\n3\n", "A\n", "9\n", "12345678901234567\n"):
         card.put("Bird/state/player", text)
-        check(card.enter() == 1 and card.who() is None and not card.covered(), f"accepted {text!r}")
+        check(card.enter() == 1 and card.who() == "-\n" and not card.covered(), f"accepted {text!r}")
     card.put("Bird/state/player", "2\n")
     shutil.rmtree(card.card/"Bird/players/2/savestates")
     card.put("Bird/players/2/savestates", "a file in the way")
     check(card.enter() == 1 and not card.covered(), "half of the folders stayed in place")
     (card.card/"Bird/players/2/savestates").unlink()
     check(card.enter() == 0, "it did not recover")
+
+    # A save still on its way goes by the usual paths: its folders stay until it is there.
+    with open(card.top/"run/bird/save-queue.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        check(card.enter() == 0, "the same person waited")
+        card.put("Bird/state/player", "damaged")
+        late = subprocess.Popen(["chroot", card.top, "/usr/bin/bird-players", "enter"], stderr=subprocess.DEVNULL)
+        time.sleep(.3)
+        check(late.poll() is None and card.who() == "2\n" and card.covered(), "changed under a writer")
+    check(late.wait(5) == 1 and card.who() == "-\n" and not card.covered(), "it did not go on")
     (card.card/"Bird/state/player").unlink()
     check(card.enter() == 0, "the way back")
     shutil.rmtree(card.card/"Bird/players")
