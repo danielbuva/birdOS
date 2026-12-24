@@ -29,10 +29,14 @@ only what the task needs:
 | Clock, calendar, alarms and timer; calculator; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [calculator](apps/calculator/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
 | Bezels, scanlines and LCD grid: the display plane, what it costs, checks | [PICTURE_FRAMES](docs/PICTURE_FRAMES.md) |
 | xmbird, the cross-menu theme: what it shows, its cost, its legal points, how to build and film it | [xmbird](apps/xmbird/README.md) |
+| Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
+| Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
+| Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
+| wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start | [START_PICTURE](docs/START_PICTURE.md) |
@@ -108,6 +112,7 @@ only what the task needs:
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
+| What a bad file, update or network could do: fixed, open, accepted | [SECURITY](docs/SECURITY.md) |
 | Fixes from ROCKNIX, nuubOS and the original projects: take, measure or leave | [UPSTREAM_FIXES](docs/UPSTREAM_FIXES.md) |
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |

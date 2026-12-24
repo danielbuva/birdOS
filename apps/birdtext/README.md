@@ -20,7 +20,7 @@ search, "Add to", a game's emulator and power, pictures and languages with accen
 | Right of the title | Which page of a long list this is, such as 2/5 |
 | Under the list | A note, what is queued, or the rest of a name that was too long |
 
-**Not there:** menu sounds of its own (a theme can't bring a sound program), pictures in rows or behind.
+**Not there:** pictures in rows or behind.
 
 ## Writing itself in
 
@@ -73,3 +73,7 @@ python3 tools/apps/app.py pack FOLDER APPS_KEY birdtext-1.birdapp BUILD_KEY
 sh tools/look/build.sh birdtext /tmp/g -DLOOK_GUEST   # then, in an emulated handheld:
 tools/frontend/check.py KERNEL MODULES /tmp/g/bird-launcher-early /tmp/g/bird-launcher OUT adaaa=10 uaa=22 uaua=11
 ```
+
+## Sounds
+
+Its own menu sounds, computed by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.

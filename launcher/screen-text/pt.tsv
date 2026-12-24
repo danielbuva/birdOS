@@ -350,7 +350,7 @@ MY	MEU
 SO FAR	ATÉ AGORA
 GAMES	JOGOS
 DAYS	DIAS
-MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d.	MAIS %s.  %d NOVOS.  MAIOR SEQUÊNCIA: %d DIAS.
+MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d.	MAIS %s.  NOVOS: %d.  DIAS DE SEQUÊNCIA: %d.
 PLAYTIME / GAMES	TEMPO DE JOGO / JOGOS
 PLAYTIME / SYSTEMS	TEMPO DE JOGO / SISTEMAS
 PLAYTIME / HISTORY	TEMPO DE JOGO / HISTÓRICO
@@ -764,7 +764,6 @@ A file is on its way. Stop it?	UM ARQUIVO ESTÁ CHEGANDO. PARAR?
 Turning Wi-Fi off...	DESLIGANDO O WI-FI...
 Not enough space	SEM ESPAÇO
 The card didn't take it	O CARTÃO NÃO ACEITOU
-START puts %d %s here, SELECT forgets %s	START PÕE %d %s AQUI, SELECT ESQUECE %s
 Nothing here yet	NADA AQUI AINDA
 It couldn't start.	NÃO INICIOU.
 Put in its place	COLOCAR NO LUGAR
@@ -1010,8 +1009,8 @@ Saved. It is in Play	SALVO. ESTÁ EM JOGAR
 Asleep? A wakes it	DORMINDO? A ACORDA
 Loading...	CARREGANDO...
 Waiting. Off when you leave.	AGUARDANDO. DESLIGA AO SAIR.
-Linked. Waiting for the link to settle...	CONECTADOS. ESPERANDO ESTABILIZAR...
-Linked. Waiting for the other game to start...	CONECTADOS. ESPERANDO O OUTRO JOGO...
+Connected. Getting ready...	CONECTADOS. PREPARANDO...
+Connected. Waiting for the other game...	CONECTADOS. ESPERANDO O OUTRO JOGO...
 Starting...	INICIANDO...
 MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT	MENU E DIRECIONAL MOVEM, MENU E R3 MUDAM
 SETTING NOT SAVED	O AJUSTE NÃO FOI SALVO
@@ -1037,3 +1036,5 @@ DIMMEST	MÍNIMA
 UNDER 30 MIN	MENOS DE 30 MIN
 %s TO %s	%s A %s
 ABOUT %s	CERCA DE %s
+START puts %d item here, SELECT forgets it	START COLA %d ITEM AQUI, SELECT ESQUECE
+START puts %d items here, SELECT forgets them	START COLA %d ITENS AQUI, SELECT ESQUECE

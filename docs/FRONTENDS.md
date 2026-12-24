@@ -275,7 +275,8 @@ return `ms` unchanged: no periodic wake-ups.
 `look_may_animate()` is true once the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` it waits until
 applications are ready, so that both can be measured on a handheld (dani, 2026-12-24: build both, decide
 afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
-`picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's.
+`picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's. With
+`LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
 The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
 
 **Keep:** read nothing from the card between storage ready and applications ready (step 3 under

@@ -40,12 +40,13 @@ All three pass [the frontend check](../../docs/FRONTENDS.md#adding-one) (emulato
 
 ## The lever click
 
-[`lever.wav`](lever.wav) is made from numbers by [`make-click.py`](../../tools/lookout/make-click.py). **No build plays
-it:** a theme can't bring menu sounds yet. The film has it mixed in.
+[`lever.wav`](lever.wav) is made from numbers by [`make-click.py`](../../tools/lookout/make-click.py). The same click is
+the sound of a new card; the other menu sounds come from [`tools/look/sounds.py`](../../tools/look/sounds.py)
+([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
 
 ## Not there yet
 
-Menu sounds, game clips, pictures behind or in rows, the colours of the in-game menu, accented letters in Spanish
+Game clips, pictures behind or in rows, the colours of the in-game menu, accented letters in Spanish
 and Portuguese (those words use the plain menu's letters). No clock: nothing would redraw it at rest.
 
 ## Legal
