@@ -302,6 +302,9 @@ for ((i=0;i<700;i++)); do systemctl -q is-active NetworkManager && break; sleep 
 p=$(head -1 /sys/fs/cgroup/bird/iwd/cgroup.procs)
 echo "network up after $i tenths; iwd waits in $(cat /proc/$p/wchan)"
 for unit in dbus NetworkManager iwd systemd-resolved systemd-timesyncd; do systemctl is-active "$unit"; done
+# Names are looked up and never announced (console.sh).
+grep -qx LLMNR=resolve /usr/lib/systemd/resolved.conf.d/00-bird.conf
+grep -qx MulticastDNS=resolve /usr/lib/systemd/resolved.conf.d/00-bird.conf
 timeout 3 iwctl device list
 nmcli -t -f DEVICE,STATE device | grep -qx 'gadget:unmanaged'
 mkdir -p /tmp/sdio/{drivers/rtw88_8821cs,devices/mmc2:0001:1}

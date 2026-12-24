@@ -611,7 +611,7 @@ static void blade_category(int direction) {
     blade_memory[root] = (u16)keep;
     reset_selected_text_scroll();
     (void)go_to_menu_page(MENU_NODE_HOME, row[at]);
-    chime(CHIME_MOVE);
+    chime('1'); /* the look's sideways sound */
 }
 
 /* 1: done here, 2: go back a folder. */

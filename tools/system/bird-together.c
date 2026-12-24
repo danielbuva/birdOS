@@ -268,7 +268,7 @@ static bool steady(const char *code, const char *address)
     char ask[32], text[32];
     snprintf(ask, sizeof(ask), HELLO "%s", code);
     kit_page("JOIN");
-    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Linked. Waiting for the link to settle...");
+    kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Connected. Getting ready...");
     kit_help("B CANCEL");
     kit_show();
     bool on = true;
@@ -436,10 +436,10 @@ static bool join(struct game *g, enum way way)
     /* Over Bluetooth both do: the other game must be there to carry to. */
     bool waited = true;
     if (way == BLUE)
-        waited = WORK("JOIN", "Linked. Waiting for the other game to start...", "bt-wait",
+        waited = WORK("JOIN", "Connected. Waiting for the other game...", "bt-wait",
                       (char *)kind_word[g->system->kind]);
     else if (g->system->kind == NETPLAY)
-        waited = WORK("JOIN", "Linked. Waiting for the other game to start...", "wait", address);
+        waited = WORK("JOIN", "Connected. Waiting for the other game...", "wait", address);
     if (!waited) {
         kit_message("JOIN", "The other game did not start.");
         return false;
