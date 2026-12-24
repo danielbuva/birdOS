@@ -26,7 +26,7 @@ c990b78fc7d0dabb  kernel/rocknix/stock-root/supervisor.sh:tidy_link
 cce135ba287da5bf  tools/system/bird-linkd.c:carry
 a3db72b85c9a8a4f  tools/system/bird-linkd.c:host
 3a34ab7b80e79326  tools/system/bird-linkd.c:knock
-d2d0965353d654ad  tools/system/bird-linkd.c:find
+d1465dda144a682e  tools/system/bird-linkd.c:find
 541078bdb8cc280c  tools/system/bird-linkd.c:visible
 dc30c178e155d5f2  tools/system/bird-link.sh:saves_written
 44f1f504f66e73d5  tools/system/bird-link.sh:resume_back
