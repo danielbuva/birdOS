@@ -1,9 +1,39 @@
 # How much Linux has to arrive before the menu?
 
-**State, 2026-12-23: analysis only, nothing here is built.** Two studies on one page. First our review and the finer split dani asked for,
+**State, 2026-12-24: [version A](#version-a-as-built) runs in the emulator. An experiment, off, on no unit.** Below it are two studies on one page. First our review and the finer split dani asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
-**Newest:** [after Codex's contract](#after-codexs-contract-alive-with-one-change). It replaces the "Decided for it" list below where they differ.
+## Version A as built
+
+**A whole start with build 18's system reaches menu and applications and never waits for late code.** 3.87 of 9.7 MB of code
+arrive after the jump. The kernel read before it shrinks from 4.55 to 3.08 MB, **62 ms less** (E, at 23,800 bytes a millisecond, both files M).
+Late code in blocks of its own packs worse, so both files together grow by 0.28 MB, 12 ms (E): storage gains about 50 ms, not 62, if it waits for the card at all.
+It needs `bird-boot` in the loader and the [late archive](../tools/system/late-archive.patch), and neither is on a unit.
+
+| Part | Where |
+| --- | --- |
+| Linux's side: the first map, the handler for missing code, the thread that brings it in | [kernel-split.patch](../tools/system/kernel-split.patch), `kernel_split` in [kernel.sh](../tools/system/kernel.sh), off |
+| Link the late functions together, cut them out, pack both halves | [order.py, split.py](../tools/kernel-split/README.md#build-version-a) |
+| Which functions a start needs | `ran.txt`, `verbose-ran.txt`, made anew by `needed.py` |
+| The tests | `SPLIT=` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py) |
+
+What differs from the design further down:
+
+- **The late code rides at the end of the archive's file**, from a page's start on. So no loader changes and U-Boot starts the same two files. A table in the front has each block's place, size and sum.
+- **Three drivers register only when all late code is there and checked**: the card's, the watchdog's, and the step that turns unused clocks off. So a restart for bad data can
+  only come while nothing is mounted, the loader's watchdog still runs, and nobody takes the card from the loader's read.
+- **A piece counts when the controller has finished the one after it.** The last one counts when controller and card say so.
+- The restart stops the card, sets the watchdog to half a second and only then prints why. All of it goes around Linux's drivers.
+
+**Tried in the emulator, four real threads, bird-boot and U-Boot:** late code 0 to 300 ms after everything else, met by a task, a read, an interrupt, under a lock and on four cores at once.
+The card stops in the archive, in the late code or at its end, the code never comes, comes after four seconds, is damaged, cut off or left out, and code
+that is needed to bring code in: each ends in a restart for the right reason, about 10 s in all with the slow emulated card.
+
+**What the whole start taught:** the audit's list, with the additions of two earlier rounds, still lacked about 240 functions that build 18's start runs
+before its first mount. Each costs one wait, so a list made by hand never ends. `needed.py` reads one recorded start and gives the whole list. It has to be run for every kernel that ships.
+
+**Limits.** The emulator has no caches, so the [module test](../tools/kernel-split/publish/README.md) on A decides first. Early messages with `earlycon` need late code before anything can bring it: such
+a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.
 
 ## Verdict
 
@@ -117,7 +147,7 @@ a written contract. It is there, and the part that comes back from a late page i
 **Verdict, 2026-12-24.** [Codex's contract](https://github.com/danielbuva/birdOS/blob/codex/kernel-split-contract/docs/KERNEL_SPLIT_CONTRACT.md)
 (`c7faadc`) says no-go. It is right about the design it was given. It does not stop the idea. **Whoever needs late code
 does the work itself**, and nobody waits for another CPU. Then **70 ms** are left with the most careful list, and up to 97 or 107 later
-(E from real links). Nothing runs yet.
+(E from real links).
 
 ### Its three findings
 
@@ -176,7 +206,7 @@ nobody, so the background steps check the time too.
 
 ### Order
 
-1. **Dot, emulator:** A's link with the late pages absent, and the steps above. Pass: no late page touched before the menu, on both panels. Then arrivals from 0 to 300 ms with a miss forced
+1. **Done, 2026-12-24** ([as built](#version-a-as-built)). **Emulator:** A's link with the late pages absent, and the steps above. Pass: no late page touched before the menu, on both panels. Then arrivals from 0 to 300 ms with a miss forced
    from a task, an interrupt, with a lock held, on the CPU that is unpacking and on two CPUs at once. Then damaged, short and missing data into U-Boot.
 2. **The module test on A**, whenever A is free.
 3. **A, from memory**, after the late archive has passed there. Ten starts against ten.
