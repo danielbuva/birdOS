@@ -10,7 +10,8 @@ usage: check-update-writes.py [--only NAME,...] [--keep DIR] [--shuffle] [--pack
 KERNEL, PYTHON_ROOT, BUSYBOX and the modules are as for check-update-guest.py.
 Each case (install, install on a BIRD full of holes, go back, install again,
 keep, and the rescue tool's repair and go back, then the same with an added theme
-chosen, and choosing, changing, renewing and leaving one) runs once in a guest
+chosen, and choosing, changing, renewing and leaving one, and deleting and adding an
+emulator, with RetroArch and without) runs once in a guest
 that logs its card writes. The host replays the log. After every write, and every sector
 of a write to a file table or folder, it takes the card as a power cut would
 leave it and asks:
@@ -68,6 +69,7 @@ A card may tear a write inside a sector, or say that it stored what it only
 cached. Neither is tried. Needs fsck.fat and what check-update-guest.py needs.
 """
 import argparse
+import contextlib
 from array import array
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import gzip
@@ -98,7 +100,9 @@ DATA_AT = FAT_AT + FAT_SIZE
 wireless = handheld.wireless
 WIFI = "wifi-install"  # Get the update from a pretend release page and install it, all with A.
 OLD = {"old-install", "old-install-again", "old-keep"}  # With --since.
-AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", WIFI, *OLD}  # Played on and done again.
+PARTS = {"part-delete": "part-delete-core-gb", "part-delete-last": "part-delete-core-gb", "part-add": "part-add-core-gb",
+         "part-install": "install"}  # In builds of their own, whose emulators are parts.
+AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", WIFI, *OLD, *PARTS}  # Played on and done again.
 PAIRS = 10  # Writes between two flushes of which any two are left out.
 LOST = MIB  # A lost kernel would be more.
 SHM = os.environ.get("BIRD_WRITES_DIR", "/dev/shm")  # Cards and trees being looked at.
@@ -722,6 +726,8 @@ def look(job, shuffle=None):
         base = "/Bird/runtime/"+release
         for path, row in descriptions[release]["runtime"].items():
             at = f"{base}/{path}"
+            if at not in card.data.files and name in PARTS and path.startswith("packs/"):
+                continue  # recover() looks whether it may be away.
             if at not in card.data.files or card.record(card.data, DATA_AT, at) != tuple(row):
                 return path
         for member in u.BUILD_MEMBERS:
@@ -828,7 +834,7 @@ def look(job, shuffle=None):
             f"{path} ({times} from write {first})" for path, (times, first) in sorted(others.items())[:8])
         # A new folder's name can be stored before its empty contents, and then shows what an older
         # folder had there. In ours the next step moves that out of the way: tried below with new saves.
-        if not set(others) <= {"/Bird/incoming", "/Bird/"+Path(wireless.FOLDER).name} or name not in AGAIN:
+        if not set(others) <= {"/Bird/incoming", "/Bird/choices.txt.new", "/Bird/"+Path(wireless.FOLDER).name} or name not in AGAIN:
             problems.append("a cut can leave a name that leads to free blocks. New saves would get the same blocks")
     return name, report, problems, chosen, last
 
@@ -839,10 +845,25 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
     card.extract(fat, root, large)
     flash, data, public = root/"boot", root/"data", work/"release.pub"
     try:
+        if name in PARTS:
+            running = u.installed_build(flash, data, public)
+            held = u.present_packs(running, data/"Bird/runtime"/running["release"])
+            if held != u.closure(running["packs"], held):
+                return f"{sorted(held)} can't run"
+            listed = u.chosen_packs(data)
+            if listed and not listed[0] & running["packs"].keys() <= held:
+                return f"the menu shows {sorted(listed[0] - held)}, which isn't there"
         if theme and not name.startswith("repair"):
             u.installed_build(flash, data, public)
         if theme and len(builds) == 1 and not name.startswith("repair"):
             pass
+        elif name in PARTS and name != "part-install":
+            if name == "part-add":
+                offered = data/(builds[0]+handheld.SUFFIX)
+                u.add_parts(data, running, ["core-gb"], handheld.stored(offered, running))
+                offered.unlink()
+            else:
+                u.delete_part(data, running, "core-gb", lambda names: contextlib.nullcontext())
         elif name.startswith("repair"):
             u.repair_build(flash, data, work/builds[0], public)
             shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
@@ -1151,9 +1172,9 @@ def main():
 
         jobs, only = [], set((options.only or "").split(","))
 
-        def case(name, source, act, builds, allowed, want, theme=None):
+        def case(name, source, act, builds, allowed, want, theme=None, at=work):
             """Run one step on a copy of a card, and keep the card from before it.
-            theme: the owner then wants this one."""
+            theme: the owner then wants this one. at: the folder of the builds."""
             after = {"install": {"go-back", "install-again", "keep", "rescue-go-back", "keep-old", *OLD}, "go-back": {"install-again", "keep-old", *OLD},
                      "theme-choose": {"theme-change", "theme-leave", "theme-rescue", "theme-install", "theme-keep",
                                       "theme-go-back", "theme-own", "theme-own-install", "theme-digits"},
@@ -1171,7 +1192,7 @@ def main():
             running = re.search(r"^RUNNING (\S+)$", text, re.M)
             if running and not options.new and options.pack in ("both", {old: "old", new: "new"}[running[1]]):
                 assert f"PACK {running[1]}\n" in text, update_guest.told(text)
-            jobs.append((name, source, work/(name+".log"), work, builds, allowed, want, theme, made))
+            jobs.append((name, source, work/(name+".log"), at, builds, allowed, want, theme, made if at == work else {}))
             print(f"ran {name}", flush=True)
             return card
 
@@ -1317,6 +1338,43 @@ def main():
             case("repair-theme", guest.card("rotten", rotten), lambda card: rescuer.boot(card, "repair", release=new),
                  (new,), ("v2+plain-1", "v2"), final, "plain")
 
+        if not (options.new or options.since or options.pack or options.start or options.only and only.isdisjoint(PARTS)):
+            home = work/"parts"
+            home.mkdir()
+            needs = {"core-gb": ["retroarch"], "core-snes": ["retroarch"], "psp": [], "retroarch": []}
+            full, key = update_guest.prepare(home, dress=Dress(home, None, busybox), parts={
+                "v1": (needs, ()), "v2": ({**needs, "core-new": ["retroarch"]}, ("core-new",))})
+            part_guest = update_guest.Guest(home, kernel, python, busybox, modules, link=(home/"v2", key))
+
+            def holding(name, *left):
+                """A card without these parts."""
+                copy = home/f"tree-{name}"
+                shutil.copytree(full, copy)
+                for part in left:
+                    (copy/"data/Bird/runtime/v1"/u.pack_file(part)).unlink()
+                (copy/"data"/u.CHOICES).write_text("bird-choices 1\n" + "".join(
+                    ("-" if part in left else "")+part+"\n" for part in sorted(needs)))
+                return copy
+            only_psp = holding("psp", "core-gb", "core-snes", "retroarch")
+            handheld.pack(home/"v1", only_psp/"data"/("v1"+handheld.SUFFIX))
+            for name, before, after in (
+                    ("part-delete", holding("full"), holding("snes", "core-gb")),
+                    ("part-delete-last", holding("gb", "core-snes"), only_psp),
+                    ("part-add", only_psp, holding("gb-again", "core-snes"))):
+                want = {k: v for k, v in update_guest.expected(after).items() if not k.endswith(handheld.SUFFIX)}
+                case(name, part_guest.card(name+"-before", before),
+                     lambda card: part_guest.press(card, "", "tool link="+PARTS[name]), ("v1",), ("v1",), want, at=home)
+                again_with[name] = [PARTS[name]], want
+            some = holding("some", "core-snes")
+            installing = part_guest.card("some-before", some)
+            os.truncate(some/"data"/u.STORAGE, update_guest.STORAGE_SIZE)
+            u.install_build(some/"boot", some/"data", home/"v2", key)
+            beside = update_guest.expected(some)
+            u.accept_build(some/"boot", some/"data", key)
+            assert "-core-new\n" in (some/"data"/u.CHOICES).read_text()
+            case("part-install", installing, lambda card: part_guest.press(card, "", "tool link=install"),
+                 ("v1", "v2"), ("v1", "v2"), update_guest.expected(some), at=home)
+            again_with["part-install"] = ["install"], beside
         if options.only:
             jobs = [job for job in jobs if job[0] in only]
         failed = False
@@ -1358,7 +1416,8 @@ def main():
                         played = {k: v for k, v in shown.items() if k.startswith("d/ROMS/") and "/played" in k}
                         steps, left = again_with[name]
                         want = {**left, **played}
-                        texts = [guest.press(card, step) if name == WIFI else guest.press(card, "", f"tool link={step}")
+                        texts = [guest.press(card, step) if name == WIFI else
+                                 (part_guest if name in PARTS else guest).press(card, "", f"tool link={step}")
                                  for step in steps]
                         text, ends = texts[-1], "^RESULT (0|10)$" if name == WIFI else "^RESULT 0$"
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k and not k.endswith(handheld.SUFFIX)}

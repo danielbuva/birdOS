@@ -325,8 +325,16 @@ class Handheld(built.BuildFixture):
         self.press(True)
         before = (self.data/u.CHOICES).read_bytes()
         put(self.root/"run", "unsaved-1/job", b"")
-        self.assertEqual(self.part("delete", "psp"), (1, "a game is still being saved"))
-        shutil.rmtree(self.root/"run/unsaved-1")
+        scope = self.root/"bird-scope"
+        with patch.object(h, "SCOPE", str(scope)):
+            self.assertEqual(self.part("delete", "psp"), (1, "a game is still being saved"))
+            scope.write_text(f"#!/bin/sh\n[ $1 = save ] && rm -r {self.root}/run/unsaved-1\n")
+            scope.chmod(0o755)
+            self.assertEqual(self.part("delete", "psp"), (0, "deleted: psp"))
+            scope.unlink()
+        h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
+        self.assertEqual(self.part("add", "psp")[0], 0)
+        before = (self.data/u.CHOICES).read_bytes()
         put(self.root/"block", "loop7/loop/backing_file", b"/x/Bird/runtime/v2/packs/psp.birdpack\n")
         with patch.object(h.time, "sleep"), patch.object(h.time, "monotonic", iter(range(99)).__next__):
             self.assertEqual(self.part("delete", "psp"), (1, "psp is in use"))

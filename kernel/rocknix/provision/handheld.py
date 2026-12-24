@@ -28,6 +28,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import time
 import zipfile
@@ -43,6 +44,7 @@ INSTALLER = "update/"
 TITLES = "update/parts.tsv"  # id, then what a person reads
 RESTART, WAITING, RETURNED, NO_FILE = 10, 3, 4, 5
 PARTS = Path("/run/bird/packs")  # bird-part.h mounts them here.
+SCOPE = "/usr/bin/bird-scope"
 SPARE = 64 << 20
 
 
@@ -278,7 +280,9 @@ class Card:
         read-only at power off, and a cut would then lose its space."""
         locks = []
         try:
-            # RetroArch may still write a save while the menu is up again.
+            # A state that a game left in memory is written by its emulator's own program.
+            if names and os.access(SCOPE, os.X_OK):
+                subprocess.run([SCOPE, "save"], stdout=subprocess.DEVNULL, timeout=100)
             u.require(not names or not any(self.parts.parent.glob("unsaved-*")), "a game is still being saved")
             for name in sorted(names):
                 self.parts.mkdir(parents=True, exist_ok=True)
@@ -691,7 +695,7 @@ def part(card, action, name=None):
                 return NO_FILE
             print("added:", *u.add_parts(card.data, desc, [name], stored(path, desc)))
         return 0
-    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         print(error)
         return WAITING if isinstance(error, u.Waiting) else RETURNED if isinstance(error, u.Returned) else 1
 
