@@ -154,8 +154,16 @@ script at every start, and BusyBox's `switch_root`.
   or folder that isn't one, another kernel version, or something already at the link's place: SYSTEM's script does it, as before.
 - No answer from the menu's record, or a move that fails: all the old lines run. Without the program, or in doubt before the
   switch: BusyBox's `switch_root`.
-- Emulator, counted clock, n = 1 each: from the last storage step to PID 1 67.5 ms instead of 81.4. Of that the owner check, the
-  moves and the link take 0.6 instead of 12.5. Most of the rest is reading PID 1 from the emulated card. Not on a handheld yet.
+- **On A, 2026-12-24**, from memory with build 17's kernel and SYSTEM, alternating, n = 8 each, nothing left out. Median (range), ms:
+
+  | | Build 17's way | One program |
+  | --- | ---: | ---: |
+  | Last storage step to PID 1's first line | 87.6 (87.3-88.1) | **68.1** (67.5-68.5) |
+  | Applications ready | 620 (610-620) | **600** (590-610) |
+  | Usable menu | 130 (127-131) | 129.5 (128-131) |
+
+  Checks and link take 2 ms instead of 20. Mounts, modules and kernel warnings are the same, no process stays. The new side also
+  left out the three steps without work, about 1.5 ms. In no installed build yet.
 - Checked: [test-hand-over.py](../kernel/rocknix/tests/test-hand-over.py) (18 cards, menu records, deletion, moves) and
   [check-two-lines.py](../tools/cloud/check-two-lines.py) (complete starts, own firmware, without the program).
 

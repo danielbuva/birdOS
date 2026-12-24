@@ -196,13 +196,14 @@ Four changes on `main` since 2026-12-24, in no build yet:
   no order of writing or cut after the power off can change anything.
 - **A card that stops answering no longer holds up power off for ever.** What waits for the card
   runs in a process of its own, and PID 1 watches the card's own counters
-  (`/sys/block/mmcblk*/stat`) on one clock from the start of the power off. It gives up when
-  requests wait and none has finished for 30 s, or when nothing is even asked of the card for
-  60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
+  (`/sys/block/mmcblk*/stat`) once a second. It gives up when
+  requests wait and none has finished for 30 s, counted from when they began to wait. While that card is being put away it also
+  gives up when nothing is asked of it for 60 s and there is still no end. Then it asks the kernel to switch off, and if that doesn't return
   within 5 s it restarts through sysrq. A slow card keeps finishing requests and is
   waited for. `/run/bird/log/init` and the kernel's log say which rule ended the wait, but a power
   off loses both; the crash log can keep the kernel's over a restart. An ordinary power off waits
-  for none of this. Each slot has its own clocks. The first card is put away first and alone,
+  for none of this. Each slot has its own clocks, and until the cards are put away
+  only the first one's count: a game may still be saving to it. The first card is put away first and alone,
   without a `sync()`, which would wait for every card, so a stuck [second card](SECOND_CARD.md) costs no
   save. Only then the second one, if it is mounted. **The 30 s are a cautious guess.**
   [card-pause.py](../tools/system/card-pause.py) measures the longest pause of a card on a

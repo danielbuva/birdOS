@@ -430,10 +430,11 @@ def main():
             stat.parent.mkdir(parents=True)
             second = root / "sys/block/mmcblk1/stat"
             second.parent.mkdir(parents=True)
-            # The last time the first card works on and the second one is stuck.
-            for finishing, stuck in (False, ""), (True, ""), (True, "second "):
+            # The last time the first card works on and the second one is stuck: a game may
+            # still be saving to the first, so that ends no wait before the cards are put away.
+            for finishing, stuck in (False, 0), (True, 0), (True, 1):
                 (root / "crashy").unlink()
-                second.write_text(f"9 0 0 0 0 0 0 0 {int(bool(stuck))} 0 0\n")
+                second.write_text(f"9 0 0 0 0 0 0 0 {stuck} 0 0\n")
                 done = 5
                 stat.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
                 last = subprocess.Popen([binary], env=env)
@@ -450,8 +451,10 @@ def main():
                 assert last.returncode == 0, last.returncode
                 took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
                 # The log keeps the runs before this one.
-                gave_up = f"gave up on the {stuck}card: requests wait and the card finishes none" in log.rpartition(" shutdown ")[2]
-                assert gave_up == (bool(stuck) or not finishing), (finishing, log)
+                end = log.rpartition(" shutdown ")[2]
+                gave_up = "gave up on the card: requests wait and the card finishes none" in end
+                assert "second card" not in end, end
+                assert gave_up == (not finishing), (finishing, log)
                 assert took >= 3.5 if not gave_up else 1.4 <= took < 3.5, (finishing, took)
         finally:
             if init.poll() is None:

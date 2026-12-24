@@ -213,6 +213,9 @@ until [ -e /run/bird/second-card.json ]; do
 done
 exec 5</storage/roms/SNES/.sd2/sfc/Shelf/Mario.sfc
 echo "GUEST off with $(grep -c "\.sd2" /proc/mounts) folders of the second card"
+# What is mounted read-only while its filesystem is writable: power off has to count it too.
+awk '{ for (i = 7; $i != "-"; i++); if ($6 ~ /^ro/ && $(i+3) ~ /^rw/) print "GUEST read-only view", $5, $(i+1), $(i+2) }
+	END { print "GUEST", NR, "mounts" }' /proc/self/mountinfo
 case $(cat /proc/cmdline) in *stage=off-stuck*) python3 -B /stuck.py || echo "GUEST FAIL stuck.py" ;; esac
 echo SAVED-JUST-BEFORE-THE-END >/storage/bird-data/Saves/last.srm
 case $(cat /proc/cmdline) in *stage=off-*) systemctl poweroff --force ;; *) systemctl poweroff ;; esac
