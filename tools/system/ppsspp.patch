@@ -216,6 +216,112 @@ the PSP's dialogs, and RAM that was just mapped is not cleared again.
  	// Automatically switch away from deprecated setting value.
  	if (iTexScalingLevel <= 0) {
  		iTexScalingLevel = 1;
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -37,6 +37,11 @@
+ #include "Core/ELF/ParamSFO.h"
+ #include "Core/HW/MemoryStick.h"
+ #include "Core/Util/PPGeDraw.h"
++#include "bird-psp.h"
++// Names of sys/stat.h that the PSP's own list entries use too.
++#undef st_atime
++#undef st_mtime
++#undef st_ctime
+ 
+ #if PPSSPP_PLATFORM(SWITCH)
+ // Defined in Misc.cpp
+@@ -90,16 +95,10 @@ namespace
+ 		return result != 0;
+ 	}
+ 
+-	bool WritePSPFile(const std::string &filename, const u8 *data, SceSize dataSize)
++	// The folder's place on the card. A save's files are published there together.
++	std::string BirdSaveDir(const std::string &dirPath)
+ 	{
+-		int handle = pspFileSystem.OpenFile(filename, (FileAccess)(FILEACCESS_WRITE | FILEACCESS_CREATE | FILEACCESS_TRUNCATE));
+-		if (handle < 0)
+-			return false;
+-
+-		size_t result = pspFileSystem.WriteFile(handle, data, dataSize);
+-		pspFileSystem.CloseFile(handle);
+-
+-		return result == dataSize;
++		return (GetSysDirectory(DIRECTORY_SAVEDATA) / dirPath.substr(savePath.size())).ToString();
+ 	}
+ 
+ 	static PSPFileInfo FileFromListing(const std::vector<PSPFileInfo> &listing, std::string_view filename) {
+@@ -411,7 +410,9 @@ int SavedataParam::DeleteData(SceUtilitySavedataParam* param) {
+ 			sfoFile->WriteSFO(&sfoData, &sfoSize);
+ 
+ 			ClearSFOCache();
+-			WritePSPFile(sfoPath, sfoData, (SceSize)sfoSize);
++			BirdSaveFiles files(BirdSaveDir(dirPath));
++			files.Add(SFO_FILENAME, sfoData, sfoSize);
++			files.Publish();
+ 			delete[] sfoData;
+ 		}
+ 	}
+@@ -569,7 +570,8 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 	}
+ 
+ 	ClearSFOCache();
+-	WritePSPFile(sfopath, sfoData, (SceSize)sfoSize);
++	BirdSaveFiles files(BirdSaveDir(dirPath));
++	files.Add(SFO_FILENAME, sfoData, sfoSize);
+ 	delete[] sfoData;
+ 	sfoData = nullptr;
+ 
+@@ -599,39 +601,37 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 		strncpy(param->saveName, saveDirName.c_str(), 20);
+ 
+ 		if (!fileName.empty()) {
+-			if (!WritePSPFile(filePath, data_, saveSize)) {
+-				ERROR_LOG(Log::sceUtility, "Error writing file %s", filePath.c_str());
+-				delete[] cryptedData;
+-				return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
+-			}
++			files.Add(fileName, data_, saveSize);
+ 		}	
+ 		delete[] cryptedData;
+ 	}
+ 
+ 	// SAVE ICON0
+ 	if (param->icon0FileData.buf.IsValid()) {
+-		std::string icon0path = dirPath + "/" + ICON0_FILENAME;
+-		WritePSPFile(icon0path, param->icon0FileData.buf, param->icon0FileData.size);
++		files.Add(ICON0_FILENAME, param->icon0FileData.buf, param->icon0FileData.size);
+ 	}
+ 	// SAVE ICON1
+ 	if (param->icon1FileData.buf.IsValid()) {
+-		std::string icon1path = dirPath + "/" + ICON1_FILENAME;
+ 		if (param->icon1FileData.size > 0) {
+-			WritePSPFile(icon1path, param->icon1FileData.buf, param->icon1FileData.size);
++			files.Add(ICON1_FILENAME, param->icon1FileData.buf, param->icon1FileData.size);
+ 		}
+ 	}
+ 	// SAVE PIC1
+ 	if (param->pic1FileData.buf.IsValid()) {
+-		std::string pic1path = dirPath + "/" + PIC1_FILENAME;
+-		WritePSPFile(pic1path, param->pic1FileData.buf, param->pic1FileData.size);
++		files.Add(PIC1_FILENAME, param->pic1FileData.buf, param->pic1FileData.size);
+ 	}
+ 	// Save SND
+ 	if (param->snd0FileData.buf.IsValid()) {
+-		std::string snd0path = dirPath + "/" + SND0_FILENAME;
+ 		if (param->snd0FileData.size > 0) {
+-			WritePSPFile(snd0path, param->snd0FileData.buf, param->snd0FileData.size);
++			files.Add(SND0_FILENAME, param->snd0FileData.buf, param->snd0FileData.size);
+ 		}
+ 	}
++	const bool saved = files.Publish();
++	MemoryStick_NotifyWrite();
++	if (!saved) {
++		ERROR_LOG(Log::sceUtility, "Error writing %s", dirPath.c_str());
++		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++	}
+ 	return 0;
+ }
+ 
 --- a/Core/EmuThread.cpp
 +++ b/Core/EmuThread.cpp
 @@ -19,6 +19,7 @@

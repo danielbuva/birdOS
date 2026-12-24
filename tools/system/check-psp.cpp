@@ -87,6 +87,37 @@ static void checkPoint() {
     assert(access("game_0.ppst", F_OK) && CChunkFileReader::BirdWriteSave("../../etc"));
 }
 
+// A game's own save: whole or the old one, and nothing of a broken one stays.
+static void checkFiles() {
+    assert(!mkdir("save", 0755));
+    std::ofstream("save/.bird-save-abcdef") << "a power cut";
+    auto save = [](const std::string &v) {
+        auto raw = [](const std::string &t) { return reinterpret_cast<const uint8_t *>(t.data()); };
+        BirdSaveFiles files("save");
+        files.Add("PARAM.SFO", raw(v), v.size());
+        files.Add("DATA.BIN", raw("dropped"), 7);
+        files.Add("DATA.BIN", raw(v), v.size());
+        files.Add("ICON0.PNG", raw(v), 0);
+        return files.Publish();
+    };
+    auto count = [] {
+        int n = 0;
+        DIR *d = opendir("save");
+        while (dirent *e = readdir(d))
+            n += strcmp(e->d_name, ".") && strcmp(e->d_name, "..");
+        closedir(d);
+        return n;
+    };
+    assert(save("one") && count() == 3 && readState("save/PARAM.SFO") == "one" && readState("save/DATA.BIN") == "one");
+    for (const char *full : { "save/ICON0.PNG", "save/DATA.BIN" }) {
+        fault = full;
+        assert(!save("two") && count() == 3 && readState("save/PARAM.SFO") == "one" && readState("save/DATA.BIN") == "one");
+    }
+    fault = nullptr;
+    assert(save("two") && count() == 3 && readState("save/PARAM.SFO") == "two" && readState("save/DATA.BIN") == "two");
+    assert(!BirdSaveFiles("missing").Publish() || access("missing", F_OK));
+}
+
 int main() {
     assert(BirdSlotPrefix("A/Demo.iso") != BirdSlotPrefix("B/Demo.cso"));
     assert(BirdSlotPrefix("A/Demo.iso") != BirdSlotPrefix("A/Demo.cso"));
@@ -126,4 +157,5 @@ int main() {
         }
     }
     checkPoint();
+    checkFiles();
 }

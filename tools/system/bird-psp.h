@@ -1,9 +1,12 @@
 #pragma once
 
+#include <dirent.h>
+#include <list>
 #include <string>
 #include <sys/sendfile.h>
 #include "Common/Crypto/sha256.h"
 #define BIRD_SAVE_RAW
+#define BIRD_SAVE_EMPTY
 #include "bird-save.h"
 
 // The exact start path is available to both pause and hotkeys. Never infer
@@ -95,3 +98,50 @@ static inline bool BirdUndoState(const char *live, const char *undo) {
     auto out = bird_save_begin(live, false);
     return BirdPublishState(out, out && out->inode && BirdCopyState(undo, out->fd), undo);
 }
+
+// A game's save is a folder of files that belong together. All are written
+// beside the old ones and on the card before the first takes its place. The
+// first one added goes last: PARAM.SFO, without which a save isn't one yet.
+class BirdSaveFiles {
+    struct File {
+        std::string path;
+        bird_save *out;
+    };
+    std::string dir;
+    std::list<File> files;
+    bool ok = true;
+
+public:
+    explicit BirdSaveFiles(const std::string &folder) : dir(folder + "/") {
+        if (DIR *d = opendir(dir.c_str())) {
+            while (dirent *e = readdir(d))      // what a power cut left behind
+                if (!strncmp(e->d_name, ".bird-save-", 11))
+                    unlinkat(dirfd(d), e->d_name, 0);
+            closedir(d);
+        }
+    }
+    BirdSaveFiles(const BirdSaveFiles &) = delete;
+    ~BirdSaveFiles() { ok = false; Publish(); }
+
+    void Add(const std::string &name, const uint8_t *data, size_t size) {
+        for (auto &f : files) {
+            if (f.path == dir + name) {
+                bird_save_end(f.out, false, nullptr);
+                f.out = nullptr;
+            }
+        }
+        files.push_back({ dir + name, nullptr });
+        bird_save *out = files.back().out = bird_save_begin(files.back().path.c_str(), false);
+        if (out)
+            out->allow_empty = !size;
+        ok = ok && out && (!size || bird_save_chunk(out, data, size)) && !fsync(out->fd);
+    }
+
+    bool Publish() {
+        for (; !files.empty(); files.pop_back()) {
+            if (files.back().out)
+                ok = bird_save_end(files.back().out, ok, nullptr) && ok;
+        }
+        return ok;
+    }
+};

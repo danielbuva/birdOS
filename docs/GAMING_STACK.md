@@ -736,6 +736,10 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Settings:** automatic skip, at most three, and sound without PPSSPP's own stretching (`AudioSyncMode = 0`).
   `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
+- **A game's own save** is several files. PPSSPP wrote over them one by one, so a power cut in between could damage a save. Now all
+  are written beside the old ones and synced first, then take their places, `PARAM.SFO` last (`BirdSaveFiles` in
+  [bird-psp.h](../tools/system/bird-psp.h), checked in the provider build). It happens on PPSSPP's own save thread, so the game doesn't
+  wait. Owed on A: one real save, left, and loaded again. Homebrew that writes files by itself is not covered.
 
 ### Resume here
 
