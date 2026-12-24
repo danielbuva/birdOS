@@ -352,6 +352,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-system-code",
+    "name": "Unlock code",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-system-information",
     "name": "Information",
     "root": "manage",
