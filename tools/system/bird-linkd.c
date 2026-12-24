@@ -19,6 +19,8 @@
  * DIR, in RAM, gets one file per thing that happened: locked, up, refused,
  * none, ready-netplay, ready-cable.
  */
+#define _GNU_SOURCE
+#include "bird-mgmt.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -35,6 +37,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -46,8 +49,7 @@
 
 /* The kernel's own layouts: no BlueZ headers in the build. */
 #define BLUETOOTH 31
-#define HCISETSCAN _IOW('H', 221, int)
-#define HCIINQUIRY _IOR('H', 240, int)
+#define HCIGETDEVINFO _IOR('H', 211, int)
 struct l2 {
     uint16_t family, psm;
     uint8_t address[6];
@@ -58,6 +60,7 @@ struct l2 {
 static const char *const game_name[GAMES] = {"netplay", "cable"};
 static int ports[GAMES] = {55435, 56400};
 static const char *folder, *test_path; /* a Unix socket stands in for the radio in tests */
+static int adapter; /* hci0; tests with two adapters in one machine say otherwise */
 static volatile sig_atomic_t ended;
 
 static void end(int signal) { (void)signal; ended = 1; }
@@ -88,13 +91,23 @@ static void read_ports(const char *name)
 /* Found by others, or only reachable by those who know our address. */
 static void visible(int on)
 {
-    int hci = test_path ? -1 : socket(BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, 1);
-    if (hci < 0)
+    if (test_path)
         return;
-    struct { uint16_t device; uint32_t scan; } request = {0, on ? 3u : 2u};
-    if (ioctl(hci, HCISETSCAN, &request))
-        perror("scan");
-    close(hci);
+    int status = mgmt_visible(adapter, on);
+    if (status)
+        fprintf(stderr, "bird link visible=%d status=%d\n", on, status);
+}
+
+/* The chosen adapter's own address: sockets bound to it use that radio. */
+static void own_address(uint8_t *address)
+{
+    /* struct hci_dev_info: id, name, address. Left empty: any adapter. */
+    uint8_t info[256] = {(uint8_t)adapter};
+    int hci = socket(BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, 1);
+    if (hci >= 0 && !ioctl(hci, HCIGETDEVINFO, info))
+        memcpy(address, info + 10, 6);
+    if (hci >= 0)
+        close(hci);
 }
 
 static int radio_socket(void)
@@ -113,6 +126,7 @@ static int radio_listen(void)
         failed = bind(fd, (struct sockaddr *)&here, sizeof(here));
     } else {
         struct l2 here = {.family = BLUETOOTH, .psm = PSM};
+        own_address(here.address);
         failed = bind(fd, (struct sockaddr *)&here, sizeof(here));
     }
     return fd < 0 || failed || listen(fd, 1) ? -1 : fd;
@@ -130,17 +144,25 @@ static int radio_connect(const uint8_t *address)
         snprintf(there.sun_path, sizeof(there.sun_path), "%s", test_path);
         failed = connect(fd, (struct sockaddr *)&there, sizeof(there));
     } else {
-        struct l2 there = {.family = BLUETOOTH, .psm = PSM};
+        struct l2 here = {.family = BLUETOOTH}, there = {.family = BLUETOOTH, .psm = PSM};
+        own_address(here.address);
+        bind(fd, (struct sockaddr *)&here, sizeof(here));
         memcpy(there.address, address, 6);
         failed = connect(fd, (struct sockaddr *)&there, sizeof(there));
     }
-    if (failed && errno == EINPROGRESS) {
+    int error = failed ? errno : 0;
+    if (error == EINPROGRESS) {
         struct pollfd out = {.fd = fd, .events = POLLOUT};
-        int error = 1;
         socklen_t length = sizeof(error);
-        failed = poll(&out, 1, 6000) != 1 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) || error;
+        if (poll(&out, 1, 6000) != 1)
+            error = ETIMEDOUT;
+        else if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length))
+            error = errno;
+        failed = error != 0;
     }
     if (failed) {
+        if (!test_path)
+            fprintf(stderr, "bird link knock errno=%d\n", error);
         close(fd);
         return -1;
     }
@@ -496,39 +518,57 @@ static int knock(const uint8_t *address, const char *code, int *radio)
     return answer == 'N' ? -1 : 0;
 }
 
-/* Asks the air who is there and knocks at each. */
+/* "bird-bluetooth scan 8", read line by line. It cannot outlive 20 s. */
+static FILE *search(const char *program, pid_t *child)
+{
+    int pipes[2];
+    if (pipe2(pipes, O_CLOEXEC))
+        return NULL;
+    if (!(*child = fork())) {
+        dup2(pipes[1], 1);
+        alarm(20);
+        execl(program, program, "scan", "8", (char *)NULL);
+        _exit(127);
+    }
+    close(pipes[1]);
+    FILE *out = *child > 0 ? fdopen(pipes[0], "r") : NULL;
+    if (!out)
+        close(pipes[0]);
+    return out;
+}
+
+/* Asks the air who is there, through BlueZ as pairing does, and knocks at
+ * each. The kernel's own inquiry call hung for minutes beside the daemon. */
 static int find(const char *code, int *radio)
 {
     if (test_path)
         return knock(NULL, code, radio);
-    int hci = socket(BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, 1);
-    if (hci < 0)
-        return 0;
-    for (int round = 0; round < 4 && !ended; round++) {
-        /* struct hci_inquiry_req, then 14 bytes for each that answered. */
-        static struct {
-            uint16_t device, flags;
-            uint8_t lap[3], length, most;
-            uint8_t found[64][14];
-        } ask;
-        ask.device = 0;
-        ask.flags = 1;
-        ask.lap[0] = 0x33, ask.lap[1] = 0x8b, ask.lap[2] = 0x9e;
-        ask.length = 4; /* 5 s */
-        ask.most = 64;
-        if (ioctl(hci, HCIINQUIRY, &ask)) {
-            perror("inquiry");
-            continue;
-        }
-        for (int i = 0; i < ask.most && i < 64 && !ended; i++) {
-            int result = knock(ask.found[i], code, radio);
-            if (result) {
-                close(hci);
-                return result;
+    const char *program = getenv("BIRD_BLUETOOTH_PROGRAM");
+    for (int round = 0; round < 3 && !ended; round++) {
+        static uint8_t found[64][6];
+        int count = 0;
+        char line[512];
+        pid_t child;
+        FILE *scan = search(program ? program : "/usr/bin/bird-bluetooth", &child);
+        while (scan && fgets(line, sizeof(line), scan)) {
+            unsigned v[6];
+            if (count < 64 && sscanf(line, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
+                for (int i = 0; i < 6; i++)
+                    found[count][i] = (uint8_t)v[5 - i];
+                count++;
             }
         }
+        if (scan) {
+            fclose(scan);
+            waitpid(child, NULL, 0);
+        }
+        fprintf(stderr, "bird link heard=%d\n", count);
+        for (int i = 0; i < count && !ended; i++) {
+            int result = knock(found[i], code, radio);
+            if (result)
+                return result;
+        }
     }
-    close(hci);
     return 0;
 }
 
@@ -562,6 +602,8 @@ int main(int argc, char **argv)
         return 2;
     }
     folder = argv[3];
+    if (getenv("BIRD_BT_DEVICE"))
+        adapter = atoi(getenv("BIRD_BT_DEVICE"));
     if (!strcmp(argv[1], "guard")) {
         guard_test = getenv("BIRD_GUARD_UNIX");
         return guard(argv[2]);
