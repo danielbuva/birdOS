@@ -282,6 +282,7 @@ The clock with time zones, the smooth letters and the icons are in xmbird's file
 sh tools/look/build.sh NAME /tmp/out                 # both programs; add -DLOOK_ANIMATE_AFTER_APPS for the other variant
 python3 -B tools/look/demo.py NAME /tmp/out          # film it on a computer with tools/NAME/tour.txt
 sh tools/look/check-default.sh origin/main           # the default programs are unchanged
+# tools/NAME/trial-variants: lines "LABEL FLAG..." for more builds in the joint start-time trial
 sh tools/look/build.sh NAME /tmp/g -DLOOK_GUEST      # then tools/frontend/check.py, as under Adding one
 ```
 

@@ -1,0 +1,2 @@
+# Dawn Chorus without movement: the needle and drum jump.
+still -DCHORUS_MOTION=0
