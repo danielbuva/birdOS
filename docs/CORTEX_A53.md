@@ -196,17 +196,49 @@ build**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
 largest function of a start ([BOOT_AUDIT](BOOT_AUDIT.md)). GCC kept its state
 in memory because one helper takes its address.
 [zstd-registers.patch](../tools/system/zstd-registers.patch) adds a loop with
-the state in registers for all but the last few sequences.
+the state in registers for all but the last few sequences, loads what a round
+needs in the round before it, and copies matches from less than 16 bytes back
+without leaving the loop. The literals' four streams go side by side.
+
+| SYSTEM's start-up blocks | Cycles a byte | |
+| --- | ---: | --- |
+| Linux's own | 13.5 | measured on A and B |
+| Sequences in registers, by hand | 10.6 | measured on A and B |
+| The best of 135 forms of the sequences | 6.7% less than that | measured on B |
+| The best of 138 forms of the literals | 4.3% less than that | measured on B |
+| The two, written out without switches | another 1.8% | estimated |
 
 [check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
 frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
-against both buffers. 480,000 decodes agreed (emulated). It also rejects three
-decoders broken on purpose.
+against both buffers. 144,000 decodes of the present patch agreed (emulated).
 
 Owed before it is switched on: the guest's count to applications ready, memory,
 then ten against ten starts on A from memory with the same kernel otherwise.
 Part of the unpacking runs beside other work, so only applications ready
 decides. Also the time to a first game, which unpacks the most.
+
+## Discs read faster
+
+An emulator of a disc system reads a compressed image (CHD) in blocks of eight
+sectors. For each it unpacks the block, rebuilds the error correction bytes that
+chdman leaves out, and checks the CRC of all 19,584 bytes. Eight cores carry their
+own copy of the reader. [disc-fast.py](../tools/system/disc/disc-fast.py) changes
+every copy when a core's sources are prepared, or the build ends:
+
+| Step | Before | After | |
+| --- | --- | --- | --- |
+| LZMA | C, one bit after another | 7-Zip's own ARM64 assembly in an order for this processor | 29% fewer cycles, measured on B |
+| Error correction | a table entry for each byte, 9,000 a sector | all columns together, 16 bytes at a time | 22 times fewer, estimated |
+| CRC | a table entry for each byte | folded 16 bytes at a time | 18 times fewer, estimated |
+| The whole block | 2.3 million cycles | 0.8 million | 64% fewer, estimated |
+
+The game gets the same bytes, and a damaged block is still refused.
+[check-disc.py](../tools/system/disc/check-disc.py) makes three images with good and
+damaged blocks, works their error correction out the slow way and reads them through
+each core's own objects at the end of its build.
+
+On main, in no build yet. Owed on a handheld: B's measurement of the whole block, then
+the time to load a Dreamcast and a PlayStation game with both cores.
 
 ## A kernel for this processor only
 

@@ -150,6 +150,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-files.patch").write_text(
         diff("notes.txt", renderer, files) + diff(GLIDEN + "PluginAPI.c", before, files))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
+    (recipe / "disc").mkdir()
+    (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
 
     # The archive helper adds the distribution-test directory. Its
     # remaining path matches the production ROCKNIX extraction globs.
@@ -177,6 +179,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert out.stdout.splitlines()[-1] == "picodrive-lr " + revision
     assert "patches/0001-test.patch" in out.stderr and "patches/aarch64/0001-test.patch" in out.stderr
     assert (work / "notes.txt").read_text() == arm
+    assert (work / "disc-fast").exists()
     assert (work / "pico/a/version").read_text() == "outer slot\n"
     assert (work / "pico/a/deeper/version").read_text() == "inner slot\n"
 
@@ -200,6 +203,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("nestopia")
     stage_core(inputs, work, vendor, "nestopia", recipe)
     assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
+    assert not (work / "disc-fast").exists()
     assert (work / "source/core/NstVideoFilterNone.cpp").read_bytes() == after_options.encode()
     work = fresh("fbneo")
     stage_core(inputs, work, vendor, "fbneo", recipe)

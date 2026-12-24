@@ -10,6 +10,7 @@ recipe_patch() {
     recipe_patch_label "$file"
     patch "$@" <"$file"
 }
+cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -155,6 +156,20 @@ cores_prepare_source() {
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0 ;;
     esac
+    # Compressed disc images, with the same bytes in under half the work.
+    if [[ " $cores_with_discs " = *" $core "* ]]; then python3 -B "$recipe/disc/disc-fast.py" .; fi
+}
+# Read a made-up image through the core's own objects, in the folder it was built in.
+cores_check_disc() {
+    local recipe=$1 probe=$2 header
+    shift 2
+    local -a objects
+    header=$(find . -path '*/include/libchdr/chd.h' -not -path '*libretro-common*')
+    mapfile -t objects < <(find . -type f -name '*.o' | grep -E '/(libchdr|lzma|7zip|zlib|libz|zstd|flac|libretro-common)[^/]*/' | sort)
+    # The unpackers name a few helpers of the core that reading an image never calls.
+    "$CC" -O2 -DINLINE=inline -I"${header%/libchdr/chd.h}" $(find . -name retro_inline.h -printf "-I%h ") "$recipe/disc/check-disc.c" "${objects[@]}" \
+        -Wl,--warn-unresolved-symbols -lm -lpthread -o "$probe"
+    python3 -B "$recipe/disc/check-disc.py" "$@" "$probe"
 }
 # These pre-build source edits were interleaved with the per-core build
 # argument cases. The production callers remain at those same positions.
@@ -440,6 +455,7 @@ one() (
         snes9x) train Frame.sfc ;;
         *) build ;;
     esac
+    if [[ " $cores_with_discs " = *" $core "* ]]; then cores_check_disc /recipe "$work/check-disc" "${loader[@]}"; fi
     case "$core" in
         beetle_ngp|mgba) check_flash "$core" ;;
         puae2021)
