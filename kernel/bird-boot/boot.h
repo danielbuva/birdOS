@@ -97,6 +97,7 @@ void cpu_clock(void);
 void cpu_report(void *to);
 
 /* unpack.c */
+#define ARRIVING	1041UL		/* 24 MHz ticks in which the card delivers 1 KiB */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */
 void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked);
 /* Unpack what has arrived, but start nothing that would outlast to_come. */

@@ -195,6 +195,8 @@ static void sw_card(u32 row, int d) {
     int near = sw_between(sw_shape[at].near, sw_shape[at + 1].near, part);
     int away = sw_between(sw_shape[at].far, sw_shape[at + 1].far, part);
     int shade = sw_between(sw_shape[at].shade, sw_shape[at + 1].shade, part);
+    /* What can't be opened yet stands in the dark, as its row is faint in the plain menu. */
+    if (view == VIEW_MENU && row_is_muted(row)) shade = shade / 2;
     int slot = sw_slot_of(item_on_row(row));
     /* Left of the middle the outer edge is the left one. */
     sw_slant(sw_face[slot], cx - w / 2, w, side < 0 ? near : away, side < 0 ? away : near, shade);
@@ -298,8 +300,9 @@ static u64 sw_body_key(void) {
     u64 key = pt_hash(pt_hash(pt_hash(view_code(), selection), count), (u64)(sw.off + 100000));
     if (pt_special()) return pt_hash(key, pt_special_key());
     key = pt_hash(pt_hash(key, sw.pictures), pt_about_of);
-    u32 first = sw_shelf() ? selection : sw_first();
-    u32 last = sw_shelf() ? selection + 1U : first + SW_ROWS;
+    /* On the shelf, the covers in sight. */
+    u32 first = sw_shelf() ? (selection > 3U ? selection - 3U : 0U) : sw_first();
+    u32 last = sw_shelf() ? selection + 4U : first + SW_ROWS;
     for (u32 row = first; row < last && row < count; row++) {
         u32 item = item_on_row(row);
         const char *name = item_name(item), *value;

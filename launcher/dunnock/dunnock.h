@@ -6,8 +6,8 @@
  * only as a look (launcher/bird-look.h).
  *
  * The menu itself is the launcher's. This file draws it and says where the
- * D-pad goes: Left and Right along the row; Up and Down change a setting, or
- * jump to the last or the next letter among games. A frame is written down as
+ * D-pad goes: Left and Right along the row; Up and Down change a setting, jump
+ * to the last or the next letter among games, and else go along the row too. A frame is written down as
  * boxes and words and drawn a strip at a time; a strip that would come out as
  * before is not drawn. Part of bird-launcher.c. */
 
@@ -705,7 +705,8 @@ static int look_startup(void) {
 }
 
 /* Left and Right go along the row, L1 and R1 a row's worth. Up and Down change
- * a setting (look_press), jump letters among games, and else do nothing. */
+ * a setting (look_press), jump letters among games, and else go along the row
+ * too, so that no press goes unanswered. */
 static int look_move(u32 code, int *direction, u32 *steps) {
     if (!look_screen()) return 0;
     if (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) {
@@ -721,7 +722,8 @@ static int look_move(u32 code, int *direction, u32 *steps) {
     if (code != BTN_DPAD_UP && code != BTN_DPAD_DOWN) return 0;
     if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) return 0;
     *direction = code == BTN_DPAD_UP ? -1 : 1;
-    *steps = view == VIEW_GAMES || view == VIEW_MEDIA_ENTRIES ? letter_steps(*direction) : 0U;
+    *steps = view == VIEW_GAMES || view == VIEW_MEDIA_ENTRIES ? letter_steps(*direction)
+             : current_count() ? 1U : 0U;
     return 1;
 }
 
