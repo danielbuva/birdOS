@@ -341,7 +341,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,462 @@
+@@ -0,0 +1,466 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -768,7 +768,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		now() / ticks(1000), atomic_read(&misses), longest / ticks(1));
 +	for (i = 0; i < min_t(unsigned int, atomic_read(&misses), ARRAY_SIZE(missed)); i++)
 +		pr_info("missed %#lx\n", missed[i] - (unsigned long)_text);
-+	/* A core that answers this has left its extra stack, and can't come to it again. */
++	/*
++	 * A core that answers this has left its extra stack, and can't come to it again. This has to
++	 * stay in front of the held drivers: a core that is about to restart never answers, so
++	 * nothing gets mounted in the watchdog's last half second.
++	 */
 +	kick_all_cpus_sync();
 +	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
 +	free_reserved_area(workspace, workspace + workspace_size, -1, NULL);
