@@ -6,6 +6,7 @@
     "download": null,
     "parts": {"zip": false, "add": false, "source": false, "background": false, "menu": true, "apps": false},
     "later": ["menu-layout"],
+    "looks": {"xmbird": {"picture": "looks/xmbird.png", "measured": null}},
     "base_bytes": 171024384,
     "choices": [
       {"id": "books", "part": "koreader", "bytes": 47534080, "name": "Book reader (KOReader)", "desc": "EPUB and PDF.", "covers": ["books"]},

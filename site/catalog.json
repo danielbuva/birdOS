@@ -120,6 +120,12 @@
     ]
    }
   ],
+  "looks": {
+   "xmbird": {
+    "picture": "looks/xmbird.png",
+    "measured": null
+   }
+  },
   "hidden": [
    "bios-guide",
    "bluetooth",
