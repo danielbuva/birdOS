@@ -1,0 +1,79 @@
+1200 p 01-play
+600 d
+600 d
+700 p 02-watch
+600 u
+600 u
+700 a
+600 d
+600 a
+900 p 03-consoles
+700 d
+700 p 04-next-console
+700 d
+700 d
+700 d
+700 d
+700 d
+700 d
+700 d
+700 p 04b-last-console
+600 u
+600 u
+600 u
+600 u
+600 u
+600 u
+700 a
+1200 p 05-games
+500 d
+500 d
+900 p 06-art
+100 d
+40 p 07-gliding
+700 r
+40 p 08-page-arriving
+900 p 09-page
+700 d
+900 p 10-page-next
+600 l
+600 y
+900 p 11-add-to
+600 b
+600 b
+600 b
+600 b
+500 d
+500 d
+500 d
+500 d
+500 d
+500 d
+700 p 12-manage
+700 a
+900 p 13-manage-page
+600 a
+900 p 14-inside
+600 d
+600 a
+900 p 15-settings
+600 r
+900 p 16-value
+600 b
+600 b
+600 u
+700 p 17-recent
+600 a
+900 p 18-recent-list
+600 d
+40 p 19-next-console-arriving
+900 p 20-recent-next
+600 y
+600 a
+900 p 21-favorite
+700 r
+900 p 22-recent-page
+600 l
+600 b
+900 .
+

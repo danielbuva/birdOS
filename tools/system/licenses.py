@@ -31,15 +31,19 @@ CODE = (".c", ".h", ".cpp", ".py", ".js", ".sh", ".go", ".java", ".lua", ".cmake
 DEPTH = 4
 # Archives whose notice has another name, or sits in a source file.
 ALSO = {
-    "providers/psp-aemu_postoffice.tgz": r"gpl-3\.0\.txt$",
-    "providers/psp-debugger.tgz": r"^static/js/main\..*LICENSE\.txt$",
-    "providers/psp-lua.tgz": r"^lua\.h$",
+    "providers/ppsspp-2.0.2.tar.xz": r"^ext/lua/lua\.h$",
     # Their license stands in the program's own file and in its manual.
     "providers/reader-dkjson.tar": r"^dkjson\.lua$",
     "providers/reader-lpeg.tar": r"^lpeg\.html$",
     "providers/reader-leptonica.tar": r"^leptonica-license\.txt$",
     "providers/reader-libk2pdfopt.tar": r"^gpl\.txt$",
     "core/fake08-z8lua.tgz": r"^lua\.h$",
+    # Hatari's GPL text has its own name. Uzem and libretro-common state their
+    # license at the top of each file.
+    "core/hatari.tgz": r"^(gpl|readme)\.txt$",
+    "core/uzem.tgz": r"^(avr8|SDEmulator)\.h$",
+    **{f"core/{core}-libretro-common.tgz": r"^include/boolean\.h$"
+       for core in ("easyrpg", "freechaf", "jaxe", "scummvm")},
     "core/picodrive-libpicofe.tgz": r"^(README|arm/neon_scale_license\.txt)$",
     "core/tic80-lpeg.tgz": r"^lptree\.c$",
     "core/tic80-lua.tgz": r"^lua\.h$",

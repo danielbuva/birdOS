@@ -443,6 +443,26 @@ Settings are under Manage > Appearance.
 11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
     after a restart, and ours again after going back to the birdOS menu.
 
+### The small player
+
+[bird-play](../apps/player/README.md), off, in no build. The kit lays it over RetroArch with bind mounts until a restart, on
+build 17 or later. Unattended except SP7. Stop at the first lost or changed save.
+
+1. **SP1** `trial.sh fit` for one game of each console. All say "plays this", or a reason that is true for that card.
+2. **SP2** GB, GBA, SNES, NES, MD, ten starts each, press to first picture and to first sound, against RetroArch, in memory and
+   after dropping caches. Passes if both are sooner in every case.
+3. **SP3** Ten minutes each of the heaviest GBA, SNES and MD game: late pictures and sound breaks, against RetroArch in the
+   same scene. Passes with no more of either.
+4. **SP4** Press to picture with play-trace, plain and with `late`. Passes if no later than RetroArch in the same mode.
+5. **SP5** 50 rounds of the counting games: ten seconds of play, exit chord, the next round in the other player.
+   `rom.py read` finds every file whole and growing.
+6. **SP6** Sleep and wake in a game, an alarm in a game and one during sleep, headphones in and out, volume keys, then
+   music in the menu. Each is heard, and the game's sound is back within a second (six after an alarm).
+7. **SP7** **dani plays** each console a few minutes. Colors, size and sound like RetroArch? In-game menu, slots, fast forward?
+8. **SP8** From a build that has it on: a game chosen before applications are ready, three starts from power-off, picture and
+   sound from the counter. The aim is under one second.
+9. **SP9** Ten minutes of GB and GBA on battery each way: power, since the processor draws now.
+
 ## 5. Later
 - Brattoi ([apps/brattoi](../apps/brattoi/README.md), needs the app store): time from the row to its first screen, to the first word of a help answer and of a chat, words a second, buttons while the model works, memory back after quitting, the lid during an answer.
 - A 1 GB unit should read set 14, 1.2 V and 1024 MiB. dani has none.

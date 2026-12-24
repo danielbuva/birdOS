@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Two cores unpack the kernel, one piece each, before Linux. Nothing of it is written yet:
+/// this is the order and the rules under which every failure still ends in today's start.
+namespace loader
+
+/// Core 0 reads the card and unpacks the first piece. `one`: the second core: 0 off, 1 asked for,
+/// 2 unpacking, 3 finished and parked in the loader's code, 4 stuck, 5 asked to switch itself off.
+/// `at`, core 0: 0 begins, 1 its own piece, 2 waits for the result, 3 wants Linux, 4 wants U-Boot,
+/// 5 Linux, 6 U-Boot, 7 restarts by the watchdog.
+@derive(Eq, Ord, Hash, Copy)
+pub struct C {
+    pub at: u8,
+    pub one: u8,
+    /// Its bytes: 0 on their way, 1 there, 2 the read failed.
+    pub bytes: u8,
+    /// Its piece: 0 not finished, 1 good, 2 damaged. `alone`: core 0 does that piece too.
+    pub piece: u8,
+    pub alone: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum B { Asks, NoCore, Comes, Arrives, ReadFails, OneGood, OneBad, OneStuck, OneOff, ZeroDone, Takes, GivesUp, Leaves, Rest }
+
+@derive(Copy)
+pub struct Cores {
+    pub limit: bool = true,
+    /// Asks the firmware whether the core is off (PSCI AFFINITY_INFO), and restarts if it does not go.
+    pub off_before_uboot: bool = true,
+    pub off_before_linux: bool = true,
+    pub asks_result: bool = true,
+    pub waits_for_bytes: bool = true,
+}
+
+impl verify.Named<B> for Cores {
+    fn action_name(_m: Self, b: B) -> str {
+        match (b) {
+            B.Asks => "core 0 asks for core 1", B.NoCore => "the firmware refuses", B.Comes => "core 1 starts",
+            B.Arrives => "core 1's bytes are all there", B.ReadFails => "the read fails",
+            B.OneGood => "core 1 finishes", B.OneBad => "core 1 finds its piece damaged", B.OneStuck => "core 1 is stuck",
+            B.OneOff => "core 1 is off", B.ZeroDone => "core 0 finishes its piece", B.Takes => "core 0 takes the result",
+            B.GivesUp => "core 0 waited long enough", B.Leaves => "core 0 leaves", B.Rest => "the end",
+        }
+    }
+}
+
+impl verify.Model<C, B> for Cores {
+    fn init(m: Self, mut out: Vec<C>) { out.push(C { at: 0u8, one: 0u8, bytes: 0u8, piece: 0u8, alone: false, bad: 0u8 }) }
+
+    fn actions(m: Self, s: C, mut out: Vec<B>) {
+        if s.bytes == 0u8 && s.at >= 1u8 && s.at < 5u8 {
+            out.push(B.Arrives)
+            out.push(B.ReadFails)
+        }
+        if s.at == 0u8 {
+            out.push(B.Asks)
+            out.push(B.NoCore)
+        }
+        if s.at >= 5u8 { out.push(B.Rest) }
+        if s.at == 7u8 { return }
+        if s.one == 1u8 { out.push(B.Comes) }
+        if s.one == 2u8 {
+            if s.bytes == 1u8 || !m.waits_for_bytes { out.push(B.OneGood) }
+            out.push(B.OneBad)
+            out.push(B.OneStuck)
+        }
+        if s.one == 5u8 {
+            out.push(B.OneOff)
+            out.push(B.OneStuck)
+        }
+        if s.at == 1u8 && s.bytes != 0u8 { out.push(B.ZeroDone) }
+        if s.at == 2u8 && (s.piece != 0u8 || !m.asks_result) { out.push(B.Takes) }
+        // Its own time limit, for the result and for the core to go off.
+        if m.limit && (s.at == 2u8 && s.piece == 0u8 || (s.at == 3u8 || s.at == 4u8) && s.one != 0u8) { out.push(B.GivesUp) }
+        if s.at == 3u8 && (s.one == 0u8 || !m.off_before_linux) || s.at == 4u8 && (s.one == 0u8 || !m.off_before_uboot) {
+            out.push(B.Leaves)
+        }
+    }
+
+    fn step(m: Self, s: C, b: B) -> Option<C> {
+        let t = s
+        match (b) {
+            B.Asks => { t.at = 1u8
+                t.one = 1u8 },
+            B.NoCore => { t.at = 1u8
+                t.alone = true },
+            B.Comes => { t.one = 2u8 },
+            B.Arrives => { t.bytes = 1u8 },
+            B.ReadFails => { t.bytes = 2u8 },
+            B.OneGood => { t.one = 3u8
+                t.piece = if s.bytes == 1u8 { 1u8 } else { 3u8 } },
+            B.OneBad => { t.one = 3u8
+                t.piece = 2u8 },
+            B.OneStuck => { t.one = 4u8 },
+            B.OneOff => { t.one = 0u8 },
+            // A read that failed is a restart today too, whatever the other core does.
+            B.ZeroDone => { t.at = if s.bytes == 2u8 { 7u8 } else if s.alone { 3u8 } else { 2u8 }
+                if s.alone { t.piece = 1u8 } },
+            B.Takes => { t.at = if m.asks_result && s.piece == 2u8 { 4u8 } else { 3u8 }
+                if s.one == 3u8 { t.one = 5u8 } },
+            // Never into other code while it may still write: the watchdog, then U-Boot by the count.
+            B.GivesUp => { t.at = 7u8 },
+            B.Leaves => {
+                t.at = if s.at == 3u8 { 5u8 } else { 6u8 }
+                if s.one != 0u8 { t.bad = if s.at == 3u8 { 1u8 } else { 2u8 } }
+                if s.at == 3u8 && s.piece != 1u8 { t.bad = 3u8 }
+            },
+            B.Rest => {},
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: C, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("linux-core", move "Linux starts with core 1 still in the loader's code")) }
+        if s.bad == 2u8 { broken.push(rule("uboot-core", move "U-Boot is copied over code that core 1 still runs")) }
+        if s.bad == 3u8 { broken.push(rule("half-kernel", move "Linux starts with a piece missing or damaged")) }
+    }
+}
