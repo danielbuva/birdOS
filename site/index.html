@@ -63,13 +63,18 @@
   .lookcard button.shot { cursor: pointer; }
   .lookcard .shot img, .lookcard .shot video { width: 100%; height: 100%; object-fit: contain; display: block; background: #0b0d14; }
   .lookcard .shot span { position: absolute; left: .3rem; bottom: .3rem; background: rgba(0,0,0,.7); color: #fff; border-radius: 99px; padding: .05rem .5rem; font-size: .75rem; }
-  .lookcard label { display: flex; gap: .4rem; align-items: center; font-weight: 600; font-size: .95rem; cursor: pointer; }
+  .lookcard label { display: grid; grid-template-columns: 1.1rem 1fr; gap: .2rem .4rem; align-items: center; cursor: pointer; }
+  .lookcard label > :not(input):not(strong) { grid-column: 1 / -1; }
+  .lookcard label .pill { justify-self: start; }
+  .lookcard > label > strong { font-size: .95rem; }
   .lookcard label input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
-  .lookcard label .pill { margin-left: 0; }
   .lookcard .about { color: var(--muted); }
   .lookcard button.shot { width: 100%; }
+  .lookcard.big { grid-column: 1 / -1; }
+  .lookcard.big .shot { max-width: 36rem; }
   #look-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
-  #look-filters button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .2rem .7rem; cursor: pointer; }
+  #look-filters button { font: inherit; font-size: .85rem; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--fg); padding: .45rem .8rem; cursor: pointer; }
+  #look-sort { display: flex; gap: .4rem; align-items: center; font-size: .85rem; padding: .3rem 0; }
   #look-filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #look-table { overflow-x: auto; }
   #look-table table { border-collapse: collapse; font-size: .85rem; }
@@ -348,9 +353,10 @@
     <div class="body">
       <p class="meta">A new card shows the birdOS menu. Tick as many other looks as you like to have them on the card too, then switch on the handheld under Manage &gt; Appearance &gt; Themes. It keeps your pick, and you switch back in the same place.</p>
       <div id="look-filters" role="group" aria-label="Show"></div>
+      <label id="look-sort"><input type="checkbox" id="look-small"> Smallest first</label>
       <p class="meta" id="look-count" aria-live="polite"></p>
-      <div id="theme-list"></div>
       <p class="meta" id="look-unmeasured">Not measured yet for any other look: start to a usable menu, start to games and apps ready, battery and memory. Untested means nobody has tried it on a console with this version. If a look ever hangs, turn on while holding L2 and R2: it offers to start with the birdOS menu.</p>
+      <div id="theme-list"></div>
       <details id="look-compare" hidden><summary>Compare start time and battery</summary>
         <p class="meta">Each against the birdOS menu, measured on a handheld.</p>
         <div id="look-table"></div>
@@ -963,8 +969,7 @@
     ["all", "All", function () { return true; }],
     ["like", "Familiar from somewhere else", function (l) { return !!l.like; }],
     ["moves", "Keeps moving for a while", function (l) { return l.moves === true; }],
-    ["still", "Still until you press", function (l) { return l.moves === false; }],
-    ["small", "Smallest first", function () { return true; }]];
+    ["still", "Still until you press", function (l) { return l.moves === false; }]];
   var lookFilter = "all";
   function lookOf(id) { return (catalog.offer.looks || {})[id] || {}; }
   function untriedLook(id) { return !lookOf(id).measured; }
@@ -975,30 +980,37 @@
   }
   function shot(name, picture, clip) {
     if (!picture) return el("span", { "class": "shot" });
-    var img = el("img", { src: picture, alt: "The " + name + " menu", loading: "lazy" });
-    if (!clip) { var still = el("span", { "class": "shot" }); still.append(img); return still; }
-    var b = el("button", { type: "button", "class": "shot", "aria-label": "Play a short clip of " + name }), tag = el("span", null, "\u25B6 Play");
+    var b = el("button", { type: "button", "class": "shot", "aria-expanded": "false", "aria-label": "Show the " + name + " menu larger" });
+    var img = el("img", { src: picture, alt: "The " + name + " menu", loading: "lazy" }), tag = el("span", null, clip ? "\u25B6 Play" : "Larger");
     b.append(img, tag);
     b.addEventListener("click", function () {
-      var playing = b.querySelector("video");
-      stopClips();
-      if (playing) return;
-      var v = el("video", { src: clip, poster: picture, playsinline: "" });
-      v.muted = v.loop = true;
-      img.hidden = true;
-      tag.textContent = "Stop";
-      b.insertBefore(v, tag);
-      var started = v.play();
-      if (started) started.catch(function () { });
+      var card = b.parentNode, open = card.classList.contains("big");
+      closeLooks();
+      if (open) return;
+      card.classList.add("big");
+      b.setAttribute("aria-expanded", "true");
+      tag.textContent = "Close";
+      if (clip) {
+        var v = el("video", { src: clip, poster: picture, playsinline: "" });
+        v.muted = v.loop = true;
+        img.hidden = true;
+        b.insertBefore(v, tag);
+        var started = v.play();
+        if (started) started.catch(function () { });
+      }
+      card.scrollIntoView({ block: "nearest" });
     });
+    b.closedTag = tag.textContent;
     return b;
   }
-  function stopClips() {
-    document.querySelectorAll(".lookcard video").forEach(function (v) {
-      var b = v.parentNode;
+  function closeLooks() {
+    document.querySelectorAll(".lookcard.big").forEach(function (card) {
+      var b = card.querySelector("button.shot"), v = b.querySelector("video");
+      card.classList.remove("big");
+      b.setAttribute("aria-expanded", "false");
       b.querySelector("img").hidden = false;
-      b.querySelector("span").textContent = "\u25B6 Play";
-      v.remove();
+      b.querySelector("span").textContent = b.closedTag;
+      if (v) v.remove();
     });
   }
   function lookCard(id, a) {
@@ -1008,15 +1020,14 @@
       if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
       render();
     });
-    label.append(cb, el("span", null, a.name));
+    label.append(cb, el("strong", null, a.name));
     var facts = [look.like ? "Like " + look.like : "", look.moves === true ? "keeps moving for a while" : look.moves === false ? "still until you press" : "",
       "+" + size(a.download)].filter(Boolean).join(" \u00B7 ");
-    card.append(shot(a.name, look.picture, look.clip), label, el("span", { "class": "about" }, (look.about || a.about).replace(/\.+$/, "") + "."),
+    label.append(el("span", { "class": "about" }, (look.about || a.about).replace(/\.+$/, "") + "."),
       el("span", null, facts.charAt(0).toUpperCase() + facts.slice(1)));
-    var tag = el("span");
-    tag.append(el("span", { "class": "pill soon" }, "untested"));
-    if (untriedLook(id)) card.append(tag);
-    else COSTS.forEach(function (c) { card.append(el("span", null, c[1] + ": " + look.measured[c[0]])); });
+    card.append(shot(a.name, look.picture, look.clip), label);
+    if (untriedLook(id)) label.append(el("span", { "class": "pill soon" }, "untested"));
+    else COSTS.forEach(function (c) { label.append(el("span", null, c[1] + ": " + look.measured[c[0]])); });
     return card;
   }
   function renderLooks() {
@@ -1032,7 +1043,7 @@
       LOOK_FILTERS.forEach(function (f) {
         // A filter that would show nothing, or everything again, isn't offered.
         var n = ids.filter(function (id) { return f[2](lookOf(id)); }).length;
-        if (f[0] !== "all" && (f[0] === "small" ? ids.length < 2 : !n || n === ids.length)) return;
+        if (f[0] !== "all" && (!n || n === ids.length)) return;
         var b = el("button", { type: "button", "data-filter": f[0] }, f[1]);
         b.addEventListener("click", function () { filterLooks(f[0]); });
         $("look-filters").append(b);
@@ -1053,6 +1064,8 @@
         });
         $("look-table").replaceChildren(table);
       }
+      $("look-small").addEventListener("change", function () { filterLooks(lookFilter); });
+      $("look-sort").hidden = ids.length < 2;
       filterLooks(lookFilter);
     }
     box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
@@ -1063,8 +1076,8 @@
     var all = appsOffered(), box = $("theme-list");
     var filter = LOOK_FILTERS.find(function (f) { return f[0] === key; });
     var order = lookIds();
-    if (key === "small") order.sort(function (a, b) { return all[a].download - all[b].download; });
-    stopClips();
+    if ($("look-small").checked) order.sort(function (a, b) { return all[a].download - all[b].download; });
+    closeLooks();
     order.forEach(function (id) {
       var card = box.querySelector('[data-look="' + id + '"]');
       card.hidden = !filter[2](lookOf(id));
@@ -1354,7 +1367,8 @@
     $("included-state").textContent = (catalog.included || []).length + " systems and players";
     var themes = apps.filter(function (id) { return all[id].menu; }).length;
     $("apps-state").textContent = apps.length - themes ? apps.length - themes + " picked" : "None picked";
-    $("themes-state").textContent = themes ? "birdOS and " + themes + " more" : "birdOS";
+    $("themes-state").textContent = themes ? "birdOS and " + themes + " more" : "birdOS \u00B7 " + lookIds().length + " more to pick";
+    if (lookIds().length) $("find").placeholder = "Find a system, app or menu look, such as SNES";
     $("menu-layout-state").textContent = menu.tiles || menu.hide ? "Changed" : "Usual";
   }
 
@@ -1406,7 +1420,7 @@
     Object.keys(all).forEach(function (id) {
       var theme = !!all[id].menu;
       out.push({ name: all[id].name,
-        check: true, words: all[id].about + " " + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme menu look skin launcher xmb cross custom theme different look change menu psp menu ps3 bird design customize" : ""),
+        check: true, words: all[id].about + " " + (theme ? (lookOf(id).about || "") + " " + (lookOf(id).like || "") + " " : "") + id + " " + (ALIASES[id] || "") + (all[id].needs.includes("wifi") ? " wifi wi-fi" : "") + (theme ? " theme menu look skin launcher xmb cross custom theme different look change menu psp menu ps3 bird design customize" : ""),
         where: (theme ? "Menu look" + (untriedLook(id) ? ", untested" : "") : "App") + (chosenApps.has(id) ? ", picked" : ", not picked"),
         fold: theme ? "themes" : "apps", at: '#' + (theme ? "theme" : "app") + '-list input[value="' + id + '"]' });
     });
@@ -1433,7 +1447,8 @@
       .filter(function (w) { return w && !/^(a|an|the|new|other|another|switch|change|different)$/.test(w); });
     function matches(x) {
       var all = x.name + " " + (x.words || "");
-      return starts(x.name, q) || starts(x.words || "", q) ||
+      var one = q.replace(/s$/, "");
+      return starts(x.name, q) || starts(x.words || "", q) || one.length > 3 && starts(x.words || "", one) ||
         parts.length > 1 && parts.every(function (w) { return starts(all, w); });
     }
     var hits = things().filter(matches)

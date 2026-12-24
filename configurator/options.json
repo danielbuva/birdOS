@@ -19,9 +19,9 @@
       "chorus": {"picture": "looks/chorus.jpg", "clip": "looks/chorus.mp4", "measured": null,
         "like": "", "moves": false,
         "about": "A radio dial: tune between stations, then turn a drum of names"},
-      "pigeonholes": {"picture": "looks/pigeonholes.jpg", "clip": "", "measured": null,
+      "pigeonholes": {"picture": "looks/pigeonholes.jpg", "clip": "looks/pigeonholes.mp4", "measured": null,
         "like": "the channel grids of motion-control consoles", "moves": true,
-        "about": "A wall of bright tiles on white; the one you pick opens to fill the screen"},
+        "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"},
       "roost": {"picture": "looks/roost.jpg", "clip": "looks/roost.mp4", "measured": null,
         "like": "", "moves": true,
         "about": "Starlings at dusk fly into the shape of what you pick"}
