@@ -15,7 +15,7 @@ top of `pace2.py`: use your own files under those names.
 ## Setting up and taking back
 
 1. Build the preload helpers with the SDK of the installed build, on the Mac:
-   `CC -O2 -shared -fPIC -o NAME.so NAME.c -ldl` for `probe2`, `run`, `proof`, `glwait` and
+   `CC -O2 -shared -fPIC -o NAME.so NAME.c -ldl` for `probe2`, `run`, `glwait` and
    `glprof`. `dry-sound` is `../press-sound.c` with `dry-sound.patch`, built like
    `press-sound` in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
    `play-trace` and `kiosk-latency` are in the folder above.
@@ -35,13 +35,11 @@ top of `pace2.py`: use your own files under those names.
 | In `fix/` | What it is |
 | --- | --- |
 | `flycast2021_libretro.so`, `wait/` | Flycast with only `flycast-range.patch`, and with `flycast-wait.patch` too |
-| `mupen64plus_next_libretro.so` | The N64 core with only `mupen-blit.patch` |
-| `repeat/` | The core with `mupen-repeat.patch` too, and `mupen-proof.so` |
 | `drv3/` | Mesa's `panfrost_dri.so` and `sun4i-drm_dri.so` with `mesa-readpixels.patch` |
 | `ra/`, `ra0/` | RetroArch with and without `bird-repeat.patch`, each named `retroarch` |
 | `kiosk/bird-kiosk` | The kiosk under test |
 
-`build.sh` makes the N64 core, the proof core and both RetroArchs.
+`build.sh` makes both RetroArchs.
 
 ## Loading a heavy scene and proving it loaded
 
@@ -66,7 +64,6 @@ cards as `vmu0/`; keep a copy on the host.
 | `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
 | `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture. The checksum of the panel's buffer is off in `pace2.py` (its `Watch` is never started), so use `press.py` |
 | `scene2.py`, `gsum.py` on the host | One matched scene at several CPU speeds: pictures, late ones, CPU time a picture, memory, sound. `clocks.sh` runs all games |
-| `proof.py GAME LABEL` with `proof.so` | Compares every picture the core calls a repeat with the one before, over a minute of play |
 | `check.py GAME LABEL SECONDS` with `glwait.so` | Byte check of pictures read back on the GPU against the CPU path |
 | `glwait.c`, `glprof.c`, `glsum.py` | Tracers: which GL call waits for the GPU, and time by call. They cost time, so never quote their speed |
 | `pix.py` | The same position stepped picture by picture, for comparing two builds |
@@ -98,8 +95,6 @@ cards as `vmu0/`; keep a copy on the host.
 | Script | Runs |
 | --- | --- |
 | `dreamcast.sh` | Soulcalibur and Crazy Taxi: shipped, range, wait, both. Then sound, pictures, saves |
-| `n64-proof.sh`, `n64-speed.sh`, `n64.sh` | The N64 fix: the premise, speed, then behaviour, press to picture and saves |
-| `step2.sh PART...` | December's short list by part: speed and sound per set, saves, controls, ROCKNIX's copy setting |
 | `kiosk-games.sh` | DS and PSP in a race with both kiosk timings |
 | `kiosk.sh` | The adaptive kiosk. `GAMES=1` adds the two games |
 
