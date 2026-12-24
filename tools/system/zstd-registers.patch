@@ -1,18 +1,109 @@
 SPDX-License-Identifier: GPL-2.0+ OR BSD-3-Clause
-birdOS: keep zstd's sequence decoder in registers.
+birdOS: unpack SYSTEM faster on the Cortex-A53.
 
-ZSTD_decompressSequences is the largest function of a start: every page of SYSTEM
-goes through it. ZSTD_initFseState is not inlined and takes the address of the whole
-state, so GCC keeps that state in memory and each sequence loads and stores it again.
-A second loop now does the ordinary sequences with everything in registers and one
-load for each FSE entry. Near the end of the stream, and for the last sequence, the
-original loop goes on from the same state.
+Every page of SYSTEM goes through these functions, at a start and at a first game.
 
-Cortex-A53 at 1416 MHz, handheld A, SYSTEM's start-up blocks: 13.5 to 10.6 cycles a
-byte, 102 to 130 MB/s. tools/system/check-zstd.sh compares both decoders on 1,500
-frames of many shapes, intact, damaged and cut off: same size, bytes or error code,
-and nothing read or written outside either buffer.
+Sequences. ZSTD_initFseState is not inlined and takes the address of the whole state,
+so GCC keeps that state in memory and each sequence loads and stores it again. A second
+loop now does the ordinary sequences with everything in registers and one load for each
+FSE entry. What a round needs first is loaded in the round before. Matches that start
+less than 16 bytes back stay in the loop. Near the end of the stream, and for the last
+sequence, the original loop goes on from the same state.
 
+Literals. The four streams go side by side in registers, and the next entry of a stream
+is loaded before its last symbol is stored.
+
+The forms were picked by tools/a53/variants.py from 273, all measured on handheld B at
+1416 MHz with SYSTEM's own blocks. See docs/CORTEX_A53.md#system-unpacks-faster.
+tools/system/check-zstd.sh compares the decoder with the original on 1,500 frames of
+many shapes, intact, damaged and cut off: same size, bytes or error code, and nothing
+read or written outside either buffer.
+
+--- a/lib/zstd/Makefile
++++ b/lib/zstd/Makefile
+@@ -35,6 +35,10 @@
+ 		decompress/zstd_decompress.o \
+ 		decompress/zstd_decompress_block.o \
+ 
++# birdOS: the two functions that unpack SYSTEM, for the Cortex-A53.
++CFLAGS_decompress/zstd_decompress_block.o := -frename-registers
++CFLAGS_decompress/huf_decompress.o := -O3 -fweb
++
+ zstd_common-y := \
+ 		zstd_common_module.o \
+ 		common/debug.o \
+--- a/lib/zstd/decompress/huf_decompress.c
++++ b/lib/zstd/decompress/huf_decompress.c
+@@ -781,6 +781,61 @@
+         }
+ #endif
+ 
++#if defined(__aarch64__)
++        /* birdOS: for an in-order core. The state stays in registers, the four
++         * streams go side by side, and a stream's next entry is loaded before its
++         * last symbol is stored, so that no load is waited for. */
++        {
++            U64 bits0 = bits[0], bits1 = bits[1], bits2 = bits[2], bits3 = bits[3];
++            BYTE const *ip0 = ip[0], *ip1 = ip[1], *ip2 = ip[2], *ip3 = ip[3];
++            BYTE *op0 = op[0], *op1 = op[1], *op2 = op[2], *op3 = op[3];
++
++/* Keeps an instruction where it is written. */
++#define HUF_NOW(x) asm("" : "+r"(x))
++#define HUF_ENTRY(n)                            \
++    do {                                        \
++        entry##n = dtable[bits##n >> 53];       \
++        HUF_NOW(entry##n);                      \
++    } while (0)
++#define HUF_SYMBOL(n, at)                       \
++    do {                                        \
++        U64 const symbol = entry##n >> 8;       \
++        bits##n <<= entry##n & 63;              \
++        if (at < 4)                             \
++            HUF_ENTRY(n);                       \
++        op##n[at] = (BYTE)symbol;               \
++    } while (0)
++#define HUF_SYMBOLS(at) \
++    do { HUF_SYMBOL(0, at); HUF_SYMBOL(1, at); HUF_SYMBOL(2, at); HUF_SYMBOL(3, at); } while (0)
++
++            do {
++                U64 entry0, entry1, entry2, entry3, used0, used1, used2, used3;
++
++                HUF_ENTRY(0); HUF_ENTRY(1); HUF_ENTRY(2); HUF_ENTRY(3);
++                HUF_SYMBOLS(0); HUF_SYMBOLS(1); HUF_SYMBOLS(2); HUF_SYMBOLS(3); HUF_SYMBOLS(4);
++                op0 += 5; op1 += 5; op2 += 5; op3 += 5;
++
++                used0 = ZSTD_countTrailingZeros64(bits0); used1 = ZSTD_countTrailingZeros64(bits1);
++                used2 = ZSTD_countTrailingZeros64(bits2); used3 = ZSTD_countTrailingZeros64(bits3);
++                HUF_NOW(used0); HUF_NOW(used1); HUF_NOW(used2); HUF_NOW(used3);
++                ip0 -= used0 >> 3; ip1 -= used1 >> 3; ip2 -= used2 >> 3; ip3 -= used3 >> 3;
++                bits0 = MEM_read64(ip0); bits1 = MEM_read64(ip1);
++                bits2 = MEM_read64(ip2); bits3 = MEM_read64(ip3);
++                bits0 = (bits0 | 1) << (used0 & 7); bits1 = (bits1 | 1) << (used1 & 7);
++                bits2 = (bits2 | 1) << (used2 & 7); bits3 = (bits3 | 1) << (used3 & 7);
++                /* The streams are read backwards, which the core doesn't foresee. */
++                PREFETCH_L1(ip0 - 64); PREFETCH_L1(ip1 - 64); PREFETCH_L1(ip2 - 64); PREFETCH_L1(ip3 - 64);
++            } while (op3 < olimit);
++
++#undef HUF_SYMBOLS
++#undef HUF_SYMBOL
++#undef HUF_ENTRY
++#undef HUF_NOW
++            bits[0] = bits0; bits[1] = bits1; bits[2] = bits2; bits[3] = bits3;
++            ip[0] = ip0; ip[1] = ip1; ip[2] = ip2; ip[3] = ip3;
++            op[0] = op0; op[1] = op1; op[2] = op2; op[3] = op3;
++        }
++#else
+ #define HUF_4X1_DECODE_SYMBOL(_stream, _symbol)                 \
+     do {                                                        \
+         int const index = (int)(bits[(_stream)] >> 53);         \
+@@ -817,6 +872,7 @@
+ 
+ #undef HUF_4X1_DECODE_SYMBOL
+ #undef HUF_4X1_RELOAD_STREAM
++#endif
+     }
+ 
+ _out:
 --- a/lib/zstd/decompress/zstd_decompress_block.c
 +++ b/lib/zstd/decompress/zstd_decompress_block.c
 @@ -1189,7 +1189,7 @@
@@ -24,7 +115,7 @@ and nothing read or written outside either buffer.
  ZSTD_initFseState(ZSTD_fseState* DStatePtr, BIT_DStream_t* bitD, const ZSTD_seqSymbol* dt)
  {
      const void* ptr = dt;
-@@ -1611,6 +1611,149 @@
+@@ -1611,6 +1611,213 @@
      return (size_t)(op - ostart);
  }
  
@@ -39,13 +130,49 @@ and nothing read or written outside either buffer.
 +}
 +
 +/* The next n bits of a container whose unread bits start at the top. n may be 0. */
-+#define SEQ_TOP(bits, n) (((bits) >> 1) >> (~(n) & 63))
++#define SEQ_TOP(bits, n) (((bits) >> (~(n) & 63)) >> 1)
 +
-+/*
-+ * birdOS: sequences while the bitstream has 8 bytes left and one sequence follows,
-+ * for an in-order core. The whole state stays in registers, an FSE entry is one load.
-+ * Leaves seqState, *litPtrPtr and *nbSeqPtr as the ordinary loop expects them.
-+ * Returns the new end of the output, or an error. */
++/* Keeps a load where it is written. GCC would move it down to its first use. */
++#define SEQ_NOW(x) asm("" : "+r"(x))
++
++/* 16 bytes, both halves loaded before the first is stored. */
++static __always_inline void ZSTD_copyPair(BYTE* to, const BYTE* from)
++{
++    U64 a = MEM_read64(from), b = MEM_read64(from + 8);
++    SEQ_NOW(a);
++    SEQ_NOW(b);
++    MEM_write64(to, a);
++    MEM_write64(to + 8, b);
++}
++
++/* A match that starts 1 to 15 bytes back repeats those bytes: a and b hold the first
++ * 16 of them, and each round goes on by as many of the 16 as are whole repeats.
++ * Writes up to 15 bytes too many, as ZSTD_wildcopy does. */
++static __always_inline void ZSTD_repeatMatch(BYTE* op, size_t offset, ptrdiff_t length)
++{
++    static const U64 repeat[8] = { 0, 0x0101010101010101, 0x0001000100010001, 0x0001000001000001,
++                                   0x0000000100000001, 0x0000010000000001, 0x0001000000000001, 0x0100000000000001 };
++    static const BYTE eighth[8] = { 0, 0, 0, 2, 0, 3, 2, 1 };       /* where byte 8 is in the repeat */
++    static const BYTE whole[16] = { 16, 16, 16, 15, 16, 15, 12, 14, 16, 9, 10, 11, 12, 13, 14, 15 };
++    size_t const step = whole[offset];
++    U64 a = MEM_read64(op - offset), b = MEM_read64(op - offset + 8);
++
++    if (offset < 8) {
++        size_t const into = eighth[offset];
++        a = (a & (((U64)1 << (8 * offset)) - 1)) * repeat[offset];
++        b = (a >> (8 * into)) | (a << (8 * (offset - into)));
++    } else {
++        size_t const kept = 8 * (offset - 8);
++        b = (b & (((U64)1 << kept) - 1)) | (a << kept);
++    }
++    do {
++        MEM_write64(op, a);
++        MEM_write64(op + 8, b);
++        op += step;
++        length -= step;
++    } while (length > 0);
++}
++
 +FORCE_INLINE_TEMPLATE size_t
 +ZSTD_decompressSequences_registers(seqState_t* const seqState, BYTE* op, BYTE* const oend,
 +    const BYTE** const litPtrPtr, const BYTE* const litEnd, int* const nbSeqPtr,
@@ -63,16 +190,19 @@ and nothing read or written outside either buffer.
 +    BYTE* const oend_w = oend - WILDCOPY_OVERLENGTH;
 +    BYTE* const ostart = op;
 +    int nbSeq = *nbSeqPtr;
++    U64 ll, ml, of, next;
 +
 +    /* A short or damaged stream belongs to the ordinary loop. */
 +    if (used > sizeof(U64) * 8 || ptr < limit) return 0;
 +    ptr -= used >> 3;
 +    used &= 7;
++    /* What a round needs first is loaded in the round before it. */
++    ll = MEM_read64(llTable + llState);
++    ml = MEM_read64(mlTable + mlState);
++    of = MEM_read64(ofTable + ofState);
++    next = MEM_read64(ptr);
 +    while (nbSeq > 1 && ptr >= limit) {
-+        U64 bits = MEM_read64(ptr) << used;
-+        U64 const ll = MEM_read64(llTable + llState);
-+        U64 const ml = MEM_read64(mlTable + mlState);
-+        U64 const of = MEM_read64(ofTable + ofState);
++        U64 bits = next << used;
 +        size_t const ofBits = (of >> 16) & 0xff;
 +        size_t litLength = ll >> 32, matchLength = ml >> 32;
 +        size_t offset = of >> 32;
@@ -130,7 +260,13 @@ and nothing read or written outside either buffer.
 +            const BYTE* const iLitEnd = lit + litLength;
 +            const BYTE* match = oLitEnd - offset;
 +            PREFETCH_L1(match);
-+            if (UNLIKELY(iLitEnd > litEnd || oMatchEnd > oend_w || offset > (size_t)(oLitEnd - prefixStart) || offset < WILDCOPY_VECLEN)) {
++            ll = MEM_read64(llTable + llState);
++            SEQ_NOW(ll);
++            ml = MEM_read64(mlTable + mlState);
++            SEQ_NOW(ml);
++            of = MEM_read64(ofTable + ofState);
++            SEQ_NOW(of);
++            if (UNLIKELY(iLitEnd > litEnd || oMatchEnd > oend_w || offset > (size_t)(oLitEnd - prefixStart))) {
 +                seq_t sequence;
 +                sequence.litLength = litLength;
 +                sequence.matchLength = matchLength;
@@ -139,14 +275,33 @@ and nothing read or written outside either buffer.
 +                    if (UNLIKELY(ZSTD_isError(oneSeqSize))) return oneSeqSize;
 +                    op += oneSeqSize;
 +                }
-+                continue;
++            } else {
++                ZSTD_copy16(op, lit);
++                if (UNLIKELY(litLength > 16))
++                    ZSTD_wildcopy(op + 16, lit + 16, litLength - 16, ZSTD_no_overlap);
++                lit = iLitEnd;
++                if (UNLIKELY(offset < WILDCOPY_VECLEN)) {
++                    ZSTD_repeatMatch(oLitEnd, offset, (ptrdiff_t)matchLength);
++                } else {
++                    ZSTD_copyPair(oLitEnd, match);
++                    if (UNLIKELY(matchLength > 16)) {
++                        BYTE* to = oLitEnd + 16;
++                        do {
++                            match += 16;
++                            ZSTD_copyPair(to, match);
++                            match += 16;
++                            ZSTD_copyPair(to + 16, match);
++                            to += 32;
++                        } while (to < oMatchEnd);
++                    }
++                }
++                op = oMatchEnd;
 +            }
-+            ZSTD_copy16(op, lit);
-+            if (UNLIKELY(litLength > 16))
-+                ZSTD_wildcopy(op + 16, lit + 16, litLength - 16, ZSTD_no_overlap);
-+            lit = iLitEnd;
-+            ZSTD_wildcopy(oLitEnd, match, (ptrdiff_t)matchLength, ZSTD_no_overlap);
-+            op = oMatchEnd;
++            /* In front of limit it could lie outside the block, and this loop ends. */
++            if (LIKELY(ptr >= limit)) {
++                next = MEM_read64(ptr);
++                SEQ_NOW(next);
++            }
 +        }
 +    }
 +
@@ -174,7 +329,7 @@ and nothing read or written outside either buffer.
  FORCE_INLINE_TEMPLATE size_t
  DONT_VECTORIZE
  ZSTD_decompressSequences_body(ZSTD_DCtx* dctx,
-@@ -1657,6 +1800,13 @@
+@@ -1657,6 +1864,13 @@
  #  endif
  #endif
  

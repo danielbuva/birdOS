@@ -175,9 +175,9 @@ late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
-# SYSTEM unpacks 28% faster on A with zstd's sequence decoder kept in registers
-# (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts from memory
-# on A show applications ready sooner. An AArch64 builder also runs the comparison.
+# SYSTEM unpacks about a third faster with zstd's two busiest functions written for
+# this processor (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts
+# from memory on A show applications ready sooner. An AArch64 builder also runs the comparison.
 zstd_registers=0
 if [ "$zstd_registers" = 1 ]; then
     cp -r lib/zstd "$checks/zstd-before"

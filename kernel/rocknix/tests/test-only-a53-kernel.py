@@ -46,5 +46,6 @@ assert not parts & {"net/core", "net/unix", "sound/core", "drivers/base", "drive
 
 patch = (ROOT / "tools/system/zstd-registers.patch").read_text()
 assert patch.startswith("SPDX-License-Identifier: GPL-2.0+ OR BSD-3-Clause\n")
-assert re.findall(r"^\+\+\+ (.*)$", patch, re.M) == ["b/lib/zstd/decompress/zstd_decompress_block.c"]
+assert re.findall(r"^\+\+\+ (.*)$", patch, re.M) == [
+    "b/lib/zstd/Makefile", "b/lib/zstd/decompress/huf_decompress.c", "b/lib/zstd/decompress/zstd_decompress_block.c"]
 print("ok - the A53-only kernel and zstd in registers are opt-in, with a fixed list of changes")
