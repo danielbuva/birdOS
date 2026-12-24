@@ -122,7 +122,10 @@ _start: ldr     x9, =0x07000118
     return (work / 'hang.zst').read_bytes()
 
 
-def trial(work, image, files, lab):
+ROUNDS = 4                  # of check/stress.h: two through the caches, two from RAM
+
+
+def trial(work, image, files, lab, form='lab'):
     """What trial.py puts on a unit: its files and U-Boot in one piece on the card. None of ours stay."""
     trials = runpy.run_path(str(BOOT.parent / 'uboot-fast/jump/trial.py'))
     folder, place = work / 'release', 5 << 20    # behind BIRD
@@ -140,7 +143,7 @@ def trial(work, image, files, lab):
         if lab != 'way back':       # there U-Boot has to find the card's own build
             file.seek(FIRST * 512)
             file.write(bytes(4096))
-    payload = (work / 'lab/jump.bin').read_bytes()
+    payload = (work / form / 'jump.bin').read_bytes()
     for mark, value in ((trials['LBA'], b'bird_fat_lba=%08x' % place), (trials['UBOOT'], b'bird_uboot_at=%08x' % (place + uboot_at))):
         assert payload.count(mark) == 1
         payload = payload.replace(mark, value)
@@ -181,7 +184,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
+        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         (work / 'filler').write_bytes(random.Random(1).randbytes(3 << 20))
@@ -258,10 +261,14 @@ def main():
                 return {'KERNEL': bytes(data)}
             middle = len(pair) // (128 << 10) // 2 * (128 << 10) + 64    # a turn of the first half begins here
             two = {'KERNEL': pair}
+            run(BOOT / 'check/jump-payload.sh', archive, work / 'stress', work / 'proper', stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, env={**os.environ, 'STRESS': str(ROUNDS)})
             small = b'arm64-2\0' in proper
             cases += (
                 ('two halves', two, {'held': True}, ours, 0),
                 ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
+                ('two halves from memory', two, {'held': True, 'lab': 'files'}, ours, 0),
+                ('two halves again and again', two, {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
                 ('two halves, and Linux waits for the archive', {**late, **two}, {'held': True, 'count': ran, 'late': True}, ours, 0),
                 # Its first instruction becomes an endless loop, or it finds its half taken.
                 ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
@@ -301,11 +308,11 @@ def main():
             fault = start[options['fault']] + len(files[options['fault']]) // 1024 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
             if options.get('lab'):
-                trial(work, image_file, files, options['lab'])
+                trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
                               options.get('deaf'), 90 if who else 100, options.get('lab'))
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply', 'held', 'cores')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply', 'held', 'cores', 'rounds')}
             bad = []
             started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -314,6 +321,9 @@ def main():
                 bad.append(f'{said.count("watchdog")} restarts')
             if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
+            rounds = struct.unpack('>8Q', found['rounds']) if found['rounds'] else ()
+            if (rounds[:3] + rounds[6:7] != (ROUNDS, 0, 0, 0)) if options.get('stress') else rounds:
+                bad.append('rounds on two cores')
             if options.get('scattered') and pieces < 3:
                 bad.append('not in pieces')
             status = re.search(r'panel-mipi.*woke (-?\d+) ms.*power mode (\w+) \(0\), self-test (\w+)', text)
@@ -323,7 +333,8 @@ def main():
             if who and any(line.startswith('BAD') for line in said):
                 bad.append('panel')
             # bird-boot wakes the panel, or leaves all of it to Linux.
-            if who == ours and (bool(found['awake']) == bool(strange or options.get('deaf')) or (status and (int(status[1]) < 0) != bool(found['awake']))):
+            # After many rounds its wake is too long ago for Linux, which wakes the panel itself.
+            if who == ours and not options.get('stress') and (bool(found['awake']) == bool(strange or options.get('deaf')) or (status and (int(status[1]) < 0) != bool(found['awake']))):
                 bad.append('hand-over')
             if who == ours and found['supply'] != bytes([bool(found['awake'])]):
                 bad.append('supply')

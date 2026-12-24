@@ -28,6 +28,8 @@ bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room);
 bool pair_second_on(void);
 void pair_unpack(u64 there, u64 to_come);
 u64 pair_end(void);
+struct file;
+bool pair_stress(const struct file *kernel, void *report, void (*feed_watchdog)(void));	/* check/stress.h */
 /* start.S */
 void second(void);
 extern char arrive[], pen_end[];

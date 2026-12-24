@@ -9,6 +9,7 @@
 # bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
 # BROTLI_TGZ, off: Brotli's v1.1.0 archive, for kernel files from pair.py (README.md).
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
+# STRESS=ROUNDS, lab only: unpack such a kernel so often before Linux (check/stress.h).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
 panel=$here/../uboot-fast/panel
@@ -40,8 +41,10 @@ print(f'{sector}#define UBOOT_BYTES {len(data)}u\n#define UBOOT_CRC {zlib.crc32(
 PY
 s=$out/source
 # No floating point and no NEON: Linux gets those registers as BL31 left them.
+# Both fixes are for our processor's revision, r0p4, and no compiler is sure to have them on.
 flags="-std=gnu11 -O2 -ffreestanding -fno-builtin -fno-common -fno-pic -fno-stack-protector -fno-tree-loop-distribute-patterns
     -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -mgeneral-regs-only -mcpu=cortex-a53 -mno-outline-atomics
+    -mfix-cortex-a53-835769 -mfix-cortex-a53-843419
     -D__KERNEL__ -DDYNAMIC_BMI2=0 -DBIRD_PANEL_FDT
     -I$here -I$out/headers -I$s/include -I$s/scripts/dtc/libfdt -I$panel -include $here/compat.h"
 own="$here/start.S $here/boot.c $here/card.c $here/files.c $here/choice.c $here/unpack.c $here/cpu.c $here/lib.c
@@ -49,6 +52,7 @@ own="$here/start.S $here/boot.c $here/card.c $here/files.c $here/choice.c $here/
 if [ "$sector" = lab ]; then
     flags="$flags -include $here/check/lab.h"
     own="$own $here/check/lab.c"
+    [ -z "${STRESS:-}" ] || flags="$flags -DSTRESS=$STRESS"
 fi
 zstd="huf_decompress zstd_ddict zstd_decompress zstd_decompress_block"
 objects=

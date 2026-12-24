@@ -150,7 +150,19 @@ tools/cloud/check-bird-boot.py QEMU UBOOT_DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_
 The host test reads real FAT32 cards, whole, scattered and with 4,000 random
 damages. The emulated check has twenty-seven starts: ten that bird-boot
 finishes, fourteen that U-Boot finishes and three where nothing can start.
-`ONLY=REGEX` picks some of them. Emulated times say nothing about speed.
+`ONLY=REGEX` picks some of them. Emulated times say nothing about speed. Don't run more than three at once on four
+CPUs: the emulated panel tells a command from a register by a pause of 3 ms, and a slow host makes it report a fault (seen once).
+
+Both workarounds for the Cortex-A53's errata 835769 and 843419 are on, as in Linux. They cost 10 of 25,031 instructions and no byte.
+Without the first, nine 64-bit multiply-adds with Brotli, four without, stood right behind a load or store.
+
+## The instruction cache at the jump
+
+BL31 enters with it off, and Linux used to be entered the same way. Now `start.S` switches it on after the first lines are written
+back, `leave()` keeps it on while it cleans the data caches, then empties it and leaves it on for Linux. Linux's `booting.rst`
+allows that as long as nothing old is in it. U-Boot still gets it off.
+By count, about 120,000 instructions in `leave()` and Linux's first 29,600 no longer come from RAM one line at a time.
+**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In no loader file.
 
 ## A smaller kernel file
 
@@ -181,7 +193,7 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
 - **If core 1 doesn't come,** core 0 does both halves, later but right. A core that comes even later finds its half taken
   and only waits ([below](#between-the-two-cores)).
 - **A damaged half** restarts, as a damaged zstd kernel does, and like with that one nothing starts after the second restart.
-- The emulated check tests it when `BROTLI_TGZ` is set: three good starts with all four cores in Linux, a
+- The emulated check tests it when `BROTLI_TGZ` is set: five good starts with all four cores in Linux, one of them after [many rounds](#many-rounds-before-a-loader-file), a
   core that never comes (Linux runs on three), one that comes too late (Linux gets all four) and four kinds of damage. The
   emulator has no caches, so the cache work between the cores is only reviewed.
 
@@ -218,6 +230,29 @@ resets both, and the count leads to U-Boot. It is never overtaken by core 0. In
 **Core 1 is never switched off,** because that is not proven on this chip ([C's restart](../../docs/C_RESTART.md)). It stays in a page that Linux
 keeps free. U-Boot is only reached by a restart. The model has these rules since 97f43093 and finds no order that breaks them in 156 states.
 It finds each rule that is left out, so keep the order of these reads and writes. It takes a write as visible to the read behind it: the table above is not in it.
+
+### Many rounds, before a loader file
+
+`STRESS=200 BROTLI_TGZ=ARCHIVE check/jump-payload.sh UBOOT_TGZ DIRECTORY UBOOT_BIN` makes a trial from memory that
+unpacks the kernel 200 more times on both cores before Linux starts ([check/stress.h](check/stress.h)). `STRESS` is for this lab form only.
+Every round overwrites the Image, reads the file from the card again and sends core 1 through its whole way: out of its page with
+caches off, on, half the kernel, written back, parked. Core 0 then compares the checksum, in even rounds through its caches, in odd ones
+from RAM, where a line that core 1 kept for itself would be missing. Linux finds the result in `/chosen/bird,two-cores`:
+
+```sh
+trial.py ... --kernel PAIR_KERNEL --check 'python3 -c "
+import struct
+r = struct.unpack(\">8Q\", open(\"/proc/device-tree/chosen/bird,two-cores\", \"rb\").read())
+print(\"rounds %d, wrong in the caches %d, wrong in RAM %d, wait %d to %d ticks, core 0 alone %d\" % (r[0], r[1], r[2], r[4], r[5], r[6]))
+raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
+```
+
+- `PAIR_KERNEL` is `pair.py`'s file of a kernel with `held_core=1`.
+- 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
+- **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
+- It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
+- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted. **Not run on a unit.**
+  The first start needs somebody beside A.
 
 ### U-Boot and the smaller files
 

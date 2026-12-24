@@ -16,23 +16,30 @@
 /* Offsets in the page the core waits in, as in start.S. A line for each writer. */
 #define PARKED		0		/* the second core: it uses no other memory now */
 #define HERE		4		/* the second core: BL31 started it */
+#define RELEASE		64		/* Linux: where it goes next */
 #define TAKEN		128		/* this core: too late, its half is taken */
 #define SECOND		136		/* this core: where its work begins */
 #define PEN_CODE	192
 
 static u64 arrived __attribute__((aligned(64)));
 static bool second_on, second_done, taken;
+#ifdef STRESS
+static bool second_began;
+#endif
 
 /* start.S enters here on the second core, with the MMU and both caches on. */
 void pair_second(void)
 {
+#ifdef STRESS
+	__atomic_store_n(&second_began, true, __ATOMIC_RELEASE);
+#endif
 	while (!half[1].finished && !half[1].failed)
 		if (!feed(1, __atomic_load_n(&arrived, __ATOMIC_ACQUIRE)))
 			asm volatile("wfe");
 	__atomic_store_n(&second_done, true, __ATOMIC_RELEASE);
 }
 
-_Static_assert(PEN == 0x4bff1000 && PARKED == 0 && HERE == 4 && TAKEN == 128 && SECOND == 136 && PEN_CODE == 192,
+_Static_assert(PEN == 0x4bff1000 && PARKED == 0 && HERE == 4 && RELEASE == 64 && TAKEN == 128 && SECOND == 136 && PEN_CODE == 192,
 	       "start.S has the same numbers");
 
 static u32 cpu_on(u64 core, u64 entry, u64 context)
@@ -141,3 +148,6 @@ u64 pair_end(void)
 		pair_unpack(~0UL, 0);
 	return half[0].finished && half[1].finished ? head.image : 0;
 }
+#ifdef STRESS
+#include "check/stress.h"
+#endif
