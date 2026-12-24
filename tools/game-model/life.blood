@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A game from the menu and back, with everything that may happen to it: the in-game menu,
+/// sleep, a clip, the films of Last time, a switch to another game, another player, power off.
+namespace game
+
+pub const MENU: u8 = 0u8
+pub const PLAY: u8 = 1u8
+/// The game was told to end, or ended by itself. Its owner waits for its group to be empty.
+pub const LEAVING: u8 = 2u8
+/// The group is empty, the clip recorder is next.
+pub const EMPTY: u8 = 3u8
+/// The switch is confirmed, the saves are handed over.
+pub const HANDOVER: u8 = 4u8
+/// The supervisor looks what comes next.
+pub const NEXT: u8 = 5u8
+pub const PLAYERS: u8 = 6u8
+pub const OFF: u8 = 7u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub phase: u8,
+    /// RetroArch opens the in-game menu itself and is frozen with it. Else it is the kiosk.
+    pub ra: bool,
+    pub open: bool,
+    /// The kiosk's game stands still under the menu.
+    pub still: bool,
+    /// /run/bird/clip/hold: no time passes for a clip.
+    pub hold: bool,
+    pub asleep: bool,
+    /// Buttons pressed asleep wait for the frozen menu.
+    pub presses: bool,
+    /// The clip recorder: 0 none, 1 runs, 2 stuck in its driver, 3 left behind.
+    pub rec: u8,
+    /// The savers of this game's clip and of an earlier one's: 0 none, 1 in the game's group, 2 in its own.
+    pub saver: u8,
+    pub before: u8,
+    /// A clip is on the card but not in Watch, and /run/bird/clip/saved says so.
+    pub fresh: bool,
+    /// The film of the last game waits, or is being written: 0 none, else whose.
+    pub film: u8,
+    pub filming: u8,
+    pub player: u8,
+    /// switch-wanted and switch-next.
+    pub wanted: bool,
+    pub next: bool,
+    pub good: bool,
+    /// A power off was asked for.
+    pub off: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    StartRetroarch, StartKiosk, Open, Close, MenuDies, Sleep, Press, Wake, Resumes,
+    Keep, Saved, SavedBefore, Sticks, Switch, SwitchKilled, Leave, Chord, Fails, Empty, RecorderEnds, Hand, Decide,
+    FilmStarts, FilmEnds, Change, Changed, PowerOff,
+}
+
+@derive(Copy)
+pub struct Rules {
+    /// What arrives asleep is dropped by whoever has the buttons alone.
+    pub drops: bool = true,
+    /// The clip's saver leaves the game's group.
+    pub own_group: bool = true,
+    /// One saver at a time, whatever game its clip is of.
+    pub one_saver: bool = true,
+    /// A saver that is ready after the game lists its clip itself.
+    pub lists: bool = true,
+    /// c3c44693: a recorder that doesn't end is left behind.
+    pub leaves_stuck: bool = true,
+    /// 83577f8a: a change of player ends the films first.
+    pub ends_films: bool = true,
+    /// A power off leaves switch-stop, which the supervisor looks for.
+    pub stops_switch: bool = true,
+    /// Only a game that ended well is followed by another.
+    pub ends_well: bool = true,
+    /// The menu for kids has no Recent, so nothing leads to another game.
+    pub kids: bool = true,
+    /// Who opened the menu puts things right when it is gone, however it went.
+    pub puts_right: bool = true,
+}
+
+@derive(Copy)
+pub struct M { pub r: Rules }
+
+/// Player 2 is a child here.
+pub fn child(s: S) -> bool { s.player == 2u8 }
+
+/// One of its own rows was used, or it was left.
+pub fn menu_gone(s: S) -> S {
+    let t = s
+    t.open = false
+    t.hold = false
+    t.still = false
+    t.presses = false
+    t
+}
+
+pub fn started(m: M, s: S, ra: bool) -> S {
+    let t = s
+    t.phase = PLAY
+    t.ra = ra
+    // The recorder removes an old one as it starts.
+    t.hold = false
+    if s.rec == 0u8 { t.rec = 1u8 }
+    if s.saver != 0u8 {
+        t.before = s.saver
+        t.saver = 0u8
+    }
+    if s.off { t.bad = 6u8 }
+    if s.next && !s.good { t.bad = 9u8 }
+    if s.next && child(s) { t.bad = 7u8 }
+    t.next = false
+    t.wanted = false
+    t.good = false
+    t
+}
+
+pub fn saved(m: M, s: S) -> S {
+    let t = s
+    // Its game is over for the supervisor: nobody else will look.
+    let over = s.phase == MENU || s.phase == PLAYERS || s.phase == NEXT
+    t.fresh = !(m.r.lists && over)
+    t
+}
+
+pub fn leaving(s: S, good: bool) -> S {
+    let t = menu_gone(s)
+    t.phase = LEAVING
+    t.asleep = false
+    t.good = good
+    t
+}
+
+impl verify.Named<A> for M {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.StartRetroarch => "a game starts in RetroArch",
+            A.StartKiosk => "a game starts under the kiosk",
+            A.Open => "the in-game menu opens",
+            A.Close => "the in-game menu closes",
+            A.MenuDies => "the in-game menu dies",
+            A.Sleep => "the lid closes",
+            A.Press => "a button is pressed in the bag",
+            A.Wake => "the lid opens",
+            A.Resumes => "the menu reads its buttons again",
+            A.Keep => "a clip is asked for",
+            A.Saved => "the clip is written",
+            A.SavedBefore => "the clip of an earlier game is written",
+            A.Sticks => "the recorder sticks in its driver",
+            A.Switch => "another game is chosen with Menu and Select",
+            A.SwitchKilled => "another game is chosen, and this one hangs and is killed",
+            A.Leave => "the game ends by itself",
+            A.Chord => "Select and Start end the game",
+            A.Fails => "the game crashes",
+            A.Empty => "the game's group is empty",
+            A.RecorderEnds => "the owner ends the recorder",
+            A.Hand => "the owner hands over the saves and the switch",
+            A.Decide => "the supervisor goes on",
+            A.FilmStarts => "a film begins to be written",
+            A.FilmEnds => "a film is on the card",
+            A.Change => "another player is chosen",
+            A.Changed => "the folders are the other player's",
+            A.PowerOff => "a power off is asked for",
+        }
+    }
+}
+
+impl verify.Model<S, A> for M {
+    fn init(m: Self, mut out: Vec<S>) {
+        out.push(S { phase: MENU, ra: true, open: false, still: false, hold: false, asleep: false, presses: false,
+            rec: 0u8, saver: 0u8, before: 0u8, fresh: false, film: 0u8, filming: 0u8, player: 1u8,
+            wanted: false, next: false, good: false, off: false, bad: 0u8 })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.bad != 0u8 || s.phase == OFF { return }
+        let awake = s.phase == PLAY && !s.asleep
+        if s.phase == MENU && !s.off {
+            out.push(A.StartRetroarch)
+            out.push(A.StartKiosk)
+            out.push(A.Change)
+        }
+        if awake && !s.presses {
+            if s.open { out.push(A.Close) } else { out.push(A.Open) }
+            // The menu has the buttons alone, so nothing else hears Menu and Select.
+            if !s.open && !(child(s) && m.r.kids) {
+                out.push(A.Switch)
+                out.push(A.SwitchKilled)
+            }
+            out.push(A.Leave)
+            out.push(A.Chord)
+        }
+        if s.phase == PLAY && s.open && !(s.asleep && s.ra) { out.push(A.MenuDies) }
+        if awake { out.push(A.Sleep) }
+        if s.asleep {
+            out.push(A.Wake)
+            if s.open { out.push(A.Press) }
+        }
+        if awake && s.presses { out.push(A.Resumes) }
+        if s.phase == PLAY && !(s.asleep && s.ra) { out.push(A.Fails) }
+        let free = s.saver == 0u8 && (s.before == 0u8 || !m.r.one_saver)
+        if awake && s.rec == 1u8 && free { out.push(A.Keep) }
+        if s.saver != 0u8 && !(s.asleep && s.saver == 1u8) { out.push(A.Saved) }
+        if s.before != 0u8 { out.push(A.SavedBefore) }
+        if s.rec == 1u8 { out.push(A.Sticks) }
+        if s.phase == LEAVING { out.push(A.Empty) }
+        if s.phase == EMPTY { out.push(A.RecorderEnds) }
+        if s.phase == HANDOVER { out.push(A.Hand) }
+        if s.phase == NEXT { out.push(A.Decide) }
+        // With a game open they wait for its end.
+        if s.film != 0u8 && s.filming == 0u8 && (s.phase == MENU || s.phase == PLAYERS && !m.r.ends_films) { out.push(A.FilmStarts) }
+        if s.filming != 0u8 { out.push(A.FilmEnds) }
+        if s.phase == PLAYERS { out.push(A.Changed) }
+        if !s.off { out.push(A.PowerOff) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.StartRetroarch => { t = started(m, s, true) },
+            A.StartKiosk => { t = started(m, s, false) },
+            A.Open => {
+                t.open = true
+                t.hold = true
+                t.still = !s.ra
+            },
+            A.Close => { t = menu_gone(s) },
+            A.MenuDies => { if m.r.puts_right { t = menu_gone(s) } else { t.open = false } },
+            A.Sleep => { t.asleep = true },
+            A.Press => {
+                // RetroArch's menu is frozen with it, the kiosk's reads on.
+                if s.ra { t.presses = true } else { if !m.r.drops { t.bad = 1u8 } }
+            },
+            A.Wake => { t.asleep = false },
+            A.Resumes => {
+                t.presses = false
+                if !m.r.drops { t.bad = 1u8 }
+            },
+            A.Keep => {
+                t.saver = if m.r.own_group || !(s.open && s.ra) { 2u8 } else { 1u8 }
+                if s.before != 0u8 { t.bad = 2u8 }
+            },
+            A.Saved => {
+                t = saved(m, s)
+                t.saver = 0u8
+            },
+            A.SavedBefore => {
+                t = saved(m, s)
+                t.before = 0u8
+            },
+            A.Sticks => { t.rec = 2u8 },
+            A.Switch => {
+                t = leaving(s, true)
+                t.wanted = true
+            },
+            A.SwitchKilled => {
+                t = leaving(s, false)
+                t.wanted = true
+            },
+            A.Leave => { t = leaving(s, true) },
+            A.Chord => {
+                t = leaving(s, true)
+                if s.saver == 1u8 { t.bad = 3u8 }
+            },
+            A.Fails => { t = leaving(s, false) },
+            // Whoever is left in the group is waited for.
+            A.Empty => { if s.saver == 1u8 { t.bad = 4u8 } else { t.phase = EMPTY } },
+            A.RecorderEnds => {
+                t.phase = HANDOVER
+                if s.rec == 1u8 { t.rec = 0u8 }
+                if s.rec == 2u8 { if m.r.leaves_stuck { t.rec = 3u8 } else { t.bad = 5u8 } }
+            },
+            A.Hand => {
+                t.phase = NEXT
+                t.next = s.wanted && (s.good || !m.r.ends_well)
+                t.wanted = false
+                if s.film == 0u8 { t.film = s.player }
+            },
+            A.Decide => {
+                t.fresh = false
+                if s.next && !(s.off && m.r.stops_switch) {
+                    t = started(m, t, s.ra)
+                } else {
+                    t.next = false
+                    t.phase = if s.off { OFF } else { MENU }
+                }
+            },
+            A.FilmStarts => {
+                t.filming = s.film
+                t.film = 0u8
+            },
+            A.FilmEnds => {
+                t.filming = 0u8
+                if s.filming != s.player { t.bad = 8u8 }
+            },
+            A.Change => {
+                t.phase = PLAYERS
+                if m.r.ends_films {
+                    t.film = 0u8
+                    t.filming = 0u8
+                }
+            },
+            A.Changed => {
+                t.phase = if s.off { OFF } else { MENU }
+                t.player = 3u8 - s.player
+            },
+            A.PowerOff => {
+                t.off = true
+                if s.phase == MENU { t.phase = OFF }
+                // The owner is told first, so the game may save. A standby lets go before it.
+                if s.phase == PLAY {
+                    t = leaving(t, false)
+                }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("bag", move "a button pressed asleep did something in the in-game menu")) }
+        if s.bad == 2u8 { broken.push(rule("two-savers", move "two savers write one file")) }
+        if s.bad == 3u8 { broken.push(rule("clip-lost", move "leaving the game ended the clip's saver")) }
+        if s.bad == 4u8 { broken.push(rule("clip-wait", move "the menu waits until a clip is written")) }
+        if s.bad == 5u8 { broken.push(rule("recorder", move "the menu waits for a recorder that never ends")) }
+        if s.bad == 6u8 { broken.push(rule("off", move "a game starts after a power off was asked for")) }
+        if s.bad == 7u8 { broken.push(rule("kids", move "a child went to another game without the menu")) }
+        if s.bad == 8u8 { broken.push(rule("film", move "a film landed in another player's folder")) }
+        if s.bad == 9u8 { broken.push(rule("crash", move "a switch went on after a game that did not end well")) }
+        if s.phase == MENU && s.fresh { broken.push(rule("watch", move "a clip is on the card and nobody lists it")) }
+        if s.phase == PLAY && !s.open && s.still { broken.push(rule("still", move "the game stands still without a menu")) }
+        if s.phase == PLAY && !s.open && s.hold { broken.push(rule("hold", move "the clip's time stands still without a menu")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}

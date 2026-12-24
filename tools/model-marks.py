@@ -64,6 +64,17 @@ MODELS = {
         SYSTEM + "bird-standby.c": ("f", "mute unmute restore"),
         SYSTEM + "bird-amp.h": ("f", "amp_off amp_back"),
     },
+    "tools/game-model": {
+        "apps/kit/bird-kit.c": ("f", "try_grab fill_queue in_standby"),
+        SYSTEM + "bird-run.h": ("f", "wait_empty clip_start clip_gone clip_stop run_game"),
+        SYSTEM + "bird-switch.h": ("f", "switch_limit confirm_switch"),
+        SYSTEM + "bird-save-queue.h": ("f", "write_films start_saves"),
+        SYSTEM + "bird-clip-save.c": ("f", "leave_game list_clip main"),
+        SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
+        SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
+        "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players"),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
     },
