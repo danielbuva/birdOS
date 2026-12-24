@@ -4,7 +4,7 @@
 #
 #   bash tools/a53/gaming-trial/farm.sh          everything: look, core, mesa, play
 #   bash tools/a53/gaming-trial/farm.sh look     only say what the SDK's volume holds (changes nothing)
-#   ONLY=word farm.sh play                       only games with this word in the name
+#   ONLY='word|word' farm.sh play                only games with one of these words in the name
 #
 # apps   builds RetroArch and the other programs of tools/system/apps.sh from origin/main into birdlab-farm-apps.
 # pairs  RetroArch's saves stopped before every file change: check-handover.py and check-pairs.py.
@@ -138,8 +138,21 @@ if [ "$1" = -o ] && [ $# = 3 ]; then case $2 in */usr/lib/libretro/*_libretro.so
 exec /work/root/host/aarch64-birdos-linux-gnu/bin/strip "$@"
 S
     chmod 755 "$FARM/strip"
+    # Patches of this branch that main does not have yet, after main's own.
+    local recipe=$FARM/recipe-core extra name last
+    mkdir -p "$recipe"; cp -R "$FARM/main/tools/system/." "$recipe/"
+    for extra in ${EXTRA-parallel-readback.patch}; do
+        name=${extra##*/}
+        [ ! -e "$FARM/main/tools/system/$name" ] || { echo "$name: main has it"; continue; }
+        cp "$here/../../system/$name" "$recipe/$name"
+        last=$(grep -n 'recipe_patch "$recipe/parallel-' "$recipe/cores.sh" | tail -1 | cut -d: -f1)
+        sed -i '' "${last}a\\
+            recipe_patch \"\$recipe/$name\" -p1 --fuzz=0
+" "$recipe/cores.sh"
+    done
+    grep -n 'recipe/parallel-' "$recipe/cores.sh"
     box core -v "$VOLUME:/work/cores" -v "$FARM/strip:/work/root/host/bin/aarch64-birdos-linux-gnu-strip:ro" \
-        -v "$FARM/main/tools/system:/recipe:ro" -v "$FARM/main/tools/a53:/tools/a53:ro" -v "$INPUTS:/inputs:ro" \
+        -v "$recipe:/recipe:ro" -v "$FARM/main/tools/a53:/tools/a53:ro" -v "$INPUTS:/inputs:ro" \
         -v "$FARM/out:/out" -- '
         rm -rf /work/cores/core-mupen64plus-next
         bash /recipe/cores.sh mupen64plus_next
@@ -169,7 +182,7 @@ compare() {
     local out=$1 renderers=$2 word=$3 with_old=$4 game folder mounts=() count=0 found folders
     IFS=: read -ra folders <<<"$ROMS"
     while read -r game; do
-        [ -n "$game" ] && grep -qE -- "$word" <<<"$game" && grep -qi -- "$ONLY" <<<"$game" || continue
+        [ -n "$game" ] && grep -qE -- "$word" <<<"$game" && grep -qiE -- "$ONLY" <<<"$game" || continue
         found=
         for folder in "${folders[@]}"; do [ ! -f "$folder/$game" ] || { found=$folder/$game; break; }; done
         [ -n "$found" ] || { echo "not on this Mac: $game"; continue; }
@@ -203,7 +216,7 @@ case ${1:-all} in
         if [ -n "$ONLY" ]; then idle; compare "only-${ONLY//[^A-Za-z0-9]/}" "${RENDERERS:-gln64!,glide64,gliden64}" . yes; exit; fi
         step play; step listed ;;
     all) [ -z "$ONLY" ] || stop "ONLY is for play"; idle; volume "$VOLUME"; volume "$VOLUME-apps"; sources; step look
-        step apps; step pairs; step core; step mesa; step play; step listed
+        step core; step mesa; step play; step listed; step apps; step pairs
         say "tables: $FARM/out/all/games.tsv and $FARM/out/listed/games.tsv, a picture of each game beside them" ;;
     *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
