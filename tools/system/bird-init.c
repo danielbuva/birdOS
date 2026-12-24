@@ -389,7 +389,8 @@ static void schedule(void)
     for (bool again = true; again;) {
         again = false;
         for (size_t i = 0; i < N; i++) {
-            if (run[i].state != WAITING || (SVC(i).on_demand && !run[i].requested))
+            if (run[i].state != WAITING || (SVC(i).on_demand && !run[i].requested) ||
+                run[i].post_pid)  /* Its last run is still being cleaned up. */
                 continue;
             pulled = false;
             each(SVC(i).requires, pull);
@@ -1027,11 +1028,14 @@ static void control(void)
         run[i].start_after_stop = false;
         stop(i);
     } else if (!strcmp(buf, "restart")) {
-        if (run[i].state == RUNNING)
-            stop(i);
-        run[i].state = WAITING;
-        if (!run[i].pid)
-            start(i);
+        stop(i);
+        if (run[i].state == STOPPING) {
+            run[i].start_after_stop = true;
+        } else {
+            run[i].state = WAITING;
+            run[i].requested = true;
+            schedule();
+        }
     } else if (!strcmp(buf, "state")) {
         /* A SIMPLE service not yet ready is "starting", as systemd's
          * activating: start waits through it and is-active is false. */
@@ -1627,9 +1631,10 @@ static int client(int argc, char **argv)
         for (int t = 0; block && t < 4500; t++) {
             if (ask(fd, "state", name, reply, sizeof reply))
                 break;
-            if (stopping ? strncmp(reply, "stopping", 8) :
+            /* A restart ends the old one first. */
+            if (strncmp(reply, "stopping", 8) && (stopping ||
                 (strncmp(reply, "waiting", 7) && strncmp(reply, "restarting", 10) &&
-                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15)))
+                 strncmp(reply, "starting", 8) && strncmp(reply, "running oneshot", 15))))
                 break;
             usleep(20000);
         }
