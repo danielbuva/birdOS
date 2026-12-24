@@ -823,7 +823,7 @@ installed one in memory, loads the same scene and takes it all back.
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed | Resume and own saves both ways on C |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
-| [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written, off, after 20 | A build with it, dani's ears |
+| [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written for RetroArch and, since they play through the sound server, for PSP, DS and ports. Off, after 20 | A build with both, dani's ears |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A, the CPU mostly idle | [DSperate](DSPERATE.md) beside DraStic |
 | [Full memory](IDLE_MEMORY.md#the-trial) | Not started | With dani beside the unit |
 

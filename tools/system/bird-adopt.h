@@ -168,13 +168,18 @@ static bool set_aside(const char *path)
     return false;
 }
 
+/* Set in the process that copies old saves aside (bird-owner.h), which works beside
+ * a start and has a lock and a staging name of its own. */
+static bool beside;
+#define STAGED_NAME (beside ? DATA "/Saves/.bird-was" : STAGED)
+
 /* For anyone but the first person Saves and States are mounts of their own
  * (docs/PLAYERS.md), and a rename can't leave one. */
 static const char *staging(const char *to)
 {
     static const char states[] = DATA "/States/";
-    return strncmp(to, states, sizeof(states) - 1) || access(BIRD_RUN "/player", F_OK) ? STAGED :
-           DATA "/States/.bird-adopt";
+    return strncmp(to, states, sizeof(states) - 1) || access(BIRD_RUN "/player", F_OK) ? STAGED_NAME :
+           beside ? DATA "/States/.bird-was" : DATA "/States/.bird-adopt";
 }
 
 /* The copy keeps its time, so a later look still knows which is newer. The
@@ -393,16 +398,21 @@ static bool adopt_title(const struct tuple *t, const char *title)
     return !adopting.failed;
 }
 
-static int adopt_lock(void)
+static int one_at_a_time(const char *lock)
 {
     mkdir(BIRD_RUN, 0755);
-    int fd = open(BIRD_RUN "/save-adopt.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     while (fd >= 0 && flock(fd, LOCK_EX))
         if (errno != EINTR) {
             close(fd);
             return -1;
         }
     return fd;
+}
+
+static int adopt_lock(void)
+{
+    return one_at_a_time(BIRD_RUN "/save-adopt.lock");
 }
 
 /* A sync puts a save in place under this lock, and only while no game has its

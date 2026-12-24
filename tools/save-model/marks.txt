@@ -17,7 +17,7 @@ ee5a86640976b9ea  tools/system/bird-pair.h:bird_held_take
 e010dea89d865402  tools/system/bird-handover.h:bird_claim_find
 f67afd608b78c7cd  tools/system/bird-handover.h:bird_state_settle
 db71cd270aa14344  tools/system/bird-handover.h:bird_state_open
-136e944e8f45879f  tools/system/bird-handover.h:bird_record_handover
+a0411065d6eedd65  tools/system/bird-handover.h:bird_record_handover
 f51f7b2d80ccdcf2  tools/system/bird-handover.h:bird_state_refused
 a7357d2536d38374  tools/system/bird-handover.h:bird_job_run
 62d9d9edbcf5742f  tools/system/bird-handover.h:bird_write_save
@@ -26,12 +26,12 @@ a0740884aa1cf63b  tools/system/bird-resume.h:bird_resume_apply
 887d20fdd62567f3  tools/system/bird-adopt.h:saves_quiet
 c15f6444095543c2  tools/system/bird-owner.h:gone
 7d3fbd747a039b4a  tools/system/bird-owner.h:game_mark
-d9f846e8b2dd5595  tools/system/bird-owner.h:note_owner
+0725a59401acfe81  tools/system/bird-owner.h:note_owner
 3db81636f15de24b  tools/system/bird-owner.h:owner_tag
 e319a4315956fb03  tools/system/bird-owner.h:copy_saves
 81a071e3e3d841d1  tools/system/bird-owner.h:own_place
-cea26210126dea33  tools/system/bird-owner.h:keep_was
-73fc6da21c849126  tools/system/bird-owner.h:owned_saves
+8b5403ffaebeb51a  tools/system/bird-owner.h:keep_was
+d6cc31d0675e5f63  tools/system/bird-owner.h:owned_saves
 39985a731fd85543  tools/apps/sync/sync_engine.py:decide
 1946903c14090b92  tools/apps/sync/sync_engine.py:playing
 f373a9072553452e  tools/apps/sync/sync_engine.py:replace

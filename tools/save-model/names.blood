@@ -97,12 +97,10 @@ impl verify.Model<NS, NZ> for NameRules {
     fn actions(m: Self, y: NS, mut out: Vec<NZ>) {
         if y.bad != 0u8 { return }
         if y.at == NP.Off {
-            // A copy that still runs holds the lock, and a start waits for it.
-            if y.copying == 0u8 {
-                out.push(NZ.Start { game: 1u8, second: true })
-                out.push(NZ.Start { game: 2u8, second: true })
-                if y.first { out.push(NZ.Start { game: 1u8, second: false }) }
-            }
+            // No start waits for a copy that still runs.
+            out.push(NZ.Start { game: 1u8, second: true })
+            out.push(NZ.Start { game: 2u8, second: true })
+            if y.first { out.push(NZ.Start { game: 1u8, second: false }) }
             if y.first { out.push(NZ.FirstGoes) } else { out.push(NZ.FirstComes) }
         } else if y.at == NP.Plays {
             // The copy begins with the game and is made before the game's first save reaches the card.

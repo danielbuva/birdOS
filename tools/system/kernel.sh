@@ -191,6 +191,14 @@ if [ "$zstd_registers" = 1 ]; then
     recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
     [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
+# Copying and clearing ask memory for more at once (docs/CORTEX_A53.md#copies-that-ask-early).
+# Off until complete starts from memory on A. The C library has its own half in compose.sh.
+copy_ahead=0
+if [ "$copy_ahead" = 1 ]; then
+    cp -r arch/arm64/lib "$checks/copy-before"
+    recipe_patch "$recipe/copy-ahead.patch" -p1 --fuzz=0
+    [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-copy.sh" . "$checks/copy-before" arch/arm64/lib
+fi
 # RetroArch's six overlays on /storage without a write to it at each start
 # (docs/KERNEL_SPECIALIZATION.md#overlays-without-a-write).
 known_upper=1

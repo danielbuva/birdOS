@@ -758,6 +758,26 @@ static void bird_record_shrink(struct bird_record *record, const uint8_t *state,
    memset(to, 0, sizeof(struct bird_tail));
 }
 
+/* What was done with a closing game's state while its core still closed
+ * (bird-handover.h): the checksum of its first `size` bytes, and a file
+ * without a name that holds them. */
+static struct
+{
+   const void *state;
+   size_t size;
+   uLong crc;
+   int fd;
+} bird_early = { NULL, 0, 0, -1 };
+
+/* Used once. Later the same address may hold another state. */
+static void bird_early_drop(void)
+{
+   if (bird_early.fd >= 0)
+      close(bird_early.fd);
+   bird_early.fd    = -1;
+   bird_early.state = NULL;
+}
+
 /* Make the record final. A second call only repeats the size. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {
@@ -779,7 +799,8 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
       if (!bird_files_hash(record->files, hash))
          strcpy(hash, "unknown");
    }
-   crc = crc32_z(0, (const Bytef*)state, size);
+   crc = bird_early.state == state && bird_early.size == size ? bird_early.crc :
+         crc32_z(0, (const Bytef*)state, size);
    crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
    tail->crc = (uint32_t)crc;
    memcpy(tail->end, "END \0\0\0", 8);

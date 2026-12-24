@@ -85,12 +85,13 @@ slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while anothe
 ## Two games of one name on two cards
 
 [names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and
-returns, and a power cut at every step (7,057 states, four planted faults found). No game writes over the other's only save. **One order did**
+returns, and a power cut at every step (7,797 states, four planted faults found). No game writes over the other's only save. **One order did**
 (fixed 2026-12-24, before any build with a second card was on a handheld): the name was given to the new game before the note that the old saves are to be
 copied. A cut between the two left saves that nobody copied. `test-second-card-saves.py` stops the real code at every change and shows it with
 the old one. It also shows two faults without a model: a card that failed between the list of a disc and its first track gave the game another
 mark, and with it another place, and a game on the first card that couldn't be read counted as gone.
 The model takes it that the copy is done before the new game's first save is on the card. A long copy cut short, or a full card, can still miss a save state.
+The copy has a lock of its own: no start waits for it, not even the next one.
 
 ## Power off with a save the card refused
 
@@ -156,7 +157,7 @@ Blood 0.0.21 (tag `v0.0.21`), in a container or throwaway directory:
 ```sh
 blood pkg lock
 blood test --show-output --timeout=500
-python3 replay.py --runs 500      # also needs cc and zlib
+python3 replay.py --runs 1000     # also needs cc and zlib. With 300, one left-out rule goes unnoticed
 python3 ../model-marks.py         # has the code it describes changed?
 ```
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Whose save it is when games come and go with a second card: the real
 bird-scope against folders, and stopped before each of its changes."""
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -221,6 +222,20 @@ with tempfile.TemporaryDirectory() as tmp:
         if cut_copy(cut):
             break
     assert cut > 8, cut
+
+    # No start waits for a copy, however long it takes: here it stands still.
+    fresh()
+    put(SAVES/ONE/"Zelda.srm", "forty hours"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    put(tmp/"two/sfc/Shelf/Other.sfc", "game c")
+    with open(run/"save-was.lock", "a") as copying, open(run/"save-adopt.lock", "a") as saves:
+        fcntl.flock(copying, fcntl.LOCK_EX)
+        assert start(SFC)[0] == start(SFC)[0] == ONE        # the second one leaves another copy waiting
+        assert start("SNES/.sd2/sfc/Shelf/Other.sfc")
+        fcntl.flock(saves, fcntl.LOCK_EX | fcntl.LOCK_NB)   # what every start waits for (saves_quiet())
+        note = data/"Saves/.games"/(ONE + "@was")
+        assert int(note.read_text(), 16) == 2 and not (SAVES/(ONE + "@was")).exists()
+    kept(note)
+    assert (SAVES/(ONE + "@was")/"Zelda.srm").read_text() == "forty hours"
 
     # A card that fails between two files of a disc: no start, and no name taken
     # with a mark that the whole disc does not have. A track that was never

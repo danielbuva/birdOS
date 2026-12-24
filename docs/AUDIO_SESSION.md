@@ -317,6 +317,13 @@ end fades while its position is saved. In play it costs one copy of two numbers 
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
 before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, dani's ears.
 
+**PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
+[pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
+program is answered at once, as before. Its stream then fades out and rests or goes by itself, after 0.1 s at the latest.
+[check-server-edges.py](../tools/cloud/check-server-edges.py) runs eight programs against PipeWire 1.6.12 on a computer: **64 clicks before, none after**,
+and no stream stays awake in a pause. What it can't smooth is silence that a program writes into its own sound, as SDL does
+for `SDL_PauseAudioDevice`. Next: the same build, one PSP, one DS game and one port on C, left with the exit chord.
+
 The amplifier is another matter: it comes on within 3.6 ms after the line output in six cold starts on C, because
 [h700-codec.patch](../tools/system/h700-codec.patch) took out Linux's wait of 700 ms. Whether that pops, only an ear
 can tell.

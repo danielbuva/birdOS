@@ -103,11 +103,11 @@ static bool note_owner(const char *note, uint64_t mark)
     snprintf(dir, sizeof(dir), "%s", note);
     *strrchr(dir, '/') = 0;
     int n = snprintf(text, sizeof(text), "%016llx\n", (unsigned long long)mark);
-    int fd = folders(dir) ? open(STAGED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
+    int fd = folders(dir) ? open(STAGED_NAME, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
     bool ok = fd >= 0 && write(fd, text, n) == n && !fsync(fd);
     if (fd >= 0 && close(fd))
         ok = false;
-    return ok && !rename(STAGED, note) && sync_parent(note);
+    return ok && !rename(STAGED_NAME, note) && sync_parent(note);
 }
 
 /* The note under this name, or 0 without one. */
@@ -175,11 +175,12 @@ static bool own_place(const char *title, const char *tag, const char *from, cons
 #define WAS_KEPT 1
 
 /* Copies what lies under this game's name to title@was, in a process of its
- * own that keeps the lock and nothing else of this one. The note says it is
+ * own that keeps nothing of this one. It has its own lock, so neither this start
+ * nor the next one waits for it, only another such copy. The note says it is
  * still due until it is done, so a cut off copy is finished at a later start,
  * without replacing what it already holds. Only then does the game get the
  * name: with a claim and no note, a cut would leave saves nobody copies. */
-static bool keep_was(const struct game *g, const char *title, const char *note, uint64_t claim, int lock)
+static bool keep_was(const struct game *g, const char *title, const char *note, uint64_t claim)
 {
     char from[2][4096], to[2][4096 + sizeof("@was")], owner[1100];
     int folders_of = g->app == DS ? 1 : 2;
@@ -210,17 +211,23 @@ static bool keep_was(const struct game *g, const char *title, const char *note, 
         for (int i = 0; i < 3; i++)
             dup2(quiet, i);
         for (int i = 3; i < 1024; i++)
-            if (i != lock)
-                close(i);
+            close(i);
         (void)!nice(19);
     }
-    bool ok = true;
+    beside = true;
+    int lock = one_at_a_time(BIRD_RUN "/save-was.lock");
+    bool ok = lock >= 0;
+    if (ok && owner_of(note) != WAS_DUE)
+        folders_of = 0;     /* the copy before this one has done it */
     for (int i = 0; i < folders_of; i++)
         ok = copy_saves(from[i], to[i]) && ok;
-    if (ok)
+    if (ok && folders_of)
         note_owner(note, WAS_KEPT);
     if (!pid)
         _exit(0);
+    beside = false;
+    if (lock >= 0)
+        close(lock);
     return true;
 }
 
@@ -255,7 +262,7 @@ static bool owned_saves(struct game *g)
     if (ok && (size_t)snprintf(was, sizeof(was), OWNERS "%s@was", title) >= 1024)
         ok = !claim || note_owner(from, claim);     /* no room for a copy's name */
     else if (ok && (claim || owner_of(was) == WAS_DUE))
-        ok = keep_was(g, title, was, claim, lock);
+        ok = keep_was(g, title, was, claim);
     if (ok && *tag && g->app == DS) {
         size_t n = strlen(title) - 4;
         const char *dot = strrchr(g->path, '.');
