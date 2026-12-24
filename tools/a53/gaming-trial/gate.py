@@ -1,6 +1,6 @@
 # On the unit. argv: LABEL PERIOD COMMAND...   Runs COMMAND and takes back the graphics buffers that wait every PERIOD seconds meanwhile (0: never), for docs/MESA_MAPPED_BO_REVIEW.md.
 # Writes only the value 2 to drop_caches. One line in gate.jsonl: how it ended, purges asked, what the kernel said it took back ("Purging N bytes", at most ten lines in five seconds,
-# the rest only counted as `suppressed`), every other new kernel line about graphics or a crash, and the driver files COMMAND itself had loaded.
+# the rest only counted as `suppressed`), every other new kernel line about graphics or a crash, and the driver files any program had loaded meanwhile.
 import hashlib, json, os, re, signal, subprocess as sp, sys, threading, time
 label, period, cmd = sys.argv[1], float(sys.argv[2]), sys.argv[3:]; k = os.open('/dev/kmsg', os.O_RDONLY | os.O_NONBLOCK); os.lseek(k, 0, 2); o = dict(label=label, period=period, cmd=cmd, purges=0, lines=0, bytes=0, suppressed=0, lost=0, other=[], drivers={}); go = [True]
 BAD = re.compile(r'panfrost|gpu|drm|segfault|unhandled|oops|BUG|Out of memory|oom|hung|rcu', re.I)
@@ -23,12 +23,16 @@ def loaded(pid):
         if '_dri.so' in f and f not in o['drivers']: o['drivers'][f] = hashlib.sha256(open(f'/proc/{pid}/root'+f, 'rb').read()).hexdigest()[:8]
 signal.signal(signal.SIGTERM, lambda *a: sys.exit(1)); t0 = time.monotonic(); p = sp.Popen(cmd, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
 if period: threading.Thread(target=purge, daemon=True).start()
-out = []; threading.Thread(target=lambda: [out.append(l.rstrip()) for l in p.stdout], daemon=True).start()
+out = []; look = 0; threading.Thread(target=lambda: [out.append(l.rstrip()) for l in p.stdout], daemon=True).start()
 try:
     while p.poll() is None:
         read(); time.sleep(.1)
-        try: loaded(p.pid)
-        except OSError: pass
+        if time.monotonic() > look:
+            look = time.monotonic()+(1 if not o['drivers'] else 15)
+            for q in os.listdir('/proc'):
+                if q.isdigit():
+                    try: loaded(q)
+                    except OSError: pass
 finally:
     go[0] = False
     if p.poll() is None: p.terminate(); p.wait(30)
