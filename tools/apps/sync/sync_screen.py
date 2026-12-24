@@ -20,7 +20,9 @@ import subprocess
 import time
 from urllib.parse import urlsplit
 
-DATA = Path("/storage/bird-data")
+# The card itself, not /storage/bird-data: while someone else plays, that shows their
+# saves (docs/PLAYERS.md), and the account here is the first person's.
+DATA = Path("/run/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")

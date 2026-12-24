@@ -76,6 +76,7 @@ manage.network	NETWORK	page
 manage.network.wifi	WI-FI	open	wifi	wifi
 manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
+manage.players	PLAYERS	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language

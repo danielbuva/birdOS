@@ -55,7 +55,8 @@ frame is drawn again then too.
 
 ## On a handheld
 
-On C, with the next RetroArch build and the in-game menu.
+On C, with the next RetroArch build. The in-game menu that holds the row works
+only while `/run/bird/game-menu` exists: make that file first.
 
 - **PD1** A Game Boy game at each size, with and without the Shell frame. The
   panel is top right and above the frame, and the log has no `no plane` line.

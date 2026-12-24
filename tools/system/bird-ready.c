@@ -35,6 +35,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-player.h"
 
 #define FLASH "/flash/bird/"
 #define CONFIG "/storage/.config/"
@@ -49,6 +50,7 @@
 #define BOOTLOG "/var/log/boot.log"
 #define FIRST_GAME "/usr/lib/bird/first-game"   /* first-game.txt and a line for each folder */
 #define RECENT DATA "Bird/state/recent.txt"
+#define PLAYER DATA "Bird/state/player"     /* only when it is not the first person (docs/PLAYERS.md) */
 #define GAMES "/storage/roms/"
 #define REVISION "bird-fixed-autostart-v2\n"
 #define CPU "/sys/devices/system/cpu/"
@@ -755,7 +757,9 @@ static void group(const char *list, const char *name, size_t length)
 static void last_game(char *list)
 {
     char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
-    int file = open(path(RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    char id[PLAYER_ID + 1] = "", theirs[96];
+    snprintf(theirs, sizeof theirs, DATA "Bird/players/%s/recent.txt", player_read(path(PLAYER), id) ? id : (*id = 0, ""));
+    int file = open(path(*id ? theirs : RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     ssize_t size = 0;
     if (file >= 0) {
         if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
