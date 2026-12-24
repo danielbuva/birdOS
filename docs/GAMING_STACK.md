@@ -627,7 +627,7 @@ with audible sound beside it.
 
 Below full speed the core makes too few samples, so sound has to break up whatever
 plays it. dani heard this in Super Mario 64 on A (shipped). **F-Zero X still sounds bad.**
-[ParaLLEl N64](#resume-here) is the next step for it.
+[ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) replaced it on `main`.
 
 | Press to the first picture after it, in play | Median | Slowest tenth from | Worst | Presses |
 | --- | --- | --- | --- | --- |
@@ -799,38 +799,32 @@ anything while it is off comes out again. Then the switches that are still off a
 
 ### Resume here
 
-Work continues since 2026-12-23. The runs are on A, because B's card carries
-PaperPlane.
-
-**First after the next build is installed:** the [full-memory trial](IDLE_MEMORY.md#the-trial),
-then DSperate, then PaperPlane's cores as the bar (dani, 2026-12-23). They are being
-measured on B in the same games and scenes as ours. For every game where birdOS is
-behind in speed, late pictures or press to picture under load ([the list](PAPERPLANE_GAMES.md)),
-find out why in this order:
+Written 2026-12-24. A belongs to the start, B to the optimizer, C runs these trials in one long row by itself.
+[PaperPlane's numbers](PAPERPLANE_GAMES.md) are the bar in the same games and scenes. For every game where birdOS is
+behind in speed, late pictures or press to picture, look for the cause in this order:
 
 1. Settings: resolution, frame skip, threads, queue, core options. Same settings first,
    or the comparison says nothing about the core.
 2. Core version and patches, then compiler flags and link options.
 3. The path around it: driver, clocks, display, sound.
 
-Take the cause, not the file: check the license, keep accuracy and saves, and prove
-the change on our own unit. Where birdOS leads, leave the core alone.
+Take the cause, not the file: check the license, keep accuracy and saves, and prove the change on our own unit. Where
+birdOS leads, leave the core alone.
 
-**Repeat a measurement:** [gaming-trial](../tools/a53/gaming-trial/README.md). It
-says how to build each part, put it in front of the installed one on B in memory,
-load the same scene and take it all back. `lab.sh`, which does the putting and
-taking back, is new and has not run on a unit.
+**Repeat a measurement:** [gaming-trial](../tools/a53/gaming-trial/README.md) builds each part, puts it in front of the
+installed one in memory, loads the same scene and takes it all back.
 
-| Fix | State | Next |
+| Work | State | Next |
 | --- | --- | --- |
-| [Dreamcast pictures and sound](#soulcaliburs-sound) | Passed on A, on `main` | On the build that has it: a disc change, dani listening. Then the breaks after loading a position |
-| [Kiosk timing](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) | Measured on A: no clear gain in Mario Kart DS and WipEout Pulse. In source, switched off | A port that draws a steady 60 a second |
-| **ParaLLEl N64 instead of our core** (first N64 step after the install) | PaperPlane on B, plugged in, 2026-12-23: F-Zero X at the 30-car start 99.9% speed, Super Mario 64 castle grounds 99.9% and press to picture 65 ms median, 81 ms worst (n=20). Also 99.7% in F-Zero X at 1416 MHz CPU and 600 MHz GPU. No skipped pictures, 640x480 where we draw 320x240, one thread at 45 to 75% of a core. It runs ParaLLEl N64 (libretro 7c5fcd0, unpatched) with the gln64 plugin and the Ari64 recompiler, on Mesa 26.2.4 changed to keep buffers mapped between pictures | On A in our own system, with and without our own version of that Mesa change: speed, press to picture under load, right pictures over a wide set of games against the present core (gln64 is older and less accurate in general, not checked), battery saves both ways, sound. Save states can't carry over between cores, so an old one must stay with its core |
-| Mario Kart DS | 40 to 55 pictures a second in a race on A with the CPU mostly idle | Find what it waits for, beside PaperPlane's numbers |
-| PSP | [PPSSPP 2.0.2 passed in 15 games and both WipEout races](#wipeout-on-psp) | A saved race in Ridge Racer with the new sound reserve, own saves both ways |
-| Rest of the baseline | See [what is missing](#frames-and-button-delay-on-build-12) | `clocks.sh`, `heat2.py` |
-| [DSperate](DSPERATE.md), [full memory](IDLE_MEMORY.md#the-trial), [48 ms sound](AUDIO_SESSION.md#measuring-it-on-a-unit) | Not started on B | In this order. |
-
+| Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
+| [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Cause found, Linux's own fix on `main` for 20 | The same count on A with and without it, then V-Rally 3 on C |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, the rest with gln64 | 36 games on C, old against new |
+| [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
+| [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed | Resume and own saves both ways on C |
+| [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
+| [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written, off, after 20 | A build with it, dani's ears |
+| Mario Kart DS | 40 to 55 pictures a second in a race on A, the CPU mostly idle | [DSperate](DSPERATE.md) beside DraStic |
+| [Full memory](IDLE_MEMORY.md#the-trial) | Not started | With dani beside the unit |
 
 **Option names, checked on B's cores.** `retroarch-core-options.cfg` ships 12
 Dreamcast lines as `flycast_…`, but the core reads only `flycast2021_…`, so none

@@ -237,7 +237,9 @@ Read again from the traces, two things in the trial itself were wrong:
 none with three. Its slowest frame takes 16.7 ms, so it has no room to spare. That is the case [the queue that shrinks](#the-queue-that-shrinks) is
 made for: it takes the third image back when it is needed. It isn't tried yet, because it needs a newer RetroArch. Late reading found no room in either game.
 
-**Heavier games with the fixed short queue** (C, build 17, two starts each way, 40 s of play, about 2005 pictures):
+### Heavier games with the fixed short queue
+
+On C, build 17, two starts each way, 40 s of play, about 2005 pictures:
 
 | Game | Sooner | Late pictures, two images / three | Slowest 1 % | Late in the busy burst |
 | --- | ---: | --- | --- | --- |
