@@ -32,7 +32,7 @@ bde59a1d1601059c  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
 2e11203323b0eacb  kernel/rocknix/stock-root/supervisor.sh:run_games
 a98ce60b6d437328  kernel/rocknix/stock-root/supervisor.sh:run_content
 0571201e0c504562  kernel/rocknix/stock-root/supervisor.sh:wait_content_cleanup
-4cfef6423be6ae87  tools/system/bird-first.h
+8b05c6abda84151a  tools/system/bird-first.h
 e6632510023d3c04  launcher/bird-launcher.c:probe_storage
 6923e9fcc0b6a89a  launcher/bird-launcher.c:select_current
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready

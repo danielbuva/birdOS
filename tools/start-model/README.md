@@ -63,9 +63,9 @@ owners and a power off at any moment (613 states):
 - **Never both, and not neither.** One file name decides. Only when something died in between can the choice be lost, as today, and the menu comes back.
 - **The menu comes back, and never over a running game**, also when the owner is killed before or in the game, or the shell while it waits.
 - **It uses nothing early:** the game waits for the same contract, views and sound as any other (106,852 states with the start table).
-- **One order breaks it, too unlikely to matter:** the program stands still between reading the action and its claim, in its read of the apps
-  list on the card, while the shell crashes in the instant after it removed the action, and stays there for the second until the next
-  shell. Then the menu opens and the game starts under it. Reading the action last would close all but a sliver of it.
+- **One order breaks it, too unlikely to matter:** the program stands still between reading the action and its claim, while the shell
+  crashes in the instant after it removed the action, and stays there for the second until the next shell. Then the menu opens and the
+  game starts under it. Since ff9e0c35 the action is read last, so no read of the card lies between the two any more.
 
 `first.py` runs the whole real `supervisor.sh` and the real `bird-first.h` with stand-ins for the menus, the game and PID 1, and kills or
 stops both at random: 3,000 runs clean, three in four with the program as the owner. Five planted mistakes (`--plant`) are all noticed.
