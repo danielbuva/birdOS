@@ -177,6 +177,10 @@
    {
     "id": "favorites",
     "name": "Favorites"
+   },
+   {
+    "id": "collections",
+    "name": "Collections"
    }
   ],
   "tiles": [
@@ -195,6 +199,12 @@
    "quit"
   ],
   "rows": [
+   {
+    "id": "menu-play-search",
+    "name": "Search",
+    "root": "play",
+    "depth": 0
+   },
    {
     "id": "menu-play-systems",
     "name": "Systems",
@@ -336,6 +346,12 @@
    {
     "id": "menu-manage-system-language",
     "name": "Language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-system-lock",
+    "name": "Lock mode",
     "root": "manage",
     "depth": 1
    },
