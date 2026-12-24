@@ -25,6 +25,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   only the games you picked.
 - **Players.** Several people share a handheld, each with their own saves, Recent
   and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
+  The backup on a second SD card keeps everyone's saves apart.
 - **Recent.** What you opened last, newest first. Press Menu from anywhere.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
@@ -40,6 +41,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   settings stay.
 - **A menu that dims when idle** and lights up on the first press, with a
   setting to turn it off.
+- **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **Search.** Find a game by name, typed with the buttons.
 - **Your emulator per system or game.** Press Start to choose the core and the power mode.

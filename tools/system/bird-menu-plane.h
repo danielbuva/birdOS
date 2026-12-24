@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* The in-game menu's picture in RetroArch (docs/GAME_MENU.md): a display plane above
+/* The in-game menu's picture (docs/GAME_MENU.md): a display plane above
  * the game, whose memory the menu's own program draws into. The GPU has no part in it,
  * and the game's last picture stays around it.
  *
  * bird-menu.patch includes this in drm_ctx.c after bird-frame.h, whose plane it takes
- * over while the menu is open. The host test includes it with a pretend display. */
+ * over while the menu is open. bird-kiosk includes it alone, the host test with a
+ * pretend display. */
 #ifndef BIRD_MENU_PLANE_H
 #define BIRD_MENU_PLANE_H
 #include <unistd.h>
+#include "bird-plane-find.h"
 
 enum { BIRD_MENU_W = 720, BIRD_MENU_H = 480 };
 
@@ -43,6 +45,7 @@ static int bird_menu_plane_open(int fd, uint32_t crtc, int screen_w, int screen_
    if (fd < 0 || !crtc || screen_w < BIRD_MENU_W || screen_h < BIRD_MENU_H)
       return -1;
    bird_menu_plane_close();
+#ifdef BIRD_FRAME_H
    /* The game's frame lies on the plane the menu needs. The next picture of the
     * game finds that it is gone and shows it again. */
    if (bird_frame.fd >= 0 && bird_frame.plane)
@@ -51,6 +54,7 @@ static int bird_menu_plane_open(int fd, uint32_t crtc, int screen_w, int screen_
          bird_frame_hide();
       bird_frame_free();
    }
+#endif
    p->fd       = fd;
    p->crtc     = crtc;
    p->screen_w = screen_w;

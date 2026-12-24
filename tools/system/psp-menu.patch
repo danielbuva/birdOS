@@ -1,0 +1,60 @@
+The in-game menu of birdOS in PPSSPP (docs/GAME_MENU.md): with it on, the button opens
+nothing here, and what was picked there is done here. Applied last. GPL-2.0-or-later.
+
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -26,6 +26,9 @@ using namespace std::placeholders;
+ static bool BirdMenuLocked() {
+ 	return access("/storage/bird-data/Bird/state/lock", F_OK) == 0;
+ }
++#include "bird-pick.h"
++// The handheld's own menu for every game (birdOS docs/GAME_MENU.md). Null while it is off.
++static struct bird_pick *birdPick;
+ 
+ #include "Common/System/NativeApp.h"
+ #include "Common/Render/TextureAtlas.h"
+@@ -457,6 +460,15 @@ void EmuScreen::ShowLoadingView() {
+ 
+ // Only call this on successful boot.
+ void EmuScreen::bootComplete() {
++	if (!birdPick)
++		birdPick = bird_pick_open();
++	if (birdPick) {
++		const Path states = GetSysDirectory(DIRECTORY_SAVESTATE) / (SaveState::GetGamePrefix(g_paramSFO) + "_%d.ppst");
++		snprintf(birdPick->states, sizeof(birdPick->states), "%s", states.c_str());
++		birdPick->slot = g_Config.iCurrentStateSlot;
++		__atomic_store_n(&birdPick->ready, 1, __ATOMIC_RELEASE);
++	}
++
+ 	__DisplayListenFlip([](void *userdata) {
+ 		EmuScreen *scr = (EmuScreen *)userdata;
+ 		scr->HandleFlip();
+@@ -1754,9 +1766,27 @@ void EmuScreen::update() {
+ 		pauseTrigger_ = true;
+ 	}
+ 
++	static unsigned birdSeen;
++	char birdPicked[28];
++	bool birdOwnMenu = false;
++	if (bird_pick_new(birdPick, &birdSeen, birdPicked) && !bootPending_) {
++		const int slot = atoi(birdPicked + 5);
++		const bool load = !strncmp(birdPicked, "load ", 5);
++		if (!strcmp(birdPicked, "settings")) {
++			birdOwnMenu = pauseTrigger_ = true;
++		} else if (!strcmp(birdPicked, "reset")) {
++			System_PostUIMessage(UIMessage::REQUEST_GAME_RESET);
++		} else if ((load || !strncmp(birdPicked, "save ", 5)) &&
++			!Achievements::WarnUserIfHardcoreModeActive(!load) && !NetworkWarnUserIfOnlineAndCantSavestate()) {
++			g_Config.iCurrentStateSlot = slot;
++			(load ? SaveState::LoadSlot : SaveState::SaveSlot)(SaveState::GetGamePrefix(g_paramSFO), slot, &ShowMessageAfterSaveStateAction);
++		}
++	}
++
++	// With that menu the button opens nothing here, only its "All settings" does.
+ 	if (pauseTrigger_) {
+ 		pauseTrigger_ = false;
+-		if (!BirdMenuLocked())
++		if (!BirdMenuLocked() && (!birdPick || birdOwnMenu) && screenManager()->topScreen() == this)
+ 			screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+ 	}
+ 

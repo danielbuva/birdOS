@@ -300,30 +300,35 @@ RetroArch.** About 1.2 to 1.4 s is, once the known steps are done (E).
 | Menu | 0.29 to 0.34 s | E, with the split |
 | Quickest press on a game in 256 logged starts | 0.40 s after the menu | M |
 | Applications ready | 0.56 to 0.74 s | E |
-| First launch of a Game Boy game, request to running sound | 1.0 s with the files already read ahead, 1.28 without | M, on C |
-| The same game again | 0.10 s from the hand-over to sound | M, on C |
+| First Game Boy game after a restart, press to running sound | about 0.82 s with nothing read, 0.48 with the files in memory but packed | M, on A |
+| The same game again | about 0.19 s | M, on A |
+| First launch with the files unpacked | about 0.25 s, after the caches were dropped, not after a restart | M, on A |
 
 A press at 0.73 s would have to become a picture in about 0.27 s. The 500 ms
-launch used in some of our tables is an assumption, not a measurement. The
-first picture itself has never been timed on our system, only the sound.
+launch used in some of our tables is an assumption, not a measurement.
 
 What stands in the way, largest first:
 
-1. **RetroArch's own first start, about 0.9 s more than the second, even with
-   its files in memory (M).** Nobody knows yet where it goes. Marks inside one
-   first launch on A come before any other idea. Owner: gaming thread.
-2. **The card.** RetroArch, Mesa, Gambatte and their libraries are 41 MB,
-   15 MB packed: at most 0.63 s of reading (E, whole files; what is really
-   touched is less and not measured). Reading them before the device replay is
-   already proposed in APPS_READY_PATH.
+1. **Loading RetroArch and what it opens: about 0.65 s of the first start (M).** About 340 ms
+   is the card and 300 ms is unpacking and page faults (the three rows above, subtracted). The
+   "0.9 s that nobody can explain", which stood here before, set an old build's start with only
+   SYSTEM's first 20 MB in memory, still packed ([SD_CARD](SD_CARD.md)), against a later warm
+   start. [The first game's read](SD_CARD.md#needs-c) brings the files in unpacked from build 19,
+   but takes about 1 s after applications are ready, so a quicker press still waits for part of it.
+   Still to measure: a first start after a restart with the files unpacked, which would show
+   whether the codec, PipeWire, Mesa or the GPU add a set-up cost of their own.
+2. **How many bytes that is.** Counted in build 19's SYSTEM: the Game Boy list is 56 files,
+   51 MB, 17.8 MB packed. `bird-ready unpack` skips most of Mesa and reads 15.8 MB, much of it
+   already in memory from the start of the system. The largest that only a game needs: RetroArch
+   5.4 MB packed, Mesa 1.5, the menu font `font.ttf` 1.2. [Code laid out by use](SD_CARD.md#needs-c)
+   would let RetroArch be read in part too.
 3. **The speaker's power-up, 270 ms.** Known. It may finish after the first
    picture as long as sound starts cleanly.
 4. **The hand-over through `supervisor.sh`.** Known.
 
-One second needs a first launch of about 0.3 s. That means a small player for
-light systems that draws without Mesa and is ready beside the menu, as
-[PLAYING_GAMES](PLAYING_GAMES.md) describes. Decide it only after the marks of
-point 1.
+One second needs a first launch of about 0.3 s. With the files already unpacked today's
+RetroArch is near that, so what decides it is how early they are in memory. A player waiting
+beside the menu ([PLAYING_GAMES](PLAYING_GAMES.md)) needs the same bytes read first.
 
 ## Repeating it
 

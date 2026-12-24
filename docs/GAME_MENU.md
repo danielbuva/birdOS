@@ -3,9 +3,9 @@
 dani, 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
 everything the emulator's menu had, and what birdOS adds: song, guide, notes, the last 30 seconds.
 
-**State: RetroArch's half is in the source, tested on a computer with the real RetroArch. In no build, on no
-unit, and off** until C has run it: it works only while `/run/bird/game-menu` exists (one start). PSP, DS and ports
-are [designed](#psp-ds-and-ports), not written.
+**State: written for RetroArch, PSP, DS and ports. RetroArch's half was tried with the real RetroArch on a computer,
+[the others](#psp-ds-and-ports) only by host tests. In no build, on no unit, and off** until C has run it: it works only while
+`/run/bird/game-menu` exists (one start).
 
 ## Buttons in a game
 
@@ -87,14 +87,21 @@ A frontend that wants to draw all of it itself can later replace the program: th
 
 ## PSP, DS and ports
 
-They run under `bird-kiosk`, which becomes the second host with the same menu program. Not written.
+They run under `bird-kiosk`, which is the second host, with the same menu program on the same kind of plane.
 
-| | Can be driven from outside | Plan |
-| --- | --- | --- |
-| Pausing | The kiosk knows the game's process and can stop and continue it | To check on C: does its sound stop cleanly? |
-| PPSSPP | Our own build | A patch for save, load and its own menu |
-| DraStic | Closed program, only by its own keys | Continue, guide, notes, clip, quit, and its own menu for the rest |
-| Ports | Each is different | Continue, guide, notes, clip, quit |
+1. The kiosk stops the process whose window has the focus (`SIGSTOP`), so every program stands still without knowing of the menu.
+2. While the menu is open it looks ten times a second whether the game was told to end, as at power off. Then the
+   menu closes, the game goes on, saves and ends. If the kiosk itself crashes, the menu wakes the game.
+3. What was picked goes to the emulator through one [page of memory](../tools/system/bird-pick.h) that both have open. The emulator
+   looks at one number for each picture. No page, no change: its own menu opens as before.
+
+| | Besides continue, guide, notes, clip and quit |
+| --- | --- |
+| PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, restart, all settings (its own menu) |
+| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
+| Ports | Nothing more: each is different |
+
+The performance row, Keep this song and undo are RetroArch's only.
 
 ## Tested
 
@@ -102,6 +109,7 @@ They run under `bird-kiosk`, which becomes the second host with the same menu pr
 | --- | --- |
 | Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords, nothing without the file) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
+| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. DraStic's wrapper by hand with SDL and pretended buttons. PPSSPP's changed file compiles on a PC, the program was not built |
 | Not at all yet | The plane, sound and buttons of a handheld, and any time |
 
 ## On a handheld
@@ -117,3 +125,6 @@ On C, with the next RetroArch build and `touch /run/bird/game-menu`.
 - **GM7** Hold Power, close the lid and pull a charger with the menu open.
 - **GM8** Frame times in play with and without the trial file: equal.
 - **GM9** With HDMI, and with the lock on.
+- **GM10** PSP: GM1, GM2, GM3 and GM7 there. Listen when the menu opens: does the sound stop cleanly, and come back without a delay?
+- **GM11** DS: All settings opens DraStic's menu once, and the Menu button alone never does. A state saved there loads.
+- **GM12** Three ports, one of them an X11 one: open, close ten times, quit.

@@ -35,22 +35,6 @@ bool command_bird_menu(command_t *cmd, const char *arg)
    return true;
 }
 
-/* "SAVED 5 MIN AGO", or nothing for a file from the future: the clock was set since. */
-static void bird_menu_age(char *text, size_t size, const char *before, time_t when)
-{
-   long long s = (long long)time(NULL) - (long long)when;
-   if (s < 0)
-      snprintf(text, size, "%s", before);
-   else if (s < 60)
-      snprintf(text, size, "%s JUST NOW", before);
-   else if (s < 3600)
-      snprintf(text, size, "%s %lld MIN AGO", before, s / 60);
-   else if (s < 86400)
-      snprintf(text, size, "%s %lld H AGO", before, s / 3600);
-   else
-      snprintf(text, size, "%s %lld %s AGO", before, s / 86400, s < 172800 ? "DAY" : "DAYS");
-}
-
 static void bird_menu_rows(const struct menu_host *m, const settings_t *settings)
 {
    if (core_info_current_supports_savestate())
@@ -66,8 +50,8 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
          snprintf(slot, sizeof(slot), "%d", number);
       if (exists)
       {
-         bird_menu_age(note, sizeof(note), "SAVED", st.st_mtime);
-         bird_menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+         menu_age(note, sizeof(note), "SAVED", st.st_mtime);
+         menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
       }
       menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
             fresh ? "KEEPS THE OLDER ONES" : exists ? old : "THIS PLACE IS FREE");

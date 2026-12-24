@@ -32,8 +32,11 @@ MODELS = {
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
-        "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_settled select_shutdown_mode finish_saves close_game
-            request_reboot request_poweroff"""),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
+            select_shutdown_mode finish_saves close_game request_reboot request_poweroff player_enter player_may_start
+            run_players"""),
+        SYSTEM + "bird-players.c": ("f", """uncover nobody cover put_in_place chosen enter saves_waiting saves_finished
+            change_to"""),
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {

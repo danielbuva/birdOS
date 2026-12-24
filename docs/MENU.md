@@ -161,6 +161,31 @@ For all of them:
   beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
+## Sounds, screensaver and clips
+
+Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS7).
+
+| Row | Choices | File in `Bird/state` |
+| --- | --- | --- |
+| Menu sound | Off, Clicks, Music, Both | `menu-sound` |
+| Screensaver | Off, On | `screensaver` |
+| Game clips (only with the scraper) | Off, On | `game-clips` |
+
+**Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
+datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
+skips the service. It starts after applications are ready, and lets go of the sound device when a game starts, in
+standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
+our own tune when there are none. The tune and the clicks are made by the program from numbers
+(`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
+
+**Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
+"BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
+last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the name only.
+
+**Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
+picture's place and repeats. Any press stops it, so nothing is read or drawn while a person scrolls. The menu decodes
+no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
+
 ## Settings are rows, not apps
 
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
