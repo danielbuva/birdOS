@@ -196,9 +196,10 @@ static const struct service services[] = {
     /* A game may start now, and would wait at about 200 places for the card
      * and the unpacking. Bring RetroArch, its libraries and the driver into
      * memory first (docs/SD_CARD.md). The other devices can wait a second.
-     * It reads block by block, so other card reads hardly wait for it. */
+     * It reads block by block, so other card reads hardly wait for it. It takes
+     * a second. If a read hangs, the drivers below are loaded without it. */
     { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
-      .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
+      .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
     /* Then what most people start again: the game played last, and its core. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
       .ignore_failure = true, .argv = ARGV("/usr/bin/bird-ready", "last") },

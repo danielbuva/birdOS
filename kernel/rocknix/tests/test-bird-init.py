@@ -278,6 +278,13 @@ def main():
             wait_for(lambda: ask("state needs-bus").startswith("running"), "a stopped requirement pulled in")
             wait_for(lambda: lines(root / "bus") == ["bus", "bus"], "the bus started again")
 
+            # A oneshot that never ends holds what comes after it only so long.
+            wait_for(lambda: (root / "after-hangs").exists(), "what comes after a hung oneshot")
+            assert ask("state hangs").startswith("running"), ask("state hangs")
+            log = (root / "run/bird/log/init").read_text()
+            assert log.index("hangs still runs after 400 ms") < log.index("after-hangs start"), log
+            assert "in-time still runs" not in log and len(lines(root / "after-in-time")) == 1, log
+
             # A bus name for readiness, asked of a fake dbus-send.
             fake = root / "dbus-send"
             fake.write_text('#!/bin/sh\nfor a; do n=${a#string:}; done\n[ -e "$T/name-$n" ]\n')
