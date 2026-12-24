@@ -145,6 +145,14 @@ Separately, ROCKNIX's `patches.tgz` carried clips of game and console sounds
 into the image (`usr/share/libretro/sounds`). Nothing used them. The build no
 longer copies them, and the bundle repacks the archive without them.
 
+## What build 20 added
+
+Checked on 24 December: the 33 new core archives and the three PPSSPP archives
+were fetched and searched for notices. Six cores had none found, which would
+have stopped a release build (Hatari, Uzem and four copies of libretro-common);
+`licenses.py` now takes them from the file that states the license. Each look
+is a package of its own and carries the license of the font it uses.
+
 ## To run on the Mac
 
 1. Build as usual. The `system` step must compile `bird-licenses` and must not

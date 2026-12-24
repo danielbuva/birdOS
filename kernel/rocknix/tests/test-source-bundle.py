@@ -229,6 +229,10 @@ class Notices(Repo):
 
 
 class RealLocks(unittest.TestCase):
+    def test_every_also_pattern_names_a_locked_input(self):
+        # A lock that is renamed or replaced must take its notice pattern along.
+        self.assertEqual(set(licenses.ALSO) - set(locked.entries(SYSTEM)), set())
+
     def test_every_lock_is_reviewed(self):
         reviews = locked.reviews(SYSTEM)
         for key, item in locked.entries(SYSTEM).items():
