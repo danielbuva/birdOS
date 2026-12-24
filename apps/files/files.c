@@ -556,7 +556,8 @@ static void status(void)
     char text[400], when[32] = "";
     int count = marked();
     if (held_count)
-        snprintf(text, sizeof(text), "START puts %d %s here, SELECT forgets %s", held_count, held_count == 1 ? "item" : "items", held_count == 1 ? "it" : "them");
+        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START puts %d item here, SELECT forgets it")
+                                                      : kit_word("START puts %d items here, SELECT forgets them"), held_count);
     else if (count)
         snprintf(text, sizeof(text), "%d marked", count);
     else if (!entry_count)
