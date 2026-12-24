@@ -952,6 +952,16 @@ class Chooser(unittest.TestCase):
         expect(self.option("psp")).to_be_checked()
         expect(self.option("books")).not_to_be_checked()
 
+    def test_a_link_pasted_into_an_open_page_is_read(self):
+        self.offer.update(self.public)
+        self.open()
+        self.page.evaluate("location.hash = '#p=ultra-minimal&add=psp'")
+        expect(self.option("psp")).to_be_checked()
+        expect(self.option("books")).not_to_be_checked()
+        expect(self.page.locator("#linked-text")).to_contain_text("replaced")
+        self.page.locator("#bring-back").click()
+        expect(self.option("books")).to_be_checked()
+
     def test_find_and_undo(self):
         self.offer.update(self.public)
         self.open()

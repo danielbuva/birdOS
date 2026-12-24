@@ -444,8 +444,8 @@
       <p>Only the folding Anbernic RG34XX-SP. The memory size is on the box or the shop listing. 2 GB: tried. 1 GB or 512 MB: built for it, but not tried on yours, and we don't recommend it yet.</p></details>
     <details class="q" id="q-move"><summary>Moving from another system without the converter</summary>
       <ol><li>Use a second card for birdOS. Keep your old one as it is.</li>
-        <li>Make and write the birdOS card, then start it once.</li>
-        <li>Choose Quit, then Shutdown. Copy your games from the old card into the folders under ROMS on BIRD-DATA.</li>
+        <li><a href="#make">Make</a> and <a href="#install">write the birdOS card</a>, then start it once.</li>
+        <li>Choose Quit, then Shutdown. Copy your games from the old card into <a href="#folders">their folders under ROMS</a> on BIRD-DATA.</li>
         <li>If the computer asks to repair or format either card, say no. Eject before removing.</li></ol>
       <p>Moving saves by hand has not been tried. Your old card keeps them. If your games are on a card in the second slot, take that card out for the first start; birdOS reading it has not been tried.</p></details>
     <h4 data-after>Installing</h4>
@@ -456,10 +456,11 @@
     <details class="q" id="q-start" data-after><summary>The handheld does not start, or says "Verification failed"</summary>
       <p>Check the card is in slot TF1. A card you have just made can simply be written again. "Verification failed" from a Mac's writing tool can be the Mac adding its own files; use Raspberry Pi Imager.</p></details>
     <details class="q" id="q-games" data-after><summary>My games don't show up or don't start</summary>
-      <p>Check each game is in its system's folder under ROMS (see "Which folder?" in step 4) and that any extra BIOS files are in ROMS/bios. Wait a minute, then choose Quit, then Restart.</p></details>
+      <p>Check each game is in its system's folder under ROMS (see <a href="#folders">Which folder?</a>) and that any extra BIOS files are in ROMS/bios. Wait a minute, then choose Quit, then Restart.</p></details>
     <h4 data-after>Using and changing it</h4>
     <details class="q" id="q-update" data-after><summary>How do I update?</summary>
-      <p>Get the <a id="update-file" href="https://github.com/danielbuva/birdOS/releases">update file</a>. It is not the card file, and nothing is erased: games, saves, settings and your optional parts stay. The version is in its name.</p>
+      <p>Get the update file from <a id="update-file" href="https://github.com/danielbuva/birdOS/releases">this version's downloads</a>: it is the one ending in <code>.birdupdate</code>. It is not the card file, and nothing is erased: games, saves, settings and your optional parts stay.</p>
+      <p>Not sure you need it? Try it: the handheld only takes a newer version than it has, and shows the version before installing.</p>
       <ol><li>Choose Quit, then Shutdown, and put the card in the computer. If it asks to repair or format, say no.</li>
         <li>Copy the update file to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
         <li>Start the handheld and choose Manage &gt; Software &gt; Updates.</li></ol>
@@ -467,13 +468,13 @@
     <details class="q" id="q-worked" data-after><summary>It worked before and now it doesn't start</summary>
       <ol><li>Copy your games and saves off the card first (Quit, then Shutdown, if the menu still comes up; say no to repair or format; use BIRD-DATA only; eject). If the drive can't be read, stop and report a problem.</li>
         <li>If it started failing after an update, go back: hold L2 and R2 while it starts.</li>
-        <li>Only then make the card again.</li></ol></details>
+        <li>Only then <a href="#make">make the card again</a>.</li></ol></details>
     <details class="q" id="q-change" data-after><summary>I left something out, or want to change the card</summary>
       <p id="change-add">The home screen is changed on the handheld, under Manage &gt; Appearance &gt; Home tiles.</p>
       <p>For the rest, you make a new card. Copy your saves off first.</p>
       <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive (games and saves) to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and report a problem.</li>
-        <li>Open your saved link, or pick again here.</li>
-        <li>Download, and write the card.</li>
+        <li>Open your saved link, or <a href="#make">pick again</a>.</li>
+        <li><a href="#install">Download, and write the card</a>.</li>
         <li>Copy your files back to BIRD-DATA, eject, and set your settings and favorites again.</li></ol></details>
     <details class="q" id="q-back" data-after><summary>How do I go back to my old system?</summary>
       <p>Turn the console off, take out the birdOS card and put your old card back. That needs the old card, kept unwritten. If you wrote birdOS over it, there is no way back from here.</p></details>
@@ -637,12 +638,13 @@
   }
   // Back returns to where the reader was. The address keeps the choices.
   function jump(id) {
-    history.pushState(null, "", location.href);
+    history.replaceState({ jumped: true }, "");
+    history.pushState({ jumped: true }, "");
     goTo(id);
   }
   // What the address says now, and whether the page has finished arriving.
   var shownHash = "", ready = false;
-  var ANCHOR = /^#(q-[a-z]+|top|get|converter|make|install|help|summary)$/;
+  var ANCHOR = /^#(folders|q-[a-z]+|top|get|converter|make|install|help|summary)$/;
   function choosePreset(id) {
     presetId = id;
     selected = new Set(catalog.presets.find(function (p) { return p.id === id; }).options);
@@ -1093,7 +1095,7 @@
       (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
       (apps.length ? "&apps=" + apps.join(",") : "") +
       (langs.size ? "&lang=" + Array.from(langs).sort().join(",") + (startIn ? "&start=" + startIn : "") : "");
-    history.replaceState(null, "", changes || langs.size || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
+    history.replaceState(history.state, "", changes || langs.size || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
     renderSummary(d, apps, menu, t);
     shownGroups();
     renderRoom(t);
@@ -1281,6 +1283,23 @@
       box.append(li);
     });
     if (hits.length > 8) box.append(el("li", null, hits.length - 8 + " more. Type more to narrow it."));
+  }
+
+  // mine: what this browser had. arrived: the link that came, if one did.
+  function arrive(mine, arrived) {
+    var replaced = arrived && mine !== null && mine !== arrived && !/^#(add|source)/.test(arrived);
+    fromHash();
+    // A reload of the same link keeps what it replaced the first time.
+    if (replaced && stored("birdos-arrived") !== location.hash) {
+      stored("birdos-mine", mine);
+      stored("birdos-arrived", location.hash);
+    }
+    ready = true;
+    remember();
+    if (!$("bring-back").hidden) {
+      $("linked").hidden = view() !== "fresh";
+      $("linked-text").textContent = ($("linked-text").textContent || "The link's choices are loaded.") + " They replaced the ones you had here.";
+    } else if (!arrived) $("linked").hidden = true;
   }
 
   function fromHash() {
@@ -2273,8 +2292,9 @@
     a.target = "_blank"; a.rel = "noopener";
   });
   // Going back through jumps must not bring older choices with it.
-  window.addEventListener("popstate", function () {
-    if (catalog && !ANCHOR.test(location.hash) && location.hash !== shownHash)
+  // A link typed or pasted into this tab has no state, and is read like any link.
+  window.addEventListener("popstate", function (e) {
+    if (catalog && e.state && e.state.jumped && !ANCHOR.test(location.hash) && location.hash !== shownHash)
       history.replaceState(null, "", shownHash || location.pathname + location.search);
   });
   window.addEventListener("hashchange", function () {
@@ -2283,7 +2303,10 @@
       var id = location.hash.slice(1);
       history.replaceState(null, "", shownHash || location.pathname + location.search);
       goTo(id);
-    } else fromHash();
+    } else {
+      arrive(shownHash, location.hash);
+      if (!$("linked").hidden) $("linked").scrollIntoView({ block: "start" });
+    }
   });
   // 4: a reload returns to the same place, once the page has grown to hold it.
   window.addEventListener("pagehide", function () {
@@ -2341,23 +2364,11 @@
     if (offer.parts.background) initBackground();
     var anchor = ANCHOR.test(location.hash) ? location.hash.slice(1) : "";
     var mine = stored("birdos-choices"), arrived = !anchor && location.hash;
-    var replaced = arrived && mine !== null && mine !== arrived && !/^#(add|source)/.test(arrived);
     var link = arrived || (mine && !/^#(add|source)/.test(mine) && mine) || location.pathname + location.search;
     setMenu({});
     setView("fresh"); // sets up the page, then the link decides
     history.replaceState(null, "", link);
-    fromHash();
-    // A reload of the same link keeps what it replaced the first time.
-    if (replaced && stored("birdos-arrived") !== location.hash) {
-      stored("birdos-mine", mine);
-      stored("birdos-arrived", location.hash);
-    }
-    ready = true;
-    remember();
-    if (!$("bring-back").hidden) {
-      $("linked").hidden = view() !== "fresh";
-      $("linked-text").textContent = ($("linked-text").textContent || "The link's choices are loaded.") + " They replaced the ones you had here.";
-    } else if (!arrived) $("linked").hidden = true;
+    arrive(mine, arrived);
     try {
       var nav = performance.getEntriesByType("navigation")[0];
       if (nav && nav.type === "reload") window.scrollTo(0, Number(sessionStorage.getItem("birdos-y")) || 0);
