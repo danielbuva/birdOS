@@ -164,7 +164,7 @@ def main():
             sys.exit(status)
         log.unlink()
 
-        # The watcher loads the host drivers and starts udevd for a USB
+        # "hosts" loads the host drivers. The watcher starts udevd for a USB
         # device present at boot. It stops udevd once devices are quiet
         # and only built-in ones remain: not while a USB device or an
         # input device outside the table is present.
@@ -181,6 +181,9 @@ def main():
         log.unlink()
         # A stale control socket from the stopped udevd must not count as up.
         assert (root / "run/udev/control").exists()
+        assert run("hosts").returncode == 0
+        assert log.read_text() == "modprobe -b -a of:NusbT(null)Cgeneric-ehci\n", log.read_text()
+        log.unlink()
         watcher = subprocess.Popen([tmp / "bird-dev-quick", "watch"], env=env,
                                    stderr=subprocess.PIPE, text=True)
         try:
@@ -198,7 +201,7 @@ def main():
 
             trigger = "udevadm trigger --action=add --parent-match=/sys/devices/platform/soc/5101000.usb"
             wait("the USB trigger", lambda: trigger in calls())
-            assert calls()[0] == "modprobe -b -a of:NusbT(null)Cgeneric-ehci", calls()
+            assert not any(call.startswith("modprobe") for call in calls()), calls()
             assert "systemctl start systemd-udevd" in calls()
             shutil.rmtree(root / "sys/bus/usb/devices/1-1")
             time.sleep(1.5)

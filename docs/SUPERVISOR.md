@@ -329,8 +329,9 @@ Replacement, first step (built and timed in the C trial, not installed):
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the kinds of device that load a module or
   whose record is read later ([costs](BASELINE.md)).
-- **udevd only around events.** `bird-dev watch` loads the USB host
-  drivers, as the boot trigger did, and stays on kernel uevents. With udevd
+- **udevd only around events.** `bird-dev watch` stays on kernel uevents. On `main` the
+  USB host drivers load once applications are ready (`bird-dev hosts`), before that with the
+  watcher. The USB cable's port needs none, its driver is in the kernel. With udevd
   stopped, an `add` starts it and triggers that device and its children; a
   `change` does so for a device with a record; a `remove` deletes the
   record, its tags and links as udevd would. A USB device present at boot
