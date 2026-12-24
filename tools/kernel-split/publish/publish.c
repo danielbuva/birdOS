@@ -102,7 +102,7 @@ static void shut(void)
 }
 
 /* Steps 3 and 4 of the design. */
-static void publish(u32 round)
+static void publish(u32 round, unsigned int without)
 {
 	unsigned long at;
 	int i;
@@ -117,14 +117,14 @@ static void publish(u32 round)
 	for (at = (unsigned long)fill; at < (unsigned long)fill + PAGES * PAGE_SIZE; at += SLOT)
 		asm volatile("dc civac, %0" :: "r" (at));
 	dsb(ish);
-	if (control != 1) {
+	if (without != 1) {
 		asm volatile("ic ialluis");
 		dsb(ish);
 	}
 	isb();
 	for (i = 0; i < PAGES; i++)
 		WRITE_ONCE(*fill_pte[i], __pte((pte_val(fill_was[i]) | PTE_RDONLY) & ~PTE_WRITE));
-	if (control != 2)
+	if (without != 2)
 		forget(fill);
 	for (i = 0; i < PAGES; i++)
 		WRITE_ONCE(*run_pte[i], __pte((pte_val(fill_was[i]) | PTE_RDONLY) & ~(PTE_WRITE | PTE_PXN)));
@@ -150,9 +150,15 @@ static void measure(void)
 	int i;
 
 	preempt_disable();
+	/*
+	 * Whoever had these pages before may have run code from them. All of that
+	 * leaves the instruction caches here, so a control can only run our own.
+	 */
+	publish(0, 0);
+	shut();
 	begin = read_sysreg(cntvct_el0);
 	for (i = 0; i < 16; i++) {
-		publish(0);
+		publish(0, control);
 		shut();
 	}
 	publishing = read_sysreg(cntvct_el0) - begin;
@@ -217,7 +223,7 @@ static int batch(void *unused)
 		u32 round = first + n;
 
 		smp_store_release(&opened, round);
-		publish(round);
+		publish(round, control);
 		for_each_online_cpu(cpu)
 			while (cpu != me && smp_load_acquire(&taken[cpu]) != round && good) {
 				good = !late();

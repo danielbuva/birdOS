@@ -5,7 +5,8 @@ The [kernel split](../../../docs/KERNEL_SPLIT.md#the-changed-design) needs that,
 cores with their interrupts off, for a few milliseconds at a time and a second at most.
 
 Build it like [birdjump](../../../kernel/uboot-fast/jump/README.md) against the unit's kernel (config and `Module.symvers`):
-`make -C LINUX ARCH=arm64 M=$PWD/tools/kernel-split/publish modules`. Then on A, idle in the menu:
+`make -C LINUX ARCH=arm64 M=$PWD/tools/kernel-split/publish modules`. Then on A, best in the early start of a trial from memory, with nothing mounted and
+the hardware watchdog armed, so that a freeze only restarts it. There 20 loads of 50,000 rounds in place of the last line, each well under 16 seconds:
 
 ```sh
 insmod bird_publish.ko rounds=10000             # must say PASS
