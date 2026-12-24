@@ -137,17 +137,33 @@ to go without). As read on 2026-12-24:
 A license on a theme does not cover what others own in it: Iconic, Alekfull, Canvas and Art Book Next show
 characters from commercial games, and nearly all show console makers' logos.
 
+## A person's own theme in the start
+
+Early files need a build key's signature, and a converted theme has none. dani allowed it on 2026-12-24, after build 20.
+Tested on a computer and in an ARM guest, in no build. Both files of the pack go to `Bird/app-files/plumage/`, and the
+installed package's row on Manage > Appearance > Themes takes them. With no `start.bird` there it starts what the package brings.
+
+1. **Size.** `start.bird` is at most 512 KB, and the finished start is never larger than the build's own. The card checks both.
+2. **Work.** A frame has an end to what it may draw.
+3. **Tried first.** Before it is chosen, and when an update or a new version of the package makes the start anew, the signed
+   program draws every page of the file once: `menu --try FILE` (`look_try` in
+   [plumage.h](../launcher/plumage/plumage.h)). It draws into memory, touches no screen, button or card, gives up root and
+   stops after five seconds by itself; [`themes.py`](../kernel/rocknix/provision/themes.py) stops it after eight. 0 means it may be chosen, 1 no
+   file for us, 2 more on a page than a frame may draw, 3 it could not give up root; a signal means it would have done that to
+   the start. The bytes that were tried are the ones that are taken. All 13 themes give 0 (the program for the handheld, under qemu).
+4. **One failure is enough.** When the menu that draws it crashes, or shows nothing for 20 seconds, the supervisor gives the start
+   our menu for good (`themes.py failed`) and says so. The file stays, so it can be chosen again. A signed theme keeps its start and
+   gets ours only until the next one. After a hang with a picture L2+R2 does it.
+
+Two limits. Only `start.bird` is tried first, not `theme.bird`, which the same menu reads once storage is there: a bad one ends in
+point 4. And with only `theme.bird` on the card the start is the signed package's, so a bad file stops the menu at every start,
+with ours after it each time, until the row leads back or the file is gone.
+
+Another file on the card does not change the start by itself, but the menu after a game already draws the new one. The row then first
+asks "START WITH THE NEW THEME FILE?", which needs no restart.
+
 ## Open
 
-* **A person's own theme in the start.** Early files need a build key's signature, and a converted theme has none. dani
-  allowed it on 2026-12-24, after build 20, with these safeguards. Until they exist a converted theme needs a signed package.
-  1. Not larger than the build's own start, `start.bird` at most 512 KB. Done in the converter, to be checked on the card too.
-  2. An end to the work in a frame. Done.
-  3. Before it is chosen, and when an update makes the start anew, the signed program draws every page of the file
-     once, without root rights and with a time limit. The program's part is done: `menu --try FILE` (`look_try` in
-     [plumage.h](../launcher/plumage/plumage.h)) draws into memory, touches no screen, button or card, and gives up root and stops after five
-     seconds by itself. 0 means it may be chosen, 1 no file for us, 2 more on a page than a frame may draw, 3 it could not give up root; a signal
-     means it would have done that to the start. All 13 themes give 0 (the program for the handheld, under qemu). Calling it is to do in `themes.py`.
-  4. When it fails in a start, our menu is given and can be chosen for good. After a hang L2+R2 does it. To do in `themes.py` and the supervisor.
+* `start.bird` by the person's own converter, in a start on a handheld (TH9 and TH10 in [FRONTENDS](FRONTENDS.md#on-a-handheld)).
 * A page that converts in the browser, and choosing among several converted themes.
 * Times, memory and battery on a handheld.

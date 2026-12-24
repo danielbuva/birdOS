@@ -66,12 +66,13 @@ A menu after a game has the choices from its first frame, from a copy in `/run/b
 shows until the card is there**, then turns into the player's: the choices are one file of a few bytes, read at once.
 Game art and the photo are read only once applications are ready, so that games and apps are not held up.
 
-Half of what puts them in the very first picture is built. Closing the panel also writes `Bird/state/theme-choice-lyrebird` on the
+They can also be in the very first picture (from the build after 20, tried in an emulated machine). Closing the panel also writes `Bird/state/theme-choice-lyrebird` on the
 card: up to 8 digits and a newline (here layout, colour, picture, night or paper), the same form for every look. A cold
-start reads `/opt/bird/theme/choice` from the theme's start archive, if there is one. Nothing puts it there yet: the
-theme updater is to copy it in when the theme is chosen or made anew, and on a later "Show from the start" that asks
-first, never behind the menu (agreed with the updates thread, to be built after build 20). Until then a cold start shows
-what it did before.
+start reads `/opt/bird/theme/choice` from the theme's start archive, if there is one. The theme updater puts it there when the
+theme is chosen and when an update makes the start anew. After a later change the theme's own row asks "START WITH YOUR
+CHOICES IN LYREBIRD?" and writes them, never behind the menu
+([how](../../docs/FRONTENDS.md#choosing-one-and-keeping-it)). A row for it in Lyrebird's panel is still to come. Without
+the digits a cold start shows the default look first.
 
 Its menu sounds are a synth pluck, two bird notes and a camera shutter, computed by
 [`tools/look/sounds.py`](../../tools/look/sounds.py) and heard only with menu sounds on.

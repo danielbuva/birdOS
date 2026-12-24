@@ -604,7 +604,8 @@ this observer into SYSTEM or add work to boot.
 
 `check-themes-guest.py` chooses an added [theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) on a FAT and exFAT card.
 Every start boots the archive that the card's own selector names. It covers going back, a crash in the start and later, an update and
-a removal of the theme, a damaged archive and power cuts while choosing. About five minutes.
+a removal of the theme, a damaged archive, a theme file the person converted (tried first, left for good after a crash), a look's digits, and power cuts
+while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links with ROOT (`cp -rL`).
 
 ## PPSSPP's sound buffer
 

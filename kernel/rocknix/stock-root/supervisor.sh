@@ -149,12 +149,12 @@ leave_logs() {
 }
 
 if [ -z "$REQUEST_MODE" ]; then
-OLD_BOOT_ID=
+OLD_BOOT_ID= FIRST_OF_BOOT=
 [ ! -r "$LOG_BOOT_ID" ] || IFS= read -r OLD_BOOT_ID <"$LOG_BOOT_ID" || :
 if [ "$OLD_BOOT_ID" = "$BOOT_ID" ]; then
 	exec >>"$LOG" 2>&1
 else
-	LOGS_DUE=1
+	LOGS_DUE=1 FIRST_OF_BOOT=1
 	exec >>"$FIRST_LOG" 2>&1
 fi
 printf 'bird supervisor boot_id=%s release_id=%s start uptime=' \
@@ -1360,6 +1360,28 @@ settle_launcher() {
 }
 
 # It has ended. What it chose comes first, its log when a menu is up again.
+# A theme file the person converted has no signature (docs/ES_THEMES.md). When
+# the menu that draws it stops, the start gets our menu for good. The person can
+# choose the theme again. Fails when another menu was chosen, or could not go.
+START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
+leave_own_theme() {
+	local selector=
+	{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
+	python3 -B "$THEMES" failed || return 1
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
+		'THE BIRDOS MENU IS BACK.
+YOU CAN CHOOSE THE THEME AGAIN.' || :
+}
+
+# The menu of the start ended without saying what comes next: it crashed, or it
+# never drew and was stopped. A supervisor that started again finds no action
+# either, because the first one used it, so only the first of a boot judges.
+early_menu_stopped() {
+	[ -n "$FIRST_OF_BOOT" ] && ! read_completed_handoff_action || return 0
+	leave_own_theme || :
+}
+
 archive_early_launcher() {
 	EARLY_DUE=ended
 }
@@ -1631,7 +1653,6 @@ start_app_hooks() {
 # start shows, so both always agree. Behind the menu; a card that never chose a
 # picture or a theme pays one lookup.
 START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
-START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
 START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
 START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
 show_start_picture() {
@@ -1707,6 +1728,7 @@ if load_early_launcher; then
 else
 	archive_early_launcher
 fi
+early_menu_stopped
 choose_launcher
 service_handoff_action
 settle_launcher
@@ -1729,8 +1751,9 @@ menu_crashed() {
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		rm -f /run/bird/look
-		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
-			'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+		leave_own_theme ||
+			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
+				'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
 		return 0
 	fi
 	now=$(uptime_now)
