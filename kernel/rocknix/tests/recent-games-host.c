@@ -724,17 +724,21 @@ static void on_clock(void) {
 }
 static void on_timer(void) { on_row(MENU_NODE_TOOLS, "TIMER"); }
 static void on_kerf(void) { on_row(MENU_NODE_CREATE_MUSIC, "KERF"); }
-static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && selected_node() == MENU_NODE_CREATE,
-                                      "an emptied page did not lead back to its root"); }
+static void music_gone(void) { expect(view == VIEW_MENU && !menu_page && !selection && menu_row_count == MENU_TILES - 2U,
+                                      "an emptied Create did not leave Home without it"); }
 static void no_apps(void) {
     expect(menu_node_count == MENU_NODE_COUNT, "a row without an app");
     expect(!menu_node_leads_somewhere(MENU_NODE_TOOLS) && !menu_node_leads_somewhere(MENU_NODE_CREATE) &&
                !menu_node_leads_somewhere(MENU_NODE_CREATE_MUSIC), "a page without anything on it");
+    expect(view == VIEW_MENU && !menu_page && menu_row_count == MENU_TILES - 2U &&
+               menu_row[4] == MENU_NODE_RECENT, "Home shows Create or Tools without an app");
 }
 static void rows_in_place(void) {
     u32 clock = app("app:clock"), radio = app("app:radio"), manager = app("app:manager");
     expect(menu_node_count == MENU_NODE_COUNT + 6U, "the wrong number of app rows");
     expect(app("app:clock/timer") != ITEM_NONE && app("app:broken") == ITEM_NONE, "the wrong rows");
+    expect(menu_row_count == MENU_TILES && menu_row[4] == MENU_NODE_CREATE && menu_row[5] == MENU_NODE_TOOLS &&
+               !(menu_row_muted >> 4 & 3U), "apps did not bring Create and Tools to Home");
     /* A page this build does not have, and one nothing may be put on. */
     expect(menu_node[app("app:kerf") & ITEM_INDEX].parent == MENU_NODE_CREATE_MUSIC &&
                menu_node[app("app:later") & ITEM_INDEX].parent == MENU_NODE_TOOLS &&

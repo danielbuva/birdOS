@@ -2742,7 +2742,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xb36cea5bbafe9042UL,
+    ok &= check_full_render_golden(0x29d68a7c551177bcUL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
@@ -2818,7 +2818,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xd66290760edf5122UL,
+    ok &= check_full_render_golden(0xc02b8a4eaea2345cUL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -4825,16 +4825,16 @@ static int run_menu_tree_tests(void) {
     recent_loaded = 1;
     recent_count = 0U;
     recent_limit = RECENT_DEFAULT;
-    ok &= check(current_count() == MENU_TILES, "Home does not have nine tiles");
-    for (u32 i = 0U; i < MENU_TILES; i++)
-        ok &= check(!strcmp(menu_node_label(menu_row[i]), home[i]),
-                    "Home does not hold the nine roots in their order");
-
-    /* A root with nothing in it keeps its place, quietly: A does nothing. */
     refresh_menu();
-    for (u32 i = 0U; i < MENU_TILES; i++) {
-        int empty = menu_row[i] == MENU_NODE_CREATE || menu_row[i] == MENU_NODE_TOOLS ||
-                    menu_row[i] == MENU_NODE_RECENT;
+    /* Create and Tools wait for their first app; the others keep their order. */
+    ok &= check(current_count() == MENU_TILES - 2U, "Home shows Create or Tools without an app");
+    for (u32 i = 0U; i < current_count(); i++)
+        ok &= check(!strcmp(menu_node_label(menu_row[i]), home[i < 4U ? i : i + 2U]),
+                    "Home does not hold its roots in their order");
+
+    /* Another root with nothing in it keeps its place, quietly: A does nothing. */
+    for (u32 i = 0U; i < current_count(); i++) {
+        int empty = menu_row[i] == MENU_NODE_RECENT;
         ok &= check((int)(menu_row_muted >> i & 1U) == empty,
                     "the wrong root is shown as empty");
         if (!empty) continue;

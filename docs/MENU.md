@@ -14,11 +14,14 @@ State: in the source, host-tested, on no unit. dani set the nine roots and the t
 | **Watch** | **Create** | **Tools** |
 | **Recent** | **Manage** | **Quit** |
 
-Our menu lists them from top to bottom in that order, nine rows on one screen.
+Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
+there only once they hold an app the person added (dani, 2026-12-24), so a new card shows
+seven rows and these two come in between Watch and Recent.
 
-- **Nothing opens an empty page.** A page or list without rows is not shown. A root keeps
-  its place so the others don't move: it is drawn quietly and A does nothing. Create and
-  Tools are like that until their first app exists.
+- **Nothing opens an empty page.** A page or list without rows is not shown. Create and Tools
+  are left off Home too. Any other root keeps its place so the rows don't move as the card
+  changes: it is drawn quietly and A does nothing. On a cold start the app rows are read behind
+  the first picture, so Create and Tools appear a moment after it; the selection stays on its root.
 - **A list still being read says LOADING.** If it turns out empty, the menu steps back.
 
 ## The file
