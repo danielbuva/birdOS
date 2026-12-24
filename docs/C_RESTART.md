@@ -141,6 +141,22 @@ same power switch as cause 2, so its source was read against this restart
 A kernel with this state must have `h700-pll.patch`: a core that comes back during
 a clock change on the old order would meet cause 1.
 
+## The stress run on C
+
+Ready, **not run**. [core-stress.py](../tools/system/core-stress.py) repeats the clock and core steps of standby on
+build 17, without blanking the panel or touching the inputs, so it leaves those two parts of the 14 December trial out.
+It writes each step to the card before doing it, since C's memory does not survive a restart, and puts everything back.
+
+1. Copy C's saves to the Mac, check the card (`card_map.py`) and read checks 2 to 4 below. Menu open, lid open, USB power,
+   nobody else on C.
+2. 300 rounds each, about 7 minutes a kind: `clock`, then `cores`, then `both`. A restart in the first points at cause 1,
+   in the second at cause 2, and only in the third at the two together.
+3. After a restart: `core-stress.py last`, `Bird/log/last-restart.txt` and `Bird/log/crash/`, card check, and no further
+   round before the result is read.
+4. If all three pass: ten real standbys with `system.suspend.park_cores=1`, and the setting back to 0.
+
+900 quiet rounds would not prove the cause is gone. They would show that it no longer comes easily with today's kernel.
+
 ## Checks that would confirm it
 
 On C (read only, no hotplug or sleep):

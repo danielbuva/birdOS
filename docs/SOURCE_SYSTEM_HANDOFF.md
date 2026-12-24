@@ -31,8 +31,7 @@ Game Boy game, and Wi-Fi on a saved network. Going back to build 13 took 38 s on
 
 A's build 13 was deleted on 24 December to make room for 17. C can't go back to 13: a [fault in its card's free-space
 record](ONE_BUILD_UPDATE.md#two-files-on-one-block) had damaged build 13's SYSTEM, and the
-repair removed it. Parts of build 13 without its SYSTEM are left on C. "Keep" in the next
-update removes them.
+repair removed it. The parts that were left went on 24 December, before 17 was installed.
 
 **On `main` since build 15:** the [card check](ONE_BUILD_UPDATE.md#two-files-on-one-block) in the
 updater and after each start, and the RAM RESERVE row's number on the first menu after
