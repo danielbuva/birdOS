@@ -572,10 +572,24 @@ def finch():
         value=(mix((0, chirp(55, 2500, 3300, 0.08, 45))), 2400),
         error=(mix((0, tone(90, 392, decay=35, partials=china)), (120, tone(130, 349, decay=50, partials=china))), 4400))
 
+def goldcrest():
+    """Wooden boxes, one in another: a knock, a lid off, a lid on, and the
+    very high thin call of the smallest bird."""
+    wood = ((1, 1.0), (2.4, 0.35), (4.1, 0.12))
+    return dict(
+        move=(mix((0, tone(34, 660, decay=9, partials=wood)), (0, noise(5, 900, 3000, seed=181, attack=1, decay=2))), 3200),
+        open=(mix((0, tone(50, 523, decay=14, partials=wood)), (45, tone(60, 784, decay=18, partials=wood)),
+                  (90, tone(90, 1175, decay=28, partials=wood))), 4000),
+        back=(mix((0, tone(50, 784, decay=14, partials=wood)), (50, tone(100, 392, decay=30, partials=wood)),
+                  (50, noise(16, 300, 1600, seed=182, attack=1, decay=5))), 4000),
+        value=(tone(50, 988, decay=14, partials=wood), 2900),
+        error=(mix((0, tone(70, 180, decay=22, partials=wood)), (100, tone(90, 160, decay=30, partials=wood))), 5200),
+        extra1=(mix((0, tone(35, 5200, 5600, decay=14)), (60, tone(35, 5200, 5600, decay=14))), 1600))
+
 
 LOOKS = {f.__name__: f for f in (xmbird, bladebird, birdcube, birdtext, pigeonholes, jotter, chorus, roost,
                                  lookout, lifelist, amber, artbook, familiar, nightjar, warbler, wheelbird,
-                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale)}
+                                 bowerbird, dipper, condor, halcyon, treecreeper, tern, lyrebird, fantail, linnet, swift, magpie, duckling, cockatoo, roller, shrike, hummingbird, finch, nightingale, goldcrest)}
 
 
 def sounds(look):
