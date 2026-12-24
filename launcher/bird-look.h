@@ -13,6 +13,7 @@
  *                          Both may be expressions, for a look that wants them
  *                          on some screens only
  *   LOOK_PICTURES          1: the look shows game pictures itself
+ *                          2: and reads them itself too, with look_read_picture
  *   LOOK_MOVES             1: look_move says what the D-pad, L1 and R1 do (a grid)
  */
 #ifndef BIRD_LOOK_H

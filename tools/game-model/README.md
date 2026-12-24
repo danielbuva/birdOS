@@ -33,6 +33,7 @@ For Play > Together, never tried on a radio with a game, four more, fixed with t
 | Link cable over Bluetooth: after a silence of two seconds the core connects again, and bytes of the old connection reached the new one. Every later byte came one place late, in a trade too. The first fix let the same through when the game connected twice in a row; the model found that | A radio pause at the wrong moment |
 | A power cut in a linked game left the resume point aside, and the next link threw it away. For a game without a battery save it is the only copy | An empty battery is enough |
 | A link right after a game started from the save before that one, and the writer then wrote over what the link saved | Only with a slow or full card |
+| With several players, that resume point could reach the one who was chosen after the power cut, and their next link threw away the only copy (found by the thread that owns the supervisor, then in the model) | A power cut in a link, then another player |
 | A guest's session of a supervisor that died switched the saves off for that game, played alone | Rare |
 
 Run it like the [others](../power-model/README.md#run-it). A second on four cores.

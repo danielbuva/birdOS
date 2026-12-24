@@ -1,0 +1,64 @@
+1500 p home
+900 r
+900 r
+600 p home-read
+700 r
+700 r
+700 r
+900 r
+600 p home-manage
+900 a
+600 p manage
+700 d
+700 d
+700 d
+900 a
+600 p appearance
+900 d
+600 p setting
+900 b
+900 b
+900 r
+900 r
+600 p home-play
+900 a
+600 p play
+900 d
+900 a
+600 p systems
+900 r
+600 p systems-2
+900 r
+900 r
+600 p systems-4
+900 l
+900 l
+900 l
+900 a
+600 p games
+900 r
+600 p next-system
+900 r
+900 d
+900 d
+600 p games-art
+1500 p art-rest
+900 y
+600 p add
+900 b
+900 b
+600 p back
+900 b
+900 u
+900 a
+900 p search
+900 a
+700 d
+700 a
+600 p typed
+900 b
+900 b
+900 b
+900 b
+900 l
+600 p home-end

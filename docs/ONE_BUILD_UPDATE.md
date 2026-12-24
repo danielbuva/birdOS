@@ -423,7 +423,9 @@ one or deletes a build. Those stay in `offline.py`.
   same options, the space, and every replacement byte. Only then does it write
   runtime files, boot files, `.complete`, the description and the selector.
   Each file is flushed and read back before its rename. It then removes the
-  bundle files it named and restarts. The result is in `Bird/log/rescue.txt`.
+  bundle files it named and restarts. The result is in `Bird/log/rescue.txt`, which
+  replaces the last one as a runtime file does. Up to build 19 the old log was emptied
+  in place, and a cut just then could leave its name on free blocks.
 - **A refusal changes nothing** and hands the card back with the red screen. A
   power cut at any point is fixed by repeating the same repair.
 - If BIRD's copy of the tool is damaged, card mode uses the bundle's copy,
@@ -600,7 +602,7 @@ On `main` for the build after 18 (guest, small builds, 2026-12-24):
 
 36,967 cards, and 374 of them started. Every one holds the old or the new build whole (after a cut in a repair, a start file that can be read), and installing or repairing again ends with the right files. From the worst cards of each step that `bird-update.py` or
 Themes can repeat, 120 new saves were made first, and all were kept. A file whose blocks are marked free can be left, but only
-the update's own temporary ones, which the next step moves away, and the rescue tool's log, which every start writes again.
+the update's own temporary ones, which the next step moves away.
 
 Not tried: three or more writes missing, a torn sector, and a card that says it stored what it did not.
 

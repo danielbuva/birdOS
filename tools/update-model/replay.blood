@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Follows what birdOS's own updater did (replay.py) through model.blood. After every
+/// operation, whole or cut before any of its writes, the card has to be one the model knows.
+namespace up
+
+const EVENT: u64 = 17u64
+
+fn rules(how: u8) -> M {
+    let c = main_code()
+    if how == 1u8 { c.doomed = false }
+    if how == 2u8 { c.drops_half = false }
+    if how == 3u8 { c.ends_half = false }
+    M { v0: c, v1: c, v2: c }
+}
+
+fn num(log: str, at: u64) -> u8 { log.byte(at) - 97u8 }
+
+/// Folders have no blocks: only the names are compared.
+fn same(c: [u8; 32], log: str, at: u64) -> bool {
+    if selected(c) != num(log, at + 3u64) || (get(c, INC) != 0u8) != (num(log, at + 4u64) != 0u8) { return false }
+    for b: u8 in 0..3u8 {
+        let k = at + 5u64 + 4u64 * b.to_u64()
+        if get(c, at_(b, BT)) != num(log, k) || get(c, at_(b, RT)) != num(log, k + 1u64)
+            || get(c, at_(b, J)) != num(log, k + 2u64) || get(c, at_(b, SG)) != num(log, k + 3u64) { return false }
+    }
+    true
+}
+
+fn at_(b: u8, f: u8) -> u8 { at(b, f) }
+
+/// The card after a cut or an end: everything written is on it, and no name leads to free blocks.
+fn rest(m: M, s: S) -> S {
+    let t = s
+    for b: u8 in 0..3u8 {
+        t.c[at_(b, BU).to_u64()] = if get(s.c, at_(b, BT)) == 0u8 { 0u8 } else { 1u8 }
+        t.c[at_(b, RU).to_u64()] = if get(s.c, at_(b, RT)) == 0u8 { 0u8 } else { 1u8 }
+    }
+    t.c[INCU.to_u64()] = if get(s.c, INC) == 0u8 { 0u8 } else { 1u8 }
+    t.d = t.c
+    t.running = if selected(t.c) == NONE { s.running } else { selected(t.c) }
+    t.prec = NONE
+    t
+}
+
+fn add(m: M, s: S, log: str, k: u64, mut to: Vec<S>) {
+    if !same(s.c, log, k) { return }
+    let t = rest(m, s)
+    for i in 0..to.len() { if to[i] == t { return } }
+    to.push(t)
+}
+
+fn begin(m: M) -> S {
+    let all: Vec<S> = []
+    verify.Model.init(m, mut all)
+    all[0]
+}
+
+fn show_event(log: str, k: u64) -> str {
+    let out = ""
+    for i: u64 in 0..EVENT { out = "${out} ${num(log, k + i)}" }
+    out
+}
+
+/// The first event the model can't explain, or the number of them.
+fn follow(m: M, log: str, loud: bool) -> bool {
+    let now: Vec<S> = [begin(m)]
+    let events = log.len() / EVENT
+    for n: u64 in 0..events {
+        let k = n * EVENT
+        let what = num(log, k)
+        if what == 5u8 {
+            now = [begin(m)]
+            continue
+        }
+        let usb = num(log, k + 1u64) != 0u8
+        let cut = num(log, k + 2u64) != 0u8
+        let op = if what == 0u8 { Op.Keep { usb } } else if what == 1u8 { Op.Back { usb } } else { Op.Install { x: what - 2u8, usb } }
+        let to: Vec<S> = []
+        for i in 0..now.len() {
+            let s = now[i]
+            let w: Vec<I> = []
+            let does = script(m, s, s.c, op, mut w)
+            // The menu throws an old unpacked update away before it asks anything.
+            if !does {
+                add(m, s, log, k, mut to)
+                let t = s
+                t.c[INC.to_u64()] = 0u8
+                if !usb || what > 2u8 { add(m, t, log, k, mut to) }
+                // Over USB the build is on the card before anything is refused.
+                t.c[INC.to_u64()] = 2u8
+                if usb && what > 2u8 { add(m, t, log, k, mut to) }
+                continue
+            }
+            let t = s
+            if cut { add(m, t, log, k, mut to) }
+            for j in 0..w.len() {
+                t = apply(m, t, w[j])
+                if cut { add(m, t, log, k, mut to) }
+            }
+            if !cut { add(m, t, log, k, mut to) }
+        }
+        if to.len() == 0 {
+            if loud {
+                let _a = dbg("event ${n}: op=${what} usb=${usb} cut=${cut}")
+                if n > 0u64 { let _b = dbg("  before: ${show_event(log, k - EVENT)}") }
+                let _c = dbg("  after:  ${show_event(log, k)}")
+            }
+            return false
+        }
+        now = to
+    }
+    true
+}
+
+/// How many of the logs a model with rule `how` left out can't explain.
+pub fn refused(count: u32, how: u8, loud: bool) -> u32 {
+    let bad = 0u32
+    for n: u32 in 0u32..count {
+        if !follow(rules(how), recorded(n), loud && bad < 4u32) { bad = bad + 1u32 }
+    }
+    let _x = dbg("rule ${how} left out: ${bad} of ${count} refused")
+    bad
+}

@@ -1,0 +1,11 @@
+birdapp	1
+id	halcyon
+number	1
+version	0.1
+name	Halcyon
+about	One small island that grows into the menu
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	HALCYON
+menu	1
