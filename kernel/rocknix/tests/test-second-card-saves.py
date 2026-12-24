@@ -288,10 +288,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     fresh()
     code, text, left = choose("SNES/.sd2/snes/Late.sfc")
-    assert code == 1 and "SECOND CARD IS NOT IN" in text and not left
+    assert code == 76 and "SECOND CARD IS NOT IN" in text and not left
     (tmp/"disk").touch()
     code, text, left = choose("SNES/.sd2/snes/Late.sfc")
-    assert code == 1 and "NOT FOUND ON THE CARD" in text and not left
+    assert code == 76 and "NOT FOUND ON THE CARD" in text and not left
     (tmp/"two/snes").mkdir()
     (roms/"SNES/.sd2/snes").symlink_to(tmp/"two/snes")
     put(tmp/"late", "game")
@@ -302,6 +302,6 @@ with tempfile.TemporaryDirectory() as tmp:
     (tmp/"attach").write_text("#!/bin/sh\nexec sleep 25\n")
     began = time.monotonic()
     code, text, left = choose("SNES/.sd2/snes/Late.sfc")
-    assert code == 1 and "NO ANSWER FROM CARD 2" in text and not left, (code, text)
+    assert code == 76 and "NO ANSWER FROM CARD 2" in text and not left, (code, text)
     assert 1 <= time.monotonic() - began < 10
 print("PASS saves of games on a second card")

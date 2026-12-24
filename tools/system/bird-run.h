@@ -25,6 +25,7 @@
 #include <sys/wait.h>
 
 #define DECLINED 75
+#define TOLD 76     /* it can not start, and the screen has said why */
 #ifndef DATA
 #define DATA "/storage/bird-data"
 #endif
@@ -1394,7 +1395,7 @@ static int song_refused(const char *request)
                                        "IT NEEDS ITS GAME, AND THE SAME\nEMULATOR AS WHEN YOU KEPT IT.", NULL });
     if (pid > 0)
         waitpid(pid, NULL, 0);
-    return 1;
+    return TOLD;
 }
 
 static int run_game(const char *request)
@@ -1406,7 +1407,7 @@ static int run_game(const char *request)
     bool wanted = requested(&g, request);
     if (wanted && !second_ready(g.path)) {
         unlink(request);
-        return 1;
+        return TOLD;
     }
     /* No other runner knows songs, so from here on nothing is declined. */
     if (*g.song && !(wanted && filled(g.path)))
@@ -1417,7 +1418,7 @@ static int run_game(const char *request)
     }
     if (!request_parts(&g)) {
         unlink(request);
-        return 1;
+        return TOLD;
     }
     if (!wanted || !provider(&g) || !named(&g, &t))
         return *g.song ? song_refused(request) : DECLINED;

@@ -887,7 +887,8 @@ port_notice() {
 
 # A game that fails as it starts leaves only the menu, with no word why. Say so.
 # RetroArch exits 1 when it can't load a file, and 132 to 139 are crashes. A
-# game that played longer than this, or that was stopped, returns as before.
+# game that played longer than this, or that was stopped, returns as before, and
+# so does 76: a card or part is missing and bird-scope has said it (bird-run.h).
 GAME_NOTICE_PROGRAM=${BIRD_GAME_NOTICE_PROGRAM:-/usr/bin/bird-ask}
 game_notice() { # result kind seconds
 	case "$2:$1" in [1245]:1|[1245]:13[24569]) ;; *) return 0 ;; esac
