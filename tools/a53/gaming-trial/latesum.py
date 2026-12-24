@@ -17,7 +17,7 @@ def read(d):
             else: o['change'].append(c-p)
     gap = lambda a, b: [y-x for x, y in zip(f, f[1:]) if a/1e6 <= x < b/1e6]
     g, s = gap(*d['run']), gap(*d['spike']); o['flips'] = len(g); o['late'] = sum(x > 25 for x in g); o['p99'] = sorted(g)[int(len(g)*.99)] if g else 0; o['burst'] = sum(x > 25 for x in s)
-    o['sound'] = d['sound'] if isinstance(d['sound'], dict) else {}; m = re.search(r'delay (\d+) us, slowest frame (\d+) us, lead (\d+) us, late flips (\d+)(.*)', ' '.join(d['exec'])); o['pace'] = m and [int(x) for x in m.groups()[:4]]+[m[5].strip(', ')]
+    o['sound'] = d['sound'] if isinstance(d['sound'], dict) else {}; m = re.search(r'delay (-?\d+) us, slowest frame (\d+) us, lead (\d+) us, late flips (\d+)(.*)', ' '.join(d['exec'])); o['pace'] = m and [int(x) for x in m.groups()[:4]]+[m[5].strip(', ')]
     return o
 for name in sys.argv[1:]:
     for l in open(name):
@@ -36,9 +36,10 @@ for game, arms in R.items():
     for arm, a in arms.items():
         if arm == 'off': continue
         why = []; k = 'change' if arm in ('hidden', 'both') else 'press'; x, y = all_(base, k), all_(a, k); gain = S.median(x)-S.median(y) if x and y else None
-        if gain is None: why.append('no answer seen')
+        if arm == 'sound': pass   # heard sooner, not seen sooner
+        elif gain is None: why.append('no answer seen')
         elif gain < (8 if k == 'change' else 3): why.append('gains too little')
-        if x and y and sorted(y)[int(len(y)*.9)] > sorted(x)[int(len(x)*.9)]: why.append('slowest tenth is slower')
+        if arm != 'sound' and x and y and sorted(y)[int(len(y)*.9)] > sorted(x)[int(len(x)*.9)]: why.append('slowest tenth is slower')
         if most(a, 'p99') > max(17.0, most(base, 'p99')): why.append('p99 over a refresh')
         if sum(o['late'] for o in a) > sum(o['late'] for o in base)+1: why.append('more late pictures')
         if most(a, 'burst') > most(base, 'burst')+1: why.append('worse in the burst')

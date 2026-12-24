@@ -2,6 +2,7 @@
 # Runs as PID 1's only job in the press-to-sound guest (tools/cloud/press_guest.py).
 # Each line of "cases": NAME ra MS [VAR=VALUE...]            RetroArch at audio_latency MS
 #                       NAME sdl RATE SAMPLES [VAR=VALUE...] an SDL game
+#                       - headset                            one is connected, the speaker still plays
 #                       - load                               a busy loop and card writes from here on
 # Prints "CASE NAME: " and the JSON of tools/a53/press-sound.c.
 set -u
@@ -26,6 +27,12 @@ until pactl get-default-sink 2>/dev/null | grep -q 5096000; do sleep .1; done
 
 while read -r name what first rest; do
     case $what in
+        headset)
+            speaker=$(pactl get-default-sink)
+            pactl load-module module-null-sink sink_name=bluez_output.test >/dev/null
+            until pactl list short sinks | grep -q bluez_output; do sleep .1; done
+            pactl set-default-sink "$speaker"
+            continue ;;
         load)
             while :; do :; done &
             while :; do dd if=/dev/zero of=/storage/busy bs=256k count=8 conv=fsync 2>/dev/null; done &

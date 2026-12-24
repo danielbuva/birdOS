@@ -1,9 +1,9 @@
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -672,6 +672,19 @@
+@@ -692,6 +692,19 @@
+       bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
+    else if (ready < 0)
        bird_pace.blind = true;
-    }
-    return fence;
 +}
 +
 +/* A run whose picture is the one before (video_driver.c, bird_repeat). Only
@@ -20,14 +20,6 @@
  }
  
  static void gfx_ctx_drm_swap_buffers(void *data)
-@@ -730,6 +743,7 @@
-    drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
-    queued                = bird_pace_now();
-    fence                 = drm->waiting_for_flip ? bird_pace_queued(drm->next_bo) : -1;
-+   bird_pace_new(&bird_pace);
- 
-    /* Triple-buffered page flips */
-    if (     max_swapchain_images >= 3
 --- a/gfx/drivers/gl3.c
 +++ b/gfx/drivers/gl3.c
 @@ -738,6 +738,10 @@
