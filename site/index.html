@@ -436,7 +436,7 @@
       <span class="after"><a href="#q-write">Didn't work?</a></span></li>
     <li><strong>Start</strong>: with the console off, put the birdOS card in slot TF1 (if another card is there, take it out and keep it) and leave the second slot empty. Turn it on. When you see the menu, it is ready.
       <span class="after"><a href="#q-start">Didn't work?</a></span></li>
-    <li><strong>Add your games</strong>: choose Quit, then Shutdown. Put the card in the computer, open the BIRD-DATA drive, and copy each game into its system's folder under <em>ROMS</em>.
+    <li><strong>Add your games</strong>: choose Quit, then Shutdown. Put the card in the computer, open the BIRD-DATA drive (<a class="after" href="#q-drive">not there?</a>), and copy each game into its system's folder under <em>ROMS</em>.
       <details id="folders"><summary>Which folder?</summary><div id="folder-list"></div></details>
       Games on a second card? Copy them from it to BIRD-DATA; birdOS reading a card in the second slot has not been tried yet.
       Leave the BIRD drive alone. Eject, put the card back, turn it on: your games are under Play.
@@ -472,15 +472,15 @@
       <ol><li>Choose Quit, then Shutdown, and put the card in the computer. If it asks to repair or format, say no.</li>
         <li>Copy the update file to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
         <li>Start the handheld and choose Manage &gt; Software &gt; Updates.</li></ol>
-      <p><strong>Didn't work?</strong> Check it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. Then report a problem. Don't rewrite the card for this.</p></details>
+      <p><strong>Didn't work?</strong> Check it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. Then <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>. Don't rewrite the card for this.</p></details>
     <details class="q" id="q-worked" data-after><summary>It worked before and now it doesn't start</summary>
-      <ol><li>Copy your games and saves off the card first (Quit, then Shutdown, if the menu still comes up; say no to repair or format; use BIRD-DATA only; eject). If the drive can't be read, stop and report a problem.</li>
+      <ol><li>Copy your games and saves off the card first (Quit, then Shutdown, if the menu still comes up; say no to repair or format; use BIRD-DATA only; eject). If the drive can't be read, stop and <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>.</li>
         <li>If it started failing after an update, go back: hold L2 and R2 while it starts.</li>
         <li>Only then <a href="#make">make the card again</a>.</li></ol></details>
     <details class="q" id="q-change" data-after><summary>I left something out, or want to change the card</summary>
       <p id="change-add">The home screen is changed on the handheld, under Manage &gt; Appearance &gt; Home tiles.</p>
       <p>For the rest, you make a new card. Copy your saves off first.</p>
-      <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive (games and saves) to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and report a problem.</li>
+      <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive (games and saves) to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">report a problem</a>.</li>
         <li>Open your saved link, or <a href="#make">pick again</a>.</li>
         <li><a href="#install">Download, and write the card</a>.</li>
         <li>Copy your files back to BIRD-DATA, eject, and set your settings and favorites again.</li></ol></details>
@@ -2292,7 +2292,7 @@
       .then(function () {
         b.textContent = "Copied";
         say("Link copied. " + (!offer.download ? "Your choices are in this link. There is nothing to download yet." :
-          phone ? "Open this link on a computer to download." : "It opens this page with your choices."));
+          phone ? "Send it to yourself, for example by email, and open it on a computer to download." : "It opens this page with your choices."));
       }, function () { b.textContent = "Copy the address bar"; })
       .then(function () { setTimeout(function () { b.textContent = shareText; }, 1800); });
   }
