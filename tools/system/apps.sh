@@ -143,7 +143,7 @@ kiosk() (
     xdg=$sdk/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
     wayland-scanner server-header "$xdg" xdg-shell-protocol.h
     wayland-scanner client-header "$xdg" xdg-shell-client-protocol.h
-    libs=(wlroots-0.19 wayland-server xkbcommon)
+    libs=(wlroots-0.19 wayland-server xkbcommon libinput)
     flags=$(pkg-config --cflags --libs "${libs[@]}")
     # Keep the launcher's freestanding objects separate from the kiosk.
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=c11 -ffunction-sections -fdata-sections \

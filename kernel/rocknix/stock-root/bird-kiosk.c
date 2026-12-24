@@ -24,7 +24,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <pthread.h>
+#include <linux/input-event-codes.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -55,6 +55,7 @@
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "bird-kiosk-keys.h"
 #include "bird-kiosk-pace.h"
 
 #define PANEL_OUTPUT "DSI-1"
@@ -354,41 +355,40 @@ static void keyboard_destroy(struct wl_listener *listener, void *data) {
 	free(keyboard);
 }
 
-/* Compiling the fixed keymap takes about 17 ms on this device. Every keyboard
- * uses the same one, so compile it once, beside the display's own start. */
-static struct {
-	pthread_t thread;
-	bool started, finished;
-	struct xkb_keymap *map;
-} keymap;
+static struct xkb_keymap *keymaps[2];	/* the few keys, all of them */
 
-static void *keymap_compile(void *unused) {
-	(void)unused;
+static struct xkb_keymap *keymap_get(bool all) {
+	if (keymaps[all])
+		return keymaps[all];
 	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 	if (context)
-		keymap.map = xkb_keymap_new_from_names(context, NULL,
-			XKB_KEYMAP_COMPILE_NO_FLAGS);
+		keymaps[all] = all ?
+			xkb_keymap_new_from_names(context, NULL,
+				XKB_KEYMAP_COMPILE_NO_FLAGS) :
+			xkb_keymap_new_from_string(context, few_keys,
+				XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
 	xkb_context_unref(context);
-	return NULL;
+	return keymaps[all];
 }
 
-static void keymap_start(void) {
-	/* Termination belongs to the display's event loop. */
-	sigset_t all, old;
-	sigfillset(&all);
-	pthread_sigmask(SIG_SETMASK, &all, &old);
-	keymap.started = pthread_create(&keymap.thread, NULL, keymap_compile,
-		NULL) == 0;
-	pthread_sigmask(SIG_SETMASK, &old, NULL);
-}
+/* From libinput.h and wlr/backend/libinput.h, which this file's own sysroot lacks. */
+struct libinput_device;
+bool wlr_input_device_is_libinput(struct wlr_input_device *device);
+struct libinput_device *wlr_libinput_get_device_handle(struct wlr_input_device *device);
+int libinput_device_keyboard_has_key(struct libinput_device *device, uint32_t code);
 
-static struct xkb_keymap *keymap_get(void) {
-	if (!keymap.finished) {
-		if (!keymap.started || pthread_join(keymap.thread, NULL) != 0)
-			keymap_compile(NULL);
-		keymap.finished = true;
-	}
-	return keymap.map;
+/* Does the keyboard have a key that the short keymap leaves out? */
+static bool needs_all(struct wlr_input_device *device) {
+	struct xkb_keymap *few = keymap_get(false);
+	if (!few || !wlr_input_device_is_libinput(device))
+		return true;
+	struct libinput_device *keys = wlr_libinput_get_device_handle(device);
+	/* An X keycode is the kernel's plus 8, up to 255. */
+	for (uint32_t key = KEY_ESC; key + 8 <= 255; key++)
+		if (libinput_device_keyboard_has_key(keys, key) == 1 &&
+				!xkb_keymap_key_get_name(few, key + 8))
+			return true;
+	return false;
 }
 
 static void new_input(struct wl_listener *listener, void *data) {
@@ -403,8 +403,9 @@ static void new_input(struct wl_listener *listener, void *data) {
 	keyboard->kiosk = kiosk;
 	keyboard->keyboard = wlr_keyboard_from_input_device(device);
 
-	if (keymap_get())
-		wlr_keyboard_set_keymap(keyboard->keyboard, keymap_get());
+	struct xkb_keymap *keymap = keymap_get(needs_all(device));
+	if (keymap)
+		wlr_keyboard_set_keymap(keyboard->keyboard, keymap);
 	wlr_keyboard_set_repeat_info(keyboard->keyboard, 25, 600);
 
 	keyboard->modifiers.notify = keyboard_modifiers;
@@ -834,7 +835,6 @@ int main(void) {
 	kiosk.commit_lead_ms =
 		kiosk_commit_lead_ms(getenv("BIRD_KIOSK_COMMIT_LEAD_MS"));
 	unlink(kiosk.ready_path);
-	keymap_start();
 
 	kiosk.display = wl_display_create();
 	if (!kiosk.display)

@@ -499,6 +499,9 @@ real game, so its window is PPSSPP's own.
 1. The owner opens the display socket, so a Wayland program starts beside the
    kiosk instead of after it. The kiosk also compiles its keymap once, in a
    thread, instead of once for each of three keyboards.
+   Since then (on main or a branch, in no build) it hands out a keymap of 13 keys
+   until a keyboard with others comes: the full one costs 17 ms to compile, and each
+   program parses its 65 KB again before its window ([bird-kiosk-keys.h](../kernel/rocknix/stock-root/bird-kiosk-keys.h)).
 2. DraStic has a native owner. Its starter no longer reads `/etc/profile`, and
    kills the key mapper instead of waiting out its 1 s sleep.
 3. Mesa built every GLSL built-in function before looking in its disk cache:
