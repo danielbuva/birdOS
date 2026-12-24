@@ -473,9 +473,8 @@ struct ui_resume_state {
     u32 selection;
     /* Low bits of the catalogue identity the indexes refer to. */
     u32 catalog_tag;
-    /* menu_hidden in two halves, so rows this card leaves out never flash. */
-    u32 hidden_low;
-    u32 hidden_high;
+    /* menu_hidden in words, so rows this card leaves out never flash. */
+    u32 hidden[4];
     /* The installed apps whose node numbers this record uses. */
     u32 app_rows_tag;
     u32 favorite_exit;
@@ -3227,8 +3226,10 @@ static void choices_behind(u32 *under_view, u32 *under_selection);
 static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
     state->catalog_tag = (u32)catalog.id_a;
-    state->hidden_low = (u32)menu_hidden;
-    state->hidden_high = (u32)(menu_hidden >> 32);
+    state->hidden[0] = (u32)menu_hidden;
+    state->hidden[1] = (u32)(menu_hidden >> 32);
+    state->hidden[2] = (u32)(menu_hidden >> 64);
+    state->hidden[3] = (u32)(menu_hidden >> 96);
     state->app_rows_tag = app_rows_tag;
     state->favorite_exit = favorite_exit;
     state->language = language;
@@ -3515,7 +3516,7 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     struct ui_resume_state state;
     long fd = fixed_open(UI_RESUME_PATH, O_RDONLY);
     long count;
-    u64 hidden;
+    menu_mask hidden;
     if (fd < 0) return 0;
     count = sys_read((int)fd, &state, sizeof(state));
     sys_close((int)fd);
@@ -3525,9 +3526,10 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     /* Indexes into a different card catalogue are meaningless. */
     if (state.catalog_tag != (u32)catalog.id_a && state.view != VIEW_MENU)
         goto invalid;
-    hidden = (u64)state.hidden_high << 32 | state.hidden_low;
-    if (MENU_NODE_COUNT - MENU_ROOTS < 64U &&
-        hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 63U)) goto invalid;
+    hidden = (menu_mask)((u64)state.hidden[3] << 32 | state.hidden[2]) << 64 |
+             ((u64)state.hidden[1] << 32 | state.hidden[0]);
+    if (MENU_NODE_COUNT - MENU_ROOTS < 128U &&
+        hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 127U)) goto invalid;
     if (!tiles_are_valid(state.home_tile)) goto invalid;
     if (state.lock > MENU_LOCK_KIDS) goto invalid;
     menu_lock = state.lock;
