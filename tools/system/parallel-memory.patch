@@ -8,7 +8,7 @@ which of the two kinds of palette is set.
 Memory: numbers a game may set to anything were used as they came. Random lists of commands
 under AddressSanitizer stopped 22 of 230 runs of the ordinary drawing program and 99 of 280 of
 the one for flat pictures, by writing or reading past the console's memory, the texture memory
-or a texture's own. With this none of 2,000 does. Loads end where the memory ends, a texture that
+or a texture's own. With this none of 2,800 does. Loads end where the memory ends, a texture that
 runs over the end of the texture memory goes on at its start, formats and sizes that don't
 exist become the ones the chip takes them for, and a texture dropped from the list isn't used
 again as the second one.
@@ -19,11 +19,16 @@ again, for every picture of the film. The game crashed on C 44 seconds after its
 emulator made for build 20 (December 24, 2026); that this was the reason is likely, not shown.
 Full brightness came out black there as well.
 
+Yoshi's Story puts its picture together in a second one with a byte for each point. glN64 took
+every rectangle of this game for such a copy, moved bytes in memory and drew nothing. Now, as in
+GLideN64, only one that goes to a picture of that kind is copied, within the memory. On C the
+game had striped walls and black places with the emulator made for build 20.
+
 Also: a row's words are turned round by the sum the chip keeps for it, only the part of a row
 that was loaded is written, and a tile's own masks are kept, which an earlier texture's size
 had cut for good.
 
-Mostly taken over from GLideN64 (gDP.cpp, TextureSizes.cpp, GPL-2.0-or-later), a copy of which
+Mostly taken over from GLideN64 (gDP.cpp, TextureSizes.cpp, TexrectSpecial.c, GPL-2.0), a copy of which
 is in the same archive. Pictures of tools/cloud/check-n64-drawing.py, check-n64-sprites.py,
 check-n64-commands.py and check-n64-microcodes.py: no cell worse.
 
@@ -62,6 +67,81 @@ index a876861..5fb19b6 100644
     if (r < 0)
        r = 0;
     if (g < 0)
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index c046d16..6148af3 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -744,34 +744,40 @@ bool texturedRectCopyToItself(const struct TexturedRectParams * _params)
+ 	return texturedRectDepthBufferCopy(_params);
+ }
+ 
++/* Yoshi's Story puts its picture together in a second one with a byte for each point, and
++ * reads it back from memory. Only such a rectangle is copied there, the others are drawn. */
+ static bool texturedRectBGCopy(const struct TexturedRectParams *_params)
+ {
+-   uint8_t *texaddr, *fbaddr;
+-   uint32_t y, width, tex_width, uly, lry;
+-   float flry;
+-	if (GBI_GetCurrentMicrocodeType() != S2DEX)
+-		return false;
++   float flry = _params->lry;
++   uint32_t y, width, tex_width, uly, lry, src, dst;
++
++   if (gDP.colorImage.size > G_IM_SIZ_8b)
++      return false;
++   if (_params->lrx <= _params->ulx || _params->lry <= _params->uly)
++      return true;
+ 
+-	flry = _params->lry;
+-	if (flry > gDP.scissor.lry)
+-		flry = gDP.scissor.lry;
++   if (flry > gDP.scissor.lry)
++      flry = gDP.scissor.lry;
+ 
+-	width = (uint32_t)(_params->lrx - _params->ulx);
+-	tex_width = gSP.textureTile[0]->line << 3;
+-	uly = (uint32_t)_params->uly;
+-	lry = flry;
++   width     = (uint32_t)(_params->lrx - _params->ulx);
++   tex_width = gSP.textureTile[0]->line << 3;
++   uly       = (uint32_t)_params->uly;
++   lry       = (uint32_t)flry;
+ 
+-	texaddr = gfx_info.RDRAM + gDP.loadInfo[gSP.textureTile[0]->tmem].texAddress + tex_width*(uint32_t)_params->ult + (uint32_t)_params->uls;
+-	fbaddr = gfx_info.RDRAM + gDP.colorImage.address + (uint32_t)_params->ulx;
++   src = gDP.loadInfo[gSP.textureTile[0]->tmem].texAddress + tex_width * (uint32_t)MAX(_params->ult, 0.0f) +
++      (uint32_t)MAX(_params->uls, 0.0f);
++   dst = gDP.colorImage.address + (uint32_t)_params->ulx;
+ 
+-	for (y = uly; y < lry; ++y)
++   for (y = uly; y < lry; ++y)
+    {
+-		uint8_t *src = texaddr + (y - uly) * tex_width;
+-		uint8_t *dst = fbaddr + y * gDP.colorImage.width;
+-		memcpy(dst, src, width);
+-	}
+-	FrameBuffer_RemoveBuffer(gDP.colorImage.address);
+-	return true;
++      const uint32_t from = src + (y - uly) * tex_width;
++      const uint32_t to   = dst + y * gDP.colorImage.width;
++
++      if (from < RDRAMSize && to < RDRAMSize)
++         memmove(gfx_info.RDRAM + to, gfx_info.RDRAM + from, MIN(width, RDRAMSize - MAX(from, to)));
++   }
++   FrameBuffer_RemoveBuffer(gDP.colorImage.address);
++   return true;
+ }
+ 
+ static bool texturedRectPaletteMod(const struct TexturedRectParams *_params)
+@@ -781,6 +787,8 @@ static bool texturedRectPaletteMod(const struct TexturedRectParams *_params)
+    uint8_t envr, envg, envb, prmr, prmg, prmb;
+ 	if (gDP.scissor.lrx != 16 || gDP.scissor.lry != 1 || _params->lrx != 16 || _params->lry != 1)
+ 		return false;
++	if (gDP.colorImage.address + 32 > RDRAMSize)
++		return true;
+ 	envr = (uint8_t)(gDP.envColor.r * 31.0f);
+ 	envg = (uint8_t)(gDP.envColor.g * 31.0f);
+ 	envb = (uint8_t)(gDP.envColor.b * 31.0f);
 diff --git a/gles2n64/src/Textures.c b/gles2n64/src/Textures.c
 index c579f55..dff5190 100644
 --- a/gles2n64/src/Textures.c
