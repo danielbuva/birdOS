@@ -107,6 +107,8 @@ left is reading fewer bytes, in longer runs, while something else happens.
    | Second start | 499 | 448 | 242 |
    | Pressed as `unpack` and `last` begin, another game played last | 1296 | 1434 | 779 |
 
+   Which blocks of a program [laid out by use](../tools/system/start-order.awk) count is worked out from its sections at each
+   build, by [start-blocks.py](../tools/system/start-blocks.py). It stops the build if a new version has left its list behind.
    `unpack` takes 0.9 to 1.0 s and `last` 0.3 to 0.5 s. `last` ends within 1 ms of a game's start. `unpack`
    goes on for what the game itself needs next and ends before its first frame. Nothing is left running.
 
