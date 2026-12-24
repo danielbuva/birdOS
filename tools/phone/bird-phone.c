@@ -647,8 +647,7 @@ static int ask(const char *path)
         }
         was_ready = wifi.ready;
         if (redraw) {
-            for (int i = 0; i < 8; i++)
-                opened |= seal.clients[i].name[0] != 0;
+            opened |= seal.clients[0].name[0] != 0;
             if (!wifi.ready) {
                 kit_page(form.title);
                 kit_text(50, 200, 3, KIT_TEXT, "Connecting to Wi-Fi...");
@@ -715,12 +714,11 @@ static int serve_form(const char *path)
             fflush(stdout);
         }
         was_ready = wifi.ready;
-        for (int i = 0; serving && !told_phone && i < 8; i++)
-            if (seal.clients[i].name[0]) {
-                told_phone = true;
-                puts("phone");
-                fflush(stdout);
-            }
+        if (serving && !told_phone && seal.clients[0].name[0]) {
+            told_phone = true;
+            puts("phone");
+            fflush(stdout);
+        }
         memcpy(all, set, sizeof(set));
         all[HTTP_CONNS + 2] = (struct pollfd){STDIN_FILENO, POLLIN, 0};
         if (poll(all, HTTP_CONNS + 3, -1) < 0) {

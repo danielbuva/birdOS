@@ -240,6 +240,29 @@ each core's own objects at the end of its build.
 On main, in no build yet. Owed on a handheld: B's measurement of the whole block, then
 the time to load a Dreamcast and a PlayStation game with both cores.
 
+## Dreamcast: sound channels and display lists
+
+Two functions run in every Dreamcast game on its busiest thread. In a fight of Soulcalibur
+sound took 5.9% of that thread and display lists 4.3% (measured on A, with what belongs to them).
+The loop above built 121 forms of the first and 38 of the second:
+
+| | Before | After (estimates) |
+| --- | ---: | ---: |
+| One sample of the sound chip, about 12 of 64 channels playing | 2,795 cycles | 1,560 |
+| 32 bytes of a display list | 47 cycles | 31 |
+
+What pays in [the channels](../tools/system/flycast-voices.patch): a word with one bit for each
+playing channel instead of a look at all 64, volumes kept until the envelope moves, an envelope as one
+addition with an end, and no call when nothing changes. In
+[the lists](../tools/system/flycast-lists.patch): one comparison for three rare cases, the whole
+function in the place that translated code calls, and variables reached without the library's table of
+addresses.
+
+[check-flycast-fast.py](../tools/cloud/check-flycast-fast.py) runs old and new side by side with random
+registers, lists and saved states. A Dreamcast program that plays random notes and sends random
+lists gave the same sound and the same saved state in the whole core, apart from the pointers in it that
+move at every start (all emulated). In no build yet. Owed: B's measurement, then Soulcalibur's fight.
+
 ## A kernel for this processor only
 
 `only_a53=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no build**.

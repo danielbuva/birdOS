@@ -53,6 +53,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         make_card(tmp / "storage")
+        extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
+        if extra.exists():
+            subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
         battery = tmp / "sys/class/power_supply/battery"
         battery.mkdir(parents=True)
         (battery / "capacity").write_text("64\n")
