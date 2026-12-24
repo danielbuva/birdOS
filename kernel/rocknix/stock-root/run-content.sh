@@ -103,7 +103,8 @@ retroarch_save_profile() {
 		# its new build can misread older states (state-formats.tsv).
 		local LC_ALL=C format=1 parent
 		case $RAD_CORE in
-			*) ;;
+			# ParaLLEl N64 took this name over from a core with other states.
+			mupen64plus_next) format=2 ;;
 		esac
 		RAD_SAVE=$RAD_DATA/Saves/${RAD_CORE}_p2/$RAD_TITLE
 		RAD_STATE=$RAD_DATA/States/${RAD_CORE}_p2_s$format/$RAD_TITLE
@@ -140,6 +141,47 @@ retroarch_save_profile() {
 			printf '%s\n' 'core_info_cache_enable = "false"' || return 1
 		fi
 	} >"$RAD_APPEND" || return 1
+}
+
+# The other cores a folder's games can be played with, beside rocknix_tuple's.
+# Each starts the same files and keeps saves of its own (docs/MENU.md, Emulator
+# and power). The native owner's table and the menu's are generated from this.
+other_cores() {
+	case $1 in
+		GB|GBC) echo mgba ;;
+		MD|SEGACD) echo picodrive ;;
+		MS) echo 'genesis_plus_gx picodrive' ;;
+		GG) echo genesis_plus_gx ;;
+		MAME) echo fbneo ;;
+		FBNEO|CPS1|CPS2|NEOGEO) echo mame2003_plus ;;
+	esac
+}
+
+# The core the player chose for this game, or else for its system, when it is one
+# the folder offers, is installed, saves are kept per core and nobody is linked.
+# Else the given one.
+chosen_core() {
+	local content=$1 default=$2 root=${BIRD_RETROARCH_ROOT:-} folder address core power game=- system=-
+	local file=$root/storage/bird-data/Bird/state/play-choices
+	folder=${content#/storage/roms/}
+	folder=${folder%%/*}
+	# Two handhelds that play together (docs/NETPLAY.md) need the same core.
+	if [ -f "$file" ] && [ -f "$root/storage/bird-data/Bird/state/save-profile" ] &&
+		[ ! -e "${BIRD_NETPLAY_DIR:-$root/run/bird/netplay}/args" ]; then
+		while IFS=$'\t' read -r address core power || [ -n "$address" ]; do
+			case $address in
+				"$content") game=${core:--} ;;
+				"system:$folder") system=${core:--} ;;
+			esac
+		done <"$file"
+		[ "$game" != - ] || game=$system
+		case " $(other_cores "$folder") " in
+			*" $game "*)
+				[ ! -s "$root/usr/lib/libretro/${game}_libretro.so" ] || default=$game
+				;;
+		esac
+	fi
+	printf '%s\n' "$default"
 }
 
 # Play > Together (docs/NETPLAY.md): bird-link left a session for one game.
@@ -949,6 +991,8 @@ select_display_path() {
 		content:1|content:2|content:4|content:5)
 			read -r BIRD_PLATFORM BIRD_EMULATOR BIRD_CORE < <(rocknix_tuple) ||
 				BIRD_EMULATOR=
+			[ "$BIRD_EMULATOR" != retroarch ] ||
+				BIRD_CORE=$(chosen_core "$HOST_PATH" "$BIRD_CORE")
 			;;
 	esac
 	# A compositor still running from another session keeps its own kind so

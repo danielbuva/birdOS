@@ -95,6 +95,34 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
   The program grows by the code and 200 KB of untouched memory. No index, no file.
 - The slot menu and `tools/frontend/plain.c` have no Search row.
 
+## Emulator and power
+
+Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)). **Start** on a system in Play > Systems, or on a game in any list (also
+Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
+one, which is saved at once. B goes back. The line under the systems list says so.
+
+| Folder | Usual core | Also offered |
+| --- | --- | --- |
+| GB, GBC | gambatte | mgba |
+| MD, SEGACD | genesis_plus_gx | picodrive |
+| MS | gearsystem | genesis_plus_gx, picodrive |
+| GG | gearsystem | genesis_plus_gx |
+| MAME | mame2003_plus | fbneo |
+| FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
+
+The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names. A core that
+isn't on the card is not shown, and a system with one core says **Only one**.
+
+- **Saves.** Each core has its own `Saves/` and `States/` folders, so it never reads what another wrote. A game that goes
+  to the other core starts without the first one's saves, and finds them again after going back. Without managed saves
+  (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
+- **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
+  field by field. A game whose emulator says **As system** follows the system.
+- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`.
+  The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
+- **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
+- A locked menu (Kiosk, Kids) has no such page.
+
 ## Together
 
 On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.

@@ -166,6 +166,15 @@ LOCK MODE	БЛОКИРОВКА
 KIOSK	КИОСК
 KIDS	ДЕТИ
 HOLD L1 L2 R1 R2, SELECT LOCKS	L1 L2 R1 R2, SELECT: ЗАМОК
+EMULATOR	ЭМУЛЯТОР
+AS SYSTEM	КАК СИСТЕМА
+DEFAULT	ОБЫЧНОЕ
+ONLY ONE	ОДИН
+AS IN SETTINGS	КАК В НАСТРОЙКАХ
+AS ITS SYSTEM	КАК У СИСТЕМЫ
+EACH KEEPS ITS OWN SAVES	У КАЖДОГО СВОИ СОХРАНЕНИЯ
+SOME GAMES FAIL ON THE OTHER	НЕ ВСЕ ИГРЫ ПОЙДУТ
+START: EMULATOR, POWER	START: ЭМУЛЯТОР, ПИТАНИЕ
 TOGETHER	ВМЕСТЕ
 UNLOCK CODE	КОД СНЯТИЯ
 CODE	КОД

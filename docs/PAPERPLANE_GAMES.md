@@ -98,7 +98,7 @@ All built for the Cortex-A53 with GCC 14 and glibc 2.41, on Mesa 26.2.4 (ours is
 | --- | --- | --- | --- |
 | N64 | [ParaLLEl N64](https://github.com/libretro/parallel-n64) `7c5fcd0` | Mupen64Plus-Next `7c7f110`, GLideN64 | gln64 plugin, accuracy veryhigh, 640x480 (ours 320x240), Ari64 recompiler, `FORCE_GLES=1`, no patch |
 | Dreamcast | [Flycast VL](https://github.com/libretro/flycast) `4a913e0` | flycast2021 `603814c` | 640x480, synchronous rendering off, DSP off, `-Ofast`, one patch: exact index ranges |
-| PSP | PPSSPP `ad7d299` (v1.20.4-5649), core and standalone | PPSSPP `afbc66a` | 480x272, automatic frame skip 1, simpler effects at low resolution, GPU read-back skipped, 128 ms sound, GPU at top clock |
+| PSP | PPSSPP `ad7d299` (v1.20.4-5649), core and standalone | PPSSPP 2.0.2 (`facf1f4`) in source, 1.20.2 in build 16 | 480x272, automatic frame skip 1, simpler effects at low resolution, GPU read-back skipped, 128 ms sound, GPU at top clock |
 | GBA | gpSP `5819380` | mGBA `0756cfb` | recompiler |
 | SNES | Snes9x `fae2fea` | Snes9x `5a40cd5` | |
 | GB | Gambatte `77f2567` | Gambatte `6924c76` | |

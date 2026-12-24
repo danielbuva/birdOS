@@ -1,0 +1,919 @@
+A game's start does only what a game needs.
+
+- One core description instead of all 35, twice. The rest is read when a menu page or a
+  playlist asks about another core.
+- The core is opened once. It was opened, asked for its name, closed and opened again.
+- Event devices come from bird-dev's records (bird-udev.h) instead of five searches by
+  libudev, which opened about 1,500 files.
+- Keyboard layout tables only with a keyboard that has letters or digits.
+- Letters are drawn when a text needs them, and the font file is mapped, not read four times.
+- Message, indicator and volume icons are loaded when the first one is about to be shown.
+- The microphone's connection to the sound process waits until a core opens a microphone.
+
+docs/GAMING_STACK.md, "What a RetroArch start leaves out". check-input.py proves that
+buttons, pads that come and go, keyboards and mice read as before.
+
+diff --git a/audio/audio_driver.c b/audio/audio_driver.c
+index 3a48623..25857f1 100644
+--- a/audio/audio_driver.c
++++ b/audio/audio_driver.c
+@@ -2443,6 +2443,10 @@ static void mic_driver_microphone_handle_free(retro_microphone_t *microphone, bo
+    /* Do NOT free the microphone handle itself! It's allocated statically! */
+ }
+ 
++/* The driver is a second connection to the sound process. No start needs it:
++ * wait until a core opens a microphone. */
++static bool bird_mic_waits;
++
+ bool microphone_driver_init_internal(void *settings_data)
+ {
+    settings_t *settings   = (settings_t*)settings_data;
+@@ -2460,6 +2464,9 @@ bool microphone_driver_init_internal(void *settings_data)
+       return false;
+    }
+ 
++   if ((bird_mic_waits = !(mic_st->microphone.flags & MICROPHONE_FLAG_ACTIVE)))
++      return true;
++
+    convert_s16_to_float_init_simd();
+    convert_float_to_s16_init_simd();
+    audio_driver_clamp_init_simd();
+@@ -2956,6 +2963,8 @@ retro_microphone_t *microphone_driver_open_mic(const retro_microphone_params_t *
+    { /* If the driver isn't ready to create a microphone... */
+       mic_st->microphone.flags |= MICROPHONE_FLAG_PENDING;
+       RARCH_LOG("[Microphone] Microphone requested before driver context was ready; deferring initialization.\n");
++      if (bird_mic_waits)
++         microphone_driver_init_internal(config_get_ptr());
+    }
+ 
+    return &mic_st->microphone;
+diff --git a/core_info.c b/core_info.c
+index de3f8be..b7c8895 100644
+--- a/core_info.c
++++ b/core_info.c
+@@ -98,6 +98,15 @@ static core_info_state_t core_info_st = {
+    NULL
+ };
+ 
++/* A game needs the description of its own core, not of all 36. A start reads
++ * only that one. The first question about any other core reads the rest. */
++static struct
++{
++   core_info_list_t *list;       /* stays valid after the rest was read */
++   char *info, *cores, *exts;
++   bool hidden, alone;
++} bird_one;
++
+ #ifdef HAVE_CORE_INFO_CACHE
+ /* JSON Handlers START */
+ 
+@@ -2093,7 +2102,8 @@ static core_info_list_t *core_info_list_new(const char *path,
+       const char *exts,
+       bool dir_show_hidden_files,
+       bool enable_cache,
+-      bool *cache_supported)
++      bool *cache_supported,
++      const char *only_core)
+ {
+    size_t i;
+    core_info_t *core_info                       = NULL;
+@@ -2105,6 +2115,19 @@ static core_info_list_t *core_info_list_new(const char *path,
+    if (!path_list)
+       return NULL;
+ 
++   if (only_core)
++   {
++      core_file_path_list_t *cores = path_list->core_list;
++      for (i = 0; i < cores->size; i++)
++         if (string_is_equal(cores->list[i].filename,
++                  path_basename_nocompression(only_core)))
++         {
++            cores->list[0] = cores->list[i];
++            cores->size    = 1;
++            break;
++         }
++   }
++
+    if (!(core_info_list = (core_info_list_t*)malloc(sizeof(*core_info_list))))
+    {
+       core_info_path_list_free(path_list);
+@@ -2429,6 +2452,11 @@ void core_info_deinit_list(void)
+    if (p_coreinfo->curr_list)
+       core_info_list_free(p_coreinfo->curr_list);
+    p_coreinfo->curr_list = NULL;
++   core_info_list_free(bird_one.list);
++   free(bird_one.info);
++   free(bird_one.cores);
++   free(bird_one.exts);
++   memset(&bird_one, 0, sizeof(bird_one));
+ }
+ 
+ bool core_info_init_list(
+@@ -2445,16 +2473,62 @@ bool core_info_init_list(
+                exts,
+                dir_show_hidden_files,
+                enable_cache,
+-               cache_supported)))
++               cache_supported,
++               NULL)))
+       return false;
+    return true;
+ }
+ 
++bool core_info_init_one(const char *path_info, const char *dir_cores,
++      const char *exts, bool dir_show_hidden_files, const char *core_path)
++{
++   bool cache_supported;
++   core_info_state_t *p_coreinfo          = &core_info_st;
++   const char *info = (path_info && *path_info) ? path_info : dir_cores;
++   if (!(p_coreinfo->curr_list = core_info_list_new(dir_cores, info, exts,
++               dir_show_hidden_files, false, &cache_supported, core_path)))
++      return false;
++   if (p_coreinfo->curr_list->count != 1 || !p_coreinfo->curr_list->list[0].path)
++      return true;
++   bird_one.info   = strdup(info);
++   bird_one.cores  = strdup(dir_cores);
++   bird_one.exts   = strdup(exts);
++   bird_one.hidden = dir_show_hidden_files;
++   bird_one.alone  = bird_one.info && bird_one.cores && bird_one.exts;
++   return true;
++}
++
++/* The list a start made already describes this core. */
++bool core_info_describes(const char *core_path)
++{
++   core_info_state_t *p_coreinfo          = &core_info_st;
++   return bird_one.alone && core_path && string_is_equal(
++         path_basename_nocompression(p_coreinfo->curr_list->list[0].path),
++         path_basename_nocompression(core_path));
++}
++
++static void core_info_read_rest(void)
++{
++   bool cache_supported;
++   core_info_list_t *all;
++   core_info_state_t *p_coreinfo          = &core_info_st;
++   if (!bird_one.alone)
++      return;
++   bird_one.alone = false;
++   if (!(all = core_info_list_new(bird_one.cores, bird_one.info, bird_one.exts,
++               bird_one.hidden, false, &cache_supported, NULL)))
++      return;
++   /* The current core's description points into the first list. */
++   bird_one.list         = p_coreinfo->curr_list;
++   p_coreinfo->curr_list = all;
++}
++
+ bool core_info_get_list(core_info_list_t **core)
+ {
+    core_info_state_t *p_coreinfo          = &core_info_st;
+    if (!core)
+       return false;
++   core_info_read_rest();
+    *core = p_coreinfo->curr_list;
+    return true;
+ }
+@@ -2463,6 +2537,7 @@ bool core_info_get_list(core_info_list_t **core)
+ size_t core_info_count(void)
+ {
+    core_info_state_t *p_coreinfo          = &core_info_st;
++   core_info_read_rest();
+    if (p_coreinfo && p_coreinfo->curr_list)
+       return p_coreinfo->curr_list->count;
+    return 0;
+@@ -2492,11 +2567,13 @@ bool core_info_load(const char *core_path)
+    if (!p_coreinfo->curr_list)
+       return false;
+ 
+-   if (!core_info_list_get_info(p_coreinfo->curr_list,
++   if (core_info_list_get_info(p_coreinfo->curr_list,
+             core_info, core_path))
++      return true;
++   if (!bird_one.alone)
+       return false;
+-
+-   return true;
++   core_info_read_rest();
++   return core_info_list_get_info(p_coreinfo->curr_list, core_info, core_path);
+ }
+ 
+ bool core_info_find(const char *core_path,
+@@ -2509,7 +2586,11 @@ bool core_info_find(const char *core_path,
+       return false;
+ 
+    if (!(info = core_info_find_internal(p_coreinfo->curr_list, core_path)))
+-      return false;
++   {
++      core_info_read_rest();
++      if (!(info = core_info_find_internal(p_coreinfo->curr_list, core_path)))
++         return false;
++   }
+ 
+    *core_info = info;
+    return true;
+@@ -2631,6 +2712,7 @@ bool core_info_database_match_archive_member(const char *database_path)
+       return false;
+    path_remove_extension(database);
+    p_coreinfo                     = &core_info_st;
++   core_info_read_rest();
+    if (p_coreinfo->curr_list)
+    {
+       size_t i;
+@@ -2666,6 +2748,7 @@ bool core_info_database_supports_content_path(
+       return false;
+    path_remove_extension(database);
+    p_coreinfo                    = &core_info_st;
++   core_info_read_rest();
+    if (p_coreinfo->curr_list)
+    {
+       size_t i;
+diff --git a/core_info.h b/core_info.h
+index 9745246..790d521 100644
+--- a/core_info.h
++++ b/core_info.h
+@@ -183,6 +183,11 @@ bool core_info_init_list(const char *path_info, const char *dir_cores,
+       const char *exts, bool show_hidden_files,
+       bool enable_cache, bool *cache_supported);
+ 
++/* birdOS: read one core's description, the others when somebody asks. */
++bool core_info_init_one(const char *path_info, const char *dir_cores,
++      const char *exts, bool show_hidden_files, const char *core_path);
++bool core_info_describes(const char *core_path);
++
+ bool core_info_get_list(core_info_list_t **core);
+ 
+ /* Returns number of installed cores */
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+index 7caf3e0..68b6748 100644
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -1005,11 +1005,9 @@ static void *gl3_raster_font_init(void *data,
+             font->gl->ctx_driver->make_current)
+          font->gl->ctx_driver->make_current(false);
+ 
+-   font->atlas      = font->font_driver->get_atlas(font->font_data);
+-
+-   gl3_raster_font_upload_atlas(font);
+-
+-   font->atlas->dirty = false;
++   font->atlas        = font->font_driver->get_atlas(font->font_data);
++   /* The first text that is drawn uploads it. Most games never draw one. */
++   font->atlas->dirty = true;
+    return font;
+ }
+ 
+diff --git a/gfx/drivers_font_renderer/freetype.c b/gfx/drivers_font_renderer/freetype.c
+index b8c2409..cc01447 100644
+--- a/gfx/drivers_font_renderer/freetype.c
++++ b/gfx/drivers_font_renderer/freetype.c
+@@ -20,6 +20,11 @@
+ #include <math.h>
+ #include <ctype.h>
+ 
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
+ #include <ft2build.h>
+ 
+ #include <file/file_path.h>
+@@ -69,6 +74,7 @@ typedef struct freetype_renderer
+    freetype_atlas_slot_t atlas_slots[FT_ATLAS_SIZE]; /* ptr alignment   */
+    freetype_atlas_slot_t* uc_map[0x100];             /* ptr alignment   */
+    void *file_data;                                  /* ptr alignment   */
++   size_t file_mapped;                               /* its length when mapped, 0 when allocated */
+    unsigned max_glyph_width;
+    unsigned max_glyph_height;
+    unsigned usage_counter;
+@@ -93,7 +99,9 @@ static void font_renderer_ft_free(void *data)
+ 
+    if (handle->face)
+       FT_Done_Face(handle->face);
+-   if (handle->file_data)
++   if (handle->file_mapped)
++      munmap(handle->file_data, handle->file_mapped);
++   else if (handle->file_data)
+       free(handle->file_data);
+    handle->file_data = NULL;
+    if (handle->lib)
+@@ -224,7 +232,7 @@ static const struct font_glyph *font_renderer_ft_get_glyph(
+ 
+ static bool font_renderer_create_atlas(ft_font_renderer_t *handle, float font_size)
+ {
+-   unsigned i, x, y;
++   unsigned x, y;
+    unsigned max_width, max_height;
+    unsigned atlas_width, atlas_height;
+    uint8_t *atlas_buffer;
+@@ -263,10 +271,6 @@ static bool font_renderer_create_atlas(ft_font_renderer_t *handle, float font_si
+       }
+    }
+ 
+-   /* Pre-cache the first 256 code points. */
+-   for (i = 0; i < 256; i++)
+-      font_renderer_ft_get_glyph(handle, i);
+-
+    return true;
+ }
+ 
+@@ -399,20 +403,28 @@ fc_done:
+    else
+ #endif
+    {
+-      uint8_t* font_data     = NULL;
+-      int64_t font_data_size = 0;
+-      if (!path_is_valid(font_path))
++      /* Every start opens this 2 MB file four times. Mapped, the four share
++       * one copy and only the pages of the letters that are drawn are read. */
++      struct stat st;
++      int fd = open(font_path, O_RDONLY | O_CLOEXEC);
++      if (fd < 0)
+          goto error;
+-      if (!filestream_read_file(font_path,
+-               (void**)&font_data, &font_data_size))
+-         goto error;
+-      if ((err = FT_New_Memory_Face(handle->lib, (const FT_Byte*)font_data,
+-            (FT_Long)font_data_size, (FT_Long)0, &handle->face)))
++      if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0)
+       {
+-         free(font_data);
+-         goto error;
++         void *map = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
++         if (map != MAP_FAILED)
++         {
++            handle->file_data   = map;
++            handle->file_mapped = st.st_size;
++         }
+       }
+-      handle->file_data = font_data;
++      close(fd);
++      if (!handle->file_data)
++         goto error;
++      if ((err = FT_New_Memory_Face(handle->lib,
++            (const FT_Byte*)handle->file_data,
++            (FT_Long)handle->file_mapped, (FT_Long)0, &handle->face)))
++         goto error;
+    }
+ 
+    if ((err = FT_Select_Charmap(handle->face, FT_ENCODING_UNICODE)))
+diff --git a/gfx/gfx_widgets.c b/gfx/gfx_widgets.c
+index ed06d55..75e1991 100644
+--- a/gfx/gfx_widgets.c
++++ b/gfx/gfx_widgets.c
+@@ -47,6 +47,7 @@
+ 
+ static dispgfx_widget_t dispwidget_st = {0}; /* uint64_t alignment */
+ static uint64_t widget_icon_load_gen  = 0;
++static bool widget_icons_wanted       = false;
+ 
+ /* Recompute the layout variables that depend on whether widget icons
+  * are loaded.  Called from gfx_widgets_layout() during context_reset,
+@@ -1648,6 +1649,44 @@ bool gfx_widgets_visible(void *data)
+    return false;
+ }
+ 
++/* The icons are read and uploaded when the first message, indicator or widget
++ * is about to be drawn. Most games never show one. */
++static void gfx_widgets_load_icons(dispgfx_widget_t *p_dispwidget)
++{
++   static const char
++      *gfx_widgets_icons_names[MENU_WIDGETS_ICON_LAST]         = {
++         "menu_pause.png",
++         "menu_frameskip.png",
++         "menu_rewind.png",
++         "resume.png",
++
++         "menu_hourglass.png",
++         "menu_check.png",
++         "menu_add.png",
++         "menu_exit.png",
++
++         "menu_info.png",
++
++         "menu_achievements.png"
++      };
++   size_t i;
++   bool supports_rgba = (video_driver_get_disp_flags() & VIDEO_FLAG_USE_RGBA);
++
++   widget_icons_wanted = true;
++
++   for (i = 0; i < MENU_WIDGETS_ICON_LAST; i++)
++   {
++      char texpath[PATH_MAX_LENGTH];
++      fill_pathname_join_special(texpath,
++            p_dispwidget->monochrome_png_path,
++            gfx_widgets_icons_names[i],
++            sizeof(texpath));
++      gfx_display_load_icon(texpath, supports_rgba,
++            &p_dispwidget->gfx_widgets_icons_textures[i],
++            widget_icon_load_gen, &widget_icon_load_gen);
++   }
++}
++
+ void gfx_widgets_frame(void *data)
+ {
+    size_t i;
+@@ -1678,6 +1717,17 @@ void gfx_widgets_frame(void *data)
+ 
+    p_dispwidget->gfx_widgets_frame_count++;
+ 
++   if (!widget_icons_wanted)
++   {
++      bool wanted = widgets_is_paused || widgets_is_fastmotion
++            || widgets_is_slowmotion || widgets_is_rewinding
++            || p_dispwidget->current_msgs_size > 0;
++      for (i = 0; i < ARRAY_SIZE(widgets) && !wanted; i++)
++         wanted = widgets[i]->visible && widgets[i]->visible();
++      if (wanted)
++         gfx_widgets_load_icons(p_dispwidget);
++   }
++
+    /* Second-pass icon layout: when async widget icons finish loading,
+     * detect the transition and recompute icon-dependent layout.
+     * Wait until ALL icons are loaded before flipping the flag —
+@@ -2123,28 +2173,11 @@ static void gfx_widgets_context_reset(
+       unsigned width, unsigned height, bool fullscreen,
+       const char *dir_assets, char *font_path)
+ {
+-   /* Icons */
+-   static const char
+-      *gfx_widgets_icons_names[MENU_WIDGETS_ICON_LAST]         = {
+-         "menu_pause.png",
+-         "menu_frameskip.png",
+-         "menu_rewind.png",
+-         "resume.png",
+-
+-         "menu_hourglass.png",
+-         "menu_check.png",
+-         "menu_add.png",
+-         "menu_exit.png",
+-
+-         "menu_info.png",
+-
+-         "menu_achievements.png"
+-      };
+    size_t i;
+-   bool supports_rgba = (video_driver_get_disp_flags() & VIDEO_FLAG_USE_RGBA);
+ 
+    /* Invalidate any in-flight async icon loads */
+    widget_icon_load_gen++;
++   widget_icons_wanted = false;
+ 
+    /* Start with no-icons layout — text positions are correct for
+     * text-only rendering.  When loads complete (immediately on sync
+@@ -2152,19 +2185,6 @@ static void gfx_widgets_context_reset(
+     * non-zero textures and recomputes icon-dependent layout. */
+    p_dispwidget->flags &= ~DISPGFX_WIDGET_FLAG_MSG_QUEUE_HAS_ICONS;
+ 
+-   /* Load icons */
+-   for (i = 0; i < MENU_WIDGETS_ICON_LAST; i++)
+-   {
+-      char texpath[PATH_MAX_LENGTH];
+-      fill_pathname_join_special(texpath,
+-            p_dispwidget->monochrome_png_path,
+-            gfx_widgets_icons_names[i],
+-            sizeof(texpath));
+-      gfx_display_load_icon(texpath, supports_rgba,
+-            &p_dispwidget->gfx_widgets_icons_textures[i],
+-            widget_icon_load_gen, &widget_icon_load_gen);
+-   }
+-
+    for (i = 0; i < ARRAY_SIZE(widgets); i++)
+    {
+       const gfx_widget_t* widget = widgets[i];
+diff --git a/gfx/widgets/gfx_widget_volume.c b/gfx/widgets/gfx_widget_volume.c
+index 76f5455..364006b 100644
+--- a/gfx/widgets/gfx_widget_volume.c
++++ b/gfx/widgets/gfx_widget_volume.c
+@@ -84,6 +84,30 @@ static gfx_widget_volume_state_t p_w_volume_st = {
+    false
+ };
+ 
++static uint64_t volume_icon_load_gen = 0;
++static bool volume_icons_wanted      = false;
++
++/* birdOS shows its own volume bar, so these four are read only if this widget
++ * is ever about to be drawn. */
++static void gfx_widget_volume_load_icons(dispgfx_widget_t *p_dispwidget)
++{
++   size_t i;
++   bool supports_rgba                    = (video_driver_get_disp_flags() & VIDEO_FLAG_USE_RGBA);
++   gfx_widget_volume_state_t *state      = &p_w_volume_st;
++
++   volume_icons_wanted = true;
++
++   for (i = 0; i < ICON_LAST; i++)
++   {
++      char texpath[PATH_MAX_LENGTH];
++      fill_pathname_join_special(texpath,
++            p_dispwidget->monochrome_png_path, ICONS_NAMES[i], sizeof(texpath));
++      gfx_display_load_icon(texpath, supports_rgba,
++            &state->textures[i], volume_icon_load_gen,
++            &volume_icon_load_gen);
++   }
++}
++
+ static void gfx_widget_volume_frame(void* data, void *user_data)
+ {
+    float pure_white[16]             = {
+@@ -134,6 +158,9 @@ static void gfx_widget_volume_frame(void* data, void *user_data)
+          + font_regular->line_centre_offset
+          + font_regular->line_descender;
+ 
++      if (!volume_icons_wanted)
++         gfx_widget_volume_load_icons(p_dispwidget);
++
+       msg[0]                               = '\0';
+       percentage_msg[0]                    = '\0';
+ 
+@@ -346,29 +373,14 @@ static void gfx_widget_volume_layout(
+    }
+ }
+ 
+-static uint64_t volume_icon_load_gen = 0;
+-
+ static void gfx_widget_volume_context_reset(bool is_threaded,
+       unsigned width, unsigned height, bool fullscreen,
+       const char *dir_assets, char *font_path,
+       char* menu_png_path,
+       char* widgets_png_path)
+ {
+-   size_t i;
+-   bool supports_rgba                    = (video_driver_get_disp_flags() & VIDEO_FLAG_USE_RGBA);
+-   gfx_widget_volume_state_t *state      = &p_w_volume_st;
+-
+    volume_icon_load_gen++;
+-
+-   for (i = 0; i < ICON_LAST; i++)
+-   {
+-      char texpath[PATH_MAX_LENGTH];
+-      fill_pathname_join_special(texpath,
+-            menu_png_path, ICONS_NAMES[i], sizeof(texpath));
+-      gfx_display_load_icon(texpath, supports_rgba,
+-            &state->textures[i], volume_icon_load_gen,
+-            &volume_icon_load_gen);
+-   }
++   volume_icons_wanted = false;
+ }
+ 
+ static void gfx_widget_volume_context_destroy(void)
+diff --git a/input/drivers/udev_input.c b/input/drivers/udev_input.c
+index 02cec64..7b2dbe9 100644
+--- a/input/drivers/udev_input.c
++++ b/input/drivers/udev_input.c
+@@ -77,6 +77,7 @@
+ #include "../../retroarch.h"
+ #include "../../verbosity.h"
+ #include "../../bird-input.h"
++#include "../../bird-udev.h"
+ 
+ #if defined(HAVE_XKBCOMMON) && defined(HAVE_KMS)
+ #define UDEV_XKB_HANDLING
+@@ -569,6 +570,7 @@ typedef struct udev_input
+ 
+ #ifdef UDEV_XKB_HANDLING
+    bool xkb_handling;
++   bool xkb_ready;      /* tables made, or no use trying again */
+ #endif
+ 
+    linux_illuminance_sensor_t *illuminance_sensor;
+@@ -3186,6 +3188,22 @@ static int udev_input_add_device(udev_input_t *udev,
+    if (ioctl(fd, EVIOCGNAME(sizeof(device->ident)), device->ident) < 0)
+       device->ident[0] = '\0';
+ 
++#ifdef UDEV_XKB_HANDLING
++   /* birdOS: the layout tables are 31 files and a compiler. Only a keyboard
++    * with letters or digits needs them. Volume, power and lid mean the same
++    * without. */
++   if (     type == UDEV_INPUT_KEYBOARD && udev->xkb_handling && !udev->xkb_ready
++         && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keycaps)), keycaps) != -1)
++   {
++      int key;
++      for (key = KEY_1; key <= KEY_KPDOT && !udev->xkb_ready; key++)
++         if (test_bit(keycaps, key))
++            udev->xkb_ready = true;
++      if (udev->xkb_ready && init_xkb(-1, 0) == -1)
++         RARCH_WARN("[udev] No keyboard layout tables.\n");
++   }
++#endif
++
+    /* UDEV_INPUT_MOUSE may report in absolute coords too */
+    if (type == UDEV_INPUT_MOUSE || type == UDEV_INPUT_TOUCHPAD || type == UDEV_INPUT_TOUCHSCREEN )
+    {
+@@ -4032,32 +4050,20 @@ static float udev_get_sensor_input(void *data, unsigned port, unsigned id)
+ static bool open_devices(udev_input_t *udev,
+       enum udev_input_dev_type type, device_handle_cb cb)
+ {
+-   struct udev_device *dev;
++   unsigned i, count;
++   struct udev_device *found[BIRD_UDEV_MOST];
+    const char             *type_str = g_dev_type_str[type];
+-   struct udev_list_entry     *devs = NULL;
+-   struct udev_list_entry     *item = NULL;
+-   struct udev_enumerate *enumerate = udev_enumerate_new(udev->udev);
+ 
+    RARCH_DBG("[udev] Adding devices of type %u -> \"%s\".\n", type, type_str);
+-   if (!enumerate)
+-      return false;
++   count = bird_udev_find(udev->udev, type_str, found);
+ 
+-   udev_enumerate_add_match_property(enumerate, type_str, "1");
+-   udev_enumerate_add_match_subsystem(enumerate, "input");
+-   udev_enumerate_scan_devices(enumerate);
+-   devs = udev_enumerate_get_list_entry(enumerate);
+-
+-   for (item = devs; item; item = udev_list_entry_get_next(item))
++   for (i = 0; i < count; i++)
+    {
+-      const char *devnode;
+-      const char *name = udev_list_entry_get_name(item);
+-
+-      RARCH_DBG("[udev] Adding device (t%u) \"%s\".\n", type, name);
++      struct udev_device *dev = found[i];
++      const char *devnode     = udev_device_get_devnode(dev);
+ 
+-      /* Get the filename of the /sys entry for the device
+-       * and create a udev_device object (dev) representing it. */
+-      dev     = udev_device_new_from_syspath(udev->udev, name);
+-      devnode = udev_device_get_devnode(dev);
++      RARCH_DBG("[udev] Adding device (t%u) \"%s\".\n", type,
++            udev_device_get_syspath(dev));
+ 
+       if (devnode)
+       {
+@@ -4075,8 +4081,6 @@ static bool open_devices(udev_input_t *udev,
+       udev_device_unref(dev);
+    }
+ 
+-   udev_enumerate_unref(enumerate);
+-
+    return true;
+ }
+ 
+@@ -4105,9 +4109,6 @@ static void *udev_input_init(const char *joypad_driver)
+    }
+ 
+ #ifdef UDEV_XKB_HANDLING
+-   if (init_xkb(-1, 0) == -1)
+-      goto error;
+-
+    video_context_driver_get_ident(&ctx_ident);
+ #ifdef HAVE_LAKKA
+    /* Force xkb_handling on Lakka */
+diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joypad.c
+index 57ff274..d0f91d8 100644
+--- a/input/drivers_joypad/udev_joypad.c
++++ b/input/drivers_joypad/udev_joypad.c
+@@ -43,6 +43,7 @@
+ #include "../../verbosity.h"
+ 
+ #include "../../bird-input.h"
++#include "../../bird-udev.h"
+ 
+ /* Udev/evdev Linux joypad driver.
+  * More complex and extremely low level,
+@@ -289,9 +290,8 @@ static void udev_open_sensor_node(struct udev_joypad *pad,
+ static void udev_find_sensor_sibling(struct udev_device *gamepad_dev,
+       unsigned p)
+ {
+-   struct udev_enumerate *enumerate  = NULL;
+-   struct udev_list_entry *devs      = NULL;
+-   struct udev_list_entry *item      = NULL;
++   unsigned i, count;
++   struct udev_device *found[BIRD_UDEV_MOST];
+    struct udev_device *hid_parent    = NULL;
+    const char *parent_syspath        = NULL;
+    struct udev_joypad *pad           = &udev_pads[p];
+@@ -311,30 +311,23 @@ static void udev_find_sensor_sibling(struct udev_device *gamepad_dev,
+    RARCH_DBG("[udev] Pad #%u: searching for sensor sibling under %s\n",
+          p, parent_syspath);
+ 
+-   enumerate = udev_enumerate_new(udev_joypad_fd);
+-   if (!enumerate)
+-      return;
+-
+-   udev_enumerate_add_match_property(enumerate,
+-         "ID_INPUT_ACCELEROMETER", "1");
+-   udev_enumerate_add_match_subsystem(enumerate, "input");
+-   udev_enumerate_scan_devices(enumerate);
+-   devs = udev_enumerate_get_list_entry(enumerate);
++   count = bird_udev_find(udev_joypad_fd, "ID_INPUT_ACCELEROMETER", found);
+ 
+-   if (!devs)
++   if (!count)
+       RARCH_DBG("[udev] Pad #%u: no ID_INPUT_ACCELEROMETER devices found.\n", p);
+ 
+-   udev_list_entry_foreach(item, devs)
++   for (i = 0; i < count; i++)
+    {
+-      const char *name = udev_list_entry_get_name(item);
+-      struct udev_device *dev = udev_device_new_from_syspath(
+-            udev_joypad_fd, name);
++      struct udev_device *dev = found[i];
+       const char *devnode;
+       struct udev_device *candidate_parent;
+       const char *candidate_syspath;
+ 
+-      if (!dev)
++      if (pad->sensor_fd >= 0)
++      {
++         udev_device_unref(dev);
+          continue;
++      }
+ 
+       devnode = udev_device_get_devnode(dev);
+       if (!devnode)
+@@ -362,11 +355,8 @@ static void udev_find_sensor_sibling(struct udev_device *gamepad_dev,
+       /* Found sibling sensor node */
+       udev_open_sensor_node(pad, devnode, p);
+       udev_device_unref(dev);
+-      break;
+    }
+ 
+-   udev_enumerate_unref(enumerate);
+-
+    /* Fallback for devices like hid-wiimote whose accelerometer input node
+     * is not tagged with ID_INPUT_ACCELEROMETER=1 by udev */
+    if (pad->sensor_fd >= 0)
+@@ -375,29 +365,20 @@ static void udev_find_sensor_sibling(struct udev_device *gamepad_dev,
+    RARCH_DBG("[udev] Pad #%u: no ID_INPUT_ACCELEROMETER device found, "
+          "trying fallback scan under %s\n", p, parent_syspath);
+ 
+-   enumerate = udev_enumerate_new(udev_joypad_fd);
+-   if (!enumerate)
+-      return;
+-
+-   udev_enumerate_add_match_subsystem(enumerate, "input");
+-   udev_enumerate_scan_devices(enumerate);
+-   devs = udev_enumerate_get_list_entry(enumerate);
++   count = bird_udev_find(udev_joypad_fd, NULL, found);
+ 
+-   udev_list_entry_foreach(item, devs)
++   for (i = 0; i < count; i++)
+    {
+-      const char *name         = udev_list_entry_get_name(item);
+-      struct udev_device *dev;
++      struct udev_device *dev  = found[i];
+       const char *devnode;
+       struct udev_device *candidate_parent;
+       const char *candidate_syspath;
+ 
+-      /* Only look at eventNN nodes, not jsNN or the input parent itself */
+-      if (!strstr(name, "/event"))
+-         continue;
+-
+-      dev = udev_device_new_from_syspath(udev_joypad_fd, name);
+-      if (!dev)
++      if (pad->sensor_fd >= 0)
++      {
++         udev_device_unref(dev);
+          continue;
++      }
+ 
+       devnode = udev_device_get_devnode(dev);
+       if (!devnode)
+@@ -436,12 +417,7 @@ static void udev_find_sensor_sibling(struct udev_device *gamepad_dev,
+       /* udev_open_sensor_node rejects nodes with no usable ABS axes */
+       udev_open_sensor_node(pad, devnode, p);
+       udev_device_unref(dev);
+-
+-      if (pad->sensor_fd >= 0)
+-         break;
+    }
+-
+-   udev_enumerate_unref(enumerate);
+ }
+ 
+ static int udev_add_pad(struct udev_device *dev, unsigned p, int fd, const char *path)
+@@ -1010,11 +986,8 @@ static void udev_joypad_poll(void)
+ static void *udev_joypad_init(void *data)
+ {
+    int i;
+-   unsigned sorted_count = 0;
+-   struct udev_list_entry *devs     = NULL;
+-   struct udev_list_entry *item     = NULL;
+-   struct udev_enumerate *enumerate = NULL;
+-   struct joypad_udev_entry sorted[MAX_USERS];
++   unsigned n, count;
++   struct udev_device *found[BIRD_UDEV_MOST];
+ 
+    for (i = 0; i < MAX_USERS; i++)
+    {
+@@ -1033,21 +1006,15 @@ static void *udev_joypad_init(void *data)
+       udev_monitor_enable_receiving(udev_joypad_mon);
+    }
+ 
+-   if (!(enumerate = udev_enumerate_new(udev_joypad_fd)))
+-      goto error;
+-
+-   udev_enumerate_add_match_property(enumerate, "ID_INPUT_JOYSTICK", "1");
+-   udev_enumerate_add_match_subsystem(enumerate, "input");
+-   udev_enumerate_scan_devices(enumerate);
+-   if (!(devs = udev_enumerate_get_list_entry(enumerate)))
++   if (!(count = bird_udev_find(udev_joypad_fd, "ID_INPUT_JOYSTICK", found)))
+       RARCH_DBG("[udev] Couldn't open any joypads. Are permissions set correctly for /dev/input/event* and /run/udev/?\n");
+ 
+-   udev_list_entry_foreach(item, devs)
++   for (n = 0; n < count; n++)
+    {
+-      const char         *name = udev_list_entry_get_name(item);
+-      struct udev_device  *dev = udev_device_new_from_syspath(udev_joypad_fd, name);
++      struct udev_device  *dev = found[n];
+       const char      *devnode = udev_device_get_devnode(dev);
+ #if defined(DEBUG)
++      const char         *name = udev_device_get_syspath(dev);
+       struct udev_list_entry *list_entry = NULL;
+       RARCH_DBG("[udev] udev_joypad_init entry name=%s devnode=%s\n", name, devnode);
+       udev_list_entry_foreach(list_entry, udev_device_get_properties_list_entry(dev))
+@@ -1061,13 +1028,7 @@ static void *udev_joypad_init(void *data)
+       udev_device_unref(dev);
+    }
+ 
+-   udev_enumerate_unref(enumerate);
+-
+    return (void*)-1;
+-
+-error:
+-   udev_joypad_destroy();
+-   return NULL;
+ }
+ 
+ static int32_t udev_joypad_button_state(
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index 429e967..41f87ff 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -4588,7 +4588,7 @@ bool menu_driver_init(bool video_is_threaded)
+    settings_t             *settings  = config_get_ptr();
+    struct menu_state       *menu_st  = &menu_driver_state;
+ 
+-   command_event(CMD_EVENT_CORE_INFO_INIT, NULL);
++   command_event(CMD_EVENT_CORE_INFO_INIT, path_get_ptr(RARCH_PATH_CORE));
+    command_event(CMD_EVENT_LOAD_CORE_PERSIST, NULL);
+ 
+    if (     menu_st->driver_data
+diff --git a/retroarch.c b/retroarch.c
+index d47a237..f53adc2 100644
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -1767,7 +1767,7 @@ void drivers_init(
+    if (   !(flags & DRIVER_VIDEO_MASK)
+        || !(flags & DRIVER_MENU_MASK))
+    {
+-      command_event(CMD_EVENT_CORE_INFO_INIT, NULL);
++      command_event(CMD_EVENT_CORE_INFO_INIT, path_get_ptr(RARCH_PATH_CORE));
+       command_event(CMD_EVENT_LOAD_CORE_PERSIST, NULL);
+    }
+ 
+@@ -4340,12 +4340,23 @@ bool command_event(enum event_command cmd, void *data)
+             bool show_hidden_files         = settings->bools.show_hidden_files;
+             bool core_info_cache_enable    = settings->bools.core_info_cache_enable;
+ 
++            /* With a core's path only that core is described for now. */
++            const char *core_path          = (const char*)data;
++            if (core_path && !*core_path)
++               core_path                   = NULL;
++
++            if (core_path && core_info_describes(core_path))
++               break;
++
+             command_event(CMD_EVENT_CORE_INFO_DEINIT, NULL);
+ 
+             if (!frontend_driver_get_core_extension(ext_name, sizeof(ext_name)))
+                return false;
+ 
+-            if (dir_libretro && *dir_libretro)
++            if (dir_libretro && *dir_libretro && core_path)
++               core_info_init_one(path_libretro_info, dir_libretro,
++                     ext_name, show_hidden_files, core_path);
++            else if (dir_libretro && *dir_libretro)
+             {
+                bool cache_supported = false;
+ 
+diff --git a/runloop.c b/runloop.c
+index 897260c..9571244 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -4761,8 +4761,19 @@ bool runloop_event_init_core(
+    rarch_system_info_t *sys_info   = &runloop_st->system;
+ 
+    /* Init core info files */
+-   command_event(CMD_EVENT_CORE_INFO_INIT, NULL);
+-   command_event(CMD_EVENT_LOAD_CORE_PERSIST, NULL);
++   {
++      const char *core_path = path_get(RARCH_PATH_CORE);
++      command_event(CMD_EVENT_CORE_INFO_INIT, (void*)core_path);
++      /* CMD_EVENT_LOAD_CORE_PERSIST here opened the core, asked its name and
++       * closed it, and the next line opened it again: twice the relocations.
++       * The name is asked below from the core that stays open, and the menu
++       * sends the full event once the core runs. */
++      if (     type == CORE_TYPE_PLAIN && core_path && *core_path
++            && path_is_empty(RARCH_PATH_SUBSYSTEM))
++         core_info_load(core_path);
++      else
++         command_event(CMD_EVENT_LOAD_CORE_PERSIST, NULL);
++   }
+ 
+    /* Load symbols */
+    if (!runloop_init_libretro_symbols(runloop_st,
