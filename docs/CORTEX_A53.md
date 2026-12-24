@@ -222,6 +222,11 @@ programs in two cores: registers, memory, sound and the saved state are the same
 for bit in 130 of 130 (emulated). It also found a fault in the old core: `xtrct` with
 a constant took a register that held anything. The patch takes over upstream's fix.
 
+To see where a real game spends its time, build a separate core with
+[flycast-block-map](../tools/system/flycast-block-map.patch) (lab only), take sched.c's samples
+and give both to [translated.py](../tools/a53/gaming-trial/translated.py). It shows
+the hottest blocks with their SH4 and ARM64 code and the instruction that waited.
+
 What is left is mostly waiting: an address computed right before its access costs 2
 cycles, a register read from memory right before its use 2 to 3.
 

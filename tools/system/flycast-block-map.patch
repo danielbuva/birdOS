@@ -1,0 +1,56 @@
+Laboratory only, no build uses it: where Flycast's translator put each block.
+
+Apply it last, with or without flycast-short.patch. The core writes
+/tmp/flycast-blocks.map while it runs, one line per block, with the times and
+addresses of tools/a53/gaming-trial/sched.c's samples. Saved states don't change.
+
+--- a/core/rec-ARM64/rec_arm64.cpp
++++ b/core/rec-ARM64/rec_arm64.cpp
+@@ -25,4 +25,5 @@
+ #include <map>
+ #include <setjmp.h>
++#include <time.h>
+ 
+ #include "deps/vixl/aarch64/macro-assembler-aarch64.h"
+@@ -93,4 +94,28 @@
+ }
+ 
++// Laboratory only. One line per piece of code: B block, R its changed end, S shared parts,
++// then monotonic ns, address, bytes, SH4 address, SH4 bytes, SH4 cycles, the SH4 code
++// and the ARM64 code in hex. The same address again replaces what was there.
++static void lab_map(char kind, const void *code, u32 size, RuntimeBlockInfo *block)
++{
++	static FILE *map = fopen("/tmp/flycast-blocks.map", "w");
++	if (map == NULL)
++		return;
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	u32 guest = block == NULL ? 0 : block->sh4_code_size;
++	fprintf(map, "%c %llu %llx %u %08x %u %u ", kind, now.tv_sec * 1000000000ull + now.tv_nsec,
++			(unsigned long long)CC_RW2RX((uintptr_t)code), size, block == NULL ? 0 : block->vaddr, guest,
++			block == NULL ? 0 : block->guest_cycles);
++	const u8 *sh4 = guest == 0 ? NULL : GetMemPtr(block->addr, guest);
++	for (u32 i = 0; sh4 != NULL && i < guest; i++)
++		fprintf(map, "%02x", sh4[i]);
++	fputs(sh4 == NULL ? "- " : " ", map);
++	for (u32 i = 0; i < size; i++)
++		fprintf(map, "%02x", ((const u8 *)code)[i]);
++	fputc('\n', map);
++	fflush(map);
++}
++
+ void ngen_init()
+ {
+@@ -1381,4 +1406,6 @@
+ 			emit_Skip(block->host_code_size);
+ 		}
++		if (block != NULL)
++			lab_map(rewrite ? 'R' : 'B', GetBuffer()->GetStartAddress<void*>(), GetBuffer()->GetSizeInBytes(), block);
+ 
+ 		// Flush and invalidate caches
+@@ -1571,4 +1598,5 @@
+ 
+ 		FinalizeCode();
++		lab_map('S', GetBuffer()->GetStartAddress<void*>(), GetBuffer()->GetSizeInBytes(), NULL);
+ 		emit_Skip(GetBuffer()->GetSizeInBytes());
+ 
