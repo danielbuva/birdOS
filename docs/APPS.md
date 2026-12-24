@@ -11,7 +11,7 @@ in an ARM guest with the real start-up, not yet run on a unit. What is firm and 
 
 **The store is switched off until dani says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
 Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
-beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. In the configurator it is
+beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. [More languages](LANGUAGES.md#more-languages) opens with it: `open	app:languages` in that row. In the configurator it is
 `offer.parts.apps`. A card without apps pays one failed open in the menu and one lookup after it.
 
 ## An app in one minute
