@@ -1237,6 +1237,20 @@ static void static_nodes(void)
     }
 }
 
+/* A program with its own SDL and no libudev looks for controllers only when
+ * the change time of /dev/input is not 0, in seconds. The kernel makes our
+ * buttons in the first second, so a clock that starts at 1970 (flat clock
+ * battery) leaves it at 0 and that program finds no buttons. Any other time
+ * will do. Seen in BaseOS (MIT, Prashant Vaibhav), docs/BASEOS_BOOT.md. */
+#ifdef INPUT_SCAN_TIME
+static void input_scan_time(const char *path)
+{
+    static const struct timespec one[2] = { { 1, 0 }, { 1, 0 } };
+    if (utimensat(AT_FDCWD, path, one, 0))
+        say("time of %s: %s", path, strerror(errno));
+}
+#endif
+
 static void early_mounts(void)
 {
     static const struct { const char *what, *where, *type, *opts; unsigned long flags; } m[] = {
@@ -1263,6 +1277,9 @@ static void early_mounts(void)
         if (symlink(fd_links[k][0], fd_links[k][1]) && errno != EEXIST)
             say("link %s: %s", fd_links[k][1], strerror(errno));
     static_nodes();
+#ifdef INPUT_SCAN_TIME
+    input_scan_time("/dev/input");
+#endif
     /* Loopback up, as systemd does; the kernel adds 127.0.0.1 and ::1.
      * RetroArch's command port and local sockets depend on it. */
     struct ifreq ifr = { .ifr_name = "lo" };
