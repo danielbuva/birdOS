@@ -58,6 +58,7 @@ only what the task needs:
 | Bellbird, the arena scoreboard theme: lineup cards, floodlights, its cost | [bellbird](apps/bellbird/README.md) |
 | Condor, the giant-letter theme: what fits, long names, its cost | [condor](apps/condor/README.md) |
 | Dunnock, the bare row theme: one row of squares on black, hints while a button is held, its cost | [dunnock](apps/dunnock/README.md) |
+| Waxbill, GamePal ported as a soft light theme: the hopping icon, cards for games without art, cost, credit | [waxbill](apps/waxbill/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
 | Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
